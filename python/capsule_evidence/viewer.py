@@ -20,6 +20,7 @@ from typing import Any
 from agent_action_capsule.contracts import derive_effect_mode
 
 from ._record_class import Listed, apart_summary, count_phrase, mark_of
+from .display import verdict_label
 
 __all__ = ["render_table"]
 
@@ -96,7 +97,7 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         effect_status = "dispatched"
     effect_type = effect_d.get("type", "")
     disp_decision = disp_d.get("decision", "")
-    verdict = disp_d.get("verdict_class", "") or disp_d.get("decision", "")
+    verdict = verdict_label(cap)
     chain_relation = chain_d.get("relation")
     chain_parent = _id_text(chain_d.get("parent_capsule_id"))
 
