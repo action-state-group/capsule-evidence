@@ -1,0 +1,131 @@
+{
+  "dataset": "capsule-examples fictitious insurance claims",
+  "version": "1",
+  "fictitious": true,
+  "notice": "Every insurer, policy, claim and amount in this file is invented for examples and tests. None describes a real company, person or event.",
+  "license": "Apache-2.0",
+  "currency": "USD",
+  "insurer": "Example Mutual Insurance (fictitious)",
+  "rules": {
+    "duplicate_window_days": 30
+  },
+  "exclusions": {
+    "flood": "Damage caused by flood or rising surface water",
+    "wear_and_tear": "Ordinary wear and gradual deterioration",
+    "racing": "Loss while the vehicle is used in a race or speed contest",
+    "unlicensed_driver": "Loss while the vehicle is driven by an unlicensed driver"
+  },
+  "policies": [
+    {
+      "policy_id": "P-2001",
+      "line": "homeowners",
+      "active": true,
+      "coverage_limit": "25000.00",
+      "deductible": "1000.00",
+      "exclusions": ["flood", "wear_and_tear"]
+    },
+    {
+      "policy_id": "P-2002",
+      "line": "commercial_auto",
+      "active": true,
+      "coverage_limit": "15000.00",
+      "deductible": "500.00",
+      "exclusions": ["racing", "unlicensed_driver"]
+    },
+    {
+      "policy_id": "P-2003",
+      "line": "homeowners",
+      "active": false,
+      "coverage_limit": "25000.00",
+      "deductible": "1000.00",
+      "exclusions": ["flood"]
+    }
+  ],
+  "prior_claims": [
+    {
+      "claim_id": "C-0990",
+      "policy_id": "P-2002",
+      "loss_date": "2026-04-29",
+      "peril": "windshield_replacement",
+      "amount": "875.00",
+      "status": "paid"
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "C-1042",
+      "policy_id": "P-2001",
+      "loss_date": "2026-05-18",
+      "peril": "kitchen_fire",
+      "amount": "2250.00",
+      "expected": {
+        "path": "clean_approve",
+        "decision": "approve",
+        "reason": "covered",
+        "payout": "1250.00"
+      }
+    },
+    {
+      "claim_id": "C-1043",
+      "policy_id": "P-2002",
+      "loss_date": "2026-05-22",
+      "peril": "collision",
+      "amount": "18400.00",
+      "expected": {
+        "path": "over_limit",
+        "decision": "refer",
+        "reason": "over_limit"
+      }
+    },
+    {
+      "claim_id": "C-1044",
+      "policy_id": "P-2003",
+      "loss_date": "2026-05-15",
+      "peril": "storm_damage",
+      "amount": "4300.00",
+      "expected": {
+        "path": "lapsed_policy",
+        "decision": "deny",
+        "reason": "policy_lapsed"
+      }
+    },
+    {
+      "claim_id": "C-1045",
+      "policy_id": "P-2001",
+      "loss_date": "2026-05-12",
+      "peril": "flood",
+      "amount": "12000.00",
+      "expected": {
+        "path": "excluded_peril",
+        "decision": "deny",
+        "reason": "excluded_peril",
+        "exclusion_code": "flood"
+      }
+    },
+    {
+      "claim_id": "C-1046",
+      "policy_id": "P-2002",
+      "loss_date": "2026-05-20",
+      "peril": "windshield_replacement",
+      "amount": "900.00",
+      "expected": {
+        "path": "duplicate_of_prior",
+        "decision": "refer",
+        "reason": "duplicate_of_prior",
+        "duplicate_of": "C-0990"
+      }
+    },
+    {
+      "claim_id": "C-1047",
+      "policy_id": "P-2001",
+      "loss_date": "2026-05-25",
+      "peril": "burst_pipe",
+      "amount": "600.00",
+      "expected": {
+        "path": "below_deductible",
+        "decision": "deny",
+        "reason": "below_deductible"
+      }
+    }
+  ]
+}
