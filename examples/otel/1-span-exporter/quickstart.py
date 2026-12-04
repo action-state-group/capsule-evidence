@@ -16,8 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from agent_action_capsule.canonical import json_digest  # noqa: E402
 from agent import CLAIM_ID, DEVELOPER, OPERATOR, make_provider, run_agent  # noqa: E402
-from checks import check_record, require, sha256_hex  # noqa: E402
+from checks import check_record, expected_effect_spans, require, sha256_hex  # noqa: E402
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
 
@@ -40,15 +41,13 @@ def main() -> int:
 
     spans = memory.get_finished_spans()
     records = read_ledger(ledger)
-    print(f"2. the exporter sealed {len(records)} records from {len(spans)} spans "
-          "(policy.lookup is a read, not sealed)")
-    # claims.decide carries no read or write signal, so the classifier's
-    # fail-safe default seals it as an effect; payments.pay is a write.
-    require(len(records) == 2, f"two records, got {[r['action_id'] for r in records]}")
+    expected, why = expected_effect_spans()
+    print(f"2. the exporter sealed {len(records)} records from {len(spans)} spans: "
+          f"policy.lookup is a read, not sealed; {why}")
+    require(len(records) == len(expected), f"{len(expected)} records, got {[r['action_id'] for r in records]}")
 
     by_span_digest = {sha256_hex(f"{s.get_span_context().span_id:016x}"): s for s in spans}
     sealed_spans: list[str] = []
-    statuses: list[str] = []
     for record in records:
         check_record(record, record["capsule_id"][:16])
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
@@ -56,16 +55,16 @@ def main() -> int:
         span = by_span_digest.get(block["span_id"])
         require(span is not None, "the record's span id digest names a span of this run")
         sealed_spans.append(span.name)
-        statuses.append(f"{span.name} {span.status.status_code.name}")
-        # The exporter maps any span status other than ERROR to "confirmed";
-        # these spans end with status UNSET.
+        # The record commits whether the span ended in error, as the digest of
+        # {"status": "ERROR"} or {"status": "OK"} (OK and UNSET both "OK").
+        # This run's spans end with status UNSET.
         require(span.status.status_code.name != "ERROR", f"{span.name} did not end in error")
-        require(record["effect"]["status"] == "confirmed", f"effect {record['effect']}")
-    require(sorted(sealed_spans) == ["claims.decide", "payments.pay"], f"sealed spans {sealed_spans}")
-    print("3. checked both records: each is well formed, unchanged since sealing and signed by the key "
-          "it names; each matches its span (claims.decide, payments.pay) by span id digest and carries "
-          "this run's trace id digest; each effect is 'confirmed' because its span did not end in ERROR "
-          f"({', '.join(sorted(statuses))})")
+        output_digest = record["model_attestation"]["compute_attestation"]["agent_output_digest"]
+        require(output_digest == json_digest({"status": "OK"}), f"{span.name}: the record commits status OK")
+    require(sorted(sealed_spans) == expected, f"sealed spans {sealed_spans}, expected {expected}")
+    print(f"3. checked {len(records)} record(s): each is well formed, unchanged since sealing and signed by "
+          f"the key it names; each matches its span ({', '.join(expected)}) by span id digest and carries "
+          "this run's trace id digest; each commits that its span did not end in error")
     print(f"ledger: {ledger}")
     return 0
 

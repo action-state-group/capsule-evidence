@@ -1,6 +1,6 @@
 # OpenTelemetry quickstarts
 
-Four ways to produce Agent Action Capsules from an agent that already uses
+Six ways to produce Agent Action Capsules from an agent that already uses
 OpenTelemetry, all on the same scenario so they compare side by side: a claims
 agent decides claim C-1042 from the [claims dataset](../claims-dataset/)
 (approve, payout 1250.00) and then calls a payments tool.
@@ -11,10 +11,17 @@ agent decides claim C-1042 from the [claims dataset](../claims-dataset/)
 | [1: span exporter](1-span-exporter/) | `sh otel/run.sh 1` | `CapsuleOTelSpanExporter` on the `TracerProvider` | one record per effect span, live |
 | [2: OTLP backfill](2-otlp-backfill/) | `sh otel/run.sh 2` | `seal_otlp_file` over a Collector `file` export | one backfilled record per effect span, after the fact |
 | [3: export digest](3-export-digest/) | `sh otel/run.sh 3` | one `seal()` of the export file's SHA-256 | the file's digest only |
+| [4: Collector exporter](4-collector/) | `sh otel/run.sh 4` | the `capsule` exporter in your Collector's traces pipeline | one record per effect span, sealed in the pipeline |
+| [5: gateway trace-id join](5-agentgateway-join/) | `sh otel/run.sh 5` | capsule-emit's ExtMcp service on agentgateway, and the join over its records and your trace export | a planned and an outcome record per tool call, joined to earlier model calls in the same trace |
 
-Each run uses a fresh virtual environment with the latest capsule-emit
-release, ends by verifying what it sealed, and exits non-zero if any check
-fails. Each README says what its records prove and what they do not.
+Each run uses a fresh virtual environment, ends by verifying what it sealed,
+and exits non-zero if any check fails. Each README says what its records
+prove and what they do not. N, 1, 2 and 3 install the latest capsule-emit
+release. 4 and 5 are not in a capsule-emit release yet: they install
+capsule-emit from its source at the current commit of `main`, and option 4
+needs Go to build the Collector. Each run needs Python 3.10 or later; if
+`python3` is older (as on a Mac's built-in Python), name a newer one, for
+example `PYTHON=python3.12 sh otel/run.sh N`.
 
 Files shared by the quickstarts:
 
@@ -22,11 +29,8 @@ Files shared by the quickstarts:
   payments stub. `sh otel/run.sh agent` checks it against every claim in the
   dataset.
 - [`otlp_file.py`](otlp_file.py): writes the agent's spans as a Collector
-  `file` exporter writes them (OTLP/JSON Lines), for options 2 and 3.
+  `file` exporter writes them (OTLP/JSON Lines), for options 2, 3 and 5.
 - [`checks.py`](checks.py): the record checks every quickstart ends with.
 - [`run.sh`](run.sh): the one command each quickstart runs with. It turns
   witnessing off for the examples (`CAPSULE_WITNESS=off`) and ignores OTel
   settings in your shell that would change what they show.
-
-Two more options, a Collector processor and a gateway trace-id join, are added
-when capsule-emit ships them.

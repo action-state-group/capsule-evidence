@@ -62,9 +62,11 @@ CAPSULE_WITNESS=off .venv/bin/python seal_traces.py
 
 1. Runs the agent and writes its three spans to `claims-agent-traces.jsonl`.
 2. `seal_otlp_file` classifies each span exactly as option 1's exporter does
-   and seals the two effect spans (`claims.decide` by the fail-safe default,
-   `payments.pay`); the read `policy.lookup` is skipped.
-3. Reads both records back and checks that each is well formed, unchanged
+   and seals the effect spans: `payments.pay` always, and `claims.decide`
+   only on the latest release, 0.18.0, by its fail-safe default; capsule-emit
+   `main` skips it as a model call, an observation (see option 1). The read
+   `policy.lookup` is skipped.
+3. Reads the records back and checks that each is well formed, unchanged
    since sealing and signed by the key it names; that each matches its span in
    the file by trace and span id digest; and that each is marked `backfilled`
    with `time_rung: "self_attested"` and an `import_batch` equal to the
@@ -91,8 +93,9 @@ Once a reader has run the same checks on a record:
 - **Not that the file is true.** The record says the signer read this span from
   this file. It cannot say the span describes what really happened.
 - **Not what was decided, and not that the payment happened**, for the reasons
-  option 1 gives: the records carry span facts, not the decision, and the
-  effect status comes from the span status.
+  option 1 gives: the records carry span facts, not the decision, and their
+  `effect.status` is `confirmed` for any span that did not end in `ERROR`,
+  from the span status alone.
 - **Not a live record.** A backfilled record never claims capture time. Do not
   also export the same spans live with option 1: a span the live exporter
   sealed is not recognised as a duplicate.

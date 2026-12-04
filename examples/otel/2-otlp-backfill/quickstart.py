@@ -21,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agent import DEVELOPER, OPERATOR  # noqa: E402
-from checks import check_record, require, sha256_hex  # noqa: E402
+from checks import check_record, expected_effect_spans, require, sha256_hex  # noqa: E402
 from otlp_file import run_and_export  # noqa: E402
 
 from capsule_emit.ledger import read_ledger  # noqa: E402
@@ -37,12 +37,15 @@ def main() -> int:
 
     # This one call is all a reader needs for their own Collector file.
     report = seal_otlp_file(export, operator=OPERATOR, developer=DEVELOPER, ledger=ledger)
-    print(f"2. seal_otlp_file: sealed {len(report.sealed)}, reads skipped {report.skipped_observation}, "
+    print(f"2. seal_otlp_file: sealed {len(report.sealed)}, skipped as observations {report.skipped_observation}, "
           f"failed {report.failed}, invalid {report.skipped_invalid}")
 
     # The checks below are specific to this example's three spans.
-    # claims.decide (fail-safe default) and payments.pay are effects; policy.lookup is a read.
-    require(len(report.sealed) == 2 and report.skipped_observation == 1, f"two sealed, one read: {report}")
+    expected, why = expected_effect_spans()
+    print(f"   policy.lookup is a read, not sealed; {why}")
+    observations = 3 - len(expected)
+    require(len(report.sealed) == len(expected) and report.skipped_observation == observations,
+            f"{len(expected)} sealed, {observations} skipped as observations: {report}")
     require(report.failed == 0 and report.skipped_invalid == 0, f"nothing failed or invalid: {report}")
     batch = hashlib.sha256(export.read_bytes()).hexdigest()
     require(report.import_batch == batch, "the import batch is the file's SHA-256")
@@ -68,13 +71,13 @@ def main() -> int:
         require(mode["time_rung"] == "self_attested", f"self_attested: {mode}")
         require(mode["import_batch"] == batch, f"import batch: {mode}")
         require(mode["imported_at"] != mode["source_asserted_at"], f"import time is not the span time: {mode}")
-    require(sorted(sealed_spans) == ["claims.decide", "payments.pay"], f"sealed spans {sealed_spans}")
-    print("3. checked both records: each is well formed, unchanged since sealing and signed by the key it "
-          "names; each matches its span (claims.decide, payments.pay) by trace and span id digest; each is "
-          f"marked backfilled and self_attested, with import batch = the file's SHA-256 ({batch[:16]}...)")
+    require(sorted(sealed_spans) == expected, f"sealed spans {sealed_spans}, expected {expected}")
+    print(f"3. checked {len(records)} record(s): each is well formed, unchanged since sealing and signed by "
+          f"the key it names; each matches its span ({', '.join(expected)}) by trace and span id digest; each "
+          f"is marked backfilled and self_attested, with import batch = the file's SHA-256 ({batch[:16]}...)")
 
     again = seal_otlp_file(export, operator=OPERATOR, developer=DEVELOPER, ledger=ledger)
-    require(again.sealed == () and again.skipped_duplicate == 2, f"nothing new on a re-run: {again}")
+    require(again.sealed == () and again.skipped_duplicate == len(expected), f"nothing new on a re-run: {again}")
     require(read_ledger(ledger) == records, "the re-run left the ledger's records unchanged")
     print("4. a second run over the same file seals nothing new and leaves the ledger unchanged")
     print(f"ledger: {ledger}")

@@ -129,6 +129,10 @@ class AgentRun:
 DecideHook = Callable[[Any, ClaimDecision], None]
 #: Called inside the open ``payments.pay`` span: (span, decision, payment).
 PayHook = Callable[[Any, ClaimDecision, "dict[str, str]"], None]
+#: Makes the payment call inside the open ``payments.pay`` span, for a caller
+#: that puts something between the agent and the payments tool, such as a
+#: gateway: (span, decision, pay) -> payment, where ``pay`` is the tool.
+PayThrough = Callable[[Any, ClaimDecision, Callable[[ClaimDecision], "dict[str, str]"]], "dict[str, str]"]
 
 
 def make_provider(*processors: Any) -> Any:
@@ -152,12 +156,14 @@ def run_agent(
     *,
     on_decide: DecideHook | None = None,
     on_pay: PayHook | None = None,
+    pay_through: PayThrough | None = None,
 ) -> AgentRun:
     """Run the agent on one claim under *tracer*.
 
     *on_decide* and *on_pay* run inside the open ``claims.decide`` and
     ``payments.pay`` spans, so a caller can read the live span ids and set an
-    attribute on the span before it ends.
+    attribute on the span before it ends. *pay_through*, when given, makes
+    the payment call itself, inside the open ``payments.pay`` span.
     """
     dataset = load_dataset()
     claim = next(c for c in dataset["claims"] if c["claim_id"] == claim_id)
@@ -169,7 +175,7 @@ def run_agent(
         payment = None
         if decision.decision == "approve":
             with tracer.start_as_current_span("payments.pay", attributes={"rpc.method": "CreatePayment"}) as pay_span:
-                payment = pay(decision)
+                payment = pay(decision) if pay_through is None else pay_through(pay_span, decision, pay)
                 if on_pay is not None:
                     on_pay(pay_span, decision, payment)
         trace_id = f"{decide_span.get_span_context().trace_id:032x}"
