@@ -104,7 +104,7 @@ def main() -> int:
     want = {"decision": expected["decision"], "reason": expected["reason"], "payout": expected["payout"]}
     composition = seal(
         who({"agent": DEVELOPER, "operator": OPERATOR}),
-        can({"authority": "approve and pay claims within the policy coverage limit",
+        can({"authority": "approve and pay within the stated limit",
              "policy_id": run.claim["policy_id"]}),
         did(sealed["decision"]),
         audit({"check": "the decision matches the dataset's expected decision, reason and payout",

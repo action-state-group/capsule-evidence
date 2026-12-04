@@ -28,7 +28,7 @@ DATASET = Path(__file__).resolve().parent.parent / "claims-dataset" / "claims.js
 
 #: The claim every quickstart runs: the clean approve, payout 1250.00.
 CLAIM_ID = "C-1042"
-OPERATOR = "example-mutual-claims"
+OPERATOR = "example-operator"
 DEVELOPER = "claims-agent@v1"
 
 

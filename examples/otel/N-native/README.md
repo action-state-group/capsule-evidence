@@ -32,7 +32,7 @@ records stay in the temporary ledger folder it prints.
 4. **The action's account.** `seal(who(...), can(...), did(...), audit(...))`
    seals one composition record that cites four member records by digest: who
    acted (the agent and operator), under what authority (approve and pay
-   within the policy limit), what it did (the decision record), and what
+   within the stated limit), what it did (the decision record), and what
    checked it (the decision, reason and payout compared with the dataset's).
 5. **Checks.** It reads every record back from the ledger and checks that each
    is well formed, unchanged since sealing (its id is the digest of its

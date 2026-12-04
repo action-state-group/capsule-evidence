@@ -11,7 +11,7 @@ receivers:
 
 exporters:
   capsule:
-    operator: example-mutual-claims
+    operator: example-operator
     developer: claims-agent@v1
     signing_key_file: ${env:CAPSULE_SIGNING_KEY_FILE}
     output_path: ${env:CAPSULE_OUTPUT_PATH}
