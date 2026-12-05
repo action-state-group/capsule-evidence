@@ -35,8 +35,8 @@ from capsule_emit.otel import OTEL_BLOCK_KEY, build_otel_block  # noqa: E402
 from capsule_emit.verify import VerifyReason, verify_input_digest  # noqa: E402
 
 try:
-    # The AAC telemetry-binding profile's span reference: receipt.digest,
-    # action.verb and decision.
+    # The AAC telemetry-binding profile's span reference: receipt.digest and
+    # action.verb. DECISION_ATTRIBUTE is imported only to check it is absent.
     from capsule_emit.otel import (  # noqa: E402
         ACTION_VERB_ATTRIBUTE,
         DECISION_ATTRIBUTE,
@@ -49,10 +49,6 @@ except ImportError:
     from capsule_emit.otel import REVERSE_JOIN_ATTRIBUTE, stamp_reverse_join  # noqa: E402
 
     stamp_capsule_reference = None
-
-#: The claims agent's decisions as the profile's decision values. The agent's
-#: `refer` has none here: this quickstart runs only the approved claim.
-PROFILE_DECISION = {"approve": "ALLOW", "deny": "DENY"}
 
 
 def otel_block(span: Any, name: str) -> dict[str, Any]:
@@ -67,15 +63,21 @@ def otel_block(span: Any, name: str) -> dict[str, Any]:
     )
 
 
-def stamp(span: Any, capsule_id: str, action_verb: str, decision: str | None = None) -> None:
-    """Point the live span at its record, before the span ends."""
+def stamp(span: Any, capsule_id: str, action_verb: str) -> None:
+    """Point the live span at its record, before the span ends.
+
+    No ``decision``: the profile's decision is a verdict from the app's own
+    guard, and the claims agent has no guard. A claim's approval is a business
+    outcome, not a guard verdict, so it is never mapped onto ``decision``.
+    Without it the span carries a partial reference that still names its record.
+    """
     if stamp_capsule_reference is not None:
-        stamp_capsule_reference(span, capsule_id, action_verb=action_verb, decision=decision)
+        stamp_capsule_reference(span, capsule_id, action_verb=action_verb)
     else:
         stamp_reverse_join(span, capsule_id)
 
 
-def check_reference(span: Any, record: dict[str, Any], action_verb: str, decision: str | None) -> None:
+def check_reference(span: Any, record: dict[str, Any], action_verb: str) -> None:
     """Check the reference the ended span carries to its record."""
     name, attrs = span.name, span.attributes
     if stamp_capsule_reference is None:
@@ -83,10 +85,7 @@ def check_reference(span: Any, record: dict[str, Any], action_verb: str, decisio
         return
     require(attrs.get(RECEIPT_DIGEST_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
     require(attrs.get(ACTION_VERB_ATTRIBUTE) == action_verb, f"{name}: action.verb is {action_verb}")
-    if decision is None:
-        require(DECISION_ATTRIBUTE not in attrs, f"{name}: no decision")
-    else:
-        require(attrs.get(DECISION_ATTRIBUTE) == decision, f"{name}: decision is {decision}")
+    require(DECISION_ATTRIBUTE not in attrs, f"{name}: no decision")
 
 
 def main() -> int:
@@ -114,7 +113,7 @@ def main() -> int:
             extra_compute={OTEL_BLOCK_KEY: otel_block(span, "claims.decide")},
             **common,
         )
-        stamp(span, capsule.capsule_id, "decide_claim", PROFILE_DECISION[decision.decision])
+        stamp(span, capsule.capsule_id, "decide_claim")
         sealed["decision"] = capsule
         print(f"2. Decimal payout sealed: decision {decision.decision} {decision.claim_id} "
               f"payout {decision.payout} -> capsule {capsule.capsule_id[:16]}...")
@@ -129,8 +128,7 @@ def main() -> int:
             extra_compute={OTEL_BLOCK_KEY: otel_block(span, "payments.pay")},
             **common,
         )
-        # The payment has no guard decision of its own, so the span carries a
-        # partial reference: receipt.digest and action.verb, no decision.
+        # Like the decision span: receipt.digest and action.verb, no decision.
         stamp(span, capsule.capsule_id, "pay_claim")
         sealed["payment"] = capsule
         print(f"3. payment {payment['payment_id']} {payment['amount']} {payment['currency']} sealed "
@@ -166,22 +164,20 @@ def main() -> int:
     digest = verify_input_digest(decision_record, run.decision)
     require(digest.reason is VerifyReason.VERIFIED, f"the decision digest matches the decision: {digest}")
     spans = {span.name: span for span in memory.get_finished_spans()}
-    # The claim is the dataset's approve, which the profile calls ALLOW.
-    require(run.decision.decision == "approve", f"claim {CLAIM_ID} is approved")
     references = (
-        ("claims.decide", decision_record, "decide_claim", "ALLOW"),
-        ("payments.pay", payment_record, "pay_claim", None),
+        ("claims.decide", decision_record, "decide_claim"),
+        ("payments.pay", payment_record, "pay_claim"),
     )
-    for name, record, action_verb, decision in references:
+    for name, record, action_verb in references:
         span = spans[name]
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         require(block["trace_id"] == sha256_hex(run.trace_id), f"{name}: trace id digest")
         require(block["span_id"] == sha256_hex(f"{span.get_span_context().span_id:016x}"), f"{name}: span id digest")
-        check_reference(span, record, action_verb, decision)
+        check_reference(span, record, action_verb)
     if stamp_capsule_reference is None:
         reference, stamped = REVERSE_JOIN_ATTRIBUTE, REVERSE_JOIN_ATTRIBUTE
     else:
-        reference, stamped = RECEIPT_DIGEST_ATTRIBUTE, "receipt.digest and action.verb, and decision on the decision span"
+        reference, stamped = RECEIPT_DIGEST_ATTRIBUTE, "receipt.digest and action.verb, no decision"
     require(reference not in spans["policy.lookup"].attributes, "policy.lookup names no record")
     effect = payment_record["effect"]
     require((effect["type"], effect["status"]) == ("pay_claim", "confirmed"), f"payment effect {effect}")
