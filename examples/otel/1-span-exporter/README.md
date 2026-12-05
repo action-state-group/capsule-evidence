@@ -70,8 +70,11 @@ Once a reader has run the same checks on a record:
   sealed as an effect only by the fail-safe default; a decision is not an
   effect. On `main` it is not sealed at all.
 - **Not a link back from the span.** The exporter sees only ended spans, which
-  cannot be changed, so it never sets `aac.capsule_id` on them. Option N shows
-  how the application sets it while the span is still open.
+  cannot be changed, so it never sets a reference to a record on them. Option
+  N shows how the application sets one while the span is still open: the
+  profile's `receipt.digest`, `action.verb` and `decision`, or `aac.capsule_id`
+  only on its fallback path for a capsule-emit release without
+  `stamp_capsule_reference`.
 - **Not when.** The record's timestamp is the signer's own clock; these
   examples keep every checkpoint local (`CAPSULE_WITNESS=off`), so no witness
   vouches for it.

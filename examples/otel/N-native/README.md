@@ -24,10 +24,19 @@ records stay in the temporary ledger folder it prints.
 2. **The decision record.** Inside the open `claims.decide` span it seals the
    decision with an `org.agentactioncapsule.otel` block, built with
    `build_otel_block` from the live span: the trace id, span id and parent
-   span id as SHA-256 digests. It then sets the capsule id on the span as
-   `aac.capsule_id`, so the span points back to the record.
+   span id as SHA-256 digests. It then points the span back to the record
+   with `stamp_capsule_reference`, which sets the AAC
+   [telemetry-binding profile](https://github.com/action-state-group/agent-action-capsule/blob/main/docs/telemetry-binding-profile.md)'s
+   attributes: `receipt.digest` (the capsule id), `action.verb`
+   (`decide_claim`) and `decision` (the agent's `approve` as the profile's
+   `ALLOW`, `deny` as `DENY`). On a capsule-emit release without
+   `stamp_capsule_reference` (python/v0.18.0 and older) it falls back to
+   `stamp_reverse_join`, which sets only the provisional `aac.capsule_id`.
 3. **The payment record.** Inside the open `payments.pay` span it seals the
-   payment as a confirmed effect over the tool's response, with its own block.
+   payment as a confirmed effect over the tool's response, with its own block,
+   and points the span back to it with `receipt.digest` and `action.verb`
+   (`pay_claim`), or `aac.capsule_id` on the fallback path. The payment has no
+   guard decision, so this span carries no `decision`.
    The payments tool is a local stub: no money moves.
 4. **The action's account.** `seal(who(...), can(...), did(...), audit(...))`
    seals one composition record that cites four member records by digest: who
@@ -39,7 +48,8 @@ records stay in the temporary ledger folder it prints.
    content) and signed by the key it names; that the decision digest matches
    the decision; that the decision and payment records each carry the digest
    of their own span id and of the run's trace id, and each span names its
-   record; and that the
+   record, its action verb and, on the decision span, `ALLOW` (on the fallback
+   path, only `aac.capsule_id`); and that the
    composition's four members are all in the ledger. Any failed check stops
    the run with an error.
 
@@ -74,9 +84,12 @@ Once a reader has run the same checks on a record:
   no witness vouches for the time or the order. To have checkpoints witnessed
   in your own code, leave `CAPSULE_WITNESS` unset and set `CAPSULE_WITNESS_URL`
   to the witness you choose.
-- **Not a telemetry event.** `aac.capsule_id` on a span is a lookup aid with a
-  provisional name, not an event of the AAC
-  [telemetry-binding profile](https://github.com/action-state-group/agent-action-capsule/blob/main/docs/telemetry-binding-profile.md).
+- **Not a full telemetry event on every span.** The profile lists
+  `receipt.digest`, `action.verb` and `decision` as required, so the payment
+  span, which has no `decision`, carries a partial reference: it still finds
+  its record, but is not a conforming profile event. On the fallback path,
+  `aac.capsule_id` is only a lookup aid with a provisional name, not a profile
+  event at all.
 - **Not what the model saw.** Only the digest of the sealed decision enters
   the record; no prompt, completion or tool argument text does.
 

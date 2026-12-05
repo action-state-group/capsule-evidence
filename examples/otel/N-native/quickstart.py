@@ -7,7 +7,7 @@ through the payments tool. This quickstart:
 1. shows seal() refusing a Pydantic model with a float payout, and the Decimal fix;
 2. seals the decision inside the open ``claims.decide`` span, with the
    ``org.agentactioncapsule.otel`` block (trace and span ids as SHA-256
-   digests) and the capsule id set back on the span;
+   digests) and a reference to the record set back on the span;
 3. seals the payment the same way inside the open ``payments.pay`` span;
 4. composes the action's account: seal(who(...), can(...), did(...), audit(...));
 5. checks every record it sealed, as the ledger holds it.
@@ -31,8 +31,28 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from capsule_emit import audit, can, did, seal, who  # noqa: E402
 from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY, REVERSE_JOIN_ATTRIBUTE, build_otel_block, stamp_reverse_join  # noqa: E402
+from capsule_emit.otel import OTEL_BLOCK_KEY, build_otel_block  # noqa: E402
 from capsule_emit.verify import VerifyReason, verify_input_digest  # noqa: E402
+
+try:
+    # The AAC telemetry-binding profile's span reference: receipt.digest,
+    # action.verb and decision.
+    from capsule_emit.otel import (  # noqa: E402
+        ACTION_VERB_ATTRIBUTE,
+        DECISION_ATTRIBUTE,
+        RECEIPT_DIGEST_ATTRIBUTE,
+        stamp_capsule_reference,
+    )
+except ImportError:
+    # A release without stamp_capsule_reference (python/v0.18.0 and older):
+    # only the provisional aac.capsule_id attribute is available.
+    from capsule_emit.otel import REVERSE_JOIN_ATTRIBUTE, stamp_reverse_join  # noqa: E402
+
+    stamp_capsule_reference = None
+
+#: The claims agent's decisions as the profile's decision values. The agent's
+#: `refer` has none here: this quickstart runs only the approved claim.
+PROFILE_DECISION = {"approve": "ALLOW", "deny": "DENY"}
 
 
 def otel_block(span: Any, name: str) -> dict[str, Any]:
@@ -45,6 +65,28 @@ def otel_block(span: Any, name: str) -> dict[str, Any]:
         span_id=f"{ctx.span_id:016x}",
         parent_span_id=f"{parent:016x}" if parent is not None else None,
     )
+
+
+def stamp(span: Any, capsule_id: str, action_verb: str, decision: str | None = None) -> None:
+    """Point the live span at its record, before the span ends."""
+    if stamp_capsule_reference is not None:
+        stamp_capsule_reference(span, capsule_id, action_verb=action_verb, decision=decision)
+    else:
+        stamp_reverse_join(span, capsule_id)
+
+
+def check_reference(span: Any, record: dict[str, Any], action_verb: str, decision: str | None) -> None:
+    """Check the reference the ended span carries to its record."""
+    name, attrs = span.name, span.attributes
+    if stamp_capsule_reference is None:
+        require(attrs.get(REVERSE_JOIN_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
+        return
+    require(attrs.get(RECEIPT_DIGEST_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
+    require(attrs.get(ACTION_VERB_ATTRIBUTE) == action_verb, f"{name}: action.verb is {action_verb}")
+    if decision is None:
+        require(DECISION_ATTRIBUTE not in attrs, f"{name}: no decision")
+    else:
+        require(attrs.get(DECISION_ATTRIBUTE) == decision, f"{name}: decision is {decision}")
 
 
 def main() -> int:
@@ -72,7 +114,7 @@ def main() -> int:
             extra_compute={OTEL_BLOCK_KEY: otel_block(span, "claims.decide")},
             **common,
         )
-        stamp_reverse_join(span, capsule.capsule_id)
+        stamp(span, capsule.capsule_id, "decide_claim", PROFILE_DECISION[decision.decision])
         sealed["decision"] = capsule
         print(f"2. Decimal payout sealed: decision {decision.decision} {decision.claim_id} "
               f"payout {decision.payout} -> capsule {capsule.capsule_id[:16]}...")
@@ -87,7 +129,9 @@ def main() -> int:
             extra_compute={OTEL_BLOCK_KEY: otel_block(span, "payments.pay")},
             **common,
         )
-        stamp_reverse_join(span, capsule.capsule_id)
+        # The payment has no guard decision of its own, so the span carries a
+        # partial reference: receipt.digest and action.verb, no decision.
+        stamp(span, capsule.capsule_id, "pay_claim")
         sealed["payment"] = capsule
         print(f"3. payment {payment['payment_id']} {payment['amount']} {payment['currency']} sealed "
               f"-> capsule {capsule.capsule_id[:16]}...")
@@ -122,13 +166,23 @@ def main() -> int:
     digest = verify_input_digest(decision_record, run.decision)
     require(digest.reason is VerifyReason.VERIFIED, f"the decision digest matches the decision: {digest}")
     spans = {span.name: span for span in memory.get_finished_spans()}
-    for name, record in (("claims.decide", decision_record), ("payments.pay", payment_record)):
+    # The claim is the dataset's approve, which the profile calls ALLOW.
+    require(run.decision.decision == "approve", f"claim {CLAIM_ID} is approved")
+    references = (
+        ("claims.decide", decision_record, "decide_claim", "ALLOW"),
+        ("payments.pay", payment_record, "pay_claim", None),
+    )
+    for name, record, action_verb, decision in references:
         span = spans[name]
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         require(block["trace_id"] == sha256_hex(run.trace_id), f"{name}: trace id digest")
         require(block["span_id"] == sha256_hex(f"{span.get_span_context().span_id:016x}"), f"{name}: span id digest")
-        require(span.attributes.get(REVERSE_JOIN_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
-    require(REVERSE_JOIN_ATTRIBUTE not in spans["policy.lookup"].attributes, "policy.lookup names no record")
+        check_reference(span, record, action_verb, decision)
+    if stamp_capsule_reference is None:
+        reference, stamped = REVERSE_JOIN_ATTRIBUTE, REVERSE_JOIN_ATTRIBUTE
+    else:
+        reference, stamped = RECEIPT_DIGEST_ATTRIBUTE, "receipt.digest and action.verb, and decision on the decision span"
+    require(reference not in spans["policy.lookup"].attributes, "policy.lookup names no record")
     effect = payment_record["effect"]
     require((effect["type"], effect["status"]) == ("pay_claim", "confirmed"), f"payment effect {effect}")
     members = records[composition.capsule_id]["model_attestation"]["compute_attestation"]["composed_members"]
@@ -138,7 +192,8 @@ def main() -> int:
     print(f"5. checked all {len(records)} records in the ledger: each is well formed, unchanged since "
           "sealing and signed by the key it names; the decision digest matches the decision; decision "
           "and payment each carry the digest of their own span id and of the same trace id, and each "
-          "span names its record; the composition cites all four members, the decision in its did slot")
+          f"span names its record ({stamped}); the composition cites all four members, the decision "
+          "in its did slot")
     print(f"ledger: {ledger}")
     return 0
 
