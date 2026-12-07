@@ -13,8 +13,17 @@ results.
 
 - `insurer`: the fictitious insurer's name.
 - `exclusions`: exclusion codes and what each excludes.
-- `policies`: `policy_id`, `line`, `active` (false means lapsed),
-  `coverage_limit`, `deductible`, and the exclusion codes that apply.
+- `policies`: `policy_id`, `policyholder`, `line`, `active` (false means
+  lapsed), `coverage_limit`, `deductible`, and the exclusion codes that apply.
+  `policyholder` is `{policyholder_id, display_name}`: an invented person, so a
+  demo has a contact to group by. Both values are fictitious (ids run `PH-7xxx`
+  and names end in "(fictitious)"), covered by the file's `notice`, and
+  describe no real person. P-2001 and P-2003 share policyholder `PH-7001`, so
+  grouping by policyholder differs from grouping by policy. The decision rules
+  never read it, and it is not an input to any capsule: the quickstarts' agent
+  builds each decision from fixed fields only, and capsule-emit's OTel
+  allow-list drops `user.*` and `enduser.*` attributes.
+- `version`: bumped when the shape changes. `"2"` added `policyholder`.
 - `prior_claims`: claims already paid, for duplicate detection.
 - `claims`: inbound claims. Each has `claim_id`, `policy_id`, `loss_date`
   (YYYY-MM-DD), `peril`, `amount`, and `expected`: the `decision`
@@ -62,7 +71,8 @@ Applied in this order; the first that matches decides:
 
 [`.github/scripts/check_dataset.py`](../.github/scripts/check_dataset.py)
 (standard library only) fails on a float, NaN or repeated key, a missing,
-empty or repeated id, a malformed amount or date, a missing field or
-reference, a path label the rules do not give, one of the five paths with no
-claim, or an expected decision the rules above do not give. CI runs it on
-every pull request.
+empty or repeated id, a policy without a non-empty policyholder id and display
+name, a policyholder id with two names, no policyholder holding two policies, a
+malformed amount or date, a missing field or reference, a path label the rules
+do not give, one of the five paths with no claim, or an expected decision the
+rules above do not give. CI runs it on every pull request.

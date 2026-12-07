@@ -1,6 +1,6 @@
 {
   "dataset": "capsule-examples fictitious insurance claims",
-  "version": "1",
+  "version": "2",
   "fictitious": true,
   "notice": "Every insurer, policy, claim and amount in this file is invented for examples and tests. None describes a real company, person or event.",
   "license": "Apache-2.0",
@@ -18,6 +18,7 @@
   "policies": [
     {
       "policy_id": "P-2001",
+      "policyholder": {"policyholder_id": "PH-7001", "display_name": "Jordan Example (fictitious)"},
       "line": "homeowners",
       "active": true,
       "coverage_limit": "25000.00",
@@ -26,6 +27,7 @@
     },
     {
       "policy_id": "P-2002",
+      "policyholder": {"policyholder_id": "PH-7002", "display_name": "Casey Sample (fictitious)"},
       "line": "commercial_auto",
       "active": true,
       "coverage_limit": "15000.00",
@@ -34,6 +36,7 @@
     },
     {
       "policy_id": "P-2003",
+      "policyholder": {"policyholder_id": "PH-7001", "display_name": "Jordan Example (fictitious)"},
       "line": "homeowners",
       "active": false,
       "coverage_limit": "25000.00",
