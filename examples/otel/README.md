@@ -1,5 +1,8 @@
 # OpenTelemetry quickstarts
 
+**Presenting this?** Start with the [demo and its runbook](DEMO.md): one command,
+one trace in Jaeger, and both lookups between a span and its capsule.
+
 Six ways to produce Agent Action Capsules from an agent that already uses
 OpenTelemetry, all on the same scenario so they compare side by side: a claims
 agent decides claim C-1042 from the [claims dataset](../claims-dataset/)
@@ -31,6 +34,8 @@ Files shared by the quickstarts:
 - [`otlp_file.py`](otlp_file.py): writes the agent's spans as a Collector
   `file` exporter writes them (OTLP/JSON Lines), for options 2, 3 and 5.
 - [`checks.py`](checks.py): the record checks every quickstart ends with.
+- [`demo.sh`](demo.sh), [`demo.py`](demo.py) and [`demo_check.py`](demo_check.py):
+  the demo flow that [DEMO.md](DEMO.md) walks through.
 - [`run.sh`](run.sh): the one command each quickstart runs with. It turns
   witnessing off for the examples (`CAPSULE_WITNESS=off`) and ignores OTel
   settings in your shell that would change what they show.

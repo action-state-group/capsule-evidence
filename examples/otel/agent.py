@@ -157,6 +157,7 @@ def run_agent(
     on_decide: DecideHook | None = None,
     on_pay: PayHook | None = None,
     pay_through: PayThrough | None = None,
+    decide_attributes: dict[str, str] | None = None,
 ) -> AgentRun:
     """Run the agent on one claim under *tracer*.
 
@@ -164,10 +165,14 @@ def run_agent(
     ``payments.pay`` spans, so a caller can read the live span ids and set an
     attribute on the span before it ends. *pay_through*, when given, makes
     the payment call itself, inside the open ``payments.pay`` span.
+    *decide_attributes* replaces the ``claims.decide`` span's attributes; by
+    default it is tagged as a model call, which the quickstarts rely on.
     """
     dataset = load_dataset()
     claim = next(c for c in dataset["claims"] if c["claim_id"] == claim_id)
-    with tracer.start_as_current_span("claims.decide", attributes={"gen_ai.operation.name": "chat"}) as decide_span:
+    if decide_attributes is None:
+        decide_attributes = {"gen_ai.operation.name": "chat"}
+    with tracer.start_as_current_span("claims.decide", attributes=decide_attributes) as decide_span:
         with tracer.start_as_current_span("policy.lookup", attributes={"db.operation.name": "SELECT"}):
             decision = decide(claim, dataset)
         if on_decide is not None:
