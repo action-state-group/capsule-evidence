@@ -1,8 +1,31 @@
-# capsule-evidence
+<p align="center">
+  <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="120">
+</p>
 
-[![CI](https://github.com/action-state-group/capsule-evidence/actions/workflows/python.yml/badge.svg)](https://github.com/action-state-group/capsule-evidence/actions/workflows/python.yml)
+<h1 align="center">capsule-evidence</h1>
 
-**Record what your AI agent did — so others can check the record.**
+<p align="center">Record what your AI agent did, so others can check the record.</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/capsule-emit/"><img alt="PyPI capsule-emit" src="https://img.shields.io/pypi/v/capsule-emit?label=PyPI&color=0B8F6C"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/action-state-group/capsule-evidence"></a>
+  <a href="https://github.com/action-state-group/capsule-evidence/actions/workflows/python.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/action-state-group/capsule-evidence/python.yml?branch=main&label=build"></a>
+</p>
+
+<p align="center">
+  <a href="https://agentactioncapsule.org">agentactioncapsule.org</a> ·
+  <a href="https://agentactioncapsule.org/docs/specifications.html">Read the drafts</a> ·
+  <a href="https://agentactioncapsule.org/docs/verify-a-capsule.html">Verify a capsule</a>
+</p>
+
+## Part of Agent Action Capsule
+
+Agent Action Capsule is [proposed to AAIF](https://github.com/aaif/project-proposals/issues/80)
+as one project with four verbs: **RECORD** what an agent did, **ASK** another party for exactly
+the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
+a person.
+
+This repository serves **RECORD**, **ASK** and **SHOW**: sealing each action through a hook in the agent's harness, a store library that answers the Evidence Request, and a viewer.
 
 The published packages keep the `capsule-emit` name: PyPI `capsule-emit`, npm `@action-state-group/capsule-emit`, the `capsule-emit` crate and the Go module `github.com/action-state-group/capsule-emit/go`.
 
