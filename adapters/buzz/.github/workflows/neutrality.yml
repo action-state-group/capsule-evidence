@@ -92,8 +92,8 @@ jobs:
         env:
           NEUTRALITY_TERMS: ${{ secrets.NEUTRALITY_TERMS }}
           SCAN_ROOT: ${{ github.event_name == 'pull_request_target' && 'pr' || '.' }}
-          # Print the matched term ONLY when the run is trusted. Without this,
-          # pull_request_target would let a stranger recover the reserved list
-          # one term at a time out of the public log.
-          NEUTRALITY_REVEAL: ${{ github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository }}
+          # Never print a matched term in CI: these logs are public, so on every
+          # event a hit prints one constant verdict. For the details, run the
+          # scanner locally (AGENTS.md).
+          NEUTRALITY_REVEAL: "false"
         run: python .github/neutrality_scan.py "$SCAN_ROOT"
