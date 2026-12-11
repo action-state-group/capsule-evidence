@@ -78,6 +78,8 @@ jobs:
           persist-credentials: false
           # See the five safety properties above; nothing from ./pr is ever
           # executed, built, installed, or sourced.
+          # checkout refuses a fork head here without this opt-in.
+          allow-unsafe-pr-checkout: true
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
