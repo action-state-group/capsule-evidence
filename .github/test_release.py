@@ -460,9 +460,20 @@ REPOSITORY = "org/repo"
     ],
 )
 def test_release_notes_link_the_packages_own_changelog_at_its_tag(
-    package: str, version: str, tag: str, changelog: str
+    tmp_path: Path, package: str, version: str, tag: str, changelog: str
 ) -> None:
-    text = release_notes.notes(REPO_ROOT, package, version, tag, "HEAD", REPOSITORY)
+    # The real releases.json over a committed stand-in tree: the check runs from
+    # copies of the repository that are not git checkouts.
+    config = (REPO_ROOT / ".github/releases.json").read_text()
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/releases.json").write_text(config)
+    for entry in json.loads(config).values():
+        (tmp_path / entry["changelog"]).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / entry["changelog"]).write_text("# Changelog\n")
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "one")
+    text = release_notes.notes(tmp_path, package, version, tag, "HEAD", REPOSITORY)
     assert text == (
         f"{package} {version}. See [{changelog}]"
         f"(https://github.com/{REPOSITORY}/blob/refs/tags/{tag}/{changelog})."
