@@ -26,7 +26,8 @@ The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
    dashes, e.g. `release/crates-capsule-emit-v0.0.15`).
 2. **Review.** Open the pull request from the link in the run summary. Open it
    yourself: a pull request opened by the workflow would not start CI. Add the
-   CHANGELOG entry on the same branch if it is not in yet.
+   CHANGELOG entry on the same branch if it is not in yet (the package's own
+   `changelog` file in `.github/releases.json`; a crate keeps `rust/<crate>/CHANGELOG.md`).
    Pull requests run only the fast checks, and these workflows run nightly and
    on `main`, after the tag is cut on the merge. So before merging, run each
    on the release branch with
@@ -67,6 +68,11 @@ If a publish fails after the tag exists:
 - **Release · Tag failed before dispatching** (no publisher run exists): re-run
   the Release · Tag run. It accepts a tag and GitHub Release it already created on
   the same commit and dispatches the publisher again.
+  A package whose `changelog` path in `.github/releases.json` is missing or not
+  a file at the release commit fails the run before it creates a release, and a
+  re-run reads the same commit; the tests in `.github/test_release.py` check
+  every configured path, so a new package gets its `changelog` entry in the pull
+  request that adds it.
 
 ## Safeguards
 

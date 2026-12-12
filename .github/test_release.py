@@ -525,7 +525,7 @@ def workflow_step() -> str:
     return "\n".join(body) + "\n"
 
 
-def run_release_step(tmp_path: Path, changelog_present: bool) -> tuple[subprocess.CompletedProcess, list[str]]:
+def run_release_step(tmp_path: Path, changelog_present: bool, worktree_only: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
     """Run the real tag step for a crate bump against a local origin and a stub gh."""
     work = tmp_path / "work"
     (work / ".github").mkdir(parents=True)
@@ -537,7 +537,7 @@ def run_release_step(tmp_path: Path, changelog_present: bool) -> tuple[subproces
     (work / "rust/demo").mkdir(parents=True)
     (work / "rust/Cargo.lock").write_text(CARGO_LOCK)
     (work / "rust/demo/Cargo.toml").write_text(CARGO)
-    if changelog_present:
+    if changelog_present and not worktree_only:
         (work / "rust/demo/CHANGELOG.md").write_text("# Changelog\n")
     git(work, "init", "-q", "-b", "main")
     git(work, "add", ".")
@@ -550,12 +550,15 @@ def run_release_step(tmp_path: Path, changelog_present: bool) -> tuple[subproces
     git(tmp_path, "init", "-q", "--bare", str(origin))
     git(work, "remote", "add", "origin", str(origin))
     git(work, "push", "-q", "origin", "main")
+    if worktree_only:  # on disk but not in the release commit
+        (work / "rust/demo/CHANGELOG.md").write_text("# Changelog\n")
     stub = tmp_path / "bin"
     stub.mkdir()
     log = tmp_path / "gh.log"
     gh = stub / "gh"
     gh.write_text(
-        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$GH_LOG"\n[ "$1 $2" = "release view" ] && exit 1\nexit 0\n'
+        '#!/bin/sh\nfor a in "$@"; do printf "[%s]" "$a"; done >> "$GH_LOG"\necho >> "$GH_LOG"\n'
+        '[ "$1 $2" = "release view" ] && exit 1\nexit 0\n'
     )
     gh.chmod(0o755)
     (stub / "python").symlink_to(sys.executable)  # the workflow calls `python`
@@ -573,16 +576,34 @@ def run_release_step(tmp_path: Path, changelog_present: bool) -> tuple[subproces
 def test_the_tag_step_passes_the_crates_own_changelog_to_the_release(tmp_path: Path) -> None:
     result, calls = run_release_step(tmp_path, changelog_present=True)
     assert result.returncode == 0, result.stderr
-    create = next(call for call in calls if call.startswith("release create"))
-    assert (
-        "--notes crates/demo 0.2.4. See [rust/demo/CHANGELOG.md]"
+    create = next(call for call in calls if call.startswith("[release][create]"))
+    notes = (
+        "crates/demo 0.2.4. See [rust/demo/CHANGELOG.md]"
         f"(https://github.com/{REPOSITORY}/blob/refs/tags/crates/demo-v0.2.4/rust/demo/CHANGELOG.md)."
-    ) in create
-    assert calls[-1] == "workflow run publish-rust.yml --ref refs/tags/crates/demo-v0.2.4"
+    )
+    # One argument: the notes stay quoted in the workflow.
+    assert f"[--notes][{notes}]" in create
+    assert calls[-1] == "[workflow][run][publish-rust.yml][--ref][refs/tags/crates/demo-v0.2.4]"
 
 
-def test_the_tag_step_creates_no_release_and_dispatches_nothing_when_the_notes_fail(tmp_path: Path) -> None:
-    result, calls = run_release_step(tmp_path, changelog_present=False)
+@pytest.mark.parametrize("worktree_only", [False, True])
+def test_the_tag_step_creates_no_release_and_dispatches_nothing_when_the_notes_fail(
+    tmp_path: Path, worktree_only: bool
+) -> None:
+    # Absent everywhere, or present on disk but not in the release commit.
+    result, calls = run_release_step(tmp_path, changelog_present=worktree_only, worktree_only=worktree_only)
     assert result.returncode != 0
     assert "not a file" in result.stderr
-    assert not any(call.startswith(("release create", "workflow run")) for call in calls)
+    assert not any(call.startswith(("[release][create]", "[workflow][run]")) for call in calls)
+
+
+def test_release_notes_encode_url_special_characters(repo: Path) -> None:
+    config = json.loads((repo / ".github/releases.json").read_text())
+    config["python"]["changelog"] = "docs/Release#Notes?.md"
+    (repo / ".github/releases.json").write_text(json.dumps(config))
+    (repo / "docs").mkdir()
+    (repo / "docs/Release#Notes?.md").write_text("# Changelog\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "odd name")
+    text = release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
+    assert "/python/v0.7.0/docs/Release%23Notes%3F.md)" in text

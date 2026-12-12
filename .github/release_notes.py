@@ -20,6 +20,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 CONFIG = Path(".github/releases.json")
 
@@ -36,7 +37,9 @@ def notes(repo: Path, package: str, version: str, tag: str, commit: str, reposit
     )
     if kind.returncode != 0 or kind.stdout.strip() != "blob":
         raise ValueError(f"{changelog!r} is not a file at {commit}")
-    url = f"https://github.com/{repository}/blob/refs/tags/{tag}/{changelog}"
+    # Percent-encode so a `#` or `?` in a path or tag cannot end the URL path;
+    # `/` stays, as tag and path both use it as a separator.
+    url = f"https://github.com/{repository}/blob/refs/tags/{quote(tag)}/{quote(changelog)}"
     return f"{package} {version}. See [{changelog}]({url})."
 
 
