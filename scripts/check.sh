@@ -832,7 +832,7 @@ rust_package() {
   cargo publish --locked --dry-run -p capsule-emit-artifact
   # As in rust.yml: only when every workspace dependency is on crates.io.
   if grep -q '^  DEPS_ON_CRATES_IO: "true"' ../.github/workflows/rust.yml; then
-    cargo publish --dry-run -p capsule-emit
+    cargo publish --locked --dry-run -p capsule-emit
   fi
 }
 
