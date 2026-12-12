@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from agent_action_capsule import standard_history as sh
@@ -21,7 +22,7 @@ from agent_action_capsule.evidence_request import VerificationError
 
 from ._cll import read_checkpoint
 from .book import _verify_checkpoint_chain, check_history_card_2
-from .errors import InvalidError
+from .errors import BookError, InvalidError
 from .request import (
     DERIVATION_HISTORY_CARD,
     DERIVATION_HISTORY_CARD_2,
@@ -52,7 +53,79 @@ _STAPLE_SUBJECTS = {DERIVATION_HISTORY_CARD: "checkpoints", DERIVATION_HISTORY_C
 #: does not build.
 _CHECKED_STAPLE_SUBJECTS = {**_STAPLE_SUBJECTS, DERIVATION_STANDARD_HISTORY_3: "full_history"}
 
-__all__ = ["DERIVATION_STANDARD_HISTORY", "DERIVATION_STANDARD_HISTORY_3", "Staple", "StapleCheck", "staple", "check_staple"]
+__all__ = ["DERIVATION_STANDARD_HISTORY", "DERIVATION_STANDARD_HISTORY_3", "Staple", "StapleCheck", "staple", "check_staple",
+           "CARD_ACCEPT", "CARD_REFUSE", "CARD_NOT_CHECKED", "PropertyRow", "CardVerdict", "CardChecker",
+           "CardRefusedError", "CardNotCheckedError", "CardCheckFailedError"]
+
+#: A card checker's answers (Go ``CardState``): only ``accept`` passes a staple.
+CARD_ACCEPT = "accept"
+CARD_REFUSE = "refuse"
+CARD_NOT_CHECKED = "not_checked"
+
+
+@dataclass(frozen=True)
+class PropertyRow:
+    """One named result a checker reports, passed through without reading its name."""
+
+    name: str
+    status: str
+
+
+@dataclass(frozen=True)
+class CardVerdict:
+    """A checker's answer: a state (``CARD_ACCEPT``, ``CARD_REFUSE`` or
+    ``CARD_NOT_CHECKED``) and its property rows."""
+
+    state: str
+    properties: tuple[PropertyRow, ...] = ()
+
+
+#: ``checker(token, card)``: checks a card someone else made, given its
+#: derivation token and canonical octets.
+CardChecker = Callable[[str, bytes], CardVerdict]
+
+
+class CardRefusedError(InvalidError):
+    """The checker checked the stapled card and refused it (Go ``ErrCardRefused``)."""
+
+    def __init__(self, message: str, properties: tuple[PropertyRow, ...] = ()):
+        super().__init__(message)
+        self.properties = properties
+
+
+class CardNotCheckedError(BookError):
+    """The stapled card was not checked: the checker did not check it, or there
+    is no checker. Never success (Go ``ErrCardNotChecked``)."""
+
+    def __init__(self, message: str, properties: tuple[PropertyRow, ...] = ()):
+        super().__init__(message)
+        self.properties = properties
+
+
+class CardCheckFailedError(BookError):
+    """The checker raised or answered invalidly (Go ``ErrCardCheckFailed``)."""
+
+
+_UNSET = object()
+
+
+def _apply_checker(checker, token: str, card: bytes) -> tuple[PropertyRow, ...]:
+    """Success only for an ``accept``; a missing checker, an error, an unknown
+    state and a refusal never pass."""
+    if checker is None:
+        raise CardNotCheckedError("the stapled card is not checked: no checker")
+    try:
+        verdict = checker(token, bytes(card))
+        state, rows = verdict.state, tuple(verdict.properties)
+    except Exception as err:  # a checker that could not run, or answered in no form
+        raise CardCheckFailedError(f"the stapled card's checker failed: {err}") from None
+    if state == CARD_ACCEPT:
+        return rows
+    if state == CARD_REFUSE:
+        raise CardRefusedError("the checker refused the stapled card", rows)
+    if state == CARD_NOT_CHECKED:
+        raise CardNotCheckedError("the stapled card is not checked", rows)
+    raise CardCheckFailedError(f"the stapled card's checker failed: unknown state {state!r}")
 
 
 @dataclass(frozen=True)
@@ -74,6 +147,8 @@ class StapleCheck:
     nonce: str
     issued_at: str
     artifact: bytes
+    #: The property rows a checker accepted the card with (empty without one).
+    properties: tuple[PropertyRow, ...] = ()
 
 
 def staple(book, derivation: str) -> Staple:
@@ -101,14 +176,22 @@ def staple(book, derivation: str) -> Staple:
     return Staple(request, reply)
 
 
-def check_staple(s: Staple, holder: str) -> StapleCheck:
+def check_staple(s: Staple, holder: str, checker=_UNSET) -> StapleCheck:
     """Check that ``s`` is presented by ``holder`` (lowercase hex Ed25519)
     and stays inside the cap, as Go's ``CheckStaple`` does. Every failure is
     :class:`InvalidError`. It does not check the anchor's checkpoint, the
     card's own properties or the nonce's freshness: those are the reader's.
     A ``history_card/1`` artifact must have the card's members and nothing
     else (:func:`_history_card_form`); a ``history_card/2`` one passes the
-    seven checks of ER -03 §8.1.2 (:func:`check_history_card_2`)."""
+    seven checks of ER -03 §8.1.2 (:func:`check_history_card_2`).
+
+    ``checker(token, card) -> CardVerdict`` is a host's check of a
+    ``standard_history/1`` or ``/3`` card, in place of the built-in one. Left
+    out, the built-in check runs as before; passed as ``None`` there is no
+    checker. Only ``CARD_ACCEPT`` passes: a refusal raises
+    :class:`CardRefusedError` (an :class:`InvalidError`), a card not checked
+    :class:`CardNotCheckedError`, a checker that raised or answered invalidly
+    :class:`CardCheckFailedError`; none returns a :class:`StapleCheck`."""
     if s.request.media_type != MEDIA_TYPE_JSON or s.reply.message.media_type != MEDIA_TYPE_JSON:
         raise InvalidError("a staple's request and reply are JSON")
     parsed = read_request(s.request)
@@ -143,7 +226,10 @@ def check_staple(s: Staple, holder: str) -> StapleCheck:
         _history_card_chain(e)
     if req.derivation == DERIVATION_HISTORY_CARD_2:
         check_history_card_2(e.artifact, e.anchor_digest)
-    if req.derivation in (DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3):
+    rows: tuple[PropertyRow, ...] = ()
+    if checker is not _UNSET and req.derivation in (DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3):
+        rows = _apply_checker(checker, req.derivation, e.artifact)
+    elif req.derivation in (DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3):
         try:
             card = strict_json(e.artifact)
         except ValueError:
@@ -151,7 +237,7 @@ def check_staple(s: Staple, holder: str) -> StapleCheck:
         for name, status in sh.check_card(card, derivation=req.derivation).items():
             if status == "FAIL":
                 raise InvalidError(f"the stapled card fails {name}")
-    return StapleCheck(req.derivation, e.anchor_digest, req.nonce, e.issued_at, e.artifact)
+    return StapleCheck(req.derivation, e.anchor_digest, req.nonce, e.issued_at, e.artifact, rows)
 
 
 def _history_card_chain(e) -> None:

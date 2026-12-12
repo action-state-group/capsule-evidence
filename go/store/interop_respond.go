@@ -168,8 +168,8 @@ type SharePolicy struct {
 
 // servesStandardHistory reports whether a book with source answers
 // standard_history/1 under this policy.
-func (p SharePolicy) servesStandardHistory(source *StandardHistorySource) bool {
-	return source != nil && p.StandardHistory != "off"
+func (p SharePolicy) servesStandardHistory(has bool) bool {
+	return has && p.StandardHistory != "off"
 }
 
 // DefaultSharePolicy returns the documented defaults.
@@ -681,7 +681,7 @@ func (a *answer) run() (Reply, error) {
 	a.seal = a.statement.Relationship != RelationshipStranger
 	a.statement.Deal = a.opts.stapleDeal
 	_, isCLL := b.commitments.(cllMaterialSource)
-	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, pack: pack, hostPack: hostPack, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.standardHistory), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
+	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, pack: pack, hostPack: hostPack, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.hasStandardHistory()), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
 	d := decide(view, check, g, a.now, a.seal)
 	if d.NeedAnchor {
 		b.mu.Lock()

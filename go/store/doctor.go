@@ -160,7 +160,7 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 	pack := b.responder.Pack
 	if err == nil && pack != nil {
 		_, isCLL := b.commitments.(cllMaterialSource)
-		err = packDoctor(*pack, findings, isCLL, opts.Policy.servesStandardHistory(b.standardHistory))
+		err = packDoctor(*pack, findings, isCLL, opts.Policy.servesStandardHistory(b.hasStandardHistory()))
 	}
 	if err != nil || opts.Probe == nil {
 		return findings, err
@@ -189,7 +189,7 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 		}
 		findings = append(findings, finding)
 	}
-	if b.standardHistory != nil && opts.As != DoctorAsStranger {
+	if b.hasStandardHistory() && opts.As != DoctorAsStranger {
 		std, err := b.doctorStandardCard(ctx, opts.Policy)
 		if err != nil {
 			return nil, err
@@ -206,7 +206,7 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 // evidence_request_answered record for the asker.
 func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (DoctorFinding, error) {
 	f := DoctorFinding{Check: DoctorProbeStandardCard, State: DoctorStateMismatch}
-	if !policy.servesStandardHistory(b.standardHistory) {
+	if !policy.servesStandardHistory(b.hasStandardHistory()) {
 		f.State = DoctorStateOff
 		f.Detail = "standard_history/1 is switched off by the policy: a signed requester is refused derivation_unsupported"
 		return f, nil
@@ -258,9 +258,33 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 		f.Detail = fmt.Sprintf("the host cannot build the standard_history/1 card: %v", err)
 		return f, nil
 	}
-	if held, ok, err := policyInForce(log); err != nil {
+	held, heldOK, err := policyInForce(log)
+	if err != nil {
 		return f, err
-	} else if ok {
+	}
+	var summary *CompareResult
+	if reg := b.cardDerivations[DerivationStandardHistory]; reg.Derive != nil {
+		var policy []byte
+		if heldOK {
+			if policy, err = canonicalJSON(held); err != nil {
+				return f, err
+			}
+		}
+		result, err := reg.Compare(built.artifact, policy)
+		if err != nil || result == (CompareResult{}) {
+			f.State = DoctorStateNotChecked
+			f.Detail = "the host's standard_history/1 compare function gave no answer, so the card is not checked against the policy in force"
+			if err != nil {
+				f.Detail += ": " + err.Error()
+			}
+			return f, nil
+		}
+		if result.Mismatch != "" {
+			f.Detail = result.Mismatch
+			return f, nil
+		}
+		summary = &result
+	} else if heldOK {
 		if mismatch := cardDisagrees(built.artifact, held, b.standardHistory.HolderKind); mismatch != "" {
 			f.Detail = mismatch
 			return f, nil
@@ -268,6 +292,10 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 	}
 	f.State, f.Records, f.Card = DoctorStateMatch, []string{anchorDigest(anchor)}, built.artifact
 	f.Detail = "the standard_history/1 card a signed requester receives, whatever the tier, at the latest checkpoint; built in-process, not sent, so no record was sealed"
+	if summary != nil {
+		f.Detail += fmt.Sprintf("; window %s, %d deals counted", summary.Window, summary.Counted)
+		return f, nil
+	}
 	var card struct {
 		Window struct {
 			Months int  `json:"months"`
@@ -392,11 +420,11 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 	}
 
 	unsupported := "range and full_history are answered to no one except through a recipient-specific derivation"
-	if p0 := opts.Policy; p0.servesStandardHistory(b.standardHistory) {
+	if p0 := opts.Policy; p0.servesStandardHistory(b.hasStandardHistory()) {
 		unsupported += " or, to an authenticated requester, standard_history/1"
 	}
 	served := []string{"history_card/1", "history_card/2"}
-	if opts.Policy.servesStandardHistory(b.standardHistory) {
+	if opts.Policy.servesStandardHistory(b.hasStandardHistory()) {
 		served = append(served, "standard_history/1")
 	}
 	registered := slices.Sorted(maps.Keys(b.derivations))
@@ -440,7 +468,7 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 		stranger = "refusals only: checkpoints, history_card/1 and history_card/2 are public, but there is no checkpoint to answer with; every other subject is refused not_authorized"
 	}
 	findings = append(findings, DoctorFinding{Check: DoctorStrangerView, State: DoctorStateAnswered, Detail: stranger})
-	identified := identifiedView(p, b.derivations, p.servesStandardHistory(b.standardHistory))
+	identified := identifiedView(p, b.derivations, p.servesStandardHistory(b.hasStandardHistory()))
 	if !isCLL {
 		identified = "refusals only: this book serves no anchors, so every request is refused"
 	}

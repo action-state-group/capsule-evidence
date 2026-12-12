@@ -134,6 +134,8 @@ DERIVATION_STANDARD_HISTORY = sh.DERIVATION
 
 __all__ = [
     "StandardHistorySource",
+    "CardDerivation",
+    "DeriveInput",
     "derive_standard_history",
     "DEFAULT_DEVELOPER",
     "DEFAULT_MAX_REQUEST_BYTES",
@@ -485,6 +487,49 @@ class StandardHistorySource:
             raise InvalidError("standard history needs its inputs")
 
 
+@dataclass(frozen=True)
+class DeriveInput:
+    """What a registered :class:`CardDerivation` derives a card from, in plain
+    values (Go ``DeriveInput``): the anchor's wire pin and profile time, the
+    profile time of the same snapshot's first checkpoint (the card's
+    ``since``, SH §5.1), and the servable records the anchor covers, in log
+    order."""
+
+    anchor: str
+    anchor_time: str
+    first_checkpoint_time: str
+    records: tuple[Record, ...]
+
+
+@dataclass(frozen=True)
+class CardDerivation:
+    """A host's implementation of one card token (``Book(card_derivations=...)``;
+    only ``standard_history/1`` today). The store keeps the gate, the anchor,
+    the reply envelope and the seal; the host owns what the card means.
+
+    ``derive(input)`` returns the card's bytes. It runs after the book's lock
+    is released, on a snapshot, so it may take time and must not call back
+    into the book; its result must depend on its argument only, so the card
+    does not depend on who asks. The host checks the card with its own
+    checker: the store checks only that the bytes are one JCS JSON object.
+    Only a trusted host registers. Python has no doctor, so no compare."""
+
+    derive: Callable[[DeriveInput], bytes]
+
+    def validate(self) -> None:
+        if not callable(self.derive):
+            raise InvalidError("a card derivation needs its derive function")
+
+
+def _jcs_object(octets: bytes) -> None:
+    try:
+        card = strict_json(octets)
+    except ValueError as err:
+        raise InvalidError(f"the registered standard history card is not one JCS JSON object: {err}") from None
+    if not isinstance(card, dict) or jcs(card) != octets:
+        raise InvalidError("the registered standard history card is not one JCS JSON object")
+
+
 def derive_standard_history(holder_kind: str, *, anchor: str, anchor_time: str, first_checkpoint_time: str,
                             policy: Mapping[str, Any], deals: Sequence[Mapping[str, Any]]) -> bytes:
     """The ``standard_history/1`` card as of the anchor, in its JCS octets
@@ -581,9 +626,16 @@ class Book:
         originals: Any = None,
         indexes: Sequence[Any] | None = None,
         standard_history: StandardHistorySource | None = None,
+        card_derivations: Mapping[str, CardDerivation] | None = None,
     ):
         if standard_history is not None:
             standard_history.validate()
+        registrations = dict(card_derivations or {})
+        for token, registration in registrations.items():
+            if token != DERIVATION_STANDARD_HISTORY:
+                raise InvalidError(f"no card derivation is registered for {token!r}")
+            registration.validate()
+        self._card_derivations = registrations
         if not book_id or not operator.strip() or not (developer or DEFAULT_DEVELOPER).strip():
             raise InvalidError("book id, operator and developer must not be empty")
         self._standard_history = standard_history
@@ -1368,6 +1420,7 @@ class _Snapshot:
         # mid-answer is not seen by it).
         self._derivations = dict(book._derivations) if derivations is None else derivations
         self._standard_history = book._standard_history
+        self._card_derivations = book._card_derivations
         self._responder = book._responder
         self._signer = book._signer
         self._substrate = book._substrate
@@ -1617,7 +1670,7 @@ class _Answer:
 
         def derivation(name: str):
             if name == DERIVATION_STANDARD_HISTORY:
-                return ("full_history",) if book._standard_history is not None else None
+                return ("full_history",) if DERIVATION_STANDARD_HISTORY in book._card_derivations or book._standard_history is not None else None
             entry = derivations.get(name)
             return None if entry is None else entry.forms
 
@@ -1728,6 +1781,13 @@ class _Answer:
         book = self.log
         source = book._standard_history
         records = [_detached(book._records[book._order[leaf]]) for leaf in leaves]
+        registered = book._card_derivations.get(DERIVATION_STANDARD_HISTORY)
+        if registered is not None:
+            card = registered.derive(DeriveInput(
+                anchor=anchor.anchor_digest, anchor_time=profile_time_ns(anchor.issued_at_ns),
+                first_checkpoint_time=profile_time_ns(view.checkpoints[0].issued_at_ns), records=tuple(records)))
+            _jcs_object(card)
+            return card
         policy, deals = source.inputs(anchor, records)
         return derive_standard_history(
             source.holder_kind, anchor=anchor.anchor_digest, anchor_time=profile_time_ns(anchor.issued_at_ns),
