@@ -75,6 +75,56 @@ def test_a_registration_wins_over_the_source(monkeypatch: pytest.MonkeyPatch) ->
     assert reply.envelope is not None
 
 
+def test_a_stranger_never_reaches_a_registered_derive() -> None:
+    seen: list[eb.DeriveInput] = []
+    b = _registered(_like_source(seen))
+    reply, case = _ask(b, "", b.checkpoint().anchor_digest)
+    assert reply.refusal is not None
+    assert seen == []
+
+
+def test_append_completes_while_a_registered_derive_blocks() -> None:
+    entered, release = threading.Event(), threading.Event()
+    inner = _like_source()
+
+    def derive(inp: eb.DeriveInput) -> bytes:
+        entered.set()
+        assert release.wait(5)
+        return inner(inp)
+
+    b = _registered(derive)
+    pin = b.checkpoint().anchor_digest
+    out: list[Any] = []
+    t = threading.Thread(target=lambda: out.append(_ask(b, "carol", pin)))
+    t.start()
+    assert entered.wait(5)
+    done = threading.Event()
+
+    def append() -> None:
+        b.append(eb.Entry("observation", EPISTEMIC["observed_event"]))
+        done.set()
+
+    w = threading.Thread(target=append)
+    w.start()
+    assert done.wait(5), "the book's lock was held while the host derived"
+    release.set()
+    t.join(5)
+    w.join(5)
+    assert out and out[0][0].envelope is not None
+
+
+def test_an_older_pin_gives_the_host_only_what_that_anchor_covers() -> None:
+    seen: list[eb.DeriveInput] = []
+    b = _registered(_like_source(seen))
+    pin = b.checkpoint().anchor_digest
+    b.append(eb.Entry("observation", EPISTEMIC["observed_event"]))
+    assert b.checkpoint().anchor_digest != pin
+    reply, _ = _ask(b, "carol", pin)
+    assert reply.envelope is not None
+    assert seen[-1].anchor == pin
+    assert [r.header.record_type for r in seen[-1].records].count("observation") == 1
+
+
 @pytest.mark.parametrize("card", [b"nope", b"[]", b'{"b":1, "a":2}', b'{"a":1}x', "text", None, b'{"a":NaN}'])
 def test_bytes_that_are_not_one_jcs_object_are_never_served(card: bytes) -> None:
     b = _registered(lambda inp: card)
@@ -127,6 +177,8 @@ def test_a_checker_that_accepts_passes_with_its_rows_and_cannot_alter_the_card()
     (None, eb.CardCheckFailedError),
     (eb.CardVerdict(eb.CARD_ACCEPT, "oops"), eb.CardCheckFailedError),  # type: ignore[arg-type]
     (eb.CardVerdict(eb.CARD_ACCEPT, ("row",)), eb.CardCheckFailedError),  # type: ignore[arg-type]
+    (eb.CardVerdict(eb.CARD_ACCEPT, (eb.PropertyRow(None, "PASS"),)), eb.CardCheckFailedError),  # type: ignore[arg-type]
+    (eb.CardVerdict(eb.CARD_ACCEPT, (eb.PropertyRow("p", {"x": 1}),)), eb.CardCheckFailedError),  # type: ignore[arg-type]
     (eb.CardVerdict(1), eb.CardCheckFailedError),  # type: ignore[arg-type]
     ("accept", eb.CardCheckFailedError),
 ])

@@ -122,7 +122,8 @@ def _apply_checker(checker, token: str, card: bytes) -> tuple[PropertyRow, ...]:
     # the form, whatever the rows mean (that is the host's).
     if (not isinstance(verdict, CardVerdict) or not isinstance(verdict.state, str)
             or not isinstance(verdict.properties, (tuple, list))
-            or not all(isinstance(r, PropertyRow) for r in verdict.properties)):
+            or not all(isinstance(r, PropertyRow) and isinstance(r.name, str) and isinstance(r.status, str)
+                   for r in verdict.properties)):
         raise CardCheckFailedError("the stapled card's checker answered in no known form")
     state, rows = verdict.state, tuple(verdict.properties)
     if state == CARD_ACCEPT:

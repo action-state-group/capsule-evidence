@@ -371,3 +371,43 @@ func TestCheckStapleWithHandsAMalformedCardToTheChecker(t *testing.T) {
 	_, err = CheckStapleWith(s, holder, func(string, []byte) (CardVerdict, error) { return CardVerdict{State: CardNotChecked}, nil })
 	require.ErrorIs(t, err, ErrCardNotChecked)
 }
+
+// An older pin gives the host only what that anchor covers.
+func TestRegisteredDeriveSeesOnlyWhatAnOlderAnchorCovers(t *testing.T) {
+	var seen []DeriveInput
+	book := registeredBook(t, registeredDerive(&seen))
+	pin := anchorPin(t, book)
+	mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
+	require.NotEqual(t, pin, anchorPin(t, book))
+	mustEnvelope(t, askStandardHistory(t, book, "carol", "counterparties", pin))
+	require.NotEmpty(t, seen)
+	last := seen[len(seen)-1]
+	assert.Equal(t, pin, last.Anchor)
+	observations := 0
+	for _, r := range last.Records {
+		if r.Header.RecordType == "observation" {
+			observations++
+		}
+	}
+	assert.Equal(t, 1, observations)
+}
+
+// A signed /1 card the built-in check would pass or refuse is the checker's
+// to judge under CheckStapleWith: the checker is handed exactly the signed bytes.
+func TestCheckStapleWithHandsTheSignedCardBytesToTheChecker(t *testing.T) {
+	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	holder := KeyID(book.signer)
+	s, err := book.Staple(context.Background(), DerivationStandardHistory)
+	require.NoError(t, err)
+	bad := []byte(`{"not":"a card"}`)
+	s.Reply = resigned(t, book, s.Reply, func(e *Envelope) { e.Artifact, e.ArtifactDigest = bad, digestBytes(bad) })
+	_, err = CheckStaple(s, holder)
+	require.ErrorIs(t, err, ErrInvalid) // the built-in check refuses it
+	var handed []byte
+	_, err = CheckStapleWith(s, holder, func(_ string, card []byte) (CardVerdict, error) {
+		handed = card
+		return CardVerdict{State: CardRefuse}, nil
+	})
+	require.ErrorIs(t, err, ErrCardRefused)
+	assert.Equal(t, string(bad), string(handed))
+}
