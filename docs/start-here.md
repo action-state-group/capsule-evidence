@@ -8,7 +8,7 @@
 
 ## 2. The one call
 
-**You already log what your agent does. Move that log to the effect boundary — the moment an action takes effect — and call `seal()` instead of `log()`.** Same habit you already have, one extra benefit: every call appends one entry to a local, append-only ledger and its digest is witnessed — together a **witnessed, verifiable ledger** of what your agent did, checkable by anyone. If you know git: `seal()` is `git commit` for your agent's actions.
+**You already log what your agent does. Move that log to the effect boundary — the moment an action takes effect — and call `seal()` instead of `log()`.** Same habit you already have, one extra benefit: every call appends one entry to a local, append-only ledger and, once you name a witness, its checkpoint is witnessed — together a **witnessed, verifiable ledger** of what your agent did, checkable by anyone. If you know git: `seal()` is `git commit` for your agent's actions.
 
 ```python
 from capsule_emit import seal
@@ -53,9 +53,9 @@ You never touch this to *use* `seal()` — but it's what makes the ledger verifi
 
 **What one `seal()` actually does — and doesn't:**
 - **Now, at the call:** canonicalizes and digests your payload (the raw value stays on your machine), **self-signs** the capsule with your producer key — a *self-attested* signature, you vouching for your own record — and **appends it as a leaf** to your local CLL. `cap.seq` is that leaf's position; it's in the log immediately, before any checkpoint.
-- **Later, on cadence** (every ~100 records or ~15 min, or right away if you `push()`): the whole log is committed into one ~200-byte **checkpoint**, sent to the witness, which **stamps** it — and your leaf inherits that stamp through its inclusion proof.
+- **Later, on cadence** (every ~100 records or ~15 min, or right away if you `push()`): the whole log is committed into one ~200-byte **checkpoint**, sent to the witness you named, which **stamps** it — and your leaf inherits that stamp through its inclusion proof.
 
-`seal()` doesn't fetch a witnessed receipt for the payload the moment you call it — it signs it and drops it in the MMR; the *independent* confirmation arrives with the next checkpoint. (The per-record `signature` is self-attested and immediate; the *witness* stamp is what comes later, via CLL.)
+`seal()` doesn't fetch a witnessed receipt for the payload the moment you call it — it signs it and drops it in the MMR; the *independent* confirmation arrives with the next checkpoint, if you named a witness. (The per-record `signature` is self-attested and immediate; the *witness* stamp is what comes later, via CLL.)
 
 If you know git, you already know the shape:
 
