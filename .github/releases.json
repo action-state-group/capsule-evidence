@@ -4,6 +4,7 @@
     "manifest": "python/pyproject.toml",
     "tag_prefix": "python/v",
     "workflow": "publish-python.yml",
+    "changelog": "CHANGELOG.md",
     "dependents": [
       "python-store/pyproject.toml"
     ]
@@ -12,26 +13,30 @@
     "kind": "python",
     "manifest": "python-store/pyproject.toml",
     "tag_prefix": "python-store/v",
-    "workflow": "publish-python-store.yml"
+    "workflow": "publish-python-store.yml",
+    "changelog": "python-store/CHANGELOG.md"
   },
   "ts": {
     "kind": "npm",
     "manifest": "ts/package.json",
     "tag_prefix": "ts/v",
-    "workflow": "publish-ts.yml"
+    "workflow": "publish-ts.yml",
+    "changelog": "CHANGELOG.md"
   },
   "crates/capsule-emit": {
     "kind": "cargo",
     "manifest": "rust/capsule-emit/Cargo.toml",
     "lockfile": "rust/Cargo.lock",
     "tag_prefix": "crates/capsule-emit-v",
-    "workflow": "publish-rust.yml"
+    "workflow": "publish-rust.yml",
+    "changelog": "rust/capsule-emit/CHANGELOG.md"
   },
   "crates/capsule-emit-artifact": {
     "kind": "cargo",
     "manifest": "rust/capsule-emit-artifact/Cargo.toml",
     "lockfile": "rust/Cargo.lock",
     "tag_prefix": "crates/capsule-emit-artifact-v",
-    "workflow": "publish-rust.yml"
+    "workflow": "publish-rust.yml",
+    "changelog": "rust/capsule-emit-artifact/CHANGELOG.md"
   }
 }
