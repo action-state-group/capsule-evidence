@@ -7,8 +7,11 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.17
+
 ### Changed
 
+- Requires `capsule-emit-artifact` 0.0.5 (was 0.0.4), the first version with record classes (`RecordClass`, `check_class`) that `legacy_ledger` uses.
 - **Breaking:** `capsule::capsule_reference` writes `type: "agent-action-capsule"` (was `"capsule"`), the one artifact type Agent Action Capsule declares (-07 §5.5.5). A record that carries it gets a new `capsule_id`, and verdicts change once you take this version (capsule-evidence#793):
   - a reference to the record's own `chain.parent_capsule_id` is now an error, `reference_duplicates_chain_parent` (under `"capsule"` the verifiers do not make that comparison). Remove that reference before upgrading.
   - a digest that is not 64 lowercase hexadecimal characters is now an error, `reference_malformed`.
