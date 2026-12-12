@@ -70,9 +70,11 @@ The git picture goes only so far: pushing does not stop a force-push, and witnes
 
 ### What a witness stamp shows
 
+The witness's receipt says which kind it is: `observed-only` (the witness only saw the checkpoint) or `mmr-verified` (the witness also checked that it extends the one before).
+
 - **Shows:** this checkpoint, and the records it commits to in their order, existed by the time on the witness's receipt. With an `mmr-verified` receipt the witness also checked that the checkpoint extends one it saw before, so the records that earlier checkpoint committed were not deleted or reordered between the two checkpoints.
 - **Does not show:** with an `observed-only` receipt, that no record was deleted or reordered before the checkpoint, or that a later checkpoint still contains the records. Even with `mmr-verified`, records added and removed between two checkpoints are not covered, and the witness is trusted to be honest. Neither receipt shows that a record's content is true, or that every reader was shown the same history.
-- **What catches a deleted or reordered record:** comparing the ledger with a signed checkpoint the reader trusts independently of the producer, such as one the reader kept earlier; that shows a deletion or a move only among the records that checkpoint covers, not records after it. Checking records one at a time does not. See [which check catches a deleted or reordered record](why-anchoring.md#which-check-catches-a-deleted-or-reordered-record) and [what trust tier a checkpoint reaches](checkpoint.md).
+- **What catches a deleted or reordered record:** comparing the ledger with a signed checkpoint the reader trusts independently of the producer, such as one the reader kept earlier, or one held by a witness that checks each new checkpoint against the one before; that shows a deletion or a move only among the records that checkpoint covers, not records after it. Checking records one at a time does not. See [which check catches a deleted or reordered record](why-anchoring.md#which-check-catches-a-deleted-or-reordered-record) and the trust-tier part of [checkpoint.md](checkpoint.md).
 
 ## 6. Grow into depth, only when needed
 
