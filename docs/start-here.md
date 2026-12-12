@@ -49,7 +49,7 @@ At **each consequential action** — the moments where "did your agent really do
 
 ## 5. What's underneath: the Checkpointed Local Log (CLL)
 
-You never touch this to *use* `seal()` — but it's what makes the ledger verifiable, and it's worth 30 seconds. Under every `seal()` is a **Checkpointed Local Log (CLL)**: an append-only Merkle log on your own disk. `seal()` appends a leaf; on a cadence the library folds the whole history into one ~200-byte **checkpoint** and sends *only that* to a **witness** — an independent service that stamps it with the time it saw it. What that stamp shows, and what it doesn't, is spelled out [below](#what-a-witness-stamp-shows). Your payloads never leave; only the checkpoint does.
+You never touch this to *use* `seal()` — but it's what makes the ledger verifiable, and it's worth 30 seconds. Under every `seal()` is a **Checkpointed Local Log (CLL)**: an append-only Merkle log on your own disk. `seal()` appends a leaf; on a cadence the library folds the whole history into one ~200-byte **checkpoint** and, once you name a witness, sends *only that* to a **witness** — an independent service that stamps it with the time it saw it. What that stamp shows, and what it doesn't, is spelled out [below](#what-a-witness-stamp-shows). Your payloads never leave; only the checkpoint does.
 
 **What one `seal()` actually does — and doesn't:**
 - **Now, at the call:** canonicalizes and digests your payload (the raw value stays on your machine), **self-signs** the capsule with your producer key — a *self-attested* signature, you vouching for your own record — and **appends it as a leaf** to your local CLL. `cap.seq` is that leaf's position; it's in the log immediately, before any checkpoint.
@@ -70,9 +70,9 @@ The git picture goes only so far: pushing does not stop a force-push, and witnes
 
 ### What a witness stamp shows
 
-- **Shows:** this checkpoint, and the records it commits to in their order, existed by the time on the witness's receipt. With an `mmr-verified` receipt the witness also checked that the checkpoint extends one it saw before, so the records that earlier checkpoint committed were not deleted or reordered since.
-- **Does not show:** with an `observed-only` receipt, that no record was deleted or reordered before the checkpoint, or that a later checkpoint still contains the records. Even with `mmr-verified`, records added and removed between two checkpoints are not covered, and the witness is trusted to be honest.
-- **What catches a deleted or reordered record:** comparing the whole ledger with a signed checkpoint the reader trusts independently of the producer, such as one the reader kept earlier. Checking records one at a time does not. See [which check catches a deleted or reordered record](why-anchoring.md#which-check-catches-a-deleted-or-reordered-record) and [what trust tier a checkpoint reaches](checkpoint.md).
+- **Shows:** this checkpoint, and the records it commits to in their order, existed by the time on the witness's receipt. With an `mmr-verified` receipt the witness also checked that the checkpoint extends one it saw before, so the records that earlier checkpoint committed were not deleted or reordered between the two checkpoints.
+- **Does not show:** with an `observed-only` receipt, that no record was deleted or reordered before the checkpoint, or that a later checkpoint still contains the records. Even with `mmr-verified`, records added and removed between two checkpoints are not covered, and the witness is trusted to be honest. Neither receipt shows that a record's content is true, or that every reader was shown the same history.
+- **What catches a deleted or reordered record:** comparing the ledger with a signed checkpoint the reader trusts independently of the producer, such as one the reader kept earlier; that shows a deletion or a move only among the records that checkpoint covers, not records after it. Checking records one at a time does not. See [which check catches a deleted or reordered record](why-anchoring.md#which-check-catches-a-deleted-or-reordered-record) and [what trust tier a checkpoint reaches](checkpoint.md).
 
 ## 6. Grow into depth, only when needed
 
