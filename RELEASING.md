@@ -68,11 +68,12 @@ If a publish fails after the tag exists:
 - **Release · Tag failed before dispatching** (no publisher run exists): re-run
   the Release · Tag run. It accepts a tag and GitHub Release it already created on
   the same commit and dispatches the publisher again.
-  A package whose `changelog` path in `.github/releases.json` is missing or not
-  a file at the release commit fails the run before it creates a release, and a
-  re-run reads the same commit; the tests in `.github/test_release.py` check
-  every configured path, so a new package gets its `changelog` entry in the pull
-  request that adds it.
+- **Release · Tag failed on a `changelog` path** (missing from
+  `.github/releases.json`, or not a file at the release commit): no release was
+  created, and a re-run reads the same commit and fails again. Fix the entry on
+  `main`, then release the package again as a new version. The tests in
+  `.github/test_release.py` check every configured path, so a new package gets
+  its `changelog` entry in the pull request that adds it.
 
 ## Safeguards
 

@@ -599,11 +599,12 @@ def test_the_tag_step_creates_no_release_and_dispatches_nothing_when_the_notes_f
 
 def test_release_notes_encode_url_special_characters(repo: Path) -> None:
     config = json.loads((repo / ".github/releases.json").read_text())
-    config["python"]["changelog"] = "docs/Release#Notes?.md"
+    config["python"]["changelog"] = "docs/Release#Notes?[x].md"
     (repo / ".github/releases.json").write_text(json.dumps(config))
     (repo / "docs").mkdir()
-    (repo / "docs/Release#Notes?.md").write_text("# Changelog\n")
+    (repo / "docs/Release#Notes?[x].md").write_text("# Changelog\n")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "odd name")
     text = release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
-    assert "/python/v0.7.0/docs/Release%23Notes%3F.md)" in text
+    assert "/python/v0.7.0/docs/Release%23Notes%3F%5Bx%5D.md)" in text
+    assert "[docs/Release#Notes?\\[x\\].md](" in text

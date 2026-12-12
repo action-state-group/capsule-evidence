@@ -40,7 +40,8 @@ def notes(repo: Path, package: str, version: str, tag: str, commit: str, reposit
     # Percent-encode so a `#` or `?` in a path or tag cannot end the URL path;
     # `/` stays, as tag and path both use it as a separator.
     url = f"https://github.com/{repository}/blob/refs/tags/{quote(tag)}/{quote(changelog)}"
-    return f"{package} {version}. See [{changelog}]({url})."
+    label = changelog.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    return f"{package} {version}. See [{label}]({url})."
 
 
 def main(argv: list[str] | None = None) -> None:
