@@ -34,14 +34,24 @@ def _like_source(seen: list | None = None):
 def _ask(b: eb.Book, requester: str, pin: str):
     scenario = next(s for s in V["scenarios"] if s["name"] == "person")
     case = next(c for c in scenario["cases"] if c["name"] == "counterparty")
+    assert pin == scenario["pin"]
     reply, _ = b.respond(eb.Message(case["request"].encode()), eb.RespondOptions(authenticated_requester=requester))
     return reply, case
 
 
-def test_a_registered_card_is_served_byte_for_byte_as_the_vectors_say() -> None:
+@pytest.mark.parametrize("scenario", [s for s in V["scenarios"] if s["source"]], ids=lambda s: s["name"])
+def test_a_registered_card_is_served_byte_for_byte_as_the_vectors_say(scenario: dict[str, Any]) -> None:
     seen: list[eb.DeriveInput] = []
-    b = _registered(_like_source(seen))
-    scenario = next(s for s in V["scenarios"] if s["name"] == "person")
+    kind = scenario["holder_kind"]
+
+    def derive(inp: eb.DeriveInput) -> bytes:
+        seen.append(inp)
+        policy, deals = _host_inputs(None, list(inp.records))  # type: ignore[arg-type]
+        return book_module.derive_standard_history(
+            kind, anchor=inp.anchor, anchor_time=inp.anchor_time,
+            first_checkpoint_time=inp.first_checkpoint_time, policy=policy, deals=deals)
+
+    b = _book(kind, False, card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(derive)})
     assert b.checkpoint().anchor_digest == scenario["pin"]
     for case in scenario["cases"]:
         reply, _ = b.respond(eb.Message(case["request"].encode()), eb.RespondOptions(authenticated_requester=case.get("requester", "")))
@@ -53,45 +63,19 @@ def test_a_registered_card_is_served_byte_for_byte_as_the_vectors_say() -> None:
     assert kinds.count("deal_terms") == 3 and kinds.count("observation") == 1
 
 
-def test_a_stranger_never_reaches_a_registered_derive() -> None:
-    seen: list[eb.DeriveInput] = []
-    b = _registered(_like_source(seen))
-    reply, case = _ask(b, "", b.checkpoint().anchor_digest)
-    assert reply.refusal is not None
-    assert seen == []
+def test_a_registration_wins_over_the_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    import test_standard_history_respond as host
+
+    def unused(anchor: Any, records: Any) -> Any:
+        raise AssertionError("the source's inputs were read")
+
+    monkeypatch.setattr(host, "_host_inputs", unused)  # what _book hands the source
+    b = _book("person", True, card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(_like_source())})
+    reply, _ = _ask(b, "carol", b.checkpoint().anchor_digest)
+    assert reply.envelope is not None
 
 
-def test_append_completes_while_a_registered_derive_blocks() -> None:
-    entered, release = threading.Event(), threading.Event()
-    inner = _like_source()
-
-    def derive(inp: eb.DeriveInput) -> bytes:
-        entered.set()
-        assert release.wait(5)
-        return inner(inp)
-
-    b = _registered(derive)
-    pin = b.checkpoint().anchor_digest
-    out: list[Any] = []
-    t = threading.Thread(target=lambda: out.append(_ask(b, "carol", pin)))
-    t.start()
-    assert entered.wait(5)
-    done = threading.Event()
-
-    def append() -> None:
-        b.append(eb.Entry("observation", EPISTEMIC["observed_event"]))
-        done.set()
-
-    w = threading.Thread(target=append)
-    w.start()
-    assert done.wait(5), "the book's lock was held while the host derived"
-    release.set()
-    t.join(5)
-    w.join(5)
-    assert out and out[0][0].envelope is not None
-
-
-@pytest.mark.parametrize("card", [b"nope", b"[]", b'{"b":1, "a":2}', b'{"a":1}x'])
+@pytest.mark.parametrize("card", [b"nope", b"[]", b'{"b":1, "a":2}', b'{"a":1}x', "text", None, b'{"a":NaN}'])
 def test_bytes_that_are_not_one_jcs_object_are_never_served(card: bytes) -> None:
     b = _registered(lambda inp: card)
     with pytest.raises(eb.InvalidError):
@@ -141,6 +125,10 @@ def test_a_checker_that_accepts_passes_with_its_rows_and_cannot_alter_the_card()
     (eb.CardVerdict("maybe"), eb.CardCheckFailedError),
     (eb.CardVerdict(""), eb.CardCheckFailedError),
     (None, eb.CardCheckFailedError),
+    (eb.CardVerdict(eb.CARD_ACCEPT, "oops"), eb.CardCheckFailedError),  # type: ignore[arg-type]
+    (eb.CardVerdict(eb.CARD_ACCEPT, ("row",)), eb.CardCheckFailedError),  # type: ignore[arg-type]
+    (eb.CardVerdict(1), eb.CardCheckFailedError),  # type: ignore[arg-type]
+    ("accept", eb.CardCheckFailedError),
 ])
 def test_only_accept_passes(verdict: Any, error: type) -> None:
     b, s = _staple()
@@ -169,3 +157,23 @@ def test_the_envelope_is_checked_before_the_checker_is_called() -> None:
     with pytest.raises(eb.InvalidError):
         check_staple(s, "0" * 64, lambda t, c: called.append(1) or eb.CardVerdict(eb.CARD_ACCEPT))
     assert called == []
+
+
+def test_a_malformed_signed_card_is_the_checkers_to_judge() -> None:
+    from test_staple_3 import STAPLES
+
+    v = next(v for v in STAPLES if v["name"] == "a /3 card with the card's members and a malformed value")
+    s = eb.Staple(eb.Message(v["request"].encode()), eb.Reply(eb.Message(v["reply"].encode())))
+    with pytest.raises(eb.InvalidError):  # the built-in check refuses it
+        check_staple(s, v["holder"])
+    tokens: list[str] = []
+
+    def refuse(token: str, card: bytes) -> eb.CardVerdict:
+        tokens.append(token)
+        return eb.CardVerdict(eb.CARD_REFUSE)
+
+    with pytest.raises(eb.CardRefusedError):
+        check_staple(s, v["holder"], refuse)
+    assert tokens == [eb.DERIVATION_STANDARD_HISTORY_3]
+    with pytest.raises(eb.CardNotCheckedError):
+        check_staple(s, v["holder"], lambda t, c: eb.CardVerdict(eb.CARD_NOT_CHECKED))

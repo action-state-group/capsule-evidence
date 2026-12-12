@@ -116,9 +116,15 @@ def _apply_checker(checker, token: str, card: bytes) -> tuple[PropertyRow, ...]:
         raise CardNotCheckedError("the stapled card is not checked: no checker")
     try:
         verdict = checker(token, bytes(card))
-        state, rows = verdict.state, tuple(verdict.properties)
-    except Exception as err:  # a checker that could not run, or answered in no form
+    except Exception as err:  # a checker that could not run
         raise CardCheckFailedError(f"the stapled card's checker failed: {err}") from None
+    # A malformed answer is never success: the verdict and its rows must have
+    # the form, whatever the rows mean (that is the host's).
+    if (not isinstance(verdict, CardVerdict) or not isinstance(verdict.state, str)
+            or not isinstance(verdict.properties, (tuple, list))
+            or not all(isinstance(r, PropertyRow) for r in verdict.properties)):
+        raise CardCheckFailedError("the stapled card's checker answered in no known form")
+    state, rows = verdict.state, tuple(verdict.properties)
     if state == CARD_ACCEPT:
         return rows
     if state == CARD_REFUSE:
@@ -178,9 +184,9 @@ def staple(book, derivation: str) -> Staple:
 
 def check_staple(s: Staple, holder: str, checker=_UNSET) -> StapleCheck:
     """Check that ``s`` is presented by ``holder`` (lowercase hex Ed25519)
-    and stays inside the cap, as Go's ``CheckStaple`` does. Every failure is
-    :class:`InvalidError`. It does not check the anchor's checkpoint, the
-    card's own properties or the nonce's freshness: those are the reader's.
+    and stays inside the cap, as Go's ``CheckStaple`` does. Every failure of the
+    staple itself is :class:`InvalidError`; a host checker's outcomes are below.
+    It does not check the anchor's checkpoint, the card's own properties or the nonce's freshness: those are the reader's.
     A ``history_card/1`` artifact must have the card's members and nothing
     else (:func:`_history_card_form`); a ``history_card/2`` one passes the
     seven checks of ER -03 §8.1.2 (:func:`check_history_card_2`).

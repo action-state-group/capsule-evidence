@@ -69,19 +69,12 @@ func (b *Book) standardHistoryCard(ctx context.Context, view *bookView, anchor C
 		return b.registeredCard(ctx, view, anchor, leaves)
 	}
 	source := b.standardHistory
-	records := make([]Record, len(leaves))
-	for i, leaf := range leaves {
-		records[i] = view.log[leaf].detached()
-	}
-	policy, deals, err := source.Inputs(ctx, anchor, records)
+	in := deriveInput(view, anchor, leaves)
+	policy, deals, err := source.Inputs(ctx, anchor, in.Records)
 	if err != nil {
 		return builtArtifact{}, err
 	}
-	asOf := standardhistory.AsOf{
-		Anchor:              anchorDigest(anchor),
-		AnchorTime:          evidencerequest.ProfileTime(anchor.IssuedAt),
-		FirstCheckpointTime: evidencerequest.ProfileTime(view.checkpoints[0].IssuedAt),
-	}
+	asOf := standardhistory.AsOf{Anchor: in.Anchor, AnchorTime: in.AnchorTime, FirstCheckpointTime: in.FirstCheckpointTime}
 	card, err := DeriveStandardHistory(source.HolderKind, asOf, policy, deals)
 	if err != nil {
 		return builtArtifact{}, err

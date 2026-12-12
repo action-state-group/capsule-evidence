@@ -63,19 +63,26 @@ func (b *Book) hasStandardHistory() bool {
 	return b.cardDerivations[DerivationStandardHistory].Derive != nil || b.standardHistory != nil
 }
 
-// registeredCard builds the standard_history/1 card as of anchor through the
-// host's registration; the caller has checked the registration exists.
-func (b *Book) registeredCard(ctx context.Context, view *bookView, anchor Checkpoint, leaves []uint64) (builtArtifact, error) {
+// deriveInput is what a host derives the card from: the anchor's wire pin
+// and time, the first checkpoint's time and the detached servable records.
+// Both the registered and the source path read it, so they see one snapshot.
+func deriveInput(view *bookView, anchor Checkpoint, leaves []uint64) DeriveInput {
 	records := make([]Record, len(leaves))
 	for i, leaf := range leaves {
 		records[i] = view.log[leaf].detached()
 	}
-	card, err := b.cardDerivations[DerivationStandardHistory].Derive(ctx, DeriveInput{
+	return DeriveInput{
 		Anchor:              anchorDigest(anchor),
 		AnchorTime:          evidencerequest.ProfileTime(anchor.IssuedAt),
 		FirstCheckpointTime: evidencerequest.ProfileTime(view.checkpoints[0].IssuedAt),
 		Records:             records,
-	})
+	}
+}
+
+// registeredCard builds the standard_history/1 card as of anchor through the
+// host's registration; the caller has checked the registration exists.
+func (b *Book) registeredCard(ctx context.Context, view *bookView, anchor Checkpoint, leaves []uint64) (builtArtifact, error) {
+	card, err := b.cardDerivations[DerivationStandardHistory].Derive(ctx, deriveInput(view, anchor, leaves))
 	if err != nil {
 		return builtArtifact{}, err
 	}
@@ -136,18 +143,21 @@ type CardVerdict struct {
 type CardChecker func(token string, card []byte) (CardVerdict, error)
 
 // ErrCardRefused marks a staple whose card the checker refused (it wraps
-// ErrInvalid); ErrCardNotChecked marks one the checker did not check, and
-// ErrCardCheckFailed one whose checker errored or answered invalidly. None
-// is success.
+// ErrInvalid); ErrCardNotChecked one the checker did not check;
+// ErrCardCheckFailed one whose checker returned an error;
+// ErrCardAnswerNotOne one whose checker answered in no known state; and
+// ErrNoCardChecker a CheckStapleWith with no checker. None is success.
 var (
-	ErrCardRefused     = fmt.Errorf("%w: the checker refused the stapled card", ErrInvalid)
-	ErrCardNotChecked  = errors.New("the stapled card is not checked")
-	ErrCardCheckFailed = errors.New("the stapled card's checker failed")
+	ErrCardRefused      = fmt.Errorf("%w: the checker refused the stapled card", ErrInvalid)
+	ErrCardNotChecked   = errors.New("the stapled card is not checked")
+	ErrCardCheckFailed  = errors.New("the stapled card's checker failed")
+	ErrNoCardChecker    = errors.New("the stapled card is not checked: no checker")
+	ErrCardAnswerNotOne = errors.New("the stapled card's checker answered in no known state")
 )
 
 // CardCheckError is the error a CheckStapleWith returns for a card that
 // did not pass its checker, carrying the checker's property rows. It
-// unwraps to ErrCardRefused, ErrCardNotChecked or ErrCardCheckFailed.
+// unwraps to one of the Err values above.
 type CardCheckError struct {
 	Err        error
 	Properties []PropertyRow
@@ -161,7 +171,7 @@ func (e *CardCheckError) Unwrap() error { return e.Err }
 // unknown state never does.
 func applyChecker(check CardChecker, token string, artifact []byte) ([]PropertyRow, error) {
 	if check == nil {
-		return nil, &CardCheckError{Err: ErrCardNotChecked}
+		return nil, &CardCheckError{Err: ErrNoCardChecker}
 	}
 	verdict, err := check(token, append([]byte(nil), artifact...))
 	if err != nil {
@@ -175,5 +185,5 @@ func applyChecker(check CardChecker, token string, artifact []byte) ([]PropertyR
 	case CardNotChecked:
 		return nil, &CardCheckError{Err: ErrCardNotChecked, Properties: verdict.Properties}
 	}
-	return nil, &CardCheckError{Err: fmt.Errorf("%w: unknown state %q", ErrCardCheckFailed, verdict.State)}
+	return nil, &CardCheckError{Err: fmt.Errorf("%w: %q", ErrCardAnswerNotOne, verdict.State)}
 }

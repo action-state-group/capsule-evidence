@@ -521,13 +521,18 @@ class CardDerivation:
             raise InvalidError("a card derivation needs its derive function")
 
 
-def _jcs_object(octets: bytes) -> None:
+def _jcs_object(octets: Any) -> None:
+    """Only bytes that are one JCS JSON object are served from a registration."""
+    bad = InvalidError("the registered standard history card is not one JCS JSON object")
+    if not isinstance(octets, (bytes, bytearray)):
+        raise bad
     try:
-        card = strict_json(octets)
-    except ValueError as err:
-        raise InvalidError(f"the registered standard history card is not one JCS JSON object: {err}") from None
-    if not isinstance(card, dict) or jcs(card) != octets:
-        raise InvalidError("the registered standard history card is not one JCS JSON object")
+        card = strict_json(bytes(octets))
+        ok = isinstance(card, dict) and jcs(card) == bytes(octets)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        ok = False
+    if not ok:
+        raise bad
 
 
 def derive_standard_history(holder_kind: str, *, anchor: str, anchor_time: str, first_checkpoint_time: str,

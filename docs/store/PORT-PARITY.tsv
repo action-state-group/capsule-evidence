@@ -144,7 +144,7 @@ package	kind	symbol	feature	rust	python
 .	type	CloseStatus	reconcile-halves	ported	frozen #643
 .	type	CommittedLog	standard-history	frozen #648	frozen #647
 .	type	Comparator	reconcile-halves	ported	frozen #643
-.	type	CompareResult	standard-history	frozen #1624	frozen #647
+.	type	CompareResult	doctor	frozen #192	frozen #634
 .	type	CompletenessCertificate	substrates	frozen #650	frozen #649
 .	type	Config	originals-and-stores	ported	ported
 .	type	ConsistencyEvidence	substrates	ported	ported
@@ -375,6 +375,7 @@ package	kind	symbol	feature	rust	python
 .	var	DefaultReceiveBounds	shelf	ported	ported
 .	var	ErrBookClosed	sentinel-errors	not needed	not needed
 .	var	ErrBusy	sentinel-errors	not needed	not needed
+.	var	ErrCardAnswerNotOne	root-misc	not needed	not needed
 .	var	ErrCardCheckFailed	root-misc	not needed	not needed
 .	var	ErrCardNotChecked	root-misc	not needed	not needed
 .	var	ErrCardRefused	root-misc	not needed	not needed
@@ -387,6 +388,7 @@ package	kind	symbol	feature	rust	python
 .	var	ErrLegalHold	sentinel-errors	not needed	not needed
 .	var	ErrMaterialWithheld	standard-history	not needed	not needed
 .	var	ErrNeverList	disclosure-policy	not needed	not needed
+.	var	ErrNoCardChecker	root-misc	not needed	not needed
 .	var	ErrNoPolicy	disclosure-policy	not needed	not needed
 .	var	ErrNotCovered	sentinel-errors	not needed	not needed
 .	var	ErrNotFound	sentinel-errors	not needed	not needed

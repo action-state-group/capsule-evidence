@@ -304,6 +304,9 @@ type HandedMaterial struct {
 // the anchor commits; otherwise it returns no records and why not. A host
 // that owns the card's meaning checks the card and recounts over these
 // records; CheckStandardHistoryMaterial does the same with the AAC checker.
+// Committed must be the complete list of logs the anchor commits, which the
+// recipient has checked against the anchor: a log it leaves out is not seen,
+// so coverage is shown only over what the caller lists.
 func VerifyHandedMaterial(m HandedMaterial) ([]MaterialRecord, string) {
 	return coveredRecords(m)
 }

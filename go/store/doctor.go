@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -270,7 +271,7 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 				return f, err
 			}
 		}
-		result, err := reg.Compare(built.artifact, policy)
+		result, err := reg.Compare(bytes.Clone(built.artifact), policy)
 		if err != nil || result == (CompareResult{}) {
 			f.State = DoctorStateNotChecked
 			f.Detail = "the host's standard_history/1 compare function gave no answer, so the card is not checked against the policy in force"

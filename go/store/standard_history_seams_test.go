@@ -5,7 +5,9 @@ package store
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -192,9 +194,9 @@ func TestCheckStapleWithPassesOnlyWhatTheCheckerAccepts(t *testing.T) {
 		}, ErrCardRefused},
 		"not checked": {func(string, []byte) (CardVerdict, error) { return CardVerdict{State: CardNotChecked}, nil }, ErrCardNotChecked},
 		"error":       {func(string, []byte) (CardVerdict, error) { return CardVerdict{State: CardAccept}, errors.New("boom") }, ErrCardCheckFailed},
-		"unknown":     {func(string, []byte) (CardVerdict, error) { return CardVerdict{State: "maybe"}, nil }, ErrCardCheckFailed},
-		"empty":       {func(string, []byte) (CardVerdict, error) { return CardVerdict{}, nil }, ErrCardCheckFailed},
-		"nil checker": {nil, ErrCardNotChecked},
+		"unknown":     {func(string, []byte) (CardVerdict, error) { return CardVerdict{State: "maybe"}, nil }, ErrCardAnswerNotOne},
+		"empty":       {func(string, []byte) (CardVerdict, error) { return CardVerdict{}, nil }, ErrCardAnswerNotOne},
+		"nil checker": {nil, ErrNoCardChecker},
 	} {
 		_, err := CheckStapleWith(s, holder, tc.check)
 		require.ErrorIs(t, err, tc.want, name)
@@ -254,4 +256,118 @@ func TestVerifyHandedMaterialReturnsRecordsOnlyForShownCoverage(t *testing.T) {
 	records, why = VerifyHandedMaterial(wrongAnchor)
 	assert.Nil(t, records)
 	assert.NotEmpty(t, why)
+}
+
+// Every case of the shared reply vectors, which the Python and Rust
+// responders also replay, is answered byte for byte through a registration
+// as through the source.
+func TestRegisteredCardAnswersTheSharedReplyVectors(t *testing.T) {
+	ctx := context.Background()
+	raw, err := os.ReadFile(standardHistoryVectorsPath)
+	require.NoError(t, err)
+	var v standardHistoryVectors
+	require.NoError(t, json.Unmarshal(raw, &v))
+	replayed := 0
+	for _, s := range v.Scenarios {
+		cfg := newFixture(t, "book-sh", 9).config(t)
+		if s.Source {
+			holderKind := s.HolderKind
+			derive := func(ctx context.Context, in DeriveInput) ([]byte, error) {
+				policy, deals, err := dealsOf(nil)(ctx, Checkpoint{}, in.Records)
+				if err != nil {
+					return nil, err
+				}
+				return DeriveStandardHistory(holderKind, standardhistory.AsOf{Anchor: in.Anchor, AnchorTime: in.AnchorTime, FirstCheckpointTime: in.FirstCheckpointTime}, policy, deals)
+			}
+			cfg.CardDerivations = map[string]CardDerivation{DerivationStandardHistory: {Derive: derive,
+				Compare: func([]byte, []byte) (CompareResult, error) { return CompareResult{Window: "x"}, nil }}}
+		}
+		book, err := Open(ctx, cfg)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = book.Release() })
+		for _, e := range v.Entries {
+			mustAppend(t, book, Entry{RecordType: e.RecordType, EpistemicType: EpistemicType(e.EpistemicType), CounterpartyRef: e.CounterpartyRef, Statement: e.Statement})
+		}
+		require.Equal(t, s.Pin, anchorPin(t, book), s.Name)
+		for _, c := range s.Cases {
+			reply, _ := respondWith(t, book, Message{Octets: []byte(c.Request), MediaType: MediaTypeJSON},
+				RespondOptions{AuthenticatedRequester: c.Requester, Policy: DefaultSharePolicy()})
+			assert.Equal(t, c.Reply, string(reply.Octets), s.Name+"/"+c.Name)
+			replayed++
+		}
+	}
+	assert.Equal(t, 7, replayed)
+}
+
+// A registration wins over the older source when both are set; the source's
+// inputs are never read.
+func TestRegisteredCardWinsOverTheSource(t *testing.T) {
+	source := &StandardHistorySource{HolderKind: "person", Inputs: func(context.Context, Checkpoint, []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
+		t.Error("the source's inputs were read")
+		return standardhistory.Policy{}, nil, errors.New("unused")
+	}}
+	book := standardHistoryBook(t, source, func(c *Config) {
+		c.CardDerivations = map[string]CardDerivation{DerivationStandardHistory: registeredDerive(nil)}
+	})
+	mustEnvelope(t, askStandardHistory(t, book, "carol", "counterparties", anchorPin(t, book)))
+}
+
+// With a policy in force, Compare is given its canonical bytes and a copy
+// of the card, and a callback that rewrites its copy cannot change the
+// card the report carries.
+func TestDoctorGivesCompareThePolicyInForceAndACopyOfTheCard(t *testing.T) {
+	ctx := context.Background()
+	policy := DefaultSharePolicy()
+	var gotPolicy []byte
+	reg := registeredDerive(nil)
+	reg.Compare = func(card, held []byte) (CompareResult, error) {
+		gotPolicy = held
+		clear(card)
+		return CompareResult{Window: "3 months", Counted: 2}, nil
+	}
+	book := registeredBook(t, reg)
+	_, _, err := book.AdoptPolicy(ctx, HolderPerson)
+	require.NoError(t, err)
+	anchorPin(t, book)
+	findings, err := book.Doctor(ctx, DoctorOptions{Policy: policy, Probe: strangerTransport(book, policy)})
+	require.NoError(t, err)
+	f := findingOf(t, findings, DoctorProbeStandardCard)
+	held, err := book.DisclosurePolicy()
+	require.NoError(t, err)
+	want, err := canonicalJSON(held)
+	require.NoError(t, err)
+	assert.Equal(t, string(want), string(gotPolicy))
+	assert.Equal(t, DoctorStateMatch, f.State)
+	assert.True(t, bytes.HasPrefix(f.Card, []byte("{")), "the report's card was rewritten by the callback")
+}
+
+// A /3 card with the card's members and a malformed value is the checker's
+// to judge, not the store's: the host's refusal refuses it, and nothing the
+// store reads of it passes it.
+func TestCheckStapleWithHandsAMalformedCardToTheChecker(t *testing.T) {
+	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	holder := KeyID(book.signer)
+	base, err := book.Staple(context.Background(), DerivationStandardHistory)
+	require.NoError(t, err)
+	got, err := CheckStaple(base, holder)
+	require.NoError(t, err)
+	req := jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory3,
+		Coverage: Coverage{ExpectedPin: got.Anchor}, Nonce: got.Nonce, Profile: ProfileID})
+	card := standardHistory3Card(t, got.Anchor)
+	bad := []byte(strings.Replace(string(card), `"window":{"months":12}`, `"window":{"months":"12"}`, 1))
+	require.NotEqual(t, string(card), string(bad))
+	s := Staple{Request: req, Reply: resigned(t, book, base.Reply, func(e *Envelope) {
+		e.Derivation, e.RequestDigest = DerivationStandardHistory3, digestBytes(req.Octets)
+		e.Artifact, e.ArtifactDigest = bad, digestBytes(bad)
+	})}
+	var tokens []string
+	refuse := func(token string, c []byte) (CardVerdict, error) {
+		tokens = append(tokens, token)
+		return CardVerdict{State: CardRefuse}, nil
+	}
+	_, err = CheckStapleWith(s, holder, refuse)
+	require.ErrorIs(t, err, ErrCardRefused)
+	assert.Equal(t, []string{DerivationStandardHistory3}, tokens)
+	_, err = CheckStapleWith(s, holder, func(string, []byte) (CardVerdict, error) { return CardVerdict{State: CardNotChecked}, nil })
+	require.ErrorIs(t, err, ErrCardNotChecked)
 }
