@@ -276,7 +276,7 @@ jobs:
       # every workspace dependency published: DEPS_ON_CRATES_IO.
       - name: Publish dry run, capsule-emit (no upload)
         if: env.DEPS_ON_CRATES_IO == 'true'
-        run: cargo publish --dry-run -p capsule-emit
+        run: cargo publish --locked --dry-run -p capsule-emit
 
   report-failure:
     # A red run on main or the nightly opens or comments on one ci-red issue
