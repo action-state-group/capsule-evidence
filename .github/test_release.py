@@ -525,7 +525,7 @@ def workflow_step() -> str:
     return "\n".join(body) + "\n"
 
 
-def run_release_step(tmp_path: Path, changelog_present: bool, worktree_only: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
+def run_release_step(tmp_path: Path, changelog_present: bool, uncommitted_only: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
     """Run the real tag step for a crate bump against a local origin and a stub gh."""
     work = tmp_path / "work"
     (work / ".github").mkdir(parents=True)
@@ -537,7 +537,7 @@ def run_release_step(tmp_path: Path, changelog_present: bool, worktree_only: boo
     (work / "rust/demo").mkdir(parents=True)
     (work / "rust/Cargo.lock").write_text(CARGO_LOCK)
     (work / "rust/demo/Cargo.toml").write_text(CARGO)
-    if changelog_present and not worktree_only:
+    if changelog_present and not uncommitted_only:
         (work / "rust/demo/CHANGELOG.md").write_text("# Changelog\n")
     git(work, "init", "-q", "-b", "main")
     git(work, "add", ".")
@@ -550,7 +550,7 @@ def run_release_step(tmp_path: Path, changelog_present: bool, worktree_only: boo
     git(tmp_path, "init", "-q", "--bare", str(origin))
     git(work, "remote", "add", "origin", str(origin))
     git(work, "push", "-q", "origin", "main")
-    if worktree_only:  # on disk but not in the release commit
+    if uncommitted_only:  # on disk but not in the release commit
         (work / "rust/demo/CHANGELOG.md").write_text("# Changelog\n")
     stub = tmp_path / "bin"
     stub.mkdir()
@@ -586,12 +586,12 @@ def test_the_tag_step_passes_the_crates_own_changelog_to_the_release(tmp_path: P
     assert calls[-1] == "[workflow][run][publish-rust.yml][--ref][refs/tags/crates/demo-v0.2.4]"
 
 
-@pytest.mark.parametrize("worktree_only", [False, True])
+@pytest.mark.parametrize("uncommitted_only", [False, True])
 def test_the_tag_step_creates_no_release_and_dispatches_nothing_when_the_notes_fail(
-    tmp_path: Path, worktree_only: bool
+    tmp_path: Path, uncommitted_only: bool
 ) -> None:
     # Absent everywhere, or present on disk but not in the release commit.
-    result, calls = run_release_step(tmp_path, changelog_present=worktree_only, worktree_only=worktree_only)
+    result, calls = run_release_step(tmp_path, changelog_present=uncommitted_only, uncommitted_only=uncommitted_only)
     assert result.returncode != 0
     assert "not a file" in result.stderr
     assert not any(call.startswith(("[release][create]", "[workflow][run]")) for call in calls)
