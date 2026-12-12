@@ -181,6 +181,9 @@ type StapleCheck struct {
 	IssuedAt string
 	// Artifact is the card, in its canonical octets.
 	Artifact []byte
+	// Properties are the property rows a CardChecker accepted the card
+	// with (CheckStapleWith); nil from CheckStaple.
+	Properties []PropertyRow
 }
 
 // CheckStaple checks that a staple is presented by holder (the lowercase
@@ -195,6 +198,20 @@ type StapleCheck struct {
 // checkpoint, the card's own properties or the nonce's freshness: those
 // are the reader's verifier and policy.
 func CheckStaple(s Staple, holder string) (StapleCheck, error) {
+	return checkStaple(s, holder, nil, false)
+}
+
+// CheckStapleWith is CheckStaple with the card's own check made by check, a
+// host's CardChecker, in place of the built-in one. Only an Accept passes:
+// a refusal, a card not checked, a checker error, an unknown answer and a
+// nil check each return a *CardCheckError (see ErrCardRefused,
+// ErrCardNotChecked and ErrCardCheckFailed), never a StapleCheck. The
+// checker's property rows come back in StapleCheck.Properties.
+func CheckStapleWith(s Staple, holder string, check CardChecker) (StapleCheck, error) {
+	return checkStaple(s, holder, check, true)
+}
+
+func checkStaple(s Staple, holder string, check CardChecker, withChecker bool) (StapleCheck, error) {
 	if s.Request.MediaType != MediaTypeJSON || s.Reply.MediaType != MediaTypeJSON {
 		return StapleCheck{}, fmt.Errorf("%w: a staple's request and reply are JSON", ErrInvalid)
 	}
@@ -203,6 +220,7 @@ func CheckStaple(s Staple, holder string) (StapleCheck, error) {
 		return StapleCheck{}, fmt.Errorf("%w: a staple's request is malformed: %s", ErrInvalid, parsed.why)
 	}
 	req := parsed.request
+	var passed []PropertyRow
 	subject, ok := checkedStapleSubjects[req.Derivation]
 	if !ok || req.Subject.Kind != subject {
 		return StapleCheck{}, fmt.Errorf("%w: a staple carries %s or %s over %s, or %s or %s over %s, not %q over %s", ErrInvalid,
@@ -249,17 +267,25 @@ func CheckStaple(s Staple, holder string) (StapleCheck, error) {
 		}
 	}
 	if req.Derivation == DerivationStandardHistory || req.Derivation == DerivationStandardHistory3 {
-		properties, err := standardhistory.CheckAs(req.Derivation, e.Artifact, nil, nil, nil)
-		if err != nil {
-			return StapleCheck{}, err
-		}
-		for _, property := range standardhistory.Properties {
-			if properties[property] == standardhistory.Fail {
-				return StapleCheck{}, fmt.Errorf("%w: the stapled card fails %s", ErrInvalid, property)
+		if withChecker {
+			rows, err := applyChecker(check, req.Derivation, e.Artifact)
+			if err != nil {
+				return StapleCheck{}, err
+			}
+			passed = rows
+		} else {
+			properties, err := standardhistory.CheckAs(req.Derivation, e.Artifact, nil, nil, nil)
+			if err != nil {
+				return StapleCheck{}, err
+			}
+			for _, property := range standardhistory.Properties {
+				if properties[property] == standardhistory.Fail {
+					return StapleCheck{}, fmt.Errorf("%w: the stapled card fails %s", ErrInvalid, property)
+				}
 			}
 		}
 	}
-	return StapleCheck{Derivation: req.Derivation, Anchor: e.Anchor.Digest, Nonce: req.Nonce, IssuedAt: e.IssuedAt, Artifact: e.Artifact}, nil
+	return StapleCheck{Derivation: req.Derivation, Anchor: e.Anchor.Digest, Nonce: req.Nonce, IssuedAt: e.IssuedAt, Artifact: e.Artifact, Properties: passed}, nil
 }
 
 // historyCardForm checks that a history_card/1 artifact (ER §8.1) has the

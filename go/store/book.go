@@ -76,6 +76,10 @@ type Config struct {
 	// StandardHistory, when set, has Respond answer standard_history/1 to
 	// authenticated requesters (StandardHistorySource).
 	StandardHistory *StandardHistorySource
+	// CardDerivations registers a host's card per derivation token (only
+	// standard_history/1 today). A registration for a token the older
+	// StandardHistory source also serves wins.
+	CardDerivations map[string]CardDerivation
 }
 
 // Book is an evidence store: records, typed links, payload separation, three
@@ -146,6 +150,7 @@ type Book struct {
 
 	responder       ResponderPolicy
 	standardHistory *StandardHistorySource
+	cardDerivations map[string]CardDerivation
 	derivations     map[string]derivationEntry
 	// reportMu serializes ReportFromDerivation's look-up and seal of a
 	// Result, which SealResult leaves to its caller (result_seal.go).
@@ -183,13 +188,23 @@ func Open(ctx context.Context, cfg Config) (*Book, error) {
 	if err := cfg.StandardHistory.validate(); err != nil {
 		return nil, err
 	}
+	cardDerivations := make(map[string]CardDerivation, len(cfg.CardDerivations))
+	for token, c := range cfg.CardDerivations {
+		if token != DerivationStandardHistory {
+			return nil, fmt.Errorf("%w: no card derivation is registered for %q", ErrInvalid, token)
+		}
+		if err := c.validate(); err != nil {
+			return nil, err
+		}
+		cardDerivations[token] = c
+	}
 	identity, err := recordIdentity(cfg.RecordIdentity)
 	if err != nil {
 		return nil, err
 	}
 	b := &Book{
 		recordIdentity: identity,
-		responder:      cfg.Responder, standardHistory: cfg.StandardHistory, derivations: make(map[string]derivationEntry),
+		responder:      cfg.Responder, standardHistory: cfg.StandardHistory, cardDerivations: cardDerivations, derivations: make(map[string]derivationEntry),
 		budgets: &askBudgets{},
 		id:      cfg.BookID, operator: cfg.Operator, developer: cfg.Developer,
 		checkpointEvery: cfg.CheckpointEvery, now: cfg.Now, reproduction: cfg.Reproduction, allowPlacement: cfg.AllowPlacement,

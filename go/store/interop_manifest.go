@@ -51,7 +51,7 @@ func (b *Book) Manifest(opts ManifestOptions) ([]byte, error) {
 // listsStandardHistory reports whether Respond, called with share, serves
 // standard_history/1 now: the policy the book holds overrides share.
 func (b *Book) listsStandardHistory(share SharePolicy) (bool, error) {
-	if b.standardHistory == nil {
+	if !b.hasStandardHistory() {
 		return false, nil
 	}
 	b.mu.Lock()
@@ -64,7 +64,7 @@ func (b *Book) listsStandardHistory(share SharePolicy) (bool, error) {
 	if ok {
 		share = held.overlay(share)
 	}
-	return share.servesStandardHistory(b.standardHistory), nil
+	return share.servesStandardHistory(b.hasStandardHistory()), nil
 }
 
 // carriageManifest is the manifest a carriage that answers with share serves

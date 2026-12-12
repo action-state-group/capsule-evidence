@@ -28,6 +28,9 @@ type StandardHistoryAnchor struct {
 	// statement), its time, and the time of the cadence log's first
 	// checkpoint.
 	AsOf standardhistory.AsOf
+	// Anchor, AnchorTime and FirstCheckpointTime are AsOf's three values as
+	// plain strings, for a host that maps them into its own type.
+	Anchor, AnchorTime, FirstCheckpointTime string
 	// Extents is, for every log a tick up to and including this one
 	// carried, how many of its records (seq 1 to the extent) the tick
 	// commits: the largest checkpoint of the log any of those ticks
@@ -88,7 +91,10 @@ func (c *Cadence) StandardHistoryAnchor(ctx context.Context, n uint64) (Standard
 			AnchorTime:          evidencerequest.ProfileTime(at.IssuedAt),
 			FirstCheckpointTime: evidencerequest.ProfileTime(firstAt.IssuedAt),
 		},
-		Extents: extents,
+		Anchor:              anchorDigest(at),
+		AnchorTime:          evidencerequest.ProfileTime(at.IssuedAt),
+		FirstCheckpointTime: evidencerequest.ProfileTime(firstAt.IssuedAt),
+		Extents:             extents,
 	}, nil
 }
 

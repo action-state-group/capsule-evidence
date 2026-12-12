@@ -253,7 +253,7 @@ func CheckStandardHistoryMaterial(m StandardHistoryMaterial) (StandardHistoryChe
 	if m.Deals == nil {
 		return notChecked("no deal-entry mapping for the card's host")
 	}
-	records, why := coveredRecords(m)
+	records, why := VerifyHandedMaterial(HandedMaterial{Anchor: m.AsOf.Anchor, AnchorTime: m.AsOf.AnchorTime, Keys: m.Keys, Committed: m.Committed, Bundles: m.Bundles})
 	if why != "" {
 		return notChecked(why)
 	}
@@ -286,15 +286,40 @@ func CheckStandardHistoryMaterial(m StandardHistoryMaterial) (StandardHistoryChe
 	return StandardHistoryCheck{Properties: properties}, nil
 }
 
+// HandedMaterial is the card-free part of a standard_history handover, in
+// plain values: the anchor's pin and time the card states, the pinned keys,
+// the logs the anchor commits and the bundles handed over.
+type HandedMaterial struct {
+	Anchor     string
+	AnchorTime string
+	Keys       ResponderKeys
+	Committed  map[string]CommittedLog
+	Bundles    [][]byte
+}
+
+// VerifyHandedMaterial verifies the handed bundles (the pinned checkpoint
+// key, witness receipts, interval coverage, per-record membership and each
+// capsule) and returns the records of the committed logs, in log order,
+// only when coverage is shown for the anchor's own log and every other log
+// the anchor commits; otherwise it returns no records and why not. A host
+// that owns the card's meaning checks the card and recounts over these
+// records; CheckStandardHistoryMaterial does the same with the AAC checker.
+// Committed must be the complete list of logs the anchor commits, which the
+// recipient has checked against the anchor: a log it leaves out is not seen,
+// so coverage is shown only over what the caller lists.
+func VerifyHandedMaterial(m HandedMaterial) ([]MaterialRecord, string) {
+	return coveredRecords(m)
+}
+
 // coveredRecords verifies the handed bundles and returns the records of the
 // committed logs when coverage is shown for all of them, else why it is not.
-func coveredRecords(m StandardHistoryMaterial) ([]MaterialRecord, string) {
+func coveredRecords(m HandedMaterial) ([]MaterialRecord, string) {
 	if len(m.Committed) == 0 {
 		return nil, "the anchor's committed logs are not in a checkable form (SH-10)"
 	}
 	anchorLogs := 0
 	for _, log := range m.Committed {
-		if log.Checkpoint == m.AsOf.Anchor {
+		if log.Checkpoint == m.Anchor {
 			if log.Leaves == 0 {
 				return nil, "the anchor's own log is empty, so there is nothing to show coverage of"
 			}
@@ -357,11 +382,11 @@ func coveredRecords(m StandardHistoryMaterial) ([]MaterialRecord, string) {
 		case digestBytes(v.AnchorStatement) != committed.Checkpoint:
 			return nil, fmt.Sprintf("%s: the bundle is not anchored to the checkpoint the anchor commits", id)
 		}
-		if committed.Checkpoint == m.AsOf.Anchor {
+		if committed.Checkpoint == m.Anchor {
 			// The window is read against the anchor's time, which the card's
 			// as_of does not bind: it must be the checkpoint's own.
 			at, err := checkpointFromStatement(v.AnchorStatement)
-			if err != nil || evidencerequest.ProfileTime(at.IssuedAt) != m.AsOf.AnchorTime {
+			if err != nil || evidencerequest.ProfileTime(at.IssuedAt) != m.AnchorTime {
 				return nil, fmt.Sprintf("%s: the anchor's time is not the checkpoint's", id)
 			}
 		}

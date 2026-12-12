@@ -65,20 +65,16 @@ func (s *StandardHistorySource) validate() error {
 // verification material: anchor_inclusion is NOT_CHECKED for a derivation
 // (IP P-13). DeriveStandardHistory checks it against its own inputs.
 func (b *Book) standardHistoryCard(ctx context.Context, view *bookView, anchor Checkpoint, leaves []uint64) (builtArtifact, error) {
-	source := b.standardHistory
-	records := make([]Record, len(leaves))
-	for i, leaf := range leaves {
-		records[i] = view.log[leaf].detached()
+	if b.cardDerivations[DerivationStandardHistory].Derive != nil {
+		return b.registeredCard(ctx, view, anchor, leaves)
 	}
-	policy, deals, err := source.Inputs(ctx, anchor, records)
+	source := b.standardHistory
+	in := deriveInput(view, anchor, leaves)
+	policy, deals, err := source.Inputs(ctx, anchor, in.Records)
 	if err != nil {
 		return builtArtifact{}, err
 	}
-	asOf := standardhistory.AsOf{
-		Anchor:              anchorDigest(anchor),
-		AnchorTime:          evidencerequest.ProfileTime(anchor.IssuedAt),
-		FirstCheckpointTime: evidencerequest.ProfileTime(view.checkpoints[0].IssuedAt),
-	}
+	asOf := standardhistory.AsOf{Anchor: in.Anchor, AnchorTime: in.AnchorTime, FirstCheckpointTime: in.FirstCheckpointTime}
 	card, err := DeriveStandardHistory(source.HolderKind, asOf, policy, deals)
 	if err != nil {
 		return builtArtifact{}, err

@@ -6,6 +6,7 @@ package	kind	symbol	feature	rust	python
 .	func	CheckHistoryCard2	standard-history	ported	ported
 .	func	CheckStandardHistoryMaterial	standard-history	frozen #648	frozen #647
 .	func	CheckStaple	root-misc	ported	ported
+.	func	CheckStapleWith	root-misc	frozen #1624	ported
 .	func	DefaultDisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	func	DefaultSharePolicy	request-reply-respond	ported	ported
 .	func	DeriveStandardHistory	standard-history	ported	ported
@@ -67,6 +68,7 @@ package	kind	symbol	feature	rust	python
 .	func	VerifyBundle	evidence-bundle	ported	frozen #635
 .	func	VerifyBundleAnswer	evidence-bundle	frozen #636	frozen #635
 .	func	VerifyCheckpoints	substrates	frozen #650	frozen #649
+.	func	VerifyHandedMaterial	standard-history	frozen #648	frozen #647
 .	func	VerifyHandover	shelf	ported	ported
 .	func	VerifyHandoverTimes	shelf	ported	ported
 .	func	VerifyKeyRange	indexes	ported	frozen #637
@@ -121,8 +123,13 @@ package	kind	symbol	feature	rust	python
 .	type	CadenceTick	originals-and-stores	ported	ported
 .	type	Candidates	indexes	ported	frozen #637
 .	type	CapsuleSealer	originals-and-stores	frozen #640	ported
+.	type	CardCheckError	root-misc	not needed	not needed
+.	type	CardChecker	root-misc	frozen #1624	ported
+.	type	CardDerivation	standard-history	frozen #1624	ported
 .	type	CardRegisteredReport	card-registration	frozen #618	frozen #619
+.	type	CardState	root-misc	frozen #1624	ported
 .	type	CardStatementRegistrar	card-registration	frozen #618	frozen #619
+.	type	CardVerdict	root-misc	frozen #1624	ported
 .	type	ChainBoundary	window-books	frozen #798	frozen #799
 .	type	ChainDeal	window-books	frozen #844	frozen #845
 .	type	ChainFinding	window-books	frozen #798	frozen #799
@@ -137,6 +144,7 @@ package	kind	symbol	feature	rust	python
 .	type	CloseStatus	reconcile-halves	ported	frozen #643
 .	type	CommittedLog	standard-history	frozen #648	frozen #647
 .	type	Comparator	reconcile-halves	ported	frozen #643
+.	type	CompareResult	doctor	frozen #192	frozen #634
 .	type	CompletenessCertificate	substrates	frozen #650	frozen #649
 .	type	Config	originals-and-stores	ported	ported
 .	type	ConsistencyEvidence	substrates	ported	ported
@@ -154,6 +162,7 @@ package	kind	symbol	feature	rust	python
 .	type	DealReconcileInput	deal-reconcile	frozen #631	frozen #630
 .	type	DealReconcileResult	deal-reconcile	frozen #631	frozen #630
 .	type	DerivationDefinition	root-misc	ported	frozen #747
+.	type	DeriveInput	standard-history	frozen #1624	ported
 .	type	DerivedInputs	derivation-report	ported	frozen #747
 .	type	DerivedRecord	derivation-report	ported	frozen #747
 .	type	DisclosurePack	disclosure-policy	ported	frozen #632
@@ -184,6 +193,7 @@ package	kind	symbol	feature	rust	python
 .	type	Half	reconcile-halves	ported	frozen #643
 .	type	HalfMapping	deal-reconcile	frozen #631	frozen #630
 .	type	HalfSet	reconcile-halves	ported	frozen #643
+.	type	HandedMaterial	standard-history	frozen #648	frozen #647
 .	type	Handover	shelf	ported	ported
 .	type	HandoverCheckpoint	shelf	ported	ported
 .	type	HandoverConsistency	shelf	ported	ported
@@ -252,6 +262,7 @@ package	kind	symbol	feature	rust	python
 .	type	PolicyRecordProof	disclosure-policy	ported	frozen #632
 .	type	PolicyStep	disclosure-policy	frozen #633	frozen #632
 .	type	ProofOutcome	shelf	ported	ported
+.	type	PropertyRow	root-misc	frozen #1624	ported
 .	type	PushA2AServer	a2a-mcp-carriage	frozen #627	ported
 .	type	PushMCPServer	a2a-mcp-carriage	frozen #627	ported
 .	type	RangeWitness	substrates	frozen #650	frozen #649
@@ -364,6 +375,10 @@ package	kind	symbol	feature	rust	python
 .	var	DefaultReceiveBounds	shelf	ported	ported
 .	var	ErrBookClosed	sentinel-errors	not needed	not needed
 .	var	ErrBusy	sentinel-errors	not needed	not needed
+.	var	ErrCardAnswerNotOne	root-misc	not needed	not needed
+.	var	ErrCardCheckFailed	root-misc	not needed	not needed
+.	var	ErrCardNotChecked	root-misc	not needed	not needed
+.	var	ErrCardRefused	root-misc	not needed	not needed
 .	var	ErrClockBehind	sentinel-errors	not needed	not needed
 .	var	ErrCorrupt	sentinel-errors	not needed	not needed
 .	var	ErrDeleted	sentinel-errors	not needed	not needed
@@ -373,6 +388,7 @@ package	kind	symbol	feature	rust	python
 .	var	ErrLegalHold	sentinel-errors	not needed	not needed
 .	var	ErrMaterialWithheld	standard-history	not needed	not needed
 .	var	ErrNeverList	disclosure-policy	not needed	not needed
+.	var	ErrNoCardChecker	root-misc	not needed	not needed
 .	var	ErrNoPolicy	disclosure-policy	not needed	not needed
 .	var	ErrNotCovered	sentinel-errors	not needed	not needed
 .	var	ErrNotFound	sentinel-errors	not needed	not needed

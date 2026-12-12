@@ -47,6 +47,8 @@ from .book import (
     SentRequest,
     SharePolicy,
     StandardHistorySource,
+    CardDerivation,
+    DeriveInput,
     WindowLimiter,
     derive_standard_history,
     new_opening,
@@ -99,7 +101,22 @@ from .request import (
     parse_reply,
 )
 from .signer import Ed25519Signer, Signer
-from .staple import DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3, Staple, StapleCheck, check_staple, staple
+from .staple import (
+    DERIVATION_STANDARD_HISTORY,
+    DERIVATION_STANDARD_HISTORY_3,
+    CARD_ACCEPT,
+    CARD_NOT_CHECKED,
+    CARD_REFUSE,
+    CardCheckFailedError,
+    CardNotCheckedError,
+    CardRefusedError,
+    CardVerdict,
+    PropertyRow,
+    Staple,
+    StapleCheck,
+    check_staple,
+    staple,
+)
 from .shelf import HeldLock, HostLog, HostLogStores, Shelf, ShelfRecord, ShelfRecords, SqliteStore, SqliteSubstrate
 from .store import FileStore, MemoryStore, Store, StoredRecord
 from .time_marker import TIME_MARKER_MEMBER, TimeMarker, read_time_marker
@@ -108,12 +125,12 @@ __all__ = [
     "Book", "TIME_MARKER_MEMBER", "TimeMarker", "read_time_marker", "CapsuleSealer", "Opening", "new_opening", "verify_opening", "RECORD_HEADER_MEMBER", "OPENING_PREFIX",
     "COMMIT_ALG_NONCE256", "Checkpoint", "Entry", "Header", "Link", "Correlation", "Record",
     "EvidenceRequest", "Subject", "checkpoint_range_subject", "Coverage", "Message", "Reply", "SentRequest", "ResponderKeys",
-    "RespondOptions", "StandardHistorySource", "derive_standard_history", "SharePolicy", "ResponderPolicy", "RequestLimiter", "WindowLimiter", "DerivationDefinition",
+    "RespondOptions", "StandardHistorySource", "CardDerivation", "DeriveInput", "derive_standard_history", "SharePolicy", "ResponderPolicy", "RequestLimiter", "WindowLimiter", "DerivationDefinition",
     "Signer", "Ed25519Signer", "Store", "MemoryStore", "FileStore", "StoredRecord",
     "Shelf", "ShelfRecord", "ShelfRecords", "SqliteStore", "SqliteSubstrate", "HostLog", "HostLogStores", "HeldLock",
     "Cadence", "CadenceConfig", "CadenceTick", "LegacyCadence", "StandardHistoryAnchor", "TickResult", "WitnessCheck",
     "WitnessReceipt", "WitnessRejected",
-    "check_history_card_2", "history_card_positions", "encode_request", "parse_reply", "Staple", "StapleCheck", "staple", "check_staple", "DERIVATION_STANDARD_HISTORY", "DERIVATION_STANDARD_HISTORY_3",
+    "check_history_card_2", "history_card_positions", "encode_request", "parse_reply", "Staple", "StapleCheck", "staple", "check_staple", "CARD_ACCEPT", "CARD_REFUSE", "CARD_NOT_CHECKED", "CardVerdict", "PropertyRow", "CardRefusedError", "CardNotCheckedError", "CardCheckFailedError", "DERIVATION_STANDARD_HISTORY", "DERIVATION_STANDARD_HISTORY_3",
     "PROFILE", "PROFILE_V1", "DERIVATION_HISTORY_CARD", "DERIVATION_HISTORY_CARD_2", "MEDIA_TYPE_JSON", "MEDIA_TYPE_CBOR", "DEFAULT_DEVELOPER",
     "MINIMUM_ABSENCE_WINDOW", "MAX_BUNDLE_BYTES", "MAX_BUNDLE_VALUES", "MAX_REPLY_BYTES", "MAX_REPLY_DEPTH", "MAX_REPLY_ITEMS", "MAX_REPLY_RECEIPTS",
     "WITNESSED", "UNWITNESSED", "WITNESS_RECEIPTS_MEMBER", "WitnessRow", "OUTCOME_ARTIFACT", "OUTCOME_ARTIFACT_FAILED", "OUTCOME_REFUSAL",
