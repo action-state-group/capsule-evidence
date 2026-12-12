@@ -27,6 +27,12 @@ on:
       - "go/testdata/**"
       - "go/artifact/*/schema.sql"
       - ".github/workflows/python.yml"
+      # The release helper tests read these.
+      - ".github/releases.json"
+      - ".github/workflows/tag-release.yml"
+      - "CHANGELOG.md"
+      - "rust/capsule-emit/CHANGELOG.md"
+      - "rust/capsule-emit-artifact/CHANGELOG.md"
       - ".github/scripts/python_extras_tests.sh"
       - ".github/scripts/pytest-parallel.sh"
       - "scripts/check.sh"

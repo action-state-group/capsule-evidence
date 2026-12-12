@@ -275,7 +275,7 @@ select_lanes() {
       python/*) add_lane python:3.12 store:3.12 ;;
       python-store/*) add_lane store:3.12 ;;
       ts/*) add_lane ts:24 ;;
-      witnesses.json | docs/adapters/* | docs/tutorials/fixtures/* | docs/schemas/* | .github/*.py | .github/scripts/python_extras_tests.sh) add_lane python:3.12 ;;
+      witnesses.json | docs/adapters/* | docs/tutorials/fixtures/* | docs/schemas/* | .github/*.py | .github/releases.json | .github/workflows/tag-release.yml | .github/scripts/python_extras_tests.sh) add_lane python:3.12 ;;
       scripts/store-interlock.sh) add_lane store_interlock ;;
       examples/otel-collector/*) add_lane otel_collector ;;
       examples/*)
