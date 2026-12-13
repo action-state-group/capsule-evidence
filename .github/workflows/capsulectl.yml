@@ -1,0 +1,44 @@
+name: capsulectl CI
+
+on:
+  push:
+    branches: [main]
+  # Only when the capsulectl module or an input its tests read changes.
+  pull_request:
+    paths:
+      - "capsulectl/**"
+      - ".github/workflows/capsulectl.yml"
+      - "scripts/check.sh"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  capsulectl:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: capsulectl
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: capsulectl/go.mod
+          cache-dependency-path: capsulectl/go.sum
+          cache: true
+      - name: Check formatting and module files
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod tidy
+          git -C .. diff --exit-code -- capsulectl/go.mod capsulectl/go.sum
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -count=1 ./...

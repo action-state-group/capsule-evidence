@@ -258,6 +258,7 @@ select_lanes() {
         add_lane python:3.12 store:3.12 ts:24 rust
         ;;
       go/otelcollector/*) add_lane otel_collector ;;
+      capsulectl/*) add_lane capsulectl ;;
       go/go.mod | go/go.sum | go/scripts/*) go_all=1 ;;
       go/artifact/*/schema.sql) add_go_package "$path"; add_lane python:3.12 rust ;;
       go/*.md) ;;
@@ -296,7 +297,7 @@ select_lanes() {
 
 lanes=()
 if ((full)); then
-  lanes=(lints go otel_collector python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras)
+  lanes=(lints go otel_collector capsulectl python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras)
   entries=$(bash "$repo/.github/scripts/examples.sh" --list)
   for entry in $entries; do lanes+=("example:$entry"); done
 else
@@ -1206,6 +1207,20 @@ otel_collector() {
 lane_otel_collector() {
   repo=$(lane_tree otelcol) || return 1
   step "otel collector" otel_collector
+}
+# The capsulectl module (its own go.mod, as go/otelcollector has): formatting,
+# module files, vet and tests, run from a clean tree of HEAD.
+capsulectl_check() {
+  cd "$repo/capsulectl"
+  test -z "$(gofmt -l .)"
+  go mod tidy
+  git -C "$repo" diff --exit-code -- capsulectl/go.mod capsulectl/go.sum
+  go vet ./...
+  go test -count=1 ./...
+}
+lane_capsulectl() {
+  repo=$(lane_tree capsulectl) || return 1
+  step "capsulectl" capsulectl_check
 }
 lane_ts() {
   repo=$(lane_tree "ts$1") || return 1
