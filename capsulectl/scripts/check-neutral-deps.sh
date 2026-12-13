@@ -7,11 +7,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+self=$(go list -m) || { echo "::error::go list -m failed; the module path could not be read; go list failed"; exit 1; }
 neutral=(
   github.com/action-state-group/agent-action-capsule/go
-  github.com/action-state-group/capsule-cli
+  "$self"
   github.com/action-state-group/capsule-emit/go
-  github.com/action-state-group/capsule-viewer/go
   github.com/action-state-group/checkpointed-local-log/go
 )
 
@@ -37,9 +37,8 @@ fi
 # The base verbs' package (record, ask, verify, show and the plugin host)
 # carries no non-base code and no page runtime: capsule-viewer is the
 # presentation plugin's (capsule-cli#719), and every other capsule-cli package
-# (the plugins' judge, contractplugin, resultplugin, settlementplugin,
-# presentationplugin, settlement and the deal pieces in dealcheck) builds on
-# cli, never the other way round (capsule-cli#837, #838).
+# (the plugins in the capsule-cli repository) builds on cli, never the other
+# way round (capsule-cli#837, #838); in this module nothing but cli may be named.
 if ! cli_deps=$(go list -deps ./cli); then
   echo "::error::go list failed; the cli package's dependencies could not be read"
   exit 1
@@ -48,8 +47,9 @@ if printf '%s\n' "$cli_deps" | grep -q '^github.com/action-state-group/capsule-v
   echo "::error::package cli depends on capsule-viewer: the page renderer belongs in presentationplugin"
   bad=1
 fi
-if printf '%s\n' "$cli_deps" | grep -E '^github.com/action-state-group/capsule-cli(/|$)' | grep -vx 'github.com/action-state-group/capsule-cli/cli' | grep -q .; then
-  printf '%s\n' "$cli_deps" | grep -E '^github.com/action-state-group/capsule-cli(/|$)' | grep -vx 'github.com/action-state-group/capsule-cli/cli' | sed 's/^/::error::package cli depends on non-base package /'
+own=$(printf '%s\n' "$cli_deps" | grep -E "^$self(/|\$)" | grep -vx "$self/cli" || true)
+if [[ -n "$own" ]]; then
+  printf '%s\n' "$own" | sed 's/^/::error::package cli depends on non-base package /'
   bad=1
 fi
 exit "$bad"

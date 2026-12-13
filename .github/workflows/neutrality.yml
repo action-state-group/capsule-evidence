@@ -161,7 +161,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if python base/.github/bot_manifest_pr.py 'go/(otelcollector/)?go\.(mod|sum)' 'python(-store)?/pyproject\.toml' 'rust/Cargo\.(toml|lock)' 'rust/[^/]+/Cargo\.toml'; then
+          if python base/.github/bot_manifest_pr.py 'go/(otelcollector/)?go\.(mod|sum)' 'capsulectl/go\.(mod|sum)' 'python(-store)?/pyproject\.toml' 'rust/Cargo\.(toml|lock)' 'rust/[^/]+/Cargo\.toml'; then
             echo "eligible=true" >> "$GITHUB_OUTPUT"
           fi
 

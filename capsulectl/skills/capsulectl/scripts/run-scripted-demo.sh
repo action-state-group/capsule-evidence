@@ -36,10 +36,12 @@ start_epoch=$(date +%s)
 
 bin="$work/capsulectl"
 (cd "$repo_root" && go build -o "$bin" ./cmd/capsulectl)
-# `discover` and `contract` are plugins, not base verbs: build the two this
-# script runs from this checkout onto its own plugin root.
+# `discover` and `contract` are plugins, not base verbs, and their source is in
+# the capsule-cli repository: build the two this script runs from a checkout of
+# it (CAPSULE_CLI_DIR) onto this script's own plugin root.
+: "${CAPSULE_CLI_DIR:?set CAPSULE_CLI_DIR to a checkout of the capsule-cli repository (the discover and contract plugins are built from it)}"
 for plugin in discover contract; do
-  (cd "$repo_root" && go build -o "$CAPSULECTL_PLUGIN_ROOTS/capsulectl-$plugin" "./cmd/capsulectl-$plugin")
+  (cd "$CAPSULE_CLI_DIR" && go build -o "$CAPSULECTL_PLUGIN_ROOTS/capsulectl-$plugin" "./cmd/capsulectl-$plugin")
 done
 
 profile=demo

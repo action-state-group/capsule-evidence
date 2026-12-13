@@ -142,6 +142,11 @@ func TestDiscloseHTMLNeedsThePlugin(t *testing.T) {
 	assert.NoFileExists(t, out)
 	assert.Len(t, d.logIDs(), entries, "no disclosure goes on record")
 
+	// The plugin's source is in capsule-cli, so the half that installs it
+	// skips here; the refusal above runs.
+	if _, err := os.Stat("../cmd/capsulectl-presentation"); err != nil {
+		t.Skip("the presentation plugin's source is in capsule-cli, which runs the rest of this test")
+	}
 	installPresentationPlugin(t)
 	code, stdout, stderr = runCapsulectl(t, args...)
 	require.Equal(t, 0, code, stdout+stderr)

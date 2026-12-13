@@ -34,9 +34,6 @@ var (
 var neutralNamesAllowed = map[string][]*regexp.Regexp{
 	// The neutrality guards name what they guard against.
 	"scripts/check-neutral-deps.sh": {regexp.MustCompile(`company-OSS module \(evidencebook|grep -n evidencebook go.mod|requires evidencebook`)},
-	// The release-set check reads the set from the repository that publishes it;
-	// a read at check time, never a dependency.
-	"scripts/check-release-set.sh": {regexp.MustCompile(`^repo=action-state-group/evidencebook$`)},
 }
 
 // attributionInCode matches, in a code comment, a person's name, a Buzz message id,

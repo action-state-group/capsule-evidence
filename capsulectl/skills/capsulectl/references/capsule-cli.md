@@ -227,8 +227,8 @@ skill has no such verb today.
 `contract validate`, `contract diff`, `discover`, `map`, `judge`, `calibration`,
 `result build` and `settlement status` are not base verbs: each is a command of
 its own plugin (`capsulectl-contract`, `-discover`, `-map`, `-judge`,
-`-calibration`, `-result`, `-settlement`, built from this repository's
-`cmd/`). Install one with `capsulectl plugin install ./capsulectl-<name>` and
+`-calibration`, `-result`, `-settlement`, built from the `cmd/` of the
+capsule-cli repository). Install one with `capsulectl plugin install ./capsulectl-<name>` and
 run it as `capsulectl <name> ...`. Without it, `capsulectl <name>` is an
 unknown command, and `plugin ls` does not list it. The plugin's own skill
 (for `discover`, `skills/capsulectl-discover`) and `capsulectl <name> --help`
