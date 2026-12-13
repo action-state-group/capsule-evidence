@@ -30,6 +30,11 @@ var (
 
 func presentationBinary(t *testing.T) string {
 	t.Helper()
+	// The presentation plugin stays in capsule-cli, which runs these tests
+	// against the released core; here its source is absent.
+	if _, err := os.Stat("../cmd/capsulectl-presentation"); err != nil {
+		t.Skip("the presentation plugin's source is in capsule-cli, which runs this test")
+	}
 	presentationBinOnce.Do(func() {
 		if presentationBinDir, presentationBinErr = os.MkdirTemp("", "capsulectl-presentation-"); presentationBinErr != nil {
 			return

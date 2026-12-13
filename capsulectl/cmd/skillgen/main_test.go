@@ -305,6 +305,11 @@ func TestDiscoverGuardrailsMovedVerbatimToThePluginSkill(t *testing.T) {
 	const may = "run `discover` against a scope file supplied by the operator"
 	const approval = "Stop and ask a human before `discover` traverses a root not already authorized by the scope file."
 	for _, file := range []string{"../../skills/capsulectl-discover/SKILL.md", "../../skills/capsulectl-discover/AGENTS.md"} {
+		// The discover plugin's skill stays in capsule-cli, which runs this half.
+		if _, err := os.Stat(file); os.IsNotExist(err) {
+			t.Logf("%s is in capsule-cli; checked there", file)
+			continue
+		}
 		body := readFile(t, file)
 		assert.Contains(t, body, "- "+may+"\n", file)
 		assert.Contains(t, body, "- "+approval+"\n", file)
