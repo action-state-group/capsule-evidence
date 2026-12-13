@@ -1213,8 +1213,10 @@ lane_otel_collector() {
 capsulectl_check() {
   cd "$repo/capsulectl"
   test -z "$(gofmt -l .)"
+  # The lane tree is not a git checkout: compare the module files before and after.
+  cp go.mod "$tmp/capsulectl.go.mod" && cp go.sum "$tmp/capsulectl.go.sum"
   go mod tidy
-  git -C "$repo" diff --exit-code -- capsulectl/go.mod capsulectl/go.sum
+  cmp go.mod "$tmp/capsulectl.go.mod" && cmp go.sum "$tmp/capsulectl.go.sum"
   go vet ./...
   go test -count=1 ./...
 }
