@@ -529,6 +529,7 @@ fn a_correlation_is_answered_per_record() {
     let (mut b, _) = book();
     b.add_under("observation", Some("alice"), "deal-both");
     b.add_under("observation", Some("bob"), "deal-both");
+    b.add_under("observation", Some(""), "deal-empty");
     b.cut();
     let policy = ResponderPolicy {
         refusal_policy: RefusalPolicy::Specific,
@@ -595,11 +596,13 @@ fn a_correlation_is_answered_per_record() {
     // An empty requester is no identity: never answered, even where a
     // record carries an empty counterparty_ref.
     for t in ["counterparties", "peers"] {
-        assert_eq!(
-            reason(&ask_for(&tier(Some(""), t), "deal-alice")),
-            Reason::NotAuthorized,
-            "{t}: empty requester"
-        );
+        for key in ["deal-alice", "deal-empty"] {
+            assert_eq!(
+                reason(&ask_for(&tier(Some(""), t), key)),
+                Reason::NotAuthorized,
+                "{t}: empty requester {key}"
+            );
+        }
     }
     assert_eq!(
         reason(&ask_for(&tier(Some("alice"), "off"), "deal-alice")),

@@ -908,7 +908,7 @@ def test_an_answer_stopped_partway_blocks_no_writer(clock):
     signer = _Stalling(key("responder signer"))
     b = eb.Book("responder", "responder-operator", signer=signer, log_id="responder-log",
                 log_key=key("responder log"), now=clock)
-    first = b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0"))
+    first = b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0", counterparty_ref="alice"))
     pin = b.checkpoint().anchor_digest
     request = eb.EvidenceRequest(eb.Subject("record", first.record_id), eb.Coverage(expected_pin=pin))
     message = eb.Book("asker", "asker-operator", signer=key("asker signer"), log_id="asker-log",
@@ -928,6 +928,7 @@ def test_an_answer_stopped_partway_blocks_no_writer(clock):
         thread.join(10)
     _, record = answered[0]
     assert record is not None and record.header.record_type == eb.RECORD_TYPE_REQUEST_ANSWERED
+    assert record.header.statement["outcome"] == "artifact"  # answered, not refused by the peers gate
     assert record.seq == b.size()
 
 
@@ -935,7 +936,7 @@ def _stalled_setup(clock):
     signer = _Stalling(key("responder signer"))
     b = eb.Book("responder", "responder-operator", signer=signer, log_id="responder-log",
                 log_key=key("responder log"), now=clock)
-    first = b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0"))
+    first = b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0", counterparty_ref="alice"))
     pin = b.checkpoint().anchor_digest
     request = eb.EvidenceRequest(eb.Subject("record", first.record_id), eb.Coverage(expected_pin=pin))
     message = eb.Book("asker", "asker-operator", signer=key("asker signer"), log_id="asker-log",

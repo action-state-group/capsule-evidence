@@ -408,7 +408,9 @@ impl Run<'_, '_> {
             0 => DEFAULT_MAX_REQUEST_BYTES,
             n => n,
         };
-        let requester = self.opts.authenticated_requester;
+        // An empty identity is anonymous, as in Go: it never reaches the audit record,
+        // a checkpoint cut or the counts-only card.
+        let requester = self.opts.authenticated_requester.filter(|r| !r.is_empty());
         // Cost policy first: an oversized or over-limit request is declined
         // before it is resolved (FR-37); it is read only to pick the reason
         // (limit_reason).
@@ -1509,6 +1511,39 @@ mod vectors {
         }
         fn lapsed(&self, _: &Subject, _: UtcTime) -> bool {
             false
+        }
+    }
+
+    /// The record, citing-records (exchange) and correlation gate: `peers` is
+    /// read as `counterparties`, so only a requester named on every record
+    /// is allowed, and an anonymous or empty one never is (Go:
+    /// `gate.mayHave`).
+    #[test]
+    fn peers_gate_requires_every_named_record_to_name_the_requester() {
+        let some = |c: &str| Some(c.to_string());
+        for tier in ["peers", "counterparties", "prospective"] {
+            let share = SharePolicy {
+                history_segments: tier.to_string(),
+                ..SharePolicy::default()
+            };
+            let cp = Relationship::Counterparty;
+            assert!(share.may_have(Some("alice"), cp, &[some("alice"), some("alice")]));
+            assert!(
+                !share.may_have(Some("alice"), cp, &[some("alice"), some("bob")]),
+                "{tier}: mixed"
+            );
+            assert!(
+                !share.may_have(Some("carol"), Relationship::Identified, &[some("alice")]),
+                "{tier}: outsider"
+            );
+            assert!(
+                !share.may_have(None, Relationship::Stranger, &[some("alice")]),
+                "{tier}: anonymous"
+            );
+            assert!(
+                !share.may_have(Some(""), cp, &[some("")]),
+                "{tier}: empty requester"
+            );
         }
     }
 
