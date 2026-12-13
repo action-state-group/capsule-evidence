@@ -143,16 +143,18 @@ func TestDiscloseHTMLNeedsThePlugin(t *testing.T) {
 	assert.Len(t, d.logIDs(), entries, "no disclosure goes on record")
 
 	// The plugin's source is in capsule-cli, so the half that installs it
-	// skips here; the refusal above runs.
-	if _, err := os.Stat("../cmd/capsulectl-presentation"); err != nil {
-		t.Skip("the presentation plugin's source is in capsule-cli, which runs the rest of this test")
-	}
-	installPresentationPlugin(t)
-	code, stdout, stderr = runCapsulectl(t, args...)
-	require.Equal(t, 0, code, stdout+stderr)
-	assert.FileExists(t, page)
-	assert.FileExists(t, out)
-	assert.Len(t, d.logIDs(), entries+1, "the disclosure is on record once")
+	// skips here (as its own result); the refusal above runs.
+	t.Run("with the plugin", func(t *testing.T) {
+		if _, err := os.Stat("../cmd/capsulectl-presentation"); err != nil {
+			t.Skip("the presentation plugin's source is in capsule-cli, which runs this half")
+		}
+		installPresentationPlugin(t)
+		code, stdout, stderr := runCapsulectl(t, args...)
+		require.Equal(t, 0, code, stdout+stderr)
+		assert.FileExists(t, page)
+		assert.FileExists(t, out)
+		assert.Len(t, d.logIDs(), entries+1, "the disclosure is on record once")
+	})
 }
 
 // bundle --html without the plugin writes nothing either, the --out file

@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  quality:
+  capsulectl-quality:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -52,7 +52,7 @@ jobs:
       - name: Check the rendered skill files match spec.yaml
         run: go run ./cmd/skillgen --check
 
-  test:
+  capsulectl-test:
     # The plain run on a pull request; the race detector too on main, the
     # nightly and a manual run. Against disposable MySQL and PostgreSQL, and
     # the pinned Python verifiers for the Go/Python agreement tests, as in
@@ -100,7 +100,9 @@ jobs:
           cache-dependency-path: capsulectl/go.sum
           cache: true
       - name: Install the pinned Python verifiers
-        run: echo "CAPSULECTL_TEST_PYTHON=$(bash scripts/python-verifiers.sh)" >> "$GITHUB_ENV"
+        run: |
+          py=$(bash scripts/python-verifiers.sh)
+          echo "CAPSULECTL_TEST_PYTHON=$py" >> "$GITHUB_ENV"
       - name: Test
         run: go test -count=1 -timeout 20m ./...
       - name: Test with the race detector
