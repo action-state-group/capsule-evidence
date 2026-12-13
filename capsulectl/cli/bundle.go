@@ -1,0 +1,883 @@
+package cli
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/agent-action-capsule/go/disclosure"
+	"github.com/action-state-group/agent-action-capsule/go/envelope"
+	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+const DefaultBundleURL = "https://verify.agentactioncapsule.org/bundle"
+
+type BundleArtifacts interface {
+	Get(context.Context, string) (artifact.Record, error)
+}
+
+// BundleOptions declares the citation traversal and disclosure treatment.
+type BundleOptions struct {
+	Root         string
+	ClosureDepth int
+	Payloads     string
+	Suppress     map[string]bool
+	// Withhold names records (by capsule_id) whose originals are not
+	// disclosed at all: they verify as WITHHELD. Suppress withholds a member
+	// from every record; Withhold withholds every member of one record.
+	Withhold       map[string]bool
+	WithDisclosure bool
+	// ProducerKey, when set, is declared in the bundle's producer-key/v1
+	// extension (ProducerKeyExtensionKind). Nil emits no extension.
+	ProducerKey ed25519.PublicKey
+	// CandidateKeys are the ML-DSA public keys that resolve a record
+	// envelope's kid; a record signed with ML-DSA under no key here is
+	// refused. Pass the profile's trusted_cose_keys: trust comes from the
+	// profile's lists, never from a key a record or a bundle carries.
+	CandidateKeys []cosekey.Key
+}
+
+// producerKeyExtensionKind is the Evidence Bundle extension the AAC viewer
+// reads to learn the producer's own Ed25519 key, so that a countersignature
+// made with that key renders "not independent". Its exact shape is the one the
+// viewer parses (agent-action-capsule ts/src/evidence-graph-view.ts,
+// producerPublicKeys): extensions["producer-key/v1"].public_key, one Ed25519
+// public key as 64 lowercase hex characters. Extensions are covered by the
+// bundle digest (draft-mih-zhang-agent-disclosure-bundle, "Typed
+// Extensions"), so the declaration is fixed before any countersignature is
+// made over that digest. It can only make a countersignature look less
+// independent, never more: a viewer treats the declared key as the
+// producer's own.
+const ProducerKeyExtensionKind = "producer-key/v1"
+
+// declaredProducerKey reads a bundle's producer-key/v1 public_key, accepting
+// only the form the AAC viewer accepts (64 lowercase hex). Anything else is
+// treated as no declaration.
+func DeclaredProducerKey(bundle map[string]interface{}) (ed25519.PublicKey, bool) {
+	extensions, _ := bundle["extensions"].(map[string]interface{})
+	block, _ := extensions[ProducerKeyExtensionKind].(map[string]interface{})
+	value, _ := block["public_key"].(string)
+	if len(value) != 2*ed25519.PublicKeySize || !IsLowerHex(value) {
+		return nil, false
+	}
+	key, err := hex.DecodeString(value)
+	if err != nil {
+		return nil, false
+	}
+	return ed25519.PublicKey(key), true
+}
+
+// bundleProducerKey chooses the key a bundle declares as the producer's:
+// --producer-key when given (an operator whose countersigning key differs
+// from its ledger key declares the one a self-countersignature would carry),
+// otherwise the public half of the profile's signing key -- the key that
+// sealed the profile's records. A profile with no signing key declares none.
+func bundleProducerKey(c *cobra.Command, profile Profile) (ed25519.PublicKey, error) {
+	if c.Flags().Lookup("producer-key") != nil {
+		if value, _ := c.Flags().GetString("producer-key"); value != "" {
+			keys, err := ParseKeys([]string{value})
+			if err != nil {
+				return nil, InputError("--producer-key must be a 32-byte Ed25519 public key in hex")
+			}
+			return keys[0], nil
+		}
+	}
+	if profile.Signing == (Secret{}) {
+		return nil, nil
+	}
+	key, err := PrivateKey(profile.Signing)
+	if err != nil {
+		return nil, err
+	}
+	public, ok := key.Public().(ed25519.PublicKey)
+	if !ok {
+		return nil, InputError("the profile's signing key is not an Ed25519 key")
+	}
+	return public, nil
+}
+
+func Integer(value uint64) json.Number { return json.Number(fmt.Sprintf("%d", value)) }
+
+// AssembleBundle builds a self-verifying v2 Evidence Bundle with AAC's
+// producer (bundle.BuildEvidenceBundle) over the log and the artifact store.
+// The proof range deliberately spans the checkpointed log: the authoritative
+// verifier requires a membership entry for every sequence in a claimed
+// interval, not merely the graph-closure records. What stays here is the CLI's
+// policy: which originals are disclosed, which records are withheld, and the
+// payloads mode the command claims.
+func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Backend, logID string, options BundleOptions) (map[string]interface{}, error) {
+	if len(options.Root) != 64 {
+		return nil, InputError("--root is required: the Capsule ID (64 hex) the bundle is built around")
+	}
+	// A negative depth means "unset" (the default); an explicit 0 is honored as a
+	// root-only bundle. The bundle command's flag default is 2.
+	if options.ClosureDepth < 0 {
+		options.ClosureDepth = 2
+	}
+	if options.Payloads == "" {
+		options.Payloads = "selected"
+	}
+	if options.Payloads != "all" && options.Payloads != "selected" && options.Payloads != "none" {
+		return nil, InputError("--payloads must be all, selected, or none")
+	}
+	// "none" is a digests-only bundle (no disclosures overlay at all), the
+	// withheld form a countersign request submits; it is not a disclosure mode.
+	// The draft's payloads_mode has no "none": such a bundle states selected.
+	if options.Payloads == "none" && options.WithDisclosure {
+		return nil, InputError("--payloads none cannot be combined with disclosure")
+	}
+	if options.Payloads == "all" && len(options.Withhold) != 0 {
+		return nil, InputError("--payloads all discloses every record, so it cannot withhold any: a shared copy uses --payloads selected")
+	}
+	if options.ProducerKey != nil && len(options.ProducerKey) != ed25519.PublicKeySize {
+		return nil, InputError("producer key must be a 32-byte Ed25519 public key")
+	}
+
+	source := &bundleSource{ProofSource: aacbundle.ProofSourceFromCLL(log, bundleRecords{artifacts})}
+	leaves, err := source.Leaves(ctx)
+	if err != nil {
+		return nil, err
+	}
+	payloads := options.Payloads
+	if payloads == "none" {
+		payloads = "selected"
+	}
+	var overlay map[string]map[string]interface{}
+	if options.WithDisclosure {
+		if payloads, overlay, err = disclosures(ctx, artifacts, leaves, payloads, options); err != nil {
+			return nil, err
+		}
+	}
+	suppressed := make([]string, 0, len(options.Suppress))
+	for member := range options.Suppress {
+		suppressed = append(suppressed, member)
+	}
+	sort.Strings(suppressed)
+	depth := options.ClosureDepth
+	bundle, err := aacbundle.BuildEvidenceBundle(ctx, source, aacbundle.BuildOptions{
+		Root: options.Root, IntervalFrom: 1, ClosureDepth: &depth,
+		Disclosures: overlay, SuppressedFields: suppressed, PayloadsMode: payloads,
+		ProducerKey: options.ProducerKey, CandidateKeys: options.CandidateKeys,
+		Verification: map[string]interface{}{"producer": "capsulectl", "checks": []interface{}{"graph_closure", "interval_coverage", "per_record_membership"}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if certificate, _ := bundle["completeness_certificate"].(map[string]interface{}); certificate["log_id"] != logID {
+		return nil, fmt.Errorf("the log's checkpoint names log %v, not %s", certificate["log_id"], logID)
+	}
+	if err := verifyProducedBundle(bundle, options.WithDisclosure, options.CandidateKeys); err != nil {
+		return nil, err
+	}
+	return bundle, nil
+}
+
+// disclosures is the overlay a disclosing bundle carries, read from the
+// artifact store for every record on the log (the bundle carries them all),
+// and the payloads mode it can honestly claim.
+func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte, payloads string, options BundleOptions) (string, map[string]map[string]interface{}, error) {
+	ids := make([]string, len(leaves))
+	records := make(map[string]map[string]interface{}, len(leaves))
+	for i, leaf := range leaves {
+		ids[i] = hex.EncodeToString(leaf)
+		record, err := getCapsule(ctx, artifacts, ids[i], options.CandidateKeys)
+		if errors.Is(err, artifact.ErrNotFound) {
+			return "", nil, unheldEntry(uint64(i + 1))
+		}
+		if err != nil {
+			return "", nil, fmt.Errorf("checkpointed record %s is unavailable: %w", ids[i], err)
+		}
+		records[ids[i]] = record
+	}
+	// A disclosure capsule's input says what was disclosed to someone. A
+	// later bundle proves its place in the log but withholds its input, so a
+	// copy made for one party never shows what was disclosed to another; the
+	// bundle then states payloads selected, which is what it is.
+	withhold := make(map[string]bool, len(options.Withhold))
+	for id, v := range options.Withhold {
+		withhold[id] = v
+	}
+	for id, record := range records {
+		if record["action_id"] == disclosureActionID && record["action_type"] == "fyi" {
+			withhold[id] = true
+			if payloads == "all" {
+				payloads = "selected"
+			}
+		}
+	}
+	overlay, err := DisclosureOverlay(ctx, artifacts, ids, options.Suppress, withhold)
+	if err != nil {
+		return "", nil, err
+	}
+	// payloads=all is a claim to disclose EVERY committed eligible member that
+	// is not suppressed. If any such member's original is not retained it would
+	// verify as WITHHELD, making "all" a false claim -- refuse rather than emit it.
+	if payloads == "all" {
+		for _, id := range ids {
+			members, _ := overlay[id].(map[string]interface{})
+			for _, member := range committedEligibleMembers(records[id]) {
+				if options.Suppress[member] {
+					continue
+				}
+				// Test presence, not nil value: a retained original that is JSON
+				// null is present (DE-3 validates the value), so `== nil` would
+				// wrongly reject it as not retained.
+				if _, ok := members[member]; members == nil || !ok {
+					return "", nil, InputError(fmt.Sprintf("payloads=all cannot be honored: the original for %s of %s is not retained", member, id))
+				}
+			}
+		}
+	}
+	byID := make(map[string]map[string]interface{}, len(overlay))
+	for id, members := range overlay {
+		byID[id], _ = members.(map[string]interface{})
+	}
+	return payloads, byID, nil
+}
+
+// unheldEntry is the refusal for a checkpointed entry the store does not
+// hold: before disclosures were sealed as capsules, disclose appended a
+// disclosure record's bare digest, kept nowhere else; or a record was lost.
+// The two cannot be told apart, and either way no bundle can supply it, since
+// the verifier requires every entry.
+func unheldEntry(seq uint64) error {
+	return InputError(fmt.Sprintf("log entry %d is checkpointed but not in this profile's store: either a disclosure an earlier release appended as a bare digest, or a lost record; no bundle over this log can include it; start a new profile (or log id) for new reports", seq))
+}
+
+// bundleRecords is the artifact store as AAC's RecordSource.
+type bundleRecords struct{ artifacts BundleArtifacts }
+
+func (r bundleRecords) GetRecord(ctx context.Context, id string) ([]byte, []byte, error) {
+	record, err := r.artifacts.Get(ctx, id)
+	if errors.Is(err, artifact.ErrNotFound) {
+		return nil, nil, fmt.Errorf("%w: %s", aacbundle.ErrRecordNotFound, id)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return record.Capsule, record.ProducerEnvelope, nil
+}
+
+// bundleSource is AAC's CLL proof source with capsulectl's refusals, which
+// name the command that fixes them. It keeps the leaves it read, so the
+// producer and the disclosure overlay see the same scan.
+type bundleSource struct {
+	aacbundle.ProofSource
+	leaves [][]byte
+	seqOf  map[string]uint64
+}
+
+func (s *bundleSource) Leaves(ctx context.Context) ([][]byte, error) {
+	if s.seqOf != nil {
+		return s.leaves, nil
+	}
+	leaves, err := s.ProofSource.Leaves(ctx)
+	var refused *aacbundle.BuildError
+	if errors.As(err, &refused) {
+		// The CLL source's only refusal here is a log with no checkpoint.
+		return nil, InputError("the log has no checkpoint yet, so no bundle can prove its records: cut one with `capsulectl cll checkpoint create`")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if len(leaves) == 0 {
+		return nil, InputError("the log's checkpoint covers no entries: append a record and cut a new checkpoint with `capsulectl cll checkpoint create`")
+	}
+	s.leaves, s.seqOf = leaves, make(map[string]uint64, len(leaves))
+	for i, leaf := range leaves {
+		if id := hex.EncodeToString(leaf); s.seqOf[id] == 0 {
+			s.seqOf[id] = uint64(i + 1)
+		}
+	}
+	return leaves, nil
+}
+
+// Record refuses a checkpointed entry the store does not hold, which no
+// bundle over the whole log can carry. A citation outside the log stays
+// missing, as the producer states it.
+func (s *bundleSource) Record(ctx context.Context, id string) (aacbundle.StoredRecord, bool, error) {
+	record, found, err := s.ProofSource.Record(ctx, id)
+	if err == nil && !found && s.seqOf[id] != 0 {
+		return record, false, unheldEntry(s.seqOf[id])
+	}
+	return record, found, err
+}
+
+// committedEligibleMembers returns the disclosure-eligible members whose digest
+// the capsule actually commits (under model_attestation.compute_attestation), so
+// payloads=all can require each of them to be disclosed.
+func committedEligibleMembers(capsule map[string]interface{}) []string {
+	attestation, _ := capsule["model_attestation"].(map[string]interface{})
+	compute, _ := attestation["compute_attestation"].(map[string]interface{})
+	var members []string
+	for member, field := range map[string]string{"agent_input": "agent_input_digest", "agent_output": "agent_output_digest"} {
+		if _, ok := compute[field].(string); ok {
+			members = append(members, member)
+		}
+	}
+	sort.Strings(members)
+	return members
+}
+
+func GetCapsule(ctx context.Context, artifacts BundleArtifacts, id string) (map[string]interface{}, error) {
+	return getCapsule(ctx, artifacts, id, nil)
+}
+
+// GetCapsuleWithKeys is GetCapsule for a record that may be signed with
+// ML-DSA: keys resolve the envelope's kid (see BundleOptions.CandidateKeys).
+func GetCapsuleWithKeys(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) {
+	return getCapsule(ctx, artifacts, id, keys)
+}
+
+func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys []cosekey.Key) (map[string]interface{}, error) {
+	record, err := artifacts.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(record.Capsule)))
+	decoder.UseNumber()
+	var capsule map[string]interface{}
+	if err := decoder.Decode(&capsule); err != nil {
+		return nil, err
+	}
+	if capsule["capsule_id"] != id {
+		return nil, errors.New("artifact capsule identity does not match requested id")
+	}
+	// The record carries its producer signature inline (signature: the hex
+	// COSE_Sign1 producer envelope; key_id: the signer's raw public key), the
+	// form bundle verifiers check. Both sit outside the capsule_id preimage.
+	if len(record.ProducerEnvelope) != 0 {
+		signed := envelope.VerifyWithKeys(id, record.ProducerEnvelope, keys)
+		if !signed.OK {
+			return nil, fmt.Errorf("stored producer envelope for %s does not verify", id)
+		}
+		capsule["signature"] = hex.EncodeToString(record.ProducerEnvelope)
+		capsule["key_id"] = hex.EncodeToString(envelope.ProtectedKID(record.ProducerEnvelope))
+	}
+	return capsule, nil
+}
+
+func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []string, suppress, withhold map[string]bool) (map[string]interface{}, error) {
+	// Originals are looked up by the same names seal() persists. A missing or
+	// purged original is intentionally absent, which the verifier reports as WITHHELD.
+	result := make(map[string]interface{})
+	for _, id := range ids {
+		if withhold[id] {
+			continue
+		}
+		record, err := artifacts.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		members := make(map[string]interface{})
+		for _, original := range record.Artifacts {
+			member := ""
+			switch original.Binding {
+			case artifact.PayloadDigest:
+				member = "agent_input"
+			case artifact.AgentOutputDigest:
+				member = "agent_output"
+			}
+			if member == "" || suppress[member] || original.State != artifact.Present {
+				continue
+			}
+			decoder := json.NewDecoder(strings.NewReader(string(original.Content)))
+			decoder.UseNumber()
+			var value interface{}
+			if err := decoder.Decode(&value); err != nil {
+				return nil, fmt.Errorf("decode stored %s original for %s: %w", member, id, err)
+			}
+			members[member] = value
+		}
+		if len(members) != 0 {
+			result[id] = members
+		}
+	}
+	return result, nil
+}
+
+func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error {
+	return verifyProducedBundle(value, disclosuresRequired, nil)
+}
+
+func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool, keys []cosekey.Key) error {
+	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
+	if result.GraphClosure.Status == "fail" || result.IntervalCoverage.Status != "pass" || result.PerRecordMembership.Status != "pass" {
+		return fmt.Errorf("authoritative bundle verification rejected produced evidence: graph=%s interval=%s membership=%s", result.GraphClosure.Status, result.IntervalCoverage.Status, result.PerRecordMembership.Status)
+	}
+	if disclosuresRequired {
+		for _, result := range result.Disclosures {
+			if result.Status == disclosure.Mismatch || result.Status == disclosure.Ineligible || result.Status == disclosure.NoCommittedDigest {
+				return errors.New("authoritative bundle verification rejected disclosures")
+			}
+		}
+	}
+	return nil
+}
+
+// disclosureRecord is the CLI-layer commitment for a disclose act: what root
+// was disclosed, in what payloads mode, which fields were suppressed, and —
+// for every member actually revealed — the digest DE-3 already binds it to,
+// not the content itself. AssembleBundle stays a pure builder; only this
+// command-layer helper (and sealDisclosure below) knows about the log.
+func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) {
+	completeness, _ := bundle["completeness"].(map[string]interface{})
+	overlay, _ := bundle["disclosures"].(map[string]interface{})
+	ids := make([]string, 0, len(overlay))
+	for id := range overlay {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	revealed := make(map[string]interface{}, len(ids))
+	for _, id := range ids {
+		members, _ := overlay[id].(map[string]interface{})
+		names := make([]string, 0, len(members))
+		for member := range members {
+			names = append(names, member)
+		}
+		sort.Strings(names)
+		digestByMember := make(map[string]interface{}, len(names))
+		for _, member := range names {
+			digest, err := canonical.JSONDigest(members[member])
+			if err != nil {
+				return nil, fmt.Errorf("digest disclosed %s of %s: %w", member, id, err)
+			}
+			digestByMember[member] = digest
+		}
+		revealed[id] = digestByMember
+	}
+	return map[string]interface{}{
+		"type":              "disclosure_record",
+		"root":              bundle["root"],
+		"payloads_mode":     completeness["payloads_mode"],
+		"suppressed_fields": completeness["suppressed_fields"],
+		"revealed":          revealed,
+	}, nil
+}
+
+// sealDisclosure puts a disclose act on the log: the disclosure record (ids,
+// digests and labels only) sealed as an fyi capsule with the profile's
+// signing key, stored, and appended like any record. A later bundle supplies
+// it as a record, so a checkpoint over it never stops another report.
+func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string]interface{}) (Publication, error) {
+	record, err := DisclosureRecord(bundle)
+	if err != nil {
+		return Publication{}, err
+	}
+	// The capsule commits to the record by an unsalted digest, which a later
+	// bundle shows. The record's other fields have few possible values, so
+	// without a nonce a party could confirm a guess at what was disclosed to
+	// another; with one, two identical disclosures seal different digests.
+	nonce := make([]byte, 32)
+	if _, err = rand.Read(nonce); err != nil {
+		return Publication{}, err
+	}
+	record["nonce"] = hex.EncodeToString(nonce)
+	operator := p.Operator
+	if operator == "" {
+		operator = "capsulectl"
+	}
+	raw, err := json.Marshal(map[string]interface{}{
+		"spec_version": "capsule-seal-request/v1",
+		"capsule": map[string]interface{}{
+			"ActionID": disclosureActionID, "ActionType": "fyi", "Operator": operator, "Developer": "capsulectl",
+			"Timestamp": time.Now().UTC().Truncate(time.Second).Format(time.RFC3339),
+		},
+		"payload": record,
+	})
+	if err != nil {
+		return Publication{}, err
+	}
+	request, err := ParseRequest(raw)
+	if err != nil {
+		return Publication{}, err
+	}
+	private, err := PrivateKey(p.Signing)
+	if err != nil {
+		return Publication{}, err
+	}
+	if err = RequirePublisherKey(p, private); err != nil {
+		return Publication{}, err
+	}
+	return t.Publish(ctx, request, private)
+}
+
+// appendRecordDigest appends a disclosure record's own digest as a log entry.
+func AppendRecordDigest(ctx context.Context, log cll.Backend, record map[string]interface{}) (cll.Entry, error) {
+	digest, err := canonical.JSONDigest(record)
+	if err != nil {
+		return cll.Entry{}, err
+	}
+	value, err := hex.DecodeString(digest)
+	if err != nil || len(value) != cll.EntryBytes {
+		return cll.Entry{}, errors.New("disclosure record digest is not a valid log identity")
+	}
+	result, err := log.Append(ctx, cll.AppendInput{Value: value, AppendedAt: time.Now().UTC()})
+	if err != nil {
+		return cll.Entry{}, ErrPending
+	}
+	return result.Entry, nil
+}
+
+// disclosureActionID is the action_id of the capsule a disclose seals to put
+// the disclosure act on the log: an fyi capsule whose input is the
+// disclosure record (ids, digests and labels, never a disclosed byte).
+const disclosureActionID = "capsulectl-disclosure"
+
+const producerKeyFlagUsage = "Ed25519 public key (hex) to declare in the producer-key/v1 extension (default: the profile's signing key)"
+
+// bundleLog picks the log a bundle is read from: --log-id names any log,
+// else the profile's log_id. A store a plugin owns is not bundled here: its
+// logs have rules of their own about what a copy may carry, which only the
+// owner applies (disclose would also append a disclosure record to the log it
+// read).
+func bundleLog(c *cobra.Command, p Profile, use, root string) (Profile, error) {
+	if p.HasOwnedStore() {
+		if p.LogOwner() == runningPlugin {
+			return p, InputError("this profile's store is owned by this plugin: build its bundle with the plugin's own flags (see --help)")
+		}
+		return p, InputError("this profile's store is owned by the " + p.LogOwner() + " plugin: its bundles come from that plugin")
+	}
+	if m, err := storeOwnerMarker(c.Context(), p); err != nil {
+		return p, err
+	} else if m.found || m.legacy {
+		return p, InputError("this store is owned by a plugin: its bundles come from that plugin")
+	}
+	logID, _ := c.Flags().GetString("log-id")
+	switch {
+	case logID != "":
+		if !LogName.MatchString(logID) {
+			return p, InputError("--log-id must be lowercase letters, digits and ._:/-, such as a profile's log_id")
+		}
+	case p.LogID == "":
+		return p, InputError("the profile has no log_id: name the log with --log-id")
+	default:
+		return p, nil
+	}
+	if root == "" {
+		return p, InputError("--root is required: the Capsule ID (64 hex) the bundle is built around")
+	}
+	p.LogID = logID
+	return p, nil
+}
+
+func bundleCommands() []*cobra.Command {
+	shortFor := map[string]string{
+		"bundle":    "Assemble a self-verifying Evidence Bundle from the root's citation closure",
+		"disclose":  "Assemble an Evidence Bundle with disclosed agent_input/agent_output originals",
+		"permalink": "Mint a viewer permalink over a disclosed Evidence Bundle",
+	}
+	makeCommand := func(use string, disclosure bool, permalink bool) *cobra.Command {
+		command := &cobra.Command{Use: use, Short: shortFor[use], Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+			for _, ext := range bundleExtensions {
+				if ext.Run == nil {
+					continue
+				}
+				if handled, err := ext.Run(c, use); handled {
+					return err
+				}
+			}
+			htmlPath, _ := c.Flags().GetString("html")
+			if htmlPath != "" && permalink {
+				return InputError("--html writes a page holding the bundle; a permalink carries the bundle in its link. Use `bundle --html FILE` or `disclose --html FILE` for a page")
+			}
+			// An --out file that already exists is refused before anything is
+			// built or put on record, so a repeat with another path records no
+			// second disclosure. --html is checked once the page gate passes
+			// (below): a refused page is never written, so its path does not
+			// matter then.
+			out, _ := c.Flags().GetString("out")
+			if err := refuseExisting("--out", out); err != nil {
+				return err
+			}
+			// Both flags naming one path can never both be written. Other
+			// names for one file (a link, ./x and x) reach the --out write,
+			// which says the page is there (existingOutput).
+			if htmlPath != "" && out != "" && filepath.Clean(htmlPath) == filepath.Clean(out) {
+				return Hint(ErrInput, fmt.Sprintf("--out and --html both name %s; nothing was written or recorded; give them different paths", shownPath(out)))
+			}
+			profile, err := Selected(c)
+			if err != nil {
+				return err
+			}
+			if done, err := delegateLog(c, profile, nil); done {
+				return err
+			}
+			if htmlPath != "" && profile.HasPluginLog() && use == "disclose" {
+				return errJSONLPage // before anything is opened or put on record
+			}
+			if htmlPath != "" && !profile.HasPluginLog() && !profile.HasOwnedStore() && pageBuilder() == nil {
+				// routeToPresentation sends every such line to the plugin; this
+				// holds if a raw reading and the parsed flags ever disagree.
+				return InputError("no page written: this process has no page builder; run it through capsulectl with the presentation plugin installed")
+			}
+			root, _ := c.Flags().GetString("root")
+			closureDepth, _ := c.Flags().GetInt("closure-depth")
+			if profile, err = bundleLog(c, profile, use, root); err != nil {
+				return err
+			}
+			payloads, _ := c.Flags().GetString("payloads")
+			suppressNames, _ := c.Flags().GetStringSlice("suppress")
+			suppressSet := make(map[string]bool, len(suppressNames))
+			for _, name := range suppressNames {
+				if name != "agent_input" && name != "agent_output" {
+					return InputError("--suppress must name agent_input or agent_output")
+				}
+				suppressSet[name] = true
+			}
+			producerKey, err := bundleProducerKey(c, profile)
+			if err != nil {
+				return err
+			}
+			_, cose, err := profileTrust(profile)
+			if err != nil {
+				return err
+			}
+			target, err := OpenTarget(c.Context(), profile, UsePublication)
+			if err != nil {
+				return err
+			}
+			defer func() { err = errors.Join(err, target.Close()) }()
+			var value map[string]interface{}
+			var encoded []byte
+			if target.Owned != nil {
+				// A jsonl profile's bundle comes from its book, which puts every
+				// bundle it builds on record as a disclosure record.
+				attach := false
+				if disclosure || permalink {
+					attach, _ = c.Flags().GetBool("attach-input-originals")
+				}
+				bundle, err := target.Owned.Bundle(c.Context(), LogBundleRequest{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Disclose: disclosure || permalink, AttachOriginals: attach, ProducerKey: producerKey})
+				if err != nil {
+					return err
+				}
+				if value, err = DecodeBundleJSON(bundle); err != nil {
+					return err
+				}
+				encoded = bundle
+			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, WithDisclosure: disclosure || permalink, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
+				return err
+			}
+			// The page's verdict (PageGate), before anything is put on record. A
+			// refused page is never written. disclose then stops, so no disclosure
+			// goes on record without its page; bundle still writes the JSON
+			// (verify --bundle states its verdict) and exits with the refusal.
+			var pageErr error
+			if htmlPath != "" {
+				if profile.HasPluginLog() {
+					pageErr = errJSONLPage
+				} else {
+					pageErr = bundlePageGate(value)
+					// A bundle that passes only with ML-DSA keys is sound,
+					// but the page cannot check those signatures and would
+					// call them failed (capsule-viewer#1066).
+					if pageErr != nil && len(cose) > 0 && PageGateWithKeys(value, cose, nil) == nil {
+						pageErr = errMLDSAPage
+					}
+				}
+				if pageErr != nil && use == "disclose" {
+					return pageErr
+				}
+				// A plugin's log (target.Owned) always refuses the page, so
+				// nothing is on record yet when this runs.
+				if pageErr == nil {
+					if err := refuseExisting("--html", htmlPath); err != nil {
+						return err
+					}
+				}
+			}
+			// A permalink opens the same page, hosted.
+			if permalink && hasMLDSARecord(value, cose) {
+				return errMLDSAPage
+			}
+			// A disclose, and any bundle a plugin's log builds, is on record
+			// before its files are written.
+			recorded := use == "disclose" || target.Owned != nil
+			if use == "disclose" && target.Owned == nil {
+				// Every disclose act goes on record: sealed as a capsule and
+				// appended before the bundle is emitted, not merely alongside it.
+				if _, err := sealDisclosure(c.Context(), target, profile, value); err != nil {
+					return err
+				}
+			}
+			if permalink {
+				fragment, err := aacbundle.EncodeFragment(value)
+				if err != nil {
+					return err
+				}
+				decoded, err := aacbundle.DecodeFragment(fragment)
+				if err != nil {
+					return err
+				}
+				if _, ok := decoded.(map[string]interface{}); !ok {
+					return errors.New("permalink fragment did not round-trip")
+				}
+				base, _ := c.Flags().GetString("base-url")
+				if base == "" {
+					base = DefaultBundleURL
+				}
+				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(base, "#")+"#"+fragment)
+				return err
+			}
+			if htmlPath != "" && pageErr == nil {
+				// One self-contained page: the bundle embedded and
+				// capsule-viewer's page runtime (pageruntime), with
+				// agent-action-capsule's verifier, which checks it with no
+				// network when the page is opened.
+				// The page names the command that re-checks this file offline
+				// (its "For checkers" section); the viewer core names none.
+				page, err := pageBuilder()(value, htmlPath)
+				if err != nil {
+					return err
+				}
+				if err = AtomicFile(htmlPath, []byte(page), false); err != nil {
+					return existingOutput("--html", htmlPath, "", recorded, err)
+				}
+			}
+			if encoded == nil {
+				if encoded, err = json.Marshal(value); err != nil {
+					return err
+				}
+			}
+			if out != "" {
+				// The page, when one was written, is named if it took --out's file.
+				page := ""
+				if htmlPath != "" && pageErr == nil {
+					page = htmlPath
+				}
+				return errors.Join(existingOutput("--out", out, page, recorded, AtomicFile(out, encoded, false)), pageErr)
+			}
+			_, err = c.OutOrStdout().Write(append(encoded, '\n'))
+			return errors.Join(err, pageErr)
+		}}
+		command.Flags().String("root", "", "Root Capsule ID")
+		command.Flags().String("log-id", "", "Read this log instead of the profile's log_id")
+		command.Flags().Int("closure-depth", 2, "Citation closure traversal depth from the root")
+		command.Flags().String("producer-key", "", producerKeyFlagUsage)
+		if !permalink {
+			command.Flags().String("html", "", "Also write the bundle as one self-contained page that checks itself offline (the bundle and the page runtime with its verifier) to this new file, built by the presentation plugin (capsulectl plugin install)")
+		} else {
+			command.Flags().String("html", "", "Not for permalink: a link carries the bundle; use bundle or disclose --html")
+		}
+		if disclosure || permalink {
+			command.Flags().String("payloads", "all", "Disclosure mode: all or selected")
+			command.Flags().StringSlice("suppress", nil, "Disclosed member to withhold (agent_input or agent_output)")
+			command.Flags().Bool("attach-input-originals", false, "Book profiles: also carry each published capsule's retained agent_input original in the bundle (extension "+InputOriginalsExtension+"), read from the artifact store and checked against its agent_input_digest")
+		}
+		if !permalink {
+			command.Flags().String("out", "", "Write the Evidence Bundle JSON to a new file")
+		} else {
+			command.Flags().String("base-url", DefaultBundleURL, "Bundle viewer base URL")
+		}
+		core := map[string]bool{}
+		command.Flags().VisitAll(func(f *pflag.Flag) { core[f.Name] = true })
+		for _, ext := range bundleExtensions {
+			if ext.Flags != nil {
+				ext.Flags(command.Flags(), use)
+			}
+		}
+		var added []string
+		command.Flags().VisitAll(func(f *pflag.Flag) {
+			if !core[f.Name] && !f.Hidden {
+				added = append(added, f.Name)
+			}
+		})
+		if len(added) > 0 {
+			command.Annotations = map[string]string{pluginFlagsAnnotation: strings.Join(added, " ")}
+		}
+		if permalink {
+			return ownerRouted(command)
+		}
+		return ownerRouted(command, routeToPresentation)
+	}
+	return []*cobra.Command{makeCommand("bundle", false, false), makeCommand("disclose", true, false), makeCommand("permalink", true, true)}
+}
+
+// InputOriginalsExtension is the bundle extension that carries, on opt-in at
+// disclose time (--attach-input-originals), the agent_input original of each
+// published capsule in a book profile's bundle: a JSON object from
+// capsule_id to the original's exact bytes, base64url without padding, read
+// from the artifact store. It is part of the bundle the disclosure record
+// commits to. A reader checks each original's JSON-DIGEST against the
+// agent_input_digest of the capsule it names: the bundle record itself (a
+// book profile's own capsule is its record), or, for a capsule an older
+// capsulectl wrapped, the capsule the record's first payload carries.
+const InputOriginalsExtension = "capsulectl/agent-input-originals/v1"
+
+// bundlePageGate is PageGate, as bundle and disclose call it; a test makes
+// it refuse to reach the paths that follow a refused page.
+var bundlePageGate = PageGate
+
+// refuseExisting refuses a create-only output path that already exists,
+// naming it and the fix. The path is shown escaped when it holds a character
+// a terminal would act on.
+func refuseExisting(flag, path string) error {
+	if _, err := os.Lstat(path); path != "" && err == nil {
+		return Hint(ErrInput, fmt.Sprintf("%s %s already exists; nothing was written or recorded; move it or pass another path", flag, shownPath(path)))
+	}
+	return nil
+}
+
+// existingOutput names a create-only output file that appeared after the
+// check before the build, for the link that refused it: another process
+// made it, or this command's own page (page, the --html path it wrote) under
+// the same name. Any other error, such as one making the file's directory,
+// is returned as it is. recorded says the disclosure is already on record.
+func existingOutput(flag, path, page string, recorded bool, err error) error {
+	var link *os.LinkError
+	if !errors.As(err, &link) || link.New != path || !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	onRecord := ""
+	if recorded {
+		onRecord = ", but this disclosure is already on record; running it again records a second one"
+	}
+	if page != "" && sameFile(page, path) {
+		return Hint(ErrInput, fmt.Sprintf("%s %s is where --html just wrote the page; the bundle JSON was not written%s; pass another path for %s", flag, shownPath(path), onRecord, flag))
+	}
+	if recorded {
+		return Hint(ErrInput, fmt.Sprintf("%s %s appeared while this command ran; nothing was overwritten%s", flag, shownPath(path), onRecord))
+	}
+	return Hint(ErrInput, fmt.Sprintf("%s %s appeared while this command ran; nothing was overwritten; pass another path", flag, shownPath(path)))
+}
+
+// sameFile reports whether a and b name one existing file, through any alias.
+func sameFile(a, b string) bool {
+	x, errA := os.Stat(a)
+	y, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(x, y)
+}
+
+// shownPath is a caller's path as an output refusal shows it: as typed, or
+// Go-quoted when it is not UTF-8 (which JSON would change) or holds a control
+// or non-printable character, so a file name cannot forge a second
+// diagnostic line or drive the terminal, and stderr and JSON agree.
+func shownPath(path string) string {
+	if !utf8.ValidString(path) {
+		return strconv.Quote(path)
+	}
+	for _, r := range path {
+		if !unicode.IsPrint(r) {
+			return strconv.Quote(path)
+		}
+	}
+	return path
+}

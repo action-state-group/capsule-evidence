@@ -1,0 +1,418 @@
+# Capsule CLI contract
+
+Compatible implementation: capsule-cli, installed on the execution host as
+`capsulectl` on `PATH`. The CLI is a prerequisite, **not** copied into this
+skill; invoke it as `capsulectl`. Requires a configured profile on the
+execution host. No database credentials belong in prompts or skill output.
+
+A result object is a flat JSON object with `spec_version=capsule-cli-result/v1`;
+there is no result wrapper. Not every successful command prints one. For
+example, `bundle` and `disclose` print the Evidence Bundle itself, or nothing
+with `--out FILE`; `permalink` prints a URL; and a plugin's command prints
+whatever the plugin prints. Check process exit status before parsing; a JSON
+report does not imply success. Every result object carries `voice` (`silent`,
+`ask`, `line`, `report` or `error`) and, when it speaks, `say`: the words to
+tell the user, verbatim. A command that fails having written nothing to
+stdout prints one object with `voice: "error"`, `hold: true`, `say` and the
+reason in `error`, after the usual stderr line and with the same exit status;
+one that already printed a report and a plugin's
+command that ran do not. Exit codes: 0 success; 1 operational failure or a
+failing verdict (an invalid document or bundle, a
+command that `record action` ran and that failed); 2 input; 3 partial
+verification, or a `plugin install` that put the plugin in place but could not
+confirm it is durable; 4 publication pending; 5 conflict; 6 alarm; 7 paused for the user;
+8 refused by the check. If `record action` ran the command but could not seal
+its record, it exits 4: save the request printed on stderr to a file and, on
+the person's yes, finish
+with `capsulectl publish --profile NAME --request FILE` on the same profile,
+and do not run the command again. A plugin's command that exits on its
+own keeps the plugin's exit status; one that is killed or cannot start exits 1.
+Never suppress errors with an empty-list fallback.
+
+This document extends the reference `evaluation-compiler` carried
+(`references/capsule-cli.md` there) with the verbs it never needed:
+`plugin ls`, `disclose`
+and the ask commands. Everything below reflects
+the profile/get/verify/publish/cll contract as-is; nothing in those sections
+was changed for this skill.
+
+## Resolve the profile
+
+```sh
+capsulectl profile list
+capsulectl profile show NAME
+```
+
+`profile list` returns `{"profiles":[NAME, …]}` — the configured profile
+names, for discovery only (it carries no store/namespace details). Resolve a
+specific one with `profile show NAME` (NAME is positional, not a `--profile`
+flag). Read `Type`, `Connection` (`Host`, `Port`, `Database`, `URL`, `RequesterID`),
+`Namespace` and `LogID` to freeze the target. For `sqlite` and `jsonl`, `Database` is a path,
+and a relative one resolves against the working directory: freeze the absolute
+path and run from the same directory.
+`ReadOnly` describes write configuration. Do not save the entire profile or
+its credentials in the run or skill output. The store backend (`Type`) may be
+`mysql`, `sqlite` or `jsonl`; all three expose the same CLL/get/verify/
+publish contract below. On `jsonl` the log is the profile's evidence book;
+`cll list` keeps the same fields (`capsule_id` is the published capsule) and
+adds `record_type`, `record_id` and `capsule_carried`. Its internal records
+are listed only with `--all`.
+
+`Type` may also be `mesh-plugin`, a remote profile with no artifact store or
+CLL backend, so commands that read or write a store, such as `cll`, `get` and
+`publish`, do not apply to it. It is for reading another party's book (needs
+the evidence book plugin):
+
+```sh
+capsulectl book remote head --profile NAME --party PEER_ID
+capsulectl book remote list --profile NAME --party PEER_ID --selector ID1..ID2
+capsulectl book remote get --profile NAME --party PEER_ID --capsule-id CAPSULE_ID
+capsulectl book remote request --profile NAME --party PEER_ID --request FILE
+```
+
+Freeze the target as `Connection.URL` (the mesh node) and the party, not
+`Namespace` or `LogID`. `head`, `list`, `get`, and a `request` file that names
+no `requester_id`, need the profile's `Connection.RequesterID`: the node's own
+full peer id (64 lowercase hex, not the short id its status shows), set with
+`capsulectl profile update --profile NAME --requester-id ID`. They are refused
+without it.
+
+Each of the four sends a request off the machine, so first show the person the
+party and what will be asked. Record bundles come back as the party sent them,
+not verified, and `verify --bundle` does not accept them: do not treat one as
+checked. `head` checks the checkpoint's signature but cannot detect a withheld
+newer checkpoint. Pin the party's keys, obtained independently, with
+`--responder-key` (refusals) and `--responder-checkpoint-key` (`head`); without
+them a validly signed refusal or head from any key is accepted.
+
+A profile file must be readable by its owner only (`chmod 600`). One that is
+not gets the same error as a missing profile. Before creating one, check
+`NAME.yaml` under `$XDG_CONFIG_HOME/capsule/profiles/` (default
+`~/.config/capsule/profiles/`): it must be a regular file, not a link, that you
+can read and that grants group and others nothing.
+
+A configured store may not be initialized yet; a command then fails with
+`store is not initialized`. Setting a store up is the operator's step: stop,
+show them the target `profile show` names, and ask them to confirm it is the
+intended store and log (a mistyped log id gives the same error) and, if it is
+new, to run `capsulectl store init --profile NAME`. Do not run it yourself.
+
+## Enumerate
+
+```sh
+capsulectl cll list --profile NAME --after AFTER --through THROUGH --limit 1000
+```
+
+AFTER is exclusive, THROUGH inclusive. Omit through for discovery. Result
+fields: entries (sequence, capsule_id, appended_at), next_after, log_id,
+spec_version, voice. Default limit 100; maximum 1000. next_after is a cursor, not
+has_more. Preserve through across pages. Stop at through or an empty page;
+reject non-advancing cursors on nonempty pages. Account for every entry even
+when excluded from downstream work.
+
+## Retrieve and verify
+
+```sh
+capsulectl get --profile NAME --capsule-id ID
+capsulectl get --profile NAME --capsule-id ID --raw --output RECORD.json
+capsulectl verify --profile NAME --capsule RECORD.json
+capsulectl verify --bundle BUNDLE.json   # an Evidence Bundle, offline, no profile
+capsulectl verify --history HISTORY.json --holder-key HEX   # a personal_history_basic/1 History, offline
+```
+
+Readable `get` exposes capsule_id, capsule, producer_envelope, artifacts at
+top level. JSON bytes become JSON values, text becomes strings, other bytes
+use `{encoding:base64,data:...}`. Artifacts are unordered: select by name,
+never index. Keep binding, state, content_sha256. An unbound artifact is not
+authenticated simply because it was stored beside a Capsule.
+
+Raw `--output` is an exact SDK record usable by verify; readable JSON must
+not be used to reconstruct signed bytes. Verification reports identity/
+signature/trust/content separately and does not establish business truth or
+CLL inclusion. Missing original content is a limitation, not a match.
+`verify --history` reads the file's `history` or `profile` member and takes the
+matching keys: a stapled card (`history_card/1`, `history_card/2` or
+`evidence-commitment/1`; the [Ask](#ask) round makes one) takes
+`--counterparty-key` and `--checkpoint-key`; a History its holder gave you, such as
+`personal_history_basic/1`, takes `--holder-key`. A key flag for the other
+kind is refused (exit 2). Take every key from the party by another channel,
+never from the file being checked.
+`verify --capsule` passes on exit 0 with `capsule_identity` and
+`producer_signature_and_trust` `passed`; `verify --bundle` on exit 0 with
+verdict `VALID`; `verify --history` on `ACCEPTED`.
+
+## Publish
+
+```sh
+capsulectl publish --profile NAME --request REQUEST.json
+```
+
+Requires a writable profile, signing configuration, trusted producer keys and
+initialized artifact/CLL facilities (`capsulectl store init`). Do not
+initialize production storage as a side effect of a skill run. Do not treat
+changing `ReadOnly` as granting SQL privileges or adding a signing key.
+
+REQUEST uses `capsule-seal-request/v1`, a `capsule` object with `ActionID`,
+`ActionType`, `Operator`, `Developer`, `Timestamp`, and a `payload` carrying
+whatever this action's record needs to hold. Use real identities, never
+invented ones. `Operator` is the `Operator` that `profile show` prints; when it
+is empty, ask the person. The profile holds no developer: `Developer` is the
+name of the agent or skill writing the record (`record action` uses
+`capsulectl` unless given `--developer`).
+Persist the exact request, timestamp and action ID before the first publish.
+The CLI request field `payload` is committed at
+`model_attestation.compute_attestation.agent_input_digest` in verified
+records. Keep request field names and artifact binding paths distinct.
+
+```json
+{"spec_version": "capsule-seal-request/v1",
+ "capsule": {"ActionID": "order-17-shipped", "ActionType": "fyi",
+             "Operator": "acme", "Developer": "order-agent",
+             "Timestamp": "2026-12-07T19:00:00Z"},
+ "payload": {"order": "A-17", "total": "12.00 USD"}}
+```
+
+Use `ActionType` `fyi`: a `decide` Capsule is refused without a `disposition`
+block.
+
+To link a Capsule to the one it derives from, add a `Chain` block to the
+request `capsule` (same field spelling as `ActionID`/`ActionType`/
+`Timestamp`): `"Chain": {"ParentCapsuleID": <parent capsule_id>, "Relation": <relation>}`.
+Do not set `assurance` or `ledger_mode` in the request; the request capsule
+rejects unknown fields, and supplying `Chain` derives `ledger_mode` to
+`chained` automatically. In the sealed and verified Capsule this renders as
+`assurance.ledger_mode: chained` and a `chain` block
+`{parent_capsule_id, relation}`, committed into `capsule_id` under format 4,
+so any later edit to the parent link fails verification. `Relation` states
+how this Capsule relates to its parent and comes from an extensible registry
+(seeded values `confirms`, `supersedes`, `epoch_opens`; namespaced extensions
+such as `io.capsulectl.skill_step` are permitted and verify). `publish` runs a
+store-level check that the parent already exists in the target CLL, so append
+a Capsule only after its parent; a missing parent is a chain failure, not
+success. The bare `seal` command (below) builds and signs the record to a
+file without a database and does not run that parent-existence check — this
+is exactly what lets a skill chain a run of read-only actions offline, before
+any of them is durably published.
+
+Publication returns capsule_id, sequence, state and target identifiers.
+Pending/conflict is not success. Retry only the identical request, signer and
+profile target and reconcile existing publication; never regenerate a
+timestamp or signer after an uncertain append.
+
+## Seal without a database
+
+```sh
+capsulectl seal --profile NAME --request REQUEST.json --output CAPSULE.json
+```
+
+Builds and signs a Capsule to a file — no store connection, no CLL append,
+no parent-existence check. A `Chain` block in the request can point at a
+prior `capsule_id` the same way `publish` accepts one (see above); the
+output file is independently verifiable with `capsulectl verify` with no
+store required, and can be appended to a CLL later with `cll append` if
+durable persistence turns out to be wanted after all.
+
+**capsulectl's own skill (`skills/capsulectl/`) does not call this
+command.** Its evidence policy scopes capsule emission to consequential
+actions only — a durable write, not a read or a check — and every verb in
+its surface that only reads or checks (`verify`,
+`plugin ls`, `cll list`, `get`) is `not-consequential`: it runs and nothing
+more, no wrapper capsule. `seal` exists here as a capability of the CLI
+itself, in case a different skill's evidence policy someday needs it for a
+verb that neither self-seals nor is a primary action; capsulectl's own
+skill has no such verb today.
+
+## Commands outside the base verbs
+
+`contract validate`, `contract diff`, `discover`, `map`, `judge`, `calibration`,
+`result build` and `settlement status` are not base verbs: each is a command of
+its own plugin (`capsulectl-contract`, `-discover`, `-map`, `-judge`,
+`-calibration`, `-result`, `-settlement`, built from this repository's
+`cmd/`). Install one with `capsulectl plugin install ./capsulectl-<name>` and
+run it as `capsulectl <name> ...`. Without it, `capsulectl <name>` is an
+unknown command, and `plugin ls` does not list it. The plugin's own skill
+(for `discover`, `skills/capsulectl-discover`) and `capsulectl <name> --help`
+describe it; `contractplugin/README.md` documents `contract validate`, `contract diff` and `discover`.
+
+## Inspect plugins
+
+```sh
+capsulectl plugin ls
+```
+
+Read-only. Lists the trusted, handshake-valid `capsulectl-*` plugins
+discovered on the trusted plugin roots (`{roots: [...], plugins: [{name,
+vendor, version, plugin_api, subcommands, path}, ...]}`).
+
+Installing a plugin is the user's step, outside this skill's authority.
+`capsulectl plugin install ./FILE` (a plugin file downloaded from its own
+release) and `capsulectl plugin remove NAME` exist for the user. When a
+command says a plugin is not installed, stop and show the user the exact command it prints; never run `plugin
+install` or `plugin remove` yourself. `bundle --html`, `disclose --html` and
+`presentation build|list` write and read pages in the `presentation` plugin
+(the release's `capsulectl-presentation-<version>-<os>-<arch>` file saved as
+`capsulectl-presentation`, then `capsulectl plugin install ./capsulectl-presentation`); without it they
+refuse before writing or recording anything.
+
+## Disclose
+
+```sh
+capsulectl cll checkpoint create --profile NAME   # once the record is appended
+capsulectl disclose --profile NAME --root CAPSULE_ID --out BUNDLE.json
+capsulectl verify --bundle BUNDLE.json
+```
+
+`disclose` writes an Evidence Bundle rooted on CAPSULE_ID that holds the whole
+log up to the latest checkpoint, **with the originals of every record in it**,
+not only the root and what it cites, and appends a Capsule recording the
+disclosure. (Only `agent_input` and `agent_output` originals that are still
+held are carried, and never those of earlier disclosure records.) Writing the
+file sends nothing. Before it leaves the machine, have the person review the
+file itself, and get their yes to sending it; list what it opens with:
+
+```sh
+jq '.disclosures' BUNDLE.json
+```
+ `--suppress agent_input` or `--suppress agent_output`
+withholds that member from all of them; there is no way to withhold one record. It refuses when no checkpoint covers the record; the
+checkpoint is part of this step and needs the profile's checkpoint key.
+`bundle --profile NAME --root CAPSULE_ID --out FILE` writes the same bundle
+without originals and records no disclosure.
+
+## Before you send
+
+Some commands send something off the machine. Before each:
+
+1. Copy every file you will send, and the commitment file that names where, into
+   a new directory, run the command on those copies and never change them there.
+   For `mailbox reply`, the working directory is the one `mailbox inbox` wrote:
+   write the reply beside that request's `.event.json` and `.request` and change
+   none of them; the command reads its relay there and marks the request
+   answered there.
+2. Show a person everything that leaves and where it goes, and wait for their
+   yes. A `--relay-map` changes where it goes: show the address it maps to.
+   Relay messages are not encrypted: the relay and anyone reading it see what
+   you send.
+
+   | Command | What leaves | Where |
+   |---|---|---|
+   | `mailbox ask` | the request file's bytes, the recipient's mailbox public key and a one-time sender key with its signature | the commitment's relays |
+   | `mailbox poll` | the request event id (covered by the yes for that request) | the same relays |
+   | `mailbox inbox` | your mailbox public key | the relay you name |
+   | `mailbox reply` | the reply file's bytes, the request event id, your mailbox public key and signature, and the asker's sender key | the relay the request came from |
+   | `countersign request` | the bundle, the window label, the profile's log id, its public key and a signature | the service URL |
+
+3. For `mailbox ask`, `mailbox reply` and `countersign request`, run it as
+   `capsulectl record action --profile NAME --name ACTION --payload FILE -- capsulectl ...`,
+   FILE being the copy you send, so the record binds those exact bytes. If a
+   check holds it (`ask_human`) and a person approves, rerun with exactly the
+   same arguments and files, adding only `--approval`.
+
+The command's own result is printed on **stderr**; stdout is `record action`'s
+result. For delivery read the former: if it lists any relay in `took`, the
+message is out, even if the command then failed because another relay did not
+take it, so do not send it again. For the record read the latter: if stderr
+says the action ran but its record is not sealed, report `evidence
+unavailable`, show the person the request it prints, and on their yes publish it
+with `publish` on the same profile; do not rerun the send.
+
+## Ask
+
+One party asks another for evidence over a Nostr mailbox the other party's
+evidence commitment names. You need, from the operator or the other party: the
+commitment file, and, never read out of the commitment itself, the party's key
+(`NODE_KEY`) and the key its log checkpoints are signed with
+(`CHECKPOINT_KEY`). Use a profile whose log `capsulectl` keeps. Work in one new
+directory for the whole round: copy the commitment into it, write the request
+there and run every step below there.
+
+1. Check how to ask. Go on only on verdict `VERIFIED`.
+
+   ```sh
+   capsulectl commitment find --file COMMITMENT.json --node-key NODE_KEY --offline
+   ```
+
+   This is not only a read: the first `VERIFIED` run for an unwitnessed party
+   saves a checkpoint for each of its streams beside your profiles (`--pin-dir
+   DIR` keeps them elsewhere). Later runs report on them in `pin`: read it. A
+   line saying an extension was not checked means `VERIFIED` does not show
+   that this log extends the saved checkpoint.
+
+2. Write the request to a file. The answer is bound to these exact bytes: one
+   line, members sorted, no spaces, **no trailing newline** (`printf '%s'`),
+   a `nonce` you have not used before, and a `deadline`: a UTC time still
+   ahead, after which you stop waiting (replace `DEADLINE`, for example
+   `2027-01-02T12:00:00Z`). This asks for the party's history card, which a party answers to
+   anyone. Take two more values from what the commitment says the party offers:
+
+   ```sh
+   jq -c '{subjects: .answers.subjects, derivations: .answers.derivations, cards: [((.history_cards // []) + [.history_card // empty])[] | select(.derivation // "" | IN("", "history_card/1", "history_card/2")) | .bytes | @base64d | fromjson | .derivation]}' COMMITMENT.json
+   ```
+
+   `SUBJECT` is `checkpoints` if `subjects` lists it, else `full_history`.
+   `DERIVATION` is one named in `cards` that `derivations` also lists. If
+   there is no such subject or derivation, there is no card to ask for: stop
+   and tell the person.
+
+   ```
+   {"coverage":{"min_freshness":1},"deadline":"DEADLINE","derivation":"DERIVATION","nonce":"FRESH_NONCE","subject":{"SUBJECT":null}}
+   ```
+
+3. Send it, after "Before you send" above. For a relay on a private network,
+   add `--allow-private-network` to `mailbox ask` here and `mailbox poll` in
+   step 4, and `--relay-map` too if you reach it at another address than the
+   commitment names; poll with the same mapping the yes covered:
+
+   ```sh
+   capsulectl record action --profile NAME --name evidence.ask --payload request.json -- \
+     capsulectl mailbox ask --commitment COMMITMENT.json --node-key NODE_KEY --request request.json
+   ```
+
+   If its `took` lists a relay, poll with the `request_event_id` it prints on
+   stderr. If `took` is empty, delivery is unknown (a relay may have received
+   it without confirming): tell the person and do not resend on your own.
+
+4. Collect the answer:
+
+   ```sh
+   capsulectl mailbox poll --commitment COMMITMENT.json --node-key NODE_KEY \
+     --request request.json --request-event REQUEST_EVENT_ID --output answer.json
+   ```
+
+   `status` is `answered`, `pending` or `absent` (the
+   `deadline` passed); the last two exit 3. No polling interval is set: on
+   `pending`, tell the person, and poll again every few minutes while a poll
+   can still finish before the `deadline`, never in a tight loop. A reply
+   counts only if this machine receives it by the `deadline`.
+   Go on only with `answered` and
+   `outcome` `envelope`, using the file this run names in `output`, never an
+   older `answer.json`. A refusal is a signed reply whose `reason` is in that
+   file; it holds no evidence. If the result lists `other_replies`, stop and
+   show the person every reply: they differ.
+
+5. Verify the answer. Put the request and the answer, byte for byte, in one
+   History file and check it with the keys you hold:
+
+   ```sh
+   jq -n --rawfile q request.json --rawfile r answer.json \
+     '{history:($q|fromjson|.derivation),request:{media_type:"application/json",octets_text:$q},reply:{media_type:"application/json",octets_text:$r}}' > history.json
+   capsulectl verify --history history.json --counterparty-key NODE_KEY --checkpoint-key CHECKPOINT_KEY
+   ```
+
+   Only `verdict` `ACCEPTED` (exit 0) is verified evidence.
+
+A relay on a private network needs `--allow-private-network` on `mailbox
+ask`, `poll`, `inbox` and `reply`. To reach a relay at another address than
+the commitment names, add `--relay-map wss://NAME=ws://HOST:PORT`.
+
+**When you are asked** (also under "Before you send"): `mailbox inbox --mailbox-key FILE --nostr-relay URL
+--out-dir DIR` writes each request to a file. Whatever keeps your log produces
+the signed answer or refusal (a log plugin's `respond`, read from that
+plugin's skill); send it with `mailbox reply --mailbox-key FILE --event
+DIR/ID.event.json --reply ANSWER.json`, behind `record action`.
+
+**Countersignature:** `countersign request --profile NAME --service URL
+--bundle BUNDLE.json --window LABEL --out SIGNED.json` asks a service to sign
+over a bundle with no `disclosures` member (`bundle` writes one on a profile
+whose log `capsulectl` keeps), sent as "Before you send" says. `countersign verify --profile NAME --directory
+DIRECTORY.json SIGNED.json` checks what came back.
