@@ -436,7 +436,8 @@ fn a_record_is_refused_to_a_requester_it_does_not_name_but_the_asking_is_recorde
     assert_eq!(statements[1]["relationship"], "identified");
 
     // Declaring a counterparty_ref as the id grants nothing: only the
-    // authenticated identity is read.
+    // authenticated identity is read. `peers` is read as `counterparties`
+    // (evidencebook#1532), so an authenticated outsider is refused too.
     let peers = Ask {
         requester: Some("carol"),
         policy: SharePolicy {
@@ -445,7 +446,7 @@ fn a_record_is_refused_to_a_requester_it_does_not_name_but_the_asking_is_recorde
         },
     };
     let (reply, _) = run(&mut b, &policy, &request, Binding::Json, &peers);
-    assert!(matches!(reply, Reply::Envelope(_)));
+    assert_eq!(reason(&reply), Reason::NotAuthorized);
     let off = Ask {
         requester: Some("alice"),
         policy: SharePolicy {
@@ -521,8 +522,8 @@ fn tier<'a>(requester: Option<&'a str>, history_segments: &str) -> Ask<'a> {
 /// A correlation subject is an exact-key lookup, so it is answered under the
 /// rule of a record or citing-records subject (Steven's Q1 amendment on
 /// evidencebook#114): by default only to a counterparty every matching
-/// record names, under `peers` to any authenticated peer, and to a stranger
-/// never. Go: `TestCorrelationIsAnsweredPerRecord`.
+/// record names (`peers` is read as `counterparties`, evidencebook#1532), and
+/// to a stranger never. Go: `TestCorrelationIsAnsweredPerRecord`.
 #[test]
 fn a_correlation_is_answered_per_record() {
     let (mut b, _) = book();
@@ -568,15 +569,38 @@ fn a_correlation_is_answered_per_record() {
             );
         }
     }
+    // `peers` is read as `counterparties`: carol is no counterparty, so she
+    // is refused whatever the key, and a counterparty gets only what names
+    // her on every record, so a mixed set is refused.
+    for key in ["deal-alice", "deal-both", "deal-bob", "deal-"] {
+        assert_eq!(
+            reason(&ask_for(&tier(Some("carol"), "peers"), key)),
+            Reason::NotAuthorized,
+            "peers: carol {key}"
+        );
+    }
     assert!(matches!(
-        ask_for(&tier(Some("carol"), "peers"), "deal-both"),
+        ask_for(&tier(Some("alice"), "peers"), "deal-alice"),
         Reply::Envelope(_)
     ));
+    assert_eq!(
+        reason(&ask_for(&tier(Some("alice"), "peers"), "deal-both")),
+        Reason::NotAuthorized
+    );
     // The key matches exactly: a prefix of every key names nothing.
     assert_eq!(
-        reason(&ask_for(&tier(Some("carol"), "peers"), "deal-")),
+        reason(&ask_for(&tier(Some("alice"), "peers"), "deal-")),
         Reason::NoSuchSubject
     );
+    // An empty requester is no identity: never answered, even where a
+    // record carries an empty counterparty_ref.
+    for t in ["counterparties", "peers"] {
+        assert_eq!(
+            reason(&ask_for(&tier(Some(""), t), "deal-alice")),
+            Reason::NotAuthorized,
+            "{t}: empty requester"
+        );
+    }
     assert_eq!(
         reason(&ask_for(&tier(Some("alice"), "off"), "deal-alice")),
         Reason::NotAuthorized

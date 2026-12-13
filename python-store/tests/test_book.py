@@ -54,9 +54,12 @@ def clock() -> Clock:
 @pytest.fixture
 def responder(clock: Clock) -> tuple[eb.Book, list[eb.Record]]:
     b = book(clock, "responder")
-    records = [b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref=f"order-{i}")) for i in range(3)]
+    # Every record names alice, the authenticated requester of PEERS: `peers` is read as
+    # `counterparties`, so only a named counterparty is answered (evidencebook#1532).
+    records = [b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref=f"order-{i}", counterparty_ref="alice"))
+               for i in range(3)]
     b.checkpoint()
-    records += [b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-3",
+    records += [b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-3", counterparty_ref="alice",
                                   links=(eb.Link(eb.CITES, records[0].record_id),)))]
     b.checkpoint()
     return b, records
@@ -239,7 +242,7 @@ def test_respond_seals_an_answered_record_naming_no_requester(clock, responder):
     assert record.header.record_type == eb.RECORD_TYPE_REQUEST_ANSWERED
     assert record.header.statement == {
         "request_digest": hashlib.sha256(request).hexdigest(), "subject_kind": "record", "outcome": "artifact",
-        "relationship": "identified", "anchor": r.checkpoints()[-1].anchor_digest,
+        "relationship": "counterparty", "anchor": r.checkpoints()[-1].anchor_digest,
         "artifact_digest": records[0].record_id,
     }
     assert "alice" not in json.dumps(record.header.value())
@@ -253,7 +256,7 @@ def test_the_artifact_does_not_depend_on_who_asks_or_how(clock, responder):
     r, records = responder
     pin = r.checkpoints()[-1].anchor_digest
     replies = []
-    for nonce, media_type, who in (("n-1", eb.MEDIA_TYPE_JSON, "alice"), ("n-2", eb.MEDIA_TYPE_CBOR, "bob")):
+    for nonce, media_type, who in (("n-1", eb.MEDIA_TYPE_JSON, "alice"), ("n-2", eb.MEDIA_TYPE_CBOR, "alice")):
         request = eb.encode_request(eb.EvidenceRequest(eb.Subject("exchange", records[0].record_id),
                                                        eb.Coverage(expected_pin=pin), nonce=nonce), media_type)
         reply, _ = r.respond(eb.Message(request, media_type),
@@ -352,9 +355,9 @@ def test_a_limit_is_refused_for_the_requested_profile(clock, policy, profile, wa
     r = book(clock, "responder", responder=eb.ResponderPolicy(refusal_policy=policy, max_answer_items=1,
                                                               max_request_bytes=400,
                                                               limiter=eb.WindowLimiter(1, timedelta(hours=1))))
-    first = r.append(eb.Entry("observation", eb.OBSERVED_EVENT))
+    first = r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice"))
     for _ in range(2):
-        r.append(eb.Entry("observation", eb.OBSERVED_EVENT, links=(eb.Link(eb.CITES, first.record_id),)))
+        r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice", links=(eb.Link(eb.CITES, first.record_id),)))
     r.checkpoint()
     for request in (eb.EvidenceRequest(eb.Subject("exchange", first.record_id), eb.Coverage(min_freshness=1), profile=profile),
                     eb.EvidenceRequest(eb.Subject("record", first.record_id), eb.Coverage(min_freshness=1),
@@ -450,6 +453,7 @@ def test_a_recipient_specific_derivation_answers_only_its_recipient(clock):
 
 def test_a_lapsed_retention_commitment_answers_retention_expired(clock):
     r = book(clock, "responder")
+    r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice"))  # alice is a counterparty of this book
     r.commit_retention(eb.Subject("record", "f" * 64), START + timedelta(seconds=2))
     r.checkpoint()
     request = eb.Message(eb.encode_request(eb.EvidenceRequest(eb.Subject("record", "f" * 64), eb.Coverage(min_freshness=1))))
@@ -560,9 +564,9 @@ def test_a_passed_deadline_is_refused(clock, responder):
 
 def test_an_answer_over_the_item_cap_is_declined(clock):
     r = book(clock, "responder", responder=eb.ResponderPolicy(refusal_policy=eb.REFUSAL_POLICY_SPECIFIC, max_answer_items=1))
-    first = r.append(eb.Entry("observation", eb.OBSERVED_EVENT))
+    first = r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice"))
     for _ in range(2):
-        r.append(eb.Entry("observation", eb.OBSERVED_EVENT, links=(eb.Link(eb.CITES, first.record_id),)))
+        r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice", links=(eb.Link(eb.CITES, first.record_id),)))
     r.checkpoint()
     request = eb.encode_request(eb.EvidenceRequest(eb.Subject("exchange", first.record_id), eb.Coverage(min_freshness=1)))
     assert r.respond(eb.Message(request), PEERS)[0].refusal.reason == "policy_declined"
@@ -607,11 +611,48 @@ def test_a_correlation_is_answered_per_record(clock):
         for who, key in (("alice", "deal-bob"), ("bob", "deal-alice"), ("alice", "deal-both"), ("bob", "deal-both"),
                          ("carol", "deal-alice"), ("carol", "deal-never")):
             assert reason(who, tier, key) == "not_authorized", (tier, who, key)
-    assert reason("carol", "peers", "deal-both") is None
-    assert reason("carol", "peers", "deal-") == "no_such_subject"  # the key matches exactly, not by prefix
+    # `peers` is read as `counterparties` (evidencebook#1532): carol is no counterparty, so she is
+    # refused whatever the key; a counterparty gets only what names her on every record.
+    for key in ("deal-alice", "deal-both", "deal-bob", "deal-"):
+        assert reason("carol", "peers", key) == "not_authorized", key
+    assert reason("alice", "peers", "deal-alice") is None and reason("alice", "peers", "deal-both") == "not_authorized"
+    assert reason("alice", "peers", "deal-") == "no_such_subject"  # the key matches exactly, not by prefix
     assert reason("alice", "off", "deal-alice") == "not_authorized"
     for tier in ("off", "counterparties", "prospective", "peers"):
         assert reason("", tier, "deal-alice") == "not_authorized"
+
+
+def test_peers_is_read_as_counterparties(clock):
+    """`peers` answers only a counterparty named on every record the subject names, as the Go store does
+    (evidencebook#1532): a record, an exchange and a correlation subject, over a mixed-counterparty set,
+    for a counterparty, an authenticated outsider, an unauthenticated requester and an empty one."""
+    r = book(clock, "responder")
+    mine = r.append(eb.Entry("exchange", eb.OBSERVED_EVENT, subject_ref="deal-a", counterparty_ref="alice"))
+    cited = r.append(eb.Entry("exchange", eb.OBSERVED_EVENT, subject_ref="step-a", counterparty_ref="alice",
+                              links=(eb.Link(eb.CITES, mine.record_id),)))
+    other = r.append(eb.Entry("exchange", eb.OBSERVED_EVENT, subject_ref="step-b", counterparty_ref="bob",
+                              links=(eb.Link(eb.CITES, mine.record_id),)))
+    solo = r.append(eb.Entry("exchange", eb.OBSERVED_EVENT, subject_ref="deal-c", counterparty_ref="alice"))
+    r.append(eb.Entry("exchange", eb.OBSERVED_EVENT, subject_ref="step-c", counterparty_ref="alice",
+                      links=(eb.Link(eb.CITES, solo.record_id),)))
+    r.checkpoint()
+    assert cited.header.counterparty_ref == "alice"
+    subjects = {"record": eb.Subject("record", mine.record_id), "exchange-alice": eb.Subject("exchange", solo.record_id),
+                "exchange-mixed": eb.Subject("exchange", mine.record_id), "correlation": eb.Subject("correlation", "deal-a")}
+
+    def reason(who: str | None, key: str) -> str | None:
+        request = eb.Message(eb.encode_request(eb.EvidenceRequest(subjects[key], eb.Coverage(min_freshness=1))))
+        options = eb.RespondOptions(authenticated_requester=who or "", policy=eb.SharePolicy(history_segments="peers"))
+        reply, _ = r.respond(request, options)
+        return reply.refusal.reason if reply.refusal else None
+
+    assert other.header.counterparty_ref == "bob"
+    assert reason("alice", "record") is None
+    assert reason("alice", "exchange-alice") is None and reason("alice", "correlation") is None
+    assert reason("alice", "exchange-mixed") == "not_authorized"  # bob is named on a record that cites it
+    for who in ("carol", "bob", "", None):
+        for key in subjects:
+            assert reason(who, key) == "not_authorized", (who, key)
 
 
 # --- review regressions -----------------------------------------------------------
@@ -1009,7 +1050,7 @@ def test_the_default_refusal_policy_is_uniform_and_specific_is_an_opt_in(clock):
     for policy, want in [(eb.ResponderPolicy(), "policy_declined"), (eb.ResponderPolicy(refusal_policy=""), "policy_declined"),
                          (eb.ResponderPolicy(refusal_policy=eb.REFUSAL_POLICY_SPECIFIC), "no_such_subject")]:
         r = book(clock, "responder", responder=policy)
-        r.append(eb.Entry("observation", eb.OBSERVED_EVENT))
+        r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice"))
         r.checkpoint()
         pin = r.checkpoints()[-1].anchor_digest
         q = book(clock, "q")

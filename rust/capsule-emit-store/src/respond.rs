@@ -140,9 +140,9 @@ pub struct ResponderPolicy {
 /// `history_segments` decides who may have the records an underived (or
 /// shared-derivation) record, citing-records or correlation subject names:
 /// `counterparties` (the default) answers only the party each of those
-/// records names as its counterparty; `peers` answers any authenticated
-/// peer; `off` answers no one. `prospective` is accepted and read as
-/// `counterparties`. A correlation subject is an exact-key lookup
+/// records names as its counterparty; `off` answers no one. `prospective`
+/// and `peers` are accepted and read as `counterparties`, as in the Go store
+/// (evidencebook#1532). A correlation subject is an exact-key lookup
 /// ([`RecordSource::correlation`]),
 /// so it is gated like a citing-records subject. Whatever the setting,
 /// range and full_history are refused. A
@@ -200,23 +200,23 @@ impl SharePolicy {
 
     /// Gates a record, citing-records or correlation subject by the records
     /// it names. It fails
-    /// closed: a stranger (no authenticated requester) is never allowed,
-    /// under any tier. `peers` allows any authenticated peer. `counterparties`
-    /// and `prospective` allow only a counterparty of this book, and only
-    /// when every record the subject names names that requester as its
-    /// counterparty.
+    /// closed: a stranger (no authenticated requester, or an empty one) is
+    /// never allowed, under any tier. `counterparties`, `prospective` and
+    /// `peers` allow only a counterparty of this book, and only when every
+    /// record the subject names names that requester as its counterparty;
+    /// `peers` is read as `counterparties`, as the Go store reads it
+    /// (evidencebook#1532), so a stranger never gets a peer's record bodies.
     fn may_have(
         &self,
         requester: Option<&str>,
         relationship: Relationship,
         named: &[Option<String>],
     ) -> bool {
-        let Some(requester) = requester else {
+        let Some(requester) = requester.filter(|r| !r.is_empty()) else {
             return false;
         };
         match self.history_segments.as_str() {
-            "peers" => true,
-            "counterparties" | "prospective" => {
+            "counterparties" | "prospective" | "peers" => {
                 relationship == Relationship::Counterparty
                     && named.iter().all(|c| c.as_deref() == Some(requester))
             }
