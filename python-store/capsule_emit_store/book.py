@@ -405,9 +405,9 @@ class ResponderPolicy:
 class SharePolicy:
     """The four-switch sharing policy. ``history_segments`` decides who may
     have the records a record, exchange or correlation subject names:
-    "counterparties" (only the party each names as its counterparty), "peers"
-    (any authenticated peer) or "off"; "prospective" reads as
-    "counterparties". A correlation subject is an exact-key lookup, so it is
+    "counterparties" (only the party each names as its counterparty) or
+    "off"; "prospective" and "peers" read as "counterparties", as in the Go
+    store (evidencebook#1532): a stranger never gets a peer's record bodies. A correlation subject is an exact-key lookup, so it is
     gated like an exchange. range and full_history are refused whatever the
     setting, except to the recipient of a recipient-specific derivation."""
 
@@ -427,9 +427,7 @@ class SharePolicy:
         """Fails closed: a stranger is never allowed."""
         if not requester:
             return False
-        if self.history_segments == "peers":
-            return True
-        if self.history_segments in ("counterparties", "prospective"):
+        if self.history_segments in ("counterparties", "prospective", "peers"):
             return relationship == RELATIONSHIP_COUNTERPARTY and all(h.counterparty_ref == requester for h in named)
         return False
 
