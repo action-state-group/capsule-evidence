@@ -69,6 +69,14 @@ impl Mem {
         self.add_under(record_type, counterparty, &key)
     }
 
+    /// Commit one observation record that cites `half`, naming `counterparty`.
+    fn add_citing(&mut self, counterparty: Option<&str>, half: &str) {
+        self.add_under("observation", counterparty, "deal-cites");
+        let (record, header) = self.records.last_mut().unwrap();
+        header.insert("cites".into(), json!(half));
+        let _ = record;
+    }
+
     /// Commit one observation record held under the correlation key `key`.
     fn add_under(&mut self, record_type: &str, counterparty: Option<&str>, key: &str) -> String {
         self.ticks += 1;
@@ -145,8 +153,13 @@ impl RecordSource for Mem {
             .map(|(r, _)| r.leaf_index)
             .collect()
     }
-    fn citing(&self, _: &str) -> Vec<u64> {
-        Vec::new()
+    fn citing(&self, half: &str) -> Vec<u64> {
+        // A record cites a half through its header's `cites` member (test fixture).
+        self.records
+            .iter()
+            .filter(|(_, h)| h.get("cites").and_then(Value::as_str) == Some(half))
+            .map(|(r, _)| r.leaf_index)
+            .collect()
     }
     fn header_of(&self, record: &Record) -> Option<Map<String, Value>> {
         if self.headerless {
@@ -516,6 +529,56 @@ fn tier<'a>(requester: Option<&'a str>, history_segments: &str) -> Ask<'a> {
             history_segments: history_segments.into(),
             ..SharePolicy::default()
         },
+    }
+}
+
+/// An exchange (citing-records) subject under `peers` is read as
+/// `counterparties`: answered only when every citing record names the
+/// requester, a mixed set and an outsider are refused, and an empty or
+/// absent requester is anonymous, so nothing is sealed for it. Go:
+/// `TestPeersIsReadAsCounterparties`.
+#[test]
+fn an_exchange_under_peers_is_answered_only_to_its_counterparty() {
+    let (mut b, _) = book();
+    let (mine, mixed) = ("ab".repeat(32), "cd".repeat(32));
+    b.add_citing(Some("alice"), &mine);
+    b.add_citing(Some("alice"), &mixed);
+    b.add_citing(Some("bob"), &mixed);
+    b.cut();
+    let policy = ResponderPolicy {
+        refusal_policy: RefusalPolicy::Specific,
+        ..Default::default()
+    };
+    let coverage = json!({"expected_pin": b.pin(b.checkpoints() - 1)});
+    let mut ask_exchange = |who: &Ask<'_>, half: &str| {
+        run(
+            &mut b,
+            &policy,
+            &req(json!({"exchange": half}), coverage.clone()),
+            Binding::Json,
+            who,
+        )
+    };
+    for t in ["peers", "counterparties"] {
+        let (reply, _) = ask_exchange(&tier(Some("alice"), t), &mine);
+        assert!(
+            matches!(reply, Reply::Envelope(_)),
+            "{t}: alice, her exchange"
+        );
+        for (who, half) in [("alice", &mixed), ("bob", &mine), ("carol", &mine)] {
+            let (reply, _) = ask_exchange(&tier(Some(who), t), half);
+            assert_eq!(reason(&reply), Reason::NotAuthorized, "{t}: {who}");
+        }
+    }
+    // An empty requester is anonymous, as None is: refused, and no record of
+    // the answer is sealed for it.
+    for who in [Some(""), None] {
+        let (reply, sealed) = ask_exchange(&tier(who, "peers"), &mine);
+        assert_eq!(reason(&reply), Reason::NotAuthorized, "{who:?}");
+        assert!(
+            sealed.is_none(),
+            "{who:?}: nothing sealed for an anonymous requester"
+        );
     }
 }
 
