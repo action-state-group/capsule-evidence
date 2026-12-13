@@ -1,24 +1,20 @@
-<p align="center">
-  <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="120">
-  &nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="132">
-</p>
+<div align="center">
 
-<h1 align="center">capsule-evidence</h1>
+![Agent Action Capsule mark](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-mark.svg) &nbsp;&nbsp; ![secretary bird](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-secretary-bird.svg "secretary bird")
 
-<p align="center">Record what your AI agent did, so others can check the record.</p>
+# capsule-evidence
 
-<p align="center">
-  <a href="https://pypi.org/project/capsule-emit/"><img alt="PyPI capsule-emit" src="https://img.shields.io/pypi/v/capsule-emit?label=PyPI&color=0B8F6C"></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/action-state-group/capsule-evidence"></a>
-  <a href="https://github.com/action-state-group/capsule-evidence/actions/workflows/python.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/action-state-group/capsule-evidence/python.yml?branch=main&label=build"></a>
-</p>
+Record what your AI agent did, so others can check the record.
 
-<p align="center">
-  <a href="https://agentactioncapsule.org">agentactioncapsule.org</a> ·
-  <a href="https://agentactioncapsule.org/docs/specifications.html">Read the drafts</a> ·
-  <a href="https://agentactioncapsule.org/docs/verify-a-capsule.html">Verify a capsule</a>
-</p>
+[![PyPI capsule-emit](https://img.shields.io/pypi/v/capsule-emit?label=PyPI&color=0B8F6C)](https://pypi.org/project/capsule-emit/)
+[![License](https://img.shields.io/github/license/action-state-group/capsule-evidence)](LICENSE)
+[![Build](https://img.shields.io/github/actions/workflow/status/action-state-group/capsule-evidence/python.yml?branch=main&label=build)](https://github.com/action-state-group/capsule-evidence/actions/workflows/python.yml)
+
+[agentactioncapsule.org](https://agentactioncapsule.org) ·
+[Read the drafts](https://agentactioncapsule.org/docs/specifications.html) ·
+[Verify a capsule](https://agentactioncapsule.org/docs/verify-a-capsule.html)
+
+</div>
 
 ## Part of Agent Action Capsule
 
