@@ -337,7 +337,7 @@ closed, loudly, without taking the request down.
 
 `max_payload_chars` (default 20000) bounds the sealed prompt and the response
 `choices`. Over the bound, the value is **replaced** by a recorded marker
-(`{"capsule_evidence_truncated": true, "original_repr_chars": N}`) rather than
+(`{"capsule_emit_truncated": true, "original_repr_chars": N}`) rather than
 silently shortened, so a clipped digest can never be mistaken for a faithful one.
 The identifying scalars — model, call type, response id, usage — are never
 truncated, so an oversized call still produces a receipt that says which model

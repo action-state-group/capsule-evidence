@@ -73,7 +73,7 @@ names and content comparators come from the calling profile.
   `checkpoint-conformance-vectors/ed25519-vectors.json`, which every CLL
   implementation runs. The unit tests in `src/ed25519.rs` check its SHA-256
   and decide every case.
-- `../capsule-evidence-store-interop` (the workspace member, not published) runs
+- `../capsule-emit-store-interop` (the workspace member, not published) runs
   the scripted shelf of `go/store/testdata/shelf`: `tests/shelf_vectors.rs`
   compares each phase's dump with the Go vectors byte for byte, and the
   `store-interlock.yml` workflow has Go, Python and Rust continue each

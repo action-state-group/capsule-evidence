@@ -138,7 +138,7 @@ __all__ = [
 ]
 
 #: Name the in-flow sealing action is registered under (``execute`` it from Colang).
-RAIL_ACTION_NAME = "capsule_evidence_seal_rail_decision"
+RAIL_ACTION_NAME = "capsule_emit_seal_rail_decision"
 
 #: Name the recorder is registered under as an action param, so any custom action
 #: can seal by declaring a ``capsule_recorder`` keyword argument.
@@ -614,7 +614,7 @@ class NeMoRailsCore(CapsuleEmitterBase):
 
             define subflow my rail
               $outcome = execute my_check(text=$user_message)
-              execute capsule_evidence_seal_rail_decision(rail="my rail", decision=$outcome)
+              execute capsule_emit_seal_rail_decision(rail="my rail", decision=$outcome)
 
         ``decision`` may be a ``RailOutcome``, a plain string, a bool, or None.
 
@@ -688,7 +688,7 @@ class NeMoGuardrailsCapsuleRecorder(NeMoRailsCore):
        ``GenerationOptions(log={"activated_rails": True})``.
 
     3. **In-flow action.** :meth:`attach` registers
-       :meth:`NeMoRailsCore.seal_rail_decision` as ``capsule_evidence_seal_rail_decision``
+       :meth:`NeMoRailsCore.seal_rail_decision` as ``capsule_emit_seal_rail_decision``
        and registers this recorder as the ``capsule_recorder`` action param, so a
        Colang flow (or any custom action declaring that kwarg) can seal at the exact
        point of decision.

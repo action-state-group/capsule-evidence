@@ -122,14 +122,14 @@ workflow file and its environment:
 
 crates.io offers Trusted Publishing only for a crate that exists, so a crate's
 first version is published by hand by one of its crates.io owners.
-`capsule-evidence-artifact` 0.0.1 is that case. Its manifest was on `main` at
+`capsule-emit-artifact` 0.0.1 was that case (the crate's name before #538). Its manifest was on `main` at
 0.0.1 before its `releases.json` entry, so merging the entry tags and
 dispatches nothing. An owner runs `cargo publish --locked -p
-capsule-evidence-artifact` from `rust/` at the merge commit, pushes
+capsule-emit-artifact` from `rust/` at the merge commit, pushes
 `crates/capsule-emit-artifact-v0.0.1` on that commit, and configures the
 Trusted Publisher. Pushing the tag starts `publish-rust.yml`, whose check
 stops at "already on crates.io": that failure is expected, and the run is not
-re-run. `capsule-evidence` depends on this crate, so no `capsule-evidence` version
+re-run. `capsule-emit` depends on this crate, so no `capsule-emit` version
 after 0.0.8 can publish before it.
 
 PyPI offers a pending trusted publisher for a project that does not exist yet,
@@ -156,14 +156,15 @@ first. No registry token is stored in this repository. Historical tags and
 published versions keep their original layouts.
 
 Renaming the repository breaks publishing too. The repository is
-`action-state-group/capsule-evidence` (formerly `capsule-evidence`); the package
-names are unchanged. A registry owner sets the repository name in the trusted
+`action-state-group/capsule-evidence` (formerly `capsule-emit`); the package
+names changed separately (#538: each package is now published under its
+`capsule-evidence` name, and the old names get a final pointer release). A registry owner sets the repository name in the trusted
 publisher of each row of the table above to `capsule-evidence`, keeping the
 workflow and environment (on npm, "Allowed actions" must include
 `npm publish`). For this rename, merge no version bump until every owner has
 confirmed and `ts/package.json` on `main` names `capsule-evidence` in
 `repository.url` (npm checks it): Release · Tag would tag the bump and start a
 publish that fails. No repository in the organization may take the name
-`capsule-evidence` again: that would break the Go module path
-`github.com/action-state-group/capsule-evidence/go` and every old link, which
+`capsule-emit` again: that would break the old Go module path
+`github.com/action-state-group/capsule-emit/go` and every old link, which
 resolve only through GitHub's rename redirect.

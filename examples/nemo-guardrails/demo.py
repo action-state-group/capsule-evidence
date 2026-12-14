@@ -21,7 +21,7 @@ What this demo does, end to end, with no external service and no LLM key:
        run 3  YAML-only tracing adapter   -> the same chain, sealed with zero
                                              application code: the adapter is named
                                              in config.yml under tracing.adapters
-       run 4  in-flow registered action   -> capsule_evidence_seal_rail_decision run
+       run 4  in-flow registered action   -> capsule_emit_seal_rail_decision run
                                              through their own action dispatcher,
                                              the surface registered by attach()
 

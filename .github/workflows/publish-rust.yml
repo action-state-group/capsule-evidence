@@ -68,16 +68,20 @@ jobs:
           if [[ ! "$GITHUB_REF_NAME" =~ ^crates/([a-z0-9_-]+)-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             echo "::error::tag $GITHUB_REF_NAME is not crates/<crate>-v<major.minor.patch>"; exit 1
           fi
-          crate="${BASH_REMATCH[1]}"; version="${BASH_REMATCH[2]}"
-          case "$crate" in
-            capsule-evidence|capsule-evidence-artifact) ;;
-            *) echo "::error::$crate is not a crate this workflow publishes"; exit 1 ;;
+          tagged="${BASH_REMATCH[1]}"; version="${BASH_REMATCH[2]}"
+          # The tag prefixes and manifest directories keep the old names
+          # (.github/releases.json); the crates are published under the new ones.
+          case "$tagged" in
+            capsule-emit) crate=capsule-evidence ;;
+            capsule-emit-artifact) crate=capsule-evidence-artifact ;;
+            *) echo "::error::$tagged is not a crate this workflow publishes"; exit 1 ;;
           esac
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"; exit 1
           fi
           echo "crate=$crate" >> "$GITHUB_OUTPUT"
+          echo "dir=$tagged" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: The tag version is the Cargo.toml version, and not yet on crates.io
@@ -100,8 +104,8 @@ jobs:
       # repository at upload; `cargo publish --dry-run` does not.
       - name: Crate metadata meets crates.io's publish rules
         env:
-          CRATE: ${{ steps.tag.outputs.crate }}
-        run: python3 ../.github/scripts/check_crate_metadata.py "$CRATE/Cargo.toml"
+          DIR: ${{ steps.tag.outputs.dir }}
+        run: python3 ../.github/scripts/check_crate_metadata.py "$DIR/Cargo.toml"
 
       - name: Package contents
         env:

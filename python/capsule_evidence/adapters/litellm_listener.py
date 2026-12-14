@@ -231,10 +231,10 @@ def _truncate(value: Any, limit: int) -> Any:
     try:
         rendered = repr(value)
     except Exception:  # noqa: BLE001 — a framework object with a hostile __repr__
-        return {"capsule_evidence_unrenderable": True}
+        return {"capsule_emit_unrenderable": True}
     if len(rendered) <= limit:
         return value
-    return {"capsule_evidence_truncated": True, "original_repr_chars": len(rendered)}
+    return {"capsule_emit_truncated": True, "original_repr_chars": len(rendered)}
 
 
 def _plain(value: Any) -> Any:

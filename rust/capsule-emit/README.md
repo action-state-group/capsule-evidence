@@ -98,7 +98,7 @@ part before the JSON decoder's own message).
 artifacts)` keeps the same ledger in the two standard storage layers: a CLL
 entry log (`cll::log` from `checkpointed-local-log`: memory, jsonl, sqlite or
 mysql) holding each line's `capsule_id` in order, and a
-[`capsule-evidence-artifact`](../capsule-evidence-artifact) store holding each line as
+[`capsule-evidence-artifact`](../capsule-emit-artifact) store holding each line as
 a record with its producer envelope and signed statement.
 `CheckpointState::load_log(log, log_id, cfg, signers)` keeps the checkpoints in
 the same CLL backend's state, where an Evidence Bundle producer
@@ -109,9 +109,9 @@ the same capsule IDs and checkpoint roots on both.
 With these dependencies:
 
 ```toml
-capsule-evidence = "0.0.14"
+capsule-evidence = "0.0.17"
 cll = { package = "checkpointed-local-log", version = "0.6.0", features = ["sqlite"] }
-capsule-evidence-artifact = { version = "0.0.4", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.5", features = ["sqlite"] }
 rusqlite = "0.40"
 ```
 

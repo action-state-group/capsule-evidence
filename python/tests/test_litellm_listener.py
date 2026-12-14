@@ -364,7 +364,7 @@ def test_oversized_payload_is_replaced_by_a_recorded_marker(tmp_path):
     assert all(verify(c).ok for c in caps)
 
     view = bounded._request_view(huge, withhold=False)
-    assert view["prompt"]["capsule_evidence_truncated"] is True
+    assert view["prompt"]["capsule_emit_truncated"] is True
     assert view["prompt"]["original_repr_chars"] > 50_000
     # the identifying scalars survive the bound — an oversized call still says
     # which model it was

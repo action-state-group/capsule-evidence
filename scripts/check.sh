@@ -827,7 +827,7 @@ rust_conformance() {
 # rust.yml package.
 rust_package() {
   cd "$repo/rust"
-  python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-evidence-artifact/Cargo.toml
+  python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml
   cargo package --list -p capsule-evidence
   cargo package --list -p capsule-evidence-artifact
   cargo publish --locked --dry-run -p capsule-evidence-artifact

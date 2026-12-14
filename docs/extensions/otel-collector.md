@@ -25,7 +25,7 @@ The allow-list table was transcribed against
 [draft-palanisamy-scitt-aac-otel-00](https://datatracker.ietf.org/doc/draft-palanisamy-scitt-aac-otel/00/),
 which the code and [otel-correlation.md](otel-correlation.md) cite.
 
-Released as the Go module `github.com/action-state-group/capsule-evidence/go/otelcollector` v0.1.0, which requires the root module `github.com/action-state-group/capsule-evidence/go` v0.6.0.
+Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcollector` v0.1.0, which requires the root module `github.com/action-state-group/capsule-emit/go` v0.6.0. The module path became `github.com/action-state-group/capsule-evidence/go/otelcollector` with #538; its first release under that path is not published yet.
 
 ## What it does
 

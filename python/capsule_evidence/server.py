@@ -103,7 +103,7 @@ _DEVELOPER = os.environ.get("CAPSULE_DEVELOPER", "goose-agent@v1")
 _ANCHOR = os.environ.get("CAPSULE_ANCHOR", "false").lower() not in ("0", "false", "no")
 
 mcp = FastMCP(
-    "capsule-evidence",
+    "capsule-emit",
     instructions=(
         "Record consequential tool calls as verifiable Agent Action Capsules. "
         "Use capsule_record to seal a tool call, capsule_verify to check a "

@@ -95,7 +95,7 @@ A SQL ledger also needs `CAPSULE_WITNESS_DIRECTORY`; see
 egress, not just the checkpoint stream.** It also gates:
 
 - **`status`'s stamp-fetch** — the read-only GET that re-checks a witness
-  receipt against the key the witness serves (see [Checking status](#checking-status---capsule-emit-status)
+  receipt against the key the witness serves (see [Checking status](#checking-status---capsule-evidence-status)
   below). It skips this network call whenever the kill switch is set, even
   if you didn't also pass `--offline` — `status ./capsule-ledger` on a process
   with `CAPSULE_WITNESS=off` never touches the network, full stop.
