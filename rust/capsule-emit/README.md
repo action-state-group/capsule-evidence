@@ -1,5 +1,8 @@
 # capsule-emit (Rust)
 
+> **Moving.** the `capsule-emit` crate is being renamed `capsule-evidence` (lib `capsule_emit` becomes `capsule_evidence`). This is the last release under the `capsule-emit` name: the first `capsule-evidence` release follows it, and `capsule-emit` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/rust/capsule-emit/CHANGELOG.md).
+
+
 Seal, sign, chain and checkpoint Agent Action Capsule records in Rust.
 
 A capsule is a JSON record of one action an agent took. Its `capsule_id` is
