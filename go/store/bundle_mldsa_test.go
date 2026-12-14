@@ -70,9 +70,27 @@ func TestVerifyBundleWithKeysRefusesAKeyOfNoKnownSize(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 }
 
-func TestVerifyBundleWithKeysNeedsABundleThatNamesALog(t *testing.T) {
-	_, err := VerifyBundleWithKeys([]byte(`{}`), make([]byte, 32))
+func TestVerifyBundleWithKeysAppliesTheLimitsBeforeItReadsTheKeys(t *testing.T) {
+	deep := bytes.Repeat([]byte("["), MaxReplyDepth+2)
+	_, err := VerifyBundleWithKeys(deep, []byte{1, 2, 3})
 	require.ErrorIs(t, err, ErrInvalid)
+	assert.Contains(t, err.Error(), "limit: bundle depth")
+	assert.NotContains(t, err.Error(), "public key")
+}
+
+func TestVerifyBundleWithKeysOnABundleThatNamesNoLogBindsNoCheckpointKey(t *testing.T) {
+	data, _, public := mldsaDefaultBundle(t)
+	var tree map[string]any
+	require.NoError(t, json.Unmarshal(data, &tree))
+	delete(tree, "checkpoint")
+	bare, err := json.Marshal(tree)
+	require.NoError(t, err)
+	// The keys are not refused for want of a log: the verdict is the bundle's own.
+	verified, err := VerifyBundleWithKeys(bare, public)
+	if err != nil {
+		assert.NotContains(t, err.Error(), "names no checkpoint log")
+	}
+	assert.False(t, verified.AnchorAuthenticated)
 }
 
 func TestVerifyBundleWithNoKeysIsVerifyBundle(t *testing.T) {

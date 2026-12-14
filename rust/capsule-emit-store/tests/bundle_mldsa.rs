@@ -55,9 +55,22 @@ fn a_key_of_no_known_size_is_refused() {
 }
 
 #[test]
-fn a_bundle_that_names_no_log_takes_no_key() {
-    let err = verify_bundle_with_keys(b"{}", &[vec![0; 32]]).unwrap_err();
-    assert!(err.0.contains("names no checkpoint log"), "{}", err.0);
+fn the_limits_apply_before_the_keys_are_read() {
+    let deep = vec![b'['; 100];
+    let err = verify_bundle_with_keys(&deep, &[vec![1, 2, 3]]).unwrap_err();
+    assert!(err.0.contains("limit: bundle depth"), "{}", err.0);
+}
+
+#[test]
+fn a_bundle_that_names_no_log_binds_no_checkpoint_key() {
+    let (data, _, public) = fixture();
+    let mut tree: Value = serde_json::from_slice(&data).unwrap();
+    tree.as_object_mut().unwrap().remove("checkpoint");
+    let bare = serde_json::to_vec(&tree).unwrap();
+    match verify_bundle_with_keys(&bare, &[public]) {
+        Ok(verified) => assert!(!verified.anchor_authenticated),
+        Err(err) => assert!(!err.0.contains("names no checkpoint log"), "{}", err.0),
+    }
 }
 
 #[test]

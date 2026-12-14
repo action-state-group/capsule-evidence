@@ -836,26 +836,23 @@ func VerifyBundleAnswer(data []byte, keys ResponderKeys) (VerifiedBundle, error)
 // MaxBundleBytes, MaxBundleValues values, MaxReplyDepth deep, MaxReplyItems records and
 // MaxReplyReceipts witness receipts. Over one is an error naming it.
 func VerifyBundle(data []byte) (VerifiedBundle, error) {
-	return verifyBundle(data, bundleKeys{})
+	return verifyBundle(data, nil)
 }
 
-// VerifyBundleWithKeys is VerifyBundle for a bundle whose records or checkpoint
-// are signed with ML-DSA, which name their key only by thumbprint (the bundle
-// carries no public key), as capsule-emit writes under its default. The raw
-// public keys of the signer are given by the caller: each ML-DSA key resolves
-// the records signed with it, and every key is trusted to sign checkpoints of
-// the log the bundle names. A key the caller supplies resolves a signature; it
-// does not say whose key it is. An Ed25519 key resolves a checkpoint only; its
-// records carry the key. With no key given it is VerifyBundle.
+// VerifyBundleWithKeys is VerifyBundle for a bundle whose checkpoint is signed
+// with ML-DSA, which names its key only by thumbprint (the bundle carries no
+// public key), as capsule-emit writes under its default. The raw public keys of
+// the signer are given by the caller and every one is trusted to sign
+// checkpoints of the log the bundle names; a bundle that names none (one with no
+// checkpoint) takes the keys as candidates for its composed members only. A key
+// the caller supplies resolves a signature; it does not say whose key it is. Like
+// VerifyBundle it reads what the neutral verifier's plain checks establish: a
+// record's producer signature is not one of them (a caller that needs it runs the
+// strict verifier), and a producer-selected bundle leaves its interval coverage
+// "withheld", so its anchor is not reported authenticated. With no key given it
+// is VerifyBundle.
 func VerifyBundleWithKeys(data []byte, publicKeys ...[]byte) (VerifiedBundle, error) {
-	var keys bundleKeys
-	if len(publicKeys) > 0 {
-		var err error
-		if keys, err = newBundleKeys(data, publicKeys); err != nil {
-			return VerifiedBundle{}, err
-		}
-	}
-	return verifyBundle(data, keys)
+	return verifyBundle(data, publicKeys)
 }
 
 // bundleKeys are the caller's keys as the AAC verifier takes them.
@@ -864,27 +861,28 @@ type bundleKeys struct {
 	checkpoints []checkpoint.TrustedSigner
 }
 
-// newBundleKeys binds each key to the log the bundle's checkpoint names.
-func newBundleKeys(data []byte, publicKeys [][]byte) (bundleKeys, error) {
-	var stated struct {
-		Checkpoint struct {
-			LogID string `json:"log_id"`
-		} `json:"checkpoint"`
+// newBundleKeys binds each key to the log the bundle's checkpoint names; with
+// no log named (logID empty) the keys bind to none and only resolve records.
+func newBundleKeys(logID string, publicKeys [][]byte) (bundleKeys, error) {
+	var keys bundleKeys
+	if len(publicKeys) == 0 {
+		return keys, nil
 	}
-	if err := json.Unmarshal(data, &stated); err != nil || stated.Checkpoint.LogID == "" {
-		return bundleKeys{}, fmt.Errorf("%w: the bundle names no checkpoint log for the keys", ErrInvalid)
+	if logID != "" {
+		keys.checkpoints = []checkpoint.TrustedSigner{}
 	}
-	keys := bundleKeys{checkpoints: []checkpoint.TrustedSigner{}}
 	for _, public := range publicKeys {
 		trusted, err := checkpoint.RawTrustedKey(public)
 		if err != nil {
 			return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
 		}
-		signer, err := checkpoint.NewTrustedSigner(stated.Checkpoint.LogID, trusted, checkpoint.ProfileDefault)
-		if err != nil {
-			return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
+		if logID != "" {
+			signer, err := checkpoint.NewTrustedSigner(logID, trusted, checkpoint.ProfileDefault)
+			if err != nil {
+				return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
+			}
+			keys.checkpoints = append(keys.checkpoints, signer)
 		}
-		keys.checkpoints = append(keys.checkpoints, signer)
 		if trusted.Kty == checkpoint.KeyTypeAKP {
 			keys.producers = append(keys.producers, cosekey.Key{Kty: cosekey.KtyAKP, Alg: trusted.Alg, Pub: trusted.Pub})
 		}
@@ -892,7 +890,7 @@ func newBundleKeys(data []byte, publicKeys [][]byte) (bundleKeys, error) {
 	return keys, nil
 }
 
-func verifyBundle(data []byte, keys bundleKeys) (VerifiedBundle, error) {
+func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	if len(data) > MaxBundleBytes {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle bytes: %d over %d", ErrInvalid, len(data), MaxBundleBytes)
 	}
@@ -918,6 +916,13 @@ func verifyBundle(data []byte, keys bundleKeys) (VerifiedBundle, error) {
 	}
 	if n := len(tree.get("checkpoint").get("witnesses").items()); n > MaxReplyReceipts {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: witness receipts: %d over %d", ErrInvalid, n, MaxReplyReceipts)
+	}
+	// The keys bind to the log the checkpoint names, read from the tree the limits
+	// above already admitted.
+	logID, _ := tree.get("checkpoint").get("log_id").str()
+	keys, err := newBundleKeys(logID, publicKeys)
+	if err != nil {
+		return VerifiedBundle{}, err
 	}
 	result := aacbundle.VerifyBundleWithOptions(decoded, aacbundle.Options{
 		CandidateKeys:  keys.producers,
