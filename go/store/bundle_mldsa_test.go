@@ -163,3 +163,47 @@ func TestVerifyBundleWithKeysDoesNotTurnARefusalIntoSuccess(t *testing.T) {
 	_, err = VerifyBundleWithKeys(tampered, public)
 	require.ErrorIs(t, err, ErrInvalid)
 }
+
+// mutate returns data with edit applied to its decoded tree.
+func mutate(t *testing.T, data []byte, edit func(tree map[string]any)) []byte {
+	t.Helper()
+	var tree map[string]any
+	require.NoError(t, json.Unmarshal(data, &tree))
+	edit(tree)
+	out, err := json.Marshal(tree)
+	require.NoError(t, err)
+	return out
+}
+
+// The keyed call errs wherever the plain call errs: keys add authentication
+// and a stricter record signature check, and never make a refusal succeed.
+func TestVerifyBundleWithKeysErrsWhereVerifyBundleErrs(t *testing.T) {
+	mldsa, _, public := mldsaDefaultBundle(t)
+	ed, err := os.ReadFile("testdata/derived-report/bundle.json")
+	require.NoError(t, err)
+	member := func(tree map[string]any) map[string]any { return tree["checkpoint"].(map[string]any) }
+	cases := map[string][]byte{
+		"ml-dsa as written":        mldsa,
+		"ed25519 as written":       ed,
+		"ml-dsa no checkpoint":     mutate(t, mldsa, func(tree map[string]any) { delete(tree, "checkpoint") }),
+		"ed25519 tampered cose":    tamperedEd25519Bundle(t),
+		"ed25519 other log id":     mutate(t, ed, func(tree map[string]any) { member(tree)["log_id"] = "other-log" }),
+		"ml-dsa other log id":      mutate(t, mldsa, func(tree map[string]any) { member(tree)["log_id"] = "other-log" }),
+		"ml-dsa flipped record":    flipFirstRecordSignature(t, mldsa),
+		"ml-dsa root changed":      mutate(t, mldsa, func(tree map[string]any) { member(tree)["root"] = "00" + member(tree)["root"].(string)[2:] }),
+		"ed25519 mmr size changed": mutate(t, ed, func(tree map[string]any) { member(tree)["mmr_size"] = float64(1) }),
+		"not an object":            []byte(`[]`),
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, plain := VerifyBundle(data)
+			_, keyed := VerifyBundleWithKeys(data, public)
+			if plain != nil {
+				assert.Error(t, keyed, "plain refuses: %v", plain)
+			}
+		})
+	}
+	// Plain accepts what the keys exist for, so the keyless step refuses nothing there.
+	_, err = VerifyBundle(mldsa)
+	require.NoError(t, err)
+}

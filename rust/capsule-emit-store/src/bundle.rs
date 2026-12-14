@@ -432,6 +432,15 @@ fn verify_bundle_under(
     data: &[u8],
     public_keys: &[Vec<u8>],
 ) -> Result<VerifiedBundle, BundleError> {
+    if !public_keys.is_empty() {
+        // The keys only add authentication: the complete keyless verification
+        // runs first and its error is returned unchanged, so the keyed call never
+        // succeeds where `verify_bundle` refuses. Plain `verify_bundle` accepts
+        // every bundle the keys exist for (an ML-DSA checkpoint it cannot
+        // authenticate, a bundle with no checkpoint), reporting the anchor
+        // unauthenticated.
+        verify_bundle_under(data, &[])?;
+    }
     if data.len() > MAX_BUNDLE_BYTES {
         return invalid(format!(
             "limit: bundle bytes: {} over {MAX_BUNDLE_BYTES}",
@@ -474,20 +483,6 @@ fn verify_bundle_under(
         .unwrap_or("");
     let keys = bundle_keys(log_id, public_keys)?;
     if !public_keys.is_empty() {
-        // The keys only add authentication: what the plain verifier, with no
-        // keys, refuses stays refused (a tampered checkpoint signed with the key
-        // it carries is not downgraded to "no covering key" by a key of another
-        // algorithm).
-        let plain = aacbundle::verify_bundle(&decoded);
-        for claim in [
-            &plain.graph_closure,
-            &plain.interval_coverage,
-            &plain.per_record_membership,
-        ] {
-            if claim.status == "fail" {
-                return invalid(format!("bundle verification failed: {:?}", claim.findings));
-            }
-        }
         // A caller that gives keys wants the signatures judged: a record whose
         // producer signature fails is refused, not read beside a passing
         // checkpoint. A record the keys cannot resolve stays withheld, as in the

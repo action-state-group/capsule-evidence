@@ -119,3 +119,76 @@ fn a_key_does_not_turn_a_refusal_into_success() {
     let (_, _, public) = fixture();
     assert!(verify_bundle_with_keys(&tampered, &[public]).is_err());
 }
+
+/// The keyed call errs wherever the plain call errs: keys add authentication
+/// and a stricter record signature check, and never make a refusal succeed.
+#[test]
+fn the_keyed_call_errs_where_the_plain_call_errs() {
+    let (mldsa, _, public) = fixture();
+    let ed = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../go/store/testdata/derived-report/bundle.json"),
+    )
+    .unwrap();
+    let edit = |data: &[u8], f: &dyn Fn(&mut Value)| {
+        let mut tree: Value = serde_json::from_slice(data).unwrap();
+        f(&mut tree);
+        serde_json::to_vec(&tree).unwrap()
+    };
+    let flip = |t: &mut Value| {
+        let mut cose = t["checkpoint"]["cose"]
+            .as_str()
+            .unwrap()
+            .as_bytes()
+            .to_vec();
+        let at = cose.len() - 5;
+        cose[at] = if cose[at] == b'A' { b'B' } else { b'A' };
+        t["checkpoint"]["cose"] = Value::String(String::from_utf8(cose).unwrap());
+    };
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("ml-dsa as written", mldsa.clone()),
+        ("ed25519 as written", ed.clone()),
+        (
+            "ml-dsa no checkpoint",
+            edit(&mldsa, &|t| {
+                t.as_object_mut().unwrap().remove("checkpoint");
+            }),
+        ),
+        ("ed25519 tampered cose", edit(&ed, &flip)),
+        (
+            "ed25519 other log id",
+            edit(&ed, &|t| {
+                t["checkpoint"]["log_id"] = Value::String("other-log".into())
+            }),
+        ),
+        (
+            "ml-dsa other log id",
+            edit(&mldsa, &|t| {
+                t["checkpoint"]["log_id"] = Value::String("other-log".into())
+            }),
+        ),
+        (
+            "ml-dsa flipped record",
+            edit(&mldsa, &|t| {
+                let mut sig = t["records"][0]["signature"].as_str().unwrap().to_string();
+                let last = if sig.ends_with('0') { '1' } else { '0' };
+                sig.pop();
+                sig.push(last);
+                t["records"][0]["signature"] = Value::String(sig);
+            }),
+        ),
+        (
+            "ed25519 mmr size changed",
+            edit(&ed, &|t| t["checkpoint"]["mmr_size"] = Value::from(1)),
+        ),
+        ("not an object", b"[]".to_vec()),
+    ];
+    for (name, data) in cases {
+        let plain = verify_bundle(&data);
+        let keyed = verify_bundle_with_keys(&data, std::slice::from_ref(&public));
+        if plain.is_err() {
+            assert!(keyed.is_err(), "{name}: plain refuses, keyed does not");
+        }
+    }
+    assert!(verify_bundle(&mldsa).is_ok());
+}
