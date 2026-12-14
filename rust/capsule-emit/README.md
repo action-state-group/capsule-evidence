@@ -110,7 +110,7 @@ With these dependencies:
 
 ```toml
 capsule-evidence = "0.0.17"
-cll = { package = "checkpointed-local-log", version = "0.6.0", features = ["sqlite"] }
+cll = { package = "checkpointed-local-log", version = "0.8.0", features = ["sqlite"] }
 capsule-evidence-artifact = { version = "0.0.5", features = ["sqlite"] }
 rusqlite = "0.40"
 ```

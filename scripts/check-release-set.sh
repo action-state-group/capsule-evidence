@@ -26,7 +26,7 @@ producer=github.com/action-state-group/capsule-evidence/go
 # go/otelcollector/go.mod builds against this checkout (a replace directive), so
 # its pins cannot equal a release set that names the old module path. The check
 # runs again once that replace is removed.
-if grep -q '^replace github.com/action-state-group/capsule-evidence/go ' "$repo/go/otelcollector/go.mod"; then
+if grep -Eq '^replace github.com/action-state-group/capsule-evidence/go => \.\./?$' "$repo/go/otelcollector/go.mod"; then
   echo "release-set check skipped: go/otelcollector/go.mod replaces the producer module with this checkout until the first release under the new module path."
   exit 0
 fi

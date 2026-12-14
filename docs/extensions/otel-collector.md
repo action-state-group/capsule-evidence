@@ -159,6 +159,12 @@ beside it sets the metrics endpoint's port from `CAPSULE_METRICS_PORT`
 and this exporter) for trying it out. Install it, and the verifier for its
 records, with Go 1.27 or later; the binaries land in `GOBIN`, or `$(go env GOPATH)/bin`:
 
+Until the first release under the new module path is published, build both
+from a checkout of this repository instead
+(`cd go/otelcollector && go install ./cmd/otelcol-capsule ./cmd/capsule-verify-records`)
+and use `examples/otel-collector/config.yaml` from that checkout. The commands
+below work from that release on.
+
 ```bash
 go install github.com/action-state-group/capsule-evidence/go/otelcollector/cmd/otelcol-capsule@latest
 go install github.com/action-state-group/capsule-evidence/go/otelcollector/cmd/capsule-verify-records@latest
