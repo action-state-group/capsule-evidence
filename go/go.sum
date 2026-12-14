@@ -1,9 +1,9 @@
 filippo.io/edwards25519 v1.2.0 h1:crnVqOiS4jqYleHd9vaKZ+HKtHfllngJIiOpNpoJsjo=
 filippo.io/edwards25519 v1.2.0/go.mod h1:xzAOLCNug/yB62zG1bQ8uziwrIqIuxhctzJT18Q77mc=
-github.com/action-state-group/agent-action-capsule/go v0.28.0 h1:tWC+W7T5bm0d6fKaj9LcZ9Q+HtXeh3jE9wOP4QxEbc0=
-github.com/action-state-group/agent-action-capsule/go v0.28.0/go.mod h1:RXU/RoHUBLRtB1Qwa8IbozCgYqc9DVTkQS0MlREMyIM=
-github.com/action-state-group/checkpointed-local-log/go v0.6.0 h1:kXx9qoWpeGVd0qJRQ3YDZoHzxpKUKASmSAegueZ3lW4=
-github.com/action-state-group/checkpointed-local-log/go v0.6.0/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
+github.com/action-state-group/agent-action-capsule/go v0.29.0 h1:N+Yt3PfiUerbw6ugXDR+qbNx//k2biAaO1a6Cm9wCc4=
+github.com/action-state-group/agent-action-capsule/go v0.29.0/go.mod h1:wok4nLKX2k/0RpVOdyNgFyciGP/sh2LDYhI2W539qoM=
+github.com/action-state-group/checkpointed-local-log/go v0.7.0 h1:3SddK0vYBWrVQseNFSF4Kt7MYCnC/+OuY839+0GuF/s=
+github.com/action-state-group/checkpointed-local-log/go v0.7.0/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1 h1:zDnj4h0PTlFz69xIhoGGXYkkkYxPgTv/AfjBxQQLlnE=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1/go.mod h1:jCw+V1Y+1y1AruEuF21h2wkWXiPBlAPE78UJHxwqdDk=
 github.com/btcsuite/btcd/chainhash/v2 v2.0.0 h1:PMLlSloHJuEeB80XG9EjpXWNEKAZAMLl6YHZ6YsEuoA=
