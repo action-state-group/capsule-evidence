@@ -1,0 +1,1 @@
+{"schema":"check-plugin-input/v0","action":{"name":"send-payment","payload_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","argv_digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"identity":{"operator":"alice","developer":"acme-agent-team"}}

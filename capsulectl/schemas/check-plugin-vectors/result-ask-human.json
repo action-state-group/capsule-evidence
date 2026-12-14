@@ -1,0 +1,1 @@
+{"schema":"check-plugin-result/v0","decision":"ask_human","reasons":[{"code":"needs_person","text":"send-payment needs a person's answer"}],"plugin":{"name":"allowlist","version":"0.1.0"}}

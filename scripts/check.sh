@@ -258,6 +258,7 @@ select_lanes() {
         add_lane python:3.12 store:3.12 ts:24 rust
         ;;
       go/otelcollector/*) add_lane otel_collector ;;
+      capsulectl/*) add_lane capsulectl ;;
       go/go.mod | go/go.sum | go/scripts/*) go_all=1 ;;
       go/artifact/*/schema.sql) add_go_package "$path"; add_lane python:3.12 rust ;;
       go/*.md) ;;
@@ -296,7 +297,7 @@ select_lanes() {
 
 lanes=()
 if ((full)); then
-  lanes=(lints go otel_collector python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras)
+  lanes=(lints go otel_collector capsulectl python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras)
   entries=$(bash "$repo/.github/scripts/examples.sh" --list)
   for entry in $entries; do lanes+=("example:$entry"); done
 else
@@ -534,7 +535,7 @@ lane_tree() {
 echo "==> setup: databases, checkouts and toolchains the lanes need"
 shared_mysql=0 go_dbs=0
 if has 'python:*' || has 'rust*'; then shared_mysql=1; start_mysql mysql; fi
-if has 'go*'; then go_dbs=1; start_mysql go-mysql; start_postgres; fi
+if has 'go*' || has capsulectl; then go_dbs=1; start_mysql go-mysql; start_postgres; fi
 shared_pg=0
 if ((shared_mysql)) || has interlock; then shared_pg=1; start_shared_postgres; fi
 if has 'ts:*'; then aac_ts=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git "$aac_ts_pin"); fi
@@ -1206,6 +1207,30 @@ otel_collector() {
 lane_otel_collector() {
   repo=$(lane_tree otelcol) || return 1
   step "otel collector" otel_collector
+}
+# The capsulectl module (its own go.mod, as go/otelcollector has): formatting,
+# module files, vet and tests, run from a clean tree of HEAD.
+capsulectl_check() {
+  need jq sha256sum python3 || return 1
+  # The ledger tests that need MySQL and PostgreSQL, and the Go/Python agreement
+  # tests, skip without these (capsule-cli's CI sets the same).
+  dk exec "$(db go-mysql)" mysql -uroot -e "CREATE DATABASE IF NOT EXISTS capsule_cli_test" || return 1
+  dk exec "$(db go-postgres)" psql -q -U postgres -c "DROP DATABASE IF EXISTS capsule_cli_test" -c "CREATE DATABASE capsule_cli_test" || return 1
+  export CAPSULE_CLI_TEST_MYSQL_PORT=$go_mysql_port CAPSULE_CLI_TEST_POSTGRES_PORT=$pg_port
+  cd "$repo/capsulectl"
+  CAPSULECTL_TEST_PYTHON=$(bash scripts/python-verifiers.sh) || return 1
+  export CAPSULECTL_TEST_PYTHON
+  test -z "$(gofmt -l .)"
+  # The lane tree is not a git checkout: compare the module files before and after.
+  cp go.mod "$tmp/capsulectl.go.mod" && cp go.sum "$tmp/capsulectl.go.sum"
+  go mod tidy
+  cmp go.mod "$tmp/capsulectl.go.mod" && cmp go.sum "$tmp/capsulectl.go.sum"
+  go vet ./...
+  go test -count=1 ./...
+}
+lane_capsulectl() {
+  repo=$(lane_tree capsulectl) || return 1
+  step "capsulectl" capsulectl_check
 }
 lane_ts() {
   repo=$(lane_tree "ts$1") || return 1

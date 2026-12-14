@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "check-plugin-input/v0",
+  "title": "check-plugin-input/v0: what a check plugin reads on stdin",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "action", "identity"],
+  "properties": {
+    "schema": {"const": "check-plugin-input/v0"},
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "payload_digest", "argv_digest"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "payload_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+        "argv_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "SHA-256 of the JSON array of the command's argv."},
+        "payload": {"description": "Present only when the pin sets send_payload."}
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operator", "developer"],
+      "properties": {
+        "operator": {"type": "string", "minLength": 1},
+        "developer": {"type": "string", "minLength": 1}
+      }
+    },
+    "context": {"type": "object"}
+  }
+}

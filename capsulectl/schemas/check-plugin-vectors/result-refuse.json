@@ -1,0 +1,1 @@
+{"schema":"check-plugin-result/v0","decision":"refuse","reasons":[{"code":"not_on_allow_list","text":"send-payment is not on the allow-list"}],"plugin":{"name":"allowlist","version":"0.1.0"}}

@@ -27,6 +27,17 @@ updates:
         - "github.com/action-state-group/*"
     allow:
       - dependency-name: "github.com/action-state-group/*"
+  # The capsulectl core's requirements on the same libraries (capsulectl/go.mod).
+  - package-ecosystem: "gomod"
+    directory: "/capsulectl"
+    multi-ecosystem-group: "asg-libraries"
+    patterns:
+      - "github.com/action-state-group/*"
+    cooldown:
+      exclude:
+        - "github.com/action-state-group/*"
+    allow:
+      - dependency-name: "github.com/action-state-group/*"
   # The Collector component's requirement on the root module
   # (go/otelcollector/go.mod). Its tests swap this checkout's go/ in through a
   # temporary workspace (examples/otel-collector/run.sh). The pin must equal the
