@@ -99,7 +99,7 @@ def main() -> int:
 
     _banner("Step 2 — Seal as SCITT Signed Statement (capsule-evidence)")
 
-    from capsule_evidence import seal
+    from capsule_emit import seal
 
     ledger = Path(tempfile.mkdtemp(prefix="a2a-boundary-")) / "capsule-ledger"
 
@@ -141,14 +141,14 @@ def main() -> int:
 
     _banner("Step 3 — Verify in-process")
 
-    from capsule_evidence.verification import verify_capsule as verify
+    from capsule_emit.verification import verify_capsule as verify
     vr = verify(result.capsule)
     if not vr.ok:
         print(f"  FAIL: {vr.findings}", file=sys.stderr)
         return 1
     print("  verify(capsule).ok = True  [PASS]")
 
-    from capsule_evidence import verify_input_digest
+    from capsule_emit import verify_input_digest
     digest_ok = verify_input_digest(result.capsule, agent_input)
     if not digest_ok:
         print("  FAIL: input digest mismatch", file=sys.stderr)

@@ -34,14 +34,14 @@ from a2a.server.routes import (
 )
 from a2a.server.tasks import InMemoryTaskStore, TaskUpdater
 from a2a.types import a2a_pb2 as pb
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from google.protobuf.json_format import MessageToDict, ParseDict
 
 # The live card and each capsule's runtime name the revision the installed
 # capsule-evidence seals to; the committed boundary-seal vectors one directory up
 # stay the -02 record they were.
-from capsule_evidence.spec_version import SPEC_VERSION
+from capsule_emit.spec_version import SPEC_VERSION
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from google.protobuf.json_format import MessageToDict, ParseDict
 
 ANCHOR_BASE = os.environ.get("AAC_ANCHOR_URL", "https://anchor.agentactioncapsule.org").rstrip("/")
 EXT_URI = "https://agentactioncapsule.org/a2a-extension/v1"
@@ -148,9 +148,8 @@ class BoundarySealExecutor(AgentExecutor):
 
     async def execute(self, context, event_queue) -> None:  # noqa: ANN001
         from a2a.helpers.proto_helpers import new_task_from_user_message
-
-        from capsule_evidence import seal, verify_input_digest
-        from capsule_evidence.verification import verify_capsule as verify
+        from capsule_emit import seal, verify_input_digest
+        from capsule_emit.verification import verify_capsule as verify
 
         msg = context.message
         # The first event MUST be a Task; create it from the user message and
