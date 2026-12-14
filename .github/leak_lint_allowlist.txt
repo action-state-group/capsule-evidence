@@ -5,3 +5,42 @@
 # surrounding file is edited. Add an entry only for a genuine historical record (e.g. a
 # completed changelog entry documenting a fix by name), never to silence a live leak -- an
 # allowlist seeded with real drift teaches the next person the lint is advisory.
+
+# The capsulectl mailbox verbs (capsulectl/cli/mailbox*.go, help text and skill docs, moved here
+# from capsule-cli in #539). A term of the ops-vocab class matches the public verb names; the
+# verbs already ship from capsule-cli. Sherlock2 reviewed the 45 hits as false positives
+# (buzz message 5637c03f in channel 0d760ea3). Remove these lines once the term in the
+# LEAK_LINT_TERMS secret is narrowed to its file-name form.
+// ---- inbox ----
+// inboxEvent is the file `mailbox inbox` keeps beside each request for
+type inboxEvent struct {
+cmd := &cobra.Command{Use: "inbox", Short: "Read the evidence requests addressed to your mailbox key and write each one's octets, for `respond`", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+item, reason := inboxRequest(dir, relay, pub, ev, now)
+// inboxRequest checks one delivered request event (NMB §4.1) and, when it is a
+func inboxRequest(dir, relay, pub string, ev nostrEvent, now time.Time) (mailboxInboxItem, string) {
+body, err := json.MarshalIndent(inboxEvent{Event: ev, Relay: relay, MediaType: m[0][1], RequestFile: filepath.Base(item.RequestFile)}, "", "  ")
+return InputError("--mailbox-key, --event and --reply are required: your mailbox key, the <id>.event.json `mailbox inbox` wrote and the answer `respond --output` wrote")
+var kept inboxEvent
+return InputError("--event is the <id>.event.json file `mailbox inbox` wrote")
+return InputError("--event is not a file `mailbox inbox` wrote")
+f.String("event", "", "The <id>.event.json file `mailbox inbox` wrote for the request")
+func (f *mailboxFixture) inbox(t *testing.T) mailboxInboxReport {
+out, err := invoke(t, "", "mailbox", "inbox", "--mailbox-key", f.mailboxKey, "--nostr-relay", f.relay.URL, "--out-dir", filepath.Join(f.dir, "inbox"), "--allow-private-network")
+inbox := f.inbox(t)
+require.Len(t, inbox.Requests, 1)
+item := inbox.Requests[0]
+again := f.inbox(t)
+out, err := f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, other))
+_, err = f.reply(t, inbox.Requests[0].EventFile, answerFor(t, f.seed, f.requestOct))
+rep := f.inbox(t)
+assert.NoFileExists(t, filepath.Join(f.dir, "inbox", junk.ID+".request"))
+"mailbox inbox": groupAsk,
+"mailbox":     {{"Ask:", []string{"ask", "inbox", "poll", "reply"}}, {"Expert:", []string{"key"}}},
+"mailbox inbox": "ask", "mailbox reply": "ask", "countersign request": "ask",
+| ask | `mailbox inbox` | `--mailbox-key FILE --nostr-relay URL --out-dir DIR` | When you are the party being asked, read the requests addressed to your mailbox; it sends the relay your mailbox public key ("Before you send"). Each answer is produced by whatever keeps your log; this skill has no command that composes one. | (no capsule — reading requests is local inspection) | not consequential — no capsule |
+- **not consequential** — `commitment find`, `mailbox poll`, `mailbox inbox`, `verify`, `countersign verify`, `cll list`, `get`, `bundle`: each runs, and that is the end of it —
+For `mailbox reply`, the working directory is the one `mailbox inbox` wrote:
+| `mailbox inbox` | your mailbox public key | the relay you name |
+ask`, `poll`, `inbox` and `reply`. To reach a relay at another address than
+**When you are asked** (also under "Before you send"): `mailbox inbox --mailbox-key FILE --nostr-relay URL
+- name: mailbox inbox
