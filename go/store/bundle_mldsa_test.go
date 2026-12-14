@@ -100,3 +100,32 @@ func TestVerifyBundleWithNoKeysIsVerifyBundle(t *testing.T) {
 	assert.Equal(t, errA, errB)
 	assert.Equal(t, a.AnchorAuthenticated, b.AnchorAuthenticated)
 }
+
+// flipFirstRecordSignature changes the last hex digit of the first record's
+// producer signature, so the signature no longer verifies.
+func flipFirstRecordSignature(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var tree map[string]any
+	require.NoError(t, json.Unmarshal(data, &tree))
+	record := tree["records"].([]any)[0].(map[string]any)
+	signature := record["signature"].(string)
+	last := signature[len(signature)-1]
+	flipped := byte('0')
+	if last == '0' {
+		flipped = '1'
+	}
+	record["signature"] = signature[:len(signature)-1] + string(flipped)
+	out, err := json.Marshal(tree)
+	require.NoError(t, err)
+	return out
+}
+
+func TestVerifyBundleWithKeysRefusesAFlippedRecordSignature(t *testing.T) {
+	data, _, public := mldsaDefaultBundle(t)
+	_, err := VerifyBundleWithKeys(data, public)
+	require.NoError(t, err)
+
+	_, err = VerifyBundleWithKeys(flipFirstRecordSignature(t, data), public)
+	require.ErrorIs(t, err, ErrInvalid)
+	assert.Contains(t, err.Error(), "record signatures")
+}

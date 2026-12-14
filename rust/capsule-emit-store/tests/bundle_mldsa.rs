@@ -83,3 +83,19 @@ fn with_no_key_it_is_verify_bundle() {
         assert_eq!(a.anchor_authenticated, b.anchor_authenticated);
     }
 }
+
+#[test]
+fn a_flipped_record_signature_is_refused() {
+    let (data, _, public) = fixture();
+    verify_bundle_with_keys(&data, std::slice::from_ref(&public)).unwrap();
+
+    let mut tree: Value = serde_json::from_slice(&data).unwrap();
+    let record = &mut tree["records"][0];
+    let mut signature = record["signature"].as_str().unwrap().to_string();
+    let last = if signature.ends_with('0') { '1' } else { '0' };
+    signature.pop();
+    signature.push(last);
+    record["signature"] = Value::String(signature);
+    let err = verify_bundle_with_keys(&serde_json::to_vec(&tree).unwrap(), &[public]).unwrap_err();
+    assert!(err.0.contains("record signatures"), "{}", err.0);
+}

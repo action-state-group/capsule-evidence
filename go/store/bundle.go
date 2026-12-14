@@ -845,12 +845,12 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 // the signer are given by the caller and every one is trusted to sign
 // checkpoints of the log the bundle names; a bundle that names none (one with no
 // checkpoint) takes the keys as candidates for its composed members only. A key
-// the caller supplies resolves a signature; it does not say whose key it is. Like
-// VerifyBundle it reads what the neutral verifier's plain checks establish: a
-// record's producer signature is not one of them (a caller that needs it runs the
-// strict verifier), and a producer-selected bundle leaves its interval coverage
-// "withheld", so its anchor is not reported authenticated. With no key given it
-// is VerifyBundle.
+// the caller supplies resolves a signature; it does not say whose key it is.
+// Unlike VerifyBundle it also runs the strict verifier's record signature check:
+// a record whose producer signature fails is refused (a record the keys cannot
+// resolve is not judged). A producer-selected bundle leaves its interval
+// coverage "withheld", so its anchor is not reported authenticated. With no key
+// given it is VerifyBundle.
 func VerifyBundleWithKeys(data []byte, publicKeys ...[]byte) (VerifiedBundle, error) {
 	return verifyBundle(data, publicKeys)
 }
@@ -924,10 +924,20 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	if err != nil {
 		return VerifiedBundle{}, err
 	}
-	result := aacbundle.VerifyBundleWithOptions(decoded, aacbundle.Options{
+	options := aacbundle.Options{
 		CandidateKeys:  keys.producers,
 		CheckpointKeys: keys.checkpoints,
-	})
+	}
+	result := aacbundle.VerifyBundleWithOptions(decoded, options)
+	if len(publicKeys) > 0 {
+		// A caller that gives keys wants the signatures judged: a record whose
+		// producer signature fails (under the keys given, or the key it
+		// carries) is refused, not read beside a passing checkpoint. A record
+		// the keys cannot resolve stays withheld, as in the strict verifier.
+		if claim := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures"); claim != nil && claim.Status == "fail" {
+			return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, claim.Findings)
+		}
+	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),
 		Payloads:   make(map[string][]byte),

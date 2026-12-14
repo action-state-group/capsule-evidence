@@ -415,11 +415,12 @@ fn bundle_keys(log_id: &str, public_keys: &[Vec<u8>]) -> Result<BundleKeys, Bund
 /// is trusted to sign checkpoints of the log the bundle names; a bundle that
 /// names none (one with no checkpoint) takes the keys as candidates for its
 /// composed members only. A key the caller supplies resolves a signature; it
-/// does not say whose key it is. Like [`verify_bundle`] it reads what the
-/// neutral verifier's plain checks establish: a record's producer signature is
-/// not one of them, and a producer-selected bundle leaves its interval
-/// coverage "withheld", so its anchor is not reported authenticated. With no
-/// key given it is [`verify_bundle`].
+/// does not say whose key it is. Unlike [`verify_bundle`] it also runs the
+/// strict verifier's record signature check: a record whose producer signature
+/// fails is refused (a record the keys cannot resolve is not judged). A
+/// producer-selected bundle leaves its interval coverage "withheld", so its
+/// anchor is not reported authenticated. With no key given it is
+/// [`verify_bundle`].
 pub fn verify_bundle_with_keys(
     data: &[u8],
     public_keys: &[Vec<u8>],
@@ -472,6 +473,30 @@ fn verify_bundle_under(
         .and_then(Value::as_str)
         .unwrap_or("");
     let keys = bundle_keys(log_id, public_keys)?;
+    if !public_keys.is_empty() {
+        // A caller that gives keys wants the signatures judged: a record whose
+        // producer signature fails is refused, not read beside a passing
+        // checkpoint. A record the keys cannot resolve stays withheld, as in the
+        // strict verifier.
+        let strict = match &keys.checkpoints {
+            None => aacbundle::verify_bundle_strict_with_keys(
+                &decoded,
+                &aacbundle::StrictOptions::default(),
+                &keys.producers,
+            ),
+            Some(trusted) => aacbundle::verify_bundle_strict_with_checkpoint_keys(
+                &decoded,
+                &aacbundle::StrictOptions::default(),
+                &keys.producers,
+                trusted,
+            ),
+        };
+        if let Some(claim) = strict.claim("signatures") {
+            if claim.status == "fail" {
+                return invalid(format!("bundle record signatures: {:?}", claim.findings));
+            }
+        }
+    }
     let result = match &keys.checkpoints {
         None => aacbundle::verify_bundle(&decoded),
         Some(trusted) => aacbundle::verify_bundle_with_checkpoint_keys(
