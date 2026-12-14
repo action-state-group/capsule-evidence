@@ -1,6 +1,6 @@
 {
   "name": "@action-state-group/capsule-evidence",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "license": "Apache-2.0",
   "description": "TypeScript producer and verifier for AAC format 4",
   "type": "module",
