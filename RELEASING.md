@@ -96,6 +96,16 @@ The module is `github.com/action-state-group/capsule-evidence/go`. An admin push
 release can only be withdrawn with a `retract` directive in a later version.
 CI on `main` covers the module's tests.
 
+The module used to be `github.com/action-state-group/capsule-emit/go`. Its last
+release is `go/v0.7.1`, which carries a `// Deprecated:` notice naming the new
+path (observed with `GOPROXY=direct`, `GOWORK=off` and an empty module cache:
+`go list -m -u -json github.com/action-state-group/capsule-emit/go@latest`
+reports `v0.7.1` with `"Deprecated": "use github.com/action-state-group/capsule-evidence/go"`).
+Both paths share the `go/v*` tag prefix, so once a higher tag declares the new
+path, `@latest` of the old path resolves to that tag and the notice is no longer
+shown there. Callers of the old path pin `go/v0.7.1` and move to the new path
+(the decision recorded in company-internal-all#268).
+
 ## capsulectl
 
 The `capsulectl/` module (`github.com/action-state-group/capsule-evidence/capsulectl`)
