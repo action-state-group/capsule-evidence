@@ -1,7 +1,5 @@
 # capsule-evidence (TypeScript)
 
-> **Moving.** `@action-state-group/capsule-emit` is being renamed `@action-state-group/capsule-evidence`. This is the last release under the `@action-state-group/capsule-emit` name: the first `@action-state-group/capsule-evidence` release follows it, and `@action-state-group/capsule-emit` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/CHANGELOG.md).
-
 TypeScript-native AAC format-4 producer and verifier. The package is ESM-first,
 uses strict TypeScript, preserves signer-independent Capsule IDs, and emits the
 same attached-payload COSE Producer Envelopes as the Go module in [`../go`](../go).

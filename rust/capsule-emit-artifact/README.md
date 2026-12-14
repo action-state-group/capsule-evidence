@@ -1,7 +1,5 @@
 # capsule-evidence-artifact
 
-> **Moving.** the `capsule-emit-artifact` crate is being renamed `capsule-evidence-artifact` (lib `capsule_emit_artifact` becomes `capsule_evidence_artifact`). This is the last release under the `capsule-emit-artifact` name: the first `capsule-evidence-artifact` release follows it, and `capsule-emit-artifact` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/rust/capsule-emit-artifact/CHANGELOG.md).
-
 
 An artifact store for Agent Action Capsules: the exact bytes of a sealed
 Capsule, one Producer Envelope over its Capsule ID, and the business originals

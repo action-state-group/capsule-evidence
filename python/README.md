@@ -4,8 +4,6 @@
 
 # capsule-evidence
 
-> **Moving.** `capsule-emit` is being renamed `capsule-evidence` (import `capsule_emit` becomes `capsule_evidence`). This is the last release under the `capsule-emit` name's current line: the first `capsule-evidence` release follows it, and `capsule-emit` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/CHANGELOG.md).
-
 
 Record what your AI agent did, so others can check the record.
 

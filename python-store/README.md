@@ -1,7 +1,5 @@
 # capsule-evidence-store
 
-> **Moving.** `capsule-emit-store` is being renamed `capsule-evidence-store` (import `capsule_emit_store` becomes `capsule_evidence_store`). This is the last release under the `capsule-emit-store` name: the first `capsule-evidence-store` release follows it, and `capsule-emit-store` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/python-store/CHANGELOG.md).
-
 
 An evidence book over a Checkpointed Local Log, and the evidence request
 interaction (`draft-mih-agent-evidence-request-00`, profiles
