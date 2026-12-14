@@ -7,6 +7,13 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.18 — 2026-12-14
+
+### Changed: the crate becomes `capsule-evidence`
+
+The last release under the `capsule-emit` name. The library `capsule_emit` becomes `capsule_evidence`; the first release under the new name follows this one, and `capsule-emit` gets no releases after it. ([#538](https://github.com/action-state-group/capsule-evidence/issues/538))
+
+
 ## 0.0.17
 
 ### Changed

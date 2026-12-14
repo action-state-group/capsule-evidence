@@ -231,7 +231,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "capsule-emit"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "agent-action-capsule",
  "anyhow",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-emit-artifact"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "agent-action-capsule",
  "base64 0.22.1",
