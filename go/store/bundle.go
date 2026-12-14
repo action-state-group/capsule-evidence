@@ -845,8 +845,9 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 // the signer are given by the caller and every one is accepted, on the caller's
 // word, as a checkpoint key for the log the bundle names (an authenticated anchor
 // means signed by a key you gave, not by whoever runs the log); a bundle that
-// names none (one with no checkpoint) takes the keys as candidates for its composed members only. A key
-// the caller supplies resolves a signature; it does not say whose key it is.
+// names none (one with no checkpoint) takes the keys as candidates for its
+// composed members only. A key the caller supplies resolves a signature; it
+// does not say whose key it is.
 // Unlike VerifyBundle it also runs the strict verifier's record signature check:
 // a record whose producer signature fails is refused (a record the keys cannot
 // resolve is not judged). A producer-selected bundle leaves its interval
