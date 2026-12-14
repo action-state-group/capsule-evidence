@@ -6,6 +6,11 @@ All notable changes to `capsule-emit` are documented here. The format follows
 
 ## Unreleased
 
+### Added (go/store, rust/capsule-emit-store): bundle verification takes public keys
+
+Go `store.VerifyBundleWithKeys(data, publicKeys...)` and Rust `bundle::verify_bundle_with_keys(data, &[public_key])` verify an Evidence Bundle whose records or checkpoint are signed with ML-DSA, as capsule-emit writes by default: those name their key only by thumbprint and the bundle carries no public key, so `VerifyBundle` could not authenticate the checkpoint. Each ML-DSA key (1952 bytes for ML-DSA-65, 2592 for ML-DSA-87) resolves the records signed with it, and every key (an Ed25519 key too, 32 bytes) is trusted to sign checkpoints of the log the bundle names; a key the caller supplies resolves a signature and does not say whose key it is. With no key given the call is `VerifyBundle`. Tested on a bundle capsule-emit wrote under its default (`go/store/testdata/mldsa_default_bundle.json`): with the key the checkpoint is authenticated, with another key or another log it is not.
+([#841](https://github.com/action-state-group/capsule-evidence/issues/841))
+
 ### Changed (python-store): the checkpoint reader follows checkpointed-local-log Go v0.6.0
 
 The shelf's checkpoint reader (`capsule_emit_store` `read_checkpoint`) now agrees with Go's on the cases the Go release changed (the Shelf storage interlock compares them): a `cadence` claim no longer refuses a checkpoint (it is OPTIONAL in draft -03 and the draft names no refusal), `alg` -19 (Ed25519, RFC 9864, which -03 §4.1 requires a verifier to verify) is read as -8 is, and a `log_size` of 2^50 or more is refused. The marks for cases Go now reads as the spec does are gone from the parity table, and the one new case where Go refuses what the spec accepts (an unprotected header map length not in its shortest form) is pinned beside its sibling. Rust crates now pin agent-action-capsule 0.17.0 (0.15.0 requires checkpointed-local-log ^0.6.0, 0.17.0 ^0.8.0).

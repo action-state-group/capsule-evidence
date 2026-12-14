@@ -1,0 +1,72 @@
+//! `verify_bundle_with_keys` (Go `VerifyBundleWithKeys`) on a bundle capsule-emit
+//! wrote under its ML-DSA-65 default: its records and checkpoint name their key by
+//! thumbprint and the bundle carries no public key. The fixture is the Go test's
+//! (`go/store/testdata/mldsa_default_bundle.json`), a throwaway key.
+
+use capsule_emit_store::bundle::{verify_bundle, verify_bundle_with_keys};
+use serde_json::Value;
+
+fn fixture() -> (Vec<u8>, String, Vec<u8>) {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../go/store/testdata");
+    let data = std::fs::read(dir.join("mldsa_default_bundle.json")).unwrap();
+    let meta: Value =
+        serde_json::from_slice(&std::fs::read(dir.join("mldsa_default_bundle.meta.json")).unwrap())
+            .unwrap();
+    let log_id = meta["log_id"].as_str().unwrap().to_string();
+    let public = hex::decode(meta["public_key"].as_str().unwrap()).unwrap();
+    (data, log_id, public)
+}
+
+#[test]
+fn a_key_authenticates_an_ml_dsa_checkpoint() {
+    let (data, log_id, public) = fixture();
+    // From its bytes alone the checkpoint cannot be authenticated.
+    if let Ok(bare) = verify_bundle(&data) {
+        assert!(!bare.anchor_authenticated);
+    }
+    let verified = verify_bundle_with_keys(&data, &[public]).unwrap();
+    assert!(verified.anchor_authenticated);
+    assert_eq!(verified.log_id, log_id);
+    assert!(!verified.anchor_key_id.is_empty());
+}
+
+#[test]
+fn another_key_or_another_log_does_not_authenticate_it() {
+    let (data, log_id, public) = fixture();
+    let mut other = public.clone();
+    other[0] ^= 0xff;
+    if let Ok(verified) = verify_bundle_with_keys(&data, &[other]) {
+        assert!(!verified.anchor_authenticated);
+    }
+    // A bundle that names another log is not vouched for by this key.
+    let moved = String::from_utf8(data)
+        .unwrap()
+        .replace(&log_id, &format!("00{}", &log_id[2..]));
+    if let Ok(verified) = verify_bundle_with_keys(moved.as_bytes(), &[public]) {
+        assert!(!verified.anchor_authenticated);
+    }
+}
+
+#[test]
+fn a_key_of_no_known_size_is_refused() {
+    let (data, _, _) = fixture();
+    let err = verify_bundle_with_keys(&data, &[vec![1, 2, 3]]).unwrap_err();
+    assert!(err.to_string().starts_with("invalid: public key"), "{err}");
+}
+
+#[test]
+fn a_bundle_that_names_no_log_takes_no_key() {
+    let err = verify_bundle_with_keys(b"{}", &[vec![0; 32]]).unwrap_err();
+    assert!(err.0.contains("names no checkpoint log"), "{}", err.0);
+}
+
+#[test]
+fn with_no_key_it_is_verify_bundle() {
+    let (data, _, _) = fixture();
+    let a = verify_bundle(&data);
+    let b = verify_bundle_with_keys(&data, &[]);
+    assert_eq!(a.is_ok(), b.is_ok());
+    if let (Ok(a), Ok(b)) = (a, b) {
+        assert_eq!(a.anchor_authenticated, b.anchor_authenticated);
+    }
+}
