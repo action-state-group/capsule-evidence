@@ -341,7 +341,8 @@ An ML-DSA record names its key by thumbprint, so whoever reads it needs the
 public key. capsule-emit writes it beside the signing key
 (`<key>.pub.pem`, public keys only, one more on each `rotate()`); when a key
 file elsewhere (`signing_key_path=`, `signer=`) signs on a ledger, its public key
-is also kept beside the ledger's own key file. Its ledger readers pick them up. Give a counterparty that file with the records: a
+is also kept beside the ledger's own key file. Its ledger readers pick them up.
+Give a counterparty that file with the records: a
 key that travels with records resolves a signature and does not say who signed.
 
 - `capsule-emit verify --store <ledger>` and `bundle` read the file beside the
@@ -361,8 +362,8 @@ Not covered:
 - Without the producer's key an ML-DSA signature is reported as not verifying;
   that means no key for it was given, not a bad signature.
 - The viewer link is left out for ML-DSA records.
-- Evidence Request replies and refusals are Ed25519 only, so a party that
-  signs them needs an Ed25519 key.
+- The Evidence Request profile requires Ed25519 for replies and refusals, so a
+  party that signs them needs an Ed25519 key.
 - Everything a store `Book` signs except its records, which can be ML-DSA in Go
   (see [go/README.md](https://github.com/action-state-group/capsule-emit/blob/main/go/README.md)).
 

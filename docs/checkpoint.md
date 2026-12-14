@@ -181,7 +181,8 @@ capsule content — resolved with the identical precedence `seal()` uses
 the ledger). A checkpoint signed in one process therefore verifies in a
 later one: an Ed25519 one by a stranger who holds only the checkpoint bytes,
 an ML-DSA one by a stranger who also holds the public key (see
-"Bundle" below, and `checkpoint.verify_checkpoint_signature_offline`) — this
+"Bundle" below, and `checkpoint.verify_checkpoint_signature_offline`); either
+way this shows which key signed, not whose key it is — this
 replaced an earlier ephemeral, in-process-only HMAC key
 (`witness._AutoSigner`) specifically because that could never be verified
 again once the signing process exited. Use the manual API below with your
@@ -518,7 +519,9 @@ capsule that quietly stayed local-only.
 
 An ML-DSA signer's checkpoints are witnessed like an Ed25519 one's: the public
 key goes with the submission in `Checkpoint-Key`, which a witness needs for a
-log it holds no registered key for. Checking such a checkpoint takes that key.
+log it holds no registered key for. Checking such a checkpoint takes that key. The witness checks against a key the
+submitter picked, so its receipt shows the checkpoint existed by that time under
+that key, not who holds the key.
 The `rekor` binding takes Ed25519 checkpoints only.
 
 `EmitResult.witness_outcome` names which of four states applied — distinct

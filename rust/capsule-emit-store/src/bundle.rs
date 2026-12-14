@@ -412,7 +412,9 @@ fn bundle_keys(log_id: &str, public_keys: &[Vec<u8>]) -> Result<BundleKeys, Bund
 /// [`verify_bundle`] for a bundle whose checkpoint is signed with ML-DSA, which
 /// names its key only by thumbprint (the bundle carries no public key), as
 /// capsule-emit writes under its default (Go `VerifyBundleWithKeys`). Every key
-/// is trusted to sign checkpoints of the log the bundle names; a bundle that
+/// is accepted, on the caller's word, as a checkpoint key for the log the bundle
+/// names (an authenticated anchor means signed by a key you gave, not by whoever
+/// runs the log); a bundle that
 /// names none (one with no checkpoint) takes the keys as candidates for its
 /// composed members only. A key the caller supplies resolves a signature; it
 /// does not say whose key it is. Unlike [`verify_bundle`] it also runs the

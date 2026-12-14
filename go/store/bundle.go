@@ -842,9 +842,10 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 // VerifyBundleWithKeys is VerifyBundle for a bundle whose checkpoint is signed
 // with ML-DSA, which names its key only by thumbprint (the bundle carries no
 // public key), as capsule-emit writes under its default. The raw public keys of
-// the signer are given by the caller and every one is trusted to sign
-// checkpoints of the log the bundle names; a bundle that names none (one with no
-// checkpoint) takes the keys as candidates for its composed members only. A key
+// the signer are given by the caller and every one is accepted, on the caller's
+// word, as a checkpoint key for the log the bundle names (an authenticated anchor
+// means signed by a key you gave, not by whoever runs the log); a bundle that
+// names none (one with no checkpoint) takes the keys as candidates for its composed members only. A key
 // the caller supplies resolves a signature; it does not say whose key it is.
 // Unlike VerifyBundle it also runs the strict verifier's record signature check:
 // a record whose producer signature fails is refused (a record the keys cannot
