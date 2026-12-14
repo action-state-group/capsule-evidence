@@ -21,6 +21,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 
 	"github.com/action-state-group/capsule-emit/go/artifact"
 )
@@ -835,6 +836,73 @@ func VerifyBundleAnswer(data []byte, keys ResponderKeys) (VerifiedBundle, error)
 // MaxBundleBytes, MaxBundleValues values, MaxReplyDepth deep, MaxReplyItems records and
 // MaxReplyReceipts witness receipts. Over one is an error naming it.
 func VerifyBundle(data []byte) (VerifiedBundle, error) {
+	return verifyBundle(data, nil)
+}
+
+// VerifyBundleWithKeys is VerifyBundle for a bundle whose checkpoint is signed
+// with ML-DSA, which names its key only by thumbprint (the bundle carries no
+// public key), as capsule-emit writes under its default. The raw public keys of
+// the signer are given by the caller and every one is accepted, on the caller's
+// word, as a checkpoint key for the log the bundle names (an authenticated anchor
+// means signed by a key you gave, not by whoever runs the log); a bundle that
+// names none (one with no checkpoint) takes the keys as candidates for its
+// composed members only. A key the caller supplies resolves a signature; it
+// does not say whose key it is.
+// Unlike VerifyBundle it also runs the strict verifier's record signature check:
+// a record whose producer signature fails is refused (a record the keys cannot
+// resolve is not judged). A producer-selected bundle leaves its interval
+// coverage "withheld", so its anchor is not reported authenticated. With no key
+// given it is VerifyBundle.
+func VerifyBundleWithKeys(data []byte, publicKeys ...[]byte) (VerifiedBundle, error) {
+	return verifyBundle(data, publicKeys)
+}
+
+// bundleKeys are the caller's keys as the AAC verifier takes them.
+type bundleKeys struct {
+	producers   []cosekey.Key
+	checkpoints []checkpoint.TrustedSigner
+}
+
+// newBundleKeys binds each key to the log the bundle's checkpoint names; with
+// no log named (logID empty) the keys bind to none and only resolve records.
+func newBundleKeys(logID string, publicKeys [][]byte) (bundleKeys, error) {
+	var keys bundleKeys
+	if len(publicKeys) == 0 {
+		return keys, nil
+	}
+	if logID != "" {
+		keys.checkpoints = []checkpoint.TrustedSigner{}
+	}
+	for _, public := range publicKeys {
+		trusted, err := checkpoint.RawTrustedKey(public)
+		if err != nil {
+			return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
+		}
+		if logID != "" {
+			signer, err := checkpoint.NewTrustedSigner(logID, trusted, checkpoint.ProfileDefault)
+			if err != nil {
+				return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
+			}
+			keys.checkpoints = append(keys.checkpoints, signer)
+		}
+		if trusted.Kty == checkpoint.KeyTypeAKP {
+			keys.producers = append(keys.producers, cosekey.Key{Kty: cosekey.KtyAKP, Alg: trusted.Alg, Pub: trusted.Pub})
+		}
+	}
+	return keys, nil
+}
+
+func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
+	if len(publicKeys) > 0 {
+		// The keys only add authentication: the complete keyless verification
+		// runs first and its error is returned unchanged, so the keyed call never
+		// succeeds where VerifyBundle refuses. Plain VerifyBundle accepts every
+		// bundle the keys exist for (an ML-DSA checkpoint it cannot authenticate,
+		// a bundle with no checkpoint), reporting the anchor unauthenticated.
+		if _, err := verifyBundle(data, nil); err != nil {
+			return VerifiedBundle{}, err
+		}
+	}
 	if len(data) > MaxBundleBytes {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle bytes: %d over %d", ErrInvalid, len(data), MaxBundleBytes)
 	}
@@ -861,7 +929,27 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 	if n := len(tree.get("checkpoint").get("witnesses").items()); n > MaxReplyReceipts {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: witness receipts: %d over %d", ErrInvalid, n, MaxReplyReceipts)
 	}
-	result := aacbundle.VerifyBundle(decoded)
+	// The keys bind to the log the checkpoint names, read from the tree the limits
+	// above already admitted.
+	logID, _ := tree.get("checkpoint").get("log_id").str()
+	keys, err := newBundleKeys(logID, publicKeys)
+	if err != nil {
+		return VerifiedBundle{}, err
+	}
+	options := aacbundle.Options{
+		CandidateKeys:  keys.producers,
+		CheckpointKeys: keys.checkpoints,
+	}
+	result := aacbundle.VerifyBundleWithOptions(decoded, options)
+	if len(publicKeys) > 0 {
+		// A caller that gives keys wants the signatures judged: a record whose
+		// producer signature fails (under the keys given, or the key it
+		// carries) is refused, not read beside a passing checkpoint. A record
+		// the keys cannot resolve stays withheld, as in the strict verifier.
+		if claim := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures"); claim != nil && claim.Status == "fail" {
+			return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, claim.Findings)
+		}
+	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),
 		Payloads:   make(map[string][]byte),
@@ -905,7 +993,7 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 			if err != nil {
 				return out, fmt.Errorf("%w: checkpoint statement: %v", ErrInvalid, err)
 			}
-			cp, err := checkpointFromStatement(statement)
+			cp, err := checkpointFromStatementWith(statement, keys.checkpoints)
 			if err != nil {
 				return out, err
 			}

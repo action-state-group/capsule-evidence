@@ -6,6 +6,11 @@ All notable changes to `capsule-emit` are documented here. The format follows
 
 ## Unreleased
 
+### Added (go/store, rust/capsule-emit-store): bundle verification takes public keys
+
+Go `store.VerifyBundleWithKeys(data, publicKeys...)` and Rust `bundle::verify_bundle_with_keys(data, &[public_key])` verify an Evidence Bundle whose checkpoint is signed with ML-DSA, as capsule-emit writes by default: the checkpoint names its key only by thumbprint and the bundle carries no public key, so `VerifyBundle` could not authenticate it. Unlike `VerifyBundle` it also runs the strict verifier's record signature check, so a record whose producer signature fails is refused (a record the keys cannot resolve is not judged). Every key (32 bytes Ed25519, 1952 ML-DSA-65, 2592 ML-DSA-87) is accepted, on the caller's word, as a checkpoint key for the log the bundle names, and an ML-DSA key is also a candidate for the composed members; an authenticated anchor here means signed by a key you gave, not by whoever runs the log, and a key the caller supplies resolves a signature without saying whose key it is. The call applies the bundle limits before it reads the keys and returns `VerifyBundle`'s error unchanged first, and with no key it is `VerifyBundle`. A producer-selected bundle (`capsule-emit bundle --record`) leaves its interval coverage "withheld", so its anchor is not reported authenticated. Tested on a bundle capsule-emit wrote under its default (`go/store/testdata/mldsa_default_bundle.json`): with the key the checkpoint is signed by that key, with another key or another log it is not, and a flipped record signature byte is refused.
+([#841](https://github.com/action-state-group/capsule-evidence/issues/841))
+
 ### Changed (python-store): the checkpoint reader follows checkpointed-local-log Go v0.6.0
 
 The shelf's checkpoint reader (`capsule_emit_store` `read_checkpoint`) now agrees with Go's on the cases the Go release changed (the Shelf storage interlock compares them): a `cadence` claim no longer refuses a checkpoint (it is OPTIONAL in draft -03 and the draft names no refusal), `alg` -19 (Ed25519, RFC 9864, which -03 §4.1 requires a verifier to verify) is read as -8 is, and a `log_size` of 2^50 or more is refused. The marks for cases Go now reads as the spec does are gone from the parity table, and the one new case where Go refuses what the spec accepts (an unprotected header map length not in its shortest form) is pinned beside its sibling. Rust crates now pin agent-action-capsule 0.17.0 (0.15.0 requires checkpointed-local-log ^0.6.0, 0.17.0 ^0.8.0).
@@ -14,6 +19,19 @@ The shelf's checkpoint reader (`capsule_emit_store` `read_checkpoint`) now agree
 
 A host registers a derive function for `standard_history/1` (Go `Config.CardDerivations` with `CardDerivation{Derive, Compare}`, Python `Book(card_derivations=...)`); the store keeps the gate, anchor, reply envelope and seal and checks only that the bytes are one JCS object. `CheckStapleWith` (Go) and `check_staple(..., checker)` (Python) take a card checker whose answer is accept, refuse or not checked, and only accept passes. Go also gains plain as-of fields on `StandardHistoryAnchor` and `VerifyHandedMaterial`, the bundle verification behind `CheckStandardHistoryMaterial` in plain values. Everything is additive: `StandardHistorySource`, `CheckStaple` and the AAC import stay until the host switches (part 2).
 ([#848](https://github.com/action-state-group/capsule-evidence/issues/848))
+
+### Changed (python, go, breaking): ML-DSA-65 is the default signing algorithm for new keys
+
+A new signing key (`LocalKeypairSigner` for a missing key file, `produce.generate_signing_identity`) is ML-DSA-65. An existing key file keeps its algorithm, so an Ed25519 key keeps signing Ed25519. ML-DSA checkpoints are now cut and sent to a witness with `Checkpoint-Key`.
+
+capsule-emit writes the public key beside the signing key (`<key>.pub.pem`, public keys only, one per key across `rotate()`), and, for a key file that is not the ledger's own, also beside the ledger's key file, so its ledger readers pick it up either way. A key found there resolves a signature; it does not say who signed.
+
+**Go:** `GenerateSigningIdentity` makes a new ML-DSA-65 signing identity and returns its private key; `Sign` and `Seal` still sign with whatever identity the caller passes, so an Ed25519 identity keeps working.
+
+**Output changes:** `verify` and `bundle` print the key thumbprint and what the signature shows, and a signatures row checked by a key that travels with its record, an Ed25519 key included, shows "–" with the line "signature verifies against a key supplied with the record" instead of a plain pass; the verdict and exit code are unchanged ([#776](https://github.com/action-state-group/capsule-evidence/issues/776)). `evidence` leaves the viewer link out for ML-DSA records and says why; the Evidence Request profile requires Ed25519 for its replies and refusals.
+
+**Breaking for library callers:** an ML-DSA record names its key by thumbprint, so `verify_capsule_signature*`, `verify_store_signed`, `verify_record_proof`, `verify_disclosure` and `verify_envelope` need `keys=` (for a ledger, `capsule_emit.keys.ledger_public_keys(path)`), and a counterparty needs the `.pub.pem`. Records written with the new default do not open in a counterparty's capsule-emit 0.20.0 or older (docs/ledger.md) or in capsule-viewer ([#1066](https://github.com/action-state-group/capsule-viewer/issues/1066)).
+([#655](https://github.com/action-state-group/capsule-evidence/issues/655))
 
 ### Fixed (go/store, rust/capsule-emit-store, breaking): `policy_check` reads `MISMATCH` only where the carriage authenticated a signed asker
 

@@ -287,11 +287,29 @@ func (s *CLLSubstrate) Latest(ctx context.Context) (Checkpoint, error) {
 // checkpointFromStatement parses and signature-checks a CLL checkpoint
 // statement. The returned Entries is the leaf count at the checkpoint size.
 func checkpointFromStatement(statement []byte) (Checkpoint, error) {
+	return checkpointFromStatementWith(statement, nil)
+}
+
+// checkpointFromStatementWith is checkpointFromStatement under the signers a
+// caller trusts: with none given (nil) the statement is checked under the key
+// it carries; with some, one of them must verify it.
+func checkpointFromStatementWith(statement []byte, trusted []checkpoint.TrustedSigner) (Checkpoint, error) {
 	record, err := checkpoint.ParseRecord(statement)
 	if err != nil {
 		return Checkpoint{}, fmt.Errorf("%w: checkpoint statement: %v", ErrCorrupt, err)
 	}
-	if err := record.VerifySignature(); err != nil {
+	if trusted == nil {
+		err = record.VerifySignature()
+	} else {
+		err = errors.New("no trusted signer verifies it")
+		for _, signer := range trusted {
+			if record.VerifySignatureWith(signer) == nil {
+				err = nil
+				break
+			}
+		}
+	}
+	if err != nil {
 		return Checkpoint{}, fmt.Errorf("%w: checkpoint signature: %v", ErrCorrupt, err)
 	}
 	leaves, ok := mmr.LeafCount(record.MMRSize)
