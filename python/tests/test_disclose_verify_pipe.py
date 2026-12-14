@@ -10,14 +10,14 @@ import sys
 
 import pytest
 
-import capsule_emit
-from capsule_emit.cli import main
+import capsule_evidence
+from capsule_evidence.cli import main
 
 pytestmark = pytest.mark.skipif(
     not (os.path.exists("/dev/stdin") and os.path.exists("/dev/stdout")), reason="no /dev/stdin or /dev/stdout"
 )
 
-CLI = [sys.executable, "-m", "capsule_emit.cli"]
+CLI = [sys.executable, "-m", "capsule_evidence.cli"]
 
 
 @pytest.fixture
@@ -25,8 +25,8 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "capsule-ledger"
-    sealed = capsule_emit.seal({"n": 1}, action="a", ledger=path)
-    capsule_emit.push(path)
+    sealed = capsule_evidence.seal({"n": 1}, action="a", ledger=path)
+    capsule_evidence.push(path)
     (tmp_path / "input.json").write_text('{"n": 1}')
     return path, sealed.capsule_id
 
