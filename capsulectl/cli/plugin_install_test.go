@@ -840,16 +840,52 @@ func TestReleaseTagPolicy(t *testing.T) {
 	}
 }
 
-// release.yml enforces the same tag policy the core uses to decide it is a
+// capsulectl-release.yml enforces the same tag policy the core uses to decide it is a
 // release build.
 func TestReleaseWorkflowEnforcesTheTagPolicy(t *testing.T) {
-	workflow, err := os.ReadFile(filepath.Join("..", ".github", "workflows", "release.yml"))
-	if os.IsNotExist(err) {
-		t.Skip("the release workflow moves in the release-path change of capsule-evidence#539")
-	}
+	workflow, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "capsulectl-release.yml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(workflow), `scripts/check-release-version.sh "$TAG"`)
+	script, err := os.ReadFile(filepath.Join("..", "scripts", "check-release-version.sh"))
 	require.NoError(t, err)
 	policy := strings.TrimSuffix(strings.TrimPrefix(releaseTagPolicy.String(), "^"), "$")
-	assert.Contains(t, string(workflow), "grep -Eqx '"+policy+"'")
+	assert.Contains(t, string(script), `grep -Eqx "`+policy+`"`)
+}
+
+// The script the release workflow and the person cutting the release run on a
+// tag accepts what the core's release tag policy accepts, and also what Go
+// accepts as the module version of this module, and nothing else.
+func TestCheckReleaseVersionScript(t *testing.T) {
+	run := func(tag string) (string, error) {
+		out, err := exec.Command("bash", filepath.Join("..", "scripts", "check-release-version.sh"), tag).Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	for tag, want := range map[string]string{
+		"capsulectl/v0.1.2":        "v0.1.2",
+		"capsulectl/v1.0.0":        "v1.0.0",
+		"capsulectl/v0.1.0-rc55":   "v0.1.0-rc55",
+		"capsulectl/v1.2.3-rc.1":   "v1.2.3-rc.1",
+		"capsulectl/v0.0.0-beta.0": "v0.0.0-beta.0",
+	} {
+		got, err := run(tag)
+		require.NoError(t, err, tag)
+		assert.Equal(t, want, got, tag)
+		assert.True(t, releaseTagPolicy.MatchString(got), tag)
+	}
+	for _, tag := range []string{
+		"v0.1.2",                  // no module prefix
+		"capsulectl/0.1.2",        // no v
+		"capsulectl/v0.1",         // not three numbers
+		"capsulectl/v0.01.2",      // leading zero
+		"capsulectl/v0.1.2-rc.01", // leading zero in a numeric identifier
+		"capsulectl/v2.0.0",       // needs a /v2 module path
+		"capsulectl/v0.1.0+b",     // build metadata
+		"capsulectl/v1.0.0-",      // empty pre-release
+		"go/v0.1.2",               // another package's tag
+	} {
+		_, err := run(tag)
+		assert.Error(t, err, tag)
+	}
 }
 
 func TestMissingPluginSaysHowToInstall(t *testing.T) {

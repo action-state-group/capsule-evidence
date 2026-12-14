@@ -96,6 +96,17 @@ The module is `github.com/action-state-group/capsule-emit/go`. An admin pushes
 release can only be withdrawn with a `retract` directive in a later version.
 CI on `main` covers the module's tests.
 
+## capsulectl
+
+The `capsulectl/` module (`github.com/action-state-group/capsule-evidence/capsulectl`)
+releases by its tag, `capsulectl/v<version>`, which an admin pushes after the
+reviewers' go. The tag is both the Go module version and the trigger of
+[`capsulectl-release.yml`](.github/workflows/capsulectl-release.yml), which builds the
+binaries, attests them and publishes the GitHub release, after a release reviewer
+approves the run. It is not in `releases.json`: no version bump merge tags it and
+`release.py` does not read it. The procedure, the verify commands and the
+repository settings are in [capsulectl/docs/RELEASING.md](capsulectl/docs/RELEASING.md).
+
 ## Registry configuration
 
 Each registry's trusted publisher names this repository, the publisher

@@ -461,7 +461,7 @@ var ErrAlarm = errors.New("alarm")
 // two can never silently drift apart. Release builds set them with
 // -ldflags "-X github.com/action-state-group/capsule-evidence/capsulectl/cli.CLIVersion=<tag>
 // -X github.com/action-state-group/capsule-evidence/capsulectl/cli.CLICommit=<sha>"
-// (.github/workflows/release.yml); a plain `go build` reports the defaults.
+// (.github/workflows/capsulectl-release.yml); a plain `go build` reports the defaults.
 var (
 	CLIVersion = "0.1.0-dev"
 	CLICommit  = "unknown"

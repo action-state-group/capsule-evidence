@@ -8,6 +8,7 @@ on:
     paths:
       - "capsulectl/**"
       - ".github/workflows/capsulectl.yml"
+      - ".github/workflows/capsulectl-release.yml"
       - "scripts/check.sh"
   workflow_dispatch:
   schedule:
