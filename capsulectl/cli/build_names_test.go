@@ -38,24 +38,13 @@ func buildOutputs(body string) []string {
 // watch` all name.
 var releaseArtifact = regexp.MustCompile(`^capsulectl(-\$plugin)?-\$VERSION-\$os-\$arch$`)
 
-// skipWithoutReleaseBuild skips a test of the release build script, which
-// arrives with the release-path change of capsule-evidence#539 (it must build
-// only the core here; the plugins are released from capsule-cli).
-func skipWithoutReleaseBuild(t *testing.T) {
-	t.Helper()
-	if _, err := os.Stat("../scripts/release-build.sh"); os.IsNotExist(err) {
-		t.Skip("the release build script moves in the release-path change of capsule-evidence#539")
-	}
-}
-
 // TestNoBuildOutputIsNamedLikeAPluginLauncher keeps every binary this repository
 // builds from taking the capsulectl-<name> form that plugin discovery reserves
 // for launchers: a build output with that name, copied onto a plugin root, would
 // be read as a plugin.
 func TestNoBuildOutputIsNamedLikeAPluginLauncher(t *testing.T) {
-	skipWithoutReleaseBuild(t)
 	var files []string
-	for _, pattern := range []string{"../Makefile", "../action.yml", "../scripts/*.sh", "../.github/workflows/*.yml"} {
+	for _, pattern := range []string{"../Makefile", "../action.yml", "../scripts/*.sh", "../../.github/workflows/capsulectl-release.yml"} {
 		matches, err := filepath.Glob(pattern)
 		require.NoError(t, err)
 		files = append(files, matches...)
@@ -80,7 +69,6 @@ func TestNoBuildOutputIsNamedLikeAPluginLauncher(t *testing.T) {
 
 // The release build spans several lines; the guard must see it, and exempt it.
 func TestBuildOutputsFindsTheReleaseBuild(t *testing.T) {
-	skipWithoutReleaseBuild(t)
 	body, err := os.ReadFile("../scripts/release-build.sh")
 	require.NoError(t, err)
 	outs := buildOutputs(string(body))

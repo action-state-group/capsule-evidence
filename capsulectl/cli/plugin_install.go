@@ -25,7 +25,7 @@ import (
 // the path once, checks every component of the resolved path from / down,
 // and from then on uses only that canonical path.
 
-// releaseTagPolicy is the shape of a release tag, enforced in release.yml
+// releaseTagPolicy is the shape of a release tag, enforced in capsulectl-release.yml
 // too: a core whose CLIVersion matches it is a release build.
 var releaseTagPolicy = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$`)
 
