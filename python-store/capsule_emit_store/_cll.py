@@ -37,6 +37,7 @@ from .signer import Signer, key_id, sign1
 
 SUBSTRATE_KIND_CLL = "cll"
 _COSE_ALG_EDDSA = -8
+_COSE_ALG_ED25519 = -19  # RFC 9864, the fully specified identifier; -03 §4.1: a verifier MUST verify it
 _COSE_SIGN1_TAG = 18
 
 
@@ -177,6 +178,9 @@ _REQUIRED_CLAIMS = ("kind", "log_size", "commitment", "prev_size", "prev_commitm
 _UNDERSTOOD_LABELS = {1, 2, 3, 4, 15}  # alg, crit, content type, kid, CWT_Claims
 _MAX_PORTABLE = (1 << 53) - 1  # backend-contract.md MaxPortableInteger
 _MAX_CHECKPOINT_BYTES = 65536  # backend-contract.md MaxCheckpointBytes
+#: The draft sets no size bound; Go's reader (checkpointed-local-log Go v0.6.0,
+#: checkpoint/wire02.go wire02SizeBound) refuses a log_size of 2^50 or more.
+_MAX_LOG_SIZE = (1 << 50) - 1
 
 
 def mmr_peak_count(size: int) -> int | None:
@@ -274,7 +278,7 @@ def _read(statement: bytes) -> Checkpoint:
     # The draft: the protected header carries the algorithm and the key
     # identifier. Silent on their values and on the content type, so Go's:
     # EdDSA, the raw 32-byte public key, application/cll-checkpoint+cbor.
-    if type(protected.get(1)) is not int or protected.get(1) != _COSE_ALG_EDDSA or \
+    if type(protected.get(1)) is not int or protected.get(1) not in (_COSE_ALG_EDDSA, _COSE_ALG_ED25519) or \
             protected.get(3) != CLL_CHECKPOINT_CONTENT_TYPE or not isinstance(kid, bytes) or len(kid) != 32:
         raise _Refused("the protected header does not carry EdDSA, the content type and a 32-byte kid")
     # §Witnessing: CWT_Claims with iss and sub (texts, RFC 8392); other
@@ -294,13 +298,14 @@ def _read(statement: bytes) -> Checkpoint:
         raise _Refused("kind is not cll-checkpoint")
     # log_size is the MMR's node count (a complete size), as deployed and as
     # -02 states; portable integers (backend-contract MaxPortableInteger).
-    if not _uint(log_size) or log_size == 0 or mmr_peak_count(log_size) is None:
+    if not _uint(log_size, _MAX_LOG_SIZE) or log_size == 0 or mmr_peak_count(log_size) is None:
         raise _Refused(f"log_size {log_size!r} is not a complete MMR size")
     # §Required constraints 2: log_size >= prev_size.
     if not _uint(prev_size) or prev_size > log_size or prev_size and mmr_peak_count(prev_size) is None:
         raise _Refused(f"prev_size {prev_size!r} is not a complete MMR size up to log_size")
-    if "cadence" in claims and not (_uint(claims["cadence"]) and claims["cadence"] > 0):
-        raise _Refused("cadence is not a positive portable integer")
+    # cadence is OPTIONAL (-03 Table 1) and the draft names no refusal for a bad
+    # one, so Go's reader decides: checkpointed-local-log Go v0.6.0 accepts the
+    # checkpoint and reports the cadence as invalid. This reader keeps no cadence.
     # CLL -02: sub is the log id, the same in every checkpoint of a log. The
     # pre-02 form <log id>#<log_size> is still accepted, so logs written
     # before -02 stay readable; any other subject is refused.

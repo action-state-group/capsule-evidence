@@ -10,32 +10,16 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agent-action-capsule"
-version = "0.11.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c446d9358832e793d33bd8df1b3944b10693915baa21660dee85c7a681715a4d"
+checksum = "86ea9e4ecd5cfb7e957efbc707e579685ef6f4c4b5748d4e3cf1eb35b5ba08fc"
 dependencies = [
  "base64 0.22.1",
- "checkpointed-local-log",
+ "checkpointed-local-log 0.8.0",
  "ed25519-dalek",
- "evidence-request 0.4.1",
+ "evidence-request",
  "hex",
- "p256",
- "serde",
- "serde_json",
- "sha2 0.10.9",
-]
-
-[[package]]
-name = "agent-action-capsule"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "679b921bf619e3425b8c823aa80077bdc2f6409fffa734142aa6fe47b2f8439a"
-dependencies = [
- "base64 0.22.1",
- "checkpointed-local-log",
- "ed25519-dalek",
- "evidence-request 0.8.1",
- "hex",
+ "ml-dsa",
  "p256",
  "serde",
  "serde_json",
@@ -249,11 +233,11 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 name = "capsule-emit"
 version = "0.0.17"
 dependencies = [
- "agent-action-capsule 0.11.0",
+ "agent-action-capsule",
  "anyhow",
  "base64 0.22.1",
  "capsule-emit-artifact",
- "checkpointed-local-log",
+ "checkpointed-local-log 0.8.0",
  "chrono",
  "coset",
  "ed25519-dalek",
@@ -277,9 +261,9 @@ dependencies = [
 name = "capsule-emit-artifact"
 version = "0.0.5"
 dependencies = [
- "agent-action-capsule 0.11.0",
+ "agent-action-capsule",
  "base64 0.22.1",
- "checkpointed-local-log",
+ "checkpointed-local-log 0.6.3",
  "ed25519-dalek",
  "hex",
  "mysql",
@@ -296,14 +280,14 @@ dependencies = [
 name = "capsule-emit-store"
 version = "0.0.1"
 dependencies = [
- "agent-action-capsule 0.15.0",
+ "agent-action-capsule",
  "base64 0.22.1",
  "capsule-emit-artifact",
- "checkpointed-local-log",
+ "checkpointed-local-log 0.8.0",
  "ciborium",
  "coset",
  "ed25519-dalek",
- "evidence-request 0.8.1",
+ "evidence-request",
  "hex",
  "libc",
  "rand_core 0.6.4",
@@ -319,14 +303,14 @@ dependencies = [
 name = "capsule-emit-store-interop"
 version = "0.0.0"
 dependencies = [
- "agent-action-capsule 0.15.0",
+ "agent-action-capsule",
  "base64 0.22.1",
  "capsule-emit-artifact",
  "capsule-emit-store",
- "checkpointed-local-log",
+ "checkpointed-local-log 0.8.0",
  "ciborium",
  "ed25519-dalek",
- "evidence-request 0.8.1",
+ "evidence-request",
  "hex",
  "rusqlite",
  "serde_json",
@@ -359,7 +343,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
+ "cpufeatures 0.3.2",
  "rand_core 0.10.1",
 ]
 
@@ -375,6 +359,27 @@ dependencies = [
  "hex",
  "libc",
  "postgres",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "checkpointed-local-log"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "80a269a5dc4e02172b78ab963dcb261af244523350433bbcb4a85df7e7373df7"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "coset",
+ "ed25519-dalek",
+ "flate2",
+ "hex",
+ "libc",
  "rusqlite",
  "serde",
  "serde_json",
@@ -505,9 +510,9 @@ dependencies = [
 
 [[package]]
 name = "cpufeatures"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
 dependencies = [
  "libc",
 ]
@@ -717,7 +722,7 @@ dependencies = [
  "digest 0.10.7",
  "elliptic-curve",
  "rfc6979",
- "signature",
+ "signature 2.2.0",
  "spki",
 ]
 
@@ -728,7 +733,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
 dependencies = [
  "pkcs8",
- "signature",
+ "signature 2.2.0",
 ]
 
 [[package]]
@@ -784,29 +789,12 @@ dependencies = [
 
 [[package]]
 name = "evidence-request"
-version = "0.4.1"
+version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9946dd4944a44519f90ee9f01bac2b654d76f6dbaa78c93281e05fb2ed64a2f"
+checksum = "a951d18e74a06c480461ab32c124fb8353f60e67c68548c0f542405654d15e75"
 dependencies = [
  "base64 0.22.1",
- "ciborium",
- "ed25519-dalek",
- "hex",
- "k256",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "evidence-request"
-version = "0.8.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "982b074de5c3c783a1a9385a0471d385c711f24854cb42f906ab64f34c8465f3"
-dependencies = [
- "base64 0.22.1",
- "checkpointed-local-log",
+ "checkpointed-local-log 0.8.0",
  "ciborium",
  "ed25519-dalek",
  "hex",
@@ -1077,6 +1065,7 @@ version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
 dependencies = [
+ "ctutils",
  "typenum",
 ]
 
@@ -1264,7 +1253,17 @@ dependencies = [
  "ecdsa",
  "elliptic-curve",
  "sha2 0.10.9",
- "signature",
+ "signature 2.2.0",
+]
+
+[[package]]
+name = "keccak"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e02f1e37c90b7e3bbc99980de74d43c7e4c926069ab6265c66237d9b1e90fa8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
 ]
 
 [[package]]
@@ -1379,6 +1378,31 @@ dependencies = [
  "libc",
  "wasi 0.11.1+wasi-snapshot-preview1",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "ml-dsa"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38e28827319205698f363692c269e81a627ed8a4817b0e2e94e26a062c39614f"
+dependencies = [
+ "crypto-common 0.2.2",
+ "ctutils",
+ "hybrid-array",
+ "module-lattice",
+ "shake",
+ "signature 3.0.0",
+]
+
+[[package]]
+name = "module-lattice"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c396ab437b035a3a853cb605424c527a62400ce0388cdd6391c2167b3e1e54b4"
+dependencies = [
+ "ctutils",
+ "hybrid-array",
+ "num-traits",
 ]
 
 [[package]]
@@ -2019,8 +2043,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
+ "cpufeatures 0.3.2",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "shake"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09057cb2149ad4cbd2da1e26b351f9a4c354219421229c69c3063e6f61947c4a"
+dependencies = [
+ "digest 0.11.3",
+ "keccak",
+ "sponge-cursor",
 ]
 
 [[package]]
@@ -2037,6 +2072,15 @@ checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 dependencies = [
  "digest 0.10.7",
  "rand_core 0.6.4",
+]
+
+[[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
+dependencies = [
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -2082,6 +2126,12 @@ dependencies = [
  "base64ct",
  "der",
 ]
+
+[[package]]
+name = "sponge-cursor"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 
 [[package]]
 name = "sqlite-wasm-rs"
