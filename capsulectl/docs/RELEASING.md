@@ -3,9 +3,8 @@
 How a capsulectl release is cut, approved, verified and shipped from this
 repository. A release is the tag `capsulectl/vX.Y.Z` (for example
 `capsulectl/v0.1.1`); the examples use `vX.Y.Z` for the version. capsulectl
-releases are plain `vX.Y.Z` tags and are not numbered as release candidates; a
-version with a hyphen would be published as a pre-release, which the workflow
-supports but a capsulectl release does not use. The tag runs
+releases are plain `vX.Y.Z` tags, never numbered as release candidates or other
+pre-releases; the version check refuses any other tag. The tag runs
 [`capsulectl-release.yml`](../../.github/workflows/capsulectl-release.yml),
 which runs [`scripts/release-build.sh`](../scripts/release-build.sh). What each
 release proves, and how an outsider checks it, is in
@@ -86,7 +85,6 @@ reviewer approves it. Nothing is built or published before that.
 | Tag | Environment | Who may approve the run |
 | --- | --- | --- |
 | a full release (`capsulectl/v0.1.1`) | `capsulectl-release` | either reviewer, including whoever pushed the tag |
-| a pre-release, with a hyphen (not used for capsulectl releases) | `capsulectl-release-candidate` | either reviewer, including whoever pushed the tag |
 
 ## The cut
 
@@ -113,8 +111,7 @@ reviewer approves it. Nothing is built or published before that.
    `capsulectl release`, the run for the tag), check that its tag and commit
    are the ones recorded in step 1, and approve it under "Review deployments".
 3. **Release CI is green.** It builds, checks the version each binary reports,
-   attests the binaries, and publishes the release (a pre-release for a
-   version with a hyphen).
+   attests the binaries, and publishes the release.
 4. **Verify from the downloaded assets, not from the build.** In an empty
    directory:
 
@@ -147,7 +144,7 @@ reviewer approves it. Nothing is built or published before that.
    for byte.
 7. **Confirm the release on GitHub Releases.** For a full release, the
    command under "Which release is the latest capsulectl" above names the new
-   tag (no capsulectl release is marked latest; a pre-release is never picked).
+   tag (no capsulectl release is marked latest).
    Each plugin release is published and verified as step 4 does. Leave every older
    file untouched; a published version is frozen.
 8. **A website's install page follows; it does not gate the release.** It
@@ -175,14 +172,10 @@ settings. A repository admin applies the first two with
 argument to print what it would set, `--apply` to set it, and `--show` to print
 what GitHub holds. It sets, and touches nothing else:
 
-- **Two deployment environments,** each with both release reviewers as required
-  reviewers and no admin bypass:
-  - `capsulectl-release`, accepting only tags matching `capsulectl/v*`;
-  - `capsulectl-release-candidate`, accepting only tags matching
-    `capsulectl/v*-*`, so a full release cannot run in it.
-
-  Both have prevent self-review off, so whoever pushed the tag may approve the
-  run.
+- **One deployment environment,** `capsulectl-release`, with both release
+  reviewers as required reviewers, no admin bypass, accepting only tags matching
+  `capsulectl/v*`. Prevent self-review is off, so whoever pushed the tag may
+  approve the run.
 - **One tag ruleset on `refs/tags/capsulectl/v*`,** active: only admins may
   create a capsulectl release tag.
 

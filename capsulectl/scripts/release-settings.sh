@@ -9,11 +9,9 @@
 #   capsulectl/scripts/release-settings.sh --show     print what GitHub holds
 #
 # It sets, and touches nothing else:
-#   1. Two deployment environments, each approved by one of REVIEWERS:
-#      `capsulectl-release` for full releases, accepting only capsulectl/v*
-#      tags, and `capsulectl-release-candidate` for pre-releases, accepting
-#      only capsulectl/v*-* tags. In both, whoever pushed the tag may approve
-#      the run. Admins cannot bypass either.
+#   1. One deployment environment, `capsulectl-release`, approved by one of
+#      REVIEWERS, accepting only capsulectl/v* tags. Whoever pushed the tag may
+#      approve the run. Admins cannot bypass it.
 #   2. One tag ruleset on refs/tags/capsulectl/v*: only admins may create a
 #      capsulectl release tag (the same rule as `go release tags` for go/v*).
 #      The repository-wide `release tags` ruleset already stops anyone moving
@@ -35,7 +33,7 @@ case "$mode" in
 esac
 
 show() {
-  for env in capsulectl-release capsulectl-release-candidate; do
+  for env in capsulectl-release; do
     echo "== environment $env"
     gh api "repos/$REPO/environments/$env" \
       --jq '{can_admins_bypass, protection_rules, deployment_branch_policy}' || true
@@ -139,7 +137,6 @@ ruleset() {
 }
 
 environment capsulectl-release false 'capsulectl/v*'
-environment capsulectl-release-candidate false 'capsulectl/v*-*'
 
 # Repository role id 5 is admin.
 ruleset "capsulectl release tags" '[{"type": "creation"}]' \
@@ -148,7 +145,6 @@ ruleset "capsulectl release tags" '[{"type": "creation"}]' \
 if [ "$mode" = --apply ]; then
   show
   check_environment capsulectl-release false 'capsulectl/v*'
-  check_environment capsulectl-release-candidate false 'capsulectl/v*-*'
   # The creation rule on capsulectl/v* tags, and the repository's existing
   # rule that stops anyone but admins moving or deleting any tag.
   tag_rulesets="$(for id in $(gh api "repos/$REPO/rulesets?targets=tag" --jq '.[].id'); do gh api "repos/$REPO/rulesets/$id"; done | jq -s '.')"
