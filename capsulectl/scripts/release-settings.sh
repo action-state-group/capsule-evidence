@@ -149,6 +149,22 @@ if [ "$mode" = --apply ]; then
   show
   check_environment capsulectl-release false 'capsulectl/v*'
   check_environment capsulectl-release-candidate false 'capsulectl/v*-*'
+  # The creation rule on capsulectl/v* tags, and the repository's existing
+  # rule that stops anyone but admins moving or deleting any tag.
+  tag_rulesets="$(for id in $(gh api "repos/$REPO/rulesets?targets=tag" --jq '.[].id'); do gh api "repos/$REPO/rulesets/$id"; done | jq -s '.')"
+  jq -e '
+    any(.[]; .name == "capsulectl release tags" and .enforcement == "active"
+      and .conditions.ref_name.include == ["refs/tags/capsulectl/v*"]
+      and ([.rules[].type] == ["creation"])
+      and ([.bypass_actors[] | {actor_id, actor_type}] == [{actor_id: 5, actor_type: "RepositoryRole"}]))' \
+    <<<"$tag_rulesets" >/dev/null \
+    || { echo "the capsulectl release tags ruleset does not hold the settings (see --show)" >&2; exit 1; }
+  jq -e '
+    any(.[]; .enforcement == "active" and (.conditions.ref_name.include | index("~ALL") != null)
+      and ([.rules[].type] | (index("update") != null and index("deletion") != null))
+      and ([.bypass_actors[] | {actor_id, actor_type}] | all(. == {actor_id: 5, actor_type: "RepositoryRole"})))' \
+    <<<"$tag_rulesets" >/dev/null \
+    || { echo "no active ruleset stops anyone but admins updating or deleting every tag (see --show)" >&2; exit 1; }
   if [ "$(gh api "repos/$REPO/immutable-releases" --jq .enabled)" != true ]; then
     echo "immutable releases are not enabled (see --show): turn them on in the repository settings" >&2
     exit 1

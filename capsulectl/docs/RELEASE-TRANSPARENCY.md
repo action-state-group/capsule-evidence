@@ -15,16 +15,19 @@ Every release binary carries a GitHub build provenance attestation
 ```sh
 gh attestation verify capsulectl-<version>-<os>-<arch> --bundle capsulectl-<version>.sigstore.json \
   --repo action-state-group/capsule-evidence \
-  --signer-workflow action-state-group/capsule-evidence/.github/workflows/capsulectl-release.yml
+  --signer-workflow action-state-group/capsule-evidence/.github/workflows/capsulectl-release.yml \
+  --source-ref refs/tags/capsulectl/<version>
 ```
+
+`--source-ref` ties the attestation to the tag you meant: without it, a
+binary built by this workflow from any other ref also verifies.
 
 No GitHub account is needed with `--bundle`. The attestation is also
 recorded in Sigstore's public Rekor log, which neither this project nor
 GitHub runs, and the check above confirms that entry.
 
 **Releases built before the capsulectl core moved to this repository.** The
-releases up to `v0.1.0-rc54`, and any release cut from the old repository,
-were built by `.github/workflows/release.yml` in
+releases published at the old repository (tags `vX.Y.Z`) were built by `.github/workflows/release.yml` in
 `action-state-group/capsule-cli`. They stay published, unchanged, and verify
 with the identity they were signed under:
 
@@ -48,8 +51,8 @@ attestation, because it uses the real signing path.
 
 What limits that is GitHub's own enforcement, set up as
 [RELEASING.md](RELEASING.md#repository-settings) describes:
-- only admins can create a `capsulectl/v*` tag, and nobody, admins
-  included, can move or delete one;
+- only admins can create a `capsulectl/v*` tag, and only admins can move or
+  delete one (the repository's `release tags` ruleset);
 - the release workflow waits for a named reviewer to approve the run.
   Whoever pushed the tag may also approve the run, so one maintainer can
   tag and publish a release alone.
@@ -65,9 +68,10 @@ A release on GitHub is the install source: installs resolve the latest
 published full release, and check each file against that release's own
 `SHA256SUMS` and attestation. There is no second pin to move, so the
 controls are the ones on the release itself:
-- **Nothing is published without an approved run** (section 2), and only an
-  admin can create a `capsulectl/v*` tag, which nobody can then move or
-  delete.
+- **Nothing is published as a GitHub release without an approved run**
+  (section 2), and only an admin can create a `capsulectl/v*` tag, or move or
+  delete one. The tag is also a Go module version, which exists as soon as the
+  tag does; the approval gates the release and its binaries, not that.
 - **A pre-release never becomes the latest release**;
   `capsulectl-release.yml` publishes a hyphenated version with
   `--prerelease --latest=false`, so an install that asks for "the latest"

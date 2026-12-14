@@ -10,7 +10,8 @@ name: capsulectl release
 # Each binary also gets a GitHub build provenance attestation (Sigstore,
 # keyless: no release key is held anywhere), verifiable with
 #   gh attestation verify capsulectl-<version>-<os>-<arch> --repo action-state-group/capsule-evidence \
-#     --signer-workflow action-state-group/capsule-evidence/.github/workflows/capsulectl-release.yml
+#     --signer-workflow action-state-group/capsule-evidence/.github/workflows/capsulectl-release.yml \
+#     --source-ref refs/tags/capsulectl/<version>
 # The attestation bundle is also published, as capsulectl-<version>.sigstore.json,
 # so the same check runs with no GitHub account: add --bundle with that file.
 # What these prove, and what keeps a release nobody meant from reaching
@@ -63,18 +64,15 @@ jobs:
           go-version-file: capsulectl/go.mod
           cache: false
       - name: Check the tag follows the release tag policy
-        # The same policy as cli/plugin_install.go (releaseTagPolicy): a core
-        # whose version matches it is a release build, which checks a
-        # plugin's core_version, when it declares one, against its own. The
-        # version is the tag without its capsulectl/ module prefix.
+        # The policy of cli/plugin_install.go (releaseTagPolicy), which makes a
+        # core whose version matches it a release build, plus canonical
+        # semantic versioning and a v0 or v1 major, because the tag is also the
+        # Go module version. The same script is run before the tag is pushed
+        # (capsulectl/docs/RELEASING.md). VERSION is the tag without its
+        # capsulectl/ prefix.
         env:
           TAG: ${{ github.ref_name }}
-        run: |
-          VERSION="${TAG#capsulectl/}"
-          [ "$VERSION" != "$TAG" ] || { echo "tag $TAG has no capsulectl/ prefix"; exit 1; }
-          printf '%s\n' "$VERSION" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?' \
-            || { echo "tag $TAG does not follow the release tag policy"; exit 1; }
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        run: echo "VERSION=$(scripts/check-release-version.sh "$TAG")" >> "$GITHUB_ENV"
       - name: Vet
         run: go vet ./...
       - name: Build release binaries
@@ -102,28 +100,36 @@ jobs:
           cp "$BUNDLE" "dist/capsulectl-$VERSION.sigstore.json"
           (cd dist && sha256sum "capsulectl-$VERSION.sigstore.json" >> SHA256SUMS)
       - name: Publish GitHub release
-        # A version with a hyphen (v0.1.0-rc4, v1.0.0-beta1) is a pre-release:
-        # published as such and never marked the latest release. gh creates
-        # the release as a draft, uploads, then publishes, which immutable
-        # releases allow. A draft left by a run that died mid-upload is
-        # finished here; a published release is never changed.
+        # A version with a hyphen (v0.1.0-rc4, v1.0.0-beta1) is a pre-release.
+        # No capsulectl release is ever marked the repository's latest release:
+        # the other packages of this repository publish GitHub releases too, so
+        # "latest" does not mean the latest capsulectl. Installers pick the
+        # newest full capsulectl/v* release by tag (capsulectl/docs/RELEASING.md).
+        # gh creates the release as a draft, uploads, then publishes, which
+        # immutable releases allow. A draft left by a run that died mid-upload
+        # is finished here, holding exactly this build's files; a published
+        # release is never changed.
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          flags=()
           case "$VERSION" in
             *-*) flags=(--prerelease --latest=false) ;;
+            *) flags=(--prerelease=false --latest=false) ;;
           esac
           if draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
             if [ "$draft" != true ]; then
               echo "release $TAG is already published and cannot change: cut the next version"
               exit 1
             fi
+            # Only this build's files may be in the release it publishes.
+            for asset in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); do
+              [ -e "dist/$asset" ] || gh release delete-asset "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+            done
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "${flags[@]}"
           else
             gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
               --title "capsulectl $VERSION" \
-              --notes "Prebuilt capsulectl binaries (linux/amd64, linux/arm64, darwin/arm64). The plugins for the commands outside the base verbs are released from their own repositories against this release (save a plugin as capsulectl-<name>, then capsulectl plugin install ./capsulectl-<name>). Verify with: sha256sum -c SHA256SUMS. Check the build attestation with no GitHub account: gh attestation verify FILE --bundle capsulectl-$VERSION.sigstore.json --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/capsulectl-release.yml"
+              --notes "Prebuilt capsulectl binaries (linux/amd64, linux/arm64, darwin/arm64). The plugins for the commands outside the base verbs are released from their own repositories against this release (save a plugin as capsulectl-<name>, then capsulectl plugin install ./capsulectl-<name>). Verify with: sha256sum -c SHA256SUMS. Check the build attestation with no GitHub account: gh attestation verify FILE --bundle capsulectl-$VERSION.sigstore.json --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/capsulectl-release.yml --source-ref refs/tags/$TAG"
           fi

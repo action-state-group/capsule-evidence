@@ -27,7 +27,8 @@ trusted root is the whole of a plugin's installation.
 
 An earlier root shadows a later one: if both roots contain a launcher for
 the same name, the one in `/usr/local/lib/capsulectl/plugins` wins and the
-other is never even handshaked.
+other is never even handshaked, unless the earlier launcher is refused by the
+trusted-path check (it is then listed as refused and shadows nothing).
 
 Both roots can be replaced entirely by setting `CAPSULECTL_PLUGIN_ROOTS` to
 one or more paths, separated by the platform's `PATH` list separator (`:` on
@@ -392,8 +393,8 @@ capsulectl release (the module's tag `capsulectl/vX.Y.Z`): build it in its own
 repository, or install its release assets. Plugins written before the core
 moved to this repository require the same package under the old module path,
 `github.com/action-state-group/capsule-cli/cli`, at a release up to
-`v0.1.0-rc54`; they keep building against that release and switch to the new
-path with their next release.
+the last one published there; they keep building against that release and
+switch to the new path with their next release.
 
 ## Help groups
 
@@ -435,7 +436,7 @@ A plugin can never shadow a core verb. `capsulectl`'s reserved names are:
 
 - every core top-level command: `profile`, `key`, `bundle`, `disclose`,
   `permalink`, `countersign`, `store`, `seal`, `get`, `verify`, `publish`,
-  `cll`, `plugin`
+  `cll`, `plugin`, `doctor`
 - cobra's built-ins: `help`, `completion`
 
 If a discovered, handshake-valid launcher's name collides with any of these,

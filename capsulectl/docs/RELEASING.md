@@ -24,10 +24,23 @@ of them.
 > procedure governs it. This workflow builds the core only.
 
 **Releases made before the move.** capsulectl was released from
-`action-state-group/capsule-cli` up to `v0.1.0-rc54` (tags `vX.Y.Z`). Those
-releases stay published at that repository, unchanged, and verify under that
-repository's workflow identity (RELEASE-TRANSPARENCY.md, section 1). Releases
-from this repository are numbered on from them and carry the new identity.
+`action-state-group/capsule-cli` (tags `vX.Y.Z`, the last one published there
+before the move). Those releases stay published at that repository, unchanged,
+and verify under that repository's workflow identity (RELEASE-TRANSPARENCY.md,
+section 1). Releases from this repository are numbered on from them and carry
+the new identity.
+
+**Which release is the latest capsulectl.** The other packages of this
+repository publish GitHub releases too, so GitHub's "latest release" of this
+repository is not necessarily a capsulectl release, and no capsulectl release is
+marked latest. An installer or a mirror picks the newest full (no hyphen)
+published release whose tag starts `capsulectl/v`, by version order, and
+downloads it by that full tag:
+
+```sh
+gh release list --repo action-state-group/capsule-evidence --exclude-pre-releases --json tagName \
+  --jq '[.[].tagName | select(startswith("capsulectl/v"))] | map(ltrimstr("capsulectl/v") | split(".") | map(tonumber)) | sort | last | "capsulectl/v" + join(".")'
+```
 
 ## What ships
 
@@ -48,6 +61,13 @@ B. **CI on `main` is green**, in particular the `capsulectl-quality` and
 C. **The changelog entry is in the tagged commit.** Add the release's notes
    under the version heading in the pull request that becomes the tagged
    commit, and leave nothing for the release to carry that is not in it.
+D. **The repository settings are applied and read back.** Run
+   `scripts/release-settings.sh --apply` (an admin; see
+   [Repository settings](#repository-settings)) and confirm it ends with
+   `applied and checked`. GitHub creates a missing deployment environment on
+   first use, with no reviewers, so a run in an environment that was never
+   configured would publish without anyone's approval. The first release needs
+   this before its tag is pushed; after that, `--show` confirms nothing drifted.
 
 ## Who releases
 
@@ -72,13 +92,18 @@ reviewer approves it. Nothing is built or published before that.
    ```sh
    git fetch origin && git checkout main && git pull --ff-only
    git rev-parse HEAD      # the merge commit to tag: record it
+   capsulectl/scripts/check-release-version.sh capsulectl/vX.Y.Z   # the workflow's own check of the name
    git tag -a capsulectl/vX.Y.Z <merge-commit> -m "capsulectl vX.Y.Z" && git push origin capsulectl/vX.Y.Z
    ```
 
-   Only admins can create a `capsulectl/v*` tag, and nobody can move or delete
-   one once it is pushed (the tag rulesets under
-   [Repository settings](#repository-settings)). Check the tag name and commit
-   before pushing: a wrong tag stays, and the fix is the next version.
+   Only admins can create a `capsulectl/v*` tag, and only admins can move or
+   delete one (the tag rulesets under
+   [Repository settings](#repository-settings)). Check the tag name and the
+   commit before pushing, because the tag is also the Go module version: a Go
+   user can fetch it the moment it exists, before the run is approved or built,
+   and the run's approval gates the GitHub release and its binaries, not the
+   module version. A wrong tag is not undone; the fix is the next version, and a
+   `retract` in it if the wrong one must be withdrawn from `go` users.
 2. **Approve the run** (reviewer decision). Open the run (Actions,
    `capsulectl release`, the run for the tag), check that its tag and commit
    are the ones recorded in step 1, and approve it under "Review deployments".
@@ -89,12 +114,14 @@ reviewer approves it. Nothing is built or published before that.
    directory:
 
    ```sh
+   set -e
    V=vX.Y.Z; R=action-state-group/capsule-evidence
    gh release download "capsulectl/$V" --repo "$R"
    sha256sum -c SHA256SUMS
    for f in capsulectl-"$V"-*-*; do
      gh attestation verify "$f" --bundle "capsulectl-$V.sigstore.json" --repo "$R" \
-       --signer-workflow "$R/.github/workflows/capsulectl-release.yml"
+       --signer-workflow "$R/.github/workflows/capsulectl-release.yml" \
+       --source-ref "refs/tags/capsulectl/$V" --source-digest <the commit recorded in step 1>
    done
    ```
 
@@ -113,9 +140,10 @@ reviewer approves it. Nothing is built or published before that.
    `go.mod` to the tag, merge, tag). Publish each release's `.sha256` files
    with it, unregenerated, so anything that mirrors it can compare them byte
    for byte.
-7. **Confirm the release on GitHub Releases.** For a full release, the new tag
-   is the latest release (a pre-release is never marked the latest). Each
-   plugin release is published and verified as step 4 does. Leave every older
+7. **Confirm the release on GitHub Releases.** For a full release, the
+   command under "Which release is the latest capsulectl" above names the new
+   tag (no capsulectl release is marked latest; a pre-release is never picked).
+   Each plugin release is published and verified as step 4 does. Leave every older
    file untouched; a published version is frozen.
 8. **A website's install page follows; it does not gate the release.** It
    follows the latest release, with checksums from each release's `SHA256SUMS`.
@@ -154,9 +182,17 @@ what GitHub holds. It sets, and touches nothing else:
   create a capsulectl release tag.
 
 Two settings it relies on are held by the repository already, and the script
-only checks the second: the `release tags` ruleset (nobody may update or delete
-a tag) and immutable releases (once a release is published, nobody can replace
-or remove its assets; installs rely on this).
+reads both back and fails when either is missing: the `release tags` ruleset
+(only admins may update or delete a tag, on every tag) and immutable releases
+(once a release is published, nobody can replace or remove its assets; installs
+rely on this).
+
+A core built with `go install` reports a development version, not the release
+version, so it does not take part in the plugin `core_version` check; the
+prebuilt binaries of a release do. A plugin built against a release sets
+`CLIVersion` to the bare version (`vX.Y.Z`) with `-ldflags "-X
+github.com/action-state-group/capsule-evidence/capsulectl/cli.CLIVersion=vX.Y.Z"`
+in its own release build.
 
 Each release reviewer watches the repository for releases (Watch, Custom,
 Releases), so GitHub tells them about every release published; that is how a
