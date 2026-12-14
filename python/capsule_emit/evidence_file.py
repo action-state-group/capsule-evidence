@@ -421,6 +421,18 @@ def check_evidence_file(
     if order_line:
         refused = Check("checkpoint", "fail", (CHECKPOINT_CLAIMS_ORDER,), order_line)
         checks = [refused if c.name == "checkpoint" else c for c in checks]
+    else:
+        # agent-action-capsule main with checkpointed-local-log 0.13.0 names the
+        # order itself, before it compares the file's copy with the signed
+        # claims. Only a file whose copy matches (order_line above) is told that
+        # nothing was changed after signing; any other keeps the plain finding.
+        plain = "checkpoint_signature_invalid"
+        checks = [
+            Check(c.name, c.status, tuple(plain if f == CHECKPOINT_CLAIMS_ORDER else f for f in c.findings))
+            if c.name == "checkpoint"
+            else c
+            for c in checks
+        ]
     if not result.kind_ok:
         return EvidenceFileCheck(kind_ok=False, bundle_digest=None, root=None, checks=checks)
 
