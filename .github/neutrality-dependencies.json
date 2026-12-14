@@ -30,6 +30,7 @@
       "capsule-emit": "capsule-emit",
       "capsule-engine": "capsule-engine",
       "capsule-evidence": "capsule-evidence",
+      "capsule-evidence-store": "capsule-evidence",
       "checkpointed-local-log": "checkpointed-local-log",
       "scitt-cose": "scitt-cose"
     },
@@ -39,6 +40,7 @@
       "capsule-emit-artifact": "capsule-emit",
       "capsule-evidence": "capsule-evidence",
       "capsule-evidence-artifact": "capsule-evidence",
+      "capsule-evidence-store": "capsule-evidence",
       "checkpointed-local-log": "checkpointed-local-log",
       "cll": "checkpointed-local-log",
       "evidence-request": "agent-action-capsule",
