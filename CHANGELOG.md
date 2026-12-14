@@ -8,6 +8,10 @@ All notable changes to `capsule-emit` are documented here. The format follows
 
 ## 0.22.0 — 2026-12-14
 
+### Changed (ts, breaking for custom stores): artifact `Store` gains `namespace` and `init()`
+
+npm `@action-state-group/capsule-emit` 0.3.2: a custom artifact `Store` written against 0.3.1 (`put`, `get`, `purge`) must now also provide `namespace: string` and `init(): Promise<void>`. The release also carries the artifact-store changes of main since 0.3.1.
+
 ### Changed (python, ts): `capsule-emit` becomes `capsule-evidence`
 
 This is the last line released under the old names. The Python distribution `capsule-emit` (0.22.0) and the npm package `@action-state-group/capsule-emit` (0.3.2) are renamed `capsule-evidence` and `@action-state-group/capsule-evidence`, with the Python import `capsule_emit` becoming `capsule_evidence` and the console scripts `capsule-emit`, `capsule-emit-server` and `capsule-emit-agentgateway` becoming `capsule-evidence`, `capsule-evidence-server` and `capsule-evidence-agentgateway`. The first release under the new names follows this one; the old names get no releases after it. This release carries the changes listed below it unchanged. ([#538](https://github.com/action-state-group/capsule-evidence/issues/538))
@@ -213,7 +217,7 @@ A Go artifact store constructed with `artifact.ResolveStoredKeys()` verifies an 
 
 ### Added (python): `verify --bundle` takes ML-DSA public keys
 
-`capsule-emit verify --bundle` accepts `--public-key-file` for records signed with ML-DSA-65 or ML-DSA-87. It prints the key's thumbprint and shows the signature row as "–": the signature verifies against the key you supplied, which shows the bytes are unaltered since signing, not who signed them. `bundle` does not build a Bundle of ML-DSA records yet.
+`capsule-emit verify --bundle` accepts `--public-key-file` for records signed with ML-DSA-65 or ML-DSA-87. It prints the key's thumbprint and shows the signature row as "–": the signature verifies against the key you supplied, which shows the bytes are unaltered since signing, not who signed them. `bundle` builds a Bundle of ML-DSA records, and `verify --bundle` checks it with the ledger's public keys.
 
 Known limitation: Without `--public-key-file`, or with a key that is not the producer's, an ML-DSA record's signature is reported as not verifying. With no key that does not mean a bad signature; pass the producer's public key (PEM).
 ([#766](https://github.com/action-state-group/capsule-evidence/issues/766))

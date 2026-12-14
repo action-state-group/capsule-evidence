@@ -13,6 +13,8 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 The last release under the `capsule-emit` name. The library `capsule_emit` becomes `capsule_evidence`; the first release under the new name follows this one, and `capsule-emit` gets no releases after it. ([#538](https://github.com/action-state-group/capsule-evidence/issues/538))
 
+Dependencies: `agent-action-capsule` 0.11.0 to 0.17.0, `checkpointed-local-log` 0.6.3 to 0.8.0.
+
 
 ## 0.0.17
 

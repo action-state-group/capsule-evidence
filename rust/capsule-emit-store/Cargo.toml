@@ -46,7 +46,7 @@ agent-action-capsule = { version = "0.17.0", default-features = false, features 
 # originals, base64 for the stored statements, and libc for the writer lock's
 # flock. None is built without the feature.
 rusqlite = { version = "0.40", features = ["bundled"], optional = true }
-capsule-emit-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
+capsule-emit-artifact = { version = "0.0.5", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
 base64 = { version = "0.22", optional = true }
 libc = { version = "0.2", optional = true }
 
