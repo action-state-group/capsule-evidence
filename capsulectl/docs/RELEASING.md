@@ -38,7 +38,7 @@ published release whose tag starts `capsulectl/v`, by version order, and
 downloads it by that full tag:
 
 ```sh
-gh release list --repo action-state-group/capsule-evidence --exclude-pre-releases --json tagName \
+gh release list --repo action-state-group/capsule-evidence --limit 1000 --exclude-drafts --exclude-pre-releases --json tagName \
   --jq '[.[].tagName | select(startswith("capsulectl/v"))] | map(ltrimstr("capsulectl/v") | split(".") | map(tonumber)) | sort | last | "capsulectl/v" + join(".")'
 ```
 
@@ -61,13 +61,16 @@ B. **CI on `main` is green**, in particular the `capsulectl-quality` and
 C. **The changelog entry is in the tagged commit.** Add the release's notes
    under the version heading in the pull request that becomes the tagged
    commit, and leave nothing for the release to carry that is not in it.
-D. **The repository settings are applied and read back.** Run
-   `scripts/release-settings.sh --apply` (an admin; see
-   [Repository settings](#repository-settings)) and confirm it ends with
-   `applied and checked`. GitHub creates a missing deployment environment on
-   first use, with no reviewers, so a run in an environment that was never
-   configured would publish without anyone's approval. The first release needs
-   this before its tag is pushed; after that, `--show` confirms nothing drifted.
+D. **The repository settings are applied and read back.** From the repository
+   root, an admin runs `capsulectl/scripts/release-settings.sh --apply` (see
+   [Repository settings](#repository-settings)) and confirms it ends with
+   `applied and checked`; it is idempotent, so running it again before a release
+   re-asserts and re-checks everything. GitHub creates a missing deployment
+   environment on first use, with no reviewers, so a run in an environment that
+   was never configured would publish without anyone's approval; the workflow
+   also stops before building when its environment has no required reviewer.
+   The first release from this repository is a pre-release (`-rc`), which
+   proves the whole path, the guard included, before a full release.
 
 ## Who releases
 
@@ -92,8 +95,9 @@ reviewer approves it. Nothing is built or published before that.
    ```sh
    git fetch origin && git checkout main && git pull --ff-only
    git rev-parse HEAD      # the merge commit to tag: record it
-   capsulectl/scripts/check-release-version.sh capsulectl/vX.Y.Z   # the workflow's own check of the name
-   git tag -a capsulectl/vX.Y.Z <merge-commit> -m "capsulectl vX.Y.Z" && git push origin capsulectl/vX.Y.Z
+   TAG=capsulectl/vX.Y.Z; COMMIT=<merge-commit>
+   capsulectl/scripts/check-release-version.sh "$TAG" \
+     && git tag -a "$TAG" "$COMMIT" -m "capsulectl ${TAG#capsulectl/}" && git push origin "$TAG"
    ```
 
    Only admins can create a `capsulectl/v*` tag, and only admins can move or
@@ -115,13 +119,13 @@ reviewer approves it. Nothing is built or published before that.
 
    ```sh
    set -e
-   V=vX.Y.Z; R=action-state-group/capsule-evidence
+   V=vX.Y.Z; R=action-state-group/capsule-evidence; COMMIT=<the full commit recorded in step 1>
    gh release download "capsulectl/$V" --repo "$R"
    sha256sum -c SHA256SUMS
    for f in capsulectl-"$V"-*-*; do
      gh attestation verify "$f" --bundle "capsulectl-$V.sigstore.json" --repo "$R" \
        --signer-workflow "$R/.github/workflows/capsulectl-release.yml" \
-       --source-ref "refs/tags/capsulectl/$V" --source-digest <the commit recorded in step 1>
+       --source-ref "refs/tags/capsulectl/$V" --source-digest "$COMMIT"
    done
    ```
 

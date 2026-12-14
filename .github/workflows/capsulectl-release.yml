@@ -50,6 +50,7 @@ jobs:
       contents: write
       id-token: write # OIDC token for the build provenance attestation
       attestations: write
+      actions: read # the environment guard below reads its protection rules
     defaults:
       run:
         working-directory: capsulectl
@@ -63,6 +64,17 @@ jobs:
         with:
           go-version-file: capsulectl/go.mod
           cache: false
+      - name: Check the environment this run is in requires a reviewer
+        # GitHub creates a deployment environment on first use, with no
+        # reviewers, and a run in one would publish unapproved. A run that
+        # reached this step was not held for approval by an environment with
+        # a required reviewer, so it stops before it builds or publishes.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ contains(github.ref_name, '-') && 'capsulectl-release-candidate' || 'capsulectl-release' }}
+        run: |
+          rules="$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')"
+          [ "$rules" -ge 1 ] || { echo "environment $ENVIRONMENT has no required reviewer: apply capsulectl/scripts/release-settings.sh"; exit 1; }
       - name: Check the tag follows the release tag policy
         # The policy of cli/plugin_install.go (releaseTagPolicy), which makes a
         # core whose version matches it a release build, plus canonical
@@ -72,7 +84,9 @@ jobs:
         # capsulectl/ prefix.
         env:
           TAG: ${{ github.ref_name }}
-        run: echo "VERSION=$(scripts/check-release-version.sh "$TAG")" >> "$GITHUB_ENV"
+        run: |
+          version="$(scripts/check-release-version.sh "$TAG")"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Vet
         run: go vet ./...
       - name: Build release binaries
@@ -123,9 +137,11 @@ jobs:
               exit 1
             fi
             # Only this build's files may be in the release it publishes.
-            for asset in $(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'); do
+            assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+            while IFS= read -r asset; do
+              [ -n "$asset" ] || continue
               [ -e "dist/$asset" ] || gh release delete-asset "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes
-            done
+            done <<<"$assets"
             gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false "${flags[@]}"
           else

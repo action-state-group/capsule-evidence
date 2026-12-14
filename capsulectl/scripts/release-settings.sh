@@ -155,12 +155,14 @@ if [ "$mode" = --apply ]; then
   jq -e '
     any(.[]; .name == "capsulectl release tags" and .enforcement == "active"
       and .conditions.ref_name.include == ["refs/tags/capsulectl/v*"]
+      and .conditions.ref_name.exclude == []
       and ([.rules[].type] == ["creation"])
-      and ([.bypass_actors[] | {actor_id, actor_type}] == [{actor_id: 5, actor_type: "RepositoryRole"}]))' \
+      and ([.bypass_actors[] | {actor_id, actor_type, bypass_mode}] == [{actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always"}]))' \
     <<<"$tag_rulesets" >/dev/null \
     || { echo "the capsulectl release tags ruleset does not hold the settings (see --show)" >&2; exit 1; }
   jq -e '
     any(.[]; .enforcement == "active" and (.conditions.ref_name.include | index("~ALL") != null)
+      and .conditions.ref_name.exclude == []
       and ([.rules[].type] | (index("update") != null and index("deletion") != null))
       and ([.bypass_actors[] | {actor_id, actor_type}] | all(. == {actor_id: 5, actor_type: "RepositoryRole"})))' \
     <<<"$tag_rulesets" >/dev/null \

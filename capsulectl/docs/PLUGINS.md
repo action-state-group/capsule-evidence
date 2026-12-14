@@ -27,8 +27,9 @@ trusted root is the whole of a plugin's installation.
 
 An earlier root shadows a later one: if both roots contain a launcher for
 the same name, the one in `/usr/local/lib/capsulectl/plugins` wins and the
-other is never even handshaked, unless the earlier launcher is refused by the
-trusted-path check (it is then listed as refused and shadows nothing).
+other is never even handshaked. Only a launcher that passes the trusted-path
+check and the handshake shadows a later one; a refused or handshake-failing
+launcher is listed as such and shadows nothing.
 
 Both roots can be replaced entirely by setting `CAPSULECTL_PLUGIN_ROOTS` to
 one or more paths, separated by the platform's `PATH` list separator (`:` on
