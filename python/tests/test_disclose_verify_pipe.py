@@ -93,7 +93,7 @@ def test_a_piped_evidence_bundle_is_still_read_as_one(ledger):
     assert (piped.returncode, json.loads(piped.stdout)) == (from_file.returncode, json.loads(from_file.stdout))
 
 
-@pytest.mark.parametrize("data", [b"\x1f\x8b\x08\x00", b"not json"])
+@pytest.mark.parametrize("data", [b"\x1f\x8b\x08\x00", b"not json", b"[" * 100_000], ids=["gzip", "text", "deeply-nested"])
 def test_piped_bytes_that_are_not_json_are_refused(tmp_path, data):
     run = _verify_piped(data)
     assert run.returncode == 1

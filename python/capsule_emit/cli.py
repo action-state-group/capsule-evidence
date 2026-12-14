@@ -872,7 +872,7 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
     try:
         try:
             bundle = json.loads(data.decode("utf-8"))
-        except ValueError as err:
+        except (ValueError, RecursionError) as err:
             raise ValueError(f"{args.bundle_path}: not a readable JSON file ({err})") from err
         directory = _witness_directory_arg(args)
         keys = _public_keys(args)
