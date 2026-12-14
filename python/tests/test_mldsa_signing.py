@@ -21,11 +21,11 @@ from agent_action_capsule import producer_envelope as aac
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, mldsa
 
-from capsule_emit import log as ledger_log
-from capsule_emit import seal as ledger_seal
-from capsule_emit.keys import public_key_path
-from capsule_emit.ledger import read_ledger
-from capsule_emit.produce import (
+from capsule_evidence import log as ledger_log
+from capsule_evidence import seal as ledger_seal
+from capsule_evidence.keys import public_key_path
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.produce import (
     BuiltPayload,
     EnvelopeVerificationError,
     Input,
@@ -38,15 +38,15 @@ from capsule_emit.produce import (
     seal,
     sign,
 )
-from capsule_emit.signing import (
+from capsule_evidence.signing import (
     AuthorshipVerdict,
     LocalKeypairSigner,
     _key_id,
     verify_capsule_signature_tristate,
 )
 
-# ``capsule_emit.produce.sign`` names the function; this is the module.
-produce_sign = sys.modules["capsule_emit.produce.sign"]
+# ``capsule_evidence.produce.sign`` names the function; this is the module.
+produce_sign = sys.modules["capsule_evidence.produce.sign"]
 FIXTURE = Path(__file__).resolve().parents[2] / "go" / "testdata" / "producer-mldsa" / "envelopes.json"
 CASES = json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]
 NAMES = {-49: "ML-DSA-65", -50: "ML-DSA-87"}
@@ -315,7 +315,7 @@ def test_official_vectors():
         assert result.ok is case["expected"]["ok"], case["name"]
         assert [f.code for f in result.findings] == case["expected"]["finding_codes"], case["name"]
         if result.ok and result.alg != -8:
-            # capsule-emit derives the vector's kid from its public key.
+            # capsule-evidence derives the vector's kid from its public key.
             assert _key_id(NAMES[result.alg], result.public_key, cnsa2=len(result.kid) == 48) == result.kid
             derived += 1
     assert derived == 3

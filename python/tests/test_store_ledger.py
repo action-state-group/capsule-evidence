@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A ledger kept in checkpointed-local-log's managed ``LedgerStore``
-(``capsule_emit.ledger_store``): the same lines, leaves and checkpoints as a
-flat ``ledger.jsonl``, written only to stores capsule-emit created, read
+(``capsule_evidence.ledger_store``): the same lines, leaves and checkpoints as a
+flat ``ledger.jsonl``, written only to stores capsule-evidence created, read
 without SQLite, crash-safe on the first write and after a torn tail."""
 from __future__ import annotations
 
@@ -18,17 +18,17 @@ from cll.ledger import LedgerStore
 from cll.log import conformance as cll_conformance
 from test_record_proof import _clean_witness_state, _stamp_count, _start_stub_ts, _wait_for  # noqa: F401
 
-from capsule_emit import cli, ledger, ledger_store, log, seal, signing
-from capsule_emit.artifact import conformance as artifact_conformance
-from capsule_emit.ledger import (
+from capsule_evidence import cli, ledger, ledger_store, log, seal, signing
+from capsule_evidence.artifact import conformance as artifact_conformance
+from capsule_evidence.ledger import (
     LedgerLockedError,
     _writer_lock,
     append_to_ledger,
     read_ledger,
     read_ledger_entries,
 )
-from capsule_emit.ledger_io import open_ledger
-from capsule_emit.legacy_ledger import LegacyLedger, shared
+from capsule_evidence.ledger_io import open_ledger
+from capsule_evidence.legacy_ledger import LegacyLedger, shared
 
 _NO_WITNESS = "http://127.0.0.1:1"
 
@@ -397,7 +397,7 @@ def _archived_store(tmp_path):
 
 
 def test_positions_and_proofs_refuse_an_archived_store(tmp_path, capsys):
-    from capsule_emit.record_proof import record_proof
+    from capsule_evidence.record_proof import record_proof
 
     root = _archived_store(tmp_path)
     last = f"{19:064x}"
@@ -436,7 +436,7 @@ def test_an_idempotent_retry_after_a_crash_finds_the_line_indexed(store_dir):
 
 
 def _resolve_in_child(path: str, done) -> None:
-    from capsule_emit import signing as child_signing
+    from capsule_evidence import signing as child_signing
 
     child_signing.resolve_signer(path)
     done.set()
@@ -689,7 +689,7 @@ def test_scan_verbs_keep_a_false_flag_a_live_writer_left_in_the_wal(tmp_path, mo
 
 
 def test_scan_flags_survive_a_wal_checkpoint_between_copies_and_a_late_append(tmp_path, monkeypatch):
-    from capsule_emit import ledger_io
+    from capsule_evidence import ledger_io
 
     root = tmp_path / "s"
     writer = LedgerStore(root, rotate_at_checkpoint=True)
@@ -714,7 +714,7 @@ def test_scan_flags_survive_a_wal_checkpoint_between_copies_and_a_late_append(tm
 
 def test_a_recreated_store_that_reuses_a_segments_inode_is_read_afresh(store_dir, monkeypatch):
     """Linux reuses a deleted file's inode number at once: the reader must not
-    take a recreated segment for the old one grown (Python CI, capsule-emit#360)."""
+    take a recreated segment for the old one grown (Python CI, capsule-evidence#360)."""
     import shutil
 
     append_to_ledger({"capsule_id": _cid("old")}, store_dir)

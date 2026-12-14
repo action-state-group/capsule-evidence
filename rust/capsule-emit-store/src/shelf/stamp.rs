@@ -953,8 +953,8 @@ mod tests {
     use super::*;
     use crate::record::EpistemicType;
     use crate::shelf::{BookEntry, CadenceConfig, SeededStream, ShelfConfig, SHELF_VERSION};
-    use capsule_emit_artifact::sqlite::SqliteStore as ArtifactSqlite;
-    use capsule_emit_artifact::Store as _;
+    use capsule_evidence_artifact::sqlite::SqliteStore as ArtifactSqlite;
+    use capsule_evidence_artifact::Store as _;
     use ed25519_dalek::SigningKey;
     use std::collections::{BTreeMap, HashMap};
     use std::sync::{Arc, Mutex};

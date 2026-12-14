@@ -1,9 +1,9 @@
-//! `verify_bundle_with_keys` (Go `VerifyBundleWithKeys`) on a bundle capsule-emit
+//! `verify_bundle_with_keys` (Go `VerifyBundleWithKeys`) on a bundle capsule-evidence
 //! wrote under its ML-DSA-65 default: its records and checkpoint name their key by
 //! thumbprint and the bundle carries no public key. The fixture is the Go test's
 //! (`go/store/testdata/mldsa_default_bundle.json`), a throwaway key.
 
-use capsule_emit_store::bundle::{verify_bundle, verify_bundle_with_keys};
+use capsule_evidence_store::bundle::{verify_bundle, verify_bundle_with_keys};
 use serde_json::Value;
 
 fn fixture() -> (Vec<u8>, String, Vec<u8>) {

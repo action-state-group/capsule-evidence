@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 from agent_action_capsule.canonical import jcs
 
-from capsule_emit_store._gojson import Ordered, go_json_indent
-from capsule_emit_store.shelf_receive import ReceiveBounds, ReceiveConfig, ReceivedRecord
-from capsule_emit_store.shelf_stamp_proof import StampProof
+from capsule_evidence_store._gojson import Ordered, go_json_indent
+from capsule_evidence_store.shelf_receive import ReceiveBounds, ReceiveConfig, ReceivedRecord
+from capsule_evidence_store.shelf_stamp_proof import StampProof
 
 from receive_support import ReceiveFixture, error_class, joined_class
 

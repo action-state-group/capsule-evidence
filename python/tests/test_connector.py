@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.connector: the ConnectorPort contract.
+"""Tests for capsule_evidence.connector: the ConnectorPort contract.
 
 Covers:
 - classify_signal_1: every runtime-signal priority order, and the fail-safe
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit.connector import (
+from capsule_evidence.connector import (
     BoundaryClass,
     Classification,
     ConnectorEvent,
@@ -118,7 +118,7 @@ def test_foreign_well_formed_accepted():
 
 
 def test_mcp_emitter_is_a_connector_port(tmp_path):
-    from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+    from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
     emitter = MCPCapsuleEmitter(operator="acme", developer="agent@v1", ledger=tmp_path / "l.jsonl")
     assert isinstance(emitter, ConnectorPort)
@@ -137,15 +137,15 @@ def test_mcp_emitter_is_a_connector_port(tmp_path):
     ],
 )
 def test_mcp_emitter_classify_matches_shared_rule(tmp_path, event):
-    from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+    from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
     emitter = MCPCapsuleEmitter(operator="acme", developer="agent@v1", ledger=tmp_path / "l.jsonl")
     assert emitter.classify(event) is classify_signal_1(event)
 
 
 def test_mcp_emitter_capture_seals_an_authored_event(tmp_path):
-    from capsule_emit import read_ledger
-    from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+    from capsule_evidence import read_ledger
+    from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
     ledger = tmp_path / "l.jsonl"
     emitter = MCPCapsuleEmitter(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)
@@ -157,7 +157,7 @@ def test_mcp_emitter_capture_seals_an_authored_event(tmp_path):
 
 
 def test_mcp_emitter_capture_carries_a_foreign_event(tmp_path):
-    from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+    from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
     ledger = tmp_path / "l.jsonl"
     emitter = MCPCapsuleEmitter(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)
@@ -173,7 +173,7 @@ def test_mcp_emitter_capture_carries_a_foreign_event(tmp_path):
 
 
 def test_langchain_listener_core_is_a_connector_port(tmp_path):
-    from capsule_emit.adapters.langchain_listener import LangChainListenerCore
+    from capsule_evidence.adapters.langchain_listener import LangChainListenerCore
 
     core = LangChainListenerCore(operator="acme", developer="agent@v1", ledger=tmp_path / "l.jsonl")
     assert isinstance(core, ConnectorPort)
@@ -181,7 +181,7 @@ def test_langchain_listener_core_is_a_connector_port(tmp_path):
 
 
 def test_langchain_listener_core_capture_seals_confirmed(tmp_path):
-    from capsule_emit.adapters.langchain_listener import LangChainListenerCore
+    from capsule_evidence.adapters.langchain_listener import LangChainListenerCore
 
     ledger = tmp_path / "l.jsonl"
     core = LangChainListenerCore(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)
@@ -191,7 +191,7 @@ def test_langchain_listener_core_capture_seals_confirmed(tmp_path):
 
 
 def test_langchain_listener_core_capture_carries_a_foreign_event(tmp_path):
-    from capsule_emit.adapters.langchain_listener import LangChainListenerCore
+    from capsule_evidence.adapters.langchain_listener import LangChainListenerCore
 
     ledger = tmp_path / "l.jsonl"
     core = LangChainListenerCore(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)
@@ -204,7 +204,7 @@ def test_langchain_listener_core_capture_carries_a_foreign_event(tmp_path):
 def test_langchain_capsule_listener_delegates_to_core(tmp_path):
     langchain_core = pytest.importorskip("langchain_core")
     del langchain_core
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     ledger = tmp_path / "l.jsonl"
     listener = LangChainCapsuleListener(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)

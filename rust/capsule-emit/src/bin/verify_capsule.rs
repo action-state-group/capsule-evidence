@@ -9,9 +9,9 @@
 //! `tests/scripts/verify_rust_capsule.py`'s output, so the two are
 //! diffable) and exits 0 iff the capsule verifies.
 
-use capsule_emit::keys::load_verifying_key_pem;
-use capsule_emit::ledger::Ledger;
-use capsule_emit::verify::verify_offline;
+use capsule_evidence::keys::load_verifying_key_pem;
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence::verify::verify_offline;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -61,7 +61,7 @@ fn run(
         Err(e) => return json!({"ok": false, "error": format!("read pubkey: {e}")}),
     };
 
-    let capsule = match capsule_emit::jcs::decode_record(&capsule_bytes) {
+    let capsule = match capsule_evidence::jcs::decode_record(&capsule_bytes) {
         Ok(v) => v,
         Err(e) => return json!({"ok": false, "error": format!("parse capsule JSON: {e}")}),
     };

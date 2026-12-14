@@ -28,7 +28,7 @@ import (
 // proof or receipt is checked.
 const (
 	// MaxReplyBytes bounds a reply's octets. It is the most a record's
-	// originals may hold (capsule-emit's artifact record limit), so a larger
+	// originals may hold (capsule-evidence's artifact record limit), so a larger
 	// reply could never be recorded anyway. An Evidence Bundle read from a
 	// file or a page has its own, larger MaxBundleBytes.
 	MaxReplyBytes = 8 << 20

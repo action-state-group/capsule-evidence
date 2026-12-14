@@ -5,7 +5,7 @@
 //! as a COSE_Sign1 statement and kept on an append-only local ledger that is
 //! checkpointed as a Merkle Mountain Range. This crate produces records that
 //! verify against the Python reference implementation
-//! ([`capsule-emit` on PyPI](https://pypi.org/project/capsule-emit/)) and the
+//! ([`capsule-evidence` on PyPI](https://pypi.org/project/capsule-evidence/)) and the
 //! Agent Action Capsule conformance vectors.
 //!
 //! Modules:
@@ -18,7 +18,7 @@
 //! - [`ledger`]: the durable local ledger: append, restart-safe chain
 //!   recovery, torn-write recovery, statement lookup, caller-defined indexes.
 //! - [`legacy_ledger`]: the ledger directory as an artifact store
-//!   (`capsule_emit_artifact::Store`) and a CLL entry log, for readers of
+//!   (`capsule_evidence_artifact::Store`) and a CLL entry log, for readers of
 //!   existing ledgers (`docs/legacy-ledger.md`).
 //! - [`checkpoint`]: signed checkpoints of the ledger's log, cut on a cadence,
 //!   with optional witness registration.

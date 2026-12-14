@@ -1,7 +1,7 @@
 # Number canonicalization vectors
 
 Shared Python/Go vectors for turning decoded JSON numbers into digest-safe
-values: `capsule_emit.numbers.canonicalize_for_digest` (Python) and
+values: `capsule_evidence.numbers.canonicalize_for_digest` (Python) and
 `emit.CanonicalizeForDigest` (Go). Each case is JSON text; both languages
 decode it, run the helper, and compute the AAC JSON-DIGEST. A case has either
 the expected `digest` or `"error": true` (no digest representation: NaN,

@@ -5,7 +5,7 @@
 Not a lab eval, not anyone's held-out benchmark — four self-authored
 arithmetic questions, run with Inspect's built-in ``mockllm/model`` provider
 (no API key, no network call to any model, fully deterministic). It exists
-only to produce a real ``.eval`` log with the shape capsule-emit's adapter
+only to produce a real ``.eval`` log with the shape capsule-evidence's adapter
 reads: one sample per question, TWO model calls per sample (a reasoning step
 and a final-answer step), because a single-call sample would not exercise
 "one sealed record per model call inside the sample."

@@ -10,9 +10,9 @@ from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from test_evidence_file import build_bundle
 
-from capsule_emit.cli import main
-from capsule_emit.evidence_file import Check, RecordCheck, _named_by_records, check_evidence_file
-from capsule_emit.keys import cose_keys, load_public_key
+from capsule_evidence.cli import main
+from capsule_evidence.evidence_file import Check, RecordCheck, _named_by_records, check_evidence_file
+from capsule_evidence.keys import cose_keys, load_public_key
 
 DATA = Path(__file__).parent / "data" / "mldsa-bundle"
 BUNDLE = str(DATA / "mldsa65-bundle.json")
@@ -93,7 +93,7 @@ def test_a_failing_row_still_names_the_key_that_verified_a_record(monkeypatch, c
         ]
         return done
 
-    monkeypatch.setattr("capsule_emit.evidence_file.check_evidence_file", mixed)
+    monkeypatch.setattr("capsule_evidence.evidence_file.check_evidence_file", mixed)
     code, out = _verify(capsys, "--public-key-file", KEY)
     row = next(line for line in out.splitlines() if "signature does not check" in line)
     assert code == 1 and row.strip().startswith("FAIL") and f"key thumbprint {_key_id()}" in out
@@ -124,7 +124,7 @@ def test_a_mixed_bundle_names_both_kinds_of_key(monkeypatch, capsys):
         done.records = [*done.records, RecordCheck("b" * 64, True, "authored", carried, 2)]
         return done
 
-    monkeypatch.setattr("capsule_emit.evidence_file.check_evidence_file", mixed)
+    monkeypatch.setattr("capsule_evidence.evidence_file.check_evidence_file", mixed)
     code, out = _verify(capsys, "--public-key-file", KEY)
     assert code == 0
     row = next(line for line in out.splitlines() if "every signature checks" in line)

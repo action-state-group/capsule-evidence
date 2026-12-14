@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-import capsule_emit_store as eb
-from capsule_emit_store.staple import check_staple, staple
+import capsule_evidence_store as eb
+from capsule_evidence_store.staple import check_staple, staple
 
 VECTORS = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "standard-history-respond" / "vectors.json"
 V = json.loads(VECTORS.read_text())

@@ -34,7 +34,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter"
+	"github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter"
 )
 
 const usage = "usage: capsule-verify-records -public-key-file pub.pem [-public-key-file more.pem] records.jsonl [more.jsonl ...]"
@@ -262,7 +262,7 @@ func (r *report) printSpans() {
 }
 
 // warnMalformedBlock prints one line after the verdict when the record's
-// trace context block is malformed (capsule-emit#582). The block is not
+// trace context block is malformed (capsule-evidence#582). The block is not
 // used, and the verdict and exit status stay as they are. The line names
 // the record by its place (line, or file and line) and, only when it
 // verified, its capsule id, and
@@ -303,7 +303,7 @@ const (
 // that is not exactly one JSON object, and "ambiguous (duplicate key)" when
 // the key appears twice, which the verifier's strict decoder rejects. The key
 // is matched exactly, as the verifier matches it, not case-insensitively as
-// encoding/json does. capsule-emit's Python status and verify --store print
+// encoding/json does. capsule-evidence's Python status and verify --store print
 // the same text, except that a number keeps its spelling here. A lone
 // surrogate decodes to U+FFFD in both.
 func provenanceLabel(line []byte) string {

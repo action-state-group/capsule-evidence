@@ -41,11 +41,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -64,7 +64,7 @@ verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python3 -m venv .venv && . .venv/bin/activate   # Python 3.11 or newer
-pip install "capsule-emit[litellm]"
+pip install "capsule-evidence[litellm]"
 python examples/litellm-listener/demo.py
 ```
 
@@ -76,10 +76,10 @@ confirmed` for a call behind a redaction callback, where the digest commits to
 the *redacted* prompt; and `planned → failed` for an upstream 503, driven directly into the
 proxy's failure hook (the demo calls `async_post_call_failure_hook` itself),
 with the prompt withheld and the hook returning `None`, never rewriting the
-client's error. Six records, every one `VALID` under the offline composed check (digest recompute and producer signature), then a `capsule-emit evidence` render — and no prompt text ever
+client's error. Six records, every one `VALID` under the offline composed check (digest recompute and producer signature), then a `capsule-evidence evidence` render — and no prompt text ever
 left the process. The demo seals to a throwaway ledger and checks it for you. In
 your own proxy the wiring is one `config.yaml` line —
-`callbacks: ["capsule_emit.adapters.litellm_listener.proxy_handler_instance"]`
+`callbacks: ["capsule_evidence.adapters.litellm_listener.proxy_handler_instance"]`
 — plus two environment variables, under [Reference](#reference) below.
 
 ## Network behavior
@@ -127,7 +127,7 @@ value can be recovered by enumeration.
 - **No pre-execution commitment.** The `planned` record is written from the
   completed call's log record; it asserts no execution and carries no timing
   claim. The capsule format carves `planned` as "asserts no execution"; the
-  `post_hoc_event` and `request_record_provenance` markers are capsule-emit's
+  `post_hoc_event` and `request_record_provenance` markers are capsule-evidence's
   own, layered on that carve so the record names how it was made — see
   [What is and is not claimed](#what-is-and-is-not-claimed).
 - **It records; it never changes what a caller sees.** The failure hook always
@@ -139,11 +139,11 @@ value can be recovered by enumeration.
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -156,7 +156,7 @@ value can be recovered by enumeration.
 
 ## Reference
 
-`capsule-emit[litellm]` ships `LiteLLMCapsuleListener` — a `CustomLogger` that
+`capsule-evidence[litellm]` ships `LiteLLMCapsuleListener` — a `CustomLogger` that
 seals a planned → outcome chain around every LLM call a LiteLLM proxy serves.
 
 It is an **out-of-tree** adapter. Nothing is forked, vendored, monkeypatched, or
@@ -166,7 +166,7 @@ installed package. One line of `config.yaml` is the whole integration.
 ```yaml
 # config.yaml
 litellm_settings:
-  callbacks: ["capsule_emit.adapters.litellm_listener.proxy_handler_instance"]
+  callbacks: ["capsule_evidence.adapters.litellm_listener.proxy_handler_instance"]
 ```
 
 ```bash
@@ -186,7 +186,7 @@ In plain Python (no proxy), append an instance to `litellm.callbacks`:
 
 ```python
 import litellm
-from capsule_emit.adapters.litellm_listener import LiteLLMCapsuleListener
+from capsule_evidence.adapters.litellm_listener import LiteLLMCapsuleListener
 
 listener = LiteLLMCapsuleListener(operator="acme-co", developer="support-gateway@v1")
 litellm.callbacks.append(listener)
@@ -210,9 +210,9 @@ side effects while the loader still gets a live object.
 
 **One gotcha worth knowing.** When `get_instance_fn` is called with a
 `config_file_path` — which is exactly what config load does — it first checks for
-a *file* at `<dirname(config.yaml)>/capsule_emit/adapters/litellm_listener.py`
+a *file* at `<dirname(config.yaml)>/capsule_evidence/adapters/litellm_listener.py`
 and only falls back to importing the installed package if that path does not
-exist. A stray `capsule_emit/` directory next to your `config.yaml` will shadow
+exist. A stray `capsule_evidence/` directory next to your `config.yaml` will shadow
 the installed package silently.
 
 ### Configuration
@@ -337,7 +337,7 @@ closed, loudly, without taking the request down.
 
 `max_payload_chars` (default 20000) bounds the sealed prompt and the response
 `choices`. Over the bound, the value is **replaced** by a recorded marker
-(`{"capsule_emit_truncated": true, "original_repr_chars": N}`) rather than
+(`{"capsule_evidence_truncated": true, "original_repr_chars": N}`) rather than
 silently shortened, so a clipped digest can never be mistaken for a faithful one.
 The identifying scalars — model, call type, response id, usage — are never
 truncated, so an oversized call still produces a receipt that says which model
@@ -385,7 +385,7 @@ imports nothing from `litellm`. The `CustomLogger` shell and the config-load pat
 are covered separately by tests that `importorskip("litellm")`.
 
 ```python
-from capsule_emit.adapters.litellm_listener import LiteLLMListenerCore
+from capsule_evidence.adapters.litellm_listener import LiteLLMListenerCore
 
 core = LiteLLMListenerCore(operator="acme-co", developer="gateway@v1")
 core.on_success_core({"model": "gpt-4o-mini", "call_type": "acompletion"}, {"id": "r1"})
@@ -395,14 +395,14 @@ core.on_success_core({"model": "gpt-4o-mini", "call_type": "acompletion"}, {"id"
 
 Verified against the released `litellm==1.99.0` wheel; the `[litellm]` extra pins
 `litellm>=1.99.0`. The 10-minute proof above was re-run on **1.101.0** with the
-released `capsule-emit` 0.8.1 wheel.
+released `capsule-evidence` 0.8.1 wheel.
 
 **That wheel declares `Requires-Python: >=3.10,<3.15` but imports
 `typing.NotRequired`, which is 3.11+.** On CPython 3.10 a plain `import litellm`
 raises `ImportError: cannot import name 'NotRequired' from 'typing'` — before any
-capsule-emit code runs. capsule-emit's own floor is 3.9 and is unchanged; this
+capsule-evidence code runs. capsule-evidence's own floor is 3.9 and is unchanged; this
 adapter simply needs 3.11+ in practice, and its litellm-backed tests skip below
 that. Reported here as an observation about the released artifact (still true of
-1.101.0), not as a capsule-emit limitation; tracked upstream at
+1.101.0), not as a capsule-evidence limitation; tracked upstream at
 [BerriAI/litellm#38076](https://github.com/BerriAI/litellm/issues/38076) and
 [#38892](https://github.com/BerriAI/litellm/issues/38892).

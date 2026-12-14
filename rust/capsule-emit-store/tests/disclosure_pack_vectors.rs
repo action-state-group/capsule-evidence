@@ -2,7 +2,7 @@
 //! (`go/store/testdata/disclosure-pack`), and the schema constraints and
 //! reading edges they do not cover.
 
-use capsule_emit_store::policy_check::{
+use capsule_evidence_store::policy_check::{
     policy_check_with_log, DisclosurePack, PolicyCheckInput, PolicyEvidence, PolicyLogEvidence,
     PolicyMismatchFinding, PolicyStatus, RetainedPolicy, FINDING_POLICY_MISMATCH,
 };
@@ -50,7 +50,7 @@ fn members_are_read_or_refused_as_the_schema_says() {
         let octets = serde_json::to_vec(&case["member"]).unwrap();
         let pack = DisclosurePack::parse(&octets).unwrap_or_else(|e| panic!("{name}: {e}"));
         pack.validate().unwrap();
-        let canonical = capsule_emit_store::canonical::json_digest(&case["member"]).unwrap();
+        let canonical = capsule_evidence_store::canonical::json_digest(&case["member"]).unwrap();
         assert_eq!(
             pack.digest().unwrap(),
             canonical,

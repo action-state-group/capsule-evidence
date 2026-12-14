@@ -26,7 +26,7 @@
 //!
 //! **Signing goes only through [`CheckpointSigner`]**: this
 //! module never calls `ed25519_dalek::Signer` directly, so the caller's
-//! already-loaded key (`capsule_emit::keys::KeyPair::signing_key`, which
+//! already-loaded key (`capsule_evidence::keys::KeyPair::signing_key`, which
 //! implements it) is reused as-is, never a second key.
 //! `tests/evidencebook_parity.rs` pins the output byte for byte, with and
 //! without padding.
@@ -401,7 +401,7 @@ pub fn inclusion_proof_json(proof: &InclusionProof) -> serde_json::Value {
 }
 
 /// Cadence/witness policy: the fields of the Python reference's
-/// `capsule_emit.checkpoint.CheckpointConfig` this module acts on (age +
+/// `capsule_evidence.checkpoint.CheckpointConfig` this module acts on (age +
 /// entry-count cadence; opt-in witness URLs).
 #[derive(Debug, Clone)]
 pub struct CheckpointCadenceConfig {

@@ -24,8 +24,8 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/index"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 )
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)

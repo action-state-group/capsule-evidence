@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters import ext_mcp_pb2
-from capsule_emit.adapters.agentgateway import CapsuleEmitServicer
-from capsule_emit.adapters.agentgateway_join import (
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters import ext_mcp_pb2
+from capsule_evidence.adapters.agentgateway import CapsuleEmitServicer
+from capsule_evidence.adapters.agentgateway_join import (
     CAUSE_MALFORMED,
     CAUSE_NO_BOUNDARY,
     CAUSE_NO_CONTEXT,
@@ -150,9 +150,9 @@ def test_model_calls_are_the_exporters_model_inference_spans(svc, tmp_path):
 def test_join_model_test_matches_the_exporter_classifier():
     """Every span the join counts is one the exporters classify OBSERVATION as
     model inference, and the reverse, over the inference operations."""
-    from capsule_emit.adapters.agentgateway_join import MODEL_OPERATIONS, _is_model_call
-    from capsule_emit.connector import Classification
-    from capsule_emit.otel.signal import GENAI_INFERENCE_OPERATIONS, classify_span_signal_1
+    from capsule_evidence.adapters.agentgateway_join import MODEL_OPERATIONS, _is_model_call
+    from capsule_evidence.connector import Classification
+    from capsule_evidence.otel.signal import GENAI_INFERENCE_OPERATIONS, classify_span_signal_1
 
     assert MODEL_OPERATIONS == GENAI_INFERENCE_OPERATIONS
     for op in sorted(GENAI_INFERENCE_OPERATIONS) + ["execute_tool", "invoke_agent"]:
@@ -371,7 +371,7 @@ def test_runs_as_a_module():
     import sys
 
     out = subprocess.run(
-        [sys.executable, "-m", "capsule_emit.adapters.agentgateway_join", "--help"],
+        [sys.executable, "-m", "capsule_evidence.adapters.agentgateway_join", "--help"],
         capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL, timeout=120,
     )
     assert "Not proof of causation" in out.stdout
@@ -454,7 +454,7 @@ def test_join_imports_and_runs_without_grpc():
 
     code = (
         "import sys; sys.modules['grpc'] = None\n"
-        "from capsule_emit.adapters import agentgateway_join as j\n"
+        "from capsule_evidence.adapters import agentgateway_join as j\n"
         "sys.exit(j.main(['--help']))\n"
     )
     out = subprocess.run(
@@ -465,7 +465,7 @@ def test_join_imports_and_runs_without_grpc():
 
 
 def test_outcome_naming_another_trace_is_not_folded(tmp_path):
-    """A late response chained to the next call's plan (capsule-emit#542)."""
+    """A late response chained to the next call's plan (capsule-evidence#542)."""
     def rec(cid, status, trace, span_id, parent=None):
         r = {
             "capsule_id": cid, "timestamp": "2026-01-01T00:00:00Z",
@@ -571,7 +571,7 @@ def effect_span_export(tmp_path, name, effect_span):
 
 def test_go_collector_record_is_joined(tmp_path):
     """#581 item 4: a record without an effect member, from the collector."""
-    from capsule_emit.otel.block import _sha256_hex
+    from capsule_evidence.otel.block import _sha256_hex
 
     (row,) = join([GO_COLLECTOR_RECORD], effect_span_export(tmp_path, "a.json", True))
     assert (row.state, row.earlier_model_calls, row.basis) == ("matched", 1, "span")
@@ -584,7 +584,7 @@ def test_go_collector_record_is_joined(tmp_path):
 
 
 def test_python_exporter_record_is_joined(tmp_path):
-    from capsule_emit.otel.processor import SpanFacts, process_span_facts
+    from capsule_evidence.otel.processor import SpanFacts, process_span_facts
 
     ledger = tmp_path / "ledger.jsonl"
     facts = SpanFacts(

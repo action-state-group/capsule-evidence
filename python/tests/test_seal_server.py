@@ -2,7 +2,7 @@
 """examples/seal-server/seal_server.py: its HTTP round trip and listen
 address, and it says so when an upgrade would split its
 history: its old default was the flat capsule_ledger.jsonl, and it now writes
-capsule-ledger/ (capsule-emit#358)."""
+capsule-ledger/ (capsule-evidence#358)."""
 from __future__ import annotations
 
 import importlib.util
@@ -14,8 +14,8 @@ from pathlib import Path
 import pytest
 from agent_action_capsule.canonical import json_digest
 
-from capsule_emit import ledger_migrate, read_ledger, seal
-from capsule_emit.ledger_layout import LedgerDeprecationWarning
+from capsule_evidence import ledger_migrate, read_ledger, seal
+from capsule_evidence.ledger_layout import LedgerDeprecationWarning
 
 pytest.importorskip("fastapi")
 
@@ -43,7 +43,7 @@ def _in_tmp(tmp_path, monkeypatch):
 
 def test_startup_names_the_import_before_the_first_new_record(tmp_path):
     _seal(tmp_path / "capsule_ledger.jsonl")
-    with pytest.warns(LedgerDeprecationWarning, match="capsule-emit ledger import capsule_ledger.jsonl capsule-ledger"):
+    with pytest.warns(LedgerDeprecationWarning, match="capsule-evidence ledger import capsule_ledger.jsonl capsule-ledger"):
         _load()
 
 

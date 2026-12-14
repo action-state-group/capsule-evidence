@@ -1,16 +1,16 @@
 # AGENTS.md
 
-`capsule-emit` gives an AI agent a tamper-evident, independently-**witnessed**
+`capsule-evidence` gives an AI agent a tamper-evident, independently-**witnessed**
 record of what it did — so "did your agent really do that, and was it
 authorized?" has a checkable answer, not just your word.
 
 ## Install
 
-    pip install capsule-emit
+    pip install capsule-evidence
 
 ## Canonical first snippet
 
-    from capsule_emit import seal
+    from capsule_evidence import seal
     capsule = seal(payload)   # payload: any JSON-serializable value
 
 `capsule.capsule_id` is the content address; `capsule.signature` is a
@@ -29,7 +29,7 @@ When one action's account needs more than one part — who authorized it,
 what happened, who checked — bind them into a single capsule with slot
 wrappers, passed into `seal()`:
 
-    from capsule_emit import seal, who, can, did, audit
+    from capsule_evidence import seal, who, can, did, audit
 
     capsule = seal(
         who(delegation_record),                  # identity/pedigree evidence

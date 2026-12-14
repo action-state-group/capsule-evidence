@@ -1,6 +1,6 @@
 # Permalink fragment vectors
 
-Pins what `capsule_emit.permalink` puts after the `#` in a permalink: an
+Pins what `capsule_evidence.permalink` puts after the `#` in a permalink: an
 `evidence-bundle/v2` Bundle encoded with the §9 Fragment Codec of
 draft-mih-zhang-agent-disclosure-bundle-00 (unpadded RFC 4648 base64url over
 the UTF-8 JCS bytes), and the pointer form an oversize permalink falls back to:

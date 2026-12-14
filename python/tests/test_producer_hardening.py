@@ -4,8 +4,8 @@ from __future__ import annotations
 import pytest
 from agent_action_capsule.contracts import InvariantError
 
-from capsule_emit import seal
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import seal
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Fixture
@@ -159,8 +159,8 @@ def test_chain_relation_supersedes(tmp_ledger):
 
 @pytest.mark.parametrize("relation", ["escalates", "assesses", "adjudicates", "resolves", "sequence", "Confirms", ""])
 def test_an_unregistered_relation_is_refused(tmp_ledger, relation):
-    """capsule-emit writes only the five registered relations; an escalation
-    is a supersedes, an assessment a confirms (see capsule_emit.relations)."""
+    """capsule-evidence writes only the five registered relations; an escalation
+    is a supersedes, an assessment a confirms (see capsule_evidence.relations)."""
     parent = seal(None, action="action_a", operator="org", developer="agent@v1", anchor=False, ledger=tmp_ledger)
     with pytest.raises(ValueError, match="not a registered chain.relation"):
         seal(

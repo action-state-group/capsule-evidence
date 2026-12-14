@@ -41,16 +41,16 @@
 //! known to be the reference:
 //! `EVIDENCEBOOK_PARITY_REGENERATE=1 cargo test --test evidencebook_parity`.
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{
     attach_producer_envelope, payload_bytes, seal, CapsuleInput, ChainLink,
 };
-use capsule_emit::checkpoint::{
+use capsule_evidence::checkpoint::{
     inclusion_proof_json, CheckpointCadenceConfig, CheckpointRecord, CheckpointState, PaddingSink,
 };
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::ledger::Ledger;
-use capsule_emit::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
 use cll::checkpoint::checkpoint_to_cose;
 use cll::mmr::{add_leaf, consistency_proof, leaf_hash, peaks, MemoryNodeStore, NodeReader};
 use ed25519_dalek::{Signer, SigningKey};
@@ -157,7 +157,7 @@ fn read_capsule_ids(dir: &Path) -> Vec<String> {
         .lines()
         .filter(|l| !l.trim().is_empty())
         .map(|l| {
-            let v = capsule_emit::jcs::decode_record(l.as_bytes()).unwrap();
+            let v = capsule_evidence::jcs::decode_record(l.as_bytes()).unwrap();
             v["capsule_id"].as_str().unwrap().to_string()
         })
         .collect()
@@ -188,7 +188,7 @@ fn pinned(cp: &CheckpointRecord, key: &SigningKey) -> Value {
         "key_id": cp.key_id,
         "digest_at_fixed_timestamp": digest,
         "signature_at_fixed_timestamp": signature,
-        "timestamp_is_minute_granular": capsule_emit::timestamp::is_minute_granular(&cp.timestamp),
+        "timestamp_is_minute_granular": capsule_evidence::timestamp::is_minute_granular(&cp.timestamp),
     })
 }
 

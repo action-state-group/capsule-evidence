@@ -24,8 +24,8 @@ from cll.log import CorruptError as LogCorruptError
 from cll.log import UnsupportedError as LogUnsupportedError
 from test_record_proof import _clean_witness_state, _stamp_count, _start_stub_ts, _wait_for  # noqa: F401
 
-from capsule_emit import log, seal
-from capsule_emit.legacy_ledger import LegacyLedger
+from capsule_evidence import log, seal
+from capsule_evidence.legacy_ledger import LegacyLedger
 
 
 @pytest.fixture

@@ -21,7 +21,7 @@ Covered:
 - litellm_call_id is stamped on both halves so a reader can join them
 - payload bound: an oversized payload is replaced by a RECORDED truncation
   marker, never silently clipped
-- floats in a payload canonicalize and still chain (capsule-emit#128)
+- floats in a payload canonicalize and still chain (capsule-evidence#128)
 - shell: async_post_call_failure_hook returns None (never transforms the client's
   error), async_pre_call_hook is NOT overridden (gate layer, not ours)
 - config-load: the dotted string resolves through litellm's own get_instance_fn
@@ -37,13 +37,13 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.litellm_listener import (
+from capsule_evidence.adapters.litellm_listener import (
     OBSERVATION_MODE,
     REQUEST_PROVENANCE,
     WITHHELD_REASON,
     LiteLLMListenerCore,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -273,7 +273,7 @@ def test_no_credential_reaches_the_ledger(tmp_path, secret):
 
 
 def test_litellm_params_is_not_in_the_allowlist():
-    from capsule_emit.adapters.litellm_listener import (
+    from capsule_evidence.adapters.litellm_listener import (
         _CREDENTIAL_MARKERS,
         _PROMPT_FIELDS,
         _REQUEST_FIELDS,
@@ -364,7 +364,7 @@ def test_oversized_payload_is_replaced_by_a_recorded_marker(tmp_path):
     assert all(verify(c).ok for c in caps)
 
     view = bounded._request_view(huge, withhold=False)
-    assert view["prompt"]["capsule_emit_truncated"] is True
+    assert view["prompt"]["capsule_evidence_truncated"] is True
     assert view["prompt"]["original_repr_chars"] > 50_000
     # the identifying scalars survive the bound — an oversized call still says
     # which model it was
@@ -395,7 +395,7 @@ def test_zero_disables_the_bound(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Floats (capsule-emit#128 / #135)
+# Floats (capsule-evidence#128 / #135)
 # ---------------------------------------------------------------------------
 
 
@@ -426,7 +426,7 @@ def test_uncanonicalizable_float_warns_and_does_not_crash(tmp_path):
 
 
 def test_from_env_refuses_to_guess_the_operator(monkeypatch):
-    from capsule_emit.adapters import litellm_listener as mod
+    from capsule_evidence.adapters import litellm_listener as mod
 
     monkeypatch.delenv("CAPSULE_EMIT_OPERATOR", raising=False)
     monkeypatch.delenv("CAPSULE_EMIT_DEVELOPER", raising=False)
@@ -442,14 +442,14 @@ def test_importing_the_module_has_no_side_effects(monkeypatch):
     import importlib
 
     monkeypatch.delenv("CAPSULE_EMIT_OPERATOR", raising=False)
-    mod = importlib.import_module("capsule_emit.adapters.litellm_listener")
+    mod = importlib.import_module("capsule_evidence.adapters.litellm_listener")
     importlib.reload(mod)
     with pytest.raises(ValueError):
         _ = mod.proxy_handler_instance
 
 
 def test_unknown_module_attribute_still_raises_attribute_error():
-    from capsule_emit.adapters import litellm_listener as mod
+    from capsule_evidence.adapters import litellm_listener as mod
 
     with pytest.raises(AttributeError):
         _ = mod.no_such_thing

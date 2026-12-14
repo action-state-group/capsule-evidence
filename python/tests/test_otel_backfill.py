@@ -7,11 +7,11 @@ import json
 
 import pytest
 
-from capsule_emit import ledger_layout, read_ledger
-from capsule_emit.otel import seal_otlp_file
-from capsule_emit.otel.backfill import SPAN_TIME_KEY
-from capsule_emit.otel.block import OTEL_BLOCK_KEY
-from capsule_emit.verification import verify_capsule
+from capsule_evidence import ledger_layout, read_ledger
+from capsule_evidence.otel import seal_otlp_file
+from capsule_evidence.otel.backfill import SPAN_TIME_KEY
+from capsule_evidence.otel.block import OTEL_BLOCK_KEY
+from capsule_evidence.verification import verify_capsule
 
 TRACE = "4bf92f3577b34da6a3ce929d0e0e4736"
 START_NS = 1_546_300_800_123_456_789  # 2019-01-01T00:00:00.123456789Z
@@ -142,7 +142,7 @@ def test_not_otlp_is_refused(tmp_path):
 
 
 def test_live_exporter_records_carry_no_provenance_mode(tmp_path):
-    from capsule_emit.otel import SpanFacts, process_span_facts
+    from capsule_evidence.otel import SpanFacts, process_span_facts
 
     ledger = tmp_path / "l.jsonl"
     facts = SpanFacts(
@@ -184,7 +184,7 @@ def test_flat_ledger_refused_once_flat_writes_stop(tmp_path, monkeypatch):
 
 
 def test_seal_failure_is_reported_as_failed_not_observation(tmp_path, monkeypatch):
-    from capsule_emit import core
+    from capsule_evidence import core
 
     def boom(*a, **k):
         raise OSError("disk full")
@@ -247,7 +247,7 @@ def test_odd_span_entries_do_not_abort(tmp_path):
 
 
 def test_unsupported_attribute_types_are_left_out_not_sealed_empty(tmp_path):
-    from capsule_emit.otel.backfill import _attrs
+    from capsule_evidence.otel.backfill import _attrs
 
     attrs = _attrs(
         [
@@ -282,7 +282,7 @@ def test_misshapen_documents_raise_value_error_and_write_nothing(tmp_path, mutat
 
 
 def test_odd_attribute_values_do_not_abort(tmp_path):
-    from capsule_emit.otel.backfill import _attrs
+    from capsule_evidence.otel.backfill import _attrs
 
     attrs = _attrs(
         [
@@ -305,7 +305,7 @@ def test_null_resource_is_accepted(tmp_path):
 
 
 def test_fixture_with_one_chat_span_and_one_tool_span_seals_exactly_the_tool_span(tmp_path):
-    """capsule-emit#516 acceptance 3: the chat span is an observation."""
+    """capsule-evidence#516 acceptance 3: the chat span is an observation."""
     from pathlib import Path
 
     fixture = Path(__file__).parent / "fixtures" / "otel" / "chat_and_tool.json"

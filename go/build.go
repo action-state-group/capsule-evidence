@@ -308,7 +308,7 @@ func validateProvenanceMode(mode *ProvenanceMode) error {
 	return nil
 }
 
-// formatTimestamp matches capsule-emit's UTC datetime wire form: whole seconds
+// formatTimestamp matches capsule-evidence's UTC datetime wire form: whole seconds
 // omit the fraction, while non-zero microseconds always use six digits.
 func formatTimestamp(timestamp time.Time) string {
 	utc := timestamp.UTC().Truncate(time.Microsecond)

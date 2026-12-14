@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/spf13/cobra"
 )
 

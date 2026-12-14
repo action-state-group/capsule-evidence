@@ -230,7 +230,7 @@ func TestVerifyBundleRefusesAWitnessDirectoryItCannotRead(t *testing.T) {
 }
 
 // TestVerifyBundleWitnessVerdictsAgreeWithThePythonVerifier: given the same
-// witness directory, capsule-emit's offline verifier reaches the same
+// witness directory, capsule-evidence's offline verifier reaches the same
 // witness status and verdict. Runs where that verifier checks witnesses
 // (crossCheckPython).
 func TestVerifyBundleWitnessVerdictsAgreeWithThePythonVerifier(t *testing.T) {

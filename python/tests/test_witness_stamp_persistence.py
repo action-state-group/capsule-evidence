@@ -33,8 +33,8 @@ import time
 
 import pytest
 
-from capsule_emit import ledger, seal, witness
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence import ledger, seal, witness
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- same shape as
@@ -44,7 +44,7 @@ from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
-#: ``capsule_emit.checkpoint.emit.CheckpointRecord.signing_body()``.
+#: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()``.
 _CHECKPOINT_SIGNING_FIELDS = (
     "v", "kind", "log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp",
 )
@@ -186,7 +186,7 @@ def test_checkpoint_is_persisted_as_its_own_ledger_entry(tmp_path, stub_ts, monk
     assert isinstance(stamp["capsule_id"], str) and len(stamp["capsule_id"]) == 64
     int(stamp["capsule_id"], 16)  # must be hex
 
-    from capsule_emit.checkpoint import core as mmr_core
+    from capsule_evidence.checkpoint import core as mmr_core
 
     cp = stamp["checkpoint"]
     assert cp["kind"] == "mmr_checkpoint"
@@ -327,7 +327,7 @@ def test_stamp_entry_is_a_leaf_covered_by_the_next_checkpoint(tmp_path, stub_ts,
     assert _wait_for(lambda: witness._states[key].prev is not first_cp)
     second_cp = witness._states[key].prev
 
-    from capsule_emit.checkpoint import core as mmr_core
+    from capsule_evidence.checkpoint import core as mmr_core
 
     # mmr_size is total MMR *node* count, not leaf count -- node_count(f) = 2f - popcount(f).
     # First checkpoint: 2 leaves (the 2 capsules). Second: 5 leaves (those 2 +
@@ -378,8 +378,8 @@ def test_stamp_entry_is_a_leaf_covered_by_the_next_checkpoint(tmp_path, stub_ts,
 def test_tampering_with_persisted_stamp_witnesses_breaks_inclusion_under_the_covering_root(
     tmp_path, stub_ts, monkeypatch
 ):
-    from capsule_emit.checkpoint import core as mmr_core
-    from capsule_emit.checkpoint.emit import CheckpointRecord
+    from capsule_evidence.checkpoint import core as mmr_core
+    from capsule_evidence.checkpoint.emit import CheckpointRecord
 
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     ts_url, received = stub_ts

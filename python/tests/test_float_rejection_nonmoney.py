@@ -24,7 +24,7 @@ from __future__ import annotations
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError
 
-from capsule_emit import seal
+from capsule_evidence import seal
 
 # ---------------------------------------------------------------------------
 # Fixture
@@ -79,7 +79,7 @@ def test_seal_rejects_nonmoney_float_in_agent_output(tmp_ledger):
 
 def test_seal_accepts_nonmoney_values_as_strings(tmp_ledger):
     """Same shapes as the mutants above, with floats encoded as exact strings."""
-    from capsule_emit.verification import verify_capsule as verify
+    from capsule_evidence.verification import verify_capsule as verify
 
     cap = seal(
         {

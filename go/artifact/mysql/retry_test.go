@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	driver "github.com/go-sql-driver/mysql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

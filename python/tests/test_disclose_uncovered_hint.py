@@ -11,10 +11,16 @@ import sys
 import pytest
 from test_disclose import _start_stub_ts
 
-import capsule_emit
-from capsule_emit import ledger as ledger_mod
-from capsule_emit import seal, witness
-from capsule_emit.disclose import DiscloseError, _push_command, _stub_only_notice, disclose, verify_disclosure
+import capsule_evidence
+from capsule_evidence import ledger as ledger_mod
+from capsule_evidence import seal, witness
+from capsule_evidence.disclose import (
+    DiscloseError,
+    _push_command,
+    _stub_only_notice,
+    disclose,
+    verify_disclosure,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -109,14 +115,14 @@ def test_a_real_witness_added_after_the_stub(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "100")
     ledger = tmp_path / "ledger.jsonl"
     first = _seal(ledger, 0)
-    capsule_emit.push(ledger)
+    capsule_evidence.push(ledger)
 
     url, _received, stop = _start_stub_ts()
     try:
         monkeypatch.delenv("CAPSULE_WITNESS")
         monkeypatch.setenv("CAPSULE_WITNESS_URL", url)
         second = _seal(ledger, 1)
-        capsule_emit.push(ledger)
+        capsule_evidence.push(ledger)
     finally:
         stop()
     capsys.readouterr()
@@ -148,7 +154,7 @@ def _witnessed_then_edit_stamps(ledger, monkeypatch, edit):
     try:
         monkeypatch.delenv("CAPSULE_WITNESS")
         monkeypatch.setenv("CAPSULE_WITNESS_URL", url)
-        capsule_emit.push(ledger)
+        capsule_evidence.push(ledger)
     finally:
         stop()
     lines = ledger.read_text().splitlines()
@@ -202,9 +208,9 @@ def test_another_bundle_failure_has_no_hint(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "100")
     ledger = tmp_path / "ledger.jsonl"
     _seal(ledger, 0)
-    capsule_emit.push(ledger)
+    capsule_evidence.push(ledger)
     second = _seal(ledger, 1)
-    capsule_emit.push(ledger)
+    capsule_evidence.push(ledger)
 
     # Drop the first checkpoint, which the second one names as its prior.
     lines = ledger.read_text().splitlines(keepends=True)
@@ -215,7 +221,7 @@ def test_another_bundle_failure_has_no_hint(tmp_path, monkeypatch):
 
     with pytest.raises(DiscloseError, match="cannot bundle") as refused:
         _disclose(ledger, second)
-    assert "capsule_emit.push()" not in str(refused.value)
+    assert "capsule_evidence.push()" not in str(refused.value)
 
 
 def test_a_database_url_is_not_echoed_in_the_command():

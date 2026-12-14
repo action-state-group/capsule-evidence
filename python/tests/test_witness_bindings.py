@@ -40,10 +40,10 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from scitt_cose import build_receipt
 
-import capsule_emit.core as core
-from capsule_emit import seal, witness
-from capsule_emit import witness_bindings as wb
-from capsule_emit import witness_directory as wd
+import capsule_evidence.core as core
+from capsule_evidence import seal, witness
+from capsule_evidence import witness_bindings as wb
+from capsule_evidence import witness_directory as wd
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -404,7 +404,7 @@ def test_our_bytes_logged_under_someone_elses_key_do_not_count(tmp_path, servers
     _l, _cp, state = _pushed(tmp_path, [rekor_url])
     cose = bytes.fromhex(state.checkpoint_cose_hex)
     stranger = Ed25519PrivateKey.generate()
-    from capsule_emit.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE
+    from capsule_evidence.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE
 
     envelope = {
         "payloadType": CLL_CHECKPOINT_CONTENT_TYPE,
@@ -601,9 +601,9 @@ def test_our_row_is_not_rescued_by_the_built_in_key(tmp_path, servers, monkeypat
     import cll.checkpoint.emit
     from cll.checkpoint.emit import DEFAULT_TS_URL
 
-    import capsule_emit.checkpoint
+    import capsule_evidence.checkpoint
 
-    for mod in (cll.checkpoint.emit, cll.checkpoint, capsule_emit.checkpoint):
+    for mod in (cll.checkpoint.emit, cll.checkpoint, capsule_evidence.checkpoint):
         monkeypatch.setattr(mod, "DEFAULT_TS_PUBLIC_KEY_PEM", TEST_TS_PUBLIC_KEY_PEM, raising=False)
     state, rec = _cll_receipt_at(DEFAULT_TS_URL, tmp_path, servers)
     wrong = Ed25519PrivateKey.generate().public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
@@ -685,7 +685,7 @@ def test_one_bad_receipt_is_reported_and_not_counted(tmp_path, servers):
 
 
 def test_stub_receipts_never_count(tmp_path):
-    from capsule_emit.checkpoint import emit_checkpoint, register_checkpoint_stub
+    from capsule_evidence.checkpoint import emit_checkpoint, register_checkpoint_stub
 
     ledger = str(tmp_path / "l.jsonl")
     for i in range(2):

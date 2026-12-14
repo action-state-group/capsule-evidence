@@ -5,7 +5,7 @@ requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "capsule-emit-store"
+name = "capsule-evidence-store"
 version = "0.0.3"
 description = "An evidence book over a Checkpointed Local Log, and the evidence request interaction (draft-mih-agent-evidence-request-00, profiles evidence-interop/0 and evidence-interop/1) on both sides of it."
 readme = "README.md"
@@ -22,11 +22,11 @@ classifiers = [
 # The request map, reply envelope, signed refusal, RFC 8785 and capsule ids
 # are agent-action-capsule's; the MMR, its proofs, the checkpoint claims map,
 # the SQLite log and the checkpoint runner are checkpointed-local-log's; a
-# shelf's artifact store is capsule-emit's. Nothing here reimplements them.
+# shelf's artifact store is capsule-evidence's. Nothing here reimplements them.
 dependencies = [
     "agent-action-capsule>=0.21.0,<0.22",
     "checkpointed-local-log>=0.13.0,<0.14",
-    "capsule-emit>=0.22.0,<0.23",
+    "capsule-evidence>=0.22.0,<0.23",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
     # pinned to the minor version that list was taken from.
@@ -38,10 +38,10 @@ dependencies = [
 test = ["pytest>=8"]
 
 [project.urls]
-Homepage = "https://github.com/action-state-group/capsule-emit"
+Homepage = "https://github.com/action-state-group/capsule-evidence"
 
 [tool.setuptools]
-packages = ["capsule_emit_store"]
+packages = ["capsule_evidence_store"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

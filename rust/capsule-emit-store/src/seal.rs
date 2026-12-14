@@ -2,13 +2,13 @@
 //! commits it, and that capsule's Producer Envelope.
 //!
 //! I-D section: *Record header* (anchor `record`). The capsule is the one the
-//! Go book seals for each record through capsule-emit's `emit.Seal`
+//! Go book seals for each record through capsule-evidence's `emit.Seal`
 //! (evidencebook Go `book.go`, `seal`): an Agent Action Capsule (format 4,
 //! `draft-mih-scitt-agent-action-capsule-05`) of action type `fyi` whose
 //! compute attestation's `agent_input_digest` is the SHA-256 of the header's
 //! JCS, with each link also a `references[]` entry. Its
 //! `capsule_id` is the record id the log commits. The Producer Envelope is a
-//! COSE_Sign1 over the raw 32-byte id, its protected header in capsule-emit's
+//! COSE_Sign1 over the raw 32-byte id, its protected header in capsule-evidence's
 //! order (content type, kid, alg). For the same header, operator, developer
 //! and key, [`seal_record`] returns the bytes Go's book stores, which the
 //! personal-history and interop-profile runs check byte for byte. A Go
@@ -37,9 +37,9 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-/// The `spec_version` of every record capsule (capsule-emit Go `SpecVersion`).
+/// The `spec_version` of every record capsule (capsule-evidence Go `SpecVersion`).
 pub const SPEC_VERSION: &str = "draft-mih-scitt-agent-action-capsule-05";
-/// The `format_version` of every record capsule (capsule-emit Go `FormatVersion`).
+/// The `format_version` of every record capsule (capsule-evidence Go `FormatVersion`).
 pub const FORMAT_VERSION: &str = "4";
 /// The Producer Envelope's payload media type: the raw capsule id.
 pub const CAPSULE_ID_MEDIA_TYPE: &str = "application/agent-action-capsule-id";
@@ -172,7 +172,7 @@ fn split_fraction(text: &str) -> (&str, &str) {
     (seconds, fraction)
 }
 
-/// capsule-emit's timestamp form of a header's `committed_at` (Go
+/// capsule-evidence's timestamp form of a header's `committed_at` (Go
 /// `formatTimestamp`): whole seconds bare, otherwise six fraction digits.
 fn capsule_timestamp(committed_at: &str) -> String {
     let (seconds, fraction) = split_fraction(committed_at);
@@ -184,7 +184,7 @@ fn capsule_timestamp(committed_at: &str) -> String {
 }
 
 /// The Producer Envelope's protected header for `public_key`, byte for byte
-/// as capsule-emit writes it: `{3: content type, 4: kid, 1: EdDSA}`.
+/// as capsule-evidence writes it: `{3: content type, 4: kid, 1: EdDSA}`.
 fn producer_protected(public_key: &[u8; 32]) -> Vec<u8> {
     let mut out = vec![0xa3, 0x03, 0x78, CAPSULE_ID_MEDIA_TYPE.len() as u8];
     out.extend_from_slice(CAPSULE_ID_MEDIA_TYPE.as_bytes());
@@ -242,7 +242,7 @@ fn canonical_header(header: &Header) -> Result<Vec<u8>, SealRecordError> {
     Ok(canonical::jcs(&value)?)
 }
 
-/// The top-level member names the base profile defines (capsule-emit Go
+/// The top-level member names the base profile defines (capsule-evidence Go
 /// `baseMembers`), including the ones never written here and the local-only
 /// envelope fields `capsule_id` derivation strips: no extension may use one.
 const BASE_MEMBERS: &[&str] = &[
@@ -272,10 +272,10 @@ const BASE_MEMBERS: &[&str] = &[
     "key_id",
 ];
 
-/// An `fyi` Capsule's members (capsule-emit Go `Build` for the inputs a book
+/// An `fyi` Capsule's members (capsule-evidence Go `Build` for the inputs a book
 /// gives it): its body, its id and its JCS with `capsule_id`. `extensions`
 /// are further top-level members, each named `[a-z][a-z0-9_]*`, not a base
-/// member, and not null (capsule-emit Go `extensionValue`); a float or an
+/// member, and not null (capsule-evidence Go `extensionValue`); a float or an
 /// unsafe integer in one is refused by the JCS. A blank action id, operator
 /// or developer is refused.
 fn fyi_capsule(
@@ -332,7 +332,7 @@ fn fyi_capsule(
             return Err(invalid(format!("extension {name:?} must not be null")));
         }
         // A float or an integer outside the interoperable range is the
-        // caller's input too (capsule-emit Go `checkExtensionNumbers`).
+        // caller's input too (capsule-evidence Go `checkExtensionNumbers`).
         if let Err(e) = canonical::jcs(value) {
             return Err(invalid(format!("extension {name:?}: {e}")));
         }
@@ -432,7 +432,7 @@ pub fn seal_record(
     })
 }
 
-/// A standalone `fyi` Capsule that carries a payload (capsule-emit Go
+/// A standalone `fyi` Capsule that carries a payload (capsule-evidence Go
 /// `emit.Seal` with a payload): appended to no log, it travels with the
 /// bytes it commits.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -447,7 +447,7 @@ pub struct SealedCapsule {
 
 /// Seal `payload`, a JSON document's canonical JSON (JCS) bytes, as a
 /// standalone `fyi` Capsule under `action_id` at `at`, an RFC 3339 UTC time
-/// (cut to the microsecond and written as capsule-emit writes a timestamp): its
+/// (cut to the microsecond and written as capsule-evidence writes a timestamp): its
 /// `agent_input_digest` is the payload's SHA-256, it has no chain and no
 /// references, and `extensions` are further top-level members, in name
 /// order (Go `emit.Seal` as the shelf's `SealSent` calls it). Payload bytes
@@ -465,7 +465,7 @@ pub fn seal_payload(
     if canonical::jcs(&decoded)? != payload {
         return Err(invalid("the payload is not its canonical JSON (JCS) bytes"));
     }
-    // capsule-emit truncates a timestamp to the microsecond.
+    // capsule-evidence truncates a timestamp to the microsecond.
     let Some(timestamp) = go_time(at, 6) else {
         return Err(invalid("the capsule timestamp is not an RFC 3339 UTC time"));
     };

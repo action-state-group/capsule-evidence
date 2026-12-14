@@ -198,8 +198,8 @@ def self_test() -> None:
 
 
 def check_python(vectors: dict) -> list[str]:
-    from capsule_emit.ledger import read_ledger
-    from capsule_emit.otel import seal_otlp_file
+    from capsule_evidence.ledger import read_ledger
+    from capsule_evidence.otel import seal_otlp_file
 
     problems: list[str] = []
     fixture = HERE / vectors["fixture"]
@@ -357,8 +357,8 @@ def sdk_expected(config: dict, reserialized: dict[tuple[str, str], str]) -> tupl
 
 
 def check_live(vectors: dict) -> list[str]:
-    from capsule_emit.ledger import read_ledger
-    from capsule_emit.otel import CapsuleOTelSpanExporter
+    from capsule_evidence.ledger import read_ledger
+    from capsule_evidence.otel import CapsuleOTelSpanExporter
 
     problems: list[str] = []
     fixture = HERE / vectors["fixture"]

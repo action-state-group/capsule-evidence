@@ -1,9 +1,9 @@
 //! Backend-specific behavior the shared suite cannot express: damaged storage,
 //! transactions, strict decoding and error codes.
 
-use capsule_emit_artifact::conformance::{self, diff};
-use capsule_emit_artifact::jsonl::JsonlStore;
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::conformance::{self, diff};
+use capsule_evidence_artifact::jsonl::JsonlStore;
+use capsule_evidence_artifact::{
     decode_record, prepare, verify, Artifact, ArtifactError, IndexStore, Query, Record,
     RetentionState, Store,
 };
@@ -232,7 +232,7 @@ fn every_builtin_store_reports_the_index_extension() {
     let v = vectors();
     let dir = tempfile::tempdir().unwrap();
     let jsonl = JsonlStore::new(dir.path().join("a.jsonl"), "ns", trusted(&v)).unwrap();
-    let memory = capsule_emit_artifact::memory::MemoryStore::new("ns", trusted(&v)).unwrap();
+    let memory = capsule_evidence_artifact::memory::MemoryStore::new("ns", trusted(&v)).unwrap();
     for store in [&jsonl as &dyn Store, &memory] {
         let index = store.as_index_store().unwrap();
         index.init_index(&[]).unwrap();
@@ -315,8 +315,8 @@ fn jsonl_reads_lines_written_by_other_languages() {
 #[cfg(feature = "sqlite")]
 mod sqlite {
     use super::*;
-    use capsule_emit_artifact::sqlite::SqliteStore;
-    use capsule_emit_artifact::TxStore;
+    use capsule_evidence_artifact::sqlite::SqliteStore;
+    use capsule_evidence_artifact::TxStore;
 
     fn open(path: &std::path::Path) -> rusqlite::Connection {
         let conn = rusqlite::Connection::open(path).unwrap();
@@ -468,7 +468,7 @@ mod sqlite {
         let v = vectors();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.db");
-        let older = capsule_emit_artifact::sqlite::SCHEMA
+        let older = capsule_evidence_artifact::sqlite::SCHEMA
             .split("\n\nCREATE TABLE IF NOT EXISTS capsule_store_index_paths")
             .next()
             .unwrap();
@@ -625,8 +625,8 @@ fn mysql_serial() -> std::sync::MutexGuard<'static, ()> {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_transactions_and_tampering() {
-    use capsule_emit_artifact::mysql::MysqlStore;
-    use capsule_emit_artifact::TxStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::TxStore;
     use mysql::prelude::Queryable;
     let _serial = mysql_serial();
     let Some(addr) = mysql_addr() else {
@@ -665,8 +665,8 @@ fn mysql_transactions_and_tampering() {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_locked_read_blocks_purge_and_duplicate_puts_reconcile() {
-    use capsule_emit_artifact::mysql::MysqlStore;
-    use capsule_emit_artifact::TxStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::TxStore;
     use mysql::prelude::Queryable;
     use std::sync::{mpsc, Arc};
     use std::time::Duration;
@@ -742,8 +742,8 @@ fn mysql_locked_read_blocks_purge_and_duplicate_puts_reconcile() {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_index_damaged_rows_and_transactions() {
-    use capsule_emit_artifact::mysql::MysqlStore;
-    use capsule_emit_artifact::TxStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::TxStore;
     use mysql::prelude::Queryable;
     let _serial = mysql_serial();
     let Some(addr) = mysql_addr() else {
@@ -838,8 +838,8 @@ fn mysql_wait_for_lock_waits(pool: &mysql::Pool, namespace: &str, n: u64) {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_identical_puts_queued_behind_an_insert_all_succeed() {
-    use capsule_emit_artifact::mysql::MysqlStore;
-    use capsule_emit_artifact::TxStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::TxStore;
     use mysql::prelude::Queryable;
     use std::sync::Arc;
     let _serial = mysql_serial();
@@ -888,8 +888,8 @@ fn mysql_identical_puts_queued_behind_an_insert_all_succeed() {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_duplicate_put_tx_reads_current_and_blocks_purge() {
-    use capsule_emit_artifact::mysql::MysqlStore;
-    use capsule_emit_artifact::TxStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::TxStore;
     use mysql::prelude::Queryable;
     use std::sync::Arc;
     let _serial = mysql_serial();

@@ -10,10 +10,10 @@ import pytest
 from agent_action_capsule.contracts import EFFECT_STATUSES, Disposition, EffectRecord, derive_effect_mode
 from agent_action_capsule.verify import verify
 
-import capsule_emit.produce as p
-from capsule_emit import cli, seal
-from capsule_emit.builder import build_capsule
-from capsule_emit.canonicalization import compute_capsule_id
+import capsule_evidence.produce as p
+from capsule_evidence import cli, seal
+from capsule_evidence.builder import build_capsule
+from capsule_evidence.canonicalization import compute_capsule_id
 
 ALLOWED = "confirmed, dispatched, failed, planned, reverted"
 

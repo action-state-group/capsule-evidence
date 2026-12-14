@@ -25,10 +25,10 @@ from agent_action_capsule.canonical import jcs
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-from capsule_emit import __version__ as capsule_emit_version
-from capsule_emit import audit, can, did, received, seal, who
-from capsule_emit.canonicalization import _LOCAL_ONLY_FIELDS
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence import __version__ as capsule_evidence_version
+from capsule_evidence import audit, can, did, received, seal, who
+from capsule_evidence.canonicalization import _LOCAL_ONLY_FIELDS
+from capsule_evidence.signing import LocalKeypairSigner
 
 VECTOR_ROOT = Path(__file__).resolve().parents[1]
 V05_ROOT = VECTOR_ROOT.parent / "format4-interop-v05"
@@ -68,8 +68,8 @@ def _emit_records(
 ) -> dict:
     emitted = {}
     uuids = iter(uuid.UUID(record["uuid"]) for record in spec["records"])
-    base_emit = importlib.import_module("capsule_emit.builder")
-    core = importlib.import_module("capsule_emit.core")
+    base_emit = importlib.import_module("capsule_evidence.builder")
+    core = importlib.import_module("capsule_evidence.core")
     with (
         mock.patch.object(base_emit.uuid, "uuid4", side_effect=lambda: next(uuids)),
         mock.patch.object(base_emit, "_utc_now", return_value=spec["timestamp"]),
@@ -173,7 +173,7 @@ def generate(
         "profile": f"{spec_version}#format4-interop",
         "generator": "capsule_emit.surface seal/received/slot composition",
         "generator_versions": {
-            "capsule-emit": capsule_emit_version,
+            "capsule-emit": capsule_evidence_version,
             "agent-action-capsule": version("agent-action-capsule"),
         },
         "cases": cases,

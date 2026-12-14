@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same
-     pattern capsule-emit's own test suite uses) — no network, no live anchor.
+     pattern capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Registers ``AgnoCapsuleListener().hook`` as an agno tool hook and drives
      REAL agno tool calls through ``FunctionCall.execute()``:
 
@@ -25,11 +25,11 @@ What this demo does, end to end, with no external service and no LLM key:
 
   3. Reads the ledger back and runs ``agent_action_capsule.verify()`` over
      every sealed capsule — the same offline check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report.
 
 Run:
-    pip install "capsule-emit[agno]"
+    pip install "capsule-evidence[agno]"
     python examples/agno-listener/demo.py
 """
 from __future__ import annotations
@@ -47,9 +47,9 @@ import threading
 
 os.environ.setdefault("CAPSULE_WITNESS", "off")  # zero egress for the demo; see docs "Network behavior"
 
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -115,7 +115,7 @@ def start_stub_ts() -> tuple[str, http.server.ThreadingHTTPServer]:
 def run(ledger: pathlib.Path, anchor_url: str, cache_dir: pathlib.Path) -> None:
     from agno.tools.function import Function, FunctionCall
 
-    from capsule_emit.adapters.agno_listener import AgnoCapsuleListener
+    from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener
 
     listener = AgnoCapsuleListener(
         operator="acme-co",
@@ -189,11 +189,11 @@ def main() -> int:
         print()
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

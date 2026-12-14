@@ -9,7 +9,7 @@
       "component": "capsule-emit-go",
       "file": "go/otelcollector/go.mod",
       "kind": "gomod",
-      "module": "github.com/action-state-group/capsule-emit/go"
+      "module": "github.com/action-state-group/capsule-evidence/go"
     },
     {
       "component": "gate",

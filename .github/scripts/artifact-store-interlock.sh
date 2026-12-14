@@ -58,7 +58,7 @@ il_ts() { node "$repo/ts/scripts/artifact-interlock.mjs" "$@"; }
 il_python() { "$python_bin" "$repo/python/scripts/artifact_interlock.py" "$@"; }
 setup_rust() {
   cargo build --quiet --locked --manifest-path "$repo/rust/Cargo.toml" \
-    -p capsule-emit-artifact --features sqlite,mysql,postgres --example interlock
+    -p capsule-evidence-artifact --features sqlite,mysql,postgres --example interlock
 }
 il_rust() { "$repo/rust/target/debug/examples/interlock" "$@"; }
 

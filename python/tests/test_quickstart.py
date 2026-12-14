@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Quickstart acceptance tests — the 5-minute bar for capsule-emit.
+"""Quickstart acceptance tests — the 5-minute bar for capsule-evidence.
 
 Verifies: seal → ledger append → ledger view → verify (VALID) → tamper (INVALID)
 → confirm-chain → manifest parse.
@@ -10,8 +10,8 @@ import io
 
 import pytest
 
-from capsule_emit import ledger_view, load_manifest, read_ledger, seal
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import ledger_view, load_manifest, read_ledger, seal
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Fixtures

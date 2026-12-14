@@ -4,13 +4,13 @@
 mod common;
 
 use agent_action_capsule::verify::verify;
-use capsule_emit::capsule::{
+use capsule_evidence::capsule::{
     capsule_reference, finish_seal, payload_bytes, seal, seal_body, seal_local_record_with_options,
     CapsuleInput, LocalRecordHeader, LocalRecordOptions, SealError,
     CITATION_PURPOSE_COUNTERPARTY_HALF,
 };
-use capsule_emit::jcs::JcsError;
-use capsule_emit::settlement::{amount, build_leg, seal_leg, SealLegError};
+use capsule_evidence::jcs::JcsError;
+use capsule_evidence::settlement::{amount, build_leg, seal_leg, SealLegError};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Map, Value};
 

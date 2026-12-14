@@ -16,7 +16,7 @@ import json
 import sys
 from pathlib import Path
 
-from capsule_emit.settlement import verify_settlements
+from capsule_evidence.settlement import verify_settlements
 
 
 def main() -> int:

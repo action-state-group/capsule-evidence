@@ -9,7 +9,7 @@ cross-network bilateral close.
 ## Files
 - `serve_boundary_agent.py` — the A2A server. Serves the Agent Card at
   `/.well-known/agent-card.json` (extension advertised) and JSON-RPC at `/a2a`.
-  Each task: seal (capsule-emit) → **single** `POST /v1/digest` that anchors +
+  Each task: seal (capsule-evidence) → **single** `POST /v1/digest` that anchors +
   resolves → returns `capsule_id`, `entry_hash`, `leaf_index`, `tree_size`,
   `inclusion_proof_url` as artifact metadata under
   `https://agentactioncapsule.org/a2a-extension/v1`.
@@ -20,7 +20,7 @@ cross-network bilateral close.
 ## Run
 From the `boundary-seal` directory:
 ```bash
-pip install "capsule-emit" "a2a-sdk[fastapi]==1.1.1" "scitt-cose" uvicorn "fastapi>=0.165.2" "opentelemetry-api!=1.46.0"
+pip install "capsule-evidence" "a2a-sdk[fastapi]==1.1.1" "scitt-cose" uvicorn "fastapi>=0.165.2" "opentelemetry-api!=1.46.0"
 (
   if curl -sf --max-time 2 http://127.0.0.1:8080/healthz >/dev/null; then
     echo "something already serves port 8080: stop it first" >&2; exit 1

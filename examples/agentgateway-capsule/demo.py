@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """agentgateway capsule demo — gRPC tool call → sealed capsule → verify ok=True → tamper → fail.
 
-This demo exercises the capsule-emit agentgateway ExtMcp gRPC service at the
+This demo exercises the capsule-evidence agentgateway ExtMcp gRPC service at the
 protocol boundary — the same path agentgateway takes when it calls the service
 for every MCP tools/call.  No real agentgateway binary is needed; the gRPC
 calls ARE the integration.
@@ -20,10 +20,10 @@ How agentgateway calls this service (same sequence as this demo):
     upstream MCP server runs tool
       ↓  CheckResponse { method="tools/call", mcp_response={"content":[…]} }
       ↑  Pass
-    capsule-emit seals INPUT + OUTPUT digests → ledger
+    capsule-evidence seals INPUT + OUTPUT digests → ledger
 
 Run:
-    pip install "capsule-emit[agentgateway,dev]"
+    pip install "capsule-evidence[agentgateway,dev]"
     python examples/agentgateway-capsule/demo.py
 """
 from __future__ import annotations
@@ -34,11 +34,11 @@ from pathlib import Path
 
 import grpc
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters import ext_mcp_pb2
-from capsule_emit.adapters.agentgateway import CapsuleEmitServicer, _make_server
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters import ext_mcp_pb2
+from capsule_evidence.adapters.agentgateway import CapsuleEmitServicer, _make_server
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -154,7 +154,7 @@ def main():
         assert len(records) == 4, f"expected 4 capsules, got {len(records)}"
 
         # ── Step 3b: a call the gateway refused before it ran ─────────────────
-        # A guardrail processor listed before capsule-emit that rejects the call
+        # A guardrail processor listed before capsule-evidence that rejects the call
         # short-circuits the request phase: CheckRequest fires, CheckResponse
         # never does. The planned capsule is the record of the attempt.
         print("\n[step 3b] tools/call delete_ledger refused upstream → planned capsule only")

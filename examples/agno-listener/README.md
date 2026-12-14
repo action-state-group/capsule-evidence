@@ -11,7 +11,7 @@ examples/agno-listener/
 ## Run it
 
 ```bash
-pip install "capsule-emit[agno]"
+pip install "capsule-evidence[agno]"
 python examples/agno-listener/demo.py
 ```
 
@@ -46,7 +46,7 @@ there is no MCP-specific bypass.
 Registering, in full:
 
 ```python
-from capsule_emit.adapters.agno_listener import AgnoCapsuleListener
+from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener
 
 listener = AgnoCapsuleListener(operator="acme-co", developer="my-agent@v1")
 agent = Agent(model=..., tools=[...], tool_hooks=[listener.hook])

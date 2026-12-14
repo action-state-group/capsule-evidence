@@ -1,4 +1,4 @@
-//! capsule-emit's legacy ledger (`capsules.jsonl` + `signed-statements/`) as
+//! capsule-evidence's legacy ledger (`capsules.jsonl` + `signed-statements/`) as
 //! an artifact [`Store`] and a CLL [`EntryStore`](cll::log::EntryStore), with
 //! the capability limits in [`CAPABILITIES`]. The mapping is specified in
 //! `docs/legacy-ledger.md`; legacy ledgers keep their format and are exempt
@@ -42,7 +42,7 @@ use cll::log::{
 };
 use serde_json::{Map, Value};
 
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::{
     check_class, check_config, decode_strict_json, is_padding, prepare, valid_id, verify,
     ArtifactError, Record, RecordClass, Result, RetentionState, Store,
 };
@@ -71,7 +71,7 @@ struct State {
     first: HashMap<Vec<u8>, usize>,
 }
 
-/// capsule-emit's ledger directory behind the artifact [`Store`] and the CLL
+/// capsule-evidence's ledger directory behind the artifact [`Store`] and the CLL
 /// [`EntryStore`](cll::log::EntryStore). Safe to share across threads.
 pub struct LegacyLedger {
     dir: PathBuf,

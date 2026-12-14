@@ -11,7 +11,7 @@ examples/crewai-listener/
 ## Run it
 
 ```bash
-pip install "capsule-emit[crewai]"
+pip install "capsule-evidence[crewai]"
 python examples/crewai-listener/demo.py
 ```
 
@@ -38,7 +38,7 @@ crew_kickoff_completed/...         -          executed  -        OK
 ## In a real app
 
 ```python
-from capsule_emit.adapters.crewai_listener import CapsuleEventListener
+from capsule_evidence.adapters.crewai_listener import CapsuleEventListener
 
 CapsuleEventListener(operator="acme-co", developer="ops-crew@v1")
 # ...then run your crew as usual:

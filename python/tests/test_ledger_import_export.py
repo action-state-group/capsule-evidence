@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``capsule-emit ledger import`` and ``ledger export --jsonl``
-(``capsule_emit.ledger_migrate``): a flat ledger moves into a ledger store
+"""``capsule-evidence ledger import`` and ``ledger export --jsonl``
+(``capsule_evidence.ledger_migrate``): a flat ledger moves into a ledger store
 whole or not at all, keeps its leaves, checkpoints and producer key, and a
 store writes back out as the same lines."""
 from __future__ import annotations
@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 from test_record_proof import _clean_witness_state, _stamp_count, _start_stub_ts, _wait_for  # noqa: F401
 
-from capsule_emit import cli, ledger_migrate, ledger_store, seal
-from capsule_emit.ledger import append_to_ledger, read_ledger_entries
-from capsule_emit.legacy_ledger import LegacyLedger
+from capsule_evidence import cli, ledger_migrate, ledger_store, seal
+from capsule_evidence.ledger import append_to_ledger, read_ledger_entries
+from capsule_evidence.legacy_ledger import LegacyLedger
 
 _NO_WITNESS = "http://127.0.0.1:1"
 
@@ -437,7 +437,7 @@ def test_a_first_seal_into_an_empty_directory_is_consequential(tmp_path):
 
 
 def test_a_new_default_key_never_replaces_one_that_appeared(tmp_path, monkeypatch):
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     key = tmp_path / "s.signing_key.pem"
     other = signing.LocalKeypairSigner(tmp_path / "other.pem")
@@ -479,7 +479,7 @@ def test_a_line_wrapped_in_unicode_whitespace_is_kept(tmp_path):
 def test_a_store_key_that_differs_from_the_old_one_is_reported(tmp_path, capsys):
     flat = tmp_path / "ledger.jsonl"
     _seal(flat)
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     signing.LocalKeypairSigner(tmp_path / "s.signing_key.pem")
     assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
@@ -524,7 +524,7 @@ def test_reimporting_an_export_keeps_the_checkpoints(witnessed_flat, tmp_path):
 def test_the_differing_key_note_names_the_store_key_under_an_override(tmp_path, capsys, monkeypatch):
     flat = tmp_path / "ledger.jsonl"
     _seal(flat)
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     signing.LocalKeypairSigner(tmp_path / "s.signing_key.pem")
     monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(tmp_path / "kms.pem"))
@@ -723,7 +723,7 @@ def test_a_new_producer_key_is_created_without_hard_links(tmp_path, monkeypatch)
     result = _seal(tmp_path / "s")
     key = tmp_path / "s.signing_key.pem"
     assert stat.S_IMODE(key.stat().st_mode) == 0o600
-    from capsule_emit.signing import LocalKeypairSigner
+    from capsule_evidence.signing import LocalKeypairSigner
 
     assert LocalKeypairSigner(key).key_id == result.capsule["key_id"]
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".")] == []

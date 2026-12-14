@@ -16,16 +16,16 @@ import json
 
 import pytest
 
-from capsule_emit.otel.allowlist import (
+from capsule_evidence.otel.allowlist import (
     BLOCK_FIELDS,
     DEFAULT_SEMCONV_SOURCE,
     RESOURCE_ATTRS,
     SEMCONV_ATTRS,
     Tier,
 )
-from capsule_emit.otel.block import OTEL_BLOCK_KEY, build_otel_block
-from capsule_emit.otel.processor import SpanFacts, process_span_facts
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.otel.block import OTEL_BLOCK_KEY, build_otel_block
+from capsule_evidence.otel.processor import SpanFacts, process_span_facts
+from capsule_evidence.verification import verify_capsule
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 SPAN_ID = "00f067aa0ba902b7"

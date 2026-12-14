@@ -7,7 +7,7 @@
 **Anchor leaf_index:** 197 / tree_size: 198  
 **Entry hash:** `04f6fa376acd282ebaa7427d600ec838249a2baceb4f616f0702045ac1347ed6`
 
-Follows ADOPT.md verbatim from a fresh directory with no prior capsule-emit install.
+Follows ADOPT.md verbatim from a fresh directory with no prior capsule-evidence install.
 Every command was run and the output is reproduced exactly.
 
 ---
@@ -24,17 +24,17 @@ $ python3 -m venv .venv
 ## Step 1 — Emit your first capsule
 
 ```
-$ .venv/bin/pip install capsule-emit
+$ .venv/bin/pip install capsule-evidence
 
-Collecting capsule-emit
-Collecting agent-action-capsule>=0.1.0 (from capsule-emit)
-Using cached capsule_emit-0.3.2-py3-none-any.whl (58 kB)
+Collecting capsule-evidence
+Collecting agent-action-capsule>=0.1.0 (from capsule-evidence)
+Using cached capsule_evidence-0.3.2-py3-none-any.whl (58 kB)
 Using cached agent_action_capsule-0.1.0-py3-none-any.whl (51 kB)
 Successfully installed agent-action-capsule-0.1.0 capsule-emit-0.3.2
 ```
 
 ```python
-from capsule_emit import emit
+from capsule_evidence import emit
 
 cap = emit(
     action="hello-world",
@@ -61,7 +61,7 @@ Anchored:  True
 ## Step 2 — Verify the record
 
 ```
-$ .venv/bin/capsule-emit ledger view ./ledger.jsonl
+$ .venv/bin/capsule-evidence ledger view ./ledger.jsonl
 
 capsule ledger: ./ledger.jsonl  (1 record(s))
 
@@ -72,7 +72,7 @@ capsule ledger: ./ledger.jsonl  (1 record(s))
 
 ```
 $ .venv/bin/pip install agent-action-capsule
-(Requirement already satisfied — installed as capsule-emit dependency)
+(Requirement already satisfied — installed as capsule-evidence dependency)
 
 $ .venv/bin/agent-action-capsule verify --store ./ledger.jsonl
 

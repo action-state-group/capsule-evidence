@@ -3,7 +3,7 @@
 """Serve the AAC boundary-seal A2A agent (a2a-sdk 1.1.1).
 
 An A2A JSON-RPC server whose single skill seals each task's input+output as an
-AAC capsule (capsule-emit), anchors the capsule_id on the transparency log, and
+AAC capsule (capsule-evidence), anchors the capsule_id on the transparency log, and
 returns the capsule reference (capsule_id, entry_hash, leaf_index, tree_size,
 anchor root, inclusion-proof URL) as artifact metadata under the AAC extension.
 
@@ -39,9 +39,9 @@ from fastapi.responses import JSONResponse
 from google.protobuf.json_format import MessageToDict, ParseDict
 
 # The live card and each capsule's runtime name the revision the installed
-# capsule-emit seals to; the committed boundary-seal vectors one directory up
+# capsule-evidence seals to; the committed boundary-seal vectors one directory up
 # stay the -02 record they were.
-from capsule_emit.spec_version import SPEC_VERSION
+from capsule_evidence.spec_version import SPEC_VERSION
 
 ANCHOR_BASE = os.environ.get("AAC_ANCHOR_URL", "https://anchor.agentactioncapsule.org").rstrip("/")
 EXT_URI = "https://agentactioncapsule.org/a2a-extension/v1"
@@ -101,7 +101,7 @@ def build_agent_card(public_url: str) -> pb.AgentCard:
             "url": "https://agentactioncapsule.org",
         },
         "documentationUrl": (
-            "https://github.com/action-state-group/capsule-emit/tree/main/"
+            "https://github.com/action-state-group/capsule-evidence/tree/main/"
             "examples/a2a-ap2/boundary-seal"
         ),
     }
@@ -149,8 +149,8 @@ class BoundarySealExecutor(AgentExecutor):
     async def execute(self, context, event_queue) -> None:  # noqa: ANN001
         from a2a.helpers.proto_helpers import new_task_from_user_message
 
-        from capsule_emit import seal, verify_input_digest
-        from capsule_emit.verification import verify_capsule as verify
+        from capsule_evidence import seal, verify_input_digest
+        from capsule_evidence.verification import verify_capsule as verify
 
         msg = context.message
         # The first event MUST be a Task; create it from the user message and

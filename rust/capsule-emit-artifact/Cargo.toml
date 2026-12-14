@@ -1,18 +1,18 @@
 [package]
-name = "capsule-emit-artifact"
+name = "capsule-evidence-artifact"
 version = "0.0.6"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
 description = "Artifact store for Agent Action Capsules: exact sealed Capsules, Producer Envelopes and originals with retention and purge, on JSONL, memory, SQLite, MySQL or PostgreSQL."
-repository = "https://github.com/action-state-group/capsule-emit"
+repository = "https://github.com/action-state-group/capsule-evidence"
 readme = "README.md"
 keywords = ["scitt", "agent-action-capsule", "evidence", "storage"]
 categories = ["cryptography", "database"]
 include = ["/src/**/*.rs", "/src/conformance_vectors.json", "/src/*.sql", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE"]
 
 [lib]
-name = "capsule_emit_artifact"
+name = "capsule_evidence_artifact"
 path = "src/lib.rs"
 
 [features]

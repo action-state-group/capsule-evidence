@@ -26,10 +26,10 @@ import time
 
 import pytest
 
-import capsule_emit.core as core
-from capsule_emit import seal, witness
-from capsule_emit.checkpoint import Grade
-from capsule_emit.status import compute_status, render_status
+import capsule_evidence.core as core
+from capsule_evidence import seal, witness
+from capsule_evidence.checkpoint import Grade
+from capsule_evidence.status import compute_status, render_status
 
 
 @pytest.fixture(autouse=True)

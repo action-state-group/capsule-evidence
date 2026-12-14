@@ -3,7 +3,7 @@
 """Goose capsule demo — 3-capsule chain incl. a real HITL denial, live anchor.
 
 Simulates exactly what Goose does when it calls tools in the po-agent MCP
-server: each wrapped function is invoked, capsule-emit seals INPUT + OUTPUT
+server: each wrapped function is invoked, capsule-evidence seals INPUT + OUTPUT
 digests into a ledger row, and agent-action-capsule verifies the capsule
 offline.
 
@@ -35,7 +35,7 @@ All three are:
 "Any Goose tool call → verifiable record, in one decorator."
 
 Run:
-    pip install "capsule-emit[dev]"
+    pip install "capsule-evidence[dev]"
     python examples/goose-capsule/demo.py             # default: live anchor
     python examples/goose-capsule/demo.py --no-anchor # offline mode only
 
@@ -45,12 +45,12 @@ What Goose does (the same path as this demo):
       ↓  tool_call { name="submit_order", arguments={…} }
     po-agent MCP server (examples/goose-capsule/server.py)
       @server.tool()      ← MCP layer (Goose connects via stdio)
-      @emitter.tool()     ← capsule-emit seals here
+      @emitter.tool()     ← capsule-evidence seals here
       → capsule-ledger/ += { capsule_id, action_id, … }
       ↑  tool_result
 
 Connect the real Goose extension (no LLM required for sealing):
-    1. pip install "capsule-emit[mcp]" mcp
+    1. pip install "capsule-evidence[mcp]" mcp
     2. Add to ~/.config/goose/config.yaml (see server.py header)
     3. goose run -t "call submit_order with vendor=Frobozz, amount=1240.19, po_number=PO-7777"
     4. agent-action-capsule verify --store capsule-ledger
@@ -75,10 +75,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from scitt_cose import verify_receipt
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.signing import verify_store_signed
 
 # Parsed before any demo step runs, so --help prints and exits with no
 # network call.

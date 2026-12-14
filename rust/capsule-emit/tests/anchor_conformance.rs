@@ -23,7 +23,7 @@
 //! The harness's own test (a server that never becomes ready is killed and
 //! reaped) needs none of that and runs on Unix in a plain `cargo test`.
 
-use capsule_emit::anchor::AnchorClient;
+use capsule_evidence::anchor::AnchorClient;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};

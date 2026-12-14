@@ -6,10 +6,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use capsule_emit_artifact::conformance::{self, diff};
-use capsule_emit_artifact::postgres::postgres::{Client, NoTls};
-use capsule_emit_artifact::postgres::{PostgresStore, SCHEMA};
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::conformance::{self, diff};
+use capsule_evidence_artifact::postgres::postgres::{Client, NoTls};
+use capsule_evidence_artifact::postgres::{PostgresStore, SCHEMA};
+use capsule_evidence_artifact::{
     IndexStore, Query, Record, RecordClass, RetentionState, Store, StoreOptions, TxStore,
 };
 use cll::log::{postgres::PostgresStore as CllStore, AppendInput, LogTransaction, Transactional};
@@ -24,7 +24,7 @@ fn trusted() -> Vec<Vec<u8>> {
     vec![hex::decode(&conformance::vectors().keys["trusted"]).unwrap()]
 }
 
-fn code<T: std::fmt::Debug>(result: capsule_emit_artifact::Result<T>) -> &'static str {
+fn code<T: std::fmt::Debug>(result: capsule_evidence_artifact::Result<T>) -> &'static str {
     result.unwrap_err().code().unwrap_or("storage")
 }
 
@@ -483,7 +483,7 @@ impl Drop for TwoSchemas {
     }
 }
 
-fn provision(store: &PostgresStore) -> [capsule_emit_artifact::Result<()>; 3] {
+fn provision(store: &PostgresStore) -> [capsule_evidence_artifact::Result<()>; 3] {
     [
         store.init(),
         store.init_index(&["operator"]),

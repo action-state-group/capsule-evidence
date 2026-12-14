@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """``stamp_capsule_reference``: the span-to-capsule reference in the AAC
-telemetry-binding profile's field names (capsule-emit#517)."""
+telemetry-binding profile's field names (capsule-evidence#517)."""
 from __future__ import annotations
 
 import re
 
 import pytest
 
-from capsule_emit.holds import Action, HoldEngine
-from capsule_emit.otel import (
+from capsule_evidence.holds import Action, HoldEngine
+from capsule_evidence.otel import (
     ACTION_VERB_ATTRIBUTE,
     DECISION_ATTRIBUTE,
     PROFILE_DECISIONS,
@@ -129,10 +129,10 @@ def test_attribute_names_and_decisions_are_the_profiles():
 
 
 def test_the_aac_capsule_id_placeholder_writer_is_gone():
-    """capsule-emit#579: no code writes the old placeholder attribute; the
+    """capsule-evidence#579: no code writes the old placeholder attribute; the
     profile's receipt.digest replaces it."""
-    import capsule_emit.otel as otel
-    import capsule_emit.otel.processor as processor
+    import capsule_evidence.otel as otel
+    import capsule_evidence.otel.processor as processor
 
     for name in ("stamp_reverse_join", "REVERSE_JOIN_ATTRIBUTE"):
         assert not hasattr(otel, name) and name not in otel.__all__

@@ -10,17 +10,17 @@ from cll.log.memory import MemoryStore
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from test_result_append import _record, store  # noqa: F401
 
-from capsule_emit import cli
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.record import encode_record
-from capsule_emit.produce import BuiltPayload, sign
-from capsule_emit.result import append_result
-from capsule_emit.signing import LocalKeypairSigner
-from capsule_emit.store_backed_ledger import Ledger
+from capsule_evidence import cli
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.record import encode_record
+from capsule_evidence.produce import BuiltPayload, sign
+from capsule_evidence.result import append_result
+from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.store_backed_ledger import Ledger
 
 
 def _mldsa(tmp_path, name):
-    from capsule_emit.produce import new_mldsa65_signing_identity
+    from capsule_evidence.produce import new_mldsa65_signing_identity
 
     key = LocalKeypairSigner(tmp_path / name, algorithm="ML-DSA-65")._private_key
     identity = new_mldsa65_signing_identity(key)

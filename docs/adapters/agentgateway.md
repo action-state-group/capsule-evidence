@@ -46,11 +46,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -68,7 +68,7 @@ verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[agentgateway]"
+pip install "capsule-evidence[agentgateway]"
 CAPSULE_WITNESS=off python examples/agentgateway-capsule/demo.py
 ```
 
@@ -80,7 +80,7 @@ an output digest and verify fails. The demo seals to a throwaway ledger and
 checks it for you. The same behavior was re-executed against the released
 agentgateway **v1.5.0** binary on this package at **0.8.2** — a refused call,
 both processor orderings, the pending-plan TTL, and two overlapping HTTP
-sessions — with every ledger `VALID` under `capsule-emit verify`; the configs
+sessions — with every ledger `VALID` under `capsule-evidence verify`; the configs
 and what each case sealed are under
 [Running it against a real gateway](#running-it-against-a-real-gateway).
 In your own deployment the wiring is one processor entry under `mcpGuardrails`
@@ -146,11 +146,11 @@ the processor ([Trace context](#trace-context-and-the-trace-join)).
   chain offline — an accepted witness checkpoint is the outside reference for
   that, and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, and
   so does one with the signatures stripped, unless you pass `--require-signature`
@@ -166,7 +166,7 @@ the processor ([Trace context](#trace-context-and-the-trace-join)).
 ## Reference
 
 `CapsuleEmitServicer` is the foundation of this extension. agentgateway (an AAIF —
-Agentic AI Foundation — project) is a high-performance Rust proxy for MCP, A2A, LLM, REST, and gRPC traffic. Its native `mcpGuardrails` hook lets an external Python gRPC service inspect or audit every MCP call before it reaches the upstream server — this is where capsule-emit plugs in.
+Agentic AI Foundation — project) is a high-performance Rust proxy for MCP, A2A, LLM, REST, and gRPC traffic. Its native `mcpGuardrails` hook lets an external Python gRPC service inspect or audit every MCP call before it reaches the upstream server — this is where capsule-evidence plugs in.
 
 ## How it works
 
@@ -174,10 +174,10 @@ Agentic AI Foundation — project) is a high-performance Rust proxy for MCP, A2A
 LLM agent
   ↓  MCP tools/call
 agentgateway (Rust proxy, port 3000)
-  ↓  mcpGuardrails gRPC CheckRequest  → capsule-emit ExtMcp service (port 50051): PLANNED capsule sealed
+  ↓  mcpGuardrails gRPC CheckRequest  → capsule-evidence ExtMcp service (port 50051): PLANNED capsule sealed
   ↓  forwards to upstream MCP server
   ↑  response from upstream
-  ↑  mcpGuardrails gRPC CheckResponse → capsule-emit: CONFIRMED (or FAILED) capsule sealed, chained to the planned one
+  ↑  mcpGuardrails gRPC CheckResponse → capsule-evidence: CONFIRMED (or FAILED) capsule sealed, chained to the planned one
   ↑  response to LLM agent
 ```
 
@@ -190,7 +190,7 @@ capsule. A call that never produces a response — rejected by a guardrail proce
 after this one, an upstream transport error, a gateway restart — leaves its planned capsule
 as the record of the attempt instead of nothing. Same shape as the LangChain listener.
 
-**Consequential vs. read-only filter** is handled at the gateway config layer: only `tools/call` is listed in `methods`, so `tools/list`, `resources/read`, and every other read-only MCP method bypass the hook entirely — they never reach capsule-emit.
+**Consequential vs. read-only filter** is handled at the gateway config layer: only `tools/call` is listed in `methods`, so `tools/list`, `resources/read`, and every other read-only MCP method bypass the hook entirely — they never reach capsule-evidence.
 
 > **Allow-list, not deny-all.** The `methods:` config is an explicit allow-list:
 > methods not listed pass through un-sealed. For current MCP this is safe —
@@ -203,12 +203,12 @@ as the record of the attempt instead of nothing. Same shape as the LangChain lis
 ## Install
 
 ```sh
-pip install "capsule-emit[agentgateway]"
+pip install "capsule-evidence[agentgateway]"
 ```
 
 ## Quick start
 
-**1. Start the capsule-emit ExtMcp gRPC service:**
+**1. Start the capsule-evidence ExtMcp gRPC service:**
 
 ```sh
 # Env vars for your deployment
@@ -216,9 +216,9 @@ export CAPSULE_LEDGER=/var/log/capsule-ledger
 export CAPSULE_OPERATOR=acme-co
 export CAPSULE_DEVELOPER=agentgateway-agent@v1
 
-capsule-emit-agentgateway        # listens on :50051 by default
-# or: python -m capsule_emit.adapters.agentgateway
-# or: CAPSULE_PORT=50051 capsule-emit-agentgateway
+capsule-evidence-agentgateway        # listens on :50051 by default
+# or: python -m capsule_evidence.adapters.agentgateway
+# or: CAPSULE_PORT=50051 capsule-evidence-agentgateway
 ```
 
 **2. Configure agentgateway to call it (`config.yaml`):**
@@ -233,7 +233,7 @@ binds:
               mcpGuardrails:
                 processors:
                   - kind: remote
-                    host: "localhost:50051"   # capsule-emit ExtMcp gRPC service
+                    host: "localhost:50051"   # capsule-evidence ExtMcp gRPC service
                     methods:
                       "tools/call": full      # request + response for tool calls ONLY
                     failureMode: failOpen     # capsule outage degrades gracefully
@@ -276,13 +276,13 @@ Every `tools/call` routed through agentgateway now seals a planned capsule and a
 ## Verify a session
 
 ```sh
-capsule-emit verify --store /var/log/capsule-ledger
+capsule-evidence verify --store /var/log/capsule-ledger
 ```
 
 Or inspect the last 10 capsules:
 
 ```sh
-capsule-emit ledger --store /var/log/capsule-ledger --limit 10
+capsule-evidence ledger --store /var/log/capsule-ledger --limit 10
 ```
 
 ## Environment variables
@@ -325,7 +325,7 @@ call caused an effect.
 writes (OTLP/JSON, one document or JSON Lines, several files allowed):
 
 ```sh
-python -m capsule_emit.adapters.agentgateway_join \
+python -m capsule_evidence.adapters.agentgateway_join \
     --ledger ./capsule-ledger --traces traces.json
 ```
 
@@ -412,7 +412,7 @@ pairing is only ever *asserted* when it is unambiguous:
 
 **Processor order matters.** Processors run in the order listed and the first `Reject`
 short-circuits the request phase; the response phase never runs for that call. List
-capsule-emit **after** any processor that can reject a call if you want every outcome
+capsule-evidence **after** any processor that can reject a call if you want every outcome
 chained (the refusal is then invisible to the ledger); list it **first** if you want the
 refused attempt on record as a planned capsule — at the cost that the *next* response in
 that session is sealed unresolved unless the TTL has cleared the orphan. For concurrent
@@ -421,18 +421,18 @@ a per-call identifier in the proto would make them paired.
 
 ## Or tell your coding agent
 
-> Add the capsule-emit agentgateway extension to our mcpGuardrails config so every tools/call is sealed as an Agent Action Capsule.
+> Add the capsule-evidence agentgateway extension to our mcpGuardrails config so every tools/call is sealed as an Agent Action Capsule.
 
 ## failureMode options
 
-| Mode | Behavior when capsule-emit is unreachable |
+| Mode | Behavior when capsule-evidence is unreachable |
 |---|---|
 | `failOpen` | Tool call continues; no capsule sealed. Use for observability-only deployments. |
 | `failClosed` | Tool call is rejected with a policy error. Use when the audit trail is a hard requirement. |
 
 ## Integration surface
 
-capsule-emit implements the `agentgateway.dev.ext_mcp.ExtMcp` gRPC service, defined in agentgateway's `ext_mcp.proto`. The Python stubs (`python/capsule_emit/adapters/ext_mcp_pb2.py`) are committed to the repo and require only `grpcio>=1.60` at runtime.
+capsule-evidence implements the `agentgateway.dev.ext_mcp.ExtMcp` gRPC service, defined in agentgateway's `ext_mcp.proto`. The Python stubs (`python/capsule_evidence/adapters/ext_mcp_pb2.py`) are committed to the repo and require only `grpcio>=1.60` at runtime.
 
 ## Running it against a real gateway
 
@@ -440,7 +440,7 @@ _Executed 2026-09-14 on 0.8.1; re-executed 2026-09-17 on the released 0.8.2._
 
 **Re-execution on the released 0.8.2 wheel (2026-09-17, macOS arm64, agentgateway v1.5.0,
 `@modelcontextprotocol/server-everything`, their `manifests/jwt` sample key, `CAPSULE_WITNESS=off`).**
-Four cases, each ledger `VALID` under `capsule-emit verify`:
+Four cases, each ledger `VALID` under `capsule-evidence verify`:
 
 | case | what was sealed |
 |---|---|
@@ -563,7 +563,7 @@ prove who sealed them or when, and a holder could re-seal the ledger under a fre
 ## The refused call, against a real gateway (executed 2026-09-15)
 
 Same binary (v1.5.0), same JWT setup, this adapter at the commit that introduced the
-planned/outcome shape, with a second `mcpGuardrails` processor listed **after** capsule-emit
+planned/outcome shape, with a second `mcpGuardrails` processor listed **after** capsule-evidence
 that rejects `echo` when the message contains `forbidden`. Calls in one session:
 `echo hello` → `echo forbidden` → `echo world` → `no_such_tool`.
 
@@ -587,7 +587,7 @@ response phase for the refused call, and a seal-at-response design had nothing t
 Record `[4]` is what it wrote instead — sealed under the refused call's arguments with the
 next call's result, a verifying, false record. Now the pairing is declared unresolved and
 both candidate planned ids are named. With the rejecting processor listed *before*
-capsule-emit, the refused call is never shown to this processor and every remaining
+capsule-evidence, the refused call is never shown to this processor and every remaining
 outcome pairs cleanly; choose the order for what you want on record. The
 `isError: true` result from the backend (`Tool no_such_tool not found`) seals as
 `verdict=errored`, `effect.status=failed`, chained — it used to seal as `executed`.

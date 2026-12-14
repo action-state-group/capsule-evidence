@@ -5,7 +5,7 @@ import type { Store } from "../../src/artifact/index.js";
 import { makeRecord } from "./fixture.js";
 
 // AAC's proofSourceFromCll(backend, records) takes any RecordStore; an
-// artifact Store is one, so capsule-emit adds no Evidence Bundle adapter.
+// artifact Store is one, so capsule-evidence adds no Evidence Bundle adapter.
 describe("artifact Store as AAC's bundle RecordStore", () => {
   it("is assignable to RecordStore and reports a missing record as not_found", async () => {
     const { record, trusted } = await makeRecord();

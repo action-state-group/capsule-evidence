@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Acceptance tests for anchored honesty (capsule-emit#43).
+"""Acceptance tests for anchored honesty (capsule-evidence#43).
 
 ``EmitResult.anchored`` MUST NOT be True unless a real ``AnchorResult``
 confirmed the submission — it must never be set merely because anchoring was
@@ -34,7 +34,7 @@ import warnings
 import pytest
 from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM, build_stub_receipt_b64
 
-from capsule_emit import seal
+from capsule_evidence import seal
 
 _WORKTREE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -341,9 +341,9 @@ def test_anchor_false_never_submits(stub_ts, tmp_ledger):
 
 _SUBPROCESS_SCRIPT = """
 import sys
-import capsule_emit
+import capsule_evidence
 
-result = capsule_emit.seal(
+result = capsule_evidence.seal(
     None,
     action="anchor-honesty/subprocess-exit",
     operator="o",
@@ -378,7 +378,7 @@ def test_subprocess_exit_lands_when_ts_is_slow_but_reachable(stub_ts, tmp_path):
     """The submission is dispatched, the process exits almost immediately, but
     the atexit join keeps the interpreter alive long enough for the slow-but-
     reachable TS to actually receive it — the fix for the exact race filed in
-    capsule-emit#43 (real signing-ceremony repro)."""
+    capsule-evidence#43 (real signing-ceremony repro)."""
     base_url, received = stub_ts
     ledger_path = str(tmp_path / "capsule-ledger")
 
@@ -428,7 +428,7 @@ def test_track_pending_anchor_sweeps_completed_entries():
     without needing a blocking wait or an on_result callback."""
     from agent_action_capsule.anchor import AnchorError, AnchorFuture
 
-    from capsule_emit import core
+    from capsule_evidence import core
 
     core._pending_anchors.clear()
     try:

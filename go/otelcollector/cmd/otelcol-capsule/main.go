@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/collector/receiver/otlpreceiver"
 	"go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
 
-	"github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter"
+	"github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter"
 )
 
 func components() (otelcol.Factories, error) {

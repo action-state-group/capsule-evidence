@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.crewai import CrewAICapsuleEmitter
-from capsule_emit.adapters.hermes import HermesCapsuleEmitter
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
+from capsule_evidence.adapters.hermes import HermesCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Fixtures / helpers
@@ -316,7 +316,7 @@ def test_hermes_large_input(tmp_ledger):
 
 def test_langchain_on_tool_end_basic(tmp_ledger):
     pytest.importorskip("langchain_core")
-    from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+    from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
     emitter = make_emitter(LangChainCapsuleEmitter, tmp_ledger)
     emitter.on_tool_start({"name": "search"}, "query", run_id="r1")
@@ -328,7 +328,7 @@ def test_langchain_on_tool_end_basic(tmp_ledger):
 
 def test_langchain_on_tool_error_discards_pending(tmp_ledger):
     pytest.importorskip("langchain_core")
-    from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+    from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
     emitter = make_emitter(LangChainCapsuleEmitter, tmp_ledger)
     emitter.on_tool_start({"name": "search"}, "query", run_id="r2")
@@ -340,7 +340,7 @@ def test_langchain_on_tool_error_discards_pending(tmp_ledger):
 
 def test_langchain_unknown_run_id_tool_end(tmp_ledger):
     pytest.importorskip("langchain_core")
-    from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+    from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
     emitter = make_emitter(LangChainCapsuleEmitter, tmp_ledger)
     emitter.on_tool_end("output", run_id="unknown")
@@ -351,7 +351,7 @@ def test_langchain_unknown_run_id_tool_end(tmp_ledger):
 
 def test_langchain_on_tool_start_no_serialized(tmp_ledger):
     pytest.importorskip("langchain_core")
-    from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+    from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
     emitter = make_emitter(LangChainCapsuleEmitter, tmp_ledger)
     emitter.on_tool_start(None, "input", run_id="r3")
@@ -364,7 +364,7 @@ def test_langchain_on_tool_start_no_serialized(tmp_ledger):
 
 def test_langchain_large_output(tmp_ledger):
     pytest.importorskip("langchain_core")
-    from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+    from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
     emitter = make_emitter(LangChainCapsuleEmitter, tmp_ledger)
     emitter.on_tool_start({"name": "fetch"}, "url", run_id="r4")

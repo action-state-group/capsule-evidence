@@ -6,7 +6,7 @@ the full day-1 loop. ~5 minutes.
 ## 1. Install
 
 ```console
-$ pip install capsule-emit
+$ pip install capsule-evidence
 ```
 
 ## 2. Seal an action
@@ -15,7 +15,7 @@ Say your agent just wrote a purchase order. Add one call right after it happens.
 Paste this into a file `first.py`:
 
 ```python
-from capsule_emit import seal
+from capsule_evidence import seal
 
 # ... your agent just did this ...
 result = {"po_id": "PO-7781"}
@@ -64,7 +64,7 @@ Here's the part that matters: that `seal()` didn't just make one record — it
 the running trail of everything your agent does. Look at it:
 
 ```console
-$ capsule-emit ledger view ./capsule-ledger
+$ capsule-evidence ledger view ./capsule-ledger
 
 capsule ledger: ./capsule-ledger  (1 record(s))
 
@@ -138,7 +138,7 @@ needs to rely on it.
 adapter does it for you — see [docs/adapters](../adapters/). Or paste this to your
 coding agent:
 
-> Add `capsule-emit` to this project: `pip install capsule-emit`, and after each
+> Add `capsule-evidence` to this project: `pip install capsule-evidence`, and after each
 > action that writes data or has a real-world effect, call `seal({...}, action=...,
 > operator="acme-co", developer="<this-agent>@v1", agent_output=..., effect={...})`.
 > Show me the diff.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit#578: ``status`` and ``verify --store`` count backfilled
+"""capsule-evidence#578: ``status`` and ``verify --store`` count backfilled
 records (``provenance_mode.mode == "backfilled"``) apart from contemporaneous
 ones, show each record's declared top-level ``provenance`` as its own
 dimension, and count a padding leaf in no group."""
@@ -15,9 +15,9 @@ import pytest
 from agent_action_capsule.canonical import FloatInDigestError, compute_capsule_id
 from test_otel_backfill import _effect, _write
 
-from capsule_emit import cli, seal, signing, status
-from capsule_emit.builder import build_capsule
-from capsule_emit.otel import seal_otlp_file
+from capsule_evidence import cli, seal, signing, status
+from capsule_evidence.builder import build_capsule
+from capsule_evidence.otel import seal_otlp_file
 
 
 def _signed(capsule: dict) -> dict:

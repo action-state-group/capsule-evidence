@@ -12,9 +12,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from test_artifact_store import INDEX_TABLES, MYSQL, POSTGRES, TRUSTED, need, postgres_connection, record
 
-from capsule_emit.artifact import PURGED, ConflictError, InvalidError, NotFoundError, TxStore, conformance
-from capsule_emit.artifact.index import IndexStore
-from capsule_emit.artifact.postgres import SCHEMA, PostgresArtifactStore
+from capsule_evidence.artifact import PURGED, ConflictError, InvalidError, NotFoundError, TxStore, conformance
+from capsule_evidence.artifact.index import IndexStore
+from capsule_evidence.artifact.postgres import SCHEMA, PostgresArtifactStore
 
 NAMESPACE = "py-pg-tx"
 
@@ -233,7 +233,7 @@ def test_retries_are_bounded(monkeypatch, sqlstate, calls):
         seen.append(1)
         raise _SqlState(sqlstate)
 
-    monkeypatch.setattr("capsule_emit.artifact.postgres.time.sleep", lambda _s: None)
+    monkeypatch.setattr("capsule_evidence.artifact.postgres.time.sleep", lambda _s: None)
     with pytest.raises(_SqlState):
         store._retry(run)
     assert len(seen) == calls

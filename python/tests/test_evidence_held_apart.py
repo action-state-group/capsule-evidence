@@ -11,11 +11,11 @@ from agent_action_capsule.bundle import decode_fragment
 from test_sql_ledger_read import _record
 from test_verification_comment import BASE_URL, _ledger
 
-from capsule_emit import ledger
-from capsule_emit.cli import main
-from capsule_emit.sql_ledger import ENTRY, Record, SqlLedger
-from capsule_emit.surface import log
-from capsule_emit.verification_comment import VerificationCommentError, build_verification_comment
+from capsule_evidence import ledger
+from capsule_evidence.cli import main
+from capsule_evidence.sql_ledger import ENTRY, Record, SqlLedger
+from capsule_evidence.surface import log
+from capsule_evidence.verification_comment import VerificationCommentError, build_verification_comment
 
 MARK = "checks_ok  unsigned_capsule, not verified evidence"
 

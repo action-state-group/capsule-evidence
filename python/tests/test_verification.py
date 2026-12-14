@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``capsule_emit.verification`` is agent-action-capsule's verifier, not a
+"""``capsule_evidence.verification`` is agent-action-capsule's verifier, not a
 second one: the same functions, so the same verdict for every capsule."""
 
 from __future__ import annotations
 
 import agent_action_capsule
 
-from capsule_emit import seal
-from capsule_emit.verification import verify_capsule, verify_store
+from capsule_evidence import seal
+from capsule_evidence.verification import verify_capsule, verify_store
 
 
 def _sealed(tmp_path):

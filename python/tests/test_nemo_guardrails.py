@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from capsule_emit.adapters.nemo_guardrails import (
+from capsule_evidence.adapters.nemo_guardrails import (
     ACTION_PARAM_NAME,
     DECISION_ALLOW,
     DECISION_BLOCK,
@@ -607,15 +607,15 @@ def test_module_imports_without_nemoguardrails_installed(monkeypatch):
         return real_import(name, *a, **kw)
 
     monkeypatch.setattr("builtins.__import__", blocked)
-    monkeypatch.delitem(sys.modules, "capsule_emit.adapters.nemo_guardrails", raising=False)
-    mod = importlib.import_module("capsule_emit.adapters.nemo_guardrails")
+    monkeypatch.delitem(sys.modules, "capsule_evidence.adapters.nemo_guardrails", raising=False)
+    mod = importlib.import_module("capsule_evidence.adapters.nemo_guardrails")
     assert mod.NeMoRailsCore is not None
     with pytest.raises(ImportError):
         mod.register_capsule_log_adapter()
 
 
 def test_public_names_are_exported():
-    import capsule_emit.adapters.nemo_guardrails as m
+    import capsule_evidence.adapters.nemo_guardrails as m
 
     for name in m.__all__:
         assert hasattr(m, name), name
@@ -811,7 +811,7 @@ tracing:
 """
     )
     (cfg_dir / "config.py").write_text(
-        "from capsule_emit.adapters.nemo_guardrails import register_capsule_log_adapter\n"
+        "from capsule_evidence.adapters.nemo_guardrails import register_capsule_log_adapter\n"
         "\n\ndef init(app):\n    register_capsule_log_adapter()\n"
     )
     rails = LLMRails(RailsConfig.from_path(str(cfg_dir)), llm=FakeLLMModel(responses=["Yes"]))

@@ -16,11 +16,11 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters._base import CapsuleEmitterBase
-from capsule_emit.adapters.crewai import CrewAICapsuleEmitter
-from capsule_emit.adapters.hermes import HermesCapsuleEmitter
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters._base import CapsuleEmitterBase
+from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
+from capsule_evidence.adapters.hermes import HermesCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -83,7 +83,7 @@ def test_base_no_model_when_not_set(tmp_path):
 # ---------------------------------------------------------------------------
 
 pytest.importorskip("langchain_core", reason="langchain-core not installed")
-from capsule_emit.adapters.langchain import (  # noqa: E402
+from capsule_evidence.adapters.langchain import (  # noqa: E402
     LangChainCapsuleEmitter,
     _extract_model_from_serialized,
 )

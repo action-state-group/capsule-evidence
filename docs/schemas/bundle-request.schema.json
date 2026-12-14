@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/action-state-group/capsule-emit/blob/main/docs/schemas/bundle-request.schema.json",
+  "$id": "https://github.com/action-state-group/capsule-evidence/blob/main/docs/schemas/bundle-request.schema.json",
   "title": "Bundle request / response",
   "description": "The graduated bundle-request primitive — see ../a2a-request-shape.md for prose. Defines both the request envelope and the three-state response envelope.",
   "$defs": {

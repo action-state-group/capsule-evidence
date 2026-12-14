@@ -15,7 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // ShelfConfig assembles a Shelf: one profile's books in one SQLite file.

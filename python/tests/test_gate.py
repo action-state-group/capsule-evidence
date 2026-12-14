@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for the capsule-emit gate (wicket) module.
+"""Tests for the capsule-evidence gate (wicket) module.
 
 Covers:
 - run_gate: all pass -> GateResult.passed True
@@ -17,17 +17,17 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.constraints.apache import AmountUnderCap, VendorKnown
-from capsule_emit.gate import (
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.constraints.apache import AmountUnderCap, VendorKnown
+from capsule_evidence.gate import (
     Constraint,
     GateBlockedError,
     GateResult,
     gate_and_emit,
     run_gate,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers

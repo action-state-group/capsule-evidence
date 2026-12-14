@@ -3,12 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use capsule_emit_artifact::conformance::{
+use capsule_evidence_artifact::conformance::{
     self, Extensions, Harness, Limits, OpenWithOptions, Status,
 };
-use capsule_emit_artifact::jsonl::JsonlStore;
-use capsule_emit_artifact::memory::MemoryStore;
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::jsonl::JsonlStore;
+use capsule_evidence_artifact::memory::MemoryStore;
+use capsule_evidence_artifact::{
     decode_record, encode_record, storage_checksum, verify_with, ArtifactError, Record,
     RecordClass, Store, StoreOptions,
 };
@@ -108,7 +108,7 @@ fn jsonl_conforms() {
 #[cfg(feature = "sqlite")]
 #[test]
 fn sqlite_conforms() {
-    use capsule_emit_artifact::sqlite::SqliteStore;
+    use capsule_evidence_artifact::sqlite::SqliteStore;
     assert_conformant(
         "sqlite",
         &Harness {
@@ -146,7 +146,7 @@ fn sqlite_conforms() {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_conforms() {
-    use capsule_emit_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
     use mysql::prelude::Queryable;
     let addr = match std::env::var("CAPSULE_STORAGE_TEST_MYSQL") {
         Ok(addr) => addr,
@@ -206,8 +206,8 @@ fn mysql_conforms() {
 #[cfg(feature = "postgres")]
 #[test]
 fn postgres_conforms() {
-    use capsule_emit_artifact::postgres::postgres::{Client, NoTls};
-    use capsule_emit_artifact::postgres::PostgresStore;
+    use capsule_evidence_artifact::postgres::postgres::{Client, NoTls};
+    use capsule_evidence_artifact::postgres::PostgresStore;
     let addr = match std::env::var("CAPSULE_STORAGE_TEST_POSTGRES") {
         Ok(addr) => addr,
         // Under CI a missing variable fails, so coverage cannot vanish.
@@ -520,8 +520,8 @@ fn content_validity(id: &str, body: &[u8], admit: &StoreOptions) -> &'static str
     if verify_with(&candidate(RecordClass::UNSIGNED_CAPSULE), &[], admit).is_ok() {
         return "capsule";
     }
-    let padding = capsule_emit_artifact::decode_strict_json(body)
-        .is_ok_and(|v| capsule_emit_artifact::is_padding(&v));
+    let padding = capsule_evidence_artifact::decode_strict_json(body)
+        .is_ok_and(|v| capsule_evidence_artifact::is_padding(&v));
     match verify_with(&candidate(RecordClass::CAPSULE), &[], admit) {
         Err(ArtifactError::Invalid(why)) if padding && why.starts_with("envelope:") => "padding",
         _ => "invalid",

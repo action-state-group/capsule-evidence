@@ -17,7 +17,7 @@ signer configuration, not ledger content; the one exception is the public key an
 [ML-DSA record](#ml-dsa-records) keeps beside itself. Each component is used through its
 interface; a reader opens the two backends and never reads tables itself.
 
-The Python implementation is `capsule_emit.sql_ledger.SqlLedger`, on SQLite
+The Python implementation is `capsule_evidence.sql_ledger.SqlLedger`, on SQLite
 (the default), MySQL and PostgreSQL. It does not contact a witness. It is
 separate from the [store-backed ledger](store-backed-ledger.md), which keeps its
 record-first order over any two backends.
@@ -76,9 +76,9 @@ signature; whoever consumes one parses and verifies it.
 ## Using it
 
 ```python
-from capsule_emit.artifact.record import Record
-from capsule_emit.signing import LocalKeypairSigner
-from capsule_emit.sql_ledger import SqlLedger
+from capsule_evidence.artifact.record import Record
+from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger import SqlLedger
 
 # An `entry` record: opaque bytes under the id the caller names.
 record = Record("ab" * 32, b"hello", b"", record_class="entry")
@@ -142,20 +142,20 @@ record whose stored key was purged through the artifact store; without a key
 such a record does not read.
 
 An ML-DSA signer cuts ML-DSA checkpoints, sent to a witness with the key in
-`Checkpoint-Key`. Anyone checking them needs the public key, which capsule-emit
+`Checkpoint-Key`. Anyone checking them needs the public key, which capsule-evidence
 writes beside the signing key (`<key>.pub.pem`).
 
 A disclosure record is bookkeeping, held as an `entry` with no stored key. Its
 signature is checked when it is written, and whoever receives the disclosure
 verifies it with the producer's key.
 
-`capsule-emit bundle` takes ML-DSA records and an ML-DSA checkpoint, with the
+`capsule-evidence bundle` takes ML-DSA records and an ML-DSA checkpoint, with the
 public key of each (it reads the file beside the ledger; `--public-key-file`
 names others). A viewer link's
 unproven bundle cannot carry an ML-DSA record, so `evidence` leaves the link
 out and says so.
 
-Reading a ledger that holds an ML-DSA `capsule` needs a capsule-emit newer than
+Reading a ledger that holds an ML-DSA `capsule` needs a capsule-evidence newer than
 0.20.0.
 
 A line a reader would report as unreadable is refused. Hold reserve checks stay

@@ -1,6 +1,6 @@
 # Contributing to capsule-evidence
 
-This repository, `capsule-evidence` (published as the `capsule-emit` packages),
+This repository, `capsule-evidence` (published as the `capsule-evidence` packages),
 is the **producer/emission layer** for the Agent Action Capsule
 specification ([`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule)).
 Contributions are welcome.
@@ -30,7 +30,7 @@ No CLA is required — the DCO is the whole agreement.
 2. **Neutrality is enforced.** A CI gate scans every PR for a reserved-vocabulary
    set (held in a repo secret, not listed here). Keep contributions vendor-neutral;
    describe *a compatible enforcement gateway* generically rather than naming one.
-3. **The spec is the source of truth.** When `capsule-emit` and the
+3. **The spec is the source of truth.** When `capsule-evidence` and the
    [`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule)
    draft disagree, fix the implementation or open an issue against the spec —
    never let the two silently diverge. A capsule produced here MUST verify with
@@ -80,9 +80,9 @@ take a log's checkpoint and return a receipt a verifier can check offline,
 with the keys those receipts are signed with. Anyone who runs one can add a
 row. No row is privileged, the maintainers' own included: rows are
 alphabetical by `name`, one per operator and endpoint, every row passes the
-same checks (`python -m capsule_emit.witness_directory witnesses.json`;
+same checks (`python -m capsule_evidence.witness_directory witnesses.json`;
 field shapes in `docs/schemas/witnesses.schema.json`), and
-`capsule_emit.witness_bindings.verify_witnesses` reads every row's keys the
+`capsule_evidence.witness_bindings.verify_witnesses` reads every row's keys the
 same way, with no built-in key for any service.
 
 Open the pull request with the directory-row template

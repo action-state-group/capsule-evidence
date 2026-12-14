@@ -7,10 +7,10 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 
-from capsule_emit_store.errors import BusyError, DeletedError, InvalidError, OverLimitError, RefusedError
-from capsule_emit_store.shelf import Shelf
+from capsule_evidence_store.errors import BusyError, DeletedError, InvalidError, OverLimitError, RefusedError
+from capsule_evidence_store.shelf import Shelf
 
 from test_shelf_stamp import script
 

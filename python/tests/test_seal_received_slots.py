@@ -16,11 +16,11 @@ from unittest import mock
 
 import pytest
 
-import capsule_emit
-import capsule_emit.surface as surface_module
-from capsule_emit import Capsule, audit, can, did, emit, received, seal, who
-from capsule_emit.core import _emit_capsule
-from capsule_emit.verification import verify_capsule as verify
+import capsule_evidence
+import capsule_evidence.surface as surface_module
+from capsule_evidence import Capsule, audit, can, did, emit, received, seal, who
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.verification import verify_capsule as verify
 
 # agent_action_capsule/__init__.py does `from .emit import ... emit`, which
 # rebinds the package's `emit` ATTRIBUTE to the re-exported function — so both
@@ -30,7 +30,7 @@ from capsule_emit.verification import verify_capsule as verify
 # target built on either is unreliable (confirmed to resolve differently
 # between Python 3.9 and 3.13's unittest.mock). importlib.import_module()
 # reads sys.modules directly, sidestepping the shadowed attribute.
-_base_emit_module = importlib.import_module("capsule_emit.builder")
+_base_emit_module = importlib.import_module("capsule_evidence.builder")
 
 
 def test_seal_returns_capsule_and_verifies_offline(tmp_path, monkeypatch):
@@ -44,8 +44,8 @@ def test_seal_returns_capsule_and_verifies_offline(tmp_path, monkeypatch):
 def test_seal_mint_result_is_a_capsule_not_a_receipt(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     capsule = seal({"a": 1}, anchor=False)
-    assert isinstance(capsule, capsule_emit.Capsule)
-    assert not hasattr(capsule_emit, "Receipt")
+    assert isinstance(capsule, capsule_evidence.Capsule)
+    assert not hasattr(capsule_evidence, "Receipt")
     # vocabulary discipline: no docstring on this surface teaches `receipt = seal(...)`
     assert "receipt = seal(" not in (surface_module.__doc__ or "")
     assert "receipt = seal(" not in (seal.__doc__ or "")
@@ -139,7 +139,7 @@ def test_slot_form_mints_a_fresh_capsule_for_a_raw_payload(tmp_path, monkeypatch
     members = action.capsule["model_attestation"]["compute_attestation"]["composed_members"]
     assert len(members) == 2
 
-    ledger_records = capsule_emit.read_ledger("capsule-ledger")
+    ledger_records = capsule_evidence.read_ledger("capsule-ledger")
     # Three ledger entries: the two freshly-minted members, plus the composition.
     assert len(ledger_records) == 3
     who_member_id = next(m["digest"] for m in members if m["slot"] == "who")
@@ -157,11 +157,11 @@ def test_slot_form_can_wrapping_a_received_capsule_is_byte_identical_to_standalo
     mandate = received(mandate_jws, type="machine-mandate", anchor=False)
 
     ledger_path = tmp_path / "capsule-ledger"
-    lines_after_receive = capsule_emit.ledger.read_ledger_entries(ledger_path)
+    lines_after_receive = capsule_evidence.ledger.read_ledger_entries(ledger_path)
 
     action = seal(can(mandate), did({"vendor": "Frobozz"}), anchor=False)
 
-    lines_after_compose = capsule_emit.ledger.read_ledger_entries(ledger_path)
+    lines_after_compose = capsule_evidence.ledger.read_ledger_entries(ledger_path)
     # Exactly one new entry (the composition) — can(mandate) did not re-append it.
     assert len(lines_after_compose) == len(lines_after_receive) + 2  # did() member + composition
 
@@ -246,12 +246,12 @@ def test_seal_nested_received_is_byte_identical_and_does_not_double_append(tmp_p
     effect = received(mandate_jws, type="machine-mandate", anchor=False)
 
     ledger_path = tmp_path / "capsule-ledger"
-    lines_before = capsule_emit.ledger.read_ledger_entries(ledger_path)
+    lines_before = capsule_evidence.ledger.read_ledger_entries(ledger_path)
 
     wrapped = seal(effect)
     assert wrapped is effect  # byte-identical: literally the same capsule
 
-    lines_after = capsule_emit.ledger.read_ledger_entries(ledger_path)
+    lines_after = capsule_evidence.ledger.read_ledger_entries(ledger_path)
     assert lines_after == lines_before  # seal() did not append a second entry
 
     result = verify(wrapped.capsule)
@@ -325,13 +325,13 @@ def test_slot_membership_is_never_inferred(tmp_path, monkeypatch):
 
 
 def test_import_discipline_noun_not_shadowed():
-    # `import capsule_emit as capsule` would shadow the `capsule` variable the
+    # `import capsule_evidence as capsule` would shadow the `capsule` variable the
     # canonical line (`capsule = seal(payload)`) assigns to. Guard: the
     # package exports no symbol literally named `capsule` for that mistake
     # to silently bind to.
-    assert not hasattr(capsule_emit, "capsule")
-    assert "capsule" not in capsule_emit.__all__
-    assert "import capsule_emit as capsule" in (capsule_emit.__doc__ or "")
+    assert not hasattr(capsule_evidence, "capsule")
+    assert "capsule" not in capsule_evidence.__all__
+    assert "import capsule_evidence as capsule" in (capsule_evidence.__doc__ or "")
 
 
 def test_compose_and_carry_are_not_public(tmp_path, monkeypatch):
@@ -339,24 +339,24 @@ def test_compose_and_carry_are_not_public(tmp_path, monkeypatch):
     # v3 flat-bind verbs are gone from __all__ and from the module namespace
     # entirely — compose()'s body survives only as the private _compose()
     # helper the slot-form calls; carry()'s body was already received()'s.
-    assert "compose" not in capsule_emit.__all__
-    assert "carry" not in capsule_emit.__all__
-    assert not hasattr(capsule_emit, "compose")
-    assert not hasattr(capsule_emit, "carry")
+    assert "compose" not in capsule_evidence.__all__
+    assert "carry" not in capsule_evidence.__all__
+    assert not hasattr(capsule_evidence, "compose")
+    assert not hasattr(capsule_evidence, "carry")
     assert not hasattr(surface_module, "compose")
     assert not hasattr(surface_module, "carry")
 
 
 def test_layer_0_imports_no_checkpoint_module():
-    # A fresh interpreter import of capsule_emit must not pull in the opt-in
+    # A fresh interpreter import of capsule_evidence must not pull in the opt-in
     # CLL/checkpoint layer as a side effect — Layer 0 works with nothing
     # configured.
     proc = subprocess.run(
         [
             sys.executable,
             "-c",
-            "import sys, capsule_emit\n"
-            "assert 'capsule_emit.checkpoint' not in sys.modules, sorted(sys.modules)",
+            "import sys, capsule_evidence\n"
+            "assert 'capsule_evidence.checkpoint' not in sys.modules, sorted(sys.modules)",
         ],
         capture_output=True,
         text=True,

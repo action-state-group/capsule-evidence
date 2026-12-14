@@ -14,7 +14,8 @@ import tempfile
 from pathlib import Path
 
 from agent_action_capsule.evidence_request import sign_refusal, verify_refusal_offline
-from capsule_emit.signing import LocalKeypairSigner
+
+from capsule_evidence.signing import LocalKeypairSigner
 
 key_path = Path(tempfile.mkdtemp()) / "key.pem"
 refusal = sign_refusal(

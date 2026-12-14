@@ -20,8 +20,8 @@ import threading
 import pytest
 from _stub_receipt import build_stub_receipt_b64, checkpoint_dict_from_cose, checkpoint_entry_hash
 
-from capsule_emit import seal, witness
-from capsule_emit.witness import WitnessRequiredError
+from capsule_evidence import seal, witness
+from capsule_evidence.witness import WitnessRequiredError
 
 
 class _StubWitnessTSHandler(http.server.BaseHTTPRequestHandler):

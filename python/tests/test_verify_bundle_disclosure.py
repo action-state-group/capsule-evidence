@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-import capsule_emit
-from capsule_emit.cli import main
+import capsule_evidence
+from capsule_evidence.cli import main
 
 
 @pytest.fixture
@@ -17,8 +17,8 @@ def disclosure_file(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     monkeypatch.chdir(tmp_path)
     ledger = tmp_path / "capsule-ledger"
-    sealed = capsule_emit.seal({"n": 1}, action="a", ledger=ledger)
-    capsule_emit.push(ledger)
+    sealed = capsule_evidence.seal({"n": 1}, action="a", ledger=ledger)
+    capsule_evidence.push(ledger)
     reveal = tmp_path / "input.json"
     reveal.write_text('{"n": 1}')
     out = tmp_path / "d.json"

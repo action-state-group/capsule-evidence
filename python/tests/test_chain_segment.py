@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for ``capsule_emit.chain_segment``, the checkpoint-chain form of history.
+"""Tests for ``capsule_evidence.chain_segment``, the checkpoint-chain form of history.
 
 Uses ``CAPSULE_WITNESS=stub`` (zero-network, real checkpoint mechanics) so these run
 hermetically; every negative case flips exactly one thing and confirms the
@@ -11,20 +11,20 @@ import dataclasses
 
 import pytest
 
-from capsule_emit import seal, signing, witness
-from capsule_emit.adjudication import (
+from capsule_evidence import seal, signing, witness
+from capsule_evidence.adjudication import (
     VERDICT_CORROBORATED,
     VERDICT_INCONCLUSIVE,
     contradicted,
     seal_adjudication,
 )
-from capsule_emit.chain_segment import (
+from capsule_evidence.chain_segment import (
     ChainSegment,
     ChainSegmentError,
     chain_segment,
     verify_chain_segment,
 )
-from capsule_emit.ledger import read_ledger_entries
+from capsule_evidence.ledger import read_ledger_entries
 
 
 @pytest.fixture(autouse=True)

@@ -1,5 +1,4 @@
-// Deprecated: use github.com/action-state-group/capsule-evidence/go
-module github.com/action-state-group/capsule-emit/go
+module github.com/action-state-group/capsule-evidence/go
 
 go 1.27.0
 

@@ -20,7 +20,7 @@ import (
 )
 
 // The answer vectors under testdata/evidence-request were produced by the
-// Python responder (capsule_emit.evidence_request.answer, capsule-emit 0.8.2);
+// Python responder (capsule_emit.evidence_request.answer, capsule-evidence 0.8.2);
 // see the README there. Reading them here is the cross-implementation check.
 func evidenceVector(t *testing.T, name string) []byte {
 	t.Helper()

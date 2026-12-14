@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``append_result``: a sealed Evidence Result capsule built by ``capsulectl
-result build`` is appended to a ledger store, and ``capsule-emit bundle`` roots
-an Evidence Bundle on it (capsule-emit#355). The records are
+result build`` is appended to a ledger store, and ``capsule-evidence bundle`` roots
+an Evidence Bundle on it (capsule-evidence#355). The records are
 ``test-vectors/capsulectl-result/``, as capsulectl wrote them."""
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ import pytest
 from agent_action_capsule.bundle import verify_bundle
 from test_record_proof import _clean_witness_state, _stamp_count, _start_stub_ts, _wait_for  # noqa: F401
 
-from capsule_emit import cli, seal
-from capsule_emit.artifact.record import decode_record, encode_record
-from capsule_emit.legacy_ledger import LegacyLedger, shared
-from capsule_emit.result import ResultRefused, append_result, append_result_file
+from capsule_evidence import cli, seal
+from capsule_evidence.artifact.record import decode_record, encode_record
+from capsule_evidence.legacy_ledger import LegacyLedger, shared
+from capsule_evidence.result import ResultRefused, append_result, append_result_file
 
 VECTORS = Path(__file__).resolve().parents[2] / "test-vectors" / "capsulectl-result"
 
@@ -108,7 +108,7 @@ def test_refuses_what_is_not_a_sealed_result_and_writes_nothing(store, record, m
 def test_the_document_must_be_bound_by_agent_input_digest():
     """A record whose document is bound by another digest field (checked directly:
     a validly sealed such record needs a re-sealed capsule)."""
-    from capsule_emit.result import _payload
+    from capsule_evidence.result import _payload
 
     result = _record("result")
     other = dataclasses.replace(

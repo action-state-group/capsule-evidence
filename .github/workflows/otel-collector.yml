@@ -9,7 +9,7 @@ on:
   pull_request:
     paths:
       - "go/**"
-      - "python/capsule_emit/**"
+      - "python/capsule_evidence/**"
       - "python/pyproject.toml"
       - "test-vectors/otel/**"
       - "python/tests/fixtures/go_collector_record.json"

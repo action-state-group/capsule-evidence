@@ -14,12 +14,12 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	artifactjsonl "github.com/action-state-group/capsule-emit/go/artifact/jsonl"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	artifactjsonl "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
 )
 
 // ArtifactStore is where a book keeps its records' originals: the payload
-// bytes a header commits by digest. It is capsule-emit's artifact store
+// bytes a header commits by digest. It is capsule-evidence's artifact store
 // contract (artifact.Store) reduced to what the book calls, so any of its
 // backends (jsonl, sqlite, mysql) serves. The store holds one
 // artifact.Record per record that has originals, keyed by the record id:
@@ -45,7 +45,7 @@ type ArtifactStore interface {
 }
 
 // OpenOriginalsFile opens, creating it when absent, the reference
-// ArtifactStore: capsule-emit's JSONL artifact store at path, under
+// ArtifactStore: capsule-evidence's JSONL artifact store at path, under
 // namespace, trusting the given keys (the book's signer key among them). It
 // suits a single writer, as the book is. The file is kept owner-only, and
 // every Put and Purge is synced to stable storage before it returns.

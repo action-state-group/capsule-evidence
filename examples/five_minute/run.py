@@ -11,7 +11,7 @@ recorded absence. It checks them offline, trusting no sender, and writes one
 local HTML page that shows both halves side by side.
 
 Run:
-    pip install capsule-emit
+    pip install capsule-evidence
     python run.py              # exit 0: bundle VALID, refusal valid and signed
     python run.py --tamper     # one byte of the bundle changed: INVALID, exit 1
 
@@ -56,10 +56,10 @@ from agent_action_capsule.evidence_request import (
 )
 from cll.checkpoint import leaf_count, verify_checkpoint_cose_offline
 
-from capsule_emit import append_to_ledger, push, seal
-from capsule_emit.evidence_file import check_evidence_file
-from capsule_emit.legacy_ledger import LegacyLedger
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence import append_to_ledger, push, seal
+from capsule_evidence.evidence_file import check_evidence_file
+from capsule_evidence.legacy_ledger import LegacyLedger
+from capsule_evidence.signing import LocalKeypairSigner
 
 ORDER = "order-1001"
 COLOR = sys.stdout.isatty() or bool(os.environ.get("FORCE_COLOR"))
@@ -87,7 +87,7 @@ def now() -> str:
 
 @contextlib.contextmanager
 def quiet():
-    """capsule-emit prints a one-time notice when no witness is configured;
+    """capsule-evidence prints a one-time notice when no witness is configured;
     the module docstring says the same thing in one line."""
     with contextlib.redirect_stderr(io.StringIO()):
         yield
@@ -400,7 +400,7 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--out", help="directory to write into (default: a new temporary directory)")
     args = parser.parse_args(argv)
     # No witness: checkpoints form locally and nothing is sent anywhere.
-    # capsule-emit reads these on every seal() and push().
+    # capsule-evidence reads these on every seal() and push().
     os.environ["CAPSULE_WITNESS"] = "stub"
     os.environ.pop("CAPSULE_WITNESS_URL", None)
     workdir = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="five-minute-"))

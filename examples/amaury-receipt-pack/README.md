@@ -26,9 +26,9 @@ capsule JSON (§5.1 of the individual I-D).
 ## Verify locally (agent-action-capsule verifier)
 
 ```bash
-pip install agent-action-capsule capsule-emit
+pip install agent-action-capsule capsule-evidence
 python3 generate.py          # produces sample_ledger.jsonl
-capsule-emit verify --store sample_ledger.jsonl
+capsule-evidence verify --store sample_ledger.jsonl
 ```
 
 Expected output: `2/2 VALID` and `2 record(s) not held as capsule, none verified
@@ -39,12 +39,12 @@ disposition invariants; substrate receipt verification is Class 2).
 ## Reproduce from scratch
 
 ```bash
-git clone https://github.com/action-state-group/capsule-emit
-cd capsule-emit
+git clone https://github.com/action-state-group/capsule-evidence
+cd capsule-evidence
 pip install -e "./python[dev]"
 cd examples/amaury-receipt-pack
 python3 generate.py
-capsule-emit verify --store sample_ledger.jsonl
+capsule-evidence verify --store sample_ledger.jsonl
 ```
 
 ## Anchor endpoint (RFC9162\_SHA256 receipts)

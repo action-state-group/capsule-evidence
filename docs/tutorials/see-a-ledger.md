@@ -17,7 +17,7 @@ verifiable capsules). Then you'll verify both yourself, from the bytes alone.
 > refund or repository read really happened — the *runs* are made up. But the
 > *capsules* are genuine: produced by real `seal()` calls, with real SHA-256
 > input/output digests, real Ed25519 signatures, and real content-addressed
-> `capsule_id`s. The committed ledgers were sealed by an earlier capsule-emit
+> `capsule_id`s. The committed ledgers were sealed by an earlier capsule-evidence
 > release; the commands below read them as committed, so their output matches
 > what is shown. Witnessing is off (`CAPSULE_WITNESS=off`) —
 > these are pure, offline capsule streams.
@@ -25,7 +25,7 @@ verifiable capsules). Then you'll verify both yourself, from the bytes alone.
 ## Set up (once)
 
 ```console
-$ pip install capsule-emit
+$ pip install capsule-evidence
 ```
 
 That pulls `agent-action-capsule` — the
@@ -80,7 +80,7 @@ Delivered 85 days ago, outside the 30-day window → ineligible → **refused**.
 ### (b) The ledger that records it
 
 ```console
-$ capsule-emit ledger view refund-support-agent/ledger.jsonl
+$ capsule-evidence ledger view refund-support-agent/ledger.jsonl
 
 capsule ledger: refund-support-agent/ledger.jsonl  (6 record(s))
 
@@ -197,7 +197,7 @@ reverting the host change.*
 ### (b) The ledger that records it
 
 ```console
-$ capsule-emit ledger view incident-investigation-agent/ledger.jsonl
+$ capsule-evidence ledger view incident-investigation-agent/ledger.jsonl
 
 capsule ledger: incident-investigation-agent/ledger.jsonl  (4 record(s))
 
@@ -338,7 +338,7 @@ wrote docs/tutorials/fixtures/incident-investigation-agent/held-run.md
 ```
 
 Run it twice — the files are byte-for-byte identical each time. With
-capsule-emit 0.18.0 they differ from the committed ledgers: newer releases seal
+capsule-evidence 0.18.0 they differ from the committed ledgers: newer releases seal
 to a later draft (`spec_version` ends `-05`) and record the refusal's link as
 `follows`, so the `capsule_id`s change and the outputs above no longer match
 exactly; every capsule still verifies. `git checkout -- refund-support-agent

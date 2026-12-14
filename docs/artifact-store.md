@@ -1,6 +1,6 @@
 # Artifact store contract
 
-This is the single written contract for capsule-emit's optional artifact store
+This is the single written contract for capsule-evidence's optional artifact store
 in every language. Each language's interface cites it, and the shared
 conformance suite in [`test-vectors/artifact-store/`](../test-vectors/artifact-store/)
 checks it. A backend, built in or written by a user, conforms when it passes that
@@ -353,7 +353,7 @@ list; a backend must not report them as `not_found`.
 
 A store may declare that it keeps no originals or does not purge. The only
 such stores are the legacy ledger backends ([legacy-ledger.md](legacy-ledger.md)),
-which put the ledgers capsule-emit has always written behind this interface.
+which put the ledgers capsule-evidence has always written behind this interface.
 A limited store validates its arguments first, then refuses with
 `unsupported`: `put` of a record that declares an original it cannot keep, and
 `purge` of a well-formed ID. It runs the conformance cases that need neither
@@ -417,7 +417,7 @@ list.
 
 Callers detect the extension at run time, like the transactional one: a Go
 type assertion to `artifact.IndexStore`, a TypeScript `isIndexStore` guard, a
-Python `IndexStore` protocol check (`capsule_emit.artifact.index`), a Rust
+Python `IndexStore` protocol check (`capsule_evidence.artifact.index`), a Rust
 `IndexStore` trait bound. Every built-in backend except the legacy ledgers
 implements it.
 
@@ -493,7 +493,7 @@ also require `durable_index` (the SQL backends).
 A consumer that reads Capsules from a store checks `record_type`, because `get`
 can return a padding record, and `class` when its store admits other classes,
 because an `entry` is not authenticated at all. Python's
-`capsule_emit.disclose.disclose(..., store=...)` reads the originals it
+`capsule_evidence.disclose.disclose(..., store=...)` reads the originals it
 discloses from any `Store`, only for the Capsule IDs of the Capsules it
 discloses, so it never asks for a padding record's ID. It reports a `purged`,
 `never_retained`, missing or undeclared original by state instead of dropping
@@ -560,7 +560,7 @@ Data written by any language opens in the others:
 
 All four languages implement record classes, the construction options and, on
 the SQL backends, `migrate()`. A release made before record classes reached its
-language, such as the Rust crate `capsule-emit-artifact` 0.0.4, writes and reads
+language, such as the Rust crate `capsule-evidence-artifact` 0.0.4, writes and reads
 `capsule` records only, with the 8 MiB limit. It reads a SQL row of
 another class as `corrupt`, because its checksum has no `class`, and a `jsonl`
 line of another class as `invalid`, because the line has no producer envelope.
@@ -593,9 +593,9 @@ factory for the backend under test:
 | Language | Runner |
 |---|---|
 | Go | `artifacttest.Run(t, artifacttest.Harness{...})` |
-| TypeScript | `runArtifactConformance(harness)` from `@action-state-group/capsule-emit/artifact/conformance` |
-| Python | `capsule_emit.artifact.conformance.run(harness)` |
-| Rust | `capsule_emit_artifact::conformance::run(&harness)` |
+| TypeScript | `runArtifactConformance(harness)` from `@action-state-group/capsule-evidence/artifact/conformance` |
+| Python | `capsule_evidence.artifact.conformance.run(harness)` |
+| Rust | `capsule_evidence_artifact::conformance::run(&harness)` |
 
 All four languages run the suite.
 

@@ -21,7 +21,7 @@ import time
 
 import pytest
 
-from capsule_emit.ledger import LedgerLockedError, _writer_lock, append_to_ledger, read_ledger
+from capsule_evidence.ledger import LedgerLockedError, _writer_lock, append_to_ledger, read_ledger
 
 
 def _cid(name: str) -> str:
@@ -144,7 +144,7 @@ def test_wait_with_timeout_raises_after_deadline_names_wait(tmp_ledger):
 # ---------------------------------------------------------------------------
 
 def _hold_lock_in_subprocess(ledger_path: str, ready_queue, release_event) -> None:
-    from capsule_emit.ledger import _writer_lock  # re-imported in the child
+    from capsule_evidence.ledger import _writer_lock  # re-imported in the child
 
     with _writer_lock(__import__("pathlib").Path(ledger_path)):
         ready_queue.put(True)

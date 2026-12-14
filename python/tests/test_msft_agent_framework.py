@@ -35,7 +35,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.adapters.msft_agent_framework import (
+from capsule_evidence.adapters.msft_agent_framework import (
     _RUN_MODEL,
     AgentFrameworkCore,
     _is_control_flow,
@@ -43,7 +43,7 @@ from capsule_emit.adapters.msft_agent_framework import (
     _messages_payload,
     _model_from_agent,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 ARGS = {"po": "PO-1", "amount": "120.00"}
 
@@ -418,24 +418,24 @@ def test_seal_runs_false_records_tool_calls_only(tmp_path):
 
 
 def test_missing_sdk_points_at_the_extra(monkeypatch):
-    import capsule_emit.adapters.msft_agent_framework as mod
+    import capsule_evidence.adapters.msft_agent_framework as mod
 
     monkeypatch.setattr(mod, "_HAVE_AGENT_FRAMEWORK", False)
-    with pytest.raises(ImportError, match=r"capsule-emit\[msft-agent-framework\]"):
+    with pytest.raises(ImportError, match=r"capsule-evidence\[msft-agent-framework\]"):
         mod.CapsuleFunctionMiddleware(operator="o", developer="d")
-    with pytest.raises(ImportError, match=r"capsule-emit\[msft-agent-framework\]"):
+    with pytest.raises(ImportError, match=r"capsule-evidence\[msft-agent-framework\]"):
         mod.capsule_middleware(operator="o", developer="d")
 
 
 def test_missing_sdk_install_hint_excludes_the_broken_otel_release(monkeypatch):
     # agent-framework-core fails at import with opentelemetry-api 1.46.0
-    # (capsule-emit#563), so the hint a reader copies must exclude it.
-    import capsule_emit.adapters.msft_agent_framework as mod
+    # (capsule-evidence#563), so the hint a reader copies must exclude it.
+    import capsule_evidence.adapters.msft_agent_framework as mod
 
     monkeypatch.setattr(mod, "_HAVE_AGENT_FRAMEWORK", False)
     with pytest.raises(ImportError) as err:
         mod.capsule_middleware(operator="o", developer="d")
     # The command is a line of its own, so a reader can copy it whole.
-    assert 'pip install "capsule-emit[msft-agent-framework]" "opentelemetry-api!=1.46.0"' in str(
+    assert 'pip install "capsule-evidence[msft-agent-framework]" "opentelemetry-api!=1.46.0"' in str(
         err.value
     ).splitlines()

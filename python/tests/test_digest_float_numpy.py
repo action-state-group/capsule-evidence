@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A float held in a numpy array or scalar is refused (capsule-emit#433).
+"""A float held in a numpy array or scalar is refused (capsule-evidence#433).
 
 The legacy ``default=str`` fallback used to seal it via ``repr()``, which §5.1
 forbids and ``verify_input_digest`` cannot reproduce. The walk decides by dtype
@@ -13,7 +13,7 @@ import json
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError
 
-from capsule_emit.core import _digest
+from capsule_evidence.core import _digest
 
 np = pytest.importorskip("numpy")
 

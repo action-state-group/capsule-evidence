@@ -22,7 +22,7 @@ from pathlib import Path
 
 from agent_action_capsule.bundle import build_unproven_bundle
 
-from capsule_emit import seal
+from capsule_evidence import seal
 
 OUT = Path(__file__).resolve().parents[1] / "vectors.json"
 LOCATIONS = ["https://bundles.example.org/b/1.json", "ipfs://bafyexample"]

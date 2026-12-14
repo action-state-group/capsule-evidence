@@ -5,7 +5,7 @@
 //! bytes.
 //!
 //! ```text
-//! cargo run -p capsule-emit-artifact --all-features --example interlock -- \
+//! cargo run -p capsule-evidence-artifact --all-features --example interlock -- \
 //!     <phase> <jsonl|sqlite|mysql|postgres> <target> <namespace> <vectors-dir>
 //! ```
 //!
@@ -15,12 +15,12 @@
 use std::io::Write;
 use std::path::Path;
 
-use capsule_emit_artifact::jsonl::JsonlStore;
-use capsule_emit_artifact::mysql::MysqlStore;
-use capsule_emit_artifact::postgres::postgres::{Client, NoTls};
-use capsule_emit_artifact::postgres::PostgresStore;
-use capsule_emit_artifact::sqlite::SqliteStore;
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::jsonl::JsonlStore;
+use capsule_evidence_artifact::mysql::MysqlStore;
+use capsule_evidence_artifact::postgres::postgres::{Client, NoTls};
+use capsule_evidence_artifact::postgres::PostgresStore;
+use capsule_evidence_artifact::sqlite::SqliteStore;
+use capsule_evidence_artifact::{
     encode_record, storage_checksum, Query, Record, RecordClass, Result, Store, StoreOptions,
 };
 use serde_json::Value;

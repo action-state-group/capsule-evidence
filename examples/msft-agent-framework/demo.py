@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same pattern
-     capsule-emit's own test suite uses) — no network, no live anchor.
+     capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Drives FOUR real ``agent_framework.Agent`` runs with the capsule middleware
      registered through the public ``Agent(..., middleware=[...])`` kwarg. No fork,
      no monkeypatch, no model-provider credentials: the chat client is a scripted
@@ -25,7 +25,7 @@ What this demo does, end to end, with no external service and no LLM key:
 
   3. Reads the ledger back and runs ``verify()`` over every sealed capsule —
      the same offline check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report.
 
 This middleware is OBSERVATION ONLY. The seam it rides is in-path — a middleware here
@@ -35,7 +35,7 @@ seals, and always calls ``call_next()``. Runs 3 and 4 show it *recording* a refu
 some other middleware performed.
 
 Run:
-    pip install "capsule-emit[msft-agent-framework]" "opentelemetry-api!=1.46.0"
+    pip install "capsule-evidence[msft-agent-framework]" "opentelemetry-api!=1.46.0"
     python examples/msft-agent-framework/demo.py
 
 opentelemetry-api 1.46.0 is excluded because agent-framework-core fails at import
@@ -56,9 +56,9 @@ import sys
 import tempfile
 import threading
 
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -209,7 +209,7 @@ async def drive(ledger: pathlib.Path, anchor_url: str) -> None:
         MiddlewareTermination,
     )
 
-    from capsule_emit.adapters.msft_agent_framework import capsule_middleware
+    from capsule_evidence.adapters.msft_agent_framework import capsule_middleware
 
     def agent_for(script, tools, extra=()):
         mw = capsule_middleware(
@@ -315,11 +315,11 @@ def main() -> int:
         print()
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

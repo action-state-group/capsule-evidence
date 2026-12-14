@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit's own readers verify ML-DSA records when the caller supplies
-the producer's public key (capsule-emit#630). A supplied key resolves a
+"""capsule-evidence's own readers verify ML-DSA records when the caller supplies
+the producer's public key (capsule-evidence#630). A supplied key resolves a
 signature; only ``trusted`` authorizes."""
 from __future__ import annotations
 
@@ -15,10 +15,10 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 from scitt_cose.cose_sign1 import sign_sign1
 from test_disclose import _clean_witness_state, _stamp_count, _wait_for, stub_ts  # noqa: F401, F811
 
-from capsule_emit import seal
-from capsule_emit.artifact.jsonl import JsonlArtifactStore
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.record import (
+from capsule_evidence import seal
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.record import (
     PRESENT,
     Artifact,
     InvalidError,
@@ -26,20 +26,20 @@ from capsule_emit.artifact.record import (
     UntrustedSignerError,
     verify,
 )
-from capsule_emit.cli import main
-from capsule_emit.disclose import disclose, verify_disclosure
-from capsule_emit.keys import checked_keys, load_public_key
-from capsule_emit.legacy_ledger import LegacyLedger, checked_record
-from capsule_emit.permalink import check_capsules
-from capsule_emit.produce import EnvelopeVerificationError, verify_envelope
-from capsule_emit.record_proof import record_proof, verify_record_proof
-from capsule_emit.signing import (
+from capsule_evidence.cli import main
+from capsule_evidence.disclose import disclose, verify_disclosure
+from capsule_evidence.keys import checked_keys, load_public_key
+from capsule_evidence.legacy_ledger import LegacyLedger, checked_record
+from capsule_evidence.permalink import check_capsules
+from capsule_evidence.produce import EnvelopeVerificationError, verify_envelope
+from capsule_evidence.record_proof import record_proof, verify_record_proof
+from capsule_evidence.signing import (
     AuthorshipVerdict,
     LocalKeypairSigner,
     verify_capsule_signature_tristate,
     verify_store_signed,
 )
-from capsule_emit.store_backed_ledger import (
+from capsule_evidence.store_backed_ledger import (
     STATEMENT,
     EnvelopeError,
     Ledger,
@@ -178,8 +178,8 @@ def test_artifact_stores_authorize_with_trusted_and_resolve_with_keys(tmp_path):
 def _forget_keys(ledger):
     """A reader never given the signer's public key: sealing keeps it beside the
     ledger, so the file is taken away."""
-    from capsule_emit import signing
-    from capsule_emit.keys import public_key_path
+    from capsule_evidence import signing
+    from capsule_evidence.keys import public_key_path
 
     public_key_path(signing._default_key_path(ledger)).unlink(missing_ok=True)
 

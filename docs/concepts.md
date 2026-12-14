@@ -56,7 +56,7 @@ non-default opt-in as of 0.5.0 (`seal(..., anchor=True)`). *Why this is what tur
 ### Ledger
 Your local running record of capsules (the directory `./capsule-ledger/` by default) — the trail of everything sealed so far. View it
 as a table or pull it as JSON.
-→ `capsule-emit ledger view ./capsule-ledger`
+→ `capsule-evidence ledger view ./capsule-ledger`
 
 ---
 
@@ -64,7 +64,7 @@ One more pairing worth knowing:
 
 ### Declare → Enforce
 You write your action's rules in a `manifest.md` (plain English: "the math must add
-up"). `capsule-emit` only **records** them. Later, a compatible gateway reads the
+up"). `capsule-evidence` only **records** them. Later, a compatible gateway reads the
 **same file** and **enforces** them — with **no change** to your code. Adopt sealing
 now; switch on enforcement when you're ready.
 

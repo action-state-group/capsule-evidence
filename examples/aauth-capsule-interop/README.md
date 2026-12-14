@@ -32,7 +32,7 @@ depend on any particular anchor operator.
 ## Run
 
 ```bash
-pip install "capsule-emit" "agent-action-capsule"
+pip install "capsule-evidence" "agent-action-capsule"
 
 # Online — anchors digests to the default log (anchor.agentactioncapsule.org):
 python examples/aauth-capsule-interop/demo.py
@@ -59,7 +59,7 @@ python -m pytest examples/aauth-capsule-interop/test_bilateral.py -q
 
 | Piece | Status |
 |-------|--------|
-| Bilateral seal over the shared `subject_digest` (both orgs) | **live** — real capsules produced by `capsule-emit` |
+| Bilateral seal over the shared `subject_digest` (both orgs) | **live** — real capsules produced by `capsule-evidence` |
 | Anchor (digest-only) + `agent-action-capsule verify` | **live** (online mode; skipped with `AAC_ANCHOR_URL=off`) |
 | The AAuth authorization grant | **stubbed** — a clearly-labeled placeholder `jti` stands in at the exact seam where a real `aa-auth+jwt` grant id would flow |
 

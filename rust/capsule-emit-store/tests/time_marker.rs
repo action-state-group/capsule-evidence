@@ -3,11 +3,11 @@
 //! (`testdata/time-marker`) and sealed and verified here for headers that
 //! carry the markers.
 
-use capsule_emit_store::ask::Entry;
-use capsule_emit_store::bundle::verify_bundle;
-use capsule_emit_store::record::{EpistemicType, Placement, Reproduction};
-use capsule_emit_store::seal::{self, Producer, DEFAULT_DEVELOPER};
-use capsule_emit_store::time_marker::{TimeMarker, TIME_MARKER_MEMBER};
+use capsule_evidence_store::ask::Entry;
+use capsule_evidence_store::bundle::verify_bundle;
+use capsule_evidence_store::record::{EpistemicType, Placement, Reproduction};
+use capsule_evidence_store::seal::{self, Producer, DEFAULT_DEVELOPER};
+use capsule_evidence_store::time_marker::{TimeMarker, TIME_MARKER_MEMBER};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -16,7 +16,7 @@ fn key() -> SigningKey {
     SigningKey::from_bytes(&Sha256::digest(b"time marker tests").into())
 }
 
-fn header() -> capsule_emit_store::record::Header {
+fn header() -> capsule_evidence_store::record::Header {
     seal::header(
         "case",
         1,
@@ -31,7 +31,7 @@ fn header() -> capsule_emit_store::record::Header {
     .unwrap()
 }
 
-fn placed() -> capsule_emit_store::record::Header {
+fn placed() -> capsule_evidence_store::record::Header {
     let mut h = header();
     h.placement = Some(Placement {
         clock: "stated".into(),
@@ -41,7 +41,7 @@ fn placed() -> capsule_emit_store::record::Header {
     h
 }
 
-fn seal_with(h: &capsule_emit_store::record::Header, key: &SigningKey) -> seal::SealedRecord {
+fn seal_with(h: &capsule_evidence_store::record::Header, key: &SigningKey) -> seal::SealedRecord {
     seal::seal_record(
         h,
         &Producer {
@@ -142,6 +142,6 @@ fn a_member_that_disagrees_with_its_header_is_refused() {
     let mut forged = seal_with(&placed(), &key);
     // The placed capsule under an unmarked header: the member says "stated".
     forged.header =
-        capsule_emit_store::canonical::jcs(&serde_json::to_value(header()).unwrap()).unwrap();
+        capsule_evidence_store::canonical::jcs(&serde_json::to_value(header()).unwrap()).unwrap();
     assert!(forged.verify(&public).is_err());
 }

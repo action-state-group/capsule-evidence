@@ -3,10 +3,10 @@
 """Seal an A2A task request as an AAC capsule — boundary seal tuple generator.
 
 Reads task_request.json from this directory, seals the task input/output as a
-SCITT Signed Statement via capsule-emit, and writes boundary_seal_output.json.
+SCITT Signed Statement via capsule-evidence, and writes boundary_seal_output.json.
 
 Usage:
-    pip install "capsule-emit" "a2a-sdk==1.1.1"
+    pip install "capsule-evidence" "a2a-sdk==1.1.1"
     python seal_boundary_tuple.py
 
 SDK note (a2a-sdk 1.1.1 @ 86c6b0d):
@@ -97,9 +97,9 @@ def main() -> int:
         }
     }
 
-    _banner("Step 2 — Seal as SCITT Signed Statement (capsule-emit)")
+    _banner("Step 2 — Seal as SCITT Signed Statement (capsule-evidence)")
 
-    from capsule_emit import seal
+    from capsule_evidence import seal
 
     ledger = Path(tempfile.mkdtemp(prefix="a2a-boundary-")) / "capsule-ledger"
 
@@ -141,14 +141,14 @@ def main() -> int:
 
     _banner("Step 3 — Verify in-process")
 
-    from capsule_emit.verification import verify_capsule as verify
+    from capsule_evidence.verification import verify_capsule as verify
     vr = verify(result.capsule)
     if not vr.ok:
         print(f"  FAIL: {vr.findings}", file=sys.stderr)
         return 1
     print("  verify(capsule).ok = True  [PASS]")
 
-    from capsule_emit import verify_input_digest
+    from capsule_evidence import verify_input_digest
     digest_ok = verify_input_digest(result.capsule, agent_input)
     if not digest_ok:
         print("  FAIL: input digest mismatch", file=sys.stderr)

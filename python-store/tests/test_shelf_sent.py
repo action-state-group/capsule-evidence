@@ -11,13 +11,13 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 
-from capsule_emit_store import Entry, OBSERVED_EVENT
-from capsule_emit_store.cadence import CadenceConfig
-from capsule_emit_store.errors import CorruptError, InvalidError, ReleasedError
-from capsule_emit_store.shelf import JOURNAL_LOG_ID, Shelf
-from capsule_emit_store.signer import Ed25519Signer
+from capsule_evidence_store import Entry, OBSERVED_EVENT
+from capsule_evidence_store.cadence import CadenceConfig
+from capsule_evidence_store.errors import CorruptError, InvalidError, ReleasedError
+from capsule_evidence_store.shelf import JOURNAL_LOG_ID, Shelf
+from capsule_evidence_store.signer import Ed25519Signer
 
 from test_shelf_stamp import script
 
@@ -85,7 +85,7 @@ def test_seal_sent_refuses_without_writing(tmp_path):
         ("not canonical", sent_entry(b'{"b":1, "a":2}'), "a/sent", {}),
         ("trailing data", sent_entry(SENT + b"{}"), "a/sent", {}),
         ("an inline record header", sent_entry(), "a/sent", {"evidence_record_header": {}}),
-        ("a name capsule-emit refuses", sent_entry(), "a/sent", {"Bad": 1}),
+        ("a name capsule-evidence refuses", sent_entry(), "a/sent", {"Bad": 1}),
         ("a base-profile member", sent_entry(), "a/sent", {"operator": "x"}),
         ("a null member", sent_entry(), "a/sent", {"deal_x": None}),
         ("a float in a member", sent_entry(), "a/sent", {"deal_x": {"a": [1.5]}}),

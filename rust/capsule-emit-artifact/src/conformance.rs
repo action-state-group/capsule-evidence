@@ -3,7 +3,7 @@
 //! your own:
 //!
 //! ```
-//! use capsule_emit_artifact::{conformance, memory::MemoryStore, Store};
+//! use capsule_evidence_artifact::{conformance, memory::MemoryStore, Store};
 //!
 //! let harness = conformance::Harness {
 //!     new_backing: Box::new(|| ()),

@@ -9,8 +9,8 @@
 //! `capsule_id_mismatch`, by recomputing the id (the shape check leaves ids
 //! to the ledger's reload check, which recomputes every line's).
 
-use capsule_emit::jcs::{compute_capsule_id, decode_record, jcs};
-use capsule_emit::padding::{check_padding_shape, is_padding, padding_record_with_nonce};
+use capsule_evidence::jcs::{compute_capsule_id, decode_record, jcs};
+use capsule_evidence::padding::{check_padding_shape, is_padding, padding_record_with_nonce};
 use serde_json::{Map, Value};
 use std::path::Path;
 

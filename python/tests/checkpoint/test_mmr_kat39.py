@@ -27,8 +27,8 @@ which likewise takes an already-hashed leaf as an opaque input.
 """
 from __future__ import annotations
 
-from capsule_emit.checkpoint import core
-from capsule_emit.checkpoint.store import MemoryNodeStore
+from capsule_evidence.checkpoint import core
+from capsule_evidence.checkpoint.store import MemoryNodeStore
 
 # fmt: off
 KAT39_LEAVES = [

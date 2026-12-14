@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule_emit.ledger_io -- the read/verify seam
+"""capsule_evidence.ledger_io -- the read/verify seam
 moved here from capsule-ledger's (archived) cli/ledger_io.py.
 
 ``open_ledger``/``require_ledger_path``/``add_scan_query_args``/
@@ -13,7 +13,7 @@ import argparse
 import pytest
 from cll.ledger.store import LedgerStore
 
-from capsule_emit import ledger_io, seal
+from capsule_evidence import ledger_io, seal
 
 
 @pytest.fixture

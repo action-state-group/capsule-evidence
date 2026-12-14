@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A non-string dict key is refused with a typed error (capsule-emit#439).
+"""A non-string dict key is refused with a typed error (capsule-evidence#439).
 
 JSON object keys are strings. ``seal()`` raised the digest layer's bare
 ``AttributeError`` for such a key, and ``verify_input_digest`` broke its
@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit.core import _digest
-from capsule_emit.pydantic_payload import NonStringKeyError, non_string_key_error
-from capsule_emit.verify import VerifyReason, verify_input_digest
+from capsule_evidence.core import _digest
+from capsule_evidence.pydantic_payload import NonStringKeyError, non_string_key_error
+from capsule_evidence.verify import VerifyReason, verify_input_digest
 
 CAPSULE = {"model_attestation": {"compute_attestation": {"agent_input_digest": "0" * 64}}}
 
@@ -86,7 +86,7 @@ def test_str_subclass_key_with_raising_encode_does_not_escape_verify():
 
 
 def test_disclosure_envelope_reports_a_typed_error():
-    from capsule_emit.disclosure import DisclosureError, build_disclosure_envelope
+    from capsule_evidence.disclosure import DisclosureError, build_disclosure_envelope
 
     capsule = {"model_attestation": {"compute_attestation": {"agent_input_digest": "0" * 64}}}
     with pytest.raises(DisclosureError, match="dict key"):

@@ -47,20 +47,20 @@ from pathlib import Path
 
 import cbor2
 from agent_action_capsule.witness import checkpoint_digest
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
 from cll.log import AppendInput
 
-from capsule_emit_store import CITES, Correlation, Entry, Link, OBSERVED_EVENT
-from capsule_emit_store._gojson import go_json_indent
-from capsule_emit_store._random import deterministic_stream
-from capsule_emit_store.cadence import (CadenceConfig, CadenceTick, LegacyCadence, TickLeaves, WitnessReceipt,
+from capsule_evidence_store import CITES, Correlation, Entry, Link, OBSERVED_EVENT
+from capsule_evidence_store._gojson import go_json_indent
+from capsule_evidence_store._random import deterministic_stream
+from capsule_evidence_store.cadence import (CadenceConfig, CadenceTick, LegacyCadence, TickLeaves, WitnessReceipt,
                                   WITNESS_VERIFIED)
-from capsule_emit_store.errors import InvalidError, NotFoundError
-from capsule_emit_store.shelf import JOURNAL_LOG_ID, SHELF_VERSION_FACTS, Shelf
-from capsule_emit_store.shelf_handover import Handover, verify_handover
-from capsule_emit_store.signer import Ed25519Signer
-from capsule_emit_store.subject import SubjectRootStatement
+from capsule_evidence_store.errors import InvalidError, NotFoundError
+from capsule_evidence_store.shelf import JOURNAL_LOG_ID, SHELF_VERSION_FACTS, Shelf
+from capsule_evidence_store.shelf_handover import Handover, verify_handover
+from capsule_evidence_store.signer import Ed25519Signer
+from capsule_evidence_store.subject import SubjectRootStatement
 
 SCRIPT = json.loads((Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "shelf" / "script.json").read_text())
 RECORD_TIME = json.loads((Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "shelf" / "record-time.json").read_text())

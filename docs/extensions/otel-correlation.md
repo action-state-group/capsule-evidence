@@ -19,13 +19,13 @@ and (best-effort — see below) the span carries the Capsule's own id.
 
 ## What ships in v0
 
-`capsule_emit.otel.CapsuleOTelSpanExporter` — an OpenTelemetry Python SDK `SpanExporter`
-(`pip install "capsule-emit[otel]"`):
+`capsule_evidence.otel.CapsuleOTelSpanExporter` — an OpenTelemetry Python SDK `SpanExporter`
+(`pip install "capsule-evidence[otel]"`):
 
 ```python
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from capsule_emit.otel import CapsuleOTelSpanExporter
+from capsule_evidence.otel import CapsuleOTelSpanExporter
 
 provider = TracerProvider()
 provider.add_span_processor(SimpleSpanProcessor(
@@ -35,8 +35,8 @@ provider.add_span_processor(SimpleSpanProcessor(
 
 Every span it sees is classified `observation`/`effect` via the two-signal taxonomy
 (`docs/whats-consequential.md`, "Reading Signal 1 off an OpenTelemetry span" —
-`capsule_emit.otel.classify_span_signal_1`). Only `effect` spans are sealed — the same
-"why reads are not sealed by default" posture every other capsule-emit adapter takes.
+`capsule_evidence.otel.classify_span_signal_1`). Only `effect` spans are sealed — the same
+"why reads are not sealed by default" posture every other capsule-evidence adapter takes.
 
 **GenAI model calls are not sealed.** A span whose `gen_ai.operation.name` is a model
 inference call (`chat`, `generate_content`, `text_completion` or `embeddings`) is an
@@ -52,7 +52,7 @@ not an observed response (the -05 confirmed-effect invariant); it carries `prove
 `effect` member.
 
 **The Go Collector component is the reference.** Span classification, the allow-list
-and this block are owned by capsule-emit's Go OpenTelemetry Collector component
+and this block are owned by capsule-evidence's Go OpenTelemetry Collector component
 ([#519](https://github.com/action-state-group/capsule-evidence/issues/519)), with the Python
 exporter and `seal_otlp_file` as its ports. The classification's attribute names and values
 and the allow-list are one table in the Go component; the Python port reads a module generated
@@ -81,7 +81,7 @@ draft (see [Why v0 defaults every ID to a digest](#why-v0-defaults-every-id-to-a
 | `trace_flags` | raw 2-hex (no privacy concern named in the draft); omitted when `00` | — |
 | `tracestate_digest` | always `SHA-256(tracestate)`, over the value as received (see below) | never clear — the draft is unconditional here |
 | `resource.*` | only `service.name`/`service.version`/`service.namespace`/`deployment.environment.name`/`telemetry.sdk.{name,version}`, clear | — |
-| `semconv.*` | per-attribute tier (read-only view: `capsule_emit.otel.allowlist.SEMCONV_ATTRS`); conditional rows omitted | conditional rows: see below |
+| `semconv.*` | per-attribute tier (read-only view: `capsule_evidence.otel.allowlist.SEMCONV_ATTRS`); conditional rows omitted | conditional rows: see below |
 
 **Values.** A clear value that is a float, also inside an array, is carried as its RFC 8785
 decimal string (`0.7` as `"0.7"`, `1.0` as `"1"`), because a capsule refuses JSON floats. A
@@ -195,12 +195,12 @@ a reference, never a copy.
 | `action.verb` | the mediated action's verb | MUST |
 | `decision` | the guard's verdict: `ALLOW`, `DENY`, `MODIFY`, `STEP_UP` or `DEFER` | MUST |
 
-`capsule_emit.otel.stamp_capsule_reference` sets them on a live span, before that span's own
+`capsule_evidence.otel.stamp_capsule_reference` sets them on a live span, before that span's own
 `span.end()`:
 
 ```python
-from capsule_emit.holds import Action, HoldEngine
-from capsule_emit.otel import stamp_capsule_reference
+from capsule_evidence.holds import Action, HoldEngine
+from capsule_evidence.otel import stamp_capsule_reference
 
 engine = HoldEngine(cap_minor={"money.transfer": 10_000_000})
 with tracer.start_as_current_span("execute_tool transfer_funds") as span:
@@ -270,8 +270,8 @@ This extension defines no verification behavior beyond the base profile's. The b
 presence, absence, or content never changes a Capsule's Class 1/2 verdict — a verifier that
 does not implement this extension ignores it entirely.
 
-capsule-emit's readers also check that a block is one a producer could have sealed
-(`capsule_emit.otel.block.block_problems`, Go `capsuleexporter.BlockProblems`): each id is
+capsule-evidence's readers also check that a block is one a producer could have sealed
+(`capsule_evidence.otel.block.block_problems`, Go `capsuleexporter.BlockProblems`): each id is
 lowercase hex of its W3C length and not all zeros, or a 64-character SHA-256 digest, and the
 ids are all clear or all digest (`span_name` only with clear ids); `trace_flags` is 2
 lowercase hex characters and `tracestate_digest` 64; `tracestate` never appears in clear and no member outside
@@ -281,7 +281,7 @@ deployment admitted), a digest-only row holding a digest and any other a clear v
 `resource` holds only its clear-safe rows with clear values. A clear value is what a producer
 writes: a string, a boolean, an integer within ±(2^53−1), or an array of those. A
 block that fails is not used: the trace join shows the record as **malformed trace context**,
-and `capsule-emit verify --store` and `capsule-verify-records` print a warning under the
+and `capsule-evidence verify --store` and `capsule-verify-records` print a warning under the
 record's verdict line; the verdict does not change. `capsule-verify-records` also
 [leaves such a record out of its span groups](#grouping-the-records-of-one-span). Each names the problems as stable codes, such as
 `trace_id_malformed` or `tracestate_in_clear`, never the malformed value.
@@ -307,7 +307,7 @@ OPENSSL=openssl   # on macOS: OPENSSL="$(brew --prefix openssl)/bin/openssl"
 # only the capsules, as one JSON array.
 # mktemp makes a new file that only you can read.
 app=$(mktemp app.jsonl.XXXXXX)
-capsule-emit ledger view ./capsule-ledger --json | jq -c '.[]' > "$app"
+capsule-evidence ledger view ./capsule-ledger --json | jq -c '.[]' > "$app"
 
 # The application's public key, from the key seal() created beside that ledger. If you
 # configured another signing key, use that one.
@@ -374,9 +374,9 @@ record, and `2` when it cannot run (a key or file it cannot read).
 
 ## Backfill — sealing spans from an exported OTLP trace file
 
-`capsule_emit.otel.seal_otlp_file(path, operator=..., developer=..., ledger=...)` seals the
+`capsule_evidence.otel.seal_otlp_file(path, operator=..., developer=..., ledger=...)` seals the
 spans of an OTLP/JSON export (one document, or one per line) that were recorded before
-capsule-emit was installed. It runs each span through the same classification, allow-list and
+capsule-evidence was installed. It runs each span through the same classification, allow-list and
 sealing as the live exporter, so only `effect` spans are sealed. The live exporter's behavior
 is unchanged.
 

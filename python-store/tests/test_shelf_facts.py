@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit_store import shelf_facts as sf
+from capsule_evidence_store import shelf_facts as sf
 
 V = json.loads((Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "shelf" / "facts" / "vectors.json").read_text())
 

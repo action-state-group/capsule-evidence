@@ -23,10 +23,10 @@ import agent_action_capsule  # noqa: F401  (loads agent_action_capsule.verify)
 import pytest
 from agent_action_capsule.contracts import InvariantError
 
-from capsule_emit.approval import list_pending, seal_approval
-from capsule_emit.core import _emit_capsule
-from capsule_emit.ledger import read_ledger
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.approval import list_pending, seal_approval
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.verification import verify_capsule
 
 HAS_CHECK6 = hasattr(sys.modules["agent_action_capsule.verify"], "_deferral_binding_findings")
 needs_check6 = pytest.mark.skipif(not HAS_CHECK6, reason="agent-action-capsule has no deferral binding check")
@@ -63,7 +63,7 @@ def _blocked(tmp_path: Path, effect_type="write_po", digest: str | None = DIGEST
         # digest, which agent-action-capsule main writes (and a stored row cannot be edited:
         # the ledger indexes records by capsule_id). So the record is written once with the
         # floor's construction check lifted, to give the runtime tests the parent they need.
-        from capsule_emit import core
+        from capsule_evidence import core
 
         class _Lax(core.EffectRecord):
             def __post_init__(self) -> None:  # the floor's planned/digest check
@@ -253,7 +253,7 @@ def test_a_parent_missing_from_the_ledger_seals_nothing(tmp_path):
 
 def test_an_uncomputable_copy_does_not_stop_the_scan(tmp_path):
     """A row that carries the id but cannot be recomputed is skipped; a later valid copy is used."""
-    from capsule_emit.approval import _Store
+    from capsule_evidence.approval import _Store
 
     blocked = _blocked(tmp_path)
     bad = json.loads(json.dumps(blocked))
@@ -389,7 +389,7 @@ def test_a_closure_whose_row_changed_under_its_id_closes_nothing(tmp_path):
 @pytest.mark.parametrize("decision", ["approve", "deny"])
 def test_the_callers_anchor_choice_reaches_the_emitter(tmp_path, monkeypatch, anchor, decision):
     """``anchor`` is the caller's network switch; the effect walk must not shadow it."""
-    from capsule_emit import approval
+    from capsule_evidence import approval
 
     blocked = _blocked(tmp_path)
     seen: dict = {}

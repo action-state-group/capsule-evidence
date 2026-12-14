@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.numbers.float_to_str (RFC 8785 §3.2.2.3).
+"""Tests for capsule_evidence.numbers.float_to_str (RFC 8785 §3.2.2.3).
 
 Vectors include all cases from ECMA-262 §7.1.12.1 and RFC 8785 Appendix B.
 Every case is written as a direct input→expected pair so a failing vector
@@ -17,7 +17,7 @@ import struct
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError
 
-from capsule_emit.numbers import float_to_str
+from capsule_evidence.numbers import float_to_str
 
 # ---------------------------------------------------------------------------
 # Spec reference cases

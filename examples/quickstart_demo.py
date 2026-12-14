@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit quickstart demo — the 5-minute acceptance bar.
+"""capsule-evidence quickstart demo — the 5-minute acceptance bar.
 
 Demonstrates: seal → witnessed ledger (default, async) → ledger view → verify.
 
 Run:
-    pip install "capsule-emit[dev]"
+    pip install "capsule-evidence[dev]"
     python examples/quickstart_demo.py
 """
 from __future__ import annotations
@@ -13,14 +13,14 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
-from capsule_emit import ledger_view, load_manifest, seal
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import ledger_view, load_manifest, seal
+from capsule_evidence.verification import verify_capsule as verify
 
 LEDGER_PATH = Path(tempfile.mkdtemp()) / "capsule-ledger"
 
 
 def main() -> int:
-    print("=== capsule-emit quickstart demo ===\n")
+    print("=== capsule-evidence quickstart demo ===\n")
 
     # --- 1. SEAL — the consequential action ----------------------------------
     print("Step 1: seal() — write_po action")
@@ -60,14 +60,14 @@ def main() -> int:
     print("  ✓ chained to write_po\n")
 
     # --- 3. LEDGER VIEW -------------------------------------------------------
-    print("Step 3: capsule-emit ledger view")
+    print("Step 3: capsule-evidence ledger view")
     ledger_view(LEDGER_PATH)
 
     # --- 4. VERIFY — Class-1 payload verification (capsule-emit-aware:
     # dispatches capsule_id recomputation by the declared canonicalization_id
-    # and excludes capsule-emit's own producer-envelope bookkeeping fields —
-    # see capsule_emit.verification / capsule_emit.canonicalization) --------
-    print("Step 4: capsule-emit verify (Class-1)")
+    # and excludes capsule-evidence's own producer-envelope bookkeeping fields —
+    # see capsule_evidence.verification / capsule_evidence.canonicalization) --------
+    print("Step 4: capsule-evidence verify (Class-1)")
     for i, rec in enumerate([cap.capsule, confirm.capsule]):
         result = verify(rec)
         label = ["write_po", "confirm_write_po"][i]

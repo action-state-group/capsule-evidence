@@ -15,9 +15,9 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	artifactjsonl "github.com/action-state-group/capsule-emit/go/artifact/jsonl"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	artifactjsonl "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

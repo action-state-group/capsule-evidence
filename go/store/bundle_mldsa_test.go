@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The fixture is what capsule-emit's `bundle` writes for a ledger signed under
+// The fixture is what capsule-evidence's `bundle` writes for a ledger signed under
 // its ML-DSA-65 default (a throwaway key): records and checkpoint name their key
 // by thumbprint and the bundle carries no public key.
 func mldsaDefaultBundle(t *testing.T) ([]byte, string, []byte) {

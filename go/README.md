@@ -1,4 +1,4 @@
-# capsule-emit Go module
+# capsule-evidence Go module
 
 Go emission core for Agent Action Capsule format 4. The library builds
 deterministic, signature-free Capsules and creates independent COSE_Sign1
@@ -24,7 +24,7 @@ is not a rejection. Released -04 records keep verifying.
 Requires Go 1.27 or newer. `DigestJSON` uses `encoding/json/v2`.
 
 ```bash
-go get github.com/action-state-group/capsule-emit/go
+go get github.com/action-state-group/capsule-evidence/go
 ```
 
 Releases are tagged `go/vX.Y.Z` in this repository. Versions up to v0.2.0 were
@@ -46,7 +46,7 @@ import (
 	"log"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 func main() {
@@ -222,8 +222,8 @@ import (
 	"fmt"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 )
 
@@ -396,7 +396,7 @@ import (
 	"fmt"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 func main() {
@@ -462,7 +462,7 @@ the member: validating it under its own document is the caller's job.
 the data, send fractional quantities as strings. When a framework hands you
 whatever it decoded (an MCP tool argument, say) and you cannot ask it for
 decimal strings, pass the decoded value through `CanonicalizeForDigest` first,
-the Go twin of Python's `capsule_emit.numbers.canonicalize_for_digest`. Decode
+the Go twin of Python's `capsule_evidence.numbers.canonicalize_for_digest`. Decode
 with `Decoder.UseNumber` so numbers arrive as `json.Number`.
 
 ```go

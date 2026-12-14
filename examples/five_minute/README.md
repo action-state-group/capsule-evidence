@@ -23,12 +23,12 @@ On a machine with Python 3.9 or later:
 
 ```bash
 python3 -m venv five-minute && . five-minute/bin/activate
-pip install capsule-emit
+pip install capsule-evidence
 curl -fsSO https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/examples/five_minute/run.py
 python run.py
 ```
 
-From a clone of this repository, `pip install capsule-emit` then
+From a clone of this repository, `pip install capsule-evidence` then
 `python examples/five_minute/run.py` does the same.
 
 Expected output (ids, keys and the path differ on every run):
@@ -74,7 +74,7 @@ VERIFY  offline, trusting no sender
 
 ## What it uses
 
-Only published packages: `capsule-emit` seals the records and keeps each
+Only published packages: `capsule-evidence` seals the records and keeps each
 party's log; `agent-action-capsule` provides the Evidence Request (request,
 answer, signed refusal, recorded absence), the Evidence Bundle and its
 verifier; `checkpointed-local-log` provides the log and its signed checkpoint.

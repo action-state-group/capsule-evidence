@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# The capsule-emit crate under rust/: format, lint, tests, the Python-reference
+# The capsule-evidence crate under rust/: format, lint, tests, the Python-reference
 # conformance checks, and the crates.io package check (never a real publish).
 #
 # Actions are pinned to full commit SHAs (tag in the trailing comment); the
@@ -34,12 +34,12 @@ env:
   RUST_TOOLCHAIN: "1.97.1"
   CARGO_TERM_COLOR: always
   # `cargo publish --dry-run` resolves workspace dependencies from crates.io,
-  # so the capsule-emit dry run needs them published: capsule-emit-artifact
+  # so the capsule-evidence dry run needs them published: capsule-evidence-artifact
   # 0.0.5 (the first with record classes) is. Set this to "false" in a pull
-  # request that makes capsule-emit require an unpublished artifact version.
-  # "false" while capsule-emit requires capsule-emit-artifact 0.0.6, which is
-  # not on crates.io until its release (#538); the pull request after that
-  # release sets it back to "true". scripts/check.sh reads this line.
+  # request that makes capsule-evidence require an unpublished artifact version.
+  # "false" while capsule-evidence requires capsule-evidence-artifact 0.0.6, which is
+  # not on crates.io until its first release under that name (#538); the
+  # pull request after that release sets it back to "true". scripts/check.sh reads this line.
   DEPS_ON_CRATES_IO: "false"
 
 jobs:
@@ -81,17 +81,17 @@ jobs:
       - name: Tests (includes the pinned conformance vectors and the byte-parity fixture)
         run: cargo test --locked
 
-      # In the workspace build, capsule-emit-artifact's agent-action-capsule
+      # In the workspace build, capsule-evidence-artifact's agent-action-capsule
       # turns on serde_json's arbitrary_precision for every crate. Test
-      # capsule-emit as published, without it.
-      - name: Tests, capsule-emit alone
-        run: cargo test --locked -p capsule-emit
+      # capsule-evidence as published, without it.
+      - name: Tests, capsule-evidence alone
+        run: cargo test --locked -p capsule-evidence
 
       # The store core's `shelf` feature is not in the default build above.
       - name: Clippy and tests, the store core with its shelf feature
         run: |
-          cargo clippy --locked -p capsule-emit-store --all-targets --all-features -- -D warnings
-          cargo test --locked -p capsule-emit-store --all-features
+          cargo clippy --locked -p capsule-evidence-store --all-targets --all-features -- -D warnings
+          cargo test --locked -p capsule-evidence-store --all-features
 
   # The artifact store with every backend, including MySQL against a real
   # MySQL 8.4 and PostgreSQL against a real PostgreSQL 17, through the shared conformance suite.
@@ -145,10 +145,10 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-cargo-artifact-${{ hashFiles('rust/Cargo.lock') }}
 
       - name: Clippy (all features)
-        run: cargo clippy --locked -p capsule-emit-artifact --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked -p capsule-evidence-artifact --all-targets --all-features -- -D warnings
 
       - name: Tests (all features)
-        run: cargo test --locked -p capsule-emit-artifact --all-features
+        run: cargo test --locked -p capsule-evidence-artifact --all-features
 
   # The Rust output verified by the Python reference implementations.
   conformance:
@@ -178,7 +178,7 @@ jobs:
       # The Go COSE verifier (scitt-cose-go-verify) and the capsule-anchor
       # server the cross-language and anchor tests run against: internal test
       # dependencies, so each run takes their main (asg-rules standing rule 3,
-      # capsule-emit#560), resolved once here by the resolver scripts/check.sh
+      # capsule-evidence#560), resolved once here by the resolver scripts/check.sh
       # uses itself, and records the commits it used. A main that cannot be
       # resolved or checked out fails the step that names it: there is no pin
       # to fall back to.
@@ -229,14 +229,14 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/ref"
           "$RUNNER_TEMP/ref/bin/pip" install . ../ext/capsule-anchor
-          "$RUNNER_TEMP/ref/bin/python" -c "import scitt_cose, agent_action_capsule, capsule_emit, capsule_anchor.app, uvicorn"
+          "$RUNNER_TEMP/ref/bin/python" -c "import scitt_cose, agent_action_capsule, capsule_evidence, capsule_anchor.app, uvicorn"
           go version
           echo "AAC_PYTHON=$RUNNER_TEMP/ref/bin/python" >> "$GITHUB_ENV"
 
       - name: Rust output checked by the reference (fails if a test skipped itself)
         run: |
           scripts="$PWD/capsule-emit/tests/scripts"
-          run() { cargo test --locked -p capsule-emit --test "$1" -- --ignored --nocapture 2>&1 | tee -a "$RUNNER_TEMP/conformance.log"; }
+          run() { cargo test --locked -p capsule-evidence --test "$1" -- --ignored --nocapture 2>&1 | tee -a "$RUNNER_TEMP/conformance.log"; }
           AAC_VERIFY_LEDGER_SCRIPT="$scripts/verify_rust_ledger.py" run chain_ledger_conformance
           AAC_CHECKPOINT_VERIFY_SCRIPT="$scripts/checkpoint_invariance_check.py" run checkpoint_invariance
           AAC_SETTLEMENT_VERIFY_SCRIPT="$scripts/verify_rust_settlement.py" run settlement_conformance
@@ -267,18 +267,18 @@ jobs:
 
       - name: Package contents
         run: |
-          cargo package --list -p capsule-emit
-          cargo package --list -p capsule-emit-artifact
+          cargo package --list -p capsule-evidence
+          cargo package --list -p capsule-evidence-artifact
 
-      - name: Publish dry run, capsule-emit-artifact (no upload)
-        run: cargo publish --locked --dry-run -p capsule-emit-artifact
+      - name: Publish dry run, capsule-evidence-artifact (no upload)
+        run: cargo publish --locked --dry-run -p capsule-evidence-artifact
 
       # `cargo publish --dry-run` resolves dependencies from the crates.io
       # index only (a workspace [patch] would not count), so this step needs
       # every workspace dependency published: DEPS_ON_CRATES_IO.
-      - name: Publish dry run, capsule-emit (no upload)
+      - name: Publish dry run, capsule-evidence (no upload)
         if: env.DEPS_ON_CRATES_IO == 'true'
-        run: cargo publish --locked --dry-run -p capsule-emit
+        run: cargo publish --locked --dry-run -p capsule-evidence
 
   report-failure:
     # A red run on main or the nightly opens or comments on one ci-red issue

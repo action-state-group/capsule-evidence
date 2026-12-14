@@ -301,7 +301,7 @@ def _has_bracket_id_leak(line: str) -> bool:
     """True if `line` contains a bracketed id that is NOT a markdown link/reference/citation.
 
     Checked per match, because the exempt shapes need different context:
-      - a pip extra, e.g. `capsule-emit[msft-agent-framework]`: exempt when the match is
+      - a pip extra, e.g. `capsule-evidence[msft-agent-framework]`: exempt when the match is
         immediately preceded by an identifier character (letter/digit/`_`/`-`). A real id in
         prose is set off by whitespace, a paren, a backtick or the start of the line.
       - inline link `[text](url)` or the first half of `[text][ref]`: exempt when the match is

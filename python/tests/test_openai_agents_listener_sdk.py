@@ -17,10 +17,10 @@ from test_openai_agents_listener import (  # helpers shared with the framework-f
     _processor,
 )
 
-from capsule_emit.adapters.openai_agents_listener import (
+from capsule_evidence.adapters.openai_agents_listener import (
     NO_ERROR_HOOK_NOTE,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Real SDK — hermetic Runner.run with a scripted model (no API key, no network)

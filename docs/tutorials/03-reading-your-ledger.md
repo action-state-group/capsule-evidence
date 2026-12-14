@@ -11,7 +11,7 @@ to manage it; it just accumulates.
 After running the first two tutorials, you have a couple of capsules. Look at them:
 
 ```console
-$ capsule-emit ledger view ./capsule-ledger
+$ capsule-evidence ledger view ./capsule-ledger
 
 capsule ledger: ./capsule-ledger  (2 record(s))
 
@@ -35,7 +35,7 @@ dispatched effect too.
 Need it for a script, a dashboard, or to pipe somewhere? Ask for JSON:
 
 ```console
-$ capsule-emit ledger view ./capsule-ledger --json
+$ capsule-evidence ledger view ./capsule-ledger --json
 [
   { "capsule_id": "4910e7fd…", "action_type": "decide", "effect": { "status": "dispatched", ... }, ... },
   { "capsule_id": "68b063d2…", "effect": { "status": "confirmed", ... }, "chain": { "relation": "confirms", ... }, ... }
@@ -51,11 +51,11 @@ in it:
 $ agent-action-capsule verify --store ./capsule-ledger
 ```
 
-Want the full detail on one capsule instead of a table row? `capsule-emit ledger
+Want the full detail on one capsule instead of a table row? `capsule-evidence ledger
 show` takes the ledger path and a `capsule_id` (a prefix of ≥8 chars is enough):
 
 ```console
-$ capsule-emit ledger show ./capsule-ledger 4910e7fd
+$ capsule-evidence ledger show ./capsule-ledger 4910e7fd
 ── capsule 4910e7fd1826cf3f14e7494e141e44b796793032a771399456e4297ec3fdd676 ──  #logged @ leaf 1
 
   format_version                   4

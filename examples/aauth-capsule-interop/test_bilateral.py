@@ -11,7 +11,7 @@ Exercises:
   - no network required: runs fully offline (anchor=False)
 
 Run:
-    pip install "capsule-emit" "agent-action-capsule" pytest
+    pip install "capsule-evidence" "agent-action-capsule" pytest
     pytest examples/aauth-capsule-interop/test_mutual.py -v
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 from agent_action_capsule.canonical import json_digest
 
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from demo import (
@@ -225,7 +225,7 @@ class TestLedger:
         self, planner_capsule: dict, dj_capsule: dict,
         planner_ledger: Path, dj_ledger: Path,
     ) -> None:
-        from capsule_emit import read_ledger
+        from capsule_evidence import read_ledger
         assert [r["capsule_id"] for r in read_ledger(planner_ledger)] == [planner_capsule["capsule_id"]]
         assert [r["capsule_id"] for r in read_ledger(dj_ledger)] == [dj_capsule["capsule_id"]]
 
@@ -248,7 +248,7 @@ class TestDispositionVocab:
             EffectRecord as _ER,
         )
 
-        from capsule_emit.builder import build_capsule as aac_emit
+        from capsule_evidence.builder import build_capsule as aac_emit
 
         # Non-dispatching verdicts cannot carry a dispatched/confirmed effect
         needs_no_effect = verdict in NEVER_DISPATCH_VERDICT_CLASSES
@@ -326,7 +326,7 @@ class TestOutOfGrantBlocked:
         self, blocked_capsule: dict, dj_ledger: Path
     ) -> None:
         """A blocked capsule is a valid sealed record — verify returns ok=True."""
-        from capsule_emit import read_ledger
+        from capsule_evidence import read_ledger
         records = read_ledger(dj_ledger)
         blocked = next(
             (r for r in records if r["capsule_id"] == blocked_capsule["capsule_id"]),

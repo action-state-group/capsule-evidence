@@ -15,19 +15,19 @@ import tomllib
 PROJECT = Path(__file__).resolve().parents[2] / "python"
 SMOKE = """
 import importlib.metadata as metadata
-from capsule_emit import seal
-from capsule_emit.verification import verify_capsule
-from capsule_emit.adapters import ext_mcp_pb2
+from capsule_evidence import seal
+from capsule_evidence.verification import verify_capsule
+from capsule_evidence.adapters import ext_mcp_pb2
 assert ext_mcp_pb2.McpRequest is not None
 capsule = seal({'stage':'external-package'}, action='test', operator='test',
                developer='test', ledger='external-ledger', witness=False, anchor=False)
 assert verify_capsule(capsule.capsule).ok
-entrypoints = {e.name:e.value for e in metadata.distribution('capsule-emit').entry_points}
+entrypoints = {e.name:e.value for e in metadata.distribution('capsule-evidence').entry_points}
 assert entrypoints == {
- 'capsule-emit':'capsule_emit.cli:main',
- 'capsule-emit-server':'capsule_emit.server:main',
- 'capsule-emit-agentgateway':'capsule_emit.adapters.agentgateway:main',
- 'sql':'capsule_emit.sql_ledger_read:ledger_loader'}
+ 'capsule-evidence':'capsule_evidence.cli:main',
+ 'capsule-evidence-server':'capsule_evidence.server:main',
+ 'capsule-evidence-agentgateway':'capsule_evidence.adapters.agentgateway:main',
+ 'sql':'capsule_evidence.sql_ledger_read:ledger_loader'}
 print('External import/seal/verification/entrypoints OK')
 """
 
@@ -38,11 +38,11 @@ def run(*args, cwd, env=None):
 
 def inventory(wheel):
     # Every module, plus the package data pyproject.toml declares.
-    files = [*(PROJECT / "capsule_emit").rglob("*.py"),
-             PROJECT / "capsule_emit" / "artifact" / "conformance_vectors.json"]
+    files = [*(PROJECT / "capsule_evidence").rglob("*.py"),
+             PROJECT / "capsule_evidence" / "artifact" / "conformance_vectors.json"]
     expected = {str(p.relative_to(PROJECT)): p.read_bytes() for p in files}
     with zipfile.ZipFile(wheel) as archive:
-        actual = {n: archive.read(n) for n in archive.namelist() if n.startswith("capsule_emit/")}
+        actual = {n: archive.read(n) for n in archive.namelist() if n.startswith("capsule_evidence/")}
         assert actual == expected, "wheel module contents differ from source"
         assert any(n.endswith("/LICENSE") for n in archive.namelist())
         assert any(n.endswith("/NOTICE") for n in archive.namelist())
@@ -80,7 +80,7 @@ def main():
             smoke = work / name
             smoke.mkdir()
             run(str(py), "-c", SMOKE, cwd=smoke, env=env)
-            run(str(consumer / "bin" / "capsule-emit"), "--help", cwd=smoke, env=env)
+            run(str(consumer / "bin" / "capsule-evidence"), "--help", cwd=smoke, env=env)
         env["PYTHONPATH"] = str(PROJECT)
         source = work / "source"
         source.mkdir()

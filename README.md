@@ -9,7 +9,7 @@
 
 Record what your AI agent did, so others can check the record.
 
-[![PyPI capsule-emit](https://img.shields.io/pypi/v/capsule-emit?label=PyPI&color=0B8F6C)](https://pypi.org/project/capsule-emit/)
+[![PyPI capsule-evidence](https://img.shields.io/pypi/v/capsule-evidence?label=PyPI&color=0B8F6C)](https://pypi.org/project/capsule-evidence/)
 [![License](https://img.shields.io/github/license/action-state-group/capsule-evidence)](LICENSE)
 [![Build](https://img.shields.io/github/actions/workflow/status/action-state-group/capsule-evidence/python.yml?branch=main&label=build)](https://github.com/action-state-group/capsule-evidence/actions/workflows/python.yml)
 
@@ -28,17 +28,17 @@ a person.
 
 This repository serves **RECORD**, **ASK** and **SHOW**: sealing each action through a hook in the agent's harness, a store library that answers the Evidence Request, and a viewer.
 
-The published packages keep the `capsule-emit` name: PyPI `capsule-emit`, npm `@action-state-group/capsule-emit`, the `capsule-emit` crate and the Go module `github.com/action-state-group/capsule-emit/go`.
+The published packages keep the `capsule-evidence` name: PyPI `capsule-evidence`, npm `@action-state-group/capsule-evidence`, the `capsule-evidence` crate and the Go module `github.com/action-state-group/capsule-evidence/go`.
 
-capsule-emit records each consequential action your AI agent takes as a **capsule**: a signed, content-addressed record that anyone can check offline, from the bytes alone. `seal()` is the one call you make.
+capsule-evidence records each consequential action your AI agent takes as a **capsule**: a signed, content-addressed record that anyone can check offline, from the bytes alone. `seal()` is the one call you make.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install capsule-emit
+pip install capsule-evidence
 ```
 
 ```python
-from capsule_emit import seal
+from capsule_evidence import seal
 
 result = {"po_id": "PO-7781"}            # whatever your action returned
 
@@ -58,7 +58,7 @@ print(capsule.capsule_id, capsule.signature)   # sealed and signed; witnessed on
 Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it with the independent verifier, which checks that each record's `capsule_id` matches its contents; it does not show that the action itself happened.
 
 ```bash
-capsule-emit ledger view ./capsule-ledger
+capsule-evidence ledger view ./capsule-ledger
 agent-action-capsule verify --store ./capsule-ledger
 ```
 
@@ -69,7 +69,7 @@ Other languages: [Go](go/) · [TypeScript](ts/) · [Rust](rust/capsule-emit/), e
 >
 > **Vocabulary:** [TRANSLATION.md](TRANSLATION.md) — the dev / auditor / spec decoder.
 
-`capsule-emit` is the producer layer for the **Agent Action Capsule** — a [SCITT](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/) statement profile. You add one line at the moment your agent does something consequential; you get back a digest-committed, content-addressed capsule — witnessed by the log(s) you choose — that a third party who trusts neither you nor your agent can independently verify.
+`capsule-evidence` is the producer layer for the **Agent Action Capsule** — a [SCITT](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/) statement profile. You add one line at the moment your agent does something consequential; you get back a digest-committed, content-addressed capsule — witnessed by the log(s) you choose — that a third party who trusts neither you nor your agent can independently verify.
 
 ## Who it's for
 
@@ -83,7 +83,7 @@ Agents now move money, change records, and act across organizational boundaries.
 
 Your **logs** are your own word. They're mutable, they live in your database, and they mean nothing to an auditor, a counterparty, or a regulator who has no reason to trust your systems. There's no way for an outside party to confirm a log wasn't edited after the fact.
 
-A **capsule** is different: its content is committed to a hash the moment the action happens, and, once you name a witness, capsule-emit sends checkpoints over your ledger (every ~100 records, or when you call `push()`) to that witness's public append-only log; a checkpoint counts as witnessed once its registration succeeds.\* Anyone can verify it offline, from the bytes alone; with a witness, without trusting you that the log wasn't rewritten.
+A **capsule** is different: its content is committed to a hash the moment the action happens, and, once you name a witness, capsule-evidence sends checkpoints over your ledger (every ~100 records, or when you call `push()`) to that witness's public append-only log; a checkpoint counts as witnessed once its registration succeeds.\* Anyone can verify it offline, from the bytes alone; with a witness, without trusting you that the log wasn't rewritten.
 
 > **\* "Public log" ≠ public data.** A witness receives signed checkpoints, never your records: your log's size and a hash commitment to it, now and at the previous checkpoint (with a proof that one extends the other), the time, your signing key's id, and an identifier that stays the same for one ledger (a hash of its path), so a witness can tell your checkpoints belong together. Your prompts, payloads, vendors and amounts never leave your machine. [What's on the log, and what isn't →](docs/the-public-log-explained.md)
 
@@ -96,7 +96,7 @@ These layers answer **different questions** — a capsule fills the gap: a recor
 | **Identity** | DIDs, SPIFFE, Agent Cards | *Who* is the agent? | What it did |
 | **Authorization** | OPA, policy, permits | What *may* it do? | What it actually _did_, or the outcome |
 | **Observability** | Datadog, audit logs, your DB | What *you say* happened | Nothing to a party who doesn't trust you — mutable, self-attested |
-| **Agent Action Capsule** | `capsule-emit` | **What it *did*, checkable by a third party** | (composes with layers above) |
+| **Agent Action Capsule** | `capsule-evidence` | **What it *did*, checkable by a third party** | (composes with layers above) |
 
 A capsule records the action **and its outcome**, with a *confirmed-effect binding* so a **dispatched attempt can't be passed off as a completed effect** (the *may/did* distinction: approved ≠ executed ≠ confirmed). It records on **every verdict, including refusals** — a `blocked` capsule is a record that the gate refused.
 
@@ -126,7 +126,7 @@ The unit is the **capsule** (one action). What you keep and grow is the **ledger
 
 ## What you get back
 
-`seal()` returns an **`EmitResult`** — `cap.capsule_id`, `cap.signature`, `cap.key_id`, `cap.seq`, `cap.witness_outcome`, and `cap.capsule` (the capsule itself, plain JSON you can store or hand to anyone). It carries the `capsule_id` (a SHA-256 content address), a **self-attested `signature`** over that content by a persisted producer key (verify it straight from the capsule via `verify_capsule_signature` — see `capsule_emit.signing`), the accountable `operator` + `developer`, the **may/did verdict**, the **effect** (and its dispatched-vs-confirmed status), and **digests of your input and output** — your inputs and outputs are committed by hash; **you hold the raw values, the capsule does not** (only their digests). `cap.seq` is its position in your log — already a leaf, ambiently, before any checkpoint — and both `repr(cap)` and `capsule-emit ledger show` render it as `#logged @ leaf <seq>`. (`cap.anchored` / `cap.anchor_status` also exist, but only report the legacy, non-default per-capsule anchor channel below — kept for compatibility, not part of the default story.)
+`seal()` returns an **`EmitResult`** — `cap.capsule_id`, `cap.signature`, `cap.key_id`, `cap.seq`, `cap.witness_outcome`, and `cap.capsule` (the capsule itself, plain JSON you can store or hand to anyone). It carries the `capsule_id` (a SHA-256 content address), a **self-attested `signature`** over that content by a persisted producer key (verify it straight from the capsule via `verify_capsule_signature` — see `capsule_evidence.signing`), the accountable `operator` + `developer`, the **may/did verdict**, the **effect** (and its dispatched-vs-confirmed status), and **digests of your input and output** — your inputs and outputs are committed by hash; **you hold the raw values, the capsule does not** (only their digests). `cap.seq` is its position in your log — already a leaf, ambiently, before any checkpoint — and both `repr(cap)` and `capsule-evidence ledger show` render it as `#logged @ leaf <seq>`. (`cap.anchored` / `cap.anchor_status` also exist, but only report the legacy, non-default per-capsule anchor channel below — kept for compatibility, not part of the default story.)
 
 → Field-by-field, the two-tier structure, and how each layer is captured: **[docs/anatomy.md](docs/anatomy.md)**.
 
@@ -159,14 +159,14 @@ for the honest ladder.
 
 Until 0.5.0, your capsule log was like a git repo you never pushed: internally consistent — every capsule content-addressed, every entry chained to the one before it — but nothing *outside* your machine vouches for it. An unpushed commit can be quietly rewritten; a pushed one can't.
 
-**0.5.0 pushes.** Anchoring (above) is per-**capsule**; checkpointing is per-**stream**. `seal()` also folds every capsule into a per-ledger [Merkle Mountain Range](docs/checkpoint.md) and — every ~100 records (`capsule_emit.witness.DEFAULT_CADENCE_ENTRIES`) — builds a signed **checkpoint** and registers it with the witness(es) you name: a summary of the whole stream so far (its size, a root hash, a timestamp), sent to an independent witness's `/checkpoints` route so it can verify the checkpoint's own signature before counter-signing. Async, same as the anchor; your payloads never leave.
+**0.5.0 pushes.** Anchoring (above) is per-**capsule**; checkpointing is per-**stream**. `seal()` also folds every capsule into a per-ledger [Merkle Mountain Range](docs/checkpoint.md) and — every ~100 records (`capsule_evidence.witness.DEFAULT_CADENCE_ENTRIES`) — builds a signed **checkpoint** and registers it with the witness(es) you name: a summary of the whole stream so far (its size, a root hash, a timestamp), sent to an independent witness's `/checkpoints` route so it can verify the checkpoint's own signature before counter-signing. Async, same as the anchor; your payloads never leave.
 
 - **Off is one flag, honored everywhere:** `seal(payload, witness=False)` for one call, `CAPSULE_WITNESS=off` for every call — no code change. With no witness named, nothing is sent at all.
 - **Your log is still your file.** The witness only ever sees the checkpoint (never your capsule content, never a per-record digest); walking away from it loses no history — `./capsule-ledger/` is complete on its own, the witness just lets someone else confirm you didn't rewrite it after the fact.
 - **Force a checkpoint on demand.** `push()` builds and registers a checkpoint right now, without waiting for the cadence — useful before a process exits or at a natural audit boundary.
 - **Any witness works; more than one that checks consistency is stronger.** There is no default: name the one(s) you use with `CAPSULE_WITNESS_URL` / `seal(payload, witness_url=...)`. A free public one runs at `witness.agentactioncapsule.org` (a separate, live witness service, `POST /checkpoints`), and any conforming Transparency Service works the same way; and you can register with several at once (a list, or comma-separated). A witness that checks consistency (`mmr-verified`) stops the log showing different histories to readers who rely on that same witness; `observed-only` receipts, however many, do not. The first checkpoint of a process prints one line to stderr — once — naming exactly what's sent, where, and how to turn it off.
 
-See **[`capsule_emit.checkpoint`](docs/checkpoint.md)** for the cadence, the multi-witness config, and precisely what trust tier a checkpoint does (and doesn't) reach — a single witness upgrades you from *self-attested*, but it isn't the *multi-witness, equivocation-resistant* tier, and a witness never vouches that your capsules' content is true. What its receipt shows depends on its grade: `observed-only` shows that the checkpoint, and so the records it commits to in their order, existed by the receipt's time; `mmr-verified` also shows that the witness checked it extends the checkpoint it saw before, so no record under that earlier one was removed or reordered between the two, as long as the witness is honest.
+See **[`capsule_evidence.checkpoint`](docs/checkpoint.md)** for the cadence, the multi-witness config, and precisely what trust tier a checkpoint does (and doesn't) reach — a single witness upgrades you from *self-attested*, but it isn't the *multi-witness, equivocation-resistant* tier, and a witness never vouches that your capsules' content is true. What its receipt shows depends on its grade: `observed-only` shows that the checkpoint, and so the records it commits to in their order, existed by the receipt's time; `mmr-verified` also shows that the witness checked it extends the checkpoint it saw before, so no record under that earlier one was removed or reordered between the two, as long as the witness is honest.
 
 ## Verify
 
@@ -177,25 +177,25 @@ pip install agent-action-capsule
 agent-action-capsule verify --store ./capsule-ledger
 ```
 
-`agent-action-capsule` reads a ledger directory from 0.12.0, which capsule-emit requires.
+`agent-action-capsule` reads a ledger directory from 0.12.0, which capsule-evidence requires.
 
-Tamper with one byte and verification fails. The verifier is independent of `capsule-emit` on purpose — *any* tool can produce a capsule; *any* party can verify one. (Every `seal()` also appends to the local ledger directory `./capsule-ledger/`. View it with `capsule-emit ledger view ./capsule-ledger`; `capsule-emit verify --store ./capsule-ledger` also checks producer signatures.)
+Tamper with one byte and verification fails. The verifier is independent of `capsule-evidence` on purpose — *any* tool can produce a capsule; *any* party can verify one. (Every `seal()` also appends to the local ledger directory `./capsule-ledger/`. View it with `capsule-evidence ledger view ./capsule-ledger`; `capsule-evidence verify --store ./capsule-ledger` also checks producer signatures.)
 
-**Already have a `ledger.jsonl`?** It keeps being read: every reader and verifier still takes it. From capsule-emit 0.15.0 new records to it are refused (`FlatLedgerWriteRefused`); before that they work but warn. Move it with `capsule-emit ledger import ledger.jsonl capsule-ledger`; the default then uses the new directory. A ledger that repeats a `capsule_id` (repeated hold lines from earlier releases) cannot be imported: keep it for reading and seal new records to a new directory. Its history is then in two places: the old file for earlier records, the new directory for later ones.
+**Already have a `ledger.jsonl`?** It keeps being read: every reader and verifier still takes it. From capsule-evidence 0.15.0 new records to it are refused (`FlatLedgerWriteRefused`); before that they work but warn. Move it with `capsule-evidence ledger import ledger.jsonl capsule-ledger`; the default then uses the new directory. A ledger that repeats a `capsule_id` (repeated hold lines from earlier releases) cannot be imported: keep it for reading and seal new records to a new directory. Its history is then in two places: the old file for earlier records, the new directory for later ones.
 
 ## Framework adapters
 
 One `seal()` per tool call, regardless of framework — thin adapters over one shared base:
 
 ```python
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 emitter = MCPCapsuleEmitter(operator="acme-co", developer="my-agent@v1")
 
 @emitter.tool("write_order")
 def write_order(vendor: str, total: float) -> dict: ...
 ```
 
-| Adapter | What it wraps | [`ConnectorPort`](python/capsule_emit/connector.py) |
+| Adapter | What it wraps | [`ConnectorPort`](python/capsule_evidence/connector.py) |
 |---------|---------------|:---:|
 | **MCP** | Model Context Protocol tool endpoints — any Python callable, decorator-based | ✅ `decorator` |
 | **Google ADK** | Google Agent Development Kit tool calls, one capsule per completed tool invocation | — |
@@ -214,8 +214,8 @@ def write_order(vendor: str, total: float) -> dict: ...
 | **NVIDIA NeMo Guardrails** | one capsule per rail decision, chained per turn | — |
 | **Inspect** (`inspect_ai`) | an Inspect eval log, after the fact: one record per model call, per tool call, and per sample's end state | — |
 
-Each adapter is one module in `capsule_emit/adapters/`, installed with its extra
-(`pip install "capsule-emit[openai-agents]"`, `[strands]`, `[nemo-guardrails]`, …;
+Each adapter is one module in `capsule_evidence/adapters/`, installed with its extra
+(`pip install "capsule-evidence[openai-agents]"`, `[strands]`, `[nemo-guardrails]`, …;
 the extras pin the framework version each was tested against). LangChain and
 CrewAI each have two shapes: the thin wrapper (`langchain.py`, `crewai.py`) and
 an event listener that seals every tool call once registered
@@ -223,7 +223,7 @@ an event listener that seals every tool call once registered
 agentgateway's audit metadata, and `ext_mcp_pb2.py` is the generated protobuf
 the gateway adapter speaks.
 
-`ConnectorPort` (`capsule_emit.connector`) names the classify/capture contract every adapter
+`ConnectorPort` (`capsule_evidence.connector`) names the classify/capture contract every adapter
 already implements informally — declared as a `typing.Protocol`, checkable with
 `isinstance(adapter, ConnectorPort)`, opt-in per adapter (see `docs/whats-consequential.md`).
 Two adapters conform today; the rest keep their existing, adapter-specific surface unchanged.
@@ -236,15 +236,15 @@ The package installs three commands:
 
 | Command | What it does |
 |---|---|
-| `capsule-emit` | `ledger view` / `ledger show` (read the local ledger), `verify`, `status` (receipts sealed, witnessed and awaiting witness; `--verbose` adds which checkpoint covers what and the witnessing lag), `bundle` (an Evidence Bundle for a third party, proven under the log's signed checkpoint: one exchange, peer, window or record, or every record up to the checkpoint with `--all`, with a range from seq 1 only when no checkpoint stamp or padding leaf falls inside, since a range cannot yet cover a non-record leaf: agent-action-capsule#339 will cover padding, and stamps wait for a draft that defines the stamp record), `evidence` (a verification comment built from a ledger, re-verifying every capsule first; an `unsigned_capsule` or `entry` record is listed as not verified evidence and not counted), `disclose` (record proofs plus selected content, with its own sealed disclosure record; `--policy FILE --recipient ID` builds the envelope one recipient's entry in a plain disclosure policy file allows, and needs an agent-action-capsule release after 0.19.0; on 0.19.0 or earlier it stops with one error line), `permalink` (a demo verify-page link for a bundle file, or for capsule files as a bundle with no log proof) |
-| `capsule-emit-server` | a companion MCP server (`capsule_emit/server.py`), run as a Goose extension or by any MCP client, to record, verify and inspect capsules from a session |
-| `capsule-emit-agentgateway` | the agentgateway adapter's process entry point |
+| `capsule-evidence` | `ledger view` / `ledger show` (read the local ledger), `verify`, `status` (receipts sealed, witnessed and awaiting witness; `--verbose` adds which checkpoint covers what and the witnessing lag), `bundle` (an Evidence Bundle for a third party, proven under the log's signed checkpoint: one exchange, peer, window or record, or every record up to the checkpoint with `--all`, with a range from seq 1 only when no checkpoint stamp or padding leaf falls inside, since a range cannot yet cover a non-record leaf: agent-action-capsule#339 will cover padding, and stamps wait for a draft that defines the stamp record), `evidence` (a verification comment built from a ledger, re-verifying every capsule first; an `unsigned_capsule` or `entry` record is listed as not verified evidence and not counted), `disclose` (record proofs plus selected content, with its own sealed disclosure record; `--policy FILE --recipient ID` builds the envelope one recipient's entry in a plain disclosure policy file allows, and needs an agent-action-capsule release after 0.19.0; on 0.19.0 or earlier it stops with one error line), `permalink` (a demo verify-page link for a bundle file, or for capsule files as a bundle with no log proof) |
+| `capsule-evidence-server` | a companion MCP server (`capsule_evidence/server.py`), run as a Goose extension or by any MCP client, to record, verify and inspect capsules from a session |
+| `capsule-evidence-agentgateway` | the agentgateway adapter's process entry point |
 
 The HTML pages for a ledger (`ledger view --html`) and an evidence file
 (`report`) are in [capsule-viewer](https://github.com/action-state-group/capsule-viewer):
 `python -m capsule_viewer.ledger` and `python -m capsule_viewer.evidence_report`.
 
-`capsule-emit <command> --help` gives every flag.
+`capsule-evidence <command> --help` gives every flag.
 
 ## Beyond `seal()`: what else the package carries
 
@@ -254,11 +254,11 @@ Each of these is a module you can import; none is needed for `seal()`.
 |---|---|---|
 | Two-party records | `bilateral.py`, `settlement.py`, `reconciliation.py`, `period.py` | the bilateral attestation protocol's reference implementation (`draft-mih-agent-bilateral-attestation-00`; see [docs/bilateral-reconciliation.md](docs/bilateral-reconciliation.md)); settlement records, where two parties each record the same payment; reconciling two independently sealed halves of one exchange; and `--period day|week|month` as sugar over a time window |
 | Record patterns | `approval.py`, `adjudication.py` | a human approval sealed and chained to the capsule it unblocks; a verdict capsule for a twin comparison (which of two answers an independent recompute matched) |
-| Evidence files | `evidence_bundle.py`, `evidence_file.py`, `verification_comment.py` | the proof sources agent-action-capsule's Evidence Bundle producer reads (`MeshLedgerLog` for a mesh ledger directory; `LegacyLedger` serves `./capsule-ledger/` and a flat `ledger.jsonl`), behind `capsule-emit bundle`; check an Evidence Bundle (`evidence-bundle/v2`) from any producer; and the verification comment built from a ledger |
+| Evidence files | `evidence_bundle.py`, `evidence_file.py`, `verification_comment.py` | the proof sources agent-action-capsule's Evidence Bundle producer reads (`MeshLedgerLog` for a mesh ledger directory; `LegacyLedger` serves `./capsule-ledger/` and a flat `ledger.jsonl`), behind `capsule-evidence bundle`; check an Evidence Bundle (`evidence-bundle/v2`) from any producer; and the verification comment built from a ledger |
 | Handing records over | `record_proof.py`, `disclose.py`, `disclosure.py`, `chain_segment.py`, `permalink.py`, `viewer.py` | one record's standalone proof anyone can verify; the recorded act of disclosing content to an audience, and its Disclosure Envelope; a run of the chain as history; the demo permalink for a finished bundle; and the terminal table `ledger view` draws |
 | Witnessing | `witness.py`, `witness_bindings.py`, `witness_directory.py`, `checkpoint/` | the checkpoint and witness wiring behind `seal()` (checkpoints are built by default; none is sent until you name a witness); how one checkpoint reaches more than one kind of transparency service, and the plurality policy applied to the receipts; [`witnesses.json`](witnesses.json), the public witness directory, with its validator; and `checkpoint/`, a compatibility re-export of the checkpointed-local-log library |
 | Artifact store | `artifact/` | optional storage for exact sealed Capsules, their Producer Envelopes and originals, with retention and purge, on `jsonl`, `memory`, `sqlite` (standard library), `mysql` (the `mysql` extra, PyMySQL) or `postgres` (the `postgres` extra, psycopg 3). The files and rows open in the Go, TypeScript and Rust stores, under the shared [artifact store contract](docs/artifact-store.md); `artifact.conformance.run` checks any store, including your own. Every built-in backend also implements the optional index extension (`artifact.index.IndexStore`: `init_index`, `reindex`, `find`), which returns the Capsule IDs whose declared JSON paths hold given values, in admission order. `legacy_ledger.py` puts the flat `ledger.jsonl` behind the same interface and the CLL entry log, with no originals and no purge ([docs/legacy-ledger.md](docs/legacy-ledger.md)); `store_backed_ledger.py` is the ledger over a CLL entry log and an artifact store, byte for byte as Rust's `Ledger::open_stores` with its two switches on, and imports a flat ledger's records into one ([docs/store-backed-ledger.md](docs/store-backed-ledger.md)); `sql_ledger.py` writes a CLL log and an artifact store on one SQLite, MySQL or PostgreSQL database in one transaction ([docs/ledger.md](docs/ledger.md)) |
-| Storage-free producing | `produce/` | `capsule_emit.produce`, the producing calls the Go and TypeScript packages have, in snake_case: `digest_json`, `build`, `received`, `carry`, `who`/`can`/`did`/`audit`, `build_composition`, `sign`, `seal`, `verify_capsule`, `verify_envelope`, `decode_payload`, `generate_signing_identity` (a new ML-DSA-65 identity), an Ed25519 identity from a key or seed (`new_ed25519_signing_identity`), and ML-DSA-65 and ML-DSA-87 identities (`new_mldsa65_signing_identity`, `new_mldsa87_signing_identity`; their envelopes are verified by `verify_envelope(capsule_id, envelope, keys=[identity.public_key])`; see [ML-DSA keys](#ml-dsa-keys)) (no external-signer constructor yet, unlike Go `NewSigningIdentity` and TypeScript `createSigningIdentity`) and the spec constants. For the same inputs they return the same Capsule bytes as Go and TypeScript, and with Ed25519 the same Producer Envelope bytes (ML-DSA signatures are randomized) (TypeScript: Ed25519 only). They write nothing: its `seal` returns the Capsule ID, Capsule bytes and envelope bytes; storing and witnessing them is up to the caller |
+| Storage-free producing | `produce/` | `capsule_evidence.produce`, the producing calls the Go and TypeScript packages have, in snake_case: `digest_json`, `build`, `received`, `carry`, `who`/`can`/`did`/`audit`, `build_composition`, `sign`, `seal`, `verify_capsule`, `verify_envelope`, `decode_payload`, `generate_signing_identity` (a new ML-DSA-65 identity), an Ed25519 identity from a key or seed (`new_ed25519_signing_identity`), and ML-DSA-65 and ML-DSA-87 identities (`new_mldsa65_signing_identity`, `new_mldsa87_signing_identity`; their envelopes are verified by `verify_envelope(capsule_id, envelope, keys=[identity.public_key])`; see [ML-DSA keys](#ml-dsa-keys)) (no external-signer constructor yet, unlike Go `NewSigningIdentity` and TypeScript `createSigningIdentity`) and the spec constants. For the same inputs they return the same Capsule bytes as Go and TypeScript, and with Ed25519 the same Producer Envelope bytes (ML-DSA signatures are randomized) (TypeScript: Ed25519 only). They write nothing: its `seal` returns the Capsule ID, Capsule bytes and envelope bytes; storing and witnessing them is up to the caller |
 | OpenTelemetry | `otel/` | a digest-only span exporter for the `org.agentactioncapsule.otel` correlation block (`draft-palanisamy-scitt-aac-otel-00`), plus span classification, and `seal_otlp_file`, which backfills from an exported OTLP/JSON file; span times are kept as the source's unattested claim, and the record's own time is its seal time. Only the exporter needs the `otel` extra. [Options for OpenTelemetry users](docs/otel/README.md) |
 | Accounts and holds | `account/`, `holds/` | a neutral fold core (a derivation as data, replayable and re-checkable); and reservation-as-capsule holds for a budget scope (a separate code path that still writes format `2`; see Status) |
 | Producer plumbing | `core.py`, `surface.py`, `signing.py`, `gate.py`, `manifest.py`, `constraints/`, `connector.py`, `ledger.py`, `ledger_io.py`, `canonicalization.py`, `numbers.py`, `verify.py`, `verify_canonicalization.py`, `verification.py`, `relations.py`, `spec_version.py`, `status.py` | capsule construction, the developer surface, the `Signer` seam, a stateless check-then-seal gate, the declare-only manifest parser and illustrative constraints, the adapter contract, ledger I/O, canonicalization and number rules, the digest and `canonicalization_id` checks (`verify.py`, `verify_canonicalization.py`), agent-action-capsule's verifier, re-exported under this package's names (`verification.py`), and the version and relation tokens it writes |
@@ -277,7 +277,7 @@ The Evidence Request protocol crate moved to agent-action-capsule as
 
 ## Declare now, enforce later — same file
 
-A `flows/<action>/manifest.md` *declares* autonomy + constraints; `capsule-emit` reads it to **declare** (no enforcement). A compatible gateway reads the **same file** and **enforces** — with **no change** to your `seal()` calls. → [docs/going-deeper.md](docs/going-deeper.md).
+A `flows/<action>/manifest.md` *declares* autonomy + constraints; `capsule-evidence` reads it to **declare** (no enforcement). A compatible gateway reads the **same file** and **enforces** — with **no change** to your `seal()` calls. → [docs/going-deeper.md](docs/going-deeper.md).
 
 ## Documentation
 
@@ -291,7 +291,7 @@ New here? Written to be read top-to-bottom, no standards background needed:
 - **[The public log, explained](docs/the-public-log-explained.md)** — plain-English + FAQ: the transparency log, how Merkle proofs work, what's visible vs hidden, what you can progressively share. For when someone asks *"you're putting our data on a public log?"*
 - **[Adapters](docs/adapters/)** — decorator adapters (MCP / LangChain / CrewAI / Hermes / [Goose](docs/adapters/goose.md) / [ADK](docs/adapters/adk.md)) seal each wrapped tool call; [agentgateway](docs/adapters/agentgateway.md) seals all `tools/call` traffic at the gateway layer. Paste-to-your-coding-agent prompt on each page.
 - **[Going deeper — and popping out](docs/going-deeper.md)** — *down* into the spec + `scitt-cose` substrate to verify it yourself; *up* to a compatible enforcement gateway when you want capsules to **block**, not just record.
-- **[`capsule_emit.checkpoint`](docs/checkpoint.md)** — the CLL (Checkpointed Local Log) core: an MMR index over your own ledger plus signed, TS-registrable peaks checkpoints. Wired in **by default** since 0.5.0 (lazy — zero cost until a ledger is actually checkpoint-worthy); the primitives are also directly usable for your own cadence/keys/TS.
+- **[`capsule_evidence.checkpoint`](docs/checkpoint.md)** — the CLL (Checkpointed Local Log) core: an MMR index over your own ledger plus signed, TS-registrable peaks checkpoints. Wired in **by default** since 0.5.0 (lazy — zero cost until a ledger is actually checkpoint-worthy); the primitives are also directly usable for your own cadence/keys/TS.
 
 ## What else is in this repository
 
@@ -308,12 +308,12 @@ New here? Written to be read top-to-bottom, no standards background needed:
 ## How it fits
 
 ```
-capsule-emit  →  agent-action-capsule (spec + reference verifier)
+capsule-evidence  →  agent-action-capsule (spec + reference verifier)
                         ↓
                  scitt-cose (COSE_Sign1 + SCITT receipt verification)
 ```
 
-`capsule-emit` produces; [`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule) is the specification + verifier; [`scitt-cose`](https://github.com/action-state-group/scitt-cose) verifies the transparency-log substrate. Separate on purpose.
+`capsule-evidence` produces; [`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule) is the specification + verifier; [`scitt-cose`](https://github.com/action-state-group/scitt-cose) verifies the transparency-log substrate. Separate on purpose.
 
 The specification's site is [agentactioncapsule.org](https://agentactioncapsule.org); the draft itself is on the [IETF Datatracker](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/).
 
@@ -321,12 +321,12 @@ The specification's site is [agentactioncapsule.org](https://agentactioncapsule.
 
 Alpha — API stable, not yet 1.0. The underlying specification is an **individual IETF Internet-Draft**, not an RFC; no RFC number is claimed.
 
-**Conformance & spec tracking.** Every capsule stamps its `spec_version` + `format_version`, and `capsule-emit` produces capsules to [`draft-mih-scitt-agent-action-capsule-05`](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/05/), the revision each capsule's `spec_version` names — checked by the *independent* [`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule) verifier and its frozen conformance vectors, not by self-assertion. Only format `4` is produced and verified:
+**Conformance & spec tracking.** Every capsule stamps its `spec_version` + `format_version`, and `capsule-evidence` produces capsules to [`draft-mih-scitt-agent-action-capsule-05`](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/05/), the revision each capsule's `spec_version` names — checked by the *independent* [`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule) verifier and its frozen conformance vectors, not by self-assertion. Only format `4` is produced and verified:
 
 - **`seal()` / `received()`** (and the `who()`/`can()`/`did()`/`audit()` slot verbs nested in `seal()`) — the developer surface above — produce **format `4`**, canonicalized per RFC 8785 JCS (`canonicalization_id="jcs"`).
-- **`holds/` (reserve/release/expire/reconcile lifecycle capsules)** — also produce **format `4`** (`canonicalization_id="jcs"`). The older `jcs-n` profile (format `2`) is withdrawn: capsule-emit neither produces nor verifies it.
+- **`holds/` (reserve/release/expire/reconcile lifecycle capsules)** — also produce **format `4`** (`canonicalization_id="jcs"`). The older `jcs-n` profile (format `2`) is withdrawn: capsule-evidence neither produces nor verifies it.
 
-Every capsule this library produces stamps `spec_version` `draft-mih-scitt-agent-action-capsule-05`. Its verifiers accept records carrying -04 or -05 alike, and treat any other `spec_version` as informational, never as a reason to reject: `spec_version` selects no algorithm (`capsule_emit.SPEC_VERSION`, `capsule_emit.ACCEPTED_SPEC_VERSIONS`).
+Every capsule this library produces stamps `spec_version` `draft-mih-scitt-agent-action-capsule-05`. Its verifiers accept records carrying -04 or -05 alike, and treat any other `spec_version` as informational, never as a reason to reject: `spec_version` selects no algorithm (`capsule_evidence.SPEC_VERSION`, `capsule_evidence.ACCEPTED_SPEC_VERSIONS`).
 
 When the spec revises, the version bumps and older format-4 capsules keep verifying; that's how this implementation stays tracked to the standard.
 
@@ -341,20 +341,20 @@ ledger signing Ed25519 goes on doing so (`LocalKeypairSigner(path,
 algorithm="EdDSA")` makes a new Ed25519 key).
 
 An ML-DSA record names its key by thumbprint, so whoever reads it needs the
-public key. capsule-emit writes it beside the signing key
+public key. capsule-evidence writes it beside the signing key
 (`<key>.pub.pem`, public keys only, one more on each `rotate()`); when a key
 file elsewhere (`signing_key_path=`, `signer=`) signs on a ledger, its public key
 is also kept beside the ledger's own key file. Its ledger readers pick them up.
 Give a counterparty that file with the records: a
 key that travels with records resolves a signature and does not say who signed.
 
-- `capsule-emit verify --store <ledger>` and `bundle` read the file beside the
+- `capsule-evidence verify --store <ledger>` and `bundle` read the file beside the
   ledger; `--public-key-file key.pem` (repeatable) names others, and
   `verify --bundle <file> --public-key-file key.pem` checks a Bundle.
 - Library calls take `keys=[...]`: `verify_envelope`, `verify_capsule_signature*`,
   `verify_store_signed`, `verify_record_proof`, `verify_disclosure`,
   `append_result`, `Ledger.open_stores`, `import_flat` and the artifact stores.
-  For a ledger, `capsule_emit.keys.ledger_public_keys(path)` reads the file. A
+  For a ledger, `capsule_evidence.keys.ledger_public_keys(path)` reads the file. A
   key in `keys` only resolves a signature and never marks the producer as
   trusted.
 - `trusted=[...]` on the artifact stores and `LegacyLedger` takes ML-DSA keys

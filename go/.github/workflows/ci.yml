@@ -127,9 +127,9 @@ jobs:
       - name: Check out Python emit main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: action-state-group/capsule-emit
+          repository: action-state-group/capsule-evidence
           ref: main
-          path: capsule-emit
+          path: capsule-evidence
       - name: Check out the Python reference at the pinned release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -157,7 +157,7 @@ jobs:
       - name: Install Python emit main
         run: |
           python -m pip install -e ./agent-action-capsule/python
-          python -m pip install -e ./capsule-emit
+          python -m pip install -e ./capsule-evidence
       - name: Generate live Python interoperability vectors
         run: python capsule-emit-go/testdata/capsule-emit/format4-interop/scripts/generate_vectors.py
       - name: Verify Python vectors with Go

@@ -15,9 +15,9 @@ from test_disclose import (  # noqa: F401 - pytest fixtures
     valid_disclosure,
 )
 
-from capsule_emit.cli import main
-from capsule_emit.disclose import verify_disclosure, verify_disclosure_detailed
-from capsule_emit.record_proof import verify_record_proof, verify_record_proof_detailed
+from capsule_evidence.cli import main
+from capsule_evidence.disclose import verify_disclosure, verify_disclosure_detailed
+from capsule_evidence.record_proof import verify_record_proof, verify_record_proof_detailed
 
 HISTORY = "no prior checkpoint"
 

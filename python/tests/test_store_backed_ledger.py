@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule_emit.store_backed_ledger: the Rust store-backed ledger's Python port
-(capsule-emit#399), its cross-language fixture, its replay checks, its writer
+"""capsule_evidence.store_backed_ledger: the Rust store-backed ledger's Python port
+(capsule-evidence#399), its cross-language fixture, its replay checks, its writer
 checks and the import of a flat Python ledger."""
 
 from __future__ import annotations
@@ -22,20 +22,20 @@ from cll.log.memory import MemoryStore
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-from capsule_emit import seal
-from capsule_emit.artifact.jsonl import JsonlArtifactStore
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.record import encode_record
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
-from capsule_emit.ledger import (
+from capsule_evidence import seal
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.record import encode_record
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.ledger import (
     CHECKPOINT_STAMP_KIND,
     DISCLOSURE_RECORD_KIND,
     WITNESS_BACKFILL_KIND,
     append_to_ledger,
 )
-from capsule_emit.legacy_ledger import LegacyLedger
-from capsule_emit.signing import LocalKeypairSigner, sign_producer_envelope
-from capsule_emit.store_backed_ledger import (
+from capsule_evidence.legacy_ledger import LegacyLedger
+from capsule_evidence.signing import LocalKeypairSigner, sign_producer_envelope
+from capsule_evidence.store_backed_ledger import (
     PADDING_CONTENT_TYPE,
     STATEMENT,
     AlreadyInLogError,
@@ -56,7 +56,7 @@ from capsule_emit.store_backed_ledger import (
     line_bytes,
     padding_record_with_nonce,
 )
-from capsule_emit.surface import log as unsigned_log
+from capsule_evidence.surface import log as unsigned_log
 
 VECTORS = Path(__file__).resolve().parents[2] / "test-vectors" / "store-backed-ledger"
 RUST = json.loads((VECTORS / "rust-written.json").read_text(encoding="utf-8"))
@@ -71,7 +71,7 @@ NOW = datetime(2026, 10, 31, tzinfo=timezone.utc)
 
 @pytest.fixture
 def signer(tmp_path) -> LocalKeypairSigner:
-    """The fixture's key ([7] * 32, as the Rust test's) as a capsule-emit signer."""
+    """The fixture's key ([7] * 32, as the Rust test's) as a capsule-evidence signer."""
     path = tmp_path / "key.pem"
     path.write_bytes(PRIVATE.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
     return LocalKeypairSigner(path)
@@ -310,7 +310,7 @@ def test_index_keys_track_citations(signer):
 
 
 def _record(line: dict, statement_bytes: bytes | None):
-    from capsule_emit.store_backed_ledger import _to_record
+    from capsule_evidence.store_backed_ledger import _to_record
 
     record = _to_record(line["capsule_id"], line, statement_bytes or b"")
     if statement_bytes is None:

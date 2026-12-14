@@ -16,13 +16,13 @@ from agent_action_capsule.canonical import json_digest
 from test_sql_ledger_read import _copy
 from test_verify_store_truncation import _build, _lines_file, _rewrite, _seal, _verify
 
-import capsule_emit
-from capsule_emit import _record_class, witness
-from capsule_emit.artifact.record import ENTRY, Record, storage_checksum
-from capsule_emit.canonicalization import compute_capsule_id
-from capsule_emit.disclose import disclose
-from capsule_emit.ledger import append_to_ledger, read_ledger, read_ledger_entries
-from capsule_emit.sql_ledger import SqlLedger
+import capsule_evidence
+from capsule_evidence import _record_class, witness
+from capsule_evidence.artifact.record import ENTRY, Record, storage_checksum
+from capsule_evidence.canonicalization import compute_capsule_id
+from capsule_evidence.disclose import disclose
+from capsule_evidence.ledger import append_to_ledger, read_ledger, read_ledger_entries
+from capsule_evidence.sql_ledger import SqlLedger
 
 STAMP, BACKFILL, DISCLOSURE = "checkpoint_stamp", "checkpoint_witness_backfill", "disclosure_record"
 NAMES = {STAMP: "checkpoint stamp", BACKFILL: "witness backfill", DISCLOSURE: "disclosure record"}
@@ -242,7 +242,7 @@ def test_an_opaque_sql_entry_that_only_names_a_kind_is_left_alone(tmp_path, caps
     ledger = tmp_path / "sql"
     SqlLedger.open(ledger).close()
     _seal(ledger, 0)
-    capsule_emit.push(ledger)
+    capsule_evidence.push(ledger)
     with SqlLedger.open(ledger, create=False) as opened:
         for n, kind in enumerate((STAMP, BACKFILL, DISCLOSURE)):
             capsule_id = f"{n}e" * 32
@@ -275,7 +275,7 @@ def test_the_disclosure_id_is_the_one_disclose_writes(tmp_path):
 
 
 def _released(tmp_path):
-    """A ledger capsule-emit 0.7.0 wrote: records, four checkpoint stamps, a
+    """A ledger capsule-evidence 0.7.0 wrote: records, four checkpoint stamps, a
     witness backfill and a disclosure record with no canonicalization_id."""
     ledger = tmp_path / "ledger.jsonl"
     ledger.write_bytes((Path(__file__).parent / "fixtures" / "ledger_written_by_0_7_0.jsonl").read_bytes())

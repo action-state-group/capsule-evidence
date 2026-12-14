@@ -29,10 +29,10 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from scitt_cose import build_receipt
 
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
-#: ``capsule_emit.checkpoint.emit.CheckpointRecord.signing_body()`` /
+#: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()`` /
 #: capsule-anchor's ``_CHECKPOINT_RECORD_FIELDS`` field-for-field.
 _CHECKPOINT_SIGNING_FIELDS = (
     "v",
@@ -53,7 +53,7 @@ def checkpoint_entry_hash(cp: dict) -> str:
     where ``digest`` is ``sha256`` of the checkpoint's own canonical signing
     body (sorted-key, compact-separator JSON). A stub-TS handler uses this to
     mint a matching ``entry_hash``/receipt for whatever checkpoint
-    ``capsule_emit.checkpoint.emit.register_checkpoint`` posts to
+    ``capsule_evidence.checkpoint.emit.register_checkpoint`` posts to
     ``/checkpoints``."""
     body = {k: cp[k] for k in _CHECKPOINT_SIGNING_FIELDS}
     signing_body = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
@@ -66,7 +66,7 @@ def checkpoint_dict_from_cose(cose_bytes: bytes) -> dict:
     what capsule-anchor's witness route will independently do) and
     reconstruct the JSON ``CheckpointRecord``-shaped dict a stub-TS
     ``do_POST`` handler's own ``checkpoint_entry_hash``/receipt logic
-    expects -- the wire body ``capsule_emit.checkpoint.emit
+    expects -- the wire body ``capsule_evidence.checkpoint.emit
     .register_checkpoint`` now POSTs to ``/checkpoints`` is real COSE_Sign1/
     CBOR bytes, not a plain JSON dict. Raises
     ``ValueError`` if the COSE statement does not verify."""

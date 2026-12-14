@@ -43,11 +43,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -64,7 +64,7 @@ hooks are the real thing — every record verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[openai-agents]"   # openai-agents 0.22 or newer; Python 3.10+
+pip install "capsule-evidence[openai-agents]"   # openai-agents 0.22 or newer; Python 3.10+
 python examples/openai-agents-listener/demo.py
 ```
 
@@ -75,7 +75,7 @@ confirmed` for the *same* raising tool seen by the hooks, with `verdict_note`
 saying it records a return, not a success; and a run with sensitive data off,
 where the payload is absent and recorded as absent (`payload_withheld: true`),
 never passed off as empty. Ten records, every one `VALID` under the offline composed check (digest recompute and producer signature),
-then a fail-closed `capsule-emit evidence` render. The demo seals to a
+then a fail-closed `capsule-evidence evidence` render. The demo seals to a
 throwaway ledger and checks it for you. In your own app the wiring is one line
 per surface — `set_trace_processors([OpenAIAgentsCapsuleProcessor(operator=..., developer=...)])`
 as the demo does (`add_trace_processor` keeps the SDK's default exporter
@@ -142,11 +142,11 @@ recovered by enumeration.
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -159,7 +159,7 @@ recovered by enumeration.
 
 ## Reference
 
-`capsule-emit[openai-agents]` ships two listeners for the
+`capsule-evidence[openai-agents]` ships two listeners for the
 [OpenAI Agents SDK](https://openai.github.io/openai-agents-python/). Both seal a
 planned → outcome chain around every tool call; both are registered through the
 SDK's own documented extension points, with no fork and no monkeypatching.
@@ -175,7 +175,7 @@ SDK's own documented extension points, with no fork and no monkeypatching.
 ```python
 from agents import Agent, Runner
 from agents.tracing import add_trace_processor
-from capsule_emit.adapters.openai_agents_listener import OpenAIAgentsCapsuleProcessor
+from capsule_evidence.adapters.openai_agents_listener import OpenAIAgentsCapsuleProcessor
 
 processor = OpenAIAgentsCapsuleProcessor(operator="acme-co", developer="my-agent@v1")
 add_trace_processor(processor)
@@ -196,7 +196,7 @@ needed.
 (the class behind `RunHooks`), passed per run:
 
 ```python
-from capsule_emit.adapters.openai_agents_listener import OpenAIAgentsCapsuleHooks
+from capsule_evidence.adapters.openai_agents_listener import OpenAIAgentsCapsuleHooks
 
 hooks = OpenAIAgentsCapsuleHooks(operator="acme-co", developer="my-agent@v1")
 # result = await Runner.run(agent, "price the ACME lot", hooks=hooks)   # per run
@@ -348,7 +348,7 @@ Everything above was read from, or measured against, the released
 declares `openai-agents>=0.22`, and **0.22.0** is the version the span-ordering
 behavior, the `trace_include_sensitive_data` gating, the absent `on_tool_error`,
 and the `SpanError` failure path were each verified against. The 10-minute proof above was re-run on **0.22.2**
-with the released `capsule-emit` 0.8.1 wheel.
+with the released `capsule-evidence` 0.8.1 wheel.
 
 > **Dependency note.** `openai-agents` and the `[mcp]` extra both allow mcp 2.x,
 > so the two extras install together.

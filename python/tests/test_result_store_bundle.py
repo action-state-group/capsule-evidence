@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A Result from a store-backed ledger reaches the bundle with its document
-(capsule-emit#443): ``append_result`` into a ``Ledger`` retains the ``payload``
+(capsule-evidence#443): ``append_result`` into a ``Ledger`` retains the ``payload``
 original, and ``build_store_bundle`` carries it as the root's disclosed
 ``agent_input`` when the caller names the record. Records are
 ``test-vectors/capsulectl-result/``, as capsulectl wrote them."""
@@ -18,11 +18,11 @@ from cll.checkpoint.runner import CheckpointRunner, Ed25519CheckpointSigner
 from cll.log import sqlite as cll_sqlite
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from capsule_emit.artifact.record import PRESENT, Artifact, decode_record
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
-from capsule_emit.evidence_bundle import MeshLedgerError, build_store_bundle
-from capsule_emit.result import ResultRefused, append_result
-from capsule_emit.store_backed_ledger import Ledger
+from capsule_evidence.artifact.record import PRESENT, Artifact, decode_record
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.evidence_bundle import MeshLedgerError, build_store_bundle
+from capsule_evidence.result import ResultRefused, append_result
+from capsule_evidence.store_backed_ledger import Ledger
 
 VECTORS = Path(__file__).resolve().parents[2] / "test-vectors" / "capsulectl-result"
 LOG_ID = "result-store-bundle"
@@ -159,7 +159,7 @@ def test_a_record_with_a_purged_original_is_refused_before_anything_is_written(s
 
 
 def test_a_failing_backend_error_is_not_reported_as_a_refused_result(stores):
-    from capsule_emit.store_backed_ledger import StaleLedgerError
+    from capsule_evidence.store_backed_ledger import StaleLedgerError
 
     ledger, log, artifacts = stores
     other, _ = Ledger.open_stores(log, artifacts, linear=False, require_statements=False)

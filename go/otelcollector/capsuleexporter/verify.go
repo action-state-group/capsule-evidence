@@ -16,7 +16,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/veraison/go-cose"
 )
 
@@ -134,7 +134,7 @@ func verifyEnvelope(capsuleID string, data []byte, keys [][]byte) (envelope.Veri
 }
 
 // blockFields are the members a producer can put in the block (BuildBlock,
-// and Python's capsule_emit.otel.allowlist.BLOCK_FIELDS).
+// and Python's capsule_evidence.otel.allowlist.BLOCK_FIELDS).
 var blockFields = map[string]bool{
 	"trace_id": true, "span_id": true, "parent_span_id": true, "trace_flags": true,
 	"tracestate_digest": true, "span_name": true, "resource": true, "semconv": true,
@@ -204,7 +204,7 @@ func recordBlock(line []byte) (block any, present, decoded bool) {
 //
 // A reader does not use a block with problems, and they never change the
 // record's verification verdict. The codes never carry the offending value.
-// Python's capsule_emit.otel.block.block_problems returns the same codes;
+// Python's capsule_evidence.otel.block.block_problems returns the same codes;
 // test-vectors/otel/malformed pins both.
 func BlockProblems(value any) []string {
 	block, ok := value.(map[string]any)

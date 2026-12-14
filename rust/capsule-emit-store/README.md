@@ -1,4 +1,4 @@
-# capsule-emit-store (Rust)
+# capsule-evidence-store (Rust)
 
 Evidence semantics over an embedded Checkpointed Local Log: record headers,
 epistemic types, typed links, retention states, disclosure records, the three
@@ -46,7 +46,7 @@ The feature `shelf` adds the shelf (module `shelf`, evidencebook#254): one
 subject key's books in one SQLite file that the Go and Python shelves write too, a book
 that writes and recovers a crash between a record's row and its log entry,
 host logs, the writer lock or a lock the host holds, the heartbeat cadence
-with its witnessed chain, and every book's originals in capsule-emit's
+with its witnessed chain, and every book's originals in capsule-evidence's
 artifact store. A shelf book implements the read traits and `ask::Book`, so
 the answer path runs on it unchanged. Like `seal`, it does not seal records
 with field commitments.
@@ -73,7 +73,7 @@ names and content comparators come from the calling profile.
   `checkpoint-conformance-vectors/ed25519-vectors.json`, which every CLL
   implementation runs. The unit tests in `src/ed25519.rs` check its SHA-256
   and decide every case.
-- `../capsule-emit-store-interop` (the workspace member, not published) runs
+- `../capsule-evidence-store-interop` (the workspace member, not published) runs
   the scripted shelf of `go/store/testdata/shelf`: `tests/shelf_vectors.rs`
   compares each phase's dump with the Go vectors byte for byte, and the
   `store-interlock.yml` workflow has Go, Python and Rust continue each

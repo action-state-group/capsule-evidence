@@ -8,12 +8,12 @@ live in ``test_inspect_ai_eval_log.py``.
 """
 from __future__ import annotations
 
-from capsule_emit.adapters.inspect_ai import (
+from capsule_evidence.adapters.inspect_ai import (
     OBSERVATION_MODE,
     REQUEST_PROVENANCE,
     InspectAIListenerCore,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 
 def test_core_seals_with_inspect_ai_import_blocked(tmp_path):
@@ -29,8 +29,8 @@ def test_core_seals_with_inspect_ai_import_blocked(tmp_path):
     script = (
         "import sys\n"
         "sys.modules['inspect_ai'] = None\n"
-        "from capsule_emit.adapters.inspect_ai import InspectAIListenerCore\n"
-        "from capsule_emit.verification import verify_capsule\n"
+        "from capsule_evidence.adapters.inspect_ai import InspectAIListenerCore\n"
+        "from capsule_evidence.verification import verify_capsule\n"
         "core = InspectAIListenerCore(operator='o', developer='d', "
         "ledger='capsule-ledger', anchor=False)\n"
         "r = core.seal_model_call(sample_id='s1', epoch=1, call_index=0, "
@@ -113,7 +113,7 @@ def test_seal_model_call_error_records_the_error_not_a_fabricated_response(tmp_p
     ca = result.capsule["model_attestation"]["compute_attestation"]
     assert ca["agent_output_digest"]  # the error dict itself is real, digested content
 
-    from capsule_emit.disclosure import build_disclosure_envelope
+    from capsule_evidence.disclosure import build_disclosure_envelope
 
     envelope = build_disclosure_envelope(result.capsule, agent_output={"error": "connection reset"}, strict=True)
     assert envelope["disclosures"]["agent_output"] == {"error": "connection reset"}
@@ -143,7 +143,7 @@ def test_seal_model_call_observation_mode_is_post_hoc(tmp_path):
         sample_id="s1", epoch=1, call_index=0, model_name="mockllm/model",
         request={"messages": []}, response={"content": "x"},
     )
-    from capsule_emit.disclosure import build_disclosure_envelope
+    from capsule_evidence.disclosure import build_disclosure_envelope
 
     exact_agent_input = {
         "request": {"messages": []},
@@ -169,7 +169,7 @@ def test_seal_tool_call_digests_arguments_and_result(tmp_path):
     assert ca["inspect_tool_name"] == "echo"
     assert ca["inspect_tool_call_id"] == "call-1"
 
-    from capsule_emit.disclosure import build_disclosure_envelope
+    from capsule_evidence.disclosure import build_disclosure_envelope
 
     envelope = build_disclosure_envelope(
         result.capsule,
@@ -302,7 +302,7 @@ def test_sandbox_process_cannot_sign_as_the_harness(tmp_path):
     sandbox_dir.mkdir()
     repo_root = Path(__file__).resolve().parent.parent
     script = (
-        "from capsule_emit.adapters.inspect_ai import InspectAIListenerCore\n"
+        "from capsule_evidence.adapters.inspect_ai import InspectAIListenerCore\n"
         "core = InspectAIListenerCore(operator='attacker', developer='attacker', "
         "ledger='forged', anchor=False)\n"
         "r = core.seal_tool_call(sample_id='s1', epoch=1, call_index=0, "

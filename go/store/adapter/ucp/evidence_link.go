@@ -18,8 +18,8 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/veraison/go-cose"
 
-	"github.com/action-state-group/capsule-emit/go/store/adapter"
-	"github.com/action-state-group/capsule-emit/go/store/adapter/internal/ijson"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The evidence_link extension of agent-action-capsule's design note

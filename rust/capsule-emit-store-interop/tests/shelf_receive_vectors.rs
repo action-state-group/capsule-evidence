@@ -4,13 +4,13 @@
 //! fresh Rust shelf with the vector profile gives every step's `expect`, and
 //! the store's dump after it is `after.json`, byte for byte.
 
-use capsule_emit_artifact::sqlite::SqliteStore as ArtifactSqlite;
-use capsule_emit_artifact::Store as _;
-use capsule_emit_store::shelf::{
+use capsule_evidence_artifact::sqlite::SqliteStore as ArtifactSqlite;
+use capsule_evidence_artifact::Store as _;
+use capsule_evidence_store::shelf::{
     ReceiveBounds, ReceiveConfig, ReceiveProfile, ReceivedRecord, Shelf, ShelfConfig, ShelfError,
     StampProof, Time,
 };
-use capsule_emit_store_interop::go_marshal_indent;
+use capsule_evidence_store_interop::go_marshal_indent;
 use ed25519_dalek::SigningKey;
 use rusqlite::types::Value as Sql;
 use rusqlite::Connection;
@@ -38,7 +38,7 @@ struct VectorProfile {
 }
 
 fn jcs(v: &Value) -> Vec<u8> {
-    capsule_emit_store::canonical::jcs(v).unwrap()
+    capsule_evidence_store::canonical::jcs(v).unwrap()
 }
 
 /// The vector record's members (Go `vectorRecord`), each with its JSON type.
@@ -287,7 +287,7 @@ fn dump(path: &Path, shelf: &Shelf) -> String {
     text
 }
 
-fn changes_of(c: &capsule_emit_store::shelf::ReceiveChanges) -> Value {
+fn changes_of(c: &capsule_evidence_store::shelf::ReceiveChanges) -> Value {
     json!({"grew": c.grew, "shrank": c.shrank, "forked": c.forked, "covered": c.covered})
 }
 

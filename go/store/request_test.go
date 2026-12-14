@@ -470,16 +470,16 @@ func resign(t *testing.T, responder *Book, e Envelope) Reply {
 }
 
 // TestRefusalSignedByCapsuleEmitVerifies: a refusal signed by the Python
-// capsule_emit responder verifies with the Go Refusal.Verify, so both
+// capsule_evidence responder verifies with the Go Refusal.Verify, so both
 // implementations sign the same body.
 func TestRefusalSignedByCapsuleEmitVerifies(t *testing.T) {
 	refusal := readJSON[Refusal](t, "testdata/refusal-interop/refusal.json")
 	if err := refusal.Verify(); err != nil {
-		t.Fatalf("capsule_emit refusal does not verify in Go: %v", err)
+		t.Fatalf("capsule_evidence refusal does not verify in Go: %v", err)
 	}
 	refusal.Reason = ReasonPolicyDeclined
 	if refusal.Verify() == nil {
-		t.Fatal("a capsule_emit refusal with a changed reason still verifies")
+		t.Fatal("a capsule_evidence refusal with a changed reason still verifies")
 	}
 }
 

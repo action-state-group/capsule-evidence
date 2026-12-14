@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/store"
+	"github.com/action-state-group/capsule-evidence/go/store"
 )
 
 // The whole-shelf handover (evidencebook#461, docs/design/461-shelf-facts.md

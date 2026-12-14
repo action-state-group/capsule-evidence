@@ -2,7 +2,7 @@
 //! §2), built with the cargo feature `shelf`.
 //!
 //! The file holds CLL's tables (one log per book id, the cadence log and
-//! every host log), capsule-emit's artifact store (the originals of every
+//! every host log), capsule-evidence's artifact store (the originals of every
 //! book and the records of every host log, under one namespace) and the
 //! shelf's own tables (`book_*`, `cadence_*`, `shelf_*`),
 //! exactly as the Go shelf writes them, so Go, Python and Rust writers
@@ -123,7 +123,7 @@ use self::log::Log;
 use self::random::Draws;
 use self::store::{KIND_BOOK, KIND_HOST, KIND_JOURNAL};
 use crate::substrate::Signer;
-use capsule_emit_artifact::Store as ArtifactStore;
+use capsule_evidence_artifact::Store as ArtifactStore;
 use ed25519_dalek::SigningKey;
 use rusqlite::Connection;
 use std::collections::HashMap;
@@ -252,7 +252,7 @@ pub struct ShelfConfig {
     pub checkpoint_key: SigningKey,
     /// The shelf's one artifact store, which must trust `signer`'s key: the
     /// originals of every book and the records of every host log. For the
-    /// contract's file it is capsule-emit's SQLite store on `path` (§2.5).
+    /// contract's file it is capsule-evidence's SQLite store on `path` (§2.5).
     pub originals: Arc<dyn ArtifactStore + Send + Sync>,
     /// The clock; `None` is the system clock.
     pub now: Option<Clock>,
@@ -777,7 +777,7 @@ impl Shelf {
 /// shelf's one namespace. Both are the shelf's; they close with it. The
 /// backend is the concrete SQLite store, so it coerces to whichever trait
 /// object the host's log layer takes (an `Arc<dyn EntryStore + Send +
-/// Sync>` for capsule-emit's ledger, an `Arc<dyn CheckpointLog>` for its
+/// Sync>` for capsule-evidence's ledger, an `Arc<dyn CheckpointLog>` for its
 /// checkpoint state).
 pub struct HostLogStores {
     pub log: Arc<cll::log::sqlite::SqliteStore>,

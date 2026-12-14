@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Claims in the LiteLLM docs page about litellm itself, re-derived from the
-installed wheel. The claims about capsule-emit are checked in
+installed wheel. The claims about capsule-evidence are checked in
 ``test_docs_litellm.py``.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from test_docs_litellm import (  # helpers shared with the framework-free tests
 # Claims about litellm — re-derived from the installed wheel
 # ---------------------------------------------------------------------------
 
-litellm = pytest.importorskip("litellm", reason="needs capsule-emit[litellm]")
+litellm = pytest.importorskip("litellm", reason="needs capsule-evidence[litellm]")
 
 
 def test_get_instance_fn_lives_where_the_page_says():
@@ -40,7 +40,7 @@ def test_the_loader_really_rejects_a_class(monkeypatch, tmp_path):
     with pytest.raises(ValueError):
         _loaded_callback_or_raise(
             entry="x.y.Z",
-            loaded=get_instance_fn("capsule_emit.adapters.litellm_listener.LiteLLMCapsuleListener"),
+            loaded=get_instance_fn("capsule_evidence.adapters.litellm_listener.LiteLLMCapsuleListener"),
         )
     instance = get_instance_fn(DOTTED)
     assert _loaded_callback_or_raise(entry=DOTTED, loaded=instance) is instance
@@ -78,7 +78,7 @@ def test_async_log_pre_api_call_still_has_no_call_sites():
 def test_the_deny_capable_hooks_the_page_promises_we_skip_are_skipped():
     from litellm.integrations.custom_logger import CustomLogger
 
-    from capsule_emit.adapters.litellm_listener import LiteLLMCapsuleListener
+    from capsule_evidence.adapters.litellm_listener import LiteLLMCapsuleListener
 
     assert "deliberately **not** implemented" in TEXT
     assert LiteLLMCapsuleListener.async_pre_call_hook is CustomLogger.async_pre_call_hook

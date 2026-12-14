@@ -38,7 +38,7 @@ func verifyCapsuleOutput(t *testing.T, path string) (map[string]any, error) {
 	return result, err
 }
 
-// A bare capsule, as capsule-emit seals it, verifies with the same checks as
+// A bare capsule, as capsule-evidence seals it, verifies with the same checks as
 // the artifact.Record wrapper: its capsule_id recomputed, its inline producer
 // signature checked under its key_id, and that key held to the profile's
 // trusted keys. The output says which shape it read.

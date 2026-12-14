@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // Lock-free readers a profile calls from a stamp or a Receive

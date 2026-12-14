@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-import capsule_emit_store as eb
-from capsule_emit_store.staple import DERIVATION_STANDARD_HISTORY, Staple, check_staple, staple
+import capsule_evidence_store as eb
+from capsule_evidence_store.staple import DERIVATION_STANDARD_HISTORY, Staple, check_staple, staple
 
 from test_book import Clock, book
 

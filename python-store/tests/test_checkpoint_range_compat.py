@@ -1,11 +1,11 @@
-"""A ranged checkpoints request in both versions' wire forms (capsule-emit#603).
+"""A ranged checkpoints request in both versions' wire forms (capsule-evidence#603).
 
 agent-action-capsule 0.17.x reads ``{"checkpoints": [a, b]}``; 0.19.0 and later
 (ER -03 §3.1) read ``{"checkpoint_range": [a, b]}`` and refuse the first. The
 book answers a ``checkpoint_range`` request on either library, binds the digest of
 the octets as received and answers in the form it was asked in. The old form is
 read only by a 0.17.x library; on 0.19.0 and later the book refuses it
-``request_malformed`` as ER -03 says (Sherlock2's ruling on capsule-emit#603).
+``request_malformed`` as ER -03 says (Sherlock2's ruling on capsule-evidence#603).
 The raw octets below are written by hand, not built by the library, so each run
 covers the form the installed library does not write."""
 
@@ -17,8 +17,8 @@ import json
 import cbor2
 import pytest
 
-import capsule_emit_store as eb
-from capsule_emit_store.request import is_checkpoint_range
+import capsule_evidence_store as eb
+from capsule_evidence_store.request import is_checkpoint_range
 
 from test_book import Clock, book, key, keys_of
 

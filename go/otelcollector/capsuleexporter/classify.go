@@ -33,7 +33,7 @@ const (
 //  4. Nothing decided: Effect. Unknown is fail-safe, never fail-open.
 //
 // The order matches docs/whats-consequential.md and the Python port
-// (python/capsule_emit/otel/signal.py); the sets are in table.go, and
+// (python/capsule_evidence/otel/signal.py); the sets are in table.go, and
 // test-vectors/otel pins both ports.
 func Classify(attributes map[string]any) Classification {
 	if op, ok := attributes[operationNameAttribute].(string); ok && inferenceOperations[op] {

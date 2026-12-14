@@ -28,14 +28,14 @@ from test_witness_bindings import (
     servers,  # noqa: F401 -- fixture
 )
 
-from capsule_emit import log, seal, sql_ledger_witness, witness
-from capsule_emit import witness_bindings as wb
-from capsule_emit.checkpoint import WitnessRecord
-from capsule_emit.cli import main
-from capsule_emit.ledger import WITNESS_BACKFILL_KIND, read_ledger_entries
-from capsule_emit.sql_ledger import SqlLedger
-from capsule_emit.sql_ledger_write import record_for
-from capsule_emit.witness import WitnessRequiredError, WitnessUnsupportedError
+from capsule_evidence import log, seal, sql_ledger_witness, witness
+from capsule_evidence import witness_bindings as wb
+from capsule_evidence.checkpoint import WitnessRecord
+from capsule_evidence.cli import main
+from capsule_evidence.ledger import WITNESS_BACKFILL_KIND, read_ledger_entries
+from capsule_evidence.sql_ledger import SqlLedger
+from capsule_evidence.sql_ledger_write import record_for
+from capsule_evidence.witness import WitnessRequiredError, WitnessUnsupportedError
 
 BINDINGS = ("cll", "rekor", "scrapi")
 

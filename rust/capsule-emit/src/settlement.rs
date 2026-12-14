@@ -19,7 +19,7 @@
 //! This module builds and validates legs ([`build_leg`],
 //! [`structure_failures`]) and seals them ([`seal_leg`]). Deriving the
 //! settlement states from both parties' legs is the verifier's job (the
-//! Python `capsule_emit.settlement.verify_settlements`).
+//! Python `capsule_evidence.settlement.verify_settlements`).
 
 use serde_json::{json, Map, Value};
 
@@ -203,7 +203,7 @@ fn amount_ok(a: &Value) -> bool {
 }
 
 /// The draft's structural failure codes for one `settlement` member (empty if
-/// none). Mirrors the Python `capsule_emit.settlement.structure_failures`.
+/// none). Mirrors the Python `capsule_evidence.settlement.structure_failures`.
 pub fn structure_failures(member: &Value) -> Vec<&'static str> {
     let Some(s) = member.as_object() else {
         return vec!["settlement_malformed"];

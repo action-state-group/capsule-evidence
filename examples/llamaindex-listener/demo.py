@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same pattern
-     capsule-emit's own test suite uses) — no network, no live anchor.
+     capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Calls ``LlamaIndexCapsuleListener(...).install()`` — one line, global, no
      change to the agent — and drives REAL ``FunctionAgent`` runs:
 
@@ -25,13 +25,13 @@ What this demo does, end to end, with no external service and no LLM key:
 
          LlamaIndexCapsuleListener(operator=..., developer=...).install()
 
-  3. Reads the ledger back and runs capsule-emit's own offline verification over
+  3. Reads the ledger back and runs capsule-evidence's own offline verification over
      every sealed capsule — the same check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report.
 
 Run:
-    pip install "capsule-emit[llamaindex]"
+    pip install "capsule-evidence[llamaindex]"
     python examples/llamaindex-listener/demo.py
 """
 from __future__ import annotations
@@ -49,9 +49,9 @@ import tempfile
 import threading
 from typing import Any
 
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -208,7 +208,7 @@ async def run(ledger: pathlib.Path, anchor_url: str) -> None:
     from llama_index.core.agent.workflow import FunctionAgent
     from llama_index.core.tools import FunctionTool
 
-    from capsule_emit.adapters.llamaindex_listener import LlamaIndexCapsuleListener
+    from capsule_evidence.adapters.llamaindex_listener import LlamaIndexCapsuleListener
 
     listener = LlamaIndexCapsuleListener(
         operator="acme-co",
@@ -310,11 +310,11 @@ def main() -> int:
         print(f"\n[step 4] Ledger: {len(caps)} capsule(s) sealed")
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("\ncapsule-emit evidence (Verification-stage render, fail-closed):")
+        print("\ncapsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

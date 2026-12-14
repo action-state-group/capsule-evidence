@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

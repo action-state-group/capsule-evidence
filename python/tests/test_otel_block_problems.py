@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Reading a sealed ``org.agentactioncapsule.otel`` block (capsule-emit#582).
+"""Reading a sealed ``org.agentactioncapsule.otel`` block (capsule-evidence#582).
 
 ``block_problems`` must return the same codes as the Go reference
 (``capsuleexporter.BlockProblems``) for every case in
 ``test-vectors/otel/malformed/expected.json``, accept every block the
-producers seal, and ``capsule-emit verify --store`` must warn on each
+producers seal, and ``capsule-evidence verify --store`` must warn on each
 malformed block without changing a verdict or the exit status.
 """
 from __future__ import annotations
@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.cli import main as cli_main
-from capsule_emit.otel.block import BLOCK_PROBLEM_CODES, block_problems, build_otel_block
+from capsule_evidence.cli import main as cli_main
+from capsule_evidence.otel.block import BLOCK_PROBLEM_CODES, block_problems, build_otel_block
 
 MALFORMED_DIR = Path(__file__).resolve().parents[2] / "test-vectors" / "otel" / "malformed"
 EXPECTED = json.loads((MALFORMED_DIR / "expected.json").read_text(encoding="utf-8"))

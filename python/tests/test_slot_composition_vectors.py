@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Slot-composition conformance: capsule-emit's own committed slot-composition vector
+"""Slot-composition conformance: capsule-evidence's own committed slot-composition vector
 (``test-vectors/slot-composition/``) — the carry-form and slot-form produce
 byte-identical records, and each verifies independently under
-``capsule_emit.verification``. Every case runs over both the released -04
+``capsule_evidence.verification``. Every case runs over both the released -04
 corpus (``valid/``, frozen since v0.5.0) and its spec_version -05 twin
 (``valid-v05/``).
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 VECTORS = Path(__file__).resolve().parents[2] / "test-vectors" / "slot-composition"
 CASES = pytest.mark.parametrize("case", ["valid", "valid-v05"], ids=["spec-04", "spec-05"])

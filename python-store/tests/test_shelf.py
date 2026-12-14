@@ -16,19 +16,19 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 from cll.log import AppendInput, ContentionError
 
-from capsule_emit_store import Entry, OBSERVED_EVENT
-from capsule_emit_store._gojson import go_json_indent
-from capsule_emit_store._random import RandomSource, deterministic_stream
-from capsule_emit_store.cadence import (
+from capsule_evidence_store import Entry, OBSERVED_EVENT
+from capsule_evidence_store._gojson import go_json_indent
+from capsule_evidence_store._random import RandomSource, deterministic_stream
+from capsule_evidence_store.cadence import (
     CADENCE_DEPTH, EMPTY, CadenceConfig, CadenceTick, LegacyCadence, TickLeaf, TickLeaves, WitnessReceipt,
     WitnessRejected, WITNESS_NOT_CHECKED, WITNESS_VERIFIED, cadence_fold, cadence_leaf, derived_fillers, filler_leaf,
     padding_record_id, random_position,
 )
-from capsule_emit_store.errors import BusyError, CorruptError, InvalidError, NotFoundError, ReleasedError, UnsupportedError
-from capsule_emit_store.shelf import SHELF_VERSION, Shelf
+from capsule_evidence_store.errors import BusyError, CorruptError, InvalidError, NotFoundError, ReleasedError, UnsupportedError
+from capsule_evidence_store.shelf import SHELF_VERSION, Shelf
 
 ROOT = Path(__file__).resolve().parents[2]
 VECTORS = ROOT / "go" / "store" / "testdata" / "shelf"
@@ -542,8 +542,8 @@ def test_the_standard_history_anchor(fx):
 
 
 def test_the_cadence_history_card_is_a_staple_over_the_ticks(fx):
-    from capsule_emit_store.signer import key_id
-    from capsule_emit_store.staple import check_staple
+    from capsule_evidence_store.signer import key_id
+    from capsule_evidence_store.staple import check_staple
 
     with fx.open() as shelf:
         c = cadence(shelf)
@@ -657,9 +657,9 @@ def test_a_record_with_field_commitments_opens(fx):
     lists here: the header keeps them, so its bytes stay canonical."""
     from agent_action_capsule.canonical import jcs
 
-    from capsule_emit_store._capsule import seal_record
-    from capsule_emit_store.record import Header
-    from capsule_emit_store.store import StoredRecord
+    from capsule_evidence_store._capsule import seal_record
+    from capsule_evidence_store.record import Header
+    from capsule_evidence_store.store import StoredRecord
 
     with fx.open() as shelf:
         book = shelf.open("deal/f")
@@ -808,7 +808,7 @@ def test_a_tick_and_a_chain_run_beside_appends_to_the_same_book(fx):
 
 
 def test_lifecycle_statements_list_as_go_reads_them(fx):
-    from capsule_emit_store.record import CITES, Link
+    from capsule_evidence_store.record import CITES, Link
 
     with fx.open() as shelf:
         book = shelf.open("deal/a")
@@ -886,8 +886,8 @@ def test_a_book_checkpoints_while_another_appends(fx):
 
 
 def test_a_correlation_subject_is_answered_as_go_answers_it(fx):
-    from capsule_emit_store.book import _View
-    from capsule_emit_store.record import Correlation
+    from capsule_evidence_store.book import _View
+    from capsule_evidence_store.record import Correlation
 
     v = json.loads((VECTORS / "correlation.json").read_text())
     with fx.open() as shelf:
@@ -902,8 +902,8 @@ def test_a_correlation_subject_is_answered_as_go_answers_it(fx):
 
 
 def test_the_cadence_history_card_is_bounded(fx):
-    from capsule_emit_store import OverLimitError
-    from capsule_emit_store.book import DEFAULT_MAX_ANSWER_ITEMS
+    from capsule_evidence_store import OverLimitError
+    from capsule_evidence_store.book import DEFAULT_MAX_ANSWER_ITEMS
 
     with fx.open() as shelf:
         c = cadence(shelf)
@@ -946,8 +946,8 @@ def test_resolve_payload_follows_the_records_retention(fx):
     # Go ResolvePayload: an available or held record's payload; a withheld or
     # deleted one's is unavailable; one the record does not commit is not
     # found; a readable record whose original is purged is corrupt.
-    from capsule_emit_store.errors import UnavailableError
-    from capsule_emit_store.record import CITES, Link
+    from capsule_evidence_store.errors import UnavailableError
+    from capsule_evidence_store.record import CITES, Link
 
     def digest(p: str) -> str:
         return hashlib.sha256(p.encode()).hexdigest()

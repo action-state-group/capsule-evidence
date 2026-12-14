@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit.holds import Action
-from capsule_emit.holds.capsules import (
+from capsule_evidence.holds import Action
+from capsule_evidence.holds.capsules import (
     build_hold_expire_capsule,
     build_hold_reconcile_capsule,
     build_hold_release_capsule,
     build_hold_reserve_capsule,
 )
-from capsule_emit.holds.errors import FLOAT_IN_HOLD_AMOUNT, NON_INTEGER_HOLD_AMOUNT, HoldError
+from capsule_evidence.holds.errors import FLOAT_IN_HOLD_AMOUNT, NON_INTEGER_HOLD_AMOUNT, HoldError
 
 ACTION = Action(verb="transfer_funds", operator="op", developer="dev1", action_class="money.transfer", amount_minor=100)
 

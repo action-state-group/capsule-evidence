@@ -2,7 +2,7 @@
 """Suite-wide test setup.
 
 Most tests exercise flat-ledger behaviour, which stays supported for existing
-ledgers, by sealing into a fresh ``ledger.jsonl``. Since capsule-emit#358 no
+ledgers, by sealing into a fresh ``ledger.jsonl``. Since capsule-evidence#358 no
 new flat ledger is created and writing one warns, so this lets the suite
 create them; ``tests/test_ledger_layout.py`` turns it off to test the rule
 itself, and checks the warning explicitly.
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit import ledger_layout, signing
+from capsule_evidence import ledger_layout, signing
 
 
 @pytest.fixture(autouse=True)

@@ -15,7 +15,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/store"
+	"github.com/action-state-group/capsule-evidence/go/store"
 )
 
 // Dump is everything the contract fixes in the scripted shelf's file: the

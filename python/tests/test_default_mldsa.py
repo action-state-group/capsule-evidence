@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A fresh install, with nothing chosen: records and checkpoints are signed
-ML-DSA-65, and capsule-emit's own readers and a witness accept them."""
+ML-DSA-65, and capsule-evidence's own readers and a witness accept them."""
 from __future__ import annotations
 
 import base64
@@ -15,14 +15,14 @@ from cll.checkpoint import verify_checkpoint_cose_offline
 from cll.checkpoint.sigprofile import TrustedKey
 from test_disclose import _clean_witness_state, _stamp_count, _wait_for  # noqa: F401
 
-from capsule_emit import log, read_ledger, seal
-from capsule_emit.cli import main
-from capsule_emit.disclose import disclose, verify_disclosure
-from capsule_emit.evidence_file import check_evidence_file
-from capsule_emit.keys import ledger_public_keys, load_public_keys, public_key_path
-from capsule_emit.record_proof import record_proof, verify_record_proof
-from capsule_emit.signing import LocalKeypairSigner, verify_store_signed
-from capsule_emit.witness import WitnessRequiredError
+from capsule_evidence import log, read_ledger, seal
+from capsule_evidence.cli import main
+from capsule_evidence.disclose import disclose, verify_disclosure
+from capsule_evidence.evidence_file import check_evidence_file
+from capsule_evidence.keys import ledger_public_keys, load_public_keys, public_key_path
+from capsule_evidence.record_proof import record_proof, verify_record_proof
+from capsule_evidence.signing import LocalKeypairSigner, verify_store_signed
+from capsule_evidence.witness import WitnessRequiredError
 
 pytestmark = pytest.mark.default_algorithm
 
@@ -116,7 +116,7 @@ def test_verify_names_the_key_by_thumbprint(capsys):
 def test_records_before_and_after_a_rotation_both_verify(capsys):
     _seal(1)
     LocalKeypairSigner("ledger.signing_key.pem").rotate()
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     signing._cache.clear()
     _seal(2)
@@ -201,7 +201,7 @@ def test_a_bundle_of_an_ml_dsa_ledger_checks_record_and_checkpoint(tmp_path, cap
 
 
 def test_a_checkpoint_after_an_in_process_rotation_names_the_new_key(tmp_path):
-    from capsule_emit.witness import _PersistedCheckpointSigner
+    from capsule_evidence.witness import _PersistedCheckpointSigner
 
     signer = LocalKeypairSigner(str(tmp_path / "r.pem"))
     adapted = _PersistedCheckpointSigner(signer)
@@ -224,7 +224,7 @@ def test_a_malformed_prior_checkpoint_is_a_finding_not_an_exception():
         checkpoint = None
         prior_checkpoint = {}
 
-    from capsule_emit.record_proof import _checkpoint_trust_for
+    from capsule_evidence.record_proof import _checkpoint_trust_for
 
     with pytest.raises(AttributeError):
         _checkpoint_trust_for(_Proof(), ())
@@ -255,7 +255,7 @@ def test_a_symlinked_signing_key_keeps_its_public_keys_where_readers_look(tmp_pa
     LocalKeypairSigner(str(tmp_path / "keys" / "actual.pem"))
     link.symlink_to(tmp_path / "keys" / "actual.pem")
     monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(link))
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     signing._cache.clear()
     _seal(1)
@@ -264,7 +264,7 @@ def test_a_symlinked_signing_key_keeps_its_public_keys_where_readers_look(tmp_pa
 
 
 def test_a_custom_key_checkpoint_is_witnessed_and_retried_with_the_keys(witness_url, tmp_path, monkeypatch):
-    from capsule_emit.witness import retry_pending_witness_stamps
+    from capsule_evidence.witness import retry_pending_witness_stamps
 
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "1")
     key = tmp_path / "elsewhere.pem"
@@ -274,7 +274,7 @@ def test_a_custom_key_checkpoint_is_witnessed_and_retried_with_the_keys(witness_
     keys = load_public_keys(public_key_path(key))
     # With no signer in hand, a retry takes the keys it was given.
     assert retry_pending_witness_stamps("ledger/", ts_url=witness_url, keys=keys) is not None
-    from capsule_emit.witness import checkpoint_witness_states
+    from capsule_evidence.witness import checkpoint_witness_states
 
     assert checkpoint_witness_states("ledger/", keys=keys)
     assert sealed.capsule_id
@@ -292,7 +292,7 @@ def test_rotating_a_key_opened_through_a_symlink_keeps_the_history(tmp_path):
 
 
 def test_a_retry_given_an_iterator_of_keys_uses_them_for_every_witness(tmp_path):
-    from capsule_emit.witness import retry_pending_witness_stamps
+    from capsule_evidence.witness import retry_pending_witness_stamps
 
     assert retry_pending_witness_stamps("ledger/", ts_url=[], keys=iter(())) is not None
 
@@ -326,7 +326,7 @@ def test_a_custom_key_is_found_by_every_reader_without_a_flag(witness_url, tmp_p
 def test_two_processes_adding_keys_to_one_public_key_file_keep_both(tmp_path):
     import multiprocessing
 
-    from capsule_emit.keys import record_public_key
+    from capsule_evidence.keys import record_public_key
 
     signers = [LocalKeypairSigner(str(tmp_path / f"k{i}.pem")) for i in range(6)]
     target = tmp_path / "ledger.signing_key.pem"
@@ -341,7 +341,7 @@ def test_two_processes_adding_keys_to_one_public_key_file_keep_both(tmp_path):
 
 
 def test_a_rotation_between_resolving_and_signing_shares_the_key_that_signed(tmp_path):
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     signer = LocalKeypairSigner(str(tmp_path / "custom.pem"))
     result = seal({"a": 1}, action="a", operator="acme", ledger="ledger/", anchor=False, witness=False, signer=signer)
@@ -367,7 +367,7 @@ def test_ledger_import_of_a_rotated_ml_dsa_ledger_carries_the_key_history(tmp_pa
 
 
 def test_open_ledger_keeps_a_default_signed_record_signed():
-    from capsule_emit.ledger_io import open_ledger
+    from capsule_evidence.ledger_io import open_ledger
 
     sealed = _seal(1)
     with open_ledger("ledger/") as store:
@@ -392,7 +392,7 @@ def test_every_appended_line_shares_the_key_that_signed_it(tmp_path):
     """A hold, a disclosure and a Result go through append_to_ledger with the key
     that signed: after a rotation between resolving and signing, the ledger's
     public key file still gets the new one."""
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     signer = LocalKeypairSigner(str(tmp_path / "custom.pem"))
     signer.rotate()
@@ -406,7 +406,7 @@ def test_import_carries_keys_found_through_the_signing_key_path_variable(tmp_pat
     signer = LocalKeypairSigner(str(key))
     seal({"a": 1}, action="a", operator="acme", ledger="flat.jsonl", anchor=False, witness=False, signer=signer)
     signer.rotate()
-    from capsule_emit import signing
+    from capsule_evidence import signing
 
     signing._cache.clear()
     seal({"a": 2}, action="b", operator="acme", ledger="flat.jsonl", anchor=False, witness=False)
@@ -418,7 +418,7 @@ def test_import_carries_keys_found_through_the_signing_key_path_variable(tmp_pat
 
 
 def test_append_takes_an_iterator_of_keys_for_a_sql_ledger(tmp_path):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     signer = LocalKeypairSigner(str(tmp_path / "c.pem"))
     seal({"a": 1}, action="a", operator="acme", ledger="sql/", anchor=False, witness=False, signer=signer)
@@ -430,8 +430,8 @@ def test_append_takes_an_iterator_of_keys_for_a_sql_ledger(tmp_path):
 def test_a_key_file_that_cannot_be_written_does_not_stop_an_append(tmp_path, monkeypatch):
     import warnings
 
-    from capsule_emit import keys as _keys
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence import keys as _keys
+    from capsule_evidence.ledger import append_to_ledger
 
     def refuse(*args, **kwargs):
         raise OSError("read-only")

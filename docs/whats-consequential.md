@@ -139,11 +139,11 @@ can mislabel a span exactly as an MCP server can omit `readOnlyHint`.
    handler's implementation.
 
 The reference implementation of this section is
-`capsule_emit.connector.classify_signal_1` — `ConnectorEvent` carries
+`capsule_evidence.connector.classify_signal_1` — `ConnectorEvent` carries
 exactly the fields this page enumerates (`mcp_destructive_hint`,
 `mcp_read_only_hint`, `http_method`, `commit_step_present`), evaluated in
 the same priority order, with the same fail-safe default. See
-`capsule_emit.connector.ConnectorPort` for the adapter contract
+`capsule_evidence.connector.ConnectorPort` for the adapter contract
 (`classify(event) -> observation | effect`, `capture(event) -> seal() |
 received()`) that two adapters (`adapters.mcp.MCPCapsuleEmitter`,
 `adapters.langchain_listener.LangChainListenerCore`) now implement
@@ -154,7 +154,7 @@ OpenTelemetry Collector component
 ([#519](https://github.com/action-state-group/capsule-evidence/issues/519)); the
 Python port of the OTel-span row translation (the GenAI inference row,
 `db.operation.name`, `messaging.operation.type`, `rpc.method`) is
-`capsule_emit.otel.signal.classify_span_signal_1`. It does not
+`capsule_evidence.otel.signal.classify_span_signal_1`. It does not
 re-implement the priority order or the fail-safe default: it translates a
 span's attributes into the same `ConnectorEvent` shape above
 (`http_method` when `http.request.method` is present, else
@@ -201,11 +201,11 @@ knows its data model) but not to the **gateway** (which sees traffic bytes, not
 data tags). Pushing resource classification down to the wire would add real
 complexity for little gain.
 
-**In capsule-emit:** the gateway adapter (`agentgateway`) evaluates Signal 1
+**In capsule-evidence:** the gateway adapter (`agentgateway`) evaluates Signal 1
 only. Decorator adapters (`@emitter.tool()`) seal what you explicitly wrap; use
 `action_type="fyi"` to mark reads you chose to wrap, and `seal_reads=False` on
 the emitter to skip them entirely. Signal 2 is implemented in the engine layer
-using direct `seal()` calls — capsule-emit provides the sealing primitive; the
+using direct `seal()` calls — capsule-evidence provides the sealing primitive; the
 engine decides when a read is privileged.
 
 ---

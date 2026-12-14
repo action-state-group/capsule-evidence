@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule_emit.produce returns the same bytes as Go and TypeScript.
+"""capsule_evidence.produce returns the same bytes as Go and TypeScript.
 
 Two shared sources prove it:
 
@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from capsule_emit import produce as p
+from capsule_evidence import produce as p
 
 GO_TESTDATA = Path(__file__).resolve().parents[2] / "go" / "testdata"
 INTEROP = GO_TESTDATA / "capsule-emit" / "format4-interop-v05"

@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Acceptance tests for witness-default-on: the CLL checkpoint/witness
-layer flips from opt-in to default-ON in ``capsule_emit.core.emit()``.
+layer flips from opt-in to default-ON in ``capsule_evidence.core.emit()``.
 
 Covers the acceptance check verbatim:
 - default `emit()` path checkpoints+witnesses a stream (checkpoint-only) with
   zero opt-in, once the ledger crosses the cadence threshold
 - the disable path works (``witness=False`` and ``CAPSULE_WITNESS=off``)
 - non-streaming (single, below-cadence) emit cost is unchanged -- run in a
-  subprocess so no other test importing ``capsule_emit.checkpoint`` can leave
+  subprocess so no other test importing ``capsule_evidence.checkpoint`` can leave
   it warm in ``sys.modules`` and mask a regression here, same discipline as
   ``tests/test_checkpoint_layer0_cost.py``
 - only the checkpoint's own fields cross the wire, to ``/checkpoints`` --
@@ -28,19 +28,19 @@ import time
 
 import pytest
 
-from capsule_emit import seal, witness
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence import seal, witness
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 _WORKTREE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- POST /checkpoints is the only endpoint
-# capsule_emit.checkpoint.emit.register_checkpoint() ever calls.
+# capsule_evidence.checkpoint.emit.register_checkpoint() ever calls.
 # ---------------------------------------------------------------------------
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
-#: ``capsule_emit.checkpoint.emit.CheckpointRecord.signing_body()``.
+#: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()``.
 _CHECKPOINT_SIGNING_FIELDS = (
     "v", "kind", "log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp",
 )
@@ -298,7 +298,7 @@ def test_only_the_checkpoint_fields_are_posted_never_capsule_content(tmp_path, s
 
 # ---------------------------------------------------------------------------
 # (d) non-streaming cost is unchanged -- a single, below-cadence emit() never
-#     imports capsule_emit.checkpoint. Subprocess, matching
+#     imports capsule_evidence.checkpoint. Subprocess, matching
 #     tests/test_checkpoint_layer0_cost.py's discipline.
 # ---------------------------------------------------------------------------
 
@@ -307,11 +307,11 @@ def test_single_default_emit_never_imports_checkpoint_subpackage(tmp_path):
     script = (
         "import sys\n"
         "sys.path.insert(0, {!r})\n"
-        "import capsule_emit\n"
-        "r = capsule_emit.seal(None, action='single-shot', operator='acme', anchor=False, "
+        "import capsule_evidence\n"
+        "r = capsule_evidence.seal(None, action='single-shot', operator='acme', anchor=False, "
         "ledger={!r})\n"
-        "assert 'capsule_emit.checkpoint' not in sys.modules, ("
-        "'a single below-cadence emit() call imported capsule_emit.checkpoint -- '"
+        "assert 'capsule_evidence.checkpoint' not in sys.modules, ("
+        "'a single below-cadence emit() call imported capsule_evidence.checkpoint -- '"
         "'non-streaming cost regression')\n"
         "print('OK')\n"
     ).format(_WORKTREE_ROOT, str(tmp_path / "capsule-ledger"))
@@ -332,12 +332,12 @@ def test_many_emits_below_cadence_still_never_import_checkpoint(tmp_path):
     script = (
         "import sys\n"
         "sys.path.insert(0, {!r})\n"
-        "import capsule_emit\n"
+        "import capsule_evidence\n"
         "for i in range(20):\n"
-        "    capsule_emit.seal(None, action=f'action-{{i}}', operator='acme', anchor=False, "
+        "    capsule_evidence.seal(None, action=f'action-{{i}}', operator='acme', anchor=False, "
         "ledger={!r})\n"
-        "assert 'capsule_emit.checkpoint' not in sys.modules, ("
-        "'20 calls under the default cadence (100) imported capsule_emit.checkpoint')\n"
+        "assert 'capsule_evidence.checkpoint' not in sys.modules, ("
+        "'20 calls under the default cadence (100) imported capsule_evidence.checkpoint')\n"
         "print('OK')\n"
     ).format(_WORKTREE_ROOT, str(tmp_path / "capsule-ledger"))
     result = subprocess.run(
@@ -364,17 +364,17 @@ def test_crossing_cadence_does_import_checkpoint_subpackage(tmp_path, stub_ts):
         "sys.path.insert(0, {!r})\n"
         "import os\n"
         "os.environ['CAPSULE_WITNESS_CADENCE_ENTRIES'] = '2'\n"
-        "import capsule_emit\n"
+        "import capsule_evidence\n"
         "for i in range(3):\n"
-        "    capsule_emit.seal(None, action=f'action-{{i}}', operator='acme', anchor=False, "
+        "    capsule_evidence.seal(None, action=f'action-{{i}}', operator='acme', anchor=False, "
         "ledger={!r}, witness_url={!r})\n"
         "import time\n"
         "for _ in range(200):\n"
-        "    if 'capsule_emit.checkpoint' in sys.modules:\n"
+        "    if 'capsule_evidence.checkpoint' in sys.modules:\n"
         "        break\n"
         "    time.sleep(0.01)\n"
-        "assert 'capsule_emit.checkpoint' in sys.modules, ("
-        "'crossing the cadence threshold never imported capsule_emit.checkpoint at all -- "
+        "assert 'capsule_evidence.checkpoint' in sys.modules, ("
+        "'crossing the cadence threshold never imported capsule_evidence.checkpoint at all -- "
         "the default wiring is not actually running')\n"
         "print('OK')\n"
     ).format(_WORKTREE_ROOT, str(tmp_path / "capsule-ledger"), ts_url)

@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from capsule_emit import seal, witness
+from capsule_evidence import seal, witness
 
 _TODAY_DISPATCH_HOST = "https://anchor.agentactioncapsule.org"
 
@@ -61,7 +61,7 @@ def _reset_witness_state():
 
 
 def test_no_witness_configured_sends_nothing(tmp_path, monkeypatch, capsys):
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     monkeypatch.delenv("CAPSULE_WITNESS_URL", raising=False)
     monkeypatch.delenv("CAPSULE_WITNESS", raising=False)
@@ -99,7 +99,7 @@ def test_the_public_witness_is_reached_at_its_own_url_when_configured(tmp_path, 
     """Configuring the public witness is like configuring any other: the
     request goes to that URL (no rewriting to another host) and the receipt is
     recorded under it."""
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     public = "https://witness.agentactioncapsule.org"
     monkeypatch.setenv("CAPSULE_WITNESS_URL", public)
@@ -131,7 +131,7 @@ def test_rollback_to_anchor_host_still_works_via_explicit_config(tmp_path, monke
     CAPSULE_WITNESS_URL back at the anchor host by CONFIG -- no code revert
     needed. Assert that explicit override is honored (never rewritten), the
     same guarantee `register_checkpoint`'s non-default path already gives."""
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     monkeypatch.setenv("CAPSULE_WITNESS_URL", _TODAY_DISPATCH_HOST)
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "3")

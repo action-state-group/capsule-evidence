@@ -1,13 +1,13 @@
 # TRANSLATION — one surface, three registers
 
-capsule-emit is **one** set of records and verbs, described in three vocabularies for three
+capsule-evidence is **one** set of records and verbs, described in three vocabularies for three
 readers. Developers read the **dev** column; auditors/GRC readers read the **auditor** column;
 the I-Ds, registries, and verifier display strings use the **spec** column only. A claim never
 lives in a name (the display-string deny-list — *verified/certified/compliant/guaranteed/pass/
 approved/trust-*/tamper-proof* — applies in all three): names say what a thing *is*, never that it
 is good.
 
-> Developers already **log** what their code does; `seal()` is that same habit at the effect boundary, made provable. "log" here is the familiar reference point, not a capsule-emit verb.
+> Developers already **log** what their code does; `seal()` is that same habit at the effect boundary, made provable. "log" here is the familiar reference point, not a capsule-evidence verb.
 
 ## Nouns
 
@@ -57,7 +57,7 @@ it, and is listed beside it:
 A self-countersigned record with no witness receipt is **self-attested**.
 Only a countersignature from a distinct signer the verifier resolves earns
 **countersigned**, and any self-countersignatures are still listed beside
-it. These findings are the verifier's (they are not capsule-emit fields),
+it. These findings are the verifier's (they are not capsule-evidence fields),
 and the mapping onto an Evidence Result's `grade` is proposed in
 agent-action-capsule PR #187 (pending).
 

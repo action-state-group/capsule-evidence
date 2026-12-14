@@ -23,7 +23,7 @@ Lifecycle mapping (what this demo simulates):
                       3. run_tests    (decide) — the suite run, results digest sealed
                     Chained: 2 cites 1, 3 cites 2 — the order of work is part
                     of the record.
-  Verification      `capsule-emit evidence --ledger … --issue <url>` renders
+  Verification      `capsule-evidence evidence --ledger … --issue <url>` renders
                     the evidence comment (see evidence/verification-comment.md
                     for this exact run's output). The reviewer re-verifies
                     offline; the fail-closed builder refuses to render a
@@ -36,7 +36,7 @@ call is made (pass --anchor to submit digests to the live anchor, same as
 demo.py; the evidence comment honestly reports either state).
 
 Run:
-    pip install "capsule-emit[dev]"
+    pip install "capsule-evidence[dev]"
     python examples/goose-capsule/contribution_demo.py            # offline
     python examples/goose-capsule/contribution_demo.py --anchor   # live anchor
 """
@@ -49,16 +49,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.verification import verify_capsule as verify
-from capsule_emit.verification_comment import build_verification_comment
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.verification import verify_capsule as verify
+from capsule_evidence.verification_comment import build_verification_comment
 
 # Synthetic Ready issue — the shape is the point, not the target.
-ISSUE_URL = "https://github.com/action-state-group/capsule-emit/issues/0"
+ISSUE_URL = "https://github.com/action-state-group/capsule-evidence/issues/0"
 
-# The verify surface the comment's viewer link names (capsule-emit has no default).
+# The verify surface the comment's viewer link names (capsule-evidence has no default).
 BASE_URL = "https://verify.agentactioncapsule.org"
 
 # The verification plan as agreed at Accepted/design (goose CONTRIBUTING:
@@ -107,10 +107,10 @@ def main() -> int:
             effect={"status": "dispatched", "type": "reproduce"},
         )
 
-        diff = "--- a/capsule_emit/ledger.py\n+++ b/capsule_emit/ledger.py\n@@ -30 +30 @@ ..."
+        diff = "--- a/capsule_evidence/ledger.py\n+++ b/capsule_evidence/ledger.py\n@@ -30 +30 @@ ..."
         r2 = emitter.emit_capsule(
             "apply_patch",
-            tool_input={"issue": ISSUE_URL, "path": "capsule_emit/ledger.py"},
+            tool_input={"issue": ISSUE_URL, "path": "capsule_evidence/ledger.py"},
             tool_output={"diff_sha256": hashlib.sha256(diff.encode()).hexdigest()},
             action_type="decide",
             effect={"status": "dispatched", "type": "patch"},
@@ -133,7 +133,7 @@ def main() -> int:
         )
 
         capsules = read_ledger(ledger)
-        # The public key capsule-emit wrote beside the ledger's signing key.
+        # The public key capsule-evidence wrote beside the ledger's signing key.
         keys = ledger_public_keys(ledger)
         for cap in capsules:
             vr = verify(cap)

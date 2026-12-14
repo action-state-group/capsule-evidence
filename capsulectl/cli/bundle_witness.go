@@ -10,7 +10,7 @@ import (
 )
 
 // witnessRowShape is the shape every witness directory row must have
-// (capsule-emit's witnesses.json format): string name, endpoint and binding,
+// (capsule-evidence's witnesses.json format): string name, endpoint and binding,
 // and lists of strings for key_ids and public_keys. Other row fields are read
 // past. A row of another shape refuses the whole directory as an input
 // error; the keys themselves are read by agent-action-capsule's witness

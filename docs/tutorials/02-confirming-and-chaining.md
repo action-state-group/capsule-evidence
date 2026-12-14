@@ -18,7 +18,7 @@ A *confirmed* capsule **points back** at the *dispatched* one — that link is a
 ## Do it
 
 ```python
-from capsule_emit import seal
+from capsule_evidence import seal
 
 # 1) the agent attempts the action — no payload to seal here, so pass None
 attempt = seal(

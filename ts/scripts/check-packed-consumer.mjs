@@ -32,12 +32,12 @@ try {
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 for (const driver of ['mysql2','better-sqlite3','@types/better-sqlite3','pg','@types/pg']) assert.throws(() => require.resolve(driver), {code:'MODULE_NOT_FOUND'});
-import { build, verifyCapsule } from '@action-state-group/capsule-emit';
-import { jcs } from '@action-state-group/capsule-emit/aac';
-import * as artifact from '@action-state-group/capsule-emit/artifact';
-import * as jsonl from '@action-state-group/capsule-emit/artifact/jsonl';
-import * as memory from '@action-state-group/capsule-emit/artifact/memory';
-import * as conformance from '@action-state-group/capsule-emit/artifact/conformance';
+import { build, verifyCapsule } from '@action-state-group/capsule-evidence';
+import { jcs } from '@action-state-group/capsule-evidence/aac';
+import * as artifact from '@action-state-group/capsule-evidence/artifact';
+import * as jsonl from '@action-state-group/capsule-evidence/artifact/jsonl';
+import * as memory from '@action-state-group/capsule-evidence/artifact/memory';
+import * as conformance from '@action-state-group/capsule-evidence/artifact/conformance';
 const built = await build({actionId:'packed', actionType:'fyi', operator:'operator', developer:'developer', timestamp:'2026-09-09T00:00:00Z'});
 assert.equal((await verifyCapsule(built.json)).capsuleId, built.capsuleId);
 assert.equal(typeof jcs, 'function');
@@ -61,7 +61,7 @@ assert(Object.keys(memory).length && conformance.conformanceVectors.cases.length
 const paths = ${JSON.stringify(Object.keys(metadata.exports))};
 assert.equal(paths.length, 9);
 for (const path of paths) {
- const module = await import('@action-state-group/capsule-emit' + (path === '.' ? '' : path.slice(1)));
+ const module = await import('@action-state-group/capsule-evidence' + (path === '.' ? '' : path.slice(1)));
  assert(Object.keys(module).length, path);
 }
 `,
@@ -72,7 +72,7 @@ for (const path of paths) {
   writeFileSync(
     join(consumer, "postgres.mts"),
     `import type { Pool } from "pg";
-import { PostgresArtifactStore } from "@action-state-group/capsule-emit/artifact/postgres";
+import { PostgresArtifactStore } from "@action-state-group/capsule-evidence/artifact/postgres";
 export const open = (pool: Pool) => new PostgresArtifactStore(pool, "n", []);
 `,
   );

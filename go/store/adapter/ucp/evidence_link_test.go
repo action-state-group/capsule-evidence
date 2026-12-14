@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/action-state-group/capsule-emit/go/store/adapter"
-	"github.com/action-state-group/capsule-emit/go/store/adapter/internal/ijson"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // The agent-action-capsule UCP extension example, copied byte for byte:

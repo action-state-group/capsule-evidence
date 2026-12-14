@@ -1,6 +1,6 @@
 # Bilateral reconciliation — matched / requester only / contradicted
 
-`capsule_emit.reconciliation` folds two independently-sealed halves of the
+`capsule_evidence.reconciliation` folds two independently-sealed halves of the
 same exchange into one of three states per exchange, and counts a run's
 exchanges by state. This page is the README the gate requires: what each
 state means, what the fold does **not** establish, and the cost line.
@@ -17,7 +17,7 @@ not a smarter reader of the same account: the **harness** — the process
 running the eval, outside whatever sandbox executes the agent's tool
 calls — seals its own record of every model call and every tool call it
 executes on the agent's behalf, signed by a key the sandbox never has (see
-`capsule_emit.adapters.inspect_ai`'s module docstring, "Where the signing
+`capsule_evidence.adapters.inspect_ai`'s module docstring, "Where the signing
 key lives"). Where a counterparty (a model provider, a tool backend) also
 seals its own half, the two halves can be reconciled. `reconciliation.py` is
 the fold that does that.
@@ -55,11 +55,11 @@ verifier supplies (who it is willing to trust as "the other side"), not a
 property this module, or any signature scheme, can derive from the records
 themselves. Nothing in a `matched` result rules out one operator holding
 both keys and self-agreeing with itself (Douceur, "The Sybil Attack", 2002).
-`capsule_emit.bilateral`'s cross-party rung derivation carries the same
+`capsule_evidence.bilateral`'s cross-party rung derivation carries the same
 caveat for the same reason.
 
 Two more things a fold does not establish, restated from
-`capsule_emit.adapters.inspect_ai`'s own "What this does NOT establish":
+`capsule_evidence.adapters.inspect_ai`'s own "What this does NOT establish":
 
 - **An agent that compromises the harness itself is out of scope.** What
   holds is that the sandbox executing the agent's tool calls cannot produce
@@ -95,7 +95,7 @@ Reconciliation is pure local computation over records both sides already
 sealed: one pass to index the counterparty side by key, one pass over the
 requester side, no network call and no additional signing. The cost of
 *having* a counterparty half to reconcile against is whatever that
-producer's own emission costs — see, e.g., `capsule-emit`'s own witness
+producer's own emission costs — see, e.g., `capsule-evidence`'s own witness
 checkpoint cost line (`docs/checkpoint.md`) or a bilateral provider's own
 README. This module adds nothing on top of what both sides already paid to
 seal their own half.

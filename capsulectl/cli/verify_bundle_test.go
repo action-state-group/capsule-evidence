@@ -532,7 +532,7 @@ func TestPickCrossCheckPythonFailsAnExplicitBrokenPython(t *testing.T) {
 
 // TestVerifyBundleAgreesWithThePythonVerifier: a bundle this CLI produces,
 // and the same bundle unsigned, unanchored or edited, get the same verdict
-// from capsule-emit's offline verifier (capsule_emit.evidence_file) as from
+// from capsule-evidence's offline verifier (capsule_emit.evidence_file) as from
 // verify --bundle. scripts/test.sh runs it against the pinned verifier
 // (crossCheckPython).
 func TestVerifyBundleAgreesWithThePythonVerifier(t *testing.T) {
@@ -604,7 +604,7 @@ func TestVerifyBundleComparesTheTimestampAsSigned(t *testing.T) {
 
 // TestVerifyBundleCheckpointFieldsKeepTheirJSONType: a number stated as a
 // string (or a string stated as a number) is a different value, as it is
-// to capsule-emit's verifier.
+// to capsule-evidence's verifier.
 func TestVerifyBundleCheckpointFieldsKeepTheirJSONType(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for field, retype := range map[string]func(interface{}) interface{}{

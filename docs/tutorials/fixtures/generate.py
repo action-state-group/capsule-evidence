@@ -42,7 +42,7 @@ import pathlib
 import tempfile
 
 # Witnessing off: no network, no checkpoint stamp entries — a pure capsule
-# stream. Set before importing capsule_emit so the first-run notice never
+# stream. Set before importing capsule_evidence so the first-run notice never
 # arms a network path.
 os.environ["CAPSULE_WITNESS"] = "off"
 
@@ -81,7 +81,7 @@ def _pin_determinism() -> None:
     # Import the submodule for its side effect (registering it) and bind the
     # module object directly — importlib.import_module keeps this lint-clean
     # (no "imported but unused") while still patching the real code path.
-    _emit_mod = importlib.import_module("capsule_emit.builder")
+    _emit_mod = importlib.import_module("capsule_evidence.builder")
 
     counter = itertools.count(1)
 
@@ -104,7 +104,7 @@ def _pin_determinism() -> None:
 
 
 def _fresh_ledger(path: pathlib.Path) -> str:
-    """A new, empty ledger store directory to seal into. capsule-emit no
+    """A new, empty ledger store directory to seal into. capsule-evidence no
     longer creates flat ledgers, so the run seals into a store under
     ``_WORK`` and :func:`_export` writes the committed ``ledger.jsonl``."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -115,8 +115,8 @@ def _fresh_ledger(path: pathlib.Path) -> str:
 
 def _export(store: str, target: pathlib.Path) -> pathlib.Path:
     """Write the store's lines to the committed flat ``target`` (the
-    tutorial reads flat ledgers, which capsule-emit reads forever)."""
-    from capsule_emit.ledger_migrate import export_to_file
+    tutorial reads flat ledgers, which capsule-evidence reads forever)."""
+    from capsule_evidence.ledger_migrate import export_to_file
 
     # Regenerating replaces the committed fixture on purpose; export itself
     # never replaces a file.
@@ -135,7 +135,7 @@ def build_refund_support_ledger() -> pathlib.Path:
     firing is itself auditor-grade evidence). We seal one capsule per
     consequential action and chain the issued refund back to its policy check.
     """
-    from capsule_emit import seal
+    from capsule_evidence import seal
 
     out_dir = HERE / "refund-support-agent"
     ledger = _fresh_ledger(out_dir / "ledger.jsonl")
@@ -271,7 +271,7 @@ def build_incident_investigation_ledger() -> pathlib.Path:
     no ``blocked``. The value is a complete, verifiable record of what the
     agent *looked at* before it advised.
     """
-    from capsule_emit import seal
+    from capsule_evidence import seal
 
     out_dir = HERE / "incident-investigation-agent"
     ledger = _fresh_ledger(out_dir / "ledger.jsonl")

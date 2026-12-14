@@ -23,7 +23,7 @@ from __future__ import annotations
 import os
 import tempfile
 
-from capsule_emit import InputDigestResult, VerifyReason, seal, verify_input_digest
+from capsule_evidence import InputDigestResult, VerifyReason, seal, verify_input_digest
 
 
 def _tmp_ledger() -> str:
@@ -246,7 +246,7 @@ def test_mutant_tampered_value_fails_strict_too() -> None:
 def test_canonicalization_id_is_parameterized() -> None:
     """The id value read from CANONICALIZATION_ID must be the same constant
     that was written into the capsule — no hardcoded 'jcs-n' in the verifier."""
-    from capsule_emit.numbers import CANONICALIZATION_ID
+    from capsule_evidence.numbers import CANONICALIZATION_ID
     r = seal(None, action="ping", operator="op", developer="dev", anchor=False, ledger=_tmp_ledger())
     assert r.capsule["canonicalization_id"] == CANONICALIZATION_ID
     # The verifier does not inspect canonicalization_id (that is the sibling
@@ -254,9 +254,9 @@ def test_canonicalization_id_is_parameterized() -> None:
     # that the id is NOT hardcoded at any verify call site.
     import inspect
 
-    from capsule_emit import verify
+    from capsule_evidence import verify
     source = inspect.getsource(verify)
     assert "jcs-n" not in source, (
         "The verifier must not hardcode the canonicalization_id value 'jcs-n'; "
-        "use CANONICALIZATION_ID from capsule_emit.numbers"
+        "use CANONICALIZATION_ID from capsule_evidence.numbers"
     )

@@ -21,8 +21,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey 
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat  # noqa: E402
 from test_evidence_file_witnesses import WITNESS, _directory  # noqa: E402
 
-from capsule_emit.cli import main  # noqa: E402
-from capsule_emit.evidence_file import (  # noqa: E402
+from capsule_evidence.cli import main  # noqa: E402
+from capsule_evidence.evidence_file import (  # noqa: E402
     CHECKPOINT_CLAIMS_ORDER,
     CHECKPOINT_CLAIMS_ORDER_LINE,
     check_evidence_file,

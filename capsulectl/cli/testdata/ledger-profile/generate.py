@@ -12,9 +12,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from capsule_emit.artifact.record import Record
-from capsule_emit.signing import LocalKeypairSigner
-from capsule_emit.sql_ledger import SqlLedger
+from capsule_evidence.artifact.record import Record
+from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger import SqlLedger
 
 directory = Path(sys.argv[1])
 body = (Path(__file__).parent / "logonly.jsonl").read_bytes().splitlines()[0]

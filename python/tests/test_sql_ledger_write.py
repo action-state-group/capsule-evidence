@@ -7,16 +7,16 @@ import pytest
 from test_holds_expiry import _action
 from test_result_append import _record
 
-from capsule_emit import seal, signing
-from capsule_emit.artifact.record import ArtifactError
-from capsule_emit.cli import main
-from capsule_emit.holds.engine import HoldEngine
-from capsule_emit.ledger import DISCLOSURE_RECORD_KIND, append_to_ledger, read_ledger_entries
-from capsule_emit.ledger_store import LedgerConflictError, LedgerLayoutError, LedgerWriteError
-from capsule_emit.result import ResultRefused, append_result
-from capsule_emit.sql_ledger import SqlLedger
-from capsule_emit.surface import log
-from capsule_emit.witness import WitnessRequiredError
+from capsule_evidence import seal, signing
+from capsule_evidence.artifact.record import ArtifactError
+from capsule_evidence.cli import main
+from capsule_evidence.holds.engine import HoldEngine
+from capsule_evidence.ledger import DISCLOSURE_RECORD_KIND, append_to_ledger, read_ledger_entries
+from capsule_evidence.ledger_store import LedgerConflictError, LedgerLayoutError, LedgerWriteError
+from capsule_evidence.result import ResultRefused, append_result
+from capsule_evidence.sql_ledger import SqlLedger
+from capsule_evidence.surface import log
+from capsule_evidence.witness import WitnessRequiredError
 
 URL = "mysql://user:hunter2@127.0.0.1:1/db#orders"
 
@@ -252,13 +252,13 @@ def test_a_line_that_would_not_read_back_is_refused(sql, line):
 
 
 def test_no_part_of_a_url_reaches_a_repr_a_warning_or_a_path():
-    from capsule_emit.ledger_layout import resolve_ledger
+    from capsule_evidence.ledger_layout import resolve_ledger
 
     assert "hunter2" not in repr(resolve_ledger(URL))
 
 
 def test_the_verification_comment_names_no_part_of_a_database_url(sql, monkeypatch, capsys):
-    from capsule_emit import cli, sql_ledger_read
+    from capsule_evidence import cli, sql_ledger_read
 
     _seal(sql)
     real = sql_ledger_read.SqlLedger.open

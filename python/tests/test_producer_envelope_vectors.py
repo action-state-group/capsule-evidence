@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Draft-04 conformance: capsule-emit's own committed producer-
+"""Draft-04 conformance: capsule-evidence's own committed producer-
 envelope vector (``test-vectors/producer-envelope/``) verifies under the
 Python reference verifier (``agent_action_capsule.producer_envelope``) and
-round-trips through capsule-emit's own signing/verification wrapper.
+round-trips through capsule-evidence's own signing/verification wrapper.
 
 The corpus was additionally cross-verified, manually, against the Go
 reference verifier (``agent-action-capsule``'s ``go/envelope`` package) —
 see ``test-vectors/producer-envelope/README.md`` and
 ``scripts/verify_with_go.go`` — before being committed; that check is not
-repeated here (capsule-emit has no other Go dependency / CI toolchain), so
+repeated here (capsule-evidence has no other Go dependency / CI toolchain), so
 this test is the permanent, Python-only regression guard that the checked-in
 bytes keep verifying.
 
@@ -48,7 +48,7 @@ def test_vector_verifies_under_the_neutral_python_reference_verifier(case):
 
 @CASES
 def test_vector_round_trips_through_capsule_emit_own_verifier(case):
-    from capsule_emit.signing import verify_capsule_signature
+    from capsule_evidence.signing import verify_capsule_signature
 
     capsule_id, envelope, _expected, capsule = _load(case)
     record = dict(capsule, signature=envelope.hex(), key_id=capsule["key_id"])

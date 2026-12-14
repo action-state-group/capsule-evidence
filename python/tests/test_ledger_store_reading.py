@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule_emit.ledger learns the store layout.
+"""capsule_evidence.ledger learns the store layout.
 
 ``read_ledger``/``read_ledger_entries`` (and therefore ``view``/``view_chains``/
 ``show``) detect a ``cll.ledger.store.LedgerStore`` directory (``manifest.json``
@@ -16,7 +16,7 @@ import json
 import pytest
 from cll.ledger.store import LedgerStore
 
-from capsule_emit import ledger, seal
+from capsule_evidence import ledger, seal
 
 
 def _capsule_ids(records: list[dict]) -> list[str]:

@@ -19,7 +19,7 @@ Covered:
   into the next tool capsule either way
 - emission failure warns, never raises
 - max_pending bound holds (oldest evicted)
-- float args canonicalize and chain (capsule-emit#128); a payload with no
+- float args canonicalize and chain (capsule-evidence#128); a payload with no
   canonical form at all still fails closed without crashing the host app
 """
 from __future__ import annotations
@@ -30,8 +30,8 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.langchain_listener import LangChainListenerCore
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.langchain_listener import LangChainListenerCore
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -216,7 +216,7 @@ def test_max_pending_bound_evicts_oldest(tmp_path):
 
 
 def test_float_args_seal_and_chain(tmp_path):
-    """capsule-emit#128: a raw float is canonicalized, not dropped.
+    """capsule-evidence#128: a raw float is canonicalized, not dropped.
 
     Was ``test_float_args_fail_closed_but_do_not_crash``, which pinned the
     old behavior — the planned capsule was dropped and the outcome record
@@ -258,7 +258,7 @@ def test_unsealable_payload_fails_closed_but_does_not_crash(tmp_path):
 
 def test_shell_real_langchain_tool_e2e(tmp_path):
     lc_tools = pytest.importorskip("langchain_core.tools")
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     listener = LangChainCapsuleListener(
         operator="acme-co",
@@ -284,7 +284,7 @@ def test_shell_real_langchain_tool_e2e(tmp_path):
 
 def test_shell_real_langchain_tool_error_e2e(tmp_path):
     lc_tools = pytest.importorskip("langchain_core.tools")
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     listener = LangChainCapsuleListener(
         operator="acme-co",
@@ -337,7 +337,7 @@ def _langgraph_app(tool_list, tool_calls, final_text):
 
 
 def _langgraph_listener(tmp_path):
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     return LangChainCapsuleListener(
         operator="acme-co",

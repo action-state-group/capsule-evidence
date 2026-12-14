@@ -16,7 +16,7 @@ examples/dapr-agents-capsule/
 ## Run it
 
 ```bash
-pip install "capsule-emit[dev,dapr-agents]"
+pip install "capsule-evidence[dev,dapr-agents]"
 python examples/dapr-agents-capsule/demo.py
 ```
 
@@ -50,14 +50,14 @@ into a ledger you keep, edit a copy of the script: in `run_demo()`, replace the 
 directory you keep. Then build a link from it:
 
 ```bash
-capsule-emit evidence --ledger <your ledger directory> \
+capsule-evidence evidence --ledger <your ledger directory> \
     --base-url https://verify.agentactioncapsule.org
 ```
 
-`capsule-emit evidence` runs `agent_action_capsule.verify()` on every capsule locally first, and
+`capsule-evidence evidence` runs `agent_action_capsule.verify()` on every capsule locally first, and
 refuses to produce a link if any capsule fails verification. Built from a ledger alone, the bundle
-carries no log proof; `capsule-emit bundle` builds one proven under the log's signed checkpoint, and
-`capsule-emit permalink --bundle FILE` links it.
+carries no log proof; `capsule-evidence bundle` builds one proven under the log's signed checkpoint, and
+`capsule-evidence permalink --bundle FILE` links it.
 
 `run-transcript.md` is a recorded run of an earlier version of this script (its third capsule is a
 separate action); its header says what differs.

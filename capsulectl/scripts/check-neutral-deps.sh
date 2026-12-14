@@ -11,7 +11,7 @@ self=$(go list -m) || { echo "::error::go list -m failed; the module path could 
 neutral=(
   github.com/action-state-group/agent-action-capsule/go
   "$self"
-  github.com/action-state-group/capsule-emit/go
+  github.com/action-state-group/capsule-evidence/go
   github.com/action-state-group/checkpointed-local-log/go
 )
 

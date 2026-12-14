@@ -5,7 +5,7 @@ Run with capsule-emit==0.8.2 installed, from a scratch directory:
 
     CAPSULE_WITNESS=stub python generate.py OUT_DIR
 
-Every answer is produced by ``capsule_emit.evidence_request.answer`` itself
+Every answer is produced by ``capsule_evidence.evidence_request.answer`` itself
 over a freshly sealed ledger, so the Go reader is tested against bytes the
 responder actually emits rather than bytes written by hand.
 """
@@ -17,8 +17,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from capsule_emit import seal, witness
-from capsule_emit.evidence_request import answer
+from capsule_evidence import seal, witness
+from capsule_evidence.evidence_request import answer
 
 NOW = "2026-09-27T00:00:00Z"
 # Every request names its requester, as capsulectl's book verbs send it (a

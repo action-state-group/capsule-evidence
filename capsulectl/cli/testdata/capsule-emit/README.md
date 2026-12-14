@@ -7,9 +7,9 @@ key, hex).
 It was generated in a scratch virtual environment, with witnessing off, so nothing left the machine:
 
 ```python
-import json, capsule_emit
-signer = capsule_emit.LocalKeypairSigner("./producer.key")
-result = capsule_emit.seal({"check": "config file", "result": "same"}, operator="example-operator",
+import json, capsule_evidence
+signer = capsule_evidence.LocalKeypairSigner("./producer.key")
+result = capsule_evidence.seal({"check": "config file", "result": "same"}, operator="example-operator",
                            developer="example-developer", signer=signer, witness=False)
 json.dump(result.capsule, open("bare-capsule-0.8.6.json", "w"), sort_keys=True, indent=1)
 ```

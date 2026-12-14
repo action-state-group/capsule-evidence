@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A minimal, dependency-free ``LogSource`` fake for testing ``MmrLedger``.
 
-capsule-emit carries no dependency on capsule-ledger's real ``LedgerStore``
+capsule-evidence carries no dependency on capsule-ledger's real ``LedgerStore``
 (that would defeat the point of the port -- see the ``checkpoint`` package
 docstring). This fake satisfies the same structural shape
 (``append``/``scan``/``fetch``/``find_gaps``/``verify``, records exposing

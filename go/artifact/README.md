@@ -1,6 +1,6 @@
 # Artifact storage
 
-Optional persistence packages for the capsule-emit Go module. Root emit APIs retain their
+Optional persistence packages for the capsule-evidence Go module. Root emit APIs retain their
 existing storage-free behavior.
 
 ## Storage boundary
@@ -80,8 +80,8 @@ import (
     "database/sql"
     "errors"
 
-    "github.com/action-state-group/capsule-emit/go/artifact"
-    mysqlstore "github.com/action-state-group/capsule-emit/go/artifact/mysql"
+    "github.com/action-state-group/capsule-evidence/go/artifact"
+    mysqlstore "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
     _ "github.com/go-sql-driver/mysql"
 )
 
@@ -156,7 +156,7 @@ import (
 
     _ "github.com/jackc/pgx/v5/stdlib"
 
-    "github.com/action-state-group/capsule-emit/go/artifact/postgres"
+    "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 )
 
 db, err := sql.Open("pgx", dsn)            // driver name "pgx"

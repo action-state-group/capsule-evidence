@@ -9,8 +9,8 @@ import pytest
 from test_holds_expiry import _action
 from test_sql_ledger import place  # noqa: F401 -- every backend, in the serial database run
 
-from capsule_emit import seal, signing
-from capsule_emit.artifact.record import (
+from capsule_evidence import seal, signing
+from capsule_evidence.artifact.record import (
     CAPSULE,
     PRESENT,
     PRODUCER_KEY,
@@ -20,16 +20,16 @@ from capsule_emit.artifact.record import (
     Record,
     UntrustedSignerError,
 )
-from capsule_emit.cli import main
-from capsule_emit.disclose import disclose
-from capsule_emit.holds.engine import HoldEngine
-from capsule_emit.ledger import DISCLOSURE_RECORD_KIND, append_to_ledger, read_ledger_entries
-from capsule_emit.ledger_store import LedgerWriteError
-from capsule_emit.result import append_result
-from capsule_emit.sql_ledger import SqlLedger
-from capsule_emit.sql_ledger_read import ledger_loader, open_for_read, read_classified, read_rows
-from capsule_emit.surface import log
-from capsule_emit.verification_comment import build_verification_comment
+from capsule_evidence.cli import main
+from capsule_evidence.disclose import disclose
+from capsule_evidence.holds.engine import HoldEngine
+from capsule_evidence.ledger import DISCLOSURE_RECORD_KIND, append_to_ledger, read_ledger_entries
+from capsule_evidence.ledger_store import LedgerWriteError
+from capsule_evidence.result import append_result
+from capsule_evidence.sql_ledger import SqlLedger
+from capsule_evidence.sql_ledger_read import ledger_loader, open_for_read, read_classified, read_rows
+from capsule_evidence.surface import log
+from capsule_evidence.verification_comment import build_verification_comment
 
 ALGORITHMS = ["ML-DSA-65", "ML-DSA-87"]
 
@@ -51,7 +51,7 @@ def _signer(tmp_path, algorithm="ML-DSA-65", name="key", **options):
 def _forget_keys(path):
     """A reader who was never given the signer's public key: sealing keeps it
     beside the ledger, so the file is taken away."""
-    from capsule_emit.keys import public_key_path
+    from capsule_evidence.keys import public_key_path
 
     public_key_path(signing._default_key_path(path)).unlink(missing_ok=True)
 

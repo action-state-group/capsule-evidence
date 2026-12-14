@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/artifacttest"
-	sqlitestore "github.com/action-state-group/capsule-emit/go/artifact/sqlite"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+	sqlitestore "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 )
 
 func TestConformance(t *testing.T) {

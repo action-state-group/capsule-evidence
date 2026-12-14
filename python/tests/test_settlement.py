@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule_emit.settlement: building, sealing and verifying two-party
+"""capsule_evidence.settlement: building, sealing and verifying two-party
 settlement records (draft-mih-agent-settlement-records-00).
 
 The draft's own conformance vectors run in test_settlement_records_vectors.py;
@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.canonicalization import compute_capsule_id
-from capsule_emit.core import _emit_capsule
-from capsule_emit.settlement import (
+from capsule_evidence.canonicalization import compute_capsule_id
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.settlement import (
     SETTLEMENT_MEMBER,
     SettlementError,
     amount,
@@ -25,7 +25,7 @@ from capsule_emit.settlement import (
     verify_settlements,
     wrap,
 )
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.verification import verify_capsule
 
 NETWORK = "eip155:84532"
 TX = "0x" + "ab" * 32
@@ -57,7 +57,7 @@ class Party:
 
     @property
     def key(self) -> str:
-        from capsule_emit.signing import resolve_signer
+        from capsule_evidence.signing import resolve_signer
 
         return resolve_signer(self.ledger).key_id
 
@@ -361,7 +361,7 @@ def test_one_key_on_both_observed_legs_is_sealer_conflation(tmp_path):
 
 def _resign(capsule: dict, party: Party) -> dict:
     """The same capsule content, signed by another key (anyone can do this)."""
-    from capsule_emit.signing import resolve_signer, sign_producer_envelope
+    from capsule_evidence.signing import resolve_signer, sign_producer_envelope
 
     copy_ = copy.deepcopy(capsule)
     copy_["signature"], copy_["key_id"] = sign_producer_envelope(resolve_signer(party.ledger), copy_["capsule_id"])
@@ -527,7 +527,7 @@ def test_a_counterparty_citation_is_carried_as_custody(tmp_path):
 
 
 def test_aac_tightening_refuses_an_impossible_time():
-    from capsule_emit.settlement import SettlementError, amount, build_leg
+    from capsule_evidence.settlement import SettlementError, amount, build_leg
 
     with pytest.raises(SettlementError) as err:
         build_leg("payer_observed", "payer", terms_ref="0" * 64, amount=amount(1, "USD", 2),
@@ -540,7 +540,7 @@ def test_aac_tightening_refuses_an_impossible_time():
 
 
 def _mldsa_pair(tmp_path):
-    from capsule_emit.signing import LocalKeypairSigner
+    from capsule_evidence.signing import LocalKeypairSigner
 
     signer = LocalKeypairSigner(str(tmp_path / "payer-mldsa-key"), algorithm="ML-DSA-65")
     payee = Party(tmp_path, "payee")
@@ -582,7 +582,7 @@ def test_an_mldsa_leg_reads_key_unresolved_without_the_key_and_verifies_with_it(
 
 
 def test_keys_on_a_library_without_them_is_a_clear_error(tmp_path, monkeypatch):
-    import capsule_emit.settlement as settlement
+    import capsule_evidence.settlement as settlement
 
     def old(capsules, *, key_policy=None, wrapped_objects=None):  # agent-action-capsule 0.20.0's signature
         return "old"

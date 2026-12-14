@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.viewer — capsule-native ledger viewer.
+"""Tests for capsule_evidence.viewer — capsule-native ledger viewer.
 
 Covers:
 - _category(): rule_change for root memory_write, acknowledge_info_only for memory_delta, apply_candidate default
@@ -17,8 +17,8 @@ import json
 
 import pytest
 
-from capsule_emit import viewer
-from capsule_emit.viewer import _actor, _category, render_table
+from capsule_evidence import viewer
+from capsule_evidence.viewer import _actor, _category, render_table
 
 # ---------------------------------------------------------------------------
 # _category
@@ -261,7 +261,7 @@ def wicket_ledger(tmp_path):
 
 
 def test_cli_default_view_enhanced(wicket_ledger, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     rc = main(["ledger", "view", str(wicket_ledger)])
     assert rc == 0
@@ -274,7 +274,7 @@ def test_the_html_pages_moved_to_capsule_viewer(wicket_ledger, capsys):
     """``ledger view --html`` and ``render_html`` are capsule-viewer's
     (``python -m capsule_viewer.ledger``), and so is ``report``; the terminal
     table stays."""
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     with pytest.raises(SystemExit) as exc:
         main(["ledger", "view", str(wicket_ledger), "--html", "out.html"])
@@ -285,12 +285,12 @@ def test_the_html_pages_moved_to_capsule_viewer(wicket_ledger, capsys):
     with pytest.raises(SystemExit) as exc:
         main(["report", str(wicket_ledger)])
     assert exc.value.code == 2
-    assert importlib.util.find_spec("capsule_emit.evidence_report") is None
+    assert importlib.util.find_spec("capsule_evidence.evidence_report") is None
 
 
 def _quickstart_seal(ledger, **over):
     """The README quickstart's seal() call, into ``ledger``."""
-    from capsule_emit import seal
+    from capsule_evidence import seal
 
     return seal(
         {"vendor": "Frobozz Supply", "total": "1240.19"},
@@ -306,7 +306,7 @@ def _quickstart_seal(ledger, **over):
 
 
 def test_quickstart_view_never_calls_a_dispatched_effect_applied(tmp_path, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger = str(tmp_path / "capsule-ledger")
     sent = _quickstart_seal(ledger, verdict="executed", effect={"type": "write_order", "status": "dispatched"})

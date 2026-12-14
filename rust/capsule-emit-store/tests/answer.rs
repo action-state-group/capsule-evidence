@@ -4,8 +4,10 @@
 //! verifier: the signature and digests, and for a record the Checkpointed
 //! Local Log material (`anchor_inclusion` PASS).
 
-use capsule_emit_store::answer::{anchors, answer, AnswerError, Record, RecordSource, MAX_RECORDS};
-use capsule_emit_store::substrate::{CllSubstrate, Signer as CheckpointSigner};
+use capsule_evidence_store::answer::{
+    anchors, answer, AnswerError, Record, RecordSource, MAX_RECORDS,
+};
+use capsule_evidence_store::substrate::{CllSubstrate, Signer as CheckpointSigner};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use evidence_request::cll_material::{check_anchor_inclusion, KeyDecision, LogKeyPolicy, Status};
 use evidence_request::envelope::{

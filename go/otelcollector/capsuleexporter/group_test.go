@@ -21,10 +21,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
-// The grouping vectors (capsule-emit#648) live in test-vectors/otel/grouping
+// The grouping vectors (capsule-evidence#648) live in test-vectors/otel/grouping
 // and are regenerated with
 //
 //	go test ./capsuleexporter -run TestSharedVectorsGrouping -update
