@@ -40,7 +40,6 @@ _PEAKS = "-01 Commitment Representation: the peak list of the MMR at that size"
 #: (case name, without its first-/second- prefix when the departure holds for
 #: both checkpoints, the spec's verdict, the basis).
 GO_DEPARTS: list[tuple[str, str, str]] = [
-    ("claims-extra-member", "accept", _MUST_IGNORE),
     ("claims-consistency_proof-missing", "accept", _PROOF_CLAIM),
     ("claims-consistency_proof-null", "accept", _PROOF_CLAIM),
     ("claims-consistency_proof-bool", "accept", _PROOF_CLAIM),
@@ -53,7 +52,6 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("claims-proof-witness-text", "accept", _PROOF_CLAIM),
     ("claims-proof-witness-null-path", "accept", _PROOF_CLAIM),
     ("claims-proof-witness-tampered", "accept", _PROOF_CLAIM),
-    ("claims-proof-extra-member", "accept", _PROOF_CLAIM),
     ("claims-proof-missing-member", "accept", _PROOF_CLAIM),
     ("second-claims-prev-commitment-of-commitment", "accept",
      "-01 Required constraints 2: the relation is checked with the proof conveyed beside the checkpoint"),
@@ -62,9 +60,7 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("claims-noncanonical-order", "accept", _ENCODING),
     ("protected-indefinite", "accept", _ENCODING),
     ("outer-payload-long-length", "accept", _ENCODING),
-    ("protected-extra-label", "accept", "RFC 9052 §3: other header parameters; none is critical"),
-    ("protected-crit-understood", "accept", "RFC 9052 §3.1: crit lists only labels understood"),
-    ("protected-cwt-extra-claim", "accept", "RFC 8392 §3; -01 Witnessing requires iss and sub only"),
+    ("outer-unprotected-noncanonical-empty", "accept", _ENCODING),
     ("outer-unprotected-label", "accept", "-01 Witnessing: a countersignature in the unprotected header"),
     ("claims-issued-at-lowercase", "accept", "RFC 3339 §5.6 NOTE: t and z may be lower case"),
     ("claims-issued-at-leap-second-1990", "accept", "RFC 3339 §5.7, §5.8: 23:59:60 UTC on a leap-second day"),
@@ -72,17 +68,7 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("claims-issued-at-leap-second-2016", "accept", "RFC 3339 §5.7: 23:59:60 UTC on a leap-second day"),
     ("claims-extra-nonscalar-keys", "accept", _MUST_IGNORE + "; RFC 8949 §3.1: any data item is a map key"),
     ("claims-extra-depth-32", "accept", _MUST_IGNORE + "; 32 levels, Go's decoder limit (the spec sets none)"),
-    ("protected-text-label-1-beside-alg", "accept", "RFC 9052 §3: text \"1\" and integer 1 are different labels"),
     ("claims-extra-one-and-true", "accept", _MUST_IGNORE + "; RFC 8949 §5.6.1: 1 and true are different keys"),
-    ("protected-crit-lists-crit", "accept", "RFC 9052 §3.1: crit may list any label present and understood"),
-    ("claims-issued-at-comma-fraction", "refuse", "RFC 3339 §5.6: time-secfrac is \".\" 1*DIGIT"),
-    ("claims-issued-at-offset-plus-24", "refuse", "RFC 3339 §5.6: time-numoffset's time-hour is 00-23"),
-    ("claims-issued-at-offset-minus-24", "refuse", "RFC 3339 §5.6: time-numoffset's time-hour is 00-23"),
-    ("first-claims-log_size-int", "refuse", _PEAKS),
-    ("second-claims-prev_size-int", "refuse", _PEAKS),
-    ("first-claims-commitment-empty-array", "refuse", _PEAKS),
-    ("first-claims-prev_commitment-null", "refuse", "-01 The Checkpoint: prev_commitment is a bstr, zero-length for the first"),
-    ("first-claims-prev-commitment-empty-array", "refuse", "-01 The Checkpoint: prev_commitment is zero-length for the first"),
 ]
 
 
