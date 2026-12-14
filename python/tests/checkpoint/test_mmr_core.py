@@ -10,8 +10,8 @@ import hashlib
 
 import pytest
 
-from capsule_emit.checkpoint import core
-from capsule_emit.checkpoint.store import MemoryNodeStore
+from capsule_evidence.checkpoint import core
+from capsule_evidence.checkpoint.store import MemoryNodeStore
 
 
 def _popcount(n: int) -> int:

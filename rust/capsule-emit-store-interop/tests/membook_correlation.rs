@@ -3,10 +3,10 @@
 //! the Go correlation index and the Rust and Python shelves also read
 //! (testdata/shelf/correlation.json).
 
-use capsule_emit_store::ask::Entry;
-use capsule_emit_store::record::EpistemicType;
-use capsule_emit_store::store::RecordSource;
-use capsule_emit_store_interop::{seeded, Clock, MemBook};
+use capsule_evidence_store::ask::Entry;
+use capsule_evidence_store::record::EpistemicType;
+use capsule_evidence_store::store::RecordSource;
+use capsule_evidence_store_interop::{seeded, Clock, MemBook};
 use serde_json::Value;
 
 #[test]

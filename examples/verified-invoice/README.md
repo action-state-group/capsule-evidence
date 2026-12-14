@@ -104,7 +104,7 @@ The raw invoice, line items, vendor name, and amounts stay local.  The anchor re
 
 ## Compose, don't compete
 
-The deterministic checks here are not a replacement for identity, authorization, or a gateway layer.  They run **before** the gate decision and **emit through capsule-emit** — so the full stack is:
+The deterministic checks here are not a replacement for identity, authorization, or a gateway layer.  They run **before** the gate decision and **emit through capsule-evidence** — so the full stack is:
 
 ```
 identity layer (authn)
@@ -113,7 +113,7 @@ authorization layer (policy / gateway)
     ↓
 deterministic checks (this example)
     ↓
-capsule-emit (seal + anchor)
+capsule-evidence (seal + anchor)
     ↓
 public transparency log
 ```

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/store/internal/detrand"
+	"github.com/action-state-group/capsule-evidence/go/store/internal/detrand"
 	"github.com/stretchr/testify/require"
 )
 

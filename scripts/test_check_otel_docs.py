@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_otel_docs  # noqa: E402
 
 QUICKSTART = (
-    'from capsule_emit import seal\n\nrecord = seal({"claim_id": "C-1042"})\nprint(record.capsule_id)\n'
+    'from capsule_evidence import seal\n\nrecord = seal({"claim_id": "C-1042"})\nprint(record.capsule_id)\n'
 )
 
 
@@ -72,7 +72,7 @@ class CheckOtelDocsTest(unittest.TestCase):
             (self.repo / directory / "quickstart.py").write_text(QUICKSTART, encoding="utf-8")
         self.sha = commit(self.repo, "more")
         good = "".join(
-            f"{heading} x\n\n```python\nfrom capsule_emit import seal\n```\n"
+            f"{heading} x\n\n```python\nfrom capsule_evidence import seal\n```\n"
             f"{self.link(1, 1, path=directory + 'quickstart.py')}\n\n"
             for heading, directory in check_otel_docs.OPTION_SECTIONS.items()
         )
@@ -111,7 +111,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         )
 
     def test_indented_code_block_fails(self) -> None:
-        page = f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 1)}\n\n    seal({{}})\n"
+        page = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n    seal({{}})\n"
         self.assertEqual(
             self.run_check(page), ["line 6: an indented code block; use a fenced block with a source link"]
         )
@@ -137,35 +137,35 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertEqual(len(self.run_check(page)), 1)
 
     def test_extra_or_missing_line_fails(self) -> None:
-        page = f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 2)}\n"
+        page = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 2)}\n"
         problems = self.run_check(page)
         self.assertEqual(len(problems), 1)
         self.assertIn("the block has 1 lines, the range 2", problems[0])
 
     def test_block_without_link_fails(self) -> None:
-        page = "```python\nfrom capsule_emit import seal\n```\n\nSome prose.\n"
+        page = "```python\nfrom capsule_evidence import seal\n```\n\nSome prose.\n"
         problems = self.run_check(page)
         self.assertEqual(len(problems), 1)
         self.assertIn("is not 'From [...](<pinned line range>).'", problems[0])
 
     def test_block_at_end_without_link_fails(self) -> None:
-        problems = self.run_check("```python\nfrom capsule_emit import seal\n```\n")
+        problems = self.run_check("```python\nfrom capsule_evidence import seal\n```\n")
         self.assertIn("'(end of page)'", problems[0])
 
     def test_unclosed_block_fails(self) -> None:
         # An unclosed fence runs to the end of the page, the link inside it.
-        problems = self.run_check(f"```python\nfrom capsule_emit import seal\n{self.link(1, 1)}\n")
+        problems = self.run_check(f"```python\nfrom capsule_evidence import seal\n{self.link(1, 1)}\n")
         self.assertIn("'(end of page)'", problems[0])
 
     def test_tab_indented_closing_fence_does_not_close(self) -> None:
         # CommonMark reads a tab as four columns: this does not close the
         # fence, so the link renders inside the block.
-        problems = self.run_check(f"```python\nfrom capsule_emit import seal\n\t```\n{self.link(1, 1)}\n")
+        problems = self.run_check(f"```python\nfrom capsule_evidence import seal\n\t```\n{self.link(1, 1)}\n")
         self.assertIn("'(end of page)'", problems[0])
 
     def test_branch_link_fails(self) -> None:
         page = (
-            f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 1)}\n\n"
+            f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
             "See [the quickstarts](https://github.com/action-state-group/capsule-examples/tree/main/otel).\n"
         )
         problems = self.run_check(page)
@@ -173,7 +173,7 @@ class CheckOtelDocsTest(unittest.TestCase):
 
     def test_branch_line_range_fails(self) -> None:
         page = (
-            "```python\nfrom capsule_emit import seal\n```\n"
+            "```python\nfrom capsule_evidence import seal\n```\n"
             "From https://github.com/action-state-group/capsule-examples/blob/main/otel/quickstart.py#L1-L1\n"
         )
         problems = self.run_check(page)
@@ -183,7 +183,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         (self.repo / "otel" / "quickstart.py").write_text(QUICKSTART + "# two\n", encoding="utf-8")
         second = commit(self.repo, "two")
         page = (
-            f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 1)}\n\n"
+            f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
             f"```python\n# two\n```\n{self.link(5, 5, sha=second)}\n"
         )
         problems = self.run_check(page)
@@ -204,7 +204,7 @@ class CheckOtelDocsTest(unittest.TestCase):
 
     def test_tilde_fence_and_longer_fence(self) -> None:
         page = (
-            f"~~~python\nfrom capsule_emit import seal\n~~~\n{self.link(1, 1)}\n\n"
+            f"~~~python\nfrom capsule_evidence import seal\n~~~\n{self.link(1, 1)}\n\n"
             f"````md\n```\n````\n{self.link(1, 1)}\n"
         )
         problems = self.run_check(page)
@@ -212,7 +212,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertIn("code block at line 6", problems[0])
 
     def test_fence_in_quote_list_or_indented_fails(self) -> None:
-        good = f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 1)}\n\n"
+        good = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
         for bad in ("> ```python\n> x\n> ```\n", "- ```python\n  x\n  ```\n", "  ```python\n  x\n  ```\n"):
             with self.subTest(bad=bad):
                 problems = self.run_check(good + bad)
@@ -229,7 +229,7 @@ class CheckOtelDocsTest(unittest.TestCase):
             f"From [x\\]({url}).",
         ):
             with self.subTest(bad=bad):
-                problems = self.run_check(f"```python\nfrom capsule_emit import seal\n```\n{bad}\n")
+                problems = self.run_check(f"```python\nfrom capsule_evidence import seal\n```\n{bad}\n")
                 # The HTML comment is also raw HTML, reported on its own.
                 self.assertEqual(len(problems), 2 if bad.startswith("<!--") else 1, problems)
                 self.assertIn("is not 'From [...](<pinned line range>).'", problems[-1])
@@ -265,7 +265,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         subprocess.run(
             ["git", "clone", "--quiet", "--bare", str(self.repo), str(bare / "capsule-examples")], check=True
         )
-        page = f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 1)}\n\n```python\nx\n```\n{self.link(1, 1, sha='1' * 40)}\n"
+        page = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n```python\nx\n```\n{self.link(1, 1, sha='1' * 40)}\n"
         sources = check_otel_docs.Sources({}, base_url=bare.as_uri() + "/")
         elsewhere = Path(self.tmp.name) / "no-git"
         elsewhere.mkdir()
@@ -289,7 +289,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertIn("cannot fetch capsule-examples", problems[1])
 
     def test_raw_html_and_quoted_heading_fail(self) -> None:
-        good = f"```python\nfrom capsule_emit import seal\n```\n{self.link(1, 1)}\n\n"
+        good = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
         problems = self.run_check(good + "<pre><code>seal()\n</code></pre>\n")
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("raw HTML", problems[0])
@@ -326,7 +326,7 @@ description: A test skill.
 
 See [the sibling](AGENTS.md), [a parent file](../README.md#top), ![a picture](img/x.png),
 [a query](notes/q.md?plain=1#L2), [this file](?plain=1#L2), `[code](AGENTS.md)`,
-[the options page](https://github.com/action-state-group/capsule-emit/blob/main/docs/otel/README.md),
+[the options page](https://github.com/action-state-group/capsule-evidence/blob/main/docs/otel/README.md),
 [a section](#add-capsules), [root](/docs/a.md) and [a reference][ref].
 
 ```markdown
@@ -366,7 +366,7 @@ class GuideTest(unittest.TestCase):
         self.assertIn("[ref]: https://example.com/ref", page)
         self.assertIn("[a section](#add-capsules)", page)
         self.assertIn(
-            "(https://github.com/action-state-group/capsule-emit/blob/main/docs/otel/README.md)", page
+            "(https://github.com/action-state-group/capsule-evidence/blob/main/docs/otel/README.md)", page
         )
         self.assertIn("[not a link](inside-a-fence.md)", page)
         # Apart from the header and the rewritten targets, the body is the skill's, byte for byte.
@@ -451,7 +451,7 @@ class GuideTest(unittest.TestCase):
         options = Path(self.tmp.name) / "README.md"
         options.write_text(
             "".join(
-                f"{heading} x\n\n```python\nfrom capsule_emit import seal\n```\n"
+                f"{heading} x\n\n```python\nfrom capsule_evidence import seal\n```\n"
                 f"From [`q`](https://github.com/action-state-group/capsule-examples/blob/{examples_sha}/"
                 f"{directory}quickstart.py#L1-L1).\n\n"
                 for heading, directory in check_otel_docs.OPTION_SECTIONS.items()

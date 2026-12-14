@@ -270,7 +270,7 @@ select_lanes() {
         add_lane rust
         if [[ "$path" == rust/capsule-emit-store/* ]]; then add_go_package go/store/x; fi
         ;;
-      python/capsule_emit/otel* | python/pyproject.toml | python/tests/fixtures/go_collector_record.json)
+      python/capsule_evidence/otel* | python/pyproject.toml | python/tests/fixtures/go_collector_record.json)
         add_lane python:3.12 store:3.12 otel_collector
         ;;
       python/*) add_lane python:3.12 store:3.12 ;;
@@ -734,7 +734,7 @@ ts_test() {
   # Local only: the MySQL conformance case runs against MySQL in Docker's Linux
   # VM on a Mac and takes about 14 s there, over vitest's 5 s default (it
   # passes under it on CI's Linux runners). Same tests and assertions;
-  # https://github.com/action-state-group/capsule-emit/issues/485
+  # https://github.com/action-state-group/capsule-evidence/issues/485
   # Its MySQL tests start a default-sized MySQL container of their own, so the
   # two Node versions take turns.
   # A MySQL container that fails there is recorded in this file (#708).
@@ -773,9 +773,9 @@ rust_test() {
   cargo fmt --all --check
   cargo clippy --locked --all-targets -- -D warnings
   cargo test --locked
-  cargo test --locked -p capsule-emit
-  cargo clippy --locked -p capsule-emit-store --all-targets --all-features -- -D warnings
-  cargo test --locked -p capsule-emit-store --all-features
+  cargo test --locked -p capsule-evidence
+  cargo clippy --locked -p capsule-evidence-store --all-targets --all-features -- -D warnings
+  cargo test --locked -p capsule-evidence-store --all-features
 }
 
 # rust.yml artifact-store.
@@ -783,14 +783,14 @@ rust_artifact_store() {
   export CAPSULE_STORAGE_TEST_MYSQL="127.0.0.1:$mysql_port"
   export CAPSULE_STORAGE_TEST_POSTGRES="127.0.0.1:$shared_pg_port"
   cd "$repo/rust"
-  cargo clippy --locked -p capsule-emit-artifact --all-targets --all-features -- -D warnings
+  cargo clippy --locked -p capsule-evidence-artifact --all-targets --all-features -- -D warnings
   # Build before taking the lock, so it is held only while the tests run.
-  cargo test --locked -p capsule-emit-artifact --all-features --no-run
+  cargo test --locked -p capsule-evidence-artifact --all-features --no-run
   db_exclusive rust_artifact_tests
 }
 rust_artifact_tests() {
   reset_dbs
-  cargo test --locked -p capsule-emit-artifact --all-features
+  cargo test --locked -p capsule-evidence-artifact --all-features
 }
 
 # rust.yml conformance, against scitt-cose and capsule-anchor at their main,
@@ -807,12 +807,12 @@ rust_conformance() {
   # The install builds in its source, and the conformance server runs in it.
   export_checkout "$anchor" "$tmp/anchor"
   (cd "$repo/python" && "$ref/bin/pip" install -q . "$tmp/anchor")
-  "$ref/bin/python" -c "import scitt_cose, agent_action_capsule, capsule_emit, capsule_anchor.app, uvicorn"
+  "$ref/bin/python" -c "import scitt_cose, agent_action_capsule, capsule_evidence, capsule_anchor.app, uvicorn"
   export AAC_PYTHON="$ref/bin/python"
   cd "$repo/rust"
   local scripts="$PWD/capsule-emit/tests/scripts" log="$tmp/conformance.log"
   : > "$log"
-  run() { cargo test --locked -p capsule-emit --test "$1" -- --ignored --nocapture 2>&1 | tee -a "$log"; }
+  run() { cargo test --locked -p capsule-evidence --test "$1" -- --ignored --nocapture 2>&1 | tee -a "$log"; }
   AAC_VERIFY_LEDGER_SCRIPT="$scripts/verify_rust_ledger.py" run chain_ledger_conformance
   AAC_CHECKPOINT_VERIFY_SCRIPT="$scripts/checkpoint_invariance_check.py" run checkpoint_invariance
   AAC_SETTLEMENT_VERIFY_SCRIPT="$scripts/verify_rust_settlement.py" run settlement_conformance
@@ -828,12 +828,12 @@ rust_conformance() {
 rust_package() {
   cd "$repo/rust"
   python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml
-  cargo package --list -p capsule-emit
-  cargo package --list -p capsule-emit-artifact
-  cargo publish --locked --dry-run -p capsule-emit-artifact
+  cargo package --list -p capsule-evidence
+  cargo package --list -p capsule-evidence-artifact
+  cargo publish --locked --dry-run -p capsule-evidence-artifact
   # As in rust.yml: only when every workspace dependency is on crates.io.
   if grep -q '^  DEPS_ON_CRATES_IO: "true"' ../.github/workflows/rust.yml; then
-    cargo publish --locked --dry-run -p capsule-emit
+    cargo publish --locked --dry-run -p capsule-evidence
   fi
 }
 
@@ -893,7 +893,7 @@ PY
   ((fail == 0))
   CAPSULE_WITNESS=off LED_PATH="$tmp/led_path" "$room/bin/python" - << 'PY'
 import os, tempfile
-from capsule_emit import seal
+from capsule_evidence import seal
 led = os.environ["LEDGER"] = os.path.join(tempfile.mkdtemp(), "ledger")
 seal({"vendor": "Frobozz", "total": "1240.19"}, action="write_order", operator="acme", developer="a@1", ledger=led)
 seal({"status": "ok"}, action="confirm", operator="acme", developer="a@1", ledger=led)
@@ -919,8 +919,8 @@ import tempfile
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 
-from capsule_emit import read_ledger
-from capsule_emit.otel import CapsuleOTelSpanExporter
+from capsule_evidence import read_ledger
+from capsule_evidence.otel import CapsuleOTelSpanExporter
 
 ledger = os.path.join(tempfile.mkdtemp(), "ledger")
 exporter = CapsuleOTelSpanExporter(operator="acme", developer="dogfood@v1", ledger=ledger)

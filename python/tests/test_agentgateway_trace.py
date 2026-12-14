@@ -15,10 +15,10 @@ import json
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters import agentgateway as ag
-from capsule_emit.adapters import ext_mcp_pb2
-from capsule_emit.adapters.agentgateway import (
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters import agentgateway as ag
+from capsule_evidence.adapters import ext_mcp_pb2
+from capsule_evidence.adapters.agentgateway import (
     OTEL_BLOCK_KEY,
     PAIRING_KEY,
     SOURCE_GRPC,
@@ -28,7 +28,7 @@ from capsule_emit.adapters.agentgateway import (
     CapsuleEmitServicer,
     _parse_traceparent,
 )
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.verification import verify_capsule
 
 T1 = "4bf92f3577b34da6a3ce929d0e0e4736"
 S1 = "00f067aa0ba902b7"

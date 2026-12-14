@@ -8,8 +8,8 @@ import json
 import re
 from pathlib import Path
 
-from capsule_emit.cli import main
-from capsule_emit.otel_grouping import SpanGroups
+from capsule_evidence.cli import main
+from capsule_evidence.otel_grouping import SpanGroups
 
 VECTORS = Path(__file__).resolve().parents[2] / "test-vectors" / "otel" / "grouping"
 _GROUP = re.compile(r"  trace ([0-9a-f]{64}) span ([0-9a-f]{64}): (\d+) records?")

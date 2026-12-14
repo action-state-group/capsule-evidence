@@ -8,15 +8,15 @@ from pathlib import Path
 
 import pytest
 
-import capsule_emit
-from capsule_emit import DisclosureError, build_disclosure_envelope
-from capsule_emit.verify import verify_input_digest
+import capsule_evidence
+from capsule_evidence import DisclosureError, build_disclosure_envelope
+from capsule_evidence.verify import verify_input_digest
 
 
 def _emit_sealed(agent_input=None, agent_output=None) -> dict:
     with tempfile.TemporaryDirectory() as d:
         ledger = str(Path(d) / "ledger.jsonl")
-        capsule_emit.seal(
+        capsule_evidence.seal(
             agent_input,
             action="purchase",
             operator="did:key:zOperator",
@@ -25,7 +25,7 @@ def _emit_sealed(agent_input=None, agent_output=None) -> dict:
             anchor=False,
             ledger=ledger,
         )
-        return capsule_emit.read_ledger(ledger)[0]
+        return capsule_evidence.read_ledger(ledger)[0]
 
 
 def test_build_envelope_with_matching_disclosure():

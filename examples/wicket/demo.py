@@ -18,16 +18,16 @@ import os
 import sys
 import tempfile
 
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.constraints.apache import AmountUnderCap, VendorKnown
-from capsule_emit.gate import GateBlockedError, gate_and_emit
-from capsule_emit.keys import load_public_keys
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.constraints.apache import AmountUnderCap, VendorKnown
+from capsule_evidence.gate import GateBlockedError, gate_and_emit
+from capsule_evidence.keys import load_public_keys
+from capsule_evidence.signing import verify_store_signed
 
 
 def verify(capsule: dict):
     """Composed digest+signature verify for a single capsule."""
-    # capsule-emit writes each ledger's public key beside its signing key.
+    # capsule-evidence writes each ledger's public key beside its signing key.
     keys = [key for path in glob.glob(os.path.join(_tmpdir, "*.pub.pem")) for key in load_public_keys(path)]
     return verify_store_signed([capsule], keys=keys)[0]
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.numbers.canonicalize_for_digest (capsule-emit#128).
+"""Tests for capsule_evidence.numbers.canonicalize_for_digest (capsule-evidence#128).
 
 ``float_to_str`` is the rule for one number; this is the rule applied to a
 whole tool payload, which is what an adapter actually holds. The vectors below
@@ -17,7 +17,7 @@ from __future__ import annotations
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError, jcs
 
-from capsule_emit.numbers import canonicalize_for_digest as canon
+from capsule_evidence.numbers import canonicalize_for_digest as canon
 
 # ---------------------------------------------------------------------------
 # Floats become canonical decimal strings, at any depth
@@ -27,7 +27,7 @@ from capsule_emit.numbers import canonicalize_for_digest as canon
 @pytest.mark.parametrize(
     "value, expected",
     [
-        # the capsule-emit#128 repro argument
+        # the capsule-evidence#128 repro argument
         ({"name": "risk", "value": 0.75}, {"name": "risk", "value": "0.75"}),
         # bare float
         (0.75, "0.75"),

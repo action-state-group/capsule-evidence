@@ -48,7 +48,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIsNone(UNSUPPORTED_LINK_FORM.search(root))
         root = re.sub(
             r"\]\((?!https?://|#|mailto:)",
-            "](https://github.com/action-state-group/capsule-emit/blob/main/", root,
+            "](https://github.com/action-state-group/capsule-evidence/blob/main/", root,
         )
         self.assertEqual(root, (ROOT / "python/README.md").read_text())
 
@@ -100,7 +100,7 @@ class ConsolidationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2)
 
     def test_python_store_has_its_own_release_path(self):
-        # capsule-emit-store is published from its own workflow, tag namespace
+        # capsule-evidence-store is published from its own workflow, tag namespace
         # and Release · Prepare choice, so a python/v tag never builds it.
         import json
 

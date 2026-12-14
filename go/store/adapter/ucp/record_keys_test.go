@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/store/adapter"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter"
 )
 
 // The example's Ed25519 record key.

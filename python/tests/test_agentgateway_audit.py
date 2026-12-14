@@ -26,10 +26,10 @@ import grpc
 import pytest
 from google.protobuf import struct_pb2
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters import ext_mcp_pb2
-from capsule_emit.adapters.agentgateway import CapsuleEmitServicer, _make_server
-from capsule_emit.adapters.agentgateway_audit import (
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters import ext_mcp_pb2
+from capsule_evidence.adapters.agentgateway import CapsuleEmitServicer, _make_server
+from capsule_evidence.adapters.agentgateway_audit import (
     ABSENT,
     AUDIT_SLOTS,
     DEFAULT_KEY_MAP,
@@ -417,7 +417,7 @@ def test_sealed_authority_block_verifies_and_is_tamper_evident(audit_server):
     """The block is inside the signed capsule: editing one grant breaks verify."""
     import copy
 
-    from capsule_emit.verification import verify_capsule
+    from capsule_evidence.verification import verify_capsule
     ledger, req, resp = audit_server
     req(ext_mcp_pb2.McpRequest(
         method="tools/call",
@@ -454,7 +454,7 @@ def test_float_tool_argument_still_seals_over_grpc(audit_server):
     ))
     records = read_ledger(ledger)
     assert len(records) == 2, "a float tool argument must not silently drop the capsules"
-    from capsule_emit.verification import verify_capsule
+    from capsule_evidence.verification import verify_capsule
     for rec in records:
         assert verify_capsule(rec).ok
 

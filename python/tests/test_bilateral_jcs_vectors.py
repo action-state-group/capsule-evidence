@@ -4,7 +4,7 @@
 ``test-vectors/bilateral-payloads/vectors.json`` pins the bytes each payload
 function must return. The expected bytes were produced by an independent
 implementation (agent-action-capsule's Go ``canonical.JCS``), not by
-capsule-emit, so a green run here is cross-implementation agreement rather
+capsule-evidence, so a green run here is cross-implementation agreement rather
 than a self-consistency check.
 
 The non-ASCII cases are the ones ``json.dumps(sort_keys=True)`` got wrong:
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit import bilateral
+from capsule_evidence import bilateral
 
 VECTORS = json.loads(
     (Path(__file__).resolve().parents[2] / "test-vectors" / "bilateral-payloads" / "vectors.json").read_text(

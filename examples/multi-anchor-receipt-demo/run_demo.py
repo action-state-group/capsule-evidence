@@ -17,7 +17,7 @@ by the same party running the demo.  The mechanism is demonstrated; operator
 independence is not.
 
 Usage:
-    pip install "capsule-emit[dev]" scitt-cose \
+    pip install "capsule-evidence[dev]" scitt-cose \
         "capsule-anchor @ git+https://github.com/action-state-group/capsule-anchor.git"
     python examples/multi-anchor-receipt-demo/run_demo.py
 
@@ -45,8 +45,8 @@ try:
 except ImportError:  # keep the guidance in ONE place — see _install_hint()
     verify_receipt = None
 
-from capsule_emit import seal
-from capsule_emit.verification import verify_capsule as capsule_verify
+from capsule_evidence import seal
+from capsule_evidence.verification import verify_capsule as capsule_verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -402,7 +402,7 @@ def _install_hint(missing: str) -> str:
     return (
         f"ERROR: this demo needs {missing}, which is not installed.\n"
         "Install everything it needs:\n"
-        "    pip install 'capsule-emit[dev]' scitt-cose \\\n"
+        "    pip install 'capsule-evidence[dev]' scitt-cose \\\n"
         "        'capsule-anchor @ git+https://github.com/action-state-group/capsule-anchor.git'\n"
         "Note: capsule-anchor is NOT on PyPI (404) — it installs from source, and\n"
         "needs Python >= 3.11."

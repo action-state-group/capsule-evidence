@@ -41,11 +41,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -63,7 +63,7 @@ verifier:
 import os, pathlib, subprocess, sys, tempfile
 
 os.environ.setdefault("CAPSULE_WITNESS", "off")  # zero egress for the proof
-from capsule_emit.adapters.dapr_agents import DaprAgentsCapsuleEmitter
+from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter
 
 ledger = pathlib.Path(tempfile.mkdtemp()) / "capsule-ledger"
 emitter = DaprAgentsCapsuleEmitter(
@@ -85,7 +85,7 @@ emitter.record_hitl(                                 # decide: a stand-in for th
     prior_capsule_id=emitter.last.capsule_id,          # chained to the fyi
 )
 
-print(subprocess.run([sys.executable, "-m", "capsule_emit.cli", "verify",
+print(subprocess.run([sys.executable, "-m", "capsule_evidence.cli", "verify",
                       "--store", str(ledger)], capture_output=True, text=True).stdout)
 ```
 
@@ -102,8 +102,8 @@ by declared provenance:
 
 Two records — `fyi` with effect `dispatched`, `decide` with effect left
 `planned` (gated, not dispatched) and chained to it — each `VALID` under the digest recompute and its producer signature. `pip install
-"capsule-emit[dapr-agents]"` is the only dependency; the proof imports
-capsule-emit alone, never `dapr_agents`. In your workflow the wiring is the decorator per tool and one
+"capsule-evidence[dapr-agents]"` is the only dependency; the proof imports
+capsule-evidence alone, never `dapr_agents`. In your workflow the wiring is the decorator per tool and one
 `record_hitl` per approval gate, under [Reference](#reference) below.
 
 ## Network behavior
@@ -164,11 +164,11 @@ recovered by enumeration.
   chain offline — an accepted witness checkpoint is the outside reference for
   that, and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -186,7 +186,7 @@ recovered by enumeration.
 one for every tool call the agent makes, and one for every HITL approval gate.
 
 ```python
-from capsule_emit.adapters.dapr_agents import DaprAgentsCapsuleEmitter
+from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter
 
 emitter = DaprAgentsCapsuleEmitter(
     operator="acme-co",
@@ -314,7 +314,7 @@ resolves would seal a false record in the tamper-evident log.
 ## Add it yourself
 
 ```python
-from capsule_emit.adapters.dapr_agents import DaprAgentsCapsuleEmitter  # 1
+from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter  # 1
 
 emitter = DaprAgentsCapsuleEmitter(                                       # 2
     operator="acme-co",
@@ -371,7 +371,7 @@ receivers that do not recognise it MUST ignore it (Class-1 extensibility).
 ## Limitations
 
 The following are open questions for Dapr Agents maintainers.  See the adapter
-source (`python/capsule_emit/adapters/dapr_agents.py`) for the full numbered list.
+source (`python/capsule_evidence/adapters/dapr_agents.py`) for the full numbered list.
 Re-verified 2026-07-30 against `dapr-agents==1.0.5` (see drift note below):
 
 - **L1 Callback surface — PARTIALLY RESOLVED as of dapr-agents ≥1.0.x.**

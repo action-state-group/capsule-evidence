@@ -12,7 +12,7 @@ import (
 )
 
 // The collector decodes the exporter's config with unused keys refused, so a
-// semconv_source override (capsule-emit#577) fails at configuration time.
+// semconv_source override (capsule-evidence#577) fails at configuration time.
 func TestConfigRefusesSemconvSource(t *testing.T) {
 	base := map[string]any{
 		"operator": "acme", "developer": "agent@v1",
@@ -52,7 +52,7 @@ func TestSemconvSourceIsTheTableSource(t *testing.T) {
 }
 
 // tracestate_digest covers the value as received, whitespace included
-// (capsule-emit#576).
+// (capsule-evidence#576).
 func TestTraceStateDigestIsOverTheRawValue(t *testing.T) {
 	for _, raw := range []string{"a=1,b=2", "a=1 , b=2"} {
 		facts := baseFacts()

@@ -10,8 +10,8 @@ import sqlite3
 
 import pytest
 
-from capsule_emit.artifact import ConflictError, CorruptError, InvalidError, Store, conformance
-from capsule_emit.artifact.index import (
+from capsule_evidence.artifact import ConflictError, CorruptError, InvalidError, Store, conformance
+from capsule_evidence.artifact.index import (
     MAX_INDEX_PATHS,
     IndexStore,
     MemoryIndex,
@@ -24,10 +24,10 @@ from capsule_emit.artifact.index import (
     parse_timestamp,
     value_key,
 )
-from capsule_emit.artifact.jsonl import JsonlArtifactStore
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.mysql import MysqlArtifactStore
-from capsule_emit.artifact.sqlite import SCHEMA, SqliteArtifactStore
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.mysql import MysqlArtifactStore
+from capsule_evidence.artifact.sqlite import SCHEMA, SqliteArtifactStore
 
 VECTORS = conformance.load_vectors()
 TRUSTED = bytes.fromhex(VECTORS["keys"]["trusted"])

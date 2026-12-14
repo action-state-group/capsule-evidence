@@ -7,10 +7,10 @@
 
 mod common;
 
-use capsule_emit::capsule::{seal, CapsuleInput, ChainLink};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::keys::KeyPair;
-use capsule_emit::ledger::Ledger;
+use capsule_evidence::capsule::{seal, CapsuleInput, ChainLink};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::keys::KeyPair;
+use capsule_evidence::ledger::Ledger;
 use serde_json::Value;
 use std::process::Command;
 
@@ -34,7 +34,7 @@ fn cli_verifies_a_genuine_chained_ledgered_capsule() {
 
     let c1 = seal(&sample_input("1", None)).unwrap();
     let c1_id = c1["capsule_id"].as_str().unwrap().to_string();
-    let p1 = capsule_emit::capsule::payload_bytes(&c1);
+    let p1 = capsule_evidence::capsule::payload_bytes(&c1);
     let s1 = build_signed_statement(
         &SignedStatementInput {
             payload: &p1,
@@ -55,7 +55,7 @@ fn cli_verifies_a_genuine_chained_ledgered_capsule() {
     ))
     .unwrap();
     let c2_id = c2["capsule_id"].as_str().unwrap().to_string();
-    let p2 = capsule_emit::capsule::payload_bytes(&c2);
+    let p2 = capsule_evidence::capsule::payload_bytes(&c2);
     let s2 = build_signed_statement(
         &SignedStatementInput {
             payload: &p2,
@@ -106,7 +106,7 @@ fn cli_rejects_tampered_statement_and_reports_nonzero_exit() {
 
     let c1 = seal(&sample_input("1", None)).unwrap();
     let c1_id = c1["capsule_id"].as_str().unwrap().to_string();
-    let p1 = capsule_emit::capsule::payload_bytes(&c1);
+    let p1 = capsule_evidence::capsule::payload_bytes(&c1);
     let mut s1 = build_signed_statement(
         &SignedStatementInput {
             payload: &p1,

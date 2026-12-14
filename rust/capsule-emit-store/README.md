@@ -1,4 +1,4 @@
-# capsule-emit-store (Rust)
+# capsule-evidence-store (Rust)
 
 Evidence semantics over an embedded Checkpointed Local Log: record headers,
 epistemic types, typed links, retention states, disclosure records, the three
@@ -46,7 +46,7 @@ The feature `shelf` adds the shelf (module `shelf`, evidencebook#254): one
 subject key's books in one SQLite file that the Go and Python shelves write too, a book
 that writes and recovers a crash between a record's row and its log entry,
 host logs, the writer lock or a lock the host holds, the heartbeat cadence
-with its witnessed chain, and every book's originals in capsule-emit's
+with its witnessed chain, and every book's originals in capsule-evidence's
 artifact store. A shelf book implements the read traits and `ask::Book`, so
 the answer path runs on it unchanged. Like `seal`, it does not seal records
 with field commitments.

@@ -7,8 +7,8 @@ from __future__ import annotations
 import pytest
 from agent_action_capsule.contracts import InvariantError, ReferenceEntry
 
-from capsule_emit import seal
-from capsule_emit.ledger import read_ledger
+from capsule_evidence import seal
+from capsule_evidence.ledger import read_ledger
 
 KW = {"action": "write_po", "operator": "acme-co", "developer": "po-agent@v1", "anchor": False}
 
@@ -88,7 +88,7 @@ def test_a_target_that_is_not_a_capsule_id_is_still_rejected(tmp_path):
 
 
 def test_a_corrupt_ledger_raises_the_artifact_error(tmp_path):
-    from capsule_emit.artifact import CorruptError
+    from capsule_evidence.artifact import CorruptError
 
     ledger = tmp_path / "ours.jsonl"
     ledger.write_text("[1]\n")

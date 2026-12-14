@@ -133,7 +133,7 @@ func assertFormat4InteropManifestCoversRequiredRecords(t *testing.T, pack format
 }
 
 // TestFormat4InteropReplaysPythonVectorsByteForByte proves Go and Python
-// capsule-emit produce identical Capsule, ID, and Envelope bytes for both the
+// capsule-evidence produce identical Capsule, ID, and Envelope bytes for both the
 // released -04 pack and its -05 twin. The -04 replay pins the in-package
 // spec_version override; the -05 replay is the default Seal path.
 func TestFormat4InteropReplaysPythonVectorsByteForByte(t *testing.T) {

@@ -15,7 +15,7 @@
 
 use std::path::Path;
 
-use capsule_emit::produce::{self, *};
+use capsule_evidence::produce::{self, *};
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
@@ -44,7 +44,7 @@ const BUILT_MEMBERS: &[&str] = &[
 ];
 
 fn decode(data: &[u8]) -> Value {
-    capsule_emit::jcs::decode_record(data).unwrap()
+    capsule_evidence::jcs::decode_record(data).unwrap()
 }
 
 fn text(map: &Map<String, Value>, key: &str) -> String {

@@ -1,4 +1,4 @@
-# agentgateway config — capsule-emit mcpGuardrails extension
+# agentgateway config — capsule-evidence mcpGuardrails extension
 #
 # Add to agentgateway's config.yaml to seal every tools/call into an
 # Agent Action Capsule.  Read-only methods (tools/list, resources/read)
@@ -11,9 +11,9 @@
 # to this list so they are sealed.  Signal 1 (command/query) rationale:
 # docs/whats-consequential.md.
 #
-# Start the capsule-emit gRPC service first:
-#   pip install "capsule-emit[agentgateway]"
-#   capsule-emit-agentgateway
+# Start the capsule-evidence gRPC service first:
+#   pip install "capsule-evidence[agentgateway]"
+#   capsule-evidence-agentgateway
 #
 # Then start agentgateway:
 #   agentgateway -f config.yaml
@@ -27,7 +27,7 @@ binds:
               mcpGuardrails:
                 processors:
                   - kind: remote
-                    host: "localhost:50051"   # capsule-emit ExtMcp gRPC service
+                    host: "localhost:50051"   # capsule-evidence ExtMcp gRPC service
                     methods:
                       "tools/call": full      # hook request + response for tool calls ONLY
                     failureMode: failOpen     # capsule outage degrades gracefully

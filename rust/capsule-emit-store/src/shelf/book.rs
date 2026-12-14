@@ -25,7 +25,7 @@ use crate::subject::{
     RECORD_TYPE_SUBJECT_CLOSE, RECORD_TYPE_SUBJECT_ROOT, SUBJECT_ID_INDEX_NAME,
 };
 use crate::substrate::{Checkpoint as LogCheckpoint, StatedCheckpoint, SubstrateError};
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::{
     Artifact, Record as ArtifactRecord, RecordClass, RetentionState as Held,
 };
 use serde_json::{json, Map, Value};
@@ -446,7 +446,7 @@ impl ShelfBook {
         }
         let held = match self.0.shared.originals.get(record_id) {
             Ok(held) => held,
-            Err(capsule_emit_artifact::ArtifactError::NotFound) => {
+            Err(capsule_evidence_artifact::ArtifactError::NotFound) => {
                 return Err(ShelfError::Corrupt(format!(
                     "record {record_id} is {retention} but the artifact store holds none of its originals"
                 )))
@@ -856,7 +856,7 @@ pub(crate) fn decode_stored(sr: &StoredRecord) -> Result<BookRecord, ShelfError>
     }
     let capsule: Value =
         serde_json::from_slice(&sr.capsule).map_err(|_| corrupt("capsule is not JSON"))?;
-    // The capsule verifies as Go's capsule-emit `VerifyCapsule` checks it: AAC
+    // The capsule verifies as Go's capsule-evidence `VerifyCapsule` checks it: AAC
     // format 4 under JCS only, then Class 1 verification.
     if capsule.get("format_version").and_then(Value::as_str) != Some(seal::FORMAT_VERSION)
         || capsule.get("canonicalization_id").and_then(Value::as_str)

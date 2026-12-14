@@ -16,13 +16,13 @@ from pathlib import Path
 
 from agent_action_capsule.canonical import jcs, normalize
 
-import capsule_emit
+import capsule_evidence
 
 
 def _emit_and_read(receipt: dict, *, salt_digests: bool) -> dict:
     with tempfile.TemporaryDirectory() as d:
         ledger = str(Path(d) / "ledger.jsonl")
-        capsule_emit.seal(
+        capsule_evidence.seal(
             receipt,
             action="purchase",
             operator="did:key:zOperator",
@@ -30,7 +30,7 @@ def _emit_and_read(receipt: dict, *, salt_digests: bool) -> dict:
             ledger=ledger,
             salt_digests=salt_digests,
         )
-        return capsule_emit.read_ledger(ledger)[0]
+        return capsule_evidence.read_ledger(ledger)[0]
 
 
 def test_unsalted_by_default_no_salt_field():
@@ -73,7 +73,7 @@ def test_confirmed_effect_response_digest_uses_the_same_salt_as_agent_output():
     agent_output_digest, not a second, independently-salted digest."""
     with tempfile.TemporaryDirectory() as d:
         ledger = str(Path(d) / "ledger.jsonl")
-        capsule_emit.seal(
+        capsule_evidence.seal(
             None,
             action="purchase",
             operator="did:key:zOperator",
@@ -83,6 +83,6 @@ def test_confirmed_effect_response_digest_uses_the_same_salt_as_agent_output():
             ledger=ledger,
             salt_digests=True,
         )
-        capsule = capsule_emit.read_ledger(ledger)[0]
+        capsule = capsule_evidence.read_ledger(ledger)[0]
     att = capsule["model_attestation"]["compute_attestation"]
     assert att["agent_output_digest"] == capsule["effect"]["response_digest"]

@@ -45,8 +45,8 @@ from agent_action_capsule.contracts import (  # noqa: E402  # type: ignore[impor
 )
 from agent_action_capsule.verify import verify  # noqa: E402  # type: ignore[import-untyped]
 
-from capsule_emit.builder import build_capsule as _base_emit  # noqa: E402  # type: ignore[import-untyped]
-from capsule_emit.ledger import append_to_ledger  # noqa: E402
+from capsule_evidence.builder import build_capsule as _base_emit  # noqa: E402  # type: ignore[import-untyped]
+from capsule_evidence.ledger import append_to_ledger  # noqa: E402
 
 try:
     from agent_action_capsule.anchor import anchor as _anchor  # type: ignore[import-untyped]
@@ -165,7 +165,7 @@ def run() -> None:
     manifest_ref = f"sha256:{manifest_digest}"
 
     # ------------------------------------------------------------------
-    # Step 4 — emit the capsule (base AAC emit, composing capsule-emit ledger)
+    # Step 4 — emit the capsule (base AAC emit, composing capsule-evidence ledger)
     # ------------------------------------------------------------------
     print("\n[2] Emitting capsule...")
 

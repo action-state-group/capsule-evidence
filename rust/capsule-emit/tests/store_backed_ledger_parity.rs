@@ -1,8 +1,8 @@
 //! The store-backed ledger's cross-language fixture
-//! (`test-vectors/store-backed-ledger/`, capsule-emit#399): the appends Rust's
+//! (`test-vectors/store-backed-ledger/`, capsule-evidence#399): the appends Rust's
 //! `Ledger::open_stores` writes, the log values and artifact records they
 //! give and the checkpoint root over them, which the Python port
-//! (`capsule_emit.store_backed_ledger`) reproduces byte for byte; and the reverse,
+//! (`capsule_evidence.store_backed_ledger`) reproduces byte for byte; and the reverse,
 //! a sequence the Python port wrote (its own padding and signed statements),
 //! which Rust replays to the same bytes and reopens.
 //!
@@ -15,13 +15,13 @@ mod common;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{attach_producer_envelope, payload_bytes, seal, ChainLink};
-use capsule_emit::checkpoint::{CheckpointCadenceConfig, CheckpointState};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::ledger::Ledger;
-use capsule_emit::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
-use capsule_emit_artifact::{encode_record, Store};
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{attach_producer_envelope, payload_bytes, seal, ChainLink};
+use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
+use capsule_evidence_artifact::{encode_record, Store};
 use cll::log::{EntrySource, MAX_SCAN_LIMIT};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
@@ -73,7 +73,7 @@ fn stores() -> (
     Arc<cll::log::memory::MemoryStore>,
     Arc<dyn Store + Send + Sync>,
 ) {
-    let artifacts = capsule_emit_artifact::memory::MemoryStore::new(
+    let artifacts = capsule_evidence_artifact::memory::MemoryStore::new(
         NAMESPACE,
         vec![key().verifying_key().to_bytes().to_vec()],
     )
@@ -174,7 +174,8 @@ fn rust_written_fixture_is_current() {
 #[test]
 fn python_written_fixture_replays_to_the_same_bytes() {
     let path = vectors_dir().join("python-written.json");
-    let fixture: Value = capsule_emit::jcs::decode_record(&std::fs::read(path).unwrap()).unwrap();
+    let fixture: Value =
+        capsule_evidence::jcs::decode_record(&std::fs::read(path).unwrap()).unwrap();
     let steps = fixture["steps"].as_array().unwrap().clone();
     let (entries, records, checkpoint) = replay(&steps);
     assert_eq!(json!(entries), fixture["entries"]);

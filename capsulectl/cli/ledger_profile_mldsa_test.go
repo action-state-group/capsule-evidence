@@ -17,8 +17,8 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -45,7 +45,7 @@ func coseKey(t *testing.T, name, publicKey string) string {
 	return ""
 }
 
-// mldsaLedger opens a copy of the ledger capsule-emit's Python SqlLedger wrote
+// mldsaLedger opens a copy of the ledger capsule-evidence's Python SqlLedger wrote
 // (testdata/ledger-profile/generate_mldsa.py) as the profile "led".
 func mldsaLedger(t *testing.T) (string, map[string]mldsaRecordKey) {
 	t.Helper()
@@ -306,7 +306,7 @@ func (s disclosureSigner) Sign(random io.Reader, content []byte) ([]byte, error)
 	return s.key.Sign(random, content, &mldsa.Options{})
 }
 
-// mldsaDisclosure is a signed disclosure line as capsule-emit's writer makes
+// mldsaDisclosure is a signed disclosure line as capsule-evidence's writer makes
 // one: the Producer Envelope signs the line's id, and key_id is its kid, the
 // key's thumbprint. emit.Sign signs only Capsules, so the envelope is built
 // here.

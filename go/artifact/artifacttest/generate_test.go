@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/index"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 	"github.com/stretchr/testify/require"
 	"github.com/veraison/go-cose"
 )

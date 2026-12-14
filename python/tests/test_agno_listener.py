@@ -19,7 +19,7 @@ Covered:
 - digest-only privacy: raw argument/output values never reach the ledger
 - replay marker for a repeated identical call; off via include_replay_marker
 - max_seen bound holds (oldest evicted)
-- float args canonicalize and chain (capsule-emit#128); a payload with no
+- float args canonicalize and chain (capsule-evidence#128); a payload with no
   canonical form at all still fails closed without crashing the agent run
 - async path (wrap_call_async) for arun/aexecute
 - shell: agno's duck-typed hook argument names bind as expected, sync + async,
@@ -34,8 +34,8 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.agno_listener import AgnoCapsuleListener, AgnoListenerCore
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener, AgnoListenerCore
+from capsule_evidence.verification import verify_capsule as verify
 
 
 @pytest.fixture(autouse=True)
@@ -276,7 +276,7 @@ def test_unsealable_planned_still_seals_an_unchained_outcome(tmp_path, monkeypat
 
 
 def test_float_args_seal_and_chain(tmp_path):
-    """capsule-emit#128: a raw float is canonicalized, not dropped.
+    """capsule-evidence#128: a raw float is canonicalized, not dropped.
 
     Was ``test_float_args_fail_closed_but_do_not_crash``, which pinned the old
     behavior — planned dropped, outcome orphaned, and (until this fix) nothing

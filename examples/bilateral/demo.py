@@ -29,7 +29,7 @@ import os
 import sys
 import tempfile
 
-from capsule_emit.bilateral import (
+from capsule_evidence.bilateral import (
     BilateralHandshake,
     BilateralState,
     action_payload,
@@ -170,9 +170,9 @@ def main(argv: list[str] | None = None) -> int:
 
     # ── Verify ────────────────────────────────────────────────────────────────
     print("\n[6] Class-1 verify — both capsules")
-    from capsule_emit.keys import ledger_public_keys
-    from capsule_emit.ledger import read_ledger
-    from capsule_emit.signing import verify_store_signed
+    from capsule_evidence.keys import ledger_public_keys
+    from capsule_evidence.ledger import read_ledger
+    from capsule_evidence.signing import verify_store_signed
 
     def _tristate(result) -> str:
         """VALID / INVALID / UNSIGNED(warning) — digest+signature, not payload alone."""

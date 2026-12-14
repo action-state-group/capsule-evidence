@@ -12,11 +12,11 @@ import sqlite3
 import pytest
 from test_sql_ledger_read import _copy
 
-import capsule_emit
-from capsule_emit.artifact.record import ENTRY, Record
-from capsule_emit.cli import main
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.sql_ledger import SqlLedger
+import capsule_evidence
+from capsule_evidence.artifact.record import ENTRY, Record
+from capsule_evidence.cli import main
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.sql_ledger import SqlLedger
 
 MISMATCH = "ledger does not match its signed checkpoint: a record was changed, removed or reordered"
 MISSING = "records are missing"
@@ -31,7 +31,7 @@ def stub_witness(monkeypatch, tmp_path):
 
 def _seal(ledger, *numbers):
     for n in numbers:
-        capsule_emit.seal({"n": n}, action="a", ledger=ledger)
+        capsule_evidence.seal({"n": n}, action="a", ledger=ledger)
 
 
 def _build(tmp_path, kind):
@@ -45,7 +45,7 @@ def _build(tmp_path, kind):
         ledger.touch()
     for pair in ((0, 1), (2, 3)):
         _seal(ledger, *pair)
-        capsule_emit.push(ledger)
+        capsule_evidence.push(ledger)
     return ledger
 
 
@@ -200,7 +200,7 @@ def _database(tmp_path, kind):
         ledger = tmp_path / "sql"
         SqlLedger.open(ledger).close()
         _seal(ledger, 0, 1, 2, 3)
-        assert capsule_emit.push(ledger) is not None
+        assert capsule_evidence.push(ledger) is not None
         return ledger
     return _copy(_build(tmp_path, "directory"), tmp_path / "sql")
 
@@ -320,7 +320,7 @@ def test_an_opaque_entry_under_a_checkpoint_does_not_hide_an_uncovered_record(tm
     _seal(ledger, 0)
     with SqlLedger.open(ledger, create=False) as opened:
         opened.append(Record("e" * 64, b"not json", b"", record_class=ENTRY))
-    assert capsule_emit.push(ledger) is not None
+    assert capsule_evidence.push(ledger) is not None
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     _seal(ledger, 1)
     capsys.readouterr()

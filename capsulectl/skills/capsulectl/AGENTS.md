@@ -61,7 +61,7 @@ each to its command.
 **Record from a program.** A program or agent that does not run
 `capsulectl` can use the local seal and verify HTTP endpoint, capsule-evidence's
 [examples/seal-server](https://github.com/action-state-group/capsule-evidence/tree/main/examples/seal-server):
-save its `seal_server.py`, `pip install capsule-emit fastapi uvicorn`, then
+save its `seal_server.py`, `pip install capsule-evidence fastapi uvicorn`, then
 `CAPSULE_WITNESS=off python seal_server.py` (127.0.0.1:8042, no
 authentication; without that variable a configured witness receives
 checkpoint digests). Only `action` is required; numbers in `input` and

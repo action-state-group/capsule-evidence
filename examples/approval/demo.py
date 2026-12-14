@@ -21,13 +21,13 @@ import json
 import os
 import tempfile
 
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.approval import list_pending, seal_approval
-from capsule_emit.constraints.apache import AmountUnderCap, VendorKnown
-from capsule_emit.gate import gate_and_emit
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import view_chains
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.approval import list_pending, seal_approval
+from capsule_evidence.constraints.apache import AmountUnderCap, VendorKnown
+from capsule_evidence.gate import gate_and_emit
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import view_chains
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:

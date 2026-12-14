@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """``seal(..., trace_context="current")``: the native path for OpenTelemetry
-users (capsule-emit#518)."""
+users (capsule-evidence#518)."""
 from __future__ import annotations
 
 import sys
 
 import pytest
 
-import capsule_emit.surface as surface_module
-from capsule_emit import can, did, read_ledger, received, seal
-from capsule_emit.otel import CapsuleOTelSpanExporter, process_span_facts, stamp_capsule_reference
-from capsule_emit.otel.block import OTEL_BLOCK_KEY
-from capsule_emit.otel.processor import _facts_from_readable_span
+import capsule_evidence.surface as surface_module
+from capsule_evidence import can, did, read_ledger, received, seal
+from capsule_evidence.otel import CapsuleOTelSpanExporter, process_span_facts, stamp_capsule_reference
+from capsule_evidence.otel.block import OTEL_BLOCK_KEY
+from capsule_evidence.otel.processor import _facts_from_readable_span
 
 
 def _block(capsule):

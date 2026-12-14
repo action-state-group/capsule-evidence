@@ -20,7 +20,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/capsule-emit/go/store"
+	"github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/btcsuite/btcd/btcec/v2"
 )
 

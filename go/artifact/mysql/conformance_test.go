@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/artifacttest"
-	mysqlstore "github.com/action-state-group/capsule-emit/go/artifact/mysql"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+	mysqlstore "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
 	"github.com/stretchr/testify/require"
 )
 

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.disclose import DiscloseError, _policy_envelope
+from capsule_evidence.disclose import DiscloseError, _policy_envelope
 
 VECTORS = Path(__file__).parent / "data" / "disclosure-policy"
 CASES = [c["name"] for c in json.loads((VECTORS / "vectors.json").read_text())["cases"]]

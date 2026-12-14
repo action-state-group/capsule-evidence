@@ -10,7 +10,7 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/spf13/cobra"
 )

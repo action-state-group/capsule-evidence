@@ -5,9 +5,9 @@ import (
 	"strings"
 )
 
-// gradeLadder is the evidence grade ladder, lowest first, as capsule-emit's
+// gradeLadder is the evidence grade ladder, lowest first, as capsule-evidence's
 // TRANSLATION.md defines it ("The ladder") at
-// action-state-group/capsule-emit@9d862d99ef9eb64d3ea8eadea173d4ec17f5ae2f:
+// action-state-group/capsule-evidence@9d862d99ef9eb64d3ea8eadea173d4ec17f5ae2f:
 // self-attested → witnessed → countersigned.
 //
 // It is the one list of rung names. A grade capsulectl shows, as a field

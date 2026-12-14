@@ -1,7 +1,7 @@
 //! Shared test inputs.
 #![allow(dead_code)]
 
-use capsule_emit::capsule::{CapsuleInput, ChainLink};
+use capsule_evidence::capsule::{CapsuleInput, ChainLink};
 use serde_json::{json, Map};
 
 /// A well-formed capsule input: `label` and `n` make each one distinct, and

@@ -14,20 +14,20 @@ from pathlib import Path
 
 import pytest
 
-import capsule_emit
+import capsule_evidence
 
 
 def _emit_and_read(receipt: dict) -> dict:
     with tempfile.TemporaryDirectory() as d:
         ledger = str(Path(d) / "ledger.jsonl")
-        capsule_emit.seal(
+        capsule_evidence.seal(
             receipt,
             action="purchase",
             operator="did:key:zOperator",
             anchor=False,
             ledger=ledger,
         )
-        return capsule_emit.read_ledger(ledger)[0]
+        return capsule_evidence.read_ledger(ledger)[0]
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_faithfully_sealed_input_reverifies(receipt: dict) -> None:
     ``verify_input_digest`` takes ``(capsule, candidate_input)``.
     """
     capsule = _emit_and_read(receipt)
-    assert capsule_emit.verify_input_digest(capsule, receipt)
+    assert capsule_evidence.verify_input_digest(capsule, receipt)
 
 
 def test_tamper_after_seal_is_caught() -> None:
@@ -55,7 +55,7 @@ def test_tamper_after_seal_is_caught() -> None:
     receipt = {"a": "x", "note": None}
     capsule = _emit_and_read(receipt)
     tampered = {"a": "x", "note": "SNEAKY"}
-    assert not capsule_emit.verify_input_digest(capsule, tampered)
+    assert not capsule_evidence.verify_input_digest(capsule, tampered)
 
 
 def test_float_input_fails_closed_at_emit() -> None:
@@ -72,9 +72,9 @@ def test_verify_never_throws_on_float_candidate() -> None:
     """The profile requires a verifier to return a structured result, never
     throw. A float-bearing candidate must yield NON_CONFORMING (not a raise) —
     this is the crash/DoS surface the seal-side fix alone did NOT close."""
-    from capsule_emit import VerifyReason
+    from capsule_evidence import VerifyReason
     capsule = _emit_and_read({"a": "x"})
-    result = capsule_emit.verify_input_digest(capsule, {"amount": 19.99})
+    result = capsule_evidence.verify_input_digest(capsule, {"amount": 19.99})
     assert not result
     assert result.reason == VerifyReason.NON_CONFORMING
 

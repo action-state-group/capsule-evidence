@@ -89,7 +89,7 @@ def _run_block(step: str) -> str:
 
 @unittest.skipUnless(BASH and GIT and shutil.which("perl"), "needs bash, git and perl")
 class ResolveMainTests(unittest.TestCase):
-    """Internal test dependencies follow main at run time (capsule-emit#560)."""
+    """Internal test dependencies follow main at run time (capsule-evidence#560)."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -460,7 +460,7 @@ sys.exit(status)
 
 @unittest.skipUnless(BASH and shutil.which("perl"), "needs bash and perl")
 class ContainerReapTests(unittest.TestCase):
-    """check.sh's containers are removed after a killed run (capsule-emit#626)."""
+    """check.sh's containers are removed after a killed run (capsule-evidence#626)."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()).resolve()
@@ -1065,8 +1065,8 @@ aac_export() {{ echo unused; }}
 
     def test_rust_resets_and_tests_the_shared_server_under_the_lock(self):
         self._assert_waits_for_the_shared_lock(("rust_artifact_store", "rust_artifact_tests"), "rust_artifact_store",
-                                               "cargo test --locked -p capsule-emit-artifact --all-features",
-                                               ("cargo test --locked -p capsule-emit-artifact --all-features --no-run",))
+                                               "cargo test --locked -p capsule-evidence-artifact --all-features",
+                                               ("cargo test --locked -p capsule-evidence-artifact --all-features --no-run",))
 
 
 
@@ -1129,15 +1129,15 @@ echo "$a2a_live"
 
     def test_shared_inputs_select_the_tests_that_use_them(self):
         self.assertEqual(self._select("go/artifact/artifacttest/suite.go")[1], ["./artifact/..."])
-        for path in ("python/capsule_emit/otel.py", "python/tests/fixtures/go_collector_record.json"):
+        for path in ("python/capsule_evidence/otel.py", "python/tests/fixtures/go_collector_record.json"):
             self.assertIn("otel_collector", self._select(path)[0], path)
 
     def test_a_script_changed_with_the_package_is_still_linted(self):
-        lanes = self._select("scripts/check_otel_docs.py", "python/capsule_emit/otel.py")[0]
+        lanes = self._select("scripts/check_otel_docs.py", "python/capsule_evidence/otel.py")[0]
         self.assertLessEqual({"ruff", "python:3.12"}, lanes)
 
     def test_a_store_python_file_is_linted_by_its_own_lane_only(self):
-        self.assertEqual(self._select("python-store/capsule_emit_store/book.py")[0], {"lints", "store:3.12"})
+        self.assertEqual(self._select("python-store/capsule_evidence_store/book.py")[0], {"lints", "store:3.12"})
 
     def test_inputs_outside_a_module_select_their_readers(self):
         self.assertEqual(self._select("docs/store/PORT-PARITY.tsv")[1], ["./store"])

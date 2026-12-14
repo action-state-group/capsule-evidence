@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule-emit#185: ``verify`` printed VALID/rc 0 for a record
+"""Tests for capsule-evidence#185: ``verify`` printed VALID/rc 0 for a record
 whose producer envelope (``signature``/``key_id``) was stripped after
 signing -- ``verify_store_signed`` files that as a non-gating
 ``severity="warning"`` finding (correct for an honestly-unclaimed
-:func:`capsule_emit.surface.log` entry) and ``_cmd_verify`` printed only
+:func:`capsule_evidence.surface.log` entry) and ``_cmd_verify`` printed only
 ``severity="error"`` findings, so the warning never reached stdout either.
 
 Covers:
@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import json
 
-from capsule_emit import cli, seal
-from capsule_emit import ledger as ledger_mod
+from capsule_evidence import cli, seal
+from capsule_evidence import ledger as ledger_mod
 
 
 def _sealed_two_record_ledger(tmp_path):

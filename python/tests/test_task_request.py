@@ -7,8 +7,8 @@ import json
 
 import pytest
 
-from capsule_emit.cli import main
-from capsule_emit.task_request import TaskRequestError, task_seal_request
+from capsule_evidence.cli import main
+from capsule_evidence.task_request import TaskRequestError, task_seal_request
 
 CONVO = [
     {"role": "system", "content": "be brief"},

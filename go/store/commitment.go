@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // CommitAlgNonce256 names the salted per-field commitment a header's
@@ -34,7 +34,7 @@ const CommitAlgNonce256 = "sha256-jcs-nonce256"
 // openingPrefix names a record's openings among its originals in the
 // artifact store: the original "opening.<field>" holds JCS({nonce, text}),
 // whose SHA-256 is that field's commitment. Artifact names are at most 64
-// characters of [A-Za-z0-9._-] (capsule-emit artifact.Record), so a field
+// characters of [A-Za-z0-9._-] (capsule-evidence artifact.Record), so a field
 // name is at most 56.
 const openingPrefix = "opening."
 

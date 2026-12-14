@@ -1,6 +1,6 @@
 # ADOPT.md — retired
 
-This page was the 30-minute adopter path. It was written for capsule-emit 0.3.2
+This page was the 30-minute adopter path. It was written for capsule-evidence 0.3.2
 (a flat `ledger.jsonl` and a default public anchor) and no longer matched the
 package. Its content now lives here:
 

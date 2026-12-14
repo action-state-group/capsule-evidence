@@ -33,7 +33,7 @@ from _stub_receipt import (
     checkpoint_entry_hash,
 )
 
-from capsule_emit import ledger, seal, status, witness
+from capsule_evidence import ledger, seal, status, witness
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- same shape as the other witness test
@@ -145,7 +145,7 @@ def _simulate_process_restart():
     cache), ``_counts``/``_armed_at`` (the cadence counters), and the
     dispatch locks -- WITHOUT touching the ledger file on disk. A real
     process restart loses exactly this: everything in
-    ``capsule_emit.witness``'s module-level dicts, nothing on disk."""
+    ``capsule_evidence.witness``'s module-level dicts, nothing on disk."""
     witness._states.clear()
     witness._counts.clear()
     witness._armed_at.clear()
@@ -404,7 +404,7 @@ def test_retry_stops_at_first_failure_per_witness_still_down(tmp_path, monkeypat
         calls.append(result["mmr_size"])
         raise ConnectionError("still down")
 
-    import capsule_emit.checkpoint as checkpoint_pkg
+    import capsule_evidence.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", _counting_register_checkpoint)
 
@@ -488,7 +488,7 @@ def test_status_never_reports_witnessed_while_genuinely_still_down(tmp_path, dea
 
 
 def test_status_json_and_cli_surface_the_backlog(tmp_path, dead_ts, monkeypatch, capsys):
-    from capsule_emit.cli import main as cli_main
+    from capsule_evidence.cli import main as cli_main
 
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     ledger_path = tmp_path / "ledger.jsonl"

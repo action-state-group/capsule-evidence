@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // DigestField is a supported AAC format-4 JSON-DIGEST location, not a free-form

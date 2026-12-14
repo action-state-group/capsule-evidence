@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for ``capsule_emit.record_proof``.
+"""Tests for ``capsule_evidence.record_proof``.
 
 Builds real checkpoint chains through ``seal()`` + the default witness
 wiring (same stub-TS harness as ``tests/test_checkpoint_signer.py``) and
@@ -25,11 +25,11 @@ from _stub_receipt import (
     checkpoint_entry_hash,
 )
 
-from capsule_emit import ledger as ledger_mod
-from capsule_emit import seal, witness
-from capsule_emit.checkpoint import core as mmr_core
-from capsule_emit.checkpoint import emit as checkpoint_emit_mod
-from capsule_emit.record_proof import RecordProof, RecordProofError, record_proof, verify_record_proof
+from capsule_evidence import ledger as ledger_mod
+from capsule_evidence import seal, witness
+from capsule_evidence.checkpoint import core as mmr_core
+from capsule_evidence.checkpoint import emit as checkpoint_emit_mod
+from capsule_evidence.record_proof import RecordProof, RecordProofError, record_proof, verify_record_proof
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service — same shape as test_checkpoint_signer.py
@@ -253,7 +253,7 @@ def test_bundle_ambiguous_prefix_raises(two_checkpoint_ledger):
     # rejected rather than silently picking one — construct that collision
     # directly against the resolver so the test doesn't depend on hash luck.
     # `_find_record` now lives in `cll.checkpoint.bundle` (genericized,
-    # CLL extraction, 2026-09-01) -- `capsule_emit.record_proof` is a thin
+    # CLL extraction, 2026-09-01) -- `capsule_evidence.record_proof` is a thin
     # wrapper that no longer defines its own copy.
     from cll.checkpoint.bundle import _find_record
 
@@ -421,7 +421,7 @@ def test_bundle_json_roundtrip_still_verifies(two_checkpoint_ledger):
 
 
 def test_bundle_carries_checkpoint_cose_and_it_independently_verifies(two_checkpoint_ledger):
-    from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+    from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
     ledger_path, caps = two_checkpoint_ledger
 
@@ -606,7 +606,7 @@ def test_verify_bundle_catches_consistency_proof_without_prior(two_checkpoint_le
 
 
 def test_verify_checkpoint_signature_offline(two_checkpoint_ledger):
-    from capsule_emit.checkpoint.emit import verify_checkpoint_signature_offline
+    from capsule_evidence.checkpoint.emit import verify_checkpoint_signature_offline
 
     ledger_path, caps = two_checkpoint_ledger
     b = record_proof(ledger_path, caps[0]["capsule_id"])
@@ -617,7 +617,7 @@ def test_verify_checkpoint_signature_offline(two_checkpoint_ledger):
 
 
 def test_verify_checkpoint_signature_offline_rejects_non_ed25519_key_id():
-    from capsule_emit.checkpoint.emit import CheckpointRecord, verify_checkpoint_signature_offline
+    from capsule_evidence.checkpoint.emit import CheckpointRecord, verify_checkpoint_signature_offline
 
     # An HMAC-style key_id (arbitrary label, not a 32-byte public key) must
     # fail closed, never raise, and never false-pass.
@@ -659,7 +659,7 @@ def test_the_ported_timestamp_rule_matches_the_typescript_verifier():
 def test_checkpoint_times_are_whole_seconds_the_typescript_verifier_accepts(two_checkpoint_ledger):
     from _timestamp_rule import cll_ts_accepts_time as _cll_ts_accepts_time
 
-    from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+    from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
     ledger_path, caps = two_checkpoint_ledger
     for capsule in (caps[0], caps[2]):

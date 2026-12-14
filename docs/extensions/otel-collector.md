@@ -25,7 +25,7 @@ The allow-list table was transcribed against
 [draft-palanisamy-scitt-aac-otel-00](https://datatracker.ietf.org/doc/draft-palanisamy-scitt-aac-otel/00/),
 which the code and [otel-correlation.md](otel-correlation.md) cite.
 
-Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcollector` v0.1.0, which requires the root module `github.com/action-state-group/capsule-emit/go` v0.6.0.
+Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcollector` v0.1.0, which requires the root module `github.com/action-state-group/capsule-emit/go` v0.6.0. The module path became `github.com/action-state-group/capsule-evidence/go/otelcollector` with #538; its first release under that path is not published yet.
 
 ## What it does
 
@@ -44,7 +44,7 @@ Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcol
   an effect, the fail-safe default. Only effects are sealed. The
   attribute names, the values each rule recognizes and the allow-list are one
   table, `capsuleexporter/table.go`; the Python port's
-  `python/capsule_emit/_otel_table.py` is generated from it (in
+  `python/capsule_evidence/_otel_table.py` is generated from it (in
   `go/otelcollector`: `go test ./capsuleexporter -run TestPythonTable -update`)
   and `TestPythonTable` fails when the two differ.
 - **Default-deny.** Only allow-listed attributes reach the block. Trace, span
@@ -159,9 +159,15 @@ beside it sets the metrics endpoint's port from `CAPSULE_METRICS_PORT`
 and this exporter) for trying it out. Install it, and the verifier for its
 records, with Go 1.27 or later; the binaries land in `GOBIN`, or `$(go env GOPATH)/bin`:
 
+Until the first release under the new module path is published, build both
+from a checkout of this repository instead
+(`cd go/otelcollector && go install ./cmd/otelcol-capsule ./cmd/capsule-verify-records`)
+and use `examples/otel-collector/config.yaml` from that checkout. The commands
+below work from that release on.
+
 ```bash
-go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@latest
-go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/capsule-verify-records@latest
+go install github.com/action-state-group/capsule-evidence/go/otelcollector/cmd/otelcol-capsule@latest
+go install github.com/action-state-group/capsule-evidence/go/otelcollector/cmd/capsule-verify-records@latest
 ```
 
 Run the installed Collector with the `config.yaml` of the same release
@@ -171,7 +177,7 @@ fetch it and make a signing key (see [Configuration](#configuration) for which
 `openssl`):
 
 ```bash
-VERSION=$(go list -m -f '{{.Version}}' github.com/action-state-group/capsule-emit/go/otelcollector@latest)
+VERSION=$(go list -m -f '{{.Version}}' github.com/action-state-group/capsule-evidence/go/otelcollector@latest)
 curl -sSfO "https://raw.githubusercontent.com/action-state-group/capsule-evidence/refs/tags/go/otelcollector/$VERSION/examples/otel-collector/config.yaml"
 openssl genpkey -algorithm ed25519 -out key.pem
 openssl pkey -in key.pem -pubout -out pub.pem
@@ -182,10 +188,10 @@ otelcol-capsule --config config.yaml
 ```
 
 To add the exporter to your own distribution, import
-`github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter`,
-run `go get github.com/action-state-group/capsule-emit/go/otelcollector@latest`
+`github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter`,
+run `go get github.com/action-state-group/capsule-evidence/go/otelcollector@latest`
 and then `go mod tidy` (the module requires
-`github.com/action-state-group/capsule-emit/go` v0.6.0, and is built against
+`github.com/action-state-group/capsule-evidence/go` v0.6.0, and is built against
 Collector v1.72.0 / v0.166.0, so `go mod tidy` raises an older distribution to
 those), add `capsuleexporter.NewFactory()` to its exporters and put `capsule`
 in a traces pipeline beside your other exporters.

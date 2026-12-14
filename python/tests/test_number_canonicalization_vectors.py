@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Shared Python/Go vectors for ``canonicalize_for_digest`` (capsule-emit#428).
+"""Shared Python/Go vectors for ``canonicalize_for_digest`` (capsule-evidence#428).
 
 ``test-vectors/number-canonicalization/vectors.json`` is the contract both
 this helper and Go's ``emit.CanonicalizeForDigest`` must meet: the same JSON
@@ -17,7 +17,7 @@ from agent_action_capsule.canonical import (
     json_digest,
 )
 
-from capsule_emit.numbers import canonicalize_for_digest
+from capsule_evidence.numbers import canonicalize_for_digest
 
 VECTORS = (
     Path(__file__).resolve().parents[2]

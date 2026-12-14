@@ -12,8 +12,8 @@ from _timestamp_rule import is_whole_second
 @pytest.mark.parametrize(
     "module, helper",
     [
-        ("capsule_emit.disclose", "_now_iso"),
-        ("capsule_emit.holds.action", "_utc_now"),
+        ("capsule_evidence.disclose", "_now_iso"),
+        ("capsule_evidence.holds.action", "_utc_now"),
     ],
 )
 def test_committed_times_are_whole_seconds(module, helper):

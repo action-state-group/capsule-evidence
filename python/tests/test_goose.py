@@ -19,12 +19,12 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit import read_ledger, seal
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import read_ledger, seal
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.verification import verify_capsule as verify
 
 pytest.importorskip("mcp", reason="mcp package not installed")
-from capsule_emit import server as _server_module  # noqa: E402
+from capsule_evidence import server as _server_module  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -52,7 +52,7 @@ def _ca(result) -> dict:
 
 
 def test_server_module_importable():
-    """capsule_emit.server imports without error and creates a server instance."""
+    """capsule_evidence.server imports without error and creates a server instance."""
     try:  # mcp >= 2 renamed FastMCP to MCPServer
         from mcp.server.mcpserver import MCPServer as FastMCP
     except ImportError:  # mcp < 2
@@ -67,7 +67,7 @@ def test_server_capsule_record(tmp_path, monkeypatch):
 
     # Re-import to pick up the env var (defaults are evaluated at import time
     # in the module — we call the function directly to bypass that)
-    from capsule_emit.server import capsule_record
+    from capsule_evidence.server import capsule_record
 
     reply = capsule_record(
         action="buy_widget",
@@ -94,7 +94,7 @@ def test_server_capsule_verify_ok(tmp_path):
         anchor=False,
         ledger=ledger,
     )
-    from capsule_emit.server import capsule_verify
+    from capsule_evidence.server import capsule_verify
 
     reply = capsule_verify(capsule_id=result.capsule_id[:8], ledger=str(ledger))
     assert reply.startswith("ok=True")
@@ -114,7 +114,7 @@ def test_server_capsule_verify_honors_declared_jcs(tmp_path):
         canonicalization_id="jcs",
         extra_compute={"null_member": None, "empty_array": [], "empty_object": {}},
     )
-    from capsule_emit.server import capsule_verify
+    from capsule_evidence.server import capsule_verify
 
     reply = capsule_verify(capsule_id=result.capsule_id, ledger=str(ledger))
     assert reply.startswith("ok=True")
@@ -134,7 +134,7 @@ def test_server_capsule_ledger_summary(tmp_path):
             anchor=False,
             ledger=ledger,
         )
-    from capsule_emit.server import capsule_ledger
+    from capsule_evidence.server import capsule_ledger
 
     reply = capsule_ledger(ledger=str(ledger))
     assert "2 capsule" in reply
@@ -144,7 +144,7 @@ def test_server_capsule_ledger_summary(tmp_path):
 
 def test_server_capsule_ledger_empty(tmp_path):
     """capsule_ledger reports empty when ledger has no rows."""
-    from capsule_emit.server import capsule_ledger
+    from capsule_evidence.server import capsule_ledger
 
     reply = capsule_ledger(ledger=str(tmp_path / "nope.jsonl"))
     assert "empty" in reply
@@ -156,7 +156,7 @@ def test_server_capsule_ledger_limit_clamped_at_zero(tmp_path):
     for action in ("x1", "x2", "x3"):
         seal(None, action=action, operator="org", developer="d@v1",
              verdict="executed", anchor=False, ledger=ledger)
-    from capsule_emit.server import capsule_ledger
+    from capsule_evidence.server import capsule_ledger
 
     reply = capsule_ledger(ledger=str(ledger), limit=0)
     # Must show exactly 1 row (clamped), not all 3
@@ -169,7 +169,7 @@ def test_server_capsule_ledger_negative_limit_clamped(tmp_path):
     for action in ("y1", "y2", "y3"):
         seal(None, action=action, operator="org", developer="d@v1",
              verdict="executed", anchor=False, ledger=ledger)
-    from capsule_emit.server import capsule_ledger
+    from capsule_evidence.server import capsule_ledger
 
     reply = capsule_ledger(ledger=str(ledger), limit=-1)
     # Must show 1 row (clamped), not 2 (records[1:])
@@ -183,7 +183,7 @@ def test_server_capsule_verify_short_prefix_rejected(tmp_path):
     ledger = tmp_path / "l.jsonl"
     result = seal(None, action="test", operator="org", developer="d@v1",
                   verdict="executed", anchor=False, ledger=ledger)
-    from capsule_emit.server import capsule_verify
+    from capsule_evidence.server import capsule_verify
 
     reply = capsule_verify(capsule_id=result.capsule_id[:3], ledger=str(ledger))
     assert "error" in reply
@@ -195,7 +195,7 @@ def test_server_capsule_verify_full_id_accepted(tmp_path):
     ledger = tmp_path / "l.jsonl"
     result = seal(None, action="test", operator="org", developer="d@v1",
                   verdict="executed", anchor=False, ledger=ledger)
-    from capsule_emit.server import capsule_verify
+    from capsule_evidence.server import capsule_verify
 
     reply = capsule_verify(capsule_id=result.capsule_id, ledger=str(ledger))
     assert reply.startswith("ok=True")
@@ -204,7 +204,7 @@ def test_server_capsule_verify_full_id_accepted(tmp_path):
 def test_server_capsule_record_non_json_input(tmp_path):
     """capsule_record handles non-JSON strings gracefully — seals as raw string digest."""
     ledger = tmp_path / "l.jsonl"
-    from capsule_emit.server import capsule_record
+    from capsule_evidence.server import capsule_record
 
     reply = capsule_record(
         action="raw_action",
@@ -224,7 +224,7 @@ def test_server_capsule_record_non_json_input(tmp_path):
 
 def test_server_capsule_record_emit_failure_returns_error_string(tmp_path):
     """capsule_record with an invalid ledger path returns 'error: ...' string — no crash."""
-    from capsule_emit.server import capsule_record
+    from capsule_evidence.server import capsule_record
 
     reply = capsule_record(
         action="order_x",
@@ -238,7 +238,7 @@ def test_server_capsule_record_emit_failure_returns_error_string(tmp_path):
 def test_server_capsule_verify_not_found_returns_not_found(tmp_path):
     """capsule_verify with an ID not in the ledger returns 'not_found ...' string."""
     ledger = tmp_path / "l.jsonl"
-    from capsule_emit.server import capsule_verify
+    from capsule_evidence.server import capsule_verify
 
     reply = capsule_verify(capsule_id="abcdef12", ledger=str(ledger))
     assert "not_found" in reply
@@ -251,7 +251,7 @@ def test_server_capsule_verify_malformed_capsule_returns_error(tmp_path):
     import json as _json
 
     ledger.write_text(_json.dumps({"capsule_id": "abcdef1234567890"}) + "\n")
-    from capsule_emit.server import capsule_verify
+    from capsule_evidence.server import capsule_verify
 
     reply = capsule_verify(capsule_id="abcdef12", ledger=str(ledger))
     # Either ok=False (verify ran) or error: (exception caught) — never a crash
@@ -283,7 +283,7 @@ def test_server_corrupt_ledger_line_skipped(tmp_path):
         ledger=ledger,
     )
 
-    from capsule_emit.server import capsule_ledger
+    from capsule_evidence.server import capsule_ledger
 
     reply = capsule_ledger(ledger=str(ledger))
     # Corrupt line skipped; both valid capsules present
@@ -296,7 +296,7 @@ def test_server_all_corrupt_ledger_returns_empty(tmp_path):
     """A fully corrupt ledger (all bad JSON) is treated as empty — no crash."""
     ledger = tmp_path / "l.jsonl"
     ledger.write_text("CORRUPT\nALSO CORRUPT\n")
-    from capsule_emit.server import capsule_ledger
+    from capsule_evidence.server import capsule_ledger
 
     reply = capsule_ledger(ledger=str(ledger))
     assert "empty" in reply
@@ -400,7 +400,7 @@ def test_goose_pattern_a_fyi_action_type(tmp_path):
 # ---------------------------------------------------------------------------
 # CAPSULE_ANCHOR — default-off, env parsing, and anchor= reaching the emitter
 # ---------------------------------------------------------------------------
-# capsule_emit/server.py evaluates CAPSULE_ANCHOR at import time, so these
+# capsule_evidence/server.py evaluates CAPSULE_ANCHOR at import time, so these
 # tests reload the module after mutating the env var and restore the default
 # (unset → off) afterward so later tests see a clean module.
 
@@ -459,7 +459,7 @@ def test_capsule_anchor_true_reaches_anchor_call(
 
     The server passes anchor=True explicitly, so core uses it ahead of its own
     CAPSULE_ANCHOR reading (which needs "legacy-on"). Patches
-    capsule_emit.core.async_anchor so no real network request is made; only
+    capsule_evidence.core.async_anchor so no real network request is made; only
     whether it was invoked is asserted.
     """
     calls: list = []
@@ -472,7 +472,7 @@ def test_capsule_anchor_true_reaches_anchor_call(
         future._set(object())  # mark done with a non-None, non-AnchorError sentinel
         return future
 
-    monkeypatch.setattr("capsule_emit.core.async_anchor", _fake_async_anchor)
+    monkeypatch.setattr("capsule_evidence.core.async_anchor", _fake_async_anchor)
     monkeypatch.setenv("CAPSULE_ANCHOR", "true")
     mod = _server_reload()
 
@@ -497,7 +497,7 @@ def test_capsule_anchor_false_skips_anchor_call(
     even with an endpoint named and the witness on."""
     calls: list = []
     monkeypatch.setattr(
-        "capsule_emit.core.async_anchor", lambda *a, **kw: calls.append((a, kw))
+        "capsule_evidence.core.async_anchor", lambda *a, **kw: calls.append((a, kw))
     )
     if value is None:
         monkeypatch.delenv("CAPSULE_ANCHOR", raising=False)

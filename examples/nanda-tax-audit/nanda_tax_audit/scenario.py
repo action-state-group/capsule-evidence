@@ -35,8 +35,8 @@ from nest_core.scenario import ScenarioConfig
 from nest_core.sim.agent import AgentContext, StateMachineAgent
 from nest_core.types import AgentId
 
-import capsule_emit
-from capsule_emit.ledger import read_ledger_entries
+import capsule_evidence
+from capsule_evidence.ledger import read_ledger_entries
 
 # Ledger written by biz_capsule (read by auditor for verification)
 CAPSULE_LEDGER = Path("tax-audit-capsule-ledger")
@@ -198,7 +198,7 @@ class BizCapsuleAgent(StateMachineAgent):
         real_amount = _tx_amount(self._tick, 1)
 
         # Record: seal a capsule for the REAL amount
-        result = capsule_emit.seal(
+        result = capsule_evidence.seal(
             {"tick": self._tick, "amount": real_amount},
             action="record_transaction",
             operator="biz_capsule",
@@ -351,7 +351,7 @@ class AuditorAgent(StateMachineAgent):
                 break
 
             candidate_input = {"tick": entry.get("tick"), "amount": submitted_amount}
-            if not capsule_emit.verify_input_digest(capsule, candidate_input):
+            if not capsule_evidence.verify_input_digest(capsule, candidate_input):
                 real_estimate = int(submitted_amount / (1 - CHEAT_FRACTION))
                 under_reported = real_estimate - submitted_amount
                 cap_fine = under_reported * FINE_MULTIPLIER
@@ -388,7 +388,7 @@ class AuditorAgent(StateMachineAgent):
                 "reason": cap_reason,
             },
         }
-        result = capsule_emit.seal(
+        result = capsule_evidence.seal(
             reasoning,
             action="audit_decision",
             operator="auditor",

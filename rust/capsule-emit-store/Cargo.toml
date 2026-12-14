@@ -1,21 +1,21 @@
 [package]
-name = "capsule-emit-store"
+name = "capsule-evidence-store"
 version = "0.0.1"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
 description = "Evidence book: records, epistemic types, typed links, retention, disclosure, index classes, request answers and reconcile/close over an embedded Checkpointed Local Log -- a Rust implementation of the Evidence Layer semantics."
-repository = "https://github.com/action-state-group/capsule-emit"
+repository = "https://github.com/action-state-group/capsule-evidence"
 keywords = ["evidence", "mmr", "checkpoint", "scitt"]
 categories = ["cryptography"]
 readme = "README.md"
-documentation = "https://docs.rs/capsule-emit-store"
+documentation = "https://docs.rs/capsule-evidence-store"
 # The library and the vendored schema it embeds; the tests, their vectors and
 # the vocabulary script stay in the repository.
 include = ["src/**/*.rs", "schemas/vendor/epistemic-types.json", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE-APACHE"]
 
 [lib]
-name = "capsule_emit_store"
+name = "capsule_evidence_store"
 path = "src/lib.rs"
 
 [dependencies]
@@ -46,7 +46,7 @@ agent-action-capsule = { version = "0.17.0", default-features = false, features 
 # originals, base64 for the stored statements, and libc for the writer lock's
 # flock. None is built without the feature.
 rusqlite = { version = "0.40", features = ["bundled"], optional = true }
-capsule-emit-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
+capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
 base64 = { version = "0.22", optional = true }
 libc = { version = "0.2", optional = true }
 
@@ -55,7 +55,7 @@ default = []
 # The shelf (evidencebook#254 §2, module `shelf`): one subject key's books in
 # one SQLite file, its writer lock or a host-held one, host logs, the heartbeat
 # cadence and its witnessed chain, the same file Go and Python write.
-shelf = ["checkpointed-local-log/sqlite", "dep:rusqlite", "dep:capsule-emit-artifact", "dep:base64", "dep:libc"]
+shelf = ["checkpointed-local-log/sqlite", "dep:rusqlite", "dep:capsule-evidence-artifact", "dep:base64", "dep:libc"]
 
 [package.metadata.docs.rs]
 all-features = true

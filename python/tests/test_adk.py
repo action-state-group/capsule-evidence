@@ -15,8 +15,8 @@ import asyncio
 import hashlib
 import json
 
-from capsule_emit.adapters.adk import ADKCapsuleEmitter
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.adk import ADKCapsuleEmitter
+from capsule_evidence.verification import verify_capsule as verify
 
 # --------------------------------------------------------------------------
 # Fakes (stand in for ADK objects; no model / Runner needed)

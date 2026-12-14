@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which ledger a call writes, and the deprecation of the flat ledger.jsonl
-(``capsule_emit.ledger_layout``, capsule-emit#358): the store is the default,
+(``capsule_evidence.ledger_layout``, capsule-evidence#358): the store is the default,
 an existing flat ledger keeps working with a warning until FLAT_WRITES_STOP,
 and no new flat ledger is created."""
 from __future__ import annotations
@@ -11,10 +11,10 @@ import warnings
 
 import pytest
 
-import capsule_emit
-from capsule_emit import ledger_layout, ledger_migrate, ledger_store, push, seal
-from capsule_emit.ledger import read_ledger, read_ledger_entries
-from capsule_emit.ledger_layout import FlatLedgerWriteRefused, LedgerDeprecationWarning, resolve_ledger
+import capsule_evidence
+from capsule_evidence import ledger_layout, ledger_migrate, ledger_store, push, seal
+from capsule_evidence.ledger import read_ledger, read_ledger_entries
+from capsule_evidence.ledger_layout import FlatLedgerWriteRefused, LedgerDeprecationWarning, resolve_ledger
 
 _NO_WITNESS = "http://127.0.0.1:1"
 
@@ -28,7 +28,7 @@ def _the_real_rules(monkeypatch, tmp_path):
     monkeypatch.setattr(ledger_layout, "_warned", set())
     # The window tests run as the last release before the stop, whatever
     # version is installed; the stop's own tests set 0.15.0 themselves.
-    monkeypatch.setattr(capsule_emit, "__version__", "0.14.1")
+    monkeypatch.setattr(capsule_evidence, "__version__", "0.14.1")
     monkeypatch.delenv("CAPSULE_LEDGER", raising=False)
     monkeypatch.chdir(tmp_path)
 
@@ -58,9 +58,9 @@ def test_an_existing_flat_default_keeps_working_with_one_warning(tmp_path):
         _seal()
     assert len(caught) == 1
     message = str(caught[0].message)
-    assert "capsule-emit ledger import ledger.jsonl ./capsule-ledger" in message
+    assert "capsule-evidence ledger import ledger.jsonl ./capsule-ledger" in message
     assert 'ledger="./capsule-ledger" (or leave ledger= unset to use the default)' in message
-    assert f"stop in capsule-emit {ledger_layout.FLAT_WRITES_STOP}" in message
+    assert f"stop in capsule-evidence {ledger_layout.FLAT_WRITES_STOP}" in message
     assert len(read_ledger(tmp_path / "ledger.jsonl")) == 2
     assert not (tmp_path / "capsule-ledger").exists()
 
@@ -138,9 +138,9 @@ def test_an_unrelated_directory_is_refused(tmp_path):
 def test_from_flat_writes_stop_a_new_record_to_a_flat_ledger_is_refused(tmp_path, monkeypatch):
     (tmp_path / "ledger.jsonl").touch()
     monkeypatch.setattr(ledger_layout, "_installed_version", lambda: (0, 15, 0))
-    with pytest.raises(FlatLedgerWriteRefused, match="are refused from capsule-emit 0.15.0") as info:
+    with pytest.raises(FlatLedgerWriteRefused, match="are refused from capsule-evidence 0.15.0") as info:
         _seal()
-    assert "capsule-emit ledger import ledger.jsonl ./capsule-ledger" in str(info.value)
+    assert "capsule-evidence ledger import ledger.jsonl ./capsule-ledger" in str(info.value)
     assert read_ledger_entries(tmp_path / "ledger.jsonl") == []
 
 
@@ -154,7 +154,7 @@ def test_checkpoint_stamps_on_a_flat_ledger_never_stop(tmp_path, monkeypatch):
 
 
 def test_holds_on_a_flat_ledger_follow_the_window(tmp_path, monkeypatch):
-    from capsule_emit.holds import Action, HoldEngine
+    from capsule_evidence.holds import Action, HoldEngine
 
     (tmp_path / "ledger.jsonl").touch()
     engine = HoldEngine(ledger_path=tmp_path / "ledger.jsonl", cap_minor={"money.transfer": 100})
@@ -170,7 +170,7 @@ def test_holds_on_a_flat_ledger_follow_the_window(tmp_path, monkeypatch):
 
 
 def test_a_seal_that_waited_while_an_import_published_the_store_goes_to_the_store(tmp_path, monkeypatch):
-    from capsule_emit.legacy_ledger import LegacyLedger
+    from capsule_evidence.legacy_ledger import LegacyLedger
 
     (tmp_path / "ledger.jsonl").write_text("")
     _seal()  # a first record in the old default
@@ -203,7 +203,7 @@ def test_a_seal_to_the_old_flat_file_after_import_is_by_choice_only(tmp_path):
 
 
 def test_append_to_ledger_creates_no_new_flat_file(tmp_path):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     with pytest.raises(FlatLedgerWriteRefused):
         append_to_ledger({"capsule_id": "ab" * 32}, tmp_path / "new.jsonl")
@@ -211,7 +211,7 @@ def test_append_to_ledger_creates_no_new_flat_file(tmp_path):
 
 
 def test_legacy_ledger_init_creates_no_new_flat_file(tmp_path):
-    from capsule_emit.legacy_ledger import LegacyLedger
+    from capsule_evidence.legacy_ledger import LegacyLedger
 
     with pytest.raises(FlatLedgerWriteRefused):
         LegacyLedger(tmp_path / "new.jsonl").init()
@@ -231,7 +231,7 @@ def _import_during_the_first_precheck(monkeypatch, tmp_path, during=None):
     """Patch LegacyLedger._write so that, the first time a default-flat write
     reaches its precheck, ``during`` runs first (by default, the import that
     publishes ./capsule-ledger/)."""
-    from capsule_emit.legacy_ledger import LegacyLedger
+    from capsule_evidence.legacy_ledger import LegacyLedger
 
     real_write = LegacyLedger._write
     fired = threading.Event()
@@ -260,7 +260,7 @@ def test_a_rerun_seal_keeps_its_confirms_link(tmp_path, monkeypatch):
 
 
 def test_a_rerun_seal_with_require_witness_reports_the_store(tmp_path, monkeypatch):
-    from capsule_emit.witness import WitnessRequiredError
+    from capsule_evidence.witness import WitnessRequiredError
 
     (tmp_path / "ledger.jsonl").touch()
     _seal()
@@ -312,7 +312,7 @@ def test_two_imports_racing_publish_one_store(tmp_path):
 
 
 def test_a_seal_that_waited_on_the_append_lock_follows_the_import(tmp_path):
-    from capsule_emit import ledger as _ledger
+    from capsule_evidence import ledger as _ledger
 
     (tmp_path / "ledger.jsonl").touch()
     _seal()
@@ -355,24 +355,24 @@ def test_a_warning_raised_as_an_error_is_issued_again(tmp_path):
     [("0.13.0", (0, 13, 0)), ("0.15.0rc1", (0, 15, 0)), ("0.15.0.dev3", (0, 15, 0)), ("0.14.2+local", (0, 14, 2)), ("dev", None)],
 )
 def test_installed_version_reads_pre_releases(monkeypatch, version, expected):
-    import capsule_emit
+    import capsule_evidence
 
-    monkeypatch.setattr(capsule_emit, "__version__", version)
+    monkeypatch.setattr(capsule_evidence, "__version__", version)
     assert ledger_layout._installed_version() == expected
 
 
 def test_a_release_candidate_of_the_stop_release_refuses(tmp_path, monkeypatch):
-    import capsule_emit
+    import capsule_evidence
 
     (tmp_path / "ledger.jsonl").touch()
-    monkeypatch.setattr(capsule_emit, "__version__", "0.15.0rc1")
+    monkeypatch.setattr(capsule_evidence, "__version__", "0.15.0rc1")
     with pytest.raises(FlatLedgerWriteRefused):
         _seal()
 
 
 def test_litellm_names_capsule_emit_ledger_in_its_warning(tmp_path, monkeypatch):
     pytest.importorskip("litellm")
-    from capsule_emit.adapters.litellm_listener import listener_from_env
+    from capsule_evidence.adapters.litellm_listener import listener_from_env
 
     (tmp_path / "proxy.jsonl").touch()
     monkeypatch.setenv("CAPSULE_EMIT_OPERATOR", "acme")
@@ -388,7 +388,7 @@ def test_litellm_names_capsule_emit_ledger_in_its_warning(tmp_path, monkeypatch)
 
 def test_the_mcp_read_tools_never_refuse_a_path(tmp_path):
     pytest.importorskip("mcp")
-    from capsule_emit import server
+    from capsule_evidence import server
 
     new = str(tmp_path / "missing.jsonl")
     assert server.capsule_ledger(ledger=new).startswith("empty ledger")
@@ -396,7 +396,7 @@ def test_the_mcp_read_tools_never_refuse_a_path(tmp_path):
 
 
 def test_legacy_ledger_defaults_to_the_ledger_seal_writes(tmp_path):
-    from capsule_emit.legacy_ledger import LegacyLedger
+    from capsule_evidence.legacy_ledger import LegacyLedger
 
     assert LegacyLedger()._path == ledger_store.store_root(tmp_path / "capsule-ledger")
     (tmp_path / "ledger.jsonl").touch()
@@ -411,7 +411,7 @@ def _a_capsule(tmp_path):
 
 
 def test_append_to_ledger_follows_the_window_for_records_not_bookkeeping(tmp_path, monkeypatch):
-    from capsule_emit.ledger import CHECKPOINT_STAMP_KIND, append_to_ledger
+    from capsule_evidence.ledger import CHECKPOINT_STAMP_KIND, append_to_ledger
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
@@ -428,8 +428,8 @@ def test_append_to_ledger_follows_the_window_for_records_not_bookkeeping(tmp_pat
 
 
 def test_legacy_ledger_put_entry_follows_the_window(tmp_path, monkeypatch):
-    from capsule_emit.artifact import UnsupportedError
-    from capsule_emit.legacy_ledger import LegacyLedger, checked_record
+    from capsule_evidence.artifact import UnsupportedError
+    from capsule_evidence.legacy_ledger import LegacyLedger, checked_record
 
     capsule = _a_capsule(tmp_path)
     record = checked_record(capsule["capsule_id"], capsule, None)
@@ -444,7 +444,7 @@ def test_legacy_ledger_put_entry_follows_the_window(tmp_path, monkeypatch):
 
 
 def test_holds_default_to_the_ledger_seal_writes(tmp_path):
-    from capsule_emit.holds import Action, HoldEngine
+    from capsule_evidence.holds import Action, HoldEngine
 
     action = Action(verb="money.transfer", operator="acme", developer="d", amount_minor=10, currency="USD")
     HoldEngine(cap_minor={"money.transfer": 100}).evaluate_and_reserve(action)
@@ -452,7 +452,7 @@ def test_holds_default_to_the_ledger_seal_writes(tmp_path):
 
 
 def test_holds_default_falls_back_to_an_existing_flat_ledger(tmp_path):
-    from capsule_emit.holds import Action, HoldEngine
+    from capsule_evidence.holds import Action, HoldEngine
 
     (tmp_path / "ledger.jsonl").touch()
     action = Action(verb="money.transfer", operator="acme", developer="d", amount_minor=10, currency="USD")
@@ -536,8 +536,8 @@ def test_no_example_deletes_the_default_ledger():
 
 
 def test_a_default_append_that_waited_while_an_import_published_the_store_goes_to_the_store(tmp_path, monkeypatch):
-    from capsule_emit import ledger as _ledger
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence import ledger as _ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     (tmp_path / "ledger.jsonl").touch()
     _seal()
@@ -556,7 +556,7 @@ def test_a_default_append_that_waited_while_an_import_published_the_store_goes_t
 
 
 def test_a_warnings_hook_that_writes_a_ledger_does_not_deadlock(tmp_path, monkeypatch):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
@@ -579,7 +579,7 @@ def test_a_warnings_hook_that_writes_a_ledger_does_not_deadlock(tmp_path, monkey
 
 
 def test_holds_name_the_variable_that_chose_their_flat_ledger(tmp_path, monkeypatch):
-    from capsule_emit.holds import Action, HoldEngine
+    from capsule_evidence.holds import Action, HoldEngine
 
     (tmp_path / "audit.jsonl").touch()
     monkeypatch.setenv("CAPSULE_LEDGER", str(tmp_path / "audit.jsonl"))
@@ -597,7 +597,7 @@ def test_a_new_nested_ledger_directory_is_created_with_its_parent(tmp_path):
 
 
 def test_resending_a_stored_line_stays_idempotent_after_the_window(tmp_path, monkeypatch):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
@@ -611,7 +611,7 @@ def test_resending_a_stored_line_stays_idempotent_after_the_window(tmp_path, mon
 
 
 def test_a_warnings_hook_that_writes_the_same_flat_ledger_does_not_recurse(tmp_path, monkeypatch):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
@@ -634,10 +634,10 @@ def test_a_warnings_hook_that_writes_the_same_flat_ledger_does_not_recurse(tmp_p
 
 @pytest.mark.parametrize("how", ["log", "explicit_signer", "append_to_ledger", "init"])
 def test_every_write_creates_a_new_nested_ledgers_parent(tmp_path, how):
-    from capsule_emit import log
-    from capsule_emit.ledger import append_to_ledger
-    from capsule_emit.legacy_ledger import LegacyLedger
-    from capsule_emit.signing import LocalKeypairSigner
+    from capsule_evidence import log
+    from capsule_evidence.ledger import append_to_ledger
+    from capsule_evidence.legacy_ledger import LegacyLedger
+    from capsule_evidence.signing import LocalKeypairSigner
 
     target = tmp_path / "traces" / "capsule-ledger"
     if how == "log":
@@ -653,7 +653,7 @@ def test_every_write_creates_a_new_nested_ledgers_parent(tmp_path, how):
 
 
 def test_a_warning_raised_as_an_error_writes_nothing(tmp_path):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
@@ -666,7 +666,7 @@ def test_a_warning_raised_as_an_error_writes_nothing(tmp_path):
 
 
 def test_a_default_append_names_the_default_in_its_warning(tmp_path):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     (tmp_path / "ledger.jsonl").touch()
     with pytest.warns(LedgerDeprecationWarning, match=r"or leave ledger= unset to use the default"):
@@ -674,7 +674,7 @@ def test_a_default_append_names_the_default_in_its_warning(tmp_path):
 
 
 def test_a_resend_during_the_window_is_idempotent_under_warnings_as_errors(tmp_path, monkeypatch):
-    from capsule_emit.ledger import append_to_ledger
+    from capsule_evidence.ledger import append_to_ledger
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()

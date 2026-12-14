@@ -13,10 +13,10 @@
 
 mod common;
 
-use capsule_emit::capsule::{seal, CapsuleInput, ChainLink};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::keys::KeyPair;
-use capsule_emit::ledger::Ledger;
+use capsule_evidence::capsule::{seal, CapsuleInput, ChainLink};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::keys::KeyPair;
+use capsule_evidence::ledger::Ledger;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Command;
@@ -66,7 +66,7 @@ fn build_chain() -> Chain {
         let input = sample_input(seed, chain);
         let capsule = seal(&input).expect("seal");
         let capsule_id = capsule["capsule_id"].as_str().unwrap().to_string();
-        let payload = capsule_emit::capsule::payload_bytes(&capsule);
+        let payload = capsule_evidence::capsule::payload_bytes(&capsule);
         let statement = build_signed_statement(
             &SignedStatementInput {
                 payload: &payload,

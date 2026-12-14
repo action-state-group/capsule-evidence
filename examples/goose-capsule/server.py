@@ -43,18 +43,18 @@ Compose posture:
       ↓  tool_call { name="submit_order", arguments={…} }
     MCP server (this file)
       ↓  @server.tool()  ← MCP protocol layer
-         @emitter.tool() ← capsule-emit record layer
+         @emitter.tool() ← capsule-evidence record layer
       tool handler runs
-         → capsule-emit seals INPUT + OUTPUT digests
+         → capsule-evidence seals INPUT + OUTPUT digests
          → effect.status="dispatched"
       ↑  tool_result { content }
     Goose
 
 The capsule does NOT live inside the MCP message.  The protocol is unchanged.
-capsule-emit is the record layer composing into the server.
+capsule-evidence is the record layer composing into the server.
 
 Run standalone (stdio MCP server):
-    pip install "capsule-emit[mcp]" mcp
+    pip install "capsule-evidence[mcp]" mcp
     python examples/goose-capsule/server.py
 
 Verify after a session:
@@ -69,7 +69,7 @@ try:  # mcp >= 2 renamed FastMCP to MCPServer
 except ImportError:  # mcp < 2
     from mcp.server.fastmcp import FastMCP
 
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
 _OPERATOR = os.environ.get("CAPSULE_OPERATOR", "acme-co")
 _DEVELOPER = os.environ.get("CAPSULE_DEVELOPER", "goose-agent@v1")

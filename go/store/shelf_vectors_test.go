@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/store/internal/detrand"
+	"github.com/action-state-group/capsule-evidence/go/store/internal/detrand"
 )
 
 // testdata/shelf/tree.json: the cadence's constructions and the shelf's

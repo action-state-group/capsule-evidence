@@ -4,7 +4,7 @@
 The v4 developer surface's acceptance criterion: "the carry-form and
 slot-form produce byte-identical records" -- this is the byte-level proof for
 capsule-producer-go's cross-language conformance target, generated through the SAME code paths
-``capsule_emit.surface.seal``/``received``/``who``/``can``/``did`` use, with
+``capsule_evidence.surface.seal``/``received``/``who``/``can``/``did`` use, with
 key material, uuids, and timestamps pinned for reproducibility (never a
 production signing key -- same convention as
 ``test-vectors/producer-envelope/``).
@@ -51,7 +51,7 @@ def _fixed_signer():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-    from capsule_emit.signing import LocalKeypairSigner
+    from capsule_evidence.signing import LocalKeypairSigner
 
     private_key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
     pem = private_key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
@@ -73,10 +73,10 @@ _CASES = (
 def _write_case(case_dir: Path, spec_version: str) -> None:
     import importlib
 
-    from capsule_emit.surface import can, did, received, seal, who
+    from capsule_evidence.surface import can, did, received, seal, who
 
-    base_emit_module = importlib.import_module("capsule_emit.builder")
-    core_module = importlib.import_module("capsule_emit.core")
+    base_emit_module = importlib.import_module("capsule_evidence.builder")
+    core_module = importlib.import_module("capsule_evidence.core")
 
     shutil.rmtree(_LEDGER_PATH, ignore_errors=True)
     _LEDGER_PATH.with_name(_LEDGER_PATH.name + ".lock").unlink(missing_ok=True)

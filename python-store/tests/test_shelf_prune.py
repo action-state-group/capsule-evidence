@@ -9,7 +9,7 @@ import sqlite3
 
 from datetime import timedelta
 
-from capsule_emit_store.cadence import PRUNE_BATCH, TickLeaves, strip_superseded
+from capsule_evidence_store.cadence import PRUNE_BATCH, TickLeaves, strip_superseded
 from test_shelf import START, cadence, fx, obs, witness  # noqa: F401 - fx is a fixture
 
 
@@ -170,7 +170,7 @@ def test_a_stamp_ticks_leaves_are_never_stripped(fx):
 
 def test_import_legacy_on_a_pruned_shelf_keeps_the_marker_true(fx):
     from test_shelf import _legacy_cadence
-    from capsule_emit_store.cadence import LegacyCadence
+    from capsule_evidence_store.cadence import LegacyCadence
 
     ticks = _legacy_cadence(fx)
     with fx.open() as shelf:
@@ -219,7 +219,7 @@ def _legacy_ticks(fx, count: int):
 def test_a_rerun_import_that_adds_a_receipt_prunes_the_copies_it_supersedes(fx):
     from dataclasses import replace
 
-    from capsule_emit_store.cadence import LegacyCadence
+    from capsule_evidence_store.cadence import LegacyCadence
 
     ticks = _legacy_ticks(fx, 2)
     unwitnessed = [replace(t, witnessed=False, receipt=None) for t in ticks]
@@ -234,7 +234,7 @@ def test_a_rerun_import_that_adds_a_receipt_prunes_the_copies_it_supersedes(fx):
 
 
 def test_an_import_into_a_long_pruned_shelf_leaves_the_marker_true(fx):
-    from capsule_emit_store.cadence import LegacyCadence
+    from capsule_evidence_store.cadence import LegacyCadence
 
     ticks = _legacy_ticks(fx, 3)
     with fx.open() as shelf:
@@ -268,7 +268,7 @@ def _unnamed_ticks(shelf, count: int):
 
 
 def test_the_walk_of_a_receipt_stops_at_the_cap_and_returns_the_floor(fx, monkeypatch):
-    from capsule_emit_store import cadence as cadence_module
+    from capsule_evidence_store import cadence as cadence_module
 
     monkeypatch.setattr(cadence_module, "PRUNE_WALK", 2)
     with fx.open() as shelf:
@@ -287,7 +287,7 @@ def test_the_walk_of_a_receipt_stops_at_the_cap_and_returns_the_floor(fx, monkey
 
 
 def test_a_failed_walk_resumes_from_the_floor_not_the_failed_tick(fx, monkeypatch):
-    from capsule_emit_store import cadence as cadence_module
+    from capsule_evidence_store import cadence as cadence_module
 
     with fx.open() as shelf:
         c, _ = _unnamed_ticks(shelf, 5)
@@ -327,7 +327,7 @@ def test_a_walk_with_an_older_name_crosses_a_gap_and_one_without_stops(fx):
 
 
 def test_a_receipt_only_write_sends_the_pass_back_over_ticks_it_went_by(fx):
-    from capsule_emit_store.cadence import _WITNESS_INDEX, prune_backlog_locked
+    from capsule_evidence_store.cadence import _WITNESS_INDEX, prune_backlog_locked
 
     with fx.open() as shelf:
         c, _ = _unnamed_ticks(shelf, 3)

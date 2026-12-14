@@ -1,7 +1,7 @@
 package cli
 
 // The `ledger` profile reads a ledger: one CLL log and one artifact store of
-// the same name on one SQL database (capsule-emit docs/ledger.md). It is read
+// the same name on one SQL database (capsule-evidence docs/ledger.md). It is read
 // only and goes through the two components' Go backends; no table is read here.
 
 import (
@@ -31,11 +31,11 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	aacenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	artifactmysql "github.com/action-state-group/capsule-emit/go/artifact/mysql"
-	artifactpostgres "github.com/action-state-group/capsule-emit/go/artifact/postgres"
-	artifactsqlite "github.com/action-state-group/capsule-emit/go/artifact/sqlite"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	artifactmysql "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
+	artifactpostgres "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
+	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	cllmysql "github.com/action-state-group/checkpointed-local-log/go/store/mysql"
@@ -52,7 +52,7 @@ const LedgerProfileType = "ledger"
 
 const (
 	// A directory ledger keeps both components in one file under a fixed name,
-	// so a moved directory still opens (capsule-emit docs/ledger.md).
+	// so a moved directory still opens (capsule-evidence docs/ledger.md).
 	ledgerFile = "ledger.db"
 	ledgerName = "seal"
 )
@@ -489,7 +489,7 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 
 	found := storeFindingsInput{failed: []storeCheck{}, unchecked: []storeCheck{}}
 	// Only a capsule record counts as passed: the other classes are not
-	// verified evidence (capsule-emit#633, door 2), so they are counted apart.
+	// verified evidence (capsule-evidence#633, door 2), so they are counted apart.
 	stamped := latest == nil
 	// classes has each position's class when it is counted apart, else nil.
 	var classes []*classCount
@@ -827,7 +827,7 @@ func plainJSON(raw []byte) bool {
 }
 
 // A witness backfill's id is the hash of its body, which has the shape
-// capsule-emit writes (docs/artifact-store.md).
+// capsule-evidence writes (docs/artifact-store.md).
 func gradeBackfill(line []byte, id string) lineVerdict {
 	m := members(line)
 	stamp, ok := exactMember[string](m, "checkpoint_entry_digest")
@@ -858,7 +858,7 @@ func gradeBackfill(line []byte, id string) lineVerdict {
 	return lineVerdict{}
 }
 
-// pythonDigest is the id capsule-emit gives checkpoint bookkeeping: SHA-256 of
+// pythonDigest is the id capsule-evidence gives checkpoint bookkeeping: SHA-256 of
 // Python's json.dumps(value, sort_keys=True, separators=(",", ":")), which
 // escapes every non-ASCII character. A number with a fraction or exponent is
 // spelled differently there, so it cannot be reproduced here.

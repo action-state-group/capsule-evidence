@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The Python port reads the Go reference's OTel table (``capsule_emit._otel_table``,
+"""The Python port reads the Go reference's OTel table (``capsule_evidence._otel_table``,
 generated from ``go/otelcollector/capsuleexporter/table.go``; Go's TestPythonTable
-fails when it drifts; ``capsule_emit.otel._table`` re-exports it). These tests
+fails when it drifts; ``capsule_evidence.otel._table`` re-exports it). These tests
 walk every entry through the Python classifiers and allow-list, mirroring the
 Go table_test.go; test-vectors/otel checks that both ports give the same
 results on the shared fixture.
@@ -14,12 +14,12 @@ import textwrap
 
 import pytest
 
-from capsule_emit import _otel_table as _table
-from capsule_emit import connector
-from capsule_emit.connector import Classification
-from capsule_emit.otel import _table as otel_table
-from capsule_emit.otel import signal
-from capsule_emit.otel.allowlist import (
+from capsule_evidence import _otel_table as _table
+from capsule_evidence import connector
+from capsule_evidence.connector import Classification
+from capsule_evidence.otel import _table as otel_table
+from capsule_evidence.otel import signal
+from capsule_evidence.otel.allowlist import (
     DEFAULT_SEMCONV_SOURCE,
     NEVER_ENTERS_SEMCONV,
     NEVER_ENTERS_SEMCONV_PREFIXES,
@@ -27,7 +27,7 @@ from capsule_emit.otel.allowlist import (
     SEMCONV_ATTRS,
     Tier,
 )
-from capsule_emit.otel.signal import GENAI_INFERENCE_OPERATIONS, classify_span_signal_1
+from capsule_evidence.otel.signal import GENAI_INFERENCE_OPERATIONS, classify_span_signal_1
 
 EFFECT, OBSERVATION = Classification.EFFECT, Classification.OBSERVATION
 OP = _table.OPERATION_NAME_ATTRIBUTE
@@ -171,11 +171,11 @@ def test_connector_loads_no_otel_code():
     code = textwrap.dedent(
         """
         import sys
-        import capsule_emit.connector
-        import capsule_emit._otel_table
+        import capsule_evidence.connector
+        import capsule_evidence._otel_table
         loaded = [
             name for name in sys.modules
-            if name == "capsule_emit.otel" or name.startswith("capsule_emit.otel.")
+            if name == "capsule_evidence.otel" or name.startswith("capsule_evidence.otel.")
             or name == "opentelemetry" or name.startswith("opentelemetry.")
         ]
         assert not loaded, loaded
@@ -184,7 +184,7 @@ def test_connector_loads_no_otel_code():
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
-# capsule-emit#586: the block builder reads private tables. The public names
+# capsule-evidence#586: the block builder reads private tables. The public names
 # are read-only views over separate copies, so no caller can change what a
 # block carries while semconv.source still names the pinned commit.
 _LEAKED = sorted(NEVER_ENTERS_SEMCONV)[0]
@@ -192,7 +192,7 @@ _EXTRA_RESOURCE = "host.name"
 
 
 def _block_with_planted_keys() -> dict:
-    from capsule_emit.otel import build_otel_block
+    from capsule_evidence.otel import build_otel_block
 
     return build_otel_block(
         "op",
@@ -213,7 +213,7 @@ def _assert_clean(block: dict) -> None:
     assert {k: block[k] for k in _CLEAN_BLOCK_PARTS} == _CLEAN_BLOCK_PARTS
 
 
-@pytest.mark.parametrize("module_name", ["capsule_emit.otel", "capsule_emit.otel.allowlist"])
+@pytest.mark.parametrize("module_name", ["capsule_evidence.otel", "capsule_evidence.otel.allowlist"])
 @pytest.mark.parametrize("table_name", ["RESOURCE_ATTRS", "SEMCONV_ATTRS"])
 def test_public_tables_reject_item_assignment(module_name, table_name):
     import importlib
@@ -227,8 +227,8 @@ def test_public_tables_reject_item_assignment(module_name, table_name):
 
 
 def test_rebinding_public_tables_does_not_change_a_later_block(monkeypatch):
-    import capsule_emit.otel as otel_pkg
-    from capsule_emit.otel import allowlist, block
+    import capsule_evidence.otel as otel_pkg
+    from capsule_evidence.otel import allowlist, block
 
     leaky_semconv = {**SEMCONV_ATTRS, _LEAKED: Tier.CLEAR_SAFE}
     leaky_resource = {**RESOURCE_ATTRS, _EXTRA_RESOURCE: Tier.CLEAR_SAFE}
@@ -243,7 +243,7 @@ def test_rebinding_public_tables_does_not_change_a_later_block(monkeypatch):
 def test_public_views_do_not_expose_the_builder_tables():
     """A mapping proxy hands its underlying dict to the other operand of
     ``|``; the public views wrap copies, so that dict is not the builder's."""
-    from capsule_emit.otel import allowlist
+    from capsule_evidence.otel import allowlist
 
     grabbed = []
 

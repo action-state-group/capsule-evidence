@@ -13,7 +13,7 @@ wrap a tool call
    verify it (any party, offline or with inclusion proof)
 ```
 
-The MCP protocol is unchanged. `capsule-emit` is the **record layer** you compose
+The MCP protocol is unchanged. `capsule-evidence` is the **record layer** you compose
 into your server — your tool's behavior, signature, and return value stay exactly
 the same.
 
@@ -22,8 +22,8 @@ the same.
 ## 1. Install
 
 ```bash
-pip install capsule-emit              # decorator works with any callable — no MCP SDK needed
-pip install "capsule-emit[mcp]"       # also installs the mcp package (FastMCP integration)
+pip install capsule-evidence              # decorator works with any callable — no MCP SDK needed
+pip install "capsule-evidence[mcp]"       # also installs the mcp package (FastMCP integration)
 ```
 
 ## 2. Run the demo
@@ -39,7 +39,7 @@ python examples/mcp-capsule/demo.py
 Expected output:
 
 ```
-=== capsule-emit + MCP demo ===
+=== capsule-evidence + MCP demo ===
 wrap any MCP tool → verifiable record trail, in one decorator
 
 Tool manifest captured — ext.mcp.toolset_digest=c6598bb133c22bc7…
@@ -91,7 +91,7 @@ the agent did, not which tool descriptions the model was shown.
 Two lines to set up; one decorator per consequential tool:
 
 ```python
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
 emitter = MCPCapsuleEmitter(
     operator="your-org",        # stable identifier for your tenant
@@ -227,7 +227,7 @@ append-only log — independently of the producer.
 **In-process:**
 
 ```python
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 result = verify(emitter.last.capsule)
 assert result.ok
@@ -255,7 +255,7 @@ emitter = MCPCapsuleEmitter(..., seal_reads=False)
 
 Paste this prompt into Claude Code (or any coding agent) in your MCP server repo:
 
-> Add `capsule-emit` to this MCP server. `pip install capsule-emit`, create one
+> Add `capsule-evidence` to this MCP server. `pip install capsule-evidence`, create one
 > `MCPCapsuleEmitter(operator="<our-org>", developer="<this-agent>@<version>")` at
 > module load, and decorate every **state-changing** tool with `@emitter.tool()`
 > (leave read-only tools alone). Don't change tool signatures or behavior. Show me
@@ -270,7 +270,7 @@ independently verifiable — any party can check a capsule without trusting the
 producer.
 
 The verifier ([`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule))
-is a separate package on purpose: **you don't need `capsule-emit` to verify**.
+is a separate package on purpose: **you don't need `capsule-evidence` to verify**.
 The capsule spec repo also ships frozen conformance vectors for interoperability
 testing.
 

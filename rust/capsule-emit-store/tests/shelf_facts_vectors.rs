@@ -3,7 +3,7 @@
 //! testdata/shelf/facts/vectors.json, which Go writes: every entry document,
 //! entry id and opening, byte for byte.
 
-use capsule_emit_store::shelf_facts::{self as sf, FactInput, Opening};
+use capsule_evidence_store::shelf_facts::{self as sf, FactInput, Opening};
 use serde_json::Value;
 
 fn vectors() -> Value {

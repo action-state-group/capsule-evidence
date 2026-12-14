@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""seal_server.py — a thin local HTTP facade over capsule-emit.
+"""seal_server.py — a thin local HTTP facade over capsule-evidence.
 
 Two required endpoints:
   POST /seal             seal one record (dispatch, outcome or refusal)
@@ -9,7 +9,7 @@ One optional endpoint:
   GET  /ledger           list recent capsules in the local ledger
 
 Run:
-  pip install "capsule-emit" fastapi uvicorn
+  pip install "capsule-evidence" fastapi uvicorn
   python seal_server.py          # listens on 127.0.0.1:8042
 
 The server has no authentication and a caller can name the ledger path, so it
@@ -22,7 +22,7 @@ background and registered with it (see docs/checkpoint.md); there is no default
 witness. Opt out entirely (CAPSULE_WITNESS=off) for an offline deployment.
 The older, non-default per-capsule anchor channel this server used to
 re-enable unconditionally is legacy and stays off unless you explicitly set
-CAPSULE_ANCHOR=legacy-on -- see capsule_emit.core's "Single egress" note.
+CAPSULE_ANCHOR=legacy-on -- see capsule_evidence.core's "Single egress" note.
 """
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ from typing import Any, Optional
 
 import agent_action_capsule
 
-import capsule_emit
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.ledger_layout import FLAT_WRITES_STOP, LedgerDeprecationWarning
+import capsule_evidence
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.ledger_layout import FLAT_WRITES_STOP, LedgerDeprecationWarning
 
 try:
     from fastapi import FastAPI, HTTPException
@@ -50,7 +50,7 @@ except ImportError as exc:
 
 _DEFAULT_LEDGER = os.environ.get("CAPSULE_LEDGER", "capsule-ledger")
 
-# Before capsule-emit 0.13 this server's default ledger was a flat file. A
+# Before capsule-evidence 0.13 this server's default ledger was a flat file. A
 # server upgraded in place would start a second history in capsule-ledger/
 # next to it, so it says so: at startup, and again at the first record it
 # writes there while the old file is still beside it.
@@ -104,18 +104,18 @@ def _warn_if_history_splits(*, at_startup: bool = False) -> None:
         return
     if at_startup and not os.path.exists(_DEFAULT_LEDGER):
         message = (
-            f"capsule-emit: {_OLD_DEFAULT_LEDGER} holds this server's earlier records, and new records "
+            f"capsule-evidence: {_OLD_DEFAULT_LEDGER} holds this server's earlier records, and new records "
             f"now go to ./{_DEFAULT_LEDGER}/. To keep one history, run this before the first new record: "
-            f"capsule-emit ledger import {_OLD_DEFAULT_LEDGER} {_DEFAULT_LEDGER} "
+            f"capsule-evidence ledger import {_OLD_DEFAULT_LEDGER} {_DEFAULT_LEDGER} "
             f"(setting CAPSULE_LEDGER={_OLD_DEFAULT_LEDGER} keeps writing it, with a deprecation "
-            f"warning, only before capsule-emit {FLAT_WRITES_STOP}; from then on new records to it are refused)."
+            f"warning, only before capsule-evidence {FLAT_WRITES_STOP}; from then on new records to it are refused)."
         )
     else:
         message = (
-            f"capsule-emit: {_OLD_DEFAULT_LEDGER} holds this server's earlier records and "
+            f"capsule-evidence: {_OLD_DEFAULT_LEDGER} holds this server's earlier records and "
             f"./{_DEFAULT_LEDGER}/ its new ones, so its history is in two ledgers. Both stay "
             f"readable. Set CAPSULE_LEDGER={_OLD_DEFAULT_LEDGER} to keep writing the old one, with a "
-            f"deprecation warning, only before capsule-emit {FLAT_WRITES_STOP}, which refuses new records to it."
+            f"deprecation warning, only before capsule-evidence {FLAT_WRITES_STOP}, which refuses new records to it."
         )
     _split_warned.add(case)
     warnings.warn(message, LedgerDeprecationWarning, stacklevel=2)
@@ -130,7 +130,7 @@ _warn_if_history_splits(at_startup=True)
 app = FastAPI(
     title="capsule-seal",
     description=(
-        "Thin local seal/verify facade over capsule-emit. "
+        "Thin local seal/verify facade over capsule-evidence. "
         "POST /seal at the MAY boundary and again at DID. "
         "GET /verify?id= for anyone to verify without login."
     ),
@@ -187,7 +187,7 @@ def seal(req: SealRequest) -> JSONResponse:
                        CAPSULE_ANCHOR=legacy-on (see the module docstring).
                        Witnessing (the CLL checkpoint stream) is the real,
                        default egress path and is not reported per-call —
-                       see capsule_emit's `status` verb / docs/checkpoint.md.
+                       see capsule_evidence's `status` verb / docs/checkpoint.md.
         anchor_status — "confirmed" | "submitted" | "failed" | "skipped"
                        ("skipped" is the expected value by default, 0.5.0+)
         reveal       — present only when reveal=True; contains raw input/output
@@ -199,13 +199,13 @@ def seal(req: SealRequest) -> JSONResponse:
         # of what the caller sends.
         eff_status = "planned" if req.verdict == "blocked" else req.effect_status
         # anchor= is deliberately NOT passed here -- it defaults to off
-        # (capsule_emit.core's "single egress" default; see the module
+        # (capsule_evidence.core's "single egress" default; see the module
         # docstring). This server used to force anchor=True by default
         # (`anchor=(not _ANCHOR_OFF)`), re-enabling the exact per-record
         # egress the single-egress change removed -- the regression this fix removes.
         if req.ledger == _DEFAULT_LEDGER:
             _warn_if_history_splits()
-        result = capsule_emit.seal(
+        result = capsule_evidence.seal(
             req.input,
             action=req.action,
             operator=req.operator,
@@ -254,7 +254,7 @@ def verify(id: str, ledger: str = _DEFAULT_LEDGER) -> JSONResponse:
 
     Anchor status is a property of /seal's EmitResult, not the ledger record,
     so it is intentionally not reported here (a prior version returned an
-    "anchored" field read from a ledger key capsule_emit never writes — always
+    "anchored" field read from a ledger key capsule_evidence never writes — always
     False, a claim this endpoint had no basis for).
     """
     if len(id) < 8:
@@ -262,7 +262,7 @@ def verify(id: str, ledger: str = _DEFAULT_LEDGER) -> JSONResponse:
             status_code=400,
             detail=f"id prefix too short ({len(id)} chars); provide at least 8",
         )
-    records = capsule_emit.read_ledger(ledger)
+    records = capsule_evidence.read_ledger(ledger)
     match = next(
         (r for r in records if r.get("capsule_id", "").startswith(id)),
         None,
@@ -287,7 +287,7 @@ def verify(id: str, ledger: str = _DEFAULT_LEDGER) -> JSONResponse:
 @app.get("/ledger")
 def ledger_view(ledger: str = _DEFAULT_LEDGER, limit: int = 20) -> JSONResponse:
     """Return recent capsules from the local ledger.  Optional convenience endpoint."""
-    records = capsule_emit.read_ledger(ledger)
+    records = capsule_evidence.read_ledger(ledger)
     limit = max(1, limit)
     recent = records[-limit:]
     return JSONResponse({
@@ -305,7 +305,7 @@ def ledger_view(ledger: str = _DEFAULT_LEDGER, limit: int = 20) -> JSONResponse:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True, "version": capsule_emit.__version__}
+    return {"ok": True, "version": capsule_evidence.__version__}
 
 
 def main() -> None:

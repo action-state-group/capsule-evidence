@@ -230,13 +230,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
-name = "capsule-emit"
+name = "capsule-evidence"
 version = "0.0.18"
 dependencies = [
  "agent-action-capsule",
  "anyhow",
  "base64 0.22.1",
- "capsule-emit-artifact",
+ "capsule-evidence-artifact",
  "checkpointed-local-log 0.8.0",
  "chrono",
  "coset",
@@ -258,7 +258,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "capsule-emit-artifact"
+name = "capsule-evidence-artifact"
 version = "0.0.6"
 dependencies = [
  "agent-action-capsule",
@@ -277,12 +277,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "capsule-emit-store"
+name = "capsule-evidence-store"
 version = "0.0.1"
 dependencies = [
  "agent-action-capsule",
  "base64 0.22.1",
- "capsule-emit-artifact",
+ "capsule-evidence-artifact",
  "checkpointed-local-log 0.8.0",
  "ciborium",
  "coset",
@@ -300,13 +300,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "capsule-emit-store-interop"
+name = "capsule-evidence-store-interop"
 version = "0.0.0"
 dependencies = [
  "agent-action-capsule",
  "base64 0.22.1",
- "capsule-emit-artifact",
- "capsule-emit-store",
+ "capsule-evidence-artifact",
+ "capsule-evidence-store",
  "checkpointed-local-log 0.8.0",
  "ciborium",
  "ed25519-dalek",

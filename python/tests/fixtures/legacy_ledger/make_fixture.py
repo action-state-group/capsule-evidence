@@ -13,9 +13,9 @@ os.environ["CAPSULE_WITNESS"] = "off"
 
 from cll.checkpoint.index import MmrLedger  # noqa: E402
 
-from capsule_emit import ledger, seal, witness  # noqa: E402
-from capsule_emit.signing import LocalKeypairSigner  # noqa: E402
-from capsule_emit.surface import log  # noqa: E402
+from capsule_evidence import ledger, seal, witness  # noqa: E402
+from capsule_evidence.signing import LocalKeypairSigner  # noqa: E402
+from capsule_evidence.surface import log  # noqa: E402
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)

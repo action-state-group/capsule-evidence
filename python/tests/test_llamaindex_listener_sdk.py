@@ -14,10 +14,10 @@ from test_llamaindex_listener import (  # helpers shared with the framework-free
     _ledger,
 )
 
-from capsule_emit.adapters.llamaindex_listener import (
+from capsule_evidence.adapters.llamaindex_listener import (
     LlamaIndexCapsuleListener,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Shell: real llama-index

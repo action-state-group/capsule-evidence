@@ -136,7 +136,7 @@ func TestVerifyRecordRejectsTampering(t *testing.T) {
 // goCollectorFixture is the record the Python agentgateway join test joins
 // (python/tests/test_agentgateway_join.py, GO_COLLECTOR_RECORD). This test
 // seals the same input and fails when the sealer's record shape no longer
-// matches it, so the fixture cannot go stale (capsule-emit#588). After a
+// matches it, so the fixture cannot go stale (capsule-evidence#588). After a
 // deliberate change to the record, regenerate it from go/otelcollector with
 //
 //	go test ./capsuleexporter -run TestGoCollectorFixture -update

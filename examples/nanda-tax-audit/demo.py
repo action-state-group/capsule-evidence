@@ -11,7 +11,7 @@ agent_input_digest from the submitted amount and compares it to the sealed
 capsule, which works offline and does not depend on --anchor. Pass --anchor to
 additionally publish digests to the public transparency log ($AAC_ANCHOR_URL)
 for third-party verifiability — that is a separate, weaker-by-default guarantee
-(see EmitResult.anchored / .anchor_status in capsule-emit), not what catches
+(see EmitResult.anchored / .anchor_status in capsule-evidence), not what catches
 the cheaters in this demo.
 
 Usage:
@@ -36,7 +36,7 @@ from nest_core.runner import ScenarioRunner
 from nest_core.scenario import ScenarioConfig
 from nest_core.scenarios import register_scenario
 
-from capsule_emit.ledger import read_ledger_entries
+from capsule_evidence.ledger import read_ledger_entries
 
 _SCENARIO_YAML = Path(__file__).parent / "scenarios" / "tax_audit.yaml"
 _TRACE_PATH = Path(__file__).parent / "traces" / "tax_audit.jsonl"

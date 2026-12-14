@@ -68,7 +68,7 @@ def _verify_receipt_offline(sub: dict, capsule_id: str, log_pem: bytes) -> bool:
 
 
 def _emit_capsule(tmp_path, action: str = "multi_anchor_test") -> str:
-    from capsule_emit import seal
+    from capsule_evidence import seal
     result = seal(
         {"x": 1},
         action=action,

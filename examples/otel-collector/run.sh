@@ -7,7 +7,7 @@
 #      swaps this checkout's go/ in for that requirement, go vet, go test -race (which
 #      includes the shared vectors in test-vectors/otel and the leak tests),
 #      then, uncached, the drift check of the generated Python table
-#      (python/capsule_emit/_otel_table.py against capsuleexporter/table.go)
+#      (python/capsule_evidence/_otel_table.py against capsuleexporter/table.go)
 #      and the shared vectors;
 #   2. builds otelcol-capsule, starts it with config.yaml on a loopback port,
 #      posts test-vectors/otel/fixture.json over OTLP/HTTP (with a baggage
@@ -28,7 +28,7 @@
 #
 # Needs go, curl, shasum, an openssl with Ed25519 (OpenSSL 1.1.1 or later; the LibreSSL
 # that ships with macOS cannot make Ed25519 keys, and Homebrew's OpenSSL is
-# found, or set OPENSSL), and PYTHON (default python3) with capsule-emit
+# found, or set OPENSSL), and PYTHON (default python3) with capsule-evidence
 # installed from this checkout.
 set -euo pipefail
 
@@ -77,7 +77,7 @@ mkdir "$tmp/ws"
 (cd "$tmp/ws" && go work init "$repo/go" "$repo/go/otelcollector")
 export GOWORK="$tmp/ws/go.work"
 # Without this the checks would silently fall back to the released module.
-resolved=$(go list -m -f '{{.Dir}}' github.com/action-state-group/capsule-emit/go)
+resolved=$(go list -m -f '{{.Dir}}' github.com/action-state-group/capsule-evidence/go)
 [[ "$resolved" == "$repo/go" ]] || { echo "go/otelcollector: the workspace resolved the producer to $resolved, not $repo/go" >&2; exit 1; }
 go vet ./...
 go test -race ./...

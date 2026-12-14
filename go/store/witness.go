@@ -15,7 +15,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/witness"
 )
 
-// WitnessRow is one row of a witness directory, in capsule-emit's
+// WitnessRow is one row of a witness directory, in capsule-evidence's
 // witnesses.json format: the witness's endpoint, its binding (cll when
 // absent) and its keys. A key id is a raw Ed25519 key in hex, or the SHA-256
 // of a DER key listed in public_keys. Other row fields are read past.

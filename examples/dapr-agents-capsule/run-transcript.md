@@ -11,7 +11,7 @@ updated (2026-07-31) to script a 3-capsule chain including a REAL denial, but wa
 re-executed until this run. This transcript replaces the stale one with the actual live output
 below.
 
-**Editable-install fix required to run:** the globally registered `capsule-emit` editable
+**Editable-install fix required to run:** the globally registered `capsule-evidence` editable
 install pointed at a different, older checkout of the adapter that predates the
 `prior_capsule_id` chaining parameter added in this checkout (commit db08e63).
 Running `demo.py` as a script (not `python -c`) put the script's own directory on `sys.path`,

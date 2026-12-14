@@ -28,9 +28,9 @@ from unittest.mock import patch
 import pytest
 from _mcp_compat import fastmcp
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -533,7 +533,7 @@ def test_emit_error_does_not_propagate_async_tool(tmp_path):
 def test_anchor_defaults_to_none_resolving_off_via_capsule_anchor_env(monkeypatch):
     """MCPCapsuleEmitter must default anchor=None -- left unresolved at
     construction so CAPSULE_ANCHOR can be consulted at emit time (same shape
-    as capsule_emit.core._emit_capsule's own anchor param). As of 0.5.0
+    as capsule_evidence.core._emit_capsule's own anchor param). As of 0.5.0
     (the single-egress change: per-seal anchor killed as a default) an unset env var
     resolves to OFF -- the legacy anchor channel needs an explicit
     CAPSULE_ANCHOR=legacy-on or anchor=True to engage."""
@@ -543,7 +543,7 @@ def test_anchor_defaults_to_none_resolving_off_via_capsule_anchor_env(monkeypatc
         developer="agent@v1",
     )
     assert emitter._anchor is None, "anchor must default to None, not a resolved bool"
-    from capsule_emit.core import _anchor_enabled
+    from capsule_evidence.core import _anchor_enabled
 
     assert _anchor_enabled(emitter._anchor) is False, (
         "an unset CAPSULE_ANCHOR must resolve the constructor default to off (0.5.0 default)"

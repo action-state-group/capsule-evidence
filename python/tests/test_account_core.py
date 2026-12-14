@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Verification suite for the neutral account/fold core (capsule_emit.account).
+"""Verification suite for the neutral account/fold core (capsule_evidence.account).
 
 Pins the four things the account-fold-core-unify spec's VERIFICATION section
 requires of the core:
@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.account import (
+from capsule_evidence.account import (
     DERIVATION_DETERMINISTIC,
     DERIVATION_MODEL_ASSISTED,
     SELECTION_CHAIN_SEGMENT,
@@ -40,7 +40,7 @@ from capsule_emit.account import (
     parse_definition,
     verify_account,
 )
-from capsule_emit.account.errors import (
+from capsule_evidence.account.errors import (
     MISSING_PROVENANCE,
     PER_MEMBER_DIGEST_ON_RANGE,
     PROVENANCE_ON_DETERMINISTIC,
@@ -385,16 +385,16 @@ def test_swapped_definition_is_caught_by_digest_binding():
 # ---------------------------------------------------------------------------
 def test_only_the_core_implements_definition_digest():
     """Grep gate, in-process: ``definition_digest`` is DEFINED only inside
-    capsule_emit/account/. Anywhere else it may be CALLED, never re-implemented.
+    capsule_evidence/account/. Anywhere else it may be CALLED, never re-implemented.
     """
-    pkg = REPO_ROOT / "capsule_emit"
+    pkg = REPO_ROOT / "capsule_evidence"
     hits: list[str] = []
     for py in pkg.rglob("*.py"):
         for i, line in enumerate(py.read_text(encoding="utf-8").splitlines(), 1):
             if "def definition_digest" in line:
                 hits.append(f"{py.relative_to(REPO_ROOT)}:{i}")
     for hit in hits:
-        assert hit.startswith("capsule_emit/account/"), (
+        assert hit.startswith("capsule_evidence/account/"), (
             f"a second definition_digest implementation escaped the core: {hit}"
         )
     assert hits, "expected the core to define definition_digest at least once"

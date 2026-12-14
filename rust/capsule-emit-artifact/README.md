@@ -1,6 +1,4 @@
-# capsule-emit-artifact
-
-> **Moving.** the `capsule-emit-artifact` crate is being renamed `capsule-evidence-artifact` (lib `capsule_emit_artifact` becomes `capsule_evidence_artifact`). This is the last release under the `capsule-emit-artifact` name: the first `capsule-evidence-artifact` release follows it, and `capsule-emit-artifact` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/rust/capsule-emit-artifact/CHANGELOG.md).
+# capsule-evidence-artifact
 
 
 An artifact store for Agent Action Capsules: the exact bytes of a sealed
@@ -9,7 +7,7 @@ the Capsule commits to (normally the payload and the agent output), with
 retention and purge. It never seals, signs or appends to a CLL log.
 
 The contract is written once for every language in
-[`docs/artifact-store.md`](https://github.com/action-state-group/capsule-emit/blob/main/docs/artifact-store.md),
+[`docs/artifact-store.md`](https://github.com/action-state-group/capsule-evidence/blob/main/docs/artifact-store.md),
 and the Go, TypeScript, Python and Rust stores read each other's JSONL files and
 SQL rows.
 
@@ -34,7 +32,7 @@ PostgreSQL transaction's `connection()` returns. `put_tx` requires that
 transaction to be `READ COMMITTED`.
 
 ```rust
-use capsule_emit_artifact::{jsonl::JsonlStore, Store};
+use capsule_evidence_artifact::{jsonl::JsonlStore, Store};
 
 let store = JsonlStore::new("artifacts.jsonl", "my-namespace", [trusted_public_key])?;
 store.init()?; // creates the file once
@@ -46,7 +44,7 @@ store.purge(&record.capsule_id)?; // erases originals, keeps their commitments
 By default a store keeps producer-signed `capsule` records of up to 8 MiB. Each backend's
 `with_options` constructor takes `StoreOptions` to admit `unsigned_capsule` and
 `entry` records, accept any signer or change the size limit
-([record classes](https://github.com/action-state-group/capsule-emit/blob/main/docs/artifact-store.md#record-classes)).
+([record classes](https://github.com/action-state-group/capsule-evidence/blob/main/docs/artifact-store.md#record-classes)).
 Nothing authenticates an `entry`, which is opaque bytes, and an
 `unsigned_capsule` names no signer. With `any_signer` the envelope is still
 verified, and whether to trust its signer is your decision.
@@ -54,7 +52,7 @@ On a SQL database created by an earlier version, run `migrate()` before writing
 another class.
 
 ```rust
-use capsule_emit_artifact::{jsonl::JsonlStore, RecordClass, StoreOptions};
+use capsule_evidence_artifact::{jsonl::JsonlStore, RecordClass, StoreOptions};
 
 let options = StoreOptions {
     admit: vec![RecordClass::ENTRY],
@@ -71,7 +69,7 @@ matching Capsule IDs. The SQL backends persist the declaration; `jsonl` and
 extension on a `dyn Store`.
 
 ```rust
-use capsule_emit_artifact::{IndexStore, Query};
+use capsule_evidence_artifact::{IndexStore, Query};
 
 store.init_index(&["operator", "fixture.tags"])?;
 let mut query = Query::default();
@@ -84,10 +82,10 @@ any `Store`, including one you write; `conformance::run_limited` runs it for a
 store with capability limits, and `conformance::run_record_classes` for a store
 with record classes.
 
-capsule-emit's existing ledger (`capsules.jsonl` + `signed-statements/`) is a
-`Store` too, in the `capsule-emit` crate (`capsule_emit::legacy_ledger`), which
+capsule-evidence's existing ledger (`capsules.jsonl` + `signed-statements/`) is a
+`Store` too, in the `capsule-evidence` crate (`capsule_evidence::legacy_ledger`), which
 depends on this one
-([`docs/legacy-ledger.md`](https://github.com/action-state-group/capsule-emit/blob/main/docs/legacy-ledger.md)).
+([`docs/legacy-ledger.md`](https://github.com/action-state-group/capsule-evidence/blob/main/docs/legacy-ledger.md)).
 
 `agent-action-capsule` turns on serde_json's `arbitrary_precision` feature,
 for this crate and for everything built with it. serde_json then reads `-0`

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Golden renders of ``capsule-emit status`` (capsule-emit#337).
+"""Golden renders of ``capsule-evidence status`` (capsule-evidence#337).
 
 The default text view speaks in receipts (sealed / witnessed / awaiting
 witness) and carries no checkpoint vocabulary; ``--verbose`` adds the
@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from capsule_emit import cli, seal, status
+from capsule_evidence import cli, seal, status
 
 WITNESS = "https://witness.example"
 
@@ -73,7 +73,7 @@ STATES = {
     "no_checkpoint_yet": (
         _result(),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -92,7 +92,7 @@ capsule-emit status: ledger.jsonl
             latest_checkpoint=_checkpoint(),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               2
   witnessed                     none confirmed
@@ -110,7 +110,7 @@ capsule-emit status: ledger.jsonl
             ),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -135,7 +135,7 @@ capsule-emit status: ledger.jsonl
             ),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               5
   witnessed                     3
@@ -156,7 +156,7 @@ capsule-emit status: ledger.jsonl
             ),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -178,7 +178,7 @@ capsule-emit status: ledger.jsonl
             ),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -200,7 +200,7 @@ capsule-emit status: ledger.jsonl
             ),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     3
@@ -223,7 +223,7 @@ capsule-emit status: ledger.jsonl
             latest_checkpoint=_checkpoint(grade_keys="trust anchor", witnesses=[_witness()]),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -247,7 +247,7 @@ capsule-emit status: ledger.jsonl
             ),
         ),
         """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -278,7 +278,7 @@ def test_default_render_has_no_checkpoint_vocabulary(name):
 
 def test_verbose_render_golden_without_checkpoint():
     assert _render(_result(), verbose=True) == """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
@@ -306,7 +306,7 @@ def test_verbose_render_golden_with_checkpoint_and_backlog():
         ),
     )
     assert _render(result, verbose=True) == """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               5
   witnessed                     3
@@ -363,7 +363,7 @@ def test_cli_json_is_the_compute_status_dict_unchanged(tmp_path, capsys, monkeyp
 
 
 def test_render_golden_with_provenance_breakdown():
-    """capsule-emit#578: the sealed receipts split by provenance mode, then by
+    """capsule-evidence#578: the sealed receipts split by provenance mode, then by
     declared provenance; the unrecognized-mode line prints only when nonzero."""
     result = _result(
         capsule_count=6,
@@ -376,7 +376,7 @@ def test_render_golden_with_provenance_breakdown():
         ],
     )
     assert _render(result) == """
-capsule-emit status: ledger.jsonl
+capsule-evidence status: ledger.jsonl
 
   receipts sealed               6
     by provenance mode

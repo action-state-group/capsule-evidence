@@ -1,6 +1,6 @@
 //! Settlement-records conformance: legs sealed by THIS crate's
-//! [`capsule_emit::settlement`] module must derive the expected states under
-//! the Python reference verifier (`capsule_emit.settlement.verify_settlements`).
+//! [`capsule_evidence::settlement`] module must derive the expected states under
+//! the Python reference verifier (`capsule_evidence.settlement.verify_settlements`).
 //!
 //! The legs carry the numbers of a real two-node Lightning run: four invoices,
 //! each 1,000 msat sent by the payer with a routing fee of 0 and 995 msat
@@ -15,8 +15,8 @@
 //!   AAC_SETTLEMENT_VERIFY_SCRIPT=$PWD/tests/scripts/verify_rust_settlement.py \
 //!     cargo test --test settlement_conformance -- --ignored --nocapture
 
-use capsule_emit::capsule::LocalRecordHeader;
-use capsule_emit::settlement::{amount, build_leg, counterparty_reference, seal_leg};
+use capsule_evidence::capsule::LocalRecordHeader;
+use capsule_evidence::settlement::{amount, build_leg, counterparty_reference, seal_leg};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Map, Value};
 use std::process::Command;
@@ -188,6 +188,8 @@ fn rust_sealed_legs_derive_agreed_under_the_python_reference() {
 #[test]
 fn the_legs_pass_this_crates_own_structure_checks() {
     for capsule in legs() {
-        assert!(capsule_emit::settlement::structure_failures(&capsule["settlement"]).is_empty());
+        assert!(
+            capsule_evidence::settlement::structure_failures(&capsule["settlement"]).is_empty()
+        );
     }
 }

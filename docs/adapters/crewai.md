@@ -32,9 +32,9 @@ can.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
-   finds — no account, no service, no network. A record carrying no signature at all is not failed by default — `capsule-emit verify` counts such
+   finds — no account, no service, no network. A record carrying no signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)); the one check outside it is
    the ledger's checkpoint against the transparency service.
@@ -42,14 +42,14 @@ can.
 ## The 10-minute proof
 
 The adapter ships a runnable demo — a hermetic local transparency stub (no external
-network) — that drives capsule-emit's listener on the real CrewAI event bus with one
+network) — that drives capsule-evidence's listener on the real CrewAI event bus with one
 succeeding tool-usage event and one failing one, then verifies every sealed record offline:
 
 ```shell
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[crewai]"
+pip install "capsule-evidence[crewai]"
 python examples/crewai-listener/demo.py
 ```
 
@@ -91,11 +91,11 @@ not personal data.
   chain offline — an accepted witness checkpoint is the outside reference for
   that, and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -117,14 +117,14 @@ not personal data.
 ## The event-bus listener (register once)
 
 ```python
-from capsule_emit.adapters.crewai_listener import CapsuleEventListener
+from capsule_evidence.adapters.crewai_listener import CapsuleEventListener
 
 CapsuleEventListener(operator="acme-co", developer="ops-crew@v1")
 # ...then run your crew as usual:
 crew.kickoff()
 ```
 
-Requires `pip install "capsule-emit[crewai]"`. What seals:
+Requires `pip install "capsule-evidence[crewai]"`. What seals:
 
 | Bus event | Capsule |
 |---|---|
@@ -150,7 +150,7 @@ automatically). It works whether your tool is a plain function or a CrewAI
 `BaseTool` subclass — and `wrap()` itself has no hard dependency on `crewai`.
 
 ```python
-from capsule_emit.adapters.crewai import CrewAICapsuleEmitter
+from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
 
 emitter = CrewAICapsuleEmitter(operator="acme-co", developer="ops-agent@v1")
 ```
@@ -184,7 +184,7 @@ is now sealing). Pass each tool through `wrap()` once. Don't double-wrap.
 ## Add it yourself
 
 ```python
-from capsule_emit.adapters.crewai import CrewAICapsuleEmitter      # 1
+from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter      # 1
 emitter = CrewAICapsuleEmitter(operator="acme-co", developer="ops-agent@v1")  # 2
 
 tools = [emitter.wrap(t) for t in (write_po, send_invoice)]        # 3  (wrap the consequential ones)
@@ -196,7 +196,7 @@ unwrapped if you don't need them on the record.
 
 ## Or tell your coding agent
 
-> Add `capsule-emit` to our CrewAI setup. `pip install capsule-emit`, create one
+> Add `capsule-evidence` to our CrewAI setup. `pip install capsule-evidence`, create one
 > `CrewAICapsuleEmitter(operator="<our-org>", developer="<this-agent>@<version>")`,
 > and pass every **state-changing** tool through `emitter.wrap(...)` before it's
 > added to an Agent (use the return value for function tools; `wrap()` patches

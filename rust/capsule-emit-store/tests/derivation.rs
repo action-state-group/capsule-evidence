@@ -4,13 +4,13 @@
 //! the same records and the same anchor, with the same identifiers, the same
 //! refusals and the same reply octets.
 
-use capsule_emit_store::answer::{
+use capsule_evidence_store::answer::{
     anchors, build, select, AnswerError, Options, Record, RecordSource, MAX_RECORDS,
 };
-use capsule_emit_store::derivation::{DerivationDefinition, DerivationError, Derivations};
-use capsule_emit_store::request::SubjectKind;
-use capsule_emit_store::store::{CheckpointedLog, ConsistencyParts};
-use capsule_emit_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
+use capsule_evidence_store::derivation::{DerivationDefinition, DerivationError, Derivations};
+use capsule_evidence_store::request::SubjectKind;
+use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts};
+use capsule_evidence_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{Binding, Signer as EnvelopeSigner};
 use evidence_request::refusal;

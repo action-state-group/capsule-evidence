@@ -13,12 +13,12 @@ Agent Action Capsule (draft-mih-scitt-agent-action-capsule-02) patterns:
 All capsules are emitted with anchor=False; no network calls are made.
 Run this script, then verify with:
 
-    capsule-emit verify --store examples/amaury-receipt-pack/sample_ledger.jsonl
+    capsule-evidence verify --store examples/amaury-receipt-pack/sample_ledger.jsonl
 
 or equivalently:
 
     python3 -c "
-    from capsule_emit.verification import verify_store
+    from capsule_evidence.verification import verify_store
     results = verify_store('examples/amaury-receipt-pack/sample_ledger.jsonl')
     for r in results: print(r.capsule_id[:16], 'ok' if r.ok else 'FAIL', r.findings)
     "
@@ -34,17 +34,17 @@ from agent_action_capsule.contracts import (
     EffectRecord,
 )
 
-from capsule_emit import seal
-from capsule_emit.builder import build_capsule as base_emit
-from capsule_emit.ledger import append_to_ledger
-from capsule_emit.ledger_migrate import export_to_file
+from capsule_evidence import seal
+from capsule_evidence.builder import build_capsule as base_emit
+from capsule_evidence.ledger import append_to_ledger
+from capsule_evidence.ledger_migrate import export_to_file
 
 # ---------------------------------------------------------------------------
 # Resolve paths — works both from repo root and from this file's directory.
 # ---------------------------------------------------------------------------
 HERE = Path(__file__).parent.resolve()
 LEDGER = HERE / "sample_ledger.jsonl"
-# capsule-emit no longer creates flat ledgers: the run seals into a fresh
+# capsule-evidence no longer creates flat ledgers: the run seals into a fresh
 # ledger store directory and the committed sample is exported from it.
 STORE = Path(tempfile.mkdtemp(prefix="amaury-receipt-pack-")) / "sample-ledger"
 
@@ -227,4 +227,4 @@ print(f"  [4] confirm_purchase  : {cap4.capsule_id}")
 export_to_file(STORE, LEDGER)
 print(f"\nLedger written to: {LEDGER}")
 print("\nVerify with:")
-print(f"  capsule-emit verify --store {LEDGER}")
+print(f"  capsule-evidence verify --store {LEDGER}")

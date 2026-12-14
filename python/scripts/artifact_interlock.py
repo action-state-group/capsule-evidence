@@ -18,19 +18,19 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from capsule_emit.artifact import ArtifactError, storage_checksum
-from capsule_emit.artifact.record import decode_record, encode_record
+from capsule_evidence.artifact import ArtifactError, storage_checksum
+from capsule_evidence.artifact.record import decode_record, encode_record
 
 
 def open_store(fmt: str, target: str, namespace: str, keys: list, admit: tuple = ()):
     if fmt == "jsonl":
-        from capsule_emit.artifact.jsonl import JsonlArtifactStore
+        from capsule_evidence.artifact.jsonl import JsonlArtifactStore
 
         return JsonlArtifactStore(target, namespace, keys, admit=admit), lambda: None
     if fmt == "sqlite":
         import sqlite3
 
-        from capsule_emit.artifact.sqlite import SqliteArtifactStore
+        from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 
         conn = sqlite3.connect(target)
         conn.execute("PRAGMA foreign_keys=ON")
@@ -38,7 +38,7 @@ def open_store(fmt: str, target: str, namespace: str, keys: list, admit: tuple =
     if fmt == "mysql":
         import pymysql
 
-        from capsule_emit.artifact.mysql import MysqlArtifactStore
+        from capsule_evidence.artifact.mysql import MysqlArtifactStore
 
         address, _, database = target.partition("/")
         host, _, port = address.partition(":")
@@ -47,7 +47,7 @@ def open_store(fmt: str, target: str, namespace: str, keys: list, admit: tuple =
     if fmt == "postgres":
         import psycopg
 
-        from capsule_emit.artifact.postgres import PostgresArtifactStore
+        from capsule_evidence.artifact.postgres import PostgresArtifactStore
 
         conn = psycopg.connect(f"postgresql://postgres@{target}")
         return PostgresArtifactStore(conn, namespace, keys, admit=admit), conn.close

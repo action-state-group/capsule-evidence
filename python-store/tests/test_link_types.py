@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timezone
 
-import capsule_emit_store as eb
+import capsule_evidence_store as eb
 import pytest
 
 

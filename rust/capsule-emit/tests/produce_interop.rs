@@ -1,4 +1,4 @@
-//! Byte-identity of `capsule_emit::produce` with the Go module.
+//! Byte-identity of `capsule_evidence::produce` with the Go module.
 //!
 //! Two Go-owned packs are replayed:
 //! - `go/testdata/capsule-emit/format4-interop-v05`, the Python-generated pack
@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use capsule_emit::produce::{self, *};
+use capsule_evidence::produce::{self, *};
 use chrono::{DateTime, Utc};
 use ed25519_dalek::SigningKey;
 use serde_json::{Map, Value};
@@ -25,7 +25,7 @@ fn go_testdata(path: &str) -> PathBuf {
 
 fn read_json(path: &Path) -> Value {
     let data = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    capsule_emit::jcs::decode_record(&data).unwrap()
+    capsule_evidence::jcs::decode_record(&data).unwrap()
 }
 
 fn text(map: &Map<String, Value>, key: &str) -> String {

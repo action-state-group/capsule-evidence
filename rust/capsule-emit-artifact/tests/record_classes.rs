@@ -2,10 +2,10 @@
 //! reach: option validation, size limits at real sizes, the `record_class`
 //! column and its migration, and transactions.
 
-use capsule_emit_artifact::conformance::{self, diff};
-use capsule_emit_artifact::jsonl::JsonlStore;
-use capsule_emit_artifact::memory::MemoryStore;
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::conformance::{self, diff};
+use capsule_evidence_artifact::jsonl::JsonlStore;
+use capsule_evidence_artifact::memory::MemoryStore;
+use capsule_evidence_artifact::{
     verify, verify_with, Artifact, Record, RecordClass, RetentionState, Store, StoreOptions,
     DEFAULT_MAX_RECORD_BYTES, MAX_RECORD_BYTES_CEILING,
 };
@@ -60,7 +60,7 @@ fn sized(size: usize) -> Record {
     record
 }
 
-fn code<T: std::fmt::Debug>(result: capsule_emit_artifact::Result<T>) -> &'static str {
+fn code<T: std::fmt::Debug>(result: capsule_evidence_artifact::Result<T>) -> &'static str {
     result.unwrap_err().code().unwrap_or("storage")
 }
 
@@ -229,8 +229,8 @@ fn a_large_jsonl_record_is_read_by_a_default_store() {
 #[cfg(feature = "sqlite")]
 mod sqlite {
     use super::*;
-    use capsule_emit_artifact::sqlite::{SqliteStore, SCHEMA};
-    use capsule_emit_artifact::{storage_checksum, IndexStore, Query, TxStore};
+    use capsule_evidence_artifact::sqlite::{SqliteStore, SCHEMA};
+    use capsule_evidence_artifact::{storage_checksum, IndexStore, Query, TxStore};
     use rusqlite::Connection;
     use std::path::Path;
 
@@ -463,8 +463,8 @@ mod sqlite {
 #[cfg(feature = "mysql")]
 mod mysql_classes {
     use super::*;
-    use capsule_emit_artifact::mysql::{MysqlStore, SCHEMA};
-    use capsule_emit_artifact::{storage_checksum, IndexStore, Query, TxStore};
+    use capsule_evidence_artifact::mysql::{MysqlStore, SCHEMA};
+    use capsule_evidence_artifact::{storage_checksum, IndexStore, Query, TxStore};
     use mysql::prelude::Queryable;
     use mysql::{Opts, OptsBuilder, Pool, PoolConstraints, PoolOpts, TxOpts};
 

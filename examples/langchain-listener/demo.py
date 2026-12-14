@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same
-     pattern capsule-emit's own test suite uses) — no network, no live anchor.
+     pattern capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Registers ``LangChainCapsuleListener`` via ``config={"callbacks": [...]}``
      and drives REAL langchain-core runnables and tools:
 
@@ -16,12 +16,12 @@ What this demo does, end to end, with no external service and no LLM key:
 
   3. Reads the ledger back and runs ``agent_action_capsule.verify()`` over
      every sealed capsule — the same offline check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report (venue-neutral: same command the goose
      contribution demo uses).
 
 Run:
-    pip install "capsule-emit[langchain]"
+    pip install "capsule-evidence[langchain]"
     python examples/langchain-listener/demo.py
 """
 from __future__ import annotations
@@ -37,9 +37,9 @@ import sys
 import tempfile
 import threading
 
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -106,7 +106,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
     from langchain_core.runnables import RunnableLambda
     from langchain_core.tools import tool
 
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     listener = LangChainCapsuleListener(
         operator="acme-co",
@@ -167,11 +167,11 @@ def main() -> int:
         print()
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

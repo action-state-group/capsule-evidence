@@ -13,11 +13,11 @@ import pytest
 from agent_action_capsule.canonical import jcs
 from agent_action_capsule.evidence_request import sign_refusal
 
-import capsule_emit_store as eb
+import capsule_evidence_store as eb
 from agent_action_capsule.evidence_request import Refusal
-from capsule_emit_store.request import refusal_conforming, request_profile
-from capsule_emit_store.book import KIND_CLL_CHECKPOINT, KIND_CLL_INCLUSION_PROOF
-from capsule_emit_store.signer import EvidenceSigner
+from capsule_evidence_store.request import refusal_conforming, request_profile
+from capsule_evidence_store.book import KIND_CLL_CHECKPOINT, KIND_CLL_INCLUSION_PROOF
+from capsule_evidence_store.signer import EvidenceSigner
 
 START = datetime(2026, 10, 1, tzinfo=timezone.utc)
 
@@ -840,8 +840,8 @@ def test_a_refusal_reason_conforms_under_the_profile_the_request_asked_for(clock
 
 
 def test_a_record_set_body_is_the_preimage_or_the_ledger_capsule():
-    from capsule_emit_store.book import _digest, _record_body_matches
-    from capsule_emit_store._capsule import capsule_preimage
+    from capsule_evidence_store.book import _digest, _record_body_matches
+    from capsule_evidence_store._capsule import capsule_preimage
 
     artifact = json.loads(base64.b64decode(live16("exchange")["reply"]["artifact"]))
     assert len(artifact["records"]) == 1
@@ -859,7 +859,7 @@ def test_a_record_set_body_is_the_preimage_or_the_ledger_capsule():
 
 
 def test_a_reproduction_marker_round_trips_in_the_header():
-    from capsule_emit_store.record import Header
+    from capsule_evidence_store.record import Header
 
     value = {"v": 1, "book_id": "b", "seq": 1, "record_type": "r", "epistemic_type": "observed_event",
              "committed_at": "2026-10-31T00:00:00Z", "links": [], "reproduction": {"clock": "caller"}}
@@ -871,7 +871,7 @@ def test_a_reproduction_marker_round_trips_in_the_header():
 
 
 def test_a_malformed_or_unknown_reproduction_marker_is_refused():
-    from capsule_emit_store.record import Header
+    from capsule_evidence_store.record import Header
 
     base = {"v": 1, "book_id": "b", "seq": 1, "record_type": "r", "epistemic_type": "observed_event",
             "committed_at": "2026-10-31T00:00:00Z", "links": []}
@@ -971,7 +971,7 @@ def test_an_answer_reads_the_snapshot_not_the_live_log(clock, monkeypatch):
     """A record naming the requester a counterparty, and a checkpoint, land
     after the snapshot is taken: the answer keeps its pinned anchor and the
     requester's relationship from the snapshot (identified)."""
-    import capsule_emit_store.book as bookmod
+    import capsule_evidence_store.book as bookmod
 
     b = book(clock, "responder")
     first = b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0"))
@@ -996,7 +996,7 @@ def test_a_floor_met_by_another_answers_anchor_issues_none(clock, monkeypatch):
     """The floor is unmet at the snapshot, but an anchor meeting it lands
     before this answer issues one: it issues none, and recomputes the
     relationship from the new snapshot (counterparty)."""
-    import capsule_emit_store.book as bookmod
+    import capsule_evidence_store.book as bookmod
 
     b = book(clock, "responder")
     b.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0"))
@@ -1063,9 +1063,9 @@ def test_the_default_refusal_policy_is_uniform_and_specific_is_an_opt_in(clock):
 def test_placement_header_vectors():
     """The shared header vectors (testdata/placement/headers.json, read by Go
     and Rust as well): the valid headers are taken as given, the others refused."""
-    from capsule_emit_store.errors import InvalidError
-    from capsule_emit_store.record import Header
-    from capsule_emit_store.subject_bundle import strict_header
+    from capsule_evidence_store.errors import InvalidError
+    from capsule_evidence_store.record import Header
+    from capsule_evidence_store.subject_bundle import strict_header
 
     path = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "placement" / "headers.json"
     cases = json.loads(path.read_text())["cases"]

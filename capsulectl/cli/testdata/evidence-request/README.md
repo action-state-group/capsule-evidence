@@ -1,6 +1,6 @@
 # evidence-request/1 answer vectors
 
-Answers produced by the Python responder, `capsule_emit.evidence_request.answer`
+Answers produced by the Python responder, `capsule_evidence.evidence_request.answer`
 (capsule-emit 0.8.2 from PyPI), over a freshly sealed three-record ledger with
 one stub-witness checkpoint. The Go `book` verbs are tested against these bytes,
 so a disagreement between the two implementations fails the Go tests.

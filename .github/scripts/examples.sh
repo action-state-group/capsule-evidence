@@ -64,7 +64,7 @@ run() {
       esac
       # agent_framework/observability.py passes get_logger a second positional
       # argument, which opentelemetry-api 1.46.0 rejects at import
-      # (capsule-emit#559); 1.46.1 accepts it again. The exclusion keeps an
+      # (capsule-evidence#559); 1.46.1 accepts it again. The exclusion keeps an
       # environment that already holds 1.46.0 from staying on it;
       # python_extras_tests.sh carries the same pin.
       if [[ $1 == msft-agent-framework ]]; then pins=("opentelemetry-api!=1.46.0"); fi

@@ -34,8 +34,8 @@ import time
 
 import pytest
 
-from capsule_emit import ledger, seal, witness
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence import ledger, seal, witness
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- same shape as the other witness test
@@ -44,7 +44,7 @@ from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
-#: ``capsule_emit.checkpoint.emit.CheckpointRecord.signing_body()``.
+#: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()``.
 _CHECKPOINT_SIGNING_FIELDS = (
     "v", "kind", "log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp",
 )

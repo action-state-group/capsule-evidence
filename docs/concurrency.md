@@ -4,7 +4,7 @@ Two processes writing to the same ledger at once is not a crash bug —
 it produces exactly the inconsistent-history artifact this whole design
 treats as an attack. A torn or interleaved log manufactures fork evidence:
 your own checkpoint/witness stream would refuse it later, so the failure
-just gets deferred and harder to diagnose. `capsule-emit` refuses to let it
+just gets deferred and harder to diagnose. `capsule-evidence` refuses to let it
 happen at all.
 
 ## The rule
@@ -19,11 +19,11 @@ turn it off.
   Threads never see this behavior at all.
 - **Cross-process** (two OS processes writing the same ledger): the second
   writer finds the lock held and fails **immediately**, with a
-  `capsule_emit.ledger.LedgerLockedError` that names the holder:
+  `capsule_evidence.ledger.LedgerLockedError` that names the holder:
 
   ```
   ledger /path/to/capsule-ledger is locked by another writer (pid 8421 on
-  my-host (writer since 2026-08-24T18:02:11Z)). capsule-emit enforces one
+  my-host (writer since 2026-08-24T18:02:11Z)). capsule-evidence enforces one
   writer per log -- a torn log manufactures fork evidence, so a second
   writer is never allowed to interleave silently. Route writes through the
   existing writer, or opt in to waiting with

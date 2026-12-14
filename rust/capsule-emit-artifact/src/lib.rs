@@ -3,7 +3,7 @@
 //! with retention and purge. It never seals, signs or appends to a CLL log.
 //!
 //! The contract is shared with the Go, TypeScript and Python stores
-//! (`docs/artifact-store.md` in the capsule-emit repository), and the files
+//! (`docs/artifact-store.md` in the capsule-evidence repository), and the files
 //! and rows each backend writes open in the other languages.
 //!
 //! | Backend | Module | Feature | Transactions |

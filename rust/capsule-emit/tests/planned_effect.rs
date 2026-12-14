@@ -4,7 +4,7 @@
 mod common;
 
 use agent_action_capsule::verify::verify;
-use capsule_emit::capsule::{seal, seal_body, CapsuleInput, SealError};
+use capsule_evidence::capsule::{seal, seal_body, CapsuleInput, SealError};
 
 fn input(status: &str, attestation: &str) -> CapsuleInput {
     let mut input = common::capsule_input("planned-effect", 1, None);

@@ -13,8 +13,8 @@ import (
 	"regexp"
 	"strings"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // Request is an application-neutral v1 sealing request. Capsule metadata follows

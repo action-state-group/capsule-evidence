@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""seal() accepts Pydantic v2 models without manual serialisation (capsule-emit#426).
+"""seal() accepts Pydantic v2 models without manual serialisation (capsule-evidence#426).
 
 The model is reduced to ``model_dump(mode="json")`` before digesting, so it
 digests the same as that dump. §5.1 is unchanged: a float field is still
@@ -13,10 +13,10 @@ from decimal import Decimal
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError
 
-from capsule_emit import seal
-from capsule_emit.adapters._base import CapsuleEmitterBase
-from capsule_emit.core import PydanticPayloadError
-from capsule_emit.verify import VerifyReason, verify_input_digest
+from capsule_evidence import seal
+from capsule_evidence.adapters._base import CapsuleEmitterBase
+from capsule_evidence.core import PydanticPayloadError
+from capsule_evidence.verify import VerifyReason, verify_input_digest
 
 pydantic = pytest.importorskip("pydantic")
 

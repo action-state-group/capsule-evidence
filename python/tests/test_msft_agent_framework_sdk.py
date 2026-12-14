@@ -18,15 +18,15 @@ from test_msft_agent_framework import (  # helpers shared with the framework-fre
     _ledger,
 )
 
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Shells — real SDK from here down
 # ---------------------------------------------------------------------------
 
-af = pytest.importorskip("agent_framework", reason="needs capsule-emit[msft-agent-framework]")
+af = pytest.importorskip("agent_framework", reason="needs capsule-evidence[msft-agent-framework]")
 
-from capsule_emit.adapters.msft_agent_framework import (  # noqa: E402
+from capsule_evidence.adapters.msft_agent_framework import (  # noqa: E402
     CapsuleFunctionMiddleware,
     CapsuleRunMiddleware,
     capsule_middleware,

@@ -40,7 +40,7 @@ from cryptography.hazmat.primitives.serialization import (  # noqa: E402
 )
 from test_evidence_file import build_bundle  # noqa: E402
 
-from capsule_emit.evidence_file import check_evidence_file  # noqa: E402
+from capsule_evidence.evidence_file import check_evidence_file  # noqa: E402
 
 WITNESS = "https://witness.example"
 
@@ -169,14 +169,14 @@ def test_the_cli_shows_the_receipt(tmp_path):
     path.write_text(json.dumps(_witnessed()))
     directory = tmp_path / "witnesses.json"
     directory.write_text(json.dumps(_directory()))
-    verify = [sys.executable, "-m", "capsule_emit.cli", "verify", "--bundle", str(path)]
+    verify = [sys.executable, "-m", "capsule_evidence.cli", "verify", "--bundle", str(path)]
     out = subprocess.run([*verify, "--witness-directory", str(directory)], capture_output=True, text=True)
     assert f"{WITNESS}: ok" in out.stdout
     out = subprocess.run([*verify, "--json"], capture_output=True, text=True)
     assert json.loads(out.stdout)["witnesses"]["status"] == "withheld"
 
 
-# --- the checked registration time (agent-action-capsule#392, capsule-emit#363) ---
+# --- the checked registration time (agent-action-capsule#392, capsule-evidence#363) ---
 
 
 def _with_iat(bundle: dict, iat: int | None, *, key_pem: bytes | None = None) -> dict:
@@ -233,7 +233,7 @@ def test_a_receipt_that_did_not_pass_reports_no_time():
 
 
 def test_verify_bundle_prints_the_time_and_the_json_carries_it(tmp_path, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     bundle = tmp_path / "bundle.json"
     bundle.write_text(json.dumps(_with_iat(_witnessed(), 1_700_000_000)))
@@ -249,7 +249,7 @@ def test_verify_bundle_prints_the_time_and_the_json_carries_it(tmp_path, capsys)
 
 
 def test_rekor_receipt_line_does_not_say_no_registration_time():
-    from capsule_emit.cli import _registration_time_line
+    from capsule_evidence.cli import _registration_time_line
 
     line = _registration_time_line(
         {"binding": "rekor", "registration_time": None, "registration_time_reason": "binding_without_iat"}

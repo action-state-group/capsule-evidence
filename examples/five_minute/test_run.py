@@ -8,7 +8,7 @@ import run as example
 from agent_action_capsule.canonical import jcs
 from agent_action_capsule.evidence_request import parse_reply, request_digest, sign_envelope, sign_refusal
 
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence.signing import LocalKeypairSigner
 
 RUN = Path(__file__).resolve().parent / "run.py"
 

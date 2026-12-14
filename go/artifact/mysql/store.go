@@ -11,9 +11,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/index"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/sqlclass"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
 
 	driver "github.com/go-sql-driver/mysql"
 )

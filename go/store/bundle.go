@@ -20,10 +20,10 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // PayloadsMode is the disclosure record's payloads claim.
@@ -124,7 +124,7 @@ type BundleRequest struct {
 	// without a directory, is ErrInvalid. At most MaxReplyReceipts.
 	Witnesses []json.RawMessage
 	// WitnessDirectory names the witnesses and keys Witnesses are checked
-	// under (capsule-emit's witnesses.json rows; see ParseWitnessDirectory).
+	// under (capsule-evidence's witnesses.json rows; see ParseWitnessDirectory).
 	// This check is the producer's; a reader checks the receipts again
 	// under its own directory.
 	WitnessDirectory []WitnessRow
@@ -841,7 +841,7 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 
 // VerifyBundleWithKeys is VerifyBundle for a bundle whose checkpoint is signed
 // with ML-DSA, which names its key only by thumbprint (the bundle carries no
-// public key), as capsule-emit writes under its default. The raw public keys of
+// public key), as capsule-evidence writes under its default. The raw public keys of
 // the signer are given by the caller and every one is accepted, on the caller's
 // word, as a checkpoint key for the log the bundle names (an authenticated anchor
 // means signed by a key you gave, not by whoever runs the log); a bundle that

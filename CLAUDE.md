@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Guidance for coding agents working on this repository. `AGENTS.md` is
-different: it tells an agent how to *use* capsule-emit, and is part of the
+different: it tells an agent how to *use* capsule-evidence, and is part of the
 product documentation. `go/CLAUDE.md` adds the Go module's own rules.
 
 ## Commands
@@ -33,18 +33,18 @@ scripts/store-interlock.sh   # Go, Python and Rust each write/continue/read one 
 # Go (go/): see go/CLAUDE.md
 go vet ./... && go test ./...
 
-# Rust (rust/, a workspace of capsule-emit, capsule-emit-artifact,
-# capsule-emit-store and capsule-emit-store-interop). The artifact store's
+# Rust (rust/, a workspace of capsule-evidence, capsule-evidence-artifact,
+# capsule-evidence-store and capsule-evidence-store-interop). The artifact store's
 # sqlite, mysql and postgres backends build only with their features; its MySQL
 # tests need CAPSULE_STORAGE_TEST_MYSQL=127.0.0.1:3306 and its PostgreSQL tests
 # CAPSULE_STORAGE_TEST_POSTGRES=127.0.0.1:5432 (a disposable database).
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked -p capsule-emit-artifact --all-targets --all-features -- -D warnings
+cargo clippy --locked -p capsule-evidence-artifact --all-targets --all-features -- -D warnings
 cargo test --locked
-cargo test --locked -p capsule-emit   # alone, without the workspace's serde_json features
-cargo test --locked -p capsule-emit-artifact --all-features
-cargo test --locked -p capsule-emit-store --all-features
+cargo test --locked -p capsule-evidence   # alone, without the workspace's serde_json features
+cargo test --locked -p capsule-evidence-artifact --all-features
+cargo test --locked -p capsule-evidence-store --all-features
 ```
 
 CI also runs hostname, leak and neutrality lints over public material, and
@@ -54,12 +54,12 @@ checks pinned vector sets against their `SHA256SUMS`.
 
 | Directory | Package |
 |---|---|
-| `python/` | PyPI `capsule-emit` |
-| `ts/` | npm `@action-state-group/capsule-emit` |
-| `go/` | `github.com/action-state-group/capsule-emit/go` |
+| `python/` | PyPI `capsule-evidence` |
+| `ts/` | npm `@action-state-group/capsule-evidence` |
+| `go/` | `github.com/action-state-group/capsule-evidence/go` |
 | `go/store/` | the store core (record, shelf, book, request answering), a package of the Go module; its shared vectors are `go/store/testdata` |
-| `python-store/` | PyPI `capsule-emit-store` (import `capsule_emit_store`), the store core's Python package |
-| `rust/` | crates `capsule-emit`, `capsule-emit-artifact`, `capsule-emit-store` and the unpublished `capsule-emit-store-interop` |
+| `python-store/` | PyPI `capsule-evidence-store` (import `capsule_evidence_store`), the store core's Python package |
+| `rust/` | crates `capsule-evidence`, `capsule-evidence-artifact`, `capsule-evidence-store` and the unpublished `capsule-evidence-store-interop` |
 | `docs/`, `examples/`, `flows/` | guides, runnable examples and the agent skill |
 | `test-vectors/`, `commitment-conformance-vectors/` | pinned vector sets the tests read |
 

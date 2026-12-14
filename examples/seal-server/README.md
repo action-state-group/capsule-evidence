@@ -1,6 +1,6 @@
 # Local seal and verify server
 
-`seal_server.py` is a small HTTP server over `capsule-emit`, for an agent or
+`seal_server.py` is a small HTTP server over `capsule-evidence`, for an agent or
 program that records what it does by calling an endpoint instead of importing
 the library.
 
@@ -17,7 +17,7 @@ You need a copy of `seal_server.py` (from a checkout of this repository, or the
 one file) and the packages it imports:
 
 ```bash
-pip install capsule-emit fastapi uvicorn
+pip install capsule-evidence fastapi uvicorn
 python /path/to/capsule-evidence/examples/seal-server/seal_server.py
 ```
 
@@ -113,5 +113,5 @@ Only `action` is required.
 
 ## Without the server
 
-A Python agent can call `capsule_emit.seal()` directly; see the
+A Python agent can call `capsule_evidence.seal()` directly; see the
 [repository README](../../README.md).

@@ -3,9 +3,9 @@ module github.com/action-state-group/capsule-evidence/capsulectl
 go 1.27.0
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.27.1-0.20261210135339-c37f241b9d8c
-	github.com/action-state-group/capsule-emit/go v0.7.1-0.20261211100200-401871d56b4e
-	github.com/action-state-group/checkpointed-local-log/go v0.5.0
+	github.com/action-state-group/agent-action-capsule/go v0.28.0
+	github.com/action-state-group/capsule-evidence/go v0.0.0-00010101000000-000000000000
+	github.com/action-state-group/checkpointed-local-log/go v0.6.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.9.0
 	github.com/go-sql-driver/mysql v1.10.1
@@ -52,3 +52,7 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.58.0 // indirect
 )
+
+// Until the first release under the capsule-evidence module path exists, this module builds against the
+// checkout. The release that follows it replaces this line with the released version.
+replace github.com/action-state-group/capsule-evidence/go => ../go

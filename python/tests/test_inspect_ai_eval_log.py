@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from capsule_emit.adapters.inspect_ai import seal_eval_log
-from capsule_emit.ledger import read_ledger
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.inspect_ai import seal_eval_log
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.verification import verify_capsule as verify
 
 inspect_ai = pytest.importorskip("inspect_ai", reason="inspect_ai not installed")
 

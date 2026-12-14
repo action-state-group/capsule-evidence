@@ -16,18 +16,18 @@ import pytest
 from agent_action_capsule.canonical import jcs
 from test_disclose import _start_stub_ts
 
-from capsule_emit import ledger, ledger_io, log, push, seal, sql_ledger, sql_ledger_read, witness
-from capsule_emit.artifact.record import ENTRY, UNSIGNED_CAPSULE, Record
-from capsule_emit.checkpoint import CheckpointRecord
-from capsule_emit.cli import main
-from capsule_emit.disclose import disclose
-from capsule_emit.holds import HoldEngine, HoldStatus
-from capsule_emit.ledger_store import LedgerLayoutError
-from capsule_emit.record_proof import record_proof, verify_record_proof
-from capsule_emit.signing import LocalKeypairSigner
-from capsule_emit.sql_ledger import SqlLedger, SqlLedgerError
-from capsule_emit.sql_ledger_read import ledger_loader
-from capsule_emit.status import compute_status as status
+from capsule_evidence import ledger, ledger_io, log, push, seal, sql_ledger, sql_ledger_read, witness
+from capsule_evidence.artifact.record import ENTRY, UNSIGNED_CAPSULE, Record
+from capsule_evidence.checkpoint import CheckpointRecord
+from capsule_evidence.cli import main
+from capsule_evidence.disclose import disclose
+from capsule_evidence.holds import HoldEngine, HoldStatus
+from capsule_evidence.ledger_store import LedgerLayoutError
+from capsule_evidence.record_proof import record_proof, verify_record_proof
+from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger import SqlLedger, SqlLedgerError
+from capsule_evidence.sql_ledger_read import ledger_loader
+from capsule_evidence.status import compute_status as status
 
 
 @pytest.fixture(autouse=True)
@@ -48,7 +48,7 @@ def _local_witness(monkeypatch):
 
 
 def _record(line: dict) -> Record:
-    """The record class the design gives a line (capsule-emit#633 section 3)."""
+    """The record class the design gives a line (capsule-evidence#633 section 3)."""
     capsule_id = line["capsule_id"]
     compact = lambda value: json.dumps(value, separators=(",", ":")).encode("ascii")  # noqa: E731
     if line.get("kind"):
@@ -189,7 +189,7 @@ def test_the_aac_loader_refuses_by_position_and_goes_on(pair, tmp_path):
     assert found[0]["class"] == "capsule" and json.loads(found[0]["line"])["signature"]
     with pytest.raises(SqlLedgerError):
         list(ledger_loader(str(tmp_path / "nowhere")))
-    (entry_point,) = [e for e in distribution("capsule-emit").entry_points if e.group == "agent_action_capsule.ledger_loaders"]
+    (entry_point,) = [e for e in distribution("capsule-evidence").entry_points if e.group == "agent_action_capsule.ledger_loaders"]
     assert entry_point.load() is ledger_loader
 
 
@@ -365,7 +365,7 @@ def test_no_output_shows_a_database_url(pair, monkeypatch, capsys, tmp_path):
 
 def test_no_mcp_tool_shows_a_database_url(monkeypatch, tmp_path):
     pytest.importorskip("mcp")
-    from capsule_emit import server
+    from capsule_evidence import server
 
     with SqlLedger.open(tmp_path / "empty"):
         pass
@@ -499,10 +499,10 @@ def _held(found):
 
 
 def test_a_listing_describes_one_prefix_of_a_sql_ledger_written_meanwhile(tmp_path, monkeypatch):
-    """capsule-emit#715: a record and then an unreadable position are appended
+    """capsule-evidence#715: a record and then an unreadable position are appended
     after the listing's first read of the ledger; the answer is the ledger as
     that read saw it, not a mixture of two lengths."""
-    from capsule_emit._record_class import listed
+    from capsule_evidence._record_class import listed
 
     source = tmp_path / "old" / "capsule-ledger"
     _seal(source, 1)
@@ -533,7 +533,7 @@ def test_a_listing_describes_one_prefix_of_a_sql_ledger_written_meanwhile(tmp_pa
 
 
 def test_a_listing_describes_one_prefix_of_a_file_ledger_written_meanwhile(tmp_path, monkeypatch):
-    from capsule_emit._record_class import listed
+    from capsule_evidence._record_class import listed
 
     source = tmp_path / "old" / "capsule-ledger"
     _seal(source, 1)

@@ -36,11 +36,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -59,7 +59,7 @@ verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[llamaindex]" "llama-index-workflows<2.24"
+pip install "capsule-evidence[llamaindex]" "llama-index-workflows<2.24"
 python examples/llamaindex-listener/demo.py
 ```
 
@@ -74,7 +74,7 @@ You'll watch it seal `planned → confirmed` for `get_price` and `get_stock`
 running concurrently, `planned → failed` for the `submit_order` that raises and
 for the tool the model named that does not exist, and `planned → confirmed` for
 the `return_direct` tool. Ten records, every one `VALID` under the offline composed check (digest recompute and producer signature), then
-a fail-closed `capsule-emit evidence` render. The demo seals to a throwaway
+a fail-closed `capsule-evidence evidence` render. The demo seals to a throwaway
 ledger and checks it for you. In your own app the wiring is one line —
 `LlamaIndexCapsuleListener(operator=..., developer=...).install()` — with the
 span contract and options under [Reference](#reference) below.
@@ -124,11 +124,11 @@ enumeration.
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -141,13 +141,13 @@ enumeration.
 
 ## Reference
 
-`capsule-emit[llamaindex]` ships `LlamaIndexCapsuleListener` — a span listener
+`capsule-evidence[llamaindex]` ships `LlamaIndexCapsuleListener` — a span listener
 that seals a planned → outcome chain around every tool call a LlamaIndex agent
 makes.
 
 ```python
 from llama_index.core.agent.workflow import FunctionAgent
-from capsule_emit.adapters.llamaindex_listener import LlamaIndexCapsuleListener
+from capsule_evidence.adapters.llamaindex_listener import LlamaIndexCapsuleListener
 
 listener = LlamaIndexCapsuleListener(operator="acme-co", developer="my-agent@v1")
 listener.install()
@@ -337,7 +337,7 @@ Every contract above was read from the released wheels, not from docs: the
 `[llamaindex]` extra pins `llama-index-core>=0.14,<0.15`, and `0.14.24` (with
 `llama-index-instrumentation==0.6.0` and `llama-index-workflows==2.23.3`) is the
 version each claim was verified against; the 10-minute proof above was re-run on
-`llama-index-core` 0.14.24 with the released `capsule-emit` 0.8.1 wheel and
+`llama-index-core` 0.14.24 with the released `capsule-evidence` 0.8.1 wheel and
 `llama-index-workflows` 2.23.x — 2.24.0 breaks `FunctionAgent.run()` (see the
 proof's pin), which is why the extra now pins below it. The upper pin is deliberately tight —
 the shape-based detection would very likely survive a wider range, but "likely"

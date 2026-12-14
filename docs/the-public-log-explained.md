@@ -1,6 +1,6 @@
 # The public log, explained (and what it does and doesn't reveal)
 
-You don't need any of this to *use* `capsule-emit` — witnessing (the checkpoint
+You don't need any of this to *use* `capsule-evidence` — witnessing (the checkpoint
 stream) is on by default and it just works. But the moment a teammate, security reviewer, or counterparty asks *"wait,
 you're putting our stuff on a **public** log?"*, you'll want to be able to answer
 calmly. This page is that answer, in plain English. Skim the parts you need.
@@ -31,7 +31,7 @@ can prove an entry is in it, and prove the notary never tore a page out.
 ## What's actually on it? (the important part)
 
 **Checkpoints, not records.** Nothing is sent until you name a witness. Then,
-every ~100 records or when you call `push()`, `capsule-emit` sends it a signed
+every ~100 records or when you call `push()`, `capsule-evidence` sends it a signed
 **checkpoint** of your ledger ([the format](checkpoint.md)):
 
 - the ledger's size, and a hash commitment to everything in it;

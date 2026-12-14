@@ -8,10 +8,10 @@
 //! record format.
 #![cfg(feature = "shelf")]
 
-use capsule_emit_artifact::sqlite::SqliteStore as ArtifactSqlite;
-use capsule_emit_artifact::Store as _;
-use capsule_emit_store::canonical::jcs;
-use capsule_emit_store::shelf::{
+use capsule_evidence_artifact::sqlite::SqliteStore as ArtifactSqlite;
+use capsule_evidence_artifact::Store as _;
+use capsule_evidence_store::canonical::jcs;
+use capsule_evidence_store::shelf::{
     push_a2a_extension, PushA2aRequest, ReceiveBounds, ReceiveConfig, ReceiveProfile,
     ReceiveResult, ReceivedRecord, SeededStream, Shelf, ShelfConfig, Time, A2A_PUSH_EXTENSION_URI,
     MCP_PROTOCOL_VERSION, MCP_TOOL_RECORD_PUSH,

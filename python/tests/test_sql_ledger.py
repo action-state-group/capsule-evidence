@@ -29,11 +29,11 @@ from cll.log import sqlite as log_sqlite
 if not hasattr(log_sqlite.SqliteStore, "transaction"):
     pytest.fail("the ledger needs checkpointed-local-log 0.10 or later")
 
-from capsule_emit import signing, sql_ledger
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.record import ConflictError, NotFoundError, PurgedError, Record
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
-from capsule_emit.sql_ledger import SqlLedger
+from capsule_evidence import signing, sql_ledger
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.record import ConflictError, NotFoundError, PurgedError, Record
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.sql_ledger import SqlLedger
 
 REPO = Path(__file__).resolve().parents[2]
 VECTORS = json.loads((REPO / "test-vectors" / "ledger" / "cases.json").read_text())

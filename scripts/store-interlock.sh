@@ -14,7 +14,7 @@ export RUNNER_TEMP
 
 echo "==> Build the Rust side"
 (
-cargo build --locked --manifest-path rust/Cargo.toml -p capsule-emit-store-interop --bin shelf
+cargo build --locked --manifest-path rust/Cargo.toml -p capsule-evidence-store-interop --bin shelf
 cp rust/target/debug/shelf "$RUNNER_TEMP/shelf-rs"
 )
 

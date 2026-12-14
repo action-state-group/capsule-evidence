@@ -18,15 +18,15 @@ const CWT_SUB: i64 = 2;
 
 /// The frozen AAC producer-envelope content type (COSE protected header label
 /// 3), matching `agent_action_capsule.media_types.CAPSULE_ID_MEDIA_TYPE` and
-/// `capsule_emit.signing.LocalKeypairSigner.sign_envelope`. The envelope's
+/// `capsule_evidence.signing.LocalKeypairSigner.sign_envelope`. The envelope's
 /// payload is the raw 32-byte `capsule_id` digest under this media type.
 pub const CAPSULE_ID_MEDIA_TYPE: &str = "application/agent-action-capsule-id";
 
 /// Build the frozen AAC **producer envelope** — the inline self-attested
-/// signature `capsule_emit.seal()`/`emit()` attaches as `capsule["signature"]`
+/// signature `capsule_evidence.seal()`/`emit()` attaches as `capsule["signature"]`
 /// — over the raw 32-byte `capsule_id` digest.
 ///
-/// This mirrors `capsule_emit.signing.LocalKeypairSigner.sign_envelope`
+/// This mirrors `capsule_evidence.signing.LocalKeypairSigner.sign_envelope`
 /// (the Python reference) field-for-field: a COSE_Sign1 (CBOR tag 18) whose
 /// protected header carries exactly `{alg (label 1) = EdDSA (-8), content_type
 /// (label 3) = "application/agent-action-capsule-id", kid (label 4) = the raw

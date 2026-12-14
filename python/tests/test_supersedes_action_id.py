@@ -6,7 +6,7 @@ section; agent-action-capsule#660) requires a capsule that supersedes a
 blocked (or other open or expired) parent to carry the parent's full
 ``action_id``. Without a way to carry it, every such capsule got a fresh
 ``<action>/<uuid4>`` and failed Class 1 check 6 on agent-action-capsule main
-(capsule-emit#602).
+(capsule-evidence#602).
 """
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.core import _emit_capsule
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.signing import verify_store_signed
 
 #: verdict classes that leave an item open (spec -06, open-items predicate)
 _OPEN = {"deferred", "needs_decision", "hitl_dispatched", "escalated", "blocked"}

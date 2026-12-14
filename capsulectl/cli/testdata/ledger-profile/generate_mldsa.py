@@ -15,8 +15,8 @@ from pathlib import Path
 
 os.environ["CAPSULE_WITNESS"] = "off"
 
-from capsule_emit import seal, signing  # noqa: E402
-from capsule_emit.sql_ledger import SqlLedger  # noqa: E402
+from capsule_evidence import seal, signing  # noqa: E402
+from capsule_evidence.sql_ledger import SqlLedger  # noqa: E402
 
 directory = Path(sys.argv[1]).resolve()
 with SqlLedger.open(directory):

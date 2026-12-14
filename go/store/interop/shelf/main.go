@@ -42,7 +42,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/store/internal/shelfscript"
+	"github.com/action-state-group/capsule-evidence/go/store/internal/shelfscript"
 )
 
 func main() {

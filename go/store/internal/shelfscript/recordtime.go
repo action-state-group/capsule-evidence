@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/store"
+	"github.com/action-state-group/capsule-evidence/go/store"
 )
 
 // The record time vectors (evidencebook#461, docs/design/461-shelf-facts.md

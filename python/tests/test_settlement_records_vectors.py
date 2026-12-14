@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The settlement-records conformance vectors, run through capsule_emit's verifier.
+"""The settlement-records conformance vectors, run through capsule_evidence's verifier.
 
 The vectors are the draft's own (vendored from agent-action-capsule, see
 test-vectors/settlement-records/README.md). Each case gives the leg records,
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.settlement import (
+from capsule_evidence.settlement import (
     DELIVERY_DIRECTIONS,
     LEGS,
     MEMBERS,

@@ -11,7 +11,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/spf13/cobra"
 )
 
@@ -21,7 +21,7 @@ const (
 	// `get --raw` write: capsule_id, capsule (its bytes), producer_envelope
 	// and artifacts.
 	capsuleShapeRecord = "artifact-record"
-	// capsuleShapeBare is a bare Agent Action Capsule, as capsule-emit seals
+	// capsuleShapeBare is a bare Agent Action Capsule, as capsule-evidence seals
 	// it: the capsule's own fields with an inline signature (the hex
 	// COSE_Sign1 producer envelope over capsule_id) and key_id.
 	capsuleShapeBare = "capsule"
@@ -32,7 +32,7 @@ const (
 	capsuleShapeSent = "sent-pair"
 )
 
-const capsuleShapesAccepted = "an artifact.Record (capsule_id, capsule, producer_envelope, artifacts: what `seal --output` and `get --raw` write) or a bare Agent Action Capsule (spec_version, format_version, capsule_id and the capsule's other fields, with an inline signature and key_id: what capsule-emit seals)"
+const capsuleShapesAccepted = "an artifact.Record (capsule_id, capsule, producer_envelope, artifacts: what `seal --output` and `get --raw` write) or a bare Agent Action Capsule (spec_version, format_version, capsule_id and the capsule's other fields, with an inline signature and key_id: what capsule-evidence seals)"
 
 // capsuleFileShape reads which of the two shapes a --capsule file is from the
 // members it has, and never guesses: a file with the members of both, or of

@@ -4,7 +4,7 @@
 ``seal()``'s log is meant to be ambient -- every capsule is already a leaf in
 its ledger before any checkpoint. ``EmitResult``
 carries this as ``.seq`` (1-indexed position in the ledger file), and both
-``repr(cap)`` and ``capsule-emit ledger show`` render it as
+``repr(cap)`` and ``capsule-evidence ledger show`` render it as
 ``#logged @ leaf <seq>``.
 """
 from __future__ import annotations
@@ -14,10 +14,10 @@ import io
 
 import pytest
 
-from capsule_emit import ledger_show, seal
-from capsule_emit.cli import main as cli_main
-from capsule_emit.core import EmitResult
-from capsule_emit.ledger import append_to_ledger
+from capsule_evidence import ledger_show, seal
+from capsule_evidence.cli import main as cli_main
+from capsule_evidence.core import EmitResult
+from capsule_evidence.ledger import append_to_ledger
 
 
 @pytest.fixture

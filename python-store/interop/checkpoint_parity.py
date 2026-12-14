@@ -27,8 +27,8 @@ from datetime import datetime, timedelta, timezone
 
 import cbor2
 
-import capsule_emit_store as eb
-from capsule_emit_store._cll import read_checkpoint
+import capsule_evidence_store as eb
+from capsule_evidence_store._cll import read_checkpoint
 
 LOG_KEY = eb.Ed25519Signer(hashlib.sha256(b"checkpoint parity: log key").digest())
 

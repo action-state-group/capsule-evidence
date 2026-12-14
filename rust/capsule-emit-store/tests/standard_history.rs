@@ -2,7 +2,7 @@
 //! octets Go's `store.DeriveStandardHistory` writes for the same inputs, the
 //! window and counting rules, and the inputs that make no card.
 
-use capsule_emit_store::standard_history::{derive_card, AsOf, Policy, Window};
+use capsule_evidence_store::standard_history::{derive_card, AsOf, Policy, Window};
 use serde_json::{json, Value};
 
 const EMPTY_CARD: &str = r#"{"anchor":"abababababababababababababababababababababababababababababababab","bands":[],"class_missing":{"count":0,"of":0},"controller_class":"person_declared","derivation":"standard_history/1","disputes":{"raised":{"by_forum":{"auto":0,"external":0,"network":0,"of":0,"rail":0},"by_outcome":{"against":0,"for":0,"no_finding":0,"of":0,"open":0,"split":0,"withdrawn":0},"of":0},"received":{"by_forum":{"auto":0,"external":0,"network":0,"of":0,"rail":0},"by_outcome":{"against":0,"for":0,"no_finding":0,"of":0,"open":0,"split":0,"withdrawn":0},"of":0}},"happened":{"no_record":0,"of":0,"receipt_only":0,"stamped_by_both":0},"holder_kind":"person","in_window":{"counted":0,"not_counted":0,"of":0},"outcomes":{"did_not_hold":0,"held":0,"of":0,"undecided":0},"policy":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","roles":{"bought":0,"of":0,"provided":0},"since":"2026-09","window":{"all":true}}"#;

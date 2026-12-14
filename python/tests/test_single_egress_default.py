@@ -23,10 +23,10 @@ import time
 
 import pytest
 
-import capsule_emit.core as core
-import capsule_emit.witness as witness
-from capsule_emit import seal
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+import capsule_evidence.core as core
+import capsule_evidence.witness as witness
+from capsule_evidence import seal
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 
 def _checkpoint_dict_from_cose(cose_bytes: bytes) -> dict:

@@ -1,6 +1,4 @@
-# capsule-emit (Rust)
-
-> **Moving.** the `capsule-emit` crate is being renamed `capsule-evidence` (lib `capsule_emit` becomes `capsule_evidence`). This is the last release under the `capsule-emit` name: the first `capsule-evidence` release follows it, and `capsule-emit` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/rust/capsule-emit/CHANGELOG.md).
+# capsule-evidence (Rust)
 
 
 Seal, sign, chain and checkpoint Agent Action Capsule records in Rust.
@@ -11,12 +9,12 @@ COSE_Sign1 statement, appended to a local ledger that refuses broken chain
 links and recovers from torn writes, and covered by signed checkpoints of a
 Merkle Mountain Range over the ledger.
 
-This crate is the Rust sibling of the Python [`capsule-emit`](https://pypi.org/project/capsule-emit/)
+This crate is the Rust sibling of the Python [`capsule-evidence`](https://pypi.org/project/capsule-evidence/)
 package in the same repository. Its output verifies against the Python
 reference and passes the Agent Action Capsule conformance vectors.
 
 ```rust
-use capsule_emit::capsule::{seal, CapsuleInput};
+use capsule_evidence::capsule::{seal, CapsuleInput};
 
 let capsule = seal(&input)?; // `capsule["capsule_id"]` is set
 ```
@@ -72,7 +70,7 @@ Go names map to Rust as snake_case, except: `NewEd25519SigningIdentity` is
 and Go's `Result` is `Sealed`.
 
 ```rust
-use capsule_emit::produce::{self, Input, SealInput, SigningIdentity};
+use capsule_evidence::produce::{self, Input, SealInput, SigningIdentity};
 
 let sealed = produce::seal(SealInput {
     capsule: Input { action_id, action_type: "fyi".into(), operator, developer,
@@ -98,7 +96,7 @@ part before the JSON decoder's own message).
 artifacts)` keeps the same ledger in the two standard storage layers: a CLL
 entry log (`cll::log` from `checkpointed-local-log`: memory, jsonl, sqlite or
 mysql) holding each line's `capsule_id` in order, and a
-[`capsule-emit-artifact`](../capsule-emit-artifact) store holding each line as
+[`capsule-evidence-artifact`](../capsule-emit-artifact) store holding each line as
 a record with its producer envelope and signed statement.
 `CheckpointState::load_log(log, log_id, cfg, signers)` keeps the checkpoints in
 the same CLL backend's state, where an Evidence Bundle producer
@@ -109,22 +107,22 @@ the same capsule IDs and checkpoint roots on both.
 With these dependencies:
 
 ```toml
-capsule-emit = "0.0.14"
-cll = { package = "checkpointed-local-log", version = "0.6.0", features = ["sqlite"] }
-capsule-emit-artifact = { version = "0.0.4", features = ["sqlite"] }
+capsule-evidence = "0.0.17"
+cll = { package = "checkpointed-local-log", version = "0.8.0", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.5", features = ["sqlite"] }
 rusqlite = "0.40"
 ```
 
 ```rust
 use std::sync::Arc;
-use capsule_emit::checkpoint::CheckpointState;
-use capsule_emit::ledger::Ledger;
-use capsule_emit_artifact::Store; // for `init`
+use capsule_evidence::checkpoint::CheckpointState;
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence_artifact::Store; // for `init`
 
 let db = "ledger.db";
 cll::log::sqlite::SqliteStore::init(db, "my-log")?;
 let log = Arc::new(cll::log::sqlite::SqliteStore::open(db, "my-log")?);
-let artifacts = capsule_emit_artifact::sqlite::SqliteStore::new(
+let artifacts = capsule_evidence_artifact::sqlite::SqliteStore::new(
     rusqlite::Connection::open(db)?, "ledger", [node_public_key])?;
 artifacts.init()?;
 let (mut ledger, _) = Ledger::open_stores(log.clone(), Arc::new(artifacts))?;

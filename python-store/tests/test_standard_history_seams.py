@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-import capsule_emit_store as eb
-from capsule_emit_store import book as book_module
-from capsule_emit_store.staple import check_staple, staple
+import capsule_evidence_store as eb
+from capsule_evidence_store import book as book_module
+from capsule_evidence_store.staple import check_staple, staple
 
 from test_standard_history_respond import EPISTEMIC, V, _book, _host_inputs
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for the Verification-stage comment (capsule_emit.verification_comment
+"""Tests for the Verification-stage comment (capsule_evidence.verification_comment
 + the ``evidence`` CLI).
 
 Covers:
@@ -20,10 +20,10 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.cli import main
-from capsule_emit.verification_comment import VerificationCommentError, build_verification_comment
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.cli import main
+from capsule_evidence.verification_comment import VerificationCommentError, build_verification_comment
 
 ISSUE = "https://github.com/example-org/example/issues/1"
 BASE_URL = "https://verify.example"  # the verify surface these tests name (no default)
@@ -64,7 +64,7 @@ def test_markdown_structure(tmp_path):
     assert "| 1 | `run_repro` | fyi |" in md
     assert "| 2 | `run_tests` | decide |" in md
     assert "agent-action-capsule verify --store capsule-ledger" in md
-    assert "capsule-emit verify --store capsule-ledger" in md
+    assert "capsule-evidence verify --store capsule-ledger" in md
     assert "verify.example/bundle#" in md
     assert "this link carries no log proof" in md
     # short capsule_ids from the real ledger appear in the table
@@ -149,7 +149,7 @@ def test_a_given_bundle_is_linked_as_it_is_and_its_log_proof_named(tmp_path):
     from agent_action_capsule.bundle import build_evidence_bundle, proof_source_from_cll
     from test_evidence_bundle import _mesh_ledger
 
-    from capsule_emit.evidence_bundle import MeshLedgerLog
+    from capsule_evidence.evidence_bundle import MeshLedgerLog
 
     d, _, capsules = _mesh_ledger(tmp_path, padding=False)
     log = MeshLedgerLog(d)

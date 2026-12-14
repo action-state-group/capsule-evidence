@@ -14,7 +14,7 @@ independent continuity"), a caller running this locally must never present
 its receipts as independently witnessed -- the demo and the vectors label it
 "local-ts (non-independent, demo-only)" everywhere it appears.
 
-It speaks the real wire protocol capsule-emit's witness client uses
+It speaks the real wire protocol capsule-evidence's witness client uses
 (``cll.checkpoint.emit.register_checkpoint``): decode + verify the posted
 COSE-wire checkpoint statement, mint a real single-leaf COSE Receipt over
 its entry_hash, and return it. No shortcuts, no mock objects -- the same

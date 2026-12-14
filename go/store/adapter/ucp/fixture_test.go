@@ -19,8 +19,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/store/adapter"
-	"github.com/action-state-group/capsule-emit/go/store/adapter/internal/ijson"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata fixtures")

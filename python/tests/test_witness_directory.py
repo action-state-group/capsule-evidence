@@ -14,7 +14,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from capsule_emit.witness_directory import (
+from capsule_evidence.witness_directory import (
     OPTIONAL_WITNESS_FIELDS,
     TOP_LEVEL_FIELDS,
     WITNESS_FIELDS,

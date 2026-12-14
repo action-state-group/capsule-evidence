@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Behavior and error paths of capsule_emit.produce. Byte identity with Go and
+"""Behavior and error paths of capsule_evidence.produce. Byte identity with Go and
 TypeScript is in test_produce_interop.py."""
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from agent_action_capsule.versions import ACCEPTED_SPEC_VERSIONS, DEFAULT_SPEC_V
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from capsule_emit import produce as p
-from capsule_emit.produce.digest import MAX_JSON_DEPTH
+from capsule_evidence import produce as p
+from capsule_evidence.produce.digest import MAX_JSON_DEPTH
 
 SEED = bytes(range(32))
 HEX_A = "a" * 64

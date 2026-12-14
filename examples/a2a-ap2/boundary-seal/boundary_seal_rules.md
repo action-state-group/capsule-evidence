@@ -3,7 +3,7 @@
 **Machine:** action-state-group  
 **a2a-sdk version:** 1.1.1 (PyPI `a2a-sdk==1.1.1`, git `86c6b0d`)  
 **SDK shims:** none  
-**capsule-emit version:** see `pyproject.toml`  
+**capsule-evidence version:** see `pyproject.toml`  
 **Specification:** `draft-mih-scitt-agent-action-capsule-02`  
 
 ---
@@ -138,7 +138,7 @@ Both gates DENY independently. A positive result requires both to PASS.
 curl https://anchor.agentactioncapsule.org/v1/inclusion/553b0a2352a25be70d5400434525172e104021f27b8879b1348dc4a53821f046
 
 # Re-run sealing to confirm determinism (input_digest is stable for the same inputs)
-pip install "capsule-emit" "a2a-sdk==1.1.1"
+pip install "capsule-evidence" "a2a-sdk==1.1.1"
 python examples/a2a-ap2/boundary-seal/seal_boundary_tuple.py
 # Expect: input_digest = a47245f6...
 ```

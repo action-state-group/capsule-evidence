@@ -5,10 +5,10 @@ per-record registration route (single-host witness ruling, 2026-08-27).
 
 Privacy here is enforced at the ROUTE level, not a host-level gate: both
 ``/checkpoints`` (default) and ``/register`` (opt-in) are always reachable on
-the same witness deployment. What keeps a default ``capsule-emit`` process's
+the same witness deployment. What keeps a default ``capsule-evidence`` process's
 egress checkpoint-only is this CLIENT-side guarantee -- mirroring the
 existing layer-0 import-cost gate (``tests/test_checkpoint_layer0_cost.py``:
-"``capsule_emit.checkpoint`` must never load unless a caller explicitly opts
+"``capsule_evidence.checkpoint`` must never load unless a caller explicitly opts
 in") with the same discipline applied to network egress instead of imports:
 "``/register`` must never be dialed unless a caller explicitly opts in."
 
@@ -27,7 +27,7 @@ import time
 
 import pytest
 
-from capsule_emit import seal, witness
+from capsule_evidence import seal, witness
 
 
 @pytest.fixture(autouse=True)
@@ -58,7 +58,7 @@ def test_default_emit_witness_path_never_requests_register(tmp_path, monkeypatch
     """The acceptance check: drive a real cadence-crossing ``seal()`` stream
     through the default witness path, with the network boundary mocked, and
     assert on what actually left the process -- not on a constant."""
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     monkeypatch.setenv("CAPSULE_WITNESS_URL", "https://witness.example")
@@ -98,7 +98,7 @@ def test_witness_outage_retry_path_never_requests_register(tmp_path, monkeypatch
     ``register_checkpoint`` (draining the durable backlog on the next real
     emit) -- it must honor the same no-egress-to-/register guarantee as the
     primary dispatch path, not just the happy path above."""
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     monkeypatch.setenv("CAPSULE_WITNESS_URL", "https://witness.example")

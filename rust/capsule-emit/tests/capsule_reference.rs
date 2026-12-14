@@ -2,12 +2,12 @@
 //! declares (capsule-evidence#793).
 
 use agent_action_capsule::verify::verify;
-use capsule_emit::capsule::{
+use capsule_evidence::capsule::{
     capsule_reference, seal_local_record, ChainLink, LocalRecordHeader, SealError,
     CHAIN_RELATION_FOLLOWS, CITATION_PURPOSE_COUNTERPARTY_HALF, REFERENCE_TYPE_CAPSULE,
 };
-use capsule_emit::jcs::compute_capsule_id;
-use capsule_emit::ledger::{counterparty_citation_keys, counterparty_half_key};
+use capsule_evidence::jcs::compute_capsule_id;
+use capsule_evidence::ledger::{counterparty_citation_keys, counterparty_half_key};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Map, Value};
 

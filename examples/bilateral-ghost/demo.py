@@ -45,13 +45,13 @@ from agent_action_capsule.anchor import anchor as _anchor
 from agent_action_capsule.canonical import json_digest
 from agent_action_capsule.contracts import Disposition, EffectRecord, ReferenceEntry
 
-from capsule_emit import read_ledger
-from capsule_emit.bilateral import seal_ghost
-from capsule_emit.builder import build_capsule as _aac_emit
-from capsule_emit.gate import run_gate
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import append_to_ledger
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence import read_ledger
+from capsule_evidence.bilateral import seal_ghost
+from capsule_evidence.builder import build_capsule as _aac_emit
+from capsule_evidence.gate import run_gate
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import append_to_ledger
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:

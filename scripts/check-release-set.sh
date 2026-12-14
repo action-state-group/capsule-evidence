@@ -21,7 +21,15 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 checker_repo=action-state-group/evidencebook
 checker_commit=746a480d377a54bdc4e04070c0c788a29b0e83f8
-producer=github.com/action-state-group/capsule-emit/go
+producer=github.com/action-state-group/capsule-evidence/go
+# Until the first release under the capsule-evidence module path exists,
+# go/otelcollector/go.mod builds against this checkout (a replace directive), so
+# its pins cannot equal a release set that names the old module path. The check
+# runs again once that replace is removed.
+if grep -Fxq -e 'replace github.com/action-state-group/capsule-evidence/go => ../' -e 'replace github.com/action-state-group/capsule-evidence/go => ..' "$repo/go/otelcollector/go.mod"; then
+  echo "release-set check skipped: go/otelcollector/go.mod replaces the producer module with this checkout until the first release under the new module path."
+  exit 0
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 

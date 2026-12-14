@@ -24,7 +24,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // vectorsJSON is a byte-identical copy of test-vectors/artifact-store/vectors.json;

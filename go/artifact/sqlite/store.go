@@ -13,9 +13,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/index"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/sqlclass"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
 )
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)

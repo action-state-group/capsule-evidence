@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from agent_action_capsule.contracts import ReferenceEntry
 
-from capsule_emit import ReferenceEntry as CapsuleEmitReferenceEntry
-from capsule_emit import can, did, received, seal, who
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import ReferenceEntry as CapsuleEmitReferenceEntry
+from capsule_evidence import can, did, received, seal, who
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # 1. Basic plumbing: references= threads to AAC before id/sign/persist
@@ -135,7 +135,7 @@ def test_payload_references_key_does_not_leak_with_slot_composition(tmp_path, mo
     assert "references" not in composition.capsule
 
     # Member capsules also must not have references[].
-    from capsule_emit import read_ledger
+    from capsule_evidence import read_ledger
     records = read_ledger("ledger.jsonl")
     for record in records:
         if record.get("capsule_id") != composition.capsule_id:
@@ -172,7 +172,7 @@ def test_slot_composition_references_land_on_composition_not_members(tmp_path, m
     assert composition.capsule["references"][0]["digest"] == "d" * 64
 
     # Member capsules must NOT carry references[].
-    from capsule_emit import read_ledger
+    from capsule_evidence import read_ledger
     records = read_ledger("ledger.jsonl")
     member_ids = {
         m["digest"]
@@ -198,7 +198,7 @@ def test_slot_composition_references_committed_to_composition_capsule_id(tmp_pat
     import importlib
     import uuid
     from unittest import mock
-    _base_emit_module = importlib.import_module("capsule_emit.builder")
+    _base_emit_module = importlib.import_module("capsule_evidence.builder")
     fixed_uuid = uuid.UUID(int=42)
     fixed_ts = "2026-09-08T00:00:00Z"
     kwargs = {"anchor": False, "signing_key_path": tmp_path / "shared.pem"}
@@ -259,14 +259,14 @@ def test_slot_composition_already_carried_member_not_affected_by_references(tmp_
 
 
 def test_reference_entry_importable_from_capsule_emit():
-    """ReferenceEntry must be importable from capsule_emit directly — callers
+    """ReferenceEntry must be importable from capsule_evidence directly — callers
     should not need to import from agent_action_capsule.contracts."""
     assert CapsuleEmitReferenceEntry is ReferenceEntry
 
 
 def test_reference_entry_in_capsule_emit_all():
-    import capsule_emit
-    assert "ReferenceEntry" in capsule_emit.__all__
+    import capsule_evidence
+    assert "ReferenceEntry" in capsule_evidence.__all__
 
 
 # ---------------------------------------------------------------------------

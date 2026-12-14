@@ -34,7 +34,7 @@ Usage:
     python3 examples/dapr-agents-capsule/demo.py
 
 Set AAC_ANCHOR_URL to override the default anchor endpoint.
-Requires: pip install capsule-emit agent-action-capsule scitt-cose
+Requires: pip install capsule-evidence agent-action-capsule scitt-cose
 """
 from __future__ import annotations
 
@@ -53,10 +53,10 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from scitt_cose import verify_receipt
 
-from capsule_emit.adapters.dapr_agents import DaprAgentsCapsuleEmitter
-from capsule_emit.keys import ledger_public_keys
-from capsule_emit.ledger import read_ledger
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.signing import verify_store_signed
 
 
 def _verify_against_ledger(ledger: pathlib.Path, capsule_id: str):

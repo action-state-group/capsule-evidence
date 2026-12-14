@@ -18,7 +18,7 @@ Covers:
 - (e) ``--offline`` skips the network re-check entirely
 - (f) records sealed after the latest checkpoint (including the
   checkpoint's own stamp entry) count as "awaiting checkpoint"
-- (g) CLI wiring: ``capsule-emit status`` renders text; ``--json`` renders
+- (g) CLI wiring: ``capsule-evidence status`` renders text; ``--json`` renders
   the same data as parseable JSON
 - (h) mutation-proof: self-attested vs witnessed fixtures produce different
   rendered output (exact golden renders per state are in test_status_render.py) -- a status that ignored ``grade()`` and always reported
@@ -40,12 +40,12 @@ from _stub_receipt import (
     checkpoint_entry_hash,
 )
 
-from capsule_emit import cli, ledger, log, push, seal, status, witness
-from capsule_emit._record_class import listed
-from capsule_emit.artifact.record import ENTRY, Record
-from capsule_emit.builder import build_capsule
-from capsule_emit.signing import LocalKeypairSigner
-from capsule_emit.sql_ledger import SqlLedger
+from capsule_evidence import cli, ledger, log, push, seal, status, witness
+from capsule_evidence._record_class import listed
+from capsule_evidence.artifact.record import ENTRY, Record
+from capsule_evidence.builder import build_capsule
+from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger import SqlLedger
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- same shape as
@@ -271,7 +271,7 @@ def test_status_offline_skips_network_recheck(tmp_path, stub_ts, monkeypatch):
         called.append(True)
         raise AssertionError("verify_receipt_offline must not be called with offline=True")
 
-    monkeypatch.setattr("capsule_emit.checkpoint.verify_receipt_offline", _boom)
+    monkeypatch.setattr("capsule_evidence.checkpoint.verify_receipt_offline", _boom)
 
     result = status.compute_status(str(ledger_path), offline=True)
     assert not called

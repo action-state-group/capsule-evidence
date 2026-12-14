@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
-const scopeName = "github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter"
+const scopeName = "github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter"
 
 // registerMetrics exports the exporter's totals as the Collector's internal
 // telemetry. Each counter reads its total when the meter provider collects, so

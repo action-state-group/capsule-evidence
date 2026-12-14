@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``capsule_emit.ledger`` reading lines that hold anything."""
+"""``capsule_evidence.ledger`` reading lines that hold anything."""
 from __future__ import annotations
 
 import io
@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from capsule_emit.ledger import show
+from capsule_evidence.ledger import show
 
 
 @pytest.mark.parametrize("bad", [7, None, ["x"], {"a": 1}])

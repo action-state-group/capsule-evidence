@@ -24,7 +24,7 @@ import cbor2
 import pytest
 from agent_action_capsule.producer_envelope import verify_producer_envelope
 
-from capsule_emit.artifact import (
+from capsule_evidence.artifact import (
     CAPSULE,
     ENTRY,
     MAX_RECORD_BYTES_CEILING,
@@ -44,17 +44,17 @@ from capsule_emit.artifact import (
     conformance,
     storage_checksum,
 )
-from capsule_emit.artifact import index as index_module
-from capsule_emit.artifact.jsonl import JsonlArtifactStore, decode_record, encode_record
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.mysql import SCHEMA as MYSQL_SCHEMA
-from capsule_emit.artifact.mysql import MysqlArtifactStore
-from capsule_emit.artifact.postgres import SCHEMA as POSTGRES_SCHEMA
-from capsule_emit.artifact.postgres import PostgresArtifactStore
-from capsule_emit.artifact.record import _verify_content, copy_record, prepare, verify
-from capsule_emit.artifact.sqlite import SCHEMA as SQLITE_SCHEMA
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
-from capsule_emit.legacy_ledger import LegacyLedger
+from capsule_evidence.artifact import index as index_module
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore, decode_record, encode_record
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.mysql import SCHEMA as MYSQL_SCHEMA
+from capsule_evidence.artifact.mysql import MysqlArtifactStore
+from capsule_evidence.artifact.postgres import SCHEMA as POSTGRES_SCHEMA
+from capsule_evidence.artifact.postgres import PostgresArtifactStore
+from capsule_evidence.artifact.record import _verify_content, copy_record, prepare, verify
+from capsule_evidence.artifact.sqlite import SCHEMA as SQLITE_SCHEMA
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.legacy_ledger import LegacyLedger
 
 REPO = Path(__file__).resolve().parents[2]
 VECTORS = conformance.load_vectors()
@@ -260,9 +260,9 @@ def test_decode_rejects_malformed_lines(line):
 
 def test_importing_the_package_loads_no_database_driver():
     code = (
-        "import sys, capsule_emit, capsule_emit.artifact, capsule_emit.artifact.mysql, "
-        "capsule_emit.artifact.postgres, "
-        "capsule_emit.artifact.jsonl, capsule_emit.artifact.memory, capsule_emit.artifact.conformance\n"
+        "import sys, capsule_evidence, capsule_evidence.artifact, capsule_evidence.artifact.mysql, "
+        "capsule_evidence.artifact.postgres, "
+        "capsule_evidence.artifact.jsonl, capsule_evidence.artifact.memory, capsule_evidence.artifact.conformance\n"
         "assert 'pymysql' not in sys.modules and 'MySQLdb' not in sys.modules and 'psycopg' not in sys.modules, sorted(sys.modules)"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
@@ -353,9 +353,9 @@ def test_jsonl_put_after_torn_tail_starts_a_new_line(tmp_path):
 def test_jsonl_put_retries_short_writes(tmp_path, monkeypatch):
     store, path = stored_jsonl(tmp_path)
     real_write = os.write
-    monkeypatch.setattr("capsule_emit.artifact.jsonl.os.write", lambda fd, data: real_write(fd, bytes(data[:7])))
+    monkeypatch.setattr("capsule_evidence.artifact.jsonl.os.write", lambda fd, data: real_write(fd, bytes(data[:7])))
     store.put(record("empty"))
-    monkeypatch.setattr("capsule_emit.artifact.jsonl.os.write", lambda fd, data: 0)
+    monkeypatch.setattr("capsule_evidence.artifact.jsonl.os.write", lambda fd, data: 0)
     with pytest.raises(OSError, match="short write"):
         store.put(record("blank"))
     with pytest.raises(NotFoundError):
@@ -512,7 +512,7 @@ def test_mysql_deadlock_retry_is_bounded(monkeypatch):
         raise Deadlock(1213, "deadlock")
 
     monkeypatch.setattr(store, "put_tx", put_tx)
-    monkeypatch.setattr("capsule_emit.artifact.mysql.time.sleep", lambda _s: None)
+    monkeypatch.setattr("capsule_evidence.artifact.mysql.time.sleep", lambda _s: None)
     with pytest.raises(Deadlock):
         store.put(record("basic"))
     assert len(calls) == 5

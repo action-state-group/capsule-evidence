@@ -2,12 +2,12 @@
 //! `recorded_absence` when the window closes, against Go's `Request` and
 //! `RecordAbsence` (`request.go`, `request_test.go`).
 
-use capsule_emit_store::answer::{Record, RecordSource};
-use capsule_emit_store::ask::{
+use capsule_evidence_store::answer::{Record, RecordSource};
+use capsule_evidence_store::ask::{
     record_absence, request, request_sent, request_sent_with_commitment, AskError, AskedRequest,
     Book, Entry, SealError, Sealed,
 };
-use capsule_emit_store::record::{EpistemicType, Link, LinkType};
+use capsule_evidence_store::record::{EpistemicType, Link, LinkType};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 

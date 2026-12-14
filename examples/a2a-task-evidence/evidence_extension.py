@@ -20,14 +20,14 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from capsule_emit import seal
-from capsule_emit.record_proof import record_proof
-from capsule_emit.signing import (
+from capsule_evidence import seal
+from capsule_evidence.record_proof import record_proof
+from capsule_evidence.signing import (
     AuthorshipVerdict,
     LocalKeypairSigner,
     verify_capsule_signature_tristate,
 )
-from capsule_emit.witness import WitnessRequiredError
+from capsule_evidence.witness import WitnessRequiredError
 
 #: Provisional extension URI (§0). Independent publication under our own
 #: URI, per the proposal's abstract -- not an A2A-owned namespace.
@@ -179,7 +179,7 @@ def seal_task_evidence(
 
     Freezes ``task_evidence_payload``, seals it as an AAC capsule, and
     forces an IMMEDIATE synchronous checkpoint + registration with
-    ``ts_url`` (``require_witness=True`` -- see ``capsule_emit.witness``)
+    ``ts_url`` (``require_witness=True`` -- see ``capsule_evidence.witness``)
     rather than the library's normal best-effort/cadence-batched default,
     because the proposal requires evidence assembly to complete (or
     typed-fail) before the terminal Task response is emitted (§8).
@@ -231,7 +231,7 @@ def seal_task_evidence(
         status = EVIDENCE_STATUS_FAILED
     elif result.witness_outcome == "witness_receipt_obtained":
         # Authoritative signal from the just-completed require_witness=True
-        # round-trip (capsule_emit.witness) that the configured TS actually
+        # round-trip (capsule_evidence.witness) that the configured TS actually
         # confirmed this checkpoint -- not re-derived from an offline stamp
         # check, which would need a trust pin this recorder has no business
         # holding (pinning is the READER's job; see verifier.py's

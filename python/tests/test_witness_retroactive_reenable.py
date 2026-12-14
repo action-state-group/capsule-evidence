@@ -2,7 +2,7 @@
 """Regression test for retroactive witnessing ("Retroactive witnessing on
 re-enable"): disabling witnessing mid-stream, sealing several records, then
 re-enabling must NOT leave a gap. ``MmrLedger.sync()`` (see
-``capsule_emit.checkpoint.index``) rescans the entire ledger from scratch on
+``capsule_evidence.checkpoint.index``) rescans the entire ledger from scratch on
 every checkpoint, and ``witness._get_state`` builds its MMR state lazily on
 first-due with no persisted cursor spanning the off period -- so the very
 first checkpoint built after re-enabling must cover every record sealed while
@@ -24,11 +24,11 @@ import time
 
 import pytest
 
-from capsule_emit import seal, witness
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence import seal, witness
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
-#: ``capsule_emit.checkpoint.emit.CheckpointRecord.signing_body()``.
+#: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()``.
 _CHECKPOINT_SIGNING_FIELDS = (
     "v", "kind", "log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp",
 )

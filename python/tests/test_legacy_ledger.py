@@ -1,5 +1,5 @@
 """The flat ledger.jsonl as a backend for the CLL entry log and the artifact
-store (capsule-emit#308 item 5): the declared conformance subsets, the
+store (capsule-evidence#308 item 5): the declared conformance subsets, the
 legacy cases, root invariance and every CLI command."""
 from __future__ import annotations
 
@@ -26,14 +26,14 @@ from cll.log import (
 )
 from cll.log import conformance as cll_conformance
 
-from capsule_emit import cli, core, ledger, seal, witness
-from capsule_emit.artifact import ConflictError, InvalidError, Record, UntrustedSignerError
-from capsule_emit.artifact import NotFoundError as ArtifactNotFoundError
-from capsule_emit.artifact import UnsupportedError as ArtifactUnsupportedError
-from capsule_emit.artifact import conformance as artifact_conformance
-from capsule_emit.artifact.record import Artifact
-from capsule_emit.ledger_store import LedgerLayoutError
-from capsule_emit.legacy_ledger import CAPABILITIES, LegacyLedger
+from capsule_evidence import cli, core, ledger, seal, witness
+from capsule_evidence.artifact import ConflictError, InvalidError, Record, UntrustedSignerError
+from capsule_evidence.artifact import NotFoundError as ArtifactNotFoundError
+from capsule_evidence.artifact import UnsupportedError as ArtifactUnsupportedError
+from capsule_evidence.artifact import conformance as artifact_conformance
+from capsule_evidence.artifact.record import Artifact
+from capsule_evidence.ledger_store import LedgerLayoutError
+from capsule_evidence.legacy_ledger import CAPABILITIES, LegacyLedger
 
 FIXTURE = Path(__file__).parent / "fixtures" / "legacy_ledger" / "ledger.jsonl"
 # The root origin/main's checkpoint index computed for FIXTURE (see
@@ -529,7 +529,7 @@ def test_arguments_are_validated_before_the_originals_refusal(fixture_path):
 
 
 def test_shared_handles_resolve_relative_paths_once(tmp_path, monkeypatch):
-    from capsule_emit import legacy_ledger
+    from capsule_evidence import legacy_ledger
 
     first, second = tmp_path / "a", tmp_path / "b"
     first.mkdir()
@@ -555,7 +555,7 @@ def test_a_replaced_file_of_the_same_size_is_reread(tmp_path):
 
 
 def test_corrupt_lines_carry_the_artifact_code_on_artifact_operations(tmp_path):
-    from capsule_emit.artifact import CorruptError as ArtifactCorruptError
+    from capsule_evidence.artifact import CorruptError as ArtifactCorruptError
 
     store = _with_line(tmp_path, '{"capsule_id":"zz"}')
     with pytest.raises(ArtifactCorruptError):
@@ -567,7 +567,7 @@ def test_corrupt_lines_carry_the_artifact_code_on_artifact_operations(tmp_path):
 
 
 def test_shared_replaces_a_closed_handle(fixture_path):
-    from capsule_emit import legacy_ledger
+    from capsule_evidence import legacy_ledger
 
     store = legacy_ledger.shared(fixture_path)
     store.close()

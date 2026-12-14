@@ -2,7 +2,7 @@
 //! `checkpoint::CheckpointState` produces over a `capsules.jsonl` must carry
 //! the SAME MMR root an independent Python recomputation gets over the
 //! identical leaves, and the COSE-wire statement must verify under the
-//! Python reference offline verifier (`capsule_emit.checkpoint.
+//! Python reference offline verifier (`capsule_evidence.checkpoint.
 //! verify_checkpoint_cose_offline`) -- cross-language verification, the same
 //! discipline `cross_language_conformance.rs`/`chain_ledger_conformance.rs`
 //! already hold for Layer 0. This test is checkpoint-layer only: Layer 0
@@ -10,7 +10,7 @@
 //! covered by those two tests, not re-derived here.
 //!
 //! `#[ignore]`d and gated on env vars (same shape as this crate's other
-//! cross-language tests): it needs the Python `capsule_emit` and
+//! cross-language tests): it needs the Python `capsule_evidence` and
 //! `checkpointed-local-log` packages. Run it with:
 //!
 //!   AAC_PYTHON=python3 \
@@ -19,12 +19,12 @@
 
 mod common;
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{seal, CapsuleInput};
-use capsule_emit::checkpoint::{CheckpointCadenceConfig, CheckpointState};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::keys::KeyPair;
-use capsule_emit::ledger::Ledger;
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{seal, CapsuleInput};
+use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::keys::KeyPair;
+use capsule_evidence::ledger::Ledger;
 use ed25519_dalek::SigningKey;
 use std::path::PathBuf;
 use std::process::Command;
@@ -57,7 +57,7 @@ fn build_ledger(dir: &std::path::Path, keys: &SigningKey, n: usize) -> Ledger {
         let input = capsule_input(i, parent.as_deref());
         let capsule = seal(&input).expect("seal capsule");
         let capsule_id = capsule["capsule_id"].as_str().unwrap().to_string();
-        let payload = capsule_emit::capsule::payload_bytes(&capsule);
+        let payload = capsule_evidence::capsule::payload_bytes(&capsule);
         let statement = build_signed_statement(
             &SignedStatementInput {
                 payload: &payload,

@@ -1,5 +1,5 @@
 {
-  "name": "@action-state-group/capsule-emit",
+  "name": "@action-state-group/capsule-evidence",
   "version": "0.3.2",
   "license": "Apache-2.0",
   "description": "TypeScript producer and verifier for AAC format 4",

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // A sent journal record (evidencebook#461, docs/design/461-deal-profile.md

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for the capsule-emit approval module.
+"""Tests for the capsule-evidence approval module.
 
 Covers:
 - seal_approval produces correct chain (parent_capsule_id + relation="supersedes")
@@ -17,10 +17,10 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.approval import list_pending, seal_approval
-from capsule_emit.core import _emit_capsule
-from capsule_emit.ledger import read_ledger
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.approval import list_pending, seal_approval
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -346,10 +346,10 @@ def test_no_engine_imports():
     import ast
     import pathlib
 
-    approval_src = pathlib.Path(__file__).parent.parent / "capsule_emit" / "approval.py"
+    approval_src = pathlib.Path(__file__).parent.parent / "capsule_evidence" / "approval.py"
     tree = ast.parse(approval_src.read_text(encoding="utf-8"))
 
-    _PUBLIC = frozenset({"capsule_emit", "agent_action_capsule", "scitt_cose"})
+    _PUBLIC = frozenset({"capsule_evidence", "agent_action_capsule", "scitt_cose"})
     _STDLIB = frozenset({
         "__future__", "abc", "collections", "contextlib", "copy", "dataclasses",
         "datetime", "enum", "functools", "hashlib", "itertools", "json", "math",

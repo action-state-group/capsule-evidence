@@ -140,7 +140,7 @@ def test_bracketed_id_threshold_excludes_two_segment_and_pip_extra(tmp_path):
         "\n".join(
             [
                 "[build-system]",
-                'requires = ["capsule-emit[langchain]"]',
+                'requires = ["capsule-evidence[langchain]"]',
                 "",
             ]
         ),
@@ -158,7 +158,7 @@ def test_bracketed_id_does_not_fire_on_hyphenated_pip_extra(tmp_path):
         "\n".join(
             [
                 'af = pytest.importorskip("agent_framework", '
-                'reason="needs capsule-emit[msft-agent-framework]")',
+                'reason="needs capsule-evidence[msft-agent-framework]")',
                 "",
             ]
         ),

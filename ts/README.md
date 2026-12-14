@@ -1,6 +1,4 @@
-# capsule-emit (TypeScript)
-
-> **Moving.** `@action-state-group/capsule-emit` is being renamed `@action-state-group/capsule-evidence`. This is the last release under the `@action-state-group/capsule-emit` name: the first `@action-state-group/capsule-evidence` release follows it, and `@action-state-group/capsule-emit` gets no releases after that. See the [changelog](https://github.com/action-state-group/capsule-evidence/blob/main/CHANGELOG.md).
+# capsule-evidence (TypeScript)
 
 TypeScript-native AAC format-4 producer and verifier. The package is ESM-first,
 uses strict TypeScript, preserves signer-independent Capsule IDs, and emits the
@@ -16,7 +14,7 @@ or authorize signers. Optional verified persistence is available behind the
 Node.js 22 or newer is required.
 
 ```sh
-npm install @action-state-group/capsule-emit
+npm install @action-state-group/capsule-evidence
 ```
 
 ## Build, sign, and verify
@@ -39,7 +37,7 @@ import {
   seal,
   verifyCapsule,
   verifyEnvelope,
-} from "@action-state-group/capsule-emit";
+} from "@action-state-group/capsule-evidence";
 
 const identity = createEd25519Identity(randomBytes(32));
 const result = await seal({
@@ -106,7 +104,7 @@ import {
   seal,
   sign,
   who,
-} from "@action-state-group/capsule-emit";
+} from "@action-state-group/capsule-evidence";
 
 const identity = createEd25519Identity(randomBytes(32));
 const common = {
@@ -174,7 +172,7 @@ npm install @action-state-group/cll mysql2@3
 ```
 
 ```ts
-import { build, verifyCapsule } from "@action-state-group/capsule-emit";
+import { build, verifyCapsule } from "@action-state-group/capsule-evidence";
 import { MysqlStore } from "@action-state-group/cll/mysql";
 
 const built = await build({
@@ -212,7 +210,7 @@ optional peer `@action-state-group/cll`. A range proof cannot yet cover a
 padding leaf (agent-action-capsule#339), so a log with padding records gets
 such a bundle only with `intervalFrom: null` or a range that starts above them.
 
-`capsule-emit` creates no database tables. `MysqlStore.open()` and
+`capsule-evidence` creates no database tables. `MysqlStore.open()` and
 `SqliteStore.open()` create only CLL's internal tables, documented in the
 [`@action-state-group/cll` backend guide](https://github.com/action-state-group/checkpointed-local-log/tree/main/ts#sqlite-and-mysql-tables).
 Full Capsules and Producer Envelopes remain in application-owned storage.
@@ -224,7 +222,7 @@ rejects duplicate object names, excessive depth, floats, unsafe integers,
 invalid UTF-8, and trailing JSON data on strict decoding paths.
 
 ```ts
-import { digestJSON } from "@action-state-group/capsule-emit";
+import { digestJSON } from "@action-state-group/capsule-evidence";
 
 const requestDigest = await digestJSON({ issue: 123, operation: "publish" });
 const responseDigest = await digestJSON({ accepted: true });
@@ -235,7 +233,7 @@ fields where appropriate. Raw payload values never enter the Capsule.
 
 ## Verification and compatibility
 
-The `@action-state-group/capsule-emit/aac` subpath exposes strict JSON decoding, current and
+The `@action-state-group/capsule-evidence/aac` subpath exposes strict JSON decoding, current and
 vintage Capsule-ID computation, Class 1 verification, and store verification
 for persistence adapters. Top-level construction and verification remain
 format-4-only.
@@ -271,7 +269,7 @@ proof or resolve external targets. Undefined references are omitted; `[]` is
 preserved, including its effect on the format-4 Capsule ID.
 
 ```ts
-import { build, verifyCapsule } from "@action-state-group/capsule-emit";
+import { build, verifyCapsule } from "@action-state-group/capsule-evidence";
 
 const common = {
   actionType: "fyi" as const,
@@ -316,8 +314,8 @@ Capsule ID throws an `ArtifactError` with `code: "conflict"`.
 
 ```ts
 import Database from "better-sqlite3";
-import { PAYLOAD_DIGEST } from "@action-state-group/capsule-emit/artifact";
-import { SqliteArtifactStore } from "@action-state-group/capsule-emit/artifact/sqlite";
+import { PAYLOAD_DIGEST } from "@action-state-group/capsule-evidence/artifact";
+import { SqliteArtifactStore } from "@action-state-group/capsule-evidence/artifact/sqlite";
 
 const db = new Database("artifacts.db");
 db.pragma("foreign_keys = ON");
@@ -393,7 +391,7 @@ The SQL backends persist it; `jsonl` and `memory` keep it in the open store.
 against any `Store`, including one you write:
 
 ```ts
-import { runArtifactConformance } from "@action-state-group/capsule-emit/artifact/conformance";
+import { runArtifactConformance } from "@action-state-group/capsule-evidence/artifact/conformance";
 
 const outcomes = await runArtifactConformance({
   newBacking: () => freshStorage(), // empty storage for each case
@@ -435,7 +433,7 @@ without drivers before exercising all nine exports with their optional peers.
 
 ## Release
 
-The npm package remains `@action-state-group/capsule-emit`. It is released from
+The npm package remains `@action-state-group/capsule-evidence`. It is released from
 this repository through a merged version bump tagged `ts/v<version>` and
 published by `publish-ts.yml`; see [RELEASING.md](../RELEASING.md). Versions up
 to 0.3.0 came from the former capsule-emit-ts repository and are not

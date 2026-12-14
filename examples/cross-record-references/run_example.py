@@ -12,7 +12,7 @@ Demonstrates seal(..., references=...) plumbing:
     references[] — only an explicit references= kwarg does.
 
 Run:
-    pip install "capsule-emit>=0.8.0"
+    pip install "capsule-evidence>=0.8.0"
     python examples/cross-record-references/run_example.py
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(_ROOT / "python"))
 
-from capsule_emit import ReferenceEntry, did, seal, who  # noqa: E402
+from capsule_evidence import ReferenceEntry, did, seal, who  # noqa: E402
 
 
 def main() -> None:
@@ -89,7 +89,7 @@ def main() -> None:
 
         # Confirm member capsules have no references[].
         members = composition.capsule["model_attestation"]["compute_attestation"]["composed_members"]
-        from capsule_emit import read_ledger
+        from capsule_evidence import read_ledger
         records = {r["capsule_id"]: r for r in read_ledger(ledger)}
         for m in members:
             member_capsule = records[m["digest"]]

@@ -398,7 +398,7 @@ def test_cli_bump_widens_dependents(repo: Path) -> None:
 
 
 def test_python_store_release_tags_follow_the_repository_config(repo: Path) -> None:
-    """The real releases.json gives capsule-emit-store its own tag namespace."""
+    """The real releases.json gives capsule-evidence-store its own tag namespace."""
     config = json.loads((Path(__file__).parent / "releases.json").read_text())
     entry = config["python-store"]
     (repo / "python-store").mkdir()
@@ -423,7 +423,7 @@ def test_python_store_and_python_release_independently(repo: Path) -> None:
     # Registering the entry alone releases nothing.
     assert release.changed(repo, config, before, before) == []
     release.bump(repo, config["python"], "minor")
-    # The python release widens the store's capsule-emit ceiling, not its version.
+    # The python release widens the store's capsule-evidence ceiling, not its version.
     assert '"demo>=0.6.0,<0.9"' in (repo / "python-store/pyproject.toml").read_text()
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "python")

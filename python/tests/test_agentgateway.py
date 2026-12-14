@@ -14,16 +14,16 @@ import json
 import grpc
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters import ext_mcp_pb2
-from capsule_emit.adapters.agentgateway import (
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters import ext_mcp_pb2
+from capsule_evidence.adapters.agentgateway import (
     BACKENDS_KEY,
     PAIRING_KEY,
     UNCHAINED_REASON,
     CapsuleEmitServicer,
     _make_server,
 )
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.verification import verify_capsule
 
 
 def _grpc_stubs(port: int):
@@ -279,7 +279,7 @@ def test_orphaned_plan_does_not_shift_next_pairing(server_and_stubs):
 
 def test_expired_plan_is_dropped_from_pairing(tmp_path, monkeypatch):
     """A plan older than the TTL no longer claims the next response."""
-    from capsule_emit.adapters import agentgateway as ag
+    from capsule_evidence.adapters import agentgateway as ag
 
     ledger, srv, channel, req, resp = _start_server(tmp_path, pending_ttl=10.0)
     try:
@@ -435,7 +435,7 @@ def test_invalid_ledger_path_does_not_crash_server(tmp_path):
 
 def test_planned_seal_failure_marks_outcome_unchained(tmp_path, monkeypatch):
     """If the planned seal fails, the outcome is still sealed, unchained, and says why."""
-    from capsule_emit.adapters import agentgateway as ag
+    from capsule_evidence.adapters import agentgateway as ag
 
     real_emit = ag._emit_capsule
     calls = {"n": 0}

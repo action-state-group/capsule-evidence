@@ -69,7 +69,7 @@ def run_cmd(cmd: list[str], *, cwd: str | None = None,
 
 def main() -> int:
     print("=" * 60)
-    print("  capsule-emit clean-room PyPI gate")
+    print("  capsule-evidence clean-room PyPI gate")
     print("=" * 60)
 
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -88,20 +88,20 @@ def main() -> int:
         venv_python = str(venv_dir / "bin" / "python")
         venv_pip = str(venv_dir / "bin" / "pip")
 
-        # install capsule-emit (which depends on agent-action-capsule>=0.0.3)
-        r = run_cmd([venv_pip, "install", "--quiet", "capsule-emit", "langchain-core"],
+        # install capsule-evidence (which depends on agent-action-capsule>=0.0.3)
+        r = run_cmd([venv_pip, "install", "--quiet", "capsule-evidence", "langchain-core"],
                     timeout=120)
         if r.returncode != 0:
             print(f"pip install failed:\n{r.stderr}")
             return 1
 
         # verify versions
-        r = run_cmd([venv_pip, "show", "capsule-emit", "agent-action-capsule"])
+        r = run_cmd([venv_pip, "show", "capsule-evidence", "agent-action-capsule"])
         ce_ver = aac_ver = "unknown"
         for line in r.stdout.splitlines():
-            if line.startswith("Name: capsule-emit"):
+            if line.startswith("Name: capsule-evidence"):
                 pass
-            if line.startswith("Version:") and ce_ver == "unknown" and "capsule-emit" in r.stdout[:r.stdout.find(line)].lower():
+            if line.startswith("Version:") and ce_ver == "unknown" and "capsule-evidence" in r.stdout[:r.stdout.find(line)].lower():
                 ce_ver = line.split(":", 1)[1].strip()
             if line.startswith("Version:") and aac_ver == "unknown" and "agent-action-capsule" in r.stdout[:r.stdout.find(line)].lower():
                 aac_ver = line.split(":", 1)[1].strip()
@@ -115,15 +115,15 @@ def main() -> int:
             elif line.startswith("Version:"):
                 versions[current_pkg] = line.split(":", 1)[1].strip()
 
-        ce_ver = versions.get("capsule-emit", "?")
+        ce_ver = versions.get("capsule-evidence", "?")
         aac_ver = versions.get("agent-action-capsule", "?")
-        print(f"  capsule-emit          : {ce_ver}")
+        print(f"  capsule-evidence          : {ce_ver}")
         print(f"  agent-action-capsule  : {aac_ver}")
 
         if ce_ver != "0.1.1":
-            fail(f"capsule-emit version should be 0.1.1, got {ce_ver}")
+            fail(f"capsule-evidence version should be 0.1.1, got {ce_ver}")
         else:
-            ok(f"capsule-emit {ce_ver}")
+            ok(f"capsule-evidence {ce_ver}")
 
         # parse aac version — >=0.0.3 required
         try:
@@ -140,7 +140,7 @@ def main() -> int:
         # ── 1. README hero snippet ─────────────────────────────────────────────
         section("1. README hero emit() snippet")
         r = run(venv_python, textwrap.dedent(f"""
-            from capsule_emit import seal
+            from capsule_evidence import seal
             result = {{"po_id": "PO-7781"}}
             cap = seal(
                 {{"vendor": "Frobozz Supply", "total": 1240.19}},
@@ -188,7 +188,7 @@ def main() -> int:
         section("3. Tutorial 01 — first capsule flow")
         ledger3 = str(workdir / "tut01.jsonl")
         r = run(venv_python, textwrap.dedent(f"""
-            from capsule_emit import seal, ledger_view
+            from capsule_evidence import seal, ledger_view
             import json, pathlib
             ledger = pathlib.Path({ledger3!r})
 
@@ -235,7 +235,7 @@ def main() -> int:
         section("4. Tutorial 02 — confirming & chaining")
         ledger2 = str(workdir / "tut02.jsonl")
         r = run(venv_python, textwrap.dedent(f"""
-            from capsule_emit import seal
+            from capsule_evidence import seal
             from agent_action_capsule import verify_store
             import json, pathlib
             ledger = pathlib.Path({ledger2!r})
@@ -286,8 +286,8 @@ def main() -> int:
         section("5. Tutorial 03 — reading your ledger")
         ledger_t3 = str(workdir / "tut03.jsonl")
         r = run(venv_python, textwrap.dedent(f"""
-            from capsule_emit import seal, ledger_view
-            from capsule_emit.ledger import read_ledger
+            from capsule_evidence import seal, ledger_view
+            from capsule_evidence.ledger import read_ledger
             import json, pathlib, io, sys
             ledger = pathlib.Path({ledger_t3!r})
 
@@ -328,7 +328,7 @@ def main() -> int:
         manifest_src = Path(__file__).parent.parent.parent / "flows" / "write-po" / "manifest.md"
         if manifest_src.exists():
             r = run(venv_python, textwrap.dedent(f"""
-                from capsule_emit.manifest import load_manifest
+                from capsule_evidence.manifest import load_manifest
                 import pathlib
                 m = load_manifest(pathlib.Path({str(manifest_src)!r}))
                 assert m.wicket_id == "write-po", f"wicket_id={{m.wicket_id}}"
@@ -350,7 +350,7 @@ def main() -> int:
 
         # MCP adapter
         r = run(venv_python, textwrap.dedent("""
-            from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+            from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
             import tempfile, pathlib
             ledger = pathlib.Path(tempfile.mktemp(suffix=".jsonl"))
             emitter = MCPCapsuleEmitter(operator="acme-co", developer="po-agent@v1", ledger=ledger, anchor=False)
@@ -360,7 +360,7 @@ def main() -> int:
                 return {"po_id": "PO-001"}
 
             result = write_order(vendor="Frobozz", total=1240.19)
-            from capsule_emit.ledger import read_ledger
+            from capsule_evidence.ledger import read_ledger
             caps = list(read_ledger(ledger))
             assert len(caps) == 1, f"expected 1 capsule, got {len(caps)}"
             ca = caps[0].get("model_attestation", {}).get("compute_attestation", {})
@@ -375,7 +375,7 @@ def main() -> int:
 
         # Hermes adapter
         r = run(venv_python, textwrap.dedent("""
-            from capsule_emit.adapters.hermes import HermesCapsuleEmitter
+            from capsule_evidence.adapters.hermes import HermesCapsuleEmitter
             import tempfile, pathlib
             ledger = pathlib.Path(tempfile.mktemp(suffix=".jsonl"))
             emitter = HermesCapsuleEmitter(operator="acme-co", developer="hermes-agent@v1", ledger=ledger, anchor=False)
@@ -383,7 +383,7 @@ def main() -> int:
             result = {"confirmed": True}
             emitter.after_tool("write_order", {"vendor": "X"}, result)
 
-            from capsule_emit.ledger import read_ledger
+            from capsule_evidence.ledger import read_ledger
             caps = list(read_ledger(ledger))
             assert len(caps) == 1
             ca = caps[0].get("model_attestation", {}).get("compute_attestation", {})
@@ -398,7 +398,7 @@ def main() -> int:
 
         # CrewAI adapter (no crewai dep — plain callable path)
         r = run(venv_python, textwrap.dedent("""
-            from capsule_emit.adapters.crewai import CrewAICapsuleEmitter
+            from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
             import tempfile, pathlib
             ledger = pathlib.Path(tempfile.mktemp(suffix=".jsonl"))
             emitter = CrewAICapsuleEmitter(operator="acme-co", developer="ops-agent@v1", ledger=ledger, anchor=False)
@@ -409,7 +409,7 @@ def main() -> int:
             wrapped = emitter.wrap(send_payment)
             result = wrapped(amount=40.00)
 
-            from capsule_emit.ledger import read_ledger
+            from capsule_evidence.ledger import read_ledger
             caps = list(read_ledger(ledger))
             assert len(caps) == 1
             ca = caps[0].get("model_attestation", {}).get("compute_attestation", {})
@@ -424,7 +424,7 @@ def main() -> int:
 
         # LangChain adapter (needs langchain-core, already installed)
         r = run(venv_python, textwrap.dedent("""
-            from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+            from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
             import tempfile, pathlib, uuid
             ledger = pathlib.Path(tempfile.mktemp(suffix=".jsonl"))
             emitter = LangChainCapsuleEmitter(operator="acme-co", developer="research-agent@v1", ledger=ledger, anchor=False)
@@ -433,7 +433,7 @@ def main() -> int:
             emitter.on_tool_start({"name": "write_order"}, "Frobozz Supply", run_id=run_id)
             emitter.on_tool_end("PO-001", run_id=run_id)
 
-            from capsule_emit.ledger import read_ledger
+            from capsule_evidence.ledger import read_ledger
             caps = list(read_ledger(ledger))
             assert len(caps) == 1
             ca = caps[0].get("model_attestation", {}).get("compute_attestation", {})
@@ -449,7 +449,7 @@ def main() -> int:
         # ── 8. anchor=False, AAC_ANCHOR_URL override ──────────────────────────
         section("8. going-deeper / why-anchoring — offline + anchor_url override")
         r = run(venv_python, textwrap.dedent("""
-            from capsule_emit import seal
+            from capsule_evidence import seal
             import tempfile, pathlib
             ledger = pathlib.Path(tempfile.mktemp(suffix=".jsonl"))
 
@@ -459,7 +459,7 @@ def main() -> int:
             assert not cap.anchored, f"expected anchored=False, got {cap.anchored}"
 
             # AAC_ANCHOR_URL override (bad URL → emit still completes without raising).
-            # As of capsule-emit 0.4.0 (capsule-emit#43), anchored is honestly derived:
+            # As of capsule-evidence 0.4.0 (capsule-evidence#43), anchored is honestly derived:
             # the non-blocking default path (no anchor_wait) can never confirm a
             # submission it hasn't waited on, so anchored MUST be False here — a
             # published package that still reports True unconditionally is the exact
@@ -471,7 +471,7 @@ def main() -> int:
                         anchor=True, ledger=ledger)
             assert not cap2.anchored, (
                 f"expected anchored=False on the non-blocking default path against a "
-                f"bad anchor_url, got anchored={cap2.anchored} — either capsule-emit's "
+                f"bad anchor_url, got anchored={cap2.anchored} — either capsule-evidence's "
                 f"honesty fix (#43) is missing or the published version predates it"
             )
             print(f"OK anchor_url_override anchored={cap2.anchored}")
@@ -487,7 +487,7 @@ def main() -> int:
         # build a 2-capsule ledger to test CLI --store
         cli_ledger = str(workdir / "cli.jsonl")
         setup = run(venv_python, textwrap.dedent(f"""
-            from capsule_emit import seal
+            from capsule_evidence import seal
             import pathlib
             ledger = pathlib.Path({cli_ledger!r})
             a = seal(None, action="write_order", operator="o", developer="d@v1",
@@ -517,10 +517,10 @@ def main() -> int:
                 fail("CLI verify --store", r.stdout + r.stderr)
 
             # CLI ledger view
-            ce_bin = str(venv_dir / "bin" / "capsule-emit")
+            ce_bin = str(venv_dir / "bin" / "capsule-evidence")
             r = run_cmd([ce_bin, "ledger", "view", cli_ledger])
             if r.returncode == 0 and ("write_order" in r.stdout or "confirmed" in r.stdout):
-                ok("CLI `capsule-emit ledger view` renders table")
+                ok("CLI `capsule-evidence ledger view` renders table")
             else:
                 fail("CLI ledger view", r.stdout + r.stderr)
 
@@ -536,7 +536,7 @@ def main() -> int:
         # ── 10. No unknown_registry_value warnings on canonical write_order path
         section("10. No unknown_registry_value on write_order + confirms")
         r = run(venv_python, textwrap.dedent("""
-            from capsule_emit import seal
+            from capsule_evidence import seal
             from agent_action_capsule import verify
             import tempfile, pathlib
             ledger = pathlib.Path(tempfile.mktemp(suffix=".jsonl"))
@@ -575,7 +575,7 @@ def main() -> int:
         return 1
     else:
         print(f"  {PASS} ALL CHECKS PASSED — gate is green")
-        print("  capsule-emit is ready to flip public.")
+        print("  capsule-evidence is ready to flip public.")
         print(f"{'='*60}")
         return 0
 

@@ -102,7 +102,7 @@ jobs:
           pip install
           "git+https://github.com/action-state-group/capsule-anchor.git"
 
-      - name: install capsule-emit
+      - name: install capsule-evidence
         run: pip install -e ".[dev,agentgateway,langchain,agno,otel]"
 
       - name: install agent-action-capsule from main (internal CI follows main, standing rule 3; the commit is printed)
@@ -137,7 +137,7 @@ jobs:
       - name: release helper tests
         run: python -m pytest -q ../.github/test_release.py
 
-  # The store core (python-store, distribution capsule-emit-store): its tests read
+  # The store core (python-store, distribution capsule-evidence-store): its tests read
   # the vectors under go/store/testdata and load the interop scripts beside it.
   store:
     runs-on: ubuntu-24.04
@@ -151,7 +151,7 @@ jobs:
         with:
           python-version: "${{ matrix.python-version }}"
 
-      - name: install capsule-emit and the store core from this checkout
+      - name: install capsule-evidence and the store core from this checkout
         working-directory: .
         run: pip install -e ./python -e "./python-store[test]" ruff
 
@@ -178,7 +178,7 @@ jobs:
           python -m build --wheel --outdir "$RUNNER_TEMP/store-dist" python-store
           python -m venv "$RUNNER_TEMP/store-venv"
           "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl
-          "$RUNNER_TEMP/store-venv/bin/python" -c "import capsule_emit_store"
+          "$RUNNER_TEMP/store-venv/bin/python" -c "import capsule_evidence_store"
 
   # seal_eval_log drives a real inspect_ai eval; its tests importorskip the
   # package, so they only run where the inspect-ai extra is installed. This
@@ -193,7 +193,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: install capsule-emit with the inspect-ai extra
+      - name: install capsule-evidence with the inspect-ai extra
         run: pip install -e ".[dev,inspect-ai]"
 
       - name: install agent-action-capsule from main (internal CI follows main, standing rule 3; the commit is printed)

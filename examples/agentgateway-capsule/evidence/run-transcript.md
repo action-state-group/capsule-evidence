@@ -1,7 +1,7 @@
 # agentgateway ExtMcp gRPC protocol-boundary evidence transcript
 
 **Date:** 2026-07-02  
-**capsule-emit:** 0.1.1  
+**capsule-evidence:** 0.1.1  
 **agent-action-capsule:** 0.1.0  
 **Python:** 3.13.7  
 **Platform:** darwin (macOS 24.6.0)
@@ -10,7 +10,7 @@
 
 ## Scope — what is and is not verified here
 
-**Verified:** capsule-emit's `CapsuleEmitServicer` at the agentgateway ExtMcp gRPC
+**Verified:** capsule-evidence's `CapsuleEmitServicer` at the agentgateway ExtMcp gRPC
 protocol boundary.  The gRPC calls here — `CheckRequest` and `CheckResponse` on
 `/agentgateway.dev.ext_mcp.ExtMcp/` — are **exactly** what the agentgateway binary
 calls for every `tools/call` it proxies.  Exercising those two RPCs is the integration;
@@ -132,7 +132,7 @@ agentgateway
 upstream MCP server runs tool
   ↓  CheckResponse { method="tools/call", mcp_response={"status":"dispatched", …} }
   ↑  Pass
-capsule-emit seals INPUT + OUTPUT digests → ledger
+capsule-evidence seals INPUT + OUTPUT digests → ledger
 ```
 
 Non-`tools/call` methods (`tools/list`, `resources/read`, etc.) pass through the

@@ -20,7 +20,7 @@ from agent_action_capsule import (
 from agent_action_capsule.contracts import InvariantError
 from agent_action_capsule.versions import FORMAT_VERSION, SPEC_VERSION
 
-from capsule_emit.builder import build_capsule as emit
+from capsule_evidence.builder import build_capsule as emit
 
 # ---------------------------------------------------------------------------
 # Full API tests (action_type="decide", model_id + provider required)

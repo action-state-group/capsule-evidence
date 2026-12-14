@@ -13,13 +13,13 @@
 //! (`rust/agent-action-capsule/tests/reference_parity.rs` there); both ids were
 //! also recomputed with Python's `json` and RFC 8785 key order.
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::payload_bytes;
-use capsule_emit::checkpoint::{CheckpointCadenceConfig, CheckpointState};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::jcs::{compute_capsule_id, decode_record};
-use capsule_emit::ledger::Ledger;
-use capsule_emit::verify::verify_offline;
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::payload_bytes;
+use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::jcs::{compute_capsule_id, decode_record};
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence::verify::verify_offline;
 use ed25519_dalek::SigningKey;
 use serde_json::Value;
 

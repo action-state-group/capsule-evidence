@@ -37,7 +37,7 @@ from agent_action_capsule.contracts import (
 )
 from agent_action_capsule.parse import parse_capsule
 
-from capsule_emit.builder import build_capsule as emit
+from capsule_evidence.builder import build_capsule as emit
 
 # ---------------------------------------------------------------------------
 # Helpers

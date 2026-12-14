@@ -1,13 +1,13 @@
 # Seal one agent task's conversation
 
-The adapters seal one record per tool call. A report that asks whether the person wrote before the agent acted, whether every action got a result, and whether the agent said how it ended needs the whole task in one record. `capsule-emit task-request` builds that record as a `capsule-seal-request/v1` file, and `capsulectl publish --request` seals it into your book. Nothing is sealed unless you run it.
+The adapters seal one record per tool call. A report that asks whether the person wrote before the agent acted, whether every action got a result, and whether the agent said how it ended needs the whole task in one record. `capsule-evidence task-request` builds that record as a `capsule-seal-request/v1` file, and `capsulectl publish --request` seals it into your book. Nothing is sealed unless you run it.
 
 ## Two commands
 
 `conv.json` is the task's conversation, OpenAI-style: a list of messages with `role` (`system`, `user`, `assistant`, `tool`), `content`, an assistant's `tool_calls` (`id`, and `name` and `arguments`, or a `function` object) and a tool message's `tool_call_id`.
 
 ```sh
-capsule-emit task-request --messages conv.json \
+capsule-evidence task-request --messages conv.json \
   --suite my-evals --domain po-agent --task-id t1 \
   --operator acme --developer po-agent@v1 -o req.json
 capsulectl publish --profile mine --request req.json
@@ -30,4 +30,4 @@ In `structure` mode a call ref is the ordinal of the call id's first appearance 
 
 The builder checks the shape, not completeness: a call with no result, or a result before its call, is sealed as it happened, because finding that out is the report's check. A conversation with no messages, an unknown role, a tool call with no id, or a tool message with no `tool_call_id` is refused.
 
-From Python: `capsule_emit.task_request.task_seal_request(messages, suite=..., domain=..., task_id=..., operator=..., developer=..., full_text=False)` returns the same document.
+From Python: `capsule_evidence.task_request.task_seal_request(messages, suite=..., domain=..., task_id=..., operator=..., developer=..., full_text=False)` returns the same document.

@@ -32,9 +32,9 @@ import builtins
 
 import pytest
 
-import capsule_emit.core as core
-import capsule_emit.witness as witness
-from capsule_emit import seal
+import capsule_evidence.core as core
+import capsule_evidence.witness as witness
+from capsule_evidence import seal
 
 
 @pytest.fixture(autouse=True)
@@ -324,15 +324,15 @@ def test_capsule_anchor_unset_defaults_to_off(tmp_path, monkeypatch):
 # **draft-04 reversal (2026-08-24):** ``scitt_cose``
 # stopped being an anchor-channel-only optional extra the moment every
 # ``seal()``/``received()`` call started building a mandatory
-# COSE_Sign1 producer envelope (``capsule_emit.signing.LocalKeypairSigner
+# COSE_Sign1 producer envelope (``capsule_evidence.signing.LocalKeypairSigner
 # .sign_envelope``, reusing ``scitt_cose.cose_sign1``) -- it is now a hard
 # runtime dependency of core sealing, pulled in transitively via
 # ``agent-action-capsule[anchor,envelope]`` (see ``pyproject.toml``). A
-# correctly installed capsule-emit therefore always has it; simulating its
+# correctly installed capsule-evidence therefore always has it; simulating its
 # absence now means a broken install, and the correct behavior is to fail
 # fast and clearly at the point of signing -- not to degrade gracefully
 # (there is nothing to gracefully degrade: "every capsule is signed, always"
-# has no off switch, per ``capsule_emit.core``'s module docstring).
+# has no off switch, per ``capsule_evidence.core``'s module docstring).
 
 
 @pytest.fixture

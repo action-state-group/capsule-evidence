@@ -3,7 +3,7 @@
 """cross-language checkpoint invariance
 oracle: given a `capsules.jsonl` this crate's `checkpoint.rs` checkpointed,
 independently recompute the MMR root over the SAME leaves in Python
-(`cll`'s reference MMR, via the `capsule_emit.checkpoint` re-export -- see
+(`cll`'s reference MMR, via the `capsule_evidence.checkpoint` re-export -- see
 that package's module doc) and confirm it matches the Rust-produced
 checkpoint's root, then verify the Rust-produced COSE-wire checkpoint
 statement with the Python offline verifier -- independent of the Rust code
@@ -31,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-from capsule_emit.checkpoint import MmrLedger, verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint import MmrLedger, verify_checkpoint_cose_offline
 
 
 class _Record:

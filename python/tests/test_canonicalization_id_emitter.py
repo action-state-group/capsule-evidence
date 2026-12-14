@@ -25,16 +25,16 @@ import tempfile
 
 import pytest
 
-import capsule_emit
-from capsule_emit import CANONICALIZATION_ID, cli, seal
-from capsule_emit.canonicalization import (
+import capsule_evidence
+from capsule_evidence import CANONICALIZATION_ID, cli, seal
+from capsule_evidence.canonicalization import (
     UnsupportedCanonicalizationError,
     canonical_capsule_bytes,
     compute_capsule_id,
 )
-from capsule_emit.signing import LocalKeypairSigner, verify_capsule_signature, verify_store_signed
-from capsule_emit.verification import verify_capsule
-from capsule_emit.verify_canonicalization import (
+from capsule_evidence.signing import LocalKeypairSigner, verify_capsule_signature, verify_store_signed
+from capsule_evidence.verification import verify_capsule
+from capsule_evidence.verify_canonicalization import (
     KNOWN_ALGORITHMS,
     CanonicalizationVerdict,
     verify_canonicalization_id,
@@ -45,7 +45,7 @@ from capsule_emit.verify_canonicalization import (
 # ---------------------------------------------------------------------------
 
 
-def _emit_no_anchor(**kwargs) -> capsule_emit.EmitResult:
+def _emit_no_anchor(**kwargs) -> capsule_evidence.EmitResult:
     """Emit into a temp ledger with anchoring disabled."""
     with tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False) as f:
         ledger = f.name
@@ -96,7 +96,7 @@ class TestWireLevelTranscript:
 
     def test_constant_is_exported(self):
         assert CANONICALIZATION_ID == "jcs"
-        assert capsule_emit.CANONICALIZATION_ID == "jcs"
+        assert capsule_evidence.CANONICALIZATION_ID == "jcs"
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +296,7 @@ class TestProfile:
             assert result.verdict == CanonicalizationVerdict.NON_CONFORMING
 
     def test_a_signed_pre_format_4_record_fails_structural_verification(self, tmp_path):
-        from capsule_emit.signing import sign_producer_envelope
+        from capsule_evidence.signing import sign_producer_envelope
 
         r = _emit_no_anchor()
         vintage = {
@@ -351,7 +351,7 @@ class TestKnownAlgorithmsRegistry:
         assert "as-transmitted" in KNOWN_ALGORITHMS
 
     def test_registry_exported_from_package(self):
-        assert capsule_emit.KNOWN_ALGORITHMS is KNOWN_ALGORITHMS
+        assert capsule_evidence.KNOWN_ALGORITHMS is KNOWN_ALGORITHMS
 
     def test_registry_is_frozen(self):
         with pytest.raises((AttributeError, TypeError)):

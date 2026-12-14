@@ -22,7 +22,7 @@ import os
 import tempfile
 from unittest.mock import patch
 
-from capsule_emit import VerifyReason, seal, verify_input_digest
+from capsule_evidence import VerifyReason, seal, verify_input_digest
 
 
 def _tmp_ledger() -> str:

@@ -19,10 +19,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
-// The malformed-block vectors (capsule-emit#582) live in
+// The malformed-block vectors (capsule-evidence#582) live in
 // test-vectors/otel/malformed and are regenerated with
 //
 //	go test ./capsuleexporter -run TestMalformedBlockVectors -update

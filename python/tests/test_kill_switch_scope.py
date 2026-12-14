@@ -35,10 +35,10 @@ import time
 
 import pytest
 
-import capsule_emit.core as core
-import capsule_emit.witness as witness
-from capsule_emit import seal, status
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+import capsule_evidence.core as core
+import capsule_evidence.witness as witness
+from capsule_evidence import seal, status
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- same shape as
@@ -143,7 +143,7 @@ def _wait_for(predicate, timeout=5.0):
 
 
 def _has_stamp(ledger_path):
-    from capsule_emit import ledger as ledger_mod
+    from capsule_evidence import ledger as ledger_mod
 
     return any(
         e.get("kind") == ledger_mod.CHECKPOINT_STAMP_KIND
@@ -199,7 +199,7 @@ def test_witness_off_is_zero_egress_across_all_three_paths(tmp_path, stub_ts, mo
         recheck_calls.append((a, k))
         raise AssertionError("verify_receipt_offline must not be called -- the witness kill switch is set")
 
-    monkeypatch.setattr("capsule_emit.checkpoint.verify_receipt_offline", _boom)
+    monkeypatch.setattr("capsule_evidence.checkpoint.verify_receipt_offline", _boom)
 
     # Deliberately NOT passing offline=True -- the kill switch alone must be
     # sufficient to suppress the network re-check.

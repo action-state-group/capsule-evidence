@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``capsule-emit verify --bundle``: an evidence
+"""``capsule-evidence verify --bundle``: an evidence
 file (``evidence-bundle/v2``) checked offline, end to end, from capsules this
 package seals and a checkpoint signed by the same key."""
 from __future__ import annotations
@@ -22,13 +22,13 @@ from cll.checkpoint import (  # noqa: E402
     root_from_peaks,
 )
 
-from capsule_emit import (  # noqa: E402
+from capsule_evidence import (  # noqa: E402
     LocalKeypairSigner,
     ReferenceEntry,  # noqa: E402
     seal,
 )
-from capsule_emit.cli import main  # noqa: E402
-from capsule_emit.evidence_file import check_evidence_file  # noqa: E402
+from capsule_evidence.cli import main  # noqa: E402
+from capsule_evidence.evidence_file import check_evidence_file  # noqa: E402
 
 
 def _proof(p) -> dict:

@@ -78,7 +78,7 @@ list of tool descriptors for any other agent-tool framework):
    introduced for this extension.
 
 Reference implementation: `_project_tool`, `_project_toolset` in
-[`python/capsule_emit/adapters/mcp.py`](../../python/capsule_emit/adapters/mcp.py).
+[`python/capsule_evidence/adapters/mcp.py`](../../python/capsule_evidence/adapters/mcp.py).
 
 **Known limitation:** a JSON Schema numeric field expressed as a float (e.g.
 `"minimum": 0.5`) fails the digest with `FloatInDigestError` — the same fail-closed rule the
@@ -109,7 +109,7 @@ and can still detect a swap (digest inequality between capsules); it just cannot
 ## Usage
 
 ```python
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
 emitter = MCPCapsuleEmitter(operator="acme-co", developer="po-agent@v1")
 

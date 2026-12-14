@@ -9,11 +9,11 @@ import time
 
 import pytest
 
-from capsule_emit.holds import Action, HoldEngine, HoldStatus
-from capsule_emit.holds.aggregate import active_exposure_minor
-from capsule_emit.holds.scope import ScopeLocks
-from capsule_emit.ledger import read_ledger
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.holds import Action, HoldEngine, HoldStatus
+from capsule_evidence.holds.aggregate import active_exposure_minor
+from capsule_evidence.holds.scope import ScopeLocks
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.verification import verify_capsule as verify
 
 DEVELOPER = "procurement-agent@v1"
 OPERATOR = "acme-research"
@@ -212,7 +212,7 @@ def test_concurrent_reserve_mutant_no_shared_scope_lock_over_reserves(tmp_path):
     write lands, so the mutant reliably over-reserves on every run -- not a
     flaky one-off.
     """
-    import capsule_emit.holds.engine as holds_engine_module
+    import capsule_evidence.holds.engine as holds_engine_module
 
     real_aggregate = holds_engine_module.active_exposure_minor
 

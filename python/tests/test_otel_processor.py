@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.otel -- the OTel processor v0.
+"""Tests for capsule_evidence.otel -- the OTel processor v0.
 
 Covers, in order: the allow-list tables and their leak-mutant ("a mutant that
 leaks one attribute goes red"), Signal 1 read off a
@@ -21,9 +21,9 @@ import json
 
 import pytest
 
-from capsule_emit import read_ledger
-from capsule_emit.connector import Classification
-from capsule_emit.otel.allowlist import (
+from capsule_evidence import read_ledger
+from capsule_evidence.connector import Classification
+from capsule_evidence.otel.allowlist import (
     DEFAULT_SEMCONV_SOURCE,
     NEVER_ENTERS_SEMCONV,
     RESOURCE_ATTRS,
@@ -32,20 +32,20 @@ from capsule_emit.otel.allowlist import (
     TRACE_ID_RE,
     Tier,
 )
-from capsule_emit.otel.block import (
+from capsule_evidence.otel.block import (
     OTEL_BLOCK_KEY,
     OUTCOME_CONTEXT_KEY,
     _build_otel_block,
     build_otel_block,
     build_outcome_context_block,
 )
-from capsule_emit.otel.processor import (
+from capsule_evidence.otel.processor import (
     CapsuleOTelSpanExporter,
     SpanFacts,
     process_span_facts,
 )
-from capsule_emit.otel.signal import GENAI_INFERENCE_OPERATIONS, classify_span_signal_1
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.otel.signal import GENAI_INFERENCE_OPERATIONS, classify_span_signal_1
+from capsule_evidence.verification import verify_capsule
 
 TRACE_ID = "4bf92f3577b34da6a3ce929d0e0e4736"
 SPAN_ID = "00f067aa0ba902b7"
@@ -78,7 +78,7 @@ def test_never_enters_semconv_prefix_family_has_no_matching_allowlist_key():
     NEVER_ENTERS_SEMCONV_PREFIXES) -- a future SEMCONV_ATTRS entry like
     "user.email" would pass the exact-set check above while still being a
     never-enters row under its prefix form. This test closes that gap."""
-    from capsule_emit.otel.allowlist import NEVER_ENTERS_SEMCONV_PREFIXES
+    from capsule_evidence.otel.allowlist import NEVER_ENTERS_SEMCONV_PREFIXES
 
     for key in SEMCONV_ATTRS:
         assert not key.startswith(NEVER_ENTERS_SEMCONV_PREFIXES), (
@@ -149,7 +149,7 @@ def test_rpc_method_ambiguous_name_falls_to_fail_safe():
 
 
 def test_genai_chat_span_is_observation():
-    """capsule-emit#516, Steven's option B: the issue's own example."""
+    """capsule-evidence#516, Steven's option B: the issue's own example."""
     assert classify_span_signal_1("chat gpt-4o", {"gen_ai.operation.name": "chat"}) is Classification.OBSERVATION
 
 
@@ -515,8 +515,8 @@ def test_outcome_context_baggage_key_round_trips_through_a_sealed_capsule(tmp_pa
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# semconv.source names the table used (capsule-emit#577); an empty span name
-# is never written (capsule-emit#576)
+# semconv.source names the table used (capsule-evidence#577); an empty span name
+# is never written (capsule-evidence#576)
 # ---------------------------------------------------------------------------
 
 
@@ -546,7 +546,7 @@ def test_an_attribute_named_source_cannot_replace_the_table_source():
 
 @pytest.mark.parametrize("value", ["", "x@1", DEFAULT_SEMCONV_SOURCE])
 def test_a_semconv_source_override_cannot_be_given(tmp_path, value):
-    from capsule_emit.otel import seal_otlp_file
+    from capsule_evidence.otel import seal_otlp_file
 
     with pytest.raises(TypeError, match="semconv_source"):
         CapsuleOTelSpanExporter(operator="acme", developer="agent@v1", semconv_source=value)
@@ -731,7 +731,7 @@ def test_REGRESSION_exporter_fills_outcome_context_from_real_baggage(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Parity with the Go reference (capsule-emit#519): numbers, flags, digest rows
+# Parity with the Go reference (capsule-evidence#519): numbers, flags, digest rows
 # ---------------------------------------------------------------------------
 
 

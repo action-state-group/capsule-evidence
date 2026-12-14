@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for `capsule-emit permalink`: a finished bundle linked as it is
+"""Tests for `capsule-evidence permalink`: a finished bundle linked as it is
 (--bundle), or capsule files as an unproven bundle, withheld or disclosed
 (--reveal)."""
 from __future__ import annotations
@@ -10,9 +10,9 @@ import pytest
 from agent_action_capsule.bundle import build_unproven_bundle, decode_fragment, verify_bundle
 from agent_action_capsule.disclosure_envelope import MATCH
 
-from capsule_emit import read_ledger, seal
-from capsule_emit.cli import main as cli_main
-from capsule_emit.permalink import (
+from capsule_evidence import read_ledger, seal
+from capsule_evidence.cli import main as cli_main
+from capsule_evidence.permalink import (
     PermalinkError,
     build_url,
     check_capsules,
@@ -140,7 +140,7 @@ def two_capsule_run_dir(tmp_path):
 
 def _files(ledger) -> list[str]:
     """Each capsule of ``ledger`` as its own capsule JSON file, in ledger
-    order: the input ``capsule-emit permalink`` takes."""
+    order: the input ``capsule-evidence permalink`` takes."""
     out = []
     for n, capsule in enumerate(read_ledger(ledger), 1):
         path = ledger.parent / f"{ledger.stem}-{n}.json"
@@ -150,7 +150,7 @@ def _files(ledger) -> list[str]:
 
 
 def _unproven(capsules: list[dict], disclosures: dict | None = None) -> dict:
-    """The bundle ``capsule-emit permalink`` builds from capsule files."""
+    """The bundle ``capsule-evidence permalink`` builds from capsule files."""
     return build_unproven_bundle(
         capsules, root=capsules[-1]["capsule_id"], closure_depth=len(capsules), disclosures=disclosures
     )
@@ -636,8 +636,8 @@ def test_cli_permalink_reveal_bundle_ambiguous_prefix_refused(three_capsule_chai
 def test_resolve_capsule_by_selector_all_digit_long_prefix_resolves_as_prefix():
     """An all-digit selector >=8 chars is a legal hex capsule_id prefix (digits
     0-9 are valid hex), not a record number -- isdigit() alone over-claims it."""
-    from capsule_emit.cli import _resolve_capsule_by_selector
-    from capsule_emit.permalink import PermalinkError
+    from capsule_evidence.cli import _resolve_capsule_by_selector
+    from capsule_evidence.permalink import PermalinkError
 
     capsules = [
         {"capsule_id": "aaaaaaaaaaaa" + "0" * 52},
@@ -657,7 +657,7 @@ def test_resolve_capsule_by_selector_all_digit_prefix_collision_with_valid_index
     """The silent-wrong-capsule case: an all-digit 8-char prefix that also
     happens to look like a valid record index must resolve as the PREFIX
     match, not the index -- record 2 has a wholly unrelated capsule_id."""
-    from capsule_emit.cli import _resolve_capsule_by_selector
+    from capsule_evidence.cli import _resolve_capsule_by_selector
 
     capsules = [
         {"capsule_id": "aaaaaaaaaaaa" + "0" * 52},

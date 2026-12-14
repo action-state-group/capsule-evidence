@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit import push, seal
-from capsule_emit.cli import main
+from capsule_evidence import push, seal
+from capsule_evidence.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,7 +41,7 @@ def _tamper(path):
 def test_the_first_install_is_into_a_virtual_environment(doc):
     # A stock Mac has no `pip`, and its Python refuses a system install.
     text = (ROOT / doc).read_text()
-    first = text.index("pip install capsule-emit")
+    first = text.index("pip install capsule-evidence")
     assert 0 <= text.find("python3 -m venv .venv && source .venv/bin/activate") < first
 
 
@@ -73,7 +73,7 @@ def test_ledger_view_heading_is_unchanged_when_every_record_holds(ledger, capsys
 
 
 def test_ledger_show_of_an_unknown_id_checks_nothing(ledger, capsys, monkeypatch):
-    from capsule_emit import _record_class
+    from capsule_evidence import _record_class
 
     path, _ = ledger
 
@@ -122,7 +122,7 @@ def test_push_says_why_it_sent_nothing_on_stderr(ledger, monkeypatch, capsys, en
 
 
 def test_a_checkpoint_refused_for_its_claim_order_is_not_called_a_bad_signature(capsys):
-    from capsule_emit.evidence_file import CHECKPOINT_CLAIMS_ORDER_LINE
+    from capsule_evidence.evidence_file import CHECKPOINT_CLAIMS_ORDER_LINE
 
     pytest.importorskip("cll.checkpoint.index")
     vector = ROOT / "test-vectors" / "evidence-file" / "two-node-provider.json"

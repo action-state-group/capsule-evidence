@@ -29,11 +29,11 @@ import (
 	"time"
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
-	artifactsqlite "github.com/action-state-group/capsule-emit/go/artifact/sqlite"
+	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 
-	"github.com/action-state-group/capsule-emit/go/store"
-	"github.com/action-state-group/capsule-emit/go/store/internal/detrand"
+	"github.com/action-state-group/capsule-evidence/go/store"
+	"github.com/action-state-group/capsule-evidence/go/store/internal/detrand"
 )
 
 // The host parameters (evidencebook#254 §2.2): every process that writes the

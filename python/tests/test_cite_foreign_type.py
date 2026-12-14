@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from agent_action_capsule.contracts import ReferenceEntry
 
-from capsule_emit.core import _cite_foreign
+from capsule_evidence.core import _cite_foreign
 
 TARGET = "a" * 64
 

@@ -8,7 +8,7 @@ code**.
 
 You probably already know the rules your agent *should* follow ("the PO math has to
 add up", "the vendor has to be approved"). Capsules let you **write those down in a
-manifest** today. `capsule-emit` just **records** them — it doesn't block anything.
+manifest** today. `capsule-evidence` just **records** them — it doesn't block anything.
 Later, a compatible gateway can read the **same file** and actually **enforce** them,
 and your `seal()` calls don't change at all.
 
@@ -49,7 +49,7 @@ The columns are for humans first: an `id`, what it checks in plain English, a
 ## Read it back
 
 ```python
-from capsule_emit.manifest import load_manifest
+from capsule_evidence.manifest import load_manifest
 
 m = load_manifest("flows/write-po/manifest.md")
 print("flow:      ", m.wicket_id)
@@ -66,7 +66,7 @@ effect:     write_po
 rules:      ['po_arithmetic', 'vendor_known']
 ```
 
-That's the whole interface: the manifest *declares*; `capsule-emit` *reads*. No
+That's the whole interface: the manifest *declares*; `capsule-evidence` *reads*. No
 enforcement engine, no dependency to install.
 
 ## What "enforce later" buys you

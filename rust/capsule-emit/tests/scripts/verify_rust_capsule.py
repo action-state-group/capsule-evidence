@@ -15,7 +15,7 @@ Prints one JSON line: {"ok": bool, "cose_ok": bool, "capsule_ok": bool,
 verifier parity for the inline signature envelope: this oracle now
 also grades the INLINE producer-signature envelope carried ON the capsule
 (``capsule["signature"]``/``["key_id"]``) with the SAME function a receiving
-node uses (``capsule_emit.signing.verify_capsule_signature_tristate``) -- so a
+node uses (``capsule_evidence.signing.verify_capsule_signature_tristate``) -- so a
 Rust producer that seals a body correctly but leaves the inline envelope
 absent/divergent FAILS here,
 instead of passing on body-only parity.
@@ -35,7 +35,7 @@ import sys
 import scitt_cose
 from agent_action_capsule.verify import verify as verify_capsule
 
-from capsule_emit.signing import AuthorshipVerdict, verify_capsule_signature_tristate
+from capsule_evidence.signing import AuthorshipVerdict, verify_capsule_signature_tristate
 
 
 def main() -> int:

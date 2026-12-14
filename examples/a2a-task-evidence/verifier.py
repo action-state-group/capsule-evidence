@@ -21,7 +21,7 @@ from cll.checkpoint import core as mmr_core
 from cll.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
 from evidence_extension import canonical_json_digest
 
-from capsule_emit.signing import AuthorshipVerdict, verify_capsule_signature_tristate
+from capsule_evidence.signing import AuthorshipVerdict, verify_capsule_signature_tristate
 
 PASS = "PASS"
 FAIL = "FAIL"

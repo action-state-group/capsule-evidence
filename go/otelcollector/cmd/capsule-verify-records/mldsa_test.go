@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter"
+	"github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule_emit.period -- pure calendar-math + argparse-sugar unit tests.
+"""capsule_evidence.period -- pure calendar-math + argparse-sugar unit tests.
 End-to-end ``--period`` wiring is tested by whichever CLI consumes this
 module, not here."""
 from __future__ import annotations
@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from capsule_emit.period import add_period_arg, apply_period, period_bounds
+from capsule_evidence.period import add_period_arg, apply_period, period_bounds
 
 # A Wednesday, deliberately not a period boundary itself.
 _ANCHOR = datetime(2026, 8, 19, 15, 30, 45, 123456, tzinfo=timezone.utc)
@@ -75,7 +75,7 @@ class _Args:
 
 
 def test_apply_period_fills_in_since_and_until(monkeypatch):
-    import capsule_emit.period as period_mod
+    import capsule_evidence.period as period_mod
 
     monkeypatch.setattr(period_mod, "period_bounds", lambda p, anchor=None: ("SINCE-STUB", "UNTIL-STUB"))
     args = _Args(period="month")
@@ -85,7 +85,7 @@ def test_apply_period_fills_in_since_and_until(monkeypatch):
 
 
 def test_apply_period_never_overrides_an_explicit_since(monkeypatch):
-    import capsule_emit.period as period_mod
+    import capsule_evidence.period as period_mod
 
     monkeypatch.setattr(period_mod, "period_bounds", lambda p, anchor=None: ("SINCE-STUB", "UNTIL-STUB"))
     args = _Args(period="week", since="2026-01-01T00:00:00.000000Z")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.bilateral — OSS bilateral handshake.
+"""Tests for capsule_evidence.bilateral — OSS bilateral handshake.
 
 Covers:
 - payload functions: request_payload, action_payload, confirm_payload are deterministic
@@ -22,7 +22,7 @@ import json
 import pytest
 from agent_action_capsule.canonical import jcs
 
-from capsule_emit.bilateral import (
+from capsule_evidence.bilateral import (
     BilateralHandshake,
     BilateralSig,
     BilateralState,
@@ -239,7 +239,7 @@ def test_seal_request_writes_ledger(tmp_path):
     result = seal_request(
         "org-a", "agent-a@v1", "book_slot", DIGEST, ledger=ledger, anchor=False
     )
-    from capsule_emit.ledger import read_ledger
+    from capsule_evidence.ledger import read_ledger
     records = read_ledger(ledger)
     assert len(records) == 1
     ca = records[0]["model_attestation"]["compute_attestation"]
@@ -255,7 +255,7 @@ def test_seal_action_chains_to_requester(tmp_path):
         "org-b", "agent-b@v1", "book_slot", DIGEST, req.capsule_id,
         ledger=ledger, anchor=False
     )
-    from capsule_emit.ledger import read_ledger
+    from capsule_evidence.ledger import read_ledger
     records = read_ledger(ledger)
     assert len(records) == 2
     chain_b = records[1].get("chain", {})
@@ -307,9 +307,9 @@ def test_e2e_full_handshake_and_verify(tmp_path):
 
     # 4. Pair-verify — agent_action_capsule.bilateral.verify_pair recomputes
     # capsule_id via the neutral, capsule-emit-unaware dispatch (excludes
-    # only capsule_id itself), so capsule-emit's own local bookkeeping
+    # only capsule_id itself), so capsule-evidence's own local bookkeeping
     # (signature/key_id — the COSE_Sign1 producer envelope and its key;
-    # never neutral Capsule members, see capsule_emit.canonicalization) must
+    # never neutral Capsule members, see capsule_evidence.canonicalization) must
     # be stripped first, same as any other neutral-verifier boundary
     # (draft-04 reversal, 2026-08-24).
     def _neutral(capsule):
