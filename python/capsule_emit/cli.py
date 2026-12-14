@@ -764,21 +764,14 @@ def _witness_directory_arg(args: argparse.Namespace) -> dict | None:
     return load_directory(path) if path else None
 
 
-def _disclosure_file(path: str) -> bytes | None:
-    """The bytes of a Disclosure file (what ``disclose --out`` writes), or
-    ``None`` for any other file. A Disclosure states no kind of its own, so it
-    is told by its members. Only a regular file is looked at: a pipe can be
-    read once, and that read is the evidence bundle reader's."""
+def _is_disclosure(data: bytes) -> bool:
+    """Whether ``data`` is a Disclosure (what ``disclose --out`` writes). A
+    Disclosure states no kind of its own, so it is told by its members."""
     try:
-        if not Path(path).is_file():
-            return None
-        data = Path(path).read_bytes()
         value = json.loads(data)
-    except (OSError, ValueError, RecursionError):
-        return None
-    if isinstance(value, dict) and {"disclosure_record", "bundles", "envelopes"} <= value.keys():
-        return data
-    return None
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(value, dict) and {"disclosure_record", "bundles", "envelopes"} <= value.keys()
 
 
 def _printable(text: str) -> str:
@@ -866,13 +859,21 @@ def _print_verifying_keys(check: Any, status: str, carried: tuple[str, ...], sup
 
 
 def _cmd_verify_bundle(args: argparse.Namespace) -> int:
-    from .evidence_file import CHECKPOINT_CLAIMS_ORDER, check_evidence_file, load_evidence_file
+    from .evidence_file import CHECKPOINT_CLAIMS_ORDER, check_evidence_file
 
-    disclosure = _disclosure_file(args.bundle_path)
-    if disclosure is not None:
-        return _cmd_verify_disclosure(args, disclosure)
+    # Read once: a pipe or /dev/stdin cannot be read again.
     try:
-        bundle = load_evidence_file(args.bundle_path)
+        data = Path(args.bundle_path).read_bytes()
+    except OSError as err:
+        print(f"verify: {args.bundle_path}: not a readable JSON file ({err})")
+        return 1
+    if _is_disclosure(data):
+        return _cmd_verify_disclosure(args, data)
+    try:
+        try:
+            bundle = json.loads(data.decode("utf-8"))
+        except ValueError as err:
+            raise ValueError(f"{args.bundle_path}: not a readable JSON file ({err})") from err
         directory = _witness_directory_arg(args)
         keys = _public_keys(args)
     except (ValueError, OSError) as err:
