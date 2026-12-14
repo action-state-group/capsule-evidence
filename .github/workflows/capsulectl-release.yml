@@ -16,16 +16,16 @@ name: capsulectl release
 # so the same check runs with no GitHub account: add --bundle with that file.
 # What these prove, and what keeps a release nobody meant from reaching
 # users, is in capsulectl/docs/RELEASE-TRANSPARENCY.md. Releases of capsulectl
-# up to v0.1.0-rc54 and the first ones after the move were built by
-# action-state-group/capsule-cli's release.yml and stay verifiable under that
+# published at action-state-group/capsule-cli were built by that repository's
+# release.yml and stay verifiable under that
 # repository and workflow identity (capsulectl/docs/RELEASING.md).
 #
 # Nothing is published until a release reviewer approves the run
 # (capsulectl/docs/RELEASING.md).
-# A full release runs in the `capsulectl-release` environment and a
-# pre-release (a version with a hyphen) in `capsulectl-release-candidate`; in
-# both, a release reviewer approves the run, and whoever pushed the tag may.
-# Each environment only accepts tags of its kind. The settings are in
+# The run is in the `capsulectl-release` environment, where a release reviewer
+# approves it, and whoever pushed the tag may. The environment only accepts
+# capsulectl/v* tags. capsulectl releases are plain vX.Y.Z tags; the version
+# check refuses any other. The settings are in
 # capsulectl/scripts/release-settings.sh. Every Action is pinned by commit SHA.
 #
 # The plugins are released from their own repositories against a capsulectl
@@ -45,7 +45,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: ${{ contains(github.ref_name, '-') && 'capsulectl-release-candidate' || 'capsulectl-release' }}
+    environment: capsulectl-release
     permissions:
       contents: write
       id-token: write # OIDC token for the build provenance attestation
@@ -71,7 +71,7 @@ jobs:
         # a required reviewer, so it stops before it builds or publishes.
         env:
           GH_TOKEN: ${{ github.token }}
-          ENVIRONMENT: ${{ contains(github.ref_name, '-') && 'capsulectl-release-candidate' || 'capsulectl-release' }}
+          ENVIRONMENT: capsulectl-release
         run: |
           held="$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" --jq '.can_admins_bypass == false and ([.protection_rules[] | select(.type == "required_reviewers" and (.reviewers | length) > 0)] | length) >= 1')"
           [ "$held" = true ] || { echo "environment $ENVIRONMENT has no required reviewer, or lets admins bypass it: apply capsulectl/scripts/release-settings.sh"; exit 1; }
@@ -114,7 +114,6 @@ jobs:
           cp "$BUNDLE" "dist/capsulectl-$VERSION.sigstore.json"
           (cd dist && sha256sum "capsulectl-$VERSION.sigstore.json" >> SHA256SUMS)
       - name: Publish GitHub release
-        # A version with a hyphen (v0.1.0-rc4, v1.0.0-beta1) is a pre-release.
         # No capsulectl release is ever marked the repository's latest release:
         # the other packages of this repository publish GitHub releases too, so
         # "latest" does not mean the latest capsulectl. Installers pick the
@@ -127,10 +126,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          case "$VERSION" in
-            *-*) flags=(--prerelease --latest=false) ;;
-            *) flags=(--prerelease=false --latest=false) ;;
-          esac
+          flags=(--prerelease=false --latest=false)
           if draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
             if [ "$draft" != true ]; then
               echo "release $TAG is already published and cannot change: cut the next version"

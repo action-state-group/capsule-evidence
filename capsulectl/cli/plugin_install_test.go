@@ -861,11 +861,8 @@ func TestCheckReleaseVersionScript(t *testing.T) {
 		return strings.TrimSpace(string(out)), err
 	}
 	for tag, want := range map[string]string{
-		"capsulectl/v0.1.2":        "v0.1.2",
-		"capsulectl/v1.0.0":        "v1.0.0",
-		"capsulectl/v0.1.0-rc55":   "v0.1.0-rc55",
-		"capsulectl/v1.2.3-rc.1":   "v1.2.3-rc.1",
-		"capsulectl/v0.0.0-beta.0": "v0.0.0-beta.0",
+		"capsulectl/v0.1.2": "v0.1.2",
+		"capsulectl/v1.0.0": "v1.0.0",
 	} {
 		got, err := run(tag)
 		require.NoError(t, err, tag)
@@ -873,15 +870,16 @@ func TestCheckReleaseVersionScript(t *testing.T) {
 		assert.True(t, releaseTagPolicy.MatchString(got), tag)
 	}
 	for _, tag := range []string{
-		"v0.1.2",                  // no module prefix
-		"capsulectl/0.1.2",        // no v
-		"capsulectl/v0.1",         // not three numbers
-		"capsulectl/v0.01.2",      // leading zero
-		"capsulectl/v0.1.2-rc.01", // leading zero in a numeric identifier
-		"capsulectl/v2.0.0",       // needs a /v2 module path
-		"capsulectl/v0.1.0+b",     // build metadata
-		"capsulectl/v1.0.0-",      // empty pre-release
-		"go/v0.1.2",               // another package's tag
+		"v0.1.2",                   // no module prefix
+		"capsulectl/0.1.2",         // no v
+		"capsulectl/v0.1",          // not three numbers
+		"capsulectl/v0.01.2",       // leading zero
+		"capsulectl/v0.1.0-rc55",   // a release candidate: never cut
+		"capsulectl/v1.2.3-beta.1", // any pre-release
+		"capsulectl/v2.0.0",        // needs a /v2 module path
+		"capsulectl/v0.1.0+b",      // build metadata
+		"capsulectl/v1.0.0-",       // empty pre-release
+		"go/v0.1.2",                // another package's tag
 	} {
 		_, err := run(tag)
 		assert.Error(t, err, tag)
