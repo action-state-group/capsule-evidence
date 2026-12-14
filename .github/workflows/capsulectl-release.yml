@@ -16,8 +16,8 @@ name: capsulectl release
 # so the same check runs with no GitHub account: add --bundle with that file.
 # What these prove, and what keeps a release nobody meant from reaching
 # users, is in capsulectl/docs/RELEASE-TRANSPARENCY.md. Releases of capsulectl
-# up to v0.1.0-rc54 and the first ones after the move were built by
-# action-state-group/capsule-cli's release.yml and stay verifiable under that
+# published at action-state-group/capsule-cli were built by that repository's
+# release.yml and stay verifiable under that
 # repository and workflow identity (capsulectl/docs/RELEASING.md).
 #
 # Nothing is published until a release reviewer approves the run

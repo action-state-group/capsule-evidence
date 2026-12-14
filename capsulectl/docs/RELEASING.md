@@ -2,9 +2,10 @@
 
 How a capsulectl release is cut, approved, verified and shipped from this
 repository. A release is the tag `capsulectl/vX.Y.Z` (for example
-`capsulectl/v0.1.1`); the examples use `vX.Y.Z` for the version. A version with
-a hyphen (`v0.1.0-rcNN`, `v1.0.0-beta1`) is a pre-release and follows the same
-steps. The tag runs
+`capsulectl/v0.1.1`); the examples use `vX.Y.Z` for the version. capsulectl
+releases are plain `vX.Y.Z` tags and are not numbered as release candidates; a
+version with a hyphen would be published as a pre-release, which the workflow
+supports but a capsulectl release does not use. The tag runs
 [`capsulectl-release.yml`](../../.github/workflows/capsulectl-release.yml),
 which runs [`scripts/release-build.sh`](../scripts/release-build.sh). What each
 release proves, and how an outsider checks it, is in
@@ -69,8 +70,8 @@ D. **The repository settings are applied and read back.** From the repository
    environment on first use, with no reviewers, so a run in an environment that
    was never configured would publish without anyone's approval; the workflow
    also stops before building when its environment has no required reviewer.
-   The first release from this repository is a pre-release (`-rc`), which
-   proves the whole path, the guard included, before a full release.
+   The first release from this repository is a plain `vX.Y.Z` release; the
+   guard stops it before anything is built if the settings are not in place.
 
 ## Who releases
 
@@ -85,7 +86,7 @@ reviewer approves it. Nothing is built or published before that.
 | Tag | Environment | Who may approve the run |
 | --- | --- | --- |
 | a full release (`capsulectl/v0.1.1`) | `capsulectl-release` | either reviewer, including whoever pushed the tag |
-| a pre-release, with a hyphen (`capsulectl/v0.1.0-rcNN`) | `capsulectl-release-candidate` | either reviewer, including whoever pushed the tag |
+| a pre-release, with a hyphen (not used for capsulectl releases) | `capsulectl-release-candidate` | either reviewer, including whoever pushed the tag |
 
 ## The cut
 
