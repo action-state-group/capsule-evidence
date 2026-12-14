@@ -99,3 +99,23 @@ fn a_flipped_record_signature_is_refused() {
     let err = verify_bundle_with_keys(&serde_json::to_vec(&tree).unwrap(), &[public]).unwrap_err();
     assert!(err.0.contains("record signatures"), "{}", err.0);
 }
+
+#[test]
+fn a_key_does_not_turn_a_refusal_into_success() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../go/store/testdata/derived-report/bundle.json");
+    let mut tree: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut cose = tree["checkpoint"]["cose"]
+        .as_str()
+        .unwrap()
+        .as_bytes()
+        .to_vec();
+    let at = cose.len() - 5;
+    cose[at] = if cose[at] == b'A' { b'B' } else { b'A' };
+    tree["checkpoint"]["cose"] = Value::String(String::from_utf8(cose).unwrap());
+    let tampered = serde_json::to_vec(&tree).unwrap();
+    assert!(verify_bundle(&tampered).is_err());
+
+    let (_, _, public) = fixture();
+    assert!(verify_bundle_with_keys(&tampered, &[public]).is_err());
+}

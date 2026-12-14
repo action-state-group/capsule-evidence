@@ -129,3 +129,37 @@ func TestVerifyBundleWithKeysRefusesAFlippedRecordSignature(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalid)
 	assert.Contains(t, err.Error(), "record signatures")
 }
+
+// tamperedEd25519Bundle is an Ed25519 bundle whose checkpoint signature has a
+// flipped character: plain VerifyBundle refuses it.
+func tamperedEd25519Bundle(t *testing.T) []byte {
+	t.Helper()
+	data, err := os.ReadFile("testdata/derived-report/bundle.json")
+	require.NoError(t, err)
+	var tree map[string]any
+	require.NoError(t, json.Unmarshal(data, &tree))
+	member := tree["checkpoint"].(map[string]any)
+	cose := []byte(member["cose"].(string))
+	at := len(cose) - 5
+	if cose[at] == 'A' {
+		cose[at] = 'B'
+	} else {
+		cose[at] = 'A'
+	}
+	member["cose"] = string(cose)
+	out, err := json.Marshal(tree)
+	require.NoError(t, err)
+	return out
+}
+
+func TestVerifyBundleWithKeysDoesNotTurnARefusalIntoSuccess(t *testing.T) {
+	tampered := tamperedEd25519Bundle(t)
+	_, err := VerifyBundle(tampered)
+	require.ErrorIs(t, err, ErrInvalid)
+
+	// A key of another algorithm (the ML-DSA key) cannot cover the Ed25519
+	// checkpoint, but it must not make the tampered bundle return no error.
+	_, _, public := mldsaDefaultBundle(t)
+	_, err = VerifyBundleWithKeys(tampered, public)
+	require.ErrorIs(t, err, ErrInvalid)
+}

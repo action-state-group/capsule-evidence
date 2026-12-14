@@ -930,6 +930,16 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	}
 	result := aacbundle.VerifyBundleWithOptions(decoded, options)
 	if len(publicKeys) > 0 {
+		// The keys only add authentication: what the plain verifier, with no keys,
+		// refuses stays refused (a checkpoint signed with the key it carries and
+		// tampered is not downgraded to "no covering key" by a key of another
+		// algorithm).
+		plain := aacbundle.VerifyBundleWithOptions(decoded, aacbundle.Options{})
+		for _, claim := range []aacbundle.ClaimResult{plain.GraphClosure, plain.IntervalCoverage, plain.PerRecordMembership} {
+			if claim.Status == "fail" {
+				return VerifiedBundle{}, fmt.Errorf("%w: bundle verification failed: %v", ErrInvalid, claim.Findings)
+			}
+		}
 		// A caller that gives keys wants the signatures judged: a record whose
 		// producer signature fails (under the keys given, or the key it
 		// carries) is refused, not read beside a passing checkpoint. A record
