@@ -237,7 +237,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "capsule-emit-artifact",
- "checkpointed-local-log 0.8.0",
+ "checkpointed-local-log 0.9.0",
  "chrono",
  "coset",
  "ed25519-dalek",
@@ -283,7 +283,7 @@ dependencies = [
  "agent-action-capsule",
  "base64 0.22.1",
  "capsule-emit-artifact",
- "checkpointed-local-log 0.8.0",
+ "checkpointed-local-log 0.9.0",
  "ciborium",
  "coset",
  "ed25519-dalek",
@@ -307,7 +307,7 @@ dependencies = [
  "base64 0.22.1",
  "capsule-emit-artifact",
  "capsule-emit-store",
- "checkpointed-local-log 0.8.0",
+ "checkpointed-local-log 0.9.0",
  "ciborium",
  "ed25519-dalek",
  "evidence-request",
@@ -372,6 +372,27 @@ name = "checkpointed-local-log"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "80a269a5dc4e02172b78ab963dcb261af244523350433bbcb4a85df7e7373df7"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "coset",
+ "ed25519-dalek",
+ "flate2",
+ "hex",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 1.0.69",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "checkpointed-local-log"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9c8feee98737b726b32a1e55e9db31df471c6d7ce647f7810c4e18f68c65369"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
