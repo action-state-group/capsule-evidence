@@ -8,9 +8,9 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## 0.23.0 — 2026-12-14
 
-### Changed (python, ts, breaking): the first release under the `capsule-evidence` name
+### Changed (python, ts, breaking): the releases under the `capsule-evidence` name
 
-PyPI `capsule-evidence` 0.23.0 (import `capsule_evidence`) and npm `@action-state-group/capsule-evidence` 0.4.0 continue `capsule-emit` 0.22.0 and `@action-state-group/capsule-emit` 0.3.2, which are the last releases under the old names and say so. Change the dependency name and the import (`capsule_emit` -> `capsule_evidence`, the console script `capsule-emit` -> `capsule-evidence`); the library behavior, the wire formats and the on-disk ledger layout are unchanged, so existing ledgers, signed records and pinned vectors keep working. The Go module is `github.com/action-state-group/capsule-evidence/go`; the old path's last release, `go/v0.7.1`, carries a deprecation notice. The crates `capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` are published separately.
+PyPI `capsule-evidence` 0.23.0 (import `capsule_evidence`) and npm `@action-state-group/capsule-evidence` 0.4.0 (the name's first automated release; 0.3.2 was uploaded by hand from the rename commit to create the package) continue `capsule-emit` 0.22.0 and `@action-state-group/capsule-emit` 0.3.2, which are the last releases under the old names and say so. Change the dependency name and the import (`capsule_emit` -> `capsule_evidence`, the console scripts `capsule-emit`, `capsule-emit-server` and `capsule-emit-agentgateway` -> `capsule-evidence`, `capsule-evidence-server` and `capsule-evidence-agentgateway`); the library behavior, the wire formats and the on-disk ledger layout are unchanged, so existing ledgers, signed records and pinned vectors keep working. The Go module is `github.com/action-state-group/capsule-evidence/go`; the old path's last release, `go/v0.7.1`, carries a deprecation notice. The crates `capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` are published separately.
 
 ## 0.22.0 — 2026-12-14
 
