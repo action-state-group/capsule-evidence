@@ -95,7 +95,7 @@ reviewer approves it. Nothing is built or published before that.
    ```sh
    git fetch origin && git checkout main && git pull --ff-only
    git rev-parse HEAD      # the merge commit to tag: record it
-   TAG=capsulectl/vX.Y.Z; COMMIT=<merge-commit>
+   TAG=capsulectl/vX.Y.Z; COMMIT="$(git rev-parse HEAD)"
    capsulectl/scripts/check-release-version.sh "$TAG" \
      && git tag -a "$TAG" "$COMMIT" -m "capsulectl ${TAG#capsulectl/}" && git push origin "$TAG"
    ```
@@ -119,7 +119,7 @@ reviewer approves it. Nothing is built or published before that.
 
    ```sh
    set -e
-   V=vX.Y.Z; R=action-state-group/capsule-evidence; COMMIT=<the full commit recorded in step 1>
+   V=vX.Y.Z; R=action-state-group/capsule-evidence; COMMIT="<the full commit recorded in step 1>"
    gh release download "capsulectl/$V" --repo "$R"
    sha256sum -c SHA256SUMS
    for f in capsulectl-"$V"-*-*; do

@@ -64,7 +64,7 @@ jobs:
         with:
           go-version-file: capsulectl/go.mod
           cache: false
-      - name: Check the environment this run is in requires a reviewer
+      - name: Check the environment this run is in requires a reviewer and no admin bypass
         # GitHub creates a deployment environment on first use, with no
         # reviewers, and a run in one would publish unapproved. A run that
         # reached this step was not held for approval by an environment with
@@ -73,8 +73,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ENVIRONMENT: ${{ contains(github.ref_name, '-') && 'capsulectl-release-candidate' || 'capsulectl-release' }}
         run: |
-          rules="$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')"
-          [ "$rules" -ge 1 ] || { echo "environment $ENVIRONMENT has no required reviewer: apply capsulectl/scripts/release-settings.sh"; exit 1; }
+          held="$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT" --jq '.can_admins_bypass == false and ([.protection_rules[] | select(.type == "required_reviewers" and (.reviewers | length) > 0)] | length) >= 1')"
+          [ "$held" = true ] || { echo "environment $ENVIRONMENT has no required reviewer, or lets admins bypass it: apply capsulectl/scripts/release-settings.sh"; exit 1; }
       - name: Check the tag follows the release tag policy
         # The policy of cli/plugin_install.go (releaseTagPolicy), which makes a
         # core whose version matches it a release build, plus canonical
