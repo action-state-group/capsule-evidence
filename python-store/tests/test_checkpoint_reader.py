@@ -78,9 +78,12 @@ def test_the_fully_specified_ed25519_alg_is_verified_as_eddsa_is(label):
 
 
 @pytest.mark.parametrize("label", ["first", "second"])
-def test_a_log_size_of_two_to_the_fiftieth_or_more_is_refused_as_go_refuses_it(label):
-    """The draft sets no size bound; Go v0.6.0 (wire02SizeBound) refuses 2^50 and above."""
-    assert parity.python_verdict(CASES[f"{label}-claims-log-size-2^51-1"]) != "accept"
+def test_the_log_size_bound_is_two_to_the_fiftieth_as_go_has_it(label):
+    """The draft sets no size bound; Go v0.6.0 (wire02SizeBound) accepts the last
+    size below 2^50 and refuses 2^50 and above."""
+    assert parity.python_verdict(CASES[f"{label}-claims-log-size-2^50-1"]) == "accept"
+    for name in ("2^50", "2^51-1"):
+        assert "is not a complete MMR size" in parity.python_verdict(CASES[f"{label}-claims-log-size-{name}"])
 
 
 @pytest.mark.parametrize("label", ["first", "second"])
@@ -91,3 +94,13 @@ def test_a_non_shortest_unprotected_head_is_pinned_as_a_go_departure(label):
     name = f"{label}-outer-unprotected-noncanonical-empty"
     assert parity.python_verdict(CASES[name]) == "accept"
     assert parity.departure(name)[0] == "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_a_claims_map_nested_past_go_s_sixteen_levels_is_pinned_as_a_go_departure(label):
+    """-03 sets no nesting limit, so the spec accepts a cadence or an unknown claim
+    nested 17 levels where Go v0.6.0 refuses; 16 levels both accept."""
+    assert parity.python_verdict(CASES[f"{label}-claims-extra-depth-16"]) == "accept"
+    for name in ("extra-depth-17", "cadence-depth-17"):
+        assert parity.python_verdict(CASES[f"{label}-claims-{name}"]) == "accept"
+        assert parity.departure(f"{label}-claims-{name}")[0] == "accept"

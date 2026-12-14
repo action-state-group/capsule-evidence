@@ -67,7 +67,9 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("claims-issued-at-leap-second-1990-offset", "accept", "RFC 3339 §5.8: the same leap second at -08:00"),
     ("claims-issued-at-leap-second-2016", "accept", "RFC 3339 §5.7: 23:59:60 UTC on a leap-second day"),
     ("claims-extra-nonscalar-keys", "accept", _MUST_IGNORE + "; RFC 8949 §3.1: any data item is a map key"),
-    ("claims-extra-depth-32", "accept", _MUST_IGNORE + "; 32 levels, Go's decoder limit (the spec sets none)"),
+    ("claims-extra-depth-17", "accept", _MUST_IGNORE + "; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
+    ("claims-cadence-depth-17", "accept", "-03 Table 1: cadence is OPTIONAL and the draft names no refusal; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
+    ("claims-extra-depth-32", "accept", _MUST_IGNORE + "; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
     ("claims-extra-one-and-true", "accept", _MUST_IGNORE + "; RFC 8949 §5.6.1: 1 and true are different keys"),
 ]
 
@@ -199,6 +201,12 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
     first_of_size = {k: v for k, v in claims.items() if k != "consistency_proof"}
     claims_case("log-size-2^51-1", dict(first_of_size, log_size=(1 << 51) - 1, prev_size=0, prev_commitment=b"",
                                         commitment=cbor2.dumps([claims_peak(claims)])))
+    # The bound of Go v0.6.0 (wire02SizeBound): 2^50-1 is the last size below it, one mountain;
+    # 2^50 is a complete size too (two peaks) and the first one refused.
+    claims_case("log-size-2^50-1", dict(first_of_size, log_size=(1 << 50) - 1, prev_size=0, prev_commitment=b"",
+                                        commitment=cbor2.dumps([claims_peak(claims)])))
+    claims_case("log-size-2^50", dict(first_of_size, log_size=1 << 50, prev_size=0, prev_commitment=b"",
+                                      commitment=cbor2.dumps([claims_peak(claims)] * 2)))
     claims_case("log-size-2^54-1", dict(first_of_size, log_size=(1 << 54) - 1, prev_size=0, prev_commitment=b"",
                                         commitment=cbor2.dumps([claims_peak(claims)])))
     claims_case("oversized", dict(claims, padding=bytes(70000)))
@@ -211,6 +219,13 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
         nested = [nested]
     claims_case("extra-depth-32", dict(claims, extra=nested))  # the claims map is the 32nd level
     claims_case("extra-depth-33", dict(claims, extra=[nested]))
+    # Go v0.6.0 reads at most 16 levels of a claims map (strictMaxDepth), before it looks at any claim.
+    shallow: object = 0
+    for _ in range(15):
+        shallow = [shallow]
+    claims_case("extra-depth-16", dict(claims, extra=shallow))
+    claims_case("extra-depth-17", dict(claims, extra=[shallow]))
+    claims_case("cadence-depth-17", dict(claims, cadence=[shallow]))
     claims_case("log-size-bignum", claims, payload_with(claims, "log_size", "c2" + cbor2.dumps(claims["log_size"].to_bytes(2, "big")).hex()))
     claims_case("extra-simple-two-byte", claims, payload_with(claims, "extra", "f800"))
     claims_case("extra-one-and-true", claims, payload_with(claims, "extra", raw_map([(1, "a"), (True, "b")]).hex()))
