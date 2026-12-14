@@ -9,6 +9,7 @@
   "allowed_repositories": [
     "agent-action-capsule",
     "capsule-emit",
+    "capsule-evidence",
     "checkpointed-local-log",
     "scitt-cose"
   ],
@@ -19,6 +20,7 @@
     "npm": {
       "@action-state-group/agent-action-capsule": "agent-action-capsule",
       "@action-state-group/capsule-emit": "capsule-emit",
+      "@action-state-group/capsule-evidence": "capsule-evidence",
       "@action-state-group/capsule-viewer": "capsule-viewer",
       "@action-state-group/cll": "checkpointed-local-log",
       "agent-action-capsule": "capsule-emit-js"
@@ -27,6 +29,8 @@
       "agent-action-capsule": "agent-action-capsule",
       "capsule-emit": "capsule-emit",
       "capsule-engine": "capsule-engine",
+      "capsule-evidence": "capsule-evidence",
+      "capsule-evidence-store": "capsule-evidence",
       "checkpointed-local-log": "checkpointed-local-log",
       "scitt-cose": "scitt-cose"
     },
@@ -34,6 +38,9 @@
       "agent-action-capsule": "agent-action-capsule",
       "capsule-emit": "capsule-emit",
       "capsule-emit-artifact": "capsule-emit",
+      "capsule-evidence": "capsule-evidence",
+      "capsule-evidence-artifact": "capsule-evidence",
+      "capsule-evidence-store": "capsule-evidence",
       "checkpointed-local-log": "checkpointed-local-log",
       "cll": "checkpointed-local-log",
       "evidence-request": "agent-action-capsule",
