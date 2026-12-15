@@ -37,14 +37,18 @@ This walk-through keeps both keys in one account to show the flow. That is a dem
 
 ## Run it
 
-    capsulectl record action --profile demo --name deploy -- echo deployed      # allow: the command ran
-    capsulectl record action --profile demo --name wipe -- echo wiped           # ask_human: exit 7, did not run
+    capsulectl record action --profile demo --name deploy -- echo deployed
+    capsulectl record action --profile demo --name wipe -- echo wiped
+
+The first is allowed and the command runs. The second is `ask_human`: exit 7, the command did not run.
 
 The ask names `answer_capsule_id`. The person reads it and answers; the agent then reruns the same command with the approval, once:
 
     capsulectl get --profile demo --capsule-id ANSWER_ID --raw --output answer.json
     capsulectl record answer --profile person --check answer.json --allow --reason "checked with the owner" --out approval.json
-    capsulectl record action --profile demo --name wipe --approval approval.json -- echo wiped   # allow_by_human
+    capsulectl record action --profile demo --name wipe --approval approval.json -- echo wiped
+
+The rerun answers `allow_by_human` and the command runs. (Keep comments out of the command lines you paste: the approval binds the exact argument list, and an interactive zsh passes a `#` comment as arguments.)
 
 An approval works for the same command once; a second use says "approval used, command did not run, ask again". A name the plugin does not allow is refused (exit 8) and the command does not run.
 
