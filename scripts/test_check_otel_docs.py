@@ -342,12 +342,12 @@ class GuideTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
-        self.repo = root / "evidencebook-skills"
+        self.repo = root / "evidencebook"
         (self.repo / "skills" / "otel-capsules").mkdir(parents=True)
         git(self.repo, "init", "--quiet")
         (self.repo / check_otel_docs.GUIDE_PATH).write_text(SKILL, encoding="utf-8")
         self.sha = commit(self.repo, "skill")
-        self.base = f"https://github.com/action-state-group/evidencebook-skills/blob/{self.sha}/"
+        self.base = f"https://github.com/action-state-group/evidencebook/blob/{self.sha}/"
 
     def test_render_drops_front_matter_and_makes_links_absolute(self) -> None:
         page = check_otel_docs.render_guide(SKILL, self.sha)
@@ -357,7 +357,7 @@ class GuideTest(unittest.TestCase):
         self.assertIn("--write-guide", page)
         self.assertIn(f"[the sibling]({self.base}skills/otel-capsules/AGENTS.md)", page)
         self.assertIn(f"[a parent file]({self.base}skills/README.md#top)", page)
-        raw = f"https://raw.githubusercontent.com/action-state-group/evidencebook-skills/{self.sha}/"
+        raw = f"https://raw.githubusercontent.com/action-state-group/evidencebook/{self.sha}/"
         self.assertIn(f"![a picture]({raw}skills/otel-capsules/img/x.png)", page)
         self.assertIn(f"[a query]({self.base}skills/otel-capsules/notes/q.md?plain=1#L2)", page)
         self.assertIn("`[code](AGENTS.md)`", page)
@@ -417,11 +417,11 @@ class GuideTest(unittest.TestCase):
         self.assertIn(title, check_otel_docs.render_guide(f"# T\n\n{title}\n", self.sha))
         with self.assertRaisesRegex(ValueError, "without changing anything else"):
             check_otel_docs.render_guide("# T\n\n[a](<a b.md>)\n", self.sha)
-        with self.assertRaisesRegex(ValueError, "leaves evidencebook-skills"):
+        with self.assertRaisesRegex(ValueError, "leaves evidencebook"):
             check_otel_docs.render_guide("# T\n\n[out](../../../x.md)\n", self.sha)
 
     def test_check_guide(self) -> None:
-        sources = check_otel_docs.Sources({"evidencebook-skills": self.repo})
+        sources = check_otel_docs.Sources({"evidencebook": self.repo})
         self.addCleanup(sources.close)
         good = check_otel_docs.render_guide(SKILL, self.sha)
         self.assertEqual(check_otel_docs.check_guide(good, sources, self.sha), [])
@@ -463,7 +463,7 @@ class GuideTest(unittest.TestCase):
         (self.repo / check_otel_docs.GUIDE_PATH).write_text(
             SKILL.replace("sibling", "unpinned"), encoding="utf-8"
         )
-        sources = ["--source", f"capsule-examples={examples}", "--source", f"evidencebook-skills={self.repo}"]
+        sources = ["--source", f"capsule-examples={examples}", "--source", f"evidencebook={self.repo}"]
         patches = (
             mock.patch.object(check_otel_docs, "DEFAULT_PAGE", options),
             mock.patch.object(check_otel_docs, "GUIDE_PAGE", guide),
@@ -485,7 +485,7 @@ class GuideTest(unittest.TestCase):
             )
             err.truncate(0)
             self.assertEqual(check_otel_docs.main(sources), 1)
-            self.assertIn("agent-guide.md: differs from what evidencebook-skills/", err.getvalue())
+            self.assertIn("agent-guide.md: differs from what evidencebook/", err.getvalue())
             self.assertIn("sib1ing", err.getvalue())
             # An explicit PAGE checks only that page, as an options page, even when it is the default one.
             guide.unlink()
