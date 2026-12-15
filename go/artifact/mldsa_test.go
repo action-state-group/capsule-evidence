@@ -169,6 +169,9 @@ func TestResolveStoredKeys(t *testing.T) {
 			never := withStoredKey(record, artifact.Artifact{State: artifact.NeverRetained})
 			_, err = artifact.Verify(never, nil, on, artifact.AnySigner())
 			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a key never retained is not held either")
+			_, err = artifact.Verify(never, nil, on, artifact.AnySigner(), artifact.ResolveKeys(other))
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a key never retained plus another signer's key is not checked either")
 			// A malformed artifact is not a key that is merely missing.
 			for name, bad := range map[string]artifact.Artifact{
 				"present without content": {State: artifact.Present},

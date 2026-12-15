@@ -21,7 +21,8 @@ import (
 // artifact.ErrKeyUnresolvable (which also matches artifact.ErrInvalid), and so
 // does a purged one with only another signer's key supplied; a wrong stored key
 // reports artifact.ErrInvalid only. It skips a backend without
-// OpenWithOptions or a shared backing (two stores over one backing).
+// OpenWithOptions, and, on a backend without a shared backing, only the cases
+// that need two stores over one backing.
 func RunStoredKeys[B any](t *testing.T, h Harness[B]) {
 	t.Helper()
 	t.Run("stored_keys", func(t *testing.T) { runStoredKeys(t, h) })
