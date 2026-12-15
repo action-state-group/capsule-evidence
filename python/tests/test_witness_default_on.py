@@ -351,41 +351,69 @@ def test_many_emits_below_cadence_still_never_import_checkpoint(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# (e) crossing cadence *is* what imports checkpoint -- the mutant this file's
-#     "never imports" tests guard against a false positive on (every check
-#     must be able to fail).
+# (e) the library's own code imports ``cll.checkpoint``, never its own
+#     deprecated ``capsule_evidence.checkpoint`` alias (capsule-evidence#725),
+#     so a caller sees no DeprecationWarning from the witness path. (This
+#     replaces the old check that crossing the cadence loads the alias.)
 # ---------------------------------------------------------------------------
 
 
-def test_crossing_cadence_does_import_checkpoint_subpackage(tmp_path, stub_ts):
-    ts_url, _ = stub_ts
+def test_library_never_imports_its_deprecated_checkpoint_alias():
+    import ast
+    import pathlib
+
+    import capsule_evidence
+
+    package = pathlib.Path(capsule_evidence.__file__).parent
+    offenders = []
+    for path in package.rglob("*.py"):
+        relative = path.relative_to(package)
+        if relative.parts[0] == "checkpoint":
+            continue  # the alias package itself
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom):
+                module = node.module or ""
+                alias = (node.level == 1 and (module == "checkpoint" or module.startswith("checkpoint."))) or (
+                    node.level == 0 and module.startswith("capsule_evidence.checkpoint")
+                )
+                if alias or (node.level == 1 and not module and any(a.name == "checkpoint" for a in node.names)):
+                    offenders.append(f"{relative}:{node.lineno}")
+            elif isinstance(node, ast.Import):
+                offenders += [
+                    f"{relative}:{node.lineno}" for a in node.names if a.name.startswith("capsule_evidence.checkpoint")
+                ]
+    assert not offenders, offenders
+
+
+def test_witness_path_raises_no_deprecation_warning(tmp_path, stub_ts):
+    ts_url, received = stub_ts
     script = (
-        "import sys\n"
+        "import sys, os, time\n"
         "sys.path.insert(0, {!r})\n"
-        "import os\n"
         "os.environ['CAPSULE_WITNESS_CADENCE_ENTRIES'] = '2'\n"
         "import capsule_evidence\n"
+        "from capsule_evidence import ledger_layout\n"
+        "ledger_layout._allow_new_flat = True  # as tests/conftest.py does for the suite\n"
+        "ledger_layout._warn_flat_writes = False\n"
+        "from capsule_evidence import signing\n"
+        "signing.DEFAULT_ALGORITHM = 'EdDSA'  # the stub witness takes Ed25519 checkpoints\n"
         "for i in range(3):\n"
         "    capsule_evidence.seal(None, action=f'action-{{i}}', operator='acme', anchor=False, "
         "ledger={!r}, witness_url={!r})\n"
-        "import time\n"
-        "for _ in range(200):\n"
-        "    if 'capsule_evidence.checkpoint' in sys.modules:\n"
-        "        break\n"
-        "    time.sleep(0.01)\n"
-        "assert 'capsule_evidence.checkpoint' in sys.modules, ("
-        "'crossing the cadence threshold never imported capsule_evidence.checkpoint at all -- "
-        "the default wiring is not actually running')\n"
+        "time.sleep(2)\n"
+        "assert 'capsule_evidence.checkpoint' not in sys.modules, 'the deprecated alias was imported'\n"
         "print('OK')\n"
-    ).format(_WORKTREE_ROOT, str(tmp_path / "capsule-ledger"), ts_url)
+    ).format(_WORKTREE_ROOT, str(tmp_path / "ledger.jsonl"), ts_url)
     result = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-W", "error:capsule_evidence.checkpoint:DeprecationWarning", "-c", script],
         capture_output=True,
         text=True,
         timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "OK" in result.stdout
+    assert "compatibility alias" not in result.stderr, result.stderr
+    assert received, "crossing the cadence never reached the witness, so this checked nothing: " + result.stderr
 
 
 # ---------------------------------------------------------------------------

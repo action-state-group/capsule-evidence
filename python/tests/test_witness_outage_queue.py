@@ -404,7 +404,7 @@ def test_retry_stops_at_first_failure_per_witness_still_down(tmp_path, monkeypat
         calls.append(result["mmr_size"])
         raise ConnectionError("still down")
 
-    import capsule_evidence.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", _counting_register_checkpoint)
 

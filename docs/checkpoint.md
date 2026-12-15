@@ -451,6 +451,14 @@ confirmed IS that witness's pending backlog, computed fresh on demand
   small `checkpoint_witness_backfill` ledger entry citing the original
   checkpoint's `entry_digest` — never a mutation of the original stamp.
 
+**What counts as confirmed.** When `CAPSULE_WITNESS_DIRECTORY` names a witness
+directory that holds a key for a witness's URL, a receipt (a checkpoint's own,
+or a `checkpoint_witness_backfill` line) settles that witness's backlog only
+if it verifies against the checkpoint under that key; a receipt that does not
+verify is ignored, so the checkpoint is sent again. With no directory, an
+unreadable one (which also warns) or none that lists a key for the URL, nothing
+can be verified, and the backlog trusts whoever can write the ledger.
+
 **Per-witness cursors.** With more than one witness configured,
 `witness.retry_pending_witness_stamps(ledger_path, ts_url=...)` drains each
 one's backlog independently: one witness still down stops (at its own

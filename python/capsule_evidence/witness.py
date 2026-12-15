@@ -666,7 +666,7 @@ def _get_state(ledger_path: str, signer: _signing.Signer | None = None) -> _Witn
     second one. When omitted (a caller driving ``maybe_checkpoint`` directly)
     it is resolved here, against this same ``ledger_path``, with that same
     precedence."""
-    from .checkpoint import MmrLedger
+    from cll.checkpoint import MmrLedger
 
     key = _resolve_key(ledger_path)
     with _state_lock:
@@ -728,7 +728,7 @@ def _build_checkpoint_cose_hex(
     try/except, not run unguarded before it.
     """
     try:
-        from .checkpoint.cose_wire import checkpoint_to_cose
+        from cll.checkpoint.cose_wire import checkpoint_to_cose
 
         new_peak_hashes = mmr.peak_hashes_at(cp.mmr_size)
         prev_peak_hashes = mmr.peak_hashes_at(prev_before.mmr_size) if prev_before is not None else None
@@ -957,9 +957,8 @@ def _receipt_grade(
     try:
         import base64
 
+        from cll.checkpoint import StampVerdict
         from scitt_cose import verify_receipt
-
-        from .checkpoint import StampVerdict
     except ImportError:
         # scitt_cose isn't installed here -- it is not a required dependency,
         # and without it nothing can be verified, so the documented None.
@@ -1035,7 +1034,7 @@ class CheckpointWitnessState:
         alone, so a late backfilled stamp flips this to WITNESSED without
         needing the checkpoint's own, never-updated ``.witnesses`` list to
         change."""
-        from .checkpoint import Grade, StampVerdict
+        from cll.checkpoint import Grade, StampVerdict
 
         return (
             Grade.WITNESSED
@@ -1101,7 +1100,8 @@ def checkpoint_witness_states(
     the ledger twice. ``entries`` are the ledger's, when the caller has
     already read them.
     """
-    from .checkpoint import CheckpointRecord, WitnessRecord
+    from cll.checkpoint import CheckpointRecord, WitnessRecord
+
     from .ledger import CHECKPOINT_STAMP_KIND, WITNESS_BACKFILL_KIND
 
     checkpoints: dict[str, Any] = {}
@@ -1135,16 +1135,16 @@ def checkpoint_witness_states(
             wr = WitnessRecord.from_dict(entry["witness"])
             backfills.setdefault(entry["checkpoint_entry_digest"], []).append(wr)
 
-    from .sql_ledger_read import is_sql_ledger
-
-    sql = is_sql_ledger(ledger_path)
     states = []
     for digest in order:
         cp = checkpoints[digest]
         receipts = (*cp.witnesses, *backfills.get(digest, ()))
         effective = {w.ts_url: w for w in receipts}
-        if sql:  # a file ledger's drain decides what to resend from this map
-            effective = _under_directory(cp, effective, receipts, cose_hexes[digest])
+        # The drain resends whatever is missing from this map, so a receipt
+        # for a URL whose key the witness directory holds counts as delivered
+        # only if it verifies (capsule-evidence#642). With no directory, or no
+        # key for the URL, nothing can be verified and the ledger writer is trusted.
+        effective = _under_directory(cp, effective, receipts, cose_hexes[digest])
         states.append(CheckpointWitnessState(digest, cp, effective, cose_hexes[digest], receipts))
     return states
 
@@ -1288,8 +1288,9 @@ def _register_with(
     ``rekor`` witness raises and is retried later from the backlog. ``keys``
     are the public keys an ML-DSA checkpoint may be signed with: the one that
     signed it is sent to a ``cll`` witness in ``Checkpoint-Key``."""
+    from cll.checkpoint import register_checkpoint
+
     from . import witness_bindings as wb
-    from .checkpoint import register_checkpoint
 
     binding = wb.binding_of(url)
     limit = {} if timeout is None else {"timeout": timeout}
@@ -1437,7 +1438,7 @@ def _checkpoint_timestamp() -> str:
 def _build_and_register(state: _WitnessState, ts_urls: list[str], *, stub: bool = False) -> bool | None:
     """Builds and sends the next checkpoint; ``False`` when it was dropped
     because the signing key rotated while it was built."""
-    from .checkpoint import (
+    from cll.checkpoint import (
         STUB_TS_URL,
         CheckpointError,
         RollbackError,

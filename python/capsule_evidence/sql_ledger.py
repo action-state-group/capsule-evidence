@@ -210,33 +210,10 @@ def _retry(run: Callable[[], T]) -> T:
     raise AssertionError("unreachable")
 
 
-def _sqlite_identity(connection: Any) -> tuple:
-    for _, schema, path in connection.execute("PRAGMA database_list"):
-        if schema == "main" and path:
-            return ("sqlite", os.path.realpath(path))
-    raise RefusedError("an in-memory database cannot hold a ledger")
-
-
-def _mysql_identity(connection: Any) -> tuple:
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT @@server_uuid, DATABASE()")
-        return ("mysql", *cursor.fetchone())
-
-
 def _postgres_store_tables() -> list:
     from .artifact.postgres import SCHEMA
 
     return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
-
-
-def _postgres_identity(connection: Any) -> tuple:
-    return (
-        "postgres",
-        *connection.execute(
-            "SELECT (SELECT system_identifier FROM pg_control_system()),"
-            " (SELECT oid::bigint FROM pg_database WHERE datname=current_database())"
-        ).fetchone(),
-    )
 
 
 def _postgres_store_ready(connection: Any) -> bool:
@@ -401,15 +378,16 @@ class SqlLedger:
         one_session: bool = False,
     ) -> SqlLedger:
         """Composes a CLL backend with an artifact store, refusing a pair that
-        cannot share a transaction. Internal: CLL's interface does not tell a
-        backend's log id, so only :meth:`open`, which gives both one name, may
-        call it. Takes no write lock."""
+        cannot share a transaction. Internal: :meth:`open` gives the log and
+        the store one name. Takes no write lock."""
         if not callable(getattr(log, "transaction", None)):
             raise RefusedError("the log has no transaction capability")
         if not callable(getattr(records, "put_tx", None)):
             raise RefusedError("the artifact store has no transaction capability")
         if records.namespace != name:
             raise RefusedError("the artifact store's namespace is not the ledger name")
+        if log.log_id != name:
+            raise RefusedError("the log's id is not the ledger name")
         self = object.__new__(cls)
         self.name = name
         self.checkpoint_log_id = checkpoint_log_id
@@ -424,7 +402,7 @@ class SqlLedger:
         self._signed_with: tuple = ()  # of the signer that last published here
         try:
             self._identity = identity(records_connection)
-            self._check_pair(self._log_connection())
+            self._check_log()
         except RefusedError:
             raise
         except Exception as exc:
@@ -441,8 +419,8 @@ class SqlLedger:
         return (*config.keys, *config.trusted, *self._signed_with)
 
     def _log_connection(self) -> Any:
-        # CLL gives the connection only inside transaction(), which takes the
-        # write lock; reading the attribute keeps opens and reads lock-free.
+        # PostgreSQL only: the artifact store reads on the log's one session,
+        # which CLL hands out only inside transaction() (the write lock).
         return self._log._connection
 
     def __repr__(self) -> str:
@@ -524,7 +502,7 @@ class SqlLedger:
                 log,
                 records,
                 checkpoint_log_id=witness._public_log_id(witness._resolve_key(str(directory))),
-                identity=_sqlite_identity,
+                identity=log_sqlite.database_identity,
                 records_connection=connection,
             )
         except BaseException:
@@ -559,7 +537,7 @@ class SqlLedger:
                 log,
                 records,
                 checkpoint_log_id=name,
-                identity=_mysql_identity,
+                identity=log_mysql.database_identity,
                 records_connection=connection,
                 reconnect=connect,
             )
@@ -605,7 +583,7 @@ class SqlLedger:
                 log,
                 records,
                 checkpoint_log_id=name,
-                identity=_postgres_identity,
+                identity=log_postgres.database_identity,
                 records_connection=connection,
                 one_session=True,
             )
@@ -642,10 +620,16 @@ class SqlLedger:
 
     # -- the pair ----------------------------------------------------------------
 
-    def _check_pair(self, log_connection: Any) -> None:
-        """The log may have reconnected, so every transaction checks that it
-        still writes the database the store reads."""
-        if self._identity_of(log_connection) != self._identity:
+    def _check_pair(self, connection: Any) -> None:
+        """A connection the log writes in a transaction (or the store's new
+        one) must be on the database the store reads."""
+        if self._identity_of(connection) != self._identity:
+            raise RefusedError("the log and the artifact store are on different databases")
+
+    def _check_log(self) -> None:
+        """The log may have reconnected, so check, without its write lock,
+        that it is still on the database the store reads."""
+        if self._log.database_identity() != self._identity:
             raise RefusedError("the log and the artifact store are on different databases")
 
     def _store(self) -> Any:
@@ -681,7 +665,7 @@ class SqlLedger:
         if self._one_session:
             self._records._conn = self._log_connection()  # the log may have reconnected
         elif self._reconnect is not None:
-            self._check_pair(self._log_connection())
+            self._check_log()
 
     def _transaction(self, work: Callable[[Any], T]) -> T:
         with self._log.transaction() as transaction:

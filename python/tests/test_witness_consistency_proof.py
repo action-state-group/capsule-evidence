@@ -189,7 +189,7 @@ def test_backlog_skips_a_checkpoint_the_witness_is_past_on_this_ledgers_chain(tm
             receipt_b64=build_stub_receipt_b64(entry_hash), leaf_index=0, tree_size=1,
         )
 
-    import capsule_evidence.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
     result = witness.retry_pending_witness_stamps(str(ledger_path), ts_url=dead_url)
@@ -206,7 +206,7 @@ def test_backlog_stops_and_warns_when_the_witness_is_behind(tmp_path, monkeypatc
         calls.append(1)
         raise _ContinuityRefused(last_accepted_mmr_size=older.mmr_size - 1)
 
-    import capsule_evidence.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
     with pytest.warns(RuntimeWarning, match="must start a new log_id"):
@@ -227,7 +227,7 @@ def test_backlog_keeps_a_witness_past_it_on_a_checkpoint_this_ledger_lacks(tmp_p
         calls.append(1)
         raise _ContinuityRefused(last_accepted_mmr_size=newer.mmr_size + 100, last_accepted_root="cd" * 32)
 
-    import capsule_evidence.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
     with pytest.warns(RuntimeWarning, match="must start a new log_id"):

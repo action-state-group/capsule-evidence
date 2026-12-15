@@ -185,8 +185,9 @@ def compute_status(
     public key``). No witness has a built-in key. ``grade_keys`` says which
     was used, or ``"none supplied"`` (then no receipt was checked).
     """
+    from cll.checkpoint import core
+
     from . import _record_class, witness
-    from .checkpoint import core
     from .ledger import read_positioned_entries
 
     # One read: the classes, the checkpoints and the leaf positions below all
@@ -281,7 +282,7 @@ def compute_status(
                 # registered with anything, so there is nothing to confirm.
                 info["confirmed"] = False
             elif not skip_network_recheck:
-                from .checkpoint import verify_receipt_offline
+                from cll.checkpoint import verify_receipt_offline
 
                 ok, errors = verify_receipt_offline(w, ts_base_url=w.ts_url)
                 info["confirmed"] = ok
@@ -316,7 +317,8 @@ def compute_status(
 
 def _grade(state: Any, trust_anchor: dict | None, directory: Any) -> Any:
     """The latest checkpoint's grade under the caller's keys only."""
-    from .checkpoint import Grade, StampVerdict
+    from cll.checkpoint import Grade, StampVerdict
+
     from .witness import stamp_verdict
 
     if directory is not None:

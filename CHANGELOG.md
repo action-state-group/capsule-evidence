@@ -6,6 +6,18 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (python): a witness backlog no longer counts an unverified receipt as delivered (#642)
+
+For a file ledger too, when `CAPSULE_WITNESS_DIRECTORY` holds a key for a witness's URL, a checkpoint's receipt (or a `checkpoint_witness_backfill` line) settles that witness's backlog only if it verifies; otherwise the checkpoint is sent again. Without a directory or a key for the URL the ledger writer is still trusted (`docs/checkpoint.md`).
+
+### Fixed (python): the witness path imports `cll.checkpoint`, not the deprecated alias (#725)
+
+`capsule_evidence.witness`, `status` and `witness_bindings` import `cll.checkpoint` directly, so callers see no `DeprecationWarning` from `push()` or the witness path. `capsule_evidence.checkpoint` stays for outside callers.
+
+### Changed (python): the SQL ledger uses checkpointed-local-log's public identity API (#712, part)
+
+The SQLite and MySQL ledgers compare databases with `database_identity` from `cll.log.<backend>` and check the log's id, and no longer read CLL's private `_connection`. The PostgreSQL ledger still shares the log's session (open question on #712).
+
 ## 0.23.0 — 2026-12-14
 
 ### Changed (python, ts, breaking): the releases under the `capsule-evidence` name

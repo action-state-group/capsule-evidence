@@ -718,7 +718,8 @@ def test_bundle_keeps_the_real_receipt_when_a_later_one_does_not_verify(witnesse
 def test_status_lists_the_real_receipt_and_counts_a_url_with_only_a_bad_one(
     witnessed_ledger, tmp_path, monkeypatch
 ):
-    from capsule_evidence import checkpoint as checkpoint_mod
+    import cll.checkpoint as checkpoint_mod
+
     from capsule_evidence import status as status_mod
     from capsule_evidence.witness import checkpoint_witness_states
 
@@ -765,10 +766,74 @@ def test_a_later_bad_receipt_does_not_change_what_the_drain_resends(witnessed_le
     before = [dict(s.effective_witnesses) for s in checkpoint_witness_states(str(path))]
     _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
     after = [s.effective_witnesses for s in checkpoint_witness_states(str(path))]
-    # The raw view keeps the later receipt, as it always did; only the shown view differs.
-    assert after[-1][url].receipt_b64 == "AAAA"
+    # Under a witness directory that holds the URL's key, the map the drain reads
+    # keeps the receipt that verifies, never the fabricated later one (#642).
+    assert after[-1][url].receipt_b64 != "AAAA"
     assert [list(a) for a in after] == [list(b) for b in before]
     assert checkpoint_witness_backlog(str(path), [url]) == {url: []}
+
+
+# -- a fabricated receipt does not count as delivered on a file ledger (#642) --
+
+
+def _forged_for_another_url(path, monkeypatch, tmp_path, *, directory="both"):
+    """``path``'s newest checkpoint with only a fabricated receipt for a second
+    witness. ``directory``: "both" lists both witnesses' keys, "first" only the
+    real one's, "none" sets no directory, "broken" names a file that is no JSON."""
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import _persist_witness_backfill, checkpoint_witness_states
+
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    other = "http://other.example"
+    newest = checkpoint_witness_states(str(path))[-1]
+    forged = WitnessRecord(ts_url=other, entry_hash="0" * 64, receipt_b64="AAAA", leaf_index=0, tree_size=1)
+    _persist_witness_backfill(newest.checkpoint, forged, str(path))
+    listed = _directory_for(url)
+    if directory == "both":
+        listed["witnesses"].append(_directory_for(other)["witnesses"][0])
+    target = tmp_path / "witnesses.json"
+    if directory == "broken":
+        target.write_text("not json")
+    else:
+        target.write_text(json.dumps(listed))
+    if directory == "none":
+        monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY", raising=False)
+    else:
+        monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(target))
+    return url, other
+
+
+def test_a_forged_backfill_does_not_settle_the_backlog_when_the_directory_holds_the_key(
+    witnessed_ledger, tmp_path, monkeypatch
+):
+    from capsule_evidence.witness import checkpoint_witness_backlog
+
+    path, _ = witnessed_ledger
+    url, other = _forged_for_another_url(path, monkeypatch, tmp_path)
+    backlog = checkpoint_witness_backlog(str(path), [url, other])
+    assert len(backlog[url]) == 0
+    assert len(backlog[other]) == 2  # both checkpoints are still owed to the witness
+
+
+@pytest.mark.parametrize("directory", ["none", "first"])
+def test_without_a_key_for_the_url_the_ledger_writer_is_trusted(witnessed_ledger, tmp_path, monkeypatch, directory):
+    from capsule_evidence.witness import checkpoint_witness_backlog
+
+    path, _ = witnessed_ledger
+    url, other = _forged_for_another_url(path, monkeypatch, tmp_path, directory=directory)
+    backlog = checkpoint_witness_backlog(str(path), [url, other])
+    assert len(backlog[url]) == 0
+    assert len(backlog[other]) == 1  # the forged receipt stands: nothing can verify it
+
+
+def test_an_unreadable_directory_keeps_the_ledger_writer_trusted_and_warns(witnessed_ledger, tmp_path, monkeypatch):
+    from capsule_evidence.witness import checkpoint_witness_backlog
+
+    path, _ = witnessed_ledger
+    url, other = _forged_for_another_url(path, monkeypatch, tmp_path, directory="broken")
+    with pytest.warns(RuntimeWarning, match="CAPSULE_WITNESS_DIRECTORY"):
+        backlog = checkpoint_witness_backlog(str(path), [url, other])
+    assert len(backlog[url]) == 0 and len(backlog[other]) == 1
 
 
 def test_the_verified_view_keeps_a_receipt_that_needs_no_stored_cose_when_it_is_not_hex(witnessed_ledger, tmp_path, monkeypatch):
@@ -815,7 +880,8 @@ def test_a_malformed_url_in_a_backfill_does_not_stop_the_filter(witnessed_ledger
 def test_status_directory_precedence_and_grade_are_independent(witnessed_ledger, tmp_path, monkeypatch):
     """The explicit directory wins the listing over the environment's; the
     grade reads only the explicit one."""
-    from capsule_evidence import checkpoint as checkpoint_mod
+    import cll.checkpoint as checkpoint_mod
+
     from capsule_evidence import status as status_mod
 
     path, _ = witnessed_ledger
@@ -841,7 +907,8 @@ def test_status_directory_precedence_and_grade_are_independent(witnessed_ledger,
 
 
 def test_a_directory_in_the_environment_never_grades(witnessed_ledger, tmp_path, monkeypatch):
-    from capsule_evidence import checkpoint as checkpoint_mod
+    import cll.checkpoint as checkpoint_mod
+
     from capsule_evidence import status as status_mod
 
     path, _ = witnessed_ledger

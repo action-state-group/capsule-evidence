@@ -271,7 +271,7 @@ def test_status_offline_skips_network_recheck(tmp_path, stub_ts, monkeypatch):
         called.append(True)
         raise AssertionError("verify_receipt_offline must not be called with offline=True")
 
-    monkeypatch.setattr("capsule_evidence.checkpoint.verify_receipt_offline", _boom)
+    monkeypatch.setattr("cll.checkpoint.verify_receipt_offline", _boom)
 
     result = status.compute_status(str(ledger_path), offline=True)
     assert not called
