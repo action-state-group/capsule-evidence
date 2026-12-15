@@ -14,12 +14,19 @@ import cbor2
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from scitt_cose.cose_sign1 import sign_sign1
 from test_sql_ledger_read import _copy
 
 import capsule_evidence
 from capsule_evidence.artifact.record import ENTRY, Record
 from capsule_evidence.cli import main
 from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import (
+    SIGNING_KEY_PATH_ENV_VAR,
+    LocalKeypairSigner,
+    _default_key_path,
+    _pem_private_bytes,
+)
 from capsule_evidence.sql_ledger import SqlLedger
 
 MISMATCH = "ledger does not match its signed checkpoint: a record was changed, removed or reordered"
@@ -236,6 +243,39 @@ def test_a_statement_refused_only_for_its_claim_order_is_not_called_a_changed_re
     last = out.strip().splitlines()[-1]
     assert code == 1
     assert last.startswith(f"ledger: INVALID: {ORDER}"), last
+    assert "changed, removed or reordered" not in out
+
+
+@pytest.mark.default_algorithm
+@pytest.mark.parametrize("kind", ["directory", "jsonl"])
+def test_a_default_ml_dsa_ledger_names_the_order_refusal_too(tmp_path, capsys, monkeypatch, kind):
+    """The shipped default key is ML-DSA-65. The statement is re-signed with the
+    ledger's own key, its payload claims reversed, so the signature holds and
+    only the order is wrong."""
+    monkeypatch.delenv(SIGNING_KEY_PATH_ENV_VAR, raising=False)
+    ledger = _build(tmp_path, kind)
+    key_path = _default_key_path(ledger)
+    assert key_path.exists()
+    signer = LocalKeypairSigner(key_path)
+    assert signer.algorithm == "ML-DSA-65"
+    key_pem = _pem_private_bytes(signer._private_key)
+
+    def reorder_with_the_ledgers_key(lines):
+        stamp = json.loads(lines[-1])
+        protected_bytes, _, payload, _ = cbor2.loads(bytes.fromhex(stamp["checkpoint_cose"])).value
+        claims = cbor2.loads(payload)
+        payload = cbor2.dumps(dict(reversed(list(claims.items()))))
+        assert payload != cbor2.dumps(claims, canonical=True)
+        statement = sign_sign1(
+            payload, alg="ML-DSA-65", private_key_pem=key_pem, protected=cbor2.loads(protected_bytes), unprotected={}
+        )
+        stamp["checkpoint_cose"] = statement.hex()
+        return [*lines[:-1], json.dumps(stamp, separators=(",", ":"))]
+
+    _rewrite(ledger, reorder_with_the_ledgers_key)
+    code, out = _verify(ledger, capsys)
+    assert code == 1
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {ORDER}")
     assert "changed, removed or reordered" not in out
 
 
