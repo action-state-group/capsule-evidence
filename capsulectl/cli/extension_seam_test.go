@@ -164,6 +164,7 @@ func TestExtensionSeamAfterRequestVectors(t *testing.T) {
 		"invalid-after-request-wrong-version.json":        "spec_version must be capsule-seal-request/v1",
 		"invalid-after-request-unknown-member.json":       "score",
 		"invalid-after-request-chain-without-parent.json": "chain parent capsule id must be 64 lowercase hex",
+		"invalid-after-request-float-payload.json":        "forbids floating-point values",
 	}
 	placeholder := regexp.MustCompile(`<id of the record the result is about>`)
 	for _, f := range files {
@@ -184,6 +185,7 @@ func TestExtensionSeamAfterRequestVectors(t *testing.T) {
 		case strings.HasPrefix(name, "invalid-after-request-"):
 			_, err := invoke(t, "", "publish", "--profile", "agent", "--request", req)
 			require.Error(t, err, name)
+			require.NotEmpty(t, refusedBecause[name], name+" needs its expected refusal")
 			assert.Contains(t, SafeError(err), refusedBecause[name], name)
 		default:
 			t.Errorf("vector %s has an unknown prefix", name)

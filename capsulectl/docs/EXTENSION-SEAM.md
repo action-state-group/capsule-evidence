@@ -12,7 +12,7 @@
 | Recorded as | a `check-answer/v0` capsule, then a `check-action-record/v0` capsule | the capsule `publish` seals, chained to the record it is about |
 | Effect on the action | the answer decides whether the command runs | none: the work already happened |
 
-The core never imports a plugin and never picks one by name. CI runs `scripts/check-neutral-deps.sh`, which fails when the module's build graph names any module that is not on its neutral list.
+The core never imports a plugin and never picks one by name. CI runs `scripts/check-neutral-deps.sh`, which fails when the module's build graph names a module of the `github.com/action-state-group` organization that is not on its neutral list.
 
 ## Before the action: a check plugin
 
