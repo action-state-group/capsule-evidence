@@ -194,7 +194,14 @@ func TestFromSignedHistory_FailedAndTerminated(t *testing.T) {
 // A result that is not JSON must stop the export: guessing a digest of it
 // would bind the capsule to something the workflow never returned.
 func TestFromSignedHistory_RefusesResultThatIsNotJSON(t *testing.T) {
-	for _, result := range []string{"not json", `{"a":1} {"b":2}`, `{"ratio":1.5}`} {
+	for _, result := range []string{
+		"not json",
+		`{"a":1} {"b":2}`,
+		`{"a":1}]`,
+		`{"ratio":1.5}`,
+		`{"a":1,"a":2}`,
+		`{"a":"\ud800"}`,
+	} {
 		events, sigs, certs := buildValidHistory(t, "wf-badresult-1", daprhistory.EventExecutionCompleted, result)
 		if capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{}); err == nil {
 			t.Errorf("result %q: expected a refusal, got capsule %v", result, capsule)

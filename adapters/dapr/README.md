@@ -179,9 +179,10 @@ why the producer has to get it right.** This profile's whole thesis is the
 may/did distinction and the refusal to claim more than the record supports; a
 reference adapter that overclaims by default would undercut it.
 
-Callers with out-of-band knowledge that a workflow genuinely passed a gate can
-set `Config.ActionType = "decide"` and supply the matching disposition — but
-that information does not exist in Dapr's history today. If Dapr later surfaces
+A caller with out-of-band knowledge that a workflow genuinely passed a gate
+would set `Config.ActionType = "decide"`, but `emit.Build` then requires a
+matching disposition, which this adapter cannot supply because that
+information does not exist in Dapr's history today, so the export is refused. If Dapr later surfaces
 human-in-the-loop approvals through Workflow, that becomes the natural
 `"decide"` case, and it's the more interesting integration.
 
@@ -231,7 +232,8 @@ verifier rather than describing the scheme in prose.)
 2. **Chain head at workflow completion.** Is there a defined "final"
    signature for a completed workflow, or is the head simply the
    last-written index? This PoC treats "last signature by index" as
-   authoritative for `effect.response_digest` / `dapr_workflow.chain_head_digest`.
+   authoritative for `dapr_workflow.chain_head_digest`. (`effect.response_digest`
+   is not the chain head: it is a JSON digest of the workflow's result.)
 3. **What does "the previous signature's digest" digest?** This PoC assumes
    `HistorySignature.PrevSignatureDigest = SHA-256(previous signature's raw
    signature bytes)`, empty for the chain's first link
@@ -291,9 +293,6 @@ JSON strings via Go's standard `encoding/json`.
 
 ```sh
 # From this directory:
-export GOFLAGS=-mod=mod GOPROXY=off   # if module downloads are blocked; the
-                                       # replace directive + stdlib is all
-                                       # this module needs
 go build ./...
 go vet ./...
 go test ./...

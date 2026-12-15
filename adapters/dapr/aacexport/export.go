@@ -10,7 +10,6 @@
 package aacexport
 
 import (
-	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -60,9 +59,10 @@ const EffectAttestation = emit.AttestationRuntimeClaimed
 // the may/did distinction and the refusal to overclaim. A history export
 // says "this ran" — that is "fyi".
 //
-// Callers with out-of-band knowledge that a workflow really did pass a gate
-// SHOULD set Config.ActionType to "decide" AND supply the corresponding
-// disposition block; that information does not exist in Dapr's history today.
+// A caller with out-of-band knowledge that a workflow really did pass a gate
+// would set Config.ActionType to "decide", but emit.Build then requires the
+// corresponding disposition, which this adapter cannot supply (that
+// information does not exist in Dapr's history today), so it refuses.
 const DefaultActionType = emit.ActionTypeFYI
 
 // DefaultIrreversibilityClass is the effect.irreversibility_class recorded
@@ -118,25 +118,19 @@ func effectStatus(eventType string, hasResult bool) emit.EffectStatus {
 
 // resultDigest returns the JSON digest of the workflow result carried by the
 // last event, and whether the last event carried one. The attribute holds the
-// result as JSON text; text that is not JSON (or holds a float, which the
-// digest rule rejects) is an error, not a silent downgrade.
+// result as JSON text; text that is not digestible JSON is an error, not a
+// silent downgrade.
 func resultDigest(last daprhistory.HistoryEvent) (digest string, has bool, err error) {
 	raw, ok := last.Attributes[ResultAttribute]
 	if !ok {
 		return "", false, nil
 	}
-	dec := json.NewDecoder(bytes.NewReader([]byte(raw)))
-	dec.UseNumber()
-	var value any
-	if err := dec.Decode(&value); err != nil {
-		return "", false, fmt.Errorf("refusing to export: workflow result in event %d is not JSON: %w", last.Index, err)
-	}
-	if dec.More() {
-		return "", false, fmt.Errorf("refusing to export: workflow result in event %d holds more than one JSON value", last.Index)
-	}
-	digest, err = emit.DigestJSON(value)
+	// emit.DigestJSON takes the JSON text as is: it rejects duplicate member
+	// names, invalid UTF-8 and surrogates, floats and trailing data, which a
+	// decode into a Go value first would silently repair or drop.
+	digest, err = emit.DigestJSON(json.RawMessage(raw))
 	if err != nil {
-		return "", false, fmt.Errorf("refusing to export: digesting the workflow result in event %d: %w", last.Index, err)
+		return "", false, fmt.Errorf("refusing to export: the workflow result in event %d is not a digestible JSON value: %w", last.Index, err)
 	}
 	return digest, true, nil
 }
