@@ -1747,6 +1747,110 @@
    }
   },
   {
+   "name": "counterparty of the subject: no_such_subject for a record that may be unservable",
+   "retained": {
+    "policy_digest": "0a5872f734e84fe9b0cb9aebde105ed5ff4774f70f612cad51803cd84144e857",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning",
+      "name",
+      "contact",
+      "asked_of_you_log",
+      "shop_purchases",
+      "pre_book_history"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": 3,
+        "per": "P7D",
+        "placeholder": true,
+        "shared": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "standard_history/5"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "record": "abababababababababababababababababababababababababababababababab"
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "profile": "evidence-interop/1"
+   },
+   "reason": "no_such_subject",
+   "expect": "NOT_CHECKED",
+   "evidence": {
+    "authenticated": true,
+    "subject_records": [
+     "abababababababababababababababababababababababababababababababab"
+    ],
+    "records": [
+     {
+      "record": "abababababababababababababababababababababababababababababababab",
+      "signed_by": "responder",
+      "counterparty": "asker",
+      "may_be_unservable": true
+     }
+    ],
+    "carriage_authenticated": true
+   }
+  },
+  {
    "name": "counterparty of one deal asks about another",
    "retained": {
     "policy_digest": "0a5872f734e84fe9b0cb9aebde105ed5ff4774f70f612cad51803cd84144e857",

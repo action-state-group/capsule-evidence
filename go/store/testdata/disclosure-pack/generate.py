@@ -407,6 +407,11 @@ CHECKS += [
     # A request the asker signed but sent unauthenticated is answered as a stranger's (capsule-evidence#829).
     case("counterparty of the subject: no_such_subject it signed, the carriage did not authenticate", K, REC,
          "no_such_subject", "NOT_CHECKED", authenticated=True, subject_records=[H], records=[held()]),
+    # A record the responder never serves (it cites a conduct pack, or is its own bookkeeping) is honestly
+    # refused no_such_subject; the asker that says so does not read it as a broken promise (#835).
+    case("counterparty of the subject: no_such_subject for a record that may be unservable", K, REC,
+         "no_such_subject", "NOT_CHECKED", authenticated=True, subject_records=[H],
+         records=[{**held(), "may_be_unservable": True}], carriage_authenticated=True),
     case("counterparty of one deal asks about another", K, REC, "no_such_subject", "NOT_CHECKED",
          authenticated=True, subject_records=[H], records=[held(record="cd" * 32)]),
     case("a subject naming two counterparties", K, request("correlation", H, v1=True), "no_such_subject",
