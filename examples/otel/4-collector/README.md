@@ -8,8 +8,9 @@ which writes one signed record per effect span to a records file. An operator
 with one tracing pipeline can seal without changing applications.
 
 **Built from this checkout.** The exporter is Go code under `go/otelcollector`,
-which is not published as a package. This quickstart builds it from the
-repository checkout it runs in.
+whose first release under the capsule-evidence module path is not published
+yet ([the Collector guide](../../../docs/extensions/otel-collector.md) says how
+to build it). This quickstart builds it from the repository checkout it runs in.
 
 ## Run
 
