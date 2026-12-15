@@ -1,6 +1,6 @@
-> This page is generated from the agent skill [`skills/otel-capsules/SKILL.md`](https://github.com/action-state-group/evidencebook-skills/blob/d81f9a9fdd8ffdc733f82a44ff5bc067e2f80128/skills/otel-capsules/SKILL.md)
-> in evidencebook-skills, at commit `d81f9a9fdd8f`. Do not edit it here: change the
-> skill in evidencebook-skills. Once that change merges, a capsule-emit pull request
+> This page is generated from the agent skill [`skills/otel-capsules/SKILL.md`](https://github.com/action-state-group/evidencebook/blob/38ccbf2a631cf132cc71d994c4edeecfd49df1dd/skills/otel-capsules/SKILL.md)
+> in evidencebook, at commit `38ccbf2a631c`. Do not edit it here: change the
+> skill in evidencebook. Once that change merges, a capsule-emit pull request
 > sets `GUIDE_SHA` in `scripts/check_otel_docs.py` to the merged commit and
 > regenerates this page with `python scripts/check_otel_docs.py --write-guide`
 > (it needs `pip install markdown-it-py==3.0.0`).
@@ -75,7 +75,7 @@ Find, and write down for the user in a few lines:
 capsule-emit offers six ways to produce capsules from an OpenTelemetry app. The
 [OpenTelemetry options page](https://github.com/action-state-group/capsule-emit/blob/main/docs/otel/README.md)
 compares them, with what each record proves and does not prove; the
-[quickstarts](https://github.com/action-state-group/capsule-examples/tree/main/otel) run each one on the same
+[quickstarts](https://github.com/action-state-group/capsule-evidence/tree/main/examples/otel) run each one on the same
 claims agent. In short:
 
 - **N, native `seal()`**: your code seals the decision and each effect where they happen, inside the open
@@ -100,12 +100,12 @@ the sampler decides.
 **What each option needs today.** N, 1 and 2 are in the latest capsule-emit release on PyPI, which
 installs on Python 3.9 or later (the quickstarts need 3.10); N and 1 run inside a Python app. 2 and 3
 seal an export file, so the app may be in any language; the sealing script is Python. 4, the Collector
-exporter
-([capsule-emit#519](https://github.com/action-state-group/capsule-emit/issues/519)), and 5, the gateway
-trace-id join ([capsule-emit#520](https://github.com/action-state-group/capsule-emit/issues/520)), are not
-in a capsule-emit release yet: do not recommend or apply either, and never install capsule-emit from its
-source; if the user asks for one, tell them it is not in a release yet and link its issue. capsule-emit's
-OpenTelemetry helpers are Python only, so for an app in another language offer 2 or 3.
+exporter, is released as the Go module `go/otelcollector` v0.1.0: it runs in an OpenTelemetry Collector
+and writes one signed record per effect span; install and verify it as Option 4 of capsule-evidence
+`docs/otel/README.md` says (Go 1.27 or later). 5, the gateway trace-id join, is in capsule-emit 0.19.0 and
+later; set it up as capsule-evidence `docs/adapters/agentgateway.md` says. Never install capsule-emit from
+its source. capsule-emit's OpenTelemetry helpers are Python only, so for an app in another language offer
+2, 3 or 4.
 
 ## Step 3: apply the option
 
@@ -121,11 +121,9 @@ with its signing key beside it: put both where the app keeps its data, outside t
 ### Option N: `seal()` at the decision and each effect
 
 At each consequential call site from step 1, inside the span that is open there. `stamp_capsule_reference`
-is in capsule-emit after 0.18.0 (on main since commit `6998ef0`,
-[capsule-emit#546](https://github.com/action-state-group/capsule-emit/pull/546)); 0.18.0 does not export
-it, so importing it there raises `ImportError`. With 0.18.0 installed, leave out its import and both of its
-calls below, and tell the user the span will name its record once a capsule-emit release has it; the
-record's correlation block still ties it to the span.
+is in capsule-emit 0.19.0 and later; 0.18.0 does not export it, so importing it there raises
+`ImportError`. With 0.18.0 installed, leave out its import and both of its calls below, and tell the user
+the span will name its record after an upgrade; the record's correlation block still ties it to the span.
 
 ```python
 from capsule_emit import seal
@@ -233,7 +231,7 @@ default JSON encoding and no compression, and signs every effect span in it with
   the user where it lives, who can read it and how long it is kept, and keep it out of the repository.
 
 Changing the Collector's own configuration is the user's call; the
-[option 2 quickstart](https://github.com/action-state-group/capsule-examples/tree/main/otel/2-otlp-backfill)
+[option 2 quickstart](https://github.com/action-state-group/capsule-evidence/tree/main/examples/otel/2-otlp-backfill)
 shows the `file` exporter, and the Collector's own documentation covers its rotation and its receivers.
 
 Then add a script that seals the complete file it is given (a rotated file, never the one being written)
@@ -256,24 +254,26 @@ Sealing the same file again seals nothing new (`skipped_duplicate` counts them).
 
 ### Option 3: seal the export file's digest
 
-Follow its quickstart README in capsule-examples `otel/3-export-digest` and the options page. Its record
+Follow its quickstart README in capsule-evidence `examples/otel/3-export-digest` and the options page. Its record
 commits, by digest, to the file's name and SHA-256 and carries no OpenTelemetry block; verify it by
 recomputing the file's SHA-256 and passing the same input to `verify_input_digest`, as
-`env -u CAPSULE_EMIT_SPEC -u CAPSULE_SIGNING_KEY_PATH sh otel/run.sh 3`, run from a clone of
-[capsule-examples](https://github.com/action-state-group/capsule-examples), does.
+`env -u CAPSULE_EVIDENCE_SPEC -u CAPSULE_SIGNING_KEY_PATH sh examples/otel/run.sh 3`, run from a clone of
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence), does.
 
 ## Step 4: verify what was sealed
+
+For option 4 the Collector writes NDJSON records to the exporter's `output_path`, signed with the key at
+`signing_key_file`; check them with the release's `capsule-verify-records`, as Option 4 of capsule-evidence
+`docs/otel/README.md` says, in place of the steps below.
 
 Run the app once from a fresh ledger, with `CAPSULE_WITNESS=off` set for that run only (and for the sealing
 script, in option 2), so the test leaves no checkpoint at a witness. Then read the ledger back and check every
 record, the same checks the matching quickstart ends with
-(capsule-examples `otel/checks.py` and the option's `quickstart.py`). Put them in a test or a script in the
+(capsule-evidence `examples/otel/checks.py` and the option's `quickstart.py`). Put them in a test or a script in the
 app, so the user can run them again. `block_problems` checks a record's correlation block the way
-capsule-emit's own readers do. It is on capsule-emit main since commit `9f98d02`
-([capsule-emit#590](https://github.com/action-state-group/capsule-emit/pull/590)) and not yet in a release.
-With the 0.18.0 release, which lacks it, the snippet only checks that a block that is present is a JSON
-object. Main still reports version 0.18.0, so the snippet looks for the function and does not compare version
-numbers.
+capsule-emit's own readers do. It is in capsule-emit 0.19.0 and later. With the 0.18.0 release, which
+lacks it, the snippet only checks that a block that is present is a JSON object; it looks for the function
+and does not compare version numbers.
 
 ```python
 import hashlib
@@ -334,11 +334,11 @@ And per option:
 
 If a check fails, fix the cause in the app's code and run again; never loosen the check.
 
-Also run the matching quickstart, as a reference that the released capsule-emit works on this machine:
-`env -u CAPSULE_EMIT_SPEC -u CAPSULE_SIGNING_KEY_PATH sh otel/run.sh N` (or `1`, `2`) from a clone of
-[capsule-examples](https://github.com/action-state-group/capsule-examples); it ends with the same checks, in
+Also run the matching quickstart, as a reference that the released capsule-evidence package, which the quickstarts install, works on this machine:
+`env -u CAPSULE_EVIDENCE_SPEC -u CAPSULE_SIGNING_KEY_PATH sh examples/otel/run.sh N` (or `1`, `2`) from a clone of
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence); it ends with the same checks, in
 a fresh environment of its own, so it is a reference, not a check of the app. Report the capsule-emit version
-of the app's environment and of the reference run.
+of the app's environment and, separately, the capsule-evidence version of the reference run.
 
 ## Step 5: report
 
@@ -346,8 +346,9 @@ Tell the user, in a few sentences: the option applied and the files changed; how
 sealed and that every check passed (or which failed); the command that runs the checks again; and what the
 records do not prove, from the option's quickstart README (for example: a shared trace does not prove cause;
 a record's time is the signer's own clock unless a witness vouches for it; options 1 and 2 record span facts,
-not what was decided, and their `effect.status` is `confirmed` for any span that did not end in `ERROR`, from
-the span status alone).
+not what was decided: since capsule-emit 0.20.0 they write no `effect` member, and commit the span status
+only in `agent_output_digest`; 0.19.0 and earlier wrote `effect.status` `confirmed` for any span that did
+not end in `ERROR`).
 
 ## The five verbs
 

@@ -28,13 +28,13 @@ The page is read as CommonMark renders it (markdown-it-py), so what counts as
 a block, where it ends and which link follows it are the renderer's answers.
 
 docs/otel/agent-guide.md, the agent guide, is generated from the otel-capsules
-agent skill, evidencebook-skills ``skills/otel-capsules/SKILL.md`` at the
+agent skill, evidencebook ``skills/otel-capsules/SKILL.md`` at the
 commit ``GUIDE_SHA`` names: the skill's front matter is dropped, its relative
 links are made absolute at that commit, and a header naming the source goes
 on top. Nothing else changes, and nobody edits the page by hand. The check
 fails when the page differs from what that commit generates.
 
-Re-pinning: the skill's text is maintained in evidencebook-skills. After a
+Re-pinning: the skill's text is maintained in evidencebook. After a
 change to it merges there, a capsule-emit pull request sets ``GUIDE_SHA`` to
 the merged commit and regenerates the page with ``--write-guide``; the
 check fails until both are done together.
@@ -70,9 +70,9 @@ DEFAULT_PAGE = Path(__file__).resolve().parent.parent / "docs" / "otel" / "READM
 
 #: The agent guide: generated from GUIDE_PATH in GUIDE_REPO at GUIDE_SHA.
 GUIDE_PAGE = DEFAULT_PAGE.parent / "agent-guide.md"
-GUIDE_REPO = "evidencebook-skills"
+GUIDE_REPO = "evidencebook"
 GUIDE_PATH = "skills/otel-capsules/SKILL.md"
-GUIDE_SHA = "d81f9a9fdd8ffdc733f82a44ff5bc067e2f80128"
+GUIDE_SHA = "38ccbf2a631cf132cc71d994c4edeecfd49df1dd"
 #: A link target with a scheme (https:, mailto:) is absolute.
 URL_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
