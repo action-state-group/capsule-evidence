@@ -11,7 +11,7 @@ import (
 )
 
 func TestConformance(t *testing.T) {
-	artifacttest.Run(t, artifacttest.Harness[*sql.DB]{
+	h := artifacttest.Harness[*sql.DB]{
 		NewBacking: openTestDB,
 		Open: func(_ *testing.T, db *sql.DB, namespace string, trusted []ed25519.PublicKey) (artifact.Store, error) {
 			return sqlitestore.New(db, namespace, trusted)
@@ -20,5 +20,7 @@ func TestConformance(t *testing.T) {
 			return sqlitestore.New(db, namespace, trusted, opts...)
 		},
 		Capabilities: artifacttest.Capabilities{Durable: true, SharedBacking: true, DurableIndex: true},
-	})
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
 }

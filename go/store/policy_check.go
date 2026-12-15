@@ -87,6 +87,16 @@ type PolicyRecordProof struct {
 	Record       string `json:"record"`
 	SignedBy     string `json:"signed_by"`
 	Counterparty string `json:"counterparty"`
+	// MayBeUnservable says the responder may never serve this record
+	// (interop_respond.go, servable): it cites a pack the asker cannot show is
+	// not a conduct pack (the responder's conduct-pack list is private, so the
+	// asker usually cannot know), or it is a request-answered, disclosure or
+	// policy record. An honest no_such_subject for it is then not a broken
+	// promise: the check reads it as not checked, never as held. Set it from
+	// what the asker's own copy of the record shows; false keeps the result a
+	// record without it gets. A caller that never sets it keeps the false
+	// MISMATCH for such a record.
+	MayBeUnservable bool `json:"may_be_unservable,omitempty"`
 }
 
 // PolicyCheckInput is one refusal to check against the policy in force when
@@ -301,6 +311,14 @@ func checkPack(pack DisclosurePack, in PolicyCheckInput, req checkedRequest,
 	if applies && (req.subject == SubjectExchange || req.subject == SubjectCorrelation) &&
 		(in.Reason == ReasonNoSuchSubject || !pack.answers(RelationshipIdentified, token)) {
 		return notChecked("only the asker's own list says which records the subject names, and the responder may hold one that names someone else")
+	}
+	// Only a would-be MISMATCH is held back: the policy's MATCH readings stand (profile section 6).
+	if applies && in.Reason == ReasonNoSuchSubject && recordSubject(req.subject) && slices.ContainsFunc(evidence.SubjectRecords, func(id string) bool {
+		return slices.ContainsFunc(evidence.Records, func(r PolicyRecordProof) bool {
+			return r.Record == id && r.MayBeUnservable
+		})
+	}) {
+		return notChecked("a record the responder signed may be one it never serves, so its no_such_subject may be honest")
 	}
 	result := mismatch("the policy answers this to the asker's tier, and the refusal withholds it")
 	if result.Status != PolicyMismatch {

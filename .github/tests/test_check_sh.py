@@ -1121,6 +1121,23 @@ echo "$a2a_live"
         self.assertEqual(lanes, {"lints", "go_light", "python:3.12", "store:3.12", "ts:24", "rust"})
         self.assertEqual(pkgs, ["./..."])
 
+    def test_a_go_testdata_program_runs_the_producer_interoperability_build(self):
+        # go vet and go test skip testdata, so only the interop lane compiles it (#873).
+        self.assertIn("interop", self._select("go/testdata/producer-cll/main.go")[0])
+        self.assertNotIn("interop", self._select("go/sign.go")[0])
+
+    def test_the_server_image_step_runs_what_a2a_controls_yml_runs(self):
+        # The workflow builds the image, starts it with no network, probes /healthz
+        # and requires the exact body; check.sh runs the same on its own container.
+        workflow = (ROOT / ".github/workflows/a2a-controls.yml").read_text()
+        script = CHECK_SH.read_text()
+        step = _function(script, "a2a_image") + _function(script, "a2a_image_run")
+        # A failed start must not leave the image or container behind.
+        self.assertRegex(_function(script, "a2a_image"), r"a2a_started.*rm -f .*\n.*a2a_built.*rmi -f")
+        for text in ("examples/a2a-ap2/boundary-seal/server", "--network none", "/healthz", '{"status":"ok"}'):
+            self.assertIn(text, workflow)
+            self.assertIn(text, step)
+
     def test_go_files_select_their_packages(self):
         lanes, pkgs, _ = self._select("go/artifact/mysql/store.go", "go/store/testdata.go", "go/sign.go",
                                       "go/store/gone/removed.go")

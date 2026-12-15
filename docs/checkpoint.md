@@ -111,8 +111,8 @@ that a separately-configured legacy channel or a `status` call could quietly
 poke a hole in. A no-network test in CI asserts zero egress across all three
 paths simultaneously.
 
-**What trust tier this reaches — be precise.** A single-TS default checkpoint
-is **witnessed (single witness)**: it upgrades the stream from
+**What trust tier this reaches — be precise.** A checkpoint registered with
+one witness is **witnessed (single witness)**: it upgrades the stream from
 *self-attested* to third-party-checkable. What a reader may rely on depends on
 what the witness's receipt says it did:
 

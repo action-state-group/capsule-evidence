@@ -28,6 +28,37 @@ ADJUDICATION_LABEL = "adjudication"
 LOG_ENTRY_LABEL = "logged"
 
 
+_SCALARS = {
+    "effect": ("status", "type"),
+    "disposition": ("decision", "verdict_class"),
+    "chain": ("relation", "parent_capsule_id"),
+}
+_BLOCKS = ("effect", "disposition", "chain", "model_attestation", "assurance")
+
+
+def typed_view(capsule: dict[str, Any]) -> dict[str, Any]:
+    """The capsule with each block a reader opens as an object read as one: a
+    ledger line may hold anything there (a changed record), and a reader that
+    prints it with its failure line must not stop on the field's type."""
+    view = dict(capsule)
+    for key in _BLOCKS:
+        if not isinstance(view.get(key), dict):
+            view[key] = {}
+    # The scalars a reader looks up, compares or cuts are text or absent.
+    for key, names in _SCALARS.items():
+        block = dict(view[key])
+        for name in names:
+            value = block.get(name)
+            if value is not None and not isinstance(value, str):
+                block[name] = repr(value)
+        view[key] = block
+    attestation = dict(view["model_attestation"])
+    if not isinstance(attestation.get("compute_attestation"), dict):
+        attestation["compute_attestation"] = {}
+    view["model_attestation"] = attestation
+    return view
+
+
 def _compute(capsule: dict[str, Any]) -> dict[str, Any]:
     compute = (capsule.get("model_attestation") or {}).get("compute_attestation")
     return compute if isinstance(compute, dict) else {}

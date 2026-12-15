@@ -17,7 +17,7 @@ import (
 var conformanceNamespaces = []any{"conformance", "alpha", "beta"}
 
 func TestConformance(t *testing.T) {
-	artifacttest.Run(t, artifacttest.Harness[*sql.DB]{
+	h := artifacttest.Harness[*sql.DB]{
 		NewBacking: func(t *testing.T) *sql.DB {
 			db := openTestDB(t)
 			store, err := mysqlstore.New(db, "conformance", []ed25519.PublicKey{make([]byte, ed25519.PublicKeySize)})
@@ -36,5 +36,7 @@ func TestConformance(t *testing.T) {
 			return mysqlstore.New(db, namespace, trusted, opts...)
 		},
 		Capabilities: artifacttest.Capabilities{Durable: true, SharedBacking: true, DurableIndex: true},
-	})
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
 }

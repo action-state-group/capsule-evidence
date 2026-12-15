@@ -59,7 +59,7 @@ jobs:
               # any release is created or publisher dispatched.
               notes=$(python .github/release_notes.py --commit "$GITHUB_SHA" \
                 --repository "$GITHUB_REPOSITORY" "$package" "$version" "$tag")
-              gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${prerelease[@]}" \
+              gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" ${prerelease[@]+"${prerelease[@]}"} \
                 --notes "$notes"
             fi
             # The full ref, so a branch named like the tag cannot take the run.

@@ -407,6 +407,17 @@ CHECKS += [
     # A request the asker signed but sent unauthenticated is answered as a stranger's (capsule-evidence#829).
     case("counterparty of the subject: no_such_subject it signed, the carriage did not authenticate", K, REC,
          "no_such_subject", "NOT_CHECKED", authenticated=True, subject_records=[H], records=[held()]),
+    # A record the responder never serves (it cites a conduct pack, or is its own bookkeeping) is honestly
+    # refused no_such_subject; the asker that says so does not read it as a broken promise (#835).
+    case("counterparty of the subject: no_such_subject for a record that may be unservable", K, REC,
+         "no_such_subject", "NOT_CHECKED", authenticated=True, subject_records=[H],
+         records=[{**held(), "may_be_unservable": True}], carriage_authenticated=True),
+    # The reading is held back only where it would be a MISMATCH: a tier the policy does not list still MATCHes.
+    case("counterparty of the subject: a record that may be unservable, a tier the policy does not list",
+         of_log(retained(edit(PERSON, put("tiers", "counterparty", "answers",
+                                          [x for x in COUNTERPARTY if x != "record"])))), REC,
+         "no_such_subject", "MATCH", authenticated=True, subject_records=[H],
+         records=[{**held(), "may_be_unservable": True}], carriage_authenticated=True),
     case("counterparty of one deal asks about another", K, REC, "no_such_subject", "NOT_CHECKED",
          authenticated=True, subject_records=[H], records=[held(record="cd" * 32)]),
     case("a subject naming two counterparties", K, request("correlation", H, v1=True), "no_such_subject",
@@ -567,6 +578,10 @@ CHECKS += [
            {**REC, "derivation": card}, reason, "MATCH", **COUNTERPARTY_OF)
       for card in ["history_card/1", "history_card/2"]
       for reason in ["no_such_subject", "derivation_unsupported"]],
+    # A flagged record does not turn a derivation no policy promises over a record into NOT_CHECKED.
+    case("counterparty of the subject: history_card/1 over a record that may be unservable, refused no_such_subject",
+         K, {**REC, "derivation": "history_card/1"}, "no_such_subject", "MATCH", authenticated=True,
+         subject_records=[H], records=[{**held(), "may_be_unservable": True}]),
     case("an earlier member: a subject form name sent as a derivation", P,
          request("checkpoints", derivation="checkpoint_range", v1=True), "derivation_unsupported", "MATCH"),
     case("exchange_corroboration/1 over full_history, which it does not answer", retained(NODE),

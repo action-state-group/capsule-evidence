@@ -144,6 +144,27 @@ func TestResolveStoredKeys(t *testing.T) {
 			require.NoError(t, err, "a purged key falls back to the caller's")
 			_, err = artifact.Verify(purged, nil, on, artifact.AnySigner())
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "no stored key and none supplied")
+			_, err = artifact.Verify(purged, nil, on, artifact.AnySigner(), artifact.ResolveKeys(other))
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a supplied key that does not match is a signature that does not verify")
+			_, err = artifact.Verify(wrong, nil, on, artifact.AnySigner())
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a wrong stored key stays invalid")
+			never := withStoredKey(record, artifact.Artifact{State: artifact.NeverRetained})
+			_, err = artifact.Verify(never, nil, on, artifact.AnySigner())
+			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a key never retained is not held either")
+			// A malformed artifact is not a key that is merely missing.
+			for name, bad := range map[string]artifact.Artifact{
+				"present without content": {State: artifact.Present},
+				"unknown state":           {State: "gone"},
+				"purged with content":     {State: artifact.Purged, Content: key, ContentSHA256: strings.Repeat("0", 64)},
+				"purged without digest":   {State: artifact.Purged},
+			} {
+				_, err = artifact.Verify(withStoredKey(record, bad), nil, on, artifact.AnySigner())
+				assert.ErrorIs(t, err, artifact.ErrInvalid, name)
+				assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, name)
+			}
 
 			// Off by default: the stored key is an ordinary attachment.
 			_, err = artifact.Verify(good, nil, artifact.AnySigner())

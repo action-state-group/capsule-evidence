@@ -51,6 +51,14 @@ var (
 	ErrUntrustedSigner = errors.New("producer signer is not trusted")
 	ErrCorrupt         = errors.New("stored record integrity failure")
 	ErrUnsupported     = errors.New("operation not supported by this store")
+	// ErrKeyUnresolvable reports an ML-DSA record whose signature cannot be
+	// checked because no key is held for it: with ResolveStoredKeys, the stored
+	// producer_public_key was purged (or never retained) and the caller supplied
+	// none. It says nothing against the signature. The error also matches
+	// ErrInvalid, as every refusal to verify does, so a reader that grades it
+	// separately tests ErrKeyUnresolvable first; a wrong stored key is only
+	// ErrInvalid.
+	ErrKeyUnresolvable = errors.New("no key to check this signature with")
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -187,8 +195,22 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 	return results, nil
 }
 
+// validTombstone reports a purged or never-retained artifact in the shape the
+// retention checks of verify accept, so a malformed one is never taken for a
+// key that merely is not held.
+func validTombstone(a Artifact) bool {
+	switch a.State {
+	case Purged:
+		return a.Content == nil && idPattern.MatchString(a.ContentSHA256)
+	case NeverRetained:
+		return a.Content == nil && a.ContentSHA256 == ""
+	}
+	return false
+}
+
 func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	var stored [][]byte
+	keyNotHeld := ""
 	if o.storedKeys {
 		named := 0
 		for _, a := range record.Artifacts {
@@ -202,6 +224,8 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 			}
 			if a.State == Present && a.Content != nil {
 				stored = [][]byte{a.Content}
+			} else if validTombstone(a) {
+				keyNotHeld = string(a.State)
 			}
 		}
 	}
@@ -211,6 +235,15 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	}
 	e, err := emit.VerifyEnvelopeWithKeys(record.CapsuleID, record.ProducerEnvelope, keys...)
 	if err != nil {
+		// Only the missing key: a record that verifies with the keys the caller
+		// supplied, or fails for another reason, is reported as before.
+		unresolved := false
+		for _, f := range e.Findings {
+			unresolved = unresolved || f.Code == "envelope_key_unresolved"
+		}
+		if keyNotHeld != "" && len(keys) == 0 && unresolved {
+			return fmt.Errorf("%w: %w: the stored %s is %s and no key was supplied", ErrKeyUnresolvable, ErrInvalid, producerKeyName, keyNotHeld)
+		}
 		return fmt.Errorf("%w: envelope: %v", ErrInvalid, err)
 	}
 	if stored != nil && e.Alg != cosekey.AlgMLDSA65 && e.Alg != cosekey.AlgMLDSA87 {

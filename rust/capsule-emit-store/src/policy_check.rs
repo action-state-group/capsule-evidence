@@ -546,6 +546,13 @@ pub struct PolicyRecordProof {
     pub record: String,
     pub signed_by: String,
     pub counterparty: String,
+    /// The responder may never serve this record: it cites a pack the asker
+    /// cannot show is not a conduct pack, or it is a request-answered,
+    /// disclosure or policy record. An honest `no_such_subject` for it is not a
+    /// broken promise, so the check reads it as not checked. Set it only from
+    /// what the asker's own copy shows; `false` keeps the result.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub may_be_unservable: bool,
 }
 
 /// One refusal to check against the policy in force when the request was
@@ -992,6 +999,27 @@ fn check_pack(
     {
         return not_checked(
             "only the asker's own list says which records the subject names, and the responder may hold one that names someone else",
+        );
+    }
+    // Only a would-be MISMATCH is held back: the policy's MATCH readings stand (profile section 6).
+    if applies && input.reason == Reason::NoSuchSubject.token() && record_subject(subject) && {
+        // A record subject names its own digest, whatever the evidence lists.
+        let own = [request.record.clone()];
+        let named: &[String] = if subject == "record" {
+            &own
+        } else {
+            &input.evidence.subject_records
+        };
+        named.iter().any(|id| {
+            input
+                .evidence
+                .records
+                .iter()
+                .any(|r| &r.record == id && r.may_be_unservable)
+        })
+    } {
+        return not_checked(
+            "a record the responder signed may be one it never serves, so its no_such_subject may be honest",
         );
     }
     mismatch(
