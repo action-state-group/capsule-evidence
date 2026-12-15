@@ -358,8 +358,48 @@ def test_many_emits_below_cadence_still_never_import_checkpoint(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_library_never_imports_its_deprecated_checkpoint_alias():
+def _imports_the_checkpoint_alias(source: str, package: list) -> list:
+    """The line numbers in ``source`` (a module of ``package``, its dotted
+    parent as a list) that import ``capsule_evidence.checkpoint`` or a
+    submodule of it, however the import is spelled."""
     import ast
+
+    def is_alias(name: str) -> bool:
+        return name == "capsule_evidence.checkpoint" or name.startswith("capsule_evidence.checkpoint.")
+
+    lines = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            if any(is_alias(a.name) for a in node.names):
+                lines.append(node.lineno)
+        elif isinstance(node, ast.ImportFrom):
+            base = package[: len(package) - (node.level - 1)] if node.level else []
+            module = ".".join([*base, *(node.module.split(".") if node.module else [])])
+            if is_alias(module) or any(is_alias(f"{module}.{a.name}") for a in node.names):
+                lines.append(node.lineno)
+    return lines
+
+
+def test_the_alias_import_check_sees_every_spelling():
+    package = ["capsule_evidence", "sub"]
+    for code in (
+        "from capsule_evidence import checkpoint",
+        "from capsule_evidence.checkpoint import Grade",
+        "import capsule_evidence.checkpoint.core",
+        "from .. import checkpoint",
+        "from ..checkpoint import Grade",
+    ):
+        assert _imports_the_checkpoint_alias(code, package) == [1], code
+    for code in (
+        "import capsule_evidence.checkpoint_keys",
+        "from .checkpoint_keys import verify_record",
+        "from cll.checkpoint import Grade",
+        "from . import checkpoint_keys",
+    ):
+        assert _imports_the_checkpoint_alias(code, package) == [], code
+
+
+def test_library_never_imports_its_deprecated_checkpoint_alias():
     import pathlib
 
     import capsule_evidence
@@ -370,18 +410,8 @@ def test_library_never_imports_its_deprecated_checkpoint_alias():
         relative = path.relative_to(package)
         if relative.parts[0] == "checkpoint":
             continue  # the alias package itself
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.ImportFrom):
-                module = node.module or ""
-                alias = (node.level == 1 and (module == "checkpoint" or module.startswith("checkpoint."))) or (
-                    node.level == 0 and module.startswith("capsule_evidence.checkpoint")
-                )
-                if alias or (node.level == 1 and not module and any(a.name == "checkpoint" for a in node.names)):
-                    offenders.append(f"{relative}:{node.lineno}")
-            elif isinstance(node, ast.Import):
-                offenders += [
-                    f"{relative}:{node.lineno}" for a in node.names if a.name.startswith("capsule_evidence.checkpoint")
-                ]
+        parts = ["capsule_evidence", *relative.parts[:-1]]
+        offenders += [f"{relative}:{n}" for n in _imports_the_checkpoint_alias(path.read_text(), parts)]
     assert not offenders, offenders
 
 

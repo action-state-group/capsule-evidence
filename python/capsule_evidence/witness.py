@@ -1419,6 +1419,20 @@ def retry_pending_witness_stamps(
                         stacklevel=1,
                     )
                 break
+            # A receipt the witness directory's key for this URL rejects is neither
+            # stored nor counted: it would not settle the backlog, so the next
+            # drain would send and store another (capsule-evidence#642).
+            if url not in _under_directory(
+                state.checkpoint, {url: witness_record}, (witness_record,), state.checkpoint_cose_hex
+            ):
+                warnings.warn(
+                    f"capsule-evidence: witness {url} returned a receipt for checkpoint "
+                    f"mmr_size={state.checkpoint.mmr_size} that does not verify under the "
+                    "witness directory's key; it was not stored.",
+                    RuntimeWarning,
+                    stacklevel=1,
+                )
+                break
             _persist_witness_backfill(state.checkpoint, witness_record, ledger_path)
             backfilled[url] += 1
     return backfilled
