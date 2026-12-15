@@ -39,23 +39,23 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
-        self.repo = root / "capsule-examples"
+        self.repo = root / "capsule-evidence"
         self.repo.mkdir()
         git(self.repo, "init", "--quiet")
-        (self.repo / "otel").mkdir()
-        (self.repo / "otel" / "quickstart.py").write_text(QUICKSTART, encoding="utf-8")
+        (self.repo / "examples" / "otel").mkdir(parents=True)
+        (self.repo / "examples" / "otel" / "quickstart.py").write_text(QUICKSTART, encoding="utf-8")
         self.sha = commit(self.repo, "one")
         self.page = root / "README.md"
 
-    def link(self, start: int, end: int, sha: str = "", path: str = "otel/quickstart.py") -> str:
+    def link(self, start: int, end: int, sha: str = "", path: str = "examples/otel/quickstart.py") -> str:
         return (
-            f"From [`{path}`](https://github.com/action-state-group/capsule-examples/blob/"
+            f"From [`{path}`](https://github.com/action-state-group/capsule-evidence/blob/"
             f"{sha or self.sha}/{path}#L{start}-L{end})."
         )
 
     def run_check(self, page: str, options: object = None) -> list:
         self.page.write_text(page, encoding="utf-8")
-        sources = check_otel_docs.Sources({"capsule-examples": self.repo})
+        sources = check_otel_docs.Sources({"capsule-evidence": self.repo})
         try:
             problems = check_otel_docs.check_page(page, sources, options or {})
         finally:
@@ -77,7 +77,7 @@ class CheckOtelDocsTest(unittest.TestCase):
             for heading, directory in check_otel_docs.OPTION_SECTIONS.items()
         )
         self.page.write_text(good, encoding="utf-8")
-        args = [str(self.page), "--source", f"capsule-examples={self.repo}"]
+        args = [str(self.page), "--source", f"capsule-evidence={self.repo}"]
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(check_otel_docs.main(args), 0)
         self.page.write_text(good.replace("seal\n", "sea1\n", 1), encoding="utf-8")
@@ -86,29 +86,67 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertIn("sea1", err.getvalue())
 
     def test_option_quoting_another_option_fails(self) -> None:
-        options = {"### Option 1:": "otel/one/", "### Option 2:": "otel/two/"}
+        options = {"### Option 1:": "examples/otel/one/", "### Option 2:": "examples/otel/two/"}
         for name in ("one", "two"):
-            (self.repo / "otel" / name).mkdir()
-            (self.repo / "otel" / name / "q.py").write_text(f"{name}\n", encoding="utf-8")
+            (self.repo / "examples" / "otel" / name).mkdir(parents=True)
+            (self.repo / "examples" / "otel" / name / "q.py").write_text(f"{name}\n", encoding="utf-8")
         self.sha = commit(self.repo, "more")
         right = (
-            f"### Option 1: one\n\n```\none\n```\n{self.link(1, 1, path='otel/one/q.py')}\n\n"
-            f"### Option 2: two\n\n```\ntwo\n```\n{self.link(1, 1, path='otel/two/q.py')}\n"
+            f"### Option 1: one\n\n```\none\n```\n{self.link(1, 1, path='examples/otel/one/q.py')}\n\n"
+            f"### Option 2: two\n\n```\ntwo\n```\n{self.link(1, 1, path='examples/otel/two/q.py')}\n"
         )
         self.assertEqual(self.run_check(right, options), [])
         swapped = right.replace(
-            "```\ntwo\n```\n" + self.link(1, 1, path="otel/two/q.py"),
-            "```\none\n```\n" + self.link(1, 1, path="otel/one/q.py"),
+            "```\ntwo\n```\n" + self.link(1, 1, path="examples/otel/two/q.py"),
+            "```\none\n```\n" + self.link(1, 1, path="examples/otel/one/q.py"),
         )
         problems = self.run_check(swapped, options)
         self.assertEqual(len(problems), 2, problems)
-        self.assertIn("under '### Option 2:' it quotes capsule-examples/otel/one/q.py", problems[0])
+        self.assertIn("under '### Option 2:' it quotes capsule-evidence/examples/otel/one/q.py", problems[0])
         self.assertIn("no code block under a '### Option 2:' heading", problems[1])
         missing = right.split("### Option 2")[0]
         problems = self.run_check(missing, options)
         self.assertEqual(
-            problems, ["no code block under a '### Option 2:' heading quotes capsule-examples/otel/two/"]
+            problems, ["no code block under a '### Option 2:' heading quotes capsule-evidence/examples/otel/two/"]
         )
+
+    def test_moved_repository_is_rejected_anywhere_on_the_page(self) -> None:
+        # The quickstarts moved out of capsule-examples: a quote of it fails both
+        # under an option heading and outside every option (the Option N
+        # composition quote sits above the headings).
+        examples = Path(self.tmp.name) / "capsule-examples"
+        examples.mkdir()
+        git(examples, "init", "--quiet")
+        (examples / "otel").mkdir()
+        (examples / "otel" / "quickstart.py").write_text(QUICKSTART, encoding="utf-8")
+        old_sha = commit(examples, "old")
+        old = (
+            "From [`otel/quickstart.py`](https://github.com/action-state-group/capsule-examples/blob/"
+            f"{old_sha}/otel/quickstart.py#L3-L4)."
+        )
+        block = '```python\nrecord = seal({"claim_id": "C-1042"})\nprint(record.capsule_id)\n```\n'
+        sources = check_otel_docs.Sources({"capsule-examples": examples, "capsule-evidence": self.repo})
+        self.addCleanup(sources.close)
+        outside = check_otel_docs.check_page(f"# Page\n\n{block}\n{old}\n", sources, {})
+        self.assertEqual(len(outside), 1, outside)
+        self.assertIn("the quickstarts moved to capsule-evidence/examples/otel/", outside[0])
+        options = {"### Option 1:": "examples/otel/"}
+        # GitHub reads the repository name case-insensitively, so must the check.
+        shouty = old.replace("capsule-examples", "Capsule-Examples")
+        mixed = check_otel_docs.check_page(f"# Page\n\n{block}\n{shouty}\n", sources, {})
+        self.assertEqual(len(mixed), 1, mixed)
+        self.assertIn("the quickstarts moved to capsule-evidence/examples/otel/", mixed[0])
+        under = check_otel_docs.check_page(f"### Option 1: x\n\n{block}\n{old}\n", sources, options)
+        self.assertIn("the quickstarts moved to capsule-evidence/examples/otel/", under[0])
+
+    def test_quote_outside_the_quickstart_folder_fails(self) -> None:
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "other.py").write_text(QUICKSTART, encoding="utf-8")
+        self.sha = commit(self.repo, "more")
+        block = '```python\nrecord = seal({"claim_id": "C-1042"})\n```\n'
+        problems = self.run_check(f"{block}{self.link(3, 3, path='docs/other.py')}\n")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("not under capsule-evidence/examples/otel/", problems[0])
 
     def test_indented_code_block_fails(self) -> None:
         page = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n    seal({{}})\n"
@@ -166,21 +204,38 @@ class CheckOtelDocsTest(unittest.TestCase):
     def test_branch_link_fails(self) -> None:
         page = (
             f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
-            "See [the quickstarts](https://github.com/action-state-group/capsule-examples/tree/main/otel).\n"
+            "See [the quickstarts](https://github.com/action-state-group/capsule-evidence/tree/main/examples/otel).\n"
         )
         problems = self.run_check(page)
-        self.assertEqual(problems, ["capsule-examples is linked at 'main', not at a full commit SHA"])
+        self.assertEqual(problems, ["capsule-evidence is linked at 'main', not at a full commit SHA"])
+
+    def test_pin_check_reads_the_link_as_rendered(self) -> None:
+        base = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
+        org = "https://github.com/action-state-group/capsule-evidence"
+        # A branch name with a slash is a branch, not a commit.
+        problems = self.run_check(base + f"[q]({org}/tree/docs/refresh/examples/otel)\n")
+        self.assertEqual(problems, ["capsule-evidence is linked at 'docs/refresh', not at a full commit SHA"])
+        # A character reference for the slash after a second commit is still a second commit.
+        other = "2" * 40
+        problems = self.run_check(base + f"[q]({org}/tree/{other}&#47;examples/otel)\n")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("more than one commit", problems[0])
+        # A sibling folder whose name starts with examples/otel is not the quickstarts.
+        self.assertEqual(self.run_check(base + f"[q]({org}/tree/main/examples/otel-collector)\n"), [])
+        # The repository name is read case-insensitively.
+        problems = self.run_check(base + f"[q]({org.replace('capsule-evidence', 'Capsule-Evidence')}/tree/main/examples/otel)\n")
+        self.assertEqual(problems, ["capsule-evidence is linked at 'main', not at a full commit SHA"])
 
     def test_branch_line_range_fails(self) -> None:
         page = (
             "```python\nfrom capsule_evidence import seal\n```\n"
-            "From https://github.com/action-state-group/capsule-examples/blob/main/otel/quickstart.py#L1-L1\n"
+            "From https://github.com/action-state-group/capsule-evidence/blob/main/examples/otel/quickstart.py#L1-L1\n"
         )
         problems = self.run_check(page)
         self.assertEqual(len(problems), 2)
 
     def test_two_commits_fail(self) -> None:
-        (self.repo / "otel" / "quickstart.py").write_text(QUICKSTART + "# two\n", encoding="utf-8")
+        (self.repo / "examples" / "otel" / "quickstart.py").write_text(QUICKSTART + "# two\n", encoding="utf-8")
         second = commit(self.repo, "two")
         page = (
             f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
@@ -195,7 +250,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertIn("the file has only 4 lines", problems[0])
 
     def test_missing_file_fails(self) -> None:
-        problems = self.run_check(f"```python\nx\n```\n{self.link(1, 1, path='otel/nope.py')}\n")
+        problems = self.run_check(f"```python\nx\n```\n{self.link(1, 1, path='examples/otel/nope.py')}\n")
         self.assertIn("cannot read the source", problems[0])
 
     def test_unknown_commit_fails(self) -> None:
@@ -220,7 +275,7 @@ class CheckOtelDocsTest(unittest.TestCase):
                 self.assertRegex(problems[0], "a code fence inside a list or a quote|an indented code fence")
 
     def test_source_line_must_be_exactly_a_link(self) -> None:
-        url = self.link(1, 1)[len("From [`otel/quickstart.py`](") : -2]
+        url = self.link(1, 1)[len("From [`examples/otel/quickstart.py`](") : -2]
         for bad in (
             f"<!-- {self.link(1, 1)} -->",
             f"From [x]({url}junk).",
@@ -240,17 +295,17 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertIn("not a line range", problems[0])
 
     def test_subheading_stays_in_its_option(self) -> None:
-        options = {"### Option 1:": "otel/one/", "### Option 2:": "otel/two/"}
+        options = {"### Option 1:": "examples/otel/one/", "### Option 2:": "examples/otel/two/"}
         for name in ("one", "two"):
-            (self.repo / "otel" / name).mkdir()
-            (self.repo / "otel" / name / "q.py").write_text(f"{name}\n", encoding="utf-8")
+            (self.repo / "examples" / "otel" / name).mkdir(parents=True)
+            (self.repo / "examples" / "otel" / name / "q.py").write_text(f"{name}\n", encoding="utf-8")
         self.sha = commit(self.repo, "opts")
-        one = f"```\none\n```\n{self.link(1, 1, path='otel/one/q.py')}\n\n"
-        two = f"```\ntwo\n```\n{self.link(1, 1, path='otel/two/q.py')}\n\n"
+        one = f"```\none\n```\n{self.link(1, 1, path='examples/otel/one/q.py')}\n\n"
+        two = f"```\ntwo\n```\n{self.link(1, 1, path='examples/otel/two/q.py')}\n\n"
         page = f"### Option 1: one\n\n{one}#### Configuration\n\n{two}### Option 2: two\n\n{two}"
         problems = self.run_check(page, options)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("under '### Option 1:' it quotes capsule-examples/otel/two/q.py", problems[0])
+        self.assertIn("under '### Option 1:' it quotes capsule-evidence/examples/otel/two/q.py", problems[0])
         # A heading of the same level ends the option: a block after it is not bound.
         page = f"### Option 1: one\n\n{one}### Other\n\n{two}### Option 2: two\n\n{two}"
         self.assertEqual(self.run_check(page, options), [])
@@ -258,12 +313,12 @@ class CheckOtelDocsTest(unittest.TestCase):
     def test_fetches_a_pinned_commit_behind_the_branch(self) -> None:
         # The default path: no --source, the commit fetched by SHA into a
         # temporary repository, run from a directory with no .git.
-        (self.repo / "otel" / "quickstart.py").write_text("changed\n", encoding="utf-8")
+        (self.repo / "examples" / "otel" / "quickstart.py").write_text("changed\n", encoding="utf-8")
         commit(self.repo, "the branch moves on")
         bare = Path(self.tmp.name) / "remote"
         bare.mkdir()
         subprocess.run(
-            ["git", "clone", "--quiet", "--bare", str(self.repo), str(bare / "capsule-examples")], check=True
+            ["git", "clone", "--quiet", "--bare", str(self.repo), str(bare / "capsule-evidence")], check=True
         )
         page = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n```python\nx\n```\n{self.link(1, 1, sha='1' * 40)}\n"
         sources = check_otel_docs.Sources({}, base_url=bare.as_uri() + "/")
@@ -273,11 +328,11 @@ class CheckOtelDocsTest(unittest.TestCase):
         try:
             os.chdir(elsewhere)
             problems = check_otel_docs.check_page(page, sources, {})
-            self.assertIsInstance(sources.fetched[("capsule-examples", "1" * 40)], str)
+            self.assertIsInstance(sources.fetched[("capsule-evidence", "1" * 40)], str)
             # A second read of the failed commit reuses the recorded failure.
             with self.assertRaises(LookupError) as again:
-                sources.read("capsule-examples", "1" * 40, "otel/quickstart.py")
-            self.assertIn("cannot fetch capsule-examples at " + "1" * 40, str(again.exception))
+                sources.read("capsule-evidence", "1" * 40, "examples/otel/quickstart.py")
+            self.assertIn("cannot fetch capsule-evidence at " + "1" * 40, str(again.exception))
         finally:
             os.chdir(cwd)
             sources.close()
@@ -286,7 +341,7 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertEqual(len(problems), 2, problems)
         self.assertIn("more than one commit", problems[0])
         self.assertIn("code block at line 6", problems[1])
-        self.assertIn("cannot fetch capsule-examples", problems[1])
+        self.assertIn("cannot fetch capsule-evidence", problems[1])
 
     def test_raw_html_and_quoted_heading_fail(self) -> None:
         good = f"```python\nfrom capsule_evidence import seal\n```\n{self.link(1, 1)}\n\n"
@@ -301,18 +356,18 @@ class CheckOtelDocsTest(unittest.TestCase):
         self.assertIn("a heading inside a list or a quote", problems[0])
 
     def test_quoted_heading_does_not_end_an_option(self) -> None:
-        options = {"### Option 1:": "otel/one/", "### Option 2:": "otel/two/"}
+        options = {"### Option 1:": "examples/otel/one/", "### Option 2:": "examples/otel/two/"}
         for name in ("one", "two"):
-            (self.repo / "otel" / name).mkdir()
-            (self.repo / "otel" / name / "q.py").write_text(f"{name}\n", encoding="utf-8")
+            (self.repo / "examples" / "otel" / name).mkdir(parents=True)
+            (self.repo / "examples" / "otel" / name / "q.py").write_text(f"{name}\n", encoding="utf-8")
         self.sha = commit(self.repo, "opts")
-        one = f"```\none\n```\n{self.link(1, 1, path='otel/one/q.py')}\n\n"
-        two = f"```\ntwo\n```\n{self.link(1, 1, path='otel/two/q.py')}\n\n"
+        one = f"```\none\n```\n{self.link(1, 1, path='examples/otel/one/q.py')}\n\n"
+        two = f"```\ntwo\n```\n{self.link(1, 1, path='examples/otel/two/q.py')}\n\n"
         page = f"### Option 1: one\n\n{one}> ### Note\n\n{two}### Option 2: two\n\n{two}"
         problems = self.run_check(page, options)
         self.assertEqual(len(problems), 2, problems)
         self.assertIn("a heading inside a list or a quote", problems[0])
-        self.assertIn("under '### Option 1:' it quotes capsule-examples/otel/two/q.py", problems[1])
+        self.assertIn("under '### Option 1:' it quotes capsule-evidence/examples/otel/two/q.py", problems[1])
 
     def test_page_without_blocks_fails(self) -> None:
         self.assertEqual(self.run_check("# Page\n"), ["the page has no code blocks"])
@@ -441,7 +496,7 @@ class GuideTest(unittest.TestCase):
         self.assertIn("cannot generate the agent guide", problems[0])
 
     def test_default_invocation_checks_both_pages(self) -> None:
-        examples = Path(self.tmp.name) / "capsule-examples"
+        examples = Path(self.tmp.name) / "capsule-evidence"
         examples.mkdir()
         git(examples, "init", "--quiet")
         for directory in check_otel_docs.OPTION_SECTIONS.values():
@@ -452,7 +507,7 @@ class GuideTest(unittest.TestCase):
         options.write_text(
             "".join(
                 f"{heading} x\n\n```python\nfrom capsule_evidence import seal\n```\n"
-                f"From [`q`](https://github.com/action-state-group/capsule-examples/blob/{examples_sha}/"
+                f"From [`q`](https://github.com/action-state-group/capsule-evidence/blob/{examples_sha}/"
                 f"{directory}quickstart.py#L1-L1).\n\n"
                 for heading, directory in check_otel_docs.OPTION_SECTIONS.items()
             ),
@@ -463,7 +518,7 @@ class GuideTest(unittest.TestCase):
         (self.repo / check_otel_docs.GUIDE_PATH).write_text(
             SKILL.replace("sibling", "unpinned"), encoding="utf-8"
         )
-        sources = ["--source", f"capsule-examples={examples}", "--source", f"evidencebook={self.repo}"]
+        sources = ["--source", f"capsule-evidence={examples}", "--source", f"evidencebook={self.repo}"]
         patches = (
             mock.patch.object(check_otel_docs, "DEFAULT_PAGE", options),
             mock.patch.object(check_otel_docs, "GUIDE_PAGE", guide),
