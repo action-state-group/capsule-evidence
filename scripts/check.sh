@@ -15,7 +15,8 @@
 #                             artifact store, conformance, package), producer
 #                             interoperability, clean-room install, the artifact
 #                             store interlock (jsonl, sqlite, mysql, postgres), every
-#                             example, the lints, the A2A controls against the
+#                             example, the adapters' own checks (adapters/dapr and
+#                             adapters/buzz), the lints, the A2A controls against the
 #                             live anchor and the server image build and start, and each optional SDK's Python tests.
 #   scripts/check.sh --resolve-main NAME...
 #                             Only resolve action-state-group/NAME's main to
@@ -279,9 +280,21 @@ select_lanes() {
       python/*) add_lane python:3.12 store:3.12 ;;
       python-store/*) add_lane store:3.12 ;;
       ts/*) add_lane ts:24 ;;
+      # check_dataset.py reads the dataset; a change to either runs the dataset
+      # check, and the dataset is what every OTel quickstart's agent reads.
+      .github/scripts/check_dataset.py) add_lane example:claims-dataset ;;
       witnesses.json | docs/adapters/* | docs/tutorials/fixtures/* | docs/schemas/* | .github/*.py | .github/releases.json | .github/workflows/tag-release.yml | .github/scripts/python_extras_tests.sh) add_lane python:3.12 ;;
       scripts/store-interlock.sh) add_lane store_interlock ;;
       examples/otel-collector/*) add_lane otel_collector ;;
+      # The quickstarts moved here from capsule-examples (examples.sh's two
+      # otel entries run every option of examples/otel/run.sh).
+      examples/otel/* | examples/claims-dataset/*)
+        add_lane python:3.12 example:otel-quickstarts example:otel-collector-quickstart
+        if [[ "$path" == examples/claims-dataset/* ]]; then add_lane example:claims-dataset; fi
+        ;;
+      # Each adapter folder has its own documented check (and CI workflow).
+      adapters/dapr/*) add_lane adapter_dapr ;;
+      adapters/buzz/*) add_lane adapter_buzz ;;
       examples/*)
         add_lane python:3.12
         entry=${path#examples/}
@@ -300,7 +313,7 @@ select_lanes() {
 
 lanes=()
 if ((full)); then
-  lanes=(lints go otel_collector capsulectl python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras)
+  lanes=(lints go otel_collector capsulectl python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras adapter_dapr adapter_buzz)
   entries=$(bash "$repo/.github/scripts/examples.sh" --list)
   for entry in $entries; do lanes+=("example:$entry"); done
 else
@@ -1268,6 +1281,30 @@ capsulectl_check() {
 lane_capsulectl() {
   repo=$(lane_tree capsulectl) || return 1
   step "capsulectl" capsulectl_check
+}
+# adapters/dapr and adapters/buzz: each folder's own documented check, the one
+# its adapter-*.yml workflow runs. The dapr module is separate from go/, so
+# this is the only lane that tests its packages. Its check compares go.mod and
+# go.sum with the index (git diff --exit-code), and a lane tree has no .git:
+# index the files first. No commit, so no git identity is needed.
+adapter_dapr_check() {
+  need go git || return 1
+  cd "$repo/adapters/dapr" || return 1
+  git init -q && git add go.mod go.sum || return 1
+  bash scripts/check.sh
+}
+lane_adapter_dapr() {
+  repo=$(lane_tree adapter-dapr) || return 1
+  step "adapters/dapr" adapter_dapr_check
+}
+adapter_buzz_check() {
+  need go uv || return 1
+  cd "$repo/adapters/buzz" || return 1
+  bash scripts/check.sh
+}
+lane_adapter_buzz() {
+  repo=$(lane_tree adapter-buzz) || return 1
+  step "adapters/buzz" adapter_buzz_check
 }
 lane_ts() {
   repo=$(lane_tree "ts$1") || return 1

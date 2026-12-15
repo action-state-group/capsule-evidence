@@ -29,7 +29,13 @@ Every code block below is quoted from a runnable quickstart in
 at the commit each link names. The quickstarts now live in
 [`examples/otel/`](../../examples/otel/) in this repository, where CI runs them;
 the quotes below stay pinned to that earlier commit and use the package's
-earlier name, `capsule_emit`. To run the code, use the copies in `examples/otel/`. All six quickstarts run one scenario: a claims
+earlier name, `capsule_emit`. To run the code, use the copies in `examples/otel/`.
+
+The Python package was named `capsule-emit` up to 0.22.0 and is `capsule-evidence`
+from 0.23.0 (import `capsule_evidence`). This page says `capsule-evidence` for the
+package today and `capsule-emit` only for a release or module path published under the earlier name.
+
+All six quickstarts run one scenario: a claims
 agent decides claim C-1042 from a fictitious claims dataset (approve, payout
 1250.00) and then calls a payments tool. Each quickstart's README says what
 its records prove and what they do not; this page follows them.
@@ -69,7 +75,7 @@ operation name (`gen_ai.operation.name`: `chat`, `execute_tool`,
 (`mcp.method.name`) and session. These are identifiers an application reports
 about itself, for its operator's tooling; none is signed or checked.
 
-capsule-emit classifies spans and chooses which attributes enter a record from
+capsule-evidence classifies spans and chooses which attributes enter a record from
 these conventions, pinned to `open-telemetry/semantic-conventions-genai@8c1b98a`
 ([otel-correlation.md](../extensions/otel-correlation.md)).
 
@@ -132,7 +138,7 @@ replaces a tracing tool, and nothing here makes telemetry the evidence.
 | [4: Collector exporter](#option-4-collector-exporter) | in your OpenTelemetry Collector | `go/otelcollector` v0.1.0 | as option 1, for any language that exports OTLP | `provenance: "collector"` |
 | [5: gateway trace-id join](#option-5-gateway-records-joined-by-trace-id) | at an MCP gateway, then a join over your export | latest release (Python) | a tool call planned and its outcome, grouped with earlier model calls in the same trace | runtime at the gateway, joined by trace |
 
-"Latest release" means the latest published capsule-emit release, which the
+"Latest release" means the latest published capsule-evidence release, which the
 quickstarts install. Option 4 is released as the Go module `go/otelcollector`
 v0.1.0, which needs Go and is separate from the Python release.
 
@@ -210,7 +216,7 @@ by hand.
   not affect it; it can run before the effect, so a check can stop the
   action; OpenTelemetry stays as you run it.
 - **Cons:** a call per consequential action, in each language you use
-  (capsule-emit has Python, TypeScript, Go and Rust libraries; the helpers
+  (capsule-evidence has Python, TypeScript, Go and Rust libraries; the helpers
   that build the correlation block from a live span are Python); you decide which actions are
   consequential; one more dependency and a signing key in the app.
 
@@ -349,17 +355,24 @@ From [`otel/3-export-digest/README.md`, line 11](https://github.com/action-state
 
 ### Option 4: Collector exporter
 
-**Released as `go/otelcollector` v0.1.0.** The `capsule` exporter
+**Released as `go/otelcollector` v0.1.0**, under the module path
+`github.com/action-state-group/capsule-emit/go/otelcollector`. The `capsule` exporter
 ([otel-collector.md](../extensions/otel-collector.md)) runs in an
-OpenTelemetry Collector and writes one signed record per effect span. A
-minimal Collector with it, and the tool that verifies its records, install with
-Go 1.27 or later from the public module proxy:
+OpenTelemetry Collector and writes one signed record per effect span. The module
+is now `github.com/action-state-group/capsule-evidence/go/otelcollector`, and its
+first release under that path is not published yet. Until it is, build a minimal
+Collector with it, and the tool that verifies its records, from a checkout of this
+repository with Go 1.27 or later
+(`cd go/otelcollector && go install ./cmd/otelcol-capsule ./cmd/capsule-verify-records`);
+[Building it into a Collector](../extensions/otel-collector.md#building-it-into-a-collector)
+has the commands to use once it is.
 
-- `go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@latest`
-- `go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/capsule-verify-records@latest`
+v0.1.0 still installs from the earlier path:
+`go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@latest`.
 
-The quickstart in capsule-examples builds a minimal Collector with it from capsule-emit's
-source, at one commit of `main`, and needs Go. Its Collector configuration:
+The quickstart in [`examples/otel/4-collector/`](../../examples/otel/4-collector/)
+builds the same minimal Collector from this checkout (`sh examples/otel/run.sh 4`)
+and needs Go. Its Collector configuration:
 
 ```yaml
 receivers:
@@ -429,7 +442,7 @@ Python exporter and `seal_otlp_file` read a module generated from it.
 
 **From capsule-emit 0.19.0.** The tool call goes through an MCP
 gateway, [agentgateway](https://agentgateway.dev), whose ExtMcp processor is
-capsule-emit's service ([agentgateway.md](../adapters/agentgateway.md)). It
+capsule-evidence's service ([agentgateway.md](../adapters/agentgateway.md)). It
 seals a `planned` record when the gateway shows it the call and an outcome
 record when the response returns, chained to the plan when the service can
 pair the two unambiguously (otherwise the outcome is recorded unchained).
@@ -652,7 +665,7 @@ technical brief with a claims quickstart
    span) and no `provenance`.
 3. **Epistemic type is undefined.**
    [`draft-palanisamy-scitt-aac-otel-01`](https://datatracker.ietf.org/doc/draft-palanisamy-scitt-aac-otel/01/)
-   matches capsule-emit on where the block lives and on Collector provenance;
+   matches capsule-evidence on where the block lives and on Collector provenance;
    its section 9 (Implementation Status) describes an earlier capsule-emit
    commit. Which epistemic type each option's records carry is not yet
    defined.
