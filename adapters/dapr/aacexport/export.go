@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Package aacexport projects a signature-chain-verified Dapr 1.18 workflow
-// history into an Agent Action Capsule (AAC), per
-// draft-mih-scitt-agent-action-capsule-02.
+// history into an Agent Action Capsule (AAC) in format 4, built with
+// capsule-evidence's emit.Build (spec_version emit.SpecVersion, draft -05).
 //
 // FromSignedHistory refuses to export a history whose chain does not
 // verify: daprhistory.VerifyChain runs first, and any error it returns is
@@ -10,23 +10,25 @@
 package aacexport
 
 import (
+	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
-	"time"
 
-	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	emit "github.com/action-state-group/capsule-evidence/go"
 
 	"github.com/action-state-group/capsule-evidence/adapters/dapr/daprhistory"
 )
 
-// SpecVersion and FormatVersion are the profile versions this exporter
-// targets (draft-mih-scitt-agent-action-capsule-02, §"Identity and parties").
-const (
-	SpecVersion   = "draft-mih-scitt-agent-action-capsule-02"
-	FormatVersion = "2"
-)
+// ResultAttribute names the attribute of a terminal ExecutionCompleted event
+// that carries the workflow's output as JSON text. Only that value, never the
+// signature-chain head, can be the capsule's response digest: the profile
+// requires a JSON digest over the actual response (§Effect Record).
+const ResultAttribute = "result"
+
+// EffectType is the effect.type this adapter records.
+const EffectType = "dapr.workflow"
 
 // EffectAttestation is the grade this adapter records on every effect it
 // exports: "runtime_claimed" ("the executing runtime asserted completion;
@@ -39,24 +41,7 @@ const (
 // directly"). Grading the claim as gate_executed would overclaim what this
 // PoC actually witnessed: a cryptographically verified *record* of
 // completion, not a live observation of it. See README open questions.
-const EffectAttestation = "runtime_claimed"
-
-var hex64RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
-func isHex64(s string) bool { return hex64RE.MatchString(s) }
-
-// ConfirmedWithoutDigestError is returned when a caller (directly, or via
-// FromSignedHistory) attempts to build an effect record with
-// status=confirmed but no valid 64-lowercase-hex response_digest. The
-// profile's confirmed-effect binding (§Effect Record) makes this a hard
-// producer error, never a warning: "a producer MUST NOT emit
-// status: confirmed without a response_digest over the actually observed
-// response."
-type ConfirmedWithoutDigestError struct{}
-
-func (e *ConfirmedWithoutDigestError) Error() string {
-	return "effect.status \"confirmed\" requires a 64-lowercase-hex response_digest (§Effect Record, confirmed-effect binding)"
-}
+const EffectAttestation = emit.AttestationRuntimeClaimed
 
 // DefaultActionType is the `action_type` this adapter emits unless a caller
 // overrides it: "fyi" (informational).
@@ -78,7 +63,14 @@ func (e *ConfirmedWithoutDigestError) Error() string {
 // Callers with out-of-band knowledge that a workflow really did pass a gate
 // SHOULD set Config.ActionType to "decide" AND supply the corresponding
 // disposition block; that information does not exist in Dapr's history today.
-const DefaultActionType = "fyi"
+const DefaultActionType = emit.ActionTypeFYI
+
+// DefaultIrreversibilityClass is the effect.irreversibility_class recorded
+// unless Config.IrreversibilityClass overrides it. Format 4 requires a class
+// on every effect and a signed Dapr history says nothing about whether a
+// workflow's side effects can be undone, so the adapter assumes the
+// conservative reading: a consequence that cannot be assumed reversible.
+const DefaultIrreversibilityClass = emit.IrreversibilityOneWayConsequential
 
 // Config carries producer-side overrides for FromSignedHistory.
 type Config struct {
@@ -93,64 +85,65 @@ type Config struct {
 
 	// ActionType, if non-empty, overrides DefaultActionType. It MUST be
 	// "fyi" or "decide". Set "decide" only when the caller knows out of
-	// band that a disposition was genuinely required for this workflow.
-	ActionType string
+	// band that a disposition was genuinely required for this workflow;
+	// emit.Build then also requires the disposition, which a Dapr history
+	// does not carry, so in practice this is refused today.
+	ActionType emit.ActionType
+
+	// IrreversibilityClass, if non-empty, overrides
+	// DefaultIrreversibilityClass.
+	IrreversibilityClass emit.IrreversibilityClass
 }
 
-// effectStatusFromEventType derives effect.status from the terminal event
-// type of a Dapr workflow history. Only ExecutionStarted/Completed/
-// Failed/Terminated are recognized by this PoC (see daprhistory package
-// doc); any other terminal event type falls through to "dispatched"
-// (sent, result not yet observed as complete or failed).
-func effectStatusFromEventType(eventType string) string {
+// effectStatus derives effect.status from the terminal event type of a Dapr
+// workflow history and whether that event carries the workflow's result.
+// Only ExecutionStarted/Completed/Failed/Terminated are recognized (see the
+// daprhistory package doc). A completed workflow with no result in the
+// history is "dispatched": the capsule cannot bind a response it does not
+// hold, and a confirmed effect needs one. Any other terminal event type is
+// "dispatched" too (sent, result not yet observed).
+func effectStatus(eventType string, hasResult bool) emit.EffectStatus {
 	switch eventType {
 	case daprhistory.EventExecutionCompleted:
-		return "confirmed"
-	case daprhistory.EventExecutionFailed, daprhistory.EventExecutionTerminated:
-		return "failed"
-	default:
-		return "dispatched"
-	}
-}
-
-// deriveEffectMode mirrors verify.go's deriveEffectMode (§Assurance) so the
-// capsule this package builds carries an assurance block that the Class-1
-// verifier re-derives byte-for-byte, with no overclaim finding.
-func deriveEffectMode(effect map[string]interface{}) string {
-	if effect == nil {
-		return "not_applicable"
-	}
-	status, _ := effect["status"].(string)
-	if status == "planned" {
-		return "not_applicable"
-	}
-	if status == "confirmed" {
-		if rd, ok := effect["response_digest"].(string); ok && isHex64(rd) {
-			return "confirmed"
+		if hasResult {
+			return emit.EffectConfirmed
 		}
-		return "dispatched_unconfirmed"
+		return emit.EffectDispatched
+	case daprhistory.EventExecutionFailed, daprhistory.EventExecutionTerminated:
+		return emit.EffectFailed
+	default:
+		return emit.EffectDispatched
 	}
-	return "dispatched_unconfirmed"
 }
 
-// buildEffect assembles the Effect Record, enforcing the confirmed-effect
-// binding: status="confirmed" REQUIRES a 64-lowercase-hex response_digest.
-func buildEffect(status, responseDigest, attestation string) (map[string]interface{}, error) {
-	if status == "confirmed" && !isHex64(responseDigest) {
-		return nil, &ConfirmedWithoutDigestError{}
+// resultDigest returns the JSON digest of the workflow result carried by the
+// last event, and whether the last event carried one. The attribute holds the
+// result as JSON text; text that is not JSON (or holds a float, which the
+// digest rule rejects) is an error, not a silent downgrade.
+func resultDigest(last daprhistory.HistoryEvent) (digest string, has bool, err error) {
+	raw, ok := last.Attributes[ResultAttribute]
+	if !ok {
+		return "", false, nil
 	}
-	effect := map[string]interface{}{
-		"status":             status,
-		"effect_attestation": attestation,
+	dec := json.NewDecoder(bytes.NewReader([]byte(raw)))
+	dec.UseNumber()
+	var value any
+	if err := dec.Decode(&value); err != nil {
+		return "", false, fmt.Errorf("refusing to export: workflow result in event %d is not JSON: %w", last.Index, err)
 	}
-	if responseDigest != "" {
-		effect["response_digest"] = responseDigest
+	if dec.More() {
+		return "", false, fmt.Errorf("refusing to export: workflow result in event %d holds more than one JSON value", last.Index)
 	}
-	return effect, nil
+	digest, err = emit.DigestJSON(value)
+	if err != nil {
+		return "", false, fmt.Errorf("refusing to export: digesting the workflow result in event %d: %w", last.Index, err)
+	}
+	return digest, true, nil
 }
 
 // FromSignedHistory verifies a Dapr 1.18 signed workflow history end to end
-// and, only if the chain verifies, projects it into an Agent Action Capsule.
+// and, only if the chain verifies, projects it into a format-4 Agent Action
+// Capsule built by emit.Build.
 //
 // The mapping (see README for the full table and open questions):
 //
@@ -158,13 +151,17 @@ func buildEffect(status, responseDigest, attestation string) (map[string]interfa
 //     produced the history's final signature
 //   - operator          <- the SPIFFE trust domain, or cfg.OperatorOverride
 //   - action_id         <- the Dapr workflow instance ID
-//   - timestamp         <- the last history event's timestamp (RFC3339 UTC, "Z")
+//   - timestamp         <- the last history event's timestamp
 //   - action_type       <- "fyi" (DefaultActionType), or cfg.ActionType
-//   - effect.status     <- "confirmed" when the workflow completed
-//   - effect.response_digest <- the final signature-chain head digest
+//   - effect.status     <- "confirmed" when the workflow completed and the
+//     completion event carries its result, "dispatched" when it completed
+//     without one or is still running, "failed" when it failed or was
+//     terminated
+//   - effect.response_digest <- the JSON digest of that result (only when
+//     confirmed); never the signature-chain head
 //   - dapr_workflow     <- a namespaced payload member carrying chain head,
-//     event count, SPIFFE ID, trust domain, workflow name, and
-//     signature/cert table sizes
+//     last event type, event count, SPIFFE ID, trust domain, workflow
+//     name, and signature/cert table sizes
 //
 // FromSignedHistory refuses to export (returns a non-nil error and no
 // capsule) when the signature chain does not verify.
@@ -198,29 +195,30 @@ func FromSignedHistory(
 	if actionType == "" {
 		actionType = DefaultActionType
 	}
-	if actionType != "fyi" && actionType != "decide" {
-		return nil, "", fmt.Errorf("refusing to export: action_type MUST be \"fyi\" or \"decide\" (§Identity and parties), got %q", actionType)
+	class := cfg.IrreversibilityClass
+	if class == "" {
+		class = DefaultIrreversibilityClass
 	}
 
-	status := effectStatusFromEventType(result.LastEventType)
-	responseDigest := ""
-	if status == "confirmed" {
-		responseDigest = hex.EncodeToString(result.ChainHeadDigest[:])
+	// VerifyChain succeeded, so events is non-empty and its last element is
+	// the event the result describes.
+	last := events[len(events)-1]
+	status := effectStatus(result.LastEventType, false)
+	var responseDigest string
+	if result.LastEventType == daprhistory.EventExecutionCompleted {
+		digest, has, err := resultDigest(last)
+		if err != nil {
+			return nil, "", err
+		}
+		if has {
+			responseDigest = digest
+		}
+		status = effectStatus(result.LastEventType, has)
 	}
 
-	effect, err := buildEffect(status, responseDigest, EffectAttestation)
-	if err != nil {
-		return nil, "", err
-	}
-
-	assurance := map[string]interface{}{
-		"attestation_mode": "self_attested", // no Receipt verified at build time (§Assurance)
-		"effect_mode":      deriveEffectMode(effect),
-		"ledger_mode":      "standalone", // no chain block: this is a single, unlinked capsule export
-	}
-
-	daprWorkflow := map[string]interface{}{
+	daprWorkflow := map[string]string{
 		"chain_head_digest": hex.EncodeToString(result.ChainHeadDigest[:]),
+		"last_event_type":   result.LastEventType,
 		"event_count":       strconv.Itoa(result.EventCount), // exact decimal string, never a JSON number (§5.1)
 		"signature_count":   strconv.Itoa(result.SignatureCount),
 		"cert_count":        strconv.Itoa(result.CertCount),
@@ -230,25 +228,28 @@ func FromSignedHistory(
 	if result.WorkflowName != "" {
 		daprWorkflow["workflow_name"] = result.WorkflowName
 	}
-
-	built := map[string]interface{}{
-		"spec_version":   SpecVersion,
-		"format_version": FormatVersion,
-		"action_id":      result.InstanceID,
-		"action_type":    actionType,
-		"operator":       operator,
-		"developer":      result.SPIFFEID,
-		"timestamp":      result.LastEventTime.UTC().Format(time.RFC3339),
-		"effect":         effect,
-		"assurance":      assurance,
-		"dapr_workflow":  daprWorkflow,
-	}
-
-	id, err := canonical.ComputeCapsuleID(built)
+	encodedWorkflow, err := json.Marshal(daprWorkflow)
 	if err != nil {
-		return nil, "", fmt.Errorf("computing capsule_id: %w", err)
+		return nil, "", fmt.Errorf("encoding dapr_workflow: %w", err)
 	}
-	built["capsule_id"] = id
 
-	return built, id, nil
+	built, err := emit.Build(emit.Input{
+		ActionID:   result.InstanceID,
+		ActionType: actionType,
+		Operator:   operator,
+		Developer:  result.SPIFFEID,
+		Timestamp:  result.LastEventTime,
+		Effect: &emit.Effect{
+			Type:                 EffectType,
+			Status:               status,
+			IrreversibilityClass: class,
+			EffectAttestation:    EffectAttestation,
+			ResponseDigest:       responseDigest,
+		},
+		Extensions: []emit.Extension{{Name: "dapr_workflow", Value: encodedWorkflow}},
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("building capsule: %w", err)
+	}
+	return built.Value, built.CapsuleID, nil
 }

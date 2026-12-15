@@ -1,10 +1,12 @@
 # Dapr workflow history (Go)
 
 `adapters/dapr` is a Go adapter that turns a **Dapr 1.18 signed workflow history**
-into a capsule. It is a reader of history after the fact, not a hook in a running
+into a format-4 capsule built with `emit.Build`. It is a reader of history after the fact, not a hook in a running
 agent: it verifies the history's hash chain and Ed25519 signatures first, refuses to
 export a capsule if the chain does not verify, and otherwise projects the history into
-one capsule per workflow instance.
+one capsule per workflow instance. A workflow that completed with its result in the
+history is `confirmed`, with `effect.response_digest` a JSON digest of that result;
+one that completed with no result in the history stays `dispatched`.
 
 It is a different thing from the [Python Dapr Agents adapter](dapr_agents.md), which
 records live tool calls and approvals as they happen. Use that one to seal while an

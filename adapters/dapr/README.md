@@ -1,7 +1,13 @@
 # capsule-emit-dapr
 
 A Go adapter that turns a **Dapr 1.18 signed workflow history** into an
-**Agent Action Capsule (AAC)**, per `draft-mih-scitt-agent-action-capsule-02`.
+**Agent Action Capsule (AAC)** in format 4 (`draft-mih-scitt-agent-action-capsule-05`),
+built with capsule-evidence's `emit.Build`.
+
+> **Changed when this folder joined capsule-evidence:** it used to emit format 2
+> (draft -02) and bind `effect.response_digest` to the signature-chain head.
+> It now emits format 4 and binds the digest to the workflow's actual result,
+> so every capsule ID differs from the ones the standalone repository produced.
 
 This exists to make a mapping proposal to the Dapr/Diagrid maintainers
 concrete: instead of describing the mapping in prose, this is a working
@@ -113,18 +119,20 @@ If you are a Dapr/Diagrid maintainer reading this: please treat every
 
 | AAC field | Source | Note |
 |---|---|---|
-| `spec_version` | constant | `"draft-mih-scitt-agent-action-capsule-02"` |
-| `format_version` | constant | `"2"` |
+| `spec_version` | constant (`emit.SpecVersion`) | `"draft-mih-scitt-agent-action-capsule-05"` |
+| `format_version` | constant (`emit.FormatVersion`) | `"4"` |
 | `developer` | the SPIFFE ID (URI SAN) of the certificate that produced the history's **final** signature | reflects the signing identity current at the end of the history; rotation-safe |
 | `operator` | the SPIFFE trust domain of that same certificate, or `Config.OperatorOverride` | trust domain is a reasonable default for "the accountable tenant" but can be overridden — see open question #3 |
 | `action_id` | the Dapr workflow instance ID | taken from `HistoryEvent.InstanceID`, required to be consistent across the whole history |
 | `timestamp` | the last history event's timestamp, formatted RFC 3339 UTC with `Z` | see the time-binding caveat below |
-| `action_type` | `"fyi"` (default) | a history records execution, not a decision; no `disposition` block is emitted — see below. `Config.ActionType` can override to `"decide"` |
-| `effect.status` | `"confirmed"` when the last event is `ExecutionCompleted`; `"failed"` for `ExecutionFailed`/`ExecutionTerminated`; `"dispatched"` otherwise (workflow still running) | |
-| `effect.response_digest` | the final signature-chain head digest, hex-encoded (already a SHA-256, so already 64 lowercase hex) | present only when `status == "confirmed"`, enforced by `buildEffect` |
+| `action_type` | `"fyi"` (default) | a history records execution, not a decision; no `disposition` block is emitted — see below. `Config.ActionType` can override to `"decide"`, but `emit.Build` then requires a `disposition`, which a history cannot supply, so it is refused |
+| `effect.type` | constant `"dapr.workflow"` | |
+| `effect.irreversibility_class` | `"one_way_consequential"`, or `Config.IrreversibilityClass` | format 4 requires a class; a signed history says nothing about reversibility, so the conservative reading is the default |
+| `effect.status` | `"confirmed"` when the last event is `ExecutionCompleted` and it carries the workflow's result (attribute `result`); `"dispatched"` when it completed with no result in the history, or the workflow is still running; `"failed"` for `ExecutionFailed`/`ExecutionTerminated` | a completed workflow with no result cannot be confirmed: there is nothing to bind a response digest to |
+| `effect.response_digest` | the JSON digest (`emit.DigestJSON`: SHA-256 over RFC 8785 JCS) of the workflow's result, parsed from the `result` attribute's JSON text | present only when `status == "confirmed"`; a `result` that is not JSON, or holds a float, stops the export. Never the signature-chain head, which is not a digest of a response |
 | `effect.effect_attestation` | constant `"runtime_claimed"` | a deliberate, conservative choice — see "Why `runtime_claimed`" below |
 | `assurance.attestation_mode` | `"self_attested"` | always, at build time — no Receipt has been verified yet |
-| `assurance.effect_mode` | derived from `effect.status`, mirroring the Class-1 verifier's own derivation | so the built capsule never carries an overclaim finding |
+| `assurance.effect_mode` | derived from the effect by `emit.Build` | so the built capsule never carries an overclaim finding |
 | `assurance.ledger_mode` | `"standalone"` | this PoC exports one capsule per workflow with no `chain` block |
 | `dapr_workflow` (namespaced payload extension, §Extensibility/Namespacing) | see below | |
 
@@ -135,6 +143,7 @@ extension points are payload-only") carries:
 ```json
 "dapr_workflow": {
   "chain_head_digest": "<64-hex>",
+  "last_event_type": "ExecutionCompleted",
   "event_count": "4",
   "signature_count": "1",
   "cert_count": "1",
@@ -146,7 +155,9 @@ extension points are payload-only") carries:
 
 All counts are exact decimal **strings**, never JSON numbers — the profile
 forbids JSON floats and unsafe integers in any digest-bearing field (§5.1),
-and `canonical.ComputeCapsuleID` errors on either.
+and `emit.Build` errors on either. The chain head stays here, and
+`last_event_type` lets a reader see that a workflow completed even when the
+capsule is `dispatched` for lack of a result.
 
 ### Why `action_type: "fyi"`, and no `disposition` block
 
@@ -298,9 +309,10 @@ go run ./cmd/capsule-emit-dapr -dir examples/happy-path -operator my-tenant -anc
 ```
 
 `examples/happy-path/` is a single-signer, single-batch history ending in
-`ExecutionCompleted`. `examples/cert-rotation/` is the same workflow signed
-by two different certificates across two batches, exercising the
-cert-rotation path.
+`ExecutionCompleted` with a result, so it exports as `confirmed`.
+`examples/cert-rotation/` is the same workflow signed by two different
+certificates across two batches, exercising the cert-rotation path; its
+completion event carries no result, so it exports as `dispatched`.
 
 ## Test coverage
 
@@ -308,14 +320,16 @@ cert-rotation path.
   mid-chain; a tampered event breaks the chain; a tampered signature fails
   verification; a gap in batch coverage is refused; an unsupported signature
   algorithm (e.g. RSA) is rejected outright (this PoC verifies Ed25519 only).
-- `aacexport`: happy path (`FromSignedHistory` → stable `capsule_id` across
-  repeated calls → `verify.Verify(capsule, nil, regs).OK == true` with the
-  real Class-1 verifier and the real `spec/REGISTRY.md`); export is refused
-  on a broken/tampered chain; an in-progress (non-terminal) workflow maps to
-  `effect.status: "dispatched"` with no `response_digest`, and still passes
-  verification; an `operator` override is honored; the confirmed-effect
-  binding is unit-tested directly (`buildEffect("confirmed", "", ...)` is
-  rejected with `*ConfirmedWithoutDigestError`).
+- `aacexport`: a completed workflow with a result exports as `confirmed`
+  with `response_digest` equal to `emit.DigestJSON` of that result (and not the
+  chain head), a stable `capsule_id` across repeated calls, and passes
+  `emit.VerifyCapsule`; a completed workflow with no result is `dispatched`
+  with no digest and records `last_event_type`; failed and terminated
+  workflows are `failed`; an in-progress workflow is `dispatched`; export is
+  refused on a broken/tampered chain and on a result that is not JSON, has two
+  values or holds a float; the `operator` and `irreversibility_class`
+  overrides are honored; `action_type` `decide` and an unknown value are
+  refused. Every exported capsule is run through `emit.VerifyCapsule`.
 - `anchor`: a successful anchor round-trip against an `httptest` server; a
   non-200 response is reported as non-fatal; a slow-body server is cut off
   by the configured timeout (proving the timeout spans the body read, not
@@ -330,23 +344,19 @@ Run `go test ./... -v` to see every case by name.
 
 ## Dependencies
 
-The Go standard library, plus one module — the Agent Action Capsule
-canonicalization and Class 1 verifier:
+The Go standard library, plus one module, capsule-evidence's Go library
+(`emit`), which builds and verifies the format-4 capsule:
 
 ```
-require github.com/action-state-group/agent-action-capsule/go v0.0.0-20260707045235-8e3895d1b2af
+require github.com/action-state-group/capsule-evidence/go v0.8.0
 ```
 
 No protobuf dependency anywhere in this module — by design, see
 "LIMITATIONS" above.
 
-`testdata/REGISTRY.md` is a pinned copy of the profile's interim registry of
-record, vendored so this repository clones and tests standalone. See NOTICE
-for provenance.
-
 ## Licensing
 
-Apache-2.0 (see `LICENSE`). The `agent-action-capsule/go` dependency is
+Apache-2.0 (see `LICENSE`). The `agent-action-capsule/go` library, which `emit` uses, is
 BSD-3-Clause; the specification it implements is governed by the IETF Trust's
 terms (BCP 78/79). See NOTICE.
 
@@ -364,21 +374,22 @@ Implementation URL:
 Description:
 : An Apache-2.0 Go adapter that verifies a Dapr 1.18 signed workflow
   history (hash-chained, Ed25519, SPIFFE X.509 SVID) and projects it into an
-  Agent Action Capsule: `capsule_id` per the JCS/SHA-256 content address,
-  the confirmed-effect binding enforced at the producer, and `assurance`
+  format-4 Agent Action Capsule through `emit.Build`: `capsule_id` per the
+  JCS/SHA-256 content address, the confirmed-effect binding enforced at the
+  producer with a JSON digest of the workflow's result, and `assurance`
   derived to match what a Class 1 verifier re-derives. Anchoring of the
   `capsule_id` to a SCITT Transparency Service is supported and optional.
 
 Level of maturity:
 : Prototype. Implemented against
-  draft-mih-scitt-agent-action-capsule-02. Exercised only against synthetic
+  draft-mih-scitt-agent-action-capsule-05 (format 4). Exercised only against synthetic
   fixtures generated by the repository; **not validated against a live Dapr
   1.18 cluster or state store**. The Dapr wire shapes are modeled from public
   documentation, not imported from Dapr.
 
 Coverage:
 : The producer path only. Class 1 verification is performed by the
-  `agent-action-capsule` Go library, not reimplemented here. COSE_Sign1
+  `emit` library (`emit.VerifyCapsule`), not reimplemented here. COSE_Sign1
   envelope construction is not implemented (this exporter emits the payload).
 
 Licensing:

@@ -1,2 +1,14 @@
-github.com/action-state-group/agent-action-capsule/go v0.0.0-20260707045235-8e3895d1b2af h1:BMVEgHtvuzOYaVtPSMzwIe7/6cjcv3BBHlRH0tgzWLk=
-github.com/action-state-group/agent-action-capsule/go v0.0.0-20260707045235-8e3895d1b2af/go.mod h1:eAwr2AERQJppWgbWtCVppgN/s4VLwwX5tubSNZnH72Q=
+github.com/action-state-group/agent-action-capsule/go v0.28.0 h1:tWC+W7T5bm0d6fKaj9LcZ9Q+HtXeh3jE9wOP4QxEbc0=
+github.com/action-state-group/agent-action-capsule/go v0.28.0/go.mod h1:RXU/RoHUBLRtB1Qwa8IbozCgYqc9DVTkQS0MlREMyIM=
+github.com/action-state-group/capsule-evidence/go v0.8.0 h1:zwzNvX7NDAv1c/BWeVuP0T3Fyct+HzA4h1HBtMRYnnI=
+github.com/action-state-group/capsule-evidence/go v0.8.0/go.mod h1:B4LSnur+tajLQGekjSvIikvsPzk+lzA46X+gau0n+eo=
+github.com/fxamacker/cbor/v2 v2.9.0 h1:NpKPmjDBgUfBms6tr6JZkTHtfFGcMKsw3eGcmD/sapM=
+github.com/fxamacker/cbor/v2 v2.9.0/go.mod h1:vM4b+DJCtHn+zz7h3FFp/hDAI9WNWCsZj23V5ytsSxQ=
+github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
+github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
+github.com/veraison/go-cose v1.3.0 h1:2/H5w8kdSpQJyVtIhx8gmwPJ2uSz1PkyWFx0idbd7rk=
+github.com/veraison/go-cose v1.3.0/go.mod h1:df09OV91aHoQWLmy1KsDdYiagtXgyAwAl8vFeFn1gMc=
+github.com/x448/float16 v0.8.4 h1:qLwI1I70+NjRFUR3zs1JPUCgaCXSh3SW62uAKT1mSBM=
+github.com/x448/float16 v0.8.4/go.mod h1:14CWIYCyZA/cWjXOioeEpHeN/83MdbZDRQHoFcYsOfg=
+go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
+go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=

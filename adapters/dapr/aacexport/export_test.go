@@ -2,52 +2,21 @@
 package aacexport
 
 import (
-	"path/filepath"
-	"runtime"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/action-state-group/agent-action-capsule/go/registries"
-	"github.com/action-state-group/agent-action-capsule/go/verify"
+	emit "github.com/action-state-group/capsule-evidence/go"
 
 	"github.com/action-state-group/capsule-evidence/adapters/dapr/daprhistory"
 	"github.com/action-state-group/capsule-evidence/adapters/dapr/internal/testfixture"
 )
 
-// registryPath locates this repository's vendored copy of the profile's
-// spec/REGISTRY.md, relative to this test file. It is deliberately NOT
-// registries.FindRegistryMD() (which walks up from CWD looking for
-// spec/REGISTRY.md) and NOT a path into a sibling checkout: this repository
-// must clone and `go test` standalone, with no adjacent agent-action-capsule
-// working copy and no AAC_REGISTRY_PATH set.
-//
-// testdata/REGISTRY.md is a pinned copy; see NOTICE for provenance. If the
-// upstream registry gains values this exporter emits, refresh it.
-func registryPath(t *testing.T) string {
-	t.Helper()
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	// aacexport/export_test.go -> ../testdata/REGISTRY.md
-	path := filepath.Join(filepath.Dir(thisFile), "..", "testdata", "REGISTRY.md")
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		t.Fatalf("resolving REGISTRY.md path: %v", err)
-	}
-	return abs
-}
-
-func loadRegs(t *testing.T) map[string]map[string]bool {
-	t.Helper()
-	regs, err := registries.Load(registryPath(t))
-	if err != nil {
-		t.Fatalf("loading REGISTRY.md: %v", err)
-	}
-	return regs
-}
-
-func buildValidHistory(t *testing.T, instanceID string, terminal string) ([]daprhistory.HistoryEvent, []daprhistory.HistorySignature, []daprhistory.CertEntry) {
+// buildValidHistory returns a signed history. A non-empty result is attached
+// to the terminal event as the workflow's output.
+func buildValidHistory(t *testing.T, instanceID, terminal, result string) ([]daprhistory.HistoryEvent, []daprhistory.HistorySignature, []daprhistory.CertEntry) {
 	t.Helper()
 	signer, err := testfixture.NewSignerCert(0, "example.org", "default", "order-agent")
 	if err != nil {
@@ -55,6 +24,9 @@ func buildValidHistory(t *testing.T, instanceID string, terminal string) ([]dapr
 	}
 	start := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 	events := testfixture.SimpleHistory(instanceID, "BookVenue", start, terminal)
+	if result != "" {
+		events[len(events)-1].Attributes = map[string]string{ResultAttribute: result}
+	}
 	sigs, err := testfixture.SignChain(events, []testfixture.Batch{{From: 0, To: uint64(len(events) - 1), Signer: signer}})
 	if err != nil {
 		t.Fatalf("SignChain: %v", err)
@@ -62,8 +34,31 @@ func buildValidHistory(t *testing.T, instanceID string, terminal string) ([]dapr
 	return events, sigs, []daprhistory.CertEntry{signer.CertEntry(false)}
 }
 
-func TestFromSignedHistory_HappyPath(t *testing.T) {
-	events, sigs, certs := buildValidHistory(t, "wf-happy-1", daprhistory.EventExecutionCompleted)
+// verifyFormat4 runs the capsule through emit.VerifyCapsule, the library's own
+// Class 1 verifier, after a JSON round trip.
+func verifyFormat4(t *testing.T, capsule map[string]interface{}) {
+	t.Helper()
+	data, err := json.Marshal(capsule)
+	if err != nil {
+		t.Fatalf("marshal capsule: %v", err)
+	}
+	if _, err := emit.VerifyCapsule(data); err != nil {
+		t.Errorf("emit.VerifyCapsule: %v", err)
+	}
+}
+
+func effectOf(t *testing.T, capsule map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	effect, ok := capsule["effect"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("effect = %v, want an object", capsule["effect"])
+	}
+	return effect
+}
+
+func TestFromSignedHistory_CompletedWithResultIsConfirmed(t *testing.T) {
+	const result = `{"booked":true,"seats":2}`
+	events, sigs, certs := buildValidHistory(t, "wf-happy-1", daprhistory.EventExecutionCompleted, result)
 
 	capsule, id1, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{})
 	if err != nil {
@@ -82,77 +77,133 @@ func TestFromSignedHistory_HappyPath(t *testing.T) {
 		t.Errorf("capsule_id not stable: %q vs %q", id1, id2)
 	}
 
+	if capsule["format_version"] != emit.FormatVersion || capsule["spec_version"] != emit.SpecVersion {
+		t.Errorf("profile = %v / %v, want format %s and %s", capsule["format_version"], capsule["spec_version"], emit.FormatVersion, emit.SpecVersion)
+	}
 	if capsule["action_id"] != "wf-happy-1" {
 		t.Errorf("action_id = %v, want wf-happy-1", capsule["action_id"])
 	}
 	// A signed history records execution, not a decision: it carries no
-	// disposition, so the honest action_type is "fyi". Emitting "decide"
-	// here would assert a disposition was required and then not say how it
-	// was disposed -- an overclaim Class 1 verification does not catch.
+	// disposition, so the honest action_type is "fyi".
 	if capsule["action_type"] != "fyi" {
 		t.Errorf("action_type = %v, want fyi", capsule["action_type"])
 	}
 	if _, present := capsule["disposition"]; present {
 		t.Errorf("disposition present: a Dapr history carries no disposition; got %v", capsule["disposition"])
 	}
-	effect, ok := capsule["effect"].(map[string]interface{})
-	if !ok || effect["status"] != "confirmed" {
-		t.Fatalf("effect.status = %v, want confirmed", capsule["effect"])
+
+	effect := effectOf(t, capsule)
+	if effect["status"] != "confirmed" {
+		t.Fatalf("effect.status = %v, want confirmed", effect["status"])
 	}
-	rd, _ := effect["response_digest"].(string)
-	if !isHex64(rd) {
-		t.Errorf("effect.response_digest = %q, want 64-lowercase-hex", rd)
+	wantDigest, err := emit.DigestJSON(map[string]any{"booked": true, "seats": 2})
+	if err != nil {
+		t.Fatalf("DigestJSON: %v", err)
+	}
+	if effect["response_digest"] != wantDigest {
+		t.Errorf("response_digest = %v, want the JSON digest of the result %s", effect["response_digest"], wantDigest)
 	}
 
-	regs := loadRegs(t)
-	res := verify.Verify(capsule, nil, regs)
-	if !res.OK {
-		t.Errorf("verify.Verify: OK = false, findings: %+v", res.Findings)
+	// The chain head stays in dapr_workflow and is not the response digest.
+	wf := capsule["dapr_workflow"].(map[string]interface{})
+	head, _ := wf["chain_head_digest"].(string)
+	if _, err := hex.DecodeString(head); err != nil || len(head) != 64 {
+		t.Errorf("dapr_workflow.chain_head_digest = %q, want 64 hex characters", head)
 	}
-	for _, f := range res.Findings {
-		if f.Severity == "error" {
-			t.Errorf("unexpected error finding: %+v", f)
-		}
+	if head == effect["response_digest"] {
+		t.Error("response_digest equals the signature-chain head; it must be a digest of the result")
 	}
+	if wf["last_event_type"] != daprhistory.EventExecutionCompleted {
+		t.Errorf("dapr_workflow.last_event_type = %v, want %s", wf["last_event_type"], daprhistory.EventExecutionCompleted)
+	}
+
+	verifyFormat4(t, capsule)
 }
 
-func TestFromSignedHistory_RefusesOnBrokenChain(t *testing.T) {
-	events, sigs, certs := buildValidHistory(t, "wf-broken-1", daprhistory.EventExecutionCompleted)
-
-	tampered := append([]daprhistory.HistoryEvent(nil), events...)
-	tampered[1].Attributes = map[string]string{"activity": "charge_card", "amount": "999999"}
-
-	_, _, err := FromSignedHistory(tampered, sigs, certs, daprhistory.VerifyOptions{}, Config{})
-	if err == nil {
-		t.Fatal("FromSignedHistory: expected an error for a tampered/broken chain, got nil")
-	}
-}
-
-func TestFromSignedHistory_InProgressWorkflowNotConfirmed(t *testing.T) {
-	// No terminal event yet: the workflow is still running.
-	events, sigs, certs := buildValidHistory(t, "wf-running-1", "")
+// A completed workflow whose history holds no result cannot be confirmed: the
+// capsule has nothing to bind a response digest to, so it stays dispatched and
+// still says the workflow completed.
+func TestFromSignedHistory_CompletedWithoutResultIsDispatched(t *testing.T) {
+	events, sigs, certs := buildValidHistory(t, "wf-noresult-1", daprhistory.EventExecutionCompleted, "")
 
 	capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{})
 	if err != nil {
 		t.Fatalf("FromSignedHistory: %v", err)
 	}
-	effect := capsule["effect"].(map[string]interface{})
+	effect := effectOf(t, capsule)
+	if effect["status"] != "dispatched" {
+		t.Errorf("effect.status = %v, want dispatched", effect["status"])
+	}
+	if _, has := effect["response_digest"]; has {
+		t.Error("response_digest must be absent when the history holds no result")
+	}
+	wf := capsule["dapr_workflow"].(map[string]interface{})
+	if wf["last_event_type"] != daprhistory.EventExecutionCompleted {
+		t.Errorf("dapr_workflow.last_event_type = %v, want %s so a reader sees the workflow completed", wf["last_event_type"], daprhistory.EventExecutionCompleted)
+	}
+	verifyFormat4(t, capsule)
+}
+
+func TestFromSignedHistory_RefusesOnBrokenChain(t *testing.T) {
+	events, sigs, certs := buildValidHistory(t, "wf-broken-1", daprhistory.EventExecutionCompleted, `{"ok":true}`)
+
+	tampered := append([]daprhistory.HistoryEvent(nil), events...)
+	tampered[1].Attributes = map[string]string{"activity": "charge_card", "amount": "999999"}
+
+	capsule, _, err := FromSignedHistory(tampered, sigs, certs, daprhistory.VerifyOptions{}, Config{})
+	if err == nil {
+		t.Fatal("FromSignedHistory: expected an error for a tampered/broken chain, got nil")
+	}
+	if capsule != nil {
+		t.Errorf("a refused export returned a capsule: %v", capsule)
+	}
+}
+
+func TestFromSignedHistory_InProgressWorkflowStaysDispatched(t *testing.T) {
+	// No terminal event yet: the workflow is still running.
+	events, sigs, certs := buildValidHistory(t, "wf-running-1", "", "")
+
+	capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{})
+	if err != nil {
+		t.Fatalf("FromSignedHistory: %v", err)
+	}
+	effect := effectOf(t, capsule)
 	if effect["status"] != "dispatched" {
 		t.Errorf("effect.status = %v, want dispatched for an in-progress workflow", effect["status"])
 	}
 	if _, has := effect["response_digest"]; has {
-		t.Errorf("response_digest must be absent for a non-confirmed effect")
+		t.Error("response_digest must be absent for a non-confirmed effect")
 	}
+	verifyFormat4(t, capsule)
+}
 
-	regs := loadRegs(t)
-	res := verify.Verify(capsule, nil, regs)
-	if !res.OK {
-		t.Errorf("verify.Verify: OK = false, findings: %+v", res.Findings)
+func TestFromSignedHistory_FailedAndTerminated(t *testing.T) {
+	for _, terminal := range []string{daprhistory.EventExecutionFailed, daprhistory.EventExecutionTerminated} {
+		events, sigs, certs := buildValidHistory(t, "wf-"+strings.ToLower(terminal), terminal, "")
+		capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{})
+		if err != nil {
+			t.Fatalf("%s: FromSignedHistory: %v", terminal, err)
+		}
+		if got := effectOf(t, capsule)["status"]; got != "failed" {
+			t.Errorf("%s: effect.status = %v, want failed", terminal, got)
+		}
+		verifyFormat4(t, capsule)
+	}
+}
+
+// A result that is not JSON must stop the export: guessing a digest of it
+// would bind the capsule to something the workflow never returned.
+func TestFromSignedHistory_RefusesResultThatIsNotJSON(t *testing.T) {
+	for _, result := range []string{"not json", `{"a":1} {"b":2}`, `{"ratio":1.5}`} {
+		events, sigs, certs := buildValidHistory(t, "wf-badresult-1", daprhistory.EventExecutionCompleted, result)
+		if capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{}); err == nil {
+			t.Errorf("result %q: expected a refusal, got capsule %v", result, capsule)
+		}
 	}
 }
 
 func TestFromSignedHistory_OperatorOverride(t *testing.T) {
-	events, sigs, certs := buildValidHistory(t, "wf-override-1", daprhistory.EventExecutionCompleted)
+	events, sigs, certs := buildValidHistory(t, "wf-override-1", daprhistory.EventExecutionCompleted, `{"ok":true}`)
 
 	capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{OperatorOverride: "tenant-42"})
 	if err != nil {
@@ -163,54 +214,34 @@ func TestFromSignedHistory_OperatorOverride(t *testing.T) {
 	}
 }
 
-// TestBuildEffect_ConfirmedWithoutDigestRejected directly exercises the
-// load-bearing confirmed-effect binding invariant: buildEffect must refuse
-// to construct an effect record with status=confirmed and no valid
-// response_digest. FromSignedHistory can never actually hit this path with
-// a verified chain (a verified "confirmed" workflow always yields a valid
-// chain-head digest), so the invariant is tested at the unit directly, the
-// same way capsule-profile's buildCapsule tests its analogous guard.
-func TestBuildEffect_ConfirmedWithoutDigestRejected(t *testing.T) {
-	_, err := buildEffect("confirmed", "", EffectAttestation)
-	if err == nil {
-		t.Fatal("buildEffect: expected an error for confirmed status with no response_digest, got nil")
-	}
-	if _, ok := err.(*ConfirmedWithoutDigestError); !ok {
-		t.Errorf("buildEffect: error = %T, want *ConfirmedWithoutDigestError", err)
-	}
+func TestIrreversibilityClass(t *testing.T) {
+	events, sigs, certs := buildValidHistory(t, "wf-class-1", daprhistory.EventExecutionCompleted, `{"ok":true}`)
 
-	_, err = buildEffect("confirmed", "not-64-hex", EffectAttestation)
-	if err == nil {
-		t.Fatal("buildEffect: expected an error for confirmed status with a malformed response_digest, got nil")
-	}
-
-	// The valid case must succeed.
-	digest := "aa11223344556677889900112233445566778899001122334455667788990011"
-	effect, err := buildEffect("confirmed", digest, EffectAttestation)
+	capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{})
 	if err != nil {
-		t.Fatalf("buildEffect: unexpected error for a valid confirmed effect: %v", err)
+		t.Fatalf("FromSignedHistory: %v", err)
 	}
-	if effect["response_digest"] != digest {
-		t.Errorf("response_digest = %v, want %v", effect["response_digest"], digest)
+	if got := effectOf(t, capsule)["irreversibility_class"]; got != string(DefaultIrreversibilityClass) {
+		t.Errorf("irreversibility_class = %v, want the default %s", got, DefaultIrreversibilityClass)
+	}
+
+	capsule, _, err = FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{IrreversibilityClass: emit.IrreversibilityTwoWay})
+	if err != nil {
+		t.Fatalf("FromSignedHistory(override): %v", err)
+	}
+	if got := effectOf(t, capsule)["irreversibility_class"]; got != string(emit.IrreversibilityTwoWay) {
+		t.Errorf("irreversibility_class = %v, want the override two_way", got)
 	}
 }
 
-// TestActionTypeOverride: "decide" is available to callers who know out of
-// band that a disposition was genuinely required, and invalid values are
-// refused at the producer rather than deferred to a verifier that would not
-// reject them anyway.
+// "decide" needs a disposition, which a Dapr history does not carry, and an
+// unknown action type is not valid either: both are refused by emit.Build.
 func TestActionTypeOverride(t *testing.T) {
-	events, sigs, certs := buildValidHistory(t, "wf-actiontype-1", daprhistory.EventExecutionCompleted)
+	events, sigs, certs := buildValidHistory(t, "wf-actiontype-1", daprhistory.EventExecutionCompleted, `{"ok":true}`)
 
-	capsule, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{ActionType: "decide"})
-	if err != nil {
-		t.Fatalf("FromSignedHistory(decide): %v", err)
-	}
-	if capsule["action_type"] != "decide" {
-		t.Errorf("action_type = %v, want decide", capsule["action_type"])
-	}
-
-	if _, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{ActionType: "maybe"}); err == nil {
-		t.Error("expected refusal for action_type \"maybe\", got nil error")
+	for _, actionType := range []emit.ActionType{emit.ActionTypeDecide, "maybe"} {
+		if _, _, err := FromSignedHistory(events, sigs, certs, daprhistory.VerifyOptions{}, Config{ActionType: actionType}); err == nil {
+			t.Errorf("expected refusal for action_type %q, got nil error", actionType)
+		}
 	}
 }

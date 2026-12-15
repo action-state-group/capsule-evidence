@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/adapters/dapr/aacexport"
 	"github.com/action-state-group/capsule-evidence/adapters/dapr/daprhistory"
 	"github.com/action-state-group/capsule-evidence/adapters/dapr/internal/testfixture"
 )
@@ -40,6 +41,10 @@ func writeHappyPath() error {
 	}
 	start := time.Date(2026, 7, 16, 9, 0, 0, 0, time.UTC)
 	events := testfixture.SimpleHistory("wf-book-venue-20260716-1", "BookVenue", start, daprhistory.EventExecutionCompleted)
+	// This example's completion event carries the workflow's result, so its
+	// capsule is "confirmed" with a response digest over that result; the
+	// cert-rotation example carries none and exports as "dispatched".
+	events[len(events)-1].Attributes = map[string]string{aacexport.ResultAttribute: `{"booked":true}`}
 	sigs, err := testfixture.SignChain(events, []testfixture.Batch{{From: 0, To: uint64(len(events) - 1), Signer: signer}})
 	if err != nil {
 		return err
