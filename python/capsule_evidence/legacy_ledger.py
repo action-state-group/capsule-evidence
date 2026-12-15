@@ -260,7 +260,7 @@ LEDGER_MISMATCH = "ledger does not match its signed checkpoint: a record was cha
 #: What ``verify --store`` says of a checkpoint statement refused only for its claims' order.
 CHECKPOINT_ORDER_REFUSED = (
     "a checkpoint statement's claims are not in deterministic CBOR order, as the format requires; "
-    "its signature holds, and it was not compared with the ledger's entries"
+    "its signature holds, but the statement was not compared with the ledger's entries"
 )
 RECORDS_MISSING = "records are missing"
 

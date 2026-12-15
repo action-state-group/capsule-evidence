@@ -24,7 +24,10 @@ from capsule_evidence.sql_ledger import SqlLedger
 
 MISMATCH = "ledger does not match its signed checkpoint: a record was changed, removed or reordered"
 MISSING = "records are missing"
-ORDER = "a checkpoint statement's claims are not in deterministic CBOR order"
+ORDER = (
+    "a checkpoint statement's claims are not in deterministic CBOR order, as the format requires; "
+    "its signature holds, but the statement was not compared with the ledger's entries"
+)
 UNCHECKED = "INCOMPLETE: no signed checkpoint; deletion and reordering were not checked"
 
 
