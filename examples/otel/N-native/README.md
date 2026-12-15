@@ -95,5 +95,6 @@ Once a reader has run the same checks on a record:
   the record; no prompt, completion or tool argument text does.
 
 The block is built by hand with `build_otel_block` so each part is visible.
-`seal(..., trace_context="current")` adds the same block from the active span
-for you; passing both it and a block of your own is an error.
+`seal(..., trace_context="current")` takes the block from the active span for
+you (it records more of the span than this quickstart's block does); passing
+both it and a block of your own is an error.
