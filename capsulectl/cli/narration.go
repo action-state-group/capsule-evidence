@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/spf13/cobra"
 )
 
@@ -561,6 +562,11 @@ func errorCause(err error) string {
 	switch {
 	case errors.As(err, &refusal):
 		return "plugin_refused"
+	// Before ErrInput: the publisher checks join both (cli/storage.go).
+	case errors.Is(err, errOwnKeyUntrusted):
+		return "own_key_untrusted"
+	case errors.Is(err, artifact.ErrUntrustedSigner):
+		return "untrusted_signer"
 	case errors.Is(err, ErrInput):
 		return "input"
 	case errors.Is(err, ErrConflict):
@@ -673,11 +679,18 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	key := "say.verify.unchanged"
 	vals := V{}
 	var notRun errChecksNotRun
+	var noHistory errNoHistory
 	switch {
 	case err == nil:
 	case errors.As(err, &notRun):
 		key = "say.verify.history_checks_not_run"
 		vals["checks"] = strings.Join(notRun.checks, ", ")
+	case errors.As(err, &noHistory):
+		key = "say.verify.no_history_undated"
+		if noHistory.since != "" {
+			key = "say.verify.no_history"
+			vals["since"] = noHistory.since
+		}
 	case errors.As(err, &errServedRefusalsOnly{}):
 		key = "say.verify.refused"
 	case errors.Is(err, ErrHistoryAnswersNoRequest):

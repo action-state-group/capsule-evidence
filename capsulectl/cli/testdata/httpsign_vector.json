@@ -1,0 +1,13 @@
+{
+ "body": "{\"nonce\":\"n1\",\"subject\":{\"full_history\":null}}",
+ "created": 1790000000,
+ "headers": {
+  "Content-Digest": "sha-256=:QUchPMCzzDw38bd2aNlIP/ucruit4EvqdmpU48wsuuQ=:",
+  "Signature": "sig1=:WfAFPWRWM0U8OTiPE/5RZi0P7KMoCiCwaT5wmAILDvv0XZScNDs1vzXYVhZp85BG2OyAMs6h4KsDp6UzhnjjAw==:",
+  "Signature-Input": "sig1=(\"@method\" \"@target-uri\" \"content-digest\");created=1790000000;keyid=\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\";alg=\"ed25519\""
+ },
+ "keyid": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+ "method": "POST",
+ "seed": "0101010101010101010101010101010101010101010101010101010101010101",
+ "target_uri": "https://seller.example/evidence/request?x=1"
+}

@@ -663,6 +663,11 @@ type Publication struct {
 	Warning string `json:"warning,omitempty"`
 }
 
+// errOwnKeyUntrusted marks an untrusted-signer refusal of the profile's own
+// signing key, so the spoken line blames the profile and not a stranger's
+// record. It adds no text to the error line.
+var errOwnKeyUntrusted = errors.New("own signing key not trusted")
+
 func RequirePublisherKey(p Profile, private ed25519.PrivateKey) error {
 	public, ok := private.Public().(ed25519.PublicKey)
 	if !ok {
@@ -677,7 +682,7 @@ func RequirePublisherKey(p Profile, private ed25519.PrivateKey) error {
 			return nil
 		}
 	}
-	return errors.Join(ErrInput, artifact.ErrUntrustedSigner)
+	return errors.Join(ErrInput, artifact.ErrUntrustedSigner, errOwnKeyUntrusted)
 }
 
 // requirePublisherIdentity refuses an identity whose public key p does not
@@ -692,7 +697,7 @@ func requirePublisherIdentity(p Profile, identity emit.SigningIdentity) error {
 		slices.ContainsFunc(cose, func(k cosekey.Key) bool { return bytes.Equal(k.Pub, public) }) {
 		return nil
 	}
-	return errors.Join(ErrInput, artifact.ErrUntrustedSigner)
+	return errors.Join(ErrInput, artifact.ErrUntrustedSigner, errOwnKeyUntrusted)
 }
 
 // preparePublication persists the deterministic record through the artifact SDK.

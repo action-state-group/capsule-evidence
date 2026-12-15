@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/base64"
 	"encoding/json"
 	"maps"
 	"os"
@@ -71,29 +70,6 @@ type inferenceCase struct {
 	} `json:"expected"`
 }
 
-// publishesVerdictCounts reads the reply's Artifact: base64url in the carried
-// JSON envelope.
-func (tc inferenceCase) publishesVerdictCounts(t *testing.T) bool {
-	t.Helper()
-	reply, ok := tc.Inputs["reply"].(map[string]any)
-	require.True(t, ok)
-	text, ok := reply["octets_text"].(string)
-	require.True(t, ok)
-	var env struct {
-		Artifact string `json:"artifact"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(text), &env))
-	if env.Artifact == "" {
-		return false // a refusal carries no Artifact
-	}
-	octets, err := base64.RawURLEncoding.DecodeString(env.Artifact)
-	require.NoError(t, err)
-	var artifact map[string]any
-	require.NoError(t, json.Unmarshal(octets, &artifact))
-	_, ok = artifact["verdict_counts"]
-	return ok
-}
-
 func (tc inferenceCase) args() []string {
 	args := []string{}
 	for flag, keys := range map[string][]string{"--holder-key": tc.Pins.TrustPolicy.ResponderKeys, "--log-key": tc.Pins.ServiceHistory.LogKeys,
@@ -141,30 +117,14 @@ func TestVerifyHistoryRunsTheInferenceServiceHistoryVectors(t *testing.T) {
 				var got serviceOut
 				require.NoError(t, json.Unmarshal([]byte(out), &got), out)
 				assert.Equal(t, set.id, got.Kind)
-				// AAC does not read verdict_counts (agent-action-capsule#723), so
-				// on a file that publishes it no property covering it is passed
-				// and the History is not accepted, whatever the vector expects.
-				unread := tc.publishesVerdictCounts(t)
-				// A property AAC does fail stays FAIL, and the exit stays 1.
-				failed := slices.Contains(slices.Collect(maps.Values(got.Properties)), "FAIL")
-				switch {
-				case unread && !failed:
-					assert.Equal(t, 3, ExitCode(err))
-					assert.Equal(t, "NOT_ACCEPTED", got.Verdict)
-				case tc.Expected.Accepted:
+				if tc.Expected.Accepted {
 					assert.NoError(t, err)
 					assert.Equal(t, "ACCEPTED", got.Verdict)
-				default:
+				} else {
 					assert.Equal(t, 1, ExitCode(err))
 					assert.Equal(t, "NOT_ACCEPTED", got.Verdict)
 				}
-				if unread {
-					assert.Contains(t, got.Findings, "artifact_form, units, labels, period_alignment, period_floor: not checked for verdict_counts (agent-action-capsule#723)")
-				}
 				for p, want := range tc.Expected.Props {
-					if unread && slices.Contains(verdictCountsProperties, p) && got.Properties[p] != "FAIL" {
-						want = "NOT_CHECKED"
-					}
 					assert.Equal(t, want, got.Properties[p], p)
 				}
 			})
@@ -394,8 +354,7 @@ func TestVerifyHistoryOutcomePolicyIsStrict(t *testing.T) {
 	}
 }
 
-// On a file publishing verdict_counts, a FAIL AAC does report stays a FAIL
-// and exit 1, in a History property or in the envelope.
+// On a file publishing verdict_counts, a FAIL stays a FAIL and exit 1, in a History property or in the envelope.
 func TestVerifyHistoryVerdictCountsKeepsAFail(t *testing.T) {
 	cases := inferenceCases(t, "inference-service-history-verdicts-v0", verdictVectorsSHA)
 	run := func(t *testing.T, id string, edit func(map[string]any)) (serviceOut, error) {

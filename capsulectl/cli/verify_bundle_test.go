@@ -65,7 +65,7 @@ func TestVerifyBundleAcceptsAProducedBundleOffline(t *testing.T) {
 	}
 	assert.NotEmpty(t, result["bundle_digest"])
 	// The verdict names the reading it applied (capsule-cli#456).
-	assert.Equal(t, map[string]interface{}{"checks": "aac-strict", "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-01"}, result["checked_against"])
+	assert.Equal(t, map[string]interface{}{"checks": "aac-strict", "bundle_draft": "draft-mih-zhang-agent-disclosure-bundle-03"}, result["checked_against"])
 }
 
 func TestVerifyBundleWithoutACheckpointSignatureIsIncomplete(t *testing.T) {
@@ -873,4 +873,39 @@ func TestVerifyBundleCategoryCoverageReport(t *testing.T) {
 	assert.ErrorIs(t, err, ErrBundleInvalid)
 	assert.Equal(t, "INVALID", result["verdict"])
 	assert.Equal(t, "FAIL", result["category_coverage"].(map[string]interface{})["category_coverage_signature"])
+}
+
+// VerifyProducedBundle refuses a bundle whose checkpoint is unsigned or that
+// no key covers, not only one with a failed claim (capsule-cli#813): both read
+// as a proof that holds but is not shown (`pass` with checkpoint_unverified,
+// or `withheld`).
+func TestVerifyProducedBundleRefusesAnUncheckedCheckpoint(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	assembled := func() map[string]interface{} {
+		profile, key := profileFixture(t)
+		store, log, root := checkpointedStore(t, key, profile.LogID)
+		bundle, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: root, ClosureDepth: 2, Payloads: "none"})
+		require.NoError(t, err)
+		encoded, err := json.Marshal(bundle)
+		require.NoError(t, err)
+		value, err := DecodeBundleJSON(encoded)
+		require.NoError(t, err)
+		return value
+	}
+	require.NoError(t, VerifyProducedBundle(assembled(), false), "a signed checkpoint is accepted")
+
+	unsigned := assembled()
+	delete(unsigned["checkpoint"].(map[string]interface{}), "cose")
+	err := VerifyProducedBundle(unsigned, false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "checkpoint_unverified")
+
+	raw, readErr := os.ReadFile(filepath.Join("testdata", "aac-pq-mldsa", "checkpoint-bundle.json"))
+	require.NoError(t, readErr)
+	uncovered, decodeErr := DecodeBundleJSON(raw)
+	require.NoError(t, decodeErr)
+	err = VerifyProducedBundle(uncovered, false)
+	require.Error(t, err, "a signed checkpoint no key covers")
+	assert.Contains(t, err.Error(), "withheld")
+	assert.Contains(t, err.Error(), "checkpoint_unverified")
 }

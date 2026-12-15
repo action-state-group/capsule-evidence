@@ -179,7 +179,8 @@ func TestCountersignRequestAgainstMockService(t *testing.T) {
 	assert.Equal(t, "resolved", reports[0].State)
 	assert.Equal(t, "Countersign Test Operator", reports[0].SignerName)
 	assert.Equal(t, "resolved", summary)
-	assert.True(t, *reports[0].Independent)
+	assert.Nil(t, reports[0].Independent, "a signer matching no record key is never reported independent")
+	assert.Equal(t, notTiedDetail, reports[0].Detail)
 	assert.Equal(t, receiptAbsent, reports[0].Receipt, "an entry without a receipt is still valid; its receipt is reported absent")
 }
 
@@ -534,6 +535,127 @@ func TestCountersignVerifySelfSignatureNotIndependent(t *testing.T) {
 	assert.Empty(t, reports[0].SignerIndependentOf, "the producer's own key is never resolved against the directory")
 }
 
+// TestCountersignVerifyRecordSignerIsNotIndependent covers a countersigner
+// whose key signed a record in the Bundle but is neither a trusted producer key
+// nor the declared producer key: it is still tied to a record key.
+func TestCountersignVerifyRecordSignerIsNotIndependent(t *testing.T) {
+	bundle, profile, key := withheldBundleFixture(t)
+	digest, err := aacbundle.BundleDigest(bundle)
+	require.NoError(t, err)
+	public, ok := key.Public().(ed25519.PublicKey)
+	require.True(t, ok)
+	entry := CountersignatureEntry{
+		Type:      CountersignAPI,
+		Signer:    CountersignSigner{ID: profile.LogID, KeyID: hex.EncodeToString(public)},
+		Over:      digest,
+		Statement: CountersignStatement{RecomputedAt: "2026-09-16T00:00:00Z", Scope: CountersignScope{LedgerID: profile.LogID}},
+	}
+	signCountersignEntry(t, key, &entry)
+	require.NoError(t, AttachCountersignatures(bundle, []CountersignatureEntry{entry}))
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	// No trusted producer keys and no producer-key/v1 declaration: only the
+	// record's own signature ties the key.
+	_, reports, summary, err := VerifyCountersignatures(t.Context(), client, "https://directory.invalid/witnesses.json", bundle, nil)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	assert.Equal(t, "not_independent", reports[0].State)
+	require.NotNil(t, reports[0].Independent)
+	assert.False(t, *reports[0].Independent)
+	assert.Empty(t, reports[0].Detail, "a tied key never carries the not-tied wording")
+	assert.Equal(t, "not_independent", summary)
+}
+
+// TestCountersignVerifyForgedRecordDoesNotTieKey: a record that names the
+// countersigner's key_id but whose signature does not verify authenticates no
+// key, so the countersigner stays unmatched (resolved or unresolved, never
+// not_independent).
+func TestCountersignVerifyForgedRecordDoesNotTieKey(t *testing.T) {
+	bundle, profile, key := withheldBundleFixture(t)
+	records, ok := bundle["records"].([]interface{})
+	require.True(t, ok)
+	for _, raw := range records {
+		record, ok := raw.(map[string]interface{})
+		require.True(t, ok)
+		signature, ok := record["signature"].(string)
+		require.True(t, ok, "the fixture record carries its signature")
+		// The envelope's last bytes are the COSE signature: flip one bit
+		// there, leaving the envelope well-formed and its kid intact, so
+		// only the signature check can reject it.
+		bad := []byte(signature)
+		last := len(bad) - 1
+		if bad[last] == '0' {
+			bad[last] = '1'
+		} else {
+			bad[last] = '0'
+		}
+		record["signature"] = string(bad)
+	}
+	digest, err := aacbundle.BundleDigest(bundle)
+	require.NoError(t, err)
+	public, ok := key.Public().(ed25519.PublicKey)
+	require.True(t, ok)
+	entry := CountersignatureEntry{
+		Type:      CountersignAPI,
+		Signer:    CountersignSigner{ID: profile.LogID, KeyID: hex.EncodeToString(public)},
+		Over:      digest,
+		Statement: CountersignStatement{RecomputedAt: "2026-09-16T00:00:00Z", Scope: CountersignScope{LedgerID: profile.LogID}},
+	}
+	signCountersignEntry(t, key, &entry)
+	require.NoError(t, AttachCountersignatures(bundle, []CountersignatureEntry{entry}))
+
+	dirServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer dirServer.Close()
+	client := &http.Client{Transport: dirServer.Client().Transport, Timeout: 5 * time.Second}
+	_, reports, _, err := VerifyCountersignatures(t.Context(), client, dirServer.URL, bundle, nil)
+	require.NoError(t, err)
+	require.Len(t, reports, 1)
+	assert.Equal(t, "unresolved_signer", reports[0].State)
+	assert.Nil(t, reports[0].Independent)
+	assert.Equal(t, notTiedDetail, reports[0].Detail)
+}
+
+// TestCountersignVerifyCommandMatchedSignerStdout runs the real command for a
+// countersigner whose key is the profile's own: stdout keeps independent:false
+// and carries no not-tied wording, with a clean exit status.
+func TestCountersignVerifyCommandMatchedSignerStdout(t *testing.T) {
+	bundle, profile, key := withheldBundleFixture(t)
+	digest, err := aacbundle.BundleDigest(bundle)
+	require.NoError(t, err)
+	public, ok := key.Public().(ed25519.PublicKey)
+	require.True(t, ok)
+	entry := CountersignatureEntry{
+		Type:      CountersignAPI,
+		Signer:    CountersignSigner{ID: profile.LogID, KeyID: hex.EncodeToString(public)},
+		Over:      digest,
+		Statement: CountersignStatement{RecomputedAt: "2026-09-16T00:00:00Z", Scope: CountersignScope{LedgerID: profile.LogID}},
+	}
+	signCountersignEntry(t, key, &entry)
+	require.NoError(t, AttachCountersignatures(bundle, []CountersignatureEntry{entry}))
+
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	require.NoError(t, SaveProfile(profile, false))
+	encoded, err := json.Marshal(bundle)
+	require.NoError(t, err)
+	dir := t.TempDir()
+	bundlePath := filepath.Join(dir, "bundle.json")
+	require.NoError(t, os.WriteFile(bundlePath, encoded, 0o600))
+	listPath := filepath.Join(dir, "countersigners.json")
+	require.NoError(t, os.WriteFile(listPath, []byte(`[]`), 0o600))
+
+	out, err := invoke(t, "", "countersign", "verify", "--profile", profile.Name, "--directory", listPath, bundlePath)
+	require.NoError(t, err)
+	var result map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(out), &result), out)
+	report := result["countersignatures"].([]interface{})[0].(map[string]interface{})
+	assert.Equal(t, "not_independent", report["state"])
+	assert.Equal(t, false, report["independent"])
+	assert.NotContains(t, report, "detail")
+	assert.NotContains(t, out, "not tied to any record key")
+}
+
 func TestCountersignVerifyNoEntriesIsNone(t *testing.T) {
 	bundle, profile, _ := withheldBundleFixture(t)
 	trusted, err := ParseKeys(profile.TrustedKeys)
@@ -676,6 +798,11 @@ func TestCountersignVerifyResolvesAgainstADirectoryFile(t *testing.T) {
 		require.Len(t, reports, 1)
 		report := reports[0].(map[string]interface{})
 		assert.Equal(t, tc.state, report["state"], tc.list)
+		// Neither unmatched branch claims independence: the member is absent
+		// (a reader takes the verdict from state) and detail carries the ruled
+		// wording.
+		assert.NotContains(t, report, "independent", tc.list)
+		assert.Equal(t, "signed by a key not tied to any record key in this Bundle", report["detail"], tc.list)
 		if tc.independentOf == nil {
 			assert.NotContains(t, report, "signer_independent_of", tc.list)
 		} else {
@@ -828,8 +955,8 @@ func TestCountersignGoldenVectorVerifies(t *testing.T) {
 	assert.Equal(t, "resolved", reports[0].State)
 	assert.Equal(t, "Countersign Test Operator", reports[0].SignerName)
 	assert.Equal(t, receiptVerified, reports[0].Receipt, reports[0].ReceiptDetail)
-	require.NotNil(t, reports[0].Independent)
-	assert.True(t, *reports[0].Independent)
+	assert.Nil(t, reports[0].Independent)
+	assert.Equal(t, notTiedDetail, reports[0].Detail)
 	assert.Equal(t, "resolved", summary)
 	require.Len(t, reports[0].Checks, 5)
 	assert.Equal(t, CountersignCheck{Name: "range membership", Result: "failed"}, reports[0].Checks[1])

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
@@ -115,6 +117,10 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if err := Output(c, report); err != nil {
 		return err
 	}
+	if env.noHistory {
+		since, _ := report["history"].(map[string]any)["since"].(string)
+		return errNoHistory{since: sinceDate(since)}
+	}
 	if verdict == "INCOMPLETE" && pageVerdict == "VALID" {
 		return errServedRefusalsOnly{}
 	}
@@ -172,6 +178,48 @@ func uncheckedSignaturesHint(n int, profile Profile) string {
 
 const trustedCOSEKeyFlag = "trusted-cose-key"
 
+// errNoHistory is ErrPartial for a well-formed empty-history Bundle that is
+// INCOMPLETE for nothing but having no records (and, when its checkpoint is
+// unsigned, no signed time): the reader is told "no history", not that
+// evidence is missing (draft-mih-zhang-agent-disclosure-bundle-03 §3.1,
+// capsule-cli#821). It reads and exits as ErrPartial, so a script that takes
+// only exit 0 as clean still refuses the file.
+type errNoHistory struct{ since string }
+
+func (errNoHistory) Error() string { return ErrPartial.Error() }
+func (errNoHistory) Unwrap() error { return ErrPartial }
+
+// sinceDate is the date a reader sees for a checkpoint's timestamp: its UTC
+// calendar date, or the text as it is when it does not parse.
+func sinceDate(timestamp string) string {
+	if t, err := time.Parse(time.RFC3339, timestamp); err == nil {
+		return t.UTC().Format("2006-01-02")
+	}
+	return timestamp
+}
+
+// onlyEmptyHistoryShortfalls reports whether every claim is a clean pass or
+// withheld for the two findings an empty history always has: no_records and
+// checkpoint_signature_absent (an absent or cose-less checkpoint).
+func onlyEmptyHistoryShortfalls(claims []aacbundle.ClaimResult) bool {
+	for _, c := range claims {
+		if c.Status == "pass" && len(c.Findings) == 0 {
+			continue
+		}
+		// A withheld claim with no finding is some other member's (a composed
+		// member, a served refusal, an extension reader) not shown.
+		if c.Status != "withheld" || len(c.Findings) == 0 {
+			return false
+		}
+		for _, f := range c.Findings {
+			if f != "no_records" && f != "checkpoint_signature_absent" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // errServedRefusalsOnly is ErrPartial for a bundle that is INCOMPLETE only
 // because composed/v1 refusal members are served answers (pageVerdict VALID,
 // capsule-cli#513): everything else checked, so the say line can tell it from
@@ -224,7 +272,7 @@ func bundleAssessment(value map[string]interface{}, env *assessEnv) (verdict, pa
 // values are a closed set the README lists.
 const (
 	CheckedAgainstChecks = "aac-strict"
-	CheckedAgainstDraft  = "draft-mih-zhang-agent-disclosure-bundle-01"
+	CheckedAgainstDraft  = "draft-mih-zhang-agent-disclosure-bundle-03"
 )
 
 // bundleOptions are the AAC verifier options verify --bundle uses, before the
@@ -260,7 +308,9 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	identityOK := len(ids) > 0
+	// A well-formed empty-history Bundle has no record by design (-03 §3.1):
+	// AAC reports it as History, so no record is not a failed identity.
+	identityOK := len(ids) > 0 || result.History != nil
 	for _, id := range ids {
 		if result.CapsuleResults[id].OK {
 			records[id] = "passed"
@@ -328,8 +378,15 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 			entry["parent_witness"] = parentWitnessReport(parent)
 			// As for the checkpoint's own receipts, only a failing chain
 			// changes the verdict (a withheld one is shown, not gating).
-			if parent.Status == "fail" {
+			// A checkpoint no key covers is something not shown, as AAC's strict
+			// verdict reads it (strict.go): INCOMPLETE, never VALID
+			// (capsule-cli#813). The other withheld readings (no directory, no
+			// receipts) stay not gating.
+			switch {
+			case parent.Status == "fail":
 				claims = append(claims, aacbundle.ClaimResult{Status: parent.Status, Findings: parent.Findings})
+			case slices.Contains(parent.Findings, "checkpoint_unverified"):
+				claims = append(claims, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}})
 			}
 		}
 		if x.Composed != nil {
@@ -363,6 +420,16 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	if !identityOK || !disclosuresOK {
 		verdict, pageVerdict = "INVALID", "INVALID"
 	}
+	// AAC reads a checkpoint that is present but not an object as an absent
+	// one; it is malformed, so the Bundle is not shown as no history.
+	_, stated := value["checkpoint"]
+	_, object := value["checkpoint"].(map[string]interface{})
+	noHistoryReading := result.History != nil && (!stated || object)
+	if env != nil {
+		// Assigned last, so the containing bundle's reading wins over a
+		// composed member's.
+		env.noHistory = noHistoryReading && verdict == "INCOMPLETE" && onlyEmptyHistoryShortfalls(claims)
+	}
 
 	digest := ""
 	if result.BundleDigest != nil {
@@ -383,6 +450,17 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		"producer_signatures":   claim(signatures),
 		"record_signatures":     signatureStates,
 		"witnesses":             map[string]any{"status": witnesses.Status, "findings": nonNilStrings(witnesses.Findings), "receipts": witnessReceipts},
+	}
+	// Printed only for a well-formed empty-history Bundle, so no other
+	// bundle's output changes. since is AAC's: the checkpoint's own time only
+	// when its signature verifies.
+	// A failed Bundle (a broken checkpoint signature, say) shows no history.
+	if noHistoryReading && verdict != "INVALID" {
+		history := map[string]any{"state": result.History.State}
+		if result.History.Since != nil {
+			history["since"] = *result.History.Since
+		}
+		report["history"] = history
 	}
 	// Printed only for a bundle that carries the member, so no other
 	// bundle's output changes.

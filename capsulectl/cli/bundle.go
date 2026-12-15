@@ -414,14 +414,26 @@ func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []str
 	return result, nil
 }
 
+func cleanPass(c aacbundle.ClaimResult) bool { return c.Status == "pass" && len(c.Findings) == 0 }
+
+func findingsSuffix(c aacbundle.ClaimResult) string {
+	if len(c.Findings) == 0 {
+		return ""
+	}
+	return "(" + strings.Join(c.Findings, ",") + ")"
+}
+
 func VerifyProducedBundle(value map[string]interface{}, disclosuresRequired bool) error {
 	return verifyProducedBundle(value, disclosuresRequired, nil)
 }
 
 func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool, keys []cosekey.Key) error {
 	result := aacbundle.VerifyBundleWithOptions(value, aacbundle.Options{CandidateKeys: keys})
-	if result.GraphClosure.Status == "fail" || result.IntervalCoverage.Status != "pass" || result.PerRecordMembership.Status != "pass" {
-		return fmt.Errorf("authoritative bundle verification rejected produced evidence: graph=%s interval=%s membership=%s", result.GraphClosure.Status, result.IntervalCoverage.Status, result.PerRecordMembership.Status)
+	// Coverage and membership must be a clean pass: an unsigned checkpoint
+	// reads pass with checkpoint_unverified, and a signed one no key covers
+	// reads withheld, so neither is produced evidence this tool would seal.
+	if result.GraphClosure.Status == "fail" || !cleanPass(result.IntervalCoverage) || !cleanPass(result.PerRecordMembership) {
+		return fmt.Errorf("authoritative bundle verification rejected produced evidence: graph=%s interval=%s%s membership=%s%s", result.GraphClosure.Status, result.IntervalCoverage.Status, findingsSuffix(result.IntervalCoverage), result.PerRecordMembership.Status, findingsSuffix(result.PerRecordMembership))
 	}
 	if disclosuresRequired {
 		for _, result := range result.Disclosures {

@@ -47,7 +47,7 @@ var coreRootShow = []string{"disclose", "get", "permalink"}
 
 func coreRootExpert(extra ...string) []string {
 	names := []string{"bundle", "cll", "commitment", "completion", "countersign",
-		"doctor", "help", "key", "mailbox", "plugin", "profile", "store"}
+		"doctor", "help", "http", "key", "mailbox", "plugin", "profile", "store"}
 	names = append(names, extra...)
 	slices.Sort(names)
 	return names
