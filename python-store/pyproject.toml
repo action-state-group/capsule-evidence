@@ -24,8 +24,8 @@ classifiers = [
 # the SQLite log and the checkpoint runner are checkpointed-local-log's; a
 # shelf's artifact store is capsule-evidence's. Nothing here reimplements them.
 dependencies = [
-    "agent-action-capsule>=0.21.0,<0.23",
-    "checkpointed-local-log>=0.13.0,<0.14",
+    "agent-action-capsule>=0.21.0,<0.24",
+    "checkpointed-local-log>=0.16.0,<0.17",
     "capsule-evidence>=0.23.0,<0.24",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
