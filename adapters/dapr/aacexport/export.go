@@ -194,9 +194,15 @@ func FromSignedHistory(
 		class = DefaultIrreversibilityClass
 	}
 
-	// VerifyChain succeeded, so events is non-empty and its last element is
-	// the event the result describes.
-	last := events[len(events)-1]
+	// VerifyChain sorts its own copy of events by index, so the caller's slice
+	// may be in any order: the event the result describes is the one with the
+	// highest index, which VerifyChain succeeding guarantees exists.
+	last := events[0]
+	for _, e := range events[1:] {
+		if e.Index > last.Index {
+			last = e
+		}
+	}
 	status := effectStatus(result.LastEventType, false)
 	var responseDigest string
 	if result.LastEventType == daprhistory.EventExecutionCompleted {

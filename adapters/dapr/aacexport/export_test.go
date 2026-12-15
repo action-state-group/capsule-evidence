@@ -252,3 +252,30 @@ func TestActionTypeOverride(t *testing.T) {
 		}
 	}
 }
+
+// VerifyChain sorts its own copy of the events, so a caller may hand them over
+// in any order. The result must still come from the event with the highest
+// index, not from the last element of the slice: here the activity event that
+// also carries a "result" attribute is the last element.
+func TestFromSignedHistory_EventsOutOfOrderUseTheLastEventByIndex(t *testing.T) {
+	events, sigs, certs := buildValidHistory(t, "wf-order-1", daprhistory.EventExecutionCompleted, `{"booked":true}`)
+	swapped := append([]daprhistory.HistoryEvent(nil), events...)
+	n := len(swapped)
+	swapped[n-1], swapped[n-2] = swapped[n-2], swapped[n-1]
+	if swapped[n-1].EventType == daprhistory.EventExecutionCompleted {
+		t.Fatal("test setup: the terminal event is still last in the slice")
+	}
+
+	capsule, _, err := FromSignedHistory(swapped, sigs, certs, daprhistory.VerifyOptions{}, Config{})
+	if err != nil {
+		t.Fatalf("FromSignedHistory(out of order): %v", err)
+	}
+	want, err := emit.DigestJSON(map[string]any{"booked": true})
+	if err != nil {
+		t.Fatalf("DigestJSON: %v", err)
+	}
+	if got := effectOf(t, capsule)["response_digest"]; got != want {
+		t.Errorf("response_digest = %v, want the digest of the workflow result %s", got, want)
+	}
+	verifyFormat4(t, capsule)
+}

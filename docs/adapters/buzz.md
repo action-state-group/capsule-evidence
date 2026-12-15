@@ -4,7 +4,8 @@
 EvidenceRecord. It is an independent connector: it reads Buzz's public event format and
 changes nothing in Buzz, and it is not made, endorsed or supported by the Buzz project.
 
-It implements capsule-evidence's `ConnectorPort` and builds on its `produce` and
+It has the members of capsule-evidence's `ConnectorPort`, except that `capture()` returns a
+`produce.Result` instead of the `EmitResult` the port declares. It builds on the `produce` and
 `artifact` modules. A Buzz event is already signed by its author, so
 it is **carried** (`produce.received()`), never sealed. The event's `id` and BIP-340
 signature are verified before anything is written; an unsigned or altered event raises a
@@ -12,9 +13,9 @@ reason code and writes nothing.
 
 | | |
 |---|---|
-| Folder | [`adapters/buzz/`](../../adapters/buzz/) (Python package `capsule-emit-buzz`, the name it carried as a standalone repository; nothing is published from the folder) |
+| Folder | [`adapters/buzz/`](../../adapters/buzz/) (Python package `capsule-emit-buzz`, the name it carried as a standalone repository; no release has been made from the folder) |
 | Class | `BuzzConnector` |
-| Classification | moderation decisions and releases going live are effects; agent-job progress is an observation |
+| Classification | effect or observation, by event kind. The effect kinds (30078 and 30079) are placeholders, not the kinds Buzz uses for moderation, so don't rely on this for real Buzz events yet. It does not affect what `capture()` writes |
 | Check | `adapters/buzz/scripts/check.sh`: the Python tests, the same connector tests against this checkout's `python/` package, and the Go parity harness over `fixtures/REGISTRY.md` |
 | CI | `.github/workflows/adapter-buzz.yml`, only when the folder changes |
 
