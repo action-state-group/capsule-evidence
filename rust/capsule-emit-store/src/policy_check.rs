@@ -1002,7 +1002,7 @@ fn check_pack(
         );
     }
     // Only a would-be MISMATCH is held back: the policy's MATCH readings stand (profile section 6).
-    if input.reason == Reason::NoSuchSubject.token() && record_subject(subject) && {
+    if applies && input.reason == Reason::NoSuchSubject.token() && record_subject(subject) && {
         // A record subject names its own digest, whatever the evidence lists.
         let own = [request.record.clone()];
         let named: &[String] = if subject == "record" {

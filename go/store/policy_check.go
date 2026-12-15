@@ -313,7 +313,7 @@ func checkPack(pack DisclosurePack, in PolicyCheckInput, req checkedRequest,
 		return notChecked("only the asker's own list says which records the subject names, and the responder may hold one that names someone else")
 	}
 	// Only a would-be MISMATCH is held back: the policy's MATCH readings stand (profile section 6).
-	if in.Reason == ReasonNoSuchSubject && recordSubject(req.subject) && slices.ContainsFunc(evidence.SubjectRecords, func(id string) bool {
+	if applies && in.Reason == ReasonNoSuchSubject && recordSubject(req.subject) && slices.ContainsFunc(evidence.SubjectRecords, func(id string) bool {
 		return slices.ContainsFunc(evidence.Records, func(r PolicyRecordProof) bool {
 			return r.Record == id && r.MayBeUnservable
 		})

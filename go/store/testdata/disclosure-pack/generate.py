@@ -578,6 +578,10 @@ CHECKS += [
            {**REC, "derivation": card}, reason, "MATCH", **COUNTERPARTY_OF)
       for card in ["history_card/1", "history_card/2"]
       for reason in ["no_such_subject", "derivation_unsupported"]],
+    # A flagged record does not turn a derivation no policy promises over a record into NOT_CHECKED.
+    case("counterparty of the subject: history_card/1 over a record that may be unservable, refused no_such_subject",
+         K, {**REC, "derivation": "history_card/1"}, "no_such_subject", "MATCH", authenticated=True,
+         subject_records=[H], records=[{**held(), "may_be_unservable": True}]),
     case("an earlier member: a subject form name sent as a derivation", P,
          request("checkpoints", derivation="checkpoint_range", v1=True), "derivation_unsupported", "MATCH"),
     case("exchange_corroboration/1 over full_history, which it does not answer", retained(NODE),
