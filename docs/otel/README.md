@@ -367,6 +367,9 @@ repository with Go 1.27 or later
 [Building it into a Collector](../extensions/otel-collector.md#building-it-into-a-collector)
 has the commands to use once it is.
 
+v0.1.0 still installs from the earlier path:
+`go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@latest`.
+
 The quickstart in [`examples/otel/4-collector/`](../../examples/otel/4-collector/)
 builds the same minimal Collector from this checkout (`sh examples/otel/run.sh 4`)
 and needs Go. Its Collector configuration:
