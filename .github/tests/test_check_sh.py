@@ -1168,6 +1168,81 @@ echo "$a2a_live"
         self.assertEqual(self._select("examples/crewai-listener/demo.py")[0], {"lints", "ruff", "python:3.12"})
         self.assertTrue(self._select("examples/a2a-ap2/boundary-seal/check_controls.py")[2])
 
+    def test_an_otel_quickstart_change_selects_both_otel_entries_and_not_the_dataset_check(self):
+        lanes = self._select("examples/otel/agent.py")[0]
+        self.assertLessEqual({"example:otel-quickstarts", "example:otel-collector-quickstart", "python:3.12"}, lanes)
+        self.assertNotIn("example:claims-dataset", lanes)
+
+    def test_a_dataset_change_selects_the_dataset_check_and_every_quickstart_that_reads_it(self):
+        for path in ("examples/claims-dataset/claims.json", "examples/claims-dataset/README.md"):
+            lanes = self._select(path)[0]
+            self.assertLessEqual({"example:claims-dataset", "example:otel-quickstarts",
+                                  "example:otel-collector-quickstart"}, lanes, path)
+
+    def test_the_dataset_checker_selects_the_dataset_check_alone_and_is_still_linted(self):
+        lanes = self._select(".github/scripts/check_dataset.py")[0]
+        self.assertEqual(lanes, {"lints", "ruff", "example:claims-dataset"})
+
+    def test_every_example_lane_a_path_selects_is_an_entry_of_examples_sh(self):
+        # A renamed entry must fail here, not silently select nothing.
+        listed = subprocess.run([BASH, str(ROOT / ".github/scripts/examples.sh"), "--list"], capture_output=True,
+                                text=True, check=True).stdout.split()
+        for path in ("examples/otel/run.sh", "examples/claims-dataset/claims.json", ".github/scripts/check_dataset.py"):
+            for lane in self._select(path)[0]:
+                if lane.startswith("example:"):
+                    self.assertIn(lane.split(":", 1)[1], listed, path)
+
+    def test_an_adapter_folder_selects_its_own_check_only(self):
+        self.assertEqual(self._select("adapters/dapr/internal/x.go")[0], {"lints", "adapter_dapr"})
+        self.assertEqual(self._select("adapters/buzz/tests/test_x.py")[0], {"lints", "ruff", "adapter_buzz"})
+        self.assertEqual(self._select("adapters/dapr/go.mod", "adapters/buzz/README.md")[0],
+                         {"lints", "adapter_dapr", "adapter_buzz"})
+        for path in ("go/sign.go", "docs/adapters/dapr.md", "examples/dapr-agents-capsule/demo.py"):
+            self.assertFalse({"adapter_dapr", "adapter_buzz"} & self._select(path)[0], path)
+
+    def test_the_full_run_includes_both_adapter_lanes(self):
+        full = re.search(r"(?m)^  lanes=\((lints go .*)\)$", CHECK_SH.read_text()).group(1).split()
+        self.assertLessEqual({"adapter_dapr", "adapter_buzz"}, set(full))
+        for lane in full:
+            self.assertIn(f"lane_{lane.split(':')[0]}() {{", CHECK_SH.read_text(), lane)
+
+
+@unittest.skipUnless(BASH and GIT, "needs bash and git")
+class AdapterLaneTests(unittest.TestCase):
+    """lane_adapter_dapr runs the folder's own check on a tree that has no .git."""
+
+    def _run(self, go_mod_after_check):
+        tree = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, tree)
+        folder = tree / "adapters/dapr"
+        (folder / "scripts").mkdir(parents=True)
+        (folder / "go.mod").write_text("module x\n")
+        (folder / "go.sum").write_text("")
+        # The folder's check, reduced to the step that needs git: tidy (here, a
+        # rewrite) then `git diff --exit-code go.mod go.sum`.
+        (folder / "scripts/check.sh").write_text(
+            '#!/usr/bin/env bash\nset -euo pipefail\ncd "$(dirname "$0")/.."\n'
+            f'printf %b {go_mod_after_check!r} > go.mod\ngit diff --exit-code go.mod go.sum\n')
+        stubs = tree / "bin"
+        stubs.mkdir()
+        (stubs / "go").write_text("#!/bin/sh\n")
+        (stubs / "go").chmod(0o755)
+        script = CHECK_SH.read_text()
+        funcs = "".join(_function(script, f) for f in ("need", "adapter_dapr_check"))
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        return subprocess.run([BASH, "-c", f'set -euo pipefail\nrepo="{tree}"\n{funcs}\nadapter_dapr_check'],
+                              env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+
+    def test_a_tidy_module_file_passes(self):
+        p = self._run("module x\n")
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_a_module_file_the_check_changes_fails_the_lane(self):
+        p = self._run("module y\n")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("module y", p.stdout + p.stderr)
+
 
 @unittest.skipUnless(BASH and GIT and shutil.which("perl"), "needs bash, git and perl")
 class LightRunTests(unittest.TestCase):

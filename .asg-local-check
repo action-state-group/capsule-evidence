@@ -12,6 +12,8 @@
 #   producer interoperability      producer-interop.yml: interoperability
 #   clean-room install             clean-room-install.yml: from-nothing
 #   examples                       examples.yml: run
+#   adapters/dapr, adapters/buzz   adapter-dapr.yml, adapter-buzz.yml: check; a change under
+#                                 either folder runs that folder's own scripts/check.sh here too
 #   OTel Collector, A2A controls   otel-collector.yml: collector; a2a-controls.yml: check
 #   examples server image         a2a-controls.yml: check, "the server image builds and
 #                                 starts": check.sh --full, or a change under
