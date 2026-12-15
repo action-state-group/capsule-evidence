@@ -18,6 +18,7 @@ import textwrap
 import threading
 import time
 import traceback
+import types
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -469,6 +470,9 @@ def test_unshareable_pair_is_refused(place, tmp_path):
         compose(records=MemoryArtifactStore(ledger.name, [b"k" * 32]))
     with pytest.raises(sql_ledger.RefusedError, match="namespace"):
         compose(name="other")
+    # The store's namespace fits the ledger's name but the log is another log.
+    with pytest.raises(sql_ledger.RefusedError, match="log's id"):
+        compose(log=types.SimpleNamespace(transaction=log.transaction, log_id="another-log"))
     elsewhere = sqlite3.connect(tmp_path / "elsewhere.db", isolation_level=None)
     other_store = SqliteArtifactStore(elsewhere, ledger.name, any_signer=True)
     other_store.init()
@@ -479,7 +483,7 @@ def test_unshareable_pair_is_refused(place, tmp_path):
             other_store,
             records_connection=elsewhere,
             checkpoint_log_id="x",
-            identity=sql_ledger._sqlite_identity,
+            identity=log_sqlite.database_identity,
         )
     elsewhere.close()
     with pytest.raises(TypeError):
@@ -803,11 +807,7 @@ def test_reads_check_the_database_a_server_log_is_on(place, monkeypatch):
         pytest.skip("only MySQL reads the two components on two connections")
     ledger = place.open()
     ledger.append(entry("a"))
-    log_connection = ledger._log_connection()
-    identity = ledger._identity_of
-    monkeypatch.setattr(
-        ledger, "_identity_of", lambda c: ("elsewhere",) if c is log_connection else identity(c)
-    )
+    monkeypatch.setattr(ledger._log, "database_identity", lambda: ("elsewhere",))
     reads = (
         lambda: ledger.entries(0, 1),
         lambda: ledger.get(entry("a").capsule_id),
@@ -857,20 +857,18 @@ def test_each_page_of_the_checkpoint_scan_is_checked(place, monkeypatch):
     for label in ("a", "b"):
         ledger.append(entry(label))
     monkeypatch.setattr(sql_ledger, "MAX_SCAN_LIMIT", 1)
-    log_connection = ledger._log_connection()
-    identity = ledger._identity_of
+    log_identity = ledger._log.database_identity
     log_reads: list = []
 
-    def moves_before_the_second_page(connection):
-        if connection is log_connection:
-            log_reads.append(1)
-            if len(log_reads) == 3:  # the count, then the first page
-                return ("elsewhere",)
-        return identity(connection)
+    def moves_before_the_second_page():
+        log_reads.append(1)
+        if len(log_reads) == 3:  # the count, then the first page
+            return ("elsewhere",)
+        return log_identity()
 
     get = ledger._records.get
     fetched: list = []
-    monkeypatch.setattr(ledger, "_identity_of", moves_before_the_second_page)
+    monkeypatch.setattr(ledger._log, "database_identity", moves_before_the_second_page)
     monkeypatch.setattr(ledger._records, "get", lambda i: fetched.append(i) or get(i))
     with pytest.raises(sql_ledger.RefusedError):
         ledger._scan(sql_ledger.CllState(), 0)
@@ -884,7 +882,7 @@ def test_a_failed_log_read_keeps_its_error(place, monkeypatch):
         raise ConnectionResetError("lost during the read")
 
     monkeypatch.setattr(ledger._log, "entry_count", lost)
-    monkeypatch.setattr(ledger, "_identity_of", lambda connection: pytest.fail("queried a lost connection"))
+    monkeypatch.setattr(ledger._log, "database_identity", lambda: pytest.fail("queried a lost connection"))
     with pytest.raises(ConnectionResetError):
         ledger.count()
 

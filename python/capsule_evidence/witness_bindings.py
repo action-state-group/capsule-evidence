@@ -208,8 +208,8 @@ def register_rekor(
     The receipt (``receipt_b64``) is the Rekor response entry itself, as
     JSON: ``{uuid, body, integratedTime, logID, logIndex, verification}``.
     """
-    from .checkpoint import WitnessRecord
-    from .checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE
+    from cll.checkpoint import WitnessRecord
+    from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE
 
     signature_hex, key_id = sign(dsse_pae(CLL_CHECKPOINT_CONTENT_TYPE, checkpoint_cose))
     body = build_rekor_dsse_entry(
@@ -300,7 +300,7 @@ def register_scrapi(
     or ``303`` names a ``Location`` to poll; polling stops when it answers
     ``200`` with ``application/cose`` (the receipt), or redirects to the entry
     whose ``GET`` is the receipt."""
-    from .checkpoint import WitnessRecord
+    from cll.checkpoint import WitnessRecord
 
     base = endpoint_of(url)
     req = urllib.request.Request(

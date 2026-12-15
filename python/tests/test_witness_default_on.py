@@ -351,41 +351,99 @@ def test_many_emits_below_cadence_still_never_import_checkpoint(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# (e) crossing cadence *is* what imports checkpoint -- the mutant this file's
-#     "never imports" tests guard against a false positive on (every check
-#     must be able to fail).
+# (e) the library's own code imports ``cll.checkpoint``, never its own
+#     deprecated ``capsule_evidence.checkpoint`` alias (capsule-evidence#725),
+#     so a caller sees no DeprecationWarning from the witness path. (This
+#     replaces the old check that crossing the cadence loads the alias.)
 # ---------------------------------------------------------------------------
 
 
-def test_crossing_cadence_does_import_checkpoint_subpackage(tmp_path, stub_ts):
-    ts_url, _ = stub_ts
+def _imports_the_checkpoint_alias(source: str, package: list) -> list:
+    """The line numbers in ``source`` (a module of ``package``, its dotted
+    parent as a list) that import ``capsule_evidence.checkpoint`` or a
+    submodule of it, however the import is spelled."""
+    import ast
+
+    def is_alias(name: str) -> bool:
+        return name == "capsule_evidence.checkpoint" or name.startswith("capsule_evidence.checkpoint.")
+
+    lines = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            if any(is_alias(a.name) for a in node.names):
+                lines.append(node.lineno)
+        elif isinstance(node, ast.ImportFrom):
+            base = package[: len(package) - (node.level - 1)] if node.level else []
+            module = ".".join([*base, *(node.module.split(".") if node.module else [])])
+            if is_alias(module) or any(is_alias(f"{module}.{a.name}") for a in node.names):
+                lines.append(node.lineno)
+    return lines
+
+
+def test_the_alias_import_check_sees_every_spelling():
+    package = ["capsule_evidence", "sub"]
+    for code in (
+        "from capsule_evidence import checkpoint",
+        "from capsule_evidence.checkpoint import Grade",
+        "import capsule_evidence.checkpoint.core",
+        "from .. import checkpoint",
+        "from ..checkpoint import Grade",
+    ):
+        assert _imports_the_checkpoint_alias(code, package) == [1], code
+    for code in (
+        "import capsule_evidence.checkpoint_keys",
+        "from .checkpoint_keys import verify_record",
+        "from cll.checkpoint import Grade",
+        "from . import checkpoint_keys",
+    ):
+        assert _imports_the_checkpoint_alias(code, package) == [], code
+
+
+def test_library_never_imports_its_deprecated_checkpoint_alias():
+    import pathlib
+
+    import capsule_evidence
+
+    package = pathlib.Path(capsule_evidence.__file__).parent
+    offenders = []
+    for path in package.rglob("*.py"):
+        relative = path.relative_to(package)
+        if relative.parts[0] == "checkpoint":
+            continue  # the alias package itself
+        parts = ["capsule_evidence", *relative.parts[:-1]]
+        offenders += [f"{relative}:{n}" for n in _imports_the_checkpoint_alias(path.read_text(), parts)]
+    assert not offenders, offenders
+
+
+def test_witness_path_raises_no_deprecation_warning(tmp_path, stub_ts):
+    ts_url, received = stub_ts
     script = (
-        "import sys\n"
+        "import sys, os, time\n"
         "sys.path.insert(0, {!r})\n"
-        "import os\n"
         "os.environ['CAPSULE_WITNESS_CADENCE_ENTRIES'] = '2'\n"
         "import capsule_evidence\n"
+        "from capsule_evidence import ledger_layout\n"
+        "ledger_layout._allow_new_flat = True  # as tests/conftest.py does for the suite\n"
+        "ledger_layout._warn_flat_writes = False\n"
+        "from capsule_evidence import signing\n"
+        "signing.DEFAULT_ALGORITHM = 'EdDSA'  # the stub witness takes Ed25519 checkpoints\n"
         "for i in range(3):\n"
         "    capsule_evidence.seal(None, action=f'action-{{i}}', operator='acme', anchor=False, "
         "ledger={!r}, witness_url={!r})\n"
-        "import time\n"
-        "for _ in range(200):\n"
-        "    if 'capsule_evidence.checkpoint' in sys.modules:\n"
-        "        break\n"
-        "    time.sleep(0.01)\n"
-        "assert 'capsule_evidence.checkpoint' in sys.modules, ("
-        "'crossing the cadence threshold never imported capsule_evidence.checkpoint at all -- "
-        "the default wiring is not actually running')\n"
+        "time.sleep(2)\n"
+        "assert 'capsule_evidence.checkpoint' not in sys.modules, 'the deprecated alias was imported'\n"
         "print('OK')\n"
-    ).format(_WORKTREE_ROOT, str(tmp_path / "capsule-ledger"), ts_url)
+    ).format(_WORKTREE_ROOT, str(tmp_path / "ledger.jsonl"), ts_url)
     result = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-W", "error:capsule_evidence.checkpoint:DeprecationWarning", "-c", script],
         capture_output=True,
         text=True,
         timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "OK" in result.stdout
+    assert "compatibility alias" not in result.stderr, result.stderr
+    assert received, "crossing the cadence never reached the witness, so this checked nothing: " + result.stderr
 
 
 # ---------------------------------------------------------------------------

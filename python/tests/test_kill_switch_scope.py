@@ -199,7 +199,7 @@ def test_witness_off_is_zero_egress_across_all_three_paths(tmp_path, stub_ts, mo
         recheck_calls.append((a, k))
         raise AssertionError("verify_receipt_offline must not be called -- the witness kill switch is set")
 
-    monkeypatch.setattr("capsule_evidence.checkpoint.verify_receipt_offline", _boom)
+    monkeypatch.setattr("cll.checkpoint.verify_receipt_offline", _boom)
 
     # Deliberately NOT passing offline=True -- the kill switch alone must be
     # sufficient to suppress the network re-check.
