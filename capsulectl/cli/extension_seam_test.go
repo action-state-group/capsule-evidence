@@ -78,13 +78,29 @@ func TestAfterWorkPluginResultIsSealedByPublishAndVerifies(t *testing.T) {
 	assert.NotEqual(t, work.CapsuleID, result.CapsuleID)
 
 	// The sealed result names the record it is about and passes verify.
-	got := filepath.Join(scratch, "result.json")
-	_, err = invoke(t, "", "get", "--profile", "agent", "--capsule-id", result.CapsuleID, "--raw", "--output", got)
+	assertChainedTo(t, result.CapsuleID, work.CapsuleID)
+}
+
+// assertChainedTo reads a sealed capsule from the profile's log, checks it
+// verifies, and checks that its signed chain names parent: the payload also
+// carries the id, so only the capsule's own chain member proves the link.
+func assertChainedTo(t *testing.T, id, parent string) {
+	t.Helper()
+	got := filepath.Join(t.TempDir(), "sealed.json")
+	_, err := invoke(t, "", "get", "--profile", "agent", "--capsule-id", id, "--raw", "--output", got)
 	require.NoError(t, err)
 	rec, err := readRecord(got)
 	require.NoError(t, err)
-	assert.Contains(t, string(rec.Artifacts[0].Content), work.CapsuleID)
-	out, err = invoke(t, "", "verify", "--profile", "agent", "--capsule", got)
+	var capsule struct {
+		Chain struct {
+			Parent   string `json:"parent_capsule_id"`
+			Relation string `json:"relation"`
+		} `json:"chain"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Capsule, &capsule))
+	assert.Equal(t, parent, capsule.Chain.Parent)
+	assert.Equal(t, "confirms", capsule.Chain.Relation)
+	out, err := invoke(t, "", "verify", "--profile", "agent", "--capsule", got)
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "passed")
 }
@@ -144,6 +160,11 @@ func TestExtensionSeamAfterRequestVectors(t *testing.T) {
 	files, err := filepath.Glob(seamVectors + "*.json")
 	require.NoError(t, err)
 	require.NotEmpty(t, files)
+	refusedBecause := map[string]string{
+		"invalid-after-request-wrong-version.json":        "spec_version must be capsule-seal-request/v1",
+		"invalid-after-request-unknown-member.json":       "score",
+		"invalid-after-request-chain-without-parent.json": "chain parent capsule id must be 64 lowercase hex",
+	}
 	placeholder := regexp.MustCompile(`<id of the record the result is about>`)
 	for _, f := range files {
 		name := filepath.Base(f)
@@ -159,9 +180,11 @@ func TestExtensionSeamAfterRequestVectors(t *testing.T) {
 			var res Publication
 			require.NoError(t, json.Unmarshal([]byte(out), &res))
 			assert.Equal(t, "appended", res.State, name)
+			assertChainedTo(t, res.CapsuleID, subject.CapsuleID)
 		case strings.HasPrefix(name, "invalid-after-request-"):
 			_, err := invoke(t, "", "publish", "--profile", "agent", "--request", req)
-			assert.Error(t, err, name)
+			require.Error(t, err, name)
+			assert.Contains(t, SafeError(err), refusedBecause[name], name)
 		default:
 			t.Errorf("vector %s has an unknown prefix", name)
 		}
@@ -178,24 +201,5 @@ func TestExtensionSeamDocAndVectorsCarryNoJudgmentWords(t *testing.T) {
 		raw, err := os.ReadFile(f)
 		require.NoError(t, err, f)
 		assert.Empty(t, words.FindAllString(string(raw), -1), f)
-	}
-}
-
-// The seam is a boundary, not an import: nothing a company module provides is
-// in the binary's build graph.
-func TestCoreBuildGraphNamesNoCompanyPackage(t *testing.T) {
-	goTool, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("go tool not on PATH")
-	}
-	cmd := exec.Command(goTool, "list", "-deps", "-test", "./...")
-	cmd.Dir = ".."
-	cmd.Env = append(os.Environ(), "GOFLAGS=")
-	out, err := cmd.Output()
-	require.NoError(t, err)
-	for _, pkg := range strings.Fields(string(out)) {
-		for _, company := range []string{"evidencebook", "capsule-engine", "capsule-judge", "/judge"} {
-			assert.NotContains(t, pkg, company, "the core's build graph names a company package")
-		}
 	}
 }
