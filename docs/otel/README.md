@@ -27,9 +27,9 @@ verifying what it seals.
 The quickstart code blocks below are quoted from the runnable quickstarts in
 [`examples/otel/`](https://github.com/action-state-group/capsule-evidence/tree/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel)
 of this repository, at the commit each link names; CI checks that each quote
-matches its lines. To run the code, use the copies in
-[`examples/otel/`](../../examples/otel/) in your checkout, as each option's
-text says.
+matches its lines. To run the code, use each option's `run.sh` command from the
+root of a checkout of this repository; it runs the copies in
+[`examples/otel/`](../../examples/otel/).
 
 The Python package was named `capsule-emit` up to 0.22.0 and is `capsule-evidence`
 from 0.23.0 (import `capsule_evidence`). This page says `capsule-evidence` for the
@@ -438,7 +438,7 @@ Python exporter and `seal_otlp_file` read a module generated from it.
 
 ### Option 5: gateway records, joined by trace id
 
-**From capsule-evidence 0.23.0.** The tool call goes through an MCP
+**From capsule-emit 0.19.0; the command below needs capsule-evidence 0.23.0 or later.** The tool call goes through an MCP
 gateway, [agentgateway](https://agentgateway.dev), whose ExtMcp processor is
 capsule-evidence's service ([agentgateway.md](../adapters/agentgateway.md)). It
 seals a `planned` record when the gateway shows it the call and an outcome
