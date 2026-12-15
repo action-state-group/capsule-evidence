@@ -194,7 +194,7 @@ cap4 = seal(
         "vendor_confirmation": "BSG-ACK-7712",
         "delivery_eta": "2026-07-14",
     },
-    verdict="confirmed",
+    verdict="executed",
     effect={"type": "purchase_order", "status": "confirmed"},
     confirms=cap1.capsule_id,
     relation="confirms",
@@ -215,7 +215,7 @@ print("-" * 78)
 print(f"{cap1.capsule_id[:16]:<29}  {'executed':<14}  {'executed':<10}  —")
 print(f"{cap2_id[:16]:<29}  {'blocked':<14}  {'blocked':<10}  —")
 print(f"{cap3_id[:16]:<29}  {'gate_checks':<14}  {'executed':<10}  —")
-print(f"{cap4.capsule_id[:16]:<29}  {'chained':<14}  {'confirmed':<10}  {cap1.capsule_id[:16]}…")
+print(f"{cap4.capsule_id[:16]:<29}  {'chained':<14}  {'executed':<10}  {cap1.capsule_id[:16]}…")
 print("=" * 78)
 
 print("\nFull capsule IDs:")

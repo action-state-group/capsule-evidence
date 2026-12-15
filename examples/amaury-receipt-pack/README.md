@@ -17,7 +17,7 @@ Prepared for SCITT interop exploration (Vienna 2026).
 | 1 | `approve_purchase` | `executed` | Standard consequential action; effect dispatched |
 | 2 | `transfer_funds` | `blocked` | Policy refusal; constraint `transfer_limit_eur_check` → `fail` |
 | 3 | `generate_report` | `executed` | Two gate constraints passing (`value_grounded`, `invoice_reconciles`) |
-| 4 | `confirm_purchase` | `confirmed` | Chained to capsule #1 via `chain.relation = "confirms"` |
+| 4 | `confirm_purchase` | `executed` | Effect confirmed; chained to capsule #1 via `chain.relation = "confirms"` |
 
 All capsules are emitted with `anchor=False`; no network calls are made by
 the generator. Capsule IDs are SHA-256 content-addresses over the canonical
@@ -80,7 +80,7 @@ independently of the producing stack.
 
 ```
 capsule #1 (approve_purchase / executed)
-    └─ [confirms] capsule #4 (confirm_purchase / confirmed)
+    └─ [confirms] capsule #4 (confirm_purchase / executed, effect confirmed)
 ```
 
 Capsules #2 and #3 are standalone roots (no chain parent).

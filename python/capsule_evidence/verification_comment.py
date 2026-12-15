@@ -41,6 +41,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from ._record_class import apart_line, held_apart, mark_of
+from .display import verdict_label
 from .permalink import (
     PermalinkError,
     build_url,
@@ -69,13 +70,12 @@ def _action_name(capsule: dict) -> str:
 
 
 def _row(index: int, capsule: dict, status: str | None = None) -> str:
-    disposition = capsule.get("disposition") or {}
     effect = capsule.get("effect") or {}
     return (
         f"| {index} "
         f"| `{_action_name(capsule)}` "
         f"| {capsule.get('action_type') or '?'} "
-        f"| {disposition.get('verdict_class') or disposition.get('decision') or '?'} "
+        f"| {verdict_label(capsule, '?').replace('|', chr(92) + '|')} "
         f"| {effect.get('status') or '—'} "
         f"| `{_short(capsule.get('capsule_id') or '')}` |"
         + ("" if status is None else f" {status} |")

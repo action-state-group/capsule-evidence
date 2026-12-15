@@ -2,18 +2,18 @@
 
 This directory is reserved for live inclusion receipts from
 `anchor.agentactioncapsule.org`. The four capsule IDs below are
-content-addressed (SHA-256 over the canonical capsule JSON), so anyone
-who re-runs `generate.py` from the same input will reproduce the
-identical IDs.
+those of the committed `sample_ledger.jsonl`, content-addressed (SHA-256 over
+the canonical capsule JSON). Each run of `generate.py` mints a fresh action ID
+and timestamp, so a re-run writes a new sample with new IDs.
 
 ## Capsule IDs
 
 | # | Action            | Verdict   | capsule_id (full 64-hex)                                           |
 |---|-------------------|-----------|--------------------------------------------------------------------|
-| 1 | approve_purchase  | executed  | `705955419ca6f944a75db77ae2a59844fdd99d355866c6c1dbc4ebe655c024c7` |
-| 2 | transfer_funds    | blocked   | `cd0692b3349fadfeabe618008301b625059cc819eeb5ca1fb660699be9b6504e` |
-| 3 | generate_report   | executed  | `ac0d53a6fef41879e31faf20ae7f73b9d1facf07640c3c1ffc5ae4d8ab26d301` |
-| 4 | confirm_purchase  | confirmed | `94c877c7ff0240cf7dafe2067f7016e5412d59b05f9eefa4baf90fc792f16142` |
+| 1 | approve_purchase  | executed  | `cc1577a2bee0926beed00de81918c62c30ba877be2369720191e41d7ccfb6d2c` |
+| 2 | transfer_funds    | blocked   | `fb7fcc4c064c27c4b6b5f9c0526f2877b92e27a84ea15ff79b790c5193e4cf71` |
+| 3 | generate_report   | executed  | `10530a2bbd7860819405351d205b2c3633a353ea5251b6c781bd715a70f52764` |
+| 4 | confirm_purchase  | executed  | `bc5297647b9bc045c7528eb439ec939722d121c2f8d41f2870fa6e10cf7b0d63` |
 
 ## Anchor endpoint
 

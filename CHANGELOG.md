@@ -6,6 +6,20 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (python): helpers write only registered `verdict_class` values (#298)
+
+Three helpers wrote a `disposition.verdict_class` that agent-action-capsule's registry does not define. New records change as follows; records already sealed are not touched, and readers still accept the old values.
+
+- `seal_adjudication` leaves `verdict_class` absent (was `assessed`). `action_type` stays `decide`.
+- `log()` leaves `verdict_class` absent (was `logged`).
+- `seal_bilateral` writes `executed` (was `confirmed`). `effect.status` stays `confirmed`, which is where that value belongs.
+
+The terminal ledger table, the verification comment's evidence table and the permalink summary label a capsule with no `verdict_class` by record type: an adjudication shows the verdict it records (for example `contradicted:<owner_id>`), and a log entry shows `logged` (a display label, never written to the capsule). Only other capsules fall back to `disposition.decision`, so neither shows `accept`.
+
+`seal_ghost` still writes `countersign_refused` until draft-mih-agent-bilateral-attestation registers it; a test fails once it is registered, so the exception is removed then. The docs, `examples/quickstart_demo.py` and `examples/amaury-receipt-pack` no longer show `verdict="confirmed"` (the receipt pack's `sample_ledger.jsonl` is regenerated).
+
+New tests run agent-action-capsule's registry-conformance check over one record from each of `seal`, `log`, `seal_adjudication`, the four `bilateral` helpers and `seal_approval` (adapters, `gate_and_emit`, holds and settlement are not covered); `effect.type` is report-only there.
+
 ### Fixed (python): a witness backlog no longer counts an unverified receipt as delivered (#642)
 
 For a file ledger too, when `CAPSULE_WITNESS_DIRECTORY` holds a key for a witness's URL, a checkpoint's receipt (or a `checkpoint_witness_backfill` line) settles that witness's backlog only if it verifies; otherwise the checkpoint is sent again. Without a directory or a key for the URL the ledger writer is still trusted (`docs/checkpoint.md`).

@@ -18,7 +18,7 @@ capsule ledger: ./capsule-ledger  (2 record(s))
   capsule_id      actor                                       verdict       effect                              chain    verify
 -------------------------------------------------------------------------------------------------------------------------------
   4910e7fd1826cf  po-agent@v1                                 executed      write_order:dispatched_unconfirmed              ✓
-  68b063d202a18d  agent [↑ dispatched:4910e7fd] (confirmed)   confirmed     write_order:applied                 confirms→4910e7fd…  ✓
+  68b063d202a18d  agent [↑ dispatched:4910e7fd] (confirmed)   executed      write_order:applied                 confirms→4910e7fd…  ✓
 ```
 
 Read it left to right: a short id, who's accountable (and, for a confirm, which

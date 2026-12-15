@@ -108,7 +108,7 @@ cap = seal(
            "chip": "NVIDIA-NIM-routed"},        #   (best-effort)
 
     # ── disposition + effect: the may/did ─────────────────
-    verdict="executed",                         # executed | confirmed | denied | blocked
+    verdict="executed",                         # executed | denied | blocked
     effect={"type": "write_order", "status": "dispatched"},
 )
 ```
@@ -116,9 +116,10 @@ cap = seal(
 Everything above is digest-committed and sealed in one call. Add a layer by
 passing the argument; omit it and it simply isn't part of the seal.
 
-> **The four verdicts `executed | confirmed | denied | blocked` are load-bearing.** Any
-> other string is accepted but classes the capsule as `fyi` instead of `decide` — use one
-> of the four for a decision capsule.
+> **Use a registered verdict for a decision capsule:** `executed`, `denied` or `blocked`.
+> A confirmation is `executed` with `effect.status` `"confirmed"`; `confirmed` is not a
+> registered `verdict_class`. A verdict string that is not one the library recognises
+> classes the capsule as `fyi` instead of `decide`.
 
 ## How layers are captured — automatic vs. explicit
 
