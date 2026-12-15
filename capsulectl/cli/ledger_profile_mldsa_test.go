@@ -239,16 +239,28 @@ func TestLedgerPurgedStoredKeyNeedsTheListedKey(t *testing.T) {
 	assert.Equal(t, 3, code, all) // the originals only
 	assert.Empty(t, refused(v, "failed"), all)
 	assert.Empty(t, refused(v, "could_not_check"), all)
-	// Unlisted, or with no list at all, nothing can resolve the signature, and
-	// the library reports that as an invalid envelope.
-	for _, listed := range [][]string{{"mldsa87", "ed25519"}, {}} {
-		trustLedger(t, records, listed...)
-		code, v, all = verifyLed(t)
-		assert.Equal(t, 1, code, all)
-		assert.Equal(t, []string{id}, refused(v, "failed"), all)
-		_, err := ledgerRaw(t, id)
-		assert.ErrorIs(t, err, artifact.ErrInvalid)
-	}
+	// Keys listed, none of them the signer's: a key was supplied and does not
+	// match, which is an invalid envelope.
+	trustLedger(t, records, "mldsa87", "ed25519")
+	code, v, all = verifyLed(t)
+	assert.Equal(t, 1, code, all)
+	assert.Equal(t, []string{id}, refused(v, "failed"), all)
+	assert.Empty(t, refused(v, "could_not_check"), all)
+	_, err := ledgerRaw(t, id)
+	assert.ErrorIs(t, err, artifact.ErrInvalid)
+	assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable)
+
+	// No list at all: nothing is held to check the signature with. That says
+	// nothing against it, so the record could not be checked rather than failed.
+	trustLedger(t, records)
+	code, v, all = verifyLed(t)
+	assert.Equal(t, 3, code, all)
+	assert.Empty(t, refused(v, "failed"), all)
+	assert.Equal(t, []string{id}, refused(v, "could_not_check"), all)
+	assert.Contains(t, findings(v, "could_not_check"), "cannot be checked", all)
+	_, err = ledgerRaw(t, id)
+	assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable)
+	assert.Contains(t, SafeError(err), "was purged or never kept")
 }
 
 func TestLedgerRefusesABadTrustedCOSEKey(t *testing.T) {

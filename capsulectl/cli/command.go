@@ -391,6 +391,9 @@ func SafeError(err error) string {
 		// A plugin's own outcome, already reported in full; only its
 		// one-line summary is left to print.
 		return summary.Error()
+	case errors.Is(err, artifact.ErrKeyUnresolvable):
+		// Before ErrInvalid, which it also matches: nothing is held against the signature.
+		return ledgerWords("finding.ledger.key_not_held", nil)
 	case errors.Is(err, artifact.ErrUntrustedSigner):
 		return "producer is not authorized by the profile trusted_keys or trusted_cose_keys"
 	case errors.Is(err, ErrInput):
@@ -779,7 +782,7 @@ func buildTree(discover bool, extra []*cobra.Command) (*cobra.Command, []string)
 			}
 			// A ledger entry whose record is missing is an error, not a row.
 			if p.Type == LedgerProfileType {
-				if _, e := ledgerRecord(c.Context(), t, hex.EncodeToString(entry.Value)); e != nil && !errors.Is(e, artifact.ErrUntrustedSigner) {
+				if _, e := ledgerRecord(c.Context(), t, hex.EncodeToString(entry.Value)); e != nil && !errors.Is(e, artifact.ErrUntrustedSigner) && !errors.Is(e, artifact.ErrKeyUnresolvable) {
 					return e
 				}
 			}

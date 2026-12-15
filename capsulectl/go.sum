@@ -8,8 +8,8 @@ github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERo
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/action-state-group/agent-action-capsule/go v0.28.0 h1:tWC+W7T5bm0d6fKaj9LcZ9Q+HtXeh3jE9wOP4QxEbc0=
 github.com/action-state-group/agent-action-capsule/go v0.28.0/go.mod h1:RXU/RoHUBLRtB1Qwa8IbozCgYqc9DVTkQS0MlREMyIM=
-github.com/action-state-group/capsule-evidence/go v0.8.0 h1:zwzNvX7NDAv1c/BWeVuP0T3Fyct+HzA4h1HBtMRYnnI=
-github.com/action-state-group/capsule-evidence/go v0.8.0/go.mod h1:B4LSnur+tajLQGekjSvIikvsPzk+lzA46X+gau0n+eo=
+github.com/action-state-group/capsule-evidence/go v0.8.1-0.20261215164738-463829efd802 h1:1c0flINzLm76MQLsJX81wKFpypAdcjDnZhb4ZAmOHVg=
+github.com/action-state-group/capsule-evidence/go v0.8.1-0.20261215164738-463829efd802/go.mod h1:B4LSnur+tajLQGekjSvIikvsPzk+lzA46X+gau0n+eo=
 github.com/action-state-group/checkpointed-local-log/go v0.6.0 h1:kXx9qoWpeGVd0qJRQ3YDZoHzxpKUKASmSAegueZ3lW4=
 github.com/action-state-group/checkpointed-local-log/go v0.6.0/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1 h1:zDnj4h0PTlFz69xIhoGGXYkkkYxPgTv/AfjBxQQLlnE=

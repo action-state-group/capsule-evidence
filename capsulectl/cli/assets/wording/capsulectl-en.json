@@ -20,6 +20,7 @@
     "error.ledger.write": "This profile is a read-only ledger: this command would write to it or hand it to a plugin, so nothing was done.",
     "finding.ledger.binding": "This entry does not match the id the log holds for it.",
     "finding.ledger.key": "This disclosure record names a key other than the one that signed it.",
+    "finding.ledger.key_not_held": "The signature cannot be checked: the key stored for this record was purged or never kept, and no key was supplied. List the signer's key in the profile's trusted_keys to check it.",
     "finding.ledger.no_stamp": "The log has a checkpoint with no stamp entry that verifies.",
     "finding.ledger.no_statement": "This checkpoint stamp carries no signed statement.",
     "finding.ledger.opaque": "This entry is kept as it was given; nothing here can check it.",

@@ -518,6 +518,10 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 		switch {
 		case errors.Is(err, artifact.ErrUntrustedSigner):
 			v.unchecked = ledgerWords("finding.ledger.untrusted", nil)
+		case errors.Is(err, artifact.ErrKeyUnresolvable):
+			// Tested before ErrInvalid, which it also matches: a purged stored
+			// key says nothing against the signature.
+			v.unchecked = ledgerWords("finding.ledger.key_not_held", nil)
 		case errors.Is(err, artifact.ErrInvalid), errors.Is(err, artifact.ErrCorrupt), errors.Is(err, artifact.ErrDigestMismatch), errors.Is(err, artifact.ErrUnsupported):
 			v.failed = err.Error()
 		case err != nil:
