@@ -195,6 +195,19 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 	return results, nil
 }
 
+// validTombstone reports a purged or never-retained artifact in the shape the
+// retention checks of verify accept, so a malformed one is never taken for a
+// key that merely is not held.
+func validTombstone(a Artifact) bool {
+	switch a.State {
+	case Purged:
+		return a.Content == nil && idPattern.MatchString(a.ContentSHA256)
+	case NeverRetained:
+		return a.Content == nil && a.ContentSHA256 == ""
+	}
+	return false
+}
+
 func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	var stored [][]byte
 	keyNotHeld := ""
@@ -211,7 +224,7 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 			}
 			if a.State == Present && a.Content != nil {
 				stored = [][]byte{a.Content}
-			} else {
+			} else if validTombstone(a) {
 				keyNotHeld = string(a.State)
 			}
 		}

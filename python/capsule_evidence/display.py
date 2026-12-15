@@ -28,6 +28,11 @@ ADJUDICATION_LABEL = "adjudication"
 LOG_ENTRY_LABEL = "logged"
 
 
+_SCALARS = {
+    "effect": ("status", "type"),
+    "disposition": ("decision", "verdict_class"),
+    "chain": ("relation", "parent_capsule_id"),
+}
 _BLOCKS = ("effect", "disposition", "chain", "model_attestation", "assurance")
 
 
@@ -39,6 +44,14 @@ def typed_view(capsule: dict[str, Any]) -> dict[str, Any]:
     for key in _BLOCKS:
         if not isinstance(view.get(key), dict):
             view[key] = {}
+    # The scalars a reader looks up, compares or cuts are text or absent.
+    for key, names in _SCALARS.items():
+        block = dict(view[key])
+        for name in names:
+            value = block.get(name)
+            if value is not None and not isinstance(value, str):
+                block[name] = repr(value)
+        view[key] = block
     attestation = dict(view["model_attestation"])
     if not isinstance(attestation.get("compute_attestation"), dict):
         attestation["compute_attestation"] = {}

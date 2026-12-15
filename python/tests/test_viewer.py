@@ -342,6 +342,10 @@ _RETYPED = [
     ("action_id", 12),
     ("operator", {"a": 1}),
     ("developer", ["d"]),
+    ("effect", {"status": ["x"], "type": 7}),
+    ("disposition", {"verdict_class": 3, "decision": 4}),
+    ("chain", {"relation": 5, "parent_capsule_id": 6}),
+    ("model_attestation", {"compute_attestation": "not-an-object"}),
 ]
 
 
@@ -385,3 +389,14 @@ def test_ledger_show_prints_a_retyped_record_with_its_failure_line(tmp_path, mon
     out = capsys.readouterr().out
     assert "this record fails verification" in out, out
     assert f"capsule {cid}" in out
+
+
+def test_ledger_show_keeps_a_retyped_compute_attestation_visible(tmp_path, monkeypatch, capsys):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, "model_attestation", {"compute_attestation": "changed-value"})
+    try:
+        main(["ledger", "show", str(path), cid[:12]])
+    except SystemExit:
+        pass
+    assert "changed-value" in capsys.readouterr().out

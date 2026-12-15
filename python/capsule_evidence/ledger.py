@@ -772,8 +772,12 @@ def show(
     _field(out, "model_attestation.model_id", ma.get("model_id"))
     _field(out, "model_attestation.provider", ma.get("provider"))
     ca = ma["compute_attestation"]
+    raw_ma = cap.get("model_attestation")
+    raw_ca = raw_ma.get("compute_attestation") if isinstance(raw_ma, dict) else None
     if ca:
         _block(out, "compute_attestation", ca)
+    elif raw_ca and not isinstance(raw_ca, dict):
+        _block(out, "compute_attestation", raw_ca)
 
     assurance = cap.get("assurance") or {}
     if assurance:

@@ -1065,8 +1065,16 @@ a2a_controls() {
 # fails here and nowhere else (#873). The container is named and labelled like a
 # database, so the EXIT trap removes it.
 a2a_image() {
-  local name probe out=
+  local name rc=0
   name=$(db boundary-seal)
+  a2a_image_run "$name" || rc=$?
+  # Whatever failed, no container or image of this step stays behind.
+  dk rm -f "$name" > /dev/null 2>&1 || true
+  dk rmi -f "$name" > /dev/null 2>&1 || true
+  return "$rc"
+}
+a2a_image_run() {
+  local name=$1 probe out=
   dk build -q -t "$name" examples/a2a-ap2/boundary-seal/server > /dev/null || return 1
   dk run -d --rm --name "$name" "${run_labels[@]}" --network none "$name" > /dev/null || return 1
   probe="import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read().decode())"
@@ -1075,8 +1083,6 @@ a2a_image() {
     sleep 1
   done
   dk logs "$name"
-  dk rm -f "$name" > /dev/null
-  dk rmi -f "$name" > /dev/null 2>&1 || true
   [[ "$out" == '{"status":"ok"}' ]]
 }
 
