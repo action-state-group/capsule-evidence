@@ -2,9 +2,9 @@
 
 This directory is reserved for live inclusion receipts from
 `anchor.agentactioncapsule.org`. The four capsule IDs below are
-content-addressed (SHA-256 over the canonical capsule JSON), so anyone
-who re-runs `generate.py` from the same input will reproduce the
-identical IDs.
+those of the committed `sample_ledger.jsonl`, content-addressed (SHA-256 over
+the canonical capsule JSON). Each run of `generate.py` mints a fresh action ID
+and timestamp, so a re-run writes a new sample with new IDs.
 
 ## Capsule IDs
 

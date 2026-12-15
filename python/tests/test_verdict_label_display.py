@@ -76,3 +76,15 @@ def test_other_capsules_without_verdict_class_fall_back_to_decision(records):
 
 def test_log_label_is_never_written_to_the_capsule(records):
     assert "logged" not in str(records["log"])
+
+
+def test_adjudication_label_is_one_line_and_survives_a_malformed_block(records):
+    hostile = contradicted("a|b\nsecond line")
+    capsule = {"disposition": {"decision": "accept"}, "chain": {"relation": "adjudicates"},
+               "model_attestation": {"compute_attestation": {"adjudication": {"verdict": hostile}}}}
+    assert verdict_label(capsule) == "contradicted:a|b second line"
+    assert "\n" not in comment_row(1, capsule) and "a\\|b" in comment_row(1, capsule)
+    assert "\n" not in summarize([capsule])
+    # a record from an earlier release whose adjudication block is not a dict
+    capsule["model_attestation"]["compute_attestation"]["adjudication"] = "corroborated"
+    assert verdict_label(capsule) == "adjudication"

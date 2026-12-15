@@ -75,7 +75,7 @@ def _row(index: int, capsule: dict, status: str | None = None) -> str:
         f"| {index} "
         f"| `{_action_name(capsule)}` "
         f"| {capsule.get('action_type') or '?'} "
-        f"| {verdict_label(capsule, '?')} "
+        f"| {verdict_label(capsule, '?').replace('|', chr(92) + '|')} "
         f"| {effect.get('status') or '—'} "
         f"| `{_short(capsule.get('capsule_id') or '')}` |"
         + ("" if status is None else f" {status} |")

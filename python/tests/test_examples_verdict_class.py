@@ -54,9 +54,11 @@ def test_quickstart_demo_writes_registered_verdict_classes(tmp_path, monkeypatch
     capsys.readouterr()
 
 
-def test_receipt_pack_generator_writes_registered_verdict_classes(tmp_path, capsys):
+def test_receipt_pack_generator_writes_registered_verdict_classes(tmp_path, monkeypatch, capsys):
     script = tmp_path / "generate.py"
     shutil.copy(PACK / "generate.py", script)
+    # the generator seals into its own mkdtemp() store; keep that under tmp_path too
+    monkeypatch.setattr("tempfile.mkdtemp", lambda *a, **k: str(tmp_path / "store"))
     runpy.run_path(str(script), run_name="__main__")
     sample = tmp_path / "sample_ledger.jsonl"
     capsules = [json.loads(line) for line in sample.read_text().splitlines() if line.strip()]

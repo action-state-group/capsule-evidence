@@ -18,7 +18,7 @@ capsule = seal(
     action="write_order",
     operator="acme-co",                  # the accountable tenant
     developer="po-agent@v1",             # the agent identity + version
-    verdict="executed",                  # executed | confirmed | denied | blocked
+    verdict="executed",                  # executed | denied | blocked
     effect={"type": "write_order", "status": "dispatched"},
 )
 

@@ -33,14 +33,22 @@ def _compute(capsule: dict[str, Any]) -> dict[str, Any]:
     return compute if isinstance(compute, dict) else {}
 
 
+def _one_line(text: str) -> str:
+    """The label as one line: an adjudication's verdict carries a caller's owner
+    id, and a newline or control character would break a row or summary line."""
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
 def verdict_label(capsule: dict[str, Any], default: str = "") -> str:
     disposition = capsule.get("disposition") or {}
     if disposition.get("verdict_class"):
         return disposition["verdict_class"]
     compute = _compute(capsule)
     if is_adjudication(capsule):
-        verdict = (compute.get("adjudication") or {}).get("verdict")
-        return verdict if isinstance(verdict, str) and verdict else ADJUDICATION_LABEL
+        block = compute.get("adjudication")
+        verdict = block.get("verdict") if isinstance(block, dict) else None
+        label = _one_line(verdict) if isinstance(verdict, str) else ""
+        return label or ADJUDICATION_LABEL
     if "log_digest" in compute:
         return LOG_ENTRY_LABEL
     return disposition.get("decision") or default

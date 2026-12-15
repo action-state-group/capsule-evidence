@@ -47,7 +47,7 @@ capsule = seal(
     developer="po-agent@v1",             # the agent identity + version
     agent_output=result,
     model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
-    verdict="executed",                  # executed | confirmed | denied | blocked
+    verdict="executed",                  # executed | denied | blocked
     effect={"type": "write_order", "status": "dispatched"},
 )
 print(capsule.capsule_id, capsule.signature)   # sealed and signed; witnessed once you name a witness (CAPSULE_WITNESS_URL); anchor is a legacy opt-in
