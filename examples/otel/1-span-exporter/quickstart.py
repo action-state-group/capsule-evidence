@@ -6,7 +6,7 @@ one span exporter on the agent's TracerProvider: for each ended span it
 classifies the span by its own attributes and seals one record for each span
 that classifies as an effect. Reads (``policy.lookup``) are not sealed.
 
-Run: sh otel/run.sh 1
+Run: sh examples/otel/run.sh 1
 """
 from __future__ import annotations
 
@@ -16,14 +16,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent_action_capsule.canonical import json_digest  # noqa: E402
 from agent import CLAIM_ID, DEVELOPER, OPERATOR, make_provider, run_agent  # noqa: E402
+from agent_action_capsule.canonical import json_digest  # noqa: E402
 from checks import check_record, expected_effect_spans, require, sha256_hex  # noqa: E402
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
 
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY, CapsuleOTelSpanExporter  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.otel import OTEL_BLOCK_KEY, CapsuleOTelSpanExporter  # noqa: E402
 
 
 def main() -> int:
@@ -49,7 +49,7 @@ def main() -> int:
     by_span_digest = {sha256_hex(f"{s.get_span_context().span_id:016x}"): s for s in spans}
     sealed_spans: list[str] = []
     for record in records:
-        check_record(record, record["capsule_id"][:16])
+        check_record(record, record["capsule_id"][:16], ledger)
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         require(block["trace_id"] == sha256_hex(run.trace_id), "the record carries this run's trace id digest")
         span = by_span_digest.get(block["span_id"])

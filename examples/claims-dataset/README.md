@@ -21,7 +21,7 @@ results.
   describe no real person. P-2001 and P-2003 share policyholder `PH-7001`, so
   grouping by policyholder differs from grouping by policy. The decision rules
   never read it, and it is not an input to any capsule: the quickstarts' agent
-  builds each decision from fixed fields only, and capsule-emit's OTel
+  builds each decision from fixed fields only, and capsule-evidence's OTel
   allow-list drops `user.*` and `enduser.*` attributes.
 - `version`: bumped when the shape changes. `"2"` added `policyholder`.
 - `prior_claims`: claims already paid, for duplicate detection.
@@ -33,7 +33,7 @@ results.
 
 Every amount is a decimal string with two places, such as `"1250.00"`, never a
 JSON number. A float has no single canonical JSON form, so its digest is not
-reproducible. capsule-emit's
+reproducible. capsule-evidence's
 `seal()` refuses floats; read amounts with `Decimal`.
 
 ## Decision rules
@@ -63,13 +63,13 @@ Applied in this order; the first that matches decides:
 
 - The OpenTelemetry quickstarts in [`otel/`](../otel/), options N, 1, 2 and 3:
   each runs claim C-1042.
-- `sh otel/run.sh agent` runs the quickstarts' claims agent over every claim
+- `sh examples/otel/run.sh agent` runs the quickstarts' claims agent over every claim
   and checks it reaches each expected decision, and that only the approved
   claim reaches the payments tool.
 
 ## How it is checked
 
-[`.github/scripts/check_dataset.py`](../.github/scripts/check_dataset.py)
+[`.github/scripts/check_dataset.py`](../../.github/scripts/check_dataset.py)
 (standard library only) fails on a float, NaN or repeated key, a missing,
 empty or repeated id, a policy without a non-empty policyholder id and display
 name, a policyholder id with two names, no policyholder holding two policies, a

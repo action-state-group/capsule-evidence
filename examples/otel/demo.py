@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The OpenTelemetry demo: one claims-agent run, spans in Jaeger, capsules in a ledger.
 
-Run it through ``sh otel/demo.sh``, which starts Jaeger and sets the
+Run it through ``sh examples/otel/demo.sh``, which starts Jaeger and sets the
 environment this script reads. The agent decides claim C-1042 and pays it. Each
 of the decision and the payment is sealed as a capsule inside its own open span,
 and the span is stamped with ``receipt.digest`` (the capsule's id), so the span
@@ -9,7 +9,7 @@ names its capsule. The capsule's ``org.agentactioncapsule.otel`` block carries
 the span's ids in clear (``clear_trace_context=True``), so the capsule names its
 trace in a form Jaeger's trace search accepts.
 
-capsule-emit digests those ids by default, because a trace id in a long-lived,
+capsule-evidence digests those ids by default, because a trace id in a long-lived,
 shareable record is an identifier a deployment may not want to publish. Clear
 ids are a per-deployment opt-in; this demo makes it so the lookup from a
 capsule to its trace can be shown.
@@ -32,9 +32,9 @@ from checks import check_record, require  # noqa: E402
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter  # noqa: E402
 from opentelemetry.sdk.trace.export import BatchSpanProcessor  # noqa: E402
 
-from capsule_emit import seal  # noqa: E402
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY, build_otel_block, stamp_capsule_reference  # noqa: E402
+from capsule_evidence import seal  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.otel import OTEL_BLOCK_KEY, build_otel_block, stamp_capsule_reference  # noqa: E402
 
 
 def otel_block(span: Any, name: str) -> dict[str, Any]:
@@ -72,7 +72,7 @@ def main() -> int:
     otlp = os.environ["DEMO_OTLP_ENDPOINT"]
     jaeger = os.environ["DEMO_JAEGER_URL"]
     if ledger.exists():
-        raise SystemExit(f"demo: {ledger} already exists; a run starts a fresh ledger (sh otel/demo.sh reset)")
+        raise SystemExit(f"demo: {ledger} already exists; a run starts a fresh ledger (sh examples/otel/demo.sh reset)")
     common = {"operator": OPERATOR, "developer": DEVELOPER, "ledger": ledger}
     # Spans leave only for the Jaeger this run names, whatever OTEL_* says in your shell.
     exporter = OTLPSpanExporter(endpoint=otlp)
@@ -113,7 +113,7 @@ def main() -> int:
     records = {r["capsule_id"]: r for r in read_ledger(ledger)}
     require(set(sealed.values()) <= set(records), "both capsules are in the ledger")
     for capsule_id, record in records.items():
-        check_record(record, f"record {capsule_id[:16]}")
+        check_record(record, f"record {capsule_id[:16]}", ledger)
     wait_for_trace(jaeger, run.trace_id, spans=3)
     print(f"claim {run.decision.claim_id}: {run.decision.decision}, payout {run.decision.payout}, "
           f"payment {run.payment['payment_id'] if run.payment else 'none'}")

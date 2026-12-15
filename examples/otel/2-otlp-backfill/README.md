@@ -9,11 +9,11 @@ seals what it holds.
 ## Run
 
 ```sh
-sh otel/run.sh 2
+sh examples/otel/run.sh 2
 ```
 
 From the repository root, with Python 3.10 or later and network access to PyPI
-(a fresh virtual environment with the latest capsule-emit release, removed
+(a fresh virtual environment with the latest capsule-evidence release, removed
 afterwards). The code is [`quickstart.py`](quickstart.py).
 
 The example writes the file itself (see [`otlp_file.py`](../otlp_file.py)), one
@@ -39,14 +39,14 @@ Then seal the file. This one call is all it takes; the quickstart's other
 checks are specific to its three spans. Save it as `seal_traces.py`:
 
 ```python
-from capsule_emit.otel import seal_otlp_file
+from capsule_evidence.otel import seal_otlp_file
 
 report = seal_otlp_file("traces.jsonl", operator="your-org", developer="your-agent@v1", ledger="./ledger")
 print(report.sealed, report.skipped_observation, report.failed)
 ```
 
 `run.sh` removes its virtual environment when it finishes, so install
-capsule-emit in one of your own to run this. Outside `run.sh`, capsule-emit
+capsule-evidence in one of your own to run this. Outside `run.sh`, capsule-evidence
 follows your shell's witness settings: when witnessing is on and
 `CAPSULE_WITNESS_URL` names a witness, it can send that witness signed
 checkpoints of the ledger (sizes and hashes, never record content). To keep
@@ -54,7 +54,7 @@ everything local while you try it:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install "capsule-emit[otel]"
+.venv/bin/python -m pip install "capsule-evidence[otel]"
 CAPSULE_WITNESS=off .venv/bin/python seal_traces.py
 ```
 
@@ -62,10 +62,9 @@ CAPSULE_WITNESS=off .venv/bin/python seal_traces.py
 
 1. Runs the agent and writes its three spans to `claims-agent-traces.jsonl`.
 2. `seal_otlp_file` classifies each span exactly as option 1's exporter does
-   and seals the effect spans: `payments.pay` always, and `claims.decide`
-   only on the latest release, 0.18.0, by its fail-safe default; capsule-emit
-   `main` skips it as a model call, an observation (see option 1). The read
-   `policy.lookup` is skipped.
+   and seals the effect spans: `payments.pay` only. `claims.decide` is
+   skipped as a model call, an observation (see option 1), and so is the read
+   `policy.lookup`.
 3. Reads the records back and checks that each is well formed, unchanged
    since sealing and signed by the key it names; that each matches its span in
    the file by trace and span id digest; and that each is marked `backfilled`

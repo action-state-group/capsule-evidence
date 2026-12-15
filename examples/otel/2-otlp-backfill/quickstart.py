@@ -8,7 +8,7 @@ record per span that classifies as an effect. Each record is marked
 ``backfilled`` and ``self_attested`` and names the file's digest as its
 import batch: it never claims the span's time as capture time.
 
-Run: sh otel/run.sh 2
+Run: sh examples/otel/run.sh 2
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ from agent import DEVELOPER, OPERATOR  # noqa: E402
 from checks import check_record, expected_effect_spans, require, sha256_hex  # noqa: E402
 from otlp_file import run_and_export  # noqa: E402
 
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY, seal_otlp_file  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.otel import OTEL_BLOCK_KEY, seal_otlp_file  # noqa: E402
 
 
 def main() -> int:
@@ -60,7 +60,7 @@ def main() -> int:
     require(sorted(r["capsule_id"] for r in records) == sorted(report.sealed), "the ledger holds what was sealed")
     sealed_spans = []
     for record in records:
-        check_record(record, record["capsule_id"][:16])
+        check_record(record, record["capsule_id"][:16], ledger)
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         span = spans.get(block["span_id"])
         require(span is not None, "the record's span id digest names a span in the file")

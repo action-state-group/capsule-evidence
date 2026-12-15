@@ -9,7 +9,7 @@ claim through a payments tool. The run is traced with the OpenTelemetry SDK:
     |- policy.lookup         db.operation.name = "SELECT"   (a read)
     `- payments.pay          rpc.method = "CreatePayment"   (a write)
 
-Nothing here imports capsule-emit. Each quickstart adds its own sealing on top.
+Nothing here imports capsule-evidence. Each quickstart adds its own sealing on top.
 The payments tool is a local stub: no network call, no real money.
 """
 from __future__ import annotations

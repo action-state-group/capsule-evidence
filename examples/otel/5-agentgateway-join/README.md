@@ -3,29 +3,27 @@
 The same claims agent decides claim C-1042 from the
 [claims dataset](../../claims-dataset/) and pays it, but the payment tool call
 goes through an MCP gateway, [agentgateway](https://agentgateway.dev), whose
-`mcpGuardrails` processor is capsule-emit's ExtMcp service. The service seals
+`mcpGuardrails` processor is capsule-evidence's ExtMcp service. The service seals
 a `planned` record when the gateway shows it the call and an outcome record,
 chained to it, when the response comes back. The agent propagates W3C trace
 context, so both records carry the trace. Afterwards, the join reads the
 records and the trace export your OpenTelemetry pipeline already writes, and
 looks in the same trace for a model call that started earlier.
 
-**Not in a capsule-emit release yet.** The join module
-(`capsule_emit.adapters.agentgateway_join`) and the trace context in the
-gateway records are on capsule-emit `main` only. This quickstart installs
-capsule-emit from its source at one commit of `main`.
+The join module (`capsule_evidence.adapters.agentgateway_join`) and the trace
+context in the gateway records are in capsule-evidence 0.23.0 and later.
 
 ## Run
 
 ```sh
-sh otel/run.sh 5
+sh examples/otel/run.sh 5
 ```
 
-From the repository root, with Python 3.10 or later, git, and network access
-to GitHub and PyPI. `run.sh` fetches capsule-emit's source at the current
-commit of `main` (or the commit in `CAPSULE_EMIT_MAIN_SHA`), installs
-capsule-emit with its `agentgateway` extra from it in a fresh virtual
-environment, and removes both afterwards. The code is
+From the repository root, with Python 3.10 or later and network access to
+PyPI. `run.sh` installs the latest capsule-evidence release with its
+`agentgateway` extra in a fresh virtual environment and removes it afterwards;
+set `CAPSULE_EVIDENCE_SPEC="$PWD/python[otel,agentgateway]"` to run it against
+this checkout. The code is
 [`quickstart.py`](quickstart.py).
 
 No gateway binary runs here. For every `tools/call`, agentgateway makes two
@@ -33,7 +31,7 @@ gRPC calls to the ExtMcp service: `CheckRequest` before the tool runs and
 `CheckResponse` after it answers. The quickstart makes the same two calls,
 with the same messages, on the service's own class (`CapsuleEmitServicer`),
 around the payments tool. To run the service for a real gateway, see
-capsule-emit's [agentgateway guide](https://github.com/action-state-group/capsule-emit/blob/main/docs/adapters/agentgateway.md).
+capsule-evidence's [agentgateway guide](../../../docs/adapters/agentgateway.md).
 
 ## What the run does
 
@@ -53,7 +51,7 @@ capsule-emit's [agentgateway guide](https://github.com/action-state-group/capsul
    would over your own:
 
    ```sh
-   python -m capsule_emit.adapters.agentgateway_join \
+   python -m capsule_evidence.adapters.agentgateway_join \
        --ledger ./capsule-ledger --traces traces.jsonl --json
    ```
 
@@ -61,10 +59,8 @@ capsule-emit's [agentgateway guide](https://github.com/action-state-group/capsul
    state `matched` with one earlier model call (`claims.decide`, a `chat`
    span), compared with the start of the span the record names (`basis:
    span`) and with the trace context taken from the request headers. To run
-   the join yourself, install capsule-emit from the same source commit in a
-   virtual environment of your own (`run.sh` removes its own):
-   `pip install "capsule-emit[agentgateway] @ git+https://github.com/action-state-group/capsule-emit@<commit>#subdirectory=python"`,
-   with the commit `run.sh` printed.
+   the join yourself, install capsule-evidence in a virtual environment of
+   your own (`run.sh` removes its own): `pip install "capsule-evidence[agentgateway]"`.
 
 ## What the records prove
 

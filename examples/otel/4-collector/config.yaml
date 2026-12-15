@@ -2,7 +2,7 @@
 # The Collector option 4 runs: OTLP over HTTP in, the capsule exporter out.
 # In your own Collector, add the capsule exporter to an existing traces
 # pipeline beside your other exporters; it never changes what they receive.
-# Adapted from capsule-emit's examples/otel-collector/config.yaml.
+# Adapted from capsule-evidence's examples/otel-collector/config.yaml.
 receivers:
   otlp:
     protocols:

@@ -3,15 +3,15 @@
 
 The same claims agent runs on claim C-1042, unchanged, and sends its spans over
 OTLP/HTTP to an OpenTelemetry Collector, as it would to any Collector. The
-Collector here is ``otelcol-capsule``: an OTLP receiver and capsule-emit's
-``capsule`` exporter, built from capsule-emit's source. The exporter
+Collector here is ``otelcol-capsule``: an OTLP receiver and capsule-evidence's
+``capsule`` exporter, built from capsule-evidence's source. The exporter
 classifies each span by its own attributes and writes one signed record per
 effect span to a records file. Then ``capsule-verify-records`` checks every
 record against the public key you trust.
 
-``run.sh`` passes the capsule-emit checkout in ``CAPSULE_EMIT_SOURCE``.
+``run.sh`` passes the capsule-evidence checkout in ``CAPSULE_EVIDENCE_SOURCE``.
 
-Run: sh otel/run.sh 4
+Run: sh examples/otel/run.sh 4
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ OTEL_BLOCK_KEY = "org.agentactioncapsule.otel"
 
 
 def build(source: Path, out: Path) -> tuple[Path, Path]:
-    """Build the Collector and the records verifier from the capsule-emit
+    """Build the Collector and the records verifier from the capsule-evidence
     checkout. The module builds only from a checkout: its go.mod replaces the
     producer module with the directory above it."""
     module = source / "go" / "otelcollector"
@@ -138,7 +138,7 @@ def totals(log: str) -> dict[str, int]:
 
 def main() -> int:
     local_only()
-    source = Path(os.environ["CAPSULE_EMIT_SOURCE"])
+    source = Path(os.environ["CAPSULE_EVIDENCE_SOURCE"])
     work = Path(tempfile.mkdtemp(prefix="capsule-4-"))  # kept: the records and the public key
     # Removed at exit: the binaries (about 100 MB) and the private key.
     scratch = tempfile.TemporaryDirectory(prefix="capsule-4-scratch-")

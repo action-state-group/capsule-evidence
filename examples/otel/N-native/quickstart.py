@@ -12,7 +12,7 @@ through the payments tool. This quickstart:
 4. composes the action's account: seal(who(...), can(...), did(...), audit(...));
 5. checks every record it sealed, as the ledger holds it.
 
-Run: sh otel/run.sh N
+Run: sh examples/otel/run.sh N
 """
 from __future__ import annotations
 
@@ -23,32 +23,34 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent import CLAIM_ID, DEVELOPER, OPERATOR, ClaimDecision, FloatClaimDecision, make_provider, run_agent  # noqa: E402
+from agent import (  # noqa: E402
+    CLAIM_ID,
+    DEVELOPER,
+    OPERATOR,
+    ClaimDecision,
+    FloatClaimDecision,
+    make_provider,
+    run_agent,
+)
 from agent_action_capsule.canonical import FloatInDigestError  # noqa: E402
 from checks import check_record, require, sha256_hex  # noqa: E402
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
 
-from capsule_emit import audit, can, did, seal, who  # noqa: E402
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY, build_otel_block  # noqa: E402
-from capsule_emit.verify import VerifyReason, verify_input_digest  # noqa: E402
+from capsule_evidence import audit, can, did, seal, who  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
 
-try:
-    # The AAC telemetry-binding profile's span reference: receipt.digest and
-    # action.verb. DECISION_ATTRIBUTE is imported only to check it is absent.
-    from capsule_emit.otel import (  # noqa: E402
-        ACTION_VERB_ATTRIBUTE,
-        DECISION_ATTRIBUTE,
-        RECEIPT_DIGEST_ATTRIBUTE,
-        stamp_capsule_reference,
-    )
-except ImportError:
-    # A release without stamp_capsule_reference (python/v0.18.0 and older):
-    # only the provisional aac.capsule_id attribute is available.
-    from capsule_emit.otel import REVERSE_JOIN_ATTRIBUTE, stamp_reverse_join  # noqa: E402
-
-    stamp_capsule_reference = None
+# The AAC telemetry-binding profile's span reference: receipt.digest and
+# action.verb. DECISION_ATTRIBUTE is imported only to check it is absent.
+from capsule_evidence.otel import (  # noqa: E402  # noqa: E402
+    ACTION_VERB_ATTRIBUTE,
+    DECISION_ATTRIBUTE,
+    OTEL_BLOCK_KEY,
+    RECEIPT_DIGEST_ATTRIBUTE,
+    build_otel_block,
+    stamp_capsule_reference,
+)
+from capsule_evidence.verify import VerifyReason, verify_input_digest  # noqa: E402
 
 
 def otel_block(span: Any, name: str) -> dict[str, Any]:
@@ -71,18 +73,12 @@ def stamp(span: Any, capsule_id: str, action_verb: str) -> None:
     outcome, not a guard verdict, so it is never mapped onto ``decision``.
     Without it the span carries a partial reference that still names its record.
     """
-    if stamp_capsule_reference is not None:
-        stamp_capsule_reference(span, capsule_id, action_verb=action_verb)
-    else:
-        stamp_reverse_join(span, capsule_id)
+    stamp_capsule_reference(span, capsule_id, action_verb=action_verb)
 
 
 def check_reference(span: Any, record: dict[str, Any], action_verb: str) -> None:
     """Check the reference the ended span carries to its record."""
     name, attrs = span.name, span.attributes
-    if stamp_capsule_reference is None:
-        require(attrs.get(REVERSE_JOIN_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
-        return
     require(attrs.get(RECEIPT_DIGEST_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
     require(attrs.get(ACTION_VERB_ATTRIBUTE) == action_verb, f"{name}: action.verb is {action_verb}")
     require(DECISION_ATTRIBUTE not in attrs, f"{name}: no decision")
@@ -159,7 +155,7 @@ def main() -> int:
     # 5. Check what was sealed, from the ledger.
     records = {r["capsule_id"]: r for r in read_ledger(ledger)}
     for capsule_id, record in records.items():
-        check_record(record, f"record {capsule_id[:16]}")
+        check_record(record, f"record {capsule_id[:16]}", ledger)
     decision_record, payment_record = records[decision_id], records[payment_id]
     digest = verify_input_digest(decision_record, run.decision)
     require(digest.reason is VerifyReason.VERIFIED, f"the decision digest matches the decision: {digest}")
@@ -174,11 +170,8 @@ def main() -> int:
         require(block["trace_id"] == sha256_hex(run.trace_id), f"{name}: trace id digest")
         require(block["span_id"] == sha256_hex(f"{span.get_span_context().span_id:016x}"), f"{name}: span id digest")
         check_reference(span, record, action_verb)
-    if stamp_capsule_reference is None:
-        reference, stamped = REVERSE_JOIN_ATTRIBUTE, REVERSE_JOIN_ATTRIBUTE
-    else:
-        reference, stamped = RECEIPT_DIGEST_ATTRIBUTE, "receipt.digest and action.verb, no decision"
-    require(reference not in spans["policy.lookup"].attributes, "policy.lookup names no record")
+    stamped = "receipt.digest and action.verb, no decision"
+    require(RECEIPT_DIGEST_ATTRIBUTE not in spans["policy.lookup"].attributes, "policy.lookup names no record")
     effect = payment_record["effect"]
     require((effect["type"], effect["status"]) == ("pay_claim", "confirmed"), f"payment effect {effect}")
     members = records[composition.capsule_id]["model_attestation"]["compute_attestation"]["composed_members"]

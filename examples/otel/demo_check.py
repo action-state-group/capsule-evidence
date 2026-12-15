@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check both lookups of the demo, from the real sources, and verify the ledger.
 
-Usage: demo_check.py LEDGER JAEGER_URL CAPSULE_EMIT
+Usage: demo_check.py LEDGER JAEGER_URL CAPSULE_EVIDENCE
 
 Nothing here comes from ids the agent printed. It reads the spans Jaeger's
 query API returns and the capsules read back from the ledger, and checks:
 
 - span to capsule: each effect span's ``receipt.digest`` resolves, through
-  ``capsule-emit ledger show``, to a capsule in the ledger; the capsule is for
+  ``capsule-evidence ledger show``, to a capsule in the ledger; the capsule is for
   that span (its action matches ``action.verb`` and its otel block names the
   span's id), so two spans cannot carry each other's reference;
 - capsule to trace: the trace id in that capsule, read back from the ledger,
   makes Jaeger return the same trace, with the same spans;
-- ``capsule-emit verify --store LEDGER --require-signature`` exits 0.
+- ``capsule-evidence verify --store LEDGER --require-signature`` exits 0.
 
 It also swaps the two spans' references and requires the first check to fail,
 so a check that cannot tell the capsules apart cannot pass.
@@ -31,8 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from checks import require  # noqa: E402
 
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.otel import OTEL_BLOCK_KEY  # noqa: E402
 
 EFFECTS = {"claims.decide": "decide_claim", "payments.pay": "pay_claim"}
 
@@ -116,7 +116,7 @@ def main(argv: list[str]) -> int:
     verified = subprocess.run([ce, "verify", "--store", str(ledger), "--require-signature"], capture_output=True, text=True)
     sys.stdout.write(verified.stdout)
     sys.stderr.write(verified.stderr)
-    require(verified.returncode == 0, f"capsule-emit verify --require-signature exited {verified.returncode}")
+    require(verified.returncode == 0, f"capsule-evidence verify --require-signature exited {verified.returncode}")
     print("verify: ok  (the whole demo ledger verifies, signatures required)")
     return 0
 

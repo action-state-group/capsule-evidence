@@ -6,7 +6,7 @@ in an OTLP/JSON Lines export file. One seal() records the file's name and
 SHA-256. To check the file later, recompute its SHA-256 and test it against
 the sealed digest: a match means the file's bytes are the ones sealed.
 
-Run: sh otel/run.sh 3
+Run: sh examples/otel/run.sh 3
 """
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ from agent import DEVELOPER, OPERATOR  # noqa: E402
 from checks import check_record, require  # noqa: E402
 from otlp_file import run_and_export  # noqa: E402
 
-from capsule_emit import seal  # noqa: E402
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.verify import VerifyReason, verify_input_digest  # noqa: E402
+from capsule_evidence import seal  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.verify import VerifyReason, verify_input_digest  # noqa: E402
 
 
 def export_statement(name: str, data: bytes) -> dict[str, str]:
@@ -47,7 +47,7 @@ def main() -> int:
     # Check later, from what is on disk: the record as the ledger holds it, and the file.
     record = next((r for r in read_ledger(ledger) if r["capsule_id"] == capsule.capsule_id), None)
     require(record is not None, "the ledger holds the record")
-    check_record(record, "export record")
+    check_record(record, "export record", ledger)
     check = verify_input_digest(record, export_statement(export.name, export.read_bytes()))
     require(check.reason is VerifyReason.VERIFIED, f"the file matches the sealed digest: {check}")
     print("3. checked: the record is well formed, unchanged since sealing and signed by the key it names; "

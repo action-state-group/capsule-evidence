@@ -80,11 +80,10 @@ def write_otlp_jsonl(spans: Sequence[Any], path: Path) -> Path:
 def run_and_export(directory: Path) -> tuple[Any, Path]:
     """Run the claims agent on claim C-1042 with an in-memory span exporter and
     write its spans to ``<directory>/claims-agent-traces.jsonl``."""
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
     from agent import CLAIM_ID, make_provider, run_agent
     from checks import require
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
     memory = InMemorySpanExporter()
     provider = make_provider(SimpleSpanProcessor(memory))

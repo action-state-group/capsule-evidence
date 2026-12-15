@@ -3,33 +3,32 @@
 The same claims agent decides claim C-1042 from the
 [claims dataset](../../claims-dataset/) and pays it. The agent code does not
 change: it sends its spans over OTLP/HTTP to an OpenTelemetry Collector, as it
-would to any Collector. The Collector runs capsule-emit's `capsule` exporter,
+would to any Collector. The Collector runs capsule-evidence's `capsule` exporter,
 which writes one signed record per effect span to a records file. An operator
 with one tracing pipeline can seal without changing applications.
 
-**Not in a capsule-emit release yet.** The exporter is on capsule-emit `main`
-only, and capsule-emit marks it unreleased. This quickstart builds it from
-capsule-emit's source at one commit of `main`.
+**Built from this checkout.** The exporter is Go code under `go/otelcollector`,
+which is not published as a package. This quickstart builds it from the
+repository checkout it runs in.
 
 ## Run
 
 ```sh
-sh otel/run.sh 4
+sh examples/otel/run.sh 4
 ```
 
-From the repository root, with Python 3.10 or later, git, Go 1.27.0 or later
+From the repository root, with Python 3.10 or later, Go 1.27.0 or later
 (or Go 1.21 or later with Go's automatic toolchain download on, its default),
-and network access to GitHub, PyPI and the Go module proxy. `run.sh` fetches capsule-emit's source
-at the current commit of `main` (or the commit in `CAPSULE_EMIT_MAIN_SHA`),
-installs capsule-emit from it in a fresh virtual environment, and removes both
-afterwards. The code is [`quickstart.py`](quickstart.py); the Collector's
+and network access to PyPI and the Go module proxy. `run.sh` installs
+capsule-evidence from this checkout in a fresh virtual environment, builds the
+Collector from it, and removes the environment afterwards. The code is [`quickstart.py`](quickstart.py); the Collector's
 configuration is [`config.yaml`](config.yaml).
 
 ## What the run does
 
 1. Builds `otelcol-capsule` (a minimal Collector: an OTLP receiver and the
    `capsule` exporter) and the records verifier `capsule-verify-records` from
-   capsule-emit's `go/otelcollector`, creates an Ed25519 signing key for the
+   capsule-evidence's `go/otelcollector`, creates an Ed25519 signing key for the
    Collector, and starts the Collector on a free loopback port. The signing
    key is removed after the run; its public key stays with the records. OTLP
    exporter settings from your shell (endpoints, headers, certificates) and
@@ -53,7 +52,7 @@ configuration is [`config.yaml`](config.yaml).
 
 ## Your own Collector
 
-capsule-emit's [Collector guide](https://github.com/action-state-group/capsule-emit/blob/main/docs/extensions/otel-collector.md)
+capsule-evidence's [Collector guide](../../../docs/extensions/otel-collector.md)
 says how to build the exporter into your own distribution and configure it.
 Put `capsule` in a traces pipeline beside your other exporters: it observes
 only, and never changes what they receive. Keep the signing key private and

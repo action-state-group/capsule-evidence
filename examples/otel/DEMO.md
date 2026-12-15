@@ -7,7 +7,7 @@ back to the trace.
 
 You need a Mac (or Linux) with Docker running and Python 3.10 or later. The
 script uses the newest `python3.x` it finds; to choose one, put
-`PYTHON=python3.12` in front of `sh otel/demo.sh`.
+`PYTHON=python3.12` in front of `sh examples/otel/demo.sh`.
 
 ## 1. The scenario
 
@@ -24,11 +24,11 @@ payment, the agent also seals a capsule: a signed record of the decision and of 
 From a clone of this repository, in the repository root:
 
 ```sh
-sh otel/demo.sh
+sh examples/otel/demo.sh
 ```
 
 It starts Jaeger in Docker (the all-in-one image, by digest), installs the
-latest capsule-emit release into `otel/.demo/`, runs the agent once, and prints
+latest capsule-evidence release into `examples/otel/.demo/`, runs the agent once, and prints
 the Jaeger URL and the commands for the next steps. The first run takes a
 minute or two: Docker first downloads the Jaeger image and prints
 `Unable to find image ... locally` and its download progress, which is expected. Leave the terminal open: the next steps use its commands.
@@ -50,7 +50,7 @@ one run; your ids will differ):
 
 ## 4. Jaeger to capsule
 
-Click `payments.pay`, then **Tags**. Two tags came from capsule-emit's
+Click `payments.pay`, then **Tags**. Two tags came from capsule-evidence's
 `stamp_capsule_reference`:
 
 - `action.verb`: `pay_claim`
@@ -61,7 +61,7 @@ Select the whole `receipt.digest` value and copy it. In the terminal, open that
 capsule (the command is printed by the demo, with this placeholder):
 
 ```sh
-otel/.demo/venv/bin/capsule-emit ledger show otel/.demo/ledger <receipt.digest>
+examples/otel/.demo/venv/bin/capsule-evidence ledger show examples/otel/.demo/ledger <receipt.digest>
 ```
 
 `ledger show` prints the capsule whose id you pasted: the action
@@ -80,7 +80,7 @@ The same run's `ledger show` output, for the `receipt.digest` above:
 Then verify:
 
 ```sh
-otel/.demo/venv/bin/capsule-emit verify --store otel/.demo/ledger --require-signature
+examples/otel/.demo/venv/bin/capsule-evidence verify --store examples/otel/.demo/ledger --require-signature
 ```
 
 `verify` takes a whole ledger, not one capsule, so this checks every capsule
@@ -96,7 +96,7 @@ declared` means the record names no capture component.
 Now start from a capsule and find its trace. List the capsules:
 
 ```sh
-otel/.demo/venv/bin/capsule-emit ledger view otel/.demo/ledger
+examples/otel/.demo/venv/bin/capsule-evidence ledger view examples/otel/.demo/ledger
 ```
 
 Take any capsule id from the list (the row whose effect column reads
@@ -112,7 +112,7 @@ That capsule's `trace_id` in the box, in the same run:
 
 ![Jaeger: the trace found from the capsule's trace_id](demo-screenshots/jaeger-from-capsule.png)
 
-capsule-emit digests trace and span ids by default: a capsule stores
+capsule-evidence digests trace and span ids by default: a capsule stores
 `SHA-256(trace_id)`, which Jaeger cannot search. This demo stores the ids and
 the span name in clear, a per-deployment opt-in made with
 `clear_trace_context=True`. Turn it on only where everyone who will receive the
@@ -153,28 +153,28 @@ What it does not show:
 ## 7. Reset and run again
 
 ```sh
-sh otel/demo.sh reset
-sh otel/demo.sh
+sh examples/otel/demo.sh reset
+sh examples/otel/demo.sh
 ```
 
-`reset` removes the Jaeger container and `otel/.demo/`. Every run starts a
+`reset` removes the Jaeger container and `examples/otel/.demo/`. Every run starts a
 fresh Jaeger and a fresh ledger, so the trace you see is the run you just made.
 Stopping the demo with Ctrl-C and running it again is safe for the same
 reason.
 
 To check both lookups with a script instead of by eye, run
-`sh otel/demo.sh check`. It reads the span from Jaeger's API and the capsules
+`sh examples/otel/demo.sh check`. It reads the span from Jaeger's API and the capsules
 from the ledger, resolves each span's `receipt.digest` to its own capsule, finds
 the trace from the trace id in each capsule, and runs the `verify` above. CI runs
 the same on every change.
 
 ## Notes for the presenter
 
-- Jaeger is on `127.0.0.1` only. The script turns capsule-emit's witness off,
+- Jaeger is on `127.0.0.1` only. The script turns capsule-evidence's witness off,
   ignores any `OTEL_*` variables in your shell, sends spans to the Jaeger it
   starts, and keeps `127.0.0.1` out of any proxy your shell sets.
 - If port 16686 or 4318 is busy, stop what holds it; the demo does not touch
   containers it did not start.
-- This page is the whole story. The other folders under `otel/` are the five
+- This page is the whole story. The other folders under `examples/otel/` are the five
   ways to add capsules to an agent that already uses OpenTelemetry; the
   [README](README.md) compares them.

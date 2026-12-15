@@ -8,11 +8,11 @@ records the file's name and SHA-256.
 ## Run
 
 ```sh
-sh otel/run.sh 3
+sh examples/otel/run.sh 3
 ```
 
 From the repository root, with Python 3.10 or later and network access to PyPI
-(a fresh virtual environment with the latest capsule-emit release, removed
+(a fresh virtual environment with the latest capsule-evidence release, removed
 afterwards). The code is [`quickstart.py`](quickstart.py). The run prints where
 it left the export file and the ledger.
 

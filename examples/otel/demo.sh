@@ -1,24 +1,24 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # The OpenTelemetry demo: Jaeger, one claims-agent run, and the commands that
-# walk from a span to its capsule and back. otel/DEMO.md is the runbook.
+# walk from a span to its capsule and back. examples/otel/DEMO.md is the runbook.
 #
-#   sh otel/demo.sh          # start Jaeger, run the agent once, print what to do next
-#   sh otel/demo.sh check    # check both lookups and verify the demo ledger (what CI runs)
-#   sh otel/demo.sh reset    # remove the demo's Jaeger container and its files
+#   sh examples/otel/demo.sh          # start Jaeger, run the agent once, print what to do next
+#   sh examples/otel/demo.sh check    # check both lookups and verify the demo ledger (what CI runs)
+#   sh examples/otel/demo.sh reset    # remove the demo's Jaeger container and its files
 #
 # Needs Docker and Python 3.10 or later. It installs the latest published
-# capsule-emit release into otel/.demo/venv. CI sets CAPSULE_EMIT_SPEC to run
-# it against capsule-emit main, and DEMO_JAEGER_URL (with DEMO_OTLP_ENDPOINT)
+# capsule-evidence release into examples/otel/.demo/venv. CI sets CAPSULE_EVIDENCE_SPEC to run it
+# against this checkout, and DEMO_JAEGER_URL (with DEMO_OTLP_ENDPOINT)
 # to use a Jaeger it already started, in which case Docker is not used.
 set -eu
 
 # Jaeger all-in-one, by the digest of its multi-arch image index (1.76.0).
 JAEGER_IMAGE=jaegertracing/all-in-one:1.76.0@sha256:ab6f1a1f0fb49ea08bcd19f6b84f6081d0d44b364b6de148e1798eb5816bacac
-LABEL=org.capsule-examples.demo=jaeger
+LABEL=org.capsule-evidence.examples.demo=jaeger
 
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/.." && pwd -P)
+root=$(cd "$here/../.." && pwd -P)
 # One container name per checkout, so another clone's reset never removes this one's Jaeger.
 NAME=capsule-demo-jaeger-$(printf '%s' "$root" | cksum | cut -d' ' -f1)
 state=$here/.demo
@@ -27,7 +27,7 @@ mode=${1:-run}
 
 case "$mode" in
   run | check | reset) ;;
-  *) echo "usage: sh otel/demo.sh [run|check|reset]" >&2; exit 2 ;;
+  *) echo "usage: sh examples/otel/demo.sh [run|check|reset]" >&2; exit 2 ;;
 esac
 
 external=${DEMO_JAEGER_URL:+yes}
@@ -36,7 +36,7 @@ DEMO_OTLP_ENDPOINT=${DEMO_OTLP_ENDPOINT:-http://127.0.0.1:4318/v1/traces}
 
 # Only a container this demo created is ever touched.
 owned() {
-  [ "$(docker inspect --format '{{index .Config.Labels "org.capsule-examples.demo"}}' "$NAME" 2>/dev/null)" = jaeger ]
+  [ "$(docker inspect --format '{{index .Config.Labels "org.capsule-evidence.examples.demo"}}' "$NAME" 2>/dev/null)" = jaeger ]
 }
 remove_jaeger() {
   if docker inspect "$NAME" >/dev/null 2>&1; then
@@ -99,18 +99,18 @@ if [ ! -f "$state/venv/.ready" ]; then
   rm -rf "$state/venv"
   "$python" -m venv "$state/venv"
 fi
-spec=${CAPSULE_EMIT_SPEC:-capsule-emit[otel]}
+spec=${CAPSULE_EVIDENCE_SPEC:-capsule-evidence[otel]}
 PYTHONWARNINGS=ignore "$state/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-warn-script-location --upgrade \
   "$spec" "pydantic>=2" opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
 touch "$state/venv/.ready"
-ce="$state/venv/bin/capsule-emit"
-"$state/venv/bin/python" -c 'import importlib.metadata as m; print("capsule-emit", m.version("capsule-emit"))'
+ce="$state/venv/bin/capsule-evidence"
+"$state/venv/bin/python" -c 'import importlib.metadata as m; print("capsule-evidence", m.version("capsule-evidence"))'
 
 DEMO_LEDGER=$ledger
 export DEMO_LEDGER DEMO_OTLP_ENDPOINT DEMO_JAEGER_URL
 
 if [ "$mode" = check ]; then
-  [ -d "$ledger" ] || { echo "demo: no demo ledger yet; run: sh otel/demo.sh" >&2; exit 1; }
+  [ -d "$ledger" ] || { echo "demo: no demo ledger yet; run: sh examples/otel/demo.sh" >&2; exit 1; }
   exec "$state/venv/bin/python" "$here/demo_check.py" "$ledger" "$DEMO_JAEGER_URL" "$ce"
 fi
 
@@ -144,14 +144,14 @@ Next (from the repository root):
            open the trace, click payments.pay, read the receipt.digest tag
 
   Span to capsule:
-    $rel/venv/bin/capsule-emit ledger show $rel/ledger <receipt.digest>
-    $rel/venv/bin/capsule-emit verify --store $rel/ledger --require-signature
+    $rel/venv/bin/capsule-evidence ledger show $rel/ledger <receipt.digest>
+    $rel/venv/bin/capsule-evidence verify --store $rel/ledger --require-signature
 
   Capsule to trace:
-    $rel/venv/bin/capsule-emit ledger view $rel/ledger
-    $rel/venv/bin/capsule-emit ledger show $rel/ledger <a capsule id from the list>
+    $rel/venv/bin/capsule-evidence ledger view $rel/ledger
+    $rel/venv/bin/capsule-evidence ledger show $rel/ledger <a capsule id from the list>
     then paste its trace_id into the "Lookup by Trace ID" box in Jaeger's top bar
 
-  Both lookups, checked by a script:  sh otel/demo.sh check
-  Start over:                         sh otel/demo.sh reset
+  Both lookups, checked by a script:  sh examples/otel/demo.sh check
+  Start over:                         sh examples/otel/demo.sh reset
 EOF

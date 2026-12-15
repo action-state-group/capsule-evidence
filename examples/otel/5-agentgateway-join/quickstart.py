@@ -3,7 +3,7 @@
 
 The same claims agent runs on claim C-1042. Its payment tool call goes through
 an MCP gateway, agentgateway, whose ``mcpGuardrails`` processor is
-capsule-emit's ExtMcp service: it seals a ``planned`` record when the gateway
+capsule-evidence's ExtMcp service: it seals a ``planned`` record when the gateway
 shows it the call and a chained outcome record when the response comes back.
 The call carries the agent's W3C ``traceparent`` (from the open
 ``payments.pay`` span) as a request header, so both records carry the trace.
@@ -14,7 +14,7 @@ No gateway binary runs here: the quickstart makes the two calls agentgateway
 makes for every ``tools/call`` (``CheckRequest``, then ``CheckResponse``),
 with the same messages, on the ExtMcp service's own class.
 
-Run: sh otel/run.sh 5
+Run: sh examples/otel/run.sh 5
 """
 from __future__ import annotations
 
@@ -29,18 +29,18 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent_action_capsule.canonical import json_digest  # noqa: E402
 from agent import CLAIM_ID, DEVELOPER, OPERATOR, ClaimDecision, make_provider, run_agent  # noqa: E402
+from agent_action_capsule.canonical import json_digest  # noqa: E402
 from checks import check_record, require, sha256_hex  # noqa: E402
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
 from otlp_file import write_otlp_jsonl  # noqa: E402
 
-from capsule_emit.adapters import ext_mcp_pb2  # noqa: E402
-from capsule_emit.adapters.agentgateway import CapsuleEmitServicer  # noqa: E402
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.otel import OTEL_BLOCK_KEY  # noqa: E402
-from capsule_emit.verify import verify_input_digest  # noqa: E402
+from capsule_evidence.adapters import ext_mcp_pb2  # noqa: E402
+from capsule_evidence.adapters.agentgateway import CapsuleEmitServicer  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.otel import OTEL_BLOCK_KEY  # noqa: E402
+from capsule_evidence.verify import verify_input_digest  # noqa: E402
 
 #: The MCP tool name the payments tool is published under at the gateway.
 TOOL = "pay_claim"
@@ -107,7 +107,7 @@ def main() -> int:
     require(len(records) == 2, f"a planned and an outcome record, got {[r['action_id'] for r in records]}")
     planned, outcome = records
     for record in records:
-        check_record(record, record["capsule_id"][:16])
+        check_record(record, record["capsule_id"][:16], ledger)
         block = record["model_attestation"]["compute_attestation"].get(OTEL_BLOCK_KEY)
         require(block is not None, f"{record['capsule_id'][:16]}: the record carries the trace context")
         require(block["trace_id"] == sha256_hex(run.trace_id), "the record carries this run's trace id digest")
@@ -132,7 +132,7 @@ def main() -> int:
 
     traces = write_otlp_jsonl(spans, work / "claims-agent-traces.jsonl")
     joined = subprocess.run(
-        [sys.executable, "-m", "capsule_emit.adapters.agentgateway_join",
+        [sys.executable, "-m", "capsule_evidence.adapters.agentgateway_join",
          "--ledger", str(ledger), "--traces", str(traces), "--json"],
         capture_output=True, text=True, env=os.environ.copy(), check=False,
     )
