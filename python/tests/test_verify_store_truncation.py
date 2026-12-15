@@ -6,10 +6,14 @@ INCOMPLETE.
 """
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 
+import cbor2
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from test_sql_ledger_read import _copy
 
 import capsule_evidence
@@ -20,6 +24,10 @@ from capsule_evidence.sql_ledger import SqlLedger
 
 MISMATCH = "ledger does not match its signed checkpoint: a record was changed, removed or reordered"
 MISSING = "records are missing"
+ORDER = (
+    "a checkpoint statement's claims are not in deterministic CBOR order, as the format requires; "
+    "its signature holds, but the statement was not compared with the ledger's entries"
+)
 UNCHECKED = "INCOMPLETE: no signed checkpoint; deletion and reordering were not checked"
 
 
@@ -187,6 +195,100 @@ def test_a_stamp_with_no_statement_reads_incomplete(tmp_path, capsys):
     code, out = _verify(ledger, capsys)
     assert code == 0
     assert "INCOMPLETE: 2 checkpoint(s) whose signature cannot be checked here" in out
+
+
+def _reordered(cose_hex):
+    """The statement's claims with their keys reversed, newly signed under a key
+    made here: the signature holds, only the order is wrong."""
+    protected_bytes, unprotected, payload, _ = cbor2.loads(bytes.fromhex(cose_hex)).value
+    key = Ed25519PrivateKey.generate()
+    kid = key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    protected = cbor2.loads(protected_bytes)
+    protected[4] = kid
+    protected_bytes = cbor2.dumps(protected)
+    payload = cbor2.dumps(dict(reversed(list(cbor2.loads(payload).items()))))
+    signature = key.sign(cbor2.dumps(["Signature1", protected_bytes, b"", payload]))
+    return cbor2.dumps(cbor2.CBORTag(18, [protected_bytes, unprotected, payload, signature])).hex()
+
+
+def reorder_claims(lines):
+    stamp = json.loads(lines[-1])
+    stamp["checkpoint_cose"] = _reordered(stamp["checkpoint_cose"])
+    return [*lines[:-1], json.dumps(stamp, separators=(",", ":"))]
+
+
+def reorder_then_break_the_first(lines):
+    first = json.loads(lines[2])
+    cose = first["checkpoint_cose"]
+    first["checkpoint_cose"] = cose[:-2] + ("00" if cose[-2:] != "00" else "01")
+    return reorder_claims([*lines[:2], json.dumps(first, separators=(",", ":")), *lines[3:]])
+
+
+def swap_then_reorder(lines):
+    return reorder_claims(swap_second_and_third(lines))
+
+
+@pytest.mark.parametrize("kind", ["directory", "jsonl"])
+def test_a_statement_refused_only_for_its_claim_order_is_not_called_a_changed_record(tmp_path, capsys, kind):
+    ledger = _build(tmp_path, kind)
+    _rewrite(ledger, reorder_claims)
+    code, out = _verify(ledger, capsys)
+    last = out.strip().splitlines()[-1]
+    assert code == 1
+    assert last.startswith(f"ledger: INVALID: {ORDER}"), last
+    assert "changed, removed or reordered" not in out
+
+
+@pytest.mark.parametrize(
+    "damage,message",
+    [(reorder_then_break_the_first, MISMATCH), (swap_then_reorder, MISMATCH)],
+)
+def test_a_real_fault_wins_over_the_order_refusal(tmp_path, capsys, damage, message):
+    ledger = _build(tmp_path, "directory")
+    _rewrite(ledger, damage)
+    code, out = _verify(ledger, capsys)
+    assert code == 1
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {message}")
+
+
+def test_an_imported_sql_ledger_names_the_order_refusal_too(tmp_path, capsys):
+    source = _build(tmp_path, "directory")
+    _rewrite(source, reorder_claims)
+    ledger = _copy(source, tmp_path / "sql")
+    capsys.readouterr()
+    code, out = _verify(ledger, capsys)
+    assert code == 1, out
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {ORDER}")
+    assert "changed, removed or reordered" not in out
+
+
+@pytest.mark.parametrize("damage", [reorder_then_break_the_first, swap_then_reorder])
+def test_an_imported_sql_ledger_keeps_a_real_fault_over_the_order_refusal(tmp_path, capsys, damage):
+    source = _build(tmp_path, "directory")
+    _rewrite(source, damage)
+    ledger = _copy(source, tmp_path / "sql")
+    capsys.readouterr()
+    code, out = _verify(ledger, capsys)
+    assert code == 1, out
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {MISMATCH}")
+
+
+def test_a_native_sql_checkpoint_refused_for_its_claim_order_is_named(tmp_path, capsys):
+    """The stored checkpoint sits in ``cll_meta.state`` as base64, not as a stamp entry."""
+    source = _database(tmp_path, "native")
+
+    def reorder_stored(connection):
+        ((state,),) = connection.execute("SELECT state FROM cll_meta").fetchall()
+        wire = json.loads(state)
+        statement = base64.b64decode(wire["checkpoint"]).hex()
+        wire["checkpoint"] = base64.b64encode(bytes.fromhex(_reordered(statement))).decode()
+        connection.execute("UPDATE cll_meta SET state = ?", (json.dumps(wire, separators=(",", ":")),))
+
+    ledger = _tamper(source, tmp_path, reorder_stored)
+    capsys.readouterr()
+    code, out = _verify(ledger, capsys)
+    assert code == 1, out
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {ORDER}")
 
 
 # -- a SQL ledger -------------------------------------------------------------
