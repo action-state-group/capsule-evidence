@@ -162,7 +162,7 @@ func TestExtensionSeamAfterRequestVectors(t *testing.T) {
 	require.NotEmpty(t, files)
 	refusedBecause := map[string]string{
 		"invalid-after-request-wrong-version.json":        "spec_version must be capsule-seal-request/v1",
-		"invalid-after-request-unknown-member.json":       "score",
+		"invalid-after-request-unknown-member.json":       "extra",
 		"invalid-after-request-chain-without-parent.json": "chain parent capsule id must be 64 lowercase hex",
 		"invalid-after-request-float-payload.json":        "forbids floating-point values",
 	}
