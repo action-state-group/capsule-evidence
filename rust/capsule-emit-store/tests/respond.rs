@@ -292,6 +292,7 @@ fn run(
         derivations: &derivations,
         policy,
         standard_history: None,
+        card_derivation: None,
     };
     let opts = RespondOptions {
         authenticated_requester: who.requester,
@@ -796,6 +797,7 @@ fn a_malformed_request_is_refused_signed_and_leaves_no_record() {
             derivations: &derivations,
             policy: &policy,
             standard_history: None,
+            card_derivation: None,
         };
         let (octets, sealed) = respond(
             &mut b,
@@ -1160,6 +1162,7 @@ fn an_invalid_share_policy_is_an_error_not_a_refusal() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let bad = SharePolicy {
         history_segments: "everyone".into(),
@@ -1187,6 +1190,7 @@ fn respond_raw(b: &mut Mem, policy: &ResponderPolicy, request: &[u8], who: Optio
         derivations: &derivations,
         policy,
         standard_history: None,
+        card_derivation: None,
     };
     let opts = RespondOptions {
         authenticated_requester: who,
@@ -1279,6 +1283,7 @@ fn a_book_without_headers_is_an_error_not_a_leak() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let request = req(json!({"record": ids[0]}), json!({"expected_pin": b.pin(1)}));
     let opts = RespondOptions {
@@ -1304,6 +1309,7 @@ fn an_unreadable_clock_is_an_error() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let opts = RespondOptions {
         authenticated_requester: None,
@@ -1327,6 +1333,7 @@ fn a_header_without_a_record_type_is_an_error_too() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let request = req(json!({"record": ids[0]}), json!({"expected_pin": b.pin(1)}));
     let opts = RespondOptions {
@@ -1381,6 +1388,7 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
     let first = staple_history_card(&mut b, &responder).unwrap();
@@ -1420,6 +1428,7 @@ fn a_history_card_staple_is_not_counted_by_the_limiter() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
     let s = staple_history_card(&mut b, &responder).unwrap();
@@ -1583,6 +1592,7 @@ mod history_card_2 {
             derivations: &derivations,
             policy: &policy,
             standard_history: None,
+            card_derivation: None,
         };
         let holder = hex::encode(signer.verifying_key().to_bytes());
         let len = b.len();
@@ -1695,6 +1705,7 @@ fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
             derivations: &derivations,
             policy: &policy,
             standard_history: None,
+            card_derivation: None,
         };
         let request = serde_json::to_vec(&json!({
             "subject": {"range": [0, 1]}, "derivation": id,
