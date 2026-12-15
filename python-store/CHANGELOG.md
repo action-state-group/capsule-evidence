@@ -4,6 +4,12 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.4 — 2026-12-14
+
+### Changed: the first release under the `capsule-evidence-store` name
+
+PyPI `capsule-evidence-store` 0.0.4 (import `capsule_evidence_store`) continues `capsule-emit-store` 0.0.3, the last release under the old name. It requires `capsule-evidence>=0.23.0,<0.24`, `agent-action-capsule>=0.21.0,<0.23` (the ceiling admits AAC 0.22.0, the published release; the store tests pass against it) and `checkpointed-local-log>=0.13.0,<0.14`; behavior and the shelf format are unchanged.
+
 ## 0.0.3 — 2026-12-14
 
 ### Changed: `capsule-emit-store` becomes `capsule-evidence-store`
