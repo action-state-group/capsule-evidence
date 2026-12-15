@@ -45,7 +45,7 @@ def expected_effect_spans() -> tuple[list[str], str]:
 
     ``claims.decide`` is a model call (``gen_ai.operation.name = chat``).
     capsule-evidence classifies a model call that names no tool as an
-    observation and seals nothing for it (capsule-emit#516).
+    observation and seals nothing for it (capsule-evidence#516).
     ``payments.pay`` is a write; ``policy.lookup`` is a read.
     """
     return ["payments.pay"], "claims.decide is a model call, an observation: not sealed"

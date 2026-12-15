@@ -26,6 +26,13 @@ others against the checkout instead (see `run.sh`). Each run needs Python 3.10 o
 `python3` is older (as on a Mac's built-in Python), name a newer one, for
 example `PYTHON=python3.12 sh examples/otel/run.sh N`.
 
+Records sealed by the Python package are signed with ML-DSA by default and name
+their signing key without carrying it. For a ledger folder `ledger`, the public
+key is in `ledger.signing_key.pub.pem` beside it. To let someone else check the
+records, give them that file with the ledger, and they pass it with
+`capsule-evidence verify --public-key-file`. Never share
+`ledger.signing_key.pem`, the private key.
+
 Files shared by the quickstarts:
 
 - [`agent.py`](agent.py): the claims agent, its Pydantic decision model and the

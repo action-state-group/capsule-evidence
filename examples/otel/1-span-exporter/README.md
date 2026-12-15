@@ -26,7 +26,7 @@ afterwards). The code is [`quickstart.py`](quickstart.py).
    (`rpc.method = CreatePayment`) and is sealed. `claims.decide` is a model
    call (`gen_ai.operation.name = chat`): capsule-evidence classifies a model
    call that names no tool as an observation and does not seal it
-   ([capsule-emit#516](https://github.com/action-state-group/capsule-emit/issues/516)),
+   ([capsule-evidence#516](https://github.com/action-state-group/capsule-evidence/issues/516)),
    so the run seals one record.
 3. Reads the records back and checks that each is well formed, unchanged
    since sealing and signed by the key it names, matches its span by span id

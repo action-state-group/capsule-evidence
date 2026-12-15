@@ -87,7 +87,10 @@ examples/otel/.demo/venv/bin/capsule-evidence verify --store examples/otel/.demo
 in the demo ledger: each is well formed, its id is the digest of its content,
 and its signature verifies. With `--require-signature` an unsigned record
 fails. It prints one `VALID` line per capsule, without ids, then `2/2 VALID`;
-the capsule you opened is one of the two. In those lines, `contemporaneous`
+the capsule you opened is one of the two. The last line,
+`ledger: INCOMPLETE: no signed checkpoint`, is expected. This short run makes no
+signed checkpoint, so `verify` checked each capsule but can't tell whether one
+was deleted or reordered. In those lines, `contemporaneous`
 means the record is not marked as added after the fact, and `provenance not
 declared` means the record names no capture component.
 

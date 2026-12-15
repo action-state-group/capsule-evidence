@@ -74,5 +74,5 @@ Applied in this order; the first that matches decides:
 empty or repeated id, a policy without a non-empty policyholder id and display
 name, a policyholder id with two names, no policyholder holding two policies, a
 malformed amount or date, a missing field or reference, a path label the rules
-do not give, one of the five paths with no claim, or an expected decision the
+do not give, no claim for one of the first five paths in the table, or an expected decision the
 rules above do not give. CI runs it on every pull request that changes the dataset or this check.
