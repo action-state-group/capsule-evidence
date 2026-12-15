@@ -589,11 +589,11 @@ fn a_registered_derivation_wins_over_a_source_and_reads_a_private_member_name() 
         ),
         Reply::Refusal(r) => panic!("refused: {r}"),
     }
-    // A card nested to the JCS limit (128 levels) is still one object.
+    // A card nested to the JCS limit (128 nested objects) is still one object.
     let deep = format!(
         "{}{}",
-        r#"{"a":"#.repeat(127),
-        "1".to_string() + &"}".repeat(127)
+        r#"{"a":"#.repeat(128),
+        "1".to_string() + &"}".repeat(128)
     );
     let deep_card = deep.clone().into_bytes();
     let nested: Box<CardDerivation> = Box::new(move |_| Ok(deep_card.clone()));
