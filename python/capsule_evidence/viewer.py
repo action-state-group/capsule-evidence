@@ -20,7 +20,7 @@ from typing import Any
 from agent_action_capsule.contracts import derive_effect_mode
 
 from ._record_class import Listed, apart_summary, count_phrase, mark_of
-from .display import verdict_label
+from .display import typed_view, verdict_label
 
 __all__ = ["render_table"]
 
@@ -64,7 +64,7 @@ def _actor(
 ) -> str:
     short = (chain_parent or "")[:8]
     if chain_parent is None and (cap.get("effect") or {}).get("type") == "memory_write":
-        return f"{cap.get('operator', 'operator')} (authority-grant)"
+        return f"{_id_text(cap.get('operator', 'operator'))} (authority-grant)"
     if effect_status == "planned" and disp_decision == "denied":
         return f"agent [↑ grant:{short}] — REFUSED (over-authority)"
     if chain_relation == "acted_under_authority":
@@ -76,7 +76,7 @@ def _actor(
         return f"agent [↑ dispatched:{short}]{confirmed}"
     if chain_relation == "memory_delta":
         return "agent (memory-delta)"
-    return cap.get("developer", "agent")
+    return _id_text(cap.get("developer", "agent")) or "agent"
 
 
 def _id_text(value: object) -> object:
@@ -86,9 +86,10 @@ def _id_text(value: object) -> object:
 
 def _row(cap: dict, verify_ok: bool | None = None) -> dict:
     """Flatten a capsule dict into display fields."""
-    effect_d: dict = cap.get("effect") or {}
-    disp_d: dict = cap.get("disposition") or {}
-    chain_d: dict = cap.get("chain") or {}
+    cap = typed_view(cap)
+    effect_d: dict = cap["effect"]
+    disp_d: dict = cap["disposition"]
+    chain_d: dict = cap["chain"]
 
     effect_status = effect_d.get("status")
     # "confirmed" with no response digest is not confirmed, as the verifier reads
@@ -110,7 +111,9 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
 
     is_refusal = disp_decision == "denied" or verdict in ("blocked", "denied")
 
-    action_id = cap.get("action_id", "?")
+    action_id = _id_text(cap.get("action_id", "?"))
+    if not isinstance(action_id, str):
+        action_id = "?"
     action = action_id.split("/")[0] if "/" in action_id else action_id
 
     chain_label = ""
@@ -119,7 +122,7 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         chain_label = f"{chain_relation}→{short_parent}…" if chain_relation else f"→{short_parent}…"
 
     gate_checks = []
-    ca = (cap.get("model_attestation") or {}).get("compute_attestation") or {}
+    ca = cap["model_attestation"]["compute_attestation"]
     if ca.get("gate_checks"):
         gate_checks = ca["gate_checks"]
 
@@ -136,9 +139,9 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         "chain_label": chain_label,
         "chain_parent": chain_parent or "",
         "chain_relation": chain_relation or "",
-        "ts": cap.get("ts", cap.get("timestamp", "")),
-        "operator": cap.get("operator", ""),
-        "developer": cap.get("developer", ""),
+        "ts": _id_text(cap.get("ts", cap.get("timestamp", ""))),
+        "operator": _id_text(cap.get("operator", "")),
+        "developer": _id_text(cap.get("developer", "")),
         "gate_checks": gate_checks,
         "verify_ok": verify_ok,
     }

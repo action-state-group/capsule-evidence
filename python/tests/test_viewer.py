@@ -328,3 +328,60 @@ def test_quickstart_view_never_calls_a_dispatched_effect_applied(tmp_path, capsy
     # The confirmation does not rewrite what the first record says.
     assert "write_order:dispatched_unconfirmed" in first
     assert "write_order:applied" in second
+
+
+# ---------------------------------------------------------------------------
+# A changed record whose fields were retyped (#835)
+# ---------------------------------------------------------------------------
+
+_RETYPED = [
+    ("effect", "not-an-object"),
+    ("disposition", ["x"]),
+    ("chain", 7),
+    ("model_attestation", "not-an-object"),
+    ("action_id", 12),
+    ("operator", {"a": 1}),
+    ("developer", ["d"]),
+]
+
+
+def _retyped_ledger(tmp_path, monkeypatch, field, value):
+    from capsule_evidence import seal
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "ledger.jsonl"
+    cid = seal({"n": 0}, action="write_order", operator="acme-co", developer="po@v1", ledger=path).capsule_id
+    line = json.loads(path.read_text().split("\n")[0])
+    # The line holds the capsule as a dict in `capsule` or at the top level.
+    target = line.get("capsule") if isinstance(line.get("capsule"), dict) else line
+    target[field] = value
+    path.write_text(json.dumps(line) + "\n")
+    return path, cid
+
+
+@pytest.mark.parametrize(("field", "value"), _RETYPED)
+def test_ledger_view_prints_a_retyped_record_with_its_failure_line(tmp_path, monkeypatch, capsys, field, value):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, field, value)
+    try:
+        main(["ledger", "view", str(path)])
+    except SystemExit:
+        pass
+    out = capsys.readouterr().out
+    assert cid[:12] in out
+    assert "✗" in out, out
+
+
+@pytest.mark.parametrize(("field", "value"), _RETYPED)
+def test_ledger_show_prints_a_retyped_record_with_its_failure_line(tmp_path, monkeypatch, capsys, field, value):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, field, value)
+    try:
+        main(["ledger", "show", str(path), cid[:12]])
+    except SystemExit:
+        pass
+    out = capsys.readouterr().out
+    assert "this record fails verification" in out, out
+    assert f"capsule {cid}" in out

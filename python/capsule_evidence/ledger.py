@@ -706,6 +706,7 @@ def show(
     # describes the record shown. The ledger is checked only once the id is found.
     from ._record_class import checked, classify
     from ._record_class import read as read_positions
+    from .display import typed_view
 
     entries, stored, keys = read_positions(path)
     found = classify(entries, stored, keys=keys)
@@ -750,7 +751,10 @@ def show(
     _field(out, "format_version", cap.get("format_version"))
     _field(out, "operator", cap.get("operator"))
     _field(out, "developer", cap.get("developer"))
+    shown = typed_view(cap)
     action_id = cap.get("action_id", "")
+    if not isinstance(action_id, str):
+        action_id = repr(action_id)
     action_name = action_id.split("/")[0] if "/" in action_id else action_id
     _field(out, "action", action_name)
     _field(out, "action_id", action_id)
@@ -761,10 +765,13 @@ def show(
     _block(out, "effect", cap.get("effect"))
     _block(out, "chain", cap.get("chain"))
 
-    ma = cap.get("model_attestation") or {}
+    # A changed record may hold another type in any of these: show it as found.
+    if not isinstance(cap.get("model_attestation") or {}, dict):
+        _block(out, "model_attestation", cap.get("model_attestation"))
+    ma = shown["model_attestation"]
     _field(out, "model_attestation.model_id", ma.get("model_id"))
     _field(out, "model_attestation.provider", ma.get("provider"))
-    ca = ma.get("compute_attestation") or {}
+    ca = ma["compute_attestation"]
     if ca:
         _block(out, "compute_attestation", ca)
 
