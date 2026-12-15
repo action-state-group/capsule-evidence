@@ -1133,7 +1133,7 @@ echo "$a2a_live"
         script = CHECK_SH.read_text()
         step = _function(script, "a2a_image") + _function(script, "a2a_image_run")
         # A failed start must not leave the image or container behind.
-        self.assertRegex(_function(script, "a2a_image"), r"rm -f .*\n.*rmi -f")
+        self.assertRegex(_function(script, "a2a_image"), r"a2a_started.*rm -f .*\n.*a2a_built.*rmi -f")
         for text in ("examples/a2a-ap2/boundary-seal/server", "--network none", "/healthz", '{"status":"ok"}'):
             self.assertIn(text, workflow)
             self.assertIn(text, step)

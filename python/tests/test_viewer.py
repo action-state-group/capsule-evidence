@@ -400,3 +400,17 @@ def test_ledger_show_keeps_a_retyped_compute_attestation_visible(tmp_path, monke
     except SystemExit:
         pass
     assert "changed-value" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", [False, 0, [], ""])
+def test_ledger_show_keeps_an_empty_retyped_block_visible(tmp_path, monkeypatch, capsys, value):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, "model_attestation", {"compute_attestation": value})
+    try:
+        main(["ledger", "show", str(path), cid[:12]])
+    except SystemExit:
+        pass
+    out = capsys.readouterr().out
+    assert "compute_attestation:" in out
+    assert (f"    {value}" if isinstance(value, str) else f"    {value!r}") in out

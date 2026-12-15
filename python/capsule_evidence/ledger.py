@@ -766,8 +766,8 @@ def show(
     _block(out, "chain", cap.get("chain"))
 
     # A changed record may hold another type in any of these: show it as found.
-    if not isinstance(cap.get("model_attestation") or {}, dict):
-        _block(out, "model_attestation", cap.get("model_attestation"))
+    if cap.get("model_attestation") is not None and not isinstance(cap.get("model_attestation"), dict):
+        _retyped(out, "model_attestation", cap.get("model_attestation"))
     ma = shown["model_attestation"]
     _field(out, "model_attestation.model_id", ma.get("model_id"))
     _field(out, "model_attestation.provider", ma.get("provider"))
@@ -776,8 +776,8 @@ def show(
     raw_ca = raw_ma.get("compute_attestation") if isinstance(raw_ma, dict) else None
     if ca:
         _block(out, "compute_attestation", ca)
-    elif raw_ca and not isinstance(raw_ca, dict):
-        _block(out, "compute_attestation", raw_ca)
+    elif raw_ca is not None and not isinstance(raw_ca, dict):
+        _retyped(out, "compute_attestation", raw_ca)
 
     assurance = cap.get("assurance") or {}
     if assurance:
@@ -807,6 +807,13 @@ def _field(out: Any, label: str, value: Any) -> None:
     if value is None or value == "" or value == {}:
         return
     print(f"  {label:<32} {value}", file=out)
+
+
+def _retyped(out: Any, label: str, value: Any) -> None:
+    """A block that holds another type than an object, shown as found even when
+    the value is empty or false."""
+    print(f"  {label}:", file=out)
+    print(f"    {value!r}" if not isinstance(value, str) else f"    {value}", file=out)
 
 
 def _block(out: Any, label: str, block: Any) -> None:
