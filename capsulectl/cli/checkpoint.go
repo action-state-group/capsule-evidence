@@ -942,6 +942,12 @@ func CutCheckpoint(ctx context.Context, p Profile, log cll.Backend) (*cll.Checkp
 // with --checkpoint-signing-key-file, never the record-signing key. Without
 // one the reader is told what to set rather than that a secret is malformed.
 func checkpointKey(p Profile) (ed25519.PrivateKey, error) {
+	if p.ReadOnly {
+		return nil, ErrReadOnlyCLL
+	}
+	if p.HasOwnedStore() {
+		return nil, ErrPluginStoreWrite
+	}
 	if p.Checkpoint.Signing == (Secret{}) {
 		return nil, InputError("profile " + p.Name + " has no checkpoint signing key: set one with `capsulectl profile update --profile " + p.Name + " --checkpoint-signing-key-file FILE` (a key from `capsulectl key generate`) and trust its public key with --checkpoint-trusted-key")
 	}

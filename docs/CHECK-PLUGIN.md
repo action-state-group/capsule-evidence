@@ -8,30 +8,32 @@ A check plugin is not a `capsulectl-<name>` verb plugin. `capsulectl plugin inst
 
 - Input, on stdin: `{"schema": "check-plugin-input/v0", "action": {"name", "payload_digest", "argv_digest", "payload"?}, "identity": {"operator", "developer"}, "context"?}`. The payload itself is sent only when the pin sets `send_payload`.
 - Answer, on stdout, one object: `{"schema": "check-plugin-result/v0", "decision": "allow" | "refuse" | "ask_human", "reasons": [{"code", "text"}], "plugin": {"name", "version"}}`. A refuse or ask_human answer needs at least one reason.
-- Anything else (a bad answer, a failure, a timeout, a swapped executable) pauses the action and says why.
+- A check that cannot answer (a bad answer, a failure, a timeout, a swapped executable) is recorded as a refusal: the command does not run and the exit is 8, with the reason. Only an `ask_human` answer holds the action for a person (exit 7).
 
 ## Set one up
 
-The agent signs its records with one key; a person answers `ask_human` with another. Every key a profile must accept goes into `--trusted-key` together, because `profile update --trusted-key` replaces the whole list.
+The agent signs its records with one key; a person answers `ask_human` with another. A profile's `--trusted-key` list is the producers it accepts, and `profile update --trusted-key` replaces the whole list, so name every key that should stay.
+
+This walk-through keeps both keys in one account to show the flow. That is a demonstration, not independent approval: an agent that can read `person.key` can answer for the person. In use, the approver's private key stays with the person, on their own machine, and only its public key is pinned.
 
 1. Make the two keys: `capsulectl key generate -o agent.key` and `capsulectl key generate -o person.key` (each prints its public key).
-2. Put the plugin in a trusted plugin root and make it owned by you and not writable by others: `mkdir -p ~/.local/lib/capsulectl/plugins && cp check-allowlist ~/.local/lib/capsulectl/plugins/` (the roots are listed in the error `profile create --rules-checker` gives for any other path; `CAPSULECTL_PLUGIN_ROOTS` overrides them).
+2. Build the example from this repository (`cd capsulectl && go build -o check-allowlist ./examples/check-allowlist`) and put the executable in a trusted plugin root, owned by you and not writable by others: `mkdir -p ~/.local/lib/capsulectl/plugins && cp check-allowlist ~/.local/lib/capsulectl/plugins/` (the roots are listed in the error `profile create --rules-checker` gives for any other path; `CAPSULECTL_PLUGIN_ROOTS` overrides them).
 3. Write the pin file, with the person's public key as the approver (the agent's own key is refused as an approver):
 
        {"protocol": "check-plugin/v0",
-        "command": ["/home/you/.local/lib/capsulectl/plugins/check-allowlist", "--allow", "deploy", "--ask", "wipe"],
+        "command": ["/ABSOLUTE/PATH/TO/.local/lib/capsulectl/plugins/check-allowlist", "--allow", "deploy", "--ask", "wipe"],
         "approver_keys": ["PERSON_PUBLIC_KEY_HEX"]}
 
-4. Create the agent's profile, trusting both public keys, and initialise its store:
+4. Create the agent's profile, trusting its own public key, and initialise its store:
 
        capsulectl profile create --name demo --type jsonl --jsonl-path ./store \
          --signing-key-file agent.key --operator me --namespace demo \
          --log cll --log-id demo \
-         --trusted-key AGENT_PUBLIC_KEY_HEX --trusted-key PERSON_PUBLIC_KEY_HEX \
+         --trusted-key AGENT_PUBLIC_KEY_HEX \
          --rules-checker pin.json
        capsulectl store init --profile demo
 
-5. Create the person's profile (the same two trusted keys, its own signing key and store) and initialise it: `capsulectl profile create --name person --type jsonl --jsonl-path ./pstore --signing-key-file person.key --operator me --namespace person --log cll --log-id person --trusted-key AGENT_PUBLIC_KEY_HEX --trusted-key PERSON_PUBLIC_KEY_HEX`, then `capsulectl store init --profile person`.
+5. Create the person's profile (its own signing key and store; it trusts both keys, to read the agent's answer and to verify its own) and initialise it: `capsulectl profile create --name person --type jsonl --jsonl-path ./pstore --signing-key-file person.key --operator me --namespace person --log cll --log-id person --trusted-key AGENT_PUBLIC_KEY_HEX --trusted-key PERSON_PUBLIC_KEY_HEX`, then `capsulectl store init --profile person`.
 
 ## Run it
 

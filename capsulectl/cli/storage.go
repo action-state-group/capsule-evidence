@@ -572,7 +572,7 @@ func openTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target, err e
 		return nil, err
 	}
 	if len(keys) == 0 && len(cose) == 0 && needsArtifacts {
-		return nil, InputError("artifact operations require producer trusted_keys: pin the key that signs this profile's records with `capsulectl profile update --profile " + p.Name + " --trusted-key PUBLIC_KEY_HEX` (the public half of the profile's signing key)")
+		return nil, InputError(trustedKeysHint(p.Name))
 	}
 	db, dsn, err := connection(p)
 	if err != nil {
@@ -817,4 +817,10 @@ func appendRecord(ctx context.Context, log cll.Backend, capsuleID string) (cll.E
 		return cll.Entry{}, ErrPending
 	}
 	return result.Entry, nil
+}
+
+// trustedKeysHint is the message when artifact operations have no producer key
+// to trust, with the command that fixes it.
+func trustedKeysHint(profile string) string {
+	return "artifact operations require producer trusted_keys: pin the public key of the producer that signed the records with `capsulectl profile update --profile " + profile + " --trusted-key PUBLIC_KEY_HEX` (--trusted-cose-key for an ML-DSA key); this replaces the profile's whole key list"
 }

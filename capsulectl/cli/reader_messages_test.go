@@ -23,3 +23,14 @@ func TestCheckpointKeyWithoutOneNamesTheFlag(t *testing.T) {
 	assert.ErrorContains(t, err, "--checkpoint-signing-key-file")
 	assert.ErrorContains(t, err, "--checkpoint-trusted-key")
 }
+
+func TestCheckpointKeyRefusesAWriteTheProfileCannotMakeBeforeAskingForAKey(t *testing.T) {
+	_, err := checkpointKey(Profile{Name: "demo", ReadOnly: true})
+	assert.ErrorIs(t, err, ErrReadOnlyCLL)
+}
+
+func TestTrustedKeysErrorNamesBothKeyKindsAndTheReplace(t *testing.T) {
+	// the message text lives with the check in storage.go; the ML-DSA test asserts the prefix.
+	assert.Contains(t, trustedKeysHint("demo"), "--trusted-cose-key")
+	assert.Contains(t, trustedKeysHint("demo"), "replaces")
+}

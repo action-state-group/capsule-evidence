@@ -9,7 +9,7 @@ This is the example check plugin of the `check-plugin/v0` contract ([docs/CHECK-
 
 ## Set up
 
-The profile needs the plugin placed in a trusted plugin root and pinned (`profile create --rules-checker pin.json`), the agent's and the person's public keys in `--trusted-key` (together: `profile update --trusted-key` replaces the whole list), the person's key as `approver_keys` in the pin file (not the agent's own), `--log cll --log-id NAME` on a jsonl profile, and `capsulectl store init`. Every step, with commands, is in [docs/CHECK-PLUGIN.md](../../../docs/CHECK-PLUGIN.md). `capsulectl plugin install` is for verb plugins and does not take this one.
+The profile needs the plugin placed in a trusted plugin root and pinned (`profile create --rules-checker pin.json`), the producers' public keys in each profile's `--trusted-key` (the agent's profile trusts the agent; the person's trusts both; `profile update --trusted-key` replaces the whole list), the person's key as `approver_keys` in the pin file (not the agent's own), `--log cll --log-id NAME` on a jsonl profile, and `capsulectl store init`. Every step, with commands, is in [docs/CHECK-PLUGIN.md](../../../docs/CHECK-PLUGIN.md). `capsulectl plugin install` is for verb plugins and does not take this one.
 
 ## Use
 
