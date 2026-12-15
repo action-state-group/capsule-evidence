@@ -13,7 +13,7 @@ import (
 )
 
 func TestConformance(t *testing.T) {
-	artifacttest.Run(t, artifacttest.Harness[struct{}]{
+	h := artifacttest.Harness[struct{}]{
 		NewBacking: func(*testing.T) struct{} { return struct{}{} },
 		Open: func(_ *testing.T, _ struct{}, namespace string, trusted []ed25519.PublicKey) (artifact.Store, error) {
 			return memory.New(namespace, trusted)
@@ -21,7 +21,9 @@ func TestConformance(t *testing.T) {
 		OpenWithOptions: func(_ *testing.T, _ struct{}, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (artifact.Store, error) {
 			return memory.New(namespace, trusted, opts...)
 		},
-	})
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
 }
 
 // TestReturnedRecordsDoNotAlias: mutating a caller's input or a returned record

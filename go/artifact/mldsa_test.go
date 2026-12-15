@@ -144,6 +144,13 @@ func TestResolveStoredKeys(t *testing.T) {
 			require.NoError(t, err, "a purged key falls back to the caller's")
 			_, err = artifact.Verify(purged, nil, on, artifact.AnySigner())
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "no stored key and none supplied")
+			_, err = artifact.Verify(purged, nil, on, artifact.AnySigner(), artifact.ResolveKeys(other))
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a supplied key that does not match is a signature that does not verify")
+			_, err = artifact.Verify(wrong, nil, on, artifact.AnySigner())
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a wrong stored key stays invalid")
 
 			// Off by default: the stored key is an ordinary attachment.
 			_, err = artifact.Verify(good, nil, artifact.AnySigner())
