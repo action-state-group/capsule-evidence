@@ -17,9 +17,12 @@ after fetching the commit) and fails when:
   block quote or indented), or the page has an indented code block, raw HTML
   or a heading inside a list or quote: the page keeps to the forms this
   check reads;
-- the page links capsule-examples at a branch, or at more than one commit
-  (the quickstarts are pinned once, so the page moves to a new commit in one
-  edit);
+- the page links the quickstarts (capsule-evidence ``examples/otel/``) at a
+  branch, or at more than one commit (the quickstarts are pinned once, so the
+  page moves to a new commit in one edit);
+- a block anywhere on the page quotes capsule-examples (the quickstarts moved
+  to capsule-evidence ``examples/otel/``) or a capsule-evidence file outside
+  ``examples/otel/``;
 - a block under an option's heading (down to the next heading of the same or
   a higher level) quotes another option's quickstart, or an option quotes
   none of its own.
@@ -57,6 +60,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import NamedTuple
@@ -65,7 +69,11 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
 ORG_URL = "https://github.com/action-state-group/"
-PINNED_REPO = "capsule-examples"
+PINNED_REPO = "capsule-evidence"
+#: Where the quickstarts live in PINNED_REPO; every PINNED_REPO quote is from here.
+QUICKSTART_ROOT = "examples/otel/"
+#: The repository the quickstarts moved out of. Nothing on the page quotes it.
+MOVED_REPO = "capsule-examples"
 DEFAULT_PAGE = Path(__file__).resolve().parent.parent / "docs" / "otel" / "README.md"
 
 #: The agent guide: generated from GUIDE_PATH in GUIDE_REPO at GUIDE_SHA.
@@ -84,17 +92,20 @@ SOURCE_URL = re.compile(
 REPO_REF = re.compile(
     r"https://github\.com/action-state-group/"
     + re.escape(PINNED_REPO)
-    + r"/(?:blob|tree|raw)/(?P<ref>[^/\s)#]+)"
+    + r"/(?:blob|tree|raw)/(?P<ref>[^\s)#]*?)/"
+    + re.escape(QUICKSTART_ROOT.rstrip("/"))
+    + r"(?![\w.-])",
+    re.IGNORECASE,
 )
-#: Each option's heading (level 3), and the capsule-examples directory its
+#: Each option's heading (level 3), and the quickstart directory its
 #: code blocks must come from. Every option must quote its own quickstart.
 OPTION_SECTIONS = {
-    "### Option N:": "otel/N-native/",
-    "### Option 1:": "otel/1-span-exporter/",
-    "### Option 2:": "otel/2-otlp-backfill/",
-    "### Option 3:": "otel/3-export-digest/",
-    "### Option 4:": "otel/4-collector/",
-    "### Option 5:": "otel/5-agentgateway-join/",
+    "### Option N:": QUICKSTART_ROOT + "N-native/",
+    "### Option 1:": QUICKSTART_ROOT + "1-span-exporter/",
+    "### Option 2:": QUICKSTART_ROOT + "2-otlp-backfill/",
+    "### Option 3:": QUICKSTART_ROOT + "3-export-digest/",
+    "### Option 4:": QUICKSTART_ROOT + "4-collector/",
+    "### Option 5:": QUICKSTART_ROOT + "5-agentgateway-join/",
 }
 
 
@@ -229,7 +240,8 @@ def check_page(text: str, sources: Sources, options: dict[str, str] | None = Non
     options = OPTION_SECTIONS if options is None else options
     problems: list[str] = []
 
-    refs = sorted({m.group("ref") for m in REPO_REF.finditer(text)})
+    # Character references (&#47; for a slash) are read as the renderer reads them.
+    refs = sorted({m.group("ref") for m in REPO_REF.finditer(unescape(text))})
     for ref in refs:
         if not re.fullmatch(r"[0-9a-f]{40}", ref):
             problems.append(f"{PINNED_REPO} is linked at {ref!r}, not at a full commit SHA")
@@ -251,11 +263,21 @@ def check_page(text: str, sources: Sources, options: dict[str, str] | None = Non
                 f"{block.source_text.strip()!r}"
             )
             continue
-        repo, sha, path = found.group("repo"), found.group("sha"), found.group("path")
+        # GitHub names repositories case-insensitively: compare them lowercase.
+        repo, sha, path = found.group("repo").lower(), found.group("sha"), found.group("path")
         start, end = int(found.group("start")), int(found.group("end"))
         label = f"{repo}/{path}#L{start}-L{end} at {sha[:12]}"
         if not 1 <= start <= end:
             problems.append(f"{where}: {label}: not a line range")
+            continue
+        if repo == MOVED_REPO:
+            problems.append(
+                f"{where}: {label}: the quickstarts moved to {PINNED_REPO}/{QUICKSTART_ROOT}; "
+                f"quote them there"
+            )
+            continue
+        if repo == PINNED_REPO and not path.startswith(QUICKSTART_ROOT):
+            problems.append(f"{where}: {label}: not under {PINNED_REPO}/{QUICKSTART_ROOT}")
             continue
         if block.option is not None:
             directory = options[block.option]

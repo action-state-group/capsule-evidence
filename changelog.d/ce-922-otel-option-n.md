@@ -1,0 +1,3 @@
+### Changed (docs): the OpenTelemetry options page quotes the quickstarts in `examples/otel/`, and its checker reads them there
+
+`docs/otel/README.md` quoted the quickstarts from the `capsule-examples` repository at a pinned commit and told Option N readers to run from a `capsule-examples` checkout. Every quoted quickstart block now comes from `examples/otel/` of this repository at one pinned commit, and every quickstart run command is `sh examples/otel/run.sh <option>` from the repository root. `scripts/check_otel_docs.py` checks the page against `examples/otel/` and rejects a quote of `capsule-examples` anywhere on the page. ([#922](https://github.com/action-state-group/capsule-evidence/issues/922))
