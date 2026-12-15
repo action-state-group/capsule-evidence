@@ -16,7 +16,7 @@
 #                             interoperability, clean-room install, the artifact
 #                             store interlock (jsonl, sqlite, mysql, postgres), every
 #                             example, the lints, the A2A controls against the
-#                             live anchor and each optional SDK's Python tests.
+#                             live anchor and the server image build and start, and each optional SDK's Python tests.
 #   scripts/check.sh --resolve-main NAME...
 #                             Only resolve action-state-group/NAME's main to
 #                             its full commit, one NAME=SHA line each (the
@@ -256,6 +256,9 @@ select_lanes() {
       test-vectors/* | commitment-conformance-vectors/* | go/testdata/* | go/store/testdata/*)
         go_all=1
         add_lane python:3.12 store:3.12 ts:24 rust
+        # go vet and go test skip testdata, so only producer-interop.yml's
+        # driver build compiles the Go programs there (#873).
+        case "$path" in go/testdata/*) add_lane interop ;; esac
         ;;
       go/otelcollector/*) add_lane otel_collector ;;
       capsulectl/*) add_lane capsulectl ;;
@@ -1053,7 +1056,28 @@ a2a_controls() {
   "$py/bin/python" -m unittest discover -s examples/a2a-ap2/boundary-seal -p "test_*.py" -v
   if ((full || a2a_live)); then
     "$py/bin/python" examples/a2a-ap2/boundary-seal/check_controls.py
+    a2a_image
   fi
+}
+
+# a2a-controls.yml's "the server image builds and starts": the image installs a
+# released package from PyPI, so a change that only works against the checkout
+# fails here and nowhere else (#873). The container is named and labelled like a
+# database, so the EXIT trap removes it.
+a2a_image() {
+  local name probe out=
+  name=$(db boundary-seal)
+  dk build -q -t "$name" examples/a2a-ap2/boundary-seal/server > /dev/null || return 1
+  dk run -d --rm --name "$name" "${run_labels[@]}" --network none "$name" > /dev/null || return 1
+  probe="import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read().decode())"
+  for _ in $(seq 30); do
+    out=$(dk exec "$name" python -c "$probe" 2> /dev/null) && break
+    sleep 1
+  done
+  dk logs "$name"
+  dk rm -f "$name" > /dev/null
+  dk rmi -f "$name" > /dev/null 2>&1 || true
+  [[ "$out" == '{"status":"ok"}' ]]
 }
 
 # examples.yml, for one entry of .github/scripts/examples.sh.

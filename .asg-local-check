@@ -13,5 +13,19 @@
 #   clean-room install             clean-room-install.yml: from-nothing
 #   examples                       examples.yml: run
 #   OTel Collector, A2A controls   otel-collector.yml: collector; a2a-controls.yml: check
+#   examples server image         a2a-controls.yml: check, "the server image builds and
+#                                 starts": check.sh --full, or a change under
+#                                 examples/a2a-ap2/boundary-seal/, builds and starts it
+# Left to CI on purpose (no local lane):
+#   leak lint, neutrality terms   leak-lint.yml, neutrality.yml: the vocabulary is a
+#                                 repository secret
+#   Rust on Linux                 rust.yml: test (Linux leg only)
+#   OTel Collector release set    otel-collector.yml: release-set builds the Collector
+#                                 from the published release set, not this checkout
+#   release, tag and publish      prepare-release.yml, tag-release.yml, publish-*.yml,
+#                                 capsulectl-release.yml: run on main or by hand only
+#   scheduled reports             every report-failure job: opens an issue on a red main
+# go/testdata programs (producer-cll) compile only in the interop lane, which a
+# change under go/testdata/ now selects.
 scripts/check.sh
 scripts/check.sh --full
