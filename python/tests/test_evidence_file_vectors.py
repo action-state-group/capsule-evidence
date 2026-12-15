@@ -255,3 +255,10 @@ def test_an_unreadable_statement_never_raises(cose):
     bundle["checkpoint"]["cose"] = cose
     check = check_evidence_file(bundle)
     assert CHECKPOINT_CLAIMS_ORDER not in _status(check)["checkpoint"].findings
+
+
+def test_the_claims_order_is_the_librarys_to_name_not_a_local_check():
+    from capsule_evidence import evidence_file
+
+    for gone in ("_claims_order_line", "_RUST_0_2_0_ORDER", "_encoded"):
+        assert not hasattr(evidence_file, gone)

@@ -683,9 +683,17 @@ def _policy_envelope(
 
 
 def _now_iso() -> str:
+    """Now in UTC, to the microsecond, with the fraction's trailing zeros
+    dropped (the one RFC 3339 form the TypeScript checkpoint verifier holds
+    times to; a whole second has no fraction). The record's id is a content
+    address that excludes its randomized signature, so a whole-second time made
+    two disclosures within one second the same id with different lines, which
+    the ledger refuses (capsule-evidence#901)."""
     from datetime import datetime, timezone
 
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(timezone.utc)
+    fraction = f"{now.microsecond:06d}".rstrip("0")
+    return now.strftime("%Y-%m-%dT%H:%M:%S") + (f".{fraction}" if fraction else "") + "Z"
 
 
 def _seal_record(

@@ -64,6 +64,37 @@ def test_disclose_piped_into_verify(ledger):
     assert verify.stdout.decode().strip().splitlines()[-1] == "VALID"
 
 
+@pytest.mark.default_algorithm
+def test_disclosing_twice_back_to_back_records_two_acts(ledger, tmp_path):
+    """capsule-evidence#901: the default ML-DSA signature differs per run and
+    the record's id excludes it, so two runs in one second must not share an id."""
+    seconds = set()
+    for n in range(20):
+        out = tmp_path / f"d{n}.json"
+        assert main([*_disclose_args(ledger), "--out", str(out)]) == 0, n
+        seconds.add(json.loads(out.read_text())["disclosure_record"]["timestamp"])
+        assert json.loads(out.read_text())["disclosure_record"]["capsule_id"]
+    assert len(seconds) == 20
+
+
+@pytest.mark.default_algorithm
+def test_the_pipe_form_works_run_after_run(ledger, tmp_path):
+    from capsule_evidence.signing import public_key_path
+
+    pub = str(public_key_path(tmp_path / "capsule-ledger.signing_key.pem"))
+    for n in range(10):
+        disclose = subprocess.Popen(
+            [*CLI, *_disclose_args(ledger), "--out", "/dev/stdout"], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        verify = subprocess.run(
+            [*CLI, "verify", "--bundle", "/dev/stdin", "--public-key-file", pub],
+            stdin=disclose.stdout, capture_output=True, timeout=60,
+        )
+        _, err = disclose.communicate(timeout=60)
+        assert disclose.returncode == 0, (n, err)
+        assert verify.returncode == 0, (n, verify.stdout)
+
+
 def test_a_tampered_piped_disclosure_is_invalid(ledger):
     value = json.loads(_disclosure_text(ledger))
     (envelope,) = value["envelopes"].values()
