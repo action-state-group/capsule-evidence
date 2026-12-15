@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# adapters/dapr: the folder's documented check (gofmt, go mod tidy clean, go vet,
+# go test -race, the example runs), on every pull request and push to main that
+# changes the folder or this workflow. Plain `pull_request`: this job builds and
+# runs the pull request's code, so it must never receive secrets.
+name: adapter-dapr
+
+on:
+  pull_request:
+    paths:
+      - "adapters/dapr/**"
+      - ".github/workflows/adapter-dapr.yml"
+  push:
+    branches: [main]
+    paths:
+      - "adapters/dapr/**"
+      - ".github/workflows/adapter-dapr.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adapter-dapr-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache-dependency-path: adapters/dapr/go.sum
+
+      - name: adapters/dapr/scripts/check.sh
+        run: adapters/dapr/scripts/check.sh

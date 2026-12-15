@@ -1,6 +1,6 @@
 # Adapters — sealing capsules per framework
 
-An adapter does one thing: **seal one capsule per tool call**, so you don't
+The Python adapters below do one thing: **seal one capsule per tool call**, so you don't
 write `seal(...)` by hand at every call site.  Same capsule, same witness,
 same verify — adapters differ only in *where they hook in*, because each
 framework gives you a different seam.
@@ -21,9 +21,20 @@ methods are unchanged.
 | LiteLLM proxy | [litellm.md](litellm.md) | `LiteLLMCapsuleListener` | `config.yaml` callback (out of tree) |
 | OpenTelemetry | [../extensions/otel-correlation.md](../extensions/otel-correlation.md) | `CapsuleOTelSpanExporter` | `SpanExporter` on your `TracerProvider` |
 
+## Standalone adapters
+
+These two live in their own folders at the top of the repository, each with its own
+check and CI workflow. They read what another system already recorded, rather than
+wrapping a tool call, so they do not extend `CapsuleEmitterBase`.
+
+| Source | Page | Folder | What it does |
+|---|---|---|---|
+| Dapr workflow history (Go) | [dapr-go.md](dapr-go.md) | [`adapters/dapr/`](../../adapters/dapr/) | verifies a signed Dapr 1.18 workflow history and exports a capsule |
+| Buzz events (Python) | [buzz.md](buzz.md) | [`adapters/buzz/`](../../adapters/buzz/) | carries a signed Buzz event as an EvidenceRecord |
+
 **Quickstarts** (copy-paste, framework-specific, five minutes): **[CrewAI](../quickstart-crewai.md)** · **[LangGraph](../quickstart-langgraph.md)**.
 
-**Don't see your framework?**  All adapters extend one ~30-line base
+**Don't see your framework?**  The adapters in the first table, except OpenTelemetry, build on one ~30-line base
 (`CapsuleEmitterBase`) — the [Hermes page](hermes.md) shows the "any loop"
 pattern: one `after_tool(...)` call wherever your code runs a tool, and it's
 the adapter to copy wholesale if nothing else fits. Or call the top-level
