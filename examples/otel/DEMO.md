@@ -166,7 +166,7 @@ To check both lookups with a script instead of by eye, run
 `sh examples/otel/demo.sh check`. It reads the span from Jaeger's API and the capsules
 from the ledger, resolves each span's `receipt.digest` to its own capsule, finds
 the trace from the trace id in each capsule, and runs the `verify` above. CI runs
-the same on every change.
+the same on every pull request that changes the demo, the package or the Collector.
 
 ## Notes for the presenter
 
@@ -175,6 +175,6 @@ the same on every change.
   starts, and keeps `127.0.0.1` out of any proxy your shell sets.
 - If port 16686 or 4318 is busy, stop what holds it; the demo does not touch
   containers it did not start.
-- This page is the whole story. The other folders under `examples/otel/` are the five
+- This page is the whole story. The numbered folders under `examples/otel/` are the six
   ways to add capsules to an agent that already uses OpenTelemetry; the
   [README](README.md) compares them.

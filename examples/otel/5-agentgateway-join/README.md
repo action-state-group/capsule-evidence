@@ -80,7 +80,8 @@ Once a reader has run the same checks:
 - **A `matched` join row shows only that the provided export holds exactly
   one model call earlier in the same trace.** A model call here is a
   generation call: a span whose `gen_ai.operation.name` is `chat`,
-  `text_completion` or `generate_content`.
+  `text_completion` or `generate_content` and that names no tool (a
+  `gen_ai.tool.name` that is empty after trimming counts as none).
 
 ## What they do not prove
 

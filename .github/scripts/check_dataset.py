@@ -95,6 +95,9 @@ def check(data: Any) -> list[str]:
 
     def valid_date(value: Any, where: str) -> bool:
         try:
+            # fromisoformat also takes forms such as 20260515; the file's promise is YYYY-MM-DD.
+            if not (isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
+                raise ValueError(value)
             date.fromisoformat(value)
             return True
         except (TypeError, ValueError):
@@ -206,6 +209,7 @@ def self_test(text: str) -> list[str]:
     mutate("amount with a trailing newline", lambda d, c: c.update(amount="2250.00\n"))
     mutate("lapsed policy path removed",
            lambda d, c: d.update(claims=[x for x in d["claims"] if x["expected"]["path"] != "lapsed_policy"]))
+    mutate("loss date without dashes", lambda d, c: c.update(loss_date="20260515"))
     mutate("wrong expected payout", lambda d, c: c["expected"].update(payout="1250.01"))
     mutate("wrong path label", lambda d, c: c["expected"].update(path="over_limit"))
     mutate("null claim id", lambda d, c: c.update(claim_id=None))

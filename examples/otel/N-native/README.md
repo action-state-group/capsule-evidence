@@ -94,7 +94,6 @@ Once a reader has run the same checks on a record:
 - **Not what the model saw.** Only the digest of the sealed decision enters
   the record; no prompt, completion or tool argument text does.
 
-The block is built by hand with `build_otel_block` today. When capsule-evidence
-can take the trace context from `seal()` directly
-([capsule-emit#518](https://github.com/action-state-group/capsule-emit/issues/518)),
-this quickstart will use that instead.
+The block is built by hand with `build_otel_block` so each part is visible.
+`seal(..., trace_context="current")` adds the same block from the active span
+for you; passing both it and a block of your own is an error.

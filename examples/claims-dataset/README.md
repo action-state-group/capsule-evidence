@@ -61,7 +61,7 @@ Applied in this order; the first that matches decides:
 
 ## Who uses it
 
-- The OpenTelemetry quickstarts in [`otel/`](../otel/), options N, 1, 2 and 3:
+- The OpenTelemetry quickstarts in [`otel/`](../otel/), options N, 1, 2, 3, 4 and 5:
   each runs claim C-1042.
 - `sh examples/otel/run.sh agent` runs the quickstarts' claims agent over every claim
   and checks it reaches each expected decision, and that only the approved
@@ -75,4 +75,4 @@ empty or repeated id, a policy without a non-empty policyholder id and display
 name, a policyholder id with two names, no policyholder holding two policies, a
 malformed amount or date, a missing field or reference, a path label the rules
 do not give, one of the five paths with no claim, or an expected decision the
-rules above do not give. CI runs it on every pull request.
+rules above do not give. CI runs it on every pull request that changes the dataset or this check.

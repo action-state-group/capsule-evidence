@@ -92,9 +92,9 @@ Once a reader has run the same checks on a record:
 - **Not that the file is true.** The record says the signer read this span from
   this file. It cannot say the span describes what really happened.
 - **Not what was decided, and not that the payment happened**, for the reasons
-  option 1 gives: the records carry span facts, not the decision, and their
-  `effect.status` is `confirmed` for any span that did not end in `ERROR`,
-  from the span status alone.
+  option 1 gives: the records carry span facts, not the decision, and no
+  `effect` member: a span says that an operation ended and with what status,
+  never the effect's response.
 - **Not a live record.** A backfilled record never claims capture time. Do not
   also export the same spans live with option 1: a span the live exporter
   sealed is not recognised as a duplicate.

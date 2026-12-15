@@ -61,6 +61,7 @@ def main() -> int:
     sealed_spans = []
     for record in records:
         check_record(record, record["capsule_id"][:16], ledger)
+        require("effect" not in record, f"{record['capsule_id'][:16]}: the record carries no effect member")
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         span = spans.get(block["span_id"])
         require(span is not None, "the record's span id digest names a span in the file")

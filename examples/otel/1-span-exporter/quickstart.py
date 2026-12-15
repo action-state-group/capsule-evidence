@@ -50,6 +50,7 @@ def main() -> int:
     sealed_spans: list[str] = []
     for record in records:
         check_record(record, record["capsule_id"][:16], ledger)
+        require("effect" not in record, f"{record['capsule_id'][:16]}: the record carries no effect member")
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         require(block["trace_id"] == sha256_hex(run.trace_id), "the record carries this run's trace id digest")
         span = by_span_digest.get(block["span_id"])

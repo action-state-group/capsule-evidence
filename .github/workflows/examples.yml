@@ -16,7 +16,7 @@ on:
       - ".github/scripts/examples.sh"
       - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
-      - "go/otelcollector/**"
+      - "go/**"
   pull_request:
     paths:
       - "python/**"
@@ -24,7 +24,7 @@ on:
       - ".github/scripts/examples.sh"
       - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
-      - "go/otelcollector/**"
+      - "go/**"
       - "scripts/check.sh"
   schedule:
     - cron: "41 6 * * *"
@@ -85,20 +85,29 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python }}
+      # Option 4 builds the Collector from this checkout, so it has no release row.
+      - if: matrix.source == 'checkout'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go/otelcollector/go.mod
+          cache: false
       # A failing quickstart does not skip the others; run.sh makes its own
       # environment for each.
       - name: run the quickstarts
         env:
           SOURCE: ${{ matrix.source }}
         run: |
-          if [ "$SOURCE" = checkout ]; then
-            CAPSULE_EVIDENCE_SPEC="$PWD/python[otel,agentgateway]"
-            export CAPSULE_EVIDENCE_SPEC
-          fi
           status=0
-          for option in agent N 1 2 3 5; do
+          for option in agent N 1 2 3 5 4; do
             echo "::group::run.sh $option"
-            sh examples/otel/run.sh "$option" || status=1
+            if [ "$option" = 4 ]; then
+              [ "$SOURCE" = checkout ] || { echo "::endgroup::"; continue; }
+              sh examples/otel/run.sh 4 || status=1
+            elif [ "$SOURCE" = checkout ]; then
+              CAPSULE_EVIDENCE_SPEC="$PWD/python[otel,agentgateway]" sh examples/otel/run.sh "$option" || status=1
+            else
+              sh examples/otel/run.sh "$option" || status=1
+            fi
             echo "::endgroup::"
           done
           exit "$status"

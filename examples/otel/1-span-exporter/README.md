@@ -48,13 +48,11 @@ Once a reader has run the same checks on a record:
 
 ## What it does not prove
 
-- **Not that the payment happened.** The record's `effect.status` is
-  `confirmed` for any span that did not end in `ERROR`, including `UNSET`,
-  which is what these spans end with. It comes from the span status alone,
-  and nothing asks the payments system.
-  [capsule-emit#545](https://github.com/action-state-group/capsule-emit/issues/545)
-  tracks bringing these records in line with the Collector's (option 4),
-  which carry no `effect` member.
+- **Not that the payment happened.** The record carries no `effect` member:
+  a span says that an operation ended and with what status, never the
+  effect's response, so the record cannot claim a confirmed effect. The span
+  status is committed only as a digest, and nothing asks the payments
+  system.
 - **Not what was decided.** No record describes `claims.decide`. The decision, its payout and the tool the model chose are not in any
   span attribute the exporter seals. Option N seals the decision.
 - **Not a link back from the span.** The exporter sees only ended spans, which
