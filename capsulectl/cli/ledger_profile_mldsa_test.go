@@ -265,6 +265,14 @@ func TestLedgerPurgedStoredKeyNeedsTheListedKey(t *testing.T) {
 	_, err = ledgerRaw(t, id)
 	assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable)
 	assert.Contains(t, SafeError(err), "does not hold this record's producer key")
+	code, out, errOut := runCapsulectl(t, "get", "--profile", "led", "--capsule-id", id)
+	assert.NotEqual(t, 0, code, out+errOut)
+	assert.Contains(t, out+errOut, "does not hold this record's producer key")
+	assert.NotContains(t, out+errOut, "not authorized")
+	// The list still names the entry: its record is held, only unchecked.
+	code, out, errOut = runCapsulectl(t, "cll", "list", "--profile", "led")
+	assert.Equal(t, 0, code, out+errOut)
+	assert.Contains(t, out, id)
 }
 
 func TestLedgerRefusesABadTrustedCOSEKey(t *testing.T) {
