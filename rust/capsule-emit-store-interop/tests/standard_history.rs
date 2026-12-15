@@ -559,3 +559,56 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
     let plain = check_staple(&staple.request, &staple.reply, &holder).unwrap();
     assert!(!plain.card_form_checked && plain.properties.is_empty());
 }
+
+#[test]
+fn a_registered_derivation_wins_over_a_source_and_reads_a_private_member_name() {
+    let v = vectors();
+    let mut b = book(&v);
+    let signer = b.signer().clone();
+    let derivations = Derivations::new();
+    let policy = specific();
+    let pin = anchor_digest(&b.cut().unwrap());
+    let request = format!(
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+    );
+    // Both set, with distinguishable cards: the registered one answers, and
+    // a card using the member name serde_json's `arbitrary_precision` reads
+    // as a number is still one canonical object.
+    let registered: Box<CardDerivation> =
+        Box::new(|_| Ok(br#"{"$serde_json::private::Number":"1"}"#.to_vec()));
+    let host = source(&v, "node");
+    let responder = Responder {
+        standard_history: Some(&host),
+        ..responder_with(&signer, &derivations, &policy, Some(registered.as_ref()))
+    };
+    let reply = ask(&mut b, &responder, &request, Some("carol"));
+    match parse_reply(&reply, Binding::Json).unwrap() {
+        Reply::Envelope(e) => assert_eq!(
+            e.artifact,
+            br#"{"$serde_json::private::Number":"1"}"#.to_vec()
+        ),
+        Reply::Refusal(r) => panic!("refused: {r}"),
+    }
+    let staple = staple_standard_history(&mut b, &responder).unwrap();
+    let holder = hex::encode(signer.verifying_key().to_bytes());
+    let checked = check_staple(&staple.request, &staple.reply, &holder);
+    // Only the registered card is stapled: the members check refuses it.
+    assert!(checked.is_err());
+    let accept: Box<CardChecker> = Box::new(|_, _| {
+        Ok(CardVerdict {
+            state: CardState::Accept,
+            properties: Vec::new(),
+        })
+    });
+    let checked = check_staple_with(
+        &staple.request,
+        &staple.reply,
+        &holder,
+        Some(accept.as_ref()),
+    )
+    .unwrap();
+    assert_eq!(
+        checked.artifact,
+        br#"{"$serde_json::private::Number":"1"}"#.to_vec()
+    );
+}

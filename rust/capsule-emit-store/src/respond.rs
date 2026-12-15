@@ -631,7 +631,9 @@ fn registered_card(
         records: held_records(view, leaves)?,
     };
     let card = derive(&input).map_err(|e| RespondError::Invalid(e.to_string()))?;
-    let canonical = serde_json::from_slice::<Value>(&card)
+    // The crate's own strict reader, not serde_json's, so a member name that
+    // `arbitrary_precision` reads as a number is still an ordinary member.
+    let canonical = crate::derivation::decode_strict(&card)
         .ok()
         .filter(Value::is_object)
         .and_then(|v| crate::canonical::jcs(&v).ok());

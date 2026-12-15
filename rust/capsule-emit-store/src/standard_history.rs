@@ -104,8 +104,9 @@ pub struct HeldRecord {
 /// `standard_history/1` over the `full_history` subject. With it set, the
 /// responder answers the card to any authenticated requester, whatever the
 /// share policy's tier; a stranger still has only the public questions
-/// answered (checkpoints and `history_card/1`). Without it,
-/// `standard_history/1` is `derivation_unsupported`.
+/// answered (checkpoints and `history_card/1`). Without it and without a
+/// registered [`crate::respond::CardDerivation`] (which wins when both are
+/// set), `standard_history/1` is `derivation_unsupported`.
 ///
 /// The book defines neither a disclosure policy format nor how its records
 /// make deals: the host reads both (SH §5.1, SH-2).
