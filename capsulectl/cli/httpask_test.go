@@ -1085,6 +1085,7 @@ func TestHTTPPollWaitHelpNamesTheWindowAndTheCapLimits(t *testing.T) {
 	require.NotNil(t, wait)
 	require.NotNil(t, notBefore)
 	for _, want := range []string{
+		"a status that is not one (such as a 401 or 404), ends the run; if neither does, the final read is taken just after the window closes",
 		"a time past the window is cut to just after it",
 		"After --max-retries reads that find nothing while the window is still open, it stops and leaves the final read to you",
 	} {
