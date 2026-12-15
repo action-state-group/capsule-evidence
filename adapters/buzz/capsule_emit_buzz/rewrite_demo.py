@@ -107,13 +107,13 @@ class DemoResult:
 def run(*, rewrite: bool = True, say: Callable[[str], None] = lambda _line: None) -> DemoResult:
     """Run the four steps. With ``rewrite=False`` step 2 is skipped, and the
     same checks pass: the control case."""
-    from capsule_emit.signing import LocalKeypairSigner
+    from capsule_evidence.signing import LocalKeypairSigner
 
     operator = signing_key_from_hex(DEMO_OPERATOR_SEED)
     when = datetime(2026, 9, 29, 12, 0, 0, tzinfo=timezone.utc)
     db = _open()
     with tempfile.TemporaryDirectory() as tmp:
-        log = ManifestLog(Path(tmp) / "manifests.jsonl", LocalKeypairSigner(Path(tmp) / "log-key.pem"))
+        log = ManifestLog(Path(tmp) / "manifests.jsonl", LocalKeypairSigner(Path(tmp) / "log-key.pem", algorithm="EdDSA"))
 
         for action, detail in (("demo", "a"), ("demo", "b"), ("demo", "c")):
             _append(db, action, detail)

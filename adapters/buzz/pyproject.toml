@@ -6,20 +6,19 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "capsule-emit-buzz"
 version = "0.0.1"
-description = "Buzz-side event -> EvidenceRecord adapter and parity fixtures. Consumes capsule-emit's public ConnectorPort."
+description = "Buzz-side event -> EvidenceRecord adapter and parity fixtures. Consumes capsule-evidence's public ConnectorPort."
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Action State Group" }]
 keywords = ["buzz", "nostr", "evidence-record", "capsule", "connector", "adapter"]
 
-# capsule-emit: its public ConnectorPort, which this adapter implements, plus
-# capsule_emit.produce (builds and signs the record) and capsule_emit.artifact
-# (the record store type). produce is not in a release yet (PyPI 0.13.0
-# predates it), so this pins the merged capsule-emit main revision until the
-# next release.
+# capsule-evidence: its public ConnectorPort, which this adapter implements, plus
+# capsule_evidence.produce (builds and signs the record) and
+# capsule_evidence.artifact (the record store type). Exact pin: published
+# release 0.23.0.
 dependencies = [
-    "capsule-emit @ git+https://github.com/action-state-group/capsule-emit@e233c51438d84b9b0e1ed734f5a0554ced0d0ff3#subdirectory=python",
+    "capsule-evidence==0.23.0",
     # BIP-340 Schnorr verification of each Nostr event's signature
     # (libsecp256k1). Pinned; licensed MIT OR Apache-2.0.
     "coincurve==21.0.0",
@@ -28,7 +27,7 @@ dependencies = [
     "cryptography==50.0.1",
     # The MMR, checkpoints, inclusion and consistency proofs for the
     # manifest log (manifest_log.py), and cll.log, the entry log the
-    # connector appends to (0.6). Also a dependency of capsule-emit; named
+    # connector appends to. Also a dependency of capsule-evidence; named
     # here because it is imported directly. Apache-2.0.
     "checkpointed-local-log>=0.6.0",
 ]

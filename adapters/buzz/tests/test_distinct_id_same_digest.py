@@ -2,7 +2,7 @@
 """event_id and semantic_digest are two distinct fields, and the digest is
 bound to one event: the SHA-256 of the full signed event as received.
 
-Runs without capsule-emit installed."""
+Runs without capsule-evidence installed."""
 from __future__ import annotations
 
 import hashlib

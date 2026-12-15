@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """capsule-emit-buzz — Buzz-side event -> EvidenceRecord adapter and fixtures.
 
-Apache-2.0. This package consumes capsule-emit's public
+Apache-2.0. This package consumes capsule-evidence's public
 ``ConnectorPort`` contract and adds nothing to the neutral substrate: the
 Buzz Evidence Contract profiles it references (``nostr-pubkey`` host-principal
 profile; ``buzz.agent-job/v1``, ``buzz.moderation/v1``, ``buzz.release/v1``)
@@ -19,9 +19,9 @@ Public surface:
     )
 
 ``BuzzConnector`` is imported lazily (via module ``__getattr__``) because it
-depends on capsule-emit's ``ConnectorPort``; the event/record modules and the
+depends on capsule-evidence's ``ConnectorPort``; the event/record modules and the
 fixtures they generate work standalone, so importing this package never
-requires capsule-emit to be installed.
+requires capsule-evidence to be installed.
 """
 from __future__ import annotations
 

@@ -3,11 +3,12 @@
 an artifact JSONL file plus a CLL JSONL log under a directory."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from capsule_emit.artifact.jsonl import JsonlArtifactStore
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.produce import generate_signing_identity
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.produce import new_ed25519_signing_identity
 from cll.log import jsonl as cll_jsonl
 from cll.log.memory import MemoryStore
 
@@ -18,7 +19,8 @@ NAMESPACE = "capsule-emit-buzz-tests"
 
 def connector(directory: Path | None = None):
     """A connector and the (artifact store, log) it writes to."""
-    identity = generate_signing_identity()
+    # Ed25519: its envelope carries its own public key, so verify_envelope needs no keys.
+    identity = new_ed25519_signing_identity(os.urandom(32))
     if directory is None:
         artifacts = MemoryArtifactStore(NAMESPACE, [identity.public_key])
         log = MemoryStore()

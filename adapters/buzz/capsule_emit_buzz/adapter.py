@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``BuzzConnector`` — a :class:`capsule_emit.connector.ConnectorPort` over
+"""``BuzzConnector`` — a :class:`capsule_evidence.connector.ConnectorPort` over
 Buzz (Nostr) events.
 
-The connector has the members of capsule-emit's ConnectorPort
-(``capsule_emit.connector``):
+The connector has the members of capsule-evidence's ConnectorPort
+(``capsule_evidence.connector``):
 
     boundary_class: str
     def classify(self, event: ConnectorEvent) -> Classification: ...
     def capture(self, event: ConnectorEvent) -> Capsule: ...      # Capsule = EmitResult
 
-with one departure: ``capture()`` returns a ``capsule_emit.produce.Result``,
+with one departure: ``capture()`` returns a ``capsule_evidence.produce.Result``,
 not the ``EmitResult`` the port declares. The port itself moves out of
-capsule-emit later.
+capsule-evidence later.
 
 Two Buzz-specific decisions:
 
-1.  capture() builds with ``capsule_emit.produce.received()``, never a seal.
+1.  capture() builds with ``capsule_evidence.produce.received()``, never a seal.
     A Buzz event we observed is a FOREIGN, ALREADY-SIGNED artifact: the Nostr
     author signed it with their own key before this adapter ever saw it.
     Sealing it would falsely assert this adapter's operator authored content
@@ -26,7 +26,7 @@ Two Buzz-specific decisions:
 
     The record is built and signed in memory with the ``SigningIdentity`` the
     caller gives the connector, then written in two steps: ``put`` into the
-    caller's artifact store (``capsule_emit.artifact``), then ``append`` of its
+    caller's artifact store (``capsule_evidence.artifact``), then ``append`` of its
     Capsule ID to the caller's CLL entry log (``cll.log``), which is the commit.
     Checkpointing and witnessing that log are the caller's.
 
@@ -34,7 +34,7 @@ Two Buzz-specific decisions:
     A moderation DECISION and a RELEASE going live are effects (a write crossed
     a boundary — content removed/labeled; a change made live). Agent-job
     PROGRESS is an observation (a read). We express this by setting the
-    ConnectorEvent signals so capsule-emit's own ``classify_signal_1`` returns
+    ConnectorEvent signals so capsule-evidence's own ``classify_signal_1`` returns
     the right class, keeping Signal-1 semantics identical to every other
     adapter rather than re-deriving them here.
 
@@ -48,16 +48,16 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from capsule_emit.connector import (
+from capsule_evidence.connector import (
     BoundaryClass,
     Classification,
     ConnectorEvent,
     ConnectorPort,
     classify_signal_1,
 )
-from capsule_emit.artifact import Record
-from capsule_emit.artifact import Store as ArtifactStore
-from capsule_emit.produce import ActionType, Extension, Input, Result, SigningIdentity, received, sign
+from capsule_evidence.artifact import Record
+from capsule_evidence.artifact import Store as ArtifactStore
+from capsule_evidence.produce import ActionType, Extension, Input, Result, SigningIdentity, received, sign
 from cll.log import AppendInput, EntryStore
 
 from .event import BuzzEvent, host_principal_ref
@@ -75,10 +75,10 @@ _BUZZ_FOREIGN_TYPE = "application/buzz-nostr-event"  # provisional
 class BuzzConnector:
     """A ConnectorPort over Buzz (Nostr) events. See module docstring.
 
-    Has the members of :class:`capsule_emit.connector.ConnectorPort`, a
+    Has the members of :class:`capsule_evidence.connector.ConnectorPort`, a
     runtime-checkable Protocol (``isinstance(BuzzConnector(...),
     ConnectorPort)`` holds in the tests), without inheriting from it.
-    ``capture()`` returns a ``capsule_emit.produce.Result``, not the
+    ``capture()`` returns a ``capsule_evidence.produce.Result``, not the
     ``EmitResult`` the port declares.
     """
 
@@ -107,7 +107,7 @@ class BuzzConnector:
     # -- ConnectorPort ------------------------------------------------------
 
     def classify(self, event: ConnectorEvent) -> Classification:
-        """Signal-1 classification via capsule-emit's own rule.
+        """Signal-1 classification via capsule-evidence's own rule.
 
         We map the Buzz kind into ``ConnectorEvent`` signals in
         :meth:`_to_connector_event`, so the shared ``classify_signal_1`` returns
@@ -122,7 +122,7 @@ class BuzzConnector:
         ``produce.received()``, never a seal, and write it.
 
         A non-foreign event is refused. Returns the written record as a
-        ``capsule_emit.produce.Result`` (Capsule ID, Capsule bytes, Producer
+        ``capsule_evidence.produce.Result`` (Capsule ID, Capsule bytes, Producer
         Envelope), not the ``EmitResult`` ConnectorPort declares.
         """
         if not event.foreign:

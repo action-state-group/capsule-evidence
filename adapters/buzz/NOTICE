@@ -9,7 +9,7 @@ Licensed under the Apache License, Version 2.0. See LICENSE.
 Third-party and vendored material
 --------------------------------------------------------------------------
 
-capsule-emit
+capsule-evidence
     The neutral capsule producer/emission layer, whose public
     ``ConnectorPort`` contract this adapter implements. Licensed under
     Apache-2.0. Consumed as a Python package dependency; see pyproject.toml

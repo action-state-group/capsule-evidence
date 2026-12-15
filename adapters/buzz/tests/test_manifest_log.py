@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence.signing import LocalKeypairSigner
 from cll.checkpoint import WitnessRecord, verify_checkpoint_cose_offline
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -57,7 +57,7 @@ def _manifest(labels: str, seed: str = SEED):
 
 @pytest.fixture
 def log_key(tmp_path: Path) -> LocalKeypairSigner:
-    return LocalKeypairSigner(tmp_path / "log-key.pem")
+    return LocalKeypairSigner(tmp_path / "log-key.pem", algorithm="EdDSA")
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_the_receipt_is_for_that_manifest_only(log, log_key):
     r1 = log.append(m1)
     with pytest.raises(ExportError, match="different manifest"):
         verify_log_receipt(r1, _manifest("abd"), expected_log_key=log_key.key_id)
-    other = ManifestLog(log._path.with_name("other.jsonl"), LocalKeypairSigner(log._path.with_name("other.pem")))
+    other = ManifestLog(log._path.with_name("other.jsonl"), LocalKeypairSigner(log._path.with_name("other.pem"), algorithm="EdDSA"))
     forged = other.append(m1)
     with pytest.raises(ExportError, match="pinned log key"):
         verify_log_receipt(forged, m1, expected_log_key=log_key.key_id)
@@ -128,7 +128,7 @@ def test_two_exports_the_later_log_extends_the_earlier_one_across_a_reopen(tmp_p
     path = tmp_path / "manifests.jsonl"
     m1, m2 = _manifest("abc"), _manifest("abcde")
     r1 = ManifestLog(path, log_key).append(m1)
-    r2 = ManifestLog(path, LocalKeypairSigner(tmp_path / "log-key.pem")).append(m2)  # a later process
+    r2 = ManifestLog(path, LocalKeypairSigner(tmp_path / "log-key.pem", algorithm="EdDSA")).append(m2)  # a later process
     verify_log_receipt(r1, m1, expected_log_key=log_key.key_id)
     verify_log_receipt(r2, m2, expected_log_key=log_key.key_id)
     verify_log_extends(r1, r2)
@@ -223,7 +223,7 @@ def test_the_command_line_appends_and_verifies_offline(tmp_path, capsys):
     assert main(["append", "--manifest", str(tmp_path / "m1.json"), *common, "--out", str(tmp_path / "r1.json")]) == 0
     assert "not witnessed" in capsys.readouterr().out
     assert main(["append", "--manifest", str(tmp_path / "m2.json"), *common, "--out", str(tmp_path / "r2.json")]) == 0
-    key = LocalKeypairSigner(tmp_path / "log.pem").key_id
+    key = LocalKeypairSigner(tmp_path / "log.pem", algorithm="EdDSA").key_id
     args = ["verify", "--receipt", str(tmp_path / "r2.json"), "--manifest", str(tmp_path / "m2.json"),
             "--expect-log-key", key, "--earlier", str(tmp_path / "r1.json")]
     assert main(args) == 0
@@ -237,3 +237,64 @@ def test_the_command_line_appends_and_verifies_offline(tmp_path, capsys):
 def test_leaf_digest_covers_the_signature():
     m1 = _manifest("abc")
     assert manifest_leaf_digest(m1) != manifest_leaf_digest(replace(m1, signature="00" * 64))
+
+
+def test_an_ml_dsa_log_signer_is_refused_before_anything_is_written(tmp_path):
+    # capsule-evidence's default signer is ML-DSA; its checkpoints cannot be
+    # verified offline without trusted keys, so append refuses it before writing.
+    signer = LocalKeypairSigner(tmp_path / "mldsa.pem", algorithm="ML-DSA-65")
+    with pytest.raises(ExportError, match="Ed25519"):
+        ManifestLog(tmp_path / "manifests.jsonl", signer).append(_manifest("abc"))
+    assert not (tmp_path / "manifests.jsonl").exists()
+
+
+def test_a_failed_append_leaves_the_instance_refusing_further_appends(tmp_path):
+    inner = LocalKeypairSigner(tmp_path / "ed.pem", algorithm="EdDSA")
+    bad = {"on": True}
+
+    class Flaky(_Wrapper):
+        def __init__(self):
+            super().__init__(inner)
+            self.sign = self._flaky_sign
+
+        def _flaky_sign(self, data):
+            signature, key_id = inner.sign(data)
+            return ("00" * 64 if bad["on"] else signature), key_id
+
+    log = ManifestLog(tmp_path / "manifests.jsonl", Flaky())
+    with pytest.raises(ExportError, match="Ed25519"):
+        log.append(_manifest("abc"))
+    bad["on"] = False
+    with pytest.raises(ExportError, match="reopen"):
+        log.append(_manifest("abc"))
+    assert not (tmp_path / "manifests.jsonl").exists()
+    ok = ManifestLog(tmp_path / "manifests.jsonl", Flaky())
+    assert ok.append(_manifest("abcde")).leaf_seq == 1
+
+
+class _Wrapper:  # the documented duck-typed signer shape, with no `algorithm` attribute
+    def __init__(self, inner):
+        self.key_id, self.sign = inner.key_id, inner.sign
+        self.sign_cose_statement = inner.sign_cose_statement
+
+
+def test_a_wrapped_ml_dsa_signer_is_refused(tmp_path):
+    inner = LocalKeypairSigner(tmp_path / "mldsa.pem", algorithm="ML-DSA-65")
+    with pytest.raises(ExportError, match="Ed25519"):
+        ManifestLog(tmp_path / "manifests.jsonl", _Wrapper(inner)).append(_manifest("abc"))
+
+
+def test_a_wrapped_ed25519_signer_still_works(tmp_path):
+    inner = LocalKeypairSigner(tmp_path / "ed.pem", algorithm="EdDSA")
+    log = ManifestLog(tmp_path / "manifests.jsonl", _Wrapper(inner))
+    m = _manifest("abc")
+    verify_log_receipt(log.append(m), m, expected_log_key=inner.key_id)
+
+
+def test_the_command_line_reports_an_existing_ml_dsa_log_key(tmp_path, capsys):
+    LocalKeypairSigner(tmp_path / "log.pem", algorithm="ML-DSA-65")
+    (tmp_path / "m.json").write_text(json.dumps(_manifest("abc").to_json()))
+    args = ["append", "--manifest", str(tmp_path / "m.json"), "--log", str(tmp_path / "log.jsonl"),
+            "--log-key", str(tmp_path / "log.pem"), "--out", str(tmp_path / "r.json")]
+    assert main(args) == 1
+    assert "--log-key" in capsys.readouterr().err

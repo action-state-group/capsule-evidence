@@ -2,7 +2,7 @@
 """Round-trip: record -> Buzz-event shape, byte-identical on the fields the
 event owns (event_id, pubkey, the optional relay_hint), and silent on content.
 
-Runs without capsule-emit installed."""
+Runs without capsule-evidence installed."""
 from __future__ import annotations
 
 from capsule_emit_buzz.event import BuzzEvent

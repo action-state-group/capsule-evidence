@@ -12,8 +12,8 @@ This repository turns an observed **Buzz** event (a signed Nostr event) into an
 EvidenceRecord subject, keeping the event's transport id distinct from its
 content digest, and derives the host principal from the event's Nostr public
 key. It has the members of the neutral **`ConnectorPort`** contract published by
-[capsule-emit](https://github.com/action-state-group/capsule-emit), with one
-departure: `capture()` returns `capsule_emit.produce.Result`, not the `EmitResult`
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence), with one
+departure: `capture()` returns `capsule_evidence.produce.Result`, not the `EmitResult`
 the port declares. It consumes that substrate; it does not fork or extend it.
 
 ```
@@ -27,7 +27,7 @@ python fixtures/gen_fixtures.py   # regenerate the two-language parity fixtures
 - `BuzzConnector`, with `ConnectorPort`'s members:
   - `classify(event) -> observation | effect` — a **moderation decision** and a
     **release going live** are *effects*; **agent-job progress** is an
-    *observation*. The decision runs through capsule-emit's own
+    *observation*. The decision runs through capsule-evidence's own
     `classify_signal_1`, so Signal-1 semantics are identical to every other
     adapter.
   - `capture(event) -> produce.Result` — a Buzz event we observed is a
@@ -42,9 +42,9 @@ python fixtures/gen_fixtures.py   # regenerate the two-language parity fixtures
     written.
   - writes to stores the caller provides: `BuzzConnector(operator=...,
     developer=..., identity=..., artifacts=..., log=...)` builds the record
-    with `capsule_emit.produce.received()`, signs its Producer Envelope with
-    `identity` (a `capsule_emit.produce.SigningIdentity`), puts it into
-    `artifacts` (a `capsule_emit.artifact` store), then appends its Capsule ID
+    with `capsule_evidence.produce.received()`, signs its Producer Envelope with
+    `identity` (a `capsule_evidence.produce.SigningIdentity`), puts it into
+    `artifacts` (a `capsule_evidence.artifact` store), then appends its Capsule ID
     to `log` (a `cll.log` entry log). The append is the commit.
   - capturing the same event twice gives two records with the same
     `action_id` and different Capsule IDs; deduplicating by `action_id` is the
@@ -62,15 +62,15 @@ python fixtures/gen_fixtures.py   # regenerate the two-language parity fixtures
 - **Two-language parity fixtures**: Python (reference) generates them; **Go**
   asserts the same files. See [`fixtures/REGISTRY.md`](fixtures/REGISTRY.md).
 
-## How it consumes capsule-emit's `ConnectorPort`
+## How it consumes capsule-evidence's `ConnectorPort`
 
 `ConnectorPort` is a runtime-checkable `typing.Protocol` in
-`capsule_emit.connector`. `BuzzConnector` has its members (`boundary_class`,
+`capsule_evidence.connector`. `BuzzConnector` has its members (`boundary_class`,
 `classify()`, `capture()`) without inheriting from a base class. Its
-`capture()` builds with capsule-emit's `produce.received()`, never a seal, and
-returns `capsule_emit.produce.Result` rather than the `EmitResult` the port
+`capture()` builds with capsule-evidence's `produce.received()`, never a seal, and
+returns `capsule_evidence.produce.Result` rather than the `EmitResult` the port
 declares. This
-repository adds **no** capsule-emit primitive of its own; it maps Buzz events
+repository adds **no** capsule-evidence primitive of its own; it maps Buzz events
 onto the neutral one.
 
 ## The one invariant: `event_id` != `semantic_digest`
@@ -227,5 +227,5 @@ as the transport.
 
 ## Licensing
 
-Apache-2.0 (see [`LICENSE`](LICENSE)). `capsule-emit` is Apache-2.0. See
+Apache-2.0 (see [`LICENSE`](LICENSE)). `capsule-evidence` is Apache-2.0. See
 [`NOTICE`](NOTICE).

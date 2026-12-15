@@ -99,7 +99,7 @@ class _LeafSource:
 
 
 class _CheckpointSigner:
-    """Adapts a ``capsule_emit.signing.LocalKeypairSigner`` (``sign(bytes) ->
+    """Adapts a ``capsule_evidence.signing.LocalKeypairSigner`` (``sign(bytes) ->
     (signature, key_id)``) to the checkpoint signer shape (``key_id`` plus
     ``sign(digest_hex) -> signature``): Ed25519 over the checkpoint digest's
     ASCII bytes, which is what ``verify_checkpoint_signature_offline`` checks.
@@ -174,8 +174,10 @@ class LogReceipt:
 class ManifestLog:
     """An append-only file of manifest leaves and the checkpoints over them.
 
-    *signer* is a ``capsule_emit.signing.LocalKeypairSigner`` (or anything
-    with its ``key_id``, ``sign`` and ``sign_cose_statement``). Its public key
+    *signer* is a ``capsule_evidence.signing.LocalKeypairSigner(path,
+    algorithm="EdDSA")`` (or anything with its ``key_id``,
+    ``sign`` and ``sign_cose_statement`` that signs with Ed25519); ``append`` refuses a
+    signer whose checkpoint does not verify offline (ML-DSA). Its public key
     is the log key a verifier pins. The file holds one JSON object per line:
     ``{"leaf": <digest>}`` or ``{"checkpoint": {...}}``. Reopening the file
     replays it, so a second export's receipt is consistent with the first's.
@@ -183,6 +185,7 @@ class ManifestLog:
 
     def __init__(self, path: str | Path, signer: Any) -> None:
         self._path = Path(path)
+        self._failed = False
         self._signer = _CheckpointSigner(signer)
         self.log_id = f"buzz-audit-manifest-log:{self._signer.key_id}"
         self._mmr = MmrLedger(_LeafSource())
@@ -211,11 +214,18 @@ class ManifestLog:
         signature does not verify is never logged. No network call."""
         if not manifest.verify_signature_offline():
             raise ExportError("the manifest's signature does not verify; it is not logged")
+        if self._failed:
+            raise ExportError("an earlier append failed after the in-memory log took its leaf; reopen the log")
         digest = manifest_leaf_digest(manifest)
         prev = self._checkpoints[-1] if self._checkpoints else None
         self._mmr.append({"digest": digest})
         seq = self._mmr.leaf_count()
         cp = emit_checkpoint(self._mmr, self._signer, log_id=self.log_id, prev=prev, timestamp=timestamp)
+        # capsule-evidence signs with ML-DSA by default, and an ML-DSA checkpoint cannot
+        # be verified offline without trusted keys: refuse it before anything is written.
+        if not verify_checkpoint_signature_offline(cp):
+            self._failed = True  # the in-memory log already has the leaf, the file does not
+            raise ExportError("the log signer must be an Ed25519 key: its checkpoint signature does not verify offline")
         with self._path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps({"leaf": digest}) + "\n")
             fh.write(json.dumps({"checkpoint": cp.to_dict()}, sort_keys=True) + "\n")
@@ -332,10 +342,14 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.manifest, encoding="utf-8") as fh:
             manifest = ExportManifest.from_json(json.load(fh))
         if args.command == "append":
-            from capsule_emit.signing import LocalKeypairSigner
+            from capsule_evidence.signing import LocalKeypairSigner
 
             created = not Path(args.log_key).exists()
-            log = ManifestLog(args.log, LocalKeypairSigner(args.log_key))
+            try:
+                signer = LocalKeypairSigner(args.log_key, algorithm="EdDSA")
+            except ValueError as exc:  # e.g. an existing ML-DSA key file
+                raise ExportError(f"--log-key {args.log_key}: {exc}") from exc
+            log = ManifestLog(args.log, signer)
             receipt = log.append(manifest)
             if args.witness:
                 receipt = witness_receipt(log, receipt, args.witness)
