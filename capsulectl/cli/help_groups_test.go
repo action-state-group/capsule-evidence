@@ -111,6 +111,27 @@ func TestRootHelpGroupsDiscoveredPluginsUnderExpert(t *testing.T) {
 	}
 }
 
+// The company plugins the core once named are grouped as any other discovered
+// plugin: under Expert (settlement was under Verify and result under Record
+// while the core listed them).
+func TestRootHelpGroupsFormerlyNamedPluginsUnderExpert(t *testing.T) {
+	root := pluginRoot(t)
+	names := []string{"calibration", "contract", "discover", "judge", "map", "result", "settlement"}
+	for _, name := range names {
+		writeLauncher(t, root, "capsulectl-"+name, strings.Replace(fakePlugin, `"name":"guard"`, `"name":"`+name+`"`, 1), 0o755)
+	}
+	out, err := invoke(t, "", "--help")
+	require.NoError(t, err)
+	sections := helpSections(t, out)
+	assert.Equal(t, []helpSection{
+		{"Record:", coreRootRecord},
+		{"Verify:", coreRootVerify},
+		{"Show:", coreRootShow},
+		{"Expert:", coreRootExpert(names...)},
+	}, sections, out)
+	assertEachOnce(t, sections)
+}
+
 // Every core command at the root is placed by coreHelpGroup, so a new command
 // is put under a verb or Expert on purpose, not by the Expert default.
 func TestEveryCoreRootCommandHasAHelpGroup(t *testing.T) {

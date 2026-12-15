@@ -15,6 +15,7 @@
     "error.ledger.no_record": "The log names {id}, and the artifact store holds no record for it.",
     "error.ledger.not_in_log": "The ledger's log does not name {id}.",
     "error.ledger.old": "This directory holds an older ledger, which capsulectl does not read as a ledger.",
+    "error.ledger.plugin": "This profile is a read-only ledger: this plugin does not declare that it leaves the log alone, so nothing was done. If this plugin only reads the files you give it, install its current release and try again.",
     "error.ledger.url_credentials": "A ledger URL carries no user, password or other credential: put them in the profile's secret references.",
     "error.ledger.write": "This profile is a read-only ledger: this command would write to it or hand it to a plugin, so nothing was done.",
     "finding.ledger.binding": "This entry does not match the id the log holds for it.",

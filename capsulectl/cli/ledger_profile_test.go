@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -27,6 +28,7 @@ import (
 	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
 	driver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -716,14 +718,106 @@ func TestLedgerPostgresSelectOnly(t *testing.T) {
 		}, store, db, name)
 }
 
-// The plugins of the commands that were core commands working on files alone
-// (contract, discover, judge, calibration, map, settlement) are not stopped by
-// a ledger profile named with --profile; any other plugin still is.
-func TestLedgerDoesNotStopTheOfflineCommandPlugins(t *testing.T) {
+// offlineLauncher is a stand-in plugin whose handshake carries member (a raw
+// JSON member such as `"ledger_offline":true`, or none).
+func offlineLauncher(name, member string) string {
+	if member != "" {
+		member = "," + member
+	}
+	return `#!/bin/sh
+if [ "$1" = "cli-plugin-metadata" ]; then
+  echo '{"name":"` + name + `","vendor":"ACME","version":"test","plugin_api":"cli-plugin/v1"` + member + `}'
+  exit 0
+fi
+echo "ran capsulectl-` + name + `: $*"
+`
+}
+
+// A plugin that declares ledger_offline is not stopped by a ledger profile
+// named with --profile, whatever its name, including the names the core once
+// listed; one that does not declare it still is, with the line that says what
+// to do, and an ordinary ledger write carries no such advice.
+func TestLedgerDoesNotStopAPluginThatDeclaresLedgerOffline(t *testing.T) {
 	root := pluginRoot(t)
-	writeLauncher(t, root, "capsulectl-judge", firstPartyLauncher("judge"), 0o755)
+	writeLauncher(t, root, "capsulectl-acme", offlineLauncher("acme", `"ledger_offline":true`), 0o755)
+	writeLauncher(t, root, "capsulectl-judge", offlineLauncher("judge", `"ledger_offline":true`), 0o755)
 	newLedger(t)
-	code, out, errOut := runCapsulectl(t, "judge", "pin", "--profile", "led")
-	assert.Equal(t, 0, code, "%s%s", out, errOut)
-	assert.Contains(t, out, "ran capsulectl-judge: pin")
+	for _, name := range []string{"acme", "judge"} {
+		code, out, errOut := runCapsulectl(t, name, "pin", "--profile", "led")
+		assert.Equal(t, 0, code, "%s%s", out, errOut)
+		assert.Contains(t, out, "ran capsulectl-"+name+": pin")
+	}
+}
+
+func TestLedgerRefusesAPluginThatDoesNotDeclareLedgerOffline(t *testing.T) {
+	root := pluginRoot(t)
+	// None of these declares it: the names the core once listed get no
+	// special treatment, `result` (never offline) included, and false, null and
+	// an absent member all mean the same.
+	for name, member := range map[string]string{
+		"judge": "", "calibration": `"ledger_offline":false`, "contract": `"ledger_offline":null`,
+		"discover": "", "map": "", "settlement": "", "result": "",
+	} {
+		writeLauncher(t, root, "capsulectl-"+name, offlineLauncher(name, member), 0o755)
+	}
+	newLedger(t)
+	for _, name := range []string{"judge", "calibration", "contract", "discover", "map", "settlement", "result"} {
+		code, out, errOut := runCapsulectl(t, name, "pin", "--profile", "led")
+		assert.Equal(t, 2, code, "%s: %s%s", name, out, errOut)
+		assert.Contains(t, out+errOut, "read-only ledger", name)
+		assert.Contains(t, out+errOut, "install its current release and try again", name)
+	}
+	// `result build` was once refused by name; it is refused as the plugin it
+	// is, and the launcher never runs.
+	code, out, errOut := runCapsulectl(t, "result", "build", "--profile", "led")
+	assert.Equal(t, 2, code, "%s%s", out, errOut)
+	assert.Contains(t, out+errOut, "install its current release and try again")
+	assert.NotContains(t, out, "ran capsulectl-result")
+	// An ordinary ledger write is refused without the plugin advice.
+	code, out, errOut = runCapsulectl(t, "publish", "--profile", "led")
+	assert.Equal(t, 2, code, "%s%s", out, errOut)
+	assert.Contains(t, out+errOut, "read-only ledger")
+	assert.NotContains(t, out+errOut, "install its current release")
+}
+
+// ledger_offline is a bool member: a non-bool value fails the handshake, and
+// null reads as false.
+func TestPluginHandshakeLedgerOfflineMember(t *testing.T) {
+	root := pluginRoot(t)
+	for member, want := range map[string]bool{`"ledger_offline":true`: true, `"ledger_offline":false`: false, `"ledger_offline":null`: false, "": false} {
+		path := writeLauncher(t, root, "capsulectl-probe", offlineLauncher("probe", member), 0o755)
+		info, err := readPluginMetadataAs(path, path, "capsulectl-probe")
+		require.NoError(t, err, member)
+		assert.Equal(t, want, info.LedgerOffline, member)
+	}
+	// A repeated or differently cased member is no declaration, so it cannot
+	// overwrite an explicit false.
+	for _, member := range []string{`"ledger_offline":false,"LEDGER_OFFLINE":true`, `"LEDGER_OFFLINE":true`, `"ledger_offline":true,"ledger_offline":null`, `"ledger_offline":true,"ledger_offline":true`} {
+		path := writeLauncher(t, root, "capsulectl-probe", offlineLauncher("probe", member), 0o755)
+		info, err := readPluginMetadataAs(path, path, "capsulectl-probe")
+		require.NoError(t, err, member)
+		assert.False(t, info.LedgerOffline, member)
+	}
+	for _, member := range []string{`"ledger_offline":"yes"`, `"ledger_offline":1`, `"ledger_offline":[true]`} {
+		path := writeLauncher(t, root, "capsulectl-probe", offlineLauncher("probe", member), 0o755)
+		_, err := readPluginMetadataAs(path, path, "capsulectl-probe")
+		assert.Error(t, err, member)
+	}
+}
+
+// A plugin built on this core says it in its handshake.
+func TestNewPluginCommandEmitsLedgerOffline(t *testing.T) {
+	oldRunning, oldGrafts, oldExtensions := runningPlugin, grafts, bundleExtensions
+	t.Cleanup(func() { runningPlugin, grafts, bundleExtensions = oldRunning, oldGrafts, oldExtensions })
+	for _, declared := range []bool{true, false} {
+		root := NewPluginCommand(PluginMetadata{Name: "acme", Vendor: "ACME", LedgerOffline: declared}, &cobra.Command{Use: "pin", Run: func(*cobra.Command, []string) {}})
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetArgs([]string{"cli-plugin-metadata"})
+		require.NoError(t, root.Execute())
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(out.Bytes(), &raw), out.String())
+		_, present := raw["ledger_offline"]
+		assert.Equal(t, declared, present, out.String())
+	}
 }

@@ -356,6 +356,10 @@ type PluginMetadata struct {
 	// plugin's public commands are its own; only a page line the core
 	// forwards still runs. Every plugin's help lists only its own commands.
 	OwnCommandsOnly bool
+	// LedgerOffline declares, in the handshake's ledger_offline member, that
+	// the plugin never reads or writes a profile's log, so a ledger profile
+	// does not stop it. It is the plugin's own word; the core does not check it.
+	LedgerOffline bool
 }
 
 // buildingPlugin is set while NewPluginCommand builds its tree: the core
@@ -388,7 +392,7 @@ func NewPluginCommand(meta PluginMetadata, cmds ...*cobra.Command) *cobra.Comman
 	root.Version = FirstNonEmpty(PluginVersion, CLIVersion)
 	root.SetVersionTemplate(root.Use + " {{.Version}} (commit " + FirstNonEmpty(PluginCommit, CLICommit) + ")\n")
 	handshake := &cobra.Command{Use: "cli-plugin-metadata", Hidden: true, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		return writePlainJSON(c, pluginInfo{Name: meta.Name, Vendor: meta.Vendor, Version: root.Version, CoreVersion: CLIVersion, PluginAPI: PluginAPI, Subcommands: meta.Subcommands, Presentations: meta.Presentations, HistoryCheckers: historyCheckersMember(meta.HistoryCheckers), Wording: registeredWordingBytes})
+		return writePlainJSON(c, pluginInfo{Name: meta.Name, Vendor: meta.Vendor, Version: root.Version, CoreVersion: CLIVersion, PluginAPI: PluginAPI, Subcommands: meta.Subcommands, Presentations: meta.Presentations, HistoryCheckers: historyCheckersMember(meta.HistoryCheckers), Wording: registeredWordingBytes, LedgerOffline: meta.LedgerOffline})
 	}}
 	root.AddCommand(handshake)
 	return root

@@ -224,15 +224,12 @@ skill has no such verb today.
 
 ## Commands outside the base verbs
 
-`contract validate`, `contract diff`, `discover`, `map`, `judge`, `calibration`,
-`result build` and `settlement status` are not base verbs: each is a command of
-its own plugin (`capsulectl-contract`, `-discover`, `-map`, `-judge`,
-`-calibration`, `-result`, `-settlement`, built from the `cmd/` of the
-capsule-cli repository). Install one with `capsulectl plugin install ./capsulectl-<name>` and
-run it as `capsulectl <name> ...`. Without it, `capsulectl <name>` is an
-unknown command, and `plugin ls` does not list it. The plugin's own skill
-(for `discover`, `skills/capsulectl-discover`) and `capsulectl <name> --help`
-describe it; `contractplugin/README.md` documents `contract validate`, `contract diff` and `discover`.
+Other commands come from plugins, each a `capsulectl-<name>` launcher built
+and released outside the base. Install one with
+`capsulectl plugin install ./capsulectl-<name>` and run it as
+`capsulectl <name> ...`. Without it, `capsulectl <name>` is an unknown command,
+and `plugin ls` does not list it. `plugin ls` shows what is installed, and
+`capsulectl <name> --help` describes a plugin.
 
 ## Inspect plugins
 
