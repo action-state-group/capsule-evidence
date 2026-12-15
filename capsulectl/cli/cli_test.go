@@ -617,6 +617,7 @@ func TestPublishRequiresItsOwnTrustedKeyBeforeConnection(t *testing.T) {
 	require.ErrorIs(t, e, artifact.ErrUntrustedSigner)
 	assert.Equal(t, 2, ExitCode(e))
 	assert.Contains(t, SafeError(e), "trusted_keys")
+	assert.Equal(t, "own_key_untrusted", errorCause(e), "the profile's own key is not a stranger's record")
 }
 
 func TestCheckpointHexKeyCaseIsNotDifferentIdentity(t *testing.T) {

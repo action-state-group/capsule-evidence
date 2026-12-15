@@ -21,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/spf13/cobra"
 )
 
@@ -561,6 +562,11 @@ func errorCause(err error) string {
 	switch {
 	case errors.As(err, &refusal):
 		return "plugin_refused"
+	// Before ErrInput: the publisher checks join both (cli/storage.go).
+	case errors.Is(err, errOwnKeyUntrusted):
+		return "own_key_untrusted"
+	case errors.Is(err, artifact.ErrUntrustedSigner):
+		return "untrusted_signer"
 	case errors.Is(err, ErrInput):
 		return "input"
 	case errors.Is(err, ErrConflict):

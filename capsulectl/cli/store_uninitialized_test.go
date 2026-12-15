@@ -74,14 +74,14 @@ func testUninitializedStore(t *testing.T, p Profile, open func() *sql.DB) {
 		assert.Equal(t, 1, code, args)
 		refusal := "store is not initialized: " + missing + "; check that the profile names the intended store and log, then run `capsulectl store init` with a writable profile for this store"
 		assert.Contains(t, stderr, refusal, args)
-		spoken(stdout, "That didn't work, so I've stopped.\nRecord keeping is not set up on this device yet.", refusal)
+		spoken(stdout, "That step didn't finish. I'll check what happened before I try it again.\nRecord keeping is not set up on this device yet.", refusal)
 	}
 	suppressed := func(args []string) {
 		t.Helper()
 		code, stdout, stderr := runCapsulectl(t, args...)
 		var result map[string]any
 		require.NoError(t, json.Unmarshal([]byte(stdout), &result), args)
-		assert.Equal(t, "That didn't work, so I've stopped.\nSomething went wrong on this device.", result["say"], args)
+		assert.Equal(t, "That step didn't finish. I'll check what happened before I try it again.\nSomething went wrong on this device.", result["say"], args)
 		assert.Equal(t, 1, code, args)
 		assert.Contains(t, stderr, "sensitive details suppressed", args)
 		assert.NotContains(t, stderr, "store init", args)

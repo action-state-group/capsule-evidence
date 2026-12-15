@@ -263,6 +263,7 @@ func TestPublishWithRefusesAnUnlistedIdentity(t *testing.T) {
 	target := initialized(t, p)
 	_, err := target.PublishWith(t.Context(), fixtureRequest(t), identity)
 	assert.ErrorIs(t, err, artifact.ErrUntrustedSigner)
+	assert.Equal(t, "own_key_untrusted", errorCause(err))
 }
 
 // ownedRecorder is a plugin log that notes whether it was asked to publish.
