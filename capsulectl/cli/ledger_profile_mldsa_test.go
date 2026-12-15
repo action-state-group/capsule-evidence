@@ -260,7 +260,7 @@ func TestLedgerPurgedStoredKeyNeedsTheListedKey(t *testing.T) {
 	assert.Contains(t, findings(v, "could_not_check"), "cannot be checked", all)
 	_, err = ledgerRaw(t, id)
 	assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable)
-	assert.Contains(t, SafeError(err), "was purged or never kept")
+	assert.Contains(t, SafeError(err), "does not hold this record's producer key")
 }
 
 func TestLedgerRefusesABadTrustedCOSEKey(t *testing.T) {
