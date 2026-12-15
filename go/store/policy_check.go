@@ -277,13 +277,6 @@ func checkPack(pack DisclosurePack, in PolicyCheckInput, req checkedRequest,
 	if in.Reason == ReasonNoSuchSubject && recordSubject(req.subject) && !proven {
 		return notChecked("no record the responder signed shows it holds this subject")
 	}
-	if in.Reason == ReasonNoSuchSubject && recordSubject(req.subject) && slices.ContainsFunc(evidence.SubjectRecords, func(id string) bool {
-		return slices.ContainsFunc(evidence.Records, func(r PolicyRecordProof) bool {
-			return r.Record == id && r.MayBeUnservable
-		})
-	}) {
-		return notChecked("a record the responder signed may be one it never serves, so its no_such_subject may be honest")
-	}
 	if (req.subject == SubjectRange || req.subject == SubjectFullHistory) && req.derivation == "" &&
 		slices.Contains(pack.Tiers.UnderContract.Answers, string(req.subject)) {
 		return notChecked("no contract is shown to name this subject")
@@ -318,6 +311,14 @@ func checkPack(pack DisclosurePack, in PolicyCheckInput, req checkedRequest,
 	if applies && (req.subject == SubjectExchange || req.subject == SubjectCorrelation) &&
 		(in.Reason == ReasonNoSuchSubject || !pack.answers(RelationshipIdentified, token)) {
 		return notChecked("only the asker's own list says which records the subject names, and the responder may hold one that names someone else")
+	}
+	// Only a would-be MISMATCH is held back: the policy's MATCH readings stand (profile section 6).
+	if in.Reason == ReasonNoSuchSubject && recordSubject(req.subject) && slices.ContainsFunc(evidence.SubjectRecords, func(id string) bool {
+		return slices.ContainsFunc(evidence.Records, func(r PolicyRecordProof) bool {
+			return r.Record == id && r.MayBeUnservable
+		})
+	}) {
+		return notChecked("a record the responder signed may be one it never serves, so its no_such_subject may be honest")
 	}
 	result := mismatch("the policy answers this to the asker's tier, and the refusal withholds it")
 	if result.Status != PolicyMismatch {

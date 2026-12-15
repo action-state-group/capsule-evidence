@@ -949,26 +949,6 @@ fn check_pack(
     if input.reason == Reason::NoSuchSubject.token() && record_subject(subject) && !proven {
         return not_checked("no record the responder signed shows it holds this subject");
     }
-    if input.reason == Reason::NoSuchSubject.token() && record_subject(subject) && {
-        // A record subject names its own digest, whatever the evidence lists.
-        let own = [request.record.clone()];
-        let named: &[String] = if subject == "record" {
-            &own
-        } else {
-            &input.evidence.subject_records
-        };
-        named.iter().any(|id| {
-            input
-                .evidence
-                .records
-                .iter()
-                .any(|r| &r.record == id && r.may_be_unservable)
-        })
-    } {
-        return not_checked(
-            "a record the responder signed may be one it never serves, so its no_such_subject may be honest",
-        );
-    }
     if matches!(subject, "range" | "full_history")
         && request.derivation.is_empty()
         && pack
@@ -1019,6 +999,27 @@ fn check_pack(
     {
         return not_checked(
             "only the asker's own list says which records the subject names, and the responder may hold one that names someone else",
+        );
+    }
+    // Only a would-be MISMATCH is held back: the policy's MATCH readings stand (profile section 6).
+    if input.reason == Reason::NoSuchSubject.token() && record_subject(subject) && {
+        // A record subject names its own digest, whatever the evidence lists.
+        let own = [request.record.clone()];
+        let named: &[String] = if subject == "record" {
+            &own
+        } else {
+            &input.evidence.subject_records
+        };
+        named.iter().any(|id| {
+            input
+                .evidence
+                .records
+                .iter()
+                .any(|r| &r.record == id && r.may_be_unservable)
+        })
+    } {
+        return not_checked(
+            "a record the responder signed may be one it never serves, so its no_such_subject may be honest",
         );
     }
     mismatch(

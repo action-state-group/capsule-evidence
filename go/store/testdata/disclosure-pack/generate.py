@@ -412,6 +412,12 @@ CHECKS += [
     case("counterparty of the subject: no_such_subject for a record that may be unservable", K, REC,
          "no_such_subject", "NOT_CHECKED", authenticated=True, subject_records=[H],
          records=[{**held(), "may_be_unservable": True}], carriage_authenticated=True),
+    # The reading is held back only where it would be a MISMATCH: a tier the policy does not list still MATCHes.
+    case("counterparty of the subject: a record that may be unservable, a tier the policy does not list",
+         of_log(retained(edit(PERSON, put("tiers", "counterparty", "answers",
+                                          [x for x in COUNTERPARTY if x != "record"])))), REC,
+         "no_such_subject", "MATCH", authenticated=True, subject_records=[H],
+         records=[{**held(), "may_be_unservable": True}], carriage_authenticated=True),
     case("counterparty of one deal asks about another", K, REC, "no_such_subject", "NOT_CHECKED",
          authenticated=True, subject_records=[H], records=[held(record="cd" * 32)]),
     case("a subject naming two counterparties", K, request("correlation", H, v1=True), "no_such_subject",
