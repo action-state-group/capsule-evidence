@@ -24,6 +24,7 @@ entries=(
   agno strands llamaindex litellm openai-agents adk langchain
   msft-agent-framework nemo-guardrails goose
   aauth-capsule-interop nanda-tax-audit a2a-task-evidence five-minute
+  claims-dataset otel-quickstarts otel-collector-quickstart
 )
 
 
@@ -104,6 +105,23 @@ run() {
     five-minute)
       install -e "$repo/python" pytest
       suite examples/five_minute test_run.py
+      ;;
+    claims-dataset)
+      # Standard library only: no install.
+      "$py" "$repo/.github/scripts/check_dataset.py" --self-test
+      ;;
+    otel-quickstarts)
+      # run.sh makes its own virtual environment from $py and installs this
+      # checkout into it; the entry installs nothing here. The README of each
+      # quickstart says what it runs. Quickstart 4 is its own entry (it needs Go).
+      for option in agent N 1 2 3 5; do
+        echo "==> examples/otel/run.sh $option"
+        CAPSULE_EVIDENCE_SPEC="$repo/python[otel,agentgateway]" PYTHON=$py sh "$repo/examples/otel/run.sh" "$option"
+      done
+      ;;
+    otel-collector-quickstart)
+      echo "==> examples/otel/run.sh 4"
+      PYTHON=$py sh "$repo/examples/otel/run.sh" 4
       ;;
     *)
       echo "examples.sh: no entry $1 (examples.sh --list)" >&2

@@ -26,7 +26,10 @@ verifying what it seals.
 
 Every code block below is quoted from a runnable quickstart in
 [action-state-group/capsule-examples](https://github.com/action-state-group/capsule-examples/tree/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel),
-at the commit each link names. All six quickstarts run one scenario: a claims
+at the commit each link names. The quickstarts now live in
+[`examples/otel/`](../../examples/otel/) in this repository, where CI runs them;
+the quotes below stay pinned to that earlier commit and use the package's
+earlier name, `capsule_emit`. To run the code, use the copies in `examples/otel/`. All six quickstarts run one scenario: a claims
 agent decides claim C-1042 from a fictitious claims dataset (approve, payout
 1250.00) and then calls a payments tool. Each quickstart's README says what
 its records prove and what they do not; this page follows them.

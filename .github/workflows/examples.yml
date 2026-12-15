@@ -14,13 +14,17 @@ on:
       - "python/**"
       - "examples/**"
       - ".github/scripts/examples.sh"
+      - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
+      - "go/**"
   pull_request:
     paths:
       - "python/**"
       - "examples/**"
       - ".github/scripts/examples.sh"
+      - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
+      - "go/**"
       - "scripts/check.sh"
   schedule:
     - cron: "41 6 * * *"
@@ -43,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, five-minute]
+        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -51,17 +55,113 @@ jobs:
         with:
           python-version: "3.12"
 
+      # The Collector quickstart builds the Collector.
+      - if: matrix.entry == 'otel-collector-quickstart'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go/otelcollector/go.mod
+          cache: false
+
       - name: install and run
         env:
           ENTRY: ${{ matrix.entry }}
         run: bash .github/scripts/examples.sh "$ENTRY" python
+
+  # The OpenTelemetry quickstarts again on the oldest and newest Python the
+  # package supports, each against the latest published release and against
+  # this checkout. (The matrix above runs them on 3.12 against the checkout.)
+  otel-quickstarts:
+    name: otel quickstarts on ${{ matrix.source }} (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [release, checkout]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      # Option 4 builds the Collector from this checkout, so it has no release row.
+      - if: matrix.source == 'checkout'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go/otelcollector/go.mod
+          cache: false
+      # A failing quickstart does not skip the others; run.sh makes its own
+      # environment for each.
+      - name: run the quickstarts
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          status=0
+          for option in agent N 1 2 3 5 4; do
+            echo "::group::run.sh $option"
+            if [ "$option" = 4 ]; then
+              [ "$SOURCE" = checkout ] || { echo "::endgroup::"; continue; }
+              sh examples/otel/run.sh 4 || status=1
+            elif [ "$SOURCE" = checkout ]; then
+              CAPSULE_EVIDENCE_SPEC="$PWD/python[otel,agentgateway]" sh examples/otel/run.sh "$option" || status=1
+            else
+              sh examples/otel/run.sh "$option" || status=1
+            fi
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+  # examples/otel/demo.sh against a Jaeger service container: both lookups
+  # (span to capsule, capsule to trace) are checked from Jaeger's query API
+  # and the ledger.
+  otel-demo:
+    name: otel demo on ${{ matrix.source }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [release, checkout]
+    services:
+      # The same Jaeger image as examples/otel/demo.sh, by digest.
+      jaeger:
+        image: jaegertracing/all-in-one:1.76.0@sha256:ab6f1a1f0fb49ea08bcd19f6b84f6081d0d44b364b6de148e1798eb5816bacac
+        ports:
+          - 16686:16686
+          - 4318:4318
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: wait for Jaeger
+        run: |
+          for _ in $(seq 60); do
+            curl -fsS http://127.0.0.1:16686/api/services >/dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          echo "Jaeger did not become ready in 60 s" >&2
+          exit 1
+      - name: run the demo and check both lookups
+        env:
+          DEMO_JAEGER_URL: http://127.0.0.1:16686
+          DEMO_OTLP_ENDPOINT: http://127.0.0.1:4318/v1/traces
+          SOURCE: ${{ matrix.source }}
+        run: |
+          if [ "$SOURCE" = checkout ]; then
+            CAPSULE_EVIDENCE_SPEC="$PWD/python[otel]"
+            export CAPSULE_EVIDENCE_SPEC
+          fi
+          sh examples/otel/demo.sh
+          sh examples/otel/demo.sh check
 
   report-failure:
     # A red run on main or a nightly opens or comments on one ci-red issue
     # (asg-agent-team-ethan#409). A cancelled run is not reported.
     name: report a red main run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
-    needs: [run]
+    needs: [run, otel-quickstarts, otel-demo]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
