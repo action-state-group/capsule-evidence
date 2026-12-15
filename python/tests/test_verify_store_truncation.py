@@ -6,6 +6,7 @@ INCOMPLETE.
 """
 from __future__ import annotations
 
+import base64
 import json
 import sqlite3
 
@@ -254,7 +255,37 @@ def test_an_imported_sql_ledger_names_the_order_refusal_too(tmp_path, capsys):
     capsys.readouterr()
     code, out = _verify(ledger, capsys)
     assert code == 1, out
-    assert ORDER in out
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {ORDER}")
+    assert "changed, removed or reordered" not in out
+
+
+@pytest.mark.parametrize("damage", [reorder_then_break_the_first, swap_then_reorder])
+def test_an_imported_sql_ledger_keeps_a_real_fault_over_the_order_refusal(tmp_path, capsys, damage):
+    source = _build(tmp_path, "directory")
+    _rewrite(source, damage)
+    ledger = _copy(source, tmp_path / "sql")
+    capsys.readouterr()
+    code, out = _verify(ledger, capsys)
+    assert code == 1, out
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {MISMATCH}")
+
+
+def test_a_native_sql_checkpoint_refused_for_its_claim_order_is_named(tmp_path, capsys):
+    """The stored checkpoint sits in ``cll_meta.state`` as base64, not as a stamp entry."""
+    source = _database(tmp_path, "native")
+
+    def reorder_stored(connection):
+        ((state,),) = connection.execute("SELECT state FROM cll_meta").fetchall()
+        wire = json.loads(state)
+        statement = base64.b64decode(wire["checkpoint"]).hex()
+        wire["checkpoint"] = base64.b64encode(bytes.fromhex(_reordered(statement))).decode()
+        connection.execute("UPDATE cll_meta SET state = ?", (json.dumps(wire, separators=(",", ":")),))
+
+    ledger = _tamper(source, tmp_path, reorder_stored)
+    capsys.readouterr()
+    code, out = _verify(ledger, capsys)
+    assert code == 1, out
+    assert out.strip().splitlines()[-1].startswith(f"ledger: INVALID: {ORDER}")
 
 
 # -- a SQL ledger -------------------------------------------------------------

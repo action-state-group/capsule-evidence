@@ -1038,8 +1038,8 @@ def _checkpoint_line(path: str, keys: Iterable[bytes] = ()) -> tuple[Callable[[i
 
 #: What each bookkeeping id leaves out, as ``verify --store`` says it.
 _NOT_COVERED = {
-    "checkpoint_stamp": "a checkpoint stamp's kind, v and checkpoint_cose (the signed statement is compared "
-    "with the ledger on the ledger: line)",
+    "checkpoint_stamp": "a checkpoint stamp's kind, v and checkpoint_cose (the ledger: line says whether "
+    "the signed statement matches the ledger)",
     "checkpoint_witness_backfill": "a witness backfill's members other than checkpoint_entry_digest and witness "
     "(the witness receipt is not verified here)",
     "disclosure_record": "a disclosure record's signature and key_id (its signature is not verified here)",
