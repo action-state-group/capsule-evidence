@@ -45,7 +45,7 @@ frontmatter. `name` is lowercase-hyphenated; `description` is one line.
 that ships verbs the base skill does not teach. The renderer then emits the
 plugin shape (the install line, the guardrails, the verb table, the emission
 mechanism) and none of the base skill's four-verb teaching, demo or
-references. `skills/capsulectl-discover` is the example.
+references.
 
 `may[]`, `must_never[]`, `approval_points[]`, `evidence_policy` — the
 guardrail block, in the skill's own words. **Human-authored, not
