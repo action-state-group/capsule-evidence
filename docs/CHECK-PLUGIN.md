@@ -2,7 +2,7 @@
 
 A check plugin decides, before a consequential action runs, whether the action may run. `capsulectl record action` runs the profile's pinned check on one JSON input, reads one JSON answer, seals that answer as a capsule, and only then lets the command run. The core knows no plugin by name: any executable that speaks this contract works. `capsulectl/examples/check-allowlist` is a minimal one.
 
-A check plugin is not a `capsulectl-<name>` verb plugin. `capsulectl plugin install` is for those and refuses a check plugin (its start-up check is the verb plugins'). A check plugin is placed in a trusted plugin root and pinned on the profile, as below.
+A check plugin is not a `capsulectl-<name>` verb plugin. `capsulectl plugin install` is for those and refuses a check plugin, because it expects the start-up reply of a verb plugin. A check plugin is placed in a trusted plugin root and pinned on the profile, as below.
 
 ## The contract
 
@@ -48,11 +48,13 @@ The ask names `answer_capsule_id`. The person reads it and answers; the agent th
     capsulectl record answer --profile person --check answer.json --allow --reason "checked with the owner" --out approval.json
     capsulectl record action --profile demo --name wipe --approval approval.json -- echo wiped
 
-The rerun answers `allow_by_human` and the command runs. (Keep comments out of the command lines you paste: the approval binds the exact argument list, and an interactive zsh passes a `#` comment as arguments.)
+The rerun answers `allow_by_human` and the command runs.
 
 An approval works for the same command once; a second use says "approval used, command did not run, ask again". A name the plugin does not allow is refused (exit 8) and the command does not run.
 
 ## Verify and bundle
+
+Verify the store, then cut a checkpoint before bundling: a bundle needs one. Checkpoints are signed by their own key, not the record-signing key, so make a third key first (`capsulectl key generate -o cp.key`, which prints `CP_PUBLIC_KEY_HEX`).
 
     capsulectl verify --profile demo
     capsulectl profile update --profile demo --checkpoint-signing-key-file cp.key --checkpoint-trusted-key CP_PUBLIC_KEY_HEX
@@ -60,4 +62,7 @@ An approval works for the same command once; a second use says "approval used, c
     capsulectl bundle --profile demo --root RECORD_CAPSULE_ID --out bundle.json
     capsulectl verify --bundle bundle.json
 
-`cp.key` is a third key from `capsulectl key generate`: checkpoints are signed by their own key, not the record-signing key. A bundle needs a checkpoint first.
+## Common mistakes
+
+- Pasting a command line with a trailing `#` comment: the approval binds the exact argument list, and an interactive zsh passes the comment as arguments, so the replay is refused as a different action.
+- Replacing a key list with one key: `profile update --trusted-key`, `--trusted-cose-key` and `--checkpoint-trusted-key` each replace their whole list, so name every key that should stay.
