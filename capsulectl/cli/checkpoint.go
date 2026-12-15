@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -811,7 +812,7 @@ func addCheckpointCommands(logs *cobra.Command) {
 		if done, e := delegateLog(c, p, nil); done {
 			return e
 		}
-		key, e := PrivateKey(p.Checkpoint.Signing)
+		key, e := checkpointKey(p)
 		if e != nil {
 			return e
 		}
@@ -937,9 +938,19 @@ func CutCheckpoint(ctx context.Context, p Profile, log cll.Backend) (*cll.Checkp
 	return CutCheckpointAt(ctx, p, log, time.Now().UTC())
 }
 
+// checkpointKey is the key that signs the profile's checkpoints: its own, set
+// with --checkpoint-signing-key-file, never the record-signing key. Without
+// one the reader is told what to set rather than that a secret is malformed.
+func checkpointKey(p Profile) (ed25519.PrivateKey, error) {
+	if p.Checkpoint.Signing == (Secret{}) {
+		return nil, InputError("profile " + p.Name + " has no checkpoint signing key: set one with `capsulectl profile update --profile " + p.Name + " --checkpoint-signing-key-file FILE` (a key from `capsulectl key generate`) and trust its public key with --checkpoint-trusted-key")
+	}
+	return PrivateKey(p.Checkpoint.Signing)
+}
+
 // cutCheckpointAt is cutCheckpoint with the time the checkpoint states.
 func CutCheckpointAt(ctx context.Context, p Profile, log cll.Backend, at time.Time) (*cll.CheckpointState, error) {
-	key, e := PrivateKey(p.Checkpoint.Signing)
+	key, e := checkpointKey(p)
 	if e != nil {
 		return nil, e
 	}

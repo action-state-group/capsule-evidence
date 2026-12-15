@@ -252,7 +252,12 @@ func missingLogIDReason(p Profile) string {
 	if p.HasOwnedStore() {
 		return "profile " + p.Name + " has no log_id: the " + p.LogOwner() + " plugin keeps several logs in its store; name one with --log-id (cll list), or add a log with `capsulectl profile update --profile " + p.Name + " --log-id NAME`"
 	}
-	return "profile " + p.Name + " has no log_id, which this command needs: `capsulectl profile update --profile " + p.Name + " --log-id NAME`"
+	command := "capsulectl profile update --profile " + p.Name + " --log-id NAME"
+	if p.Type == "jsonl" {
+		// A jsonl profile must also say who keeps the log; cll is the core.
+		command += " --log cll"
+	}
+	return "profile " + p.Name + " has no log_id, which this command needs: `" + command + "`"
 }
 
 // ErrPluginStoreWrite refuses a core write on a store a plugin owns: only the
@@ -567,7 +572,7 @@ func openTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target, err e
 		return nil, err
 	}
 	if len(keys) == 0 && len(cose) == 0 && needsArtifacts {
-		return nil, InputError("artifact operations require producer trusted_keys")
+		return nil, InputError("artifact operations require producer trusted_keys: pin the key that signs this profile's records with `capsulectl profile update --profile " + p.Name + " --trusted-key PUBLIC_KEY_HEX` (the public half of the profile's signing key)")
 	}
 	db, dsn, err := connection(p)
 	if err != nil {

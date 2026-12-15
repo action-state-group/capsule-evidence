@@ -13,6 +13,9 @@ authorized?" has a checkable answer, not just your word.
     from capsule_evidence import seal
     capsule = seal(payload)   # payload: any JSON-serializable value
 
+Check what it wrote with `capsule-evidence verify --store ./capsule-ledger`
+(or `--bundle FILE` for an evidence bundle); verify needs one of the two.
+
 `capsule.capsule_id` is the content address; `capsule.signature` is a
 self-attested signature, ML-DSA-65 for a new key (signing is always on, no
 opt-out). Every call also appends to the local ledger directory

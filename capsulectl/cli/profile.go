@@ -687,7 +687,7 @@ func profileCommands() *cobra.Command {
 		f.String("jsonl-path", "", "JSONL storage directory (sets connection.database for --type jsonl)")
 		f.String("ledger", "", "A ledger directory, or a mysql:// or postgres:// URL without a user or password (sets connection.database for --type ledger; credentials go in --mysql-user and --mysql-password-file or -env)")
 		f.Bool("read-only", false, "Reject operations requiring writes")
-		f.StringSlice("trusted-key", nil, "Trusted producer public key hex (repeatable)")
+		f.StringSlice("trusted-key", nil, "Trusted producer public key hex (repeatable). On `profile update` the keys given here REPLACE the profile's whole list, so name every key that should stay trusted")
 		f.StringSlice("trusted-cose-key", nil, "Trusted producer COSE_Key hex, ML-DSA only (repeatable)")
 		f.StringSlice("checkpoint-trusted-key", nil, "Trusted checkpoint signer public key hex (repeatable)")
 		f.String("wording", "", "The wording pack this profile speaks with: an aac.wording-pack/v0 JSON file, pinned by its SHA-256; a pack that lacks a key of the core's built-in pack or of the plugin's is pinned with a notice and the whole built-in pack is used until the pack is updated; empty to go back to the built-in neutral pack")

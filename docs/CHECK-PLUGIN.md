@@ -1,0 +1,57 @@
+# Check plugins (`check-plugin/v0`)
+
+A check plugin decides, before a consequential action runs, whether the action may run. `capsulectl record action` runs the profile's pinned check on one JSON input, reads one JSON answer, seals that answer as a capsule, and only then lets the command run. The core knows no plugin by name: any executable that speaks this contract works. `capsulectl/examples/check-allowlist` is a minimal one.
+
+A check plugin is not a `capsulectl-<name>` verb plugin. `capsulectl plugin install` is for those and refuses a check plugin (its start-up check is the verb plugins'). A check plugin is placed in a trusted plugin root and pinned on the profile, as below.
+
+## The contract
+
+- Input, on stdin: `{"schema": "check-plugin-input/v0", "action": {"name", "payload_digest", "argv_digest", "payload"?}, "identity": {"operator", "developer"}, "context"?}`. The payload itself is sent only when the pin sets `send_payload`.
+- Answer, on stdout, one object: `{"schema": "check-plugin-result/v0", "decision": "allow" | "refuse" | "ask_human", "reasons": [{"code", "text"}], "plugin": {"name", "version"}}`. A refuse or ask_human answer needs at least one reason.
+- Anything else (a bad answer, a failure, a timeout, a swapped executable) pauses the action and says why.
+
+## Set one up
+
+The agent signs its records with one key; a person answers `ask_human` with another. Every key a profile must accept goes into `--trusted-key` together, because `profile update --trusted-key` replaces the whole list.
+
+1. Make the two keys: `capsulectl key generate -o agent.key` and `capsulectl key generate -o person.key` (each prints its public key).
+2. Put the plugin in a trusted plugin root and make it owned by you and not writable by others: `mkdir -p ~/.local/lib/capsulectl/plugins && cp check-allowlist ~/.local/lib/capsulectl/plugins/` (the roots are listed in the error `profile create --rules-checker` gives for any other path; `CAPSULECTL_PLUGIN_ROOTS` overrides them).
+3. Write the pin file, with the person's public key as the approver (the agent's own key is refused as an approver):
+
+       {"protocol": "check-plugin/v0",
+        "command": ["/home/you/.local/lib/capsulectl/plugins/check-allowlist", "--allow", "deploy", "--ask", "wipe"],
+        "approver_keys": ["PERSON_PUBLIC_KEY_HEX"]}
+
+4. Create the agent's profile, trusting both public keys, and initialise its store:
+
+       capsulectl profile create --name demo --type jsonl --jsonl-path ./store \
+         --signing-key-file agent.key --operator me --namespace demo \
+         --log cll --log-id demo \
+         --trusted-key AGENT_PUBLIC_KEY_HEX --trusted-key PERSON_PUBLIC_KEY_HEX \
+         --rules-checker pin.json
+       capsulectl store init --profile demo
+
+5. Create the person's profile (the same two trusted keys, its own signing key and store) and initialise it: `capsulectl profile create --name person --type jsonl --jsonl-path ./pstore --signing-key-file person.key --operator me --namespace person --log cll --log-id person --trusted-key AGENT_PUBLIC_KEY_HEX --trusted-key PERSON_PUBLIC_KEY_HEX`, then `capsulectl store init --profile person`.
+
+## Run it
+
+    capsulectl record action --profile demo --name deploy -- echo deployed      # allow: the command ran
+    capsulectl record action --profile demo --name wipe -- echo wiped           # ask_human: exit 7, did not run
+
+The ask names `answer_capsule_id`. The person reads it and answers; the agent then reruns the same command with the approval, once:
+
+    capsulectl get --profile demo --capsule-id ANSWER_ID --raw --output answer.json
+    capsulectl record answer --profile person --check answer.json --allow --reason "checked with the owner" --out approval.json
+    capsulectl record action --profile demo --name wipe --approval approval.json -- echo wiped   # allow_by_human
+
+An approval works for the same command once; a second use says "approval used, command did not run, ask again". A name the plugin does not allow is refused (exit 8) and the command does not run.
+
+## Verify and bundle
+
+    capsulectl verify --profile demo
+    capsulectl profile update --profile demo --checkpoint-signing-key-file cp.key --checkpoint-trusted-key CP_PUBLIC_KEY_HEX
+    capsulectl cll checkpoint create --profile demo
+    capsulectl bundle --profile demo --root RECORD_CAPSULE_ID --out bundle.json
+    capsulectl verify --bundle bundle.json
+
+`cp.key` is a third key from `capsulectl key generate`: checkpoints are signed by their own key, not the record-signing key. A bundle needs a checkpoint first.
