@@ -1065,21 +1065,24 @@ a2a_controls() {
 # fails here and nowhere else (#873). The container is named and labelled like a
 # database, so the EXIT trap removes it.
 a2a_image() {
-  local name rc=0
+  local name image rc=0
   name=$(db boundary-seal)
+  # The image tag carries the run's unique token, not only a pid, so two hosts
+  # on one daemon never share it.
+  image=$(printf 'capsule-emit-check-%s-boundary-seal' "${run_token:-$$}" | tr '[:upper:]' '[:lower:]')
   a2a_built=0 a2a_started=0
-  a2a_image_run "$name" || rc=$?
+  a2a_image_run "$name" "$image" || rc=$?
   # The name carries this run's pid, as every container of this script does;
   # only what this step created is removed, whatever failed.
   if ((a2a_started)); then dk rm -f "$name" > /dev/null 2>&1 || true; fi
-  if ((a2a_built)); then dk rmi -f "$name" > /dev/null 2>&1 || true; fi
+  if ((a2a_built)); then dk rmi -f "$image" > /dev/null 2>&1 || true; fi
   return "$rc"
 }
 a2a_image_run() {
-  local name=$1 probe out=
-  dk build -q -t "$name" examples/a2a-ap2/boundary-seal/server > /dev/null || return 1
+  local name=$1 image=$2 probe out=
+  dk build -q -t "$image" examples/a2a-ap2/boundary-seal/server > /dev/null || return 1
   a2a_built=1
-  dk run -d --rm --name "$name" "${run_labels[@]}" --network none "$name" > /dev/null || return 1
+  dk run -d --rm --name "$name" "${run_labels[@]}" --network none "$image" > /dev/null || return 1
   a2a_started=1
   probe="import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read().decode())"
   for _ in $(seq 30); do
