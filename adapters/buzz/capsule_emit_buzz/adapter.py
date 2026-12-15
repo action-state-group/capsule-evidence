@@ -48,6 +48,10 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
+from cll.log import AppendInput, EntryStore
+
+from capsule_evidence.artifact import Record
+from capsule_evidence.artifact import Store as ArtifactStore
 from capsule_evidence.connector import (
     BoundaryClass,
     Classification,
@@ -55,10 +59,7 @@ from capsule_evidence.connector import (
     ConnectorPort,
     classify_signal_1,
 )
-from capsule_evidence.artifact import Record
-from capsule_evidence.artifact import Store as ArtifactStore
 from capsule_evidence.produce import ActionType, Extension, Input, Result, SigningIdentity, received, sign
-from cll.log import AppendInput, EntryStore
 
 from .event import BuzzEvent, host_principal_ref
 from .record import EvidenceRecordSubject, record_subject

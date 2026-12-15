@@ -25,9 +25,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable
 
 from cll.checkpoint import (
     CheckpointRecord,
@@ -88,10 +89,10 @@ class _LeafSource:
     def scan(self, query: Any = None) -> Iterator[_Leaf]:
         return iter(list(self._leaves))
 
-    def fetch(self, capsule_id: str) -> Optional[_Leaf]:
+    def fetch(self, capsule_id: str) -> _Leaf | None:
         return next((leaf for leaf in self._leaves if leaf.capsule_id == capsule_id), None)
 
-    def verify(self, capsule_id: str) -> Optional[_Leaf]:
+    def verify(self, capsule_id: str) -> _Leaf | None:
         return self.fetch(capsule_id)
 
     def find_gaps(self) -> list:
@@ -127,7 +128,7 @@ class LogReceipt:
     leaf_seq: int
     checkpoint: CheckpointRecord
     inclusion: InclusionProof
-    consistency: Optional[ConsistencyProof] = None
+    consistency: ConsistencyProof | None = None
     witnesses: tuple[WitnessRecord, ...] = ()
 
     def to_json(self) -> dict[str, Any]:

@@ -13,12 +13,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from capsule_evidence.signing import LocalKeypairSigner
-from cll.checkpoint import WitnessRecord, verify_checkpoint_cose_offline
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from scitt_cose.receipt import build_receipt
-
 from capsule_emit_buzz.export_manifest import (
     ExportError,
     sign_manifest,
@@ -36,6 +30,12 @@ from capsule_emit_buzz.manifest_log import (
     verify_witnesses,
     witness_receipt,
 )
+from cll.checkpoint import WitnessRecord, verify_checkpoint_cose_offline
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from scitt_cose.receipt import build_receipt
+
+from capsule_evidence.signing import LocalKeypairSigner
 
 SEED = "07" * 32
 COMMUNITY = "f1cb11e0-0000-0000-0000-000000000001"

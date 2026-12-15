@@ -7,14 +7,13 @@ from __future__ import annotations
 import json
 
 import pytest
-
-from capsule_evidence.connector import BoundaryClass, ConnectorEvent, ConnectorPort
-from capsule_evidence.produce import verify_capsule, verify_envelope
-
 from capsule_emit_buzz.event import BuzzEvent
 from capsule_emit_buzz.nip01 import NostrEventError
 from nostr_helpers import PUBKEY, edited, signed
 from stores import committed, connector
+
+from capsule_evidence.connector import BoundaryClass, ConnectorEvent, ConnectorPort
+from capsule_evidence.produce import verify_capsule, verify_envelope
 
 
 def test_isinstance_connector_port():

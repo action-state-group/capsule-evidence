@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-
 from capsule_emit_buzz.export_manifest import (
     UNPINNED_EXIT,
     ExportError,

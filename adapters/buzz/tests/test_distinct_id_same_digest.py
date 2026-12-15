@@ -8,7 +8,6 @@ from __future__ import annotations
 import hashlib
 
 import pytest
-
 from capsule_emit_buzz.event import BuzzEvent
 from capsule_emit_buzz.record import EvidenceRecordSubject, record_subject
 from nostr_helpers import PUBKEY, signed

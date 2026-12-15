@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from capsule_emit_buzz.event import BuzzEvent
 from capsule_emit_buzz.nip01 import NostrEventError, serialize_for_id, verify_event
 from nostr_helpers import OTHER_KEY, edited, signed
@@ -26,7 +25,7 @@ def test_real_signed_events_from_another_implementation_verify(event):
 
 def test_the_serialization_escapes_exactly_as_nip01_says():
     assert serialize_for_id("p", 1, 1, [["t", 'a"b']], 'x\n"\\\r\t\b\fé <&>') == (
-        '[0,"p",1,1,[["t","a\\"b"]],"x\\n\\"\\\\\\r\\t\\b\\fé <&>"]'.encode("utf-8")
+        '[0,"p",1,1,[["t","a\\"b"]],"x\\n\\"\\\\\\r\\t\\b\\fé <&>"]'.encode()
     )
 
 

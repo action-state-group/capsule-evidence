@@ -24,11 +24,10 @@ import hashlib
 import json
 from pathlib import Path
 
-from coincurve import PrivateKey
-
 from capsule_emit_buzz.event import BuzzEvent
 from capsule_emit_buzz.nip01 import compute_event_id
 from capsule_emit_buzz.record import record_subject
+from coincurve import PrivateKey
 
 HERE = Path(__file__).parent
 EVENTS = HERE / "events"
