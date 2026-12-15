@@ -15,6 +15,8 @@ Each is an ordinary Agent Action Capsule, sealed from a `capsule-seal-request/v1
 `capsulectl/scripts/pr-capsule-request.sh` and anchored by `capsulectl/scripts/pr-capsule-seal.sh`. The profile adds no
 wire fields: everything below is a field the capsule format already has.
 
+The scripts post no comment. Where this page says "the PR comment", it means one the workflow posts with the `capsule_id`, as capsule-cli's `Seal PR Capsule` action does.
+
 ## Purpose label
 
 Proposed: `code_change_review`. **Unregistered.** The capsule-registry "Cross-Profile Purpose
@@ -45,7 +47,7 @@ References, each `{type, digest_alg: sha256, digest, citation_purpose}`:
 |---|---|---|---|
 | `diff_digest` | `text/x-diff` | `git diff --no-color <base>...<head>` | always |
 | `ci_result_digest` | `application/json` | the CI job name → conclusion object | always |
-| `review_digest` | `application/json` | the PR's reviews submitted at or before the decision | decision capsule only, when reviews are recorded (`record-reviews: 'true'`) |
+| `review_digest` | `application/json` | the PR's reviews submitted at or before the decision | decision capsule only, when reviews are recorded (`CAPSULE_PR_REVIEWS_JSON` is set) |
 | `prompt_digest` | `text/plain` | a prompt the PR author declared and digested themselves | only if declared |
 
 Timestamps come from git and GitHub, never the wall clock. A re-run over the same head, CI outcome
