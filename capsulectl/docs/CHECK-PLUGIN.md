@@ -47,8 +47,8 @@ The plugin is the executable the profile's `rules_checker` pin names, with
 
 ## Input: `check-plugin-input/v0`
 
-One JSON object on stdin ([schema](../capsulectl/schemas/check-plugin-input-v0.json);
-vectors in [capsulectl/schemas/check-plugin-vectors](../capsulectl/schemas/check-plugin-vectors)):
+One JSON object on stdin ([schema](../schemas/check-plugin-input-v0.json);
+vectors in [schemas/check-plugin-vectors](../schemas/check-plugin-vectors)):
 
 ```json
 {"schema":"check-plugin-input/v0",
@@ -64,7 +64,7 @@ what it then runs but does not sandbox the command. The core sends no environmen
 
 ## Output: `check-plugin-result/v0`
 
-Exactly one JSON object on stdout, exit status 0, with `reasons` always present as an array (may be empty only for `allow`) ([schema](../capsulectl/schemas/check-plugin-result-v0.json)):
+Exactly one JSON object on stdout, exit status 0, with `reasons` always present as an array (may be empty only for `allow`) ([schema](../schemas/check-plugin-result-v0.json)):
 
 ```json
 {"schema":"check-plugin-result/v0",
@@ -307,7 +307,7 @@ Verify the store, then cut a checkpoint before bundling: a bundle needs one. Che
 
 ## Writing a plugin
 
-See [capsulectl/examples/check-allowlist](../capsulectl/examples/check-allowlist): a static allow-list in
+See [examples/check-allowlist](../examples/check-allowlist): a static allow-list in
 about forty lines, with the skill it ships. Every check plugin ships its own skill;
 the base `capsulectl` skill says only to run the installed check before a
 consequential action and record its answer.
