@@ -4,15 +4,15 @@
 EvidenceRecord. It is an independent connector: it reads Buzz's public event format and
 changes nothing in Buzz, and it is not made, endorsed or supported by the Buzz project.
 
-It implements capsule-evidence's `ConnectorPort` and builds on the same `produce` and
-`artifact` pieces as the other adapters. A Buzz event is already signed by its author, so
+It implements capsule-evidence's `ConnectorPort` and builds on its `produce` and
+`artifact` modules. A Buzz event is already signed by its author, so
 it is **carried** (`produce.received()`), never sealed. The event's `id` and BIP-340
 signature are verified before anything is written; an unsigned or altered event raises a
 reason code and writes nothing.
 
 | | |
 |---|---|
-| Folder | [`adapters/buzz/`](../../adapters/buzz/) (Python package `capsule-emit-buzz`) |
+| Folder | [`adapters/buzz/`](../../adapters/buzz/) (Python package `capsule-emit-buzz`, the name it carried as a standalone repository; nothing is published from the folder) |
 | Class | `BuzzConnector` |
 | Classification | moderation decisions and releases going live are effects; agent-job progress is an observation |
 | Check | `adapters/buzz/scripts/check.sh`: the Python tests, the same connector tests against this checkout's `python/` package, and the Go parity harness over `fixtures/REGISTRY.md` |

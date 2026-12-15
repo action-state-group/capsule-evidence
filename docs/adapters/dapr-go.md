@@ -15,7 +15,7 @@ agent runs, and this one to read a signed Dapr Workflow history afterwards.
 | | |
 |---|---|
 | Folder | [`adapters/dapr/`](../../adapters/dapr/) (its own Go module, `github.com/action-state-group/capsule-evidence/adapters/dapr`) |
-| Entry point | `go run ./cmd/capsule-emit-dapr -dir <fixture-dir>` prints the capsule as JSON |
+| Entry point | `go run ./cmd/capsule-emit-dapr -dir <fixture-dir>` prints the capsule as JSON (the command keeps the name it carried as a standalone repository; nothing is published from the folder) |
 | Packages | `daprhistory` (verify the chain), `aacexport` (map to a capsule), `anchor` (optional anchoring) |
 | Check | `adapters/dapr/scripts/check.sh`: gofmt, `go mod tidy` clean, `go vet`, `go test -race`, the two example runs |
 | CI | `.github/workflows/adapter-dapr.yml`, only when the folder changes |

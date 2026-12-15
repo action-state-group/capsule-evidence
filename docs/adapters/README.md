@@ -34,7 +34,7 @@ wrapping a tool call, so they do not extend `CapsuleEmitterBase`.
 
 **Quickstarts** (copy-paste, framework-specific, five minutes): **[CrewAI](../quickstart-crewai.md)** · **[LangGraph](../quickstart-langgraph.md)**.
 
-**Don't see your framework?**  All adapters extend one ~30-line base
+**Don't see your framework?**  The Python adapters above all extend one ~30-line base
 (`CapsuleEmitterBase`) — the [Hermes page](hermes.md) shows the "any loop"
 pattern: one `after_tool(...)` call wherever your code runs a tool, and it's
 the adapter to copy wholesale if nothing else fits. Or call the top-level
