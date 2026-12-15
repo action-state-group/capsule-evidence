@@ -1,0 +1,3 @@
+### Changed (go/artifact): a purged producer key with only another signer's key supplied is `artifact.ErrKeyUnresolvable`
+
+A store opened with `artifact.ResolveStoredKeys()` now reports `artifact.ErrKeyUnresolvable` ("no key to check this signature with") from `Get` of an ML-DSA record whose stored `producer_public_key` was purged when the caller supplies no key or only keys that do not match the signature's kid, as AAC's Key discovery requires ("unresolved, a failure distinct from an invalid signature"). It still matches `artifact.ErrInvalid`. A wrong stored key, an altered capsule and a matching key whose signature fails stay `artifact.ErrInvalid` alone. ([#919](https://github.com/action-state-group/capsule-evidence/issues/919))

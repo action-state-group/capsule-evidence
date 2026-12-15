@@ -18,9 +18,11 @@ import (
 // RunStoredKeys checks, on every backend that serves Get, how a store opened with
 // artifact.ResolveStoredKeys reads an ML-DSA record whose producer key it holds:
 // a present stored key verifies; a purged one, with no key supplied, reports
-// artifact.ErrKeyUnresolvable (which also matches artifact.ErrInvalid); a wrong
-// stored key reports artifact.ErrInvalid only. It skips a backend without
-// OpenWithOptions or a shared backing (two stores over one backing).
+// artifact.ErrKeyUnresolvable (which also matches artifact.ErrInvalid), and so
+// does a purged one with only another signer's key supplied; a wrong stored key
+// reports artifact.ErrInvalid only. It skips a backend without
+// OpenWithOptions, and, on a backend without a shared backing, only the cases
+// that need two stores over one backing.
 func RunStoredKeys[B any](t *testing.T, h Harness[B]) {
 	t.Helper()
 	t.Run("stored_keys", func(t *testing.T) { runStoredKeys(t, h) })
@@ -83,11 +85,23 @@ func runStoredKeys[B any](t *testing.T, h Harness[B]) {
 		keyed := open(backing, artifact.TrustMLDSA(signer.PublicKey()), artifact.ResolveStoredKeys())
 		_, err = keyed.Get(ctx, good.CapsuleID)
 		require.NoError(t, err)
-		// A caller's wrong key is a signature that does not verify.
+		// Another signer's key matches no kid: still could not check.
 		wrong := open(backing, artifact.TrustMLDSA(other.PublicKey()), artifact.ResolveStoredKeys())
 		_, err = wrong.Get(ctx, good.CapsuleID)
 		assert.ErrorIs(t, err, artifact.ErrInvalid)
-		assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable)
+		assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable)
+	})
+
+	// The same case through one store, so a backend that cannot reopen its
+	// backing (memory) runs it too.
+	t.Run("purged key, another signer's key supplied", func(t *testing.T) {
+		good := withKey(signer.PublicKey())
+		reader := open(h.NewBacking(t), artifact.AnySigner(), artifact.ResolveKeys(other.PublicKey()), artifact.ResolveStoredKeys())
+		require.NoError(t, reader.Put(ctx, good))
+		require.NoError(t, reader.Purge(ctx, good.CapsuleID))
+		_, err := reader.Get(ctx, good.CapsuleID)
+		assert.ErrorIs(t, err, artifact.ErrInvalid)
+		assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable)
 	})
 
 	t.Run("wrong stored key", func(t *testing.T) {

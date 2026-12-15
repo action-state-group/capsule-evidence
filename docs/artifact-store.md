@@ -302,11 +302,14 @@ bindings stay, so the storage checksum is unchanged.
   a Go `jsonl` store, `put` verifies the stored record first, so one that no
   longer verifies (its [producer key](#the-producer-key-artifact) purged and no
   key given) returns `invalid` instead.
-  In Go, a `get` of such a record (opened with `artifact.ResolveStoredKeys()`, no
-  key supplied) reports `artifact.ErrKeyUnresolvable`, "no key to check this
-  signature with", which also matches `artifact.ErrInvalid`: a reader that grades
-  the two apart tests it first. A wrong stored key, or a key supplied that does
-  not match, is `artifact.ErrInvalid` alone. The code table below is unchanged.
+  In Go, a `get` of such a record (opened with `artifact.ResolveStoredKeys()`,
+  with no key supplied or only another signer's) reports
+  `artifact.ErrKeyUnresolvable`, "no key to check this signature with", which
+  also matches `artifact.ErrInvalid`: a reader that grades "could not check"
+  apart from "does not verify" tests it first. A wrong stored key, an altered
+  capsule, or a supplied key that matches the signature's kid but whose
+  signature fails is `artifact.ErrInvalid` alone. The code table below is
+  unchanged.
 - `purge` does not touch CLL entries, backups, replicas or exports.
 - Metadata and tombstones stay until a future explicit retention policy removes
   them. No backend prunes automatically.

@@ -52,9 +52,11 @@ var (
 	ErrCorrupt         = errors.New("stored record integrity failure")
 	ErrUnsupported     = errors.New("operation not supported by this store")
 	// ErrKeyUnresolvable reports an ML-DSA record whose signature cannot be
-	// checked because no key is held for it: with ResolveStoredKeys, the stored
-	// producer_public_key was purged (or never retained) and the caller supplied
-	// none. It says nothing against the signature. The error also matches
+	// checked because no key held or supplied is the one it names: with
+	// ResolveStoredKeys, the stored producer_public_key was purged (or never
+	// retained) and the caller supplied none, or only keys of other signers
+	// (AAC -07 Key discovery: unresolved, distinct from an invalid signature).
+	// It says nothing against the signature. The error also matches
 	// ErrInvalid, as every refusal to verify does, so a reader that grades it
 	// separately tests ErrKeyUnresolvable first; a wrong stored key is only
 	// ErrInvalid.
@@ -235,14 +237,15 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	}
 	e, err := emit.VerifyEnvelopeWithKeys(record.CapsuleID, record.ProducerEnvelope, keys...)
 	if err != nil {
-		// Only the missing key: a record that verifies with the keys the caller
-		// supplied, or fails for another reason, is reported as before.
+		// Only the missing key: no candidate, stored or supplied, matches the
+		// envelope's kid. A record that fails for another reason, such as a key
+		// that matches but a signature that does not, is reported as before.
 		unresolved := false
 		for _, f := range e.Findings {
 			unresolved = unresolved || f.Code == "envelope_key_unresolved"
 		}
-		if keyNotHeld != "" && len(keys) == 0 && unresolved {
-			return fmt.Errorf("%w: %w: the stored %s is %s and no key was supplied", ErrKeyUnresolvable, ErrInvalid, producerKeyName, keyNotHeld)
+		if keyNotHeld != "" && unresolved {
+			return fmt.Errorf("%w: %w: the stored %s is %s and no supplied key matches the signature's kid", ErrKeyUnresolvable, ErrInvalid, producerKeyName, keyNotHeld)
 		}
 		return fmt.Errorf("%w: envelope: %v", ErrInvalid, err)
 	}

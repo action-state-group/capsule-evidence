@@ -147,13 +147,31 @@ func TestResolveStoredKeys(t *testing.T) {
 			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "no stored key and none supplied")
 			_, err = artifact.Verify(purged, nil, on, artifact.AnySigner(), artifact.ResolveKeys(other))
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
-			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a supplied key that does not match is a signature that does not verify")
+			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a supplied key that is another signer's matches no kid: could not check")
+			assert.ErrorContains(t, err, "no supplied key matches")
+			// A key that does match the kid but a signature that fails is invalid, not unresolved.
+			broken := purged
+			broken.ProducerEnvelope = append([]byte(nil), purged.ProducerEnvelope...)
+			broken.ProducerEnvelope[len(broken.ProducerEnvelope)-1] ^= 0xff
+			_, err = artifact.Verify(broken, nil, on, artifact.TrustMLDSA(key))
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a matching key with a failing signature stays invalid")
+			// An altered capsule is invalid whatever key is held.
+			altered := purged
+			altered.Capsule = append([]byte(nil), purged.Capsule...)
+			altered.Capsule[len(altered.Capsule)/2] ^= 0x01
+			_, err = artifact.Verify(altered, nil, on, artifact.AnySigner())
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "an altered capsule stays invalid")
 			_, err = artifact.Verify(wrong, nil, on, artifact.AnySigner())
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
 			assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, "a wrong stored key stays invalid")
 			never := withStoredKey(record, artifact.Artifact{State: artifact.NeverRetained})
 			_, err = artifact.Verify(never, nil, on, artifact.AnySigner())
 			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a key never retained is not held either")
+			_, err = artifact.Verify(never, nil, on, artifact.AnySigner(), artifact.ResolveKeys(other))
+			assert.ErrorIs(t, err, artifact.ErrInvalid)
+			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a key never retained plus another signer's key is not checked either")
 			// A malformed artifact is not a key that is merely missing.
 			for name, bad := range map[string]artifact.Artifact{
 				"present without content": {State: artifact.Present},
