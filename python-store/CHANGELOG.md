@@ -4,6 +4,10 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+### Changed: checkpointed-local-log 0.16
+
+Requires `checkpointed-local-log>=0.16.0,<0.17`. The published `capsule-evidence` 0.23.0 requires cll below 0.14, so release this store only after a `capsule-evidence` that takes cll 0.16, and raise its `capsule-evidence` floor to that release.
+
 ## 0.0.4 — 2026-12-14
 
 ### Changed: the first release under the `capsule-evidence-store` name

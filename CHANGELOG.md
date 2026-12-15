@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (python): checkpointed-local-log 0.16 and agent-action-capsule's bundle extra
+
+Requires `checkpointed-local-log>=0.16.0,<0.17` (was `>=0.13.0,<0.14`) and asks for agent-action-capsule's `bundle` extra, which its bundle module needs; no code changed.
+
 ### Changed (python): helpers write only registered `verdict_class` values (#298)
 
 Three helpers wrote a `disposition.verdict_class` that agent-action-capsule's registry does not define. New records change as follows; records already sealed are not touched, and readers still accept the old values.
