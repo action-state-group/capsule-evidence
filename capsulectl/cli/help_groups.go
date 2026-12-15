@@ -58,6 +58,7 @@ var coreHelpGroup = map[string]string{
 	"commitment":  groupExpert,
 	"countersign": groupExpert,
 	"mailbox":     groupExpert,
+	"http":        groupExpert,
 
 	"cll append":     groupRecord,
 	"cll verify":     groupVerify,
@@ -75,6 +76,9 @@ var coreHelpGroup = map[string]string{
 	"mailbox poll":  groupAsk,
 	"mailbox reply": groupAsk,
 	"mailbox key":   groupExpert,
+
+	"http ask":  groupAsk,
+	"http poll": groupAsk,
 }
 
 // applyHelpGroups groups the help of root and of every parent below it. A

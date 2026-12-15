@@ -53,6 +53,8 @@
     "say.verify.history_checks_not_run": "Nothing failed, but some checks couldn't run: {checks}. Give the keys you hold for this agent to run them.",
     "say.verify.history_not_accepted": "This history wasn't accepted. The findings list the checks that didn't pass.",
     "say.verify.ledger": "Checked: every check capsulectl ran on this ledger passed. Only signed capsules count as verified evidence.",
+    "say.verify.no_history": "This file shows no history since {since}.",
+    "say.verify.no_history_undated": "This file shows no history.",
     "say.verify.not_read": "Not checked here: {kinds}, which this tool does not interpret; check these with the tool that defines them.",
     "say.verify.refused": "Part of this was refused, and the refusal is signed, so it isn't complete. Everything else in it checked out.",
     "say.verify.unable": "I couldn't check this file here.",

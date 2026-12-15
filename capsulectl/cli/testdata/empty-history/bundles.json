@@ -1,0 +1,32 @@
+{
+ "no_checkpoint": {
+  "bundle_kind": "evidence-bundle/v2",
+  "bundle_version": "2",
+  "completeness": {
+   "closure_depth": 0,
+   "payloads_mode": "none",
+   "records_mode": "complete"
+  },
+  "records": []
+ },
+ "signed": {
+  "bundle_kind": "evidence-bundle/v2",
+  "bundle_version": "2",
+  "checkpoint": {
+   "cose": "0oRYlKQDeB9hcHBsaWNhdGlvbi9jbGwtY2hlY2twb2ludCtjYm9yD6IBeCJsb2c6Y29tcG9zZWQtdmVjdG9ycy9yZXNwb25kZXItYi8yAngibG9nOmNvbXBvc2VkLXZlY3RvcnMvcmVzcG9uZGVyLWIvMgRYIL-GwxX3bFjX9kGehfDmGUm375a_uUtrdmnN-W5qFJ_EASegWIqmZGtpbmRuY2xsLWNoZWNrcG9pbnRobG9nX3NpemUBaWlzc3VlZF9hdHQyMDI2LTEwLTAyVDEyOjEyOjAwWmlwcmV2X3NpemUAamNvbW1pdG1lbnRYI4FYICKz_QCNggcu8o_TuCjdsDbh4VMcn7vDs_BgAOpwmkNKb3ByZXZfY29tbWl0bWVudEBYQMHkjhXROhy-ejdWccczJXu5WGdAlh1BkvsnfJazgtan8WuPHkQKDUobdExuGU9rb6YgiX6HfJp6_LeP38ivWAk",
+   "key_id": "bf86c315f76c58d7f6419e85f0e61949b7ef96bfb94b6b7669cdf96e6a149fc4",
+   "log_id": "log:composed-vectors/responder-b/2",
+   "mmr_size": 1,
+   "prev_root": "",
+   "prev_size": 0,
+   "root": "22b3fd008d82072ef28fd3b828ddb036e1e1531c9fbbc3b3f06000ea709a434a",
+   "timestamp": "2026-10-02T12:12:00Z"
+  },
+  "completeness": {
+   "closure_depth": 0,
+   "payloads_mode": "none",
+   "records_mode": "complete"
+  },
+  "records": []
+ }
+}

@@ -186,8 +186,10 @@ func openLedgerTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target,
 		return nil, err
 	}
 	// Without pinned keys any verified signer is admitted, as the ledger's
-	// writer does.
-	options := []artifact.Option{artifact.Admit(artifact.ClassUnsignedCapsule, artifact.ClassEntry), artifact.MaxRecordBytes(artifact.MaxRecordBytesCeiling)}
+	// writer does. An ML-DSA envelope names its key only by thumbprint, so the
+	// key the ledger stored with the record resolves it; it authorizes nothing,
+	// and an unlisted signer is then untrusted rather than a bad signature.
+	options := []artifact.Option{artifact.Admit(artifact.ClassUnsignedCapsule, artifact.ClassEntry), artifact.MaxRecordBytes(artifact.MaxRecordBytesCeiling), artifact.ResolveStoredKeys()}
 	if len(keys) == 0 && len(cose) == 0 {
 		options = append(options, artifact.AnySigner())
 	} else {

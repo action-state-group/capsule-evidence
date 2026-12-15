@@ -673,11 +673,18 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	key := "say.verify.unchanged"
 	vals := V{}
 	var notRun errChecksNotRun
+	var noHistory errNoHistory
 	switch {
 	case err == nil:
 	case errors.As(err, &notRun):
 		key = "say.verify.history_checks_not_run"
 		vals["checks"] = strings.Join(notRun.checks, ", ")
+	case errors.As(err, &noHistory):
+		key = "say.verify.no_history_undated"
+		if noHistory.since != "" {
+			key = "say.verify.no_history"
+			vals["since"] = noHistory.since
+		}
 	case errors.As(err, &errServedRefusalsOnly{}):
 		key = "say.verify.refused"
 	case errors.Is(err, ErrHistoryAnswersNoRequest):

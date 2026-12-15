@@ -871,6 +871,11 @@ func resolveSigner(dir countersignerDirectory, keyHex string) (countersignerDire
 	return match, match.Name != ""
 }
 
+// notTiedDetail is the Detail of a countersignature whose signer key matches
+// no record key of the Bundle: verification can only say the key is not tied
+// to one, never that its holder is independent (AAC #929).
+const notTiedDetail = "signed by a key not tied to any record key in this Bundle"
+
 // countersignatureReport is one countersignatures[] entry's verify outcome:
 // the three named states (not_independent / resolved / the hollow "none" case
 // the caller renders when the list is empty), "invalid" for an entry whose
@@ -887,8 +892,14 @@ type CountersignatureReport struct {
 	Receipt       string            `json:"receipt,omitempty"`
 	ReceiptDetail string            `json:"receipt_detail,omitempty"`
 	Signer        CountersignSigner `json:"signer"`
-	Independent   *bool             `json:"independent,omitempty"`
-	SignerName    string            `json:"signer_name,omitempty"`
+	// Independent is set only to false, for a signer whose key is a record key
+	// of the Bundle. It is omitted, never true, for every other report; it
+	// does not by itself say why: a resolved or unresolved_signer report
+	// omits it because its key matched no record key (not tied, which says
+	// nothing about independence), an invalid or unverified one because no
+	// matching ran. A reader takes the verdict from State.
+	Independent *bool  `json:"independent,omitempty"`
+	SignerName  string `json:"signer_name,omitempty"`
 	// SignerIndependentOf is, for a resolved entry, the independent_of list
 	// of the directory row that names the signer, as the row states it: the
 	// parties the directory says the signer is independent of. It is the
@@ -902,12 +913,14 @@ type CountersignatureReport struct {
 // verifyCountersignatures is countersign verify's testable core: it verifies
 // every countersignatures[] entry's signature over the bundle digest and its
 // statement, checks the entry's receipt when one is present, flags a
-// self-countersignature as not independent by comparing against the bundle
-// producer's trusted keys and the key the bundle's producer-key/v1 extension
-// declares, and resolves every other signer against the
-// countersigner directory. A tampered entry (bad signature, or an "over" that
-// does not match the recomputed digest) is reported "invalid", with none of
-// its checks, and the remaining entries are still verified; the verify
+// countersignature as not independent when its signer key is one of the
+// bundle's record keys (a trusted producer key, the key the bundle's
+// producer-key/v1 extension declares, or the key that signed any record in the
+// bundle: countersign/v1 signers are Ed25519, so only Ed25519 record keys can
+// match), and resolves every other signer
+// against the countersigner directory. A tampered entry (bad signature, or an
+// "over" that does not match the recomputed digest) is reported "invalid", with
+// none of its checks, and the remaining entries are still verified; the verify
 // command then exits non-zero (see hasInvalidCountersignature).
 func VerifyCountersignatures(ctx context.Context, client *http.Client, directoryURL string, bundle map[string]interface{}, trustedProducerKeys []ed25519.PublicKey) (string, []CountersignatureReport, string, error) {
 	digest, err := aacbundle.BundleDigest(bundle)
@@ -933,6 +946,7 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 	if declared, ok := DeclaredProducerKey(bundle); ok {
 		producerKeys = append(append([]ed25519.PublicKey(nil), trustedProducerKeys...), declared)
 	}
+	recordKeys := recordSignerKeys(bundle)
 	var directory *countersignerDirectory
 	var reports []CountersignatureReport
 	summary := "none"
@@ -977,18 +991,21 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 			continue
 		}
 		receiptState, receiptErr := verifyCountersignReceipt(signerKey, wire.Statement, entry.Receipt)
-		independent := true
+		tied := recordKeys[strings.ToLower(entry.Signer.KeyID)]
 		for _, key := range producerKeys {
 			if strings.EqualFold(hex.EncodeToString(key), entry.Signer.KeyID) {
-				independent = false
+				tied = true
 				break
 			}
 		}
-		report := CountersignatureReport{Signer: entry.Signer, Independent: &independent, Checks: entry.Statement.Checks, RecomputedAt: entry.Statement.RecomputedAt, Receipt: receiptState}
+		report := CountersignatureReport{Signer: entry.Signer, Detail: notTiedDetail, Checks: entry.Statement.Checks, RecomputedAt: entry.Statement.RecomputedAt, Receipt: receiptState}
 		if receiptErr != nil {
 			report.ReceiptDetail = receiptErr.Error()
 		}
-		if !independent {
+		if tied {
+			notIndependent := false
+			report.Independent = &notIndependent
+			report.Detail = ""
 			report.State = "not_independent"
 			reports = append(reports, report)
 			continue
@@ -1017,6 +1034,23 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 		}
 	}
 	return digest, reports, summary, nil
+}
+
+// recordSignerKeys is the lowercase hex of every Ed25519 key that authored a
+// record of the bundle: RecordSigner verifies the record's own signature, so a
+// record that does not verify names no key. A countersign/v1 signer key is
+// Ed25519, so a record signed with another algorithm can never match it; no
+// trusted candidates are passed because the Ed25519 key is read from the
+// record's own key_id.
+func recordSignerKeys(bundle map[string]interface{}) map[string]bool {
+	keys := map[string]bool{}
+	records, _ := bundle["records"].([]interface{})
+	for _, record := range records {
+		if signer, ok := envelope.RecordSigner(record, nil); ok && signer.Alg == envelope.COSEAlgorithmEdDSA {
+			keys[hex.EncodeToString(signer.PublicKey)] = true
+		}
+	}
+	return keys
 }
 
 // hasInvalidCountersignature returns an error naming the first invalid entry,

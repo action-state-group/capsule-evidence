@@ -162,3 +162,55 @@ func TestVerifyBundleReadsAParentWitnessChainInAComposedMember(t *testing.T) {
 	assert.Equal(t, "INVALID", report["verdict"])
 	assert.ErrorIs(t, err, ErrBundleInvalid, "a failing member chain fails the container")
 }
+
+// A bundle whose own checkpoint is covered but whose nested parent
+// checkpoint no key covers is INCOMPLETE, as AAC's strict verdict reads it,
+// not VALID (capsule-cli#813). The uncovered checkpoint is an ML-DSA one: no
+// key for it is given here.
+func TestVerifyBundleParentWitnessCheckpointNoKeyCoversIsIncomplete(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	raw, err := os.ReadFile(filepath.Join("testdata", "parent-log-witness", "cases.json"))
+	require.NoError(t, err)
+	var doc struct {
+		WitnessDirectory json.RawMessage `json:"witness_directory"`
+		Cases            []struct {
+			ID     string                 `json:"id"`
+			Bundle map[string]interface{} `json:"bundle"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &doc))
+	rawCose, err := os.ReadFile(filepath.Join("testdata", "parent-log-witness", "mldsa-checkpoint.json"))
+	require.NoError(t, err)
+	var fixture struct {
+		Cose string `json:"cose"`
+	}
+	require.NoError(t, json.Unmarshal(rawCose, &fixture))
+	dir := t.TempDir()
+	directory := filepath.Join(dir, "witnesses.json")
+	require.NoError(t, os.WriteFile(directory, doc.WitnessDirectory, 0o600))
+	// Only the parent is swapped: a different earlier checkpoint breaks the
+	// entry's inclusion path, which fails for its own reason.
+	for _, member := range []string{"parent"} {
+		t.Run(member, func(t *testing.T) {
+			var value map[string]interface{}
+			for _, c := range doc.Cases {
+				if c.ID == "pos-witnessed-part" {
+					value = c.Bundle
+				}
+			}
+			require.NotNil(t, value)
+			block := value["extensions"].(map[string]interface{})["parent-log-witness/v1"].(map[string]interface{})
+			block[member].(map[string]interface{})["checkpoint"].(map[string]interface{})["cose"] = fixture.Cose
+			encoded, err := json.Marshal(value)
+			require.NoError(t, err)
+			path := filepath.Join(dir, member+".json")
+			require.NoError(t, os.WriteFile(path, encoded, 0o600))
+			result, err := verifyWithDirectory(t, path, directory)
+			assert.Equal(t, "INCOMPLETE", result["verdict"])
+			assert.Equal(t, 3, ExitCode(err))
+			parent := result["extensions"].([]interface{})[0].(map[string]interface{})["parent_witness"].(map[string]interface{})
+			assert.Equal(t, "withheld", parent["status"])
+			assert.Equal(t, []interface{}{"checkpoint_unverified"}, parent["findings"])
+		})
+	}
+}

@@ -369,6 +369,7 @@ func SafeError(err error) string {
 		// The plugin said it on stderr already.
 		return ""
 	}
+	var noHistory errNoHistory
 	var fileErr *InputFileError
 	var summary *summaryError
 	var hintErr *hintError
@@ -391,7 +392,7 @@ func SafeError(err error) string {
 		// one-line summary is left to print.
 		return summary.Error()
 	case errors.Is(err, artifact.ErrUntrustedSigner):
-		return "producer is not authorized by the profile trusted_keys"
+		return "producer is not authorized by the profile trusted_keys or trusted_cose_keys"
 	case errors.Is(err, ErrInput):
 		return ErrInput.Error()
 	case errors.Is(err, ErrConflict):
@@ -404,6 +405,11 @@ func SafeError(err error) string {
 		return "history checks out but answers no request"
 	case errors.As(err, new(errChecksNotRun)):
 		return "history checks could not run: a key was not given"
+	case errors.As(err, &noHistory):
+		if noHistory.since != "" {
+			return "no history since " + noHistory.since
+		}
+		return "no history"
 	case errors.Is(err, ErrPartial):
 		return ErrPartial.Error()
 	case errors.Is(err, ErrBundleInvalid):
@@ -504,6 +510,7 @@ func buildTree(discover bool, extra []*cobra.Command) (*cobra.Command, []string)
 	root.AddCommand(keyCommands())
 	root.AddCommand(commitmentCommands())
 	root.AddCommand(mailboxCommands())
+	root.AddCommand(httpCommands())
 	root.AddCommand(bundleCommands()...)
 	root.AddCommand(countersignCommands())
 	store := &cobra.Command{Use: "store", Short: "Initialize the profile's artifact and CLL store"}
@@ -653,7 +660,7 @@ func buildTree(discover bool, extra []*cobra.Command) (*cobra.Command, []string)
 		return nil
 	}
 	verify.Flags().String("witness-directory", "", "With --bundle: a witness directory (witnesses.json format) naming the witnesses and keys whose receipts to check; without it no receipt is checked")
-	verify.Flags().String("history", "", "A History file: a one-file personal_history_basic/1 (the profile's §8.2 form), a served standard_history/1, standard_history/3, standard_history/4 or standard_history/5 answer {history, request, reply} (or a staple file as a plugin's staple command prints it, {derivation, staple: {request, reply}}), a stapled history_card/1 or history_card/2 (an evidence-commitment/1 or a {history: \"history_card/1\" or \"history_card/2\", request, reply} file), an inference-service-history/0, /1 or /2 file {history, definition, request, reply} (the definition is the file's and its profile must be the same revision as the file's history: compare its definition_digest with the one you hold; when the answer publishes verdict_counts, artifact_form, units, labels, period_alignment and period_floor are NOT_CHECKED rather than PASS and it is not ACCEPTED, exit 3 if nothing failed), or a personal_history_outcome/1 file {history, definition, exchanges, evidence, openings}, chosen by its own id; its envelopes and History properties are checked offline, from the file alone, with agent-action-capsule's verifier (the card of a served standard_history answer is checked by the checker a plugin declares for its token, see docs/PLUGINS.md)")
+	verify.Flags().String("history", "", "A History file: a one-file personal_history_basic/1 (the profile's §8.2 form), a served standard_history/1, standard_history/3, standard_history/4 or standard_history/5 answer {history, request, reply} (or a staple file as a plugin's staple command prints it, {derivation, staple: {request, reply}}), a stapled history_card/1 or history_card/2 (an evidence-commitment/1 or a {history: \"history_card/1\" or \"history_card/2\", request, reply} file), an inference-service-history/0, /1 or /2 file {history, definition, request, reply} (the definition is the file's and its profile must be the same revision as the file's history: compare its definition_digest with the one you hold), or a personal_history_outcome/1 file {history, definition, exchanges, evidence, openings}, chosen by its own id; its envelopes and History properties are checked offline, from the file alone, with agent-action-capsule's verifier (the card of a served standard_history answer is checked by the checker a plugin declares for its token, see docs/PLUGINS.md)")
 	verify.Flags().StringArray("holder-key", nil, "With --history: a holder key you accept, as 64 lowercase hex characters, obtained from the holder by another channel (repeat for each); without one no History is accepted")
 	verify.Flags().StringArray("receipt", nil, "With --history on a personal_history_basic/1, standard_history or stapled history_card file: a witness receipt (a COSE Receipt file) over the History's anchor, beside the card (repeat for each); with none, anchor_witnessed is NOT_PRESENT")
 	verify.Flags().String("counterparty-key", "", "With --history on a stapled history_card/1 or history_card/2 (a commitment or a {history, request, reply} file): the key you hold for the staple's sender, as 64 lowercase hex characters, from the deal or request you hold, never from the staple; without it the sender is not checked and the staple is not ACCEPTED")

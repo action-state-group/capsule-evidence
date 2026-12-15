@@ -88,6 +88,9 @@ type assessEnv struct {
 	newReader   ExtensionReaderFactory
 	readerError error
 	unchecked   map[[2]string]bool
+	// noHistory: the assessed bundle is a well-formed empty-history Bundle
+	// whose only shortfalls are the ones an empty history always has.
+	noHistory bool
 }
 
 // options are the AAC verifier options of this assessment. The only ML-DSA

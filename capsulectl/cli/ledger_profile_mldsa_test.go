@@ -5,6 +5,7 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -136,12 +139,116 @@ func TestLedgerTrustsMLDSARecordsUnderListedKeys(t *testing.T) {
 	_, err := ledgerRaw(t, ed)
 	assert.Error(t, err)
 
-	// The stored producer_public_key grants an unlisted signer nothing.
+	// Only an Ed25519 key listed: both ML-DSA signers are untrusted.
+	trustLedger(t, records, "ed25519")
+	code, v, all = verifyLed(t)
+	assert.Equal(t, 3, code, all)
+	assert.Empty(t, v["failed"], all)
+	assert.Equal(t, []string{mldsa65, mldsa87}, refused(v, "could_not_check"), all)
+
+	// The stored producer_public_key grants an unlisted signer nothing: the
+	// record is not checked, never failed, and get refuses it.
 	trustLedger(t, records, "mldsa87", "ed25519")
-	_, v, all = verifyLed(t)
-	assert.Equal(t, []string{mldsa65}, refused(v, "failed"), all)
+	code, v, all = verifyLed(t)
+	assert.Equal(t, 3, code, all)
+	assert.Empty(t, v["failed"], all)
+	assert.Equal(t, []string{mldsa65}, refused(v, "could_not_check"), all)
 	_, err = ledgerRaw(t, mldsa65)
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, artifact.ErrUntrustedSigner)
+	code, out, errOut := runCapsulectl(t, "get", "--profile", "led", "--capsule-id", mldsa65)
+	assert.NotEqual(t, 0, code, out+errOut)
+	assert.Contains(t, out+errOut, "not authorized by the profile trusted_keys or trusted_cose_keys")
+
+	code, out, errOut = runCapsulectl(t, "cll", "list", "--profile", "led")
+	assert.Equal(t, 0, code, out+errOut)
+	assert.Contains(t, out, mldsa65)
+}
+
+// A profile with no trusted key admits any signer, and reads ML-DSA records
+// with the key the ledger stored beside each.
+func TestLedgerWithNoTrustedKeyReadsMLDSARecords(t *testing.T) {
+	_, records := mldsaLedger(t)
+	code, v, all := verifyLed(t)
+	assert.Equal(t, 3, code, all) // the originals only
+	assert.Empty(t, v["failed"], all)
+	assert.Empty(t, refused(v, "could_not_check"), all)
+	for _, name := range []string{"mldsa65", "mldsa87"} {
+		record, err := ledgerRaw(t, records[name].CapsuleID)
+		require.NoError(t, err)
+		assert.Equal(t, records[name].CapsuleID, record["capsule_id"])
+	}
+}
+
+// editStoredKey rewrites a record's producer_public_key artifact (another
+// key's bytes, or purged when content is nil) and the store's row checksum, so
+// the edit is judged as a key, not as a damaged row.
+func editStoredKey(t *testing.T, dir, id string, content []byte) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, ledgerFile))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, db.Close()) }()
+	store, err := artifactsqlite.New(db, ledgerName, nil, artifact.AnySigner(), artifact.ResolveStoredKeys())
+	require.NoError(t, err)
+	record, err := store.Get(t.Context(), id)
+	require.NoError(t, err)
+	at := slices.IndexFunc(record.Artifacts, func(a artifact.Artifact) bool { return a.Name == "producer_public_key" })
+	require.GreaterOrEqual(t, at, 0)
+
+	const where = ` WHERE capsule_id = ? AND name = 'producer_public_key'`
+	var result sql.Result
+	if content == nil {
+		record.Artifacts[at].State, record.Artifacts[at].Content = artifact.Purged, nil
+		result, err = db.ExecContext(t.Context(), `UPDATE capsule_store_artifacts SET content_bytes = NULL, retention_state = 'purged', purged_at = '2026-01-01T00:00:00.000Z'`+where, id)
+	} else {
+		sum := sha256.Sum256(content)
+		record.Artifacts[at].Content, record.Artifacts[at].ContentSHA256 = content, hex.EncodeToString(sum[:])
+		result, err = db.ExecContext(t.Context(), `UPDATE capsule_store_artifacts SET content_bytes = ?, content_sha256 = ?`+where, content, record.Artifacts[at].ContentSHA256, id)
+	}
+	require.NoError(t, err)
+	rows, err := result.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, rows)
+
+	checksum, err := record.StorageChecksum()
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET record_sha256 = ? WHERE capsule_id = ?`, checksum, id)
+	require.NoError(t, err)
+}
+
+func TestLedgerFailsAWrongStoredKey(t *testing.T) {
+	dir, records := mldsaLedger(t)
+	id := records["mldsa65"].CapsuleID
+	other, err := hex.DecodeString(records["mldsa87"].PublicKey)
+	require.NoError(t, err)
+	editStoredKey(t, dir, id, other)
+	// The right key in the list does not rescue a wrong stored one.
+	trustLedger(t, records, "mldsa65", "mldsa87", "ed25519")
+	code, v, all := verifyLed(t)
+	assert.Equal(t, 1, code, all)
+	assert.Equal(t, []string{id}, refused(v, "failed"), all)
+	// Refused for the signature, not as a damaged store row.
+	assert.Contains(t, findings(v, "failed"), "envelope_key_unresolved", all)
+}
+
+func TestLedgerPurgedStoredKeyNeedsTheListedKey(t *testing.T) {
+	dir, records := mldsaLedger(t)
+	id := records["mldsa65"].CapsuleID
+	editStoredKey(t, dir, id, nil)
+	trustLedger(t, records, "mldsa65", "mldsa87", "ed25519")
+	code, v, all := verifyLed(t)
+	assert.Equal(t, 3, code, all) // the originals only
+	assert.Empty(t, refused(v, "failed"), all)
+	assert.Empty(t, refused(v, "could_not_check"), all)
+	// Unlisted, or with no list at all, nothing can resolve the signature, and
+	// the library reports that as an invalid envelope.
+	for _, listed := range [][]string{{"mldsa87", "ed25519"}, {}} {
+		trustLedger(t, records, listed...)
+		code, v, all = verifyLed(t)
+		assert.Equal(t, 1, code, all)
+		assert.Equal(t, []string{id}, refused(v, "failed"), all)
+		_, err := ledgerRaw(t, id)
+		assert.ErrorIs(t, err, artifact.ErrInvalid)
+	}
 }
 
 func TestLedgerRefusesABadTrustedCOSEKey(t *testing.T) {

@@ -31,7 +31,10 @@ const RemoteProfileType = "mesh-plugin"
 // it the plugin wraps the answer with its own verification; the book verbs
 // verify everything themselves.) The plugin names its node as the
 // request's requester_id when the request names none, which would change
-// the bytes the party digests: the book verbs always name it themselves.
+// the bytes the party digests, and the draft's carriage rule 1 forbids a
+// carriage to re-serialize: ask refuses such a request. The book verbs
+// always name it themselves. A plugin holding a signing key can still add
+// members to an unsigned request, which this client cannot prevent (#822).
 const meshEvidenceRequestPath = "/api/plugins/capsules/tools/mesh_evidence_request"
 
 // maxMeshAnswerBytes bounds one answer read from the node. A range answer is
@@ -99,6 +102,12 @@ func openEvidenceDoor(p Profile) (meshPluginDoor, error) {
 // and re-encodes it (serde_json with key order preserved) before the party
 // digests it, and canonical bytes come through that round trip unchanged.
 func (d meshPluginDoor) ask(ctx context.Context, party string, request []byte) ([]byte, error) {
+	// The member name is matched exactly, as the plugin matches it.
+	var members map[string]json.RawMessage
+	var named string
+	if json.Unmarshal(request, &members) != nil || json.Unmarshal(members["requester_id"], &named) != nil || named == "" {
+		return nil, InputError("the request names no requester_id: the mesh plugin would name its own node and change the bytes the party digests; name requester_id in the request")
+	}
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)
 	enc.SetEscapeHTML(false)

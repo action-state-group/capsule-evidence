@@ -133,16 +133,11 @@ func verifyInferenceHistory(c *cobra.Command, raw []byte, holderKeys []string) (
 			}
 		}
 		r.Findings = append(r.Findings, notPassing("envelope", r.Envelope)...)
-		if hasVerdictCounts(res.Exchange.Reply.Artifact) {
-			// Exit 3 is "nothing failed": a FAIL anywhere in the report keeps exit 1.
-			r.unchecked = res.Accepted && !anyFail(r.Envelope, res.Properties, res.Coverage.Properties)
+		// AAC can accept an exchange whose envelope has a FAIL it reports
+		// (verification_content without verification fails verification_binding),
+		// and a report that shows a FAIL is never ACCEPTED.
+		if anyFail(r.Envelope) {
 			res.Accepted = false
-			for _, p := range verdictCountsProperties {
-				if res.Properties[p] == evidencerequest.StatusPass {
-					res.Properties[p] = evidencerequest.StatusNotChecked
-				}
-			}
-			r.Findings = append(r.Findings, strings.Join(verdictCountsProperties, ", ")+": not checked for verdict_counts (agent-action-capsule#723)")
 		}
 		r.Findings = append(r.Findings, notPassing("history", res.Properties)...)
 		if !res.Accepted && len(r.Findings) == 0 {
@@ -163,24 +158,6 @@ func anyFail(statuses ...map[string]string) bool {
 		}
 	}
 	return false
-}
-
-// verdictCountsProperties are the History properties that also cover the
-// verdict_counts member (the properties AAC's verdict counts vectors fail).
-var verdictCountsProperties = []string{"artifact_form", "units", "labels", "period_alignment", "period_floor"}
-
-// hasVerdictCounts reports whether the answer's Artifact publishes the
-// verdict_counts member. AAC's Go evaluator does not read it under any revision
-// (agent-action-capsule#723), so a PASS does not cover it. Remove with the AAC
-// release that reads it.
-func hasVerdictCounts(artifact []byte) bool {
-	v, err := evidencerequest.DecodeJSON(artifact)
-	if err != nil {
-		return false
-	}
-	m, _ := v.(map[string]any)
-	_, ok := m["verdict_counts"]
-	return ok
 }
 
 // outcomePolicy is the reader's own Outcome policy (PO §8.4): the
