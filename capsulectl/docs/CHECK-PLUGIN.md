@@ -7,6 +7,8 @@ contract is run the same way, and every answer it gives is sealed.
 
 A check plugin is not a `capsulectl-<name>` verb plugin. `capsulectl plugin install` is for those and refuses a check plugin, because it expects the start-up reply of a verb plugin. A check plugin is placed in a trusted plugin root and pinned on the profile, as in the walkthrough below.
 
+This contract is one of the two extension points in [EXTENSION-SEAM.md](EXTENSION-SEAM.md); the other is a plugin that runs after the work.
+
 ## Where it sits
 
 ```

@@ -6,6 +6,8 @@ plugin boundary is deliberately narrow: **base verbs work against any
 service, carry no account logic, and a plugin can extend the surface but can
 never change what a core verb -- especially `verify` -- says.**
 
+Where a plugin of your own plugs in, before an action and after the work, is [EXTENSION-SEAM.md](EXTENSION-SEAM.md); both points use contracts already in this repository.
+
 ## What a plugin is
 
 A plugin is a single executable file named `capsulectl-<name>` on one of the

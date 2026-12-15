@@ -1,0 +1,1 @@
+{"kind":"check-answer/v0","action_digest":"<hex>","input_sha256":"<hex>","raw_output_sha256":"<hex>","effective_decision":"allow","reasons":[],"plugin":{"name":"sh","version":"1"},"answer":{"schema":"check-plugin-result/v0","decision":"allow","reasons":[],"plugin":{"name":"sh","version":"1"}}}
