@@ -17,7 +17,7 @@ The agent signs its records with one key; a person answers `ask_human` with anot
 This walk-through keeps both keys in one account to show the flow. That is a demonstration, not independent approval: an agent that can read `person.key` can answer for the person. In use, the approver's private key stays with the person, on their own machine, and only its public key is pinned.
 
 1. Make the two keys: `capsulectl key generate -o agent.key` and `capsulectl key generate -o person.key` (each prints its public key).
-2. Build the example from this repository (`cd capsulectl && go build -o check-allowlist ./examples/check-allowlist`) and put the executable in a trusted plugin root, owned by you and not writable by others: `mkdir -p ~/.local/lib/capsulectl/plugins && cp check-allowlist ~/.local/lib/capsulectl/plugins/` (the roots are listed in the error `profile create --rules-checker` gives for any other path; `CAPSULECTL_PLUGIN_ROOTS` overrides them).
+2. Build the example from this repository (`(cd capsulectl && go build -o ../check-allowlist ./examples/check-allowlist)`, in a subshell so the commands below keep running from the directory that holds your keys) and put the executable in a trusted plugin root, owned by you and not writable by others: `mkdir -p ~/.local/lib/capsulectl/plugins && cp check-allowlist ~/.local/lib/capsulectl/plugins/` (the roots are listed in the error `profile create --rules-checker` gives for any other path; `CAPSULECTL_PLUGIN_ROOTS` overrides them).
 3. Write the pin file, with the person's public key as the approver (the agent's own key is refused as an approver):
 
        {"protocol": "check-plugin/v0",

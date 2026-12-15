@@ -822,5 +822,5 @@ func appendRecord(ctx context.Context, log cll.Backend, capsuleID string) (cll.E
 // trustedKeysHint is the message when artifact operations have no producer key
 // to trust, with the command that fixes it.
 func trustedKeysHint(profile string) string {
-	return "artifact operations require producer trusted_keys: pin the public key of the producer that signed the records with `capsulectl profile update --profile " + profile + " --trusted-key PUBLIC_KEY_HEX` (--trusted-cose-key for an ML-DSA key); this replaces the profile's whole key list"
+	return "artifact operations require producer trusted_keys: pin the public key of the producer that signed the records with `capsulectl profile update --profile " + profile + " --trusted-key PUBLIC_KEY_HEX` (an ML-DSA key goes in --trusted-cose-key COSE_KEY_HEX instead); each flag replaces its whole list"
 }
