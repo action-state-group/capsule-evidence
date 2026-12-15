@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.28.0
 	github.com/action-state-group/capsule-evidence/go v0.0.0-00010101000000-000000000000
-	github.com/action-state-group/checkpointed-local-log/go v0.6.0
+	github.com/action-state-group/checkpointed-local-log/go v0.7.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.9.0
 	github.com/go-sql-driver/mysql v1.10.1
