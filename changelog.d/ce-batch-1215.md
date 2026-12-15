@@ -13,3 +13,7 @@ The ledger no longer reads a private attribute of the log's store, and `python/p
 ### Changed (docs): the README no longer says a witness confirms a log was not rewritten
 
 A witness's stamp shows that a checkpoint, and the records it commits to in their order, existed by the stamp's time; the README and `docs/checkpoint.md` now say that and point to the check that catches a deleted or reordered record. ([#852](https://github.com/action-state-group/capsule-evidence/issues/852))
+
+### Added (go/store, rust): `PolicyRecordProof.may_be_unservable` stops `policy_check` blaming a responder for refusing a record it never serves
+
+A refusal `no_such_subject` for a record the responder signed and may never serve (it cites a pack the asker cannot show is not a conduct pack, or it is a request-answered, disclosure or policy record) was read as `MISMATCH`. When the asker sets the new optional member (`MayBeUnservable` in Go, `may_be_unservable` in Rust and in the evidence JSON), the result is `NOT_CHECKED`; without it nothing changes. A caller that does not set it, such as Mesh's `policy_check`, keeps the old result. ([#835](https://github.com/action-state-group/capsule-evidence/issues/835))
