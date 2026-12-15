@@ -33,7 +33,7 @@ earlier name, `capsule_emit`. To run the code, use the copies in `examples/otel/
 
 The Python package was named `capsule-emit` up to 0.22.0 and is `capsule-evidence`
 from 0.23.0 (import `capsule_evidence`). This page says `capsule-evidence` for the
-package today and `capsule-emit` only for a release published under the earlier name.
+package today and `capsule-emit` only for a release or module path published under the earlier name.
 
 All six quickstarts run one scenario: a claims
 agent decides claim C-1042 from a fictitious claims dataset (approve, payout
