@@ -19,3 +19,17 @@ a795e5575fcc2df96d218a1d634e2526671c27e9
 59efb70863784776bae477bec8ccb17e185cd280
 3cd123341c85fe313e75b29f8aada4c33d1e8701
 2fc75c01aa2aa43a478e2d6bf2eeda707a82e795
+
+# Commits imported from capsule-emit-dapr and capsule-emit-buzz (#856) that carry no Signed-off-by line.
+# Each entry is the commit's SHA after `git filter-repo --to-subdirectory-filter`; the comment above it names the original SHA.
+# Their author is Steven Mih; the commits predate the sign-off rule and no sign-off is added for him.
+# action-state-group/capsule-emit-dapr@53f1af92a335 Steven Mih | Rename to capsule-emit-dapr
+a3144353b73bc14b5b751d70de29b9e9eba3989c
+# action-state-group/capsule-emit-dapr@c1d3bab9f1e0 Steven Mih | Use the canonical Apache-2.0 license text
+4047d3dab44415b1359b37ae4274c36392582cb4
+# action-state-group/capsule-emit-dapr@987e28933316 Steven Mih | Initial commit: Dapr 1.18 signed workflow history -> Agent Action Capsule
+fab930e8ff101ccfc083461d3151fb0f6904daeb
+# action-state-group/capsule-emit-buzz@af3b051a2611 Steven Mih | test: a later export missing its from_seq entry is refused by name (#5)
+1a69a12062ed71c7ba79f0008176756ce464f7c1
+# action-state-group/capsule-emit-buzz@bf2a9a22996f Steven Mih | Initial commit
+c16d051fb913a9f514a1f2524f7c9b8aff4ff09e
