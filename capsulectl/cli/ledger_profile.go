@@ -377,18 +377,15 @@ func ledgerGet(ctx context.Context, t *Target, id string) (artifact.Record, erro
 	return ledgerRecord(ctx, t, id)
 }
 
-// ledgerOfflinePlugins are the plugins of commands that were core commands which
-// never read or wrote a profile's log (they check or fold the files they are
-// given), so a ledger profile named by --profile or the environment does not
-// stop them now that they run as plugins.
-// The match is by the name the plugin reports, as every plugin check here is: a
-// plugin on a trusted root already runs with the user's permissions, so this
-// guard stops a mistaken command, not a hostile plugin.
-var ledgerOfflinePlugins = map[string]bool{"contract": true, "discover": true, "judge": true, "calibration": true, "map": true, "settlement": true}
-
-// ledgerOfflinePlugin reports whether c is the placeholder of one of them.
+// ledgerOfflinePlugin reports whether c is the placeholder of a plugin whose
+// handshake declares ledger_offline: it never reads or writes a profile's log
+// (it checks or folds the files it is given), so a ledger profile named by
+// --profile or the environment does not stop it. The declaration is the
+// plugin's own word, which the core does not check, as every plugin check here
+// is: a plugin on a trusted root already runs with the user's permissions, so
+// this guard stops a mistaken command, not a hostile plugin.
 func ledgerOfflinePlugin(c *cobra.Command) bool {
-	return ledgerOfflinePlugins[c.Annotations[pluginAnnotation]]
+	return c.Annotations[ledgerOfflineAnnotation] == "true"
 }
 
 // guardLedger refuses, on a ledger profile, every command that writes, every
@@ -399,7 +396,7 @@ func guardLedger(root *cobra.Command) {
 		"store init": "error.ledger.write", "publish": "error.ledger.write", "cll append": "error.ledger.write",
 		"cll checkpoint create": "error.ledger.checkpoint", "cll checkpoint publish": "error.ledger.checkpoint",
 		"cll checkpoint cadence": "error.ledger.checkpoint", "cll checkpoint status": "error.ledger.checkpoint",
-		"record action": "error.ledger.write", "record answer": "error.ledger.write", "result build": "error.ledger.write",
+		"record action": "error.ledger.write", "record answer": "error.ledger.write",
 		"bundle": "error.ledger.write", "disclose": "error.ledger.write", "permalink": "error.ledger.write",
 		"countersign request": "error.ledger.write",
 	}
@@ -412,7 +409,7 @@ func guardLedger(root *cobra.Command) {
 		pluginName := c.Annotations[pluginAnnotation]
 		plugin := pluginName != "" && !ledgerOfflinePlugin(c)
 		if plugin {
-			key = "error.ledger.write"
+			key = "error.ledger.plugin"
 		}
 		run := c.RunE
 		if key == "" || run == nil {

@@ -436,7 +436,11 @@ type pluginInfo struct {
 	// the plugin's keys in the core's process too (narration.go
 	// profilePacks). An older capsulectl ignores the member.
 	Wording json.RawMessage `json:"wording,omitempty"`
-	path    string
+	// LedgerOffline is the plugin's own word that it never reads or writes a
+	// profile's log, so a ledger profile does not stop it (ledger_profile.go).
+	// Absent or null is false. An older capsulectl ignores the member.
+	LedgerOffline bool `json:"ledger_offline,omitempty"`
+	path          string
 	// checked is the path the handshake executed. For a discovered plugin
 	// that is the resolved path the trust walk judged, and presentations
 	// load beside it; install's handshake on a file it staged itself sets it
@@ -524,6 +528,7 @@ func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string
 	// never through the struct tag, which matches any case and keeps the
 	// last of a repeated member.
 	info.HistoryCheckers = exactHistoryCheckers(out)
+	info.LedgerOffline = exactLedgerOffline(out)
 	info.path, info.checked = argv0, execPath
 	return info, nil
 }
@@ -533,19 +538,37 @@ func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string
 // value that names no token when it is repeated or spelled in another case,
 // so the declaration cannot be erased or replaced by a look-alike member.
 func exactHistoryCheckers(raw []byte) json.RawMessage {
-	// Text decoding would repair (invalid UTF-8, a lone surrogate escape)
-	// can hide a token behind a look-alike, so the whole answer is refused
-	// as a declaration.
-	if !utf8.Valid(raw) || loneSurrogateEscape(raw) {
+	value, ambiguous := exactHandshakeMember(raw, "history_checkers")
+	if ambiguous {
 		return json.RawMessage(`"ambiguous"`)
+	}
+	return value
+}
+
+// exactLedgerOffline is true only when the handshake carries ledger_offline
+// once, spelled exactly, with the value true. A repeated or differently
+// cased member, or an answer that is not valid UTF-8, is no declaration, so
+// a look-alike cannot overwrite an explicit false (the struct tag would take
+// the last of them).
+func exactLedgerOffline(raw []byte) bool {
+	value, ambiguous := exactHandshakeMember(raw, "ledger_offline")
+	return !ambiguous && string(value) == "true"
+}
+
+// exactHandshakeMember is the top-level member of the handshake object named name,
+// found by its exact name: its raw value when it appears once, nil when
+// absent. ambiguous reports a member repeated or spelled in another case, and
+// text decoding would repair (invalid UTF-8, a lone surrogate escape) that can
+// hide a member behind a look-alike.
+func exactHandshakeMember(raw []byte, name string) (value json.RawMessage, ambiguous bool) {
+	if !utf8.Valid(raw) || loneSurrogateEscape(raw) {
+		return nil, true
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-		return nil
+		return nil, false
 	}
-	var value json.RawMessage
 	seen := 0
-	ambiguous := false
 	for d.More() {
 		key, err := d.Token()
 		if err != nil {
@@ -555,16 +578,13 @@ func exactHistoryCheckers(raw []byte) json.RawMessage {
 		if d.Decode(&v) != nil {
 			break
 		}
-		if name, _ := key.(string); strings.EqualFold(name, "history_checkers") {
+		if k, _ := key.(string); strings.EqualFold(k, name) {
 			seen++
 			value = v
-			ambiguous = ambiguous || name != "history_checkers"
+			ambiguous = ambiguous || k != name
 		}
 	}
-	if seen > 1 || ambiguous {
-		return json.RawMessage(`"ambiguous"`)
-	}
-	return value
+	return value, seen > 1 || ambiguous
 }
 
 // outputUntilDone is cmd.Output that also stops when ctx does, even after the
@@ -787,10 +807,18 @@ func selfExecutable() (string, error) {
 // of the same name.
 const pluginAnnotation = "capsulectl-plugin"
 
+// ledgerOfflineAnnotation is "true" on a plugin's command when its handshake
+// declared ledger_offline.
+const ledgerOfflineAnnotation = "capsulectl-ledger-offline"
+
 func pluginCommand(info pluginInfo) *cobra.Command {
+	annotations := map[string]string{pluginAnnotation: info.Name}
+	if info.LedgerOffline {
+		annotations[ledgerOfflineAnnotation] = "true"
+	}
 	return &cobra.Command{
 		Use:                info.Name,
-		Annotations:        map[string]string{pluginAnnotation: info.Name},
+		Annotations:        annotations,
 		Short:              fmt.Sprintf("%s (plugin · %s)", FirstNonEmpty(pluginShort(info), "external plugin"), FirstNonEmpty(info.Vendor, "unknown vendor")),
 		DisableFlagParsing: true,
 		RunE: func(c *cobra.Command, args []string) error {
