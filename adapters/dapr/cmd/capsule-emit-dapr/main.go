@@ -20,9 +20,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/action-state-group/capsule-emit-dapr/aacexport"
-	"github.com/action-state-group/capsule-emit-dapr/anchor"
-	"github.com/action-state-group/capsule-emit-dapr/daprhistory"
+	"github.com/action-state-group/capsule-evidence/adapters/dapr/aacexport"
+	"github.com/action-state-group/capsule-evidence/adapters/dapr/anchor"
+	"github.com/action-state-group/capsule-evidence/adapters/dapr/daprhistory"
 )
 
 func main() {

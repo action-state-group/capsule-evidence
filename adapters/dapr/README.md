@@ -19,12 +19,10 @@ LIMITATIONS section before drawing conclusions from that.
 
 ## Before every push
 
-`scripts/check.sh` is the documented local check (named by `.asg-local-check`).
-Run it on a clean, committed tree with `asg-local-check scripts/check.sh`, which
-records the pass the pre-push hook looks for; plain `scripts/check.sh` runs the
-same steps without recording one. It runs the steps of the `go` workflow's check job: gofmt, `go mod tidy` clean,
-`go vet ./...`, `go test -race ./...` and the two example runs. CI remains the
-merge gate.
+`scripts/check.sh` is the documented local check; run it from `adapters/dapr`.
+It runs the steps of the `adapter-dapr` workflow's check job: gofmt, `go mod tidy`
+clean, `go vet ./...`, `go test -race ./...` and the two example runs. CI remains
+the merge gate.
 
 ## LIMITATIONS — read this first
 
@@ -361,7 +359,7 @@ Organization:
 : Action State Group, Inc.
 
 Implementation URL:
-: https://github.com/action-state-group/capsule-emit-dapr
+: https://github.com/action-state-group/capsule-evidence/tree/main/adapters/dapr
 
 Description:
 : An Apache-2.0 Go adapter that verifies a Dapr 1.18 signed workflow

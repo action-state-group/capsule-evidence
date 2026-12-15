@@ -1,4 +1,4 @@
-module github.com/action-state-group/capsule-emit-dapr
+module github.com/action-state-group/capsule-evidence/adapters/dapr
 
 go 1.21
 

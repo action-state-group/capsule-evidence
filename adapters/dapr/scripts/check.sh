@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The documented pre-push check: runs locally the steps of the `go` workflow's
-# check job (.github/workflows/go.yml), in the same order. CI stays the merge
+# The documented pre-push check: runs locally the steps of the `adapter-dapr`
+# workflow's check job (.github/workflows/adapter-dapr.yml at the repository root), in the same order. CI stays the merge
 # gate; keep this script and that job in step.
 set -euo pipefail
 cd "$(dirname "$0")/.."

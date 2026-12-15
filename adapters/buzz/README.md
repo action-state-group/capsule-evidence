@@ -116,8 +116,8 @@ event itself.
 - **No Buzz code is modified.** This repository only observes and adapts Buzz
   events; it changes nothing upstream.
 - "Buzz" is used only as a public project name. A fail-closed neutrality
-  gate (`.github/workflows/neutrality.yml`) checks this repository's
-  vocabulary at CI.
+  gate (`.github/workflows/neutrality.yml` at the repository root) checks this
+  folder's vocabulary at CI.
 
 ## Witnessing
 

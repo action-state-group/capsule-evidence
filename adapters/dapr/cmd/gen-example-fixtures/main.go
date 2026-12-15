@@ -17,8 +17,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/action-state-group/capsule-emit-dapr/daprhistory"
-	"github.com/action-state-group/capsule-emit-dapr/internal/testfixture"
+	"github.com/action-state-group/capsule-evidence/adapters/dapr/daprhistory"
+	"github.com/action-state-group/capsule-evidence/adapters/dapr/internal/testfixture"
 )
 
 func main() {
