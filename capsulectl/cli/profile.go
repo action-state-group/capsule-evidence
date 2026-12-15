@@ -687,9 +687,9 @@ func profileCommands() *cobra.Command {
 		f.String("jsonl-path", "", "JSONL storage directory (sets connection.database for --type jsonl)")
 		f.String("ledger", "", "A ledger directory, or a mysql:// or postgres:// URL without a user or password (sets connection.database for --type ledger; credentials go in --mysql-user and --mysql-password-file or -env)")
 		f.Bool("read-only", false, "Reject operations requiring writes")
-		f.StringSlice("trusted-key", nil, "Trusted producer public key hex (repeatable)")
-		f.StringSlice("trusted-cose-key", nil, "Trusted producer COSE_Key hex, ML-DSA only (repeatable)")
-		f.StringSlice("checkpoint-trusted-key", nil, "Trusted checkpoint signer public key hex (repeatable)")
+		f.StringSlice("trusted-key", nil, "Trusted producer public key hex (repeatable). On profile update the keys given here REPLACE the profile's whole list, so name every key that should stay trusted")
+		f.StringSlice("trusted-cose-key", nil, "Trusted producer COSE_Key hex, ML-DSA only (repeatable). On profile update the keys given here REPLACE the profile's whole list")
+		f.StringSlice("checkpoint-trusted-key", nil, "Trusted checkpoint signer public key hex (repeatable). On profile update the keys given here REPLACE the profile's whole list")
 		f.String("wording", "", "The wording pack this profile speaks with: an aac.wording-pack/v0 JSON file, pinned by its SHA-256; a pack that lacks a key of the core's built-in pack or of the plugin's is pinned with a notice and the whole built-in pack is used until the pack is updated; empty to go back to the built-in neutral pack")
 		f.String("rules-checker", "", "A check plugin run behind `record action`: a JSON file {\"protocol\": \"check-plugin/v0\", \"command\": [\"/absolute/path\", \"arg\", ...], \"timeout\": \"10s\", \"approver_keys\": [hex Ed25519 keys whose signed answer may resume an ask_human check], \"send_payload\": true to send the payload, not only its digest, to the plugin}, its executable under a trusted plugin root and pinned by its SHA-256 (docs/CHECK-PLUGIN.md); empty to remove it. A deal rules checker (no protocol) is pinned by the deal plugin. Policy: the user's to set, never the agent's")
 		secrets := map[string]string{"mysql-password": "credentials.password", "signing-key": "signing", "checkpoint-signing-key": "checkpoint.signing", "checkpoint-token": "checkpoint.token", "token": "credentials.token"}

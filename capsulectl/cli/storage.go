@@ -252,7 +252,12 @@ func missingLogIDReason(p Profile) string {
 	if p.HasOwnedStore() {
 		return "profile " + p.Name + " has no log_id: the " + p.LogOwner() + " plugin keeps several logs in its store; name one with --log-id (cll list), or add a log with `capsulectl profile update --profile " + p.Name + " --log-id NAME`"
 	}
-	return "profile " + p.Name + " has no log_id, which this command needs: `capsulectl profile update --profile " + p.Name + " --log-id NAME`"
+	command := "capsulectl profile update --profile " + p.Name + " --log-id NAME"
+	if p.Type == "jsonl" {
+		// A jsonl profile must also say who keeps the log; cll is the core.
+		command += " --log cll"
+	}
+	return "profile " + p.Name + " has no log_id, which this command needs: `" + command + "`"
 }
 
 // ErrPluginStoreWrite refuses a core write on a store a plugin owns: only the
@@ -567,7 +572,7 @@ func openTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target, err e
 		return nil, err
 	}
 	if len(keys) == 0 && len(cose) == 0 && needsArtifacts {
-		return nil, InputError("artifact operations require producer trusted_keys")
+		return nil, InputError(trustedKeysHint(p.Name))
 	}
 	db, dsn, err := connection(p)
 	if err != nil {
@@ -812,4 +817,10 @@ func appendRecord(ctx context.Context, log cll.Backend, capsuleID string) (cll.E
 		return cll.Entry{}, ErrPending
 	}
 	return result.Entry, nil
+}
+
+// trustedKeysHint is the message when artifact operations have no producer key
+// to trust, with the command that fixes it.
+func trustedKeysHint(profile string) string {
+	return "artifact operations require producer trusted_keys: pin the public key of each producer whose records this profile accepts (for your own log, your signing key's public key) with `capsulectl profile update --profile " + profile + " --trusted-key PUBLIC_KEY_HEX` for an Ed25519 key, or `--trusted-cose-key COSE_KEY_HEX` for an ML-DSA key; on profile update each of these flags replaces its whole list"
 }

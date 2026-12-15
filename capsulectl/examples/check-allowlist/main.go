@@ -1,7 +1,8 @@
 // Command check-allowlist is a minimal check plugin (docs/CHECK-PLUGIN.md): it
 // reads one check-plugin-input/v0 object on stdin and answers allow for an
 // action named by --allow, ask_human for one named by --ask, and refuse for
-// every other. Pin it with `capsulectl profile update --rules-checker FILE`
+// every other. Copy it into a trusted plugin root (~/.local/lib/capsulectl/plugins)
+// and pin it with `capsulectl profile update --rules-checker FILE`
 // where FILE holds {"command":["/abs/check-allowlist","--allow","a,b"],"protocol":"check-plugin/v0"}.
 package main
 
