@@ -257,6 +257,11 @@ def _cll_state_at(values: list, cose: bytes, keys: tuple = ()) -> CllState:
 
 #: What ``verify --store`` and ``bundle`` say of a ledger its checkpoints contradict.
 LEDGER_MISMATCH = "ledger does not match its signed checkpoint: a record was changed, removed or reordered"
+#: What ``verify --store`` says of a checkpoint statement refused only for its claims' order.
+CHECKPOINT_ORDER_REFUSED = (
+    "a checkpoint statement's claims are not in deterministic CBOR order, as the format requires; "
+    "its signature holds, and it was not compared with the ledger's entries"
+)
 RECORDS_MISSING = "records are missing"
 
 
@@ -284,6 +289,10 @@ class CheckpointCheck:
     #: Statements that do not verify. They prove nothing, so a proof is never
     #: built on one (``load_cll`` passes over them); ``verify --store`` fails.
     invalid: int = 0
+    #: Statements whose signature holds but whose claims are not in
+    #: deterministic CBOR order (CLL's ``claims-not-deterministic``). Counted
+    #: apart from ``invalid``: nothing about them says an entry was changed.
+    out_of_order: int = 0
 
 
 def stamp_statement(stamp: dict) -> bytes | None:
@@ -304,6 +313,7 @@ def check_checkpoints(leaves: LedgerLeaves, keys: tuple = ()) -> CheckpointCheck
     whose signature cannot be checked here (no Ed25519 key in it), are counted
     apart. ``keys`` are public keys that resolve an ML-DSA checkpoint's signature."""
     from cll.checkpoint import (
+        CLAIMS_NOT_DETERMINISTIC,
         MemoryNodeStore,
         add_leaf,
         leaf_count,
@@ -314,7 +324,7 @@ def check_checkpoints(leaves: LedgerLeaves, keys: tuple = ()) -> CheckpointCheck
 
     from .checkpoint_keys import verify_statement
 
-    signed, unchecked, invalid = [], 0, 0
+    signed, unchecked, invalid, out_of_order = [], 0, 0, 0
     for cose in leaves.statements:
         if cose is None:
             unchecked += 1
@@ -324,16 +334,19 @@ def check_checkpoints(leaves: LedgerLeaves, keys: tuple = ()) -> CheckpointCheck
             signed.append((leaf_count(checked.decoded.mmr_size), cose, checked.decoded))
         elif checked.unverifiable or any("cannot self-verify" in error for error in checked.errors):
             unchecked += 1
+        elif checked.reason == CLAIMS_NOT_DETERMINISTIC:
+            out_of_order += 1
         else:
             invalid += 1
     if not signed:
-        return CheckpointCheck(unchecked=unchecked, invalid=invalid)
+        return CheckpointCheck(unchecked=unchecked, invalid=invalid, out_of_order=out_of_order)
     held = len(leaves.values)
     covered = max(tip for tip, _, _ in signed)
     if covered > held:
         return CheckpointCheck(
             error=f"{RECORDS_MISSING}: a signed checkpoint covers {covered} entries; the ledger holds {held}",
             invalid=invalid,
+            out_of_order=out_of_order,
         )
     nodes, added = MemoryNodeStore(), 0
     for tip, _, checkpoint in sorted(signed, key=lambda item: item[0]):
@@ -348,8 +361,15 @@ def check_checkpoints(leaves: LedgerLeaves, keys: tuple = ()) -> CheckpointCheck
                 error=f"{LEDGER_MISMATCH} (the log's first {tip} leaves do not rebuild the root of its "
                 f"signed checkpoint, mmr_size {checkpoint.mmr_size})",
                 invalid=invalid,
+                out_of_order=out_of_order,
             )
-    return CheckpointCheck(covered=covered, newest=signed[-1][1], unchecked=unchecked, invalid=invalid)
+    return CheckpointCheck(
+        covered=covered,
+        newest=signed[-1][1],
+        unchecked=unchecked,
+        invalid=invalid,
+        out_of_order=out_of_order,
+    )
 
 
 #: What a bookkeeping line is called in ``verify --store`` output.

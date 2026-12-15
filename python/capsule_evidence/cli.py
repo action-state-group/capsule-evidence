@@ -986,7 +986,7 @@ def _checkpoint_line(path: str, keys: Iterable[bytes] = ()) -> tuple[Callable[[i
     from .artifact.record import ArtifactError
     from .keys import ledger_public_keys
     from .ledger_store import LedgerArchivedError
-    from .legacy_ledger import LEDGER_MISMATCH, LegacyLedger, check_checkpoints
+    from .legacy_ledger import CHECKPOINT_ORDER_REFUSED, LEDGER_MISMATCH, LegacyLedger, check_checkpoints
 
     unchecked = "deletion and reordering were not checked"
     if not sql_ledger_read.is_sql_ledger(path) and not Path(path).exists():
@@ -1011,6 +1011,8 @@ def _checkpoint_line(path: str, keys: Iterable[bytes] = ()) -> tuple[Callable[[i
         return lambda _: f"ledger: INVALID: {check.error}", True
     if check.invalid:
         return lambda _: f"ledger: INVALID: {LEDGER_MISMATCH} (a checkpoint statement does not verify)", True
+    if check.out_of_order:
+        return lambda _: f"ledger: INVALID: {CHECKPOINT_ORDER_REFUSED}", True
     covered = sum(leaves.records[: check.covered or 0])
 
     def passing(listed_records: int) -> str:
