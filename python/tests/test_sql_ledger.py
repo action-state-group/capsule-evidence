@@ -1056,4 +1056,12 @@ def test_a_dropped_connection_is_replaced(database):
         )
         assert ledger.append(entry("b")).inserted
         assert [p.record.capsule for p in ledger.entries(0, 10)] == [b"a", b"b"]
-        assert ledger._records._conn is ledger._log._connection
+        assert ledger._records._conn is ledger._log.session()
+
+
+def test_no_private_connection_of_a_log_store_is_read():
+    # CLL's public session() and database_identity() are the contract (#712): a
+    # read of the log's private _connection would break on any CLL refactor.
+    source = Path(sql_ledger.__file__).read_text()
+    assert "log._connection" not in source
+    assert "_log._connection" not in source

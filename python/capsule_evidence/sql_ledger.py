@@ -419,9 +419,9 @@ class SqlLedger:
         return (*config.keys, *config.trusted, *self._signed_with)
 
     def _log_connection(self) -> Any:
-        # PostgreSQL only: the artifact store reads on the log's one session,
-        # which CLL hands out only inside transaction() (the write lock).
-        return self._log._connection
+        # PostgreSQL only: the artifact store reads on the log's one session, as
+        # CLL's public session() hands it out; a reconnect shows as a new object.
+        return self._log.session()
 
     def __repr__(self) -> str:
         return f"SqlLedger(name={self.name!r})"
@@ -569,7 +569,7 @@ class SqlLedger:
             log = _open_log(log_postgres, url, name, create)
             # Check and provision the connection the ledger will use: a URL
             # naming several hosts can reach another server each time.
-            connection = log._connection
+            connection = log.session()
             if connection.execute("SELECT pg_is_in_recovery()").fetchone()[0]:
                 raise RefusedError("a standby server cannot hold a ledger")
             records = PostgresArtifactStore(connection, name, **options)
