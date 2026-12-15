@@ -55,6 +55,8 @@ mapping problem; 2 = a missing or invalid allowlist.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -111,9 +113,21 @@ def _load_config() -> tuple[re.Pattern[str], tuple[str, ...]]:
             file=sys.stderr,
         )
         raise SystemExit(2)
-    substring = tuple(cfg.get("substring", ()))
-    word = tuple(cfg.get("word", ()))
-    allow = tuple(p.lower() for p in cfg.get("allow_phrases", ()))
+    # Each member is absent or a list of strings; anything else is a config
+    # error with a constant message, never a traceback or an echo of the value.
+    members: dict[str, tuple[str, ...]] = {}
+    for key in ("substring", "word", "allow_phrases"):
+        value = cfg.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(t, str) for t in value):
+            print(
+                f"error: NEUTRALITY_TERMS member {key!r} must be a list of strings.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        members[key] = tuple(value)
+    substring = members["substring"]
+    word = members["word"]
+    allow = tuple(p.lower() for p in members["allow_phrases"])
     if not substring and not word:
         print("error: NEUTRALITY_TERMS carries no terms.", file=sys.stderr)
         raise SystemExit(2)
@@ -981,6 +995,38 @@ def _run_self_tests(repo_check: bool = True) -> None:
         expected = [f"{name}:2: 'zzmadeupterm'" for name in names]
         if found != expected:
             errors.append(f"comment test failed: expected {expected!r}, got {found!r}")
+
+    # A misshapen term list is a config error (exit 2) that echoes nothing and
+    # prints no traceback.
+    config_term = "zzconfigterm"
+    for bad in (
+        {"substring": None},
+        {"substring": config_term},
+        {"substring": [config_term, 7]},
+        {"word": [config_term], "allow_phrases": [None]},
+        [config_term],
+    ):
+        saved_terms = os.environ.get("NEUTRALITY_TERMS")
+        os.environ["NEUTRALITY_TERMS"] = json.dumps(bad)
+        captured = io.StringIO()
+        code = None
+        try:
+            with contextlib.redirect_stderr(captured):
+                _load_config()
+        except SystemExit as exc:
+            code = exc.code
+        except Exception as exc:  # a traceback is the failure this guards against
+            code = repr(exc)
+        finally:
+            if saved_terms is None:
+                os.environ.pop("NEUTRALITY_TERMS", None)
+            else:
+                os.environ["NEUTRALITY_TERMS"] = saved_terms
+        err = captured.getvalue()
+        if code != 2 or config_term in err or "Traceback" in err:
+            errors.append(
+                f"config-shape test failed for {bad!r}: exit {code!r}, stderr echoed or traced"
+            )
 
     # Redaction: the matched term must never appear in redacted output, and
     # must appear when the caller explicitly opts in. Run against a real tree
