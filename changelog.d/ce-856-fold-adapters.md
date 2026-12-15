@@ -1,0 +1,3 @@
+### Added (adapters): `adapters/dapr` and `adapters/buzz`, the Dapr workflow-history adapter (Go) and the Buzz event adapter (Python), folded in with their history
+
+The standalone `capsule-emit-dapr` and `capsule-emit-buzz` repositories now live as folders, each with its own check script and a path-filtered CI workflow (`adapter-dapr`, `adapter-buzz`). The Go module is `github.com/action-state-group/capsule-evidence/adapters/dapr`; the Python package keeps the name `capsule-emit-buzz`. Nothing is published from the folders. New pages: `docs/adapters/dapr-go.md` and `docs/adapters/buzz.md`, linked from `docs/adapters/README.md`. ([#856](https://github.com/action-state-group/capsule-evidence/issues/856))
