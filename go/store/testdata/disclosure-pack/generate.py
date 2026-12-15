@@ -26,16 +26,19 @@ BASELINE = ["amounts", "counterparty_identities", "exact_timestamps", "free_text
 PERSON_ADDS = ["name", "contact", "asked_of_you_log", "shop_purchases", "pre_book_history"]
 COUNTERPARTY = ["record", "exchange", "correlation", "deal_half", "adjudication"]
 # The definition documents these vectors treat as held (Mesh's exchange_corroboration/1,
-# service_history/3 and /4), and one well-formed digest nothing resolves.
-# Each is the SHA-256 of the JCS form of the named file in Mesh-LLM/capsules-plugin at
-# 3398f9774190cbae6c7e2d1a5af00d54d6b809f5.
+# service_history/3 and /4, and settlement-disclosure/mesh-v1), and one well-formed digest nothing
+# resolves. Each is the SHA-256 of the JCS form of the named file in Mesh-LLM/capsules-plugin, at
+# 3398f9774190cbae6c7e2d1a5af00d54d6b809f5 for the first three and at
+# 81c7417eb06d890636f299961b265dc7cfdcd2ce for settlement-disclosure-1.json (its DEFINITION_DIGEST).
+# known_definitions keeps exchange_corroboration/1 first.
 CORROBORATION = "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
 SERVICE_3 = "1021d0c12dbea1c1ff288edc30d4f05197c64e7615796f41d17ade7467ea5780"
 SERVICE_4 = "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b"
+SETTLEMENT = "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
 UNRESOLVED = "ab" * 32
 KNOWN = [{"digest": d, "definition": f"Mesh-LLM/capsules-plugin derivations/{f}"}
          for d, f in [(CORROBORATION, "exchange-corroboration-1.json"), (SERVICE_3, "service-history-3.json"),
-                      (SERVICE_4, "service-history-4.json")]]
+                      (SERVICE_4, "service-history-4.json"), (SETTLEMENT, "settlement-disclosure-1.json")]]
 
 
 def budget(asks=None, shared=None):
@@ -114,6 +117,8 @@ VALID = [
     valid("empty under_contract with a budget", edit(PERSON, put("tiers", "under_contract",
                                                                  {"answers": [], "budget": budget()}))),
     valid("unlimited stranger budget without shared", edit(PERSON, put("tiers", "stranger", "budget", budget()))),
+    valid("a node that answers its settlement count", edit(NODE, put("tiers", "identified", "answers",
+                                                                     [CORROBORATION, SETTLEMENT]))),
 ]
 
 
@@ -168,6 +173,10 @@ REFUSED = [
     refused("no request bytes", "max_request_bytes", put("max_request_bytes", 0)),
     refused("a judged row without a digest", "judged/0",
             put("judged", [{"id": "purpose-fits-ask", "pack": "example-judge", "version": "0.1.0"}])),
+    refused("the settlement count for strangers", "tiers/stranger/answers",
+            lambda m: m["tiers"]["stranger"]["answers"].append(SETTLEMENT)),
+    refused("the settlement count under contract", "tiers/under_contract/answers",
+            put("tiers", "under_contract", {"answers": [SETTLEMENT], "budget": budget()})),
 ]
 
 
@@ -243,6 +252,12 @@ SHAPES = [
     shape("mesh plugin, all off", mesh(share_history_segments="off", share_record_at_completion="off",
                                        share_adjudications="off", share_exchange_corroboration="off"),
           stranger=STRANGER, identified=[], counterparty=[CORROBORATION], kept_as_settings=["advertise_evidence_requests"]),
+    # Sharing Service History reads the Service History definitions into identified, and no other
+    # definition a reader holds: not the settlement count, which no earlier member states.
+    shape("mesh plugin sharing Service History", mesh(share_standard_history="on"), stranger=STRANGER,
+          identified=[SERVICE_3, SERVICE_4, CORROBORATION],
+          counterparty=ALL_RECORDS + ["deal_half", "adjudication", CORROBORATION],
+          kept_as_settings=["advertise_evidence_requests"]),
     shape("capsule-cli", {"stranger_safe": ["history_card/2"]}, stranger=["history_card/2"]),
     shape("capsule-cli with the deal half", {"stranger_safe": ["history_card/2"], "share_deal_half": "counterparty"},
           stranger=["history_card/2"], counterparty=["deal_half"]),
@@ -514,8 +529,8 @@ CHECKS += [
 # A derivation that does not apply to the subject asked is promised by no policy, so a refusal of it
 # withholds nothing (capsule-evidence#820): history cards answer full_history and checkpoints
 # (ER -03 section 8.1), standard_history and Service History full_history, exchange_corroboration/1
-# correlation, and a subject form's name sent as a derivation is no derivation. Every other
-# definition digest a member may list is a Service History.
+# correlation, settlement-disclosure/mesh-v1 full_history, and a subject form's name sent as a
+# derivation is no derivation. Every other definition digest a member may list is a Service History.
 SUBJECT_VALUES = {"checkpoints": None, "checkpoint_range": [0, 1], "full_history": None, "record": H,
                   "exchange": H, "correlation": H, "range": [0, 3]}
 
@@ -666,6 +681,27 @@ CHECKS += [
          "MISMATCH", authenticated=True, carriage_authenticated=True, **HELD),
     case("policy_declined of a card an identified asker is answered, the carriage did not authenticate", IDENT_CARD,
          pinned(CARD2), "policy_declined", "NOT_CHECKED", authenticated=True, **HELD),
+]
+
+
+# settlement-disclosure/mesh-v1 (evidencebook#1868): the identified tier lists it, so a signed asker shows
+# its tier from the authenticated carriage alone; it applies to full_history only.
+SETTLES = of_log(retained(edit(NODE, put("tiers", "identified", "answers", [CORROBORATION, SETTLEMENT]))))
+COUNT = request("full_history", derivation=SETTLEMENT, v1=True)
+CHECKS += [
+    case("the settlement count withheld from an identified asker", SETTLES, COUNT, "derivation_unsupported",
+         "MISMATCH", authenticated=True),
+    *[case(f"the settlement count over {subject}: does not apply", SETTLES, over(subject, SETTLEMENT),
+           "derivation_unsupported", "MATCH", authenticated=True) for subject in ["checkpoints", "correlation"]],
+    case("the settlement count from a member that does not list it", of_log(retained(NODE)), COUNT,
+         "derivation_unsupported", "MATCH", authenticated=True),
+    case("not_authorized of the settlement count to an identified asker", SETTLES, COUNT, "not_authorized",
+         "MISMATCH", authenticated=True, carriage_authenticated=True),
+    case("not_authorized of the settlement count, the carriage did not authenticate", SETTLES, COUNT,
+         "not_authorized", "NOT_CHECKED", authenticated=True),
+    case("not_authorized of the settlement count to an unsigned asker", SETTLES, COUNT, "not_authorized", "MATCH"),
+    case("policy_declined of the settlement count, pinned", SETTLES, pinned(COUNT), "policy_declined",
+         "NOT_CHECKED", authenticated=True, carriage_authenticated=True, **HELD),
 ]
 
 

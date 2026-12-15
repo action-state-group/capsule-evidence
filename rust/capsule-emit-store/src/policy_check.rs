@@ -774,8 +774,11 @@ const EXCHANGE_CORROBORATION_DEFINITION: &str =
     "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8";
 
 /// Whether `derivation` is answered over `subject` at all. A member lists only
-/// registered tokens and two kinds of definition digest (profile §3), so a
-/// digest other than `exchange_corroboration/1`'s is a Service History.
+/// registered tokens and three kinds of definition digest (profile §3):
+/// `exchange_corroboration/1`, a Service History and
+/// `settlement-disclosure/mesh-v1`. A digest other than
+/// `exchange_corroboration/1`'s is answered over a full history, as a Service
+/// History and the settlement count both are.
 fn derivation_applies(derivation: &str, subject: &str) -> bool {
     if derivation == DERIVATION_HISTORY_CARD || derivation == DERIVATION_HISTORY_CARD_2 {
         // ER -03 §8.1.
