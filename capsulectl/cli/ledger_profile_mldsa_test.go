@@ -239,16 +239,16 @@ func TestLedgerPurgedStoredKeyNeedsTheListedKey(t *testing.T) {
 	assert.Equal(t, 3, code, all) // the originals only
 	assert.Empty(t, refused(v, "failed"), all)
 	assert.Empty(t, refused(v, "could_not_check"), all)
-	// Keys listed, none of them the signer's: a key was supplied and does not
-	// match, which is an invalid envelope.
+	// Keys listed, none of them the signer's: the ledger holds no key for this
+	// record and none supplied matches it, which is unresolved, not a signature
+	// that fails under its own key.
 	trustLedger(t, records, "mldsa87", "ed25519")
 	code, v, all = verifyLed(t)
-	assert.Equal(t, 1, code, all)
-	assert.Equal(t, []string{id}, refused(v, "failed"), all)
-	assert.Empty(t, refused(v, "could_not_check"), all)
+	assert.Equal(t, 3, code, all)
+	assert.Empty(t, refused(v, "failed"), all)
+	assert.Equal(t, []string{id}, refused(v, "could_not_check"), all)
 	_, err := ledgerRaw(t, id)
-	assert.ErrorIs(t, err, artifact.ErrInvalid)
-	assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable)
+	assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable)
 
 	// No list at all: nothing is held to check the signature with. That says
 	// nothing against it, so the record could not be checked rather than failed.
