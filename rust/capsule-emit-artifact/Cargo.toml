@@ -41,7 +41,7 @@ postgres = { version = "0.19", optional = true }
 [dev-dependencies]
 tempfile = "3"
 # tests/postgres.rs puts a record inside a CLL PostgreSQL transaction.
-cll = { package = "checkpointed-local-log", version = "0.6.3", features = ["postgres"] }
+checkpointed-local-log = { version = "0.6.3", features = ["postgres"] }
 ed25519-dalek = "2"
 
 # The cross-language interlock adapter (.github/scripts/artifact-store-interlock.sh).
