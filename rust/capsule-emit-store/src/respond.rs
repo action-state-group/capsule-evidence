@@ -602,6 +602,10 @@ fn is_standard_history(req: &Request) -> bool {
     matches!(&req.derivation, Some(Derivation::Token(t)) if t == answer::DERIVATION_STANDARD_HISTORY)
 }
 
+/// The deepest a registered card may nest: the JCS serializer's own limit
+/// ([`crate::canonical::jcs`]), as Go's `canonical.MaxNestingDepth`.
+const MAX_CARD_NESTING: usize = 128;
+
 /// The servable records the anchor covers, detached for the host.
 fn held_records(view: &View<'_>, leaves: &[u64]) -> Result<Vec<HeldRecord>, RespondError> {
     leaves
@@ -633,7 +637,7 @@ fn registered_card(
     let card = derive(&input).map_err(|e| RespondError::Invalid(e.to_string()))?;
     // The crate's own strict reader, not serde_json's, so a member name that
     // `arbitrary_precision` reads as a number is still an ordinary member.
-    let canonical = crate::derivation::decode_strict(&card)
+    let canonical = crate::derivation::decode_strict_to(&card, MAX_CARD_NESTING)
         .ok()
         .filter(Value::is_object)
         .and_then(|v| crate::canonical::jcs(&v).ok());

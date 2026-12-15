@@ -145,8 +145,10 @@ pub struct CardVerdict {
 pub type CardCheckerError = Box<dyn std::error::Error + Send + Sync>;
 
 /// A host's check of a card someone else made, given its derivation token
-/// (`standard_history/1` or `/3`) and canonical octets. The error is for a
-/// checker that could not run (Go's `CardChecker`).
+/// (`standard_history/1` or `/3`) and the signed artifact's octets, whose
+/// canonical form and card form the checker must validate itself before it
+/// accepts. The error is for a checker that could not run (Go's
+/// `CardChecker`).
 pub type CardChecker = dyn Fn(&str, &[u8]) -> Result<CardVerdict, CardCheckerError> + Send + Sync;
 
 /// Why [`check_staple_with`] refuses a staple: the staple's own checks, or

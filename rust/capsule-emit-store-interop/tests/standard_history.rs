@@ -589,6 +589,24 @@ fn a_registered_derivation_wins_over_a_source_and_reads_a_private_member_name() 
         ),
         Reply::Refusal(r) => panic!("refused: {r}"),
     }
+    // A card nested to the JCS limit (128 levels) is still one object.
+    let deep = format!(
+        "{}{}",
+        r#"{"a":"#.repeat(127),
+        "1".to_string() + &"}".repeat(127)
+    );
+    let deep_card = deep.clone().into_bytes();
+    let nested: Box<CardDerivation> = Box::new(move |_| Ok(deep_card.clone()));
+    let at_limit = responder_with(&signer, &derivations, &policy, Some(nested.as_ref()));
+    match parse_reply(
+        &ask(&mut b, &at_limit, &request, Some("carol")),
+        Binding::Json,
+    )
+    .unwrap()
+    {
+        Reply::Envelope(e) => assert_eq!(e.artifact, deep.into_bytes()),
+        Reply::Refusal(r) => panic!("refused: {r}"),
+    }
     let staple = staple_standard_history(&mut b, &responder).unwrap();
     let holder = hex::encode(signer.verifying_key().to_bytes());
     let checked = check_staple(&staple.request, &staple.reply, &holder);
