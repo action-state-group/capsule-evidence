@@ -1009,9 +1009,10 @@ def _run_self_tests(repo_check: bool = True) -> None:
         saved_terms = os.environ.get("NEUTRALITY_TERMS")
         os.environ["NEUTRALITY_TERMS"] = json.dumps(bad)
         captured = io.StringIO()
+        printed = io.StringIO()
         code = None
         try:
-            with contextlib.redirect_stderr(captured):
+            with contextlib.redirect_stderr(captured), contextlib.redirect_stdout(printed):
                 _load_config()
         except SystemExit as exc:
             code = exc.code
@@ -1023,9 +1024,9 @@ def _run_self_tests(repo_check: bool = True) -> None:
             else:
                 os.environ["NEUTRALITY_TERMS"] = saved_terms
         err = captured.getvalue()
-        if code != 2 or config_term in err or "Traceback" in err:
+        if code != 2 or printed.getvalue() or config_term in err or "Traceback" in err:
             errors.append(
-                f"config-shape test failed for {bad!r}: exit {code!r}, stderr echoed or traced"
+                f"config-shape test failed for {bad!r}: exit {code!r}, stdout or stderr echoed or traced"
             )
 
     # Redaction: the matched term must never appear in redacted output, and
