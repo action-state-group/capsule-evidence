@@ -16,7 +16,7 @@ import (
 )
 
 // The vectors in testdata/disclosure-pack are byte-for-byte copies of
-// evidencebook's at 8df0056345f36091d70b38042caab614db6911f6.
+// evidencebook's at 8dd753b6982db7a64eea59b4bae976902f7fea76.
 func readPackVector(t *testing.T, name string, into any) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", "disclosure-pack", name))
@@ -29,15 +29,33 @@ type knownDefinition struct {
 	Definition string `json:"definition"`
 }
 
-func knownDefinitionDigests(t *testing.T) []string {
+func knownDefinitions(t *testing.T) []knownDefinition {
 	t.Helper()
 	var cases struct {
 		Known []knownDefinition `json:"known_definitions"`
 	}
 	readPackVector(t, "check-cases.json", &cases)
+	return cases.Known
+}
+
+func knownDefinitionDigests(t *testing.T) []string {
+	t.Helper()
 	var digests []string
-	for _, d := range cases.Known {
+	for _, d := range knownDefinitions(t) {
 		digests = append(digests, d.Digest)
+	}
+	return digests
+}
+
+// definitionDigests returns the digests of the known definitions whose
+// definition file name contains name, in file order.
+func definitionDigests(t *testing.T, name string) []string {
+	t.Helper()
+	var digests []string
+	for _, d := range knownDefinitions(t) {
+		if strings.Contains(d.Definition, name) {
+			digests = append(digests, d.Digest)
+		}
 	}
 	return digests
 }
@@ -117,7 +135,11 @@ func TestDisclosurePackReadsEarlierShapes(t *testing.T) {
 	}
 	readPackVector(t, "shapes.json", &shapes)
 	require.NotEmpty(t, shapes)
-	defs := EarlierDefinitions{ExchangeCorroboration: knownDefinitionDigests(t)[0], ServiceHistory: knownDefinitionDigests(t)[1:]}
+	corroboration := definitionDigests(t, "exchange-corroboration-")
+	require.Len(t, corroboration, 1)
+	serviceHistory := definitionDigests(t, "service-history-")
+	require.NotEmpty(t, serviceHistory)
+	defs := EarlierDefinitions{ExchangeCorroboration: corroboration[0], ServiceHistory: serviceHistory}
 	for _, s := range shapes {
 		t.Run(s.Name, func(t *testing.T) {
 			canonical, err := canonicalJSON(s.Policy)
@@ -151,7 +173,7 @@ func TestPolicyCheckVectors(t *testing.T) {
 		} `json:"cases"`
 	}
 	readPackVector(t, "check-cases.json", &cases)
-	require.Len(t, cases.Cases, 180)
+	require.Len(t, cases.Cases, 188)
 	known := knownDefinitionDigests(t)
 	for _, c := range cases.Cases {
 		t.Run(c.Name, func(t *testing.T) {

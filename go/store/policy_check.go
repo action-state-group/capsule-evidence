@@ -195,9 +195,11 @@ func PolicyCheck(in PolicyCheckInput) PolicyCheckResult {
 const exchangeCorroborationDefinition = "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
 
 // derivationApplies reports whether derivation is answered over a subject of
-// kind at all. A member lists only registered tokens and two kinds of
-// definition digest (profile §3), so a digest other than
-// exchange_corroboration/1's is a Service History.
+// kind at all. A member lists only registered tokens and three kinds of
+// definition digest (profile §3): exchange_corroboration/1, a Service History
+// and settlement-disclosure/mesh-v1. A digest other than
+// exchange_corroboration/1's is answered over a full history, as a Service
+// History and the settlement count both are.
 func derivationApplies(derivation string, kind SubjectKind) bool {
 	switch {
 	case derivation == DerivationHistoryCard || derivation == DerivationHistoryCard2:

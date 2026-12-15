@@ -43,8 +43,8 @@ fn parse(member: &Value) -> bool {
 #[test]
 fn members_are_read_or_refused_as_the_schema_says() {
     let members = vector("members.json");
-    assert_eq!(items(&members["valid"]).len(), 11);
-    assert_eq!(items(&members["refused"]).len(), 39);
+    assert_eq!(items(&members["valid"]).len(), 12);
+    assert_eq!(items(&members["refused"]).len(), 41);
     for case in items(&members["valid"]) {
         let name = str_of(&case["name"]);
         let octets = serde_json::to_vec(&case["member"]).unwrap();
@@ -106,7 +106,7 @@ fn input_of(case: &Value) -> PolicyCheckInput {
 fn every_check_case_gets_its_expected_status_and_finding() {
     let cases = vector("check-cases.json");
     let cases = items(&cases["cases"]);
-    assert_eq!(cases.len(), 180);
+    assert_eq!(cases.len(), 188);
     for case in cases {
         let name = str_of(&case["name"]);
         let input = input_of(case);

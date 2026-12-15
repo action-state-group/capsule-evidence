@@ -11,6 +11,10 @@
   {
    "digest": "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b",
    "definition": "Mesh-LLM/capsules-plugin derivations/service-history-4.json"
+  },
+  {
+   "digest": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+   "definition": "Mesh-LLM/capsules-plugin derivations/settlement-disclosure-1.json"
   }
  ],
  "cases": [
@@ -16565,6 +16569,721 @@
    "expect": "NOT_CHECKED",
    "evidence": {
     "authenticated": true,
+    "checkpoints": [
+     {
+      "checkpoint": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+      "signed_by": "responder",
+      "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the settlement count withheld from an identified asker",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "derivation_unsupported",
+   "expect": "MISMATCH",
+   "finding": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e"
+   },
+   "evidence": {
+    "authenticated": true
+   }
+  },
+  {
+   "name": "the settlement count over checkpoints: does not apply",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "checkpoints": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "derivation_unsupported",
+   "expect": "MATCH",
+   "evidence": {
+    "authenticated": true
+   }
+  },
+  {
+   "name": "the settlement count over correlation: does not apply",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "correlation": "abababababababababababababababababababababababababababababababab"
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "derivation_unsupported",
+   "expect": "MATCH",
+   "evidence": {
+    "authenticated": true
+   }
+  },
+  {
+   "name": "the settlement count from a member that does not list it",
+   "retained": {
+    "policy_digest": "f80129cb6b56b14f40389fdf7aa6cb736ae14cb2babf4470689da97050b3ed1f",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "derivation_unsupported",
+   "expect": "MATCH",
+   "evidence": {
+    "authenticated": true
+   }
+  },
+  {
+   "name": "not_authorized of the settlement count to an identified asker",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "not_authorized",
+   "expect": "MISMATCH",
+   "finding": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e"
+   },
+   "evidence": {
+    "authenticated": true,
+    "carriage_authenticated": true
+   }
+  },
+  {
+   "name": "not_authorized of the settlement count, the carriage did not authenticate",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "not_authorized",
+   "expect": "NOT_CHECKED",
+   "evidence": {
+    "authenticated": true
+   }
+  },
+  {
+   "name": "not_authorized of the settlement count to an unsigned asker",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "min_freshness": 1
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "not_authorized",
+   "expect": "MATCH"
+  },
+  {
+   "name": "policy_declined of the settlement count, pinned",
+   "retained": {
+    "policy_digest": "5c03356c7ecfab15c9af94d519be71fff8443103fb8b23a2d5fc7e2ff77ad31e",
+    "subjects": [
+     "checkpoints",
+     "checkpoint_range",
+     "full_history",
+     "record",
+     "exchange",
+     "correlation"
+    ],
+    "policy": {
+     "profile": "disclosure-pack/0",
+     "baseline": "disclosure-baseline@1",
+     "private": [
+      "amounts",
+      "counterparty_identities",
+      "exact_timestamps",
+      "free_text",
+      "other_customers",
+      "payload_content",
+      "reasoning"
+     ],
+     "tiers": {
+      "stranger": {
+       "answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/1",
+        "history_card/2"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "identified": {
+       "answers": [
+        "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8",
+        "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "counterparty": {
+       "answers": [
+        "record",
+        "exchange",
+        "correlation",
+        "deal_half",
+        "adjudication"
+       ],
+       "budget": {
+        "asks": null,
+        "per": "P7D",
+        "placeholder": true
+       }
+      },
+      "under_contract": {
+       "answers": []
+      }
+     },
+     "judged": [],
+     "max_request_bytes": 65536
+    },
+    "log_id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+   },
+   "request": {
+    "subject": {
+     "full_history": null
+    },
+    "coverage": {
+     "expected_pin": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+    },
+    "derivation": "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db",
+    "profile": "evidence-interop/1"
+   },
+   "reason": "policy_declined",
+   "expect": "NOT_CHECKED",
+   "evidence": {
+    "authenticated": true,
+    "carriage_authenticated": true,
     "checkpoints": [
      {
       "checkpoint": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",

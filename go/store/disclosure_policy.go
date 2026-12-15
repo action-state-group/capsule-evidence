@@ -352,8 +352,8 @@ func (p DisclosurePack) Digest() (string, error) {
 // Adoptable applies the refusals a signer or adopter adds to the schema: a
 // non-empty judged, a non-empty under_contract (evidence_obligations is not
 // specified), and a derivation digest that is not in definitions. A caller
-// passes the digests of the exchange_corroboration/1 and Service History
-// definition documents it holds and serves.
+// passes the digests of the exchange_corroboration/1, settlement-disclosure/mesh-v1
+// and Service History definition documents it holds and serves.
 func (p DisclosurePack) Adoptable(definitions []string) error {
 	if err := p.Validate(); err != nil {
 		return err
