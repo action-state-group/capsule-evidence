@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -561,7 +562,11 @@ def run_release_step(tmp_path: Path, changelog_present: bool, uncommitted_only: 
         '[ "$1 $2" = "release view" ] && exit 1\nexit 0\n'
     )
     gh.chmod(0o755)
-    (stub / "python").symlink_to(sys.executable)  # the workflow calls `python`
+    # The workflow calls `python`. A wrapper, not a symlink: a symlink to a venv's
+    # interpreter sits outside the venv and loses its site-packages (tomli below 3.11).
+    python = stub / "python"
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
     env = {
         "PATH": f"{stub}:{os.environ['PATH']}", "HOME": str(tmp_path), "GH_LOG": str(log), "GH_TOKEN": "x",
         "BEFORE": before, "GITHUB_SHA": after, "GITHUB_REPOSITORY": REPOSITORY,
