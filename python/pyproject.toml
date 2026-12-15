@@ -11,7 +11,7 @@ description = "One-call seal() for Agent Action Capsules — checkpointed and wi
 readme = "README.md"
 requires-python = ">=3.9"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Action State Group" }]
 keywords = ["scitt", "agent", "capsule", "verification", "transparency", "audit"]
 classifiers = [
