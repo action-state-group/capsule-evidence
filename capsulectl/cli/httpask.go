@@ -622,8 +622,8 @@ func httpPollCommand() *cobra.Command {
 	f.String("media-type", evidencerequest.MediaTypeJSON, "The request's media type; only application/json")
 	f.Bool("allow-private-network", false, "Reach loopback, private and link-local hosts, and plain http")
 	f.String("signing-key-file", "", signKeyHelp)
-	f.Bool("wait", false, "Keep reading the status resource, never before the time the responder's Retry-After states and with exponential backoff and jitter without one, up to --max-retries, then take the final read after the window closes")
-	f.String("not-before", "", "With --wait: RFC 3339 time before which not to read (the `retry_after` `http ask` printed for the 202)")
+	f.Bool("wait", false, "Keep reading the status resource until a reply, or any status other than 204 (such as a 401, 404 or 5xx), ends the run; if none does, the final read is taken just after the window closes. Waits until the time the responder's Retry-After states (a time past the window is cut to just after it), or backs off exponentially with jitter without one. After --max-retries reads that find nothing while the window is still open, it stops and leaves the final read to you")
+	f.String("not-before", "", "With --wait: RFC 3339 time before which not to read (the `retry_after` `http ask` printed for the 202); a time past the window is cut to just after it")
 	f.Int("max-retries", 8, "With --wait: the most reads that find nothing yet before this run stops and leaves the final read to you")
 	return cmd
 }
