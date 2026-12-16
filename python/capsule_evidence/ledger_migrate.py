@@ -498,11 +498,11 @@ class _Staged:
         except OSError as exc:
             # Nothing is put back or deleted here: with the old ledger in the backup and no ledger at
             # the path, the same command finishes the conversion (no writer can start a new one).
-            if self.backup is not None and self.backup.exists() and not self.dest.exists():
+            if self.backup is not None and _store.interrupted_in_place(self.dest, resumable=True) is not None:
                 raise ImportRefused(
                     f"the old ledger is now {display(self.backup)} and {display(self.dest)} does not exist yet ({exc}); "
                     f"nothing was lost: run the same command again to finish: capsule-evidence ledger import --sql "
-                    f"{display(self.dest)} {display(self.dest)}",
+                    f"{shlex.quote(display(self.dest))} {shlex.quote(display(self.dest))}",
                     [],
                 ) from exc
             raise ImportRefused(f"{display(self.dest)} appeared meanwhile; choose a new name", []) from exc

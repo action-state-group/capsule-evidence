@@ -1174,12 +1174,6 @@ fn interrupted_in_place(directory: &std::path::Path) -> bool {
         return pending_backup(&existing);
     }
     let mut real = std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
-    if real
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir))
-    {
-        return true; // a missing path spelled with `..` is not resolved by guessing
-    }
     let mut hops = 0;
     loop {
         match std::fs::symlink_metadata(&real) {
@@ -1215,4 +1209,15 @@ fn pending_backup(real: &std::path::Path) -> bool {
     }
     // Pending while the path holds no ledger of its own, whatever else is there.
     !real.join("manifest.json").exists() && !real.join("ledger.db").exists()
+}
+
+#[cfg(all(test, feature = "sqlite"))]
+mod in_place_guard_tests {
+    #[test]
+    fn a_new_sibling_spelled_with_dotdot_is_not_taken_for_an_interrupted_one() {
+        let parent = tempfile::tempdir().unwrap();
+        std::fs::create_dir(parent.path().join("sub")).unwrap();
+        let path = parent.path().join("sub").join("..").join("new-ledger");
+        assert!(!super::interrupted_in_place(&path));
+    }
 }
