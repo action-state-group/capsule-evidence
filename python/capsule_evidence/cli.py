@@ -152,7 +152,7 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
     from .ledger_migrate import ImportRefused, import_ledger, import_to_sql
 
     try:
-        if args.sql:
+        if not args.cll_store:
             report = import_to_sql(args.source, args.store)
             from ._locator import display
 
@@ -296,19 +296,26 @@ def _build_parser() -> argparse.ArgumentParser:
     # ledger import
     imp = ledger_sub.add_parser(
         "import",
-        help="copy an older ledger into a new ledger (one shot; the source is unchanged). "
-        "With --sql the new ledger is a SQL ledger, the default for a new ledger",
+        help="move an older ledger (a flat ledger.jsonl or a ledger store) into a SQL ledger, one way. "
+        "To a new DEST the source is left as it is; with DEST the same directory as SOURCE the store is "
+        "converted in place and its old files move to DEST.pre-sql (stop anything writing to it first)",
     )
     imp.add_argument(
         "--sql",
         action="store_true",
-        help="import into a SQL ledger in one transaction; it starts a new checkpoint chain and sends no old stamp to a witness",
+        help="import into a SQL ledger (the default; accepted for scripts that name it)",
     )
-    imp.add_argument("source", help="the older ledger: a flat JSONL file or a ledger store directory (a store only with --sql)")
+    imp.add_argument(
+        "--cll-store",
+        action="store_true",
+        help="copy a flat ledger into an older ledger store instead (it takes no new records; for tools that read one)",
+    )
+    imp.add_argument("source", help="the older ledger: a flat JSONL file or a ledger store directory")
     imp.add_argument(
         "store",
         metavar="DEST",
-        help="the new ledger: a new name without a '.' or an empty directory; with --sql also a mysql:// or postgres:// URL#name",
+        help="a new name without a '.', an empty directory or, for a SQL ledger, a mysql:// or postgres:// URL#name; "
+        "the same directory as SOURCE converts a ledger store in place",
     )
 
     # ledger export

@@ -743,18 +743,23 @@ def _refuse_published_chain(directory: Path) -> None:
     checkpoint stamp is imported into a new directory instead, whose chain has
     its own ``log_id`` (an old chain is continued only when it can be proved,
     which this import does not do)."""
+    if holds_checkpoint_stamp(directory):
+        raise ImportRefused(
+            f"{directory} holds a checkpoint stamp, and an in-place import would start a new chain under its "
+            f"log_id; import into a new directory instead: capsule-evidence ledger import --sql {directory} "
+            f"{suggested_store(directory)}, then seal with ledger={suggested_store(directory)} "
+            f"(or set CAPSULE_LEDGER={suggested_store(directory)})",
+            [],
+        )
+
+
+def holds_checkpoint_stamp(path: str | os.PathLike) -> bool:
+    """Whether the older ledger at ``path`` holds a checkpoint stamp."""
     import io
 
     buffer = io.BytesIO()
-    export_ledger(directory, buffer)
-    for line in buffer.getvalue().splitlines():
-        if json.loads(line).get("kind") == "checkpoint_stamp":
-            raise ImportRefused(
-                f"{directory} holds a checkpoint stamp, and an in-place import would start a new chain under its "
-                f"log_id; import into a new directory instead: capsule-evidence ledger import --sql {directory} "
-                f"{suggested_store(directory)}",
-                [],
-            )
+    export_ledger(Path(path), buffer)
+    return any(json.loads(line).get("kind") == "checkpoint_stamp" for line in buffer.getvalue().splitlines())
 
 
 def _checkpoint_wal(database: Path) -> None:
