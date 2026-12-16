@@ -58,7 +58,7 @@ def test_an_existing_flat_default_keeps_working_with_one_warning(tmp_path):
         _seal()
     assert len(caught) == 1
     message = str(caught[0].message)
-    assert "capsule-evidence ledger import ledger.jsonl ./capsule-ledger" in message
+    assert "capsule-evidence ledger import --sql ledger.jsonl ./capsule-ledger" in message
     assert 'ledger="./capsule-ledger" (or leave ledger= unset to use the default)' in message
     assert f"stop in capsule-evidence {ledger_layout.FLAT_WRITES_STOP}" in message
     assert len(read_ledger(tmp_path / "ledger.jsonl")) == 2
@@ -140,7 +140,7 @@ def test_from_flat_writes_stop_a_new_record_to_a_flat_ledger_is_refused(tmp_path
     monkeypatch.setattr(ledger_layout, "_installed_version", lambda: (0, 15, 0))
     with pytest.raises(FlatLedgerWriteRefused, match="are refused from capsule-evidence 0.15.0") as info:
         _seal()
-    assert "capsule-evidence ledger import ledger.jsonl ./capsule-ledger" in str(info.value)
+    assert "capsule-evidence ledger import --sql ledger.jsonl ./capsule-ledger" in str(info.value)
     assert read_ledger_entries(tmp_path / "ledger.jsonl") == []
 
 
