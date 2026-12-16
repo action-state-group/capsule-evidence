@@ -6,7 +6,7 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ### Changed: checkpointed-local-log 0.16
 
-Requires `checkpointed-local-log>=0.16.0,<0.17` and admits agent-action-capsule 0.23 (`>=0.21.0,<0.24`). The published `capsule-evidence` 0.23.0 requires cll below 0.14, so release this store only after a `capsule-evidence` that takes cll 0.16, and raise its `capsule-evidence` floor to that release.
+Requires `checkpointed-local-log>=0.16.0,<0.17` and admits agent-action-capsule 0.24 (`>=0.21.0,<0.25`; the store's tests pass against AAC 0.24.0, so the Shelf storage interlock resolves against AAC main again, [#936](https://github.com/action-state-group/capsule-evidence/issues/936)). The published `capsule-evidence` 0.23.0 requires cll below 0.14, so release this store only after a `capsule-evidence` that takes cll 0.16, and raise its `capsule-evidence` floor to that release.
 
 ## 0.0.4 — 2026-12-14
 
