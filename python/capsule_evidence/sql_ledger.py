@@ -210,6 +210,31 @@ def _postgres_sqlstate(exc: BaseException) -> Any:
     return None
 
 
+def _postgres_encoding_note(url: str) -> str:
+    """What to add to a failed PostgreSQL open when the database is not UTF-8.
+    The failing connection is closed by the log's own open, so one short-lived
+    connection to the same URL asks. It names the encoding only when the
+    database reports one other than UTF8, and says nothing (the open's own error
+    stands) when it cannot ask. The ledger stores UTF-8 text, and a ``SQL_ASCII``
+    database hands text back as bytes."""
+    try:
+        import psycopg
+
+        with psycopg.connect(url, connect_timeout=5) as probe:
+            row = probe.execute("SHOW server_encoding").fetchone()
+        value = row[0] if row else ""
+        # A SQL_ASCII database returns text as bytes.
+        encoding = (value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)).strip()
+    except Exception:  # the probe is a courtesy; never hide the open's own error
+        return ""
+    if not encoding or encoding.upper() in ("UTF8", "UTF-8"):
+        return ""
+    return (
+        f"; the database reports the encoding {encoding}, and the ledger needs a UTF-8 database "
+        "(create one with CREATE DATABASE ... ENCODING 'UTF8' TEMPLATE template0)"
+    )
+
+
 def _aborted(exc: BaseException) -> bool:
     """Whether the database ended the transaction without committing it. A
     lost connection is not here: its commit may have happened."""
@@ -638,7 +663,7 @@ class SqlLedger:
             code = _postgres_sqlstate(exc)
             detail = type(exc).__name__ + (f" {code}" if code else "")
             # No ledger name: from a mistyped URL it can be part of the password.
-            raise OpenError(f"cannot open the PostgreSQL ledger: {detail}") from None
+            raise OpenError(f"cannot open the PostgreSQL ledger: {detail}{_postgres_encoding_note(url)}") from None
 
     def close(self) -> None:
         with self._lock:
