@@ -557,6 +557,7 @@ def _import_in_place(directory: Path) -> ImportReport:
                 raise ImportRefused(f"{directory} holds both ledger.db and an incomplete {STAGING_NAME}; check it by hand", [])
             if not manifest.exists():
                 raise ImportRefused(f"{directory} holds neither an older ledger nor an interrupted import", [])
+            _refuse_published_chain(directory)
             if staging.exists():
                 shutil.rmtree(staging)  # an incomplete build: the old files are untouched, so start over
             staging.mkdir()
@@ -585,6 +586,27 @@ def _import_in_place(directory: Path) -> ImportReport:
         _step("done")
     report.already = not report.imported
     return report
+
+
+def _refuse_published_chain(directory: Path) -> None:
+    """A checkpoint's ``log_id`` comes from the ledger's path, so converting in
+    place would start a new chain under the old chain's ``log_id``: a witness
+    that holds a stamp of the old chain would see it fork. A store that holds a
+    checkpoint stamp is imported into a new directory instead, whose chain has
+    its own ``log_id`` (an old chain is continued only when it can be proved,
+    which this import does not do)."""
+    import io
+
+    buffer = io.BytesIO()
+    export_ledger(directory, buffer)
+    for line in buffer.getvalue().splitlines():
+        if json.loads(line).get("kind") == "checkpoint_stamp":
+            raise ImportRefused(
+                f"{directory} holds a checkpoint stamp, and an in-place import would start a new chain under its "
+                f"log_id; import into a new directory instead: capsule-evidence ledger import --sql {directory} "
+                f"{suggested_store(directory)}",
+                [],
+            )
 
 
 def _checkpoint_wal(database: Path) -> None:
