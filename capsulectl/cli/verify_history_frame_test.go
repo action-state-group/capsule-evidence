@@ -19,9 +19,10 @@ import (
 )
 
 // The vector files are byte copies of agent-action-capsule vectors at
-// a2182b58 (their SHA256SUMS).
+// a2182b58 (their SHA256SUMS), except anchor-witness-v1, which is the copy at
+// go/v0.31.0 (d05299a), the one that carries the alg -19 cases.
 const (
-	anchorWitnessVectorsSHA256 = "21544e319dd46320f0c388b13080235fe0a258d0d8621bd1e77fbcf11253e59d"
+	anchorWitnessVectorsSHA256 = "36a09f0b09657b6995322fb6eba05ad8bb560cba2495d84d22abd0b3446d1956"
 	standardHistoryVectorsSHA  = "4126c66efaa5f5c94fa473432752f1eb596439a190476bd3799204afe3cb43c5"
 	// vectors-3.json is the standard_history/3 cases at agent-action-capsule go/v0.22.0.
 	standardHistory3VectorsSHA = "fe076a8249d76e3eaa35ebd0d97cd361bb72e6680a286e51058b286fad622df6"
@@ -55,9 +56,15 @@ func TestAnchorWitnessedRunsTheAnchorWitnessVectors(t *testing.T) {
 	require.NotEmpty(t, file.Cases)
 	for _, tc := range file.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			policy := file.Policies["default"]
+			// A case names a policy or carries its own. Decode an own policy into a
+			// zero value: decoding into a copy of the named one reuses its slices,
+			// so one case's keys would overwrite the "default" policy for every
+			// later case (eddsa-small-order-key broke pass-ed25519-19-time that way).
+			var policy witness.AnchorWitnessPolicy
 			var named string
-			if json.Unmarshal(tc.Policy, &named) != nil {
+			if json.Unmarshal(tc.Policy, &named) == nil {
+				policy = file.Policies[named]
+			} else {
 				require.NoError(t, json.Unmarshal(tc.Policy, &policy))
 			}
 			var receipts [][]byte
