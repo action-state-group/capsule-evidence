@@ -198,6 +198,12 @@ class MysqlArtifactStore(SqlArtifactStore):
         self.init()
         self._retry_deadlock(lambda: self._transaction(lambda: self._reindex_tx(self._conn, paths)))
 
+    def ids_of_class(self, record_class: str) -> list:
+        """The ids of the records stored under ``record_class``: the one read
+        that does not scan every record, for a reader that wants only the
+        bookkeeping ``entry`` records."""
+        return self._transaction(lambda: self._ids_of_class_tx(self._conn, record_class), read_only=True)
+
     def find(
         self,
         where: Mapping[str, str] | None = None,

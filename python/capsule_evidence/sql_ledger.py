@@ -755,6 +755,25 @@ class SqlLedger:
                 positions.append(Position(entry.seq, record))
             return positions
 
+    def entries_of_class(self, record_class: str, upto: int) -> list[Position]:
+        """The positions up to ``upto`` whose record is stored under
+        ``record_class``, in log order, read without scanning the others: the
+        store names the ids of that class, and the log, which alone decides
+        membership, order and the bound, gives each its position."""
+        with self._lock:
+            store = self._store()
+            found = []
+            for capsule_id in store.ids_of_class(record_class):
+                value = bytes.fromhex(capsule_id)
+                try:
+                    entry = self._read_log(partial(self._log.get_entry, value))
+                except LogNotFoundError:
+                    continue  # a record no entry names is not in the ledger
+                if entry.seq <= upto:
+                    found.append((entry.seq, capsule_id))
+            found.sort()
+            return [Position(seq, store.get(capsule_id)) for seq, capsule_id in found]
+
     def scan_entries(self, after_seq: int, limit: int) -> list:
         """Up to ``limit`` log entries after ``after_seq``, without records."""
         with self._lock:

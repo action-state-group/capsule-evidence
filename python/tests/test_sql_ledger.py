@@ -1065,3 +1065,16 @@ def test_no_private_connection_of_a_log_store_is_read():
     source = Path(sql_ledger.__file__).read_text()
     assert "log._connection" not in source
     assert "_log._connection" not in source
+
+
+def test_entries_of_class_names_only_that_class_in_log_order(place):
+    """Item 11: the log gives the order and the bound, the store the class."""
+    ledger = place.open()
+    ledger.append(entry("a"))
+    unsigned = Record(hashlib.sha256(b"u").hexdigest(), b'{"capsule_id":"' + hashlib.sha256(b"u").hexdigest().encode() + b'"}', b"", record_class="entry")
+    ledger.append(entry("b"))
+    ledger.append(unsigned)
+    got = ledger.entries_of_class("entry", 3)
+    assert [p.seq for p in got] == [1, 2, 3]
+    assert [p.seq for p in ledger.entries_of_class("entry", 2)] == [1, 2]
+    assert ledger.entries_of_class("capsule", 3) == []
