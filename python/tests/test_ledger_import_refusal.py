@@ -4,7 +4,6 @@ copy-only import changes nothing it did not create."""
 from __future__ import annotations
 
 import json
-import os
 import re
 import shlex
 
@@ -144,12 +143,12 @@ def test_a_second_import_to_the_same_new_directory_does_not_redeclare_the_index(
             ledger.ids_where({"x.y": "v"})
 
 
-def test_the_source_is_never_a_destination(tmp_path):
-    store = tmp_path / "capsule-ledger"
-    ledger_store.create_store(store, lines=[])
-    with pytest.raises(migrate.ImportRefused, match="is the source"):
-        migrate.import_to_sql(store, store)
-    assert os.path.exists(store / "manifest.json")
+def test_a_flat_file_is_never_its_own_destination(tmp_path):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    with pytest.raises(migrate.ImportRefused):
+        migrate.import_to_sql(flat, flat)
+    assert flat.is_file()
 
 
 def test_the_import_says_how_to_seal_to_a_copy_that_is_not_the_default(tmp_path, monkeypatch, capsys):
@@ -251,11 +250,11 @@ def test_the_key_output_says_what_was_really_copied(tmp_path, capsys):
     assert cli.main(["ledger", "import", str(flat), str(tmp_path / "none")]) == 0
     out = " ".join(capsys.readouterr().out.split())
     assert "no public key file to copy" in out and "were copied" not in out
-    assert "a database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH" in out
+    (tmp_path / "old.jsonl.signing_key.pem").write_text("key")
     record_public_key(tmp_path / "old.jsonl.signing_key.pem", public_key_from_raw(bytes(range(32))))
     assert cli.main(["ledger", "import", str(flat), str(tmp_path / "some")]) == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert "1 public (verification) key(s) of the old ledger were copied" in out and "no signing key was" in out
+    assert "1 public (verification) key(s) of the old ledger were copied" in out and "copied the producer key to" in out
 
 
 def test_an_unreadable_public_key_file_refuses_the_import_and_leaves_nothing(tmp_path):

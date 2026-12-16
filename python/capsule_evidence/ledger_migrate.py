@@ -489,7 +489,7 @@ class _Staged:
         shutil.rmtree(self.path, ignore_errors=True)
 
 
-def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
+def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _carry_key: bool = True) -> ImportReport:
     """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
     directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
     line is stored as the class its content supports (``sql_ledger_write.record_for``),
@@ -509,6 +509,8 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     from .sql_ledger_write import record_for
 
     source = Path(source)
+    if _carry_key and not is_url(os.fspath(dest)) and os.path.abspath(source) == os.path.abspath(dest):
+        return import_in_place(source)
     fields: list[str] = []
     report = ImportReport(source=source, store=Path(os.fspath(dest)))
     if _sql.is_sql_ledger(source):
@@ -626,4 +628,119 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
         if staged is not None:
             staged.rollback()
         raise
+    if local and _carry_key:
+        # After the ledger is published, never before: the key file sits beside the
+        # directory, outside the one rename. It is placed exclusively and never replaces
+        # a key, a failure here leaves a complete ledger, and a rerun of the same
+        # import places it, so no refused or killed import leaves a key behind.
+        _carry_signing_key(source, Path(os.fspath(dest)), report)
     return report
+
+
+def _carry_signing_key(source: Path, dest: Path, report: ImportReport) -> None:
+    """The producer key kept beside the old ledger goes beside the new one, so
+    new records are signed by the same identity. A key already there is never
+    replaced; one that differs from the old ledger's is reported."""
+    source_key, dest_key = _source_key(source), _store_key(dest)
+    if source_key.is_file() and not dest_key.exists():
+        _publish_key(source_key, dest_key)
+        report.key_copied = dest_key
+    elif source_key.is_file() and dest_key.is_file():
+        report.key_differs = source_key.read_bytes() != dest_key.read_bytes()
+    report.store_key = dest_key
+    report.key_in_use, report.key_source = _key_in_use(dest_key)
+
+
+SWAP_SUFFIX = "-sql-new"
+BACKUP_SUFFIX = ".pre-sql"
+
+
+def import_in_place(directory: Path) -> ImportReport:
+    """``ledger import --sql DIR DIR``: convert the ledger store ``DIR`` where it
+    is. The SQL ledger is built whole beside it as ``DIR-sql-new`` (the copy
+    import, so it is exclusive and published by one rename), then two renames
+    swap it in: ``DIR`` becomes ``DIR.pre-sql`` and ``DIR-sql-new`` becomes
+    ``DIR``. A process killed between the two leaves the old ledger complete in
+    ``DIR.pre-sql`` and the new one complete in ``DIR-sql-new``, and no ``DIR``:
+    running the same command again finishes it. The old writer's lock is held
+    for the whole run, and the producer key (named by ``DIR``) is already where
+    the new ledger finds it. A store that holds a checkpoint stamp is refused:
+    a checkpoint's ``log_id`` comes from the ledger's path, so the new chain
+    would fork the one a witness holds."""
+    from . import sql_ledger_read as _sql
+    from .ledger import _writer_lock
+
+    directory = Path(os.path.abspath(directory))
+    backup = directory.with_name(directory.name + BACKUP_SUFFIX)
+    staged = directory.with_name(directory.name + SWAP_SUFFIX)
+    report = ImportReport(source=directory, store=directory, in_place=True, backup=backup)
+    finished = resume_in_place(directory)
+    if finished is not None:
+        return finished
+    with _writer_lock(directory):
+        if _sql.is_sql_ledger(directory):
+            if backup.exists():
+                report.already = True
+                return report
+            raise ImportRefused(f"{directory} is already a SQL ledger", [])
+        if not _ledger.is_ledger_store(directory):
+            raise ImportRefused(f"{directory} is not a ledger store; in place applies to a store directory", [])
+        if holds_checkpoint_stamp(directory):
+            raise ImportRefused(
+                f"{directory} holds a checkpoint stamp, and an in-place import would start a new chain under its "
+                f"log_id; import into a new directory instead: capsule-evidence ledger import --sql {directory} "
+                f"{suggested_store(directory)}, then seal with ledger={suggested_store(directory)} "
+                f"(or set CAPSULE_LEDGER={suggested_store(directory)})",
+                [],
+            )
+        if backup.exists():
+            raise ImportRefused(f"{backup} exists from an earlier import; move it away first", [])
+        if staged.exists():
+            if not _sql.is_sql_ledger(staged):
+                raise ImportRefused(f"{staged} exists and is not a leftover of this import; move it away first", [])
+            shutil.rmtree(staged)  # a build an interrupted run left: the old ledger may have changed since
+        built = import_to_sql(directory, staged, _carry_key=False)
+        report.imported, report.held_as_entry = built.imported, built.held_as_entry
+        report.skipped_unparseable = built.skipped_unparseable
+        report.public_keys_copied = built.public_keys_copied
+        os.rename(directory, backup)
+        _store._fsync(directory.parent)
+        _step("moved")
+        os.rename(staged, directory)
+        _store._fsync(directory.parent)
+        _step("renamed")
+    return report
+
+
+def resume_in_place(directory: Path) -> ImportReport | None:
+    """Finishes an in-place import a kill stopped between its two renames:
+    ``DIR`` is missing, ``DIR.pre-sql`` holds the old ledger and ``DIR-sql-new``
+    the complete new one. ``None`` when ``DIR`` is not in that state."""
+    directory = Path(os.path.abspath(directory))
+    backup = directory.with_name(directory.name + BACKUP_SUFFIX)
+    staged = directory.with_name(directory.name + SWAP_SUFFIX)
+    if directory.exists() or not _ledger.is_ledger_store(backup):
+        return None
+    report = ImportReport(source=directory, store=directory, in_place=True, backup=backup, resumed=True)
+    from . import sql_ledger_read as _sql
+
+    if staged.exists() and _sql.is_sql_ledger(staged):
+        # The old ledger is complete in the backup and cannot have been written since
+        # (DIR was gone): the staged copy is its copy.
+        os.rename(staged, directory)
+        _store._fsync(directory.parent)
+        return report
+    return None
+
+
+#: Test hook: called with the name of each step; a test raises to stop there.
+_step = lambda name: None  # noqa: E731
+
+
+def holds_checkpoint_stamp(path: str | os.PathLike) -> bool:
+    """Whether the older ledger at ``path`` holds a checkpoint stamp."""
+    import io
+
+    buffer = io.BytesIO()
+    export_ledger(Path(path), buffer)
+    return any(json.loads(line).get("kind") == "checkpoint_stamp" for line in buffer.getvalue().splitlines())
