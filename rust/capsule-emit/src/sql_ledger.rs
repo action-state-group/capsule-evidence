@@ -1168,7 +1168,18 @@ mod coverage_tests {
 /// `<real path>.pre-sql` holds the old store's manifest.
 #[cfg(feature = "sqlite")]
 fn interrupted_in_place(directory: &std::path::Path) -> bool {
+    // An existing path is resolved whole (`..` and links included); only a missing one is resolved
+    // by its parent and its own links below.
+    if let Ok(existing) = std::fs::canonicalize(directory) {
+        return pending_backup(&existing);
+    }
     let mut real = std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
+    if real
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return true; // a missing path spelled with `..` is not resolved by guessing
+    }
     let mut hops = 0;
     loop {
         match std::fs::symlink_metadata(&real) {
@@ -1189,6 +1200,10 @@ fn interrupted_in_place(directory: &std::path::Path) -> bool {
         .zip(real.file_name().map(|n| n.to_os_string()))
         .map(|(parent, name)| parent.join(name))
         .unwrap_or(real);
+    pending_backup(&real)
+}
+
+fn pending_backup(real: &std::path::Path) -> bool {
     let Some(name) = real.file_name() else {
         return false;
     };

@@ -317,3 +317,18 @@ def test_a_rival_file_in_the_gap_still_refuses_a_new_ledger_and_is_not_resumed(t
     with pytest.raises(RefusedError, match="interrupted"):
         SqlLedger.open(store, create=True)
     assert not (store / "ledger.db").exists()
+
+
+def test_a_failure_after_the_first_rename_says_to_run_the_same_command_again(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+    before = _ids(store)
+
+    def fail(name):
+        raise OSError(5, "I/O error")
+
+    monkeypatch.setattr(migrate, "_step", fail)
+    with pytest.raises(migrate.ImportRefused, match="run the same command again"):
+        migrate.import_to_sql(store, store)
+    monkeypatch.setattr(migrate, "_step", lambda name: None)
+    migrate.import_to_sql(store, store)
+    assert _ids(store) == before
