@@ -1,0 +1,3 @@
+### Changed (go, capsulectl): require agent-action-capsule go v0.31.0 and checkpointed-local-log go v0.9.0
+
+The `go` and `capsulectl` modules now require agent-action-capsule/go v0.31.0 and checkpointed-local-log/go v0.9.0 (alg -19 receipts, `inference-service-history/3`). `capsulectl verify` reads an empty-history Bundle whose `checkpoint` is not an object (a string or `null`) as `INVALID` (exit 1, `checkpoint_authentication_invalid`) instead of `INCOMPLETE`, as agent-action-capsule's changelog states; a `/3` history's `detail.witness` also carries `no_receipt`, `revision` and `witness_named`. ([evidencebook#1950](https://github.com/action-state-group/evidencebook/issues/1950))

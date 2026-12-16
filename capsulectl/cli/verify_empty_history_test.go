@@ -159,10 +159,16 @@ func TestVerifyBundleEmptyHistoryWithOtherShortfallsIsNotNoHistory(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			result, err := verifyBundleValue(t, value)
-			assert.Equal(t, "INCOMPLETE", result["verdict"])
-			assert.Equal(t, 3, ExitCode(err))
+			// A checkpoint that is not an object fails graph closure as
+			// checkpoint_authentication_invalid since agent-action-capsule go v0.31.0
+			// (INVALID, exit 1); the other two stay incomplete.
 			if name == "checkpoint is a string" || name == "checkpoint is null" {
+				assert.Equal(t, "INVALID", result["verdict"])
+				assert.Equal(t, 1, ExitCode(err))
 				assert.NotContains(t, result, "history", "a malformed checkpoint is not shown as no history")
+			} else {
+				assert.Equal(t, "INCOMPLETE", result["verdict"])
+				assert.Equal(t, 3, ExitCode(err))
 			}
 			assert.NotContains(t, result["say"], "no history")
 			assert.NotContains(t, SafeError(err), "no history")

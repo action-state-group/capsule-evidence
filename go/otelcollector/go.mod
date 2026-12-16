@@ -3,7 +3,7 @@ module github.com/action-state-group/capsule-evidence/go/otelcollector
 go 1.27.0
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.28.0
+	github.com/action-state-group/agent-action-capsule/go v0.31.0
 	github.com/action-state-group/capsule-evidence/go v0.0.0-00010101000000-000000000000
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
