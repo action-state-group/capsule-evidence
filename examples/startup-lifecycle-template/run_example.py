@@ -36,7 +36,7 @@ sys.path.insert(0, str(_ROOT / "python"))
 
 from completeness import evaluate  # noqa: E402
 
-from capsule_emit import seal  # noqa: E402
+from capsule_evidence import seal  # noqa: E402
 
 OPERATOR = "action-state-group"
 DEVELOPER = "startup-lifecycle-example@v1"

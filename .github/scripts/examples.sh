@@ -23,7 +23,8 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 entries=(
   agno strands llamaindex litellm openai-agents adk langchain
   msft-agent-framework nemo-guardrails goose
-  aauth-capsule-interop nanda-tax-audit a2a-task-evidence
+  aauth-capsule-interop nanda-tax-audit a2a-task-evidence five-minute
+  claims-dataset otel-quickstarts otel-collector-quickstart
 )
 
 
@@ -64,7 +65,7 @@ run() {
       esac
       # agent_framework/observability.py passes get_logger a second positional
       # argument, which opentelemetry-api 1.46.0 rejects at import
-      # (capsule-emit#559); 1.46.1 accepts it again. The exclusion keeps an
+      # (capsule-evidence#559); 1.46.1 accepts it again. The exclusion keeps an
       # environment that already holds 1.46.0 from staying on it;
       # python_extras_tests.sh carries the same pin.
       if [[ $1 == msft-agent-framework ]]; then pins=("opentelemetry-api!=1.46.0"); fi
@@ -100,6 +101,27 @@ run() {
     a2a-task-evidence)
       install -e "$repo/python" -r "$repo/examples/a2a-task-evidence/requirements.txt" pytest
       suite examples/a2a-task-evidence
+      ;;
+    five-minute)
+      install -e "$repo/python" pytest
+      suite examples/five_minute test_run.py
+      ;;
+    claims-dataset)
+      # Standard library only: no install.
+      "$py" "$repo/.github/scripts/check_dataset.py" --self-test
+      ;;
+    otel-quickstarts)
+      # run.sh makes its own virtual environment from $py and installs this
+      # checkout into it; the entry installs nothing here. The README of each
+      # quickstart says what it runs. Quickstart 4 is its own entry (it needs Go).
+      for option in agent N 1 2 3 5; do
+        echo "==> examples/otel/run.sh $option"
+        CAPSULE_EVIDENCE_SPEC="$repo/python[otel,agentgateway]" PYTHON=$py sh "$repo/examples/otel/run.sh" "$option"
+      done
+      ;;
+    otel-collector-quickstart)
+      echo "==> examples/otel/run.sh 4"
+      PYTHON=$py sh "$repo/examples/otel/run.sh" 4
       ;;
     *)
       echo "examples.sh: no entry $1 (examples.sh --list)" >&2

@@ -34,7 +34,7 @@ material, governance, and infrastructure.  This demo does not have that.
 ## Usage
 
 ```
-pip install "capsule-emit[dev]" scitt-cose \
+pip install "capsule-evidence[dev]" scitt-cose \
     "capsule-anchor @ git+https://github.com/action-state-group/capsule-anchor.git"
 ```
 

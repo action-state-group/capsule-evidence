@@ -1,11 +1,11 @@
-# Quickstart: CrewAI + capsule-emit
+# Quickstart: CrewAI + capsule-evidence
 
 **One wrap call. Every consequential tool call on the record, checkpointed and witnessed once you name a witness.**
 
 ## Install
 
 ```bash
-pip install "capsule-emit" "crewai>=0.40"
+pip install "capsule-evidence" "crewai>=0.40"
 ```
 
 No anchor setup required. Every `seal()`-family call writes a signed local
@@ -16,7 +16,7 @@ There is no default witness. See [`docs/checkpoint.md`](checkpoint.md).
 ## Add it to your crew
 
 ```python
-from capsule_emit.adapters.crewai import CrewAICapsuleEmitter
+from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
 
 emitter = CrewAICapsuleEmitter(
     operator="your-org",
@@ -39,7 +39,7 @@ written to the signed ledger, which is checkpointed and witnessed once
 where your ledger stands:
 
 ```bash
-capsule-emit status crew-capsules
+capsule-evidence status crew-capsules
 ```
 
 ## Legacy per-capsule anchor (off by default)

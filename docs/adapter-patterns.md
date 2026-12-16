@@ -1,6 +1,6 @@
 # Adapter patterns: gateway vs. decorators
 
-capsule-emit offers two ways to seal capsules. They look similar but operate at
+capsule-evidence offers two ways to seal capsules. They look similar but operate at
 different points in the call graph, evaluate different signals, and serve
 different populations. Choosing the wrong one produces a gap or needless noise.
 
@@ -21,10 +21,10 @@ produce it.
 ```
 LLM agent
   ↓ MCP tools/call
-agentgateway  ──→  CheckRequest  →  capsule-emit (planned capsule sealed)
+agentgateway  ──→  CheckRequest  →  capsule-evidence (planned capsule sealed)
   ↓ upstream MCP server
   ↑ response
-agentgateway  ──→  CheckResponse →  capsule-emit (confirmed/failed capsule sealed, chained)
+agentgateway  ──→  CheckResponse →  capsule-evidence (confirmed/failed capsule sealed, chained)
   ↑ LLM agent
 ```
 
@@ -33,7 +33,7 @@ which MCP server or agent framework is behind it.
 
 **How reads are excluded:** at the gateway config layer — only methods listed in
 `methods:` fire the `mcpGuardrails` hook. Everything not listed passes through
-un-sealed, without the capsule-emit service ever seeing it.
+un-sealed, without the capsule-evidence service ever seeing it.
 
 **What the developer controls:** the `methods:` allow-list in `config.yaml`.
 
@@ -103,14 +103,14 @@ to skip sealing entirely.
 | Signal 1 filter | Config (`methods:` allow-list) | Developer choice (wrap or don't) |
 | Signal 2 (sensitive reads) | Not evaluated | Not evaluated (engine-side only) |
 | `fyi` tool control | N/A (method never reaches hook) | `seal_reads=False` skips entirely |
-| Reads | Never reach capsule-emit | Reach emitter only if you wrap them |
+| Reads | Never reach capsule-evidence | Reach emitter only if you wrap them |
 | Unknown methods | Unsealed (allow-list, not deny-all — see below) | Sealed (fail-safe default) |
 | Code change required | No (gateway config only) | Yes (add decorator) |
 
 ### Gateway allow-list vs. decorator fail-safe
 
 The gateway config `methods: {"tools/call": full}` is a deliberate allow-list:
-only the listed methods fire the capsule-emit hook. Any MCP method not in the
+only the listed methods fire the capsule-evidence hook. Any MCP method not in the
 list passes through un-sealed.
 
 For **current MCP** this is safe — `tools/call` is the only method that

@@ -11,11 +11,11 @@ from pathlib import Path
 import pytest
 from agent_action_capsule.evidence_request import verify_refusal_offline
 
-from capsule_emit_store import _decide
-from capsule_emit_store._time import parse_ns
-from capsule_emit_store.request import MEDIA_TYPE_CBOR, MEDIA_TYPE_JSON, Message, parse_reply, read_request, \
+from capsule_evidence_store import _decide
+from capsule_evidence_store._time import parse_ns
+from capsule_evidence_store.request import MEDIA_TYPE_CBOR, MEDIA_TYPE_JSON, Message, parse_reply, read_request, \
     refusal_conforming
-from capsule_emit_store.errors import InvalidError
+from capsule_evidence_store.errors import InvalidError
 
 VECTORS = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "evidence-request"
 

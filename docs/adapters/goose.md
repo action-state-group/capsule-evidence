@@ -37,11 +37,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -57,7 +57,7 @@ directly — every record verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[mcp]"
+pip install "capsule-evidence[mcp]"
 python examples/goose-capsule/demo.py --no-anchor
 ```
 
@@ -120,11 +120,11 @@ recovered by enumeration.
   chain offline — an accepted witness checkpoint is the outside reference for
   that, and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -156,7 +156,7 @@ that tool is automatically sealed into a verifiable capsule.
 
 ```python
 from mcp.server.mcpserver import MCPServer   # mcp < 2: from mcp.server.fastmcp import FastMCP
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
 server  = MCPServer("po-agent")   # FastMCP("po-agent") on mcp < 2
 emitter = MCPCapsuleEmitter(
@@ -166,7 +166,7 @@ emitter = MCPCapsuleEmitter(
 )
 
 @server.tool()              # MCP layer (Goose connects here)
-@emitter.tool(effect_type="write_order")   # capsule-emit record layer (inner)
+@emitter.tool(effect_type="write_order")   # capsule-evidence record layer (inner)
 def submit_order(vendor: str, amount: float, po_number: str) -> dict:
     """Submit a purchase order — every Goose call is sealed."""
     return {"status": "dispatched", "po_number": po_number, "vendor": vendor}
@@ -202,19 +202,19 @@ emitter reads no environment variables.)
 
 ## Pattern B — companion server (query / verify from Goose)
 
-`capsule-emit` ships a standalone MCP companion server that gives Goose tools
+`capsule-evidence` ships a standalone MCP companion server that gives Goose tools
 to record arbitrary tool calls, verify capsules, and inspect the ledger.  Add it
 to any Goose session to give the agent capsule-awareness.
 
 ```yaml
 extensions:
-  capsule_emit:
+  capsule_evidence:
     enabled: true
     type: stdio
-    name: capsule_emit
+    name: capsule_evidence
     description: "Record + verify Agent Action Capsules"
     cmd: python3
-    args: ["-m", "capsule_emit.server"]
+    args: ["-m", "capsule_evidence.server"]
     timeout: 30
     envs:
       CAPSULE_LEDGER: "/tmp/goose-capsule-ledger"
@@ -234,13 +234,13 @@ Or with uvx:
 
 ```yaml
 extensions:
-  capsule_emit:
+  capsule_evidence:
     type: stdio
     cmd: uvx
-    args: ["--from", "capsule-emit[mcp]", "capsule-emit-server"]
+    args: ["--from", "capsule-evidence[mcp]", "capsule-evidence-server"]
 ```
 
-Requires: `pip install "capsule-emit[mcp]"`. The companion server runs on
+Requires: `pip install "capsule-evidence[mcp]"`. The companion server runs on
 mcp 1.x (`FastMCP`) and 2.x (`MCPServer`).
 
 ---
@@ -252,14 +252,14 @@ The loop's Goose extension, with a tool for each loop step, is EvidenceBook's re
 in `action-state-group/evidencebook`. This repository ships only the seal-only extension above. The
 `loop_server.py` that used to live here was retired in favour of it
 ([#400](https://github.com/action-state-group/capsule-evidence/issues/400)); ledgers it wrote stay readable with
-`capsule-emit verify --store`, and the EvidenceBook extension's `loop_import` copies such a ledger into its shelf once
+`capsule-evidence verify --store`, and the EvidenceBook extension's `loop_import` copies such a ledger into its shelf once
 (see "Bringing an existing ledger" in its README).
 
 ## Add it yourself
 
 ```python
 from mcp.server.mcpserver import MCPServer   # 1  (mcp < 2: from mcp.server.fastmcp import FastMCP)
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter    # 2
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter    # 2
 
 server  = MCPServer("my-agent")                            # 3
 emitter = MCPCapsuleEmitter(
@@ -276,7 +276,7 @@ All existing tools get sealed with two extra lines (5 + 6).
 
 ## Or tell your coding agent
 
-> Add the capsule-emit Goose extension to our MCP server. `pip install "capsule-emit[mcp]"`,
+> Add the capsule-evidence Goose extension to our MCP server. `pip install "capsule-evidence[mcp]"`,
 > import `MCPCapsuleEmitter`, create one
 > `MCPCapsuleEmitter(operator="<our-org>", developer="<this-agent>@<version>", anchor=False)`,
 > and add `@emitter.tool()` directly inside every `@server.tool()` decorator so
@@ -287,7 +287,7 @@ All existing tools get sealed with two extra lines (5 + 6).
 ## Verify after a Goose session
 
 ```bash
-capsule-emit verify --store ./capsule-ledger
+capsule-evidence verify --store ./capsule-ledger
 ```
 
 Pass an absolute `ledger=` to the emitter: the default `./capsule-ledger/` lands in
@@ -300,7 +300,7 @@ sealing happens entirely in your MCP server and does not need the key.
 
 ```bash
 # 1. Install
-pip install "capsule-emit[mcp]"
+pip install "capsule-evidence[mcp]"
 curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh | bash
 
 # 2. Configure the extension (edit ~/.config/goose/config.yaml as shown above)
@@ -310,7 +310,7 @@ ANTHROPIC_API_KEY=<key> goose run \
   -t "call submit_order with vendor=Frobozz, amount=1240.19, po_number=PO-7777"
 
 # 4. Verify the capsule offline
-capsule-emit verify --store ./capsule-ledger
+capsule-evidence verify --store ./capsule-ledger
 ```
 
 Goose v1.39.0 (aarch64-apple-darwin) installs as a prebuilt binary — no Rust
@@ -326,7 +326,7 @@ When the implementer is an agent sealing its work with this adapter, that explan
 ```bash
 # during In progress: the agent's tool calls seal into ./capsule-ledger as usual
 # at Verification:
-capsule-emit evidence --ledger ./capsule-ledger --issue <ready-issue-url> --out comment.md
+capsule-evidence evidence --ledger ./capsule-ledger --issue <ready-issue-url> --out comment.md
 ```
 
 The output is a markdown comment for the PR/issue: per-step sealed records
@@ -352,4 +352,4 @@ default), with a committed real run at
   ran; outcome not yet confirmed by a second party).  Call `emit_capsule()` directly
   with `effect.status="confirmed"` once you have confirmation.
 - **The capsule does not live inside the MCP message.** The protocol is unchanged.
-  capsule-emit is a record layer composing into the server — Goose never sees it.
+  capsule-evidence is a record layer composing into the server — Goose never sees it.

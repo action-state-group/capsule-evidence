@@ -6,7 +6,7 @@ tool calls a compiled ``StateGraph`` routes through ``ToolNode``.
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same
-     pattern capsule-emit's own test suite uses) — no network, no live anchor.
+     pattern capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Compiles a ``StateGraph`` (``chatbot`` node with a scripted
      ``GenericFakeChatModel`` -> ``ToolNode`` -> back to ``chatbot``) and
      registers ``LangChainCapsuleListener`` the same way you would on any
@@ -24,7 +24,7 @@ What this demo does, end to end, with no external service and no LLM key:
 
   3. Reads the ledger back and runs ``verify_store_signed()`` over every
      sealed capsule — the same offline check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report.
 
 This demo does NOT exercise a checkpointer or ``interrupt()`` — see the
@@ -37,7 +37,7 @@ erroring, and resuming re-runs any tool-body code that ran before the
 interrupt point).
 
 Run:
-    pip install "capsule-emit[langchain]" "langgraph>=1.2,<2" langgraph-prebuilt
+    pip install "capsule-evidence[langchain]" "langgraph>=1.2,<2" langgraph-prebuilt
     python examples/langchain-listener/langgraph_demo.py
 """
 from __future__ import annotations
@@ -53,8 +53,9 @@ import sys
 import tempfile
 import threading
 
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 # Keep the demo hermetic: no checkpoint ever leaves this process.
 os.environ.setdefault("CAPSULE_WITNESS", "off")
@@ -128,7 +129,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
     from langgraph.graph import START, MessagesState, StateGraph
     from langgraph.prebuilt import ToolNode, tools_condition
 
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     listener = LangChainCapsuleListener(
         operator="acme-co",
@@ -212,7 +213,7 @@ def main() -> int:
         caps = read_ledger_entries(ledger)
         print(f"sealed {len(caps)} capsules:")
         ok = True
-        for cap, v in zip(caps, verify_store_signed(caps)):
+        for cap, v in zip(caps, verify_store_signed(caps, keys=ledger_public_keys(ledger))):
             ok &= v.ok
             status = cap.get("effect", {}).get("status", "-")
             chained = "chained" if cap.get("chain", {}).get("parent_capsule_id") else "  --  "
@@ -223,11 +224,11 @@ def main() -> int:
         print()
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

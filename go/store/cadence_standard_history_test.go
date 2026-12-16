@@ -72,6 +72,9 @@ func TestTheStandardHistoryAnchorIsACadenceTick(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if anchor.Anchor == "" || anchor.Anchor != anchor.AsOf.Anchor || anchor.AnchorTime != anchor.AsOf.AnchorTime || anchor.FirstCheckpointTime != anchor.AsOf.FirstCheckpointTime {
+			t.Fatalf("the plain as-of fields differ from AsOf: %+v", anchor)
+		}
 		if anchor.Tick.N != tc.tick.N || len(anchor.Extents) != len(tc.extents) {
 			t.Fatalf("tick %d: anchor %d, extents %v", tc.n, anchor.Tick.N, anchor.Extents)
 		}

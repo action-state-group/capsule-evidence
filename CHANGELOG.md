@@ -1,14 +1,383 @@
 # Changelog
 
-All notable changes to `capsule-emit` are documented here. The format follows
+All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-emit`) are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this project uses
 [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
-### Fixed (examples): the A2A task-evidence reference derives the evidence ID under RFC 8785
+### Changed (python): checkpointed-local-log 0.16 and agent-action-capsule's bundle extra
 
-`examples/a2a-task-evidence` hashed the Task Evidence payload with Python's sorted-key `json.dumps(ensure_ascii=True)`, which is not RFC 8785: non-ASCII text, a number written `1.0`, or member names above U+FFFF gave a different evidence ID than a JCS binding. It now uses RFC 8785, the CPB `jcs` canonicalization the profile declares. The published positive vector's ID is unchanged (its payload is ASCII-only with integers). New `test_canonicalization.py` pins seven cases from an outside cross-binding vector set ([a2aproject/A2A#2576](https://github.com/a2aproject/A2A/issues/2576)).
+Requires `checkpointed-local-log>=0.16.0,<0.17` (was `>=0.13.0,<0.14`) and asks for agent-action-capsule's `bundle` extra, which its bundle module needs; no code changed.
+
+### Changed (python): helpers write only registered `verdict_class` values (#298)
+
+Three helpers wrote a `disposition.verdict_class` that agent-action-capsule's registry does not define. New records change as follows; records already sealed are not touched, and readers still accept the old values.
+
+- `seal_adjudication` leaves `verdict_class` absent (was `assessed`). `action_type` stays `decide`.
+- `log()` leaves `verdict_class` absent (was `logged`).
+- `seal_bilateral` writes `executed` (was `confirmed`). `effect.status` stays `confirmed`, which is where that value belongs.
+
+The terminal ledger table, the verification comment's evidence table and the permalink summary label a capsule with no `verdict_class` by record type: an adjudication shows the verdict it records (for example `contradicted:<owner_id>`), and a log entry shows `logged` (a display label, never written to the capsule). Only other capsules fall back to `disposition.decision`, so neither shows `accept`.
+
+`seal_ghost` still writes `countersign_refused` until draft-mih-agent-bilateral-attestation registers it; a test fails once it is registered, so the exception is removed then. The docs, `examples/quickstart_demo.py` and `examples/amaury-receipt-pack` no longer show `verdict="confirmed"` (the receipt pack's `sample_ledger.jsonl` is regenerated).
+
+New tests run agent-action-capsule's registry-conformance check over one record from each of `seal`, `log`, `seal_adjudication`, the four `bilateral` helpers and `seal_approval` (adapters, `gate_and_emit`, holds and settlement are not covered); `effect.type` is report-only there.
+
+### Fixed (python): a witness backlog no longer counts an unverified receipt as delivered (#642)
+
+For a file ledger too, when `CAPSULE_WITNESS_DIRECTORY` holds a key for a witness's URL, a checkpoint's receipt (or a `checkpoint_witness_backfill` line) settles that witness's backlog only if it verifies; otherwise the checkpoint is sent again. Without a directory or a key for the URL the ledger writer is still trusted (`docs/checkpoint.md`).
+
+### Fixed (python): the witness path imports `cll.checkpoint`, not the deprecated alias (#725)
+
+`capsule_evidence.witness`, `status` and `witness_bindings` import `cll.checkpoint` directly, so callers see no `DeprecationWarning` from `push()` or the witness path. `capsule_evidence.checkpoint` stays for outside callers.
+
+### Changed (python): the SQL ledger uses checkpointed-local-log's public identity API (#712, part)
+
+The SQLite and MySQL ledgers compare databases with `database_identity` from `cll.log.<backend>` and check the log's id, and no longer read CLL's private `_connection`. The PostgreSQL ledger still shares the log's session (open question on #712).
+
+## 0.23.0 — 2026-12-14
+
+### Changed (python, ts, breaking): the releases under the `capsule-evidence` name
+
+PyPI `capsule-evidence` 0.23.0 (import `capsule_evidence`) and npm `@action-state-group/capsule-evidence` 0.4.0 (the name's first automated release; 0.3.2 was uploaded by hand from the rename commit to create the package) continue `capsule-emit` 0.22.0 and `@action-state-group/capsule-emit` 0.3.2, which are the last releases under the old names and say so. Change the dependency name and the import (`capsule_emit` -> `capsule_evidence`, the console scripts `capsule-emit`, `capsule-emit-server` and `capsule-emit-agentgateway` -> `capsule-evidence`, `capsule-evidence-server` and `capsule-evidence-agentgateway`); the library behavior, the wire formats and the on-disk ledger layout are unchanged, so existing ledgers, signed records and pinned vectors keep working. The Go module is `github.com/action-state-group/capsule-evidence/go`; the old path's last release, `go/v0.7.1`, carries a deprecation notice. The crates `capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` are published separately.
+
+## 0.22.0 — 2026-12-14
+
+### Changed (ts, breaking for custom stores): artifact `Store` gains `namespace` and `init()`
+
+npm `@action-state-group/capsule-emit` 0.3.2: a custom artifact `Store` written against 0.3.1 (`put`, `get`, `purge`) must now also provide `namespace: string` and `init(): Promise<void>`. The release also carries the artifact-store changes of main since 0.3.1.
+
+### Changed (python, ts): `capsule-emit` becomes `capsule-evidence`
+
+This is the last line released under the old names. The Python distribution `capsule-emit` (0.22.0) and the npm package `@action-state-group/capsule-emit` (0.3.2) are renamed `capsule-evidence` and `@action-state-group/capsule-evidence`, with the Python import `capsule_emit` becoming `capsule_evidence` and the console scripts `capsule-emit`, `capsule-emit-server` and `capsule-emit-agentgateway` becoming `capsule-evidence`, `capsule-evidence-server` and `capsule-evidence-agentgateway`. The first release under the new names follows this one; the old names get no releases after it. This release carries the changes listed below it unchanged. ([#538](https://github.com/action-state-group/capsule-evidence/issues/538))
+
+
+### Added (go/store, rust/capsule-emit-store): bundle verification takes public keys
+
+Go `store.VerifyBundleWithKeys(data, publicKeys...)` and Rust `bundle::verify_bundle_with_keys(data, &[public_key])` verify an Evidence Bundle whose checkpoint is signed with ML-DSA, as capsule-emit writes by default: the checkpoint names its key only by thumbprint and the bundle carries no public key, so `VerifyBundle` could not authenticate it. Unlike `VerifyBundle` it also runs the strict verifier's record signature check, so a record whose producer signature fails is refused (a record the keys cannot resolve is not judged). Every key (32 bytes Ed25519, 1952 ML-DSA-65, 2592 ML-DSA-87) is accepted, on the caller's word, as a checkpoint key for the log the bundle names, and an ML-DSA key is also a candidate for the composed members; an authenticated anchor here means signed by a key you gave, not by whoever runs the log, and a key the caller supplies resolves a signature without saying whose key it is. The call applies the bundle limits before it reads the keys and returns `VerifyBundle`'s error unchanged first, and with no key it is `VerifyBundle`. A producer-selected bundle (`capsule-emit bundle --record`) leaves its interval coverage "withheld", so its anchor is not reported authenticated. Tested on a bundle capsule-emit wrote under its default (`go/store/testdata/mldsa_default_bundle.json`): with the key the checkpoint is signed by that key, with another key or another log it is not, and a flipped record signature byte is refused.
+([#841](https://github.com/action-state-group/capsule-evidence/issues/841))
+
+### Changed (python-store): the checkpoint reader follows checkpointed-local-log Go v0.6.0
+
+The shelf's checkpoint reader (`capsule_emit_store` `read_checkpoint`) now agrees with Go's on the cases the Go release changed (the Shelf storage interlock compares them): a `cadence` claim no longer refuses a checkpoint (it is OPTIONAL in draft -03 and the draft names no refusal), `alg` -19 (Ed25519, RFC 9864, which -03 §4.1 requires a verifier to verify) is read as -8 is, and a `log_size` of 2^50 or more is refused. The marks for cases Go now reads as the spec does are gone from the parity table, and the one new case where Go refuses what the spec accepts (an unprotected header map length not in its shortest form) is pinned beside its sibling. Rust crates now pin agent-action-capsule 0.17.0 (0.15.0 requires checkpointed-local-log ^0.6.0, 0.17.0 ^0.8.0).
+
+### Added (go/store, python-store): neutral derive and checker seams for Standard History cards
+
+A host registers a derive function for `standard_history/1` (Go `Config.CardDerivations` with `CardDerivation{Derive, Compare}`, Python `Book(card_derivations=...)`); the store keeps the gate, anchor, reply envelope and seal and checks only that the bytes are one JCS object. `CheckStapleWith` (Go) and `check_staple(..., checker)` (Python) take a card checker whose answer is accept, refuse or not checked, and only accept passes. Go also gains plain as-of fields on `StandardHistoryAnchor` and `VerifyHandedMaterial`, the bundle verification behind `CheckStandardHistoryMaterial` in plain values. Everything is additive: `StandardHistorySource`, `CheckStaple` and the AAC import stay until the host switches (part 2).
+([#848](https://github.com/action-state-group/capsule-evidence/issues/848))
+
+### Changed (python, go, breaking): ML-DSA-65 is the default signing algorithm for new keys
+
+A new signing key (`LocalKeypairSigner` for a missing key file, `produce.generate_signing_identity`) is ML-DSA-65. An existing key file keeps its algorithm, so an Ed25519 key keeps signing Ed25519. ML-DSA checkpoints are now cut and sent to a witness with `Checkpoint-Key`.
+
+capsule-emit writes the public key beside the signing key (`<key>.pub.pem`, public keys only, one per key across `rotate()`), and, for a key file that is not the ledger's own, also beside the ledger's key file, so its ledger readers pick it up either way. A key found there resolves a signature; it does not say who signed.
+
+**Go:** `GenerateSigningIdentity` makes a new ML-DSA-65 signing identity and returns its private key; `Sign` and `Seal` still sign with whatever identity the caller passes, so an Ed25519 identity keeps working.
+
+**Output changes:** `verify` and `bundle` print the key thumbprint and what the signature shows, and a signatures row checked by a key that travels with its record, an Ed25519 key included, shows "–" with the line "signature verifies against a key supplied with the record" instead of a plain pass; the verdict and exit code are unchanged ([#776](https://github.com/action-state-group/capsule-evidence/issues/776)). `evidence` leaves the viewer link out for ML-DSA records and says why; the Evidence Request profile requires Ed25519 for its replies and refusals.
+
+**Breaking for library callers:** an ML-DSA record names its key by thumbprint, so `verify_capsule_signature*`, `verify_store_signed`, `verify_record_proof`, `verify_disclosure` and `verify_envelope` need `keys=` (for a ledger, `capsule_emit.keys.ledger_public_keys(path)`), and a counterparty needs the `.pub.pem`. Records written with the new default do not open in a counterparty's capsule-emit 0.20.0 or older (docs/ledger.md) or in capsule-viewer ([#1066](https://github.com/action-state-group/capsule-viewer/issues/1066)).
+([#655](https://github.com/action-state-group/capsule-evidence/issues/655))
+
+### Fixed (go/store, rust/capsule-emit-store, breaking): `policy_check` reads `MISMATCH` only where the carriage authenticated a signed asker
+
+A request the asker signed but sent without transport authentication is answered as a stranger's, so an honest refusal of something only a signed tier is answered (`policy_declined`, `not_authorized`, `no_such_subject`) read as a broken promise. A verdict that depends on a signed tier (the pack does not answer the ask to a stranger) is now `NOT_CHECKED` unless `PolicyEvidence.CarriageAuthenticated` (Rust `PolicyLogEvidence.carriage_authenticated`) says the carriage authenticated the request as the asker; with it, a real broken promise still reads `MISMATCH`, and says it rests on the asker's own statement. A counterparty-only answer refused with `not_authorized` now also needs a record naming the asker in the log that answered, as `policy_declined` already did. `derivation_unsupported`, which a responder sends from registration alone, and refusals of what a stranger is answered keep their verdicts. Breaking for a caller that read `MISMATCH` without setting the carriage evidence: Rust `policy_check` without `PolicyLogEvidence` now reads `NOT_CHECKED` for these; set `carriage_authenticated` only when the transport did authenticate the asker. The shared vectors (`go/store/testdata/disclosure-pack/check-cases.json`) cover both directions for each reason.
+([#829](https://github.com/action-state-group/capsule-evidence/issues/829))
+
+### Fixed (python): `ledger view` heads a changed record truthfully, and `ledger show` says it fails verification
+
+A ledger whose only record was changed after sealing was headed `(0 record(s))` over a table that listed it. When a listed record is held apart, `ledger view` (and `--chains`) now heads `(N record(s) listed, M held as capsule)`; otherwise the heading stays `(N record(s))`. `ledger show <id>` prints `✗ changed after sealing: this record fails verification` (`✗ this record fails verification` for another cause) before any field of a record that fails verification, and the class line alone for a record held apart. The exit codes are unchanged. `examples/dapr-agents-capsule/README.md` now describes the three-capsule run `demo.py` makes, with no printed link.
+([#830](https://github.com/action-state-group/capsule-evidence/issues/830))
+
+### Added (python): `verify_settlements` takes `keys` for ML-DSA legs
+
+`capsule_emit.settlement.verify_settlements(..., keys=[cosekey.Key, ...])` passes candidate keys to agent-action-capsule's settlement check, so an ML-DSA leg verifies instead of reading `envelope_key_unresolved`; a key policy names such a key by `cosekey.thumbprint(key, "sha256").hex()`. It needs agent-action-capsule 0.21.0 or later, and raises `RuntimeError` naming that version with an earlier one; a call without `keys` is unchanged.
+([#801](https://github.com/action-state-group/capsule-evidence/issues/801))
+
+### Breaking (python): `verify --bundle` refuses a checkpoint with claims out of order, and says why
+
+A checkpoint whose signature holds but whose claims are not in deterministic CBOR order is refused with its own finding, `checkpoint_claims_not_deterministic`, instead of reading as a bad signature: "Not valid: the signature holds, but the checkpoint's claims are not in deterministic CBOR order, as the format requires. checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order. Nothing here shows the content was changed after signing." The sentence naming checkpointed-local-log appears only for the order that writer used; any other order gets the line without it. Such a file is INVALID with every `checkpointed-local-log` version, including those that accepted it before. capsule-emit decides this itself until `checkpointed-local-log` names the refusal ([checkpointed-local-log#299](https://github.com/action-state-group/checkpointed-local-log/issues/299)), when this local check goes away.
+([#828](https://github.com/action-state-group/capsule-evidence/pull/828), [checkpointed-local-log#299](https://github.com/action-state-group/checkpointed-local-log/issues/299))
+
+### Changed (python, breaking): `verify_disclosure` returns only failures in `errors`
+
+`errors` from `verify_disclosure` holds only what made the check fail; it no longer carries notices, so a caller that logged or counted them calls the new `verify_disclosure_detailed(d)`, which returns `(ok, errors, notices)`. `verify_record_proof_detailed` does the same for one record proof; `verify_record_proof` is unchanged. `capsule-emit verify --bundle` on a disclosure file prints `FAIL` lines, then `NOTICE` lines, and its `--json` gains `notices`; exit codes are unchanged. Telling the two apart is checkpointed-local-log 0.12's, which capsule-emit now requires.
+([#743](https://github.com/action-state-group/capsule-evidence/issues/743))
+
+### Fixed (go/store, rust/capsule-emit-store): `policy_check` reads a broken promise to a counterparty as `MISMATCH` again where the asker can show it
+
+A `policy_declined` of an answer only a counterparty gets is a `MISMATCH` when the asker shows a record naming it in the log that answered (`PolicyEvidence.Included`; Rust `PolicyLogEvidence` with `policy_check_with_log`) and that the carriage authenticated the request as it (`CarriageAuthenticated`), and no budget could explain the refusal. Without those it stays `NOT_CHECKED`, and the reason says which was not shown. Unlike the inclusion proof, a `MISMATCH` under this rule rests on the asker's own statement that its carriage authenticated the request: no third party can check that, so a result shown to anyone else says so.
+([#823](https://github.com/action-state-group/capsule-evidence/issues/823))
+
+### Fixed (go/store): the MCP and A2A manifest lists `standard_history/1` only when it is answered
+
+The manifest ignored a carriage's `SharePolicy` switch and was built once, so it could list a card that was refused. It is now built per call from the policy in force: the disclosure policy the book holds, else the carriage's. `Book.Manifest` follows a held policy too. A host serving an A2A Agent Card calls `AgentCard()` per request to pick up a change.
+([#824](https://github.com/action-state-group/capsule-evidence/issues/824))
+
+### Changed (python, breaking): `disclose` refuses a selection that names no record
+
+It used to append a disclosure record of nothing. `--out` is opened before anything is recorded; the ledger record is still appended before the file is written, and if that write then fails, the command exits 1 and names the record the ledger holds.
+([#600](https://github.com/action-state-group/capsule-evidence/issues/600))
+
+### Changed (python, breaking): `disclose --out` never overwrites a file
+
+**Breaking:** `--out` refuses a path that already exists (`… choose another name. Nothing was recorded.`) and records nothing. Before, it overwrote any file, the ledger itself included. A pipe, or `/dev/stdout` to a pipe or terminal, still works; to write to a file by redirection use `--json` without `--out`.
+([#831](https://github.com/action-state-group/capsule-evidence/issues/831))
+
+### Changed (python): the adopter path says what happened
+
+`ledger view` marks a failed record in words (`✗ changed after sealing`, or `✗ failed verification`); `verify --store` names a failed record by its position and `capsule_id`; `push()` says on stderr why it sent nothing (no witness configured, or witnessing off). The README and start-here install into a virtual environment.
+([#611](https://github.com/action-state-group/capsule-evidence/issues/611))
+
+### Added (python): `verify --store` groups records by OTel span
+
+When two verified records name one span, it lists them by trace and span id digest, as `capsule-verify-records` does.
+([#651](https://github.com/action-state-group/capsule-evidence/issues/651))
+
+### Changed (rust/capsule-emit-store, breaking): JCS is agent-action-capsule's
+
+The crate's copied serializer is gone. Output is the same, except that a value nested more than 128 levels deep is now refused, as in the other implementations.
+([#664](https://github.com/action-state-group/capsule-evidence/issues/664))
+
+### Added (go/store): the responder enforces a host's `disclosure-pack/0` member
+
+Set `ResponderPolicy.Pack` (on a shelf, `ShelfConfig.Responder`) to the member the host's commitment pins. Its tiers decide what is answered, and neither a derivation grant nor a record permission widens it; `standard_history/1` keeps its own switch. Its budgets are counted per requester in memory, charged by who asks and never by what the subject holds, once per recorded answer across a window roll. Its `max_request_bytes` holds on `Respond`, MCP and A2A; the manifest and `Doctor` describe it. `Open` refuses a member that lists a derivation digest or `standard_history/5`, naming them, since this responder computes neither, or a private class it does not know. Without `Pack`, answers are unchanged. A windowed shelf refuses `RefusalPolicySpecific`.
+([#789](https://github.com/action-state-group/capsule-evidence/issues/789))
+
+### Changed (go/store, breaking): a member lists `standard_history/5` only for a book that answers it
+
+`ReadEarlierPolicy` listed `standard_history/5` whenever the switch was on. It now does so only when `EarlierDefinitions.StandardHistory` is set; a host whose responder has a standard-history source must set it. `SharePolicy.Pack` and `DisclosurePolicy.Pack` take the same `EarlierDefinitions` as an optional argument, and the holder's switch is kept in the member's `settings`.
+([evidencebook#1558](https://github.com/action-state-group/evidencebook/issues/1558))
+
+### Fixed (go/store, rust/capsule-emit-store): `policy_check` no longer reads these honest refusals as `policy_mismatch`; results change
+
+- A derivation over a subject it does not apply to, such as a history card over a `checkpoint_range` or a `record`, now reads `MATCH`: no policy promises that answer. History cards apply to `full_history` and `checkpoints`, `standard_history` and Service History to `full_history`, `exchange_corroboration/1` to `correlation`.
+- A refusal of an `exchange` or `correlation` subject that only the asker's own `subject_records` list would show it was entitled to now reads `NOT_CHECKED`: the responder may hold a record of that subject naming someone else ([#822](https://github.com/action-state-group/capsule-evidence/issues/822)). A `record` subject is held as before.
+- A signed asker's `policy_declined` of an answer only a counterparty gets, or when either signed tier has a finite budget, now reads `NOT_CHECKED`: a windowed responder may not recognize the asker as a counterparty, or may have counted it in the other signed tier, whatever the asker's evidence shows.
+
+([#820](https://github.com/action-state-group/capsule-evidence/issues/820), [#789](https://github.com/action-state-group/capsule-evidence/issues/789))
+
+### Changed (python, breaking): `ledger view` no longer shows a dispatched effect as `applied`
+
+An effect sealed `dispatched` now reads `dispatched_unconfirmed`, the verifier's word for it; only an effect the verifier reads as confirmed (status `confirmed` with a response digest) reads `applied`, and only such a record is labelled `(confirmed)`. A script that matches `:applied` no longer matches unconfirmed effects. The effect column widens to fit.
+([#610](https://github.com/action-state-group/capsule-evidence/issues/610), [#569](https://github.com/action-state-group/capsule-evidence/issues/569))
+
+### Fixed (python): `ledger show` passes over a line whose `capsule_id` is not a string
+
+It raised instead of finding the record asked for. ([#769](https://github.com/action-state-group/capsule-evidence/issues/769))
+
+### Fixed (go/store): `PolicyCheck` no longer reads an honest `policy_declined` as `policy_mismatch`; results change
+
+A `policy_declined` of a listed answer was a `MISMATCH`, although a responder also sends that reason for a pin or freshness floor it cannot meet, a subject it does not hold, and what a derivation's definition requires. It is now a `MISMATCH` only when the request pins a checkpoint the responder signed, that the asker held when it asked, of the log named by the commitment the asker fetched for this ask, and asks for `checkpoints` or a history card; every other one is `NOT_CHECKED`, including some that read `MISMATCH` before. An asker supplies the new `RetainedPolicy.LogID` and `PolicyEvidence.Checkpoints` (`PolicyCheckpointProof`); without them it gets `NOT_CHECKED`. This applies to every member shape, so members without a profile now raise fewer findings: their `policy_declined` needs the same proof. Their other refusal reasons read as before.
+([evidencebook#1529](https://github.com/action-state-group/evidencebook/issues/1529), [evidencebook#1559](https://github.com/action-state-group/evidencebook/issues/1559))
+
+### Changed (go/store, the Rust and Python stores): which records a correlation subject names (breaking)
+
+A record now answers `{"correlation": X}` exactly when X is the whole value of its `subject_ref` or of its `correlation.exchange_id` (Evidence Request -01 section 3.1.1); in a Rust shelf the second member is the profile's designated one, the first of `ShelfConfig::correlation_members`. Before, each record was held under one identifier only:
+
+- a record with an `exchange_id` is now also answered under its `subject_ref`;
+- a record that only cites a `subject_root` is no longer answered under that root's `subject_id`. For example, a `{"correlation": <case id>}` request to a case book answers only the records that carry the id.
+
+A responder therefore may disclose a record it did not before. Every non-empty `subject_ref` is now a key a requester can ask for, including a per-step value, on a record that used to be reached only through its `exchange_id`. The sharing rules are unchanged: Go answers record bodies only to a counterparty of every record the key names, while the Rust and Python stores' `peers` setting answered any authenticated requester until it was narrowed the same way (evidencebook#1671). Do not put a value in `subject_ref` that should not select the record. The subject convention's admission rules, its index and the subject bundle are unchanged. In the shared vectors, `subject/admission.json`'s `held_under` is now a list. Removed: Python `capsule_emit_store.subject.correlation_of` (use `correlations_of`) and Rust `Subjects::cited_subject_id` (use `subject::correlation_ids`).
+([evidencebook#1513](https://github.com/action-state-group/evidencebook/issues/1513))
+
+### Changed (python, breaking): `verify --store` checks the content of bookkeeping lines
+
+A checkpoint stamp, witness backfill or disclosure record could be rewritten under its old id and `verify --store` still passed. It now recomputes each one's id from the stored line. A run that exited 0 can now exit 1, naming the line, when the content does not match the id, a line repeats a JSON member, a padding record does not check out, or a stored line carries a kind only readers make up (`archived_segment`, `unreadable_entry`). The output ends with a `bookkeeping:` count that says which members no id covers. A disclosure record written by 0.15.0 or earlier reads `NOT CHECKED` and does not fail. ([what each id covers](docs/checkpoint.md#what-verify---store-checks-in-a-bookkeeping-line))
+([#806](https://github.com/action-state-group/capsule-evidence/issues/806))
+
+### Fixed (python): `build_capsule` refuses a non-string `effect_attestation`
+
+It wrote a record that then failed verification. ([#808](https://github.com/action-state-group/capsule-evidence/issues/808))
+
+### Changed (go/store): the UCP adapter attributes ML-DSA records
+
+A merchant profile whose `config.record_kids` names an ML-DSA-65 or ML-DSA-87 key (an RFC 9964 public JWK, `kty` `AKP`) failed the `ucp.evidence_link.profile` check. The key is now used: a record signed with it is verified and attributed to it. An ML-DSA record no listed key matches reads `NOT_CHECKED`, or `FAIL` when its `key_id` cannot name the key its signature names. A `record_kids` entry that is not a record key, such as an EC key or an ML-DSA entry carrying `priv`, no longer fails the profile; it is passed over and the check's explanation (`-explain`) says why. ([#815](https://github.com/action-state-group/capsule-evidence/issues/815))
+
+**Changed result:** an Ed25519 record whose signature and `key_id` verify, under a key the profile does not name, now reads attribution `NOT_CHECKED` instead of `FAIL`. A gate that stops only on `FAIL`, such as the exit status of `adapt ucp`, no longer stops on it: require attribution `PASS` to accept a record as the merchant's. An empty `record_kids` member now fails the profile; a profile naming only Ed25519 keys accepted it before.
+([#818](https://github.com/action-state-group/capsule-evidence/issues/818))
+
+### Added (go/store): `EarlierReading.Pack()`
+
+It writes the `disclosure-pack/0` member that an earlier `policy` member reads as, such as capsulectl's `stranger_safe` and `share_deal_half`. It refuses a reading it could not write in full: holder settings, a stranger budget, or anything under contract.
+([evidencebook#1138](https://github.com/action-state-group/evidencebook/issues/1138))
+
+### Changed (python, breaking): `verify --store` fails a ledger its checkpoints contradict
+
+`capsule-emit verify --store` checked records one at a time, so it reported VALID after a record was deleted or two were swapped. It now also compares the ledger with every checkpoint the ledger holds and ends with a `ledger:` line. A run that exited 0 can now exit 1: when records were changed, removed or reordered under a checkpoint, when a checkpoint covers more entries than the ledger holds, or when a checkpoint's signature does not verify. A checkpoint whose signature cannot be checked here is reported as not checked, not as a failure. A ledger with no signed checkpoint reads `INCOMPLETE` and still exits 0. `bundle` refuses a contradicted ledger instead of using an older checkpoint. A passing line does not show that nothing is missing: whoever can delete records can delete a checkpoint too.
+([#796](https://github.com/action-state-group/capsule-evidence/issues/796))
+
+### Added (python): `verify --bundle` verifies a disclosure file
+
+It takes the file `disclose --out` writes and exits 0 `VALID` or 1 `INVALID`.
+([#742](https://github.com/action-state-group/capsule-evidence/issues/742))
+
+### Fixed (python)
+
+- `verify_disclosure()` now rejects a proof filed under another record's id, disclosed payload fields that differ from the signed `disclosed_fields`, a missing or different capsule copy in an envelope, and a proof or envelope for an id the disclosure does not list. ([#802](https://github.com/action-state-group/capsule-evidence/issues/802))
+- `confirms=` of another stream's capsule adds its citation even when a caller's reference of another `type` carries the same digest. ([#794](https://github.com/action-state-group/capsule-evidence/issues/794))
+- `seal()` and the other effect-taking calls now refuse an `effect.status` outside `planned`, `dispatched`, `confirmed`, `failed` and `reverted` when the record would fail verification with it. Put your own business status in the sealed payload. `build_capsule` still accepts another status when the record verifies with it, and now refuses a `planned` effect that carries an `effect_attestation`. ([#740](https://github.com/action-state-group/capsule-evidence/issues/740))
+- `disclose`'s refusal for a record no checkpoint covers now says how to cover it (from Python, or a one-line `python -c` from the shell). ([#741](https://github.com/action-state-group/capsule-evidence/issues/741))
+- `disclose` no longer carries `CAPSULE_WITNESS=stub` stamps, which made the disclosure fail its own verification. It says one was left out, and the disclosure is self-attested where the stub was the only stamp. ([#798](https://github.com/action-state-group/capsule-evidence/issues/798))
+
+### Documentation
+
+- What each witness receipt grade shows: `observed-only` shows existence and time, not that nothing was deleted. ([#800](https://github.com/action-state-group/capsule-evidence/issues/800))
+- Which check catches a deleted or reordered record, and what it cannot catch. ([#744](https://github.com/action-state-group/capsule-evidence/issues/744))
+
+### Changed (go/store): a member name in a derivation field path may hold `-`
+
+A declared field such as `statement.model_attestation.compute_attestation.x-mesh-poc-v1.usage` now registers: `-` is allowed after the first character of a name. A holder on an earlier version refuses a definition that declares such a path. The Plan IR's dataset-plan field paths do not allow `-`. The shared vectors (`go/store/testdata/derivation/vectors.json`) are regenerated with a new record and a `mesh-member` definition, so the book's anchor moves from `134b49a8…` to `c7a40c60…` and its tree size from 10 to 11.
+([evidencebook#1540](https://github.com/action-state-group/evidencebook/issues/1540))
+
+### Added (go/store): the disclosure pack profile v0 (`disclosure-pack/0`)
+
+`go/store` reads and writes the `policy` member of a signed `disclosure-policy/0` file under the [disclosure pack profile v0](https://github.com/action-state-group/evidencebook/blob/main/docs/disclosure-pack-profile-v0.md). The gate decides what each tier is answered, and the strangers' budget, from the member the sharing switches and a held disclosure policy read as. `PolicyCheck` checks a refusal against the policy retained when the request was made and raises `policy_mismatch`. A member a host supplies is not enforced yet ([#789](https://github.com/action-state-group/capsule-evidence/issues/789)).
+([evidencebook#1138](https://github.com/action-state-group/evidencebook/issues/1138))
+
+### Changed (go/store): `history_segments: peers` is read as `counterparties`
+
+Record, exchange and correlation bodies are answered only to a counterparty of every record the subject names. A signed requester that is not that counterparty, previously answered under `peers`, is now refused. `book doctor` says when the setting was narrowed.
+([evidencebook#1138](https://github.com/action-state-group/evidencebook/issues/1138))
+
+### Added (go/artifact): `ResolveStoredKeys()` reads a ledger's ML-DSA records
+
+A Go artifact store constructed with `artifact.ResolveStoredKeys()` verifies an ML-DSA record with the public key stored in its `producer_public_key` artifact. The key authorizes nothing: a store with a trusted list reports an unlisted signer as `ErrUntrustedSigner`. The option is off by default.
+([#782](https://github.com/action-state-group/capsule-evidence/issues/782))
+
+### Changed (go/otelcollector): the Collector pins a published release set
+
+`go/otelcollector/go.mod` requires the root module version that release set 1 carries, and CI fails when the Collector's pins or its built binaries differ from the set `release-set.pin` names (`scripts/check-release-set.sh`). A later set is adopted by moving `release-set.pin` and `go.mod` together.
+([release set format](https://github.com/action-state-group/evidencebook/blob/main/docs/RELEASE-SET.md))
+
+### Added (python): `verify --bundle` takes ML-DSA public keys
+
+`capsule-emit verify --bundle` accepts `--public-key-file` for records signed with ML-DSA-65 or ML-DSA-87. It prints the key's thumbprint and shows the signature row as "–": the signature verifies against the key you supplied, which shows the bytes are unaltered since signing, not who signed them. `bundle` builds a Bundle of ML-DSA records, and `verify --bundle` checks it with the ledger's public keys.
+
+Known limitation: Without `--public-key-file`, or with a key that is not the producer's, an ML-DSA record's signature is reported as not verifying. With no key that does not mean a bad signature; pass the producer's public key (PEM).
+([#766](https://github.com/action-state-group/capsule-evidence/issues/766))
+
+### Added (go): books with an ML-DSA record identity export Evidence Bundles
+
+A `store` Book or Shelf with a `RecordIdentity` exports Evidence Bundles and builds reports that verify with that identity's public key. A record another ML-DSA key sealed is refused with `ErrUnsupported`, and a book on a SCITT substrate exports no ML-DSA record.
+([#773](https://github.com/action-state-group/capsule-evidence/issues/773))
+
+## 0.21.0 — 2026-12-09
+
+0.20.0 was tagged but its PyPI upload failed ([#750](https://github.com/action-state-group/capsule-evidence/issues/750)), so 0.21.0 is the first PyPI release that carries the 0.20.0 changes below.
+
+### Fixed (python): `evidence` no longer counts a record not held as capsule
+
+`capsule-emit evidence` counted an `unsigned_capsule` or `entry` position as VALID. It now lists it marked "not verified evidence", leaves it out of every count and summary, and reads the class a SQL ledger stored. `ledger view` no longer raises on a `capsule_id` that is not a string.
+([#761](https://github.com/action-state-group/capsule-evidence/issues/761), [#752](https://github.com/action-state-group/capsule-evidence/issues/752))
+
+### Added (go): record-header links admit the nine Evidence Layer -01 types
+
+The `store` package's record headers admit `amends`, `disputes` and `resolves` beside `cites`, `adjudicates`, `supersedes`, `acknowledges`, `rebuts` and `closes`. The store admits only: it gives the three no meaning and does not check the draft's `resolves` target rule, which is the reader's check.
+
+**Compatibility break:** a released reader that knows six types refuses a header carrying any of the three. The Python store and Rust crate changelogs record the same break, with the Rust `LinkType` changes.
+([#758](https://github.com/action-state-group/capsule-evidence/issues/758))
+
+### Added (python): a SQL ledger takes ML-DSA records
+
+`seal()`, holds, disclosure records and `append_result` accept an ML-DSA signer on a SQL ledger, and `log()` accepts one and signs nothing with it. A `capsule` record keeps the producer's public key beside it, so reading it needs no key; the key resolves the signature and authorizes nothing. `verify`, `status`, `ledger view` and `evidence --no-viewer-link` read it; `bundle` and viewer links cannot carry ML-DSA records yet. A disclosure record keeps none: its recipient needs the producer's public key, as before. A signed line you append yourself needs the key (`append_to_ledger(..., keys=)`). A ledger whose only signer is ML-DSA gets no checkpoint and is not witnessed until capsule-emit can cut ML-DSA checkpoints ([#655](https://github.com/action-state-group/capsule-evidence/issues/655)).
+
+**Breaking for readers:** reading a SQL ledger that holds an ML-DSA `capsule` needs a capsule-emit newer than 0.20.0; an older one fails to read the record, with `envelope_key_unresolved`.
+([#745](https://github.com/action-state-group/capsule-evidence/issues/745))
+
+### Fixed (python): a SQL ledger refuses every producer signature that does not verify
+
+An ML-DSA envelope that does not verify, including one whose key is not supplied or whose protected header does not decode, is refused; it used to be held as an `entry`. So is a disclosure record with a signature that does not verify.
+([#745](https://github.com/action-state-group/capsule-evidence/issues/745))
+
+### Fixed (python): `status` counts only signed capsules as receipts
+
+"receipts sealed", the provenance breakdowns, "witnessed", "awaiting witness", "records awaiting checkpoint" and `--json` `capsule_count*` no longer count unsigned records or `log()` entries. Those are shown on the `record(s) not held as capsule, none verified evidence` line that `verify` and `ledger view` print, and in the new `--json` field `held_apart`. `--json` consumers: these values can be lower than before for the same ledger; the difference is in `held_apart`.
+([#716](https://github.com/action-state-group/capsule-evidence/issues/716))
+
+### Fixed (go): a close/v1 Close may carry amends, disputes and resolves links
+
+`store.ReadClose` refused them; it now validates against agent-action-capsule's current close/v1 schema and gives the three no meaning.
+([#754](https://github.com/action-state-group/capsule-evidence/issues/754))
+
+### Added (go): a store book can seal its records with ML-DSA, opt-in
+
+`store.Config.RecordIdentity` and `store.ShelfConfig.RecordIdentity` take an ML-DSA-65 or ML-DSA-87 signing identity for Producer Envelopes only. Everything else the book signs stays under `Signer`, and checkpoints stay Ed25519. Such a book cannot export Evidence Bundles or build reports, or be closed for windows, yet; records already sealed with ML-DSA stay unexportable if it is turned off.
+([evidencebook#1355](https://github.com/action-state-group/evidencebook/issues/1355))
+
+### Added (go, python): readers verify ML-DSA records with caller-supplied public keys
+
+- Python: `keys=` on the verify calls, record proof, disclosure, `append_result`, the store-backed ledger and the artifact stores; `trusted` lists take ML-DSA keys; `capsule-emit verify --store ... --public-key-file`.
+- Go: `VerifyEnvelopeWithKeys`; `artifact.TrustMLDSA` and `artifact.ResolveKeys`; `ProducerKeys` on window-chain and report-coverage options; `capsule-verify-records -public-key-file` takes ML-DSA keys.
+- `keys`, `ResolveKeys` and `capsule-emit`'s `--public-key-file` only resolve a signature; `trusted`, `TrustMLDSA`, `VerifyRecordTrustedKeys` and `capsule-verify-records -public-key-file` also trust the key. Evidence Bundles, ML-DSA checkpoint verification and witnessing are not covered.
+([#630](https://github.com/action-state-group/capsule-evidence/issues/630))
+
+### Fixed (python): a SQL ledger refuses a signature that fails verification and warns when it holds a line as an entry
+
+A line whose producer signature is a COSE_Sign1 that does not verify is now refused; it used to be stored as an `entry`. A custom signer's output, a line that fails the Capsule checks and one a reader would not return exactly as written are still stored as an `entry`, now with a warning.
+([#635](https://github.com/action-state-group/capsule-evidence/issues/635))
+
+### Added (go, python): opt-in ML-DSA-65 and ML-DSA-87 Producer Envelope signing
+
+Ed25519 stays the default, with unchanged bytes. An ML-DSA signer cannot sign checkpoint statements, so its checkpoints are not registered with a witness, and `require_witness=True` refuses such a signer. A reader needs the signer's public key (see the readers entry above).
+
+Both languages sign ML-DSA-65 (-49) and ML-DSA-87 (-50) following agent-action-capsule draft -07: the envelope `kid` of an ML-DSA key is its COSE Key Thumbprint (SHA-256, or SHA-384 for ML-DSA-87 under the CNSA 2.0 profile).
+
+- Go: `NewMLDSA65SigningIdentity`, `NewMLDSA87SigningIdentity`, `SigningIdentity.WithCNSA2`, the accessors `Algorithm`, `PublicKey` and `KeyID`, and `NewSigningIdentity` now accepts external signers of all three algorithms (its public key argument is now `[]byte`: existing calls compile, but a stored function value of the old type does not).
+- Python: `new_mldsa65_signing_identity`, `new_mldsa87_signing_identity`, and `LocalKeypairSigner(path, algorithm=..., cnsa2=...)`. `LocalKeypairSigner.rotate` keeps the key's algorithm, and now signs the binding and writes the new key under one lock, switching to it only once it is on disk.
+- Python: `scitt-cose>=0.6.0` is now a direct requirement, because ML-DSA envelopes are signed through it.
+- Go: the verifier's `citation_purpose` registry now knows `checkpoint_equivocation`, which the agent-action-capsule module this builds on seeds.
+([#609](https://github.com/action-state-group/capsule-emit/issues/609))
+
+## 0.20.0 — 2026-12-09
+
+### Fixed (python): a later receipt that does not verify no longer hides a real one in `status` or `bundle` on a file ledger
+
+For a witness whose key is in the witness directory, `status` (`--witness-directory`, else `CAPSULE_WITNESS_DIRECTORY`) and `bundle` (`CAPSULE_WITNESS_DIRECTORY`) use the first receipt that verifies, not the last line for that URL; a witness with no receipt that verifies counts as awaiting a stamp. What the file ledger resends is unchanged.
+([#719](https://github.com/action-state-group/capsule-evidence/issues/719))
+
+### Changed (python): `verify` and `ledger view` no longer count unsigned entries as valid capsules
+
+For every ledger form, a record with no producer signature (such as a `log()` entry) or with a signature claim that does not verify is marked "not verified evidence" and counted on its own line; one that passes its checks reports `checks_ok` in place of `VALID` or `✓` and is left out of the `VALID` and record totals. Exit codes are unchanged.
+([#635](https://github.com/action-state-group/capsule-evidence/issues/635))
+
+### Added (python): checkpoints and witness delivery on a SQL ledger
+
+`seal()`, `log()` and `push()` publish checkpoints on a SQL ledger, with the cadence counted from the ledger, and `require_witness=True` works there. A SQL ledger sends only to witnesses whose key is in the `witnesses.json` named by the new `CAPSULE_WITNESS_DIRECTORY`. On a SQL ledger with that directory set, `status` and `bundle` skip a witness backfill that does not verify and show the receipt that does. On every ledger layout, the `status` grade now counts any receipt of a checkpoint that verifies, not only the latest per witness. A Rekor witness that answers a resend with "already logged" (HTTP 409) now yields that entry's receipt instead of failing every retry.
+([#635](https://github.com/action-state-group/capsule-evidence/issues/635))
+
+### Added (python): the ledger writers take a SQL ledger
+
+- `seal()`, `log()` and the other ledger writers write a SQL ledger (a directory holding `ledger.db`, or a database URL with `#name`). Hold capsules are now signed, in every ledger layout.
+([#635](https://github.com/action-state-group/capsule-evidence/issues/635))
+
+### Added (python): the ledger readers take a SQL ledger
+
+`ledger view` and `show`, `verify --store`, `status`, `bundle`, `ledger export` (with a new `--raw`) and the scan commands read a `ledger.db` directory or a `mysql://…#name` ledger. The package registers the `agent_action_capsule.ledger_loaders` entry point.
+([#635](https://github.com/action-state-group/capsule-evidence/issues/635))
+
+### Added (python): a ledger that writes a CLL log and an artifact store in one transaction
+
+`capsule_emit.sql_ledger.SqlLedger` keeps a ledger in one SQLite, MySQL or PostgreSQL database (PostgreSQL needs the `postgres` extra): each append writes the CLL entry and its artifact record together, and a checkpoint commits together with its stamp. The contract is [docs/ledger.md](docs/ledger.md), with its conformance cases in `test-vectors/ledger/`. `seal()` and the other ledger writers write it (see the writers entry above). It needs checkpointed-local-log `>=0.10,<0.11`.
+([#636](https://github.com/action-state-group/capsule-evidence/issues/636), PostgreSQL [#687](https://github.com/action-state-group/capsule-evidence/issues/687))
+
+### Fixed (go, python, ts, rust): PostgreSQL provisioning no longer hides tables in a later `search_path` schema
+
+`Init`, which `InitIndex` and `Reindex` run, created its tables in the first `search_path` schema even when they already existed in a later one, so the new empty tables hid the stored records. It now creates nothing when `search_path` resolves all five tables in one schema. It creates all five when it resolves none, and the three index tables when it resolves only the two record tables, in the first schema. Any other state, tables split across schemas included, is now refused as `invalid`, including a partly provisioned database that `Init` used to complete ([artifact store contract](docs/artifact-store.md#built-in-backends-and-shared-formats)).
+Empty tables an earlier version created in front of the stored ones are not removed.
+([#694](https://github.com/action-state-group/capsule-evidence/issues/694))
+
+### Added (python, ts, rust): PostgreSQL artifact stores
+
+The artifact store has a PostgreSQL backend in Python (`capsule_emit.artifact.postgres`, the `postgres` extra), TypeScript (`./artifact/postgres`, optional `pg` and `@types/pg` peers) and Rust (the `capsule-emit-artifact` `postgres` feature), beside Go's. Each reads and writes the same tables and rows as the others. Each joins a caller's `READ COMMITTED` transaction ([artifact store contract](docs/artifact-store.md#optional-transactional-extension)).
+([#645](https://github.com/action-state-group/capsule-evidence/issues/645))
+
+### Fixed (go): PostgreSQL index tables in a later `search_path` schema
+
+`artifact/postgres` looked for the index tables only in the first schema, so it admitted records without indexing them. It now looks for the tables `search_path` resolves, as the other three languages do.
+Records admitted that way stay unindexed. To index them, run `Reindex`.
+([#667](https://github.com/action-state-group/capsule-evidence/issues/667))
 
 ### Fixed (go, python, ts): concurrent identical MySQL puts no longer deadlock
 

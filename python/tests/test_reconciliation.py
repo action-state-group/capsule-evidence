@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import random
 
-from capsule_emit.adapters.inspect_ai import InspectAIListenerCore
-from capsule_emit.reconciliation import (
+from capsule_evidence.adapters.inspect_ai import InspectAIListenerCore
+from capsule_evidence.reconciliation import (
     ReconciliationState,
     fold,
     format_fold,
@@ -140,7 +140,7 @@ def test_spoofed_tool_result_reconciles_as_contradicted(tmp_path):
 # agent-writable source as the transcript) and the CONTRADICTED assertion
 # fails, because both halves then agree. The real seal path has no way to do
 # that: InspectAIListenerCore.seal_tool_call's callers in
-# capsule_emit/adapters/inspect_ai.py always seal the captured result.
+# capsule_evidence/adapters/inspect_ai.py always seal the captured result.
 
 
 # ---------------------------------------------------------------------------

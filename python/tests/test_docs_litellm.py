@@ -29,7 +29,7 @@ DOCS = pathlib.Path(__file__).resolve().parents[2] / "docs" / "adapters" / "lite
 PYPROJECT = pathlib.Path(__file__).resolve().parents[1] / "pyproject.toml"
 TEXT = DOCS.read_text()
 
-DOTTED = "capsule_emit.adapters.litellm_listener.proxy_handler_instance"
+DOTTED = "capsule_evidence.adapters.litellm_listener.proxy_handler_instance"
 
 
 def test_the_page_exists_and_is_linked_from_the_adapter_index():
@@ -43,7 +43,7 @@ def test_the_page_exists_and_is_linked_from_the_adapter_index():
 
 
 def test_every_symbol_the_page_names_exists():
-    from capsule_emit.adapters import litellm_listener as mod
+    from capsule_evidence.adapters import litellm_listener as mod
 
     for symbol in ("LiteLLMCapsuleListener", "LiteLLMListenerCore", "listener_from_env"):
         assert symbol in TEXT, f"page no longer mentions {symbol}"
@@ -51,7 +51,7 @@ def test_every_symbol_the_page_names_exists():
 
 
 def test_every_env_var_the_page_documents_is_read_by_the_code():
-    from capsule_emit.adapters import litellm_listener as mod
+    from capsule_evidence.adapters import litellm_listener as mod
 
     source = pathlib.Path(mod.__file__).read_text()
     documented = set(re.findall(r"`(CAPSULE_EMIT_[A-Z_]+)`", TEXT))
@@ -61,7 +61,7 @@ def test_every_env_var_the_page_documents_is_read_by_the_code():
 
 
 def test_the_allowlists_in_the_page_match_the_code():
-    from capsule_emit.adapters.litellm_listener import (
+    from capsule_evidence.adapters.litellm_listener import (
         _PROMPT_FIELDS,
         _REQUEST_FIELDS,
         _RESPONSE_FIELDS,
@@ -79,7 +79,7 @@ def test_the_allowlists_in_the_page_match_the_code():
 
 
 def test_the_page_names_the_forbidden_params_and_they_are_still_forbidden():
-    from capsule_emit.adapters.litellm_listener import (
+    from capsule_evidence.adapters.litellm_listener import (
         _PROMPT_FIELDS,
         _REQUEST_FIELDS,
         _RESPONSE_FIELDS,

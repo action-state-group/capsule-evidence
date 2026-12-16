@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# adapters/buzz: the folder's documented check (the Python reference
+# implementation and its tests, the Go parity harness over fixtures/REGISTRY.md,
+# the neutrality scanner's self-test), on every pull request and push to main that
+# changes the folder or this workflow. Plain `pull_request`: it receives no secrets
+# while running the pull request's code; the neutrality term scan is the
+# repository's own workflow.
+name: adapter-buzz
+
+on:
+  pull_request:
+    paths:
+      - "adapters/buzz/**"
+      - ".github/workflows/adapter-buzz.yml"
+  push:
+    branches: [main]
+    paths:
+      - "adapters/buzz/**"
+      - ".github/workflows/adapter-buzz.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adapter-buzz-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The parity module has no dependencies (no go.sum), so a module cache
+      # could never hit.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: adapters/buzz/parity/go/go.mod
+          cache: false
+      - name: adapters/buzz/scripts/check.sh (Python tests, Go parity, scanner self-test)
+        run: adapters/buzz/scripts/check.sh

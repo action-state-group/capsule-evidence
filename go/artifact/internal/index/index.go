@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 var segmentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)

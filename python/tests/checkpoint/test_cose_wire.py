@@ -28,17 +28,17 @@ import dataclasses
 import cbor2
 import pytest
 
-from capsule_emit.checkpoint import core as mmr_core
-from capsule_emit.checkpoint.cose_wire import (
+from capsule_evidence.checkpoint import core as mmr_core
+from capsule_evidence.checkpoint.cose_wire import (
     CLL_CHECKPOINT_CONTENT_TYPE,
     WIRE_KIND,
     checkpoint_to_cose,
     encode_checkpoint_claims,
     verify_checkpoint_cose_offline,
 )
-from capsule_emit.checkpoint.emit import CheckpointRecord
-from capsule_emit.checkpoint.store import MemoryNodeStore
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence.checkpoint.emit import CheckpointRecord
+from capsule_evidence.checkpoint.store import MemoryNodeStore
+from capsule_evidence.signing import LocalKeypairSigner
 
 # ---------------------------------------------------------------------------
 # helpers: build raw MMRs + checkpoints without the MmrLedger/LogSource

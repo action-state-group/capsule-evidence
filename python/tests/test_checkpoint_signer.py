@@ -2,7 +2,7 @@
 """Acceptance tests for the checkpoint-signer precondition (the bundle
 precondition): checkpoint/stamp entries must stop carrying the ephemeral
 HMAC ``witness._AutoSigner`` output and instead be signed by the SAME
-persisted Ed25519 identity ``capsule_emit.signing.LocalKeypairSigner`` (#80)
+persisted Ed25519 identity ``capsule_evidence.signing.LocalKeypairSigner`` (#80)
 already signs capsule content with -- so a checkpoint signed in one process
 is still verifiable in a later one, which an ephemeral, in-process-only HMAC
 secret could never be.
@@ -36,11 +36,11 @@ import time
 
 import pytest
 
-from capsule_emit import ledger as ledger_mod
-from capsule_emit import seal, witness
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
-from capsule_emit.checkpoint.emit import CheckpointRecord, verify_checkpoint_signature
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence import ledger as ledger_mod
+from capsule_evidence import seal, witness
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint.emit import CheckpointRecord, verify_checkpoint_signature
+from capsule_evidence.signing import LocalKeypairSigner
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -51,7 +51,7 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
-#: ``capsule_emit.checkpoint.emit.CheckpointRecord.signing_body()``.
+#: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()``.
 _CHECKPOINT_SIGNING_FIELDS = (
     "v", "kind", "log_id", "mmr_size", "root", "prev_size", "prev_root", "key_id", "timestamp",
 )
@@ -248,7 +248,9 @@ def test_tampered_checkpoint_signature_is_rejected(tmp_path, stub_ts, monkeypatc
 _SUBPROCESS_SEAL_SCRIPT = """
 import sys
 sys.path.insert(0, {repo_root!r})
-from capsule_emit import seal
+from capsule_evidence import seal, signing
+
+signing.DEFAULT_ALGORITHM = "EdDSA"  # as the suite's other Ed25519 tests
 
 ledger_path, ts_url = sys.argv[1], sys.argv[2]
 for i in range(2):

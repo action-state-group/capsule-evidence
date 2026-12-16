@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The book the interop programs run: an in-memory record store over a
 //! `CllSubstrate` in a temporary directory, sealing every record with
-//! `capsule_emit_store::seal`, and committing its index roots and checkpoints
+//! `capsule_evidence_store::seal`, and committing its index roots and checkpoints
 //! exactly when the Go book does (evidencebook Go `book.go`,
 //! `checkpointAtLocked`), so a run's records, anchors and replies are Go's
 //! byte for byte. It is test code for those programs, not a store to reuse.
@@ -15,11 +15,11 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use capsule_emit_store::ask::{Book, Entry, SealError, Sealed};
-use capsule_emit_store::record::{record_types, EpistemicType, Header, LinkType};
-use capsule_emit_store::seal::{self, Producer, SealedRecord, DEFAULT_DEVELOPER};
-use capsule_emit_store::store::{CheckpointedLog, ConsistencyParts, Record, RecordSource};
-use capsule_emit_store::substrate::{CllSubstrate, StatedCheckpoint, SubstrateError};
+use capsule_evidence_store::ask::{Book, Entry, SealError, Sealed};
+use capsule_evidence_store::record::{record_types, EpistemicType, Header, LinkType};
+use capsule_evidence_store::seal::{self, Producer, SealedRecord, DEFAULT_DEVELOPER};
+use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts, Record, RecordSource};
+use capsule_evidence_store::substrate::{CllSubstrate, StatedCheckpoint, SubstrateError};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -335,19 +335,16 @@ impl RecordSource for MemBook {
             .map(|h| h.record.clone())
     }
     fn correlation(&self, id: &str) -> Vec<u64> {
-        // A record carrying correlation.exchange_id is held under it alone;
-        // only one carrying none is held under its subject_ref (Go's
-        // correlation index).
+        // A record is answered under its subject_ref and under its
+        // correlation.exchange_id (Go's correlationIDs).
         self.records
             .iter()
             .filter(|h| {
-                let held = h
-                    .header
-                    .correlation
-                    .get("exchange_id")
-                    .filter(|e| !e.is_empty())
-                    .or(h.header.subject_ref.as_ref());
-                held.map(String::as_str) == Some(id)
+                let exchange_id = h.header.correlation.get("exchange_id");
+                !id.is_empty()
+                    && [h.header.subject_ref.as_ref(), exchange_id]
+                        .iter()
+                        .any(|v| v.map(String::as_str) == Some(id))
             })
             .map(|h| h.record.leaf_index)
             .collect()

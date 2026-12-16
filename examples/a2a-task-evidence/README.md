@@ -14,7 +14,7 @@ older per-record anchor pattern.
 
 | File | Role |
 |---|---|
-| `evidence_extension.py` | Builds the §12 Task Evidence payload, seals it via `capsule_emit.seal(require_witness=True)`, assembles the §11 manifest and §9 `TaskEvidenceReference`. |
+| `evidence_extension.py` | Builds the §12 Task Evidence payload, seals it via `capsule_evidence.seal(require_witness=True)`, assembles the §11 manifest and §9 `TaskEvidenceReference`. |
 | `verifier.py` | Independent reader: the ten §13 properties, each `PASS`/`FAIL`/`NOT_PRESENT`/`NOT_CHECKED`/`INCONCLUSIVE`. Never an aggregate `trusted: true`. |
 | `server.py` | a2a-sdk `AgentExecutor` + FastAPI app: advertises the extension, negotiates the requirement, records evidence, attaches the terminal reference + Artifact. |
 | `client.py` | a2a-sdk client: activates the extension, sends `REQUIRED`, checks explicit acceptance, polls to terminal, fetches the bundle via `GetTask`. |

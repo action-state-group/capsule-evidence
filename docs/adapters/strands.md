@@ -39,11 +39,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -67,7 +67,7 @@ offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[strands]"
+pip install "capsule-evidence[strands]"
 python examples/strands-listener/demo.py
 ```
 
@@ -76,7 +76,7 @@ running concurrently, `planned → failed` for the `submit_order` that raises,
 `planned → blocked` marked `cancelled-by-another-hook` for the order a second
 hook refused (the tool never ran), and two chained pairs for the retried
 `get_price` with the second marked `attempt-2-of` the first. Twelve records,
-every one `VALID` under the offline composed check (digest recompute and producer signature), then a fail-closed `capsule-emit evidence`
+every one `VALID` under the offline composed check (digest recompute and producer signature), then a fail-closed `capsule-evidence evidence`
 render. The demo seals to a throwaway ledger and checks it for you; the one-line
 wiring for your own agent is under [Reference](#reference) below.
 
@@ -130,11 +130,11 @@ enumeration.
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -147,12 +147,12 @@ enumeration.
 
 ## Reference
 
-`capsule-emit[strands]` ships `StrandsCapsuleListener` — a `HookProvider` that
+`capsule-evidence[strands]` ships `StrandsCapsuleListener` — a `HookProvider` that
 seals a planned → outcome chain around every tool call a Strands agent makes.
 
 ```python
 from strands import Agent
-from capsule_emit.adapters.strands_listener import StrandsCapsuleListener
+from capsule_evidence.adapters.strands_listener import StrandsCapsuleListener
 
 listener = StrandsCapsuleListener(operator="acme-co", developer="my-agent@v1")
 agent = Agent(model=None, tools=[], hooks=[listener])  # your model and tools here
@@ -188,7 +188,7 @@ What the listener does do is record a cancellation that *somebody else* performe
 When another hook cancels a call, the outcome capsule carries
 `verdict_class="blocked"` with `strands_cancelled_by_hook: true` and
 `observation_mode: "event_stream"` in its compute attestation — so a reader can
-see that a refusal took effect **and** that capsule-emit was not the thing that
+see that a refusal took effect **and** that capsule-evidence was not the thing that
 refused.
 
 The effect record stays `"planned"` on that capsule rather than taking an ad-hoc
@@ -320,4 +320,4 @@ are `importorskip`'d.
 The hook contract above was read from the released wheel, not from docs: the
 `[strands]` extra pins `strands-agents>=1.54.0,<2`. The API surface described
 here was verified against `strands-agents` 1.54.0; the 10-minute proof above was
-re-run on 1.56.0 with the released `capsule-emit` 0.8.1 wheel.
+re-run on 1.56.0 with the released `capsule-evidence` 0.8.1 wheel.

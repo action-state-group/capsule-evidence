@@ -9,11 +9,11 @@ import (
 	"regexp"
 	"strings"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // BlockKey is the compute_attestation member that holds the block, the same
-// path the Python producer uses (python/capsule_emit/otel/block.py).
+// path the Python producer uses (python/capsule_evidence/otel/block.py).
 const BlockKey = "org.agentactioncapsule.otel"
 
 var (

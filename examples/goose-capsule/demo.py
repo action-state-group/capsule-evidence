@@ -3,7 +3,7 @@
 """Goose capsule demo — 3-capsule chain incl. a real HITL denial, live anchor.
 
 Simulates exactly what Goose does when it calls tools in the po-agent MCP
-server: each wrapped function is invoked, capsule-emit seals INPUT + OUTPUT
+server: each wrapped function is invoked, capsule-evidence seals INPUT + OUTPUT
 digests into a ledger row, and agent-action-capsule verifies the capsule
 offline.
 
@@ -35,7 +35,7 @@ All three are:
 "Any Goose tool call → verifiable record, in one decorator."
 
 Run:
-    pip install "capsule-emit[dev]"
+    pip install "capsule-evidence[dev]"
     python examples/goose-capsule/demo.py             # default: live anchor
     python examples/goose-capsule/demo.py --no-anchor # offline mode only
 
@@ -45,12 +45,12 @@ What Goose does (the same path as this demo):
       ↓  tool_call { name="submit_order", arguments={…} }
     po-agent MCP server (examples/goose-capsule/server.py)
       @server.tool()      ← MCP layer (Goose connects via stdio)
-      @emitter.tool()     ← capsule-emit seals here
+      @emitter.tool()     ← capsule-evidence seals here
       → capsule-ledger/ += { capsule_id, action_id, … }
       ↑  tool_result
 
 Connect the real Goose extension (no LLM required for sealing):
-    1. pip install "capsule-emit[mcp]" mcp
+    1. pip install "capsule-evidence[mcp]" mcp
     2. Add to ~/.config/goose/config.yaml (see server.py header)
     3. goose run -t "call submit_order with vendor=Frobozz, amount=1240.19, po_number=PO-7777"
     4. agent-action-capsule verify --store capsule-ledger
@@ -75,9 +75,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from scitt_cose import verify_receipt
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.signing import verify_store_signed
 
 # Parsed before any demo step runs, so --help prints and exits with no
 # network call.
@@ -108,7 +109,7 @@ def _verify_against_ledger(ledger, capsule_id: str):
     context (needed for cross-record checks like chain-parent lookup —
     verifying a single capsule in isolation would false-fail those)."""
     records = read_ledger(ledger)
-    for record, result in zip(records, verify_store_signed(records)):
+    for record, result in zip(records, verify_store_signed(records, keys=ledger_public_keys(ledger))):
         if record.get("capsule_id") == capsule_id:
             return result
     raise KeyError(capsule_id)
@@ -395,7 +396,7 @@ with tempfile.TemporaryDirectory() as _tmp:
 
     print("\n[step 6] Verify all capsules (offline — no network needed)")
     all_ok = True
-    for r, vr in zip(records, verify_store_signed(records)):
+    for r, vr in zip(records, verify_store_signed(records, keys=ledger_public_keys(ledger))):
         cid = r.get("capsule_id", "?")[:16]
         label = _tristate(vr)
         status = f"{label}  ✓" if vr.ok else f"{label} ✗ {[f.detail for f in vr.findings]}"
@@ -418,7 +419,7 @@ with tempfile.TemporaryDirectory() as _tmp:
         tampered["model_attestation"]["compute_attestation"]["agent_output_digest"] = flipped
         tampered_store = list(records)
         tampered_store[1] = tampered
-        vr_bad = verify_store_signed(tampered_store)[1]
+        vr_bad = verify_store_signed(tampered_store, keys=ledger_public_keys(ledger))[1]
         print(f"  original  digest:  …{output_digest[-8:]}")
         print(f"  tampered  digest:  …{flipped[-8:]}")
         print(f"  verify result:     {_tristate(vr_bad)}  findings: {[f.detail for f in vr_bad.findings]}")

@@ -19,10 +19,10 @@ What this demo does, end to end, with no LLM key and no live service:
      ``ParallelAgent`` interleaves them — through ``emitter.tap_event``; pairing
      is by function-call id.
   5. Reads the ledger back and verifies every capsule offline, then renders it
-     with ``capsule-emit evidence`` (fail-closed).
+     with ``capsule-evidence evidence`` (fail-closed).
 
 Run:
-    pip install "capsule-emit[adk]"
+    pip install "capsule-evidence[adk]"
     python examples/adk-capsule/demo.py
 """
 from __future__ import annotations
@@ -39,9 +39,10 @@ from google.adk.events import Event  # noqa: E402
 from google.adk.tools import FunctionTool  # noqa: E402
 from google.genai import types  # noqa: E402
 
-from capsule_emit.adapters.adk import ADKCapsuleEmitter  # noqa: E402
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed  # noqa: E402
+from capsule_evidence.adapters.adk import ADKCapsuleEmitter  # noqa: E402
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed  # noqa: E402
 
 
 def _tristate(result) -> str:
@@ -133,7 +134,7 @@ def main() -> int:
 
         caps = read_ledger_entries(ledger)
         print(f"\nsealed {len(caps)} capsules:")
-        results = verify_store_signed(caps)
+        results = verify_store_signed(caps, keys=ledger_public_keys(ledger))
         ok = True
         for cap, v in zip(caps, results):
             ok &= v.ok
@@ -146,10 +147,10 @@ def main() -> int:
             )
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True, text=True,
         )
-        print("\ncapsule-emit evidence (Verification-stage render, fail-closed):")
+        print("\ncapsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:16]))
         if not ok or proc.returncode != 0:
             print("\nDEMO FAILED — a capsule did not verify or evidence refused to render")

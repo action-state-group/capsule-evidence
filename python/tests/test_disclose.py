@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for ``capsule_emit.disclose``.
+"""Tests for ``capsule_evidence.disclose``.
 
 Builds real checkpoint chains through ``seal()`` + the default witness
 wiring (same stub-TS harness as ``tests/test_record_proof.py``), then checks that
@@ -15,6 +15,11 @@ from __future__ import annotations
 import copy
 import http.server
 import json
+import os
+import re
+import shlex
+import subprocess
+import sys
 import threading
 import time
 from dataclasses import replace
@@ -28,10 +33,16 @@ from _stub_receipt import (
     checkpoint_entry_hash,
 )
 
-from capsule_emit import ledger as ledger_mod
-from capsule_emit import seal, witness
-from capsule_emit.disclose import DiscloseError, Disclosure, disclose, verify_disclosure
-from capsule_emit.record_proof import RecordProofError, record_proof
+from capsule_evidence import ledger as ledger_mod
+from capsule_evidence import push, seal, witness
+from capsule_evidence.disclose import (
+    DiscloseError,
+    Disclosure,
+    disclose,
+    verify_disclosure,
+    verify_disclosure_detailed,
+)
+from capsule_evidence.record_proof import RecordProofError, record_proof
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service — same shape as test_record_proof.py
@@ -245,7 +256,7 @@ def test_disclose_unknown_capsule_id_raises(three_record_ledger):
 
 
 def test_disclose_ambiguous_prefix_raises(three_record_ledger):
-    from capsule_emit.disclose import _match_one
+    from capsule_evidence.disclose import _match_one
 
     records = [{"capsule_id": "aaaaaaaa1111"}, {"capsule_id": "aaaaaaaa2222"}]
     with pytest.raises(DiscloseError, match="matches 2 records"):
@@ -483,8 +494,8 @@ def test_disclosure_record_becomes_an_mmr_leaf_for_the_next_checkpoint(
     # the disclosure record is now indexed as a leaf just like any other
     # entry, via the raw MMR reconstruction (not disclose()'s own
     # capsule-only resolver, which deliberately can't target it)
-    from capsule_emit.checkpoint import core as mmr_core
-    from capsule_emit.checkpoint.emit import CheckpointRecord
+    from capsule_evidence.checkpoint import core as mmr_core
+    from capsule_evidence.checkpoint.emit import CheckpointRecord
 
     entries = ledger_mod.read_ledger_entries(ledger_path)
     checkpoints = [
@@ -624,12 +635,12 @@ def test_verify_disclosure_returns_ok_never_raises_on_malformed_input(valid_disc
 
 
 # ---------------------------------------------------------------------------
-# CLI — capsule-emit disclose.
+# CLI — capsule-evidence disclose.
 # ---------------------------------------------------------------------------
 
 
 def test_cli_disclose_stdout_summary(three_record_ledger, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -658,7 +669,7 @@ def test_cli_disclose_stdout_summary(three_record_ledger, capsys):
 
 
 def test_cli_disclose_json_and_out_file(three_record_ledger, tmp_path, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -690,7 +701,7 @@ def test_cli_disclose_json_and_out_file(three_record_ledger, tmp_path, capsys):
 
 
 def test_cli_disclose_tampered_reveal_exits_1(three_record_ledger, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, _payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -716,7 +727,7 @@ def test_cli_disclose_tampered_reveal_exits_1(three_record_ledger, capsys):
 
 
 def test_cli_disclose_empty_ledger_exits_1(tmp_path, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     rc = main(["disclose", str(tmp_path / "nope.jsonl"), "f" * 64, "--audience", "auditor"])
     err = capsys.readouterr().err
@@ -725,7 +736,7 @@ def test_cli_disclose_empty_ledger_exits_1(tmp_path, capsys):
 
 
 def test_cli_disclose_error_exits_1(three_record_ledger, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, _payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -805,9 +816,9 @@ def test_verify_disclosure_trusts_no_built_in_witness_key(three_record_ledger, s
     two = replace(b, checkpoint=replace(b.checkpoint, witnesses=[good, bad]))
     d2 = replace(d, bundles={**d.bundles, cid: two})
 
-    ok, errors = verify_disclosure(d2)
+    ok, errors, notices = verify_disclosure_detailed(d2)
     assert not ok
-    assert any(f"witnessed by {ts_url}, pin not supplied" in e for e in errors), errors
+    assert any(f"witnessed by {ts_url}, pin not supplied" in n for n in errors + notices), notices
     assert any("none verify as authentic TS Receipts" in e for e in errors), errors
 
     ok, errors = verify_disclosure(d2, trust_anchor={ts_url: TEST_TS_PUBLIC_KEY_PEM})
@@ -825,15 +836,15 @@ def _artifact_store(tmp_path, ledger_path, caps, payloads, *, states=None, extra
     with its payload and agent output. ``states`` maps an index to
     ``{field: "purge" | "never_retained" | "omit"}``; ``extra`` maps an index
     to ``(first, artifact)``, an artifact put before (or after) the others."""
-    from capsule_emit.artifact import (
+    from capsule_evidence.artifact import (
         AGENT_OUTPUT_DIGEST,
         NEVER_RETAINED,
         PAYLOAD_DIGEST,
         PRESENT,
         Artifact,
     )
-    from capsule_emit.artifact.jsonl import JsonlArtifactStore
-    from capsule_emit.legacy_ledger import LegacyLedger
+    from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+    from capsule_evidence.legacy_ledger import LegacyLedger
 
     states = states or {}
     legacy = LegacyLedger(ledger_path)
@@ -939,7 +950,7 @@ def test_disclose_unavailable_original_can_be_suppressed_or_revealed(three_recor
 
 
 def test_disclose_record_missing_from_store_is_not_stored(three_record_ledger, tmp_path):
-    from capsule_emit.artifact.memory import MemoryArtifactStore
+    from capsule_evidence.artifact.memory import MemoryArtifactStore
 
     ledger_path, caps, _payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -953,7 +964,7 @@ def test_disclose_record_missing_from_store_is_not_stored(three_record_ledger, t
 
 
 def test_disclose_store_errors_fail_closed(three_record_ledger, tmp_path):
-    from capsule_emit.artifact.jsonl import JsonlArtifactStore
+    from capsule_evidence.artifact.jsonl import JsonlArtifactStore
 
     ledger_path, caps, payloads = three_record_ledger
     _artifact_store(tmp_path, ledger_path, caps, payloads)
@@ -969,7 +980,7 @@ def test_disclose_store_errors_fail_closed(three_record_ledger, tmp_path):
 
 
 def test_disclose_refuses_legacy_ledger_as_store(three_record_ledger):
-    from capsule_emit.legacy_ledger import LegacyLedger
+    from capsule_evidence.legacy_ledger import LegacyLedger
 
     ledger_path, caps, _payloads = three_record_ledger
     legacy = LegacyLedger(ledger_path)
@@ -982,7 +993,7 @@ def test_disclose_refuses_legacy_ledger_as_store(three_record_ledger):
 
 @pytest.mark.parametrize("first", [True, False])
 def test_disclose_present_original_wins_over_a_duplicate_binding(three_record_ledger, tmp_path, first):
-    from capsule_emit.artifact import AGENT_OUTPUT_DIGEST, NEVER_RETAINED, Artifact
+    from capsule_evidence.artifact import AGENT_OUTPUT_DIGEST, NEVER_RETAINED, Artifact
 
     ledger_path, caps, payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -1005,7 +1016,7 @@ def test_disclose_null_original_is_digest_checked_not_withheld(three_record_ledg
 def test_disclose_null_original_from_store_and_reveal(tmp_path, stub_ts, monkeypatch):
     from agent_action_capsule.canonical import json_digest
 
-    from capsule_emit import core
+    from capsule_evidence import core
 
     # seal() commits no digest for None, so a capsule committing to JSON null
     # (as another producer may seal) is made by sealing a marker as null.
@@ -1082,7 +1093,7 @@ def _contains_value(node, needle):
 
 
 def _policy_cli(ledger_path, selector, policy, recipient, *extra):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     return main(["disclose", str(ledger_path), selector, "--policy", str(policy), "--recipient", recipient, *extra])
 
@@ -1256,8 +1267,7 @@ def test_policy_cli_member_the_record_lacks_is_refused(three_record_ledger, tmp_
 def test_policy_cli_one_refused_record_stops_the_whole_range(three_record_ledger, tmp_path, capsys):
     ledger_path, caps, payloads = three_record_ledger
     selector = f"{caps[0]['capsule_id']}..{caps[1]['capsule_id']}"
-    out_file = tmp_path / "existing.json"
-    out_file.write_text("kept")
+    out_file = tmp_path / "never.json"
     before = _ledger_entries(ledger_path)
     # Originals only for the first record: the second refuses after the first built.
     rc = _policy_cli(
@@ -1274,7 +1284,7 @@ def test_policy_cli_one_refused_record_stops_the_whole_range(three_record_ledger
     assert rc == 1
     assert captured.out == ""
     assert "policy_member_not_in_record" in captured.err
-    assert out_file.read_text() == "kept"
+    assert not out_file.exists()
     assert _ledger_entries(ledger_path) == before
 
 
@@ -1301,7 +1311,7 @@ def test_policy_cli_unreadable_policy_file_writes_nothing(three_record_ledger, t
     ],
 )
 def test_policy_usage_errors_exit_2_before_anything_runs(three_record_ledger, capsys, extra):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, _payloads = three_record_ledger
     before = _ledger_entries(ledger_path)
@@ -1313,7 +1323,7 @@ def test_policy_usage_errors_exit_2_before_anything_runs(three_record_ledger, ca
 
 
 def test_without_a_policy_disclose_is_unchanged(three_record_ledger, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -1350,9 +1360,182 @@ def test_policy_mode_empty_selection_is_refused(three_record_ledger, tmp_path, c
     assert _ledger_entries(ledger_path) == before
 
 
+@pytest.mark.parametrize("payloads", ["all", "selected"])
+def test_an_empty_selection_is_refused_and_appends_nothing(three_record_ledger, payloads):
+    ledger_path, _caps, _payloads = three_record_ledger
+    before = _ledger_entries(ledger_path)
+    with pytest.raises(DiscloseError, match="selects no record, so there is nothing to disclose"):
+        disclose(ledger_path, ",", audience="x", payloads=payloads)
+    assert _ledger_entries(ledger_path) == before
+
+
+def test_a_failed_out_write_says_the_disclosure_is_already_recorded(three_record_ledger, tmp_path, capsys, monkeypatch):
+    ledger_path, caps, _payloads = three_record_ledger
+    before = len(ledger_mod.read_ledger_entries(ledger_path))
+    out = tmp_path / "out.json"
+    real_fdopen = os.fdopen
+
+    def full_disk(fd, mode="r", *args, **kwargs):
+        if mode != "w" or kwargs or args:
+            return real_fdopen(fd, mode, *args, **kwargs)
+        os.close(fd)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "fdopen", full_disk)
+    assert _disclose_to(ledger_path, caps[0]["capsule_id"], out) == 1
+    monkeypatch.undo()
+    captured = capsys.readouterr()
+    assert captured.out == "" and out.exists()
+    entries = ledger_mod.read_ledger_entries(ledger_path)
+    assert len(entries) == before + 1
+    assert f"disclose: could not write {out}: No space left on device. {out} is incomplete; delete it" in captured.err
+    assert f"already recorded on the ledger as {entries[-1]['capsule_id']}" in captured.err
+
+
+def test_an_out_that_cannot_be_opened_records_nothing(three_record_ledger, tmp_path, capsys):
+    ledger_path, caps, _payloads = three_record_ledger
+    before = ledger_path.read_bytes()
+    assert _disclose_to(ledger_path, caps[0]["capsule_id"], tmp_path) == 1
+    assert "Nothing was recorded." in capsys.readouterr().err
+    assert ledger_path.read_bytes() == before
+
+
+def _disclose_to(ledger_path, cid, out):
+    from capsule_evidence.cli import main
+
+    return main(["disclose", str(ledger_path), cid, "--audience", "a", "--payloads", "selected", "--out", str(out)])
+
+
+@pytest.mark.parametrize("name", ["itself", "symlink", "hard link", "case variant", "another file"])
+def test_out_never_writes_into_an_existing_file(three_record_ledger, tmp_path, capsys, name):
+    ledger_path, caps, _payloads = three_record_ledger
+    out = tmp_path / "out.json"
+    if name == "itself":
+        out = ledger_path
+    elif name == "symlink":
+        out.symlink_to(ledger_path)
+    elif name == "hard link":
+        os.link(ledger_path, out)
+    elif name == "case variant":
+        out = ledger_path.with_name(ledger_path.name.upper())
+        if not out.exists():
+            pytest.skip("a case-sensitive filesystem: the variant is another, new file")
+    else:
+        out.write_text("keep me")
+    before = ledger_path.read_bytes(), out.read_bytes()
+
+    assert _disclose_to(ledger_path, caps[0]["capsule_id"], out) == 1
+    assert f"disclose: {out} already exists; choose another name. Nothing was recorded." in capsys.readouterr().err
+    assert (ledger_path.read_bytes(), out.read_bytes()) == before
+
+
+def test_a_failed_ledger_append_leaves_the_file_and_names_it(three_record_ledger, tmp_path, capsys, monkeypatch):
+    ledger_path, caps, _payloads = three_record_ledger
+    before = ledger_path.read_bytes()
+    out = tmp_path / "out.json"
+
+    def full_disk(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(ledger_mod, "append_to_ledger", full_disk)
+    assert _disclose_to(ledger_path, caps[0]["capsule_id"], out) == 1
+    err = capsys.readouterr().err
+    assert "It may or may not be on the ledger; to see, run: " in err
+    assert f"{out} is incomplete; delete it or choose another name." in err
+    # The command named runs as written for this ledger, and finds nothing here.
+    command = err.split("to see, run: ", 1)[1].splitlines()[0]
+    assert re.fullmatch(f"grep [0-9a-f]{{64}} {re.escape(shlex.quote(str(ledger_path)))}", command)
+    assert subprocess.run(command, shell=True, capture_output=True).returncode == 1
+    assert out.read_bytes() == b""
+    assert ledger_path.read_bytes() == before
+
+
+def _only_a_test_stamp(monkeypatch):
+    """Makes disclose() have its stub-stamp notice to print."""
+    import capsule_evidence.disclose as module
+
+    real = module._without_test_stamps
+    monkeypatch.setattr(module, "_without_test_stamps", lambda proof: (real(proof)[0], True, True))
+
+
+def test_a_stderr_that_raises_leaves_no_file_and_no_record(three_record_ledger, tmp_path, monkeypatch):
+    ledger_path, caps, _payloads = three_record_ledger
+    _only_a_test_stamp(monkeypatch)
+    before = ledger_path.read_bytes()
+    out = tmp_path / "out.json"
+
+    class Broken:
+        def write(self, text):
+            raise BrokenPipeError(32, "Broken pipe")
+
+        def flush(self):
+            pass
+
+    with monkeypatch.context() as patched:
+        patched.setattr(sys, "stderr", Broken())
+        with pytest.raises(BrokenPipeError):
+            disclose(ledger_path, caps[0]["capsule_id"], audience="a", payloads="selected")
+        with pytest.raises(BrokenPipeError):
+            _disclose_to(ledger_path, caps[0]["capsule_id"], out)
+    assert not out.exists()
+    assert ledger_path.read_bytes() == before
+
+
+def test_the_stub_stamp_notice_is_printed_once(three_record_ledger, tmp_path, capsys, monkeypatch):
+    ledger_path, caps, _payloads = three_record_ledger
+    _only_a_test_stamp(monkeypatch)
+    capsys.readouterr()
+    assert _disclose_to(ledger_path, caps[0]["capsule_id"], tmp_path / "out.json") == 0
+    assert capsys.readouterr().err.count("was a test stub (CAPSULE_WITNESS=stub)") == 1
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/stderr"), reason="no /dev/stderr")
+def test_out_to_dev_stderr_with_json_gives_one_document(three_record_ledger):
+    ledger_path, caps, _payloads = three_record_ledger
+    run = subprocess.run(
+        [sys.executable, "-m", "capsule_evidence.cli", "disclose", str(ledger_path), caps[0]["capsule_id"],
+         "--audience", "a", "--payloads", "selected", "--json", "--out", "/dev/stderr"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "CAPSULE_WITNESS": "off"},
+    )
+    assert json.loads(run.stderr)["record_ids"] == [caps[0]["capsule_id"]]
+    assert run.stdout == ""
+
+
+def test_a_refused_disclosure_leaves_no_out_file(three_record_ledger, tmp_path):
+    ledger_path, _caps, _payloads = three_record_ledger
+    out = tmp_path / "out.json"
+    assert _disclose_to(ledger_path, ",", out) == 1
+    assert not out.exists()
+
+
+def test_a_new_out_file_gets_the_usual_mode(three_record_ledger, tmp_path):
+    ledger_path, caps, _payloads = three_record_ledger
+    out, plain = tmp_path / "out.json", tmp_path / "plain"
+    plain.write_text("")
+    assert _disclose_to(ledger_path, caps[0]["capsule_id"], out) == 0
+    assert out.stat().st_mode == plain.stat().st_mode
+
+
+@pytest.mark.skipif(not os.path.exists("/dev/stdout"), reason="no /dev/stdout")
+def test_out_to_dev_stdout_writes_to_the_pipe(three_record_ledger):
+    ledger_path, caps, _payloads = three_record_ledger
+    run = subprocess.run(
+        [sys.executable, "-m", "capsule_evidence.cli", "disclose", str(ledger_path), caps[0]["capsule_id"],
+         "--audience", "a", "--payloads", "selected", "--out", "/dev/stdout"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(run.stdout)["record_ids"] == [caps[0]["capsule_id"]]
+    assert "disclosure record:" in run.stderr
+
+
 @pytest.mark.parametrize("flag", ["--recipient", "--policy"])
 def test_policy_options_may_be_given_only_once(three_record_ledger, tmp_path, capsys, flag):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     ledger_path, caps, payloads = three_record_ledger
     cid = caps[0]["capsule_id"]
@@ -1462,7 +1645,7 @@ def test_policy_api_refuses_before_reading_the_ledger(tmp_path, monkeypatch, no_
     def _unread(*_a, **_k):
         raise AssertionError("the ledger was read before the missing builder was reported")
 
-    monkeypatch.setattr("capsule_emit.ledger.read_ledger", _unread)
+    monkeypatch.setattr("capsule_evidence.ledger.read_ledger", _unread)
     with pytest.raises(DiscloseError, match="a later agent-action-capsule release is needed"):
         disclose(tmp_path / "nope", "x", policy_text=json.dumps(_POLICY), recipient="customer")
 
@@ -1484,3 +1667,79 @@ def test_disclose_without_policy_works_without_the_aac_builder(three_record_ledg
     )
     assert d.audience == "auditor"
     assert len(d.record_ids) == 1
+
+
+# ---------------------------------------------------------------------------
+# What the signed disclosure record and the proofs bind (capsule-evidence#802).
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def two_record_disclosure(three_record_ledger):
+    ledger_path, caps, payloads = three_record_ledger
+    ids = [c["capsule_id"] for c in caps[:2]]
+    d = disclose(ledger_path, ",".join(ids), audience="auditor", reveal=_reveal_all(caps[:2], payloads))
+    assert verify_disclosure(d) == (True, [])
+    return d, ids
+
+
+def _errors(d):
+    ok, errors = verify_disclosure(d)
+    assert not ok
+    return "\n".join(errors)
+
+
+def test_verify_disclosure_rejects_a_proof_filed_under_another_id(two_record_disclosure):
+    d, (first, second) = two_record_disclosure
+    bundles = {first: d.bundles[second], second: d.bundles[second]}
+    assert f"{first}: the proof filed under this id is for {second}" in _errors(replace(d, bundles=bundles))
+
+
+def test_verify_disclosure_rejects_a_removed_payload_field(two_record_disclosure):
+    d, (first, _) = two_record_disclosure
+    envelope = {**d.envelopes[first], "disclosures": {"agent_input": d.envelopes[first]["disclosures"]["agent_input"]}}
+    errors = _errors(replace(d, envelopes={**d.envelopes, first: envelope}))
+    assert "do not match the signed disclosure_record.disclosed_fields" in errors
+
+
+def test_verify_disclosure_rejects_a_rewritten_envelope_capsule(two_record_disclosure):
+    d, (first, _) = two_record_disclosure
+    envelope = {**d.envelopes[first], "capsule": {**d.envelopes[first]["capsule"], "operator": "someone-else"}}
+    errors = _errors(replace(d, envelopes={**d.envelopes, first: envelope}))
+    assert f"{first}: the envelope's capsule is not the capsule the proof verifies" in errors
+
+
+@pytest.mark.parametrize("member", ["bundles", "envelopes"])
+def test_verify_disclosure_rejects_an_entry_outside_record_ids(two_record_disclosure, member):
+    d, (first, _) = two_record_disclosure
+    held = getattr(d, member)
+    errors = _errors(replace(d, **{member: {**held, "f" * 64: held[first]}}))
+    assert f"{'f' * 64}: in {member} but not in record_ids" in errors
+
+
+@pytest.mark.parametrize("drop", ["capsule", "envelope"])
+def test_verify_disclosure_requires_each_envelope_and_its_capsule(two_record_disclosure, drop):
+    d, (first, second) = two_record_disclosure
+    envelopes = dict(d.envelopes)
+    if drop == "envelope":
+        del envelopes[first]
+    else:
+        envelopes[first] = {k: v for k, v in envelopes[first].items() if k != "capsule"}
+    errors = _errors(replace(d, envelopes=envelopes))
+    assert f"{first}: the envelope's capsule is not the capsule the proof verifies" in errors
+
+
+@pytest.mark.parametrize("flat", [False, True])
+def test_the_named_command_finds_the_one_record(tmp_path, monkeypatch, flat):
+    from capsule_evidence.cli import _find_record
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "stub")
+    monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "1")
+    ledger = tmp_path / ("ledger.jsonl" if flat else "ledger")
+    cid = seal({"n": 1}, action="a", operator="acme", anchor=False, ledger=ledger).capsule_id
+    push(ledger)
+    disclose(ledger, cid, audience="first", payloads="selected")
+    record = disclose(ledger, cid, audience="second", payloads="selected").disclosure_record["capsule_id"]
+    command = _find_record(str(ledger), record).replace("capsule-evidence", f"{shlex.quote(sys.executable)} -m capsule_evidence.cli")
+    (line,) = subprocess.run(command, shell=True, capture_output=True, text=True, check=True).stdout.splitlines()
+    assert '"audience":"second"' in line.replace(" ", "")

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The -05 wire: capsule-emit stamps -05, and verifies -04, -05 and
+"""The -05 wire: capsule-evidence stamps -05, and verifies -04, -05 and
 unrecognized spec_version values alike.
 
 Draft -05 ("Identity and parties"): a producer conforming to -05 emits
@@ -16,15 +16,15 @@ from pathlib import Path
 
 import pytest
 
-import capsule_emit.core as core_module
-from capsule_emit import ACCEPTED_SPEC_VERSIONS, SPEC_VERSION, log, received, seal
-from capsule_emit.core import _emit_capsule
-from capsule_emit.holds import Action
-from capsule_emit.holds.capsules import build_hold_reserve_capsule
-from capsule_emit.ledger import read_ledger
-from capsule_emit.signing import AuthorshipVerdict, verify_capsule_signature_tristate, verify_store_signed
-from capsule_emit.verification import verify_capsule
-from capsule_emit.verify_canonicalization import verify_canonicalization_id
+import capsule_evidence.core as core_module
+from capsule_evidence import ACCEPTED_SPEC_VERSIONS, SPEC_VERSION, log, received, seal
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.holds import Action
+from capsule_evidence.holds.capsules import build_hold_reserve_capsule
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.signing import AuthorshipVerdict, verify_capsule_signature_tristate, verify_store_signed
+from capsule_evidence.verification import verify_capsule
+from capsule_evidence.verify_canonicalization import verify_canonicalization_id
 
 SPEC_04 = "draft-mih-scitt-agent-action-capsule-04"
 SPEC_05 = "draft-mih-scitt-agent-action-capsule-05"
@@ -43,7 +43,7 @@ def _offline(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
 
 
-# -- producer: what capsule-emit stamps ------------------------------------
+# -- producer: what capsule-evidence stamps ------------------------------------
 
 
 def test_spec_version_constants_are_05_and_accept_04_and_05():

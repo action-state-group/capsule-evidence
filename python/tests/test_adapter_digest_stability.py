@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Frozen digest vectors for the adapters' commitment path (capsule-emit#128).
+"""Frozen digest vectors for the adapters' commitment path (capsule-evidence#128).
 
-The #128 fix inserts :func:`capsule_emit.numbers.canonicalize_for_digest` in
+The #128 fix inserts :func:`capsule_evidence.numbers.canonicalize_for_digest` in
 front of every adapter digest. The whole point is that it is a no-op for
 payloads that contain no floats — otherwise the fix would silently invalidate
-every ``agent_input_digest`` capsule-emit has ever sealed from an adapter, and
+every ``agent_input_digest`` capsule-evidence has ever sealed from an adapter, and
 every stored capsule_id built over one.
 
 The hex below was captured by running these exact payloads through
@@ -30,7 +30,7 @@ import json
 
 import pytest
 
-from capsule_emit.adapters._base import CapsuleEmitterBase
+from capsule_evidence.adapters._base import CapsuleEmitterBase
 
 #: (label, payload, agent_input_digest as sealed on pristine main f07f147)
 FROZEN_VECTORS = [

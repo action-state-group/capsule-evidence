@@ -5,6 +5,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
@@ -17,9 +18,12 @@ import (
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // PayloadsMode is the disclosure record's payloads claim.
@@ -120,7 +124,7 @@ type BundleRequest struct {
 	// without a directory, is ErrInvalid. At most MaxReplyReceipts.
 	Witnesses []json.RawMessage
 	// WitnessDirectory names the witnesses and keys Witnesses are checked
-	// under (capsule-emit's witnesses.json rows; see ParseWitnessDirectory).
+	// under (capsule-evidence's witnesses.json rows; see ParseWitnessDirectory).
 	// This check is the producer's; a reader checks the receipts again
 	// under its own directory.
 	WitnessDirectory []WitnessRow
@@ -265,6 +269,13 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 			return Bundle{}, err
 		}
 	}
+	// Only a CLL book's bundle carries Producer Envelopes, so only it can
+	// carry ML-DSA records' signatures.
+	if _, ok := b.commitments.(interface {
+		proofSnapshot(context.Context, Checkpoint) (*proofSnapshot, error)
+	}); !ok && b.recordIdentity != nil {
+		return Bundle{}, fmt.Errorf("%w: this substrate's bundle carries no Producer Envelope, so ML-DSA records cannot be exported in it", ErrUnsupported)
+	}
 	anchor, err := b.anchorLocked(ctx, req.At)
 	if err != nil {
 		return Bundle{}, err
@@ -333,6 +344,11 @@ func (b *Book) bundleLocked(ctx context.Context, req BundleRequest) (Bundle, err
 		default:
 			return Bundle{}, err
 		}
+	}
+
+	// Refused before the disclosure record below is written.
+	if err := b.refuseBundleExport(ctx, carried); err != nil {
+		return Bundle{}, err
 	}
 
 	// Only the selected set is ever disclosed. Other records in the interval
@@ -820,6 +836,73 @@ func VerifyBundleAnswer(data []byte, keys ResponderKeys) (VerifiedBundle, error)
 // MaxBundleBytes, MaxBundleValues values, MaxReplyDepth deep, MaxReplyItems records and
 // MaxReplyReceipts witness receipts. Over one is an error naming it.
 func VerifyBundle(data []byte) (VerifiedBundle, error) {
+	return verifyBundle(data, nil)
+}
+
+// VerifyBundleWithKeys is VerifyBundle for a bundle whose checkpoint is signed
+// with ML-DSA, which names its key only by thumbprint (the bundle carries no
+// public key), as capsule-evidence writes under its default. The raw public keys of
+// the signer are given by the caller and every one is accepted, on the caller's
+// word, as a checkpoint key for the log the bundle names (an authenticated anchor
+// means signed by a key you gave, not by whoever runs the log); a bundle that
+// names none (one with no checkpoint) takes the keys as candidates for its
+// composed members only. A key the caller supplies resolves a signature; it
+// does not say whose key it is.
+// Unlike VerifyBundle it also runs the strict verifier's record signature check:
+// a record whose producer signature fails is refused (a record the keys cannot
+// resolve is not judged). A producer-selected bundle leaves its interval
+// coverage "withheld", so its anchor is not reported authenticated. With no key
+// given it is VerifyBundle.
+func VerifyBundleWithKeys(data []byte, publicKeys ...[]byte) (VerifiedBundle, error) {
+	return verifyBundle(data, publicKeys)
+}
+
+// bundleKeys are the caller's keys as the AAC verifier takes them.
+type bundleKeys struct {
+	producers   []cosekey.Key
+	checkpoints []checkpoint.TrustedSigner
+}
+
+// newBundleKeys binds each key to the log the bundle's checkpoint names; with
+// no log named (logID empty) the keys bind to none and only resolve records.
+func newBundleKeys(logID string, publicKeys [][]byte) (bundleKeys, error) {
+	var keys bundleKeys
+	if len(publicKeys) == 0 {
+		return keys, nil
+	}
+	if logID != "" {
+		keys.checkpoints = []checkpoint.TrustedSigner{}
+	}
+	for _, public := range publicKeys {
+		trusted, err := checkpoint.RawTrustedKey(public)
+		if err != nil {
+			return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
+		}
+		if logID != "" {
+			signer, err := checkpoint.NewTrustedSigner(logID, trusted, checkpoint.ProfileDefault)
+			if err != nil {
+				return bundleKeys{}, fmt.Errorf("%w: public key: %v", ErrInvalid, err)
+			}
+			keys.checkpoints = append(keys.checkpoints, signer)
+		}
+		if trusted.Kty == checkpoint.KeyTypeAKP {
+			keys.producers = append(keys.producers, cosekey.Key{Kty: cosekey.KtyAKP, Alg: trusted.Alg, Pub: trusted.Pub})
+		}
+	}
+	return keys, nil
+}
+
+func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
+	if len(publicKeys) > 0 {
+		// The keys only add authentication: the complete keyless verification
+		// runs first and its error is returned unchanged, so the keyed call never
+		// succeeds where VerifyBundle refuses. Plain VerifyBundle accepts every
+		// bundle the keys exist for (an ML-DSA checkpoint it cannot authenticate,
+		// a bundle with no checkpoint), reporting the anchor unauthenticated.
+		if _, err := verifyBundle(data, nil); err != nil {
+			return VerifiedBundle{}, err
+		}
+	}
 	if len(data) > MaxBundleBytes {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle bytes: %d over %d", ErrInvalid, len(data), MaxBundleBytes)
 	}
@@ -846,7 +929,27 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 	if n := len(tree.get("checkpoint").get("witnesses").items()); n > MaxReplyReceipts {
 		return VerifiedBundle{}, fmt.Errorf("%w: limit: witness receipts: %d over %d", ErrInvalid, n, MaxReplyReceipts)
 	}
-	result := aacbundle.VerifyBundle(decoded)
+	// The keys bind to the log the checkpoint names, read from the tree the limits
+	// above already admitted.
+	logID, _ := tree.get("checkpoint").get("log_id").str()
+	keys, err := newBundleKeys(logID, publicKeys)
+	if err != nil {
+		return VerifiedBundle{}, err
+	}
+	options := aacbundle.Options{
+		CandidateKeys:  keys.producers,
+		CheckpointKeys: keys.checkpoints,
+	}
+	result := aacbundle.VerifyBundleWithOptions(decoded, options)
+	if len(publicKeys) > 0 {
+		// A caller that gives keys wants the signatures judged: a record whose
+		// producer signature fails (under the keys given, or the key it
+		// carries) is refused, not read beside a passing checkpoint. A record
+		// the keys cannot resolve stays withheld, as in the strict verifier.
+		if claim := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures"); claim != nil && claim.Status == "fail" {
+			return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, claim.Findings)
+		}
+	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),
 		Payloads:   make(map[string][]byte),
@@ -890,7 +993,7 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 			if err != nil {
 				return out, fmt.Errorf("%w: checkpoint statement: %v", ErrInvalid, err)
 			}
-			cp, err := checkpointFromStatement(statement)
+			cp, err := checkpointFromStatementWith(statement, keys.checkpoints)
 			if err != nil {
 				return out, err
 			}
@@ -1011,4 +1114,55 @@ func (b *Book) boundMembersLocked(ctx context.Context, recordID string) (map[str
 		}
 	}
 	return members, nil
+}
+
+// refuseBundleExport refuses a bundle carrying an ML-DSA record whose kid does
+// not name the book's record identity: the bundle's producer needs the public
+// key of every such record, and the book holds only its own. Whether the
+// signature verifies is the producer's check.
+func (b *Book) refuseBundleExport(ctx context.Context, carried []string) error {
+	for _, id := range carried {
+		stored, err := b.storedLocked(ctx, id)
+		if err != nil {
+			return err
+		}
+		alg, kid, err := envelopeHeader(stored.Envelope)
+		// An envelope that does not parse is not this rule's to judge.
+		if err != nil || (alg != emit.AlgorithmMLDSA65 && alg != emit.AlgorithmMLDSA87) {
+			continue
+		}
+		if !b.namesRecordKey(kid) {
+			return fmt.Errorf("%w: record %s is signed by an ML-DSA key other than the book's record identity, so it cannot be exported in an Evidence Bundle", ErrUnsupported, id)
+		}
+	}
+	return nil
+}
+
+// namesRecordKey reports whether kid is a thumbprint of the record identity's
+// public key: SHA-256, or SHA-384 under CNSA 2.0.
+func (b *Book) namesRecordKey(kid []byte) bool {
+	for _, key := range b.candidateKeys() {
+		if bytes.Equal(kid, cosekey.Thumbprint(key, crypto.SHA256)) || bytes.Equal(kid, cosekey.Thumbprint(key, crypto.SHA384)) {
+			return true
+		}
+	}
+	return false
+}
+
+// candidateKeys are the public keys the bundle producer needs to check the
+// book's ML-DSA records.
+func (b *Book) candidateKeys() []cosekey.Key {
+	if b.recordIdentity == nil {
+		return nil
+	}
+	return []cosekey.Key{{Kty: cosekey.KtyAKP, Alg: int64(b.recordIdentity.Algorithm()), Pub: b.recordIdentity.PublicKey()}}
+}
+
+// recordIDsLocked is the ids of the book's first n records.
+func (b *Book) recordIDsLocked(n uint64) []string {
+	ids := make([]string, 0, n)
+	for _, r := range b.log[:n] {
+		ids = append(ids, r.RecordID)
+	}
+	return ids
 }

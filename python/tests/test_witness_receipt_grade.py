@@ -37,13 +37,13 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from scitt_cose import build_receipt, sign_sign1
 
-from capsule_emit.checkpoint import (
+from capsule_evidence.checkpoint import (
     CheckpointRecord,
     StampVerdict,
     WitnessRecord,
     verify_witness_stamp_tristate,
 )
-from capsule_emit.witness import (
+from capsule_evidence.witness import (
     CheckpointWitnessState,
     StampVerification,
     _receipt_grade,

@@ -4,7 +4,7 @@
 
 "Any MCP tool call → verifiable record, in one decorator."
 
-Shows the capsule-emit + MCP compose pattern end-to-end:
+Shows the capsule-evidence + MCP compose pattern end-to-end:
   1. Wrap    — decorate a tool with @emitter.tool (no action name needed)
   2. Capture — capture_toolset() digests the tool manifest as shown to the
                model (ext.mcp.toolset_digest — see
@@ -13,35 +13,35 @@ Shows the capsule-emit + MCP compose pattern end-to-end:
   4. Swap    — simulate a post-trust tool-description swap (the NSA CSI
                "MCP: Security Design Considerations" attack shape) and watch
                the digest change land as a visible boundary in the chain
-  5. Verify  — any party, offline: capsule-emit verify --store
+  5. Verify  — any party, offline: capsule-evidence verify --store
 
 Run:
-    pip install "capsule-emit[dev]"
+    pip install "capsule-evidence[dev]"
     python examples/mcp-capsule/demo.py             # anchored (live)
     python examples/mcp-capsule/demo.py --no-anchor # offline / sandbox
 
-Compose posture — where capsule-emit fits in an MCP stack:
+Compose posture — where capsule-evidence fits in an MCP stack:
 
     ┌───────────────────────────────────────────────────────┐
     │  MCP client (LLM or agent)                            │
     │    ↓  tool_call { name, arguments }                   │
     │  MCP server (your Python code)                        │
     │    ↓  @server.tool()  ← MCP protocol layer            │
-    │       @emitter.tool() ← record layer (capsule-emit)   │
+    │       @emitter.tool() ← record layer (capsule-evidence)   │
     │  tool handler (this function)                         │
-    │    → capsule-emit seals INPUT+OUTPUT digests          │
+    │    → capsule-evidence seals INPUT+OUTPUT digests          │
     │      effect.status="dispatched" (tool ran)            │
     │    ↑  tool_result { content }                         │
     │  MCP client                                            │
     └───────────────────────────────────────────────────────┘
 
 The capsule does NOT live inside the MCP message.  The MCP protocol is
-unchanged.  capsule-emit is the record layer you compose into your MCP
+unchanged.  capsule-evidence is the record layer you compose into your MCP
 server.  The capsule commits INPUT and OUTPUT by SHA-256 digest (canonical
 JSON); raw values stay local.
 
 Verify bytes offline:
-    capsule-emit verify --store <the ledger directory it prints>
+    capsule-evidence verify --store <the ledger directory it prints>
 
 Verify inclusion on the public log (after anchoring):
     agent-action-capsule verify --transparent statement.cose ...
@@ -57,14 +57,15 @@ import tempfile
 os.environ.setdefault("CAPSULE_WITNESS", "off")  # zero egress for the demo; see docs "Network behavior"
 from pathlib import Path
 
-from capsule_emit import ledger_view, read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence import ledger_view, read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.signing import verify_store_signed
 
 
 def verify(capsule: dict):
     """Composed digest+signature verify for a single capsule."""
-    return verify_store_signed([capsule])[0]
+    return verify_store_signed([capsule], keys=ledger_public_keys(LEDGER_PATH))[0]
 
 
 def _tristate(result) -> str:
@@ -76,7 +77,7 @@ def _tristate(result) -> str:
     return "VALID"
 
 LEDGER_PATH = Path(tempfile.mkdtemp()) / "mcp-capsule-ledger"
-# capsule-emit has no default anchor endpoint, so the demo names the public
+# capsule-evidence has no default anchor endpoint, so the demo names the public
 # log itself (AAC_ANCHOR_URL overrides it).
 ANCHOR_URL = os.environ.get("AAC_ANCHOR_URL") or "https://anchor.agentactioncapsule.org/v1/digest"
 
@@ -118,7 +119,7 @@ def run_demo(anchor: bool) -> int:
 
         ``amount`` is an exact decimal string (e.g. ``"1240.19"``), not a
         float — a raw JSON float in a digest-bearing field is a §5.1 error
-        (see ``capsule_emit.core._digest``); capsule-emit fails closed rather
+        (see ``capsule_evidence.core._digest``); capsule-evidence fails closed rather
         than sealing a value that could never reproducibly re-verify.
         """
         return {
@@ -152,7 +153,7 @@ def run_demo(anchor: bool) -> int:
     ]
     toolset_digest = emitter.capture_toolset(toolset)
 
-    print("=== capsule-emit + MCP demo ===")
+    print("=== capsule-evidence + MCP demo ===")
     print("wrap any MCP tool → verifiable record trail, in one decorator")
     if anchor:
         print("(each call blocks up to 10s for a real anchor confirmation — "
@@ -245,7 +246,7 @@ def run_demo(anchor: bool) -> int:
     # Step 5 — CLI verify (what an auditor runs offline from the bytes)
     # -----------------------------------------------------------------------
     print("CLI verify (offline — from the ledger bytes, no network needed):")
-    cmd = ["capsule-emit", "verify", "--store", str(LEDGER_PATH)]
+    cmd = ["capsule-evidence", "verify", "--store", str(LEDGER_PATH)]
     print(f"  $ {' '.join(cmd)}")
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
@@ -270,7 +271,7 @@ def run_demo(anchor: bool) -> int:
 
     records = read_ledger(LEDGER_PATH)
     assert len(records) == 4, f"expected 4 ledger rows, got {len(records)}"
-    assert all(v.ok for v in verify_store_signed(records)), "one or more ledger rows failed verify"
+    assert all(v.ok for v in verify_store_signed(records, keys=ledger_public_keys(LEDGER_PATH))), "one or more ledger rows failed verify"
     assert compute.get("runtime") == "mcp", "runtime='mcp' not set in compute_attestation"
 
     chain_digests = [
@@ -293,7 +294,7 @@ def run_demo(anchor: bool) -> int:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="capsule-emit MCP demo")
+    parser = argparse.ArgumentParser(description="capsule-evidence MCP demo")
     parser.add_argument(
         "--no-anchor",
         action="store_true",

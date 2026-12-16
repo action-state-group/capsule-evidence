@@ -42,11 +42,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -64,7 +64,7 @@ record verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[msft-agent-framework]" "opentelemetry-api!=1.46.0"
+pip install "capsule-evidence[msft-agent-framework]" "opentelemetry-api!=1.46.0"
 python examples/msft-agent-framework/demo.py
 ```
 
@@ -80,7 +80,7 @@ the order a second middleware denied with `MiddlewareFailure` (the refusal on
 record, marked as somebody else's); and `planned → blocked` with the effect
 marked unobservable for the same deny raised as `MiddlewareTermination`.
 Eighteen records, every one `VALID` under the offline composed check (digest recompute and producer signature), then a fail-closed
-`capsule-emit evidence` render. The demo seals to a throwaway ledger and checks
+`capsule-evidence evidence` render. The demo seals to a throwaway ledger and checks
 it for you. In your own agent the wiring is one keyword —
 `Agent(..., middleware=capsule_middleware(operator=..., developer=...))` — with
 the two seams, ordering and options under [Reference](#reference) below.
@@ -136,11 +136,11 @@ recovered by enumeration.
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -154,7 +154,7 @@ recovered by enumeration.
 
 ## Reference
 
-`capsule-emit[msft-agent-framework]` ships two middleware objects that seal a
+`capsule-evidence[msft-agent-framework]` ships two middleware objects that seal a
 planned → outcome chain around every **agent run** and every **tool call** a
 [Microsoft Agent Framework](https://github.com/microsoft/agent-framework) agent makes.
 
@@ -164,19 +164,19 @@ so there is no fork, no monkeypatch, and no subclassing of anything you own.
 ## Install
 
 ```bash
-pip install "capsule-emit[msft-agent-framework]" "opentelemetry-api!=1.46.0"
+pip install "capsule-evidence[msft-agent-framework]" "opentelemetry-api!=1.46.0"
 ```
 
 Pinned to `agent-framework-core>=1.16.0,<2`. The `opentelemetry-api!=1.46.0` exclusion
 is the one the 10-minute proof explains. Every line reference in this page was
 verified against the released **1.16.0** wheel, not the GitHub tree. The 10-minute proof above was
-re-run on **1.26.0** with the released `capsule-emit` 0.18.0 wheel and opentelemetry-api 1.45.3.
+re-run on **1.26.0** with the released `capsule-evidence` 0.18.0 wheel and opentelemetry-api 1.45.3.
 
 ## Register
 
 ```python
 from agent_framework import Agent
-from capsule_emit.adapters.msft_agent_framework import capsule_middleware
+from capsule_evidence.adapters.msft_agent_framework import capsule_middleware
 
 # agent = Agent(
 #     chat_client,                       # your provider client
@@ -209,7 +209,7 @@ middleware = capsule_middleware(operator="acme-co", developer="a@v1")
 | another middleware refuses | `verdict_class="blocked"`, effect left `"planned"`, chained — a refusal that took effect is evidence, not silence |
 
 Every capsule is signed, digest-only, and independently verifiable offline. No capsule
-*content* ever leaves the process. capsule-emit does witness checkpoints by default — a
+*content* ever leaves the process. capsule-evidence does witness checkpoints by default — a
 signed size/root-hash/timestamp of the log, never payload — and prints a one-time notice
 saying so before its first network attempt; set `CAPSULE_WITNESS=off` (or pass
 `anchor=False` and `witness=False`) if you want a fully offline run.
@@ -241,9 +241,9 @@ from agent_framework import (
     Message,
 )
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.msft_agent_framework import capsule_middleware
-from capsule_emit.verification import verify_capsule
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.msft_agent_framework import capsule_middleware
+from capsule_evidence.verification import verify_capsule
 
 
 class ScriptedChatClient(FunctionInvocationLayer, ChatMiddlewareLayer, BaseChatClient):

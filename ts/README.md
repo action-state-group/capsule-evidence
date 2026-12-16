@@ -1,4 +1,4 @@
-# capsule-emit (TypeScript)
+# capsule-evidence (TypeScript)
 
 TypeScript-native AAC format-4 producer and verifier. The package is ESM-first,
 uses strict TypeScript, preserves signer-independent Capsule IDs, and emits the
@@ -14,7 +14,7 @@ or authorize signers. Optional verified persistence is available behind the
 Node.js 22 or newer is required.
 
 ```sh
-npm install @action-state-group/capsule-emit
+npm install @action-state-group/capsule-evidence
 ```
 
 ## Build, sign, and verify
@@ -37,7 +37,7 @@ import {
   seal,
   verifyCapsule,
   verifyEnvelope,
-} from "@action-state-group/capsule-emit";
+} from "@action-state-group/capsule-evidence";
 
 const identity = createEd25519Identity(randomBytes(32));
 const result = await seal({
@@ -104,7 +104,7 @@ import {
   seal,
   sign,
   who,
-} from "@action-state-group/capsule-emit";
+} from "@action-state-group/capsule-evidence";
 
 const identity = createEd25519Identity(randomBytes(32));
 const common = {
@@ -164,8 +164,15 @@ Applications that also need checkpointed inclusion install the independent CLL
 package, store the full Capsule and Producer Envelope in application storage,
 and append only the verified 32-byte Capsule ID to CLL.
 
+CLL installs no storage driver of its own, so name the one you use beside it.
+For the MySQL store below:
+
+```sh
+npm install @action-state-group/cll mysql2@3
+```
+
 ```ts
-import { build, verifyCapsule } from "@action-state-group/capsule-emit";
+import { build, verifyCapsule } from "@action-state-group/capsule-evidence";
 import { MysqlStore } from "@action-state-group/cll/mysql";
 
 const built = await build({
@@ -203,7 +210,7 @@ optional peer `@action-state-group/cll`. A range proof cannot yet cover a
 padding leaf (agent-action-capsule#339), so a log with padding records gets
 such a bundle only with `intervalFrom: null` or a range that starts above them.
 
-`capsule-emit` creates no database tables. `MysqlStore.open()` and
+`capsule-evidence` creates no database tables. `MysqlStore.open()` and
 `SqliteStore.open()` create only CLL's internal tables, documented in the
 [`@action-state-group/cll` backend guide](https://github.com/action-state-group/checkpointed-local-log/tree/main/ts#sqlite-and-mysql-tables).
 Full Capsules and Producer Envelopes remain in application-owned storage.
@@ -215,7 +222,7 @@ rejects duplicate object names, excessive depth, floats, unsafe integers,
 invalid UTF-8, and trailing JSON data on strict decoding paths.
 
 ```ts
-import { digestJSON } from "@action-state-group/capsule-emit";
+import { digestJSON } from "@action-state-group/capsule-evidence";
 
 const requestDigest = await digestJSON({ issue: 123, operation: "publish" });
 const responseDigest = await digestJSON({ accepted: true });
@@ -226,7 +233,7 @@ fields where appropriate. Raw payload values never enter the Capsule.
 
 ## Verification and compatibility
 
-The `@action-state-group/capsule-emit/aac` subpath exposes strict JSON decoding, current and
+The `@action-state-group/capsule-evidence/aac` subpath exposes strict JSON decoding, current and
 vintage Capsule-ID computation, Class 1 verification, and store verification
 for persistence adapters. Top-level construction and verification remain
 format-4-only.
@@ -262,7 +269,7 @@ proof or resolve external targets. Undefined references are omitted; `[]` is
 preserved, including its effect on the format-4 Capsule ID.
 
 ```ts
-import { build, verifyCapsule } from "@action-state-group/capsule-emit";
+import { build, verifyCapsule } from "@action-state-group/capsule-evidence";
 
 const common = {
   actionType: "fyi" as const,
@@ -294,10 +301,10 @@ There is no separate reference builder or closed purpose enum.
 
 The optional `./artifact` subpath persists exact sealed Capsules, Producer
 Envelopes, and business originals. The root entry point stays storage-free:
-`better-sqlite3` and `mysql2` are optional peer dependencies, and an application
+`better-sqlite3`, `mysql2` and `pg` are optional peer dependencies, and an application
 installs only the backend it imports. TypeScript users of the SQLite backend
 also install `@types/better-sqlite3` (an optional peer dependency), because
-`better-sqlite3` ships no bundled type declarations; `mysql2` bundles its own. Reads verify Capsule identity, the
+`better-sqlite3` ships no bundled type declarations; `mysql2` bundles its own. TypeScript users of the PostgreSQL backend also install `@types/pg` (an optional peer dependency). Reads verify Capsule identity, the
 Producer Envelope against caller-owned trusted keys, and every retained bound
 original before returning. The SQL backends additionally verify a stored
 inventory checksum; the JSONL backend has none, so it verifies the retained
@@ -307,8 +314,8 @@ Capsule ID throws an `ArtifactError` with `code: "conflict"`.
 
 ```ts
 import Database from "better-sqlite3";
-import { PAYLOAD_DIGEST } from "@action-state-group/capsule-emit/artifact";
-import { SqliteArtifactStore } from "@action-state-group/capsule-emit/artifact/sqlite";
+import { PAYLOAD_DIGEST } from "@action-state-group/capsule-evidence/artifact";
+import { SqliteArtifactStore } from "@action-state-group/capsule-evidence/artifact/sqlite";
 
 const db = new Database("artifacts.db");
 db.pragma("foreign_keys = ON");
@@ -335,6 +342,8 @@ const record = await store.get(sealed.capsuleId);
 checksum is byte-compatible with the Go module's, so a Go writer and a
 TypeScript reader interoperate over a shared database. See
 [DESIGN.md](DESIGN.md#artifact-storage) for the full contract.
+`./artifact/postgres` (`PostgresArtifactStore`) does the same over a `pg` pool,
+sharing its tables with the Go, Python and Rust PostgreSQL stores.
 
 `./artifact/jsonl` (`JsonlArtifactStore`) exposes the same
 `init`/`put`/`get`/`purge` API over a single flat JSONL file and needs no peer
@@ -366,7 +375,8 @@ Every backend implements the `Store` interface (`namespace`, `init`, `put`,
 [artifact store contract](../docs/artifact-store.md). The SQL backends also
 implement `TxStore`, detected with `isTxStore(store)`: `putTx(tx, record)` and
 `getTx(tx, id, lock)` join a transaction the caller opened, on a mysql2
-`PoolConnection` or on the better-sqlite3 `Database` itself. The older SQLite
+`PoolConnection`, on a `pg` `PoolClient` (`putTx` requires `READ COMMITTED`), or
+on the better-sqlite3 `Database` itself. The older SQLite
 forms `putTx(record)` and `getTx(id)` still work and are deprecated.
 
 Every backend also implements the optional `IndexStore`, detected with
@@ -381,7 +391,7 @@ The SQL backends persist it; `jsonl` and `memory` keep it in the open store.
 against any `Store`, including one you write:
 
 ```ts
-import { runArtifactConformance } from "@action-state-group/capsule-emit/artifact/conformance";
+import { runArtifactConformance } from "@action-state-group/capsule-evidence/artifact/conformance";
 
 const outcomes = await runArtifactConformance({
   newBacking: () => freshStorage(), // empty storage for each case
@@ -419,20 +429,21 @@ Override those paths with `AAC_ROOT` and `CAPSULE_EMIT_GO_ROOT`.
 The producer root uses `node:crypto` and requires Node.js. Consolidation does
 not introduce browser support. Storage drivers remain optional peers.
 `node scripts/check-packed-consumer.mjs` checks an isolated tarball consumer
-without drivers before exercising all eight exports with their optional peers.
+without drivers before exercising all nine exports with their optional peers.
 
 ## Release
 
-The npm package remains `@action-state-group/capsule-emit`. It is released from
+The npm package remains `@action-state-group/capsule-evidence`. It is released from
 this repository through a merged version bump tagged `ts/v<version>` and
 published by `publish-ts.yml`; see [RELEASING.md](../RELEASING.md). Versions up
 to 0.3.0 came from the former capsule-emit-ts repository and are not
 republished.
 
-A release must preserve the six export paths, optional storage peers, and the
+A release must preserve the nine export paths, optional storage peers, and the
 paired AAC runtime/corpus pins. Verify the packed external consumer and real
 MySQL tests before publication; set `ARTIFACT_MYSQL_TEST=1` to run the Docker
-MySQL 8.4 suite locally. Existing published versions are not republished.
+MySQL 8.4 suite locally and `ARTIFACT_POSTGRES_TEST=1` the PostgreSQL 17 one.
+Existing published versions are not republished.
 
 ## License
 

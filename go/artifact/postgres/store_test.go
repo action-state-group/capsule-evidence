@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/testutil"
-	"github.com/action-state-group/capsule-emit/go/artifact/postgres"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
+	"github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/assert"

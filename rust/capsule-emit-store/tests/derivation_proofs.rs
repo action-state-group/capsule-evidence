@@ -7,14 +7,14 @@
 //! per record, and the consistency proof where the anchor extends an earlier
 //! checkpoint. The requester's check then runs over Go's answers.
 
-use capsule_emit_store::answer::{
+use capsule_evidence_store::answer::{
     anchors, build, select, Options, Record, RecordSource, MAX_RECORDS,
 };
-use capsule_emit_store::derivation::{DerivationDefinition, Derivations};
-use capsule_emit_store::derived::{derived_inputs, verify_set_inclusion};
-use capsule_emit_store::request::SubjectKind;
-use capsule_emit_store::store::{CheckpointedLog, ConsistencyParts};
-use capsule_emit_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
+use capsule_evidence_store::derivation::{DerivationDefinition, Derivations};
+use capsule_evidence_store::derived::{derived_inputs, verify_set_inclusion};
+use capsule_evidence_store::request::SubjectKind;
+use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts};
+use capsule_evidence_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
 use cll::checkpoint::verify_checkpoint_cose_offline;
 use cll::mmr::{add_leaf, consistency_proof, inclusion_proof, leaf_hash, MemoryNodeStore};
 use ed25519_dalek::SigningKey;

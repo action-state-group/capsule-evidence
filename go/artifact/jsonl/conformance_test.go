@@ -6,14 +6,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/artifacttest"
-	jsonlstore "github.com/action-state-group/capsule-emit/go/artifact/jsonl"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+	jsonlstore "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
 	"github.com/stretchr/testify/require"
 )
 
 func TestConformance(t *testing.T) {
-	artifacttest.Run(t, artifacttest.Harness[string]{
+	h := artifacttest.Harness[string]{
 		NewBacking: func(t *testing.T) string { return filepath.Join(t.TempDir(), "artifacts.jsonl") },
 		Open: func(_ *testing.T, path, namespace string, trusted []ed25519.PublicKey) (artifact.Store, error) {
 			return jsonlstore.New(path, namespace, trusted)
@@ -22,7 +22,9 @@ func TestConformance(t *testing.T) {
 			return jsonlstore.New(path, namespace, trusted, opts...)
 		},
 		Capabilities: artifacttest.Capabilities{Durable: true},
-	})
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
 }
 
 // TestConformanceLines pins the exact JSONL line for every line vector, in both

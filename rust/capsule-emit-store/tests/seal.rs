@@ -1,10 +1,10 @@
 //! `seal`: the header and record capsule a Go book seals, byte for byte, and
 //! the checks that refuse anything else.
 
-use capsule_emit_store::ask::Entry;
-use capsule_emit_store::record::{EpistemicType, Link, LinkType};
-use capsule_emit_store::seal::{self, Producer, SealRecordError, DEFAULT_DEVELOPER};
-use capsule_emit_store::substrate::{SignError, Signer};
+use capsule_evidence_store::ask::Entry;
+use capsule_evidence_store::record::{EpistemicType, Link, LinkType};
+use capsule_evidence_store::seal::{self, Producer, SealRecordError, DEFAULT_DEVELOPER};
+use capsule_evidence_store::substrate::{SignError, Signer};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -96,6 +96,35 @@ fn links_are_references_and_fractions_are_written_as_go_writes_them() {
 }
 
 #[test]
+fn the_dash_01_link_types_are_sealed_in_the_header() {
+    let key = seeded("dash-01");
+    // The store runs no resolves check: the target need not carry disputes.
+    for link_type in [LinkType::Amends, LinkType::Disputes, LinkType::Resolves] {
+        let target = "cd".repeat(32);
+        let mut e = entry("observation");
+        e.links = vec![Link {
+            link_type,
+            target: target.clone(),
+        }];
+        let header = seal::header("b", 2, "2026-10-15T00:00:01Z", &e).unwrap();
+        let sealed = seal::seal_record(
+            &header,
+            &Producer {
+                operator: "op",
+                developer: "dev",
+                signer: &key,
+            },
+        )
+        .unwrap();
+        let value: Value = serde_json::from_slice(&sealed.header).unwrap();
+        assert_eq!(
+            value["links"],
+            json!([{"type": link_type.as_str(), "target": target}])
+        );
+    }
+}
+
+#[test]
 fn the_envelope_is_capsule_emits_producer_envelope() {
     let key = seeded("envelope");
     let header = seal::header("b", 1, "2026-10-15T00:00:01Z", &entry("observation")).unwrap();
@@ -146,7 +175,7 @@ fn sealed_record(key: &SigningKey) -> seal::SealedRecord {
 /// recomputed, and a valid Producer Envelope over it.
 fn resealed(mut capsule: Value, header: &[u8], key: &SigningKey) -> seal::SealedRecord {
     capsule.as_object_mut().unwrap().remove("capsule_id");
-    let body = capsule_emit_store::canonical::jcs(&capsule).unwrap();
+    let body = capsule_evidence_store::canonical::jcs(&capsule).unwrap();
     let record_id = hex::encode(Sha256::digest(&body));
     capsule["capsule_id"] = json!(record_id);
     let id = hex::decode(&record_id).unwrap();
@@ -180,7 +209,7 @@ fn resealed(mut capsule: Value, header: &[u8], key: &SigningKey) -> seal::Sealed
     seal::SealedRecord {
         record_id,
         header: header.to_vec(),
-        capsule: capsule_emit_store::canonical::jcs(&capsule).unwrap(),
+        capsule: capsule_evidence_store::canonical::jcs(&capsule).unwrap(),
         body,
         envelope,
     }
@@ -308,7 +337,7 @@ fn empty_refs_and_correlation_values_are_refused() {
     };
     let good = seal::header("b", 1, "2026-10-15T00:00:01Z", &entry("observation")).unwrap();
     for set in [
-        (|h: &mut capsule_emit_store::record::Header| h.subject_ref = Some(String::new()))
+        (|h: &mut capsule_evidence_store::record::Header| h.subject_ref = Some(String::new()))
             as fn(&mut _),
         |h| h.principal_ref = Some(String::new()),
         |h| h.counterparty_ref = Some(String::new()),

@@ -1,6 +1,6 @@
 # Legacy ledgers as a storage backend
 
-The flat ledgers that capsule-emit has always written keep working, and they
+The flat ledgers that capsule-evidence has always written keep working, and they
 now sit behind the same two interfaces as every other backend:
 
 - the CLL entry log, specified in checkpointed-local-log's
@@ -10,8 +10,8 @@ now sit behind the same two interfaces as every other backend:
 
 | Language | Ledger | Backend |
 |---|---|---|
-| Python | `ledger.jsonl` | `capsule_emit.legacy_ledger.LegacyLedger` |
-| Rust | `capsules.jsonl` + `signed-statements/` | `capsule_emit::legacy_ledger::LegacyLedger` (crate `capsule-emit`) |
+| Python | `ledger.jsonl` | `capsule_evidence.legacy_ledger.LegacyLedger` |
+| Rust | `capsules.jsonl` + `signed-statements/` | `capsule_evidence::legacy_ledger::LegacyLedger` (crate `capsule-evidence`) |
 
 Legacy ledgers keep their own formats and are exempt from cross-language
 storage interop. Existing ledgers open unchanged: the same lines, the same
@@ -73,7 +73,7 @@ the existing entry as `idempotent` for a digest the ledger holds and fails with
 The other leaves keep their writers, under the same writer lock:
 
 - Python: checkpoint stamps, disclosure records, witness backfills and hold
-  capsules through `capsule_emit.ledger.append_to_ledger`. It applies the same
+  capsules through `capsule_evidence.ledger.append_to_ledger`. It applies the same
   rule as a capsule append: the line needs a 64-hex lowercase `capsule_id`, an
   identical line already in the ledger is not written again, and a different
   line under the same `capsule_id` raises `ledger_store.LedgerConflictError`.
@@ -102,7 +102,7 @@ root; if they do not, the ledger is `corrupt`. A ledger with no such stamp
 `checkpoint` is `None`.
 
 `commit_cll` is `unsupported`: checkpoint stamps keep their writer,
-`capsule_emit.witness`.
+`capsule_evidence.witness`.
 
 With `load_cll`, `scan_entries` and the artifact `get` below, the ledger is
 both inputs of agent-action-capsule's Evidence Bundle producer:
@@ -110,13 +110,13 @@ both inputs of agent-action-capsule's Evidence Bundle producer:
 ```python
 from agent_action_capsule.bundle import build_evidence_bundle, proof_source_from_cll
 
-from capsule_emit.legacy_ledger import LegacyLedger
+from capsule_evidence.legacy_ledger import LegacyLedger
 
 ledger = LegacyLedger("ledger.jsonl")
 bundle = build_evidence_bundle(proof_source_from_cll(ledger, ledger), root=capsule_id, interval_from=1)
 ```
 
-`capsule-emit bundle ledger.jsonl` does the same from the command line. A
+`capsule-evidence bundle ledger.jsonl` does the same from the command line. A
 range that reaches a checkpoint-stamp, disclosure or backfill line is refused,
 because those leaves are not records; start the interval after the last one.
 
@@ -128,7 +128,7 @@ The same backend serves a ledger kept in checkpointed-local-log's managed
 lines a flat `ledger.jsonl` holds, so the same writes give the same leaves,
 `capsule_id` values and checkpoint roots. `seal(ledger=DIR)` and every reader
 take such a directory; an empty directory becomes one on the first write. See
-`capsule_emit.ledger_store`.
+`capsule_evidence.ledger_store`.
 
 - **Entries** are the store's complete lines, the first per `capsule_id` (what
   its UNIQUE index admits). The active segment's unterminated last line is not
@@ -142,7 +142,7 @@ take such a directory; an empty directory becomes one on the first write. See
   and its write-ahead log, retried while either changes, so the store itself is
   never opened. A record the copy does not hold (a line a crashed writer left)
   is copied as consequential, the flag `seal()` appends with, and logged.
-- **Writes** go only to stores capsule-emit created, which carry
+- **Writes** go only to stores capsule-evidence created, which carry
   `capsule-emit-store.json`. Any other managed store (capsule-emit-mesh's,
   capsule-engine's, one built with `cll`) is read, and a write to it raises
   `ledger_store.LedgerLayoutError`. Each write takes the writer lock beside the
@@ -159,8 +159,9 @@ take such a directory; an empty directory becomes one on the first write. See
 ## The artifact store
 
 A capsule line carries its Producer Envelope inline: `signature` (hex
-COSE_Sign1 over the `capsule_id` digest) and `key_id` (the signer's raw Ed25519
-public key, hex). `get` returns:
+COSE_Sign1 over the `capsule_id` digest) and `key_id` (hex: the signer's raw
+Ed25519 public key, or an ML-DSA key's thumbprint, the envelope's `kid`; an
+ML-DSA line needs its public key in `trusted` or `keys`). `get` returns:
 
 - `capsule`: the line without `signature` and `key_id`, as the compact JSON the
   ledger writes;
@@ -189,18 +190,18 @@ Rust's `LegacyLedger` sits above `Ledger`, whose rules it keeps: every
 layout and the store-backed one alike, so a refused line leaves the ledger
 reopenable. A ledger outside this legacy format is the
 [store-backed ledger](store-backed-ledger.md) (Rust `Ledger::open_stores`,
-Python `capsule_emit.store_backed_ledger`), over a CLL entry log and an
+Python `capsule_evidence.store_backed_ledger`), over a CLL entry log and an
 artifact store; `import_flat` moves a Python ledger's records into one.
 
 ### Verification
 
-Legacy capsules are checked with capsule-emit's own rules. In Python,
+Legacy capsules are checked with capsule-evidence's own rules. In Python,
 `capsule_id` is recomputed under `jcs`: SHA-256 of the JCS form without
 `capsule_id`, `signature` and `key_id`. A capsule with no
 `canonicalization_id`, or the withdrawn `jcs-n`, is refused (`invalid`), and
 every capsule must also pass Class 1 verification, as in every other artifact
 store. Lines written under `jcs-n` before it was withdrawn are no longer
-verifiable by capsule-emit; `capsule-emit` python 0.15.0 and earlier can still read them. Rust ledgers hold only `jcs` capsules
+verifiable by capsule-evidence; `capsule-evidence` python 0.15.0 and earlier can still read them. Rust ledgers hold only `jcs` capsules
 (`Ledger::open` recomputes every line under `jcs`), so Rust signed records go
 through the artifact crate's own verification and pre-envelope capsules
 through Class 1 and their content address.
@@ -237,8 +238,8 @@ storage (identity, capsule, envelope, signer) before it refuses an original.
 | Transactions | No `TxStore` extension |
 | Writers | One. Python: a `flock` on `<ledger>.lock` excludes a second writer process (`LedgerLockedError`). Rust: the handle that opened the ledger; open no second one |
 
-`capsule_emit.legacy_ledger.CAPABILITIES` and
-`capsule_emit::legacy_ledger::CAPABILITIES` list them.
+`capsule_evidence.legacy_ledger.CAPABILITIES` and
+`capsule_evidence::legacy_ledger::CAPABILITIES` list them.
 
 ### Disclosing originals
 
@@ -256,10 +257,10 @@ has two options:
 ```python
 import json
 
-from capsule_emit.artifact import AGENT_OUTPUT_DIGEST, PAYLOAD_DIGEST, PRESENT, Artifact
-from capsule_emit.artifact.jsonl import JsonlArtifactStore
-from capsule_emit.disclose import disclose
-from capsule_emit.legacy_ledger import LegacyLedger
+from capsule_evidence.artifact import AGENT_OUTPUT_DIGEST, PAYLOAD_DIGEST, PRESENT, Artifact
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+from capsule_evidence.disclose import disclose
+from capsule_evidence.legacy_ledger import LegacyLedger
 
 store = JsonlArtifactStore("originals.jsonl", "originals", [producer_public_key])
 store.init()

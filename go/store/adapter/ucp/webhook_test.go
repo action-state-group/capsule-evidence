@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter"
 )
 
 // Each change to the held request fails exactly the declared rows.

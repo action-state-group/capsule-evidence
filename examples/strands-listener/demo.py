@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same pattern
-     capsule-emit's own test suite uses) — no network, no live anchor.
+     capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Drives THREE real ``strands.Agent`` runs with
      ``StrandsCapsuleListener`` registered through the public
      ``Agent(hooks=[...])`` kwarg. No fork, no monkeypatch, no model provider
@@ -26,7 +26,7 @@ What this demo does, end to end, with no external service and no LLM key:
 
   3. Reads the ledger back and runs ``verify()`` over every sealed capsule —
      the same offline check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report.
 
 This listener is OBSERVATION ONLY. ``BeforeToolCallEvent.cancel_tool`` is
@@ -35,7 +35,7 @@ deny belongs to the gate layer. Run 3 shows the listener *recording* a
 cancellation that some other hook performed.
 
 Run:
-    pip install "capsule-emit[strands]"
+    pip install "capsule-evidence[strands]"
     python examples/strands-listener/demo.py
 """
 from __future__ import annotations
@@ -51,8 +51,9 @@ import sys
 import tempfile
 import threading
 
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -179,7 +180,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
     from strands import Agent, tool
     from strands.hooks import AfterToolCallEvent, BeforeToolCallEvent
 
-    from capsule_emit.adapters.strands_listener import StrandsCapsuleListener
+    from capsule_evidence.adapters.strands_listener import StrandsCapsuleListener
 
     listener = StrandsCapsuleListener(
         operator="acme-co",
@@ -288,7 +289,7 @@ def main() -> int:
         caps = read_ledger_entries(ledger)
         print(f"sealed {len(caps)} capsules:")
         ok = True
-        for cap, v in zip(caps, verify_store_signed(caps)):
+        for cap, v in zip(caps, verify_store_signed(caps, keys=ledger_public_keys(ledger))):
             ok &= v.ok
             status = cap.get("effect", {}).get("status", "-")
             verdict = cap.get("disposition", {}).get("verdict_class", "-")
@@ -306,11 +307,11 @@ def main() -> int:
         print()
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

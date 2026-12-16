@@ -1,7 +1,7 @@
 # Inspect sealed-log demo
 
 A worked example of sealing an [Inspect](https://github.com/UKGovernmentBEIS/inspect_ai)
-`.eval` log with `capsule_emit.adapters.inspect_ai`, registering one checkpoint
+`.eval` log with `capsule_evidence.adapters.inspect_ai`, registering one checkpoint
 with a public witness, and building two disclosure bundles — one with every
 sample's payload disclosed, one with a single sample's payload withheld.
 
@@ -23,7 +23,7 @@ sample's payload disclosed, one with a single sample's payload withheld.
    witness, `witness.agentactioncapsule.org`, operated by the same party that
    publishes the Agent Action Capsule spec. Two separate things are true, and
    this README does not blur them: the **client state** is `witnessed`
-   (`capsule_emit`'s two-rung ladder, `self-attested` / `witnessed` — meaning
+   (`capsule_evidence`'s two-rung ladder, `self-attested` / `witnessed` — meaning
    only that at least one receipt exists, never a claim about what that
    receipt checked). The **receipt's own grade** — what the witness itself
    verified, per its COSE header — is a separate, per-receipt fact; this
@@ -50,7 +50,7 @@ list.
    then a final-answer step), so the resulting `.eval` log exercises the
    part of the mechanism that matters here: a sample is not one call.
 
-2. **`run_demo.py`** reads that log with `capsule_emit.adapters.inspect_ai.seal_eval_log`,
+2. **`run_demo.py`** reads that log with `capsule_evidence.adapters.inspect_ai.seal_eval_log`,
    which seals:
    - one record per `ModelEvent` in the sample (the harness's own
      `request`/`response` bytes, digested unmodified — never reconstructed
@@ -65,10 +65,10 @@ list.
 3. `witness.push()` forces one checkpoint over those 12 records and
    registers it with the live public witness
    (`witness.agentactioncapsule.org`), named by `CAPSULE_WITNESS_URL` in the run
-   command below (capsule-emit has no default witness). The receipt is saved to
+   command below (capsule-evidence has no default witness). The receipt is saved to
    `checkpoint_receipt.json`.
 
-4. Two bundles are built with `capsule_emit.disclose`:
+4. Two bundles are built with `capsule_evidence.disclose`:
    - `bundle_disclosed.json` — all 12 records, every payload revealed.
    - `bundle_withheld.json` — the *same* 12 records, but the three records
      belonging to one sample (`add-9-9`) carry no revealed payload. Their
@@ -76,7 +76,7 @@ list.
      viewer's privilege log renders them `WITHHELD`, not blank, not failed
      (confirmed below).
 
-5. Both bundles verify offline with `capsule_emit.disclose.verify_disclosure`
+5. Both bundles verify offline with `capsule_evidence.disclose.verify_disclosure`
    (no network, no reader beyond this library).
 
 6. A tamper check: one digit is flipped in a disclosed sample's response
@@ -94,7 +94,7 @@ list.
 Run it yourself:
 
 ```bash
-pip install inspect_ai "capsule-emit[dev]"
+pip install inspect_ai "capsule-evidence[dev]"
 CAPSULE_WITNESS_URL=https://witness.agentactioncapsule.org python run_demo.py --out-dir out
 ```
 
@@ -128,7 +128,7 @@ without a witness there is none.
   anything.
 - **Nothing beyond the sealing boundary.** This adapter reads a *finished*
   `.eval` log — it was not attached to Inspect's solver loop while the eval
-  ran (`capsule_emit.adapters.inspect_ai`'s module docstring says why: Inspect
+  ran (`capsule_evidence.adapters.inspect_ai`'s module docstring says why: Inspect
   exposes no external seal-at-call hook to attach to instead). If Inspect
   itself never captured a raw request/response for some call, there is
   nothing here to digest for it either — an omission on the source side
@@ -146,7 +146,7 @@ without a witness there is none.
 
 One HTTP call per checkpoint (a few hundred bytes: log size, a root hash, a
 timestamp — never capsule content). This demo forces exactly one checkpoint
-for 12 records; `capsule-emit`'s normal default cadence is every 100 records
+for 12 records; `capsule-evidence`'s normal default cadence is every 100 records
 or 15 minutes, whichever comes first, so a real deployment would checkpoint
 far less often than once per eval run.
 
@@ -161,13 +161,13 @@ pip install capsule-anchor
 python -m uvicorn capsule_anchor.app:create_app --factory
 
 # register with more than one witness at once
-python -c "from capsule_emit import witness; witness.push('out/capsule-ledger', ts_url=['https://witness.agentactioncapsule.org', 'https://your-witness.example'])"
+python -c "from capsule_evidence import witness; witness.push('out/capsule-ledger', ts_url=['https://witness.agentactioncapsule.org', 'https://your-witness.example'])"
 ```
 
 A single witness is a **single-witness** trust tier: it upgrades the
 log from self-attested to third-party-checkable, but it is not yet the
 multi-witness tier that lets a verifier cross-check independent operators
-against each other (see `docs/checkpoint.md` in `capsule-emit`).
+against each other (see `docs/checkpoint.md` in `capsule-evidence`).
 
 ## A finding from testing this, not something this example claims
 

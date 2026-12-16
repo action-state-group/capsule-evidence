@@ -1,19 +1,21 @@
-//! capsule-emit's legacy ledger as an artifact store and a CLL entry log
-//! (capsule-emit#308 item 5): the declared conformance subsets and the legacy
+//! capsule-evidence's legacy ledger as an artifact store and a CLL entry log
+//! (capsule-evidence#308 item 5): the declared conformance subsets and the legacy
 //! cases.
 
 use std::path::{Path, PathBuf};
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{
     attach_producer_envelope, payload_bytes, seal, CapsuleInput, ChainLink,
 };
-use capsule_emit::checkpoint::{CheckpointCadenceConfig, CheckpointState};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::ledger::Ledger;
-use capsule_emit::legacy_ledger::{LegacyLedger, CAPABILITIES, STATEMENT};
-use capsule_emit_artifact::conformance::{self, Harness, Limits, Status};
-use capsule_emit_artifact::{Artifact, ArtifactError, Record, RecordClass, RetentionState, Store};
+use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence::legacy_ledger::{LegacyLedger, CAPABILITIES, STATEMENT};
+use capsule_evidence_artifact::conformance::{self, Harness, Limits, Status};
+use capsule_evidence_artifact::{
+    Artifact, ArtifactError, Record, RecordClass, RetentionState, Store,
+};
 use cll::log::{AppendInput, AppendOutcome, EntrySource, EntryStore, ErrorCode, Timestamp};
 use ed25519_dalek::SigningKey;
 use serde_json::{json, Map, Value};
@@ -556,7 +558,7 @@ fn records_written_through_the_backend_pass_the_offline_verifier() {
     let known = ledger.known_capsule_ids();
     for l in &lines[..3] {
         let entry = ledger.lookup(id(l)).unwrap().unwrap();
-        let report = capsule_emit::verify::verify_offline(
+        let report = capsule_evidence::verify::verify_offline(
             &entry.capsule,
             &entry.signed_statement,
             &key().verifying_key(),
@@ -571,7 +573,7 @@ fn rejected_padding_leaves_the_ledger_reopenable() {
     let dir = tempfile::tempdir().unwrap();
     historical(dir.path());
     let store = store(dir.path());
-    let mut padding = capsule_emit::padding::build_padding_record().unwrap();
+    let mut padding = capsule_evidence::padding::build_padding_record().unwrap();
     attach_producer_envelope(&mut padding, &key()).unwrap();
     let good = statement(&padding, &key());
     assert!(matches!(

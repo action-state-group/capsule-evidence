@@ -55,6 +55,8 @@ mapping problem; 2 = a missing or invalid allowlist.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -111,9 +113,21 @@ def _load_config() -> tuple[re.Pattern[str], tuple[str, ...]]:
             file=sys.stderr,
         )
         raise SystemExit(2)
-    substring = tuple(cfg.get("substring", ()))
-    word = tuple(cfg.get("word", ()))
-    allow = tuple(p.lower() for p in cfg.get("allow_phrases", ()))
+    # Each member is absent or a list of strings; anything else is a config
+    # error with a constant message, never a traceback or an echo of the value.
+    members: dict[str, tuple[str, ...]] = {}
+    for key in ("substring", "word", "allow_phrases"):
+        value = cfg.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(t, str) for t in value):
+            print(
+                f"error: NEUTRALITY_TERMS member {key!r} must be a list of strings.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        members[key] = tuple(value)
+    substring = members["substring"]
+    word = members["word"]
+    allow = tuple(p.lower() for p in members["allow_phrases"])
     if not substring and not word:
         print("error: NEUTRALITY_TERMS carries no terms.", file=sys.stderr)
         raise SystemExit(2)
@@ -152,25 +166,6 @@ def _line_offenders(line: str, pattern: re.Pattern[str], allow: tuple[str, ...])
             continue
         hits.append(m.group(0))
     return hits
-
-
-_MARKDOWN_SOURCE_COMMENT_RE = re.compile(
-    r"<!--\s*##markdown-source:.*?-->", re.DOTALL
-)
-
-
-def _strip_generated_comments(text: str) -> str:
-    """Strip kramdown-rfc's compressed+base64 markdown-source echo.
-
-    xml2rfc/kramdown-rfc embeds the original .md source, gzip+base64
-    encoded, in a ``<!-- ##markdown-source: ... -->`` comment for
-    round-trip tooling. That blob is opaque binary data reflected through
-    base64's limited alphabet, so it can coincidentally spell a reserved
-    substring nowhere present in the actual .md source, which is scanned
-    directly and is already the authoritative text. Strip the blob before
-    matching so the gate can't fire on its own compression noise.
-    """
-    return _MARKDOWN_SOURCE_COMMENT_RE.sub("", text)
 
 
 def _git_tracked_files(root: Path) -> list[Path] | None:
@@ -284,7 +279,6 @@ def scan(
         text = _read_regular_file(root, path)
         if text is None:
             continue
-        text = _strip_generated_comments(text)
         for i, line in enumerate(text.splitlines(), 1):
             hits = _line_offenders(line, pattern, allow)
             if not hits:
@@ -987,32 +981,53 @@ def _run_self_tests(repo_check: bool = True) -> None:
             f"two-occurrence test 3 failed: expected exactly one 'reserved', got {hits3!r}"
         )
 
-    # kramdown-rfc markdown-source comment: a reserved term that appears only
-    # inside the compressed/base64 echo must NOT be flagged; the same term in
-    # real content, outside the comment, still must be.
-    pattern2 = re.compile(r"reserved", re.IGNORECASE)
-    doc = (
-        "real content before\n"
-        "<!-- ##markdown-source:\n"
-        "b64noisereservedmorenoise\n"
-        "-->\n"
-        "reserved appears here in real content\n"
-    )
-    stripped = _strip_generated_comments(doc)
-    if "reservedmorenoise" in stripped:
-        errors.append(
-            "markdown-source comment test failed: blob text survived stripping"
-        )
-    hits4 = [
-        tok
-        for line in stripped.splitlines()
-        for tok in _line_offenders(line, pattern2, ())
-    ]
-    if hits4 != ["reserved"]:
-        errors.append(
-            f"markdown-source comment test failed: expected exactly one "
-            f"real-content 'reserved' hit after stripping, got {hits4!r}"
-        )
+    # A comment shaped like kramdown-rfc's markdown-source echo is scanned like
+    # any other text, in any file.
+    with tempfile.TemporaryDirectory() as td:
+        troot = Path(td)
+        (troot / "spec").mkdir()
+        names = ["doc.md", "spec/draft-x-00.xml"]
+        for name in names:
+            (troot / name).write_text(
+                "<!-- ##markdown-source:\nzzmadeupterm\n-->\n", encoding="utf-8"
+            )
+        found = sorted(scan(troot, re.compile("zzmadeupterm"), (), reveal=True))
+        expected = [f"{name}:2: 'zzmadeupterm'" for name in names]
+        if found != expected:
+            errors.append(f"comment test failed: expected {expected!r}, got {found!r}")
+
+    # A misshapen term list is a config error (exit 2) that echoes nothing and
+    # prints no traceback.
+    config_term = "zzconfigterm"
+    for bad in (
+        {"substring": None},
+        {"substring": config_term},
+        {"substring": [config_term, 7]},
+        {"word": [config_term], "allow_phrases": [None]},
+        [config_term],
+    ):
+        saved_terms = os.environ.get("NEUTRALITY_TERMS")
+        os.environ["NEUTRALITY_TERMS"] = json.dumps(bad)
+        captured = io.StringIO()
+        printed = io.StringIO()
+        code = None
+        try:
+            with contextlib.redirect_stderr(captured), contextlib.redirect_stdout(printed):
+                _load_config()
+        except SystemExit as exc:
+            code = exc.code
+        except Exception as exc:  # a traceback is the failure this guards against
+            code = repr(exc)
+        finally:
+            if saved_terms is None:
+                os.environ.pop("NEUTRALITY_TERMS", None)
+            else:
+                os.environ["NEUTRALITY_TERMS"] = saved_terms
+        err = captured.getvalue()
+        if code != 2 or printed.getvalue() or config_term in err or "Traceback" in err:
+            errors.append(
+                f"config-shape test failed for {bad!r}: exit {code!r}, stdout or stderr echoed or traced"
+            )
 
     # Redaction: the matched term must never appear in redacted output, and
     # must appear when the caller explicitly opts in. Run against a real tree

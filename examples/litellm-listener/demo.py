@@ -6,7 +6,7 @@ What this demo does, end to end, with no external service, no network and no
 LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same pattern
-     capsule-emit's own test suite uses) — no live anchor.
+     capsule-evidence's own test suite uses) — no live anchor.
   2. Loads the listener through **litellm's own config-callback path**: the same
      ``get_instance_fn`` + ``initialize_callbacks_on_proxy`` that
      ``litellm_settings.callbacks: [...]`` in a ``config.yaml`` goes through.
@@ -14,7 +14,7 @@ LLM key:
      dotted string below is the whole integration:
 
          litellm_settings:
-           callbacks: ["capsule_emit.adapters.litellm_listener.proxy_handler_instance"]
+           callbacks: ["capsule_evidence.adapters.litellm_listener.proxy_handler_instance"]
 
   3. Drives REAL ``litellm.acompletion`` calls with ``mock_response``, which is
      litellm's own keyless test path — every layer under test is the real SDK;
@@ -31,10 +31,10 @@ LLM key:
 
   4. Reads the ledger back and verifies every capsule offline — the same check a
      third party would run.
-  5. Renders the ledger with ``capsule-emit evidence``.
+  5. Renders the ledger with ``capsule-evidence evidence``.
 
 Run:
-    pip install "capsule-emit[litellm]"
+    pip install "capsule-evidence[litellm]"
     python examples/litellm-listener/demo.py
 """
 from __future__ import annotations
@@ -55,8 +55,9 @@ os.environ.setdefault("CAPSULE_WITNESS", "off")  # zero egress for the demo; see
 
 os.environ.setdefault("LITELLM_LOG", "ERROR")
 
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed  # noqa: E402
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed  # noqa: E402
 
 
 def _tristate(result) -> str:
@@ -67,7 +68,7 @@ def _tristate(result) -> str:
         return "UNSIGNED(warning)"
     return "VALID"
 
-DOTTED = "capsule_emit.adapters.litellm_listener.proxy_handler_instance"
+DOTTED = "capsule_evidence.adapters.litellm_listener.proxy_handler_instance"
 
 # ---------------------------------------------------------------------------
 # 1. Hermetic stub SCITT TS (mirrors tests/test_anchor_honesty.py)
@@ -223,7 +224,7 @@ def main() -> int:
     try:
         import litellm  # noqa: F401
     except ImportError:
-        print('this demo needs litellm: pip install "capsule-emit[litellm]"')
+        print('this demo needs litellm: pip install "capsule-evidence[litellm]"')
         return 1
 
     anchor_url, srv = start_stub_ts()
@@ -246,7 +247,7 @@ def main() -> int:
         print(f"sealed {len(caps)} capsules:")
         ok = True
         digests = {}
-        for cap, v in zip(caps, verify_store_signed(caps)):
+        for cap, v in zip(caps, verify_store_signed(caps, keys=ledger_public_keys(ledger))):
             ok &= v.ok
             status = cap.get("effect", {}).get("status", "-")
             chained = "chained" if (cap.get("chain") or {}).get("parent_capsule_id") else "  --  "
@@ -272,11 +273,11 @@ def main() -> int:
         print(f"distinct request digests: {len(digests)} (each call commits to its own preimage)")
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("\ncapsule-emit evidence (Verification-stage render, fail-closed):")
+        print("\ncapsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:16]))
         srv.shutdown()
 

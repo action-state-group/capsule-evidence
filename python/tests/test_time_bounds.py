@@ -11,8 +11,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from capsule_emit.holds.aggregate import active_exposure_minor
-from capsule_emit.period import period_bounds
+from capsule_evidence.holds.aggregate import active_exposure_minor
+from capsule_evidence.period import period_bounds
 
 
 def _hold(timestamp: str, amount: int) -> dict:
@@ -73,10 +73,10 @@ def test_a_period_scan_of_the_ledger_store_keeps_the_last_second(tmp_path):
 
     from cll.ledger.store import LedgerStore
 
-    from capsule_emit import seal
-    from capsule_emit.ledger_io import ScanQuery
+    from capsule_evidence import seal
+    from capsule_evidence.ledger_io import ScanQuery
 
-    emit = importlib.import_module("capsule_emit.builder")
+    emit = importlib.import_module("capsule_evidence.builder")
     since, until = period_bounds("month", anchor=datetime(2026, 8, 15, tzinfo=timezone.utc))
     stamps = ["2026-08-01T00:00:00Z", "2026-08-31T23:59:59Z", "2026-09-01T00:00:00Z"]
     store = LedgerStore(root=tmp_path / "store", rotate_at_checkpoint=True)

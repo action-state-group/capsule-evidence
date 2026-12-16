@@ -1,19 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit#578: ``status`` and ``verify --store`` count backfilled
+"""capsule-evidence#578: ``status`` and ``verify --store`` count backfilled
 records (``provenance_mode.mode == "backfilled"``) apart from contemporaneous
 ones, show each record's declared top-level ``provenance`` as its own
 dimension, and count a padding leaf in no group."""
 from __future__ import annotations
 
+import contextlib
 import io
 import json
+import tempfile
+from pathlib import Path
 
 import pytest
+from agent_action_capsule.canonical import FloatInDigestError, compute_capsule_id
 from test_otel_backfill import _effect, _write
 
-from capsule_emit import cli, seal, status
-from capsule_emit.builder import build_capsule
-from capsule_emit.otel import seal_otlp_file
+from capsule_evidence import cli, seal, signing, status
+from capsule_evidence.builder import build_capsule
+from capsule_evidence.otel import seal_otlp_file
+
+
+def _signed(capsule: dict) -> dict:
+    """``capsule`` with its ``capsule_id`` over what it now holds and a producer
+    signature, so it is held as a capsule. A value no digest takes (NaN, a lone
+    surrogate) keeps the old id, and the record is held apart."""
+    with contextlib.suppress(FloatInDigestError, UnicodeEncodeError):
+        capsule = {**capsule, "capsule_id": compute_capsule_id(capsule)}
+    signer = signing.LocalKeypairSigner(Path(tempfile.mkdtemp()) / "key.pem")
+    signature, key_id = signing.sign_producer_envelope(signer, capsule["capsule_id"])
+    return {**capsule, "signature": signature, "key_id": key_id}
 
 
 def _append(ledger_path, entry: dict) -> None:
@@ -25,7 +40,7 @@ def _append(ledger_path, entry: dict) -> None:
 def mixed_ledger(tmp_path, monkeypatch):
     """Two contemporaneous records sealed at the action, one backfilled from
     an exported trace, one record declaring ``provenance: "collector"``
-    (unsigned) and a padding leaf. The backfilled record declares ``collector`` too: seal_otlp_file
+    and a padding leaf. The backfilled record declares ``collector`` too: seal_otlp_file
     seals from telemetry after the span ended (#545)."""
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "100")
     ledger_path = tmp_path / "ledger.jsonl"
@@ -33,7 +48,7 @@ def mixed_ledger(tmp_path, monkeypatch):
         seal(None, action=f"action-{i}", operator="acme", anchor=False, ledger=ledger_path, witness=False)
     report = seal_otlp_file(_write(tmp_path, _effect()), operator="acme", developer="agent@v1", ledger=str(ledger_path))
     assert len(report.sealed) == 1
-    _append(ledger_path, build_capsule(action_id="collected", operator="acme", developer="agent@v1", provenance="collector"))
+    _append(ledger_path, _signed(build_capsule(action_id="collected", operator="acme", developer="agent@v1", provenance="collector")))
     _append(ledger_path, {"capsule_id": "0" * 64, "record_type": "padding"})
     return ledger_path
 
@@ -124,7 +139,7 @@ def test_mode_outside_the_enum_is_counted_apart(tmp_path, capsys, provenance_mod
     ledger_path = tmp_path / "ledger.jsonl"
     record = build_capsule(action_id="a", operator="acme", developer="agent@v1")
     record["provenance_mode"] = provenance_mode
-    _append(ledger_path, record)
+    _append(ledger_path, _signed(record))
 
     result = status.compute_status(str(ledger_path), offline=True)
     assert result["capsule_count_by_mode"][group] == 1
@@ -159,21 +174,24 @@ def test_declared_provenance_is_shown_as_declared(tmp_path, capsys, value, label
     ledger_path = tmp_path / "ledger.jsonl"
     record = build_capsule(action_id="a", operator="acme", developer="agent@v1")
     record["provenance"] = value
-    _append(ledger_path, record)
-    _append(ledger_path, build_capsule(action_id="b", operator="acme", developer="agent@v1"))
+    _append(ledger_path, _signed(record))
+    _append(ledger_path, _signed(build_capsule(action_id="b", operator="acme", developer="agent@v1")))
 
     result = status.compute_status(str(ledger_path), offline=True)
     is_string = isinstance(value, str)
     shown = value if is_string else label.removesuffix(" (not a string)")
-    assert result["capsule_count_by_provenance"] == [
-        {"provenance": shown, "declared": True, "is_string": is_string, "count": 1},
-        {"provenance": None, "declared": False, "is_string": False, "count": 1},
-    ]
+    # A value no digest takes leaves the record held apart: status counts no
+    # receipt for it and shows no group of its own.
+    held = label.startswith("NaN") or label == '"\ufffd"'
+    declared = {"provenance": shown, "declared": True, "is_string": is_string, "count": 1}
+    undeclared = {"provenance": None, "declared": False, "is_string": False, "count": 1}
+    assert result["capsule_count_by_provenance"] == ([undeclared] if held else [declared, undeclared])
+    assert result["held_apart"] == ({"entry": 1} if held else {})
     json.dumps(result, allow_nan=False)  # strict JSON whatever the ledger holds
     _sums_match(result)
 
     cli.main(["status", str(ledger_path), "--offline"])
-    assert f"      {label:<25} 1\n" in capsys.readouterr().out
+    assert (f"      {label:<25} 1\n" in capsys.readouterr().out) is not held
 
     cli.main(["verify", "--store", str(ledger_path)])
     out = capsys.readouterr().out
@@ -203,7 +221,7 @@ def test_padding_on_both_sides_of_a_checkpoint(tmp_path, monkeypatch):
     lines[0] = json.dumps({"capsule_id": "0" * 64, "record_type": "padding"})
     ledger_path.write_text("\n".join(lines) + "\n")
     _append(ledger_path, {"capsule_id": "1" * 64, "record_type": "padding"})
-    _append(ledger_path, build_capsule(action_id="late", operator="acme", developer="agent@v1"))
+    _append(ledger_path, _signed(build_capsule(action_id="late", operator="acme", developer="agent@v1")))
 
     result = status.compute_status(str(ledger_path), offline=True)
     assert result["capsule_count"] == 2

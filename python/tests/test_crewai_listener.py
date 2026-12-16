@@ -27,8 +27,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from capsule_emit.adapters.crewai import CrewAIListenerCore
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.crewai import CrewAIListenerCore
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -254,7 +254,7 @@ def test_unsealable_payload_still_fails_closed(tmp_path):
 
 def test_shell_registers_on_real_bus(tmp_path):
     pytest.importorskip("crewai", reason="crewai not installed")
-    from capsule_emit.adapters.crewai_listener import CapsuleEventListener
+    from capsule_evidence.adapters.crewai_listener import CapsuleEventListener
 
     listener = CapsuleEventListener(
         operator="acme-co",

@@ -1,9 +1,9 @@
-//! `capsule_emit::produce` behavior the Go-generated parity pack cannot
+//! `capsule_evidence::produce` behavior the Go-generated parity pack cannot
 //! express: tampered results, external signers, and verification failures.
 
 use std::sync::Arc;
 
-use capsule_emit::produce::{self, *};
+use capsule_evidence::produce::{self, *};
 use chrono::{TimeZone, Utc};
 use ed25519_dalek::SigningKey;
 use serde_json::json;
@@ -185,8 +185,8 @@ fn verify_capsule_refuses_other_profiles_and_failed_class1() {
     // spec_version selects nothing: an unrecognized value still verifies.
     let mut value = built.value.clone();
     value.insert("spec_version".into(), json!("draft-unknown-99"));
-    let id =
-        capsule_emit::jcs::compute_capsule_id(&serde_json::Value::Object(value.clone())).unwrap();
+    let id = capsule_evidence::jcs::compute_capsule_id(&serde_json::Value::Object(value.clone()))
+        .unwrap();
     value.insert("capsule_id".into(), json!(id));
     assert!(
         verify_capsule(&serde_json::to_vec(&value).unwrap())
@@ -274,7 +274,7 @@ fn build_refuses_a_capsule_nested_deeper_than_verify_capsule_decodes() {
 
     // Reference coordinates sit three levels down: references, the entry,
     // then log_coordinates.
-    let deep = capsule_emit::jcs::decode_record(&nested_arrays(125)).unwrap();
+    let deep = capsule_evidence::jcs::decode_record(&nested_arrays(125)).unwrap();
     let mut coordinates = serde_json::Map::new();
     coordinates.insert("proof".into(), deep);
     let with_reference = Input {

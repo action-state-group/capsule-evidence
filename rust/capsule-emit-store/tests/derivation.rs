@@ -4,13 +4,13 @@
 //! the same records and the same anchor, with the same identifiers, the same
 //! refusals and the same reply octets.
 
-use capsule_emit_store::answer::{
+use capsule_evidence_store::answer::{
     anchors, build, select, AnswerError, Options, Record, RecordSource, MAX_RECORDS,
 };
-use capsule_emit_store::derivation::{DerivationDefinition, DerivationError, Derivations};
-use capsule_emit_store::request::SubjectKind;
-use capsule_emit_store::store::{CheckpointedLog, ConsistencyParts};
-use capsule_emit_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
+use capsule_evidence_store::derivation::{DerivationDefinition, DerivationError, Derivations};
+use capsule_evidence_store::request::SubjectKind;
+use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts};
+use capsule_evidence_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{Binding, Signer as EnvelopeSigner};
 use evidence_request::refusal;
@@ -285,6 +285,9 @@ fn a_definition_go_refuses_is_refused_for_the_same_reason() {
             "no-forms" | "no-fields" => got == DerivationError::Undeclared,
             "over-checkpoints" => got == DerivationError::OverCheckpoints,
             "not-a-header-member" => got == DerivationError::NotAHeaderMember("payload".into()),
+            "leading-hyphen" => got == DerivationError::NotAHeaderMember("statement.-a".into()),
+            "empty-name" => got == DerivationError::NotAHeaderMember("statement..a".into()),
+            "other-character" => got == DerivationError::NotAHeaderMember("statement.a b".into()),
             other => panic!("no expected reason for {other}"),
         };
         assert!(want, "{}: {got:?}", def.name);
@@ -472,7 +475,7 @@ fn every_case_is_the_go_answer_byte_for_byte() {
             .unwrap();
         answered += 1;
     }
-    assert_eq!((answered, refused), (2, 10));
+    assert_eq!((answered, refused), (3, 10));
 }
 
 /// The underived subject's artifact is the same with and without

@@ -29,7 +29,7 @@
 //! keeps the same ledger in two standard layers instead: a CLL entry log
 //! ([`cll::log::EntryStore`]: jsonl, memory, sqlite or mysql) holding each
 //! line's 32-byte `capsule_id` in order, and an artifact store
-//! ([`capsule_emit_artifact::Store`]) holding each line as a record: the line
+//! ([`capsule_evidence_artifact::Store`]) holding each line as a record: the line
 //! without its inline `signature`/`key_id`, the producer envelope, and the
 //! signed statement as the unbound attachment
 //! [`STATEMENT`](crate::legacy_ledger::STATEMENT) (the mapping
@@ -67,7 +67,9 @@
 
 use crate::jcs::{compute_capsule_id, decode_record};
 use crate::padding::{check_padding_shape, is_padding};
-use capsule_emit_artifact::{Artifact, ArtifactError, Record, RecordClass, RetentionState, Store};
+use capsule_evidence_artifact::{
+    Artifact, ArtifactError, Record, RecordClass, RetentionState, Store,
+};
 use cll::log::{AppendInput, AppendOutcome, EntryStore, ErrorCode, Timestamp, MAX_SCAN_LIMIT};
 use serde_json::Value;
 use sha2::Digest;

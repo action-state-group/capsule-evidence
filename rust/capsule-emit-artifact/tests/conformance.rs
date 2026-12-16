@@ -3,12 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use capsule_emit_artifact::conformance::{
+use capsule_evidence_artifact::conformance::{
     self, Extensions, Harness, Limits, OpenWithOptions, Status,
 };
-use capsule_emit_artifact::jsonl::JsonlStore;
-use capsule_emit_artifact::memory::MemoryStore;
-use capsule_emit_artifact::{
+use capsule_evidence_artifact::jsonl::JsonlStore;
+use capsule_evidence_artifact::memory::MemoryStore;
+use capsule_evidence_artifact::{
     decode_record, encode_record, storage_checksum, verify_with, ArtifactError, Record,
     RecordClass, Store, StoreOptions,
 };
@@ -108,7 +108,7 @@ fn jsonl_conforms() {
 #[cfg(feature = "sqlite")]
 #[test]
 fn sqlite_conforms() {
-    use capsule_emit_artifact::sqlite::SqliteStore;
+    use capsule_evidence_artifact::sqlite::SqliteStore;
     assert_conformant(
         "sqlite",
         &Harness {
@@ -146,7 +146,7 @@ fn sqlite_conforms() {
 #[cfg(feature = "mysql")]
 #[test]
 fn mysql_conforms() {
-    use capsule_emit_artifact::mysql::MysqlStore;
+    use capsule_evidence_artifact::mysql::MysqlStore;
     use mysql::prelude::Queryable;
     let addr = match std::env::var("CAPSULE_STORAGE_TEST_MYSQL") {
         Ok(addr) => addr,
@@ -200,6 +200,67 @@ fn mysql_conforms() {
     );
 }
 
+/// Opt in with `CAPSULE_STORAGE_TEST_POSTGRES=127.0.0.1:5432` (a disposable
+/// PostgreSQL with database `capsule_storage_test` and user `postgres` without
+/// a password).
+#[cfg(feature = "postgres")]
+#[test]
+fn postgres_conforms() {
+    use capsule_evidence_artifact::postgres::postgres::{Client, NoTls};
+    use capsule_evidence_artifact::postgres::PostgresStore;
+    let addr = match std::env::var("CAPSULE_STORAGE_TEST_POSTGRES") {
+        Ok(addr) => addr,
+        // Under CI a missing variable fails, so coverage cannot vanish.
+        Err(_) if std::env::var_os("CI").is_some() => {
+            panic!("CI runs the PostgreSQL tests: set CAPSULE_STORAGE_TEST_POSTGRES")
+        }
+        Err(_) => {
+            eprintln!("skipped: set CAPSULE_STORAGE_TEST_POSTGRES for PostgreSQL tests");
+            return;
+        }
+    };
+    assert!(
+        addr.starts_with("127.0.0.1:"),
+        "local disposable server only"
+    );
+    let url = format!("postgresql://postgres@{addr}/capsule_storage_test");
+    let connect = |url: &str| Client::connect(url, NoTls).unwrap();
+    assert_conformant(
+        "postgres",
+        &Harness {
+            new_backing: Box::new(move || {
+                let store = PostgresStore::new(connect(&url), "conformance", [[0u8; 32]]).unwrap();
+                store.init().unwrap();
+                let mut client = connect(&url);
+                for table in [
+                    "capsule_store_artifacts",
+                    "capsule_store_capsules",
+                    "capsule_store_index",
+                    "capsule_store_index_records",
+                    "capsule_store_index_paths",
+                ] {
+                    client
+                        .batch_execute(&format!(
+                            "DELETE FROM {table} WHERE namespace IN ('conformance','alpha','beta')"
+                        ))
+                        .unwrap();
+                }
+                url.clone()
+            }),
+            open: Box::new(move |url: &String, ns: &str, keys: &[Vec<u8>]| {
+                Ok(Box::new(PostgresStore::new(connect(url), ns, keys)?) as Box<dyn Store>)
+            }),
+            durable: true,
+            shared_backing: true,
+        },
+        true,
+        Box::new(move |url: &String, ns: &str, keys: &[Vec<u8>], options| {
+            let store = PostgresStore::with_options(connect(url), ns, keys, options)?;
+            Ok(Box::new(store) as Box<dyn Store>)
+        }),
+    );
+}
+
 #[test]
 fn vectors_copy_is_byte_identical() {
     let canonical =
@@ -217,6 +278,10 @@ fn schemas_match_go() {
         (
             include_str!("../src/mysql_schema.sql"),
             "go/artifact/mysql/schema.sql",
+        ),
+        (
+            include_str!("../src/postgres_schema.sql"),
+            "go/artifact/postgres/schema.sql",
         ),
     ] {
         assert_eq!(
@@ -455,8 +520,8 @@ fn content_validity(id: &str, body: &[u8], admit: &StoreOptions) -> &'static str
     if verify_with(&candidate(RecordClass::UNSIGNED_CAPSULE), &[], admit).is_ok() {
         return "capsule";
     }
-    let padding = capsule_emit_artifact::decode_strict_json(body)
-        .is_ok_and(|v| capsule_emit_artifact::is_padding(&v));
+    let padding = capsule_evidence_artifact::decode_strict_json(body)
+        .is_ok_and(|v| capsule_evidence_artifact::is_padding(&v));
     match verify_with(&candidate(RecordClass::CAPSULE), &[], admit) {
         Err(ArtifactError::Invalid(why)) if padding && why.starts_with("envelope:") => "padding",
         _ => "invalid",

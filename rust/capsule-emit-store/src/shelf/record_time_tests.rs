@@ -8,8 +8,8 @@ use super::{
     JOURNAL_LOG_ID,
 };
 use crate::record::EpistemicType;
-use capsule_emit_artifact::sqlite::SqliteStore as ArtifactSqlite;
-use capsule_emit_artifact::Store as _;
+use capsule_evidence_artifact::sqlite::SqliteStore as ArtifactSqlite;
+use capsule_evidence_artifact::Store as _;
 use ciborium::Value as Cbor;
 use ed25519_dalek::{Signer as _, SigningKey};
 use rusqlite::Connection;

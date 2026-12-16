@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for the capsule-emit adjudication module.
+"""Tests for the capsule-evidence adjudication module.
 
 Covers:
 - seal_adjudication produces correct chain (parent_capsule_id + relation="confirms")
-- disposition.verdict_class == "assessed" (detection, never enforcement)
+- disposition.verdict_class is absent (no registered value fits an adjudication)
 - compute_attestation.adjudication carries source/capture_method/verdict/margin/margin_tau
 - corroborated / inconclusive / contradicted:<owner_id> verdict shapes
 - invalid verdict strings are rejected
@@ -17,15 +17,15 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.adjudication import (
+from capsule_evidence.adjudication import (
     RELATION_ADJUDICATES,
     VERDICT_CORROBORATED,
     VERDICT_INCONCLUSIVE,
     contradicted,
     seal_adjudication,
 )
-from capsule_emit.core import _emit_capsule
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.core import _emit_capsule
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -75,13 +75,13 @@ def test_seal_adjudication_chains_to_half_a(tmp_path):
     assert chain.get("relation") == RELATION_ADJUDICATES == "confirms"
 
 
-def test_seal_adjudication_verdict_class_is_assessed(tmp_path):
+def test_seal_adjudication_omits_verdict_class(tmp_path):
     half_a = _half(tmp_path, "serve_a")
     half_b = _half(tmp_path, "serve_b")
 
     result = _adjudication_result(tmp_path, half_a["capsule_id"], half_b["capsule_id"], VERDICT_INCONCLUSIVE)
 
-    assert result.capsule["disposition"]["verdict_class"] == "assessed"
+    assert "verdict_class" not in result.capsule["disposition"]
     assert result.capsule["action_type"] == "decide"
 
 
@@ -191,10 +191,10 @@ def test_no_engine_imports():
     import ast
     import pathlib
 
-    src = pathlib.Path(__file__).parent.parent / "capsule_emit" / "adjudication.py"
+    src = pathlib.Path(__file__).parent.parent / "capsule_evidence" / "adjudication.py"
     tree = ast.parse(src.read_text(encoding="utf-8"))
 
-    _PUBLIC = frozenset({"capsule_emit", "agent_action_capsule", "scitt_cose"})
+    _PUBLIC = frozenset({"capsule_evidence", "agent_action_capsule", "scitt_cose"})
     _STDLIB = frozenset({
         "__future__", "abc", "collections", "contextlib", "copy", "dataclasses",
         "datetime", "enum", "functools", "hashlib", "itertools", "json", "math",
@@ -223,7 +223,7 @@ def test_is_adjudication_reads_new_and_legacy_records(tmp_path):
     """An adjudication is recognised by its adjudication block, whatever the
     relation; a record from an earlier release with the legacy
     relation="adjudicates" is still recognised."""
-    from capsule_emit.adjudication import LEGACY_RELATION_ADJUDICATES, is_adjudication
+    from capsule_evidence.adjudication import LEGACY_RELATION_ADJUDICATES, is_adjudication
 
     half_a = _half(tmp_path, "serve_a")["capsule_id"]
     half_b = _half(tmp_path, "serve_b")["capsule_id"]

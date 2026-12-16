@@ -3,10 +3,10 @@
 //! the Go correlation index and the Rust and Python shelves also read
 //! (testdata/shelf/correlation.json).
 
-use capsule_emit_store::ask::Entry;
-use capsule_emit_store::record::EpistemicType;
-use capsule_emit_store::store::RecordSource;
-use capsule_emit_store_interop::{seeded, Clock, MemBook};
+use capsule_evidence_store::ask::Entry;
+use capsule_evidence_store::record::EpistemicType;
+use capsule_evidence_store::store::RecordSource;
+use capsule_evidence_store_interop::{seeded, Clock, MemBook};
 use serde_json::Value;
 
 #[test]
@@ -36,7 +36,7 @@ fn a_membook_correlation_subject_is_answered_as_go_answers_it() {
             for (member, value) in r["correlation"].as_object().into_iter().flatten() {
                 // The seal refuses an empty member, so a MemBook never holds
                 // one: the vector's empty exchange_id is left unset here, and
-                // the record is held under its subject_ref either way.
+                // the record is answered under its subject_ref either way.
                 let value = value.as_str().unwrap();
                 if !value.is_empty() {
                     h.correlation.insert(member.clone(), value.into());

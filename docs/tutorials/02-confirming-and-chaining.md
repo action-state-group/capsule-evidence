@@ -18,7 +18,7 @@ A *confirmed* capsule **points back** at the *dispatched* one — that link is a
 ## Do it
 
 ```python
-from capsule_emit import seal
+from capsule_evidence import seal
 
 # 1) the agent attempts the action — no payload to seal here, so pass None
 attempt = seal(
@@ -29,7 +29,6 @@ attempt = seal(
 # 2) later, your system confirms it really landed
 done = seal(
     None, action="write_order", operator="acme-co", developer="po-agent@v1",
-    verdict="confirmed",
     effect={"type": "write_order", "status": "confirmed"},    # observed
     confirms=attempt.capsule_id,                           # ← the chain link
 )

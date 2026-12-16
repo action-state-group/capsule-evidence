@@ -27,8 +27,8 @@ import sys
 
 import pytest
 
-from capsule_emit import LocalKeypairSigner, can, did, received, seal, verify_capsule_signature
-from capsule_emit.signing import RotationRecord, resolve_signer
+from capsule_evidence import LocalKeypairSigner, can, did, received, seal, verify_capsule_signature
+from capsule_evidence.signing import RotationRecord, resolve_signer
 
 
 def test_seal_result_is_signed(tmp_path, monkeypatch):
@@ -78,11 +78,11 @@ def test_capsule_id_is_signer_independent(tmp_path, monkeypatch):
     address again -- computed over the signature-free payload, exactly as
     pre-#94. signature/key_id are added to the dict AFTER capsule_id is
     computed and set, and are permanently excluded from its preimage (see
-    capsule_emit.canonicalization), so stripping or swapping either one
+    capsule_evidence.canonicalization), so stripping or swapping either one
     does NOT change capsule_id -- the opposite of the pre-reversal
     fold-in. Two signers over identical content now produce the SAME
     capsule_id (see test_two_signers_over_identical_content_share_one_capsule_id)."""
-    from capsule_emit.canonicalization import compute_capsule_id
+    from capsule_evidence.canonicalization import compute_capsule_id
 
     monkeypatch.chdir(tmp_path)
     capsule = seal({"amount": 5}, anchor=False, witness=False).capsule
@@ -106,7 +106,7 @@ def test_two_signers_over_identical_content_share_one_capsule_id(tmp_path, monke
     is held fixed) and sign its SAME capsule_id independently with two
     different keys, rather than two separate seal() calls (which would
     mint two distinct events with two distinct action_ids)."""
-    from capsule_emit.signing import sign_producer_envelope
+    from capsule_evidence.signing import sign_producer_envelope
 
     monkeypatch.chdir(tmp_path)
     base = seal({"amount": 5}, anchor=False, witness=False).capsule

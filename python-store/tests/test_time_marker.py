@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-import capsule_emit_store as eb
-from capsule_emit_store._capsule import seal_record
-from capsule_emit_store.book import _header_commitment
-from capsule_emit_store.errors import InvalidError
-from capsule_emit_store.record import Header
-from capsule_emit_store.subject_bundle import read_bundle
-from capsule_emit_store.time_marker import TimeMarker, parse_time_marker, read_time_marker, time_marker_for
+import capsule_evidence_store as eb
+from capsule_evidence_store._capsule import seal_record
+from capsule_evidence_store.book import _header_commitment
+from capsule_evidence_store.errors import InvalidError
+from capsule_evidence_store.record import Header
+from capsule_evidence_store.subject_bundle import read_bundle
+from capsule_evidence_store.time_marker import TimeMarker, parse_time_marker, read_time_marker, time_marker_for
 
 from agent_action_capsule.canonical import jcs
 
@@ -163,7 +163,7 @@ def test_a_caller_sealed_capsule_carries_the_sealers_member_exactly():
         def seal(header, header_bytes):
             from agent_action_capsule.canonical import compute_capsule_id
             from agent_action_capsule.media_types import CAPSULE_ID_MEDIA_TYPE
-            from capsule_emit_store.signer import sign1
+            from capsule_evidence_store.signer import sign1
 
             members = {"evidence_record_header": json.loads(header_bytes), **extra}
             _, capsule, _ = seal_record(header, header_bytes, operator="case-operator", developer="eb", at=AT,

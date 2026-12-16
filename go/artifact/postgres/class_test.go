@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/artifacttest"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/testutil"
-	"github.com/action-state-group/capsule-emit/go/artifact/postgres"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
+	"github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -116,4 +116,36 @@ func TestRecordClassColumnInALaterSchema(t *testing.T) {
 	got, err := store.Get(t.Context(), entry.CapsuleID)
 	require.NoError(t, err)
 	assert.Equal(t, artifact.ClassEntry, got.Class)
+}
+
+// The index tables are probed where search_path finds them, here in its second
+// schema.
+func TestIndexInALaterSchema(t *testing.T) {
+	db := emptySchema(t)
+	var tables string
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT current_schema()").Scan(&tables))
+	first := tables + "_first"
+	v, err := artifacttest.Load()
+	require.NoError(t, err)
+	declarer, err := postgres.New(db, "conformance", nil, artifact.AnySigner())
+	require.NoError(t, err)
+	require.NoError(t, declarer.InitIndex(t.Context(), []string{"operator"}))
+	for _, statement := range []string{"DROP SCHEMA IF EXISTS " + first + " CASCADE", "CREATE SCHEMA " + first} {
+		_, err = db.ExecContext(t.Context(), statement)
+		require.NoError(t, err)
+	}
+	t.Cleanup(func() {
+		_, err := db.Exec("DROP SCHEMA " + first + " CASCADE")
+		assert.NoError(t, err)
+	})
+	db.SetMaxOpenConns(1)
+	_, err = db.ExecContext(t.Context(), "SET search_path TO "+first+", "+tables)
+	require.NoError(t, err)
+	store, err := postgres.New(db, "conformance", nil, artifact.AnySigner())
+	require.NoError(t, err)
+	record := v.Records["index.a"]
+	require.NoError(t, store.Put(t.Context(), record))
+	page, err := store.Find(t.Context(), artifact.Query{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{record.CapsuleID}, page.IDs)
 }

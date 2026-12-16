@@ -1,5 +1,5 @@
 //! A ledger kept in a CLL entry log plus an artifact store
-//! (`Ledger::open_stores`, `CheckpointState::load_log`; capsule-emit#341):
+//! (`Ledger::open_stores`, `CheckpointState::load_log`; capsule-evidence#341):
 //! the same history as the flat layout, each guarantee the flat ledger keeps,
 //! and checkpoints an Evidence Bundle producer reads from the CLL backend.
 
@@ -10,17 +10,17 @@ use agent_action_capsule::bundle::{
     build_evidence_bundle, proof_source_from_cll, BuildOptions, Interval, RecordSource,
     StoredRecord,
 };
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{
     attach_producer_envelope, payload_bytes, seal, CapsuleInput, ChainLink,
 };
-use capsule_emit::checkpoint::{
+use capsule_evidence::checkpoint::{
     verify_inclusion, CheckpointCadenceConfig, CheckpointLog, CheckpointState, CheckpointStateError,
 };
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::ledger::{Ledger, LedgerError, LedgerLine};
-use capsule_emit::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
-use capsule_emit_artifact::{ArtifactError, Store};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::ledger::{Ledger, LedgerError, LedgerLine};
+use capsule_evidence::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
+use capsule_evidence_artifact::{ArtifactError, Store};
 use cll::log::{
     AppendInput, CheckpointStateStore, EntrySource, EntryStore, Timestamp, WitnessStateStore,
     MAX_SCAN_LIMIT,
@@ -138,7 +138,7 @@ fn sqlite(dir: &Path) -> (Arc<cll::log::sqlite::SqliteStore>, Artifacts) {
     let db = dir.join("ledger.db");
     cll::log::sqlite::SqliteStore::init(&db, LOG_ID).unwrap();
     let log = Arc::new(cll::log::sqlite::SqliteStore::open(&db, LOG_ID).unwrap());
-    let artifacts = capsule_emit_artifact::sqlite::SqliteStore::new(
+    let artifacts = capsule_evidence_artifact::sqlite::SqliteStore::new(
         rusqlite::Connection::open(&db).unwrap(),
         NAMESPACE,
         trusted(),
@@ -150,7 +150,8 @@ fn sqlite(dir: &Path) -> (Arc<cll::log::sqlite::SqliteStore>, Artifacts) {
 
 /// A memory log and a memory artifact store.
 fn memory() -> (Arc<cll::log::memory::MemoryStore>, Artifacts) {
-    let artifacts = capsule_emit_artifact::memory::MemoryStore::new(NAMESPACE, trusted()).unwrap();
+    let artifacts =
+        capsule_evidence_artifact::memory::MemoryStore::new(NAMESPACE, trusted()).unwrap();
     artifacts.init().unwrap();
     (
         Arc::new(cll::log::memory::MemoryStore::new()),
@@ -201,7 +202,7 @@ fn cfg() -> CheckpointCadenceConfig {
 
 fn load_log(
     log: Arc<dyn CheckpointLog>,
-    signers: &[&dyn capsule_emit::checkpoint::CheckpointSigner],
+    signers: &[&dyn capsule_evidence::checkpoint::CheckpointSigner],
 ) -> Result<CheckpointState, CheckpointStateError> {
     CheckpointState::load_log(log, LOG_ID, cfg(), signers).map(|(state, _)| state)
 }
@@ -439,7 +440,7 @@ fn flat_files(dir: &Path) -> (Vec<u8>, Vec<String>) {
     )
 }
 
-/// capsule-emit#352: the flat layout refuses what open would refuse before
+/// capsule-evidence#352: the flat layout refuses what open would refuse before
 /// writing, as the store-backed one does.
 #[test]
 fn a_flat_line_open_would_refuse_is_refused_before_anything_is_written() {
@@ -496,20 +497,20 @@ fn a_flat_line_open_would_refuse_is_refused_before_anything_is_written() {
 
 /// The record a store-backed ledger writes for `line`: what a crash between
 /// the record's `put` and the log's `append` leaves behind.
-fn orphan_record(line: &Value) -> capsule_emit_artifact::Record {
+fn orphan_record(line: &Value) -> capsule_evidence_artifact::Record {
     let mut object = line.as_object().unwrap().clone();
     let signature = object.remove("signature").unwrap();
     object.remove("key_id");
-    capsule_emit_artifact::Record {
+    capsule_evidence_artifact::Record {
         capsule_id: id(line),
-        class: capsule_emit_artifact::RecordClass::CAPSULE,
+        class: capsule_evidence_artifact::RecordClass::CAPSULE,
         capsule: serde_json::to_vec(&Value::Object(object)).unwrap(),
         producer_envelope: hex::decode(signature.as_str().unwrap()).unwrap(),
-        artifacts: vec![capsule_emit_artifact::Artifact {
-            name: capsule_emit::ledger::STATEMENT.to_string(),
+        artifacts: vec![capsule_evidence_artifact::Artifact {
+            name: capsule_evidence::ledger::STATEMENT.to_string(),
             binding: String::new(),
             content: Some(statement(line, &key(), CONTENT_TYPE)),
-            state: capsule_emit_artifact::RetentionState::Present,
+            state: capsule_evidence_artifact::RetentionState::Present,
             content_sha256: String::new(),
         }],
     }
@@ -562,7 +563,7 @@ fn jsonl(dir: &Path, provision: bool) -> (Arc<cll::log::jsonl::JsonlStore>, Arti
         cll::log::jsonl::JsonlStore::init(&journal).unwrap();
     }
     let log = cll::log::jsonl::JsonlStore::open(&journal).unwrap();
-    let artifacts = capsule_emit_artifact::jsonl::JsonlStore::new(
+    let artifacts = capsule_evidence_artifact::jsonl::JsonlStore::new(
         dir.join("artifacts.jsonl"),
         NAMESPACE,
         trusted(),
@@ -920,7 +921,7 @@ struct RacingPadder {
     racing: std::sync::Mutex<Option<Value>>,
 }
 
-impl capsule_emit::checkpoint::PaddingSink for RacingPadder {
+impl capsule_evidence::checkpoint::PaddingSink for RacingPadder {
     fn pad_to_bucket(&self, bucket: u64) -> Result<u64, String> {
         let mut ledger = self.ledger.lock().unwrap();
         let padded = ledger

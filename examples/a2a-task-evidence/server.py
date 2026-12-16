@@ -106,7 +106,7 @@ def build_agent_card(public_url: str, commitment: tuple[str, bytes] | None = Non
         ],
         "provider": {"organization": "action-state-group", "url": "https://agentactioncapsule.org"},
         "documentationUrl": (
-            "https://github.com/action-state-group/capsule-emit/tree/main/examples/a2a-task-evidence"
+            "https://github.com/action-state-group/capsule-evidence/tree/main/examples/a2a-task-evidence"
         ),
     }
     if commitment is not None:

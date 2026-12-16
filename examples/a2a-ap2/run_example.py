@@ -11,7 +11,7 @@ Scenarios:
   B  Mandate received, amount over limit → refusal capsule (payment NEVER executed)
 
 Run (sandbox, no keys needed):
-    pip install "capsule-emit"
+    pip install "capsule-evidence"
     python examples/a2a-ap2/run_example.py
 
 Run (real Stripe):
@@ -38,8 +38,8 @@ from a2a_sandbox import (  # noqa: E402
     is_sandbox,
 )
 
-from capsule_emit import seal  # noqa: E402
-from capsule_emit.ledger import read_ledger_entries  # noqa: E402
+from capsule_evidence import seal  # noqa: E402
+from capsule_evidence.ledger import read_ledger_entries  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Config
@@ -205,7 +205,7 @@ def scenario_b() -> str:
 
 def verify_ledger() -> None:
     _banner("Verification — agent-action-capsule verify (Class-1)")
-    from capsule_emit.verification import verify_store
+    from capsule_evidence.verification import verify_store
 
     capsules = read_ledger_entries(LEDGER_PATH)
 

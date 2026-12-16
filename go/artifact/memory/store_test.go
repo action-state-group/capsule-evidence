@@ -4,16 +4,16 @@ import (
 	"crypto/ed25519"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/artifacttest"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/testutil"
-	"github.com/action-state-group/capsule-emit/go/artifact/memory"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
+	"github.com/action-state-group/capsule-evidence/go/artifact/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestConformance(t *testing.T) {
-	artifacttest.Run(t, artifacttest.Harness[struct{}]{
+	h := artifacttest.Harness[struct{}]{
 		NewBacking: func(*testing.T) struct{} { return struct{}{} },
 		Open: func(_ *testing.T, _ struct{}, namespace string, trusted []ed25519.PublicKey) (artifact.Store, error) {
 			return memory.New(namespace, trusted)
@@ -21,7 +21,9 @@ func TestConformance(t *testing.T) {
 		OpenWithOptions: func(_ *testing.T, _ struct{}, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (artifact.Store, error) {
 			return memory.New(namespace, trusted, opts...)
 		},
-	})
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
 }
 
 // TestReturnedRecordsDoNotAlias: mutating a caller's input or a returned record

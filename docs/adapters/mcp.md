@@ -44,11 +44,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -64,7 +64,7 @@ would make them — every record verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[mcp]"
+pip install "capsule-evidence[mcp]"
 python examples/mcp-capsule/demo.py --no-anchor
 ```
 
@@ -72,7 +72,7 @@ You'll watch it decorate a tool and seal a record per call, capture the tool
 manifest so each record carries `ext.mcp.toolset_digest`, then swap a tool's
 description after the fact and watch the digest change land as a boundary
 between adjacent records (the tool-description-swap attack described in published MCP security
-guidance). Every record is `VALID` under the offline composed check (digest recompute and producer signature), and the demo prints the `capsule-emit verify --store` line to run yourself. In your own
+guidance). Every record is `VALID` under the offline composed check (digest recompute and producer signature), and the demo prints the `capsule-evidence verify --store` line to run yourself. In your own
 server the wiring is one constructor and one decorator per consequential tool,
 under [Reference](#reference) below.
 
@@ -128,11 +128,11 @@ recovered by enumeration.
   chain offline — an accepted witness checkpoint is the outside reference for
   that, and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -149,7 +149,7 @@ recovered by enumeration.
 and with any plain Python callable, no MCP SDK required.
 
 ```python
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 
 emitter = MCPCapsuleEmitter(operator="acme-co", developer="po-agent@v1")
 ```
@@ -202,7 +202,7 @@ For most agents it's genuinely two lines — the import + constructor once, and 
 decorator per consequential tool:
 
 ```python
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter          # 1
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter          # 1
 emitter = MCPCapsuleEmitter(operator="acme-co", developer="po-agent@v1")  # 2
 
 @emitter.tool("write_order")                                         # 3 (per tool)
@@ -217,7 +217,7 @@ external effects) — not every read.
 
 Paste this into Claude Code (or any coding agent) in your repo:
 
-> Add `capsule-emit` to this MCP server. `pip install capsule-emit`, create one
+> Add `capsule-evidence` to this MCP server. `pip install capsule-evidence`, create one
 > `MCPCapsuleEmitter(operator="<our-org>", developer="<this-agent>@<version>")` at
 > module load, and decorate every **state-changing** tool with `@emitter.tool("<action_name>")`
 > (leave read-only tools alone). Don't change tool signatures or behavior. Show me

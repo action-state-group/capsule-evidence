@@ -5,7 +5,7 @@
 What this demo does, end to end, with **no API key and no provider call**:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same pattern
-     capsule-emit's own test suite uses) — no external network, no live anchor.
+     capsule-evidence's own test suite uses) — no external network, no live anchor.
   2. Drives REAL ``Runner.run`` turns against ``agents.testing.ScriptedModel``,
      the SDK's own shipped deterministic test double. The runner, the tool
      executor, the tracing pipeline and the lifecycle hooks are all the real
@@ -18,7 +18,7 @@ What this demo does, end to end, with **no API key and no provider call**:
 
   3. Reads the ledger back and runs the offline ``verify()`` over every capsule
      — the same check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` (fail-closed).
+  4. Renders the ledger with ``capsule-evidence evidence`` (fail-closed).
 
 The point of runs 2 and 3 is the one thing a reader should take away: the two
 registration surfaces see different things, and this listener says which.
@@ -37,7 +37,7 @@ Neither is quietly better. Each capsule carries a note saying what its surface
 could not see.
 
 Run:
-    pip install "capsule-emit[openai-agents]"
+    pip install "capsule-evidence[openai-agents]"
     python examples/openai-agents-listener/demo.py
 """
 from __future__ import annotations
@@ -55,8 +55,9 @@ import tempfile
 import threading
 import warnings
 
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -127,7 +128,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
     from agents.testing import ScriptedModel, assistant_message, function_call
     from agents.tracing import set_trace_processors
 
-    from capsule_emit.adapters.openai_agents_listener import (
+    from capsule_evidence.adapters.openai_agents_listener import (
         OpenAIAgentsCapsuleHooks,
         OpenAIAgentsCapsuleProcessor,
     )
@@ -246,7 +247,7 @@ def main() -> int:
         caps = read_ledger_entries(ledger)
         print(f"sealed {len(caps)} capsules:")
         ok = True
-        for cap, v in zip(caps, verify_store_signed(caps)):
+        for cap, v in zip(caps, verify_store_signed(caps, keys=ledger_public_keys(ledger))):
             ok &= v.ok
             status = cap.get("effect", {}).get("status", "-")
             verdict = cap.get("disposition", {}).get("verdict_class", "-")
@@ -260,11 +261,11 @@ def main() -> int:
         print()
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

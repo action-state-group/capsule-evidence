@@ -6,7 +6,7 @@ byte-identical commitments.
 
 ## Why this exists
 
-`capsule_emit.checkpoint.core.root_from_peaks` folds an MMR's peak hashes
+`capsule_evidence.checkpoint.core.root_from_peaks` folds an MMR's peak hashes
 into a single bagged digest. That fold is this codebase's own bespoke,
 internal-only convention (right-to-left `sha256(right || left)`, no domain
 separator) — useful for a fast local scalar comparison, but nowhere specified
@@ -41,10 +41,10 @@ maps) has exactly one valid RFC 8949 deterministic encoding, so every
 conformant CBOR encoder in any language produces identical bytes — verified
 here against a real library (`cbor2.dumps(peaks, canonical=True)`) in
 `python/tests/checkpoint/test_commitment_object.py`. It's implemented by hand in
-`python/capsule_emit/checkpoint/core.py` (`commitment_object`, ~15 lines) rather
+`python/capsule_evidence/checkpoint/core.py` (`commitment_object`, ~15 lines) rather
 than pulled in as a library dependency, precisely so it stays this trivial
 to reproduce in any language — see `reference_verifier.py` for a from-scratch
-Python reimplementation that never imports `capsule_emit` or a CBOR library.
+Python reimplementation that never imports `capsule_evidence` or a CBOR library.
 
 This is the encoding of the commitment **object** only. It does not change
 `root_from_peaks`, `verify_inclusion`, or `verify_consistency` — those stay
@@ -63,7 +63,7 @@ scope, a sibling item that consumes this encoding.
   each pins a specific way a claimed commitment can diverge from the true
   one (wrong peak order, dropped/duplicated/bit-flipped peak, or a
   structurally-equivalent but non-canonical CBOR encoding).
-- `reference_verifier.py` — standalone (no `capsule_emit`, no CBOR library)
+- `reference_verifier.py` — standalone (no `capsule_evidence`, no CBOR library)
   verifier; `python3 reference_verifier.py` checks every vector.
 
 ## Provenance of the positive peak sets

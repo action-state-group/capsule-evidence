@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit's writers emit only the five registered chain.relation values
+"""capsule-evidence's writers emit only the five registered chain.relation values
 (agent-action-capsule REGISTRY.md section 6).
 
 Three checks:
 - the registered set here is exactly the registry's five;
-- every relation capsule-emit's source writes -- a ``relation=`` /
+- every relation capsule-evidence's source writes -- a ``relation=`` /
   ``chain_relation=`` keyword literal, a ``Chain(relation=...)`` literal, or a
   module constant named for a relation -- is registered (legacy tokens live
   only in names marked LEGACY and in ``LEGACY_RELATION_ALIASES``);
@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from capsule_emit.relations import LEGACY_RELATION_ALIASES, REGISTERED_RELATIONS, registered_meaning
+from capsule_evidence.relations import LEGACY_RELATION_ALIASES, REGISTERED_RELATIONS, registered_meaning
 
-PACKAGE = Path(__file__).resolve().parent.parent / "capsule_emit"
+PACKAGE = Path(__file__).resolve().parent.parent / "capsule_evidence"
 REGISTRY_SECTION_6 = {"follows", "confirms", "supersedes", "epoch_opens", "duplicates"}
 
 
@@ -37,7 +37,7 @@ def test_every_legacy_alias_maps_to_a_registered_value():
 
 
 def _written_relations():
-    """(file:line, value) for every string literal capsule-emit's source
+    """(file:line, value) for every string literal capsule-evidence's source
     passes as a relation, or binds to a relation-named constant."""
     found = []
     for path in sorted(PACKAGE.rglob("*.py")):
@@ -74,17 +74,17 @@ def test_every_relation_capsule_emit_writes_is_registered():
 
 
 def _parent(ledger):
-    from capsule_emit import seal
+    from capsule_evidence import seal
 
     return seal(None, action="parent", operator="org", developer="agent@v1", anchor=False, ledger=ledger).capsule_id
 
 
 def _writers(ledger):
     """Each high-level writer, run once against a fresh parent."""
-    from capsule_emit import seal
-    from capsule_emit.adjudication import VERDICT_CORROBORATED, seal_adjudication
-    from capsule_emit.approval import seal_approval
-    from capsule_emit.core import _emit_capsule
+    from capsule_evidence import seal
+    from capsule_evidence.adjudication import VERDICT_CORROBORATED, seal_adjudication
+    from capsule_evidence.approval import seal_approval
+    from capsule_evidence.core import _emit_capsule
 
     blocked = _emit_capsule(
         action="write_po", operator="org", developer="agent@v1", verdict="blocked",
@@ -115,7 +115,7 @@ def test_each_high_level_writer_writes_a_registered_relation(tmp_path):
 
 @pytest.mark.parametrize("token", sorted(LEGACY_RELATION_ALIASES))
 def test_no_writer_accepts_a_legacy_token(tmp_path, token):
-    from capsule_emit import seal
+    from capsule_evidence import seal
 
     ledger = tmp_path / "ledger.jsonl"
     with pytest.raises(ValueError, match="not a registered chain.relation"):

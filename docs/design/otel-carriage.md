@@ -3,7 +3,7 @@
 **Status:** design note. Option B (section 4) is built by
 [#520](https://github.com/action-state-group/capsule-evidence/issues/520): the
 agentgateway adapter seals trace context and
-`python -m capsule_emit.adapters.agentgateway_join` joins records to a trace
+`python -m capsule_evidence.adapters.agentgateway_join` joins records to a trace
 export ([docs/adapters/agentgateway.md](../adapters/agentgateway.md#trace-context-and-the-trace-join)).
 The block ships in a release only after the aac-otel -01 draft defines it
 ([#533](https://github.com/action-state-group/capsule-evidence/issues/533)).
@@ -21,7 +21,7 @@ is expected to run OpenTelemetry, so two trace-based options lead:
 - **A. Seal the trace export.**
 - **B. Match a decision to its effect on trace id.**
 
-This note records what capsule-emit's OpenTelemetry code does today, what each
+This note records what capsule-evidence's OpenTelemetry code does today, what each
 option would take and prove, what an adapter would have to carry, and what
 stays out of every record. The decisions it leaves for the product owner are
 listed at the end.
@@ -41,8 +41,8 @@ the other, and neither repeats the other's content.
 
 | Direction | What is carried | Where it ships today |
 |---|---|---|
-| capsule → trace | `trace_id`, `span_id`, `parent_span_id` as SHA-256 digests by default | `org.agentactioncapsule.otel` block, `python/capsule_emit/otel/block.py:195-303` |
-| span → capsule | the capsule id as span attribute `receipt.digest`, with `action.verb` and, when the caller has one, `decision` | `stamp_capsule_reference`, `python/capsule_emit/otel/processor.py` |
+| capsule → trace | `trace_id`, `span_id`, `parent_span_id` as SHA-256 digests by default | `org.agentactioncapsule.otel` block, `python/capsule_evidence/otel/block.py:195-303` |
+| span → capsule | the capsule id as span attribute `receipt.digest`, with `action.verb` and, when the caller has one, `decision` | `stamp_capsule_reference`, `python/capsule_evidence/otel/processor.py` |
 | log record → capsule | nothing ships | an application may put the capsule id on a log record that already carries the trace context |
 
 `stamp_capsule_reference` writes the profile's own field names:
@@ -53,7 +53,7 @@ conforming profile event. The earlier placeholder attribute is no longer
 written. Note too that the profile's `decision` is a guard's verdict, not the
 model's tool choice this note calls a decision.
 
-## 2. What capsule-emit's OpenTelemetry exporter seals today
+## 2. What capsule-evidence's OpenTelemetry exporter seals today
 
 `CapsuleOTelSpanExporter` is an OpenTelemetry Python SDK `SpanExporter`, not a
 Collector component (`processor.py:4-12`). It plugs into a Python
@@ -87,7 +87,7 @@ It never stamps a capsule reference on the exported span, because an ended
 span cannot be changed (`processor.py:20-37`); the application does that with
 `stamp_capsule_reference` while the span is still open.
 
-`seal_otlp_file` (`python/capsule_emit/otel/backfill.py`) runs the same path
+`seal_otlp_file` (`python/capsule_evidence/otel/backfill.py`) runs the same path
 over an exported OTLP/JSON file, one document or JSON Lines
 (`backfill.py:26-27`). Each record is `backfilled` with
 `time_rung: "self_attested"` (`backfill.py:128-134`), carries a `source_ref`
@@ -202,7 +202,7 @@ export can find, for each effect, the LLM calls in the same trace.
    the exporter. The block requires a `span_id`; it holds the span the
    `traceparent` names (the gateway's guardrail span from gRPC metadata, or
    the agent's client span from the fallback), never an id presented as a
-   span of capsule-emit's own. The exact field mapping is decided, and
+   span of capsule-evidence's own. The exact field mapping is decided, and
    reviewed as a format change, in the item that builds it. With the
    fallback, the outcome record copies the trace from its planned entry; an
    outcome sealed unchained because pairing was ambiguous

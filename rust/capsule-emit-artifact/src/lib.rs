@@ -3,7 +3,7 @@
 //! with retention and purge. It never seals, signs or appends to a CLL log.
 //!
 //! The contract is shared with the Go, TypeScript and Python stores
-//! (`docs/artifact-store.md` in the capsule-emit repository), and the files
+//! (`docs/artifact-store.md` in the capsule-evidence repository), and the files
 //! and rows each backend writes open in the other languages.
 //!
 //! | Backend | Module | Feature | Transactions |
@@ -12,6 +12,7 @@
 //! | Process memory | [`memory`] | default | no |
 //! | SQLite (bundled) | `sqlite` | `sqlite` | yes |
 //! | MySQL 8.4 | `mysql` | `mysql` | yes |
+//! | PostgreSQL | `postgres` | `postgres` | yes |
 //!
 //! A store keeps producer-signed `capsule` records; each backend's
 //! `with_options` constructor takes [`StoreOptions`] to admit the other
@@ -25,12 +26,14 @@
 pub mod conformance;
 mod error;
 pub mod index;
-#[cfg(any(feature = "sqlite", feature = "mysql"))]
+#[cfg(any(feature = "sqlite", feature = "mysql", feature = "postgres"))]
 mod index_sql;
 pub mod jsonl;
 pub mod memory;
 #[cfg(feature = "mysql")]
 pub mod mysql;
+#[cfg(feature = "postgres")]
+pub mod postgres;
 mod record;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;

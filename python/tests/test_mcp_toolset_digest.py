@@ -23,9 +23,9 @@ import pytest
 from _mcp_compat import fastmcp
 from agent_action_capsule.canonical import json_digest
 
-from capsule_emit import read_ledger
-from capsule_emit.adapters.mcp import MCPCapsuleEmitter, _project_toolset
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.mcp import MCPCapsuleEmitter, _project_toolset
+from capsule_evidence.verification import verify_capsule as verify
 
 
 def _emitter(tmp_path, **kw) -> MCPCapsuleEmitter:

@@ -18,7 +18,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
 
-	"github.com/action-state-group/capsule-emit/go/store/internal/detrand"
+	"github.com/action-state-group/capsule-evidence/go/store/internal/detrand"
 )
 
 // The shelf contract's additions (evidencebook#254 §2.2, §2.4, §2.7, §5).
@@ -605,7 +605,7 @@ func TestABookCheckpointsWhileAnotherAppends(t *testing.T) {
 	done := make(chan error, 1)
 	go func() {
 		for i := range 60 {
-			if _, err := b.Append(ctx, observation("b", fmt.Sprint(i))); err != nil {
+			if err := pastBusyWait(func() error { _, err := b.Append(ctx, observation("b", fmt.Sprint(i))); return err }); err != nil {
 				done <- err
 				return
 			}
@@ -613,10 +613,10 @@ func TestABookCheckpointsWhileAnotherAppends(t *testing.T) {
 		done <- nil
 	}()
 	for i := range 30 {
-		if _, err := a.Append(ctx, observation("a", fmt.Sprint(i))); err != nil {
+		if err := pastBusyWait(func() error { _, err := a.Append(ctx, observation("a", fmt.Sprint(i))); return err }); err != nil {
 			t.Fatalf("append %d: %v", i, err)
 		}
-		if _, err := a.Checkpoint(ctx); err != nil {
+		if err := pastBusyWait(func() error { _, err := a.Checkpoint(ctx); return err }); err != nil {
 			t.Fatalf("checkpoint %d: %v", i, err)
 		}
 	}

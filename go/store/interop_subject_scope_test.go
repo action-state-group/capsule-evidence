@@ -81,14 +81,20 @@ func TestCrossTenantTraversalIsRefused(t *testing.T) {
 
 // A correlation subject is an exact-key lookup, so it is answered under the
 // rule of a record or exchange (Steven's Q1 amendment on #114): by default
-// only to a counterparty every matching record names, under "peers" to any
-// authenticated peer, and to a stranger never.
+// only to a counterparty every matching record names ("peers" is narrowed to
+// that), and to a stranger never.
 func TestCorrelationIsAnsweredPerRecord(t *testing.T) {
 	book, _, _, _, _ := tenantsBook(t, nil)
 	for _, counterparty := range []string{"alice", "bob"} {
 		mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, SubjectRef: "step-" + counterparty,
 			CounterpartyRef: counterparty, Correlation: Correlation{ExchangeID: "deal-both"}})
 	}
+	// deal-mixed is alice's record's exchange_id and bob's record's
+	// subject_ref, beside an exchange_id of its own: both records are named.
+	mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, CounterpartyRef: "alice",
+		Correlation: Correlation{ExchangeID: "deal-mixed"}})
+	mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, SubjectRef: "deal-mixed",
+		CounterpartyRef: "bob", Correlation: Correlation{ExchangeID: "deal-other"}})
 	pin := Coverage{ExpectedPin: anchorPin(t, book)}
 	ask := func(requester, tier, key string) Reply {
 		reply, _ := respondWith(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectCorrelation, Correlation: key}, Coverage: pin}),
@@ -106,14 +112,17 @@ func TestCorrelationIsAnsweredPerRecord(t *testing.T) {
 			"the other way":                   {"bob", "deal-alice"},
 			"a deal not every record names":   {"alice", "deal-both"},
 			"the same deal for the other one": {"bob", "deal-both"},
+			"a subject_ref of the other's":    {"alice", "deal-mixed"},
+			"an exchange_id of the other's":   {"bob", "deal-mixed"},
 			"a peer no record names":          {"mallory", "deal-alice"},
 		} {
 			t.Run(tier+"/"+name, func(t *testing.T) { mustRefusal(t, ask(c.requester, tier, c.key), ReasonNotAuthorized) })
 		}
 	}
-	mustEnvelope(t, ask("mallory", "peers", "deal-both"))
+	// "peers" is narrowed to counterparties.
+	mustRefusal(t, ask("mallory", "peers", "deal-both"), ReasonNotAuthorized)
 	// The key matches exactly: a prefix of every key names nothing.
-	mustRefusal(t, ask("mallory", "peers", "deal-"), ReasonNoSuchSubject)
+	mustRefusal(t, ask("alice", "counterparties", "deal-"), ReasonNoSuchSubject)
 	mustRefusal(t, ask("alice", "off", "deal-alice"), ReasonNotAuthorized)
 	for _, tier := range []string{"off", "counterparties", "prospective", "peers"} {
 		mustRefusal(t, ask("", tier, "deal-alice"), ReasonNotAuthorized)

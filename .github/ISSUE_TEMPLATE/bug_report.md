@@ -20,7 +20,7 @@ What should have happened instead.
 
 **Environment**
 - Python version:
-- `capsule-emit` version (`pip show capsule-emit`):
+- `capsule-evidence` version (`pip show capsule-evidence`):
 - Adapter (if applicable): mcp / langchain / crewai / hermes / none
 - OS:
 

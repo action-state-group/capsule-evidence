@@ -17,7 +17,7 @@ examples/goose-capsule/
 ## Run it standalone (no Goose required)
 
 ```bash
-pip install "capsule-emit[dev,mcp]"
+pip install "capsule-evidence[dev,mcp]"
 python examples/goose-capsule/demo.py             # anchors live by default
 python examples/goose-capsule/demo.py --no-anchor # offline only, no network
 ```
@@ -46,19 +46,19 @@ blocked capsule's `action_id`); the permalink above still shows the recorded run
 verifier that enforces the rule marks INVALID.
 
 This is the **withheld/bundle** permalink — the JSON-array fragment that always renders the
-Chain Navigation table. It was reproduced byte-for-byte at the time with the `capsule-emit
+Chain Navigation table. It was reproduced byte-for-byte at the time with the `capsule-evidence
 permalink` subcommand of that release, against this same 3-capsule ledger. Re-verify the
 ledger with:
 
 ```bash
-capsule-emit verify --store <this run's ledger.jsonl>
+capsule-evidence verify --store <this run's ledger.jsonl>
 # → 3/3 VALID
 ```
 
-> Current `capsule-emit permalink` links an evidence-bundle/v2 Bundle on the viewer's
+> Current `capsule-evidence permalink` links an evidence-bundle/v2 Bundle on the viewer's
 > `/bundle#` route (the draft's §9 codec) instead of this legacy `/v/<id>#` array form,
-> so the link differs. The link above predates that change. `capsule-emit permalink
-> --bundle FILE` links a bundle `capsule-emit bundle` built with its log proof; given
+> so the link differs. The link above predates that change. `capsule-evidence permalink
+> --bundle FILE` links a bundle `capsule-evidence bundle` built with its log proof; given
 > capsule JSON files instead, it links them as a bundle with no log proof.
 
 `--check` runs `agent_action_capsule.verify()` on every capsule file locally (no network) and
@@ -66,7 +66,7 @@ refuses to emit a URL if any capsule fails verification — so a presenter can't
 demo link.
 `demo.py`'s own `_permalink`/`_bundle_permalink` helpers (step 9 of the run — see
 `evidence/run-transcript.md`) produce the identical byte-for-byte URL; they predate the CLI and
-haven't been migrated to call `capsule_emit.permalink` directly yet.
+haven't been migrated to call `capsule_evidence.permalink` directly yet.
 
 ## Verify permalink (disclosed)
 
@@ -79,7 +79,7 @@ changes; the disclosed payload rides alongside it, and the verify page recompute
 against the field the capsule already committed to and shows the match:
 
 ```bash
-capsule-emit permalink capsule2.json \
+capsule-evidence permalink capsule2.json \
   --reveal agent_input=capsule2_input.json --reveal agent_output=capsule2_output.json
 # → permalink --reveal: 2/2 disclosed field(s) digest-match VALID
 ```
@@ -110,7 +110,7 @@ where `SELECTOR` is the 1-based record number shown in the chain summary (or an 
 its own JSON file, in chain order:
 
 ```bash
-capsule-emit permalink --base-url https://verify.agentactioncapsule.org --check \
+capsule-evidence permalink --base-url https://verify.agentactioncapsule.org --check \
   capsule1.json capsule2.json capsule3.json \
   --reveal 1:agent_input=capsule1_input.json --reveal 1:agent_output=capsule1_output.json \
   --reveal 2:agent_input=capsule2_input.json --reveal 2:agent_output=capsule2_output.json \
@@ -136,8 +136,8 @@ Withholding any field still leaves the record verifying — that's the point bei
 not just claimed: the capsule doesn't need the payload to prove it exists and hasn't changed;
 disclosure is a separate, later, revocable choice about the same sealed bytes. (Earlier revisions
 of this demo noted that the bundle permalink didn't support per-item disclosure — a viewer gap
-in `scitt-cose`, not `capsule-emit`. That gap is fixed as of `scitt-cose#30`; the producer-side
-refusal in `capsule_emit.permalink.build_url()` is lifted accordingly.)
+in `scitt-cose`, not `capsule-evidence`. That gap is fixed as of `scitt-cose#30`; the producer-side
+refusal in `capsule_evidence.permalink.build_url()` is lifted accordingly.)
 
 ## Goose's issues-first policy: evidence under the Verification stage
 
@@ -154,12 +154,12 @@ confirming the work. That stage runs on prose; capsules give it records.
 | Accepted/design   | the verification plan is agreed (the demo's `PLAN`) |
 | Ready             | implementation begins — fresh ledger, issue-linked payloads |
 | In progress       | every tool call sealed + chained: `run_repro` → `apply_patch` → `run_tests` |
-| Verification      | `capsule-emit evidence --ledger … --issue <url>` renders the evidence comment |
+| Verification      | `capsule-evidence evidence --ledger … --issue <url>` renders the evidence comment |
 | Done              | the issue closes with the evidence bundle in its record |
 
 ```bash
 python examples/goose-capsule/contribution_demo.py            # offline
-capsule-emit evidence --ledger ./capsule-ledger --issue <ready-issue-url>
+capsule-evidence evidence --ledger ./capsule-ledger --issue <ready-issue-url>
 ```
 
 The builder is fail-closed: every capsule is re-verified locally at generation
@@ -219,7 +219,7 @@ receipt lets anyone later prove that exact capsule existed at that time, without
 operator ever seeing what it was for.
 
 **The library itself defaults `CAPSULE_ANCHOR` to `"false"`** — a fresh `pip install` of
-`capsule-emit` does not talk to the network until you opt in. This example's config block above
+`capsule-evidence` does not talk to the network until you opt in. This example's config block above
 sets `CAPSULE_ANCHOR: "true"` explicitly so the demo shows live anchoring; if you don't want
 that, delete the line (or set it to `"false"`) and every capsule stays fully local:
 

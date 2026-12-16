@@ -48,7 +48,7 @@ class ConsolidationTests(unittest.TestCase):
         self.assertIsNone(UNSUPPORTED_LINK_FORM.search(root))
         root = re.sub(
             r"\]\((?!https?://|#|mailto:)",
-            "](https://github.com/action-state-group/capsule-emit/blob/main/", root,
+            "](https://github.com/action-state-group/capsule-evidence/blob/main/", root,
         )
         self.assertEqual(root, (ROOT / "python/README.md").read_text())
 
@@ -98,6 +98,58 @@ class ConsolidationTests(unittest.TestCase):
                 env=env, capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 2)
+
+    def test_python_store_has_its_own_release_path(self):
+        # capsule-evidence-store is published from its own workflow, tag namespace
+        # and Release · Prepare choice, so a python/v tag never builds it.
+        import json
+
+        config = json.loads((ROOT / ".github/releases.json").read_text())
+        entry = config["python-store"]
+        self.assertEqual(entry["kind"], "python")
+        self.assertEqual(entry["manifest"], "python-store/pyproject.toml")
+        self.assertEqual(entry["tag_prefix"], "python-store/v")
+        text = (ROOT / ".github/workflows" / entry["workflow"]).read_text()
+        self.assertIn("startsWith(github.event.release.tag_name, 'python-store/v')", text)
+        self.assertIn("startsWith(github.ref, 'refs/tags/python-store/v')", text)
+        self.assertIn('check python-store "$RELEASE_TAG"', text)
+        self.assertIn("python -m build python-store", text)
+        self.assertIn("packages-dir: python-store/dist/", text)
+        self.assertIn("environment: pypi", text)
+        self.assertIn("id-token: write", text)
+        self.assertNotIn("python/v", text.replace("python-store/v", ""))
+        prepare = (ROOT / ".github/workflows/prepare-release.yml").read_text()
+        self.assertIn("python-store", prepare.split("options: [", 1)[1].split("]", 1)[0])
+        # Every configured package is a Release · Prepare choice.
+        options = prepare.split("options: [", 1)[1].split("]", 1)[0].split(", ")
+        self.assertEqual(sorted(options), sorted(config))
+
+    def test_publishers_check_out_the_triggering_tag(self):
+        # Without a `ref:`, actions/checkout takes the event's full tag ref and
+        # SHA and refuses a tag that moved. A short tag name resolves to a
+        # same-named branch first.
+        workflows = ROOT / ".github/workflows"
+        publishers = {path.name: path.read_text() for path in workflows.glob("publish-*.yml")}
+        self.assertIn("publish-rust.yml", publishers)
+        for name, text in sorted(publishers.items()):
+            with self.subTest(workflow=name):
+                code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+                steps = [s for s in re.split(r"(?m)^      - ", code) if "actions/checkout@" in s]
+                self.assertEqual(len(steps), code.count("actions/checkout@"))
+                own = []
+                for step in steps:
+                    repository = re.search(r"\brepository:[ \t]*(.+)", step)
+                    if repository is None or repository.group(1).strip() in (
+                            "action-state-group/capsule-evidence", "${{ github.repository }}"):
+                        own.append(step)
+                self.assertEqual(len(own), 2 if name == "publish-rust.yml" else 1)
+                for step in own:
+                    # The key may be quoted in YAML.
+                    self.assertNotRegex(step, r"""\bref["']?[ \t]*:""")
+        tag_release = (workflows / "tag-release.yml").read_text()
+        self.assertEqual(
+            [line.strip() for line in tag_release.splitlines() if line.strip().startswith("gh workflow run")],
+            ['gh workflow run "$workflow" --ref "refs/tags/$tag"'])
 
     def test_publishers_route_only_their_own_tag_namespace(self):
         workflows = ROOT / ".github/workflows"

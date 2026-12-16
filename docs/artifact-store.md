@@ -1,6 +1,6 @@
 # Artifact store contract
 
-This is the single written contract for capsule-emit's optional artifact store
+This is the single written contract for capsule-evidence's optional artifact store
 in every language. Each language's interface cites it, and the shared
 conformance suite in [`test-vectors/artifact-store/`](../test-vectors/artifact-store/)
 checks it. A backend, built in or written by a user, conforms when it passes that
@@ -67,6 +67,21 @@ digest.
 
 `get` returns a padding record like any other record. A caller that needs a
 Capsule checks `record_type` and treats a padding record as not a Capsule.
+
+### The producer key artifact
+
+The name `producer_public_key` is reserved by the [SQL
+ledger](ledger.md#ml-dsa-records): on an ML-DSA `capsule` record, an unbound
+artifact under it holds the producer's raw public key, so a reader of the ledger
+can resolve the signature. It is a stored contract: a ledger reader keeps
+reading that name. A stored key that does not verify the record's envelope makes
+the record `invalid`, even if the caller supplies the right key. On any other
+record the SQL ledger refuses the name. The key authorizes nothing. A purge
+erases it like any original. Other users of an artifact store do not read it. A
+ledger reader does: the Python SQL ledger always, and in Go a store (or
+`artifact.Verify`) constructed with `artifact.ResolveStoredKeys()`, which also
+reports `invalid` for the name on a record of another class, or for a stored key
+beside an Ed25519 envelope.
 
 ### Record classes
 
@@ -155,7 +170,7 @@ semantics are the same everywhere.
 
 | Operation | Contract |
 |---|---|
-| construct `(storage, namespace, trusted_keys, options)` | Validates configuration and writes nothing: no schema changes, no files created. `namespace` must match the artifact-name pattern above; `trusted_keys` must be non-empty (empty with `any_signer`) and each key a raw 32-byte Ed25519 public key, else `invalid`. See [Construction options](#construction-options). A file backend (`jsonl`) may read existing storage to build its index, and reports a read failure as a backend error |
+| construct `(storage, namespace, trusted_keys, options)` | Validates configuration and writes nothing: no schema changes, no files created. `namespace` must match the artifact-name pattern above; `trusted_keys` must be non-empty (empty with `any_signer`) and each key a raw 32-byte Ed25519 public key (Python also takes ML-DSA-65 and ML-DSA-87 public keys here; Go takes those through `artifact.TrustMLDSA`, and the list may then be empty), else `invalid`. An ML-DSA envelope names its key by thumbprint, so it also needs the key to resolve: a trusted one, or a resolve-only one (`keys=` in Python, `artifact.ResolveKeys` in Go) that authorizes nothing. See [Construction options](#construction-options). A file backend (`jsonl`) may read existing storage to build its index, and reports a read failure as a backend error |
 | `namespace` | Returns the namespace the store was constructed with |
 | `init()` | Provisions storage (tables, file). Idempotent; never alters existing schema or data. Run during provisioning, not inside an application transaction |
 | `migrate()` | SQL backends only: adds what a database provisioned by an earlier version lacks (the `record_class` column). Idempotent. Run during provisioning |
@@ -172,6 +187,7 @@ Constructors stay per backend, because each takes its own storage handle.
 | `admit` | empty | The [record classes](#record-classes) the store admits besides `capsule`: any of `unsigned_capsule` and `entry`. Any other value is `invalid` |
 | `any_signer` | off | Accept a Producer Envelope from any signer. The envelope is still verified and still names its signer; whether to trust that signer is the consumer's decision. `trusted_keys` is then empty: giving keys with it is `invalid`, so pinned keys are never silently ignored |
 | `max_record_bytes` | 8 MiB | The largest record `put` admits, counting Capsule, envelope and original bytes. 1 to 256 MiB, else `invalid`. It limits admission only: `get` returns a stored record whatever the reading store's limit |
+| `artifact.ResolveStoredKeys()` (Go) | off | For a ledger reader: resolve an ML-DSA envelope with the record's [producer key artifact](#the-producer-key-artifact). It authorizes nothing. Python has no flag: its SQL ledger always does this |
 
 ### Admission (`put`)
 
@@ -282,7 +298,18 @@ bindings stay, so the storage checksum is unchanged.
   stay in the file until removed by hand. Authorize erasure
   separately from the signer allowlist. `get` keeps failing closed afterwards.
 - A purged original cannot come back: a byte-identical `put` after `purge`
-  returns `purged`, and a different record returns `conflict`.
+  returns `purged`, and a different record returns `conflict`. In a SQL store or
+  a Go `jsonl` store, `put` verifies the stored record first, so one that no
+  longer verifies (its [producer key](#the-producer-key-artifact) purged and no
+  key given) returns `invalid` instead.
+  In Go, a `get` of such a record (opened with `artifact.ResolveStoredKeys()`,
+  with no key supplied or only another signer's) reports
+  `artifact.ErrKeyUnresolvable`, "no key to check this signature with", which
+  also matches `artifact.ErrInvalid`: a reader that grades "could not check"
+  apart from "does not verify" tests it first. A wrong stored key, an altered
+  capsule, or a supplied key that matches the signature's kid but whose
+  signature fails is `artifact.ErrInvalid` alone. The code table below is
+  unchanged.
 - `purge` does not touch CLL entries, backups, replicas or exports.
 - Metadata and tombstones stay until a future explicit retention policy removes
   them. No backend prunes automatically.
@@ -334,7 +361,7 @@ list; a backend must not report them as `not_found`.
 
 A store may declare that it keeps no originals or does not purge. The only
 such stores are the legacy ledger backends ([legacy-ledger.md](legacy-ledger.md)),
-which put the ledgers capsule-emit has always written behind this interface.
+which put the ledgers capsule-evidence has always written behind this interface.
 A limited store validates its arguments first, then refuses with
 `unsupported`: `put` of a record that declares an original it cannot keep, and
 `purge` of a well-formed ID. It runs the conformance cases that need neither
@@ -364,11 +391,20 @@ that record exclusively later in the same transaction (`get_tx` with `lock`) can
 deadlock with another such transaction; be ready to retry the whole
 transaction.
 
+On PostgreSQL a failed statement aborts the whole transaction, so `put_tx`
+detects a stored record with `INSERT ... ON CONFLICT DO NOTHING` and then reads
+it `FOR UPDATE`. `put_tx` requires a `READ COMMITTED` transaction and reports
+`invalid` for any other isolation level: under `REPEATABLE READ` its snapshot
+could predate an index declaration. The Python, TypeScript and Rust stores also
+report `invalid` for a connection with no open transaction (or a failed one),
+where each statement would commit on its own; `get_tx` does too.
+
 Callers detect the extension at run time (a Go type assertion to
 `artifact.TxStore`, a TypeScript `TxStore` type guard, a Python `TxStore`
 protocol check, a Rust `TxStore` trait bound). Only the SQL backends implement
-it. `put` outside a transaction may retry a MySQL deadlock on its own
-transaction, at most four times with bounded backoff; `put_tx` never does. A
+it. `put` outside a transaction may retry a MySQL deadlock, or a PostgreSQL
+deadlock or serialization failure, on its own transaction, at most four times
+with bounded backoff; `put_tx` never does. A
 CLL append does not belong in the same transaction unless the CLL backend
 supports that transaction too.
 
@@ -389,7 +425,7 @@ list.
 
 Callers detect the extension at run time, like the transactional one: a Go
 type assertion to `artifact.IndexStore`, a TypeScript `isIndexStore` guard, a
-Python `IndexStore` protocol check (`capsule_emit.artifact.index`), a Rust
+Python `IndexStore` protocol check (`capsule_evidence.artifact.index`), a Rust
 `IndexStore` trait bound. Every built-in backend except the legacy ledgers
 implements it.
 
@@ -465,7 +501,7 @@ also require `durable_index` (the SQL backends).
 A consumer that reads Capsules from a store checks `record_type`, because `get`
 can return a padding record, and `class` when its store admits other classes,
 because an `entry` is not authenticated at all. Python's
-`capsule_emit.disclose.disclose(..., store=...)` reads the originals it
+`capsule_evidence.disclose.disclose(..., store=...)` reads the originals it
 discloses from any `Store`, only for the Capsule IDs of the Capsules it
 discloses, so it never asks for a padding record's ID. It reports a `purged`,
 `never_retained`, missing or undeclared original by state instead of dropping
@@ -479,7 +515,7 @@ it (see
 | `jsonl` | One file per namespace, one record per line | No |
 | `memory` | Process memory, for tests and short-lived tools | No |
 | `mysql` | MySQL 8.4 / InnoDB | Yes |
-| `postgres` (Go only) | PostgreSQL through `database/sql` and the pgx stdlib driver | Yes |
+| `postgres` | PostgreSQL (tested with 17): Go `database/sql` with the pgx stdlib driver, Python psycopg 3, TypeScript `pg`, Rust `postgres` | Yes |
 | `sqlite` | One SQLite file, which may also hold a CLL SQLite log in its own tables | Yes |
 | legacy ledger | The flat ledger `seal()` writes, with [capability limits](#capability-limits); exempt from interop ([legacy-ledger.md](legacy-ledger.md)) | No |
 
@@ -512,13 +548,27 @@ Data written by any language opens in the others:
   `init()` creates `record_class` with a new table; `migrate()` adds it to an
   existing one. A store over a database without it reads and writes `capsule`
   records as before, and refuses to write another class with a backend error.
+- **`postgres` provisioning**: an unqualified `CREATE TABLE` writes to the first
+  schema of `search_path`, where the new table would hide one of the same name in
+  a later schema. So `init` (and `init_index` and `reindex`, which run it) looks
+  for the five tables first. When `search_path` resolves none, it creates all of
+  them; when it resolves all five in one schema, none; when it resolves only the
+  two record tables and both are in the first schema, the three index tables.
+  Anything else is `invalid` and nothing is created. Put the tables right by
+  hand, all in one schema; `schema.sql` creates empty tables only. A lost record
+  or originals table comes back from a backup. The index tables are derived.
+  First save every namespace's declared paths from `capsule_store_index_paths`
+  (if that table is lost, take them from a backup or your configuration), drop
+  what is left of all three, then run `init_index` for each namespace with a
+  `search_path` that starts with the schema of the record tables. Concurrent calls are serialized by a
+  transaction-scoped advisory lock.
 - **`memory`** has no persisted format.
 
 ### Libraries that predate record classes
 
 All four languages implement record classes, the construction options and, on
 the SQL backends, `migrate()`. A release made before record classes reached its
-language, such as the Rust crate `capsule-emit-artifact` 0.0.4, writes and reads
+language, such as the Rust crate `capsule-evidence-artifact` 0.0.4, writes and reads
 `capsule` records only, with the 8 MiB limit. It reads a SQL row of
 another class as `corrupt`, because its checksum has no `class`, and a `jsonl`
 line of another class as `invalid`, because the line has no producer envelope.
@@ -551,20 +601,19 @@ factory for the backend under test:
 | Language | Runner |
 |---|---|
 | Go | `artifacttest.Run(t, artifacttest.Harness{...})` |
-| TypeScript | `runArtifactConformance(harness)` from `@action-state-group/capsule-emit/artifact/conformance` |
-| Python | `capsule_emit.artifact.conformance.run(harness)` |
-| Rust | `capsule_emit_artifact::conformance::run(&harness)` |
+| TypeScript | `runArtifactConformance(harness)` from `@action-state-group/capsule-evidence/artifact/conformance` |
+| Python | `capsule_evidence.artifact.conformance.run(harness)` |
+| Rust | `capsule_evidence_artifact::conformance::run(&harness)` |
 
 All four languages run the suite.
 
-The `artifact-interlock` workflow also runs a cross-language interlock, not on
-pull requests but on every push to `main` that touches its inputs, nightly, and
-on manual runs; `scripts/check.sh` runs it before a push. For each format, every
-language writes the same sequence, every language reads every other language's
-store, and the reports, JSONL bytes, SQL rows, StorageChecksums, purge outcomes
-and error codes must all agree. A language's backend joins it in the pull
-request that adds the backend, which runs it with `scripts/check.sh` before the
-push; CI first runs it on `main`.
+The `artifact-interlock` workflow also runs a cross-language interlock, on pull
+requests and pushes to `main` that touch its inputs, nightly, and on manual
+runs; `scripts/check.sh --full` runs it locally. For each format, every language
+writes the same sequence, every language reads every other language's store, and
+the reports, JSONL bytes, SQL rows, StorageChecksums, purge outcomes and error
+codes must all agree. A language's backend joins it in the pull request that
+adds the backend.
 
 The vectors' README describes the file format, the padding cases, and the
 optional capabilities a case may require (`durable`: the backend can be reopened over the same storage;

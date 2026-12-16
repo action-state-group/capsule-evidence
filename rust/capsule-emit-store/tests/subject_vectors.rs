@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use capsule_emit_store::subject_bundle::{subjects_of_bundle, verify_subject_bundle};
+use capsule_evidence_store::subject_bundle::{subjects_of_bundle, verify_subject_bundle};
 use serde_json::Value;
 
 fn dir() -> PathBuf {

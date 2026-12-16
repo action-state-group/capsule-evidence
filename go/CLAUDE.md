@@ -74,9 +74,13 @@ SealInput → DigestJSON + Build/BuildComposition + Sign → Capsule + Envelope
   any outer `key_id`. Signing one or many envelopes never changes Capsule bytes
   or ID.
 - **Exact Producer Envelope.** Attached payload is raw 32-byte Capsule ID;
-  protected headers are exactly EdDSA `alg`, the AAC Capsule-ID content type,
-  and raw 32-byte Ed25519 public-key `kid`; unprotected map is empty. Signer
-  authorization remains caller policy.
+  protected headers are exactly the AAC Capsule-ID content type, `kid` and
+  `alg`, encoded in that order; unprotected map is empty. `alg` is EdDSA, with
+  the raw 32-byte Ed25519 public key as `kid`, or ML-DSA-65/-87, with the key's
+  COSE Key Thumbprint as `kid` (SHA-384 only for ML-DSA-87 under CNSA 2.0).
+  A new identity (`GenerateSigningIdentity`) is ML-DSA-65; `Sign` and `Seal`
+  take whatever identity the caller passes. Signer authorization remains
+  caller policy.
 - **Assurance is derived.** Callers cannot inject effect, attestation, or ledger
   assurance. Preserve the effect-status matrix in `validateEffect`.
 - **Foreign bytes stay bytes.** `Carry` and `Received` digest exact transmitted
@@ -99,7 +103,7 @@ SealInput → DigestJSON + Build/BuildComposition + Sign → Capsule + Envelope
 
 Use `github.com/stretchr/testify/assert` and `require`. Tests live beside source.
 Set `AAC_REPO` to an `agent-action-capsule` checkout to run frozen Capsule and
-Producer Envelope corpus tests locally; CI pins and supplies the upstream ref.
+Producer Envelope corpus tests locally; CI checks out `agent-action-capsule` at `main`.
 
 ## Optional artifact persistence
 

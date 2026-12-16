@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# The local check before push (CONTRIBUTING.md). Pull requests run only a fast set of
-# CI jobs; this runs, on your machine, every job a pull request ran before
-# asg-agent-team-ethan#409, with the same commands and flags:
+# The local check before push (CONTRIBUTING.md).
 #
-#   scripts/check.sh          Go (quality, coverage, race), Python 3.9 and 3.12,
-#                             the store core's Python package (3.10 and 3.12)
-#                             and its Go, Python and Rust shelf interlock,
-#                             the inspect-ai tests, TypeScript on Node 22 and 24,
-#                             Rust (test, artifact store, conformance, package),
-#                             producer interoperability, clean-room install, the
-#                             artifact store interlock (jsonl, sqlite, mysql),
-#                             every example in .github/scripts/examples.sh, the
-#                             hostname lint, the messaging guard, the OTel
-#                             options page and agent guide check, the
-#                             neutrality scanner's self-test and dependency
-#                             allowlist check, and DCO.
-#   scripts/check.sh --full   Also what only main and the nightly ran: the A2A
-#                             controls against the live anchor (network GETs;
-#                             their offline tests run without --full too) and
-#                             the Python tests that need an optional SDK
-#                             (python.yml extras; one SDK per entry).
+#   scripts/check.sh          The light run: the repository lints (DCO, hostname,
+#                             messaging guard, neutrality dependencies, OTel
+#                             pages, A2A offline tests), then the lint, format,
+#                             vet and tests of what the diff against origin/main
+#                             touches (select_lanes). Pull request CI runs the
+#                             rest; .asg-local-check names the jobs.
+#   scripts/check.sh --full   Everything: Go (quality, coverage, race), Python
+#                             3.9 and 3.12, the store core's Python package (3.10
+#                             and 3.12) and shelf interlock, the inspect-ai
+#                             tests, TypeScript on Node 22 and 24, Rust (test,
+#                             artifact store, conformance, package), producer
+#                             interoperability, clean-room install, the artifact
+#                             store interlock (jsonl, sqlite, mysql, postgres), every
+#                             example, the adapters' own checks (adapters/dapr and
+#                             adapters/buzz), the lints, the A2A controls against the
+#                             live anchor and the server image build and start, and each optional SDK's Python tests.
 #   scripts/check.sh --resolve-main NAME...
 #                             Only resolve action-state-group/NAME's main to
 #                             its full commit, one NAME=SHA line each (the
@@ -35,8 +32,9 @@
 # is a repository secret) or the Rust tests on Linux; CI runs those.
 #
 # Needs: a running Docker daemon (a MySQL 8.4 container, the Go lane's own MySQL
-# and Postgres 17 containers, an interlock MySQL started with its lane, and the
-# TypeScript MySQL tests' own container, one at a time), Go, rustup, uv (Python
+# and Postgres 17 containers, a Postgres 17 the Python and Rust lanes share, an
+# interlock MySQL started with its lane, and the TypeScript tests' own MySQL and
+# Postgres containers, one Node version at a time), Go, rustup, uv (Python
 # 3.9 and 3.12), git, curl and network access. It fetches Node 22 and 24, the
 # agent-action-capsule commits the other workflows pin, the default branch
 # heads of agent-action-capsule and checkpointed-local-log that
@@ -44,10 +42,9 @@
 # that rust.yml's conformance job takes (resolved once per run; the commits
 # used are in the summary),
 # into $CAPSULE_EMIT_CHECK_CACHE (default ~/.cache/capsule-emit-check); Node comes
-# from $CHECK_NODE_DIST (default https://nodejs.org/dist). With Colima, point
-# DOCKER_HOST at its socket and set
-# TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock, or the TypeScript
-# tests' container cannot mount the host's socket path.
+# from $CHECK_NODE_DIST (default https://nodejs.org/dist). It uses the socket the
+# docker CLI resolves (DOCKER_HOST or the current context), and with Colima sets
+# TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE; it prints the host it used.
 #
 # It runs the steps in parallel lanes (see "run" below), prints each step's
 # result and time and the full output of any lane that failed, and exits
@@ -81,7 +78,7 @@ git_base=${CHECK_GIT_BASE:-https://github.com/action-state-group}
 # changed default branch never changes what is tested.
 resolve_main() { resolve_ref "$git_base/$1.git" refs/heads/main; }
 
-full=0
+full=0 a2a_live=0 go_pkgs=
 case "${1:-}" in
   "") ;;
   --full) full=1 ;;
@@ -113,20 +110,76 @@ done
 # shellcheck source=scripts/check-reap.sh
 . "$repo/scripts/check-reap.sh"
 
-# The lock file is removed only when no container is left and no lane can still
-# start one; otherwise it stays for the reaper.
-run_token= lanes_running=0
+# -v removes each container's anonymous volume with it (--rm does not once
+# `rm -f` removes the container). The lock file is removed only when no
+# container is left and no lane can still start one; otherwise it stays for the
+# reaper.
+run_token= lanes_running=0 ramdisk= ramdisk_dir= ramdisk_dev=
 cleanup() {
   local ids
   if [[ -n "$run_token" ]] && ids=$(dk ps -aq --filter "label=capsule-emit-check.run=$run_token" 2> /dev/null); then
     # shellcheck disable=SC2086 # one container id per word
-    if [[ -z "$ids" ]] || dk rm -f $ids > /dev/null 2>&1; then
+    if [[ -z "$ids" ]] || dk rm -f -v $ids > /dev/null 2>&1; then
       ((lanes_running)) || rm -f "$run_lock"
     fi
+  fi
+  if [[ -n "${ramdisk_dev:-}" ]]; then
+    ramdisk_eject || echo "check.sh: could not eject the RAM disk $ramdisk_dev" >&2
   fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
+
+# export_docker_host: the tests' own Docker clients (testcontainers) read
+# DOCKER_HOST, not the CLI's context, so they get the socket this run resolved
+# and every dk call uses. A remote context keeps its settings in the context and
+# is left alone. With Colima the VM mounts its socket at /var/run/docker.sock.
+export_docker_host() {
+  if [[ "$docker_endpoint" == unix://* ]]; then
+    export DOCKER_HOST=$docker_endpoint
+    if [[ "$docker_endpoint" == *colima* ]]; then
+      export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=${TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE:-/var/run/docker.sock}
+    fi
+  elif [[ -n "${DOCKER_HOST:-}" && "$DOCKER_HOST" != "$docker_endpoint" ]]; then
+    echo "check.sh: DOCKER_HOST is $DOCKER_HOST but the docker CLI uses $docker_endpoint; unset one" >&2
+    return 1
+  fi
+  echo "==> docker: $docker_endpoint"
+}
+
+# On macOS the Go and Python tests keep their temporary files on a RAM disk:
+# they spend most of their time flushing to disk (go/store alone: 433 s on disk,
+# 26 s in memory, #676). The tests and what they assert are the same, and CI runs
+# them on a real disk. Without the RAM disk they run on the normal one.
+# It is mounted by this user, not by diskutil under /Volumes, which would ignore
+# file ownership (a store test changes a directory's group), at a short path, for
+# the tests' Unix sockets. A run ejects only its own, on exit. One left by a run
+# killed outright is not touched by later runs: `mount | grep cec-` finds it, and
+# `umount` then `hdiutil detach` of its device (or a restart) frees it.
+ramdisk_start() {
+  local dir="/private/tmp/cec-$run_token"
+  [[ "$(uname -s)" == Darwin ]] || return 0
+  # 4 GiB in 512-byte sectors; memory is used only as files are written. The
+  # device and the directory are recorded as soon as they exist, so the exit
+  # trap frees them wherever the run is interrupted.
+  ramdisk_dev=$(hdiutil attach -nomount ram://8388608 2> /dev/null | awk '{print $1}') || ramdisk_dev=
+  if [[ "$ramdisk_dev" == /dev/disk* ]] && newfs_hfs -v capsule-emit-check "$ramdisk_dev" > /dev/null &&
+    mkdir -m 700 "$dir" && ramdisk_dir=$dir && mount -t hfs -o nobrowse "$ramdisk_dev" "$dir" && [[ -w "$dir" ]]; then
+    ramdisk=$dir
+  else
+    echo "check.sh: no RAM disk; the tests use the normal disk" >&2
+    ramdisk_eject || true
+  fi
+}
+# ramdisk_eject frees what this run recorded; the mount may already be gone.
+ramdisk_eject() {
+  local rc=0
+  if [[ -n "${ramdisk_dir:-}" ]]; then umount -f "$ramdisk_dir" 2> /dev/null || true; fi
+  if [[ "${ramdisk_dev:-}" == /dev/disk* ]]; then hdiutil detach "$ramdisk_dev" -force > /dev/null 2>&1 || rc=1; fi
+  if [[ -n "${ramdisk_dir:-}" ]]; then rmdir "$ramdisk_dir" || rc=1; fi
+  if ((rc == 0)); then ramdisk= ramdisk_dir= ramdisk_dev=; fi
+  return "$rc"
+}
 
 need() {
   local missing=0
@@ -137,10 +190,137 @@ need() {
 }
 need docker go rustup cargo uv git curl tar shasum perl
 docker_resolve || { echo "check.sh: cannot resolve the Docker endpoint" >&2; exit 2; }
+export_docker_host || exit 2
 dk info > /dev/null 2>&1 || { echo "check.sh: needs a running Docker daemon" >&2; exit 2; }
 # The run's lock comes before any container; every lane inherits it.
 run_lock_take || { echo "check.sh: cannot lock this run" >&2; exit 2; }
 reap_containers || echo "check.sh: could not look for old containers" >&2
+
+# ---- what to run ------------------------------------------------------------
+
+# changed_files: every path that differs from the merge base with origin/main,
+# committed or not, and every untracked path. Each git call is checked: a failure
+# must not look like "nothing changed".
+changed_files() {
+  local base diff untracked
+  base=$(git -C "$repo" merge-base HEAD origin/main) ||
+    { echo "check.sh: no merge base with origin/main; run git fetch origin" >&2; return 1; }
+  diff=$(git -C "$repo" -c core.quotePath=false diff --name-only --no-renames "$base") || return 1
+  untracked=$(git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard) || return 1
+  printf '%s\n%s\n' "$diff" "$untracked"
+}
+
+# add_lane SPEC...: appends each lane not already selected.
+add_lane() {
+  local spec
+  for spec in "$@"; do
+    [[ " ${lanes[*]} " == *" $spec "* ]] || lanes+=("$spec")
+  done
+}
+# has PATTERN: whether a selected lane matches the glob.
+has() {
+  local spec
+  for spec in "${lanes[@]}"; do
+    # shellcheck disable=SC2053 # $1 is a pattern
+    [[ "$spec" == $1 ]] && return 0
+  done
+  return 1
+}
+
+# add_go_package FILE: the Go package of a file under go/: its directory, or the
+# nearest one above it that holds Go files (testdata, SQL, deleted directories).
+add_go_package() {
+  local dir=${1%/*}
+  while [[ "$dir" != go ]] && { [[ "$dir/" == */testdata/* ]] || ! compgen -G "$repo/$dir/*.go" > /dev/null; }; do
+    dir=${dir%/*}
+  done
+  dir=".${dir#go}"
+  [[ " $go_pkgs " == *" $dir "* ]] || go_pkgs="${go_pkgs:+$go_pkgs }$dir"
+}
+
+# select_lanes: reads changed paths on stdin and sets the light run's lanes,
+# go_pkgs and a2a_live.
+select_lanes() {
+  local path entry entries go_all=0
+  entries=" $(bash "$repo/.github/scripts/examples.sh" --list | tr '\n' ' ') " || return 1
+  lanes=(lints) go_pkgs= a2a_live=0 py_files=()
+  while IFS= read -r path; do
+    case "$path" in
+      # The store lane lints these with python-store's own ruff config (#768).
+      python-store/*.py) ;;
+      *.py)
+        add_lane ruff
+        if [[ -f "$repo/$path" ]]; then py_files+=("$path"); fi
+        ;;
+    esac
+    case "$path" in
+      test-vectors/* | commitment-conformance-vectors/* | go/testdata/* | go/store/testdata/*)
+        go_all=1
+        add_lane python:3.12 store:3.12 ts:24 rust
+        # go vet and go test skip testdata, so only producer-interop.yml's
+        # driver build compiles the Go programs there (#873).
+        case "$path" in go/testdata/*) add_lane interop ;; esac
+        ;;
+      go/otelcollector/*) add_lane otel_collector ;;
+      capsulectl/*) add_lane capsulectl ;;
+      go/go.mod | go/go.sum | go/scripts/*) go_all=1 ;;
+      go/artifact/*/schema.sql) add_go_package "$path"; add_lane python:3.12 rust ;;
+      go/*.md) ;;
+      # The shared conformance suite is run by the backends' tests.
+      go/artifact/artifacttest/*) add_go_package go/artifact/x; go_pkgs=${go_pkgs/%.\/artifact/.\/artifact\/...} ;;
+      go/*) add_go_package "$path" ;;
+      docs/store/PORT-PARITY.tsv) add_go_package go/store/x ;;
+      rust/*)
+        add_lane rust
+        if [[ "$path" == rust/capsule-emit-store/* ]]; then add_go_package go/store/x; fi
+        ;;
+      python/capsule_evidence/otel* | python/pyproject.toml | python/tests/fixtures/go_collector_record.json)
+        add_lane python:3.12 store:3.12 otel_collector
+        ;;
+      python/*) add_lane python:3.12 store:3.12 ;;
+      python-store/*) add_lane store:3.12 ;;
+      ts/*) add_lane ts:24 ;;
+      # check_dataset.py reads the dataset; a change to either runs the dataset
+      # check, and the dataset is what every OTel quickstart's agent reads.
+      .github/scripts/check_dataset.py) add_lane example:claims-dataset ;;
+      witnesses.json | docs/adapters/* | docs/tutorials/fixtures/* | docs/schemas/* | .github/*.py | .github/releases.json | .github/workflows/tag-release.yml | .github/scripts/python_extras_tests.sh) add_lane python:3.12 ;;
+      scripts/store-interlock.sh) add_lane store_interlock ;;
+      examples/otel-collector/*) add_lane otel_collector ;;
+      # The quickstarts moved here from capsule-examples (examples.sh's two
+      # otel entries run every option of examples/otel/run.sh).
+      examples/otel/* | examples/claims-dataset/*)
+        add_lane python:3.12 example:otel-quickstarts example:otel-collector-quickstart
+        if [[ "$path" == examples/claims-dataset/* ]]; then add_lane example:claims-dataset; fi
+        ;;
+      # Each adapter folder has its own documented check (and CI workflow).
+      adapters/dapr/*) add_lane adapter_dapr ;;
+      adapters/buzz/*) add_lane adapter_buzz ;;
+      examples/*)
+        add_lane python:3.12
+        entry=${path#examples/}
+        entry=${entry%%/*}
+        entry=${entry%-listener}
+        entry=${entry%-capsule}
+        if [[ "$entries" == *" $entry "* ]]; then add_lane "example:$entry"; fi
+        if [[ "$path" == examples/a2a-ap2/boundary-seal/* ]]; then a2a_live=1; fi
+        ;;
+    esac
+    if [[ "$path" == test-vectors/otel/* ]]; then add_lane otel_collector; fi
+  done
+  if ((go_all)); then go_pkgs=./...; fi
+  if [[ -n "$go_pkgs" ]]; then add_lane go_light; fi
+}
+
+lanes=()
+if ((full)); then
+  lanes=(lints go otel_collector capsulectl python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust_full interop clean_room interlock ts:22 ts:24 extras adapter_dapr adapter_buzz)
+  entries=$(bash "$repo/.github/scripts/examples.sh" --list)
+  for entry in $entries; do lanes+=("example:$entry"); done
+else
+  changed=$(changed_files)
+  select_lanes <<< "$changed"
+fi
+echo "==> lanes: ${lanes[*]}${go_pkgs:+ (go packages: $go_pkgs)}"
 
 # ---- shared setup ---------------------------------------------------------
 #
@@ -150,8 +330,11 @@ reap_containers || echo "check.sh: could not look for old containers" >&2
 
 # checkout NAME URL SHA: a cached checkout of one commit. HEAD is checked on
 # every call, a cached one too, so the directory returned is at SHA; the .done
-# marker is written only after a new checkout passed that check.
-checkout() {
+# marker is written only after a new checkout passed that check. The cache is
+# shared by every run on the machine, so one run at a time does this for a
+# SHA; the lock file sits beside the directory, which a new checkout removes.
+checkout() { exclusive "$cache/$1-$3.lock" checkout_locked "$@"; }
+checkout_locked() {
   local dir="$cache/$1-$3"
   if [[ ! -e "$dir/.done" ]]; then
     rm -rf "$dir" || return 1
@@ -177,6 +360,24 @@ checkout_main() {
   local sha
   sha=$(resolve_main "$1") || return 1
   checkout "$1" "$git_base/$1.git" "$sha"
+}
+
+# export_checkout DIR DEST: the files of DIR's HEAD in a new directory DEST,
+# for a step that installs or builds there: runs share the cached checkout, so
+# none may write in it.
+export_checkout() {
+  mkdir "$2" || return 1
+  git -C "$1" archive HEAD | tar -xf - -C "$2"
+}
+
+# aac_export: agent-action-capsule's Python package, in an export of $aac_main
+# of its own for one pip install -e: lanes install at the same time, and an
+# editable install writes build metadata and bytecode into its source.
+aac_export() {
+  local dir
+  dir=$(mktemp -d "$tmp/aac.XXXXXX") || return 1
+  export_checkout "$aac_main" "$dir/src" || return
+  echo "$dir/src/python"
 }
 
 # node_home MAJOR: the latest Node MAJOR.x, as actions/setup-node resolves it,
@@ -254,19 +455,24 @@ wait_db() {
 # each get a database on one server, and a server per lane (six at once) is
 # OOM-killed on a 2 GiB Docker VM. The Go lane has a MySQL and a Postgres of its
 # own: it holds the database for most of the run (the coverage and race suites),
-# and its steps run one after the other. The Python and Rust lanes share one
-# MySQL and run their reset and test command under db_exclusive, so two lanes
-# never use its capsule_storage_test at once.
+# and its database steps run one after the other. The Python and Rust lanes share
+# one MySQL and run their reset and database tests under db_exclusive, so two
+# lanes never use its capsule_storage_test at once.
+# They share one Postgres the same way; the artifact store interlock uses
+# databases of its own on it.
 MYSQL_SMALL=(--performance-schema=OFF --innodb-buffer-pool-size=32M
   --innodb-log-buffer-size=4M --max-connections=50)
 # start_mysql NAME: "mysql" (shared) or "go-mysql". The shared server's cap is
 # higher: it was OOM-killed at 400m while the Python artifact store tests ran
 # their 16 MiB record.
+# Both also get glibc allocator settings that lower mysqld's anonymous memory:
+# at most two arenas, and large freed blocks go back to the kernel.
 start_mysql() {
   local memory=400m
   if [[ "$1" == mysql ]]; then memory=600m; fi
   start_db "$1" mysql:8.4 -p 127.0.0.1::3306 --memory="$memory" \
     -e MYSQL_ALLOW_EMPTY_PASSWORD=yes -e MYSQL_DATABASE=capsule_storage_test \
+    -e MALLOC_ARENA_MAX=2 -e MALLOC_MMAP_THRESHOLD_=131072 -e MALLOC_TRIM_THRESHOLD_=131072 \
     -- "${MYSQL_SMALL[@]}"
 }
 # The interlock's server is not on UTC, as in artifact-interlock.yml; it is
@@ -280,13 +486,25 @@ start_postgres() {
     -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=capsule_storage_test \
     -- -c shared_buffers=16MB -c max_connections=50
 }
+start_shared_postgres() {
+  start_db shared-postgres postgres:17 -p 127.0.0.1::5432 --memory=300m \
+    -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=capsule_storage_test \
+    -- -c shared_buffers=16MB -c max_connections=50
+}
 # reset_mysql NAME, reset_dbs (the shared server) and reset_go_dbs (the Go
 # lane's pair): an empty capsule_storage_test.
 reset_mysql() {
   dk exec "$(db "$1")" mysql -h127.0.0.1 -uroot \
     -e "DROP DATABASE IF EXISTS capsule_storage_test; CREATE DATABASE capsule_storage_test"
 }
-reset_dbs() { reset_mysql mysql; }
+reset_dbs() {
+  reset_mysql mysql
+  reset_postgres shared-postgres
+}
+reset_postgres() {
+  dk exec "$(db "$1")" psql -q -U postgres \
+    -c "DROP DATABASE IF EXISTS capsule_storage_test WITH (FORCE)" -c "CREATE DATABASE capsule_storage_test"
+}
 reset_go_dbs() {
   reset_mysql go-mysql
   dk exec "$(db go-postgres)" psql -q -U postgres \
@@ -299,8 +517,9 @@ exclusive() {
   local file=$1
   shift
   (
-    exec 9>> "$file"
-    perl -MFcntl=:flock -e 'open(my $f, ">&=", 9) or die "lock: $!"; flock($f, LOCK_EX) or die "lock: $!"'
+    # Called through $(...) too, where errexit is off: never run unlocked.
+    exec 9>> "$file" || exit 1
+    perl -MFcntl=:flock -e 'open(my $f, ">&=", 9) or die "lock: $!"; flock($f, LOCK_EX) or die "lock: $!"' || exit 1
     "$@"
   )
 }
@@ -312,6 +531,9 @@ db_exclusive() { exclusive "$tmp/db.lock" "$@"; }
 # lane_tree NAME: a fresh copy of the snapshot for a lane that installs
 # packages, runs npm ci or regenerates committed files, so that no two lanes
 # write the same paths. Neither has a .git.
+# The reading tar can stop at the end-of-archive marker while the writing tar
+# still has the rest of its last record to write; the cat takes it, or the
+# writer fails with "tar: Write error" (#748).
 snapshot() {
   local f
   mkdir -p "$tmp/snapshot" || return 1
@@ -319,33 +541,49 @@ snapshot() {
     while IFS= read -r -d '' f; do
       if [[ -e "$repo/$f" || -L "$repo/$f" ]]; then printf '%s\0' "$f"; fi
     done |
-    (cd "$repo" && tar --null -T - -cf -) | tar -xf - -C "$tmp/snapshot"
+    (cd "$repo" && tar --null -T - -cf -) | { tar -xf - -C "$tmp/snapshot" && cat > /dev/null; }
 }
 lane_tree() {
   cp -Rp "$tmp/snapshot" "$tmp/tree-$1" || return 1
   echo "$tmp/tree-$1"
 }
 
-echo "==> setup: databases, pinned and main checkouts, Node 22 and 24"
-start_mysql mysql
-start_mysql go-mysql
-start_postgres
-aac_ts=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git "$aac_ts_pin")
-aac_main=$(checkout_head agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git)
-cll=$(checkout_head checkpointed-local-log https://github.com/action-state-group/checkpointed-local-log.git)
-node_home 22 > /dev/null
-node_home 24 > /dev/null
-mysql_port=$(db_port mysql 3306)
-wait_db mysql "$mysql_port" mysql -h127.0.0.1 -uroot -e "SELECT 1"
-go_mysql_port=$(db_port go-mysql 3306)
-wait_db go-mysql "$go_mysql_port" mysql -h127.0.0.1 -uroot -e "SELECT 1"
-pg_port=$(db_port go-postgres 5432)
-wait_db go-postgres "$pg_port" pg_isready -h 127.0.0.1 -U postgres
+echo "==> setup: databases, checkouts and toolchains the lanes need"
+shared_mysql=0 go_dbs=0
+if has 'python:*' || has 'rust*'; then shared_mysql=1; start_mysql mysql; fi
+if has 'go*' || has capsulectl; then go_dbs=1; start_mysql go-mysql; start_postgres; fi
+shared_pg=0
+if ((shared_mysql)) || has interlock; then shared_pg=1; start_shared_postgres; fi
+if has 'ts:*'; then aac_ts=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git "$aac_ts_pin"); fi
+if has 'go*' || has 'python:*' || has 'store:*' || has inspect_ai || has extras || has interop; then
+  aac_main=$(checkout_head agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git)
+fi
+if has interop; then cll=$(checkout_head checkpointed-local-log https://github.com/action-state-group/checkpointed-local-log.git); fi
+if has 'ts:22'; then node_home 22 > /dev/null; fi
+if has 'ts:24' || has interop || has interlock; then node_home 24 > /dev/null; fi
+if ((shared_mysql)); then
+  mysql_port=$(db_port mysql 3306)
+  wait_db mysql "$mysql_port" mysql -h127.0.0.1 -uroot -e "SELECT 1"
+fi
+if ((go_dbs)); then
+  go_mysql_port=$(db_port go-mysql 3306)
+  wait_db go-mysql "$go_mysql_port" mysql -h127.0.0.1 -uroot -e "SELECT 1"
+  pg_port=$(db_port go-postgres 5432)
+  wait_db go-postgres "$pg_port" pg_isready -h 127.0.0.1 -U postgres
+fi
+if ((shared_pg)); then
+  shared_pg_port=$(db_port shared-postgres 5432)
+  wait_db shared-postgres "$shared_pg_port" pg_isready -h 127.0.0.1 -U postgres
+fi
 
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
+# Only the lanes whose tests use it.
+if has 'go*' || has 'python:*' || has 'store:*'; then ramdisk_start; fi
 export RUSTUP_TOOLCHAIN=$rust_toolchain
-rustup toolchain install --profile minimal -c clippy,rustfmt "$rust_toolchain" > /dev/null 2>&1 ||
-  rustup component add --toolchain "$rust_toolchain" clippy rustfmt
+if has 'rust*' || has interlock || has store_interlock; then
+  rustup toolchain install --profile minimal -c clippy,rustfmt "$rust_toolchain" > /dev/null 2>&1 ||
+    rustup component add --toolchain "$rust_toolchain" clippy rustfmt
+fi
 
 # ---- steps (each mirrors one CI job, same commands and flags) --------------
 
@@ -354,6 +592,8 @@ go_env() {
   export CAPSULE_STORAGE_TEST_DSN="root@tcp(127.0.0.1:$go_mysql_port)/capsule_storage_test?parseTime=true"
   export CAPSULE_STORAGE_TEST_POSTGRES_DSN="postgres://postgres@127.0.0.1:$pg_port/capsule_storage_test?sslmode=disable"
   export AAC_REPO=$aac_main
+  # t.TempDir follows GOTMPDIR before TMPDIR.
+  if [[ -n "${ramdisk:-}" ]]; then export TMPDIR=$ramdisk GOTMPDIR=$ramdisk; fi
 }
 
 # go.yml quality. CI diffs go.mod and go.sum against the commit after
@@ -378,48 +618,104 @@ go_test() {
   # go.yml: these read files outside the module, which the test cache does not recheck.
   go test -count=1 -run 'TestPortParity|TestRustCrateVendorsTheSameEpistemicTypes|TestRustFoldTableIsGos' ./store
 }
+# go_race db|nodb: go.yml's `go test -race ./...` in two parts, the packages
+# whose tests read a CAPSULE_STORAGE_TEST DSN and all the others, so the others
+# (go/store among them, the slowest) can run beside the coverage suite.
 go_race() {
   go_env
+  local pkg dir all db=() nodb=()
+  all=$(go list -f '{{.ImportPath}} {{.Dir}}' ./...)
+  while read -r pkg dir; do
+    if grep -qs CAPSULE_STORAGE_TEST "$dir"/*_test.go; then db+=("$pkg"); else nodb+=("$pkg"); fi
+  done <<< "$all"
+  ((${#db[@]} && ${#nodb[@]})) || { echo "check.sh: could not split the Go packages" >&2; return 1; }
+  if [[ "$1" == db ]]; then
+    reset_go_dbs
+    go test -race "${db[@]}"
+  else
+    unset CAPSULE_STORAGE_TEST_DSN CAPSULE_STORAGE_TEST_POSTGRES_DSN
+    go test -race "${nodb[@]}"
+  fi
+}
+
+# The light run's Go tests: the touched packages, plain and under the race
+# detector, uncached because some tests read files outside the module.
+go_light() {
+  go_env
   reset_go_dbs
-  go test -race ./...
+  # shellcheck disable=SC2086 # one package per word
+  go test -count=1 $go_pkgs
+  # shellcheck disable=SC2086
+  go test -count=1 -race $go_pkgs
+}
+
+# ruff alone, for a Python file no selected lane lints: the usual paths and the
+# changed files themselves.
+ruff_only() {
+  local py
+  py=$(venv ruff 3.12)
+  cd "$repo"
+  "$py/bin/pip" install -q -e "./python[dev]"
+  "$py/bin/python" -m ruff check --config python/pyproject.toml python .github examples commitment-conformance-vectors test-vectors docs rust ${py_files[@]+"${py_files[@]}"}
 }
 
 # python.yml test, for one Python version.
 python_test() {
-  local v=$1 py
+  local v=$1 py aac
   py=$(venv "py$v" "$v")
   export PATH="$py/bin:$PATH" # the tests run the package's console scripts
-  export CAPSULE_STORAGE_TEST_MYSQL="127.0.0.1:$mysql_port"
   cd "$repo/python"
   if [[ "$v" == 3.12 ]]; then
     "$py/bin/pip" install -q "git+https://github.com/action-state-group/capsule-anchor.git"
   fi
   "$py/bin/pip" install -q -e ".[dev,agentgateway,langchain,agno,otel]"
-  "$py/bin/pip" install -q --upgrade -e "$aac_main/python[anchor,envelope]"
+  aac=$(aac_export)
+  "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
   echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -c "import agent_action_capsule as a;
 assert a.DEFAULT_SPEC_VERSION == 'draft-mih-scitt-agent-action-capsule-05', a.DEFAULT_SPEC_VERSION;
 print(a.__file__, a.DEFAULT_SPEC_VERSION)"
   (cd "$repo" && "$py/bin/python" -m ruff check --config python/pyproject.toml python .github examples commitment-conformance-vectors test-vectors docs rust)
-  db_exclusive python_pytest "$py"
+  # Only the files that use MySQL or Postgres take the database lock; the rest of the suite
+  # runs beside the other lanes, without the servers' addresses.
+  local f db_files=() ignore=()
+  for f in $(grep -lE 'CAPSULE_STORAGE_TEST_|(from|import) test_(artifact_store|sql_ledger)' tests/*.py); do
+    db_files+=("$f")
+    ignore+=("--ignore=$f")
+  done
+  ((${#db_files[@]})) || { echo "check.sh: found no database test files" >&2; return 1; }
+  # Both parts run, whichever fails (not with ||, which would turn errexit off
+  # inside them).
+  local rest db
+  set +e
+  env -u CAPSULE_STORAGE_TEST_MYSQL -u CAPSULE_STORAGE_TEST_POSTGRES ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q "${ignore[@]}"
+  rest=$?
+  (set -e; db_exclusive python_mysql_pytest "$py" "${db_files[@]}")
+  db=$?
+  set -e
+  ((rest == 0 && db == 0)) || exit 1
   "$py/bin/python" -m pytest -q ../.github/test_leak_lint.py
   "$py/bin/python" -m pytest -q ../.github/test_hostname_lint.py
   "$py/bin/python" -m pytest -q ../.github/test_release.py
 }
 
-python_pytest() {
+python_mysql_pytest() {
+  local py=$1
+  shift
   reset_dbs
-  "$1/bin/python" -m pytest -q
+  CAPSULE_STORAGE_TEST_MYSQL="127.0.0.1:$mysql_port" CAPSULE_STORAGE_TEST_POSTGRES="127.0.0.1:$shared_pg_port" \
+    env ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q "$@"
 }
 
 # python.yml inspect-ai.
 python_inspect_ai() {
-  local py
+  local py aac
   py=$(venv inspect 3.12)
   export PATH="$py/bin:$PATH"
   cd "$repo/python"
   "$py/bin/pip" install -q -e ".[dev,inspect-ai]"
-  "$py/bin/pip" install -q --upgrade -e "$aac_main/python[anchor,envelope]"
+  aac=$(aac_export)
+  "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
   echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -c "import agent_action_capsule as a;
 assert a.DEFAULT_SPEC_VERSION == 'draft-mih-scitt-agent-action-capsule-05', a.DEFAULT_SPEC_VERSION;
@@ -430,11 +726,12 @@ print(a.__file__, a.DEFAULT_SPEC_VERSION)"
 
 # python.yml extras, one entry (--full only).
 python_extras() {
-  local py
+  local py aac
   py=$(venv "extras-$1" 3.12)
   export PATH="$py/bin:$PATH"
   cd "$repo/python"
-  "$py/bin/pip" install -q --upgrade -e "$aac_main/python[anchor,envelope]"
+  aac=$(aac_export)
+  "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
   echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   bash ../.github/scripts/python_extras_tests.sh "$1" "$py/bin/python"
 }
@@ -443,7 +740,7 @@ python_extras() {
 ts_test() {
   local node
   node=$(node_home "$1")
-  export PATH="$node/bin:$PATH" AAC_ROOT=$aac_ts CAPSULE_EMIT_GO_ROOT=../go ARTIFACT_MYSQL_TEST=1
+  export PATH="$node/bin:$PATH" AAC_ROOT=$aac_ts CAPSULE_EMIT_GO_ROOT=../go ARTIFACT_MYSQL_TEST=1 ARTIFACT_POSTGRES_TEST=1
   cd "$repo/ts"
   node --version
   npm ci
@@ -453,9 +750,11 @@ ts_test() {
   # Local only: the MySQL conformance case runs against MySQL in Docker's Linux
   # VM on a Mac and takes about 14 s there, over vitest's 5 s default (it
   # passes under it on CI's Linux runners). Same tests and assertions;
-  # https://github.com/action-state-group/capsule-emit/issues/485
+  # https://github.com/action-state-group/capsule-evidence/issues/485
   # Its MySQL tests start a default-sized MySQL container of their own, so the
   # two Node versions take turns.
+  # A MySQL container that fails there is recorded in this file (#708).
+  export ARTIFACT_MYSQL_DIAGNOSTICS="$cache/failures/$run_token/mysql-node$1.log"
   exclusive "$tmp/ts-mysql.lock" npm test -- --testTimeout=60000
   npm run build
   node scripts/check-packed-consumer.mjs
@@ -463,14 +762,15 @@ ts_test() {
 
 # python.yml store, for one Python version.
 python_store() {
-  local py
+  local py aac
   py=$(venv "store$1" "$1")
   cd "$repo"
   "$py/bin/pip" install -q -e ./python -e "./python-store[test]" ruff
-  "$py/bin/pip" install -q --upgrade -e "$aac_main/python[anchor,envelope]"
+  aac=$(aac_export)
+  "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
   echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -m ruff check --config python-store/pyproject.toml python-store
-  (cd python-store && "$py/bin/python" -m pytest -q)
+  (cd python-store && env ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q)
 }
 
 # store-interlock.yml: the shelf written by one language and continued by
@@ -489,21 +789,24 @@ rust_test() {
   cargo fmt --all --check
   cargo clippy --locked --all-targets -- -D warnings
   cargo test --locked
-  cargo test --locked -p capsule-emit
-  cargo clippy --locked -p capsule-emit-store --all-targets --all-features -- -D warnings
-  cargo test --locked -p capsule-emit-store --all-features
+  cargo test --locked -p capsule-evidence
+  cargo clippy --locked -p capsule-evidence-store --all-targets --all-features -- -D warnings
+  cargo test --locked -p capsule-evidence-store --all-features
 }
 
 # rust.yml artifact-store.
 rust_artifact_store() {
   export CAPSULE_STORAGE_TEST_MYSQL="127.0.0.1:$mysql_port"
+  export CAPSULE_STORAGE_TEST_POSTGRES="127.0.0.1:$shared_pg_port"
   cd "$repo/rust"
-  cargo clippy --locked -p capsule-emit-artifact --all-targets --all-features -- -D warnings
+  cargo clippy --locked -p capsule-evidence-artifact --all-targets --all-features -- -D warnings
+  # Build before taking the lock, so it is held only while the tests run.
+  cargo test --locked -p capsule-evidence-artifact --all-features --no-run
   db_exclusive rust_artifact_tests
 }
 rust_artifact_tests() {
   reset_dbs
-  cargo test --locked -p capsule-emit-artifact --all-features
+  cargo test --locked -p capsule-evidence-artifact --all-features
 }
 
 # rust.yml conformance, against scitt-cose and capsule-anchor at their main,
@@ -517,18 +820,20 @@ rust_conformance() {
   anchor_sha=$(git -C "$anchor" rev-parse HEAD)
   echo "used  rust conformance: action-state-group/scitt-cose main $scitt_sha, action-state-group/capsule-anchor main $anchor_sha" >> "$tmp/results/$lane"
   ref=$(venv rust-ref 3.12)
-  (cd "$repo/python" && "$ref/bin/pip" install -q . "$anchor")
-  "$ref/bin/python" -c "import scitt_cose, agent_action_capsule, capsule_emit, capsule_anchor.app, uvicorn"
+  # The install builds in its source, and the conformance server runs in it.
+  export_checkout "$anchor" "$tmp/anchor"
+  (cd "$repo/python" && "$ref/bin/pip" install -q . "$tmp/anchor")
+  "$ref/bin/python" -c "import scitt_cose, agent_action_capsule, capsule_evidence, capsule_anchor.app, uvicorn"
   export AAC_PYTHON="$ref/bin/python"
   cd "$repo/rust"
   local scripts="$PWD/capsule-emit/tests/scripts" log="$tmp/conformance.log"
   : > "$log"
-  run() { cargo test --locked -p capsule-emit --test "$1" -- --ignored --nocapture 2>&1 | tee -a "$log"; }
+  run() { cargo test --locked -p capsule-evidence --test "$1" -- --ignored --nocapture 2>&1 | tee -a "$log"; }
   AAC_VERIFY_LEDGER_SCRIPT="$scripts/verify_rust_ledger.py" run chain_ledger_conformance
   AAC_CHECKPOINT_VERIFY_SCRIPT="$scripts/checkpoint_invariance_check.py" run checkpoint_invariance
   AAC_SETTLEMENT_VERIFY_SCRIPT="$scripts/verify_rust_settlement.py" run settlement_conformance
   AAC_VERIFY_SCRIPT="$scripts/verify_rust_capsule.py" AAC_GO_VERIFY_DIR="$scitt/scitt-cose-go-verify" run cross_language_conformance
-  AAC_VERIFY_ANCHOR_RECEIPT_SCRIPT="$scripts/verify_anchor_receipt.py" CAPSULE_ANCHOR_DIR="$anchor/packages" run anchor_conformance
+  AAC_VERIFY_ANCHOR_RECEIPT_SCRIPT="$scripts/verify_anchor_receipt.py" CAPSULE_ANCHOR_DIR="$tmp/anchor/packages" run anchor_conformance
   if grep -i "skipping" "$log"; then
     echo "a conformance test skipped itself" >&2
     exit 1
@@ -539,34 +844,38 @@ rust_conformance() {
 rust_package() {
   cd "$repo/rust"
   python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml
-  cargo package --list -p capsule-emit
-  cargo package --list -p capsule-emit-artifact
-  cargo publish --locked --dry-run -p capsule-emit-artifact
+  cargo package --list -p capsule-evidence
+  cargo package --list -p capsule-evidence-artifact
+  cargo publish --locked --dry-run -p capsule-evidence-artifact
   # As in rust.yml: only when every workspace dependency is on crates.io.
   if grep -q '^  DEPS_ON_CRATES_IO: "true"' ../.github/workflows/rust.yml; then
-    cargo publish --dry-run -p capsule-emit
+    cargo publish --locked --dry-run -p capsule-evidence
   fi
 }
 
 # producer-interop.yml (main and nightly in CI). The vector generator rewrites
 # committed vectors under go/testdata, so it runs in its lane's own tree.
 producer_interop() {
-  local py node24_home
+  local py aac node24_home cll_run="$tmp/cll"
+  export_checkout "$cll" "$cll_run"
+  # npm ci --prefix fails through a symlink, and macOS's mktemp path has one.
+  cll_run=$(cd "$cll_run" && pwd -P)
   py=$(venv interop 3.12)
   node24_home=$(node_home 24)
   cd "$repo"
   export PATH="$py/bin:$node24_home/bin:$PATH"
   export AAC_REPO=$aac_main CAPSULE_EMIT_TS_ROOT="$repo/ts" CAPSULE_EMIT_GO_ROOT="$repo/go"
-  export CLL_GO_ROOT="$cll/go" CLL_TS_ROOT="$cll/ts"
-  python -m pip install -q -e "$aac_main/python"
+  export CLL_GO_ROOT="$cll_run/go" CLL_TS_ROOT="$cll_run/ts"
+  aac=$(aac_export)
+  python -m pip install -q -e "$aac"
   python -m pip install -q -e ./python
-  python -m pip install -q -e "$cll/python"
+  python -m pip install -q -e "$cll_run/python"
   python go/testdata/capsule-emit/format4-interop/scripts/generate_vectors.py
   (cd go && scripts/check-format4-interop.sh)
   (cd ts && npm ci && npm run test:interop)
   npm --prefix ts run build
-  npm --prefix "$cll/ts" ci
-  npm --prefix "$cll/ts" run build
+  npm --prefix "$cll_run/ts" ci
+  npm --prefix "$cll_run/ts" run build
   (cd go && scripts/check-producer-cll-interop.sh)
 }
 
@@ -600,7 +909,7 @@ PY
   ((fail == 0))
   CAPSULE_WITNESS=off LED_PATH="$tmp/led_path" "$room/bin/python" - << 'PY'
 import os, tempfile
-from capsule_emit import seal
+from capsule_evidence import seal
 led = os.environ["LEDGER"] = os.path.join(tempfile.mkdtemp(), "ledger")
 seal({"vendor": "Frobozz", "total": "1240.19"}, action="write_order", operator="acme", developer="a@1", ledger=led)
 seal({"status": "ok"}, action="confirm", operator="acme", developer="a@1", ledger=led)
@@ -626,8 +935,8 @@ import tempfile
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 
-from capsule_emit import read_ledger
-from capsule_emit.otel import CapsuleOTelSpanExporter
+from capsule_evidence import read_ledger
+from capsule_evidence.otel import CapsuleOTelSpanExporter
 
 ledger = os.path.join(tempfile.mkdtemp(), "ledger")
 exporter = CapsuleOTelSpanExporter(operator="acme", developer="dogfood@v1", ledger=ledger)
@@ -656,10 +965,16 @@ artifact_interlock() {
   node24_home=$(node_home 24)
   export PATH="$py/bin:$node24_home/bin:$PATH"
   export LANGUAGES="go ts python rust" CAPSULE_STORAGE_TEST_MYSQL="127.0.0.1:$interlock_port"
+  export CAPSULE_STORAGE_TEST_POSTGRES="127.0.0.1:$shared_pg_port"
   cd "$repo"
-  pip install -q "PyMySQL==1.2.3" -e "./python"
+  # cargo keeps a binary that is newer than its sources, and this tree is a
+  # copy that keeps their old times: without this, a build another checkout left
+  # in the shared target would run in place of this one's. Touched here, under
+  # the target's lock. find does not follow the rust/target link.
+  find rust -type f -exec touch {} +
+  pip install -q "PyMySQL==1.2.3" "psycopg[binary]==3.3.9" -e "./python"
   (cd ts && npm ci && npm run build)
-  for format in jsonl sqlite mysql; do
+  for format in jsonl sqlite mysql postgres; do
     echo "--- interlock ($format)"
     .github/scripts/artifact-store-interlock.sh "$format"
     for inject in report storage read classes; do
@@ -752,9 +1067,43 @@ a2a_controls() {
   py=$(venv a2a 3.12)
   cd "$repo"
   "$py/bin/python" -m unittest discover -s examples/a2a-ap2/boundary-seal -p "test_*.py" -v
-  if ((full)); then
+  if ((full || a2a_live)); then
     "$py/bin/python" examples/a2a-ap2/boundary-seal/check_controls.py
+    a2a_image
   fi
+}
+
+# a2a-controls.yml's "the server image builds and starts": the image installs a
+# released package from PyPI, so a change that only works against the checkout
+# fails here and nowhere else (#873). The container is named and labelled like a
+# database, so the EXIT trap removes it.
+a2a_image() {
+  local name image rc=0
+  name=$(db boundary-seal)
+  # The image tag carries the run's unique token, not only a pid, so two hosts
+  # on one daemon never share it.
+  image=$(printf 'capsule-emit-check-%s-boundary-seal' "${run_token:-$$}" | tr '[:upper:]' '[:lower:]')
+  a2a_built=0 a2a_started=0
+  a2a_image_run "$name" "$image" || rc=$?
+  # The name carries this run's pid, as every container of this script does;
+  # only what this step created is removed, whatever failed.
+  if ((a2a_started)); then dk rm -f "$name" > /dev/null 2>&1 || true; fi
+  if ((a2a_built)); then dk rmi -f "$image" > /dev/null 2>&1 || true; fi
+  return "$rc"
+}
+a2a_image_run() {
+  local name=$1 image=$2 probe out=
+  dk build -q -t "$image" examples/a2a-ap2/boundary-seal/server > /dev/null || return 1
+  a2a_built=1
+  dk run -d --rm --name "$name" "${run_labels[@]}" --network none "$image" > /dev/null || return 1
+  a2a_started=1
+  probe="import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=2).read().decode())"
+  for _ in $(seq 30); do
+    out=$(dk exec "$name" python -c "$probe" 2> /dev/null) && break
+    sleep 1
+  done
+  dk logs "$name"
+  [[ "$out" == '{"status":"ok"}' ]]
 }
 
 # examples.yml, for one entry of .github/scripts/examples.sh.
@@ -766,7 +1115,8 @@ example() {
 
 # ---- run --------------------------------------------------------------------
 #
-# Lanes run at the same time; the steps in a lane run in order. Lanes that only
+# Lanes run at the same time; the steps in a lane run in order, except in the Go
+# lane, where the race tests that need no database run beside coverage. Lanes that only
 # read the working tree run in it (go: go_quality restores go.mod and go.sum
 # before the tests start; rust: cargo locks its target directory). Every other
 # lane works in its own copy (lane_tree). Each lane's output goes to its own log,
@@ -808,9 +1158,35 @@ lane_lints() {
   step "a2a controls" a2a_controls
 }
 lane_go() {
+  local race_pid
   step "go quality" go_quality
-  step "go test (coverage)" go_test
-  step "go race" go_race
+  # Some tests rewrite committed fixtures when asked to; the two suites must
+  # then take turns.
+  # Not `env | grep -q`: under pipefail its early exit fails the pipeline.
+  local v rewrite=0
+  for v in $(compgen -e); do
+    case $v in EB_WRITE_* | EVIDENCEBOOK_* | UPDATE_* | CAPSULE_EMIT_UPDATE_*) rewrite=1 ;; esac
+  done
+  if [[ "${GOFLAGS:-}" == *-update* ]]; then rewrite=1; fi
+  if ((rewrite)); then
+    step "go test (coverage)" go_test
+    step "go race" go_race nodb
+  else
+    step "go race" go_race nodb > "$tmp/go-race.log" 2>&1 &
+    race_pid=$!
+    step "go test (coverage)" go_test
+    wait "$race_pid" || return 1
+    cat "$tmp/go-race.log"
+  fi
+  step "go race (database packages)" go_race db
+}
+lane_go_light() {
+  step "go quality" go_quality
+  step "go test and race ($go_pkgs)" go_light
+}
+lane_ruff() {
+  repo=$(lane_tree ruff) || return 1
+  step "ruff" ruff_only
 }
 lane_python() {
   repo=$(lane_tree "py$1") || return 1
@@ -830,6 +1206,9 @@ lane_inspect_ai() {
 lane_rust() {
   step "rust test" rust_test
   step "rust artifact store" rust_artifact_store
+}
+lane_rust_full() {
+  lane_rust
   step "rust conformance" rust_conformance
   step "rust package" rust_package
 }
@@ -879,6 +1258,54 @@ lane_otel_collector() {
   repo=$(lane_tree otelcol) || return 1
   step "otel collector" otel_collector
 }
+# The capsulectl module (its own go.mod, as go/otelcollector has): formatting,
+# module files, vet and tests, run from a clean tree of HEAD.
+capsulectl_check() {
+  need jq sha256sum python3 || return 1
+  # The ledger tests that need MySQL and PostgreSQL, and the Go/Python agreement
+  # tests, skip without these (capsule-cli's CI sets the same).
+  dk exec "$(db go-mysql)" mysql -uroot -e "CREATE DATABASE IF NOT EXISTS capsule_cli_test" || return 1
+  dk exec "$(db go-postgres)" psql -q -U postgres -c "DROP DATABASE IF EXISTS capsule_cli_test" -c "CREATE DATABASE capsule_cli_test" || return 1
+  export CAPSULE_CLI_TEST_MYSQL_PORT=$go_mysql_port CAPSULE_CLI_TEST_POSTGRES_PORT=$pg_port
+  cd "$repo/capsulectl"
+  CAPSULECTL_TEST_PYTHON=$(bash scripts/python-verifiers.sh) || return 1
+  export CAPSULECTL_TEST_PYTHON
+  test -z "$(gofmt -l .)"
+  # The lane tree is not a git checkout: compare the module files before and after.
+  cp go.mod "$tmp/capsulectl.go.mod" && cp go.sum "$tmp/capsulectl.go.sum"
+  go mod tidy
+  cmp go.mod "$tmp/capsulectl.go.mod" && cmp go.sum "$tmp/capsulectl.go.sum"
+  go vet ./...
+  go test -count=1 ./...
+}
+lane_capsulectl() {
+  repo=$(lane_tree capsulectl) || return 1
+  step "capsulectl" capsulectl_check
+}
+# adapters/dapr and adapters/buzz: each folder's own documented check, the one
+# its adapter-*.yml workflow runs. The dapr module is separate from go/, so
+# this is the only lane that tests its packages. Its check compares go.mod and
+# go.sum with the index (git diff --exit-code), and a lane tree has no .git:
+# index the files first. No commit, so no git identity is needed.
+adapter_dapr_check() {
+  need go git || return 1
+  cd "$repo/adapters/dapr" || return 1
+  git init -q && git add go.mod go.sum || return 1
+  bash scripts/check.sh
+}
+lane_adapter_dapr() {
+  repo=$(lane_tree adapter-dapr) || return 1
+  step "adapters/dapr" adapter_dapr_check
+}
+adapter_buzz_check() {
+  need go uv || return 1
+  cd "$repo/adapters/buzz" || return 1
+  bash scripts/check.sh
+}
+lane_adapter_buzz() {
+  repo=$(lane_tree adapter-buzz) || return 1
+  step "adapters/buzz" adapter_buzz_check
+}
 lane_ts() {
   repo=$(lane_tree "ts$1") || return 1
   step "typescript (node $1)" ts_test "$1"
@@ -886,9 +1313,6 @@ lane_ts() {
 
 snapshot
 
-lanes=(lints go otel_collector python:3.9 python:3.12 store:3.10 store:3.12 store_interlock inspect_ai rust interop clean_room interlock ts:22 ts:24)
-while IFS= read -r entry; do lanes+=("example:$entry"); done < <(bash "$repo/.github/scripts/examples.sh" --list)
-if ((full)); then lanes+=(extras); fi
 pids=()
 lanes_running=1
 for spec in "${lanes[@]}"; do
@@ -926,6 +1350,15 @@ for spec in "${lanes[@]}"; do
   fi
 done
 
+# failure_records: names the containers this run recorded when they failed.
+# Unlike last-run, the next run keeps them.
+failure_records() {
+  local f
+  for f in "$cache/failures/$run_token"/*.log; do
+    if [[ -f "$f" ]]; then echo "failed container record: $f"; fi
+  done
+}
+
 # Keep every lane's log, passing ones included, until the next run.
 rm -rf "$cache/last-run" && cp -R "$tmp/logs" "$cache/last-run" || true
 
@@ -935,6 +1368,7 @@ for spec in "${lanes[@]}"; do
   lane=${spec/:/-}
   cat "$tmp/results/$lane" 2> /dev/null || echo "FAIL  lane $lane recorded no step"
 done
+failure_records
 if ((failed)); then
   echo "check.sh: $failed lane(s) failed" >&2
   exit 1

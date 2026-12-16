@@ -2,8 +2,8 @@
 """Generate capsule-emit's own producer-envelope conformance vectors.
 
 Deterministic: a fixed test seed (never a production signing key) drives
-``capsule_emit.signing.LocalKeypairSigner`` end to end through the SAME
-code path ``seal()`` uses (``capsule_emit.signing.sign_producer_envelope``,
+``capsule_evidence.signing.LocalKeypairSigner`` end to end through the SAME
+code path ``seal()`` uses (``capsule_evidence.signing.sign_producer_envelope``,
 which reuses ``scitt_cose.cose_sign1.sign_sign1`` for the COSE/CBOR
 machinery) -- these are not hand-built envelopes, they are exactly what a
 real ``seal()`` call produces, with the key material pinned for
@@ -41,7 +41,7 @@ def _fixed_signer():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-    from capsule_emit.signing import LocalKeypairSigner
+    from capsule_evidence.signing import LocalKeypairSigner
 
     private_key = Ed25519PrivateKey.from_private_bytes(bytes(range(32)))
     pem = private_key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
@@ -61,8 +61,8 @@ _CASES = (
 
 
 def _write_case(signer, case_dir: Path, spec_version: str) -> dict:
-    from capsule_emit.canonicalization import compute_capsule_id
-    from capsule_emit.signing import sign_producer_envelope
+    from capsule_evidence.canonicalization import compute_capsule_id
+    from capsule_evidence.signing import sign_producer_envelope
 
     # A minimal, deterministic capsule body -- the exact field set does not
     # matter to the producer-envelope profile (it only ever signs the raw

@@ -11,8 +11,8 @@ import json
 import pytest
 from conftest import FakeLogSource, synthetic_capsule
 
-from capsule_emit.checkpoint import CheckpointConfig, MmrLedger
-from capsule_emit.checkpoint.emit import (
+from capsule_evidence.checkpoint import CheckpointConfig, MmrLedger
+from capsule_evidence.checkpoint.emit import (
     DEFAULT_TS_URL,
     EXAMPLE_CONFIG_TOML,
     STUB_MARKER,
@@ -362,7 +362,7 @@ def test_verify_witness_stamp_tristate_unpinned_ts_is_unverified_not_invalid():
     evidence of forgery, only evidence we cannot check. This is the state
     ``verify_bundle``/``verify_disclosure`` key off of to avoid false-
     accusing a self-hosted/zero-egress TS deployment."""
-    from capsule_emit.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
+    from capsule_evidence.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
 
     cp = _cp_for_stamp_tests()
     genuine = _genuine_witness_record(cp)  # ts_url defaults to a non-pinned host
@@ -374,7 +374,7 @@ def test_verify_witness_stamp_tristate_unpinned_ts_is_unverified_not_invalid():
 def test_verify_witness_stamp_tristate_pinned_good_stamp_is_witnessed():
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_private_key
 
-    from capsule_emit.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
+    from capsule_evidence.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
 
     cp = _cp_for_stamp_tests()
     genuine = _genuine_witness_record(cp)
@@ -392,7 +392,7 @@ def test_verify_witness_stamp_tristate_pinned_forged_signature_is_invalid():
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-    from capsule_emit.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
+    from capsule_evidence.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
 
     cp = _cp_for_stamp_tests()
     genuine = _genuine_witness_record(cp)  # signed with _TEST_TS_PRIVATE_KEY_PEM
@@ -407,7 +407,7 @@ def test_verify_witness_stamp_tristate_pinned_forged_signature_is_invalid():
 def test_verify_witness_stamp_tristate_garbage_receipt_is_invalid_even_unpinned():
     """Structural corruption is INVALID regardless of pin status -- this is
     not identity ambiguity, it is not even a well-formed stamp."""
-    from capsule_emit.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
+    from capsule_evidence.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
 
     cp = _cp_for_stamp_tests()
     entry_hash = hashlib.sha256(bytes.fromhex(cp.digest())).hexdigest()
@@ -422,7 +422,7 @@ def test_verify_witness_stamp_tristate_garbage_receipt_is_invalid_even_unpinned(
 def test_no_witness_has_a_built_in_key():
     """A stamp is trusted only under a key the caller supplies -- whatever its
     URL, including cll's deprecated DEFAULT_TS_URL."""
-    from capsule_emit.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
+    from capsule_evidence.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
 
     cp = _cp_for_stamp_tests()
     genuine = _genuine_witness_record(cp, DEFAULT_TS_URL)
@@ -490,7 +490,7 @@ def test_default_ts_public_key_pem_matches_its_recorded_key_id():
     endpoints publish for the live signing key."""
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_public_key
 
-    from capsule_emit.checkpoint.emit import DEFAULT_TS_PUBLIC_KEY_ID, DEFAULT_TS_PUBLIC_KEY_PEM
+    from capsule_evidence.checkpoint.emit import DEFAULT_TS_PUBLIC_KEY_ID, DEFAULT_TS_PUBLIC_KEY_PEM
 
     raw = load_pem_public_key(DEFAULT_TS_PUBLIC_KEY_PEM).public_bytes(Encoding.Raw, PublicFormat.Raw)
     assert len(raw) == 32
@@ -626,7 +626,7 @@ _FAKE_COSE_BYTES = b"\xd2\x84\xa0\xa0\xf6\xa0"  # not a valid COSE_Sign1 -- opaq
 def test_register_checkpoint_sends_to_the_url_given_verbatim(monkeypatch):
     """There is no default witness and no host alias: the request goes to
     exactly the URL the caller passes, recorded as given."""
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     captured = {}
 
@@ -654,7 +654,7 @@ def test_register_checkpoint_sends_to_the_url_given_verbatim(monkeypatch):
         "the COSE-wire checkpoint bytes must be sent verbatim as the request "
         "body to /checkpoints, never re-encoded as JSON"
     )
-    from capsule_emit.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE
+    from capsule_evidence.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE
 
     assert captured["content_type"] == CLL_CHECKPOINT_CONTENT_TYPE
     assert witness_record.ts_url == public
@@ -663,7 +663,7 @@ def test_register_checkpoint_sends_to_the_url_given_verbatim(monkeypatch):
 
 
 def test_register_checkpoint_explicit_non_default_url_is_never_rewritten(monkeypatch):
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     captured = {}
 
@@ -692,7 +692,7 @@ def test_register_checkpoint_never_dispatches_to_register_route(monkeypatch):
     """The default checkpoint-witness path must never touch /register (the
     explicit opt-in, plain-digest route) -- privacy is enforced at the route
     level, and this is the one function that makes the network call."""
-    from capsule_emit.checkpoint import emit as emit_mod
+    from capsule_evidence.checkpoint import emit as emit_mod
 
     captured_urls = []
 

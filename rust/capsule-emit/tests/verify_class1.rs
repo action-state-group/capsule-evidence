@@ -7,8 +7,10 @@
 
 use std::collections::HashSet;
 
-use capsule_emit::cose::{build_signed_statement, verify_producer_envelope, SignedStatementInput};
-use capsule_emit::verify::{verify_offline, VerifyReport};
+use capsule_evidence::cose::{
+    build_signed_statement, verify_producer_envelope, SignedStatementInput,
+};
+use capsule_evidence::verify::{verify_offline, VerifyReport};
 use serde_json::{json, Value};
 
 const KEY: [u8; 32] = [7; 32];
@@ -23,7 +25,7 @@ fn offline_with(sealed: &Value, store: Option<&HashSet<String>>) -> VerifyReport
         .to_string();
     let statement = build_signed_statement(
         &SignedStatementInput {
-            payload: &capsule_emit::capsule::payload_bytes(sealed),
+            payload: &capsule_evidence::capsule::payload_bytes(sealed),
             issuer: "example-issuer",
             subject: &id,
             content_type: "application/json",
@@ -62,10 +64,10 @@ fn record() -> Value {
 /// `capsule` with its id recomputed and its producer envelope attached, as a
 /// producer that signs whatever it is handed would.
 fn seal(mut capsule: Value) -> Value {
-    let id = capsule_emit::jcs::compute_capsule_id(&capsule).expect("id");
+    let id = capsule_evidence::jcs::compute_capsule_id(&capsule).expect("id");
     capsule["capsule_id"] = json!(id);
     let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
-    capsule_emit::capsule::attach_producer_envelope(&mut capsule, &key).expect("envelope");
+    capsule_evidence::capsule::attach_producer_envelope(&mut capsule, &key).expect("envelope");
     capsule
 }
 

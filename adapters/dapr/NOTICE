@@ -1,0 +1,17 @@
+capsule-emit-dapr
+Copyright 2026 Action State Group, Inc.
+
+This product includes software developed at Action State Group, Inc.
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+--------------------------------------------------------------------------
+Third-party and vendored material
+--------------------------------------------------------------------------
+
+github.com/action-state-group/capsule-evidence/go
+    Builds and verifies the format-4 Agent Action Capsule (emit.Build,
+    emit.VerifyCapsule, emit.DigestJSON). Licensed under Apache-2.0.
+    Consumed as a Go module dependency; see go.mod for the pinned version.
+    It in turn uses github.com/action-state-group/agent-action-capsule/go
+    (BSD-3-Clause).

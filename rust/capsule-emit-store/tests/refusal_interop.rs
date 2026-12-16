@@ -1,11 +1,11 @@
-//! A refusal signed by the Python implementation (`capsule_emit`'s
+//! A refusal signed by the Python implementation (`capsule_evidence`'s
 //! `evidence_request.Refusal`, key generated fresh and discarded) verifies
 //! here unchanged. The vector is this repository's
 //! `testdata/refusal-interop/refusal.json`, the one the Go implementation
 //! checks in its own refusal interop test, read in place so the
 //! implementations agree on the signing body.
 
-use capsule_emit_store::request::{Refusal, RefusalError};
+use capsule_evidence_store::request::{Refusal, RefusalError};
 
 fn vector() -> Refusal {
     let text = include_str!("../../../go/store/testdata/refusal-interop/refusal.json");

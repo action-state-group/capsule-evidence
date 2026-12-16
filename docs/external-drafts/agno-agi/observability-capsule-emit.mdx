@@ -1,6 +1,6 @@
-<!-- DRAFT for upstream agno-agi/agno docs/.../observability/capsule-emit.mdx — post via Jody-dispatch, do not treat as a capsule-emit doc -->
+<!-- DRAFT for upstream agno-agi/agno docs/.../observability/capsule-evidence.mdx — post via Jody-dispatch, do not treat as a capsule-evidence doc -->
 ---
-title: Agent Action Capsule (capsule-emit) Integration
+title: Agent Action Capsule (capsule-evidence) Integration
 description: Sealed, content-addressed evidence records for agent runs — a two-record capsule chain per tool call, with digest anchoring to a transparency log for tamper-evidence.
 icon: file-shield
 mode: "wide"
@@ -8,7 +8,7 @@ mode: "wide"
 
 # Agent Action Capsule Overview
 
-[capsule-emit](https://github.com/action-state-group/capsule-evidence) records each tool call in an Agno agent run as a chain of **Agent Action Capsules**: a *planned* capsule sealed before the tool runs, then a *confirmed* (or *errored*) capsule sealed when it returns, chained to the planned one by capsule id. Capsules are audit and compliance evidence for what an agent actually did — complementary to tracing.
+[capsule-evidence](https://github.com/action-state-group/capsule-evidence) records each tool call in an Agno agent run as a chain of **Agent Action Capsules**: a *planned* capsule sealed before the tool runs, then a *confirmed* (or *errored*) capsule sealed when it returns, chained to the planned one by capsule id. Capsules are audit and compliance evidence for what an agent actually did — complementary to tracing.
 
 Two verification layers, deliberately distinct:
 
@@ -27,16 +27,16 @@ Two verification layers, deliberately distinct:
 ## Setup Instructions
 
 <Steps>
-    <Step title="Install capsule-emit with the Agno extra">
+    <Step title="Install capsule-evidence with the Agno extra">
       ```shell
-      pip install "capsule-emit[agno]"
+      pip install "capsule-evidence[agno]"
       ```
       The `[agno]` extra pins `agno>=3.0.0`.
     </Step>
     <Step title="Register the hook once">
       ```python
       from agno.agent import Agent
-      from capsule_emit.adapters.agno_listener import AgnoCapsuleListener
+      from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener
 
       # Register once — every tool call the agent makes seals a capsule chain.
       listener = AgnoCapsuleListener(operator="acme-co", developer="my-agent@v1")
@@ -64,11 +64,11 @@ Two verification layers, deliberately distinct:
 A hermetic end-to-end demo (real Agno tool calls — success, failure, and a cache hit — a local stub transparency service, no LLM key and no external service) ships with the package:
 
 ```shell
-pip install "capsule-emit[agno]"
+pip install "capsule-evidence[agno]"
 python examples/agno-listener/demo.py
 ```
 
-The demo drives real Agno tool calls, then ends with an offline `verify()` over every capsule and a `capsule-emit evidence` render.
+The demo drives real Agno tool calls, then ends with an offline `verify()` over every capsule and a `capsule-evidence evidence` render.
 
 ## What gets recorded
 

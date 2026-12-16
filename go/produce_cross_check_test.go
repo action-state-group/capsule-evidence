@@ -16,7 +16,7 @@ import (
 )
 
 // The produce cross-check pins Go's output for testdata/produce-cross-check/
-// input.json in expected.json. Python's capsule_emit.produce
+// input.json in expected.json. Python's capsule_evidence.produce
 // (python/tests/test_produce_interop.py) and the Rust crate's produce module
 // (rust/capsule-emit/tests/produce_interop.rs) replay the same input and must
 // match byte for byte.

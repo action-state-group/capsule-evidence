@@ -1,25 +1,25 @@
 [package]
-name = "capsule-emit-store"
+name = "capsule-evidence-store"
 version = "0.0.1"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
 description = "Evidence book: records, epistemic types, typed links, retention, disclosure, index classes, request answers and reconcile/close over an embedded Checkpointed Local Log -- a Rust implementation of the Evidence Layer semantics."
-repository = "https://github.com/action-state-group/capsule-emit"
+repository = "https://github.com/action-state-group/capsule-evidence"
 keywords = ["evidence", "mmr", "checkpoint", "scitt"]
 categories = ["cryptography"]
 readme = "README.md"
-documentation = "https://docs.rs/capsule-emit-store"
+documentation = "https://docs.rs/capsule-evidence-store"
 # The library and the vendored schema it embeds; the tests, their vectors and
 # the vocabulary script stay in the repository.
 include = ["src/**/*.rs", "schemas/vendor/epistemic-types.json", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE-APACHE"]
 
 [lib]
-name = "capsule_emit_store"
+name = "capsule_evidence_store"
 path = "src/lib.rs"
 
 [dependencies]
-cll = { package = "checkpointed-local-log", version = "0.6.1" }
+checkpointed-local-log = "0.8.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
@@ -32,21 +32,21 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 ciborium = "0.2"
 # The request draft (draft-mih-agent-evidence-request-00): its registry and
 # refusal profile, the interop profile's envelope, and (`cll`) the encoders and
-# checks of the Checkpointed Local Log material. evidence-request 0.8.0 and
-# agent-action-capsule 0.15.0 are on checkpointed-local-log 0.6, the line this
-# crate uses, so one copy of it is in the graph. (The `shelf` feature's
-# capsule-emit-artifact 0.0.4 still pulls agent-action-capsule 0.11.0.)
+# checks of the Checkpointed Local Log material. agent-action-capsule 0.17.0 is
+# on checkpointed-local-log 0.8, the line this crate uses (0.15.0 and 0.16.0
+# are on 0.6, and a store type of one line does not satisfy the other's
+# bounds), so every crate in the workspace pins the same agent-action-capsule.
 evidence-request = { version = "0.8.0", default-features = false, features = ["cll"] }
 # AAC's witness receipt verifier (`witness`, feature `strict`): the served
 # summary counts a checkpoint witnessed only on a receipt it verifies.
-agent-action-capsule = { version = "0.15.0", default-features = false, features = ["strict"] }
+agent-action-capsule = { version = "0.17.0", default-features = false, features = ["strict"] }
 # The `shelf` feature's dependencies (module `shelf`): the shelf's SQLite file
 # (the same rusqlite line checkpointed-local-log's and the artifact store's
 # `sqlite` features use), the artifact store that keeps every book's
 # originals, base64 for the stored statements, and libc for the writer lock's
 # flock. None is built without the feature.
 rusqlite = { version = "0.40", features = ["bundled"], optional = true }
-capsule-emit-artifact = { version = "0.0.4", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
+capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
 base64 = { version = "0.22", optional = true }
 libc = { version = "0.2", optional = true }
 
@@ -55,7 +55,7 @@ default = []
 # The shelf (evidencebook#254 §2, module `shelf`): one subject key's books in
 # one SQLite file, its writer lock or a host-held one, host logs, the heartbeat
 # cadence and its witnessed chain, the same file Go and Python write.
-shelf = ["cll/sqlite", "dep:rusqlite", "dep:capsule-emit-artifact", "dep:base64", "dep:libc"]
+shelf = ["checkpointed-local-log/sqlite", "dep:rusqlite", "dep:capsule-evidence-artifact", "dep:base64", "dep:libc"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentactioncapsule.org/schemas/skill-spec-v0.json",
+  "title": "skill-spec/v0",
+  "description": "Vocabulary a thin, tool-calling skill's semantics render from: a closed verb surface, three guardrail lists, and a per-verb capsule-emission declaration. A skill validated against this schema is data a generator renders into host-specific shapes (a Claude Code SKILL.md, a Codex AGENTS.md, ...); it is never itself a place to write reasoning, prose justification, or anything the generator does not render.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["spec_version", "skill", "may", "must_never", "approval_points", "evidence_policy", "verbs"],
+  "properties": {
+    "spec_version": { "const": "skill-spec/v0" },
+    "skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "description": "Lowercase, hyphenated skill identifier; becomes the rendered SKILL.md frontmatter `name`."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One-line summary of what the skill does and when to use it; becomes the rendered SKILL.md frontmatter `description`."
+        },
+        "plugin": {
+          "type": "string",
+          "pattern": "^capsulectl-[a-z][a-z0-9-]*$",
+          "description": "Set only on a plugin's skill: the plugin that ships its verbs, as `capsulectl-<name>`. The skill then renders in the plugin shape (guardrails, the verb table, the install line), without the base skill's four-verb teaching."
+        }
+      }
+    },
+    "may": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "What the skill is authorized to do. Human-authored guardrail wording (see the item's HUMANS-WRITE-FIRST gate); a generator never invents or edits these strings, only renders them verbatim."
+    },
+    "must_never": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "What the skill is forbidden from doing, rendered verbatim alongside `may`."
+    },
+    "approval_points": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Moments where the skill must stop and get an explicit human go-ahead before continuing. May be empty when a skill has none, but the key itself is always present."
+    },
+    "evidence_policy": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-authored, verbatim, alongside `may`/`must_never`/`approval_points`: the rule for when a capsule must exist and what to do when it cannot. Scopes capsule emission to CONSEQUENTIAL actions only (a durable effect: a write, a publish, a witness registration) — reading, checking, validating or opening something is not consequential and produces no capsule — and states the evidence-failure rule: a failed evidence record is reported, never treated as proof the underlying action did not happen."
+    },
+    "verbs": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/taughtVerb" },
+      "description": "The verbs the skill teaches, in the order its five-verb table lists them. A verb entry documents one command the underlying tool actually implements today and names which verb it carries out; a spec must never carry a verb the tool does not implement, and a tool verb the spec omits from both this list and `expert_verbs` is simply not available to the skill yet."
+    },
+    "expert_verbs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/expertVerb" },
+      "description": "Optional. Verbs the skill may call but does not teach: setup and operator commands outside the five verbs. They render with their instructions into the skill's generated references/expert.md, and by name only into the skill file, so a guardrail that limits the skill to the verbs listed in that file still covers them."
+    },
+    "five_verbs_elsewhere": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional prose rendered under the five-verb table: where the verbs this skill teaches no command for are taught instead."
+    }
+  },
+  "$defs": {
+    "taughtVerb": {
+      "$ref": "#/$defs/verb",
+      "required": ["five_verb"],
+      "properties": {
+        "five_verb": {
+          "enum": ["check", "record", "ask", "verify", "show"],
+          "description": "Which of the five verbs this command carries out: check before acting, record what was done, ask for evidence or answer a request, verify what you get, show a record or report."
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "expertVerb": {
+      "$ref": "#/$defs/verb",
+      "unevaluatedProperties": false
+    },
+    "verb": {
+      "type": "object",
+      "required": ["name", "args", "when", "emits", "emission_mode"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The command as the host agent types it, e.g. `contract validate` or `cll list`."
+        },
+        "args": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "One entry per accepted invocation shape, in the tool's own flag syntax. Empty when the verb takes no arguments."
+        },
+        "when": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The single condition under which the skill calls this verb. A directive, not a design rationale."
+        },
+        "emits": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The capsule kind (or kinds) this verb's invocation results in, named well enough that a reader can find it in a CLL: e.g. a payload shape like `discover-scan/v1`, or a note that the verb's own result IS the capsule with no wrapper."
+        },
+        "emission_mode": {
+          "enum": ["self-sealing", "primary-action", "record-action", "not-consequential"],
+          "description": "How `emits` actually happens, per `evidence_policy`'s consequential-actions-only scope: `self-sealing` — the verb has its own `--seal-output` and needs nothing further; `primary-action` — the verb's entire job is to create or persist a capsule (e.g. `publish`, `cll append`), so running it already satisfies the invariant; `record-action` — the verb has a durable effect outside the machine and seals nothing, so the skill runs it behind `record action`, which records it; `not-consequential` — the verb only reads, checks, validates or opens something, so per `evidence_policy` it produces no capsule at all, not even a wrapper."
+        }
+      }
+    }
+  }
+}

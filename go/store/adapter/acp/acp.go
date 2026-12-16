@@ -32,8 +32,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/action-state-group/capsule-emit/go/store/adapter"
-	"github.com/action-state-group/capsule-emit/go/store/adapter/internal/ijson"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Property names, in report order.

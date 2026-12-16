@@ -1,0 +1,365 @@
+# Semantic spec for the capsulectl skill, validated against
+# ../../schemas/skill-spec-v0.json. Rendered (never hand-edited) into
+# SKILL.md (Claude Code shape) and AGENTS.md (Codex shape) by
+# `go run ../../cmd/skillgen`. Edit this file, then regenerate — see
+# ../SKILL-SPEC.md for the contract.
+#
+# Four verbs: the skill teaches record, ask, verify and show
+# (capsule-cli#720); check is an extension a plugin adds behind
+# `record action`. `verbs` holds the commands it teaches, each under
+# its `five_verb`; `expert_verbs` holds the setup and operator commands,
+# rendered with their instructions into references/expert.md.
+#
+# Verb surface note: the skill's scope names seven verbs as one flat list
+# (verify, contract validate, discover, plugin ls, cll, get, publish). `cll`
+# covers two distinct subcommands with different argument shapes and
+# different emission mechanics (`list` only reads; `append` itself creates
+# the durable record), so this spec documents them as two verb entries —
+# `cll list` and `cll append` — rather than force one entry to describe two
+# behaviors. Nothing here documents a verb capsulectl does not implement
+# today; the spec grows when the binary does, never by guessing ahead of
+# it.
+#
+# Guardrails note: `may`/`must_never`/`approval_points`/`evidence_policy`
+# below are the ruling of 2026-09-22 (replaces an earlier placeholder),
+# quoted verbatim. `may`/`must_never` were
+# dictated as one semicolon-separated sentence per category; each array
+# item below is one clause of that sentence, split at the semicolons with
+# no word changed — the exact source sentence is quoted in a comment above
+# each field so the split can be checked against it. `approval_points` was
+# dictated as one sentence sharing a single "stop and ask a human" subject
+# across four "before/whenever" clauses; each array item restates that
+# shared subject against one clause, again with no word changed beyond the
+# repetition the shared subject requires. `evidence_policy` is quoted
+# whole, unsplit, because it is prose (a rule and its exception), not a
+# list.
+#
+# The ruling also settled a scope question the first draft left open:
+# capsule emission is for CONSEQUENTIAL actions only. `verify` and
+# local validation generally get no capsule.
+# Applied here as `emission_mode: not-consequential` on every verb in this
+# surface that only reads, checks or validates rather than durably writing
+# or persisting something (`verify`, `contract validate`, `plugin ls`,
+# `cll list`, `get`) — narrower than this file's first draft, which wrapped
+# all of them in a seal call. `discover` keeps `self-sealing` (the binary
+# itself requires `--seal-output`, unrelated to this skill's own choice)
+# and `publish`/`cll append` keep `primary-action` (a durable write is
+# exactly what "consequential" means here).
+spec_version: skill-spec/v0
+skill:
+  name: capsulectl
+  description: >-
+    Call the capsulectl verb surface to record, ask for, verify and show
+    Agent Action Capsules — never to reason about business meaning or invent
+    a workflow beyond the verbs listed below.
+
+# Verbatim: "call only the verbs listed in this file; validate a contract;
+# run `discover` against a scope file supplied by the operator; request
+# evidence; verify a bundle; open a result." The clauses naming `contract
+# validate` and `discover` left with those commands, which ship as plugins
+# (capsule-cli#837; PM ruling on capsule-cli#742): the rest is unchanged.
+may:
+  - call only the verbs listed in this file
+  - request evidence
+  - verify a bundle
+  - open a result
+
+# Verbatim: "create or modify a scope file, Evidence Contract, or licence;
+# invent a relationship between a requirement and an evidence source;
+# modify, summarize, reinterpret, or restate the output of `verify`;
+# describe self-attested evidence as witnessed, countersigned, or
+# independently verified; or transmit data off-machine without first
+# showing exactly what will be transmitted."
+must_never:
+  - create or modify a scope file, Evidence Contract, or licence
+  - invent a relationship between a requirement and an evidence source
+  - "modify, summarize, reinterpret, or restate the output of `verify`"
+  - describe self-attested evidence as witnessed, countersigned, or independently verified
+  - transmit data off-machine without first showing exactly what will be transmitted
+
+# Verbatim (one sentence, shared subject "stop and ask a human" distributed
+# across four before/whenever clauses): "stop and ask a human before the
+# first witness registration from a new key; before any publish operation;
+# before `discover` traverses a root not already authorized by the scope
+# file; and whenever a command fails because of a licence, plugin, or
+# authorization requirement."
+approval_points:
+  - Stop and ask a human before the first witness registration from a new key.
+  - Stop and ask a human before any publish operation.
+  - Stop and ask a human whenever a command fails because of a licence, plugin, or authorization requirement.
+
+# Verbatim.
+evidence_policy: >-
+  Every consequential action taken by this skill must produce an evidence
+  record. If evidence generation fails, report `evidence unavailable`, stop
+  before the next consequential action, and do not infer that the
+  underlying action failed to occur.
+
+verbs:
+  - name: publish
+    five_verb: record
+    args:
+      - "--profile NAME --request FILE"
+    when: >-
+      Seal a capsule-seal-request/v1, persist its artifacts, and append it to
+      the CLL in one step — the primary way the skill records that it took an
+      action with a real, durable effect. It is a publish operation under
+      Approval points: ask a human before each run.
+    emits: (publish's own result IS the capsule; no wrapper)
+    emission_mode: primary-action
+
+  - name: cll append
+    five_verb: record
+    args:
+      - "--profile NAME --capsule FILE"
+    when: >-
+      Add an already-sealed, already-verified Capsule (one with no missing
+      original bindings) to the log as a new entry.
+    emits: (the appended Capsule itself is the record; no wrapper capsule)
+    emission_mode: primary-action
+
+  - name: cll checkpoint create
+    five_verb: record
+    args:
+      - "--profile NAME"
+    when: >-
+      Sign a checkpoint over the log's current tip, once a record you will
+      bundle or disclose has been appended. It sends nothing.
+    emits: (a signed checkpoint in the log; no capsule)
+    emission_mode: primary-action
+
+  - name: record action
+    five_verb: record
+    args:
+      - "--profile NAME --name ACTION [--payload FILE] -- COMMAND [ARG...]"
+      - "--profile NAME --name ACTION --approval FILE -- COMMAND [ARG...]"
+    when: >-
+      Run a consequential action behind the profile's check plugin: the
+      installed check answers allow, refuse or ask_human, its answer is
+      sealed, and COMMAND runs only on allow. refuse (exit 8) runs nothing;
+      ask_human (exit 7) runs nothing until a person answers with
+      `record answer`, and then only the same command with --approval. With
+      no check plugin installed the command runs and the record says no
+      check ran.
+    emits: (the check's answer, and the action's record that cites it; both sealed by the verb, plus a claim when a person's approval is used)
+    emission_mode: primary-action
+
+  - name: record answer
+    five_verb: record
+    args:
+      - "--profile NAME --check FILE (--allow | --refuse) --reason TEXT --out FILE"
+    when: >-
+      A person (never the agent) answers a held ask_human check: seals the
+      answer and writes the record file the agent passes as --approval.
+    emits: (the person's answer, sealed by the verb)
+    emission_mode: primary-action
+
+  - name: commitment find
+    five_verb: ask
+    args:
+      - "--file FILE --node-key HEX --offline"
+    when: >-
+      Before asking a party for evidence, check the commitment file the
+      operator or the party gave you, which says how to ask it. --node-key is
+      the key you already hold for that party, never one read from the
+      commitment; go on only when the verdict is VERIFIED. Keep --offline:
+      without it the command sends a request to the party. Even with
+      --offline it can write on this machine: the first time it verifies an
+      unwitnessed party it saves a checkpoint for each of that party's
+      streams. Read the result's `pin` lines: VERIFIED alone does not say the
+      log still extends a saved checkpoint.
+    emits: (no capsule — a local check; the saved checkpoint is the command's own)
+    emission_mode: not-consequential
+
+  - name: mailbox ask
+    five_verb: ask
+    args:
+      - "--commitment FILE --node-key HEX --request FILE"
+    when: >-
+      Ask the party for evidence: publish the request file's exact bytes to
+      the relays its commitment names. It sends: follow "Before you send" in
+      references/capsule-cli.md first.
+    emits: (the command seals none; the `record action` around it records the send)
+    emission_mode: record-action
+
+  - name: mailbox poll
+    five_verb: ask
+    args:
+      - "--commitment FILE --node-key HEX --request FILE --request-event ID --output FILE"
+    when: >-
+      Collect the answer to a request you published, from the relays the yes
+      for that request covered. Go on only when this run's result says status
+      answered and outcome envelope, and use the file it names; if it lists
+      other_replies, stop and show the person.
+    emits: (no capsule — reading the answer is local inspection)
+    emission_mode: not-consequential
+
+  - name: mailbox inbox
+    five_verb: ask
+    args:
+      - "--mailbox-key FILE --nostr-relay URL --out-dir DIR"
+    when: >-
+      When you are the party being asked, read the requests addressed to your
+      mailbox; it sends the relay your mailbox public key ("Before you send").
+      Each answer is produced by whatever keeps your log; this skill has no
+      command that composes one.
+    emits: (no capsule — reading requests is local inspection)
+    emission_mode: not-consequential
+
+  - name: mailbox reply
+    five_verb: ask
+    args:
+      - "--mailbox-key FILE --event FILE --reply FILE"
+    when: >-
+      Send a signed answer or refusal your log's keeper wrote, back to the
+      relay the request came from. It sends: follow "Before you send" first.
+    emits: (the command seals none; the `record action` around it records the send)
+    emission_mode: record-action
+
+  - name: countersign request
+    five_verb: ask
+    args:
+      - "--profile NAME --service URL --bundle FILE --window LABEL --out FILE"
+    when: >-
+      Ask a countersigning service the operator named to sign over a bundle
+      `bundle` wrote that has no disclosures member. It sends: follow "Before
+      you send" first.
+    emits: (the command seals none; the `record action` around it records the send)
+    emission_mode: record-action
+
+  - name: verify
+    five_verb: verify
+    args:
+      - "--profile NAME --capsule FILE"
+      - "--bundle FILE"
+      - "--history FILE --counterparty-key HEX --checkpoint-key HEX"
+      - "--history FILE --holder-key HEX"
+    when: >-
+      Confirm a Capsule's identity, signature, trust and bound artifacts
+      before treating it as authentic — including a record another verb in
+      this same run just fetched with `get --raw`, or a bare capsule another
+      implementation sealed (its shape is read from the file and named in
+      the output). With --history the file's `history` or `profile` member
+      picks the keys: a stapled card (history_card/1, history_card/2 or
+      evidence-commitment/1; the ask round makes one) takes --counterparty-key
+      and --checkpoint-key; a History its holder gave you, such as
+      personal_history_basic/1, takes --holder-key. Take every key from the
+      party by another channel, never from the file being checked.
+    emits: (no capsule — checking is local validation, not a consequential action)
+    emission_mode: not-consequential
+
+  - name: countersign verify
+    five_verb: verify
+    args:
+      - "--profile NAME --directory FILE BUNDLE"
+    when: >-
+      Check every countersignature on a bundle, against a countersigner
+      directory the operator trusts, before saying anyone countersigned it;
+      read the named signer's own result, since a bundle with no
+      countersignature also exits 0.
+    emits: (no capsule — checking a bundle is local validation)
+    emission_mode: not-consequential
+
+  - name: cll list
+    five_verb: show
+    args:
+      - "--profile NAME"
+      - "--profile NAME --after N --through N --limit N"
+    when: >-
+      Read the profile's checkpointed log in sequence order — to find an
+      entry, to page through a range, or to confirm an append landed.
+    emits: (no capsule — reading the log is local inspection, not a consequential action)
+    emission_mode: not-consequential
+
+  - name: get
+    five_verb: show
+    args:
+      - "--profile NAME --capsule-id ID"
+      - "--profile NAME --capsule-id ID --raw --output FILE"
+    when: >-
+      Read an existing artifact SDK record by capsule_id — plain for
+      inspection, --raw when the exact bytes must be handed to verify.
+    emits: (no capsule — reading a record is local inspection, not a consequential action)
+    emission_mode: not-consequential
+
+  - name: bundle
+    five_verb: show
+    args:
+      - "--profile NAME --root CAPSULE_ID --out FILE"
+    when: >-
+      Build an Evidence Bundle that carries no originals, for a
+      countersignature or a check by someone else, on a profile whose log
+      capsulectl keeps. Needs a checkpoint that covers the record.
+    emits: (no capsule — writing a local file from the log)
+    emission_mode: not-consequential
+
+  - name: disclose
+    five_verb: show
+    args:
+      - "--profile NAME --root CAPSULE_ID --out FILE"
+    when: >-
+      Build an Evidence Bundle that carries originals, to hand to someone else.
+      It holds the whole log up to the latest checkpoint with those records'
+      originals, not only the root's: have a person review the written file
+      and say yes to sending it before it leaves the machine. Needs a
+      checkpoint that covers the record.
+    emits: (a disclosure Capsule appended to the log, sealed by the verb)
+    emission_mode: primary-action
+
+five_verbs_elsewhere: |-
+  **Record from a program.** A program or agent that does not run
+  `capsulectl` can use the local seal and verify HTTP endpoint, capsule-evidence's
+  [examples/seal-server](https://github.com/action-state-group/capsule-evidence/tree/main/examples/seal-server):
+  save its `seal_server.py`, `pip install capsule-evidence fastapi uvicorn`, then
+  `CAPSULE_WITNESS=off python seal_server.py` (127.0.0.1:8042, no
+  authentication; without that variable a configured witness receives
+  checkpoint digests). Only `action` is required; numbers in `input` and
+  `output` must be integers or decimal strings; `CAPSULE_SEAL_PORT` and
+  `CAPSULE_LEDGER` change the port and the ledger directory (by default it is
+  made where the server starts, beside its private signing key,
+  `capsule-ledger.signing_key.pem`: never share or commit that file). `POST /seal` with JSON `action`,
+  `operator`, `developer`, `input` and `output` returns a `capsule_id`; add
+  `confirms` (the first id) and `effect_status` `confirmed` to record the
+  outcome. For example `{"action":"pay_invoice","operator":"acme",
+  "developer":"billing-agent","input":{"invoice":"INV-1","amount":4200}}`.
+  `GET /verify?id=CAPSULE_ID` (or its first 8 or more characters; the first
+  match answers) returns `ok` and its `findings`. `ok: true` means the record
+  is well formed and matches its id; it does not check the signature or the
+  record's place in the ledger. `verdict` in that answer is the one sealed
+  in the record; a dispatch and a confirmed outcome both read `executed`, so
+  it does not say the outcome was confirmed. The `/seal` answer's `anchored`
+  and `anchor_status` describe an older, opt-in per-record channel; by
+  default nothing is sent over it, and they read `false` and `skipped`. Where that channel is
+  on, `submitted` means sent with the result not yet known, not a failure,
+  and `anchored: true` means it confirmed. Neither says whether a checkpoint
+  was witnessed. The server's
+  [README](https://github.com/action-state-group/capsule-evidence/blob/main/examples/seal-server/README.md#record-and-verify)
+  has the field details. `GET /health` says the server is up, and
+  Ctrl-C stops it. These records go to the
+  server's own ledger, not to a `capsulectl` profile's log.
+
+  **Ask.** [references/capsule-cli.md](references/capsule-cli.md#ask) walks one
+  round: what leaves the machine, the request file, the send, the answer and
+  how to check it. The ask, `bundle` and `disclose` steps need a profile
+  whose log `capsulectl` keeps, not a plugin's.
+
+  **Plugins.** `capsulectl plugin ls` lists the installed ones. A plugin adds
+  its own commands and ships its own skill: read that skill before you call
+  them. Check is such an extension. Run a consequential action through
+  `record action`: it runs the installed check if there is one and records the answer and the action.
+
+# Expert verbs: setup and operator commands outside the five verbs, kept
+# with their instructions in a reference file (capsule-cli#650). Rendered
+# into references/expert.md, and by name into the skill file, which the
+# first `may` item ("call only the verbs listed in this file") needs.
+expert_verbs:
+  - name: plugin ls
+    args: []
+    when: >-
+      List trusted, handshake-valid capsulectl-* plugins discovered on the
+      trusted plugin roots before invoking one by name. When a command says
+      a plugin is not installed, stop and show the user the exact command it
+      prints (such as `capsulectl plugin install ./<plugin file>`); never run `plugin
+      install` or `plugin remove` yourself.
+    emits: (no capsule — listing what is discovered is local inspection, not a consequential action)
+    emission_mode: not-consequential

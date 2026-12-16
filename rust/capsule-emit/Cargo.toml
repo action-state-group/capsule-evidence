@@ -1,17 +1,17 @@
 [package]
-name = "capsule-emit"
-version = "0.0.16"
+name = "capsule-evidence"
+version = "0.0.18"
 edition = "2021"
 license = "Apache-2.0"
 description = "Seal, sign, chain and checkpoint Agent Action Capsule records: JCS capsule ids, COSE_Sign1 signed statements, a durable local ledger, and signed log checkpoints."
-repository = "https://github.com/action-state-group/capsule-emit"
+repository = "https://github.com/action-state-group/capsule-evidence"
 readme = "README.md"
 keywords = ["scitt", "cose", "transparency", "evidence", "agents"]
 categories = ["cryptography"]
 include = ["/src/**/*.rs", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE"]
 
 [lib]
-name = "capsule_emit"
+name = "capsule_evidence"
 path = "src/lib.rs"
 
 [[bin]]
@@ -23,8 +23,8 @@ path = "src/bin/verify_capsule.rs"
 # `agent-action-capsule`; it turns on serde_json's `arbitrary_precision` (see
 # `src/jcs.rs`). `cll` is the
 # checkpoint substrate.
-agent-action-capsule = "0.11.0"
-cll = { package = "checkpointed-local-log", version = "0.6.3" }
+agent-action-capsule = "0.17.0"
+checkpointed-local-log = "0.8.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 coset = "0.4"
@@ -42,7 +42,7 @@ ureq = { version = "3.6.0", features = ["json"] }
 base64 = "0.22"
 # The artifact store a store-backed `ledger::Ledger` keeps its records in, and
 # the `Store` the legacy ledger implements.
-capsule-emit-artifact = { version = "0.0.4", path = "../capsule-emit-artifact" }
+capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact" }
 
 [dev-dependencies]
 tempfile = "3"
@@ -50,11 +50,11 @@ tempfile = "3"
 # client's trust tests; both stay on the aws-lc-rs provider.
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
-cll = { package = "checkpointed-local-log", version = "0.6.3", features = ["sqlite"] }
-capsule-emit-artifact = { version = "0.0.4", path = "../capsule-emit-artifact", features = ["sqlite"] }
+checkpointed-local-log = { version = "0.8.0", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"] }
 # The Evidence Bundle producer, to check that a store-backed log is a CLL
 # backend it reads.
-agent-action-capsule = { version = "0.11.0", features = ["strict"] }
+agent-action-capsule = { version = "0.17.0", features = ["strict"] }
 rusqlite = { version = "0.40", features = ["bundled"] }
 
 [target.'cfg(unix)'.dev-dependencies]

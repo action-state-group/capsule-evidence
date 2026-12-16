@@ -21,9 +21,9 @@
 
 mod common;
 
-use capsule_emit::capsule::{seal, CapsuleInput};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::keys::KeyPair;
+use capsule_evidence::capsule::{seal, CapsuleInput};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::keys::KeyPair;
 use coset::TaggedCborSerializable;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -79,14 +79,14 @@ fn produce() -> Produced {
     // violation). The criterion is verifier-parity -- every conforming verifier
     // accepts the envelope because the signature is over the protected bstr as
     // received -- plus identical capsule_id (over the JCS body).
-    capsule_emit::capsule::attach_producer_envelope(&mut capsule, &keys.signing_key)
+    capsule_evidence::capsule::attach_producer_envelope(&mut capsule, &keys.signing_key)
         .expect("attach inline producer envelope");
     assert_eq!(
         capsule["capsule_id"].as_str().unwrap(),
         capsule_id,
         "attaching the envelope must not change capsule_id"
     );
-    let payload = capsule_emit::capsule::payload_bytes(&capsule);
+    let payload = capsule_evidence::capsule::payload_bytes(&capsule);
 
     let statement = build_signed_statement(
         &SignedStatementInput {
@@ -195,9 +195,9 @@ fn rust_capsule_verifies_green_python_and_go_and_rejects_mutation() {
     //     the signer and verifier in this crate aren't self-consistently wrong
     //     in the same way).
     let keys_pem = std::fs::read_to_string(&produced.pubkey_path).unwrap();
-    let vk = capsule_emit::keys::load_verifying_key_pem(&keys_pem).unwrap();
+    let vk = capsule_evidence::keys::load_verifying_key_pem(&keys_pem).unwrap();
     let statement_bytes = std::fs::read(&produced.statement_path).unwrap();
-    let verified = capsule_emit::cose::verify_signed_statement(&statement_bytes, &vk)
+    let verified = capsule_evidence::cose::verify_signed_statement(&statement_bytes, &vk)
         .expect("Rust's own verifier should accept its own output");
     assert_eq!(
         verified.subject.as_deref(),
@@ -237,7 +237,7 @@ fn rust_capsule_verifies_green_python_and_go_and_rejects_mutation() {
     );
 
     assert!(
-        capsule_emit::cose::verify_signed_statement(&mutated, &vk).is_err(),
+        capsule_evidence::cose::verify_signed_statement(&mutated, &vk).is_err(),
         "Rust's own verifier ACCEPTED a mutated statement"
     );
 }
@@ -307,7 +307,7 @@ fn rust_verifies_a_python_produced_noncanonical_envelope() {
     // The Rust verifier MUST ACCEPT the Python-produced, non-canonical envelope: the
     // signature is byte-exact over the protected bstr as received, so key order
     // cannot matter.
-    let verified = capsule_emit::cose::verify_signed_statement(&envelope, &vk)
+    let verified = capsule_evidence::cose::verify_signed_statement(&envelope, &vk)
         .expect("Rust must ACCEPT a Python-produced non-canonical envelope");
     assert_eq!(
         verified.payload,

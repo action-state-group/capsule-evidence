@@ -6,6 +6,6 @@ the event-stream tap — plus the guard (a refusal in the record) and
 an `on_tool_error_callback` routed to `emit_errored` (a raise in the record), then verifies every capsule offline.
 
 ```bash
-pip install "capsule-emit[adk]"
+pip install "capsule-evidence[adk]"
 python examples/adk-capsule/demo.py
 ```

@@ -17,7 +17,7 @@ Prepared for SCITT interop exploration (Vienna 2026).
 | 1 | `approve_purchase` | `executed` | Standard consequential action; effect dispatched |
 | 2 | `transfer_funds` | `blocked` | Policy refusal; constraint `transfer_limit_eur_check` → `fail` |
 | 3 | `generate_report` | `executed` | Two gate constraints passing (`value_grounded`, `invoice_reconciles`) |
-| 4 | `confirm_purchase` | `confirmed` | Chained to capsule #1 via `chain.relation = "confirms"` |
+| 4 | `confirm_purchase` | `executed` | Effect confirmed; chained to capsule #1 via `chain.relation = "confirms"` |
 
 All capsules are emitted with `anchor=False`; no network calls are made by
 the generator. Capsule IDs are SHA-256 content-addresses over the canonical
@@ -26,23 +26,25 @@ capsule JSON (§5.1 of the individual I-D).
 ## Verify locally (agent-action-capsule verifier)
 
 ```bash
-pip install agent-action-capsule capsule-emit
+pip install agent-action-capsule capsule-evidence
 python3 generate.py          # produces sample_ledger.jsonl
-capsule-emit verify --store sample_ledger.jsonl
+capsule-evidence verify --store sample_ledger.jsonl
 ```
 
-Expected output: `4/4 VALID` (Class-1 verification — structure, digest, and
+Expected output: `2/2 VALID` and `2 record(s) not held as capsule, none verified
+evidence (2 unsigned_capsule)`: the two records without a producer signature
+pass their checks (`checks_ok`) but are not counted (Class-1 verification — structure, digest, and
 disposition invariants; substrate receipt verification is Class 2).
 
 ## Reproduce from scratch
 
 ```bash
-git clone https://github.com/action-state-group/capsule-emit
-cd capsule-emit
+git clone https://github.com/action-state-group/capsule-evidence
+cd capsule-evidence
 pip install -e "./python[dev]"
 cd examples/amaury-receipt-pack
 python3 generate.py
-capsule-emit verify --store sample_ledger.jsonl
+capsule-evidence verify --store sample_ledger.jsonl
 ```
 
 ## Anchor endpoint (RFC9162\_SHA256 receipts)
@@ -78,7 +80,7 @@ independently of the producing stack.
 
 ```
 capsule #1 (approve_purchase / executed)
-    └─ [confirms] capsule #4 (confirm_purchase / confirmed)
+    └─ [confirms] capsule #4 (confirm_purchase / executed, effect confirmed)
 ```
 
 Capsules #2 and #3 are standalone roots (no chain parent).

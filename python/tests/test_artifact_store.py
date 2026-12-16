@@ -4,7 +4,9 @@ cross-language codec and checksum goldens, and Python-specific behavior.
 
 MySQL tests opt in through ``CAPSULE_STORAGE_TEST_MYSQL`` (host:port of a
 disposable MySQL 8.4 with database ``capsule_storage_test`` and passwordless
-``root``), and accept only ``127.0.0.1``.
+``root``), and accept only ``127.0.0.1``. PostgreSQL tests opt in the same
+way through ``CAPSULE_STORAGE_TEST_POSTGRES`` (database
+``capsule_storage_test``, user ``postgres`` without a password).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import cbor2
 import pytest
 from agent_action_capsule.producer_envelope import verify_producer_envelope
 
-from capsule_emit.artifact import (
+from capsule_evidence.artifact import (
     CAPSULE,
     ENTRY,
     MAX_RECORD_BYTES_CEILING,
@@ -42,20 +44,23 @@ from capsule_emit.artifact import (
     conformance,
     storage_checksum,
 )
-from capsule_emit.artifact import index as index_module
-from capsule_emit.artifact.jsonl import JsonlArtifactStore, decode_record, encode_record
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.mysql import SCHEMA as MYSQL_SCHEMA
-from capsule_emit.artifact.mysql import MysqlArtifactStore
-from capsule_emit.artifact.record import _verify_content, copy_record, prepare, verify
-from capsule_emit.artifact.sqlite import SCHEMA as SQLITE_SCHEMA
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
-from capsule_emit.legacy_ledger import LegacyLedger
+from capsule_evidence.artifact import index as index_module
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore, decode_record, encode_record
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.mysql import SCHEMA as MYSQL_SCHEMA
+from capsule_evidence.artifact.mysql import MysqlArtifactStore
+from capsule_evidence.artifact.postgres import SCHEMA as POSTGRES_SCHEMA
+from capsule_evidence.artifact.postgres import PostgresArtifactStore
+from capsule_evidence.artifact.record import _verify_content, copy_record, prepare, verify
+from capsule_evidence.artifact.sqlite import SCHEMA as SQLITE_SCHEMA
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.legacy_ledger import LegacyLedger
 
 REPO = Path(__file__).resolve().parents[2]
 VECTORS = conformance.load_vectors()
 TRUSTED = bytes.fromhex(VECTORS["keys"]["trusted"])
 MYSQL = os.environ.get("CAPSULE_STORAGE_TEST_MYSQL", "")
+POSTGRES = os.environ.get("CAPSULE_STORAGE_TEST_POSTGRES", "")
 CONFORMANCE_NAMESPACES = ("conformance", "alpha", "beta")
 INDEX_TABLES = ("capsule_store_index", "capsule_store_index_records", "capsule_store_index_paths")
 
@@ -89,6 +94,34 @@ def mysql_backing():
     return connection
 
 
+def postgres_connection(**options):
+    import psycopg
+
+    host, _, port = POSTGRES.partition(":")
+    assert host == "127.0.0.1", "PostgreSQL tests accept only a local disposable server"
+    return psycopg.connect(
+        host=host, port=int(port or 5432), user="postgres", dbname="capsule_storage_test", **options
+    )
+
+
+def postgres_backing():
+    connection = postgres_connection()
+    PostgresArtifactStore(connection, "conformance", [TRUSTED]).init()
+    with connection.cursor() as cursor:
+        for table in INDEX_TABLES + ("capsule_store_artifacts", "capsule_store_capsules"):
+            cursor.execute(f"DELETE FROM {table} WHERE namespace = ANY(%s)", (list(CONFORMANCE_NAMESPACES),))
+    connection.commit()
+    return connection
+
+
+def need(backend):
+    """Skips a backend whose disposable server is not configured."""
+    if backend == "mysql" and not MYSQL:
+        pytest.skip("set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
+    if backend == "postgres" and not POSTGRES:
+        pytest.skip("set CAPSULE_STORAGE_TEST_POSTGRES for PostgreSQL integration tests")
+
+
 def harnesses(tmp_path_factory):
     yield "memory", conformance.Harness(
         new_backing=lambda: None,
@@ -119,17 +152,25 @@ def harnesses(tmp_path_factory):
         durable_index=True,
         close=lambda conn: conn.close(),
     )
+    yield "postgres", conformance.Harness(
+        new_backing=postgres_backing,
+        open=lambda conn, ns, keys, **o: PostgresArtifactStore(conn, ns, keys, **o),
+        record_classes=True,
+        durable=True,
+        shared_backing=True,
+        durable_index=True,
+        close=lambda conn: conn.close(),
+    )
 
 
 def _conformance_params():
     names = [t.name for t in conformance.tests(conformance.Harness(lambda: None, lambda *a: None), VECTORS)]
-    return [(backend, name) for backend in ("memory", "jsonl", "sqlite", "mysql") for name in names]
+    return [(backend, name) for backend in ("memory", "jsonl", "sqlite", "mysql", "postgres") for name in names]
 
 
 @pytest.mark.parametrize(("backend", "name"), _conformance_params())
 def test_conformance(backend, name, tmp_path_factory):
-    if backend == "mysql" and not MYSQL:
-        pytest.skip("set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
+    need(backend)
     harness = dict(harnesses(tmp_path_factory))[backend]
     test = next(t for t in conformance.tests(harness, VECTORS) if t.name == name)
     if test.skip:
@@ -186,7 +227,7 @@ def test_jsonl_line_goldens(vector):
 
 @pytest.mark.parametrize(
     ("module", "backend"),
-    [(SqliteArtifactStore, "sqlite"), (MysqlArtifactStore, "mysql")],
+    [(SqliteArtifactStore, "sqlite"), (MysqlArtifactStore, "mysql"), (PostgresArtifactStore, "postgres")],
 )
 def test_ddl_matches_go_and_typescript(module, backend):
     import importlib
@@ -219,9 +260,10 @@ def test_decode_rejects_malformed_lines(line):
 
 def test_importing_the_package_loads_no_database_driver():
     code = (
-        "import sys, capsule_emit, capsule_emit.artifact, capsule_emit.artifact.mysql, "
-        "capsule_emit.artifact.jsonl, capsule_emit.artifact.memory, capsule_emit.artifact.conformance\n"
-        "assert 'pymysql' not in sys.modules and 'MySQLdb' not in sys.modules, sorted(sys.modules)"
+        "import sys, capsule_evidence, capsule_evidence.artifact, capsule_evidence.artifact.mysql, "
+        "capsule_evidence.artifact.postgres, "
+        "capsule_evidence.artifact.jsonl, capsule_evidence.artifact.memory, capsule_evidence.artifact.conformance\n"
+        "assert 'pymysql' not in sys.modules and 'MySQLdb' not in sys.modules and 'psycopg' not in sys.modules, sorted(sys.modules)"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 
@@ -311,9 +353,9 @@ def test_jsonl_put_after_torn_tail_starts_a_new_line(tmp_path):
 def test_jsonl_put_retries_short_writes(tmp_path, monkeypatch):
     store, path = stored_jsonl(tmp_path)
     real_write = os.write
-    monkeypatch.setattr("capsule_emit.artifact.jsonl.os.write", lambda fd, data: real_write(fd, bytes(data[:7])))
+    monkeypatch.setattr("capsule_evidence.artifact.jsonl.os.write", lambda fd, data: real_write(fd, bytes(data[:7])))
     store.put(record("empty"))
-    monkeypatch.setattr("capsule_emit.artifact.jsonl.os.write", lambda fd, data: 0)
+    monkeypatch.setattr("capsule_evidence.artifact.jsonl.os.write", lambda fd, data: 0)
     with pytest.raises(OSError, match="short write"):
         store.put(record("blank"))
     with pytest.raises(NotFoundError):
@@ -470,7 +512,7 @@ def test_mysql_deadlock_retry_is_bounded(monkeypatch):
         raise Deadlock(1213, "deadlock")
 
     monkeypatch.setattr(store, "put_tx", put_tx)
-    monkeypatch.setattr("capsule_emit.artifact.mysql.time.sleep", lambda _s: None)
+    monkeypatch.setattr("capsule_evidence.artifact.mysql.time.sleep", lambda _s: None)
     with pytest.raises(Deadlock):
         store.put(record("basic"))
     assert len(calls) == 5
@@ -509,15 +551,16 @@ def test_verify_rejects_unsafe_digest_inputs():
 
 
 MIB = 1024 * 1024
-CLASS_BACKENDS = ("memory", "jsonl", "sqlite", "mysql")
+CLASS_BACKENDS = ("memory", "jsonl", "sqlite", "mysql", "postgres")
 
 
 def _class_store(backend, tmp_path, namespace="conformance", **options):
     """A fresh store of ``backend``, initialized."""
+    need(backend)
     if backend == "mysql":
-        if not MYSQL:
-            pytest.skip("set CAPSULE_STORAGE_TEST_MYSQL for MySQL integration tests")
         store = MysqlArtifactStore(mysql_backing(), namespace, [TRUSTED], **options)
+    elif backend == "postgres":
+        store = PostgresArtifactStore(postgres_backing(), namespace, [TRUSTED], **options)
     elif backend == "sqlite":
         connection = sqlite3.connect(tmp_path / "classes.db")
         connection.execute("PRAGMA foreign_keys=ON")
@@ -683,6 +726,11 @@ def test_ceiling_is_256_mib():
         MemoryArtifactStore("conformance", [TRUSTED], max_record_bytes=256 * MIB + 1)
 
 
+def test_configured_limit_on_postgres(tmp_path):
+    store = _class_store("postgres", tmp_path, admit=[ENTRY], max_record_bytes=16 * MIB)
+    _boundary(store, 16 * MIB)
+
+
 def test_configured_limit_on_mysql(tmp_path):
     """16 MiB: above the default, and twice it is below MySQL's default
     max_allowed_packet of 64 MiB."""
@@ -727,7 +775,31 @@ def _old_mysql(_tmp_path):
     return connection, lambda: MysqlArtifactStore, close
 
 
-@pytest.mark.parametrize("old_database", [_old_sqlite, _old_mysql], ids=["sqlite", "mysql"])
+def _old_postgres(_tmp_path):
+    need("postgres")
+    name = f"capsule_migrate_{os.getpid()}"
+    connection = postgres_connection()
+    with connection.cursor() as cursor:
+        cursor.execute(f"DROP SCHEMA IF EXISTS {name} CASCADE")
+        cursor.execute(f"CREATE SCHEMA {name}")
+        cursor.execute(f"SET search_path TO {name}")
+        for statement in _old_schema(POSTGRES_SCHEMA).split(";"):
+            if statement.strip():
+                cursor.execute(statement)
+    connection.commit()
+
+    def close():
+        connection.rollback()
+        connection.execute(f"DROP SCHEMA {name} CASCADE")
+        connection.commit()
+        connection.close()
+
+    return connection, lambda: PostgresArtifactStore, close
+
+
+@pytest.mark.parametrize(
+    "old_database", [_old_sqlite, _old_mysql, _old_postgres], ids=["sqlite", "mysql", "postgres"]
+)
 def test_migrate_a_database_provisioned_before_record_classes(old_database, tmp_path):
     connection, backend, close = old_database(tmp_path)
 

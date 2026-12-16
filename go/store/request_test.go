@@ -114,7 +114,7 @@ func anchorPin(t *testing.T, book *Book) string {
 }
 
 func TestRespondResolvesEverySubjectForm(t *testing.T) {
-	book, records := linkedBook(t)
+	book, records := linkedBookOf(t, "peer-1")
 	half := digestBytes([]byte("peer half"))
 	mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, CounterpartyRef: "peer-1", Links: []Link{{Type: Cites, Target: half}}})
 	pin := anchorPin(t, book)
@@ -178,7 +178,7 @@ func TestRespondResolvesEverySubjectForm(t *testing.T) {
 }
 
 func TestRespondRefusalReasons(t *testing.T) {
-	book, records := linkedBook(t)
+	book, records := linkedBookOf(t, "peer-1")
 	mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, CounterpartyRef: "peer-1"})
 	pin := anchorPin(t, book)
 	record := Subject{Kind: SubjectRecord, Digest: records[0].RecordID}
@@ -257,7 +257,7 @@ func TestRefusalSignatureCoversReasonAndTime(t *testing.T) {
 
 // The share policy gates record and exchange subjects by the records they
 // name: under counterparties (the default) and prospective, only the party
-// each record names; under peers, any authenticated peer.
+// each record names; peers is narrowed to counterparties.
 func TestSharePolicyGateByRelationship(t *testing.T) {
 	book, records := linkedBook(t)
 	own := mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, CounterpartyRef: "known-peer"})
@@ -270,7 +270,7 @@ func TestSharePolicyGateByRelationship(t *testing.T) {
 		"off":            {"": {false, false}, "someone": {false, false}, "known-peer": {false, false}},
 		"counterparties": {"": {false, false}, "someone": {false, false}, "known-peer": {true, false}},
 		"prospective":    {"": {false, false}, "someone": {false, false}, "known-peer": {true, false}},
-		"peers":          {"": {false, false}, "someone": {true, true}, "known-peer": {true, true}},
+		"peers":          {"": {false, false}, "someone": {false, false}, "known-peer": {true, false}}, // narrowed to counterparties
 	}
 	for tier, requesters := range matrix {
 		for requester, answered := range requesters {
@@ -306,9 +306,9 @@ func TestSharePolicyGateByRelationship(t *testing.T) {
 // Artifact served for one (subject, anchor, derivation). Only the envelope
 // differs.
 func TestCallerInvariance(t *testing.T) {
-	book, records := linkedBook(t)
+	book, records := linkedBookOf(t, "alice")
 	half := digestBytes([]byte("peer half"))
-	mustAppend(t, book, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, Links: []Link{{Type: Cites, Target: half}}})
+	mustAppend(t, book, named("alice", Entry{RecordType: "exchange", EpistemicType: ObservedEvent, Links: []Link{{Type: Cites, Target: half}}}))
 	pin := anchorPin(t, book)
 	peers := policyWith("peers")
 	subjects := []EvidenceRequest{
@@ -330,6 +330,9 @@ func TestCallerInvariance(t *testing.T) {
 			var digests []string
 			for _, v := range variants {
 				req := base
+				if recordSubject(base.Subject.Kind) {
+					v.requester = "alice" // record bodies go to their counterparty alone
+				}
 				req.Coverage, req.Nonce, req.Route, req.Profile = Coverage{ExpectedPin: pin}, v.nonce, v.route, v.profile
 				octets, err := EncodeRequest(req, v.mediaType)
 				if err != nil {
@@ -361,7 +364,7 @@ func TestCallerInvariance(t *testing.T) {
 
 func TestRequesterRecordsExactlyOneOutcome(t *testing.T) {
 	ctx := context.Background()
-	responder, records := linkedBook(t)
+	responder, records := linkedBookOf(t, "requester")
 	f := newFixture(t, "requester", 30)
 	requester := f.open(t)
 	mustAppend(t, responder, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, CounterpartyRef: "requester"})
@@ -426,7 +429,7 @@ func TestRequesterRecordsExactlyOneOutcome(t *testing.T) {
 // recorded as received and failed, never as a grant.
 func TestRecordResponseMarksUnverifiableArtifactAsFailed(t *testing.T) {
 	ctx := context.Background()
-	responder, records := linkedBook(t)
+	responder, records := linkedBookOf(t, "requester")
 	requester := newFixture(t, "requester", 30).open(t)
 	mustAppend(t, responder, Entry{RecordType: "exchange", EpistemicType: ObservedEvent, CounterpartyRef: "requester"})
 	sent, err := requester.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: records[0].RecordID}, Coverage: fresh()}, "book-a")
@@ -467,16 +470,16 @@ func resign(t *testing.T, responder *Book, e Envelope) Reply {
 }
 
 // TestRefusalSignedByCapsuleEmitVerifies: a refusal signed by the Python
-// capsule_emit responder verifies with the Go Refusal.Verify, so both
+// capsule_evidence responder verifies with the Go Refusal.Verify, so both
 // implementations sign the same body.
 func TestRefusalSignedByCapsuleEmitVerifies(t *testing.T) {
 	refusal := readJSON[Refusal](t, "testdata/refusal-interop/refusal.json")
 	if err := refusal.Verify(); err != nil {
-		t.Fatalf("capsule_emit refusal does not verify in Go: %v", err)
+		t.Fatalf("capsule_evidence refusal does not verify in Go: %v", err)
 	}
 	refusal.Reason = ReasonPolicyDeclined
 	if refusal.Verify() == nil {
-		t.Fatal("a capsule_emit refusal with a changed reason still verifies")
+		t.Fatal("a capsule_evidence refusal with a changed reason still verifies")
 	}
 }
 

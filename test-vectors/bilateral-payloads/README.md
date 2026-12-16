@@ -1,6 +1,6 @@
 # Bilateral signed-payload vectors
 
-Pins the exact bytes `capsule_emit.bilateral.request_payload`,
+Pins the exact bytes `capsule_evidence.bilateral.request_payload`,
 `action_payload` and `confirm_payload` return: the RFC 8785 JCS serialization
 of each phase object, UTF-8 encoded.
 

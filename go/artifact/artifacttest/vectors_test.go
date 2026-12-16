@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/artifacttest"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/index"
-	"github.com/action-state-group/capsule-emit/go/artifact/memory"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
+	"github.com/action-state-group/capsule-evidence/go/artifact/memory"
 	"github.com/stretchr/testify/require"
 )
 
@@ -69,7 +69,7 @@ func TestDiff(t *testing.T) {
 // TestRunAgainstMemory exercises the runner itself on the reference in-memory
 // backend; every other backend runs it from its own package.
 func TestRunAgainstMemory(t *testing.T) {
-	artifacttest.Run(t, artifacttest.Harness[struct{}]{
+	h := artifacttest.Harness[struct{}]{
 		NewBacking: func(*testing.T) struct{} { return struct{}{} },
 		Open: func(_ *testing.T, _ struct{}, namespace string, trusted []ed25519.PublicKey) (artifact.Store, error) {
 			return memory.New(namespace, trusted)
@@ -77,7 +77,9 @@ func TestRunAgainstMemory(t *testing.T) {
 		OpenWithOptions: func(_ *testing.T, _ struct{}, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (artifact.Store, error) {
 			return memory.New(namespace, trusted, opts...)
 		},
-	})
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
 }
 
 // TestIndexRowVectors checks the pinned index rows: what the SQL backends

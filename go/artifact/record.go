@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // DigestField is a supported AAC format-4 JSON-DIGEST location, not a free-form
@@ -49,10 +51,24 @@ var (
 	ErrUntrustedSigner = errors.New("producer signer is not trusted")
 	ErrCorrupt         = errors.New("stored record integrity failure")
 	ErrUnsupported     = errors.New("operation not supported by this store")
+	// ErrKeyUnresolvable reports an ML-DSA record whose signature cannot be
+	// checked because no key held or supplied is the one it names: with
+	// ResolveStoredKeys, the stored producer_public_key was purged (or never
+	// retained) and the caller supplied none, or only keys of other signers
+	// (AAC -07 Key discovery: unresolved, distinct from an invalid signature).
+	// It says nothing against the signature. The error also matches
+	// ErrInvalid, as every refusal to verify does, so a reader that grades it
+	// separately tests ErrKeyUnresolvable first; a wrong stored key is only
+	// ErrInvalid.
+	ErrKeyUnresolvable = errors.New("no key to check this signature with")
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// producerKeyName is the unbound artifact a ledger keeps an ML-DSA producer's
+// public key in (docs/artifact-store.md, "The producer key artifact").
+const producerKeyName = "producer_public_key"
 
 // Artifact holds an exact original, normally named payload or agent_output.
 // Additional names support effect preimages and application attachments.
@@ -121,8 +137,12 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 	if err := verifyCapsuleBytes(record); err != nil {
 		return nil, err
 	}
+	if o.storedKeys && !record.Class.IsZero() &&
+		slices.ContainsFunc(record.Artifacts, func(a Artifact) bool { return a.Name == producerKeyName }) {
+		return nil, fmt.Errorf("%w: %s records have no %s", ErrInvalid, record.Class, producerKeyName)
+	}
 	if record.Class.IsZero() {
-		if err := verifySigner(record, trusted, o.anySigner); err != nil {
+		if err := verifySigner(record, trusted, o); err != nil {
 			return nil, err
 		}
 	}
@@ -177,13 +197,68 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 	return results, nil
 }
 
-func verifySigner(record Record, trusted []ed25519.PublicKey, anySigner bool) error {
-	e, err := emit.VerifyEnvelope(record.CapsuleID, record.ProducerEnvelope)
+// validTombstone reports a purged or never-retained artifact in the shape the
+// retention checks of verify accept, so a malformed one is never taken for a
+// key that merely is not held.
+func validTombstone(a Artifact) bool {
+	switch a.State {
+	case Purged:
+		return a.Content == nil && idPattern.MatchString(a.ContentSHA256)
+	case NeverRetained:
+		return a.Content == nil && a.ContentSHA256 == ""
+	}
+	return false
+}
+
+func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
+	var stored [][]byte
+	keyNotHeld := ""
+	if o.storedKeys {
+		named := 0
+		for _, a := range record.Artifacts {
+			if a.Name != producerKeyName {
+				continue
+			}
+			// Refused before authorization, so a malformed record is never
+			// reported as only an untrusted signer.
+			if named++; named > 1 || a.Binding != "" {
+				return fmt.Errorf("%w: %s is one unbound artifact", ErrInvalid, producerKeyName)
+			}
+			if a.State == Present && a.Content != nil {
+				stored = [][]byte{a.Content}
+			} else if validTombstone(a) {
+				keyNotHeld = string(a.State)
+			}
+		}
+	}
+	keys := stored
+	if stored == nil {
+		keys = append(append([][]byte{}, o.trustMLDSA...), o.resolveKeys...)
+	}
+	e, err := emit.VerifyEnvelopeWithKeys(record.CapsuleID, record.ProducerEnvelope, keys...)
 	if err != nil {
+		// Only the missing key: no candidate, stored or supplied, matches the
+		// envelope's kid. A record that fails for another reason, such as a key
+		// that matches but a signature that does not, is reported as before.
+		unresolved := false
+		for _, f := range e.Findings {
+			unresolved = unresolved || f.Code == "envelope_key_unresolved"
+		}
+		if keyNotHeld != "" && unresolved {
+			return fmt.Errorf("%w: %w: the stored %s is %s and no supplied key matches the signature's kid", ErrKeyUnresolvable, ErrInvalid, producerKeyName, keyNotHeld)
+		}
 		return fmt.Errorf("%w: envelope: %v", ErrInvalid, err)
 	}
-	if anySigner {
+	if stored != nil && e.Alg != cosekey.AlgMLDSA65 && e.Alg != cosekey.AlgMLDSA87 {
+		return fmt.Errorf("%w: the stored %s is not the key of this record's signature", ErrInvalid, producerKeyName)
+	}
+	if o.anySigner {
 		return nil
+	}
+	for _, key := range o.trustMLDSA {
+		if bytes.Equal(key, e.PublicKey) {
+			return nil
+		}
 	}
 	for _, key := range trusted {
 		if len(key) == ed25519.PublicKeySize && bytes.Equal(key, e.PublicKey) {

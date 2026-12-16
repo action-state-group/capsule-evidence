@@ -95,7 +95,8 @@ pub struct DerivationDefinition {
     /// The declared field set: what the projection reveals of each record,
     /// and nothing else (-00 §8). A field is a record header member
     /// (`statement`) or a path into one (`statement.generated_at`, names
-    /// joined by `.`; the Plan IR's field-path grammar over objects). A path
+    /// joined by `.`; the Plan IR's field-path grammar over objects, plus `-`
+    /// after the first character of a name, which the Plan IR does not allow). A path
     /// reveals that member only, nested as the record holds it. A path whose
     /// step is not an object in a record is left out of that record's
     /// projection. A path and a field it extends, or one of its own
@@ -349,8 +350,9 @@ impl Derivations {
 }
 
 /// A declared field's names, or `None` when it is not a header member
-/// followed by object member names (`^[A-Za-z_][A-Za-z0-9_]*$`, the Plan
-/// IR's field-path grammar).
+/// followed by object member names (`^[A-Za-z_][A-Za-z0-9_-]*$`: the Plan
+/// IR's field-path name, plus `-` after the first character, as in
+/// `x-mesh-poc-v1`; the Plan IR's own dataset-plan paths do not allow `-`).
 fn field_path(field: &str) -> Option<Vec<String>> {
     let names: Vec<String> = field.split('.').map(str::to_owned).collect();
     if !HEADER_FIELDS.contains(&names[0].as_str()) {
@@ -361,7 +363,7 @@ fn field_path(field: &str) -> Option<Vec<String>> {
         chars
             .next()
             .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     };
     names[1..].iter().all(|n| name_ok(n)).then_some(names)
 }
@@ -416,6 +418,14 @@ pub(crate) fn subject_form(kind: SubjectKind) -> SubjectForm {
 /// accepts does not depend on `serde_json`'s features (`arbitrary_precision`
 /// reads numbers through a private member name a document may also use).
 pub(crate) fn decode_strict(document: &[u8]) -> Result<Value, DerivationError> {
+    decode_strict_to(document, MAX_NESTING)
+}
+
+/// [`decode_strict`] with the deepest a value may be.
+pub(crate) fn decode_strict_to(
+    document: &[u8],
+    max_nesting: usize,
+) -> Result<Value, DerivationError> {
     let text = std::str::from_utf8(document)
         .map_err(|_| DerivationError::NotJson("JSON text is not valid UTF-8".into()))?;
     let mut reader = Reader {
@@ -424,6 +434,7 @@ pub(crate) fn decode_strict(document: &[u8]) -> Result<Value, DerivationError> {
         canonical: None,
         keep_numbers: false,
         refuse_lossy: false,
+        max_nesting,
     };
     reader.space();
     let value = reader.value(0)?;
@@ -466,6 +477,7 @@ fn decode_numbers_as_written(document: &[u8], exact: bool) -> Result<Value, Deri
         canonical: None,
         keep_numbers: true,
         refuse_lossy: exact,
+        max_nesting: MAX_NESTING,
     };
     reader.space();
     let value = reader.value(0)?;
@@ -489,6 +501,8 @@ struct Reader<'a> {
     /// With `keep_numbers`, refuse a number that is not a safe integer (see
     /// [`decode_syntax_exact`]).
     refuse_lossy: bool,
+    /// The deepest a value may be (the document is depth 0).
+    max_nesting: usize,
 }
 
 impl Reader<'_> {
@@ -515,7 +529,7 @@ impl Reader<'_> {
     }
 
     fn value(&mut self, depth: usize) -> Result<Value, DerivationError> {
-        if depth > MAX_NESTING {
+        if depth > self.max_nesting {
             return Err(self.malformed("nested too deeply"));
         }
         match self.peek() {
@@ -1063,12 +1077,15 @@ mod tests {
         );
         // A field declared twice is one field.
         assert!(ok(&["seq", "seq"]).is_ok());
+        // A name may hold "-" after its first character.
+        assert!(ok(&["statement.a-b", "statement.x-mesh-poc-v1.usage"]).is_ok());
         for bad in [
             "payload",
             "statement.",
             ".statement",
             "statement..a",
-            "statement.a-b",
+            "statement.-a",
+            "statement.a.-b",
             "statement.1a",
             "statement.a b",
             "nope.x",

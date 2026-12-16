@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for ``capsule_emit.chain_segment``, the checkpoint-chain form of history.
+"""Tests for ``capsule_evidence.chain_segment``, the checkpoint-chain form of history.
 
 Uses ``CAPSULE_WITNESS=stub`` (zero-network, real checkpoint mechanics) so these run
 hermetically; every negative case flips exactly one thing and confirms the
@@ -11,20 +11,20 @@ import dataclasses
 
 import pytest
 
-from capsule_emit import seal, signing, witness
-from capsule_emit.adjudication import (
+from capsule_evidence import seal, signing, witness
+from capsule_evidence.adjudication import (
     VERDICT_CORROBORATED,
     VERDICT_INCONCLUSIVE,
     contradicted,
     seal_adjudication,
 )
-from capsule_emit.chain_segment import (
+from capsule_evidence.chain_segment import (
     ChainSegment,
     ChainSegmentError,
     chain_segment,
     verify_chain_segment,
 )
-from capsule_emit.ledger import read_ledger_entries
+from capsule_evidence.ledger import read_ledger_entries
 
 
 @pytest.fixture(autouse=True)
@@ -101,6 +101,18 @@ def test_last_beyond_available_count_serves_everything_it_has(three_checkpoint_l
     ledger_path, checkpoints = three_checkpoint_ledger
     seg = chain_segment(_entries(ledger_path), last=50)
     assert [link.checkpoint.mmr_size for link in seg.links] == [cp.mmr_size for cp in checkpoints]
+
+
+@pytest.mark.parametrize("bad_cose", [42, ["ab"], "not hex", "abc", None], ids=["int", "list", "text", "odd-hex", "null"])
+def test_a_hand_written_stamp_with_a_bad_checkpoint_cose_is_skipped(three_checkpoint_ledger, bad_cose):
+    """#734: a stamp line whose checkpoint_cose is not hex neither raises nor
+    replaces the real stamp it copies."""
+    ledger_path, _ = three_checkpoint_ledger
+    entries = _entries(ledger_path)
+    before = chain_segment(entries, last=2)
+    stamp = [e for e in entries if e.get("kind") == "checkpoint_stamp"][-1]
+    after = chain_segment([*entries, {**stamp, "checkpoint_cose": bad_cose}], last=2)
+    assert after == before
 
 
 # ---------------------------------------------------------------------------

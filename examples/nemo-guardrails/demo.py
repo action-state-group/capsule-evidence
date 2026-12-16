@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service and no LLM key:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same pattern
-     capsule-emit's own test suite uses) — no network, no live anchor.
+     capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Drives FOUR real ``LLMRails`` turns on the stable engine. The LLM is
      ``nemoguardrails.testing.FakeLLMModel`` — a scripted model that ships in the
      released wheel as a supported public testing surface — so the rails, the
@@ -27,7 +27,7 @@ What this demo does, end to end, with no external service and no LLM key:
 
   3. Reads the ledger back and runs ``verify()`` over every sealed capsule — the
      same offline check a third party would run.
-  4. Renders the ledger with ``capsule-emit evidence`` — the fail-closed
+  4. Renders the ledger with ``capsule-evidence evidence`` — the fail-closed
      Verification-stage report.
 
 This recorder is OBSERVATION ONLY. It never decides whether content passes; it
@@ -37,7 +37,7 @@ the in-flow action's return value is marked ``observation_only`` and must never 
 branched on. Deny belongs to the gate layer.
 
 Run:
-    pip install "capsule-emit[nemo-guardrails]"
+    pip install "capsule-evidence[nemo-guardrails]"
     python examples/nemo-guardrails/demo.py
 """
 from __future__ import annotations
@@ -54,13 +54,14 @@ import sys
 import tempfile
 import threading
 
-from capsule_emit.adapters.nemo_guardrails import (
+from capsule_evidence.adapters.nemo_guardrails import (
     RAIL_ACTION_NAME,
     NeMoGuardrailsCapsuleRecorder,
     register_capsule_log_adapter,
 )
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -235,7 +236,7 @@ def main() -> int:
         caps = read_ledger_entries(ledger)
         print(f"[step 5] Ledger: {len(caps)} capsule(s) sealed")
         ok = True
-        for cap, v in zip(caps, verify_store_signed(caps)):
+        for cap, v in zip(caps, verify_store_signed(caps, keys=ledger_public_keys(ledger))):
             ok &= v.ok
             status = cap.get("effect", {}).get("status", "-")
             verdict = cap.get("disposition", {}).get("verdict_class", "-")
@@ -260,11 +261,11 @@ def main() -> int:
         print(f"[step 6] raw user messages in ledger: {leaked or 'none (digest-only)'}")
 
         proc = subprocess.run(
-            [sys.executable, "-m", "capsule_emit.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
+            [sys.executable, "-m", "capsule_evidence.cli", "evidence", "--ledger", str(ledger), "--no-viewer-link"],
             capture_output=True,
             text=True,
         )
-        print("capsule-emit evidence (Verification-stage render, fail-closed):")
+        print("capsule-evidence evidence (Verification-stage render, fail-closed):")
         print("\n".join(proc.stdout.splitlines()[:18]))
         srv.shutdown()
 

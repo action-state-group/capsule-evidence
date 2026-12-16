@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 """The behaviours agent-action-capsule's deprecated CrewAI and LangChain
 integrations were tested for (tests/test_emit_crewai.py and
-tests/test_emit_langchain.py at f154515, #281), held by capsule-emit's own
+tests/test_emit_langchain.py at f154515, #281), held by capsule-evidence's own
 adapters, which replace them.
 
 Not carried over, because the adapters differ by design: AAC's ``emit_tool``
 decorator (``CrewAICapsuleEmitter.wrap`` replaces it), its in-memory
-``capsules`` list and its ``chain`` switch (capsule-emit records every capsule
+``capsules`` list and its ``chain`` switch (capsule-evidence records every capsule
 in its ledger; ``results`` holds the returned ``EmitResult`` objects).
 """
 from __future__ import annotations
@@ -16,7 +16,7 @@ import uuid
 import pytest
 from agent_action_capsule import verify
 
-from capsule_emit.adapters.crewai import CrewAICapsuleEmitter
+from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
 
 OPERATOR = "ACME-CO"
 DEVELOPER = "test-agent@v1"
@@ -57,7 +57,7 @@ def test_crewai_each_call_is_its_own_capsule(tmp_path):
 
 def _langchain(tmp_path):
     pytest.importorskip("langchain_core")
-    from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+    from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
     return LangChainCapsuleEmitter(operator=OPERATOR, developer=DEVELOPER, ledger=tmp_path / "l.jsonl", anchor=False)
 

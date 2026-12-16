@@ -1,4 +1,4 @@
-# capsule-emit Go module
+# capsule-evidence Go module
 
 Go emission core for Agent Action Capsule format 4. The library builds
 deterministic, signature-free Capsules and creates independent COSE_Sign1
@@ -24,7 +24,7 @@ is not a rejection. Released -04 records keep verifying.
 Requires Go 1.27 or newer. `DigestJSON` uses `encoding/json/v2`.
 
 ```bash
-go get github.com/action-state-group/capsule-emit/go
+go get github.com/action-state-group/capsule-evidence/go
 ```
 
 Releases are tagged `go/vX.Y.Z` in this repository. Versions up to v0.2.0 were
@@ -46,7 +46,7 @@ import (
 	"log"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 func main() {
@@ -140,6 +140,55 @@ AAC drafts -04 and -05 define only `fyi` and `decide` as conformant `action_type
 values. The package rejects other values so every `Build` result continues to
 pass the current AAC Class 1 verifier.
 
+### ML-DSA signing
+
+For a new identity use `GenerateSigningIdentity`, which makes an ML-DSA-65 key (for Ed25519
+use `NewEd25519SigningIdentity`);
+`Sign` and `Seal` sign with whatever identity you pass, so an existing Ed25519
+identity keeps working (the example above uses one). `NewMLDSA65SigningIdentity` and
+`NewMLDSA87SigningIdentity` take a `*mldsa.PrivateKey` and sign with ML-DSA-65
+(-49) or ML-DSA-87 (-50) instead. `NewSigningIdentity` takes an external signer
+of any of the three algorithms. For the CNSA 2.0 profile, sign with the identity
+`WithCNSA2` returns (it leaves the original unchanged):
+
+```go
+identity, err = identity.WithCNSA2() // ML-DSA-87 only
+```
+
+An ML-DSA envelope names its key by thumbprint, so the verifier needs the
+public key from you, as raw bytes:
+
+```go
+result, err := emit.VerifyEnvelopeWithKeys(capsuleID, producerEnvelope, identity.PublicKey())
+```
+
+A key given to `VerifyEnvelopeWithKeys`, `ResolveKeys` or `ProducerKeys` only
+resolves a signature. Keep the public key of every identity
+you have signed with, including rotated ones. Elsewhere:
+
+- artifact stores: `artifact.TrustMLDSA(keys...)` authorizes ML-DSA producers,
+  and `artifact.ResolveKeys(keys...)` only resolves them (with `AnySigner`);
+- window chains and report coverage: the `ProducerKeys` option;
+- the Collector record verifier: pass the key to `-public-key-file`, which also
+  trusts it.
+
+A store `Book` or `Shelf` seals its records with ML-DSA when its config sets
+`RecordIdentity` (ML-DSA-65 or ML-DSA-87); its originals store must trust the
+public key with `artifact.TrustMLDSA`. Caller-sealed records must then be signed
+by that identity. `Signer` still signs everything else (replies, refusals, card
+and unavailability statements), and checkpoints stay Ed25519.
+
+- A book with a `RecordIdentity` exports Evidence Bundles and builds reports
+  that verify with that identity's public key
+  (`bundle.Options.CandidateKeys`). A record another ML-DSA key sealed, such as
+  one sealed before `RecordIdentity` was turned off or replaced, is not
+  exported: the book holds only its current public key (`ErrUnsupported`). A book on a SCITT
+  substrate exports no ML-DSA record, since its bundle carries no signature. A
+  book with a `RecordIdentity` cannot be closed for windows
+  (`CloseForWindows`) yet.
+- A window chain keeps one record key: turning ML-DSA on or off for an existing
+  chain, or continuing a window `Predecessor` with it, is refused.
+
 ## Optional artifact storage
 
 `artifact` defines originals, digest bindings, verification, and the
@@ -173,8 +222,8 @@ import (
 	"fmt"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 )
 
@@ -347,7 +396,7 @@ import (
 	"fmt"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 func main() {
@@ -413,7 +462,7 @@ the member: validating it under its own document is the caller's job.
 the data, send fractional quantities as strings. When a framework hands you
 whatever it decoded (an MCP tool argument, say) and you cannot ask it for
 decimal strings, pass the decoded value through `CanonicalizeForDigest` first,
-the Go twin of Python's `capsule_emit.numbers.canonicalize_for_digest`. Decode
+the Go twin of Python's `capsule_evidence.numbers.canonicalize_for_digest`. Decode
 with `Decoder.UseNumber` so numbers arrive as `json.Number`.
 
 ```go

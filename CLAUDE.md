@@ -1,14 +1,15 @@
 # CLAUDE.md
 
 Guidance for coding agents working on this repository. `AGENTS.md` is
-different: it tells an agent how to *use* capsule-emit, and is part of the
+different: it tells an agent how to *use* capsule-evidence, and is part of the
 product documentation. `go/CLAUDE.md` adds the Go module's own rules.
 
 ## Commands
 
-Before every push: `scripts/check.sh` ("Before you push" in `CONTRIBUTING.md`
-says what it needs and when to add `--full`). Pull requests run only a fast set
-of CI jobs; the commands below run one part.
+Before every push: `scripts/check.sh`, the light run (repository lints plus what
+the diff touches; "Before you push" in `CONTRIBUTING.md`). Pull request CI runs
+the full suite, and `scripts/check.sh --full` runs it locally; the commands
+below run one part.
 
 ```bash
 # Python (repository root; Python 3.9 compatible)
@@ -32,16 +33,18 @@ scripts/store-interlock.sh   # Go, Python and Rust each write/continue/read one 
 # Go (go/): see go/CLAUDE.md
 go vet ./... && go test ./...
 
-# Rust (rust/, a workspace of capsule-emit and capsule-emit-artifact). The
-# artifact store's sqlite and mysql backends build only with their features;
-# its MySQL tests need CAPSULE_STORAGE_TEST_MYSQL=127.0.0.1:3306.
+# Rust (rust/, a workspace of capsule-evidence, capsule-evidence-artifact,
+# capsule-evidence-store and capsule-evidence-store-interop). The artifact store's
+# sqlite, mysql and postgres backends build only with their features; its MySQL
+# tests need CAPSULE_STORAGE_TEST_MYSQL=127.0.0.1:3306 and its PostgreSQL tests
+# CAPSULE_STORAGE_TEST_POSTGRES=127.0.0.1:5432 (a disposable database).
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo clippy --locked -p capsule-emit-artifact --all-targets --all-features -- -D warnings
+cargo clippy --locked -p capsule-evidence-artifact --all-targets --all-features -- -D warnings
 cargo test --locked
-cargo test --locked -p capsule-emit   # alone, without the workspace's serde_json features
-cargo test --locked -p capsule-emit-artifact --all-features
-cargo test --locked -p capsule-emit-store --all-features
+cargo test --locked -p capsule-evidence   # alone, without the workspace's serde_json features
+cargo test --locked -p capsule-evidence-artifact --all-features
+cargo test --locked -p capsule-evidence-store --all-features
 ```
 
 CI also runs hostname, leak and neutrality lints over public material, and
@@ -51,13 +54,13 @@ checks pinned vector sets against their `SHA256SUMS`.
 
 | Directory | Package |
 |---|---|
-| `python/` | PyPI `capsule-emit` |
-| `ts/` | npm `@action-state-group/capsule-emit` |
-| `go/` | `github.com/action-state-group/capsule-emit/go` |
+| `python/` | PyPI `capsule-evidence` |
+| `ts/` | npm `@action-state-group/capsule-evidence` |
+| `go/` | `github.com/action-state-group/capsule-evidence/go` |
 | `go/store/` | the store core (record, shelf, book, request answering), a package of the Go module; its shared vectors are `go/store/testdata` |
-| `python-store/` | PyPI `capsule-emit-store` (import `capsule_emit_store`), the store core's Python package |
-| `rust/` | crates `capsule-emit`, `capsule-emit-artifact`, `capsule-emit-store` and the unpublished `capsule-emit-store-interop` |
-| `docs/`, `examples/`, `skills/`, `flows/` | guides, runnable examples and the agent skill |
+| `python-store/` | PyPI `capsule-evidence-store` (import `capsule_evidence_store`), the store core's Python package |
+| `rust/` | crates `capsule-evidence`, `capsule-evidence-artifact`, `capsule-evidence-store` and the unpublished `capsule-evidence-store-interop` |
+| `docs/`, `examples/`, `flows/` | guides, runnable examples and the agent skill |
 | `test-vectors/`, `commitment-conformance-vectors/` | pinned vector sets the tests read |
 
 The implementations follow the Agent Action Capsule specification in
@@ -78,8 +81,8 @@ Follow [RELEASING.md](RELEASING.md). In short: run **Release · Prepare**, merge
 its pull request, and the Release · Tag workflow tags and publishes. Never
 create release tags by hand, except `go/v*`, which an admin pushes, and a
 crate's first version, which its crates.io owner publishes and tags as
-RELEASING.md describes. Do not rename `publish-python.yml`, `publish-ts.yml`
-or `publish-rust.yml`: the registries' trusted publishers name them, so
+RELEASING.md describes. Do not rename `publish-python.yml`,
+`publish-python-store.yml`, `publish-ts.yml` or `publish-rust.yml`: the registries' trusted publishers name them, so
 publishing breaks until the registry is updated first. `.github/release.py` is an identical copy shared
 with the other action-state-group repositories; change it in all of them
 together.

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Standalone reference verifier for vectors.json.
 
-Deliberately independent of ``capsule_emit`` and of any CBOR library --
+Deliberately independent of ``capsule_evidence`` and of any CBOR library --
 proof that the commitment-object encoding needs nothing but this file's
 ``commitment_object`` function (15 lines) to reproduce in any language.
 Run: ``python3 reference_verifier.py``.

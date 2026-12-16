@@ -8,7 +8,7 @@ Code moving to AAC, EvidenceBook or capsule-viewer is tracked separately in
 
 | Source | Frozen commit | Tracked files | Destination |
 |---|---|---|---|
-| capsule-emit | `6c18d2608e383b64d631f5fffae1f640e42d1415` | Existing Python/Rust tree | Python project moves to `python/`; Rust workspace stays |
+| capsule-evidence | `6c18d2608e383b64d631f5fffae1f640e42d1415` | Existing Python/Rust tree | Python project moves to `python/`; Rust workspace stays |
 | capsule-emit-go | `415c38f21449941c43c4729f23da8a7ebbae04ac` | 119 | `go/`; initial history import plus #11 port |
 | capsule-emit-ts | `e73735ba3ec1029c5fba0544c2f6a421f7176621` | 41 | `ts/` |
 
@@ -27,7 +27,7 @@ CLL `>=0.5,<0.6` bound.
 
 ## Go module path
 
-The Go module is `github.com/action-state-group/capsule-emit/go`. Versions up
+The Go module is `github.com/action-state-group/capsule-evidence/go`. Versions up
 to v0.2.0 remain published as `github.com/action-state-group/capsule-emit-go`
 from the former repository. The changed path gives Go a different module and
 type identity, so a consumer moves every import in its build together; the old

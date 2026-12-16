@@ -1,11 +1,13 @@
-module github.com/action-state-group/capsule-emit/go/otelcollector
+module github.com/action-state-group/capsule-evidence/go/otelcollector
 
 go 1.27.0
 
 require (
-	github.com/action-state-group/capsule-emit/go v0.6.0
+	github.com/action-state-group/agent-action-capsule/go v0.28.0
+	github.com/action-state-group/capsule-evidence/go v0.0.0-00010101000000-000000000000
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
+	github.com/veraison/go-cose v1.3.0
 	go.opentelemetry.io/collector/component v1.72.0
 	go.opentelemetry.io/collector/component/componenttest v0.166.0
 	go.opentelemetry.io/collector/confmap v1.72.0
@@ -29,7 +31,6 @@ require (
 require (
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	github.com/Microsoft/go-winio v0.6.4 // indirect
-	github.com/action-state-group/agent-action-capsule/go v0.25.0 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.47.1 // indirect
 	github.com/aws/aws-sdk-go-v2/config v1.33.6 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.6 // indirect
@@ -90,7 +91,6 @@ require (
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
-	github.com/veraison/go-cose v1.3.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
@@ -198,3 +198,7 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+// Until the first release under the capsule-evidence module path exists, this module builds against the
+// checkout. The release that follows it replaces this line with the released version.
+replace github.com/action-state-group/capsule-evidence/go => ../

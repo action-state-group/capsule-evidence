@@ -42,7 +42,7 @@ That's the leap from *tamper-evident* (you didn't edit it) to *independently
 verifiable* (someone who distrusts you can confirm it) — but a single inclusion
 receipt only speaks for the one capsule it covers, and a single log, even a
 shared one, can still show two different views to two different readers. Fully
-closing that gap is what a **witness** does: `capsule-emit`'s own checkpoint
+closing that gap is what a **witness** does: `capsule-evidence`'s own checkpoint
 stream (on by default since 0.5.0, see [`docs/checkpoint.md`](checkpoint.md))
 vouches for the *whole stream* — not just one capsule — at *single-witness*
 strength, once it registers (next section).
@@ -60,21 +60,25 @@ it settled. The honest ladder is `self-attested` → `witnessed` →
   A bare per-capsule anchor receipt (digest in a shared log, existed-at-T,
   omission-resistant *for that one capsule*) is a real step up in
   checkability, but on its own it doesn't yet reach the next rung — see "In
-  practice" below for where `capsule-emit`'s legacy per-capsule anchor
+  practice" below for where `capsule-evidence`'s legacy per-capsule anchor
   channel sits (an explicit, non-default opt-in as of 0.5.0: `anchor=True` or
   `CAPSULE_ANCHOR=legacy-on`).
 - **Witnessed:** a Transparency Service has registered a signed *checkpoint*
-  over your whole stream — vouching that the records under it **existed, in
-  that order, and haven't been rewritten since** (existence + order +
-  non-deletion). `capsule-emit`'s default checkpoint
+  over your stream up to that point. The checkpoint commits to the records under it and
+  their order, so a record deleted or moved afterwards no longer matches it
+  ([which check shows that](#which-check-catches-a-deleted-or-reordered-record)).
+  `capsule-evidence`'s default checkpoint
   ([`docs/checkpoint.md`](checkpoint.md), on since 0.5.0) reaches this tier
-  once it registers. It's a real upgrade over self-attested — but a witness
-  never vouches that the record's *content* is true, only that it exists, is
-  ordered, and wasn't deleted. A single witness can still show a different
-  view to a different party; **multi-witness** — the same checkpoint
-  independently co-signed by, or registered to, more than one
-  independently-operated log — closes that gap, so equivocation now requires
-  collusion. A witness operated by *you*, or by a party closely related to
+  once it registers. It's a real upgrade over self-attested, but a witness
+  never vouches that a record's *content* is true, and what it does vouch for
+  depends on its receipt: that the checkpoint existed at a time, or also that
+  it is consistent with the one the witness saw before
+  ([evidence classes](THREAT-MODEL.md#3-assurance-by-evidence-class)).
+  A single witness can still show a different view to a different party.
+  **Multi-witness** helps when readers require the same independently-operated
+  witnesses, each checking that a new checkpoint is consistent with the last one
+  it saw: showing two readers different histories then takes collusion among
+  those witnesses. A witness operated by *you*, or by a party closely related to
   you, buys less than one with no relationship to you at all
   (self < peer < independent).
 - **Countersigned:** a further rung on this SAME ladder, not a separate
@@ -90,7 +94,7 @@ it settled. The honest ladder is `self-attested` → `witnessed` →
   self-attested); agent-action-capsule PR #187 (pending) proposes that
   mapping for an Evidence Result. Compounds with witnessing, never
   substitutes for it.
-  `capsule-emit` does not itself resolve countersignatures today — a
+  `capsule-evidence` does not itself resolve countersignatures today — a
   confirmation capsule that [chains](concepts.md) to the action
   (`seal(..., confirms=earlier_id)`) is a different, producer-side mechanism,
   not a countersignature.
@@ -99,6 +103,54 @@ The default checkpoint stream moves your *stream* to the witnessed rung; the
 legacy per-capsule anchor channel, even opted back in, only ever reaches a
 narrower, per-capsule slice of that same rung. Don't claim the countersigned
 rung for free.
+
+## Which check catches a deleted or reordered record
+
+**Checking records one at a time does not.** Records that each verify can come
+from a ledger with one deleted, or two swapped. A proof of a single record
+(`capsule-evidence bundle --record`, `record_proof()`) shows that record's place in
+the log and says nothing about the others.
+
+**Comparing the log with a signed checkpoint can**, because a checkpoint fixes
+the entries it covers and their order. It shows a deletion or a move only among
+those entries, and only to a reader who trusts that checkpoint independently of
+the producer: one the reader kept earlier, or one held by a witness that checks
+each new checkpoint against the one before. Records after the last checkpoint are
+not covered. A witness that only records that a checkpoint existed at a time does
+not make that comparison.
+
+**No `capsule-evidence` command compares a ledger with a checkpoint you kept
+outside the ledger.**
+`capsule-evidence verify --store` and `capsule-evidence bundle` do compare a ledger with
+the checkpoints the ledger itself holds: `verify --store` exits 1, and `bundle`
+refuses, when the entries no longer match one, or when one covers more entries
+than the ledger has. Whoever can delete records can delete those checkpoints too.
+So a passing check, a bundle or a disclosure that verifies does not by itself
+show that nothing was deleted: the producer holds the signing key and chooses
+what to send.
+
+## Disclosing a record needs a checkpoint
+
+`capsule-evidence disclose` refuses a record that no checkpoint covers yet. To cover
+it, set `CAPSULE_WITNESS_URL` to a witness (and unset `CAPSULE_WITNESS` if it is
+`off` or `stub`), then checkpoint the ledger and run `disclose` again:
+
+```bash
+python -c 'import capsule_evidence; capsule_evidence.push("./capsule-ledger")'
+```
+
+With a database URL, also set `CAPSULE_SIGNING_KEY_PATH` to the ledger's signing
+key. A database ledger sends to a witness only if `CAPSULE_WITNESS_DIRECTORY`
+names a `witnesses.json` holding that witness's key.
+
+To try this with no witness, set `CAPSULE_WITNESS=stub` instead. No witness is
+contacted, and the disclosure is self-attested. The
+[stub](checkpoint.md#test--dev--the-stub-witness) is for testing and proves
+nothing to another party, so a disclosure never carries its stamp.
+`CAPSULE_ENV=production` refuses to run with it. Use it on a ledger you can
+throw away: `disclose` proves a record against the first checkpoint that covers
+it, so adding a witness later does not by itself change what a record the stub
+covered shows.
 
 ## What actually leaves your machine
 
@@ -113,7 +165,7 @@ A transparency log **you** run isn't proof to an outsider — it has the same
 "trust-the-keeper" problem as your ledger. A **shared** log — one you don't
 control — lets a counterparty check your capsule without trusting *you*; it
 does not, by itself, mean nobody has to trust the log's *operator* (that's the
-per-capsule-receipt-vs-witnessed-stream distinction above). `capsule-emit`
+per-capsule-receipt-vs-witnessed-stream distinction above). `capsule-evidence`
 witnesses only to a witness you name (`witness_url=` or `CAPSULE_WITNESS_URL`);
 there is no default. A public one is `witness.agentactioncapsule.org` (a
 separate, live witness service, `POST /checkpoints`), a single-operator log;

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -394,3 +396,220 @@ def test_cli_bump_widens_dependents(repo: Path) -> None:
     result = run_cli(repo, "bump", "python", "minor")
     assert result.returncode == 0 and result.stdout == "0.8.0\n"
     assert '"demo>=0.6.0,<0.9"' in (repo / "store/pyproject.toml").read_text()
+
+
+def test_python_store_release_tags_follow_the_repository_config(repo: Path) -> None:
+    """The real releases.json gives capsule-evidence-store its own tag namespace."""
+    config = json.loads((Path(__file__).parent / "releases.json").read_text())
+    entry = config["python-store"]
+    (repo / "python-store").mkdir()
+    (repo / "python-store/pyproject.toml").write_text(PYPROJECT.replace("0.7.0", "0.0.1"))
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "store")
+    release.check(repo, entry, "python-store/v0.0.1", "HEAD", "HEAD")
+    for tag in ("python/v0.0.1", "python-store/v0.0.1.dev0", "python-store/v0.0.2"):
+        with pytest.raises(ValueError):
+            release.check(repo, entry, tag, "HEAD", "HEAD")
+
+
+def test_python_store_and_python_release_independently(repo: Path) -> None:
+    config = json.loads((Path(__file__).parent / "releases.json").read_text())
+    config = {name: config[name] for name in ("python", "python-store")}
+    (repo / "python-store").mkdir()
+    (repo / "python-store/pyproject.toml").write_text(
+        PYPROJECT.replace("0.7.0", "0.0.1.dev0").replace('"dep>=1.0"', '"demo>=0.6.0,<0.8"'))
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "store")
+    before = git(repo, "rev-parse", "HEAD")
+    # Registering the entry alone releases nothing.
+    assert release.changed(repo, config, before, before) == []
+    release.bump(repo, config["python"], "minor")
+    # The python release widens the store's capsule-evidence ceiling, not its version.
+    assert '"demo>=0.6.0,<0.9"' in (repo / "python-store/pyproject.toml").read_text()
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "python")
+    after = git(repo, "rev-parse", "HEAD")
+    assert release.changed(repo, config, before, after) == [
+        ("python", "0.8.0", "python/v0.8.0", "publish-python.yml"),
+    ]
+    store = repo / "python-store/pyproject.toml"
+    store.write_text(store.read_text().replace("0.0.1.dev0", "0.0.1"))
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "store release")
+    assert release.changed(repo, config, after, git(repo, "rev-parse", "HEAD")) == [
+        ("python-store", "0.0.1", "python-store/v0.0.1", "publish-python-store.yml"),
+    ]
+
+
+# --- release notes: each package's own changelog, linked at its tag ---------
+
+import release_notes  # noqa: E402  (after sys.path setup above)
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+REPOSITORY = "org/repo"
+
+
+@pytest.mark.parametrize(
+    ("package", "version", "tag", "changelog"),
+    [
+        ("crates/capsule-emit", "0.0.17", "crates/capsule-emit-v0.0.17", "rust/capsule-emit/CHANGELOG.md"),
+        ("crates/capsule-emit-artifact", "0.0.5", "crates/capsule-emit-artifact-v0.0.5",
+         "rust/capsule-emit-artifact/CHANGELOG.md"),
+        ("python-store", "0.3.0", "python-store/v0.3.0", "python-store/CHANGELOG.md"),
+        ("python", "1.2.3", "python/v1.2.3", "CHANGELOG.md"),
+        ("ts", "1.0.0", "ts/v1.0.0", "CHANGELOG.md"),
+    ],
+)
+def test_release_notes_link_the_packages_own_changelog_at_its_tag(
+    tmp_path: Path, package: str, version: str, tag: str, changelog: str
+) -> None:
+    # The real releases.json over a committed stand-in tree: the check runs from
+    # copies of the repository that are not git checkouts.
+    config = (REPO_ROOT / ".github/releases.json").read_text()
+    (tmp_path / ".github").mkdir()
+    (tmp_path / ".github/releases.json").write_text(config)
+    for entry in json.loads(config).values():
+        (tmp_path / entry["changelog"]).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / entry["changelog"]).write_text("# Changelog\n")
+    git(tmp_path, "init", "-q", "-b", "main")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "one")
+    text = release_notes.notes(tmp_path, package, version, tag, "HEAD", REPOSITORY)
+    assert text == (
+        f"{package} {version}. See [{changelog}]"
+        f"(https://github.com/{REPOSITORY}/blob/refs/tags/{tag}/{changelog})."
+    )
+
+
+def test_every_configured_changelog_is_a_file_in_the_tree() -> None:
+    config = json.loads((REPO_ROOT / ".github/releases.json").read_text())
+    for name, entry in config.items():
+        assert (REPO_ROOT / entry["changelog"]).is_file(), name
+
+
+def test_release_notes_refuse_a_missing_key_or_file_or_package(repo: Path) -> None:
+    with pytest.raises(ValueError, match="no changelog path"):
+        release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
+    config = json.loads((repo / ".github/releases.json").read_text())
+    config["python"]["changelog"] = "NOPE.md"
+    (repo / ".github/releases.json").write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="not a file"):
+        release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
+    config["python"]["changelog"] = "python"  # a directory, not a file
+    (repo / ".github/releases.json").write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="not a file"):
+        release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
+    with pytest.raises(ValueError, match="unknown package"):
+        release_notes.notes(repo, "nope", "1", "nope/v1", "HEAD", REPOSITORY)
+
+
+def test_release_notes_cli_prints_nothing_and_fails_on_error(repo: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, str(REPO_ROOT / ".github/release_notes.py"), "--repo", str(repo), "--commit", "HEAD",
+         "--repository", REPOSITORY, "python", "0.7.0", "python/v0.7.0"],
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "no changelog path" in result.stderr
+
+
+def workflow_step() -> str:
+    """The shell of the workflow's tag step, read without a YAML parser."""
+    lines = (REPO_ROOT / ".github/workflows/tag-release.yml").read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "run: |") + 1
+    body = []
+    for line in lines[start:]:
+        if line.strip() and not line.startswith(" " * 10):
+            break
+        body.append(line[10:])
+    return "\n".join(body) + "\n"
+
+
+def run_release_step(tmp_path: Path, changelog_present: bool, uncommitted_only: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """Run the real tag step for a crate bump against a local origin and a stub gh."""
+    work = tmp_path / "work"
+    (work / ".github").mkdir(parents=True)
+    for name in ("release.py", "release_notes.py"):
+        (work / ".github" / name).write_text((REPO_ROOT / ".github" / name).read_text())
+    entry = {"kind": "cargo", "manifest": "rust/demo/Cargo.toml", "lockfile": "rust/Cargo.lock",
+             "tag_prefix": "crates/demo-v", "workflow": "publish-rust.yml", "changelog": "rust/demo/CHANGELOG.md"}
+    (work / ".github/releases.json").write_text(json.dumps({"crates/demo": entry}))
+    (work / "rust/demo").mkdir(parents=True)
+    (work / "rust/Cargo.lock").write_text(CARGO_LOCK)
+    (work / "rust/demo/Cargo.toml").write_text(CARGO)
+    if changelog_present and not uncommitted_only:
+        (work / "rust/demo/CHANGELOG.md").write_text("# Changelog\n")
+    git(work, "init", "-q", "-b", "main")
+    git(work, "add", ".")
+    git(work, "commit", "-q", "-m", "one")
+    before = git(work, "rev-parse", "HEAD")
+    (work / "rust/demo/Cargo.toml").write_text(CARGO.replace("0.2.3", "0.2.4"))
+    git(work, "commit", "-q", "-am", "bump")
+    after = git(work, "rev-parse", "HEAD")
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", str(origin))
+    git(work, "remote", "add", "origin", str(origin))
+    git(work, "push", "-q", "origin", "main")
+    if uncommitted_only:  # on disk but not in the release commit
+        (work / "rust/demo/CHANGELOG.md").write_text("# Changelog\n")
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    log = tmp_path / "gh.log"
+    gh = stub / "gh"
+    gh.write_text(
+        '#!/bin/sh\nfor a in "$@"; do printf "[%s]" "$a"; done >> "$GH_LOG"\necho >> "$GH_LOG"\n'
+        '[ "$1 $2" = "release view" ] && exit 1\nexit 0\n'
+    )
+    gh.chmod(0o755)
+    # The workflow calls `python`. A wrapper, not a symlink: a symlink to a venv's
+    # interpreter sits outside the venv and loses its site-packages (tomli below 3.11).
+    python = stub / "python"
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    python.chmod(0o755)
+    env = {
+        "PATH": f"{stub}:{os.environ['PATH']}", "HOME": str(tmp_path), "GH_LOG": str(log), "GH_TOKEN": "x",
+        "BEFORE": before, "GITHUB_SHA": after, "GITHUB_REPOSITORY": REPOSITORY,
+        "RUNNER_TEMP": str(tmp_path), "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+    }
+    result = subprocess.run(
+        ["bash", "-c", workflow_step()], cwd=work, env=env, capture_output=True, text=True, check=False
+    )
+    return result, log.read_text().splitlines() if log.exists() else []
+
+
+def test_the_tag_step_passes_the_crates_own_changelog_to_the_release(tmp_path: Path) -> None:
+    result, calls = run_release_step(tmp_path, changelog_present=True)
+    assert result.returncode == 0, result.stderr
+    create = next(call for call in calls if call.startswith("[release][create]"))
+    notes = (
+        "crates/demo 0.2.4. See [rust/demo/CHANGELOG.md]"
+        f"(https://github.com/{REPOSITORY}/blob/refs/tags/crates/demo-v0.2.4/rust/demo/CHANGELOG.md)."
+    )
+    # One argument: the notes stay quoted in the workflow.
+    assert f"[--notes][{notes}]" in create
+    assert calls[-1] == "[workflow][run][publish-rust.yml][--ref][refs/tags/crates/demo-v0.2.4]"
+
+
+@pytest.mark.parametrize("uncommitted_only", [False, True])
+def test_the_tag_step_creates_no_release_and_dispatches_nothing_when_the_notes_fail(
+    tmp_path: Path, uncommitted_only: bool
+) -> None:
+    # Absent everywhere, or present on disk but not in the release commit.
+    result, calls = run_release_step(tmp_path, changelog_present=uncommitted_only, uncommitted_only=uncommitted_only)
+    assert result.returncode != 0
+    assert "not a file" in result.stderr
+    assert not any(call.startswith(("[release][create]", "[workflow][run]")) for call in calls)
+
+
+def test_release_notes_encode_url_special_characters(repo: Path) -> None:
+    config = json.loads((repo / ".github/releases.json").read_text())
+    config["python"]["changelog"] = "docs/Release#Notes?[x].md"
+    (repo / ".github/releases.json").write_text(json.dumps(config))
+    (repo / "docs").mkdir()
+    (repo / "docs/Release#Notes?[x].md").write_text("# Changelog\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "odd name")
+    text = release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
+    assert "/python/v0.7.0/docs/Release%23Notes%3F%5Bx%5D.md)" in text
+    assert "[docs/Release#Notes?\\[x\\].md](" in text

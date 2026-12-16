@@ -7,12 +7,12 @@ import json
 
 import pytest
 
-from capsule_emit.approval import seal_approval
-from capsule_emit.canonicalization import compute_capsule_id
-from capsule_emit.holds import Action, HoldEngine, HoldStatus
-from capsule_emit.holds.errors import HOLD_ALREADY_TERMINAL, HOLD_STATUS_AMBIGUOUS
-from capsule_emit.ledger import read_ledger
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.approval import seal_approval
+from capsule_evidence.canonicalization import compute_capsule_id
+from capsule_evidence.holds import Action, HoldEngine, HoldStatus
+from capsule_evidence.holds.errors import HOLD_ALREADY_TERMINAL, HOLD_STATUS_AMBIGUOUS
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.verification import verify_capsule as verify
 
 DEVELOPER = "procurement-agent@v1"
 OPERATOR = "acme-research"
@@ -76,7 +76,7 @@ def test_resume_after_expiry_is_a_fresh_evaluate_and_reserve_no_special_path(tmp
 
     # the fresh reservation is genuinely new, independent exposure: the
     # expired hold's own exposure already netted to zero.
-    from capsule_emit.holds.aggregate import active_exposure_minor
+    from capsule_evidence.holds.aggregate import active_exposure_minor
 
     records = read_ledger(str(tmp_path / "ledger.jsonl"))
     assert active_exposure_minor(records, DEVELOPER) == 1_000
@@ -221,7 +221,7 @@ def test_resume_ok_unset_when_no_hold_applies_behaves_as_true(tmp_path):
     ``verdict="blocked"`` action, no ``HoldEngine`` in play at all) is the
     "no hold applies" case the ``None`` default documents -- it must resolve
     quietly to ``True``, not raise."""
-    from capsule_emit.core import _emit_capsule
+    from capsule_evidence.core import _emit_capsule
 
     ledger_path = tmp_path / "ledger.jsonl"
     blocked = _emit_capsule(
@@ -273,7 +273,7 @@ def test_ambiguous_terminal_record_fails_closed_for_consequential_class(tmp_path
     expired = engine.expire(reserve_id)
     expire_id = expired.capsule["capsule_id"]
 
-    import capsule_emit.holds.engine as holds_engine_module
+    import capsule_evidence.holds.engine as holds_engine_module
 
     real_verify = holds_engine_module.verify_capsule
 

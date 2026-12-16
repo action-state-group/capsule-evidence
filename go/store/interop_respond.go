@@ -60,6 +60,16 @@ type ResponderPolicy struct {
 	// newest checkpoints it lists in full, 1 to 64 (ER -03 §8.1.2). Zero is
 	// DefaultHistoryWindow.
 	HistoryWindow int
+	// Pack, when set, is the disclosure-pack/0 member the host's commitment
+	// pins, and the responder enforces it: its tiers decide what is answered,
+	// its budgets how often and its max_request_bytes how large a request may
+	// be (set MaxRequestBytes to zero or to the same number). The sharing
+	// switches and a held disclosure policy then decide no tier or budget;
+	// only their standard_history switch still turns standard_history/1 on or
+	// off. A derivation grant widens nothing. Open refuses a member listing
+	// what this responder cannot compute (a derivation digest or
+	// standard_history/5) or a private class it does not know.
+	Pack *DisclosurePack
 }
 
 // historyWindow is the window the responder's /2 cards state.
@@ -79,6 +89,14 @@ func (p ResponderPolicy) validate() error {
 	}
 	if p.HistoryWindow != 0 && (p.HistoryWindow < MinHistoryWindow || p.HistoryWindow > MaxHistoryWindow) {
 		return fmt.Errorf("%w: the history window is %d to %d, not %d", ErrInvalid, MinHistoryWindow, MaxHistoryWindow, p.HistoryWindow)
+	}
+	if p.Pack != nil {
+		if err := checkHostPack(*p.Pack); err != nil {
+			return err
+		}
+		if p.MaxRequestBytes != 0 && int64(p.MaxRequestBytes) != p.Pack.MaxRequestBytes {
+			return fmt.Errorf("%w: MaxRequestBytes %d differs from the disclosure pack's max_request_bytes %d", ErrInvalid, p.MaxRequestBytes, p.Pack.MaxRequestBytes)
+		}
 	}
 	return nil
 }
@@ -116,15 +134,20 @@ func (l *WindowLimiter) allow(requester string, now time.Time, n int) bool {
 	return true
 }
 
+// allName reports whether every record names requester as its counterparty.
+func allName(named []Header, requester string) bool {
+	return !slices.ContainsFunc(named, func(h Header) bool { return h.CounterpartyRef != requester })
+}
+
 // SharePolicy is the four-switch sharing policy, carried unchanged from the
 // mesh plugin's share.* object. Every default keys on relationship.
 //
 // HistorySegments decides who may have the records an underived (or
 // shared-derivation) record, exchange or correlation subject names:
 // "counterparties" (the default) answers only the party each of those
-// records names as its counterparty; "peers" answers any authenticated
-// peer; "off" answers no one. "prospective" is accepted and read as
-// "counterparties", as the mesh plugin reads it. A correlation subject is
+// records names as its counterparty; "off" answers no one. "prospective"
+// and "peers" are accepted and read as "counterparties": record bodies are
+// above what the disclosure pack profile lets any other requester have. A correlation subject is
 // an exact-key lookup (bookView.Correlated), so it is gated like an
 // exchange. Whatever the setting, range and full_history are refused, but
 // for full_history under standard_history/1 when the host serves it
@@ -145,8 +168,8 @@ type SharePolicy struct {
 
 // servesStandardHistory reports whether a book with source answers
 // standard_history/1 under this policy.
-func (p SharePolicy) servesStandardHistory(source *StandardHistorySource) bool {
-	return source != nil && p.StandardHistory != "off"
+func (p SharePolicy) servesStandardHistory(has bool) bool {
+	return has && p.StandardHistory != "off"
 }
 
 // DefaultSharePolicy returns the documented defaults.
@@ -180,32 +203,6 @@ const (
 	RelationshipIdentified   = "identified"
 	RelationshipCounterparty = "counterparty"
 )
-
-// mayHave gates a record, exchange or correlation subject by the records
-// it names. It
-// fails closed: a stranger (no authenticated requester) is never allowed,
-// under any tier. "peers" allows any authenticated peer. "counterparties"
-// and "prospective" allow only a counterparty of this book, and only when
-// every record the subject names names that requester as its
-// counterparty; a requester no record names is refused before anything
-// about the subject is read, so it learns nothing of what is held. A
-// counterparty asking for a record not held is let through to resolution,
-// which answers no_such_subject or retention_expired; the uniform refusal
-// policy folds no_such_subject and not_authorized into one answer and keeps
-// retention_expired honest (ER §4.2, §12).
-func (p SharePolicy) mayHave(requester, relationship string, named []Header) bool {
-	if requester == "" {
-		return false
-	}
-	switch p.HistorySegments {
-	case "peers":
-		return true
-	case "counterparties", "prospective":
-		return relationship == RelationshipCounterparty &&
-			!slices.ContainsFunc(named, func(h Header) bool { return h.CounterpartyRef != requester })
-	}
-	return false
-}
 
 // RespondOptions carries the requester's identity and the sharing policy.
 //
@@ -247,6 +244,12 @@ type RespondOptions struct {
 	// request that names it gets the uniform refusal an unknown id gets. The
 	// kind is local policy, written into no record.
 	ConductPacks []string
+	// readmitted marks a shelf's second try at an ask it already admitted,
+	// which the rate limiter does not count again.
+	readmitted bool
+	// shelfRetries marks a shelf's first try, which it can make again in
+	// another window.
+	shelfRetries bool
 	// stapleDeal is the deal a standard_history/1 staple is attached for
 	// (Book.StapleForDeal); the answered record carries it.
 	stapleDeal string
@@ -319,7 +322,16 @@ func (b *Book) respondInto(ctx context.Context, request Message, opts RespondOpt
 		a.policyFrom = into
 	}
 	reply, err := a.run()
+	if err == nil && a.overBudget && opts.shelfRetries && into.windowEnded() {
+		// The tier that was over was read from a window that has since ended,
+		// and a refusal seals nothing that would show it: the shelf asks
+		// again in the window open now.
+		return Reply{}, Record{}, fmt.Errorf("%w: the budget was read from a window that has ended", ErrWindowClosed)
+	}
 	if err != nil || !a.seal {
+		if err != nil {
+			a.refundBudget()
+		}
 		if err == nil {
 			a.notifyRefusal()
 		}
@@ -327,10 +339,13 @@ func (b *Book) respondInto(ctx context.Context, request Message, opts RespondOpt
 	}
 	body, err := json.Marshal(a.statement)
 	if err != nil {
+		a.refundBudget()
 		return Reply{}, Record{}, err
 	}
 	record, err := into.appendRecord(ctx, body)
 	if err != nil {
+		// An answer no book recorded was not given, so it is not counted.
+		a.refundBudget()
 		return Reply{}, Record{}, err
 	}
 	a.notifyRefusal()
@@ -378,6 +393,17 @@ type answer struct {
 	// it is not book: on a windowed shelf, the window open now, which holds
 	// the policy in force (evidencebook#689 §4).
 	policyFrom *Book
+	// refund takes back the budget count this answer made, if it made one.
+	refund func()
+	// overBudget: a host member's budget refused this ask.
+	overBudget bool
+}
+
+func (a *answer) refundBudget() {
+	if a.refund != nil {
+		a.refund()
+		a.refund = nil
+	}
 }
 
 // limitReason is the reason a request asking for profile is refused for a
@@ -424,8 +450,12 @@ func (a *answer) refuse(reason, detail string) (Reply, error) {
 type gate struct {
 	requester    string // the authenticated requester, or ""
 	relationship string
-	policy       SharePolicy
-	derivations  map[string]derivationEntry
+	// pack is the member the answer is decided by (effectivePolicy).
+	pack        DisclosurePack
+	derivations map[string]derivationEntry
+	// hostPack: pack is the host's own member (ResponderPolicy.Pack), which
+	// nothing outside it widens.
+	hostPack bool
 	// standardHistory: the host serves standard_history/1.
 	standardHistory bool
 	refusalPolicy   string
@@ -435,6 +465,76 @@ type gate struct {
 	// named is the servable records a record, exchange or correlation
 	// subject names.
 	named func(Subject) []Header
+}
+
+// effectivePolicy is the member the sharing switches and a held disclosure
+// policy read as: what each tier is answered, and the strangers' budget.
+func effectivePolicy(share SharePolicy, held *DisclosurePolicy) (DisclosurePack, error) {
+	pack, err := share.Pack()
+	if err != nil {
+		return DisclosurePack{}, err
+	}
+	if held != nil {
+		pack.Tiers.Stranger.Budget = strangerBudget(int64(held.UnsignedAsksPerWeek))
+	}
+	return pack, nil
+}
+
+// recordSubject reports whether a subject names particular records.
+func recordSubject(kind SubjectKind) bool {
+	return kind == SubjectRecord || kind == SubjectExchange || kind == SubjectCorrelation
+}
+
+// tier is the requester's tier for req: a counterparty of this book, and of
+// every record a record, exchange or correlation subject names; otherwise
+// identified, or a stranger when unauthenticated. A requester no record
+// names is not a counterparty whatever the subject, so it learns nothing of
+// what is held.
+func (g gate) tier(req EvidenceRequest) string {
+	switch {
+	case g.requester == "":
+		return RelationshipStranger
+	case g.relationship != RelationshipCounterparty:
+		return RelationshipIdentified
+	case recordSubject(req.Subject.Kind) && !allName(g.named(req.Subject), g.requester):
+		return RelationshipIdentified
+	}
+	return RelationshipCounterparty
+}
+
+// askToken is what a member lists to answer req: the derivation, or the
+// subject form.
+func askToken(req EvidenceRequest) string {
+	return cmp.Or(req.Derivation, string(req.Subject.Kind))
+}
+
+// authorized reports whether req may be answered at all. A correlation
+// subject matches its key exactly, never by prefix or range, so it names a
+// deal's records the way an exchange does (Steven's Q1 amendment on #114).
+// range and full_history reach records no one requester is party to, so
+// only a listed or granted derivation, or the counts-only
+// standard_history/1 card, answers them.
+func (g gate) authorized(req EvidenceRequest) bool {
+	switch {
+	case req.Derivation == DerivationStandardHistory:
+		// Counts only, the same for every requester it is answered to
+		// (SH §3): any authenticated requester, whatever the tier; never
+		// a stranger. It is in no tier's ceiling.
+		return g.requester != ""
+	case g.hostPack && req.Derivation != "":
+		// Only what the member lists: no grant and no subject permission.
+		return g.pack.answers(g.tier(req), req.Derivation)
+	case req.Derivation != "" && len(g.derivations[req.Derivation].grants) > 0:
+		// The holder's grant to the requesters it names.
+		return g.requester != "" && slices.Contains(g.derivations[req.Derivation].grants, g.requester)
+	}
+	tier := g.tier(req)
+	if req.Derivation != "" && recordSubject(req.Subject.Kind) {
+		// The switches name no definition digest: a projection over records
+		// follows the record bodies it projects.
+		return tier == RelationshipCounterparty && g.pack.answers(tier, string(req.Subject.Kind))
+	}
+	return g.pack.answers(tier, askToken(req))
 }
 
 // uniform applies the uniform refusal policy to a reason that would
@@ -458,31 +558,7 @@ func (g gate) responderPolicy(mayIssue bool) evidencerequest.Policy {
 		// Authorization decides whether, never what (ER §3.7, §5). It is
 		// decided before the subject is resolved, from the records the
 		// subject names.
-		Authorize: func(req EvidenceRequest) bool {
-			switch {
-			case (req.Subject.Kind == SubjectCheckpoints || req.Subject.Kind == SubjectCheckpointRange) && req.Derivation == "", req.Derivation == DerivationHistoryCard, req.Derivation == DerivationHistoryCard2:
-				return true // public: commitments only
-			case req.Derivation == DerivationStandardHistory:
-				// Counts only, the same for every requester it is answered
-				// to (SH §3): any authenticated requester, whatever the
-				// tier; never a stranger.
-				return g.requester != ""
-			case req.Derivation != "" && len(g.derivations[req.Derivation].grants) > 0:
-				// The holder's grant to the requesters it names.
-				return g.requester != "" && slices.Contains(g.derivations[req.Derivation].grants, g.requester)
-			case req.Subject.Kind == SubjectRecord, req.Subject.Kind == SubjectExchange, req.Subject.Kind == SubjectCorrelation:
-				// A correlation subject matches its key exactly, never by
-				// prefix or range, so it names a deal's records the way
-				// an exchange does (Steven's Q1 amendment on #114).
-				return g.policy.mayHave(g.requester, g.relationship, g.named(req.Subject))
-			default:
-				// range and full_history reach records no one requester is
-				// party to; nothing but a recipient-specific derivation
-				// grants them, or the counts-only standard_history/1 card
-				// (above).
-				return false
-			}
-		},
+		Authorize:  g.authorized,
 		Uniform:    g.refusalPolicy != RefusalPolicySpecific,
 		Unanchored: !g.cll,
 		MayIssue:   mayIssue,
@@ -513,10 +589,7 @@ func decide(view evidencerequest.View, check requestCheck, g gate, now time.Time
 
 func (a *answer) run() (Reply, error) {
 	b := a.book
-	limit := b.responder.MaxRequestBytes
-	if limit == 0 {
-		limit = DefaultMaxRequestBytes
-	}
+	limit := b.responder.maxRequestBytes()
 	// The lock is held only for what must be serialized with the book's
 	// writers: its clock, the limiter (which the book has always called
 	// under its lock) and the snapshot.
@@ -526,7 +599,7 @@ func (a *answer) run() (Reply, error) {
 	// before it is resolved (FR-37); it is read only to pick the reason
 	// (requestProfile).
 	oversized := !a.own && len(a.request.Octets) > limit
-	limited := !a.own && !oversized && b.responder.Limiter != nil && !b.responder.Limiter.Allow(a.opts.AuthenticatedRequester, a.now)
+	limited := !a.own && !a.opts.readmitted && !oversized && b.responder.Limiter != nil && !b.responder.Limiter.Allow(a.opts.AuthenticatedRequester, a.now)
 	log, derivations := b.logLocked(), maps.Clone(b.derivations)
 	// The book's own disclosure policy, when it holds one, decides the
 	// switches it governs, whatever the caller passed.
@@ -542,8 +615,17 @@ func (a *answer) run() (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	var heldPolicy *DisclosurePolicy
 	if hasPolicy {
 		a.opts.Policy = held.overlay(a.opts.Policy)
+		heldPolicy = &held
+	}
+	var pack DisclosurePack
+	hostPack := b.responder.Pack != nil
+	if hostPack {
+		pack = *b.responder.Pack
+	} else if pack, err = effectivePolicy(a.opts.Policy, heldPolicy); err != nil {
+		return Reply{}, err
 	}
 	if oversized || limited {
 		return a.refuse(limitReason(requestProfile(a.request)), "")
@@ -555,9 +637,30 @@ func (a *answer) run() (Reply, error) {
 		return a.refuse(check.reason, check.detail)
 	}
 	req := check.request
-	if hasPolicy && held.UnsignedAsksPerWeek > 0 && !a.own && a.opts.AuthenticatedRequester == "" && req.Subject.Kind != SubjectCheckpoints && req.Subject.Kind != SubjectCheckpointRange && req.Derivation != DerivationHistoryCard && req.Derivation != DerivationHistoryCard2 {
+	// A subject form or derivation the stranger tier lists is never counted;
+	// every other ask of an unauthenticated requester counts against the one
+	// bucket they share.
+	unlisted := !pack.answers(RelationshipStranger, string(req.Subject.Kind)) && !pack.answers(RelationshipStranger, req.Derivation)
+	if hostPack {
+		// What is asked for is the derivation when there is one: a listed
+		// subject form does not make an unlisted card free.
+		unlisted = !pack.answers(RelationshipStranger, askToken(req))
+	}
+	if hostPack && !a.own && (a.opts.AuthenticatedRequester != "" || unlisted) {
+		// The tier charged is the requester's alone, in the log that records
+		// the answer: never whether this subject exists or whose it is, so a
+		// budget tells an asker nothing of what the book holds.
+		tier := relationshipIn(policyLog, a.opts.AuthenticatedRequester)
+		refund, ok := b.budgets.admit(pack, tier, a.opts.AuthenticatedRequester, a.now)
+		if !ok {
+			a.overBudget = true
+			return a.refuse(ReasonPolicyDeclined, "")
+		}
+		a.refund = refund
+	}
+	if budget := pack.Tiers.Stranger.Budget; !hostPack && budget.Asks != nil && !a.own && a.opts.AuthenticatedRequester == "" && unlisted {
 		b.mu.Lock()
-		allowed := b.unsignedAllowLocked(held.UnsignedAsksPerWeek, a.now)
+		allowed := b.unsignedAllowLocked(int(*budget.Asks), a.now)
 		b.mu.Unlock()
 		if !allowed {
 			return a.refuse(ReasonPolicyDeclined, "")
@@ -578,7 +681,7 @@ func (a *answer) run() (Reply, error) {
 	a.seal = a.statement.Relationship != RelationshipStranger
 	a.statement.Deal = a.opts.stapleDeal
 	_, isCLL := b.commitments.(cllMaterialSource)
-	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, policy: a.opts.Policy, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.standardHistory), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
+	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, pack: pack, hostPack: hostPack, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.hasStandardHistory()), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
 	d := decide(view, check, g, a.now, a.seal)
 	if d.NeedAnchor {
 		b.mu.Lock()
@@ -678,10 +781,15 @@ func (b *Book) issueAnchorLocked(ctx context.Context, check requestCheck) error 
 // grants nothing. Records of answered requests name no requester, so asking
 // never makes a stranger a counterparty.
 func (v *bookView) relationship(authenticated string) string {
+	return relationshipIn(v.log, authenticated)
+}
+
+// relationshipIn is bookView.relationship over a log.
+func relationshipIn(log []Record, authenticated string) string {
 	if authenticated == "" {
 		return RelationshipStranger
 	}
-	for _, record := range v.log {
+	for _, record := range log {
 		if record.Header.CounterpartyRef == authenticated {
 			return RelationshipCounterparty
 		}
@@ -712,9 +820,6 @@ type bookView struct {
 	views       []evidencerequest.AnchorView
 	leaves      map[string]uint64
 	commitments []retentionCommitment
-	// subjectRoots are the subject ids of the snapshot's subject_root
-	// records, by record id (correlationOf).
-	subjectRoots map[string]string
 }
 
 func (b *Book) view(ctx context.Context, log []Record, conduct []string) (*bookView, error) {
@@ -736,14 +841,6 @@ func (b *Book) view(ctx context.Context, log []Record, conduct []string) (*bookV
 			// A statement that cannot be read fails closed: not served.
 			if pack, err := conductPackCited(record.RecordID, record.Header, conduct); pack != "" || err != nil {
 				v.private[uint64(i)] = true
-			}
-		}
-		if record.Header.RecordType == RecordTypeSubjectRoot {
-			if statement, err := readSubjectRoot(record.Header.Statement); err == nil {
-				if v.subjectRoots == nil {
-					v.subjectRoots = map[string]string{}
-				}
-				v.subjectRoots[record.RecordID] = statement.SubjectID
 			}
 		}
 		if record.Header.RecordType == RecordTypeRetentionCommitment {
@@ -805,41 +902,31 @@ func (v *bookView) matching(match func(Header) bool) []uint64 {
 	return out
 }
 
-// Correlated is a correlation subject's records. A record that carries the
-// header's correlation identifier (correlation.exchange_id) is held under
-// that identifier and no other. Only a record that carries no exchange_id is held
-// under its subject_ref, as before. A host can then keep subject_ref for
-// its own use, for example one value per step of a deal, and still answer
-// for the deal as a whole (Personal-Agent History Profile v0 §1).
+// Correlated is a correlation subject's records: those that carry id
+// (Evidence Request -01 section 3.1.1).
 func (v *bookView) Correlated(id string) []uint64 {
-	return v.matching(func(h Header) bool { return v.correlationOf(h) == id })
+	return v.matching(func(h Header) bool { return slices.Contains(correlationIDs(h), id) })
 }
 
-// correlationOf is the correlation identifier a record is held under: the
-// subject_id of a subject_root it cites (the subject convention v0,
-// evidencebook#116), else as the package's correlationOf reads it, so a
-// book with no subject_root reads as before.
-func (v *bookView) correlationOf(h Header) string {
-	for _, target := range h.LinksTo(Cites) {
-		if id, ok := v.subjectRoots[target]; ok {
-			return id
-		}
+// correlationIDs is every correlation identifier the record carries: the
+// whole value of its subject_ref, then of its correlation.exchange_id when
+// that differs. A record with both is answered under both. A cites link is
+// no correlation member, so citing a subject_root puts a record under
+// nothing.
+func correlationIDs(h Header) []string {
+	ids := []string{}
+	if h.SubjectRef != "" {
+		ids = append(ids, h.SubjectRef)
 	}
-	return correlationOf(h)
-}
-
-// correlationOf is the correlation identifier a record that cites no
-// subject_root is held under.
-func correlationOf(h Header) string {
-	if h.Correlation != nil && h.Correlation.ExchangeID != "" {
-		return h.Correlation.ExchangeID
+	if h.Correlation != nil && h.Correlation.ExchangeID != "" && h.Correlation.ExchangeID != h.SubjectRef {
+		ids = append(ids, h.Correlation.ExchangeID)
 	}
-	return h.SubjectRef
+	return ids
 }
 
 // named is the servable records a record, exchange or correlation subject
 // names, whether or not the anchor covers them yet: the record itself,
-// every record citing the half, or every record held under the key.
+// every record citing the half, or every record carrying the identifier.
 func (v *bookView) named(subject Subject) []Header {
 	var leaves []uint64
 	switch subject.Kind {

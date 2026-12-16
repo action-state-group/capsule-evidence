@@ -7,7 +7,7 @@ Ported from capsule-ledger's ``tests/test_mmr_index.py``, generalized from a
 real ``LedgerStore`` to the ``FakeLogSource`` in ``conftest.py`` so this
 package's own test suite carries no dependency on capsule-ledger. The
 downstream smoke check (a real ``LedgerStore`` driven through
-``capsule_emit.checkpoint.MmrLedger``) is tracked separately.
+``capsule_evidence.checkpoint.MmrLedger``) is tracked separately.
 """
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ import copy
 
 from conftest import FakeLogSource, synthetic_capsule
 
-from capsule_emit.checkpoint import core
-from capsule_emit.checkpoint.index import MmrLedger, verify_range
+from capsule_evidence.checkpoint import core
+from capsule_evidence.checkpoint.index import MmrLedger, verify_range
 
 # -- append wiring + sync -----------------------------------------------
 

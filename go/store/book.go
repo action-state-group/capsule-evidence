@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // DefaultDeveloper is the AAC developer value a book writes when none is set.
@@ -31,9 +31,19 @@ type Config struct {
 	Store     Store
 	Substrate Substrate
 	// Originals is the artifact store that holds every record's payload
-	// bytes (ArtifactStore). It must trust Signer's key.
+	// bytes (ArtifactStore). It must trust the key that seals the records:
+	// Signer's, or RecordIdentity's (and still Signer's to read records it
+	// sealed earlier).
 	Originals ArtifactStore
 	Signer    Signer
+	// RecordIdentity, when set, seals the records' Producer Envelopes in
+	// place of Signer: an ML-DSA-65 or ML-DSA-87 identity
+	// (emit.NewMLDSA65SigningIdentity and its siblings). Signer still signs
+	// everything else, replies and card statements included. Originals must
+	// trust its public key (artifact.TrustMLDSA). Its Evidence Bundles and
+	// reports carry the records this identity signed, and verify with its
+	// public key; it cannot be closed for windows yet.
+	RecordIdentity *emit.SigningIdentity
 
 	Operational   OperationalIndex
 	Authenticated []AuthenticatedIndex
@@ -66,6 +76,10 @@ type Config struct {
 	// StandardHistory, when set, has Respond answer standard_history/1 to
 	// authenticated requesters (StandardHistorySource).
 	StandardHistory *StandardHistorySource
+	// CardDerivations registers a host's card per derivation token (only
+	// standard_history/1 today). A registration for a token the older
+	// StandardHistory source also serves wins.
+	CardDerivations map[string]CardDerivation
 }
 
 // Book is an evidence store: records, typed links, payload separation, three
@@ -85,17 +99,21 @@ type Book struct {
 	reproduction            bool
 	allowPlacement          bool
 
-	store       Store
-	commitments Substrate
-	index       []AuthenticatedIndex
-	operational OperationalIndex
-	discovery   DiscoveryIndex
-	originals   ArtifactStore
-	signer      Signer
+	store          Store
+	commitments    Substrate
+	index          []AuthenticatedIndex
+	operational    OperationalIndex
+	discovery      DiscoveryIndex
+	originals      ArtifactStore
+	signer         Signer
+	recordIdentity *emit.SigningIdentity
 
 	// unsignedAsks counts the asks of askers that do not sign, against the
 	// disclosure policy's weekly limit; a changed limit keeps the count.
 	unsignedAsks *WindowLimiter
+	// budgets counts the asks under a host member's budgets
+	// (ResponderPolicy.Pack); a shelf's books share one.
+	budgets *askBudgets
 
 	records map[string]Record
 	// log is the committed records in seq order, the one source of record
@@ -132,6 +150,7 @@ type Book struct {
 
 	responder       ResponderPolicy
 	standardHistory *StandardHistorySource
+	cardDerivations map[string]CardDerivation
 	derivations     map[string]derivationEntry
 	// reportMu serializes ReportFromDerivation's look-up and seal of a
 	// Result, which SealResult leaves to its caller (result_seal.go).
@@ -161,12 +180,33 @@ func Open(ctx context.Context, cfg Config) (*Book, error) {
 	if err := cfg.Responder.validate(); err != nil {
 		return nil, err
 	}
+	pack, err := clonePack(cfg.Responder.Pack)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Responder.Pack = pack
 	if err := cfg.StandardHistory.validate(); err != nil {
 		return nil, err
 	}
+	cardDerivations := make(map[string]CardDerivation, len(cfg.CardDerivations))
+	for token, c := range cfg.CardDerivations {
+		if token != DerivationStandardHistory {
+			return nil, fmt.Errorf("%w: no card derivation is registered for %q", ErrInvalid, token)
+		}
+		if err := c.validate(); err != nil {
+			return nil, err
+		}
+		cardDerivations[token] = c
+	}
+	identity, err := recordIdentity(cfg.RecordIdentity)
+	if err != nil {
+		return nil, err
+	}
 	b := &Book{
-		responder: cfg.Responder, standardHistory: cfg.StandardHistory, derivations: make(map[string]derivationEntry),
-		id: cfg.BookID, operator: cfg.Operator, developer: cfg.Developer,
+		recordIdentity: identity,
+		responder:      cfg.Responder, standardHistory: cfg.StandardHistory, cardDerivations: cardDerivations, derivations: make(map[string]derivationEntry),
+		budgets: &askBudgets{},
+		id:      cfg.BookID, operator: cfg.Operator, developer: cfg.Developer,
 		checkpointEvery: cfg.CheckpointEvery, now: cfg.Now, reproduction: cfg.Reproduction, allowPlacement: cfg.AllowPlacement,
 		store: cfg.Store, commitments: cfg.Substrate, originals: cfg.Originals, signer: cfg.Signer,
 		operational: cfg.Operational, index: cfg.Authenticated, discovery: cfg.Discovery,
@@ -584,6 +624,11 @@ func (b *Book) commitEntryLocked(ctx context.Context, entry Entry, originals []a
 	if err := b.refuseOtherClockKind(); err != nil {
 		return Record{}, err
 	}
+	if b.window != nil && len(b.log) > 0 {
+		if err := b.recordKeyContinues(ctx, b.log[0]); err != nil {
+			return Record{}, err
+		}
+	}
 	seq := uint64(len(b.log)) + 1
 	committedAt := b.now().UTC().Truncate(time.Microsecond)
 	var placement *Placement
@@ -661,6 +706,19 @@ func (b *Book) commitEntryLocked(ctx context.Context, entry Entry, originals []a
 	}
 	if err != nil {
 		return Record{}, err
+	}
+	// An ML-DSA signature differs on every signing, so a retry after the
+	// originals were written and the record was not would conflict with
+	// them: it takes the envelope they already hold.
+	if b.recordIdentity != nil && (len(originals) > 0 || callerSeal != nil) {
+		held, err := b.originals.Get(ctx, sealed.CapsuleID)
+		switch {
+		case errors.Is(err, artifact.ErrNotFound):
+		case err != nil:
+			return Record{}, fmt.Errorf("read originals: %w", err)
+		case b.signedByRecordKey(sealed.CapsuleID, held.ProducerEnvelope) == nil:
+			sealed.Envelope = held.ProducerEnvelope
+		}
 	}
 	// Originals are written after sealing, with the record they belong to,
 	// in one Put: the artifact store never holds bytes no record commits.
@@ -745,18 +803,14 @@ func (b *Book) checkCallerSealed(seal CapsuleSealer, header Header, headerBytes 
 	if err := requireTimeMarker(sealed.Payload, want); err != nil {
 		return emit.Result{}, err
 	}
-	envelope, err := emit.VerifyEnvelope(sealed.CapsuleID, sealed.Envelope)
-	if err != nil {
+	if err := b.signedByRecordKey(sealed.CapsuleID, sealed.Envelope); err != nil {
 		return emit.Result{}, fmt.Errorf("%w: the sealed capsule's envelope: %v", ErrInvalid, err)
-	}
-	if !bytes.Equal(envelope.PublicKey, b.signer.PublicKey()) {
-		return emit.Result{}, fmt.Errorf("%w: the sealed capsule is not signed by the book's signer", ErrInvalid)
 	}
 	return sealed, nil
 }
 
 func (b *Book) seal(ctx context.Context, header Header, headerBytes []byte, at time.Time, members map[string]json.RawMessage) (emit.Result, error) {
-	identity, err := signingIdentity(ctx, b.signer)
+	identity, err := b.sealingIdentity(ctx)
 	if err != nil {
 		return emit.Result{}, err
 	}

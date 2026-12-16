@@ -22,8 +22,8 @@ import time
 import pytest
 from _stub_receipt import build_stub_receipt_b64, checkpoint_entry_hash
 
-from capsule_emit import ledger, seal, witness
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence import ledger, seal, witness
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 
 class _RecordingTS(http.server.BaseHTTPRequestHandler):
@@ -182,19 +182,57 @@ def test_backlog_skips_a_checkpoint_the_witness_is_past_on_this_ledgers_chain(tm
         if cp.mmr_size == older.mmr_size:
             raise _ContinuityRefused(last_accepted_mmr_size=older.mmr_size, last_accepted_root=older.root)
         entry_hash = checkpoint_entry_hash(cp.to_dict())
-        from capsule_emit.checkpoint import WitnessRecord
+        from capsule_evidence.checkpoint import WitnessRecord
 
         return WitnessRecord(
             ts_url=url, entry_hash=entry_hash,
             receipt_b64=build_stub_receipt_b64(entry_hash), leaf_index=0, tree_size=1,
         )
 
-    import capsule_emit.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
     result = witness.retry_pending_witness_stamps(str(ledger_path), ts_url=dead_url)
     assert calls == [older.mmr_size, newer.mmr_size]
     assert result == {dead_url: 1}
+
+
+def test_a_receipt_the_directory_key_rejects_is_neither_stored_nor_counted(tmp_path, monkeypatch):
+    import json
+
+    from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_public_key
+
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.ledger import WITNESS_BACKFILL_KIND, read_ledger_entries
+
+    dead_url, ledger_path, pending = _two_pending(tmp_path, monkeypatch)
+    raw = load_pem_public_key(TEST_TS_PUBLIC_KEY_PEM).public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
+    directory = tmp_path / "witnesses.json"
+    directory.write_text(
+        json.dumps(
+            {
+                "directory_version": "1",
+                "witnesses": [{"name": "w", "endpoint": dead_url, "since": "2026-01-01", "key_ids": [raw]}],
+            }
+        )
+    )
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(directory))
+    calls = []
+
+    def fake_register(checkpoint_cose, url, **kwargs):
+        calls.append(url)
+        return WitnessRecord(ts_url=url, entry_hash="0" * 64, receipt_b64="AAAA", leaf_index=0, tree_size=1)
+
+    import cll.checkpoint as checkpoint_pkg
+
+    monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
+    for _ in range(2):
+        with pytest.warns(RuntimeWarning, match="does not verify"):
+            assert witness.retry_pending_witness_stamps(str(ledger_path), ts_url=dead_url) == {dead_url: 0}
+    assert len(calls) == 2  # one send per drain: the first rejected receipt stops that witness
+    assert [e for e in read_ledger_entries(str(ledger_path)) if e.get("kind") == WITNESS_BACKFILL_KIND] == []
+    assert len(witness.checkpoint_witness_backlog(str(ledger_path), [dead_url])[dead_url]) == len(pending)
 
 
 def test_backlog_stops_and_warns_when_the_witness_is_behind(tmp_path, monkeypatch):
@@ -206,7 +244,7 @@ def test_backlog_stops_and_warns_when_the_witness_is_behind(tmp_path, monkeypatc
         calls.append(1)
         raise _ContinuityRefused(last_accepted_mmr_size=older.mmr_size - 1)
 
-    import capsule_emit.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
     with pytest.warns(RuntimeWarning, match="must start a new log_id"):
@@ -227,7 +265,7 @@ def test_backlog_keeps_a_witness_past_it_on_a_checkpoint_this_ledger_lacks(tmp_p
         calls.append(1)
         raise _ContinuityRefused(last_accepted_mmr_size=newer.mmr_size + 100, last_accepted_root="cd" * 32)
 
-    import capsule_emit.checkpoint as checkpoint_pkg
+    import cll.checkpoint as checkpoint_pkg
 
     monkeypatch.setattr(checkpoint_pkg, "register_checkpoint", fake_register)
     with pytest.warns(RuntimeWarning, match="must start a new log_id"):

@@ -5,12 +5,12 @@ statement** — one JSON object describing one agent action. Its tamper-evidence
 with the **`capsule_id`** = the SHA-256 of the canonical capsule; recompute it and it
 must match, byte for byte. Since 0.5.0 that hash also covers a real **`signature`** —
 every capsule is signed by a persisted Ed25519 producer key at seal() time, no opt-out
-(see `capsule_emit.signing`). The hash plus the signature over it *are* the seal.
+(see `capsule_evidence.signing`). The hash plus the signature over it *are* the seal.
 
 ```
 cap.capsule  — a content-addressed, self-attested JSON statement
   capsule_id ………… SHA-256 of everything below, INCLUDING signature/key_id — the seal
-  signature ……… Ed25519 signature over the content (see capsule_emit.signing)
+  signature ……… Ed25519 signature over the content (see capsule_evidence.signing)
   key_id ………… the raw public key, hex-encoded — verify straight from the capsule
   what/who/when …… action_type, operator, developer, timestamp
   disposition …… the may/did verdict
@@ -23,7 +23,7 @@ cap.capsule  — a content-addressed, self-attested JSON statement
 **Where "signed" and "receipt" come in.** The Agent Action Capsule *spec* also defines a
 richer wrapping — the capsule as a COSE_Sign1 **Signed Statement** carrying an RFC 9162
 transparency **receipt**. That is still a separate, heavier tier from the `signature`
-field above: `capsule-emit`'s default `seal()` produces the **self-attested statement**
+field above: `capsule-evidence`'s default `seal()` produces the **self-attested statement**
 above (tamper-evident AND self-attested-signed, by construction) and, by default,
 folds it into the **witnessed** checkpoint stream; the legacy, non-default per-capsule
 **anchor** channel, when opted into, returns its own **receipt** instead (you keep it
@@ -36,7 +36,7 @@ concretely:
 - **Tamper-evidence** is always there — `capsule_id` (recompute and compare).
 - **A producer signature** is always there too, since 0.5.0 — self-attested strength:
   "your key, your claim," verifiable straight from the capsule, before any witness or
-  anchor ever sees it (see `capsule_emit.signing.verify_capsule_signature`).
+  anchor ever sees it (see `capsule_evidence.signing.verify_capsule_signature`).
 - **Existence proof** comes from witnessing (or, if opted into, the legacy anchor
   channel) — the **receipt**, held *beside* the capsule.
 - **Third-party identity binding** (whose key this really is) and the **COSE_Sign1
@@ -90,7 +90,7 @@ the model and the evidence it produced.)
 ## What gets sealed — a fully-loaded `seal()`
 
 ```python
-from capsule_emit import seal
+from capsule_evidence import seal
 
 cap = seal(
     # ── layers: the evidence ──────────────────────────────
@@ -108,7 +108,7 @@ cap = seal(
            "chip": "NVIDIA-NIM-routed"},        #   (best-effort)
 
     # ── disposition + effect: the may/did ─────────────────
-    verdict="executed",                         # executed | confirmed | denied | blocked
+    verdict="executed",                         # executed | denied | blocked
     effect={"type": "write_order", "status": "dispatched"},
 )
 ```
@@ -116,9 +116,10 @@ cap = seal(
 Everything above is digest-committed and sealed in one call. Add a layer by
 passing the argument; omit it and it simply isn't part of the seal.
 
-> **The four verdicts `executed | confirmed | denied | blocked` are load-bearing.** Any
-> other string is accepted but classes the capsule as `fyi` instead of `decide` — use one
-> of the four for a decision capsule.
+> **Use a registered verdict for a decision capsule:** `executed`, `denied` or `blocked`.
+> A confirmation is `executed` with `effect.status` `"confirmed"`; `confirmed` is not a
+> registered `verdict_class`. A verdict string that is not one the library recognises
+> classes the capsule as `fyi` instead of `decide`.
 
 ## How layers are captured — automatic vs. explicit
 
@@ -147,7 +148,7 @@ Hermes demo records `"NVIDIA-NIM-routed"` rather than pretending to detect silic
 
 A confirmation is **itself a capsule** that points at its parent by digest. `seal(..., confirms=…)` writes a chain with `relation="confirms"` by default;
 pass `relation="supersedes"` (terminal: resolution, expiry, escalation) or `relation="follows"`
-(ordering only) for the other registered relations; capsule-emit writes nothing else.
+(ordering only) for the other registered relations; capsule-evidence writes nothing else.
 
 ```python
 done = seal({"po_id": "PO-7781"}, action="write_order", operator="acme-co", developer="po-agent@v1",

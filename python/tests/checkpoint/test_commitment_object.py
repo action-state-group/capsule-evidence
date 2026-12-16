@@ -17,7 +17,7 @@ import pathlib
 import pytest
 from conftest import FakeLogSource, synthetic_capsule
 
-from capsule_emit.checkpoint import MmrLedger, core
+from capsule_evidence.checkpoint import MmrLedger, core
 
 VECTORS_PATH = (
     pathlib.Path(__file__).resolve().parents[3] / "commitment-conformance-vectors" / "vectors.json"

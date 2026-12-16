@@ -37,11 +37,11 @@ from __future__ import annotations
 import json
 import warnings
 
-from capsule_emit.adapters.llamaindex_listener import (
+from capsule_evidence.adapters.llamaindex_listener import (
     LlamaIndexCapsuleListener,
     LlamaIndexListenerCore,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Duck-typed stand-ins for the llama-index payload objects

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Publish @action-state-group/capsule-emit to npm for a ts/v<version> tag:
+# Publish @action-state-group/capsule-evidence to npm for a ts/v<version> tag:
 # tag-release.yml dispatches this on the tag it creates when a version bump
 # merges (see RELEASING.md), and publishing a GitHub Release for such a tag
 # also runs it. The npm trusted publisher names this repository, publish-ts.yml
@@ -51,7 +51,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name || github.ref_name }}
+          # No `ref:`: checkout takes the event's full tag ref and SHA and
+          # refuses a tag that no longer points at that SHA. A short name
+          # would let a same-named branch win.
           fetch-depth: 0
           path: emit
       - name: Validate TypeScript release identity and source

@@ -1,6 +1,6 @@
 # Going deeper — and popping out
 
-`capsule-emit` is deliberately small: it **produces** capsules. Two questions
+`capsule-evidence` is deliberately small: it **produces** capsules. Two questions
 naturally come next, and they go in opposite directions.
 
 - *"How do I really trust this? What's underneath?"* → go **down the stack**.
@@ -12,7 +12,7 @@ naturally come next, and they go in opposite directions.
    gateway    │  a compatible gateway reads your manifest and ENFORCES
   (a compatible gateway) — HITL, autonomy, effects.  Same files, no seal() / received() change.
   ───────────┼───────────────────────────────────────────────────
-   YOU →   capsule-emit   produce: one call, sealed + witnessed
+   YOU →   capsule-evidence   produce: one call, sealed + witnessed
               │
    verify   agent-action-capsule   the spec + reference verifier (is this capsule valid?)
               │
@@ -20,7 +20,7 @@ naturally come next, and they go in opposite directions.
               ▼  (is it provably in the log, without trusting the log?)
 ```
 
-Everything below `capsule-emit` is **neutral, payload-agnostic substrate** you can
+Everything below `capsule-evidence` is **neutral, payload-agnostic substrate** you can
 read, verify against, and reimplement. Everything above it is **optional
 functionality** you opt into when you want more than a record.
 
@@ -34,7 +34,9 @@ Start here if you want to know exactly what a valid capsule is, or verify in you
 own pipeline.
 
 - The reference verifier: `pip install agent-action-capsule` →
-  `agent-action-capsule verify --store ./capsule-ledger`.
+  `agent-action-capsule verify --store ./capsule-ledger`. It checks records, not
+  that
+  [none was deleted or reordered](why-anchoring.md#which-check-catches-a-deleted-or-reordered-record).
 - The Internet-Draft (the wire format, field by field):
   [`draft-mih-scitt-agent-action-capsule`](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/)
   — see also `spec/REGISTRY.md` for reserved members.
@@ -53,7 +55,7 @@ capsules) and **not** a hosted log service itself.
 - Read this if you want to verify receipts yourself, run your own transparency log,
   or understand the cryptography under the witness.
 
-**How they compose:** `capsule-emit` produces a capsule → `agent-action-capsule`
+**How they compose:** `capsule-evidence` produces a capsule → `agent-action-capsule`
 defines and verifies it → `scitt-cose` verifies the COSE signature and the
 transparency receipt underneath. Each layer is independently useful and separately
 verifiable — on purpose.
@@ -66,21 +68,21 @@ You'll hit this moment: *the capsule already knows the rules (your `manifest.md`
 the verdict — could it just **block** the action when a rule fails, instead of only
 recording that it did?*
 
-Yes — but **that's a different job, and not `capsule-emit`'s.** `capsule-emit`
+Yes — but **that's a different job, and not `capsule-evidence`'s.** `capsule-evidence`
 **declares and records**; it never blocks. Enforcement — running the constraints for
 real, holding an action for human approval, raising autonomy from *narrate* to
 *act*, driving and confirming effects — belongs to a **gateway** that sits **above**
-capsule-emit.
+capsule-evidence.
 
 The clean part: the gateway reads the **same `manifest.md`** you already wrote and
-calls the **same `capsule-emit`** underneath. So:
+calls the **same `capsule-evidence`** underneath. So:
 
-> **Adopt sealing now with `capsule-emit`. Turn on enforcement later by putting a
+> **Adopt sealing now with `capsule-evidence`. Turn on enforcement later by putting a
 > compatible gateway in front — with no change to your `seal()` / `received()`
 > calls or your manifests.**
 
 A compatible gateway — an open-source enforcement engine on the **same core**
-(`agent-action-capsule`) as `capsule-emit` —
+(`agent-action-capsule`) as `capsule-evidence` —
 adds the layer above: constraint checks that actually block, human-in-the-loop
 approval, autonomy dialing, and effect execution + confirmation. Because both rest on
 the same core, the capsules are byte-compatible (`capsule_id` identical): you don't

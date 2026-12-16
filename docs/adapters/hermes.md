@@ -39,11 +39,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -60,7 +60,7 @@ ledger:
 import os, pathlib, subprocess, sys, tempfile
 
 os.environ.setdefault("CAPSULE_WITNESS", "off")  # zero egress for the proof
-from capsule_emit.adapters.hermes import HermesCapsuleEmitter
+from capsule_evidence.adapters.hermes import HermesCapsuleEmitter
 
 ledger = pathlib.Path(tempfile.mkdtemp()) / "capsule-ledger"
 emitter = HermesCapsuleEmitter(operator="acme-co", developer="my-loop@v1",
@@ -72,7 +72,7 @@ emitter.after_tool("charge_card", {"amount": 4000}, {"txn": "t-1"},
 emitter.after_tool("wire_funds", {"amount": 10_000_000}, None,
                    verdict="blocked", effect_status="planned")  # a refusal
 
-print(subprocess.run([sys.executable, "-m", "capsule_emit.cli", "verify",
+print(subprocess.run([sys.executable, "-m", "capsule_evidence.cli", "verify",
                       "--store", str(ledger)], capture_output=True, text=True).stdout)
 ```
 
@@ -88,7 +88,7 @@ by declared provenance:
   not declared: 3/3 VALID
 ```
 
-Three records, each `VALID` under the digest recompute and its producer signature. `pip install capsule-emit` is the only dependency. In your loop the
+Three records, each `VALID` under the digest recompute and its producer signature. `pip install capsule-evidence` is the only dependency. In your loop the
 wiring is the one `after_tool` line at the boundary — where to put it, and the
 two options, under [Reference](#reference) below.
 
@@ -140,11 +140,11 @@ recovered by enumeration.
   chain offline — an accepted witness checkpoint is the outside reference for
   that, and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -163,7 +163,7 @@ makes it the **general pattern for any custom agent loop** that doesn't have a
 decorator seam or a callback bus.
 
 ```python
-from capsule_emit.adapters.hermes import HermesCapsuleEmitter
+from capsule_evidence.adapters.hermes import HermesCapsuleEmitter
 
 emitter = HermesCapsuleEmitter(operator="acme-co", developer="hermes-agent@v1")
 ```
@@ -210,7 +210,7 @@ you `verdict=` and `effect_status=` per call, so it's also where you record a
 ## Add it yourself
 
 ```python
-from capsule_emit.adapters.hermes import HermesCapsuleEmitter      # 1
+from capsule_evidence.adapters.hermes import HermesCapsuleEmitter      # 1
 emitter = HermesCapsuleEmitter(operator="acme-co", developer="hermes-agent@v1")  # 2
 
 def execute_tool(name, inputs): return {"ok": True}                # your dispatcher
@@ -221,7 +221,7 @@ emitter.after_tool(name, inputs, result)                           # 3  (one lin
 
 ## Or tell your coding agent
 
-> Add `capsule-emit` to our custom agent loop. `pip install capsule-emit`, create one
+> Add `capsule-evidence` to our custom agent loop. `pip install capsule-evidence`, create one
 > `HermesCapsuleEmitter(operator="<our-org>", developer="<this-agent>@<version>")`,
 > and call `emitter.after_tool(name, inputs, result)` at our tool-execution boundary
 > so each consequential tool run is sealed. For a blocked/denied action pass

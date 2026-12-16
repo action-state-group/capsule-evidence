@@ -6,11 +6,11 @@
 
 mod common;
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{seal, ChainLink};
-use capsule_emit::checkpoint::{CheckpointCadenceConfig, CheckpointState};
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::ledger::Ledger;
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{seal, ChainLink};
+use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::ledger::Ledger;
 use cll::checkpoint::{
     checkpoint_to_cose, encode_checkpoint_claims, verify_checkpoint_cose_offline, CheckpointRecord,
 };
@@ -187,7 +187,7 @@ fn cut_two_checkpoints() -> (Vec<cll::store::CheckpointLine>, Vec<Value>) {
             });
             let mut capsule =
                 seal(&common::capsule_input("cose-wire", round * 2 + n, chain)).unwrap();
-            capsule_emit::capsule::attach_producer_envelope(&mut capsule, &key).unwrap();
+            capsule_evidence::capsule::attach_producer_envelope(&mut capsule, &key).unwrap();
             let statement = build_signed_statement(
                 &SignedStatementInput {
                     payload: &serde_json::to_vec(&capsule).unwrap(),

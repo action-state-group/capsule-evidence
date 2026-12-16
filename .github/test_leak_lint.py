@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -139,7 +140,7 @@ def test_bracketed_id_threshold_excludes_two_segment_and_pip_extra(tmp_path):
         "\n".join(
             [
                 "[build-system]",
-                'requires = ["capsule-emit[langchain]"]',
+                'requires = ["capsule-evidence[langchain]"]',
                 "",
             ]
         ),
@@ -157,7 +158,7 @@ def test_bracketed_id_does_not_fire_on_hyphenated_pip_extra(tmp_path):
         "\n".join(
             [
                 'af = pytest.importorskip("agent_framework", '
-                'reason="needs capsule-emit[msft-agent-framework]")',
+                'reason="needs capsule-evidence[msft-agent-framework]")',
                 "",
             ]
         ),
@@ -592,3 +593,247 @@ def test_a_lockfile_url_value_is_still_checked_for_bracketed_ids(tmp_path):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+# -- Dependabot manifest bumps (bot_manifest_pr.py) ------------------------------------------
+
+BOT_MANIFEST = Path(__file__).with_name("bot_manifest_pr.py")
+_BOT_ENV = {
+    "PR_AUTHOR": "dependabot[bot]", "ACTOR": "dependabot[bot]", "HEAD_REPO": "o/r",
+    "GITHUB_REPOSITORY": "o/r", "BASE_SHA": "a" * 40, "HEAD_SHA": "b" * 40,
+}
+
+
+def _bot(tmp_path: Path, files, *, gh_exit: int = 0, body: str | None = None, **env) -> int:
+    """bot_manifest_pr.py's exit status with a fake `gh` that answers the compare call."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (tmp_path / "compare.json").write_text(json.dumps({"files": files}) if body is None else body)
+    gh = bin_dir / "gh"
+    gh.write_text(f'#!/bin/sh\ncat "{tmp_path / "compare.json"}"\nexit {gh_exit}\n')
+    gh.chmod(0o755)
+    full = {**os.environ, **_BOT_ENV, **env, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    return subprocess.run(
+        [sys.executable, str(BOT_MANIFEST), r"go/go\.(mod|sum)", r"rust/[^/]+/Cargo\.toml"],
+        env=full, capture_output=True,
+    ).returncode
+
+
+def _f(name: str, status: str = "modified", **extra) -> dict:
+    return {"filename": name, "status": status, **extra}
+
+
+def test_bot_manifest_bump_is_eligible(tmp_path):
+    assert _bot(tmp_path, [_f("go/go.mod"), _f("go/go.sum"), _f("rust/a/Cargo.toml")]) == 0
+
+
+@pytest.mark.parametrize("files", [
+    [],
+    [_f("go/go.mod"), _f("go/main.go")],
+    [_f("examples/go/go.mod")],
+    [_f("rust/a/b/Cargo.toml")],
+    [_f("go/go.mod", "renamed", previous_filename="go/notes.md")],
+    [_f("go/go.mod", "renamed")],
+    [_f("go/go.mod")] * 300,
+])
+def test_bot_manifest_other_diffs_are_not_eligible(tmp_path, files):
+    assert _bot(tmp_path, files) == 1
+
+
+@pytest.mark.parametrize("env", [
+    {"PR_AUTHOR": "someone"}, {"ACTOR": "someone"}, {"HEAD_REPO": "fork/r"}, {"BASE_SHA": ""},
+])
+def test_bot_manifest_other_runs_are_not_eligible(tmp_path, env):
+    assert _bot(tmp_path, [_f("go/go.mod")], **env) == 1
+
+
+@pytest.mark.parametrize("kwargs", [{"gh_exit": 1}, {"body": "not json"}, {"body": "{}"}])
+def test_bot_manifest_unreadable_diff_is_not_eligible(tmp_path, kwargs):
+    assert _bot(tmp_path, [_f("go/go.mod")], **kwargs) == 1
+
+
+def test_bot_manifest_placeholder_list_keeps_the_public_rule(tmp_path):
+    """The list the workflow gives an eligible bump matches nothing; a bracketed id still fails."""
+    workflow = (LINT.parent / "workflows" / "leak-lint.yml").read_text()
+    placeholder = re.search(r"""'(\{"none":\["\\n"\]\})' \|\| secrets\.LEAK_LINT_TERMS""", workflow).group(1)
+    repo = _init_repo(tmp_path)
+    (repo / "a.toml").write_text('none = "\\n"\n')
+    _commit_all(repo)
+    assert _run(repo, terms=placeholder).returncode == 0
+    (repo / "a.toml").write_text("# [some-internal-task-id]\n")
+    _commit_all(repo)
+    assert _run(repo, terms=placeholder).returncode == 1
+
+
+def _eligibility_step(workflow: str) -> str:
+    """The `run:` script of the eligibility step, as the runner would execute it."""
+    step = workflow.split("      - name: Is this a Dependabot manifest bump?\n", 1)[1]
+    lines = []
+    for line in step.split("        run: |\n", 1)[1].splitlines():
+        if not line.startswith("          "):
+            break
+        lines.append(line[10:])
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("gh_exit, script_present, marked", [(0, True, True), (1, True, False), (0, False, False)])
+def test_eligibility_step_marks_only_a_proven_bump(tmp_path, gh_exit, script_present, marked):
+    """Run the workflow's own step: a failed API call, or a base without the script, marks nothing."""
+    workflow = (LINT.parent / "workflows" / "leak-lint.yml").read_text()
+    script = _eligibility_step(workflow)
+    prefix = re.search(r"python (\S*)\.github/bot_manifest_pr\.py", script).group(1)
+    if script_present:
+        target = tmp_path / prefix / ".github"
+        target.mkdir(parents=True)
+        shutil.copyfile(BOT_MANIFEST, target / "bot_manifest_pr.py")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "python").symlink_to(sys.executable)
+    gh = bin_dir / "gh"
+    gh.write_text(f"""#!/bin/sh\necho '{{"files":[{{"filename":"rust/Cargo.lock","status":"modified"}}]}}'\nexit {gh_exit}\n""")
+    gh.chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    env = {**os.environ, **_BOT_ENV, "GITHUB_OUTPUT": str(output), "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    subprocess.run(["bash", "-e", "-c", script], cwd=tmp_path, env=env, check=True)
+    assert (output.read_text() == "eligible=true\n") is marked
+
+
+#: A step condition that keeps the whole step, secret and all, away from an eligible bump.
+_STEP_GUARDS = ("if: env.DEPENDABOT_RUN != 'true'", "if: steps.bot.outputs.eligible != 'true'")
+#: An expression that guards the one secret binding it is part of.
+_BINDING_GUARDS = ("env.DEPENDABOT_RUN != 'true' && secrets.", "steps.bot.outputs.eligible == 'true' && ")
+
+
+def _unguarded_secret_lines(step: str) -> list[str]:
+    lines = [line.strip() for line in step.splitlines() if not line.lstrip().startswith("#")]
+    if any(line in _STEP_GUARDS for line in lines):
+        return []
+    return [line for line in lines if "secrets." in line and not any(g in line for g in _BINDING_GUARDS)]
+
+
+def test_a_second_unguarded_binding_in_a_guarded_step_is_caught():
+    step = """name: x
+        env:
+          A: ${{ env.DEPENDABOT_RUN != 'true' && secrets.TERMS || '' }}
+          B: ${{ secrets.TERMS }}
+"""
+    assert _unguarded_secret_lines(step) == ["B: ${{ secrets.TERMS }}"]
+
+
+def _term_workflows() -> list[str]:
+    paths = [LINT.parent / "workflows" / name for name in ("leak-lint.yml", "neutrality.yml")]
+    texts = [p.read_text() for p in paths if p.exists()]
+    return [t for t in texts if "bot_manifest_pr.py" in t]
+
+
+def test_every_step_with_a_term_secret_is_guarded():
+    workflows = _term_workflows()
+    assert workflows
+    for text in workflows:
+        assert "github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]'" in text
+        assert "if: env.DEPENDABOT_RUN == 'true'" in text
+        steps = re.split(r"(?m)^      - ", text.split("\n    steps:\n", 1)[1])
+        for step in steps:
+            assert not _unguarded_secret_lines(step), step.splitlines()[0]
+
+
+# ---- malformed URLs in a lockfile value -------------------------------------------------------
+
+MALFORMED_URLS = [
+    "https://registry.npmjs.org:notaport/pkg.tgz",  # non-numeric port
+    "https://registry.npmjs.org:99999/pkg.tgz",  # out-of-range port
+    "https://[registry.npmjs.org/pkg.tgz",  # unmatched IPv6 bracket
+    "https://private.example.invalid:99999/pkg.tgz",  # bad port on a non-registry host
+    "http://registry.npmjs.org:99999/pkg.tgz",  # bad port, not https
+    "https://user@registry.npmjs.org:99999/pkg.tgz",  # bad port with credentials
+]
+
+
+@pytest.mark.parametrize("url", MALFORMED_URLS)
+def test_public_registry_url_raises_valueerror_on_a_malformed_url(url):
+    sys.path.insert(0, str(LINT.parent))
+    try:
+        import leak_lint
+    finally:
+        sys.path.remove(str(LINT.parent))
+        sys.modules.pop("leak_lint", None)
+    with pytest.raises(ValueError):
+        leak_lint.public_registry_url(url)
+
+
+def _lock(url: str, extra: str = "") -> str:
+    return f'{{\n  "resolved": "{url}",\n{extra}  "version": "1.0.0"\n}}\n'
+
+
+@pytest.mark.parametrize("reveal", [False, True])
+@pytest.mark.parametrize("url", MALFORMED_URLS)
+def test_malformed_url_is_a_text_free_finding_naming_file_and_line(tmp_path, url, reveal):
+    repo = _init_repo(tmp_path)
+    _write(repo, "package-lock.json", _lock(url))
+    _commit_all(repo)
+    result = _run(repo, reveal=reveal)
+    assert result.returncode == 1
+    assert "package-lock.json:2:malformed-url" in result.stdout
+    assert "Traceback" not in result.stderr + result.stdout
+    assert "registry.npmjs.org" not in result.stdout + result.stderr
+
+
+def test_malformed_url_does_not_stop_the_scan_of_other_lines(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "package-lock.json", _lock(MALFORMED_URLS[0], '  "name": "synthetic-buffer",\n'))
+    _commit_all(repo)
+    result = _run(repo, reveal=True)
+    assert result.returncode == 1
+    assert "package-lock.json:2:malformed-url" in result.stdout
+    assert "package-lock.json:3:class-alpha: " in result.stdout
+
+
+def test_malformed_url_line_with_a_term_is_text_free_and_class_labelled(tmp_path):
+    repo = _init_repo(tmp_path)
+    url = "https://registry.npmjs.org:notaport/synthetic-buffer.tgz"
+    _write(repo, "package-lock.json", _lock(url))
+    _commit_all(repo)
+    revealed = _run(repo, reveal=True)
+    assert revealed.returncode == 1
+    assert "package-lock.json:2:malformed-url,class-alpha" in revealed.stdout
+    assert "synthetic-buffer" not in revealed.stdout + revealed.stderr
+    hidden = _run(repo, reveal=False)
+    assert hidden.returncode == 1
+    assert "synthetic-buffer" not in hidden.stdout + hidden.stderr
+    assert "package-lock.json" not in hidden.stdout
+
+
+def test_malformed_url_on_one_line_and_a_term_on_another_gives_the_fixed_verdict(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "package-lock.json", _lock(MALFORMED_URLS[0], '  "name": "synthetic-buffer",\n'))
+    _commit_all(repo)
+    hidden = _run(repo, reveal=False)
+    assert hidden.returncode == 1
+    assert "package-lock.json" not in hidden.stdout
+    assert "synthetic-buffer" not in hidden.stdout
+
+
+def test_a_valid_public_registry_url_stays_exempt(tmp_path):
+    repo = _init_repo(tmp_path)
+    _write(repo, "package-lock.json", _lock("https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz"))
+    _commit_all(repo)
+    assert _run(repo, reveal=True).returncode == 0
+
+
+@pytest.mark.parametrize("name, text", [
+    ("yarn.lock", 'pkg@^1.0.0:\n  resolved "https://registry.yarnpkg.com:notaport/pkg.tgz"\n'),
+    ("yarn.lock", 'pkg@^1.0.0:\n  resolution: "pkg@https://[registry.yarnpkg.com/pkg.tgz"\n'),
+    ("pnpm-lock.yaml", "packages:\n  pkg:\n    resolution: {tarball: https://crates.io:99999/pkg.tgz}\n"),
+    ("pnpm-lock.yaml", "packages:\n  pkg:\n    tarball: https://[crates.io/pkg.tgz\n"),
+])
+def test_malformed_url_in_other_lockfiles_is_a_text_free_finding(tmp_path, name, text):
+    repo = _init_repo(tmp_path)
+    _write(repo, name, text)
+    _commit_all(repo)
+    result = _run(repo, reveal=True)
+    assert result.returncode == 1
+    assert f"{name}:" in result.stdout and ":malformed-url" in result.stdout
+    assert "Traceback" not in result.stderr + result.stdout
+    assert "crates.io" not in result.stdout + result.stderr
+    assert "yarnpkg" not in result.stdout + result.stderr

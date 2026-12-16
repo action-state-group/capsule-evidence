@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A builtin complex is refused like a float (capsule-emit#437).
+"""A builtin complex is refused like a float (capsule-evidence#437).
 
 A complex is two floats, so §5.1's reason for refusing floats applies. It used to
 seal as its ``repr()`` through ``default=str``. The refusal is write-side only:
@@ -15,8 +15,8 @@ import json
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError
 
-from capsule_emit.core import _digest
-from capsule_emit.verify import VerifyReason, verify_input_digest
+from capsule_evidence.core import _digest
+from capsule_evidence.verify import VerifyReason, verify_input_digest
 
 
 @dataclasses.dataclass

@@ -22,8 +22,8 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.dapr_agents import DaprAgentsCapsuleEmitter
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers

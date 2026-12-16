@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	emit "github.com/action-state-group/capsule-emit/go"
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // A sent journal record (evidencebook#461, docs/design/461-deal-profile.md
@@ -76,7 +76,7 @@ func (s *Shelf) SealSent(ctx context.Context, entry Entry, actionID string) (Rec
 	if journal.released {
 		return Record{}, SentCapsule{}, ErrReleased
 	}
-	identity, err := signingIdentity(ctx, journal.signer)
+	identity, err := journal.sealingIdentity(ctx)
 	if err != nil {
 		return Record{}, SentCapsule{}, err
 	}

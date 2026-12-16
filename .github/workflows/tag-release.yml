@@ -55,9 +55,14 @@ jobs:
               prerelease=()
               # Anything beyond major.minor.patch (0.8.0rc1, 0.8.0-rc.1).
               case "$version" in *[!0-9.]*) prerelease=(--prerelease) ;; esac
-              gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" "${prerelease[@]}" \
-                --notes "$package $version. See CHANGELOG.md."
+              # Its own assignment, so a failure stops the run (set -e) before
+              # any release is created or publisher dispatched.
+              notes=$(python .github/release_notes.py --commit "$GITHUB_SHA" \
+                --repository "$GITHUB_REPOSITORY" "$package" "$version" "$tag")
+              gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" ${prerelease[@]+"${prerelease[@]}"} \
+                --notes "$notes"
             fi
-            gh workflow run "$workflow" --ref "$tag"
+            # The full ref, so a branch named like the tag cannot take the run.
+            gh workflow run "$workflow" --ref "refs/tags/$tag"
             echo "Tagged $tag and dispatched $workflow." >> "$GITHUB_STEP_SUMMARY"
           done < "$RUNNER_TEMP/released.txt"

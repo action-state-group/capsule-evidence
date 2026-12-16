@@ -2,19 +2,20 @@
 # The one entry for the OTel Collector component, used by scripts/check.sh and
 # .github/workflows/otel-collector.yml alike:
 #
-#   1. go/otelcollector: gofmt, go mod tidy (against the released root module
+#   1. go/otelcollector: gofmt, go mod tidy (against the root module version
 #      its go.mod requires, GOWORK=off), then, in a temporary workspace that
 #      swaps this checkout's go/ in for that requirement, go vet, go test -race (which
 #      includes the shared vectors in test-vectors/otel and the leak tests),
 #      then, uncached, the drift check of the generated Python table
-#      (python/capsule_emit/_otel_table.py against capsuleexporter/table.go)
+#      (python/capsule_evidence/_otel_table.py against capsuleexporter/table.go)
 #      and the shared vectors;
 #   2. builds otelcol-capsule, starts it with config.yaml on a loopback port,
 #      posts test-vectors/otel/fixture.json over OTLP/HTTP (with a baggage
 #      header), scrapes the exporter's five metrics, and stops it;
 #   3. verifies every record with the Go verifier (capsule-verify-records);
-#   4. runs test-vectors/otel/check_python.py: the Python seal_otlp_file over
-#      the same fixture, both producers' blocks at the same path against the
+#   4. runs test-vectors/otel/check_python.py: both Python ports,
+#      seal_otlp_file and the live CapsuleOTelSpanExporter, over the same
+#      fixture, every producer's blocks at the same path against the
 #      reference, the exact set of sealed spans, provenance "collector", and
 #      the never-enters leak scan.
 #
@@ -22,11 +23,12 @@
 # made here and removed on exit; none is committed. It makes the checks and the
 # build test the producer in this checkout, so a change to go/ and to the
 # Collector that needs it are checked together before the producer is released.
-# Dependabot moves the require in go/otelcollector/go.mod to each release.
+# The require in go/otelcollector/go.mod follows the release set that
+# release-set.pin names (scripts/check-release-set.sh checks it).
 #
-# Needs go, curl, an openssl with Ed25519 (OpenSSL 1.1.1 or later; the LibreSSL
+# Needs go, curl, shasum, an openssl with Ed25519 (OpenSSL 1.1.1 or later; the LibreSSL
 # that ships with macOS cannot make Ed25519 keys, and Homebrew's OpenSSL is
-# found, or set OPENSSL), and PYTHON (default python3) with capsule-emit
+# found, or set OPENSSL), and PYTHON (default python3) with capsule-evidence
 # installed from this checkout.
 set -euo pipefail
 
@@ -60,8 +62,8 @@ fi
 
 echo "==> go/otelcollector: format, tidy, vet, test -race"
 cd "$repo/go/otelcollector"
-# The tidy check runs without the workspace: it must resolve the released
-# version go.mod requires. Every other command below uses the workspace.
+# The tidy check runs without the workspace: it must resolve the version
+# go.mod requires. Every other command below uses the workspace.
 export GOWORK=off
 test -z "$(gofmt -l .)" || { gofmt -l .; echo "run gofmt" >&2; exit 1; }
 cp go.mod "$tmp/go.mod" && cp go.sum "$tmp/go.sum"
@@ -75,7 +77,7 @@ mkdir "$tmp/ws"
 (cd "$tmp/ws" && go work init "$repo/go" "$repo/go/otelcollector")
 export GOWORK="$tmp/ws/go.work"
 # Without this the checks would silently fall back to the released module.
-resolved=$(go list -m -f '{{.Dir}}' github.com/action-state-group/capsule-emit/go)
+resolved=$(go list -m -f '{{.Dir}}' github.com/action-state-group/capsule-evidence/go)
 [[ "$resolved" == "$repo/go" ]] || { echo "go/otelcollector: the workspace resolved the producer to $resolved, not $repo/go" >&2; exit 1; }
 go vet ./...
 go test -race ./...

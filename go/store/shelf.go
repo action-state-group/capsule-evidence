@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	emit "github.com/action-state-group/capsule-evidence/go"
 )
 
 // ShelfConfig assembles a Shelf: one profile's books in one SQLite file.
@@ -43,10 +45,15 @@ type ShelfConfig struct {
 
 	Operator  string
 	Developer string
-	// Signer seals every book's records; CheckpointKey signs every book's
+	// Signer seals every book's records unless RecordIdentity is set, and
+	// signs everything else a book signs; CheckpointKey signs every book's
 	// checkpoints, as one key signs a profile's deal logs today.
-	Signer        Signer
-	CheckpointKey ed25519.PrivateKey
+	Signer Signer
+	// RecordIdentity is every book's Config.RecordIdentity. A window chain
+	// keeps one record key, so it cannot be set on a shelf with a window
+	// Predecessor or changed on an existing chain.
+	RecordIdentity *emit.SigningIdentity
+	CheckpointKey  ed25519.PrivateKey
 	// Originals is the profile's one artifact store (capsule-cli#236
 	// decision 3), shared by every book: an artifact record is keyed by its
 	// record id, which is unique across books.
@@ -70,6 +77,9 @@ type ShelfConfig struct {
 	// AllowPlacement lets every book of the shelf take placed entries
 	// (Config.AllowPlacement, evidencebook#1325). A windowed shelf takes none.
 	AllowPlacement bool
+	// Responder is every book's Config.Responder. Its budgets are counted
+	// across the shelf's books, so a window roll resets none.
+	Responder ResponderPolicy
 }
 
 // HeldLock is a writer lock a host holds on the shelf's store. Held reports
@@ -93,6 +103,8 @@ type HeldLock interface {
 // the shelf's mutex.
 type Shelf struct {
 	mu sync.Mutex
+	// budgets is every book's (ShelfConfig.Responder).
+	budgets askBudgets
 	// receiveMu serializes Receive and Forget, which call the receive
 	// profile outside mu so the profile may read the shelf.
 	receiveMu sync.Mutex
@@ -146,6 +158,25 @@ var lockWriter = func(context.Context, string) (func() error, error) {
 func OpenSQLiteShelf(ctx context.Context, cfg ShelfConfig) (*Shelf, error) {
 	if cfg.Path == "" || cfg.Operator == "" || cfg.Signer == nil || cfg.Originals == nil || len(cfg.CheckpointKey) == 0 {
 		return nil, fmt.Errorf("%w: path, operator, signer, checkpoint key and originals are required", ErrInvalid)
+	}
+	identity, err := recordIdentity(cfg.RecordIdentity)
+	if err != nil {
+		return nil, err
+	}
+	cfg.RecordIdentity = identity
+	if err := cfg.Responder.validate(); err != nil {
+		return nil, err
+	}
+	// A window's log knows only its own records, so a specific refusal that is
+	// true of one window reads as a broken promise about another.
+	if cfg.Window != nil && cfg.Responder.RefusalPolicy == RefusalPolicySpecific {
+		return nil, fmt.Errorf("%w: a windowed shelf answers uniformly: refusal policy %q is not offered", ErrInvalid, RefusalPolicySpecific)
+	}
+	if cfg.Responder.Pack, err = clonePack(cfg.Responder.Pack); err != nil {
+		return nil, err
+	}
+	if identity != nil && cfg.Window != nil && cfg.Window.Predecessor != nil {
+		return nil, fmt.Errorf("%w: a window predecessor cannot continue under an ML-DSA record key", ErrInvalid)
 	}
 	// A window policy is checked before anything touches the disk, so a
 	// refused one leaves no file behind (evidencebook#827). A stored policy
@@ -354,12 +385,13 @@ func (s *Shelf) openLocked(ctx context.Context, logID string) (*Book, error) {
 	book, err := Open(ctx, Config{
 		BookID: logID, Operator: s.cfg.Operator, Developer: s.cfg.Developer,
 		Store: &sqliteStore{db: s.db, bookID: logID, kind: storeKind}, Substrate: substrate,
-		Originals: s.cfg.Originals, Signer: s.cfg.Signer, Now: s.cfg.Now,
-		Authenticated: s.authenticated(logID), AllowPlacement: s.cfg.AllowPlacement,
+		Originals: s.cfg.Originals, Signer: s.cfg.Signer, RecordIdentity: s.cfg.RecordIdentity, Now: s.cfg.Now,
+		Authenticated: s.authenticated(logID), AllowPlacement: s.cfg.AllowPlacement, Responder: s.cfg.Responder,
 	})
 	if err != nil {
 		return nil, errors.Join(err, substrate.Release())
 	}
+	book.budgets = &s.budgets
 	if err := s.attachWindow(ctx, book, logID); err != nil {
 		return nil, errors.Join(err, book.Release())
 	}

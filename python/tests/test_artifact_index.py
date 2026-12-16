@@ -10,8 +10,8 @@ import sqlite3
 
 import pytest
 
-from capsule_emit.artifact import ConflictError, CorruptError, InvalidError, Store, conformance
-from capsule_emit.artifact.index import (
+from capsule_evidence.artifact import ConflictError, CorruptError, InvalidError, Store, conformance
+from capsule_evidence.artifact.index import (
     MAX_INDEX_PATHS,
     IndexStore,
     MemoryIndex,
@@ -24,10 +24,10 @@ from capsule_emit.artifact.index import (
     parse_timestamp,
     value_key,
 )
-from capsule_emit.artifact.jsonl import JsonlArtifactStore
-from capsule_emit.artifact.memory import MemoryArtifactStore
-from capsule_emit.artifact.mysql import MysqlArtifactStore
-from capsule_emit.artifact.sqlite import SCHEMA, SqliteArtifactStore
+from capsule_evidence.artifact.jsonl import JsonlArtifactStore
+from capsule_evidence.artifact.memory import MemoryArtifactStore
+from capsule_evidence.artifact.mysql import MysqlArtifactStore
+from capsule_evidence.artifact.sqlite import SCHEMA, SqliteArtifactStore
 
 VECTORS = conformance.load_vectors()
 TRUSTED = bytes.fromhex(VECTORS["keys"]["trusted"])
@@ -395,13 +395,17 @@ def test_jsonl_index_retry_after_failed_read(tmp_path):
     store = JsonlArtifactStore(path, "ns", [TRUSTED])
     store.init()
     store.put(record("index.a"))
-    path.chmod(0o200)
+    # A directory where the file was cannot be read even by root, which a
+    # file's mode does not stop.
+    kept = path.rename(tmp_path / "artifacts.kept")
+    path.mkdir()
     try:
         with pytest.raises(OSError):
             store.init_index(["operator"])
         with pytest.raises(OSError):
             store.reindex(["operator"])
     finally:
-        path.chmod(0o644)
+        path.rmdir()
+        kept.rename(path)
     store.init_index(["operator"])
     assert store.find() == Page(ids=[record("index.a").capsule_id])

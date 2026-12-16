@@ -16,7 +16,7 @@ imports no storage driver into the root; see [Artifact storage](#artifact-storag
 | `agent-action-capsule` | `7e112c8b877ad79d4d2a53be7b522a63470a2b1d` | Pinned draft-04 implementation and frozen vectors |
 | `agent-action-capsule` | `439dc02c05d1177ea7c786bf759994d71b85ccc3` | Draft-05 wire, registries and vector layout       |
 | `capsule-emit-go`      | `280596e03070d6c3333224313fd6aa20b0cb992a` | Public producer API and behavior                  |
-| `capsule-emit`         | `40b592192e19622ff7a8c82674eb7caddb52e8db` | Released 0.7.0 Python byte-exact fixtures         |
+| `capsule-evidence`     | `40b592192e19622ff7a8c82674eb7caddb52e8db` | Released 0.7.0 Python byte-exact fixtures         |
 
 These revisions record the historical implementation baseline. Runtime record
 verification uses exact npm `@action-state-group/agent-action-capsule@0.14.0`,
@@ -88,7 +88,7 @@ the lexical rule above. Format-4 Capsule identity removes only top-level `capsul
 
 ## Low-level AAC compatibility subpath
 
-`@action-state-group/capsule-emit/aac` re-exports canonicalization, identity,
+`@action-state-group/capsule-evidence/aac` re-exports canonicalization, identity,
 Class-1 and store verification from the authoritative AAC `/core` entry.
 It supports format 4 and preserves AAC's async behavior. It does not retain a
 private verifier, registry mirror, or vintage format-2 algorithm.
@@ -146,8 +146,9 @@ byte-compatible TypeScript port of the Go module's `artifact` package.
 model, retention states (`present`, `purged`, `never_retained`), digest bindings
 to the four supported format-4 locations, `prepare`, `verify` (which reuses
 `verifyCapsule`, `verifyEnvelope`, `decodePayload`, and `digestJSON`), and
-`storageChecksum`. Four backends build on it: `./artifact/sqlite` on
-`better-sqlite3` and `./artifact/mysql` on `mysql2` (declared as optional peer
+`storageChecksum`. Five backends build on it: `./artifact/sqlite` on
+`better-sqlite3`, `./artifact/mysql` on `mysql2` and `./artifact/postgres` on
+`pg` (declared as optional peer
 dependencies so importing the root pulls no database driver),
 `./artifact/jsonl` on a single flat file using Node's built-in `fs` (no peer
 dependency), and `./artifact/memory` in process memory. All implement one
@@ -170,7 +171,8 @@ interoperate over a shared database. json/v2 encodes an empty inventory as `[]`
 (v1 used `null`), which `JSON.stringify([])` matches. Frozen Go golden vectors,
 including an empty-inventory case, pin this. MySQL integration tests are opt-in
 behind `ARTIFACT_MYSQL_TEST=1` and use testcontainers, or the server
-`ARTIFACT_MYSQL_URL` names. `ARTIFACT_LARGE_TEST=1` runs the large JSONL record
+`ARTIFACT_MYSQL_URL` names; PostgreSQL tests likewise, with
+`ARTIFACT_POSTGRES_TEST=1` and `ARTIFACT_POSTGRES_URL`. `ARTIFACT_LARGE_TEST=1` runs the large JSONL record
 test at the 256 MiB ceiling instead of 24 MiB.
 
 ## Exclusions

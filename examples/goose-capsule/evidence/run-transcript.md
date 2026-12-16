@@ -1,9 +1,9 @@
 # Goose Capsule Demo — Run Transcript
 
 > This transcript records the commands and APIs as they were on the run date. Since then
-> `capsule-emit permalink` no longer reads a ledger (`--ledger`, `--from-run`): it links a
-> finished Evidence Bundle (`--bundle FILE`, for example from `capsule-emit bundle`) or capsule
-> JSON files, and `capsule_emit.permalink.build_url(bundle, base_url=...)` takes a finished
+> `capsule-evidence permalink` no longer reads a ledger (`--ledger`, `--from-run`): it links a
+> finished Evidence Bundle (`--bundle FILE`, for example from `capsule-evidence bundle`) or capsule
+> JSON files, and `capsule_evidence.permalink.build_url(bundle, base_url=...)` takes a finished
 > bundle instead of capsules and a `bundle` flag.
 
 **Run:** `python3 examples/goose-capsule/demo.py`
@@ -13,7 +13,7 @@
 **Run date:** 2026-08-10 (regenerated before merging the demo PR (#42) — the OMIT
 ruling on capsule 2's chain relation changes capsule content, and the branch was rebased onto
 `origin/main` mid-task (which landed real anchor-honesty semantics, opt-in digest salting, and
-the `capsule-emit permalink` CLI — PRs #12/#13/#40/#44/#45/#46/#47/#49/#50), so `capsule_id`
+the `capsule-evidence permalink` CLI — PRs #12/#13/#40/#44/#45/#46/#47/#49/#50), so `capsule_id`
 and every downstream leaf/permalink from the 2026-08-04 transcript are orphaned and replaced in
 full)
 
@@ -29,9 +29,9 @@ full)
   an existing chain link. Passing `chain_relation=None` through to `agent_action_capsule.emit()`
   does not leave the field empty; it falls back to the library's own generic
   no-explicit-relation default, `"sequence"` (the adapter-tier default, since `tool_name` is
-  set on every capsule-emit call). So capsule 2's sealed `chain.relation` reads `"sequence"`,
+  set on every capsule-evidence call). So capsule 2's sealed `chain.relation` reads `"sequence"`,
   not an absent field — the closest achievable approximation to "no relation asserted" within
-  capsule-emit's boundary, using an existing library-defined value rather than inventing one.
+  capsule-evidence's boundary, using an existing library-defined value rather than inventing one.
   True field-level omission would require a change to `agent_action_capsule` itself (out of
   scope for this repo). A spec issue proposing a registered resolution-class relation
   (`resolves`/`refuses`) for a future draft revision is filed at
@@ -39,12 +39,12 @@ full)
 - Capsule 3 (`escalate_to_manager`) is unchanged: still `chain.relation="escalates"`.
 - `action_type="act"` remains reverted (verified, not redone) — only `"fyi"`/`"decide"` appear
   anywhere in `demo.py`.
-- `CAPSULE_ANCHOR` still defaults to `false` in both `capsule_emit/server.py` and
+- `CAPSULE_ANCHOR` still defaults to `false` in both `capsule_evidence/server.py` and
   `examples/goose-capsule/server.py` — this run's live anchor still fires because `demo.py`
   anchors by default independently (`--no-anchor` to opt out; see README).
 - Rebased onto `origin/main` (was 4 commits behind): `EmitResult` now also carries
   `.anchor_status`, the anchor call is real async (`agent_action_capsule.anchor.async_anchor`,
-  no more `_simple_anchor`), and the `capsule-emit permalink` CLI (`--check`/`--bundle`) now
+  no more `_simple_anchor`), and the `capsule-evidence permalink` CLI (`--check`/`--bundle`) now
   exists on this branch — fixed two `tests/test_goose.py` tests that mocked the old
   `_simple_anchor` symbol, and fixed a README section that (accurately, at the time it was
   written) said the CLI didn't exist yet.
@@ -214,14 +214,14 @@ cleanly both standalone (its own individual permalink shows `✓ verifies`, no d
 `agent_action_capsule.verify()` offline (step 6 above). This reproduces identically on the
 untouched 2026-08-04 bundle permalink (same failure, same record position, different capsule
 IDs/relation value) — it is a pre-existing bug in the verify-site's bundle-mode digest
-recomputation, not caused by this task's changes, and not something a `capsule-emit`-side fix can
+recomputation, not caused by this task's changes, and not something a `capsule-evidence`-side fix can
 address (out of this repo's boundary). Reported separately for awareness.
 
-Generated and verified with the now-available `capsule-emit permalink` CLI (`capsule_emit/cli.py`,
+Generated and verified with the now-available `capsule-evidence permalink` CLI (`capsule_evidence/cli.py`,
 landed on `main` via #49 during this task):
 
 ```bash
-$ capsule-emit permalink --ledger <this run's ledger.jsonl> --check
+$ capsule-evidence permalink --ledger <this run's ledger.jsonl> --check
 permalink --check: 3/3 capsule(s) VALID
 3 capsules — chain: executed → blocked → executed (f708b92a → 16a6ab95 → 061e6bde)
 https://verify.agentactioncapsule.org/v/f708b92a...   (bundle URL, below)
@@ -268,15 +268,15 @@ load.
 
 **Mechanism:** the Disclosure Envelope (`{"capsule": <unmodified capsule>, "disclosures":
 {"agent_input": ..., "agent_output": ...}}`) already landed in the verify-surface viewer via
-the disclosure envelope (scitt-cose#27, merged 2026-08-07) — `capsule_emit/permalink.py`
+the disclosure envelope (scitt-cose#27, merged 2026-08-07) — `capsule_evidence/permalink.py`
 (this task) is what finally *uses* it: `build_url(..., disclosures={...})` for the library,
-`capsule-emit permalink FILE --reveal agent_input=payload.json --reveal
+`capsule-evidence permalink FILE --reveal agent_input=payload.json --reveal
 agent_output=payload.json` for the CLI. Bare `demo.py`'s `_permalink`/`_bundle_permalink`
 helpers are unchanged — the withheld bundle above still works exactly as merged.
 
 The exact disclosed payloads are the real values `demo.py` passed to `emit_capsule()` at seal
 time (`approval_request`/`approval_outcome` etc. — not reconstructed after the fact); each was
-independently confirmed to reproduce its capsule's committed digest via `capsule_emit.core._digest()`
+independently confirmed to reproduce its capsule's committed digest via `capsule_evidence.core._digest()`
 *before* being used, and again by the CLI's own `--reveal` digest-check (which refuses to emit a
 URL on any mismatch — verified with a deliberately wrong payload in
 `tests/test_permalink.py::test_cli_permalink_reveal_mismatched_payload_refused`).
@@ -332,13 +332,13 @@ verify-surface viewer. Confirmed two ways before writing any code:
    because it defaults to the string `"policy"` when `human_disposed` is falsy/undefined —
    coincidence, not a real read.
 
-`capsule_emit.permalink.build_url()` now raises `PermalinkError` for `bundle=True` +
+`capsule_evidence.permalink.build_url()` now raises `PermalinkError` for `bundle=True` +
 `disclosures=` specifically to make this impossible to ship by accident; the CLI's `--reveal`
-refuses the same combination with a clear message. Not a `capsule-emit` fix — flagged as a
+refuses the same combination with a clear message. Not a `capsule-evidence` fix — flagged as a
 `scitt-cose`/hosted-verifier gap, raised as an open question;
 disclose via the individual permalinks instead, which have full, correct support.
 
-**Second, related viewer finding (also empirical, also out of `capsule-emit`'s scope):** the
+**Second, related viewer finding (also empirical, also out of `capsule-evidence`'s scope):** the
 same "read fields directly off the top-level fragment, no envelope unwrap" pattern breaks the
 **"Regulatory context" summary panel** for single-capsule disclosed permalinks too —
 `renderRegPanel`'s `checkHitl(data)`/`checkSd(data)` read `data.disposition`/
@@ -356,7 +356,7 @@ Integrity/Sequence) is unaffected and correct throughout — this is purely the 
 summary chip panel undercounting. Also flagged for the same separate `scitt-cose` task below.
 
 **Demo-data correction (PM mid-task update, 2026-08-11):** a PM update mid-task described the
-demo's denial (capsule 2) as emitted with capsule-emit's *default* disposition
+demo's denial (capsule 2) as emitted with capsule-evidence's *default* disposition
 (`approver="policy"`, `human_disposed=false`) and asked for it to be re-emitted as a genuinely
 human-disposed refusal so human-oversight rows would light on the (unfixed) viewer. Checked
 against the actual merged `demo.py` (`origin/main`, post-#42) before touching anything: capsule
@@ -383,7 +383,7 @@ from this task is the one above: the *envelope-wrapped* case breaks even the wor
 
 **No re-anchor, same frozen run.** All three capsules stay byte-identical to the PR #42 merge —
 same `capsule_id`s, same leaf indices (267/268/269), same digests. This task only lifts the
-producer-side block in `capsule_emit/permalink.py` that refused `bundle=True` + `disclosures=`;
+producer-side block in `capsule_evidence/permalink.py` that refused `bundle=True` + `disclosures=`;
 no capsule bytes change.
 
 **Why it's liftable now:** the block existed because the *deployed* viewer read
@@ -397,7 +397,7 @@ item's `capsule_id`/`chain`, and before `renderRegPanel`'s `checkHitl`/`checkSd`
 `disposition`/`model_attestation` — so a per-item envelope wrapper in the bundle array is now
 unwrapped and really checked, not skipped.
 
-**What changed in `capsule-emit`:** `build_url(capsules, bundle=True, disclosures={capsule_id:
+**What changed in `capsule-evidence`:** `build_url(capsules, bundle=True, disclosures={capsule_id:
 {field: payload}})` — disclosures for a bundle are keyed by `capsule_id`, one entry per item to
 disclose; items with no entry stay bare. The CLI's `--reveal` now accepts
 `SELECTOR:FIELD=payload.json` for bundles (`SELECTOR` = 1-based record number as shown in the
@@ -414,7 +414,7 @@ mismatch refuses the whole URL, same fail-closed rule as the single-capsule case
 above — same source values `demo.py` passed to `emit_capsule()`, not re-derived):
 
 ```
-$ capsule-emit permalink --ledger ledger.jsonl --check \
+$ capsule-evidence permalink --ledger ledger.jsonl --check \
     --reveal 1:agent_input=cap1_agent_input.json --reveal 1:agent_output=cap1_agent_output.json \
     --reveal 2:agent_input=cap2_agent_input.json --reveal 2:agent_output=cap2_agent_output.json \
     --reveal 3:agent_input=cap3_agent_input.json --reveal 3:agent_output=cap3_agent_output.json
@@ -455,7 +455,7 @@ never hand-retyped, per an earlier bundle-mismatch postmortem):**
 | Fully disclosed (all 3 items, 6 fields) | 5,348 chars | 33% of threshold |
 
 Growth of +1,032 chars (+24%) for disclosing all three payload sets in one URL. Well under the
-~16KB flag point; the CLI's own fragment-size check (`capsule_emit/cli.py`,
+~16KB flag point; the CLI's own fragment-size check (`capsule_evidence/cli.py`,
 `_FRAGMENT_SIZE_WARN_BYTES = 16 * 1024`) prints a stderr warning — not a refusal — if a future
 bundle disclosure does cross it (exercised in
 `tests/test_permalink.py::test_cli_permalink_reveal_bundle_ambiguous_prefix_refused` and
@@ -541,7 +541,7 @@ gencode/runtime version mismatch in this environment (pre-existing, reproduced i
 `test_relation_none_does_not_raise_without_confirms` in `tests/test_producer_hardening.py`)
 cover the `relation=None` behavior added by this task. `tests/test_goose.py`'s two
 `CAPSULE_ANCHOR` reach/skip tests were updated post-rebase to mock the new
-`capsule_emit.core.async_anchor` symbol (the old `_simple_anchor` was removed by `main`'s #13
+`capsule_evidence.core.async_anchor` symbol (the old `_simple_anchor` was removed by `main`'s #13
 anchor-honesty rewrite) — same assertions, new mock target.
 
 ---
@@ -556,7 +556,7 @@ anchor-honesty rewrite) — same assertions, new mock target.
 | Capsule 2 chain relation OMIT ruling applied (`relation=None` → sealed as `sequence`, not `confirms`) | ✓ |
 | Capsule 3 `chain.relation="escalates"` (unchanged) | ✓ |
 | `action_type="act"` revert still in effect — only `fyi`/`decide` appear | ✓ (verified, not redone) |
-| `CAPSULE_ANCHOR` defaults to `false` (both `capsule_emit/server.py` and the example's) | ✓ (verified, not redone) |
+| `CAPSULE_ANCHOR` defaults to `false` (both `capsule_evidence/server.py` and the example's) | ✓ (verified, not redone) |
 | Independent curl re-verification of `leaf_index`/`tree_size` progression + audit path | ✓ |
 | Individual verify permalinks (3), browser-confirmed | ✓ |
 | Bundle permalink (Chain Navigation + VERDICT column), browser-confirmed | ✓ |
@@ -570,7 +570,7 @@ anchor-honesty rewrite) — same assertions, new mock target.
 
 | Check | Result |
 |-------|--------|
-| `capsule_emit.permalink.build_url(disclosures=...)` + CLI `--reveal FIELD=payload.json` | ✓ |
+| `capsule_evidence.permalink.build_url(disclosures=...)` + CLI `--reveal FIELD=payload.json` | ✓ |
 | All 3 disclosed individual permalinks: capsule bytes byte-identical to source | ✓ |
 | All 3 disclosed individual permalinks: digest-match confirmed pre-ship (CLI) and in-browser | ✓ |
 | Bundle permalink correctly refused for disclosure (`PermalinkError`) — confirmed why, not assumed | ✓ |

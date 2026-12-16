@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Version updates for the ASG libraries this repository pins by exact version
+# Version updates for the ASG libraries this repository requires
 # (agent-action-capsule, capsule-*, checkpointed-local-log, evidencebook).
-# Dependabot opens one grouped pull request per run; nothing else is watched,
+# Dependabot opens one pull request per run for Go and Rust, one per library for
+# the Python packages, and one for the OTel Collector; nothing else is watched,
 # so a third-party bump stays a deliberate change.
+# The ASG libraries are excluded from the default cooldown, so the next run
+# takes a release without waiting.
 version: 2
 multi-ecosystem-groups:
   asg-libraries:
+    # Daily, as for the pip entry below: our own libraries release several
+    # times a week, and a weekly run leaves a Go or Rust consumer a version behind.
     schedule:
-      interval: "weekly"
+      interval: "daily"
     commit-message:
       prefix: "chore(deps)"
 updates:
@@ -17,39 +22,91 @@ updates:
     multi-ecosystem-group: "asg-libraries"
     patterns:
       - "github.com/action-state-group/*"
+    cooldown:
+      exclude:
+        - "github.com/action-state-group/*"
+    allow:
+      - dependency-name: "github.com/action-state-group/*"
+  # The capsulectl core's requirements on the same libraries (capsulectl/go.mod).
+  - package-ecosystem: "gomod"
+    directory: "/capsulectl"
+    multi-ecosystem-group: "asg-libraries"
+    patterns:
+      - "github.com/action-state-group/*"
+    cooldown:
+      exclude:
+        - "github.com/action-state-group/*"
     allow:
       - dependency-name: "github.com/action-state-group/*"
   # The Collector component's requirement on the root module
-  # (go/otelcollector/go.mod). Its checks swap this checkout's go/ in through a
-  # temporary workspace (examples/otel-collector/run.sh), so the pin follows
-  # each root release rather than the checkout.
+  # (go/otelcollector/go.mod). Its tests swap this checkout's go/ in through a
+  # temporary workspace (examples/otel-collector/run.sh). The pin must equal the
+  # release set release-set.pin names (scripts/check-release-set.sh), so a bump
+  # to a version no set carries stays red; this entry is outside the group so
+  # that it holds back no other bump.
   - package-ecosystem: "gomod"
     directory: "/go/otelcollector"
-    multi-ecosystem-group: "asg-libraries"
-    patterns:
-      - "github.com/action-state-group/capsule-emit/go"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+    cooldown:
+      exclude:
+        - "github.com/action-state-group/capsule-evidence/go"
     allow:
-      - dependency-name: "github.com/action-state-group/capsule-emit/go"
-  # The Python package's floor on agent-action-capsule (python/pyproject.toml):
-  # Dependabot raises it with each release, so a change that needs a newer entry
-  # point lands with CI on main and the floor follows the next release.
+      - dependency-name: "github.com/action-state-group/capsule-evidence/go"
+  # The Python packages' ranges on agent-action-capsule and
+  # checkpointed-local-log (python/pyproject.toml, python-store/pyproject.toml):
+  # the daily run (every weekday) moves them to include the latest release. One entry for both
+  # directories, with a group per library so one pull request moves both
+  # manifests: CI installs the two packages together, so a
+  # checkpointed-local-log bump in one alone cannot resolve. It is outside
+  # asg-libraries so that a red bump there holds back neither.
   - package-ecosystem: "pip"
-    directory: "/python"
-    multi-ecosystem-group: "asg-libraries"
-    # The manifest holds a floor (>=), so raise the floor rather than only widen.
+    directories:
+      - "/python"
+      - "/python-store"
+    # Daily, not weekly: our own libraries release several times a week, and a
+    # weekly run computed just before agent-action-capsule 0.21.0 left its bump
+    # one version behind for days.
+    schedule:
+      interval: "daily"
+    commit-message:
+      prefix: "chore(deps)"
+    # The manifests hold floors and bounded ranges, so move them to include the
+    # new release rather than only widen.
     versioning-strategy: "increase"
-    patterns:
-      - "agent-action-capsule"
+    groups:
+      python-checkpointed-local-log:
+        patterns:
+          - "checkpointed-local-log"
+      python-agent-action-capsule:
+        patterns:
+          - "agent-action-capsule"
+    cooldown:
+      exclude:
+        - "agent-action-capsule"
+        - "checkpointed-local-log"
     allow:
       - dependency-name: "agent-action-capsule"
-  # The store core's range on agent-action-capsule (python-store/pyproject.toml,
-  # an upper bound included): Dependabot widens it with each release.
-  - package-ecosystem: "pip"
-    directory: "/python-store"
+      - dependency-name: "checkpointed-local-log"
+  # The Rust workspace's ASG library requirements (rust/*/Cargo.toml). Declare
+  # each under its package name: Dependabot skips a renamed dependency.
+  - package-ecosystem: "cargo"
+    directory: "/rust"
     multi-ecosystem-group: "asg-libraries"
-    # The manifest holds a bounded range, so move it to include the new release.
-    versioning-strategy: "increase"
+    # Cargo has no "increase" strategy: Dependabot edits a requirement only when
+    # it does not already allow the new release.
     patterns:
       - "agent-action-capsule"
+      - "checkpointed-local-log"
+      - "evidence-request"
+    cooldown:
+      exclude:
+        - "agent-action-capsule"
+        - "checkpointed-local-log"
+        - "evidence-request"
     allow:
       - dependency-name: "agent-action-capsule"
+      - dependency-name: "checkpointed-local-log"
+      - dependency-name: "evidence-request"

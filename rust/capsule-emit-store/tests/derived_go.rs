@@ -4,7 +4,7 @@
 //! requester's bundle. This crate's requester reads it as Go's does.
 
 use base64::Engine;
-use capsule_emit_store::derived::{derived_inputs, verify_set_inclusion};
+use capsule_evidence_store::derived::{derived_inputs, verify_set_inclusion};
 use evidence_request::envelope::{parse_reply, Binding, Envelope, Reply};
 use evidence_request::request::{Coverage, Request};
 use serde_json::Value;

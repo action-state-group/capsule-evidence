@@ -31,7 +31,7 @@ from nest_core.runner import ScenarioRunner
 from nest_core.scenario import ScenarioConfig
 from nest_core.scenarios import register_scenario
 
-from capsule_emit.ledger import read_ledger_entries
+from capsule_evidence.ledger import read_ledger_entries
 
 _SCENARIO_YAML = Path(__file__).parent.parent / "scenarios" / "tax_audit.yaml"
 _AUDITOR_LEDGER = Path("tax-audit-auditor-reasoning")
@@ -226,12 +226,12 @@ def test_capsule_digest_detects_tampering() -> None:
     """Core mechanic: verify_input_digest returns False for tampered amount."""
     import tempfile
 
-    import capsule_emit
+    import capsule_evidence
 
     ledger_path = Path(tempfile.mkdtemp()) / "capsule-ledger"
 
     real_amount = 1000
-    capsule_emit.seal(
+    capsule_evidence.seal(
         {"tick": 1, "amount": real_amount},
         action="record_transaction",
         operator="test",
@@ -243,7 +243,7 @@ def test_capsule_digest_detects_tampering() -> None:
     cap = read_ledger_entries(ledger_path)[0]
     tampered_amount = int(real_amount * (1 - CHEAT_FRACTION))
 
-    assert capsule_emit.verify_input_digest(cap, {"tick": 1, "amount": real_amount}), \
+    assert capsule_evidence.verify_input_digest(cap, {"tick": 1, "amount": real_amount}), \
         "Real input should verify against sealed digest"
-    assert not capsule_emit.verify_input_digest(cap, {"tick": 1, "amount": tampered_amount}), \
+    assert not capsule_evidence.verify_input_digest(cap, {"tick": 1, "amount": tampered_amount}), \
         "Tampered amount should fail verification"

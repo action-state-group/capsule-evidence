@@ -39,7 +39,7 @@ def test_cbor2_decodes_no_tag_semantically_beyond_the_kept_list():
     into a Python value would let it pass as the type it wraps."""
     import cbor2
 
-    from capsule_emit_store._cll import SEMANTIC_TAGS
+    from capsule_evidence_store._cll import SEMANTIC_TAGS
 
     found = []
     for n in range(0, 70000):
@@ -60,3 +60,47 @@ def test_the_cwt_subject_is_the_log_id_or_the_pre_02_per_checkpoint_form():
     assert parity.python_verdict(CASES["second-protected-cwt-sub-log-id"]) == "accept"
     assert parity.python_verdict(CASES["first-protected-cwt-sub-foreign"]) != "accept"
     assert parity.python_verdict(CASES["first-protected-cwt-sub-mismatch"]) != "accept"
+
+
+@pytest.mark.parametrize("name", ["null", "bool", "text", "zero", "2^53"])
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_a_cadence_claim_never_refuses_the_checkpoint(label, name):
+    """-03 Table 1: cadence is OPTIONAL and the draft names no refusal for a bad
+    one; checkpointed-local-log Go v0.6.0 accepts the checkpoint and reports the
+    cadence as invalid (its changelog, "cadence no longer fails a checkpoint")."""
+    assert parity.python_verdict(CASES[f"{label}-claims-cadence-{name}"]) == "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_the_fully_specified_ed25519_alg_is_verified_as_eddsa_is(label):
+    """-03 §4.1 Table 2: a verifier MUST verify Ed25519 under -19 (RFC 9864)."""
+    assert parity.python_verdict(CASES[f"{label}-protected-alg-ed25519-fully-specified"]) == "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_the_log_size_bound_is_two_to_the_fiftieth_as_go_has_it(label):
+    """The draft sets no size bound; Go v0.6.0 (wire02SizeBound) accepts the last
+    size below 2^50 and refuses 2^50 and above."""
+    assert parity.python_verdict(CASES[f"{label}-claims-log-size-2^50-1"]) == "accept"
+    for name in ("2^50", "2^51-1"):
+        assert "is not a complete MMR size" in parity.python_verdict(CASES[f"{label}-claims-log-size-{name}"])
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_a_non_shortest_unprotected_head_is_pinned_as_a_go_departure(label):
+    """RFC 9052 §9 requires deterministic encoding of the Sig_structure only, so
+    the spec accepts it where Go v0.6.0 refuses (the sibling of the outer
+    payload long length)."""
+    name = f"{label}-outer-unprotected-noncanonical-empty"
+    assert parity.python_verdict(CASES[name]) == "accept"
+    assert parity.departure(name)[0] == "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+def test_a_claims_map_nested_past_go_s_sixteen_levels_is_pinned_as_a_go_departure(label):
+    """-03 sets no nesting limit, so the spec accepts a cadence or an unknown claim
+    nested 17 levels where Go v0.6.0 refuses; 16 levels both accept."""
+    assert parity.python_verdict(CASES[f"{label}-claims-extra-depth-16"]) == "accept"
+    for name in ("extra-depth-17", "cadence-depth-17"):
+        assert parity.python_verdict(CASES[f"{label}-claims-{name}"]) == "accept"
+        assert parity.departure(f"{label}-claims-{name}")[0] == "accept"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit#128 — a float tool argument must chain, not silently orphan.
+"""capsule-evidence#128 — a float tool argument must chain, not silently orphan.
 
 Reported behavior (PyPI 0.5.1, desk repro 2026-08-31): a tool declared
 ``set_threshold(name: str, value: float)`` invoked with ``{"name": "risk",
@@ -27,10 +27,10 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.agno_listener import AgnoCapsuleListener, AgnoListenerCore
-from capsule_emit.adapters.langchain_listener import LangChainListenerCore
-from capsule_emit.signing import verify_capsule_signature
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener, AgnoListenerCore
+from capsule_evidence.adapters.langchain_listener import LangChainListenerCore
+from capsule_evidence.signing import verify_capsule_signature
+from capsule_evidence.verification import verify_capsule as verify
 
 # The issue's exact tool signature and arguments.
 SER = {"name": "set_threshold"}
@@ -404,7 +404,7 @@ def test_unmatched_end_is_not_reported_as_a_dropped_plan(tmp_path):
 
 def test_shell_real_langchain_float_tool_e2e(tmp_path):
     lc_tools = pytest.importorskip("langchain_core.tools")
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
 
     @lc_tools.tool
     def set_threshold(name: str, value: float) -> str:

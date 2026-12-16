@@ -1,6 +1,6 @@
 # The store-backed ledger
 
-A store-backed ledger keeps capsule-emit's ledger in the two standard storage
+A store-backed ledger keeps capsule-evidence's ledger in the two standard storage
 layers instead of a ledger file:
 
 - a CLL entry log (checkpointed-local-log's `docs/backend-contract.md`: JSONL,
@@ -10,8 +10,8 @@ layers instead of a ledger file:
 
 | Language | Open it with |
 |---|---|
-| Rust | `capsule_emit::ledger::Ledger::open_stores` / `open_stores_with_indexer` |
-| Python | `capsule_emit.store_backed_ledger.Ledger.open_stores` / `open_stores_with_indexer` |
+| Rust | `capsule_evidence::ledger::Ledger::open_stores` / `open_stores_with_indexer` |
+| Python | `capsule_evidence.store_backed_ledger.Ledger.open_stores` / `open_stores_with_indexer` |
 
 Both write the same bytes for the same appends, so a log written in one
 language opens in the other, as long as it was written with Python's two
@@ -69,11 +69,11 @@ switches.
 
 ## Importing a flat Python ledger
 
-`capsule_emit.store_backed_ledger.import_flat(source, log, artifacts)` copies
+`capsule_evidence.store_backed_ledger.import_flat(source, log, artifacts)` copies
 a flat Python ledger (a `ledger.jsonl` or a ledger store directory) into a
 store-backed one opened with both switches off:
 
-- every record is `put` exactly as `capsule_emit.legacy_ledger.LegacyLedger`
+- every record is `put` exactly as `capsule_evidence.legacy_ledger.LegacyLedger`
   returns it, and appended in order. Nothing is re-signed;
 - checkpoint stamps and witness backfills are the flat ledger's checkpoint
   machinery, not records, and are not copied. The new log is checkpointed on

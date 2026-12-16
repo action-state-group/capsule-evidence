@@ -16,9 +16,9 @@
 //! Deriving settlement states is out of scope here (producer side only); the
 //! Python reference runs the same vectors for that.
 
-use capsule_emit::cose::sign_producer_envelope;
-use capsule_emit::jcs::compute_capsule_id;
-use capsule_emit::settlement::{build_leg, structure_failures};
+use capsule_evidence::cose::sign_producer_envelope;
+use capsule_evidence::jcs::compute_capsule_id;
+use capsule_evidence::settlement::{build_leg, structure_failures};
 use ed25519_dalek::SigningKey;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -64,12 +64,12 @@ const CASE_IDS: [&str; 26] = [
 fn vectors() -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../test-vectors/settlement-records/cases.json");
-    capsule_emit::jcs::decode_record(&std::fs::read(&path).expect("vendored vectors present"))
+    capsule_evidence::jcs::decode_record(&std::fs::read(&path).expect("vendored vectors present"))
         .unwrap()
 }
 
 fn canonical(v: &Value) -> Vec<u8> {
-    capsule_emit::jcs::jcs(v).expect("JCS of a leg")
+    capsule_evidence::jcs::jcs(v).expect("JCS of a leg")
 }
 
 /// The structural failure codes the case expects for one record, in order.

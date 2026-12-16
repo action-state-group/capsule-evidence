@@ -38,11 +38,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -68,7 +68,7 @@ verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[agno]"
+pip install "capsule-evidence[agno]"
 python examples/agno-listener/demo.py
 ```
 
@@ -78,7 +78,7 @@ Agno would raise it), and `planned → confirmed` marked `replay-of` for the
 cached repeat — the demo's own counter shows the tool body ran once for two
 `get_price` calls; the record shows only that an identical call was already
 confirmed. Every record `VALID` under the offline composed check (digest recompute and producer signature), then a fail-closed
-`capsule-emit evidence` render. The demo seals to a throwaway ledger and checks
+`capsule-evidence evidence` render. The demo seals to a throwaway ledger and checks
 it for you. In your own agent the wiring is one line —
 `Agent(..., tool_hooks=[listener.hook])` for `run`, `tool_hooks=[listener.async_hook]`
 for `arun` (Agno's hooks are direction-specific: the wrong one records nothing and
@@ -131,11 +131,11 @@ role/version tag, not personal data.
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -148,12 +148,12 @@ role/version tag, not personal data.
 
 ## Reference
 
-`capsule-emit[agno]` ships `AgnoCapsuleListener` — a tool hook that seals a
+`capsule-evidence[agno]` ships `AgnoCapsuleListener` — a tool hook that seals a
 planned → outcome chain around every tool call an agno agent makes.
 
 ```python
 from agno.agent import Agent
-from capsule_emit.adapters.agno_listener import AgnoCapsuleListener
+from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener
 
 listener = AgnoCapsuleListener(operator="acme-co", developer="my-agent@v1")
 agent = Agent(model=None, tools=[], tool_hooks=[listener.hook])  # your model and tools here
@@ -256,8 +256,8 @@ capsule id. Authenticate it with the spec package's verifier:
 ```python
 import os, tempfile
 os.environ.setdefault("CAPSULE_WITNESS", "off")   # see Network behavior
-from capsule_emit import read_ledger
-from capsule_emit.adapters.agno_listener import AgnoCapsuleListener
+from capsule_evidence import read_ledger
+from capsule_evidence.adapters.agno_listener import AgnoCapsuleListener
 from agent_action_capsule.producer_envelope import verify_producer_envelope
 
 ledger = os.path.join(tempfile.mkdtemp(), "capsule-ledger")
@@ -303,4 +303,4 @@ The hook contract above was read from the released agno wheel, not from docs:
 the `[agno]` extra pins `agno>=3.0.0`; the continuation binding, the
 hook-raises-fails-the-tool behavior, and the cache-hit replay behavior were
 verified against `3.0.0`, and the 10-minute proof above was re-run on
-`3.0.10` with the released `capsule-emit` 0.8.1 wheel.
+`3.0.10` with the released `capsule-evidence` 0.8.1 wheel.

@@ -13,8 +13,8 @@ import json
 
 import pytest
 
-from capsule_emit import ledger_show, ledger_view, ledger_view_chains, seal
-from capsule_emit.cli import main as cli_main
+from capsule_evidence import ledger_show, ledger_view, ledger_view_chains, seal
+from capsule_evidence.cli import main as cli_main
 
 # ---------------------------------------------------------------------------
 # Fixtures

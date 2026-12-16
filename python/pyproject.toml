@@ -1,63 +1,69 @@
 # SPDX-License-Identifier: Apache-2.0
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "capsule-emit"
-version = "0.19.0"
+name = "capsule-evidence"
+version = "0.23.0"
 description = "One-call seal() for Agent Action Capsules — checkpointed and witnessed by the witness you name, ledger view CLI, thin framework adapters."
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "Action State Group" }]
 keywords = ["scitt", "agent", "capsule", "verification", "transparency", "audit"]
 classifiers = [
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
     "Topic :: Security :: Cryptography",
     "Development Status :: 3 - Alpha",
 ]
 # checkpointed-local-log's `cll` package -- the CLL/MMR core, graduated out
-# of this repo on 2026-09-01 (was capsule_emit.checkpoint, itself ported
-# from capsule-ledger's mmr/{core,index,store}.py on 2026-08-21). capsule_emit.checkpoint / capsule_emit.record_proof are now thin
+# of this repo on 2026-09-01 (was capsule_evidence.checkpoint, itself ported
+# from capsule-ledger's mmr/{core,index,store}.py on 2026-08-21). capsule_evidence.checkpoint / capsule_evidence.record_proof are now thin
 # compatibility re-exports over it -- see those modules' docstrings. Pulls in
 # scitt-cose + cbor2 + agent-action-capsule transitively. A CORE dependency,
-# not an extra: capsule_emit/checkpoint/*.py import `cll.checkpoint.*`
+# not an extra: capsule_evidence/checkpoint/*.py import `cll.checkpoint.*`
 # unconditionally at module scope, and witnessing (which reaches that import
-# lazily but from inside a plain `capsule-emit` install) is ON BY DEFAULT --
+# lazily but from inside a plain `capsule-evidence` install) is ON BY DEFAULT --
 # so every install needs cll available, not just installs that opt into a
 # `checkpoint` extra.
-# Floor bumped to 0.2.0: capsule_emit.ledger's
+# Floor bumped to 0.2.0: capsule_evidence.ledger's
 # read_ledger/read_ledger_entries now detect a cll.ledger.store.LedgerStore
 # directory (manifest.json present) and read it via cll.ledger.store /
 # cll.ledger.segments directly -- segment rotation/archival (list_segments,
 # mount_segment/unmount_segment, SegmentManifest) shipped in 0.2.0.
 dependencies = [
-    "agent-action-capsule[anchor,envelope]>=0.16.0",  # 0.16.0: settlement wrapped_resigned under the cofactored equation (agent-action-capsule#553); 0.13.0: a checked registration_time per witness receipt (agent-action-capsule#392); 0.11.0: the Evidence Bundle producer (build_evidence_bundle, proof_source_from_cll); 0.12.0: verify --store reads a ledger directory (agent-action-capsule#372)
+    "agent-action-capsule[anchor,bundle,envelope]>=0.23.0",  # 0.23.0: a checkpoint refused only for its claims' order is named checkpoint_claims_not_deterministic once its copies match the signed claims, so capsule-evidence no longer re-derives it (capsule-evidence#895; a bump the code change forces); 0.21.0: build_evidence_bundle and verify_bundle take checkpoint_keys, so an ML-DSA checkpoint is carried and checked (agent-action-capsule#883; a hand edit by Ethan's exception, https://github.com/action-state-group/company-internal-all/issues/245#issuecomment-7645695681, because Dependabot does not raise a floor the latest release already satisfies); 0.20.0: ML-DSA-65 and ML-DSA-87 Producer Envelopes verified against caller-supplied candidate keys (capsule-evidence#609); 0.16.0: settlement wrapped_resigned under the cofactored equation (agent-action-capsule#553); 0.13.0: a checked registration_time per witness receipt (agent-action-capsule#392); 0.11.0: the Evidence Bundle producer (build_evidence_bundle, proof_source_from_cll); 0.12.0: verify --store reads a ledger directory (agent-action-capsule#372)
     "cryptography>=42.0",
+    # 0.6.0: the signing seam ML-DSA Producer Envelopes are signed through (capsule-evidence#609).
+    "scitt-cose>=0.6.0",
     # 0.4.0: range/inclusion proofs for verify --bundle; 0.4.1: scan compares instants (--period).
     # 0.5: no default witness and no built-in witness key (verification trusts only the caller's keys).
-    # 0.6: cll.log, the entry-log interface capsule_emit.legacy_ledger implements.
+    # 0.6: cll.log, the entry-log interface capsule_evidence.legacy_ledger implements.
     # 0.7: LedgerStore.recover() and the duplicate check before writing, which
-    # capsule_emit.ledger_store's ledger store directories need.
-    # 0.8: so capsule-emit installs beside the EvidenceBook Python shelf, which builds on
+    # capsule_evidence.ledger_store's ledger store directories need.
+    # 0.8: so capsule-evidence installs beside the EvidenceBook Python shelf, which builds on
     # CLL 0.8's SQLite log and checkpoint runner (evidencebook#254 section 6.3).
     # 0.9: so evidencebook's Python side can adopt CLL 0.9 (evidencebook#453/#470); the checkpoint CWT `sub` is the log id (CLL -02).
-    "checkpointed-local-log>=0.9,<0.10",
+    # 0.10: the log's transaction capability, which capsule_evidence.sql_ledger writes through.
+    # 0.16: the bundle extra of agent-action-capsule main (its bundle module) needs it.
+    "checkpointed-local-log>=0.16.0,<0.17",
 ]
 
 [project.optional-dependencies]
 # opentelemetry-api!=1.46.0: the anchor tests start the capsule-anchor server. Its
 # fastapi 0.165.1 called opentelemetry._logs.get_logger with positional arguments
-# that 1.46.0 rejects, so every request returned 500 (capsule-emit#559); 1.46.1
+# that 1.46.0 rejects, so every request returned 500 (capsule-evidence#559); 1.46.1
 # accepts them again. capsule-anchor lifted its own bound to the same exclusion
 # (capsule-anchor#158, PR 159), so only 1.46.0 stays out here too.
-dev = ["pytest>=7.0", "pydantic>=2", "ruff>=0.4,<0.16", "grpcio>=1.60", "protobuf>=5.0", "PyMySQL>=1.1", "numpy>=1.24", "opentelemetry-api!=1.46.0"]
-# The MySQL artifact store (capsule_emit.artifact.mysql). The JSONL, memory and
+dev = ["pytest>=7.0", "pytest-xdist>=3.5", "pydantic>=2", "ruff>=0.4,<0.16", "grpcio>=1.60", "protobuf>=5.0", "PyMySQL>=1.1", "psycopg[binary]>=3.1", "numpy>=1.24", "opentelemetry-api!=1.46.0"]
+# The MySQL artifact store (capsule_evidence.artifact.mysql). The JSONL, memory and
 # SQLite stores need no extra.
 mysql = ["PyMySQL>=1.1"]
+# The PostgreSQL artifact store (capsule_evidence.artifact.postgres).
+postgres = ["psycopg[binary]>=3.1"]
 langchain = ["langchain-core>=0.1"]
 crewai = ["crewai>=0.40"]
 # Tested on mcp 1.x and 2.x (python_extras_tests.sh, entries mcp-1 and mcp).
@@ -76,17 +82,17 @@ llamaindex = ["llama-index-core>=0.14,<0.15", "llama-index-workflows>=2.14,<2.24
 # (RailOutcome/RailDecision, actions/rail_outcome.py:50-92; LLMRails.register_action,
 # llmrails.py:1735). Upper bound is tight on purpose: nemoguardrails is 0.x, so a
 # minor bump may change that contract. The environment marker is required because
-# nemoguardrails declares Requires-Python ">=3.10,<3.14" while capsule-emit supports
-# >=3.9 — without it, `pip install capsule-emit[nemo-guardrails]` hard-fails on 3.9.
+# nemoguardrails declares Requires-Python ">=3.10,<3.14" while capsule-evidence supports
+# >=3.9 — without it, `pip install capsule-evidence[nemo-guardrails]` hard-fails on 3.9.
 nemo-guardrails = ["nemoguardrails>=0.24.0,<0.25; python_version >= '3.10'"]
 # NO `ledger-io` extra. It used to declare `capsule-ledger>=0.0.1`, which is
 # NOT on PyPI and never will be -- that repo was archived 2026-09-02 and stays
-# archived -- so `pip install capsule-emit[ledger-io]` failed for every
+# archived -- so `pip install capsule-evidence[ledger-io]` failed for every
 # consumer of every published wheel, while CI stayed green because the
 # workflow installs capsule-ledger from git. A published package cannot point
 # an extra at a git URL, so the extra had to go rather than be repaired.
 # Only ledger_io.local_payload_store() ever needed it, and that function is
-# gone too: disclose() reads originals from capsule_emit.artifact stores.
+# gone too: disclose() reads originals from capsule_evidence.artifact stores.
 dapr-agents = ["dapr-agents>=1.0"]
 # Microsoft Agent Framework. The middleware surface this adapter rides lives entirely in
 # agent-framework-core; the `agent-framework` meta-package pulls provider/Azure extras we
@@ -95,36 +101,41 @@ msft-agent-framework = ["agent-framework-core>=1.16.0,<2"]
 agent-framework = ["agent-framework-core>=1.16.0,<2"]
 litellm = ["litellm>=1.99.0"]
 # Verified against inspect_ai 0.3.263 (EvalSample.events / ModelEvent.call
-# shape read by capsule_emit.adapters.inspect_ai).
+# shape read by capsule_evidence.adapters.inspect_ai).
 # agent-client-protocol<1: inspect-ai 0.3.288 (the latest) imports acp.helpers, which
 # agent-client-protocol 1.0.0 removed, so `import inspect_ai.agent` fails on 1.0.0 while
-# inspect-ai's own requirement is an uncapped >=0.12.0 (capsule-emit#449). Drop the cap
+# inspect-ai's own requirement is an uncapped >=0.12.0 (capsule-evidence#449). Drop the cap
 # once an inspect-ai release supports agent-client-protocol 1.x.
 inspect-ai = ["inspect-ai>=0.3.263", "agent-client-protocol>=0.12.0,<1"]
 checkpoint = ["scitt-cose>=0.2.0"]
-# capsule_emit.otel.CapsuleOTelSpanExporter only -- the rest of capsule_emit.otel
+# capsule_evidence.otel.CapsuleOTelSpanExporter only -- the rest of capsule_evidence.otel
 # (allow-list, span classification, SpanFacts, process_span_facts) has no
 # OpenTelemetry dependency at all; see that module's docstring.
 otel = ["opentelemetry-sdk>=1.20"]
 
+# agent-action-capsule's `verify --store` reads a ledger.db directory with this
+# (agent-action-capsule#816).
+[project.entry-points."agent_action_capsule.ledger_loaders"]
+sql = "capsule_evidence.sql_ledger_read:ledger_loader"
+
 [project.scripts]
-capsule-emit = "capsule_emit.cli:main"
-capsule-emit-server = "capsule_emit.server:main"
-capsule-emit-agentgateway = "capsule_emit.adapters.agentgateway:main"
+capsule-evidence = "capsule_evidence.cli:main"
+capsule-evidence-server = "capsule_evidence.server:main"
+capsule-evidence-agentgateway = "capsule_evidence.adapters.agentgateway:main"
 
 [project.urls]
-Homepage = "https://github.com/action-state-group/capsule-emit"
-Source = "https://github.com/action-state-group/capsule-emit"
-Tracker = "https://github.com/action-state-group/capsule-emit/issues"
+Homepage = "https://github.com/action-state-group/capsule-evidence"
+Source = "https://github.com/action-state-group/capsule-evidence"
+Tracker = "https://github.com/action-state-group/capsule-evidence/issues"
 Specification = "https://github.com/action-state-group/agent-action-capsule"
 Organization = "https://github.com/action-state-group"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["capsule_emit*"]
+include = ["capsule_evidence*"]
 
 [tool.setuptools.package-data]
-"capsule_emit.artifact" = ["conformance_vectors.json"]
+"capsule_evidence.artifact" = ["conformance_vectors.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -145,4 +156,4 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["capsule_emit"]
+known-first-party = ["capsule_evidence"]

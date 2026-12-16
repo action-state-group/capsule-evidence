@@ -33,11 +33,11 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.strands_listener import (
+from capsule_evidence.adapters.strands_listener import (
     StrandsCapsuleListener,
     StrandsListenerCore,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # Helpers — duck-typed stand-ins for strands' hook event dataclasses
@@ -195,7 +195,7 @@ def test_cancelled_tool_seals_a_blocked_capsule_chained(tmp_path):
     """A refusal that actually took effect is recorded, not dropped.
 
     The tool never ran, so the effect record stays "planned" (the spec's planned
-    carve) and the refusal lives in the verdict — the same shape capsule_emit.gate
+    carve) and the refusal lives in the verdict — the same shape capsule_evidence.gate
     uses for a blocked call. Using an ad-hoc "cancelled" effect status would derive
     effect_mode "dispatched_unconfirmed" and claim a dispatch that never happened.
 

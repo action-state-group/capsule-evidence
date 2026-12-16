@@ -28,11 +28,11 @@ from _stub_receipt import (
     checkpoint_entry_hash,
 )
 
-from capsule_emit import ledger as ledger_mod
-from capsule_emit import log, seal, witness
-from capsule_emit.core import LogEntry
-from capsule_emit.record_proof import record_proof, verify_record_proof
-from capsule_emit.signing import (
+from capsule_evidence import ledger as ledger_mod
+from capsule_evidence import log, seal, witness
+from capsule_evidence.core import LogEntry
+from capsule_evidence.record_proof import record_proof, verify_record_proof
+from capsule_evidence.signing import (
     AuthorshipVerdict,
     verify_capsule_signature_tristate,
     verify_store_signed,
@@ -274,7 +274,7 @@ def witnessed_ledger(tmp_path, stub_ts):
         ledger=ledger_path, witness_url=ts_url,
     ).capsule
 
-    from capsule_emit import push
+    from capsule_evidence import push
 
     push(ledger_path, ts_url=ts_url)
     assert _wait_for(lambda: _stamp_count(ledger_path) >= 1)

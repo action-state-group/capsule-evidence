@@ -17,7 +17,7 @@ const maxSafeInteger = 1<<53 - 1
 // or exponent token, a float64 or a float32) replaced by its RFC 8785 section
 // 3.2.2.3 decimal string, so the result is accepted by
 // DigestJSON. It is the Go twin of Python's
-// capsule_emit.numbers.canonicalize_for_digest: the same input gives the same
+// capsule_evidence.numbers.canonicalize_for_digest: the same input gives the same
 // digest in both (see test-vectors/number-canonicalization).
 //
 // Use it at an adapter boundary, where a framework hands you whatever it

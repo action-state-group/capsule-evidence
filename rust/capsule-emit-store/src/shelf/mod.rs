@@ -2,7 +2,7 @@
 //! §2), built with the cargo feature `shelf`.
 //!
 //! The file holds CLL's tables (one log per book id, the cadence log and
-//! every host log), capsule-emit's artifact store (the originals of every
+//! every host log), capsule-evidence's artifact store (the originals of every
 //! book and the records of every host log, under one namespace) and the
 //! shelf's own tables (`book_*`, `cadence_*`, `shelf_*`),
 //! exactly as the Go shelf writes them, so Go, Python and Rust writers
@@ -123,7 +123,7 @@ use self::log::Log;
 use self::random::Draws;
 use self::store::{KIND_BOOK, KIND_HOST, KIND_JOURNAL};
 use crate::substrate::Signer;
-use capsule_emit_artifact::Store as ArtifactStore;
+use capsule_evidence_artifact::Store as ArtifactStore;
 use ed25519_dalek::SigningKey;
 use rusqlite::Connection;
 use std::collections::HashMap;
@@ -252,7 +252,7 @@ pub struct ShelfConfig {
     pub checkpoint_key: SigningKey,
     /// The shelf's one artifact store, which must trust `signer`'s key: the
     /// originals of every book and the records of every host log. For the
-    /// contract's file it is capsule-emit's SQLite store on `path` (§2.5).
+    /// contract's file it is capsule-evidence's SQLite store on `path` (§2.5).
     pub originals: Arc<dyn ArtifactStore + Send + Sync>,
     /// The clock; `None` is the system clock.
     pub now: Option<Clock>,
@@ -263,10 +263,11 @@ pub struct ShelfConfig {
     /// each a member the record header schema defines (its `correlation` is
     /// closed, and a Go shelf refuses to reopen a book whose header carries
     /// any other). [`ShelfBook::append`] refuses a key not listed. A book's
-    /// [`crate::store::RecordSource::correlation`] holds a record carrying
-    /// the first member under it alone, and any other record under its
-    /// `subject_ref`. Go's book holds a record under the record header
-    /// schema's first correlation member, so a profile that lists the
+    /// [`crate::store::RecordSource::correlation`] answers a record under its
+    /// `subject_ref` and under the first member listed, the profile's
+    /// designated one, and under no other
+    /// ([`crate::subject::correlation_ids`]). Go's book designates the record
+    /// header schema's first correlation member, so a profile that lists the
     /// schema's members in its order answers a correlation subject as Go
     /// does on the same file. The names are the profile's, never this
     /// crate's.
@@ -776,7 +777,7 @@ impl Shelf {
 /// shelf's one namespace. Both are the shelf's; they close with it. The
 /// backend is the concrete SQLite store, so it coerces to whichever trait
 /// object the host's log layer takes (an `Arc<dyn EntryStore + Send +
-/// Sync>` for capsule-emit's ledger, an `Arc<dyn CheckpointLog>` for its
+/// Sync>` for capsule-evidence's ledger, an `Arc<dyn CheckpointLog>` for its
 /// checkpoint state).
 pub struct HostLogStores {
     pub log: Arc<cll::log::sqlite::SqliteStore>,

@@ -1,6 +1,6 @@
 # Artifact storage
 
-Optional persistence packages for the capsule-emit Go module. Root emit APIs retain their
+Optional persistence packages for the capsule-evidence Go module. Root emit APIs retain their
 existing storage-free behavior.
 
 ## Storage boundary
@@ -80,8 +80,8 @@ import (
     "database/sql"
     "errors"
 
-    "github.com/action-state-group/capsule-emit/go/artifact"
-    mysqlstore "github.com/action-state-group/capsule-emit/go/artifact/mysql"
+    "github.com/action-state-group/capsule-evidence/go/artifact"
+    mysqlstore "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
     _ "github.com/go-sql-driver/mysql"
 )
 
@@ -97,6 +97,14 @@ func Persist(ctx context.Context, dsn, namespace string,
     return store.Put(ctx, record)
 }
 ```
+
+Trusted Ed25519 keys are the constructor's list. For ML-DSA producers add
+`artifact.TrustMLDSA(publicKeys...)` (raw ML-DSA-65 or ML-DSA-87 public keys);
+the list may then be empty. `artifact.ResolveKeys` supplies keys that only
+resolve a signature under `artifact.AnySigner`. A reader of a ledger passes
+`artifact.ResolveStoredKeys()` to resolve each ML-DSA record from the public key
+stored with it; that key authorizes nothing, so the signer must still be trusted
+unless `artifact.AnySigner` is set.
 
 Construct each original as `artifact.Artifact{Name: "payload", Content: original,
 Binding: artifact.PayloadDigest, State: artifact.Present}`. An absent output needs
@@ -148,7 +156,7 @@ import (
 
     _ "github.com/jackc/pgx/v5/stdlib"
 
-    "github.com/action-state-group/capsule-emit/go/artifact/postgres"
+    "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 )
 
 db, err := sql.Open("pgx", dsn)            // driver name "pgx"

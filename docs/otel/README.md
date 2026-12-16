@@ -24,9 +24,18 @@ To have a coding agent add capsules to your app, give it the
 walks it through choosing one of these options with you, applying it and
 verifying what it seals.
 
-Every code block below is quoted from a runnable quickstart in
-[action-state-group/capsule-examples](https://github.com/action-state-group/capsule-examples/tree/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel),
-at the commit each link names. All six quickstarts run one scenario: a claims
+The quickstart code blocks below are quoted from the runnable quickstarts in
+[`examples/otel/`](https://github.com/action-state-group/capsule-evidence/tree/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel)
+of this repository, at the commit each link names; CI checks that each quote
+matches its lines. To run the code, use each option's `run.sh` command from the
+root of a checkout of this repository; it runs the copies in
+[`examples/otel/`](../../examples/otel/).
+
+The Python package was named `capsule-emit` up to 0.22.0 and is `capsule-evidence`
+from 0.23.0 (import `capsule_evidence`). This page says `capsule-evidence` for the
+package today and `capsule-emit` only for a release or module path published under the earlier name.
+
+All six quickstarts run one scenario: a claims
 agent decides claim C-1042 from a fictitious claims dataset (approve, payout
 1250.00) and then calls a payments tool. Each quickstart's README says what
 its records prove and what they do not; this page follows them.
@@ -66,7 +75,7 @@ operation name (`gen_ai.operation.name`: `chat`, `execute_tool`,
 (`mcp.method.name`) and session. These are identifiers an application reports
 about itself, for its operator's tooling; none is signed or checked.
 
-capsule-emit classifies spans and chooses which attributes enter a record from
+capsule-evidence classifies spans and chooses which attributes enter a record from
 these conventions, pinned to `open-telemetry/semantic-conventions-genai@8c1b98a`
 ([otel-correlation.md](../extensions/otel-correlation.md)).
 
@@ -108,7 +117,7 @@ members, each cited by digest. From option N's quickstart:
     )
 ```
 
-From [`otel/N-native/quickstart.py`, lines 149-157](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/N-native/quickstart.py#L149-L157).
+From [`examples/otel/N-native/quickstart.py`, lines 143-151](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/N-native/quickstart.py#L143-L151).
 
 In this quickstart the `can` and `audit` members are the agent's own
 statements, signed with the same key; the composition records what was
@@ -123,16 +132,15 @@ replaces a tracing tool, and nothing here makes telemetry the evidence.
 | Option | Where sealing runs | Available | What the record shows | How the record says it was made |
 |---|---|---|---|---|
 | [N: native `seal()`](#option-n-native-seal-with-trace-correlation) | in your code, at the action | latest release (Python) | this decision or effect, with its inputs by digest, tied to its span | runtime |
-| [1: span exporter](#option-1-in-process-span-exporter) | in your app's OpenTelemetry SDK | latest release (Python) | an effect span's allow-listed attributes and whether it ended in error | on `main`: `provenance: "collector"`, `runtime: "otel"`, no `effect` member (the latest release differs, see [Open gaps](#open-gaps)), live |
-| [2: OTLP backfill](#option-2-backfill-an-otlp-export) | anywhere, over a Collector `file` export | latest release (Python) | an effect span as it was in a given file | `provenance: "collector"`, `backfilled`, `self_attested`, no `effect` member on `main` (see [Open gaps](#open-gaps)) |
+| [1: span exporter](#option-1-in-process-span-exporter) | in your app's OpenTelemetry SDK | latest release (Python) | an effect span's allow-listed attributes and whether it ended in error | `provenance: "collector"`, `runtime: "otel"`, no `effect` member, live |
+| [2: OTLP backfill](#option-2-backfill-an-otlp-export) | anywhere, over a Collector `file` export | latest release (Python) | an effect span as it was in a given file | `provenance: "collector"`, `backfilled`, `self_attested`, no `effect` member |
 | [3: export digest](#option-3-seal-the-export-file) | anywhere, one record per file | latest release | that a file's bytes are unchanged | the file's digest only |
 | [4: Collector exporter](#option-4-collector-exporter) | in your OpenTelemetry Collector | `go/otelcollector` v0.1.0 | as option 1, for any language that exports OTLP | `provenance: "collector"` |
-| [5: gateway trace-id join](#option-5-gateway-records-joined-by-trace-id) | at an MCP gateway, then a join over your export | capsule-emit `main` only | a tool call planned and its outcome, grouped with earlier model calls in the same trace | runtime at the gateway, joined by trace |
+| [5: gateway trace-id join](#option-5-gateway-records-joined-by-trace-id) | at an MCP gateway, then a join over your export | latest release (Python) | a tool call planned and its outcome, grouped with earlier model calls in the same trace | runtime at the gateway, joined by trace |
 
-"Latest release" means the latest published capsule-emit release, which the
+"Latest release" means the latest published capsule-evidence release, which the
 quickstarts install. Option 4 is released as the Go module `go/otelcollector`
-v0.1.0, which needs Go and is separate from the Python release. Some behavior
-below also differs between the release and `main`, and each option says where.
+v0.1.0, which needs Go and is separate from the Python release.
 
 ### Option N: native `seal()`, with trace correlation
 
@@ -153,7 +161,7 @@ def otel_block(span: Any, name: str) -> dict[str, Any]:
     )
 ```
 
-From [`otel/N-native/quickstart.py`, lines 58-67](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/N-native/quickstart.py#L58-L67).
+From [`examples/otel/N-native/quickstart.py`, lines 56-65](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/N-native/quickstart.py#L56-L65).
 
 and seals the decision with it:
 
@@ -166,34 +174,32 @@ and seals the decision with it:
         )
 ```
 
-From [`otel/N-native/quickstart.py`, lines 111-116](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/N-native/quickstart.py#L111-L116).
+From [`examples/otel/N-native/quickstart.py`, lines 106-111](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/N-native/quickstart.py#L106-L111).
 
 Before each span ends, the quickstart points it at its record with
 `stamp_capsule_reference`, which sets the AAC telemetry-binding profile's
-`receipt.digest` and `action.verb` (on the 0.18.0 release it falls back to the
-earlier call). It seals the payment the same way, as a confirmed effect over
+`receipt.digest` and `action.verb`. It seals the payment the same way, as a confirmed effect over
 the payments tool's response, inside its own span, then the composition shown
 in section 2.
 The decision is a Pydantic model with a `Decimal` payout: `seal()` refuses a
-float (`FloatInDigestError`). Run it from a capsule-examples checkout:
+float (`FloatInDigestError`). Run it from the root of this repository:
 
 ```sh
-sh otel/run.sh N
+sh examples/otel/run.sh N
 ```
 
-From [`otel/N-native/README.md`, line 10](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/N-native/README.md#L10-L10).
+From [`examples/otel/N-native/README.md`, line 10](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/N-native/README.md#L10-L10).
 
-On capsule-emit `main`, `seal(..., trace_context="current")` adds the same
+From capsule-emit 0.19.0, `seal(..., trace_context="current")` adds the same
 block from the active span in one argument
 ([#518](https://github.com/action-state-group/capsule-evidence/issues/518)), and
 `stamp_capsule_reference` sets the span reference in the names the AAC
 [telemetry-binding profile](https://github.com/action-state-group/agent-action-capsule/blob/main/docs/telemetry-binding-profile.md)
 uses (`receipt.digest`, `action.verb`, `decision`)
-([#517](https://github.com/action-state-group/capsule-evidence/issues/517)); `main`
+([#517](https://github.com/action-state-group/capsule-evidence/issues/517)); it
 no longer writes the earlier placeholder span attribute
-([#579](https://github.com/action-state-group/capsule-evidence/issues/579)). Both
-are in no release yet, so the quickstart, which installs the release, builds
-the block by hand.
+([#579](https://github.com/action-state-group/capsule-evidence/issues/579)). The
+quickstart still builds the block by hand.
 
 - **What the record shows:** the sealed decision is exactly this decision,
   with this payout (anyone holding the decision can recompute its digest);
@@ -208,7 +214,7 @@ the block by hand.
   not affect it; it can run before the effect, so a check can stop the
   action; OpenTelemetry stays as you run it.
 - **Cons:** a call per consequential action, in each language you use
-  (capsule-emit has Python, TypeScript, Go and Rust libraries; the helpers
+  (capsule-evidence has Python, TypeScript, Go and Rust libraries; the helpers
   that build the correlation block from a live span are Python); you decide which actions are
   consequential; one more dependency and a signing key in the app.
 
@@ -223,16 +229,16 @@ No change to the agent's code: add one span exporter to its `TracerProvider`.
     )
 ```
 
-From [`otel/1-span-exporter/quickstart.py`, lines 32-35](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/1-span-exporter/quickstart.py#L32-L35).
+From [`examples/otel/1-span-exporter/quickstart.py`, lines 32-35](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/1-span-exporter/quickstart.py#L32-L35).
 
 (`memory` is an in-memory exporter the quickstart uses only to check the
 records against the spans.)
 
 ```sh
-sh otel/run.sh 1
+sh examples/otel/run.sh 1
 ```
 
-From [`otel/1-span-exporter/README.md`, line 11](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/1-span-exporter/README.md#L11-L11).
+From [`examples/otel/1-span-exporter/README.md`, line 11](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/1-span-exporter/README.md#L11-L11).
 
 The exporter classifies each ended span by its own attributes and seals one
 record per effect span. In the quickstart, `policy.lookup` is a read and is
@@ -272,24 +278,24 @@ service:
       exporters: [file]
 ```
 
-From [`otel/2-otlp-backfill/README.md`, lines 28-35](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/2-otlp-backfill/README.md#L28-L35).
+From [`examples/otel/2-otlp-backfill/README.md`, lines 28-35](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/2-otlp-backfill/README.md#L28-L35).
 
 then seal the file, on a schedule or once:
 
 ```python
-from capsule_emit.otel import seal_otlp_file
+from capsule_evidence.otel import seal_otlp_file
 
 report = seal_otlp_file("traces.jsonl", operator="your-org", developer="your-agent@v1", ledger="./ledger")
 print(report.sealed, report.skipped_observation, report.failed)
 ```
 
-From [`otel/2-otlp-backfill/README.md`, lines 42-45](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/2-otlp-backfill/README.md#L42-L45).
+From [`examples/otel/2-otlp-backfill/README.md`, lines 42-45](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/2-otlp-backfill/README.md#L42-L45).
 
 ```sh
-sh otel/run.sh 2
+sh examples/otel/run.sh 2
 ```
 
-From [`otel/2-otlp-backfill/README.md`, line 12](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/2-otlp-backfill/README.md#L12-L12).
+From [`examples/otel/2-otlp-backfill/README.md`, line 12](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/2-otlp-backfill/README.md#L12-L12).
 
 `seal_otlp_file` classifies spans as option 1 does. Each record is marked
 `backfilled` with `time_rung: "self_attested"`, and names the file's SHA-256
@@ -319,7 +325,7 @@ def export_statement(name: str, data: bytes) -> dict[str, str]:
     return {"export": name, "sha256": hashlib.sha256(data).hexdigest()}
 ```
 
-From [`otel/3-export-digest/quickstart.py`, lines 29-33](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/3-export-digest/quickstart.py#L29-L33).
+From [`examples/otel/3-export-digest/quickstart.py`, lines 29-33](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/3-export-digest/quickstart.py#L29-L33).
 
 ```python
     statement = export_statement(export.name, export.read_bytes())
@@ -327,13 +333,13 @@ From [`otel/3-export-digest/quickstart.py`, lines 29-33](https://github.com/acti
     capsule = seal(statement, action="seal_trace_export", operator=OPERATOR, developer=DEVELOPER, ledger=ledger)
 ```
 
-From [`otel/3-export-digest/quickstart.py`, lines 42-44](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/3-export-digest/quickstart.py#L42-L44).
+From [`examples/otel/3-export-digest/quickstart.py`, lines 42-44](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/3-export-digest/quickstart.py#L42-L44).
 
 ```sh
-sh otel/run.sh 3
+sh examples/otel/run.sh 3
 ```
 
-From [`otel/3-export-digest/README.md`, line 11](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/3-export-digest/README.md#L11-L11).
+From [`examples/otel/3-export-digest/README.md`, line 11](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/3-export-digest/README.md#L11-L11).
 
 - **What the record shows:** the file's bytes are the ones sealed, for every
   span in it, reads included.
@@ -347,17 +353,24 @@ From [`otel/3-export-digest/README.md`, line 11](https://github.com/action-state
 
 ### Option 4: Collector exporter
 
-**Released as `go/otelcollector` v0.1.0.** The `capsule` exporter
+**Released as `go/otelcollector` v0.1.0**, under the module path
+`github.com/action-state-group/capsule-emit/go/otelcollector`. The `capsule` exporter
 ([otel-collector.md](../extensions/otel-collector.md)) runs in an
-OpenTelemetry Collector and writes one signed record per effect span. A
-minimal Collector with it, and the tool that verifies its records, install with
-Go 1.27 or later from the public module proxy:
+OpenTelemetry Collector and writes one signed record per effect span. The module
+is now `github.com/action-state-group/capsule-evidence/go/otelcollector`, and its
+first release under that path is not published yet. Until it is, build a minimal
+Collector with it, and the tool that verifies its records, from a checkout of this
+repository with Go 1.27 or later
+(`cd go/otelcollector && go install ./cmd/otelcol-capsule ./cmd/capsule-verify-records`);
+[Building it into a Collector](../extensions/otel-collector.md#building-it-into-a-collector)
+has the commands to use once it is.
 
-- `go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@v0.1.0`
-- `go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/capsule-verify-records@v0.1.0`
+v0.1.0 still installs from the earlier path:
+`go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@latest`.
 
-The quickstart in capsule-examples builds a minimal Collector with it from capsule-emit's
-source, at one commit of `main`, and needs Go. Its Collector configuration:
+The quickstart in [`examples/otel/4-collector/`](../../examples/otel/4-collector/)
+builds the same minimal Collector from this checkout (`sh examples/otel/run.sh 4`)
+and needs Go. Its Collector configuration:
 
 ```yaml
 receivers:
@@ -387,16 +400,16 @@ service:
       exporters: [capsule]
 ```
 
-From [`otel/4-collector/config.yaml`, lines 6-30](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/4-collector/config.yaml#L6-L30).
+From [`examples/otel/4-collector/config.yaml`, lines 6-30](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/4-collector/config.yaml#L6-L30).
 
 The quickstart sets the three environment values: the receiver's address, a
 fresh Ed25519 signing key and the records file.
 
 ```sh
-sh otel/run.sh 4
+sh examples/otel/run.sh 4
 ```
 
-From [`otel/4-collector/README.md`, line 17](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/4-collector/README.md#L17-L17).
+From [`examples/otel/4-collector/README.md`, line 18](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/4-collector/README.md#L18-L18).
 
 In your own Collector, first register the exporter in your distribution
 (`capsuleexporter.NewFactory()`, see
@@ -425,9 +438,9 @@ Python exporter and `seal_otlp_file` read a module generated from it.
 
 ### Option 5: gateway records, joined by trace id
 
-**On capsule-emit `main`, in no release.** The tool call goes through an MCP
+**From capsule-emit 0.19.0; the command below needs capsule-evidence 0.23.0 or later.** The tool call goes through an MCP
 gateway, [agentgateway](https://agentgateway.dev), whose ExtMcp processor is
-capsule-emit's service ([agentgateway.md](../adapters/agentgateway.md)). It
+capsule-evidence's service ([agentgateway.md](../adapters/agentgateway.md)). It
 seals a `planned` record when the gateway shows it the call and an outcome
 record when the response returns, chained to the plan when the service can
 pair the two unambiguously (otherwise the outcome is recorded unchained).
@@ -440,17 +453,17 @@ backfill needed), and counts the model calls in the same trace that started
 earlier:
 
 ```sh
-   python -m capsule_emit.adapters.agentgateway_join \
+   python -m capsule_evidence.adapters.agentgateway_join \
        --ledger ./capsule-ledger --traces traces.jsonl --json
 ```
 
-From [`otel/5-agentgateway-join/README.md`, lines 56-57](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/5-agentgateway-join/README.md#L56-L57).
+From [`examples/otel/5-agentgateway-join/README.md`, lines 54-55](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/5-agentgateway-join/README.md#L54-L55).
 
 ```sh
-sh otel/run.sh 5
+sh examples/otel/run.sh 5
 ```
 
-From [`otel/5-agentgateway-join/README.md`, line 21](https://github.com/action-state-group/capsule-examples/blob/35569e6bfab0e186e4f7d5cc8704322be3526a17/otel/5-agentgateway-join/README.md#L21-L21).
+From [`examples/otel/5-agentgateway-join/README.md`, line 19](https://github.com/action-state-group/capsule-evidence/blob/98e7dd2a66eb49d4f93583a96a1efc7a5fcbb4af/examples/otel/5-agentgateway-join/README.md#L19-L19).
 
 No gateway binary runs in the quickstart: it makes the gateway's two ExtMcp
 calls (`CheckRequest`, then `CheckResponse`) on the service's own class.
@@ -500,11 +513,10 @@ previous one:
    payments and approvals: `seal()` at those call sites, with the trace
    context. The exporter or Collector keeps sealing the rest.
 
-A span sealed natively can be sealed again from telemetry. On capsule-emit
-`main`, once `seal(..., trace_context="current")` succeeds, option 1's
-exporter in the same process skips that span; nothing else does. A block
-built by hand, as option N's quickstart does on the latest release, marks no
-span, and a span backfilled later (option 2) or sealed by a Collector
+A span sealed natively can be sealed again from telemetry. Once
+`seal(..., trace_context="current")` succeeds (capsule-emit 0.19.0 and later),
+option 1's exporter in the same process skips that span; nothing else does. A
+block built by hand, as option N's quickstart does, marks no span, and a span backfilled later (option 2) or sealed by a Collector
 (option 4) is never recognised. The result is two records for one span: one
 sealed at the action and one from telemetry, each saying which it is
 ([otel-correlation.md](../extensions/otel-correlation.md#sealing-with-the-active-spans-trace-context)).
@@ -644,14 +656,14 @@ technical brief with a claims quickstart
    is released as `go/otelcollector` v0.1.0; its design review
    ([#549](https://github.com/action-state-group/capsule-evidence/issues/549)) is
    advisory and did not hold the release.
-2. **Released behavior lags `main`.** The telemetry record shape of options 1
-   and 2 (no `effect` member, `provenance: "collector"`,
-   [#545](https://github.com/action-state-group/capsule-evidence/issues/545)) is on
-   `main` and in no release; the latest release still writes
-   `effect.status: confirmed` (`failed` for an error span) and no `provenance`.
+2. **Releases before 0.20.0 write telemetry records differently.** From 0.20.0,
+   options 1 and 2 write no `effect` member and mark `provenance: "collector"`
+   ([#545](https://github.com/action-state-group/capsule-evidence/issues/545)).
+   0.19.0 and earlier write `effect.status: confirmed` (`failed` for an error
+   span) and no `provenance`.
 3. **Epistemic type is undefined.**
    [`draft-palanisamy-scitt-aac-otel-01`](https://datatracker.ietf.org/doc/draft-palanisamy-scitt-aac-otel/01/)
-   matches capsule-emit on where the block lives and on Collector provenance;
+   matches capsule-evidence on where the block lives and on Collector provenance;
    its section 9 (Implementation Status) describes an earlier capsule-emit
    commit. Which epistemic type each option's records carry is not yet
    defined.

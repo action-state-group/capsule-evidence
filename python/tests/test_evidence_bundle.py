@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """``MeshLedgerLog`` (a mesh ledger directory as a proof source for
-agent-action-capsule's Evidence Bundle producer) and ``capsule-emit bundle``
+agent-action-capsule's Evidence Bundle producer) and ``capsule-evidence bundle``
 over it and over ``ledger.jsonl``.
 
 The mesh directories are laid out as the Mesh-LLM capsule-emit-mesh plugin
@@ -25,10 +25,10 @@ from agent_action_capsule.bundle import (
 )
 from test_record_proof import _clean_witness_state, _stamp_count, _start_stub_ts, _wait_for  # noqa: F401
 
-from capsule_emit import cli, seal
-from capsule_emit.evidence_bundle import MeshLedgerError, MeshLedgerLog
-from capsule_emit.ledger import read_ledger
-from capsule_emit.signing import LocalKeypairSigner
+from capsule_evidence import cli, seal
+from capsule_evidence.evidence_bundle import MeshLedgerError, MeshLedgerLog
+from capsule_evidence.ledger import read_ledger
+from capsule_evidence.signing import LocalKeypairSigner
 
 _NO_WITNESS = "http://127.0.0.1:1"
 
@@ -259,7 +259,7 @@ def test_a_record_the_checkpoint_does_not_cover_is_refused(tmp_path):
 
 
 def test_a_changed_proof_or_root_in_a_bundle_is_invalid(tmp_path):
-    from capsule_emit.evidence_file import check_evidence_file
+    from capsule_evidence.evidence_file import check_evidence_file
 
     d, _, capsules = _mesh_ledger(tmp_path)
     target = capsules[1]["capsule_id"]
@@ -279,7 +279,7 @@ def test_a_changed_proof_or_root_in_a_bundle_is_invalid(tmp_path):
     assert check_evidence_file(changed).verdict == "INVALID"
 
 
-# -- capsule-emit bundle --------------------------------------------------------
+# -- capsule-evidence bundle --------------------------------------------------------
 
 
 def _mesh_fields(exchange: str, server: str, requester: str) -> dict:
@@ -485,9 +485,9 @@ def _directory_for(url: str) -> dict:
 
 
 def test_cli_flat_ledger_bundle_carries_the_checkpoint_witness_receipts(witnessed_ledger, tmp_path, capsys, monkeypatch):
-    """`capsule-emit bundle` keeps the witness receipts of the checkpoint it
+    """`capsule-evidence bundle` keeps the witness receipts of the checkpoint it
     proves against, so the bundle verifies offline with them."""
-    from capsule_emit.witness import checkpoint_witness_states
+    from capsule_evidence.witness import checkpoint_witness_states
 
     path, _ = witnessed_ledger
     url = __import__("os").environ["CAPSULE_WITNESS_URL"]
@@ -511,8 +511,8 @@ def test_bundle_witnesses_are_the_newest_checkpoints_with_its_backfills_only(wit
     receipts; receipts of the earlier checkpoint never do."""
     from _stub_receipt import build_stub_receipt_b64
 
-    from capsule_emit.checkpoint import WitnessRecord
-    from capsule_emit.witness import _persist_witness_backfill, checkpoint_witness_states
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import _persist_witness_backfill, checkpoint_witness_states
 
     path, _ = witnessed_ledger
     older, newest = checkpoint_witness_states(str(path))[-2:]
@@ -578,8 +578,8 @@ def test_cli_bundle_of_an_unwitnessed_checkpoint_has_no_witnesses_member(tmp_pat
     ],
 )
 def test_a_mesh_record_with_a_broken_signature_claim_is_refused(tmp_path, edit, message):
-    from capsule_emit.artifact import InvalidError
-    from capsule_emit.evidence_bundle import MeshLedgerLog
+    from capsule_evidence.artifact import InvalidError
+    from capsule_evidence.evidence_bundle import MeshLedgerLog
 
     d, _, capsules = _mesh_ledger(tmp_path, padding=False)
     lines = [json.loads(x) for x in (d / "capsules.jsonl").read_text().splitlines()]
@@ -596,7 +596,7 @@ def test_a_checkpoint_cose_that_states_other_fields_is_refused(tmp_path, change)
     but with another timestamp, or by another key: only that field differs."""
     from cll.checkpoint import MmrLedger, checkpoint_to_cose
 
-    from capsule_emit.evidence_bundle import MeshLedgerError, MeshLedgerLog
+    from capsule_evidence.evidence_bundle import MeshLedgerError, MeshLedgerLog
 
     d, key, _ = _mesh_ledger(tmp_path, padding=False)
     rows = [json.loads(x) for x in (d / "checkpoints.jsonl").read_text().splitlines()]
@@ -650,7 +650,7 @@ def test_cli_all_over_a_repeated_leaf_drops_the_range_and_names_it(tmp_path, cap
 
 
 def test_cli_all_names_a_log_whose_records_all_follow_the_checkpoint(tmp_path, capsys, monkeypatch):
-    from capsule_emit import cli as cli_mod
+    from capsule_evidence import cli as cli_mod
 
     d, _, _ = _mesh_ledger(tmp_path, padding=False)
     monkeypatch.setattr(cli_mod, "_records_in_scope", lambda log, args, up_to_seq=None: ([], 3, None))
@@ -659,7 +659,7 @@ def test_cli_all_names_a_log_whose_records_all_follow_the_checkpoint(tmp_path, c
 
 
 def test_bundle_selection_and_proofs_read_one_checkpoint(tmp_path):
-    from capsule_emit.cli import _PinnedLog
+    from capsule_evidence.cli import _PinnedLog
 
     class Counting:
         def __init__(self, inner):
@@ -680,3 +680,308 @@ def test_bundle_selection_and_proofs_read_one_checkpoint(tmp_path):
     pinned = _PinnedLog(counting)
     first, second = pinned.load_cll(), pinned.load_cll()
     assert first is second and counting.loads == 1
+
+
+# -- a later receipt that does not verify hides no real one (#719) ----------
+
+
+def _with_later_bad_receipt(path, url, monkeypatch, tmp_path, *, drop_real=False):
+    """``path``'s newest checkpoint with a fabricated receipt for ``url``
+    appended after the real one, and ``CAPSULE_WITNESS_DIRECTORY`` naming the
+    witness's key. Returns the real receipt's base64."""
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import _persist_witness_backfill, checkpoint_witness_states
+
+    newest = checkpoint_witness_states(str(path))[-1]
+    real = newest.effective_witnesses[url].receipt_b64
+    bad = WitnessRecord(ts_url=url, entry_hash="0" * 64, receipt_b64="AAAA", leaf_index=0, tree_size=1)
+    _persist_witness_backfill(newest.checkpoint, bad, str(path))
+    directory = tmp_path / "witnesses.json"
+    directory.write_text(json.dumps(_directory_for(url)))
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(directory))
+    return real, _directory_for(url)
+
+
+def test_bundle_keeps_the_real_receipt_when_a_later_one_does_not_verify(witnessed_ledger, tmp_path, capsys, monkeypatch):
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    real, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    out = tmp_path / "b.json"
+    code, _, err = _cli(capsys, path, "--all", "-o", out)
+    assert code == 0, err
+    bundle = json.loads(out.read_bytes())
+    assert [w["receipt_b64"] for w in bundle["checkpoint"]["witnesses"]] == [real]
+    result = verify_bundle(bundle, strict=True, witness_directory=directory)
+    assert [(r.ts_url, r.status) for r in result.witness_receipts] == [(url, "pass")]
+
+
+def test_status_lists_the_real_receipt_and_counts_a_url_with_only_a_bad_one(
+    witnessed_ledger, tmp_path, monkeypatch
+):
+    import cll.checkpoint as checkpoint_mod
+
+    from capsule_evidence import status as status_mod
+    from capsule_evidence.witness import checkpoint_witness_states
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    real, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    seen = []
+    monkeypatch.setattr(
+        checkpoint_mod, "verify_receipt_offline", lambda w, **_: (seen.append(w.receipt_b64) or True, [])
+    )
+    monkeypatch.setattr(status_mod, "_fetch_witness_identity", lambda _url: {})
+
+    for explicit in (None, directory):  # the environment's directory, then the caller's
+        if explicit is not None:
+            monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY")
+        seen.clear()
+        result = status_mod.compute_status(str(path), offline=False, witness_directory=explicit)
+        assert seen == [real]
+        assert result["witness_backlog"] == {url: 0}
+
+    # A URL whose only receipt for the newest checkpoint is the bad one has no
+    # receipt there: its backlog counts both checkpoints, not one.
+    states = checkpoint_witness_states(str(path))
+    other = "http://other.example"
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import _persist_witness_backfill
+
+    _persist_witness_backfill(
+        states[-1].checkpoint,
+        WitnessRecord(ts_url=other, entry_hash="0" * 64, receipt_b64="AAAA", leaf_index=0, tree_size=1),
+        str(path),
+    )
+    row = _directory_for(other)["witnesses"][0]
+    directory = dict(directory, witnesses=[*directory["witnesses"], row])
+    result = status_mod.compute_status(str(path), offline=True, ts_url=[url, other], witness_directory=directory)
+    assert result["witness_backlog"] == {url: 0, other: 2}
+
+
+def test_a_later_bad_receipt_does_not_change_what_the_drain_resends(witnessed_ledger, tmp_path, monkeypatch):
+    from capsule_evidence.witness import checkpoint_witness_backlog, checkpoint_witness_states
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    before = [dict(s.effective_witnesses) for s in checkpoint_witness_states(str(path))]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    after = [s.effective_witnesses for s in checkpoint_witness_states(str(path))]
+    # Under a witness directory that holds the URL's key, the map the drain reads
+    # keeps the receipt that verifies, never the fabricated later one (#642).
+    assert after[-1][url].receipt_b64 != "AAAA"
+    assert [list(a) for a in after] == [list(b) for b in before]
+    assert checkpoint_witness_backlog(str(path), [url]) == {url: []}
+
+
+# -- a fabricated receipt does not count as delivered on a file ledger (#642) --
+
+
+def _forged_for_another_url(path, monkeypatch, tmp_path, *, directory="both"):
+    """``path``'s newest checkpoint with only a fabricated receipt for a second
+    witness. ``directory``: "both" lists both witnesses' keys, "first" only the
+    real one's, "none" sets no directory, "broken" names a file that is no JSON."""
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import _persist_witness_backfill, checkpoint_witness_states
+
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    other = "http://other.example"
+    newest = checkpoint_witness_states(str(path))[-1]
+    forged = WitnessRecord(ts_url=other, entry_hash="0" * 64, receipt_b64="AAAA", leaf_index=0, tree_size=1)
+    _persist_witness_backfill(newest.checkpoint, forged, str(path))
+    listed = _directory_for(url)
+    if directory == "both":
+        listed["witnesses"].append(_directory_for(other)["witnesses"][0])
+    target = tmp_path / "witnesses.json"
+    if directory == "broken":
+        target.write_text("not json")
+    else:
+        target.write_text(json.dumps(listed))
+    if directory == "none":
+        monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY", raising=False)
+    else:
+        monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(target))
+    return url, other
+
+
+def test_a_forged_backfill_does_not_settle_the_backlog_when_the_directory_holds_the_key(
+    witnessed_ledger, tmp_path, monkeypatch
+):
+    from capsule_evidence.witness import checkpoint_witness_backlog
+
+    path, _ = witnessed_ledger
+    url, other = _forged_for_another_url(path, monkeypatch, tmp_path)
+    backlog = checkpoint_witness_backlog(str(path), [url, other])
+    assert len(backlog[url]) == 0
+    assert len(backlog[other]) == 2  # both checkpoints are still owed to the witness
+
+
+@pytest.mark.parametrize("directory", ["none", "first"])
+def test_without_a_key_for_the_url_the_ledger_writer_is_trusted(witnessed_ledger, tmp_path, monkeypatch, directory):
+    from capsule_evidence.witness import checkpoint_witness_backlog
+
+    path, _ = witnessed_ledger
+    url, other = _forged_for_another_url(path, monkeypatch, tmp_path, directory=directory)
+    backlog = checkpoint_witness_backlog(str(path), [url, other])
+    assert len(backlog[url]) == 0
+    assert len(backlog[other]) == 1  # the forged receipt stands: nothing can verify it
+
+
+def test_an_unreadable_directory_keeps_the_ledger_writer_trusted_and_warns(witnessed_ledger, tmp_path, monkeypatch):
+    from capsule_evidence.witness import checkpoint_witness_backlog
+
+    path, _ = witnessed_ledger
+    url, other = _forged_for_another_url(path, monkeypatch, tmp_path, directory="broken")
+    with pytest.warns(RuntimeWarning, match="CAPSULE_WITNESS_DIRECTORY"):
+        backlog = checkpoint_witness_backlog(str(path), [url, other])
+    assert len(backlog[url]) == 0 and len(backlog[other]) == 1
+
+
+def test_the_verified_view_keeps_a_receipt_that_needs_no_stored_cose_when_it_is_not_hex(witnessed_ledger, tmp_path, monkeypatch):
+    from capsule_evidence.witness import checkpoint_witness_states, verified_witnesses
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    latest = checkpoint_witness_states(str(path))[-1]
+    for bad in ("not hex", 42):
+        state = dataclasses.replace(latest, checkpoint_cose_hex=bad)
+        assert [w.receipt_b64 for w in verified_witnesses(state).values()] != ["AAAA"]
+        assert len(verified_witnesses(state)) == 1
+    state = dataclasses.replace(latest, checkpoint_cose_hex="not hex")
+    # A key is held; the stub receipt binds to the checkpoint, not its COSE, so it stands.
+    assert [w.receipt_b64 for w in verified_witnesses(state).values()] != ["AAAA"]
+    assert len(verified_witnesses(state)) == 1
+
+
+def test_without_a_key_the_last_receipt_stands(witnessed_ledger, tmp_path, monkeypatch):
+    from capsule_evidence.witness import checkpoint_witness_states, verified_witnesses
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY")
+    [w] = verified_witnesses(checkpoint_witness_states(str(path))[-1]).values()
+    assert w.receipt_b64 == "AAAA"
+
+
+def test_a_malformed_url_in_a_backfill_does_not_stop_the_filter(witnessed_ledger, tmp_path, monkeypatch):
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import checkpoint_witness_states, verified_witnesses
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    real, _ = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    state = checkpoint_witness_states(str(path))[-1]
+    odd = WitnessRecord(ts_url=None, entry_hash="0" * 64, receipt_b64="AAAA", leaf_index=0, tree_size=1)
+    state = dataclasses.replace(state, receipts=(*state.receipts, odd))
+    assert {u: w.receipt_b64 for u, w in verified_witnesses(state).items()} == {url: real}
+
+
+def test_status_directory_precedence_and_grade_are_independent(witnessed_ledger, tmp_path, monkeypatch):
+    """The explicit directory wins the listing over the environment's; the
+    grade reads only the explicit one."""
+    import cll.checkpoint as checkpoint_mod
+
+    from capsule_evidence import status as status_mod
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    real, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    wrong = tmp_path / "other.json"  # a directory that holds another key for this URL
+    wrong.write_text(json.dumps(_directory_for(url) | {"witnesses": [dict(_directory_for(url)["witnesses"][0], key_ids=["00" * 32])]}))
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(wrong))
+    seen = []
+    monkeypatch.setattr(
+        checkpoint_mod, "verify_receipt_offline", lambda w, **_: (seen.append(w.receipt_b64) or True, [])
+    )
+    monkeypatch.setattr(status_mod, "_fetch_witness_identity", lambda _url: {})
+
+    explicit = status_mod.compute_status(str(path), offline=False, witness_directory=directory)
+    assert seen == [real]
+    assert explicit["latest_checkpoint"]["grade_keys"] == "witness directory"
+    # The environment's directory alone holds no matching key: no receipt shows, the grade names no keys.
+    seen.clear()
+    env_only = status_mod.compute_status(str(path), offline=False)
+    assert seen == [] and env_only["witness_backlog"] == {url: 2}
+    assert env_only["latest_checkpoint"]["grade_keys"] == "none supplied"
+
+
+def test_a_directory_in_the_environment_never_grades(witnessed_ledger, tmp_path, monkeypatch):
+    import cll.checkpoint as checkpoint_mod
+
+    from capsule_evidence import status as status_mod
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _, directory = _with_later_bad_receipt(path, url, monkeypatch, tmp_path)  # the environment holds the right key
+    monkeypatch.setattr(checkpoint_mod, "verify_receipt_offline", lambda w, **_: (True, []))
+    monkeypatch.setattr(status_mod, "_fetch_witness_identity", lambda _url: {})
+    env_only = status_mod.compute_status(str(path), offline=False)
+    assert env_only["witness_backlog"] == {url: 0}  # the real receipt is listed ...
+    assert env_only["latest_checkpoint"]["grade"] == "self-attested"  # ... and not graded
+    explicit = status_mod.compute_status(str(path), offline=False, witness_directory=directory)
+    assert explicit["latest_checkpoint"]["grade"] == "witnessed"
+
+
+# A hand-written line must be skipped, never crash `status` or `bundle` (#728).
+
+
+def _status_cli(capsys, path, *extra) -> dict:
+    code = cli.main(["status", str(path), "--offline", "--json", *map(str, extra)])
+    out = capsys.readouterr()
+    assert code == 0, out.err
+    return json.loads(out.out)
+
+
+def _append_line(path, entry: dict) -> None:
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
+@pytest.mark.parametrize("bad_url", [["https://a.example"], {"u": "https://a.example"}], ids=["array", "object"])
+def test_a_backfill_with_a_non_string_ts_url_is_skipped_by_status_and_bundle(witnessed_ledger, tmp_path, capsys, bad_url):
+    from capsule_evidence.witness import checkpoint_witness_states
+
+    path, _ = witnessed_ledger
+    before = checkpoint_witness_states(str(path))[-1]
+    from _stub_receipt import build_stub_receipt_b64
+
+    from capsule_evidence.checkpoint import WitnessRecord
+    from capsule_evidence.witness import _backfill_entry
+
+    entry_hash = "ab" * 32
+    late = WitnessRecord(
+        ts_url="https://late.example", entry_hash=entry_hash, receipt_b64=build_stub_receipt_b64(entry_hash),
+        leaf_index=0, tree_size=1,
+    )
+    entry = _backfill_entry(before.checkpoint, late)
+    entry["witness"]["ts_url"] = bad_url  # the hand edit
+    _append_line(path, entry)
+
+    after = checkpoint_witness_states(str(path))[-1]
+    assert set(after.effective_witnesses) == set(before.effective_witnesses)
+    report = _status_cli(capsys, path)
+    assert report["latest_checkpoint"]["witnesses"], "the good receipts are still reported"
+    out = tmp_path / "b.json"
+    code, _, err = _cli(capsys, path, "--all", "-o", out)
+    assert code == 0, err
+    carried = json.loads(out.read_bytes())["checkpoint"]["witnesses"]
+    assert {w["ts_url"] for w in carried} == set(before.effective_witnesses)
+
+
+@pytest.mark.parametrize("bad_cose", [42, ["ab"], "not hex", "abc", None], ids=["int", "list", "text", "odd-hex", "null"])
+def test_a_stamp_with_a_bad_checkpoint_cose_does_not_break_status_or_bundle(witnessed_ledger, tmp_path, capsys, bad_cose):
+    from capsule_evidence.ledger import CHECKPOINT_STAMP_KIND, read_ledger_entries
+
+    path, _ = witnessed_ledger
+    stamp = [e for e in read_ledger_entries(str(path)) if e.get("kind") == CHECKPOINT_STAMP_KIND][-1]
+    directory = tmp_path / "directory.json"
+    directory.write_text(json.dumps(_directory_for("https://witness.example")))
+    before = _status_cli(capsys, path, "--witness-directory", directory)
+    _append_line(path, {**stamp, "checkpoint_cose": bad_cose})
+
+    after = _status_cli(capsys, path, "--witness-directory", directory)
+    assert after == before, "a hand-written copy of a stamp changes nothing"
+    out = tmp_path / "b.json"
+    code, _, err = _cli(capsys, path, "--all", "-o", out)
+    assert code == 0, err

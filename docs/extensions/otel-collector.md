@@ -16,8 +16,16 @@ record's `effect` (absent), `provenance` (`collector`) and `agent_output_digest`
 members. Their `runtime` is `"otel"`, not `"otel-collector"`, which names this
 component ([#545](https://github.com/action-state-group/capsule-evidence/issues/545)).
 Records they sealed before that change keep their `effect` member.
+One block member can differ: the Python SDK keeps no raw `tracestate` header,
+so the live exporter digests the SDK's re-serialization of it, and its
+`tracestate_digest` equals the Collector's only when the header was already in
+that form.
 
-Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcollector` v0.1.0, which requires the root module `github.com/action-state-group/capsule-emit/go` v0.6.0.
+The allow-list table was transcribed against
+[draft-palanisamy-scitt-aac-otel-00](https://datatracker.ietf.org/doc/draft-palanisamy-scitt-aac-otel/00/),
+which the code and [otel-correlation.md](otel-correlation.md) cite.
+
+Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcollector` v0.1.0, which requires the root module `github.com/action-state-group/capsule-emit/go` v0.6.0. The module path became `github.com/action-state-group/capsule-evidence/go/otelcollector` with #538; its first release under that path is not published yet.
 
 ## What it does
 
@@ -30,13 +38,13 @@ Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcol
 - **Seals effects, not reads.** Each span is classified from its own
   attributes: a model inference span (`gen_ai.operation.name` `chat`,
   `text_completion`, `generate_content` or `embeddings`, with no
-  `gen_ai.tool.name`) is an observation; then `http.request.method`
+  `gen_ai.tool.name`, or a blank one) is an observation; then `http.request.method`
   (`GET`, `HEAD`, `OPTIONS` are reads); then `db.operation.name`,
   `messaging.operation.type` and `rpc.method`; a span none of these decides is
   an effect, the fail-safe default. Only effects are sealed. The
   attribute names, the values each rule recognizes and the allow-list are one
   table, `capsuleexporter/table.go`; the Python port's
-  `python/capsule_emit/_otel_table.py` is generated from it (in
+  `python/capsule_evidence/_otel_table.py` is generated from it (in
   `go/otelcollector`: `go test ./capsuleexporter -run TestPythonTable -update`)
   and `TestPythonTable` fails when the two differ.
 - **Default-deny.** Only allow-listed attributes reach the block. Trace, span
@@ -118,7 +126,8 @@ exporters:
 `operator`, `developer`, `clear_trace_context` and `admit_conditional` match
 the Python exporter's parameters of the same names; `signing_key_file` and
 `output_path` are the Collector's own. Any other key is refused when the
-Collector loads its configuration. `semconv.source` in each record always
+Collector loads its configuration. A record has a `semconv` member only when
+its span carries an allow-listed attribute, and that member's `source` always
 names the conventions commit the allow-list table was drawn from
 (`open-telemetry/semantic-conventions-genai@8c1b98a`) and cannot be set. `admit_conditional` accepts
 only the allow-list's conditional rows (`gen_ai.workflow.name`,
@@ -150,17 +159,28 @@ beside it sets the metrics endpoint's port from `CAPSULE_METRICS_PORT`
 and this exporter) for trying it out. Install it, and the verifier for its
 records, with Go 1.27 or later; the binaries land in `GOBIN`, or `$(go env GOPATH)/bin`:
 
+Until the first release under the new module path is published, build both
+from a checkout of this repository instead
+(`cd go/otelcollector && go install ./cmd/otelcol-capsule ./cmd/capsule-verify-records`)
+and use `examples/otel-collector/config.yaml` from that checkout. The commands
+below work from that release on.
+
 ```bash
-go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/otelcol-capsule@v0.1.0
-go install github.com/action-state-group/capsule-emit/go/otelcollector/cmd/capsule-verify-records@v0.1.0
+go install github.com/action-state-group/capsule-evidence/go/otelcollector/cmd/otelcol-capsule@latest
+go install github.com/action-state-group/capsule-evidence/go/otelcollector/cmd/capsule-verify-records@latest
 ```
 
-Run the installed Collector with
-[`config.yaml`](../../examples/otel-collector/config.yaml), which reads three
-environment variables, as the example's
-[README](../../examples/otel-collector/README.md) shows:
+Run the installed Collector with the `config.yaml` of the same release
+([`examples/otel-collector/config.yaml`](../../examples/otel-collector/config.yaml)
+at its tag), which reads three environment variables. In an empty directory,
+fetch it and make a signing key (see [Configuration](#configuration) for which
+`openssl`):
 
 ```bash
+VERSION=$(go list -m -f '{{.Version}}' github.com/action-state-group/capsule-evidence/go/otelcollector@latest)
+curl -sSfO "https://raw.githubusercontent.com/action-state-group/capsule-evidence/refs/tags/go/otelcollector/$VERSION/examples/otel-collector/config.yaml"
+openssl genpkey -algorithm ed25519 -out key.pem
+openssl pkey -in key.pem -pubout -out pub.pem
 export OTLP_HTTP_ENDPOINT=127.0.0.1:4318
 export CAPSULE_SIGNING_KEY_FILE=$PWD/key.pem
 export CAPSULE_OUTPUT_PATH=$PWD/records.jsonl
@@ -168,10 +188,12 @@ otelcol-capsule --config config.yaml
 ```
 
 To add the exporter to your own distribution, import
-`github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter`,
-run `go get github.com/action-state-group/capsule-emit/go/otelcollector@v0.1.0`
+`github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter`,
+run `go get github.com/action-state-group/capsule-evidence/go/otelcollector@latest`
 and then `go mod tidy` (the module requires
-`github.com/action-state-group/capsule-emit/go` v0.6.0), add `capsuleexporter.NewFactory()` to its exporters and put `capsule`
+`github.com/action-state-group/capsule-evidence/go` v0.6.0, and is built against
+Collector v1.72.0 / v0.166.0, so `go mod tidy` raises an older distribution to
+those), add `capsuleexporter.NewFactory()` to its exporters and put `capsule`
 in a traces pipeline beside your other exporters.
 
 ## Metrics

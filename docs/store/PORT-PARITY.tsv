@@ -6,15 +6,18 @@ package	kind	symbol	feature	rust	python
 .	func	CheckHistoryCard2	standard-history	ported	ported
 .	func	CheckStandardHistoryMaterial	standard-history	frozen #648	frozen #647
 .	func	CheckStaple	root-misc	ported	ported
+.	func	CheckStapleWith	root-misc	frozen #1624	ported
 .	func	DefaultDisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	func	DefaultSharePolicy	request-reply-respond	ported	ported
 .	func	DeriveStandardHistory	standard-history	ported	ported
 .	func	DerivedFillers	root-misc	ported	ported
 .	func	DiffBundles	evidence-bundle	frozen #636	frozen #635
+.	func	DisclosurePolicyFromPack	disclosure-policy	frozen #633	frozen #632
 .	func	EncodeRequest	request-reply-respond	frozen #131	ported
 .	func	EntryID	shelf	ported	ported
 .	func	EpistemicTypes	originals-and-stores	ported	ported
 .	func	ForeignBundle	counterparty-half	frozen #882	frozen #883
+.	func	ForeignBundleWithKeys	counterparty-half	frozen #882	frozen #883
 .	func	KeyID	originals-and-stores	ported	ported
 .	func	LinkTypes	originals-and-stores	ported	ported
 .	func	MigratePayloadDir	originals-and-stores	frozen #640	frozen #639
@@ -32,16 +35,20 @@ package	kind	symbol	feature	rust	python
 .	func	OpenFileStore	originals-and-stores	frozen #640	ported
 .	func	OpenHalf	reconcile-halves	frozen #644	frozen #643
 .	func	OpenOriginalsFile	originals-and-stores	frozen #640	frozen #639
+.	func	OpenOriginalsFileWithOptions	originals-and-stores	frozen #640	frozen #639
 .	func	OpenSQLiteIndex	indexes	frozen #638	frozen #637
 .	func	OpenSQLiteShelf	shelf	ported	ported
 .	func	OpenStampHost	shelf	frozen #1085	frozen #1085
 .	func	OpenedFieldsAgree	reconcile-halves	frozen #644	frozen #643
 .	func	OpeningsFor	shelf	ported	ported
+.	func	ParseDisclosurePack	disclosure-policy	ported	frozen #632
 .	func	ParsePolicyChange	disclosure-policy	frozen #633	frozen #632
 .	func	ParseReply	request-reply-respond	frozen #131	ported
 .	func	ParseWitnessDirectory	substrates	frozen #650	frozen #649
+.	func	PolicyCheck	disclosure-policy	ported	frozen #632
 .	func	PushA2AExtension	a2a-mcp-carriage	frozen #627	frozen #140
 .	func	ReadClose	close-record	frozen #629	frozen #628
+.	func	ReadEarlierPolicy	disclosure-policy	frozen #633	frozen #632
 .	func	ReadShelfWindow	window-books	frozen #798	frozen #799
 .	func	ReadShelfWindowFrom	window-books	not needed	not needed
 .	func	ReadTimeMarker	time-marker	ported	ported
@@ -60,7 +67,9 @@ package	kind	symbol	feature	rust	python
 .	func	VerifyBookEvidence	shelf	frozen #875	frozen #876
 .	func	VerifyBundle	evidence-bundle	ported	frozen #635
 .	func	VerifyBundleAnswer	evidence-bundle	frozen #636	frozen #635
+.	func	VerifyBundleWithKeys	evidence-bundle	ported	frozen #635
 .	func	VerifyCheckpoints	substrates	frozen #650	frozen #649
+.	func	VerifyHandedMaterial	standard-history	frozen #648	frozen #647
 .	func	VerifyHandover	shelf	ported	ported
 .	func	VerifyHandoverTimes	shelf	ported	ported
 .	func	VerifyKeyRange	indexes	ported	frozen #637
@@ -115,8 +124,13 @@ package	kind	symbol	feature	rust	python
 .	type	CadenceTick	originals-and-stores	ported	ported
 .	type	Candidates	indexes	ported	frozen #637
 .	type	CapsuleSealer	originals-and-stores	frozen #640	ported
+.	type	CardCheckError	root-misc	not needed	not needed
+.	type	CardChecker	root-misc	frozen #1624	ported
+.	type	CardDerivation	standard-history	frozen #1624	ported
 .	type	CardRegisteredReport	card-registration	frozen #618	frozen #619
+.	type	CardState	root-misc	frozen #1624	ported
 .	type	CardStatementRegistrar	card-registration	frozen #618	frozen #619
+.	type	CardVerdict	root-misc	frozen #1624	ported
 .	type	ChainBoundary	window-books	frozen #798	frozen #799
 .	type	ChainDeal	window-books	frozen #844	frozen #845
 .	type	ChainFinding	window-books	frozen #798	frozen #799
@@ -131,6 +145,7 @@ package	kind	symbol	feature	rust	python
 .	type	CloseStatus	reconcile-halves	ported	frozen #643
 .	type	CommittedLog	standard-history	frozen #648	frozen #647
 .	type	Comparator	reconcile-halves	ported	frozen #643
+.	type	CompareResult	doctor	frozen #192	frozen #634
 .	type	CompletenessCertificate	substrates	frozen #650	frozen #649
 .	type	Config	originals-and-stores	ported	ported
 .	type	ConsistencyEvidence	substrates	ported	ported
@@ -148,8 +163,10 @@ package	kind	symbol	feature	rust	python
 .	type	DealReconcileInput	deal-reconcile	frozen #631	frozen #630
 .	type	DealReconcileResult	deal-reconcile	frozen #631	frozen #630
 .	type	DerivationDefinition	root-misc	ported	frozen #747
+.	type	DeriveInput	standard-history	frozen #1624	ported
 .	type	DerivedInputs	derivation-report	ported	frozen #747
 .	type	DerivedRecord	derivation-report	ported	frozen #747
+.	type	DisclosurePack	disclosure-policy	ported	frozen #632
 .	type	DisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	type	DisclosureStatement	evidence-bundle	ported	frozen #635
 .	type	DiscoveryIndex	indexes	ported	frozen #637
@@ -157,6 +174,8 @@ package	kind	symbol	feature	rust	python
 .	type	DoctorOptions	doctor	frozen #192	frozen #634
 .	type	DoctorTransport	doctor	frozen #192	frozen #634
 .	type	DoctorWitness	doctor	frozen #192	frozen #634
+.	type	EarlierDefinitions	disclosure-policy	frozen #633	frozen #632
+.	type	EarlierReading	disclosure-policy	frozen #633	frozen #632
 .	type	Ed25519Signer	originals-and-stores	frozen #640	ported
 .	type	Entry	originals-and-stores	ported	ported
 .	type	Envelope	request-reply-respond	ported	ported
@@ -175,6 +194,7 @@ package	kind	symbol	feature	rust	python
 .	type	Half	reconcile-halves	ported	frozen #643
 .	type	HalfMapping	deal-reconcile	frozen #631	frozen #630
 .	type	HalfSet	reconcile-halves	ported	frozen #643
+.	type	HandedMaterial	standard-history	frozen #648	frozen #647
 .	type	Handover	shelf	ported	ported
 .	type	HandoverCheckpoint	shelf	ported	ported
 .	type	HandoverConsistency	shelf	ported	ported
@@ -204,6 +224,7 @@ package	kind	symbol	feature	rust	python
 .	type	IntervalEvidence	substrates	frozen #650	frozen #649
 .	type	JournalReader	window-books	frozen #844	frozen #845
 .	type	JournalStatus	shelf	frozen #646	frozen #645
+.	type	JudgedRow	disclosure-policy	ported	frozen #632
 .	type	KeyRangeAnswer	indexes	ported	frozen #637
 .	type	KeyRangeProof	indexes	ported	frozen #637
 .	type	LeafProof	indexes	ported	frozen #637
@@ -225,13 +246,24 @@ package	kind	symbol	feature	rust	python
 .	type	Message	request-reply-respond	frozen #131	ported
 .	type	Opening	originals-and-stores	frozen #640	ported
 .	type	OperationalIndex	indexes	ported	frozen #637
+.	type	PackBudget	disclosure-policy	ported	frozen #632
+.	type	PackTier	disclosure-policy	ported	frozen #632
+.	type	PackTiers	disclosure-policy	ported	frozen #632
 .	type	PairResult	reconcile-halves	ported	frozen #643
 .	type	PayloadsMode	evidence-bundle	ported	frozen #635
 .	type	PeerRecord	evidence-bundle	ported	frozen #635
 .	type	Placement	originals-and-stores	ported	ported
 .	type	PolicyChange	disclosure-policy	frozen #633	frozen #632
+.	type	PolicyCheckInput	disclosure-policy	ported	frozen #632
+.	type	PolicyCheckResult	disclosure-policy	ported	frozen #632
+.	type	PolicyCheckpointProof	disclosure-policy	ported	frozen #632
+.	type	PolicyEvidence	disclosure-policy	ported	frozen #632
+.	type	PolicyInclusion	disclosure-policy	ported	frozen #632
+.	type	PolicyMismatchFinding	disclosure-policy	ported	frozen #632
+.	type	PolicyRecordProof	disclosure-policy	ported	frozen #632
 .	type	PolicyStep	disclosure-policy	frozen #633	frozen #632
 .	type	ProofOutcome	shelf	ported	ported
+.	type	PropertyRow	root-misc	frozen #1624	ported
 .	type	PushA2AServer	a2a-mcp-carriage	frozen #627	ported
 .	type	PushMCPServer	a2a-mcp-carriage	frozen #627	ported
 .	type	RangeWitness	substrates	frozen #650	frozen #649
@@ -267,6 +299,7 @@ package	kind	symbol	feature	rust	python
 .	type	ResultPeriod	deal-reconcile	frozen #631	frozen #630
 .	type	ResultPresentation	deal-reconcile	frozen #631	frozen #630
 .	type	ResultTallies	deal-reconcile	frozen #631	frozen #630
+.	type	RetainedPolicy	disclosure-policy	ported	frozen #632
 .	type	RetentionState	originals-and-stores	ported	frozen #639
 .	type	SCITTReceiptSubstrate	substrates	frozen #650	frozen #649
 .	type	SQLiteIndex	indexes	frozen #638	frozen #637
@@ -343,6 +376,10 @@ package	kind	symbol	feature	rust	python
 .	var	DefaultReceiveBounds	shelf	ported	ported
 .	var	ErrBookClosed	sentinel-errors	not needed	not needed
 .	var	ErrBusy	sentinel-errors	not needed	not needed
+.	var	ErrCardAnswerNotOne	root-misc	not needed	not needed
+.	var	ErrCardCheckFailed	root-misc	not needed	not needed
+.	var	ErrCardNotChecked	root-misc	not needed	not needed
+.	var	ErrCardRefused	root-misc	not needed	not needed
 .	var	ErrClockBehind	sentinel-errors	not needed	not needed
 .	var	ErrCorrupt	sentinel-errors	not needed	not needed
 .	var	ErrDeleted	sentinel-errors	not needed	not needed
@@ -352,6 +389,7 @@ package	kind	symbol	feature	rust	python
 .	var	ErrLegalHold	sentinel-errors	not needed	not needed
 .	var	ErrMaterialWithheld	standard-history	not needed	not needed
 .	var	ErrNeverList	disclosure-policy	not needed	not needed
+.	var	ErrNoCardChecker	root-misc	not needed	not needed
 .	var	ErrNoPolicy	disclosure-policy	not needed	not needed
 .	var	ErrNotCovered	sentinel-errors	not needed	not needed
 .	var	ErrNotFound	sentinel-errors	not needed	not needed

@@ -11,7 +11,7 @@ worse than no page, so this gate holds every Python block in it to one of two st
    a caller-supplied chat client, or it is a single keyword argument). An excerpt is not
    executed, so it is checked structurally instead: it must parse, every name it imports
    must actually exist in the module it imports from, and every keyword it passes to a
-   ``capsule_emit`` callable must be one that callable really accepts.
+   ``capsule_evidence`` callable must be one that callable really accepts.
 
 There is no third state. A block that is neither runnable nor a registered excerpt fails
 the gate — absent is never pass. The gate also asserts the guide contains at least one
@@ -36,7 +36,7 @@ import pytest
 
 GUIDE = Path(__file__).parent.parent.parent / "docs" / "adapters" / "msft-agent-framework.md"
 
-pytest.importorskip("agent_framework", reason="needs capsule-emit[msft-agent-framework]")
+pytest.importorskip("agent_framework", reason="needs capsule-evidence[msft-agent-framework]")
 
 _FENCE = re.compile(r"^```(\w*)[^\n]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
@@ -95,14 +95,14 @@ def test_every_program_block_runs_clean(index, block):
     )
 
 
-# Keywords an excerpt may hand a capsule_emit callable: capsule_middleware forwards
+# Keywords an excerpt may hand a capsule_evidence callable: capsule_middleware forwards
 # **core_kw to AgentFrameworkCore, which forwards **base_kw to CapsuleEmitterBase.
 # Reading them off the real signatures is the point — a rename breaks the gate.
 def _accepted_keywords() -> set[str]:
     import inspect
 
-    from capsule_emit.adapters._base import CapsuleEmitterBase
-    from capsule_emit.adapters.msft_agent_framework import AgentFrameworkCore, capsule_middleware
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+    from capsule_evidence.adapters.msft_agent_framework import AgentFrameworkCore, capsule_middleware
 
     accepted: set[str] = set()
     for func in (capsule_middleware, AgentFrameworkCore.__init__, CapsuleEmitterBase.__init__):
@@ -150,7 +150,7 @@ def test_every_excerpt_is_registered_and_structurally_real(index, block):
         checked += 1
         for keyword in node.keywords:
             assert keyword.arg in accepted, (
-                f"docs block {index} passes {name}({keyword.arg}=...), which no capsule-emit "
+                f"docs block {index} passes {name}({keyword.arg}=...), which no capsule-evidence "
                 f"signature accepts; accepted: {sorted(accepted)}"
             )
     assert checked, f"docs block {index} is registered as a registration excerpt but calls nothing"

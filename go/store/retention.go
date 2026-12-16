@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // LifecycleStatement is the body of a lifecycle record: a later, separately

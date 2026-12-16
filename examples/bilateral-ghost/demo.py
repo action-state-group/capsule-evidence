@@ -45,12 +45,13 @@ from agent_action_capsule.anchor import anchor as _anchor
 from agent_action_capsule.canonical import json_digest
 from agent_action_capsule.contracts import Disposition, EffectRecord, ReferenceEntry
 
-from capsule_emit import read_ledger
-from capsule_emit.bilateral import seal_ghost
-from capsule_emit.builder import build_capsule as _aac_emit
-from capsule_emit.gate import run_gate
-from capsule_emit.ledger import append_to_ledger
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence import read_ledger
+from capsule_evidence.bilateral import seal_ghost
+from capsule_evidence.builder import build_capsule as _aac_emit
+from capsule_evidence.gate import run_gate
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import append_to_ledger
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -311,7 +312,7 @@ def seal_dj_blocked(
 def _verify_ledger(ledger: Path) -> bool:
     records = read_ledger(ledger)
     all_ok = True
-    for r, vr in zip(records, verify_store_signed(records)):
+    for r, vr in zip(records, verify_store_signed(records, keys=ledger_public_keys(ledger))):
         cid = r.get("capsule_id", "?")[:20]
         org = r.get("operator", "?")
         vc = r.get("disposition", {}).get("verdict_class", "?")

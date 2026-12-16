@@ -1,0 +1,9 @@
+{
+  "index": 1,
+  "from_event_index": 2,
+  "to_event_index": 3,
+  "cert_index": 1,
+  "algorithm": "ed25519",
+  "prev_signature_digest": "DY37UabquFJIOzxLsxYhfGVu2HKRP3qQSbJHUULlU70=",
+  "signature": "4veqx8/TdJ+ik38ItH/UBhZZGsi2NJQFVZ6j0Ja0KtnEW+4i/WHwNe2blBB08NTqan6Izk53r6GHyfQoyB/aAw=="
+}

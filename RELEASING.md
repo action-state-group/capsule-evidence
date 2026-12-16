@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Releasing
 
-The Python, TypeScript and Rust packages release the same way. A release is a
+The Python, Python store, TypeScript and Rust packages release the same way. A release is a
 merged version bump: you choose the bump, review it as a pull request, and
 merging it tags and publishes. The packages are listed in
 [`.github/releases.json`](.github/releases.json), which
@@ -10,6 +10,7 @@ merging it tags and publishes. The packages are listed in
 | Package | Manifest | Tag | Publisher | Environment |
 |---|---|---|---|---|
 | `python` | `python/pyproject.toml` | `python/v<version>` | `publish-python.yml` | `pypi` (tag rule `python/v*`) |
+| `python-store` | `python-store/pyproject.toml` | `python-store/v<version>` | `publish-python-store.yml` | `pypi` (tag rule `python-store/v*`) |
 | `ts` | `ts/package.json` and `ts/package-lock.json` | `ts/v<version>` | `publish-ts.yml` | `npm` (tag rule `ts/v*`) |
 | `crates/capsule-emit` | `rust/capsule-emit/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/capsule-emit-artifact` | `rust/capsule-emit-artifact/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-artifact-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
@@ -25,7 +26,8 @@ The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
    dashes, e.g. `release/crates-capsule-emit-v0.0.15`).
 2. **Review.** Open the pull request from the link in the run summary. Open it
    yourself: a pull request opened by the workflow would not start CI. Add the
-   CHANGELOG entry on the same branch if it is not in yet.
+   CHANGELOG entry on the same branch if it is not in yet (the package's own
+   `changelog` file in `.github/releases.json`; a crate keeps `rust/<crate>/CHANGELOG.md`).
    Pull requests run only the fast checks, and these workflows run nightly and
    on `main`, after the tag is cut on the merge. So before merging, run each
    on the release branch with
@@ -66,6 +68,12 @@ If a publish fails after the tag exists:
 - **Release · Tag failed before dispatching** (no publisher run exists): re-run
   the Release · Tag run. It accepts a tag and GitHub Release it already created on
   the same commit and dispatches the publisher again.
+- **Release · Tag failed on a `changelog` path** (missing from
+  `.github/releases.json`, or not a file at the release commit): no release was
+  created, and a re-run reads the same commit and fails again. Fix the entry on
+  `main`, then release the package again as a new version. The tests in
+  `.github/test_release.py` check every configured path, so a new package gets
+  its `changelog` entry in the pull request that adds it.
 
 ## Safeguards
 
@@ -83,10 +91,31 @@ If a publish fails after the tag exists:
 
 ## Go
 
-The module is `github.com/action-state-group/capsule-emit/go`. An admin pushes
+The module is `github.com/action-state-group/capsule-evidence/go`. An admin pushes
 `go/v<version>`; the version is fetchable as soon as the tag exists, so a bad
 release can only be withdrawn with a `retract` directive in a later version.
 CI on `main` covers the module's tests.
+
+The module used to be `github.com/action-state-group/capsule-emit/go`. Its last
+release is `go/v0.7.1`, which carries a `// Deprecated:` notice naming the new
+path (observed with `GOPROXY=direct`, `GOWORK=off` and an empty module cache:
+`go list -m -u -json github.com/action-state-group/capsule-emit/go@latest`
+reports `v0.7.1` with `"Deprecated": "use github.com/action-state-group/capsule-evidence/go"`).
+Both paths share the `go/v*` tag prefix, so once a higher tag declares the new
+path, `@latest` of the old path resolves to that tag and the notice is no longer
+shown there. Callers of the old path pin `go/v0.7.1` and move to the new path
+(the decision recorded in company-internal-all#268).
+
+## capsulectl
+
+The `capsulectl/` module (`github.com/action-state-group/capsule-evidence/capsulectl`)
+releases by its tag, `capsulectl/v<version>`, which an admin pushes after the
+reviewers' go. The tag is both the Go module version and the trigger of
+[`capsulectl-release.yml`](.github/workflows/capsulectl-release.yml), which builds the
+binaries, attests them and publishes the GitHub release, after a release reviewer
+approves the run. It is not in `releases.json`: no version bump merge tags it and
+`release.py` does not read it. The procedure, the verify commands and the
+repository settings are in [capsulectl/docs/RELEASING.md](capsulectl/docs/RELEASING.md).
 
 ## Registry configuration
 
@@ -95,14 +124,15 @@ workflow file and its environment:
 
 | Registry | Package | Workflow | Environment |
 |---|---|---|---|
-| PyPI | `capsule-emit` | `publish-python.yml` | `pypi` |
-| npm | `@action-state-group/capsule-emit` | `publish-ts.yml` | `npm` or blank |
-| crates.io | `capsule-emit` | `publish-rust.yml` | `crates-io` |
-| crates.io | `capsule-emit-artifact` | `publish-rust.yml` | `crates-io` |
+| PyPI | `capsule-evidence` | `publish-python.yml` | `pypi` |
+| PyPI | `capsule-evidence-store` | `publish-python-store.yml` | `pypi` |
+| npm | `@action-state-group/capsule-evidence` | `publish-ts.yml` | `npm` or blank |
+| crates.io | `capsule-evidence` | `publish-rust.yml` | `crates-io` |
+| crates.io | `capsule-evidence-artifact` | `publish-rust.yml` | `crates-io` |
 
 crates.io offers Trusted Publishing only for a crate that exists, so a crate's
 first version is published by hand by one of its crates.io owners.
-`capsule-emit-artifact` 0.0.1 is that case. Its manifest was on `main` at
+`capsule-emit-artifact` 0.0.1 was that case (the crate's name before #538). Its manifest was on `main` at
 0.0.1 before its `releases.json` entry, so merging the entry tags and
 dispatches nothing. An owner runs `cargo publish --locked -p
 capsule-emit-artifact` from `rust/` at the merge commit, pushes
@@ -112,11 +142,24 @@ stops at "already on crates.io": that failure is expected, and the run is not
 re-run. `capsule-emit` depends on this crate, so no `capsule-emit` version
 after 0.0.8 can publish before it.
 
+PyPI offers a pending trusted publisher for a project that does not exist yet,
+so `capsule-evidence-store`'s first version needs no hand upload. Before its
+version PR merges, a PyPI account holder adds a pending publisher for the
+project name `capsule-evidence-store` (owner `action-state-group`, repository
+`capsule-evidence`, workflow `publish-python-store.yml`, environment `pypi`),
+and a repository admin adds the tag rule `python-store/v*` to the `pypi`
+environment. Release · Prepare cannot raise the `0.0.1.dev0` manifest, so the
+first release is a version PR that sets `version = "0.0.1"` by hand. A
+`capsule-evidence` release that widens the store's `capsule-evidence` ceiling lands
+first or in the same pull request, so the store's first release accepts the
+`capsule-evidence` published with it.
+
 Later artifact versions go through the flow above, with one addition: Release
 · Prepare raises only the artifact crate's own manifest, so on the same branch
-raise `capsule-emit`'s two `capsule-emit-artifact` requirements in
-`rust/capsule-emit/Cargo.toml` to the new version (a 0.0.x requirement
-matches only that exact version).
+raise the four `capsule-evidence-artifact` requirements that depend on it to the
+new version (a 0.0.x requirement matches only that exact version): the two in
+`rust/capsule-emit/Cargo.toml`, one in `rust/capsule-emit-store/Cargo.toml`
+and one in `rust/capsule-emit-store-interop/Cargo.toml`.
 
 Renaming a publisher workflow breaks publishing until the registry is updated
 first. No registry token is stored in this repository. Historical tags and
@@ -124,13 +167,14 @@ published versions keep their original layouts.
 
 Renaming the repository breaks publishing too. The repository is
 `action-state-group/capsule-evidence` (formerly `capsule-emit`); the package
-names are unchanged. A registry owner sets the repository name in the trusted
+names changed separately (#538: each package is now published under its
+`capsule-evidence` name, and the old names get a final pointer release). A registry owner sets the repository name in the trusted
 publisher of each row of the table above to `capsule-evidence`, keeping the
 workflow and environment (on npm, "Allowed actions" must include
 `npm publish`). For this rename, merge no version bump until every owner has
 confirmed and `ts/package.json` on `main` names `capsule-evidence` in
 `repository.url` (npm checks it): Release · Tag would tag the bump and start a
 publish that fails. No repository in the organization may take the name
-`capsule-emit` again: that would break the Go module path
+`capsule-emit` again: that would break the old Go module path
 `github.com/action-state-group/capsule-emit/go` and every old link, which
 resolve only through GitHub's rename redirect.

@@ -29,9 +29,9 @@ trace. A capsule is content-addressed and independently checkable, so it can.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and outcome link and checks every producer signature it
-   finds — no account, no service, no network. A record carrying no signature at all is not failed by default — `capsule-emit verify` counts such
+   finds — no account, no service, no network. A record carrying no signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)); the one check outside it is
    the ledger's checkpoint against the transparency service; the Python API for
@@ -47,12 +47,12 @@ that's refused, every record verified offline:
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[langchain]"
+pip install "capsule-evidence[langchain]"
 python examples/langchain-listener/demo.py
 ```
 
 You'll watch it seal `planned → confirmed` for the call that works and
-`planned → failed` for the one that raises, each record `VALID` under the offline composed check (digest recompute and producer signature), and a fail-closed `capsule-emit evidence` render. The demo seals to a
+`planned → failed` for the one that raises, each record `VALID` under the offline composed check (digest recompute and producer signature), and a fail-closed `capsule-evidence evidence` render. The demo seals to a
 throwaway ledger and checks it for you; the step-by-step version of that code —
 and how to keep a ledger of your own — is under [Example](#example) below.
 
@@ -136,7 +136,7 @@ record 3: action_id='get_weather/...'     effect={'status': 'confirmed', ...} pa
 record 4: action_id='chain_completed/...' effect=None (root-run fyi capsule)
 ```
 
-`capsule-emit verify --store ./capsule-ledger --require-signature` → `4/4 VALID`.
+`capsule-evidence verify --store ./capsule-ledger --require-signature` → `4/4 VALID`.
 
 **Two tool calls in one turn (parallel `ToolNode`).** A turn where the model
 calls `get_weather` and `get_population` together: `ToolNode`'s default
@@ -235,7 +235,7 @@ tool capsules.
 ## Prerequisites
 
 ```shell
-pip install "capsule-emit[langchain]>=0.7.0"
+pip install "capsule-evidence[langchain]>=0.7.0"
 ```
 
 ## Example
@@ -254,9 +254,9 @@ wiring it to a model.
     os.environ.setdefault("CAPSULE_WITNESS", "off")  # see Network behavior
 
     from langchain_core.tools import tool
-    from capsule_emit import read_ledger
-    from capsule_emit.adapters.langchain_listener import LangChainCapsuleListener
-    from capsule_emit.verification import verify_capsule
+    from capsule_evidence import read_ledger
+    from capsule_evidence.adapters.langchain_listener import LangChainCapsuleListener
+    from capsule_evidence.verification import verify_capsule
 
     ledger_path = os.path.join(tempfile.mkdtemp(), "capsule-ledger")
 
@@ -320,7 +320,7 @@ record's own content. Passing `store=` lets it resolve the chain link. It does
 **not** check the producer signature — that is the second, separate check below.
 
 ```python
-from capsule_emit.verification import verify_capsule
+from capsule_evidence.verification import verify_capsule
 
 for record in records:
     verdict = verify_capsule(record, store=records)
@@ -342,7 +342,7 @@ To check a whole ledger, `verify_store(records)` returns a **list** of
 `VerificationResult` — one per record. Guard the empty case:
 
 ```python
-from capsule_emit.verification import verify_store
+from capsule_evidence.verification import verify_store
 
 results = verify_store(records)
 assert results and all(r.ok for r in results)
@@ -401,6 +401,6 @@ before you run this in production:
 ## Resources
 
 - [GitHub](https://github.com/action-state-group/capsule-evidence)
-- [PyPI](https://pypi.org/project/capsule-emit/)
+- [PyPI](https://pypi.org/project/capsule-evidence/)
 - [Specification](https://github.com/action-state-group/agent-action-capsule)
 - [Issue tracker](https://github.com/action-state-group/capsule-evidence/issues)

@@ -1,8 +1,8 @@
-# `capsule_emit.checkpoint` — the CLL (Checkpointed Local Log) core
+# `capsule_evidence.checkpoint` — the CLL (Checkpointed Local Log) core
 
 ## Default wiring (since 0.5.0)
 
-`capsule_emit.core._emit_capsule()` — the internal primitive `seal()` /
+`capsule_evidence.core._emit_capsule()` — the internal primitive `seal()` /
 `received()` (and the `who()`/`can()`/`did()`/`audit()` slot verbs nested in
 `seal()`) all wrap — wires this in **by default**
 — no opt-in code required. Every ledger you seal into participates in a
@@ -10,8 +10,8 @@ checkpoint/witness stream automatically:
 
 - **Cadence: 100 entries or 15 minutes, whichever comes first, both
   configurable.** Once a ledger accumulates
-  `capsule_emit.witness.DEFAULT_CADENCE_ENTRIES` (100) entries since its
-  last checkpoint — **or** `capsule_emit.witness.DEFAULT_CADENCE_SECONDS`
+  `capsule_evidence.witness.DEFAULT_CADENCE_ENTRIES` (100) entries since its
+  last checkpoint — **or** `capsule_evidence.witness.DEFAULT_CADENCE_SECONDS`
   (900) seconds have elapsed since the first unwitnessed entry after the
   last checkpoint — a signed peaks checkpoint over that ledger's MMR is
   built and registered with the witness Transparency Service at its
@@ -58,11 +58,11 @@ checkpoint/witness stream automatically:
 - **Lazy** — nothing above is imported or computed until a checkpoint is
   actually due. A caller who seals once and exits, or whose ledger
   never crosses the cadence threshold, pays zero cost: no MMR built, no
-  `capsule_emit.checkpoint` import, no network dependency touched. This is
-  what keeps `import capsule_emit` (and a single below-cadence sealing
+  `capsule_evidence.checkpoint` import, no network dependency touched. This is
+  what keeps `import capsule_evidence` (and a single below-cadence sealing
   call) exactly as cheap as before this default flipped on.
 
-**First-use notice.** `capsule-emit` prints one line to stderr, once per
+**First-use notice.** `capsule-evidence` prints one line to stderr, once per
 process, at the first `seal()` / `received()` call where witnessing is enabled —
 before the first byte ever leaves the process, not gated on a checkpoint
 actually being due (the default cadence is 100 entries, so a short-lived
@@ -86,6 +86,8 @@ endpoint (or add more) with `seal(..., witness_url=...)` or
 `CAPSULE_WITNESS_URL=…`; override the entry-count cadence with
 `CAPSULE_WITNESS_CADENCE_ENTRIES=…` and the age-based cadence with
 `CAPSULE_WITNESS_CADENCE_SECONDS=…`.
+A SQL ledger also needs `CAPSULE_WITNESS_DIRECTORY`; see
+[ledger.md](ledger.md#checkpoints-and-witnesses).
 
 ### Kill switch scope
 
@@ -93,7 +95,7 @@ endpoint (or add more) with `seal(..., witness_url=...)` or
 egress, not just the checkpoint stream.** It also gates:
 
 - **`status`'s stamp-fetch** — the read-only GET that re-checks a witness
-  receipt against the key the witness serves (see [Checking status](#checking-status---capsule-emit-status)
+  receipt against the key the witness serves (see [Checking status](#checking-status--capsule-evidence-status)
   below). It skips this network call whenever the kill switch is set, even
   if you didn't also pass `--offline` — `status ./capsule-ledger` on a process
   with `CAPSULE_WITNESS=off` never touches the network, full stop.
@@ -109,20 +111,31 @@ that a separately-configured legacy channel or a `status` call could quietly
 poke a hole in. A no-network test in CI asserts zero egress across all three
 paths simultaneously.
 
-**What trust tier this reaches — be precise.** A single-TS default checkpoint
-is **witnessed (single witness)**: it upgrades the stream from
-*self-attested* to third-party-checkable — the witness vouches that the
-records under this checkpoint **existed, in that order, and haven't been
-rewritten since** (existence + order + non-deletion). It does **not** vouch
-that the records' *content* is true, and it is **not** the *multi-witness,
-equivocation-resistant* tier described in
-[why anchoring makes it trustworthy](why-anchoring.md#be-precise-about-what-it-proves-and-doesnt)
-— that tier specifically requires witnesses a verifier can cross-check: the
-same checkpoint independently co-signed by, or registered to, more than one
-independently-operated log. Register the default checkpoint with more than
-one Transparency Service (`seal(..., witness_url=[url1, url2])` or a
-comma-separated `CAPSULE_WITNESS_URL`) to climb from single-witness to
-multi-witness; the zero-config default does not do this for you.
+**What trust tier this reaches — be precise.** A checkpoint registered with
+one witness is **witnessed (single witness)**: it upgrades the stream from
+*self-attested* to third-party-checkable. What a reader may rely on depends on
+what the witness's receipt says it did:
+
+- `observed-only`: this checkpoint, and so the records it commits to in their
+  order, **existed by the receipt's time**. It does not show that no record was
+  deleted or reordered before it, or that a later checkpoint from the producer
+  still contains them.
+- `mmr-verified`: the same, and the witness checked that this checkpoint
+  extends the one it saw before, so no record under that earlier one was
+  removed or reordered between the two. It says nothing about records that
+  never reached a checkpoint the witness saw, or that every witness or reader
+  saw the same history, and it relies on the witness being honest.
+
+Neither vouches that the records' *content* is true, and one witness is **not**
+the *multi-witness, equivocation-resistant* tier described in
+[why anchoring makes it trustworthy](why-anchoring.md#be-precise-about-what-it-proves-and-doesnt).
+That tier requires more than one independently-operated witness that **each
+check consistency**, and a reader who relies on the same witnesses as the other
+readers: a witness that checks consistency only stops the log showing different
+histories to those who rely on it. Registering with several services that only
+record the checkpoint (`observed-only`) does not rule out different histories.
+Name more than one with `seal(..., witness_url=[url1, url2])` or a comma-separated
+`CAPSULE_WITNESS_URL`; the zero-config default does not do this for you.
 
 ### More than one kind of witness: `cll`, `rekor`, `scrapi`
 
@@ -146,7 +159,7 @@ the envelope, so Rekor checks the plain signature over the DSSE pre-authenticati
 Each witness is registered independently. A failure is a warning and joins that witness's durable
 backlog (see "Witness outage" below), never a failed checkpoint.
 
-**Verifying plurality.** `capsule_emit.witness_bindings.verify_witnesses(checkpoint, witnesses,
+**Verifying plurality.** `capsule_evidence.witness_bindings.verify_witnesses(checkpoint, witnesses,
 directory=..., checkpoint_cose_hex=..., policy=WitnessPolicy(min_receipts=2,
 distinct_operators=True))` checks every receipt offline and reports each one: verified or not, why,
 and its grade. It then applies the policy. `directory` is a parsed
@@ -161,12 +174,15 @@ the Rekor key in its directory row; the entry's payload hash is this checkpoint'
 by this checkpoint's own key, so someone else logging our bytes under their key does not count.
 
 **Signing.** The default path signs checkpoints with the SAME persisted
-Ed25519 identity (`capsule_emit.signing.LocalKeypairSigner`) that signs
+key (`capsule_evidence.signing.LocalKeypairSigner`: ML-DSA-65 for a new key, or an
+existing Ed25519 key) that signs
 capsule content — resolved with the identical precedence `seal()` uses
 (`signer=`/`signing_key_path=`/`CAPSULE_SIGNING_KEY_PATH`/a key file next to
 the ledger). A checkpoint signed in one process therefore verifies in a
-later one, including by a stranger who holds only the checkpoint bytes (see
-"Bundle" below, and `checkpoint.verify_checkpoint_signature_offline`) — this
+later one: an Ed25519 one by a stranger who holds only the checkpoint bytes,
+an ML-DSA one by a stranger who also holds the public key (see
+"Bundle" below, and `checkpoint.verify_checkpoint_signature_offline`); either
+way this shows which key signed, not whose key it is — this
 replaced an earlier ephemeral, in-process-only HMAC key
 (`witness._AutoSigner`) specifically because that could never be verified
 again once the signing process exited. Use the manual API below with your
@@ -213,9 +229,9 @@ MUST list that label in `crit` ({{Section 3.1 of RFC9052}}) — a verifier
 that recognizes `cll-stub` treats the countersignature as conferring no
 witnessing; one that doesn't rejects it under `crit` processing. Either way
 the result is unwitnessed, never witnessed — exactly what `grade()`'s stub
-exclusion enforces here. `capsule_emit.checkpoint.STUB_MARKER` is
+exclusion enforces here. `capsule_evidence.checkpoint.STUB_MARKER` is
 `"cll-stub"`, matching the spec's name and value. What's still pending is
-the wire encoding, not the marker itself: capsule-emit's stub receipts are
+the wire encoding, not the marker itself: capsule-evidence's stub receipts are
 still a JSON placeholder (`register_checkpoint_stub`'s `receipt_b64`), not a
 real COSE_Sign1 countersignature — that lands with separate COSE-wire work.
 The placeholder already uses `cll-stub: true` (plus a `crit`-shaped list
@@ -226,14 +242,14 @@ marker's name or value — changes once COSE-wire work ships.
 ## Direct / manual use
 
 The primitives below remain independently usable, and stay opt-in in the
-original sense — nothing in `capsule_emit`'s top-level import path touches
-them; `import capsule_emit` alone never loads an MMR module, never pulls in
+original sense — nothing in `capsule_evidence`'s top-level import path touches
+them; `import capsule_evidence` alone never loads an MMR module, never pulls in
 a checkpoint dependency. Reach for this directly when you want your own
 cadence, your own persisted signing key, or a Transparency Service other than
 the default:
 
 ```python
-from capsule_emit.checkpoint import MmrLedger, CheckpointConfig, emit_checkpoint
+from capsule_evidence.checkpoint import MmrLedger, CheckpointConfig, emit_checkpoint
 ```
 
 ## What it is
@@ -257,7 +273,7 @@ Transparency Service (TS) for independent, third-party freshness evidence.
 
 ## Checkpoint/stamp persistence — the stamp is a log entry, not just an in-memory field
 
-Since 0.5.0, `capsule_emit.core._emit_capsule()`'s default wiring (`capsule_emit.witness`)
+Since 0.5.0, `capsule_evidence.core._emit_capsule()`'s default wiring (`capsule_evidence.witness`)
 writes every checkpoint it builds — signature, `mmr_size`, and whatever
 `witnesses` it collected — back into the *same ledger it covers*, as its own
 JSONL line:
@@ -273,37 +289,65 @@ JSONL line:
 This is not a re-issue of any capsule and does not change any capsule's
 `capsule_id` — it is a distinct entry that becomes an MMR leaf the *next*
 checkpoint's `mmr.sync()` folds in. The leaf is addressed by
-`CheckpointRecord.entry_digest()` — a hash over the *entire* persisted entry
-(`to_dict()`: signing body, `signature`, and `witnesses` alike) — not
+`CheckpointRecord.entry_digest()` — a hash over the whole `checkpoint`
+object (`to_dict()`: signing body, `signature`, and `witnesses` alike) — not
 `CheckpointRecord.digest()` (the signing-body-only value registered with the
 TS). That is what "checkpoint N's stamp is covered by checkpoint N+1" means
-in practice: the history carries the evidence of its own witnessing, so
-flipping or deleting a byte of a persisted stamp's `witnesses` changes its
-leaf and breaks the covering checkpoint's root, rather than that evidence
-living only in the `CheckpointRecord.witnesses` list of a process-local
-object a restart discards. Stamp entries never wake the cadence/idle
+in practice: the history carries the evidence of its own witnessing, rather
+than that evidence living only in the `CheckpointRecord.witnesses` list of a
+process-local object a restart discards. The covering checkpoint fixes the
+stamp's id, and `verify --store` recomputes that id from the stored
+`checkpoint` object (below), so changing a byte of a stamp's `witnesses` fails
+it. Stamp entries never wake the cadence/idle
 timer — they aren't written through `core._emit_capsule()`, so they never touch
 `witness.maybe_checkpoint`'s per-sealing-call counter *or* its age clock;
 persisting a stamp neither advances the entry count nor resets (nor starts)
 the 15-minute window (`python/tests/test_witness_stamp_persistence.py`,
 `python/tests/test_witness_idle_silence_and_age_cadence.py`).
 
-`kind`/`v` are the entry's format-version marker: `capsule_emit.ledger.read_ledger`
+`kind`/`v` are the entry's format-version marker: `capsule_evidence.ledger.read_ledger`
 filters `checkpoint_stamp` entries out by default, so every capsule-only
 consumer (the CLI, `ledger.view`/`view_chains`/`show`, `server`, `permalink`,
 `approval`, `holds`) keeps seeing exactly the capsule stream it always has,
-unaffected by this change. Use `capsule_emit.ledger.read_ledger_entries` to
+unaffected by this change. Use `capsule_evidence.ledger.read_ledger_entries` to
 read the raw file, stamps included — that's what the checkpoint layer's own
-MMR indexing (`capsule_emit.witness._JsonlLogSource.scan`) does, so stamp
+MMR indexing (`capsule_evidence.witness._JsonlLogSource.scan`) does, so stamp
 entries are indexed as leaves too.
 
-## Checking status — `capsule-emit status`
+### What `verify --store` checks in a bookkeeping line
+
+A checkpoint compares the ids, order and count of the entries it covers, not
+their content. So `verify --store` also recomputes the id of every checkpoint
+stamp, witness backfill and disclosure record it can read, and of every padding
+record that has content, and exits 1 naming the line when the content under an
+id has changed, or when such a line repeats a JSON member. A bare padding leaf,
+only `capsule_id` and `record_type`, has no content and is not checked.
+
+| Line | Its id covers | Its id does not cover |
+|---|---|---|
+| checkpoint stamp | the `checkpoint` object | `kind`, `v`, `checkpoint_cose` (a signed statement, compared with the ledger on the `ledger:` line) |
+| witness backfill | `checkpoint_entry_digest` and `witness` | any other member; the witness receipt is not verified here |
+| disclosure record | every member but `capsule_id`, `signature` and `key_id` | `signature`, `key_id`; the signature is not verified here |
+
+Releases up to 0.15.0 computed a disclosure record's id with `jcs-n`, which
+has since been withdrawn. Such a record reads `NOT CHECKED` and does not fail
+the run. A current record whose `canonicalization_id` was removed or changed
+fails; one that was changed in that way *and* otherwise edited cannot be told
+from an old one, and reads `NOT CHECKED`. In a SQL ledger, an opaque entry that
+only names one of these kinds, with no content under it, is not checked.
+
+A matching id does not show who wrote a line: whoever can rewrite a line can
+also rewrite its id. A signed checkpoint that covers the line catches that only
+if it was not removed or replaced along with the line, such as one a witness or
+the reader holds.
+
+## Checking status — `capsule-evidence status`
 
 ```bash
-capsule-emit status ./capsule-ledger              # renders text, re-checks the latest witness receipt
-capsule-emit status ./capsule-ledger --offline    # local-only, no network call
-capsule-emit status ./capsule-ledger --json       # machine-readable
-capsule-emit status ./capsule-ledger --verbose    # text, plus the checkpoint detail
+capsule-evidence status ./capsule-ledger              # renders text, re-checks the latest witness receipt
+capsule-evidence status ./capsule-ledger --offline    # local-only, no network call
+capsule-evidence status ./capsule-ledger --json       # machine-readable
+capsule-evidence status ./capsule-ledger --verbose    # text, plus the checkpoint detail
 ```
 
 The default text view speaks in receipts: how many are sealed, how many a
@@ -340,20 +384,35 @@ being down never hid the others having already advanced.
   "is_string", "count"}`, one per top-level `provenance` value the records
   declare (for example `"collector"`). `provenance` is the declared string;
   a declared value that is not a string (`"is_string": false`) is given as
-  display text: its JSON text, which for a malformed ledger may be a token
-  such as `NaN` that strict JSON does not accept. Records that declare none are one entry with `"declared":
+  display text: its JSON text. Records that declare none are one entry with `"declared":
   false` and `"provenance": null`, listed last.
+
+**What these counts include.** A receipt is a record `verify` and `ledger
+view` hold as capsule. `capsule_count`, both breakdowns above,
+`records_awaiting_checkpoint` and the text view's "receipts sealed",
+"witnessed" and "awaiting witness" count only those. So
+`records_awaiting_checkpoint` is the receipts awaiting a checkpoint: it can be
+0 while a newer held-apart position is not covered yet. `held_apart` is an
+object giving the number of positions held in each other class
+(`unsigned_capsule`, such as a `log()` entry, and `entry`, such as a record
+whose signature does not verify), `{}` when there is none; the text view
+prints them on one line under "receipts sealed", the same line `verify` and
+`ledger view` print. `status` takes no producer public keys. It reads the
+ones kept with a [SQL ledger](ledger.md#ml-dsa-records) record or beside the
+signing key, as `ledger view` and `verify` do; with neither, an ML-DSA record
+is held as `entry`. This is the producer signature only: a witness receipt is
+still checked under witness keys.
 
 The text view prints both splits under "receipts sealed", each under its own
 heading ("by provenance mode", "by declared provenance"), a declared value in
-quotes and an absent one as `not declared`. `capsule-emit verify --store`
+quotes and an absent one as `not declared`. `capsule-evidence verify --store`
 labels each record's line with the same two groups and splits its total by
 each.
 
 This is the CLI's read-verb family (`log`, `status`, `show`, `bundle`,
 `disclose`, `verify`): **reads never write.** Unless `--offline` is given,
 `status` makes exactly one kind of network call — a read-only GET of a
-Transparency Service's public key (`capsule_emit.checkpoint
+Transparency Service's public key (`capsule_evidence.checkpoint
 .verify_receipt_offline`) to re-check a witness receipt the ledger *already*
 holds for its latest checkpoint against the key that witness serves. That key
 comes from the witness itself, so the check is not independent: pass
@@ -373,7 +432,7 @@ Witnessing is default-on, so **outage handling is launch behavior, not an
 edge case.** When a configured witness is unreachable, the checkpoint it
 would have stamped is not lost, not silently dropped, and not stuck: it is
 already persisted as a self-attested log entry (see "Checkpoint/stamp
-persistence" above), and `capsule_emit.witness` retries it — per witness,
+persistence" above), and `capsule_evidence.witness` retries it — per witness,
 independently — the moment that witness comes back.
 
 **There is no separate queue file.** The durable "queue" is the ledger
@@ -391,6 +450,14 @@ confirmed IS that witness's pending backlog, computed fresh on demand
 - **A late stamp can't rewrite history**, so it is recorded as its own
   small `checkpoint_witness_backfill` ledger entry citing the original
   checkpoint's `entry_digest` — never a mutation of the original stamp.
+
+**What counts as confirmed.** When `CAPSULE_WITNESS_DIRECTORY` names a witness
+directory that holds a key for a witness's URL, a receipt (a checkpoint's own,
+or a `checkpoint_witness_backfill` line) settles that witness's backlog only
+if it verifies against the checkpoint under that key; a receipt that does not
+verify is ignored, so the checkpoint is sent again. With no directory, an
+unreadable one (which also warns) or none that lists a key for the URL, nothing
+can be verified, and the backlog trusts whoever can write the ledger.
 
 **Per-witness cursors.** With more than one witness configured,
 `witness.retry_pending_witness_stamps(ledger_path, ts_url=...)` drains each
@@ -411,11 +478,17 @@ wants to force a drain without waiting on the next sealing call can call
 `retry_pending_witness_stamps` directly.
 
 ```python
-from capsule_emit import witness
+from capsule_evidence import witness
 
 backlog = witness.checkpoint_witness_backlog(ledger_path, ["https://witness.example"])
 witness.retry_pending_witness_stamps(ledger_path, ts_url="https://witness.example")
 ```
+
+A checkpoint signed with an ML-DSA key reaches the witness with that key. A key
+at the ledger's default path (or `CAPSULE_SIGNING_KEY_PATH`) is found; for a key
+set with `signing_key_path=`, pass its public keys to a retry made without a
+signer: `retry_pending_witness_stamps(ledger_path, ts_url=..., keys=keys)`
+(`capsule_evidence.keys.load_public_keys` reads the `.pub.pem` beside the key file).
 
 ## Fail-closed: `require_witness=True`
 
@@ -432,8 +505,8 @@ of a witness must be explicit, never silent.
 gives you that:
 
 ```python
-from capsule_emit import seal
-from capsule_emit.witness import WitnessRequiredError
+from capsule_evidence import seal
+from capsule_evidence.witness import WitnessRequiredError
 
 try:
     capsule = seal(payload, ledger=ledger_path, require_witness=True)
@@ -443,7 +516,7 @@ except WitnessRequiredError:
 
 Instead of the async, cadence-batched `maybe_checkpoint`, this forces an
 immediate, synchronous checkpoint (like `witness.push()`) covering the
-just-sealed capsule, and raises `capsule_emit.witness.WitnessRequiredError`
+just-sealed capsule, and raises `capsule_evidence.witness.WitnessRequiredError`
 unless a configured witness actually confirms it — whether because
 witnessing itself is disabled (`witness=False` / `CAPSULE_WITNESS=off`) or
 every configured Transparency Service was unreachable or returned no
@@ -451,6 +524,13 @@ receipt. The capsule is still sealed, signed, and appended to the ledger
 before this check runs (there is no rollback of an already-signed record),
 but the caller never gets back a normal, ok-looking `EmitResult` for a
 capsule that quietly stayed local-only.
+
+An ML-DSA signer's checkpoints are witnessed like an Ed25519 one's: the public
+key goes with the submission in `Checkpoint-Key`, which a witness needs for a
+log it holds no registered key for. Checking such a checkpoint takes that key. The witness checks against a key the
+submitter picked, so its receipt shows the checkpoint existed by that time under
+that key, not who holds the key.
+The `rekor` binding takes Ed25519 checkpoints only.
 
 `EmitResult.witness_outcome` names which of four states applied — distinct
 from the legacy, non-default `anchored`/`anchor_status` fields (unchanged,
@@ -472,23 +552,26 @@ document.
 
 The verification chain above (`checkpoint/emit.py`'s module docstring) is four
 separate, caller-composed primitives — inclusion, checkpoint signature, TS
-receipt, rollback/consistency. `capsule_emit.record_proof.record_proof()` assembles all
+receipt, rollback/consistency. `capsule_evidence.record_proof.record_proof()` assembles all
 of them, plus the record's own receipt and the *prior* checkpoint's
 consistency proof, into one standalone object for a single record — the
 the shape the public API defines:
 
 ```python
-from capsule_emit.record_proof import record_proof, verify_record_proof
+from capsule_evidence.record_proof import record_proof, verify_record_proof
 
 b = record_proof("capsule-ledger", capsule_id)   # or an unambiguous >=8-char prefix
 ok, errors = verify_record_proof(b)            # pure, offline, never raises
 ```
 
+`verify_record_proof()` opens no ledger, so for an ML-DSA record pass the
+producer's public key: `verify_record_proof(b, keys=[public_key])`.
+
 ### Anti-equivocation: verify with `record_proof()`, not `verify_input_digest()`
 
 Named explicitly here because it was the gap in the acceptance shape
 JamesCarnley's `projnanda/nandatown#217` review called out: **`verify_input_digest()`
-(`capsule_emit.verify`) is a plain JCS-SHA256 digest check of one payload
+(`capsule_evidence.verify`) is a plain JCS-SHA256 digest check of one payload
 against the value a capsule already claims to have sealed — it says nothing
 about the log, the checkpoint, or any witness.** It cannot tell you whether
 the capsule was ever entered into an append-only history, whether that
@@ -498,7 +581,7 @@ different party (equivocation). A verifier that only calls
 un-equivocated" is trusting exactly the weaker of the two primitives this
 library ships.
 
-**For anti-equivocation, verify with `capsule_emit.record_proof`** (`record_proof()` +
+**For anti-equivocation, verify with `capsule_evidence.record_proof`** (`record_proof()` +
 `verify_record_proof()`, above): it is the one primitive that actually chains a
 record to a signed checkpoint, an inclusion proof, a witness stamp, and the
 prior checkpoint's consistency proof — the full two-sided append bracket.
@@ -539,7 +622,7 @@ sight, and verify against that pin every time after — never against
 
 A record only becomes bundle-able once some checkpoint's `mmr_size` reaches
 it — `record_proof()` raises `RecordProofError` for a record still awaiting its first
-checkpoint (see `capsule_emit.status` for a read-only way to check that lag
+checkpoint (see `capsule_evidence.status` for a read-only way to check that lag
 first). `record_proof()` never caches anything: every call re-reads the ledger and
 re-derives the MMR fresh, so a bundle can be built by a completely different
 process than the one that sealed the record, at any later time, as long as
@@ -592,7 +675,7 @@ log id, constant per log; a reader still accepts the pre-02
 `<log_id>#<mmr_size>` form so stored checkpoints keep verifying) — lives in
 `cll.checkpoint.cose_wire`'s module docstring (the resolution here was to
 ship the mapping table, not rename
-`CheckpointRecord`'s own fields). `capsule_emit.checkpoint.cose_wire` is a
+`CheckpointRecord`'s own fields). `capsule_evidence.checkpoint.cose_wire` is a
 deprecated alias for the same module — import `cll.checkpoint.cose_wire`
 directly.
 
@@ -606,11 +689,11 @@ merely asserted, not proven (same anti-REWRITE-not-anti-FORK honesty as
 `verify_record_proof`'s own consistency check above).
 
 ```python
-from capsule_emit.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 b = bundle("capsule-ledger", capsule_id)
 if b.checkpoint_cose is not None:
-    result = verify_checkpoint_cose_offline(b.checkpoint_cose)   # no capsule-emit trust needed
+    result = verify_checkpoint_cose_offline(b.checkpoint_cose)   # no capsule-evidence trust needed
     assert result.ok, result.errors
 ```
 
@@ -622,16 +705,16 @@ never fatal.
 ## Disclose — bundle's conscious sibling
 
 `record_proof` above is always safe — digests only, no producer decision needed.
-`capsule-emit disclose` is the deliberate, recorded act of handing
+`capsule-evidence disclose` is the deliberate, recorded act of handing
 **bundle plus content** to a named audience:
 
 ```bash
-capsule-emit disclose capsule-ledger <id|range> --audience auditor \
+capsule-evidence disclose capsule-ledger <id|range> --audience auditor \
   --reveal <id>:agent_input=input.json --reveal <id>:agent_output=output.json
 ```
 
 ```python
-from capsule_emit.disclose import disclose, verify_disclosure
+from capsule_evidence.disclose import disclose, verify_disclosure
 
 d = disclose(
     "capsule-ledger", capsule_id, audience="auditor",
@@ -669,7 +752,7 @@ its own database keeps passing `reveal`. When both are given, a field in
 `reveal` wins over the store's copy:
 
 ```python
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 
 store = SqliteArtifactStore(conn, "originals", [producer_public_key])
 d = disclose("capsule-ledger", f"{first}..{last}", audience="auditor", store=store)
@@ -689,7 +772,7 @@ disclosure. The ledger itself keeps no originals, whether it is `./capsule-ledge
 `LegacyLedger` as `store` is refused; see
 [legacy-ledger.md](legacy-ledger.md#disclosing-originals). With a store,
 `payloads="selected"` discloses every original the store holds for the
-selection, plus `reveal`. The `capsule-emit disclose` command takes no store
+selection, plus `reveal`. The `capsule-evidence disclose` command takes no store
 yet: it reads originals only from `--reveal`.
 
 **One file says who sees which fields.** Instead of `--audience` and
@@ -711,7 +794,7 @@ own:
 ```
 
 ```bash
-capsule-emit disclose capsule-ledger <id> --policy policy.json --recipient customer \
+capsule-evidence disclose capsule-ledger <id> --policy policy.json --recipient customer \
   --reveal <id>:agent_output=output.json --out customer.json
 ```
 
@@ -755,13 +838,27 @@ d = disclose("capsule-ledger", capsule_id, policy_text=policy_json, recipient="c
   `--out` or stdout and no disclosure record is appended; the check runs on
   every selected record before anything is sealed.
 
+A selection that names no record (such as `,`) is refused and appends
+nothing. `disclose` never deletes the `--out` file: if recording or writing
+fails after it was created, the message says it is incomplete. An append can
+fail after its record has landed; the message gives the command that shows
+whether it did, and running `disclose` again then records the disclosure a
+second time. The disclosure record is appended before `--out` is written, because
+the record is the act and the file is a copy of it: if the write fails,
+`disclose` exits 1 and says which record the ledger already holds. `--out`
+never overwrites: a path that already exists is refused before anything is
+recorded, so the ledger cannot be written over under any of its names. A pipe,
+or `/dev/stdout` when it is a pipe or a terminal, receives the disclosure alone
+(the summary goes to stderr); to redirect into a file, use `--json` without
+`--out`.
+
 **The act seals its own receipt.** `disclose()` builds one
-`capsule_emit.disclosure.build_disclosure_envelope` per selected record
+`capsule_evidence.disclosure.build_disclosure_envelope` per selected record
 (the existing single-capsule payload primitive — see `disclosure.py`), then
 appends a **disclosure record** — who disclosed what range to which
 audience, when — to the SAME ledger, signed with the same producer
 `Signer` `seal()` uses (`kind: "disclosure_record"`,
-`capsule_emit.ledger.DISCLOSURE_RECORD_KIND`, declaring `canonicalization_id: "jcs"`). It becomes an MMR leaf like
+`capsule_evidence.ledger.DISCLOSURE_RECORD_KIND`, declaring `canonicalization_id: "jcs"`). It becomes an MMR leaf like
 any other entry the next time a checkpoint covers it: disclosures are
 receipts too, and the audit trail of showing evidence is part of the
 history. It is excluded from `read_ledger()` (and therefore `ledger
@@ -783,7 +880,7 @@ payload names itself the same way a tampered bundle does.
 
 `CheckpointConfig.ts_urls` defaults to an **empty list** — nothing is
 registered anywhere until you set one. (This is the manual API described in
-this section; `capsule_emit.core._emit_capsule()`'s own default path above does not
+this section; `capsule_evidence.core._emit_capsule()`'s own default path above does not
 use `CheckpointConfig` — it resolves its endpoint the same way the anchor
 does, via `witness_url=` / `CAPSULE_WITNESS_URL`, with no default.) A free
 public witness runs at `witness.agentactioncapsule.org` (a separate, live
@@ -794,7 +891,7 @@ conforming SCITT Transparency Service can be substituted — nothing here is
 tied to one operator.
 
 ```python
-from capsule_emit.checkpoint import CheckpointConfig, due_for_checkpoint, lag_exceeded
+from capsule_evidence.checkpoint import CheckpointConfig, due_for_checkpoint, lag_exceeded
 
 cfg = CheckpointConfig(cadence_entries=100, cadence_seconds=900, max_lag_entries=200)
 # cfg.ts_urls == [] until you set it — e.g. cfg.ts_urls = ["https://witness.agentactioncapsule.org"]
@@ -816,7 +913,7 @@ wiring's idle-silence guarantee above.
 ## Minimal example
 
 ```python
-from capsule_emit.checkpoint import MmrLedger, emit_checkpoint
+from capsule_evidence.checkpoint import MmrLedger, emit_checkpoint
 
 class MySigner:
     def __init__(self, key_id, secret):

@@ -1,6 +1,6 @@
 # Contributing to capsule-evidence
 
-This repository, `capsule-evidence` (published as the `capsule-emit` packages),
+This repository, `capsule-evidence` (published as the `capsule-evidence` packages),
 is the **producer/emission layer** for the Agent Action Capsule
 specification ([`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule)).
 Contributions are welcome.
@@ -30,7 +30,7 @@ No CLA is required — the DCO is the whole agreement.
 2. **Neutrality is enforced.** A CI gate scans every PR for a reserved-vocabulary
    set (held in a repo secret, not listed here). Keep contributions vendor-neutral;
    describe *a compatible enforcement gateway* generically rather than naming one.
-3. **The spec is the source of truth.** When `capsule-emit` and the
+3. **The spec is the source of truth.** When `capsule-evidence` and the
    [`agent-action-capsule`](https://github.com/action-state-group/agent-action-capsule)
    draft disagree, fix the implementation or open an issue against the spec —
    never let the two silently diverge. A capsule produced here MUST verify with
@@ -59,17 +59,14 @@ python examples/quickstart_demo.py # the 5-minute acceptance demo
 
 ## Before you push
 
-Before every push: `scripts/check.sh` (about 4 min on an 18-core Apple-silicon
-Mac; its steps run in parallel lanes). Before pushing a change to
-`examples/a2a-ap2/boundary-seal/`, or to an adapter whose tests need its
-framework (`.github/scripts/python_extras_tests.sh --list`), also
-`scripts/check.sh --full` (the same, plus network access to the live anchor and
-each adapter's tests with its framework installed). Both need Docker, Go, rustup and uv; the script's header
-lists every prerequisite and what it cannot run locally. Pull requests run only
-the fast set; producer interoperability, the clean-room install, the artifact
-store interlock, the examples (`.github/scripts/examples.sh`), TypeScript on Node 22, the
-Rust tests on macOS and the Python adapter tests that need their framework run
-nightly and on main.
+Before every push: `scripts/check.sh`. It runs the repository lints, then the
+lint, format, vet and tests of what your branch changes against `origin/main`
+(fetch first). Pull request CI runs the rest, path filtered to each job's
+inputs; `.asg-local-check` names the jobs. `scripts/check.sh --full` runs
+everything locally, including every language version, the interlocks, the
+examples, each adapter's tests with its framework and the A2A controls against
+the live anchor. Both need Docker, Go, rustup and uv; the script's header lists
+every prerequisite and what it cannot run locally.
 
 ## Releasing
 
@@ -83,9 +80,9 @@ take a log's checkpoint and return a receipt a verifier can check offline,
 with the keys those receipts are signed with. Anyone who runs one can add a
 row. No row is privileged, the maintainers' own included: rows are
 alphabetical by `name`, one per operator and endpoint, every row passes the
-same checks (`python -m capsule_emit.witness_directory witnesses.json`;
+same checks (`python -m capsule_evidence.witness_directory witnesses.json`;
 field shapes in `docs/schemas/witnesses.schema.json`), and
-`capsule_emit.witness_bindings.verify_witnesses` reads every row's keys the
+`capsule_evidence.witness_bindings.verify_witnesses` reads every row's keys the
 same way, with no built-in key for any service.
 
 Open the pull request with the directory-row template

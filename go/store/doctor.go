@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -149,12 +150,19 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 	}
 	b.mu.Lock()
 	findings, latest, err := b.doctorLocked(ctx, opts)
-	if err == nil && hasPolicy {
+	// The settings rows say what each switch sends, which a host's member
+	// overrides.
+	if err == nil && hasPolicy && b.responder.Pack == nil {
 		for _, row := range held.Rows() {
 			findings = append(findings, DoctorFinding{Check: DoctorSettingPrefix + row.Setting, State: DoctorStateAnswered, Detail: row.Value + ": " + row.Sends})
 		}
 	}
 	b.mu.Unlock()
+	pack := b.responder.Pack
+	if err == nil && pack != nil {
+		_, isCLL := b.commitments.(cllMaterialSource)
+		err = packDoctor(*pack, findings, isCLL, opts.Policy.servesStandardHistory(b.hasStandardHistory()))
+	}
 	if err != nil || opts.Probe == nil {
 		return findings, err
 	}
@@ -165,16 +173,24 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 	// never asked to issue one.
 	one := uint64(1)
 	coverage := Coverage{MinFreshness: &Freshness{Size: &one}}
-	cards, err := target.probe(ctx, opts.Probe, DoctorProbeCheckpoints, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: coverage})
-	if err != nil {
-		return nil, err
+	for _, ask := range []struct {
+		check, token string
+		request      EvidenceRequest
+	}{
+		{DoctorProbeCheckpoints, string(SubjectCheckpoints), EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: coverage}},
+		{DoctorProbeHistoryCard, DerivationHistoryCard2, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Derivation: DerivationHistoryCard2, Coverage: coverage}},
+	} {
+		if pack != nil && !pack.answers(RelationshipStranger, ask.token) {
+			findings = append(findings, DoctorFinding{Check: ask.check, State: DoctorStateOff, Detail: "the disclosure pack does not answer " + ask.token + " to a stranger, so it was not asked"})
+			continue
+		}
+		finding, err := target.probe(ctx, opts.Probe, ask.check, ask.request)
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, finding)
 	}
-	card, err := target.probe(ctx, opts.Probe, DoctorProbeHistoryCard, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Derivation: DerivationHistoryCard2, Coverage: coverage})
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, cards, card)
-	if b.standardHistory != nil && opts.As != DoctorAsStranger {
+	if b.hasStandardHistory() && opts.As != DoctorAsStranger {
 		std, err := b.doctorStandardCard(ctx, opts.Policy)
 		if err != nil {
 			return nil, err
@@ -191,7 +207,7 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 // evidence_request_answered record for the asker.
 func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (DoctorFinding, error) {
 	f := DoctorFinding{Check: DoctorProbeStandardCard, State: DoctorStateMismatch}
-	if !policy.servesStandardHistory(b.standardHistory) {
+	if !policy.servesStandardHistory(b.hasStandardHistory()) {
 		f.State = DoctorStateOff
 		f.Detail = "standard_history/1 is switched off by the policy: a signed requester is refused derivation_unsupported"
 		return f, nil
@@ -229,7 +245,7 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 		f.Detail = "standard_history/1 is served, but the book has no checkpoint to build the card at; a signed requester's ask would issue one, doctor does not"
 		return f, nil
 	}
-	g := gate{requester: "doctor-probe", relationship: view.relationship(""), policy: policy, standardHistory: true, refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
+	g := gate{requester: "doctor-probe", relationship: view.relationship(""), standardHistory: true, refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
 	// mayIssue is false: doctor never cuts a checkpoint.
 	d := decide(view, check, g, now, false)
 	switch {
@@ -243,9 +259,33 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 		f.Detail = fmt.Sprintf("the host cannot build the standard_history/1 card: %v", err)
 		return f, nil
 	}
-	if held, ok, err := policyInForce(log); err != nil {
+	held, heldOK, err := policyInForce(log)
+	if err != nil {
 		return f, err
-	} else if ok {
+	}
+	var summary *CompareResult
+	if reg := b.cardDerivations[DerivationStandardHistory]; reg.Derive != nil {
+		var policy []byte
+		if heldOK {
+			if policy, err = canonicalJSON(held); err != nil {
+				return f, err
+			}
+		}
+		result, err := reg.Compare(bytes.Clone(built.artifact), policy)
+		if err != nil || result == (CompareResult{}) {
+			f.State = DoctorStateNotChecked
+			f.Detail = "the host's standard_history/1 compare function gave no answer, so the card is not checked against the policy in force"
+			if err != nil {
+				f.Detail += ": " + err.Error()
+			}
+			return f, nil
+		}
+		if result.Mismatch != "" {
+			f.Detail = result.Mismatch
+			return f, nil
+		}
+		summary = &result
+	} else if heldOK {
 		if mismatch := cardDisagrees(built.artifact, held, b.standardHistory.HolderKind); mismatch != "" {
 			f.Detail = mismatch
 			return f, nil
@@ -253,6 +293,10 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 	}
 	f.State, f.Records, f.Card = DoctorStateMatch, []string{anchorDigest(anchor)}, built.artifact
 	f.Detail = "the standard_history/1 card a signed requester receives, whatever the tier, at the latest checkpoint; built in-process, not sent, so no record was sealed"
+	if summary != nil {
+		f.Detail += fmt.Sprintf("; window %s, %d deals counted", summary.Window, summary.Counted)
+		return f, nil
+	}
 	var card struct {
 		Window struct {
 			Months int  `json:"months"`
@@ -377,11 +421,11 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 	}
 
 	unsupported := "range and full_history are answered to no one except through a recipient-specific derivation"
-	if p0 := opts.Policy; p0.servesStandardHistory(b.standardHistory) {
+	if p0 := opts.Policy; p0.servesStandardHistory(b.hasStandardHistory()) {
 		unsupported += " or, to an authenticated requester, standard_history/1"
 	}
 	served := []string{"history_card/1", "history_card/2"}
-	if opts.Policy.servesStandardHistory(b.standardHistory) {
+	if opts.Policy.servesStandardHistory(b.hasStandardHistory()) {
 		served = append(served, "standard_history/1")
 	}
 	registered := slices.Sorted(maps.Keys(b.derivations))
@@ -409,6 +453,9 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 	if p.HistorySegments == "off" && p.RecordAtCompletion == "off" && p.Adjudications == "off" {
 		sharing = DoctorStateOff
 	}
+	if p.HistorySegments == "peers" {
+		switches += "; history_segments=peers was narrowed to counterparties: record bodies go only to the counterparty of every record a subject names; set history_segments to counterparties so the published policy says what is answered"
+	}
 	findings = append(findings,
 		DoctorFinding{Check: DoctorSharing, State: sharing, Detail: switches},
 		DoctorFinding{Check: DoctorPolicyCommitment, State: DoctorStateNotChecked, Detail: "this book publishes no commitment document, so whether the policy digest is in one is not checked"},
@@ -422,7 +469,7 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 		stranger = "refusals only: checkpoints, history_card/1 and history_card/2 are public, but there is no checkpoint to answer with; every other subject is refused not_authorized"
 	}
 	findings = append(findings, DoctorFinding{Check: DoctorStrangerView, State: DoctorStateAnswered, Detail: stranger})
-	identified := identifiedView(p, b.derivations, p.servesStandardHistory(b.standardHistory))
+	identified := identifiedView(p, b.derivations, p.servesStandardHistory(b.hasStandardHistory()))
 	if !isCLL {
 		identified = "refusals only: this book serves no anchors, so every request is refused"
 	}
@@ -436,9 +483,7 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 func identifiedView(p SharePolicy, derivations map[string]derivationEntry, standardHistory bool) string {
 	var view string
 	switch p.HistorySegments {
-	case "peers":
-		view = "what a stranger receives, plus the records, exchanges and correlations it asks for"
-	case "counterparties", "prospective":
+	case "counterparties", "prospective", "peers":
 		view = "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
 	default:
 		view = "what a stranger receives; record, exchange and correlation subjects are refused (history_segments=off)"

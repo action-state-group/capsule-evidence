@@ -37,11 +37,11 @@ from _stub_receipt import (
 )
 from agent_action_capsule.canonical import compute_capsule_id
 
-from capsule_emit import cli, seal, status, witness
-from capsule_emit import ledger as ledger_mod
-from capsule_emit.checkpoint.emit import CheckpointRecord
-from capsule_emit.record_proof import record_proof, verify_record_proof
-from capsule_emit.signing import verify_capsule_signature, verify_store_signed
+from capsule_evidence import cli, seal, status, witness
+from capsule_evidence import ledger as ledger_mod
+from capsule_evidence.checkpoint.emit import CheckpointRecord
+from capsule_evidence.record_proof import record_proof, verify_record_proof
+from capsule_evidence.signing import verify_capsule_signature, verify_store_signed
 
 # ---------------------------------------------------------------------------
 # Hermetic stub Transparency Service -- same shape as tests/test_bundle.py
@@ -174,7 +174,7 @@ def test_attack_forge_sig_reports_invalid_naming_the_record(tmp_path):
     # so this test would fail if the new check were over-broad.
     assert verify_store_signed([genuine])[0].ok is True
 
-    # CLI exercise, per acceptance: "CLI capsule-emit verify exercises it".
+    # CLI exercise, per acceptance: "CLI capsule-evidence verify exercises it".
     rc = cli.main(["verify", "--store", str(forged_ledger)])
     assert rc == 1
 
@@ -341,7 +341,7 @@ def test_attack45_file_forged_stamp_grades_self_attested_not_witnessed(tmp_path,
     stamp_after = next(e for e in entries_after if e.get("kind") == ledger_mod.CHECKPOINT_STAMP_KIND)
     cp_after = CheckpointRecord.from_dict(stamp_after["checkpoint"])
     assert len(cp_after.witnesses) == 1  # the forger's witness IS present...
-    from capsule_emit.checkpoint import Grade
+    from capsule_evidence.checkpoint import Grade
 
     assert cp_after.grade() == Grade.SELF_ATTESTED  # ...but presence alone no longer counts
 
@@ -368,7 +368,7 @@ def test_attack45_positive_control_genuine_stamp_still_grades_witnessed(two_chec
     stamp = next(e for e in entries if e.get("kind") == ledger_mod.CHECKPOINT_STAMP_KIND)
     cp = CheckpointRecord.from_dict(stamp["checkpoint"])
     assert len(cp.witnesses) == 1
-    from capsule_emit.checkpoint import Grade
+    from capsule_evidence.checkpoint import Grade
 
     assert cp.grade(ts_pubkey_pem=TEST_TS_PUBLIC_KEY_PEM) == Grade.WITNESSED
 
@@ -454,7 +454,7 @@ def test_attack_sophisticated_forger_correct_entry_hash_attacker_key_stays_self_
     stamp_after = next(e for e in entries_after if e.get("kind") == ledger_mod.CHECKPOINT_STAMP_KIND)
     cp_after = CheckpointRecord.from_dict(stamp_after["checkpoint"])
     assert len(cp_after.witnesses) == 1  # the forger's witness IS present, and IS a real receipt...
-    from capsule_emit.checkpoint import Grade
+    from capsule_evidence.checkpoint import Grade
 
     assert cp_after.grade() == Grade.SELF_ATTESTED  # ...but an attacker-chosen key never confers WITNESSED
 

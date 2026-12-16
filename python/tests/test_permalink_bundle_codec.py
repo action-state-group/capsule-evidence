@@ -5,7 +5,7 @@ permalink falls back to the pointer form instead of an unopenable URL.
 ``test-vectors/permalink-bundle/vectors.json`` pins each case's expected
 Bundle, its §9 fragment, its bundle digest and its pointer fragment. The
 fragments and digests were produced by agent-action-capsule's Go
-``bundle.EncodeFragment`` / ``canonical.JCS``, not by capsule-emit.
+``bundle.EncodeFragment`` / ``canonical.JCS``, not by capsule-evidence.
 """
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ from pathlib import Path
 import pytest
 from agent_action_capsule.bundle import build_unproven_bundle, bundle_digest, decode_fragment, verify_bundle
 
-from capsule_emit import seal
-from capsule_emit.cli import main as cli_main
-from capsule_emit.permalink import (
+from capsule_evidence import seal
+from capsule_evidence.cli import main as cli_main
+from capsule_evidence.permalink import (
     MAX_INLINE_URL_BYTES,
     PermalinkError,
     build_url,
@@ -48,7 +48,7 @@ def _fragment(url: str) -> str:
 
 
 def _unproven(capsules: list[dict], disclosures: dict | None = None, closure_depth: int | None = None) -> dict:
-    """The bundle ``capsule-emit permalink`` builds from capsule files."""
+    """The bundle ``capsule-evidence permalink`` builds from capsule files."""
     return build_unproven_bundle(
         capsules,
         root=capsules[-1]["capsule_id"],

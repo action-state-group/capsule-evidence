@@ -14,19 +14,19 @@
 
 mod common;
 
-use capsule_emit::anchor::AnchorClient;
-use capsule_emit::capsule::{
+use capsule_evidence::anchor::AnchorClient;
+use capsule_evidence::capsule::{
     fresh_store_nonce, seal, seal_local_record, CapsuleInput, ChainLink, LocalRecordHeader,
     SealError, STORE_NONCE_FIELD,
 };
-use capsule_emit::checkpoint::{
+use capsule_evidence::checkpoint::{
     verify_inclusion, CheckpointCadenceConfig, CheckpointRecord, CheckpointState, PaddingSink,
 };
-use capsule_emit::cose::{build_signed_statement, SignedStatementInput};
-use capsule_emit::jcs::compute_capsule_id;
-use capsule_emit::ledger::Ledger;
-use capsule_emit::padding::is_padding;
-use capsule_emit::timestamp::is_minute_granular;
+use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
+use capsule_evidence::jcs::compute_capsule_id;
+use capsule_evidence::ledger::Ledger;
+use capsule_evidence::padding::is_padding;
+use capsule_evidence::timestamp::is_minute_granular;
 use cll::mmr::{
     add_leaf, consistency_proof, leaf_count, leaf_hash, peaks, root_from_peaks, verify_consistency,
     MemoryNodeStore, NodeReader,
@@ -68,7 +68,7 @@ fn append_real(ledger: &Mutex<Ledger>, n: usize) -> String {
         relation: "follows".to_string(),
     });
     let mut capsule = seal(&input(n, chain)).unwrap();
-    capsule_emit::capsule::attach_producer_envelope(&mut capsule, &key()).unwrap();
+    capsule_evidence::capsule::attach_producer_envelope(&mut capsule, &key()).unwrap();
     ledger.append(&capsule, &statement(&capsule)).unwrap();
     capsule["capsule_id"].as_str().unwrap().to_string()
 }
@@ -124,7 +124,7 @@ fn lines(dir: &Path) -> Vec<Value> {
     std::fs::read_to_string(dir.join("capsules.jsonl"))
         .unwrap()
         .lines()
-        .map(|l| capsule_emit::jcs::decode_record(l.as_bytes()).unwrap())
+        .map(|l| capsule_evidence::jcs::decode_record(l.as_bytes()).unwrap())
         .collect()
 }
 
@@ -268,7 +268,7 @@ fn padding_stays_outside_the_chain_and_the_ledger_reloads_clean() {
 fn ledger_refuses_padding_on_the_chain_and_links_on_padding() {
     let dir = tempfile::tempdir().unwrap();
     let (mut ledger, _) = Ledger::open(dir.path()).unwrap();
-    let pad = capsule_emit::padding::build_padding_record().unwrap();
+    let pad = capsule_evidence::padding::build_padding_record().unwrap();
     assert!(ledger.append(&pad, &statement(&pad)).is_err());
 
     let mut linked = pad.clone();
@@ -288,8 +288,8 @@ fn a_restart_mid_bucket_never_double_pads() {
         // Crash mid-padding: two of the five padding records made it.
         let mut l = ledger.lock().unwrap();
         for _ in 0..2 {
-            let mut pad = capsule_emit::padding::build_padding_record().unwrap();
-            capsule_emit::capsule::attach_producer_envelope(&mut pad, &key()).unwrap();
+            let mut pad = capsule_evidence::padding::build_padding_record().unwrap();
+            capsule_evidence::capsule::attach_producer_envelope(&mut pad, &key()).unwrap();
             l.append_padding(&pad, &statement(&pad)).unwrap();
         }
     }

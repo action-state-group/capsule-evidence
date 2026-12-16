@@ -17,17 +17,17 @@ from test_litellm_listener import (  # helpers shared with the framework-free te
     _request_data,
 )
 
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 # ---------------------------------------------------------------------------
 # The shell — needs the real litellm wheel
 # ---------------------------------------------------------------------------
 
-litellm = pytest.importorskip("litellm", reason="needs capsule-emit[litellm]")
+litellm = pytest.importorskip("litellm", reason="needs capsule-evidence[litellm]")
 
 
 def _listener(tmp_path, **kw):
-    from capsule_emit.adapters.litellm_listener import LiteLLMCapsuleListener
+    from capsule_evidence.adapters.litellm_listener import LiteLLMCapsuleListener
 
     return LiteLLMCapsuleListener(
         operator="acme-co",
@@ -49,7 +49,7 @@ def test_shell_does_not_override_the_deny_capable_pre_call_hook(tmp_path):
     has given the record layer the power to reject a user's request."""
     from litellm.integrations.custom_logger import CustomLogger
 
-    from capsule_emit.adapters.litellm_listener import LiteLLMCapsuleListener
+    from capsule_evidence.adapters.litellm_listener import LiteLLMCapsuleListener
 
     for deny_capable in (
         "async_pre_call_hook",
@@ -90,7 +90,7 @@ def test_shell_success_hook_seals_the_chain(tmp_path):
 # -- the config-load path, through litellm's own loader ---------------------
 
 
-DOTTED = "capsule_emit.adapters.litellm_listener.proxy_handler_instance"
+DOTTED = "capsule_evidence.adapters.litellm_listener.proxy_handler_instance"
 
 
 def test_get_instance_fn_resolves_the_dotted_path(tmp_path, monkeypatch):
@@ -109,7 +109,7 @@ def test_the_class_is_rejected_by_litellms_loader(monkeypatch):
     """Why ``proxy_handler_instance`` exists at all: litellm refuses a class."""
     from litellm.proxy.common_utils.callback_utils import _loaded_callback_or_raise
 
-    from capsule_emit.adapters.litellm_listener import LiteLLMCapsuleListener
+    from capsule_evidence.adapters.litellm_listener import LiteLLMCapsuleListener
 
     with pytest.raises(ValueError) as exc:
         _loaded_callback_or_raise(entry="x.y.Z", loaded=LiteLLMCapsuleListener)
@@ -331,7 +331,7 @@ def test_completed_stream_still_seals_confirmed_without_partial_markers(tmp_path
 
 
 def test_disconnected_outcome_verifies_and_chains(tmp_path):
-    from capsule_emit.verification import verify_capsule
+    from capsule_evidence.verification import verify_capsule
     core = _core(tmp_path)
     core.on_success_core(_disconnect_kwargs(), RESPONSE)
     planned, outcome = _ledger(tmp_path)[-2:]

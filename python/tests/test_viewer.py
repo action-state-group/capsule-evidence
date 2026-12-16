@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Tests for capsule_emit.viewer — capsule-native ledger viewer.
+"""Tests for capsule_evidence.viewer — capsule-native ledger viewer.
 
 Covers:
 - _category(): rule_change for root memory_write, acknowledge_info_only for memory_delta, apply_candidate default
@@ -17,8 +17,8 @@ import json
 
 import pytest
 
-from capsule_emit import viewer
-from capsule_emit.viewer import _actor, _category, render_table
+from capsule_evidence import viewer
+from capsule_evidence.viewer import _actor, _category, render_table
 
 # ---------------------------------------------------------------------------
 # _category
@@ -73,6 +73,24 @@ def test_actor_confirms():
     result = _actor(cap, "confirmed", "approved", "confirms", "aabbccdd1234")
     assert "dispatched:aabbccdd" in result
     assert "confirmed" in result
+
+
+def test_actor_confirms_link_without_a_confirmed_effect():
+    result = _actor(_cap(), "dispatched", "approved", "confirms", "aabbccdd1234")
+    assert result == "agent [↑ dispatched:aabbccdd]"
+
+
+def test_a_confirmed_status_with_no_response_digest_is_not_applied():
+    row = viewer._row(
+        {"capsule_id": "ab" * 32, "effect": {"type": "write_order", "status": "confirmed"}, "chain": {"relation": "confirms", "parent_capsule_id": "cd" * 32}}
+    )
+    assert row["effect_status"] == "dispatched_unconfirmed"
+    assert "(confirmed)" not in row["actor"]
+
+
+def test_a_raw_status_of_applied_is_not_shown_as_applied():
+    row = viewer._row({"capsule_id": "ab" * 32, "effect": {"type": "write_order", "status": "applied", "response_digest": "cd" * 32}})
+    assert row["effect_status"] == "dispatched_unconfirmed"
 
 
 def test_actor_memory_delta():
@@ -243,7 +261,7 @@ def wicket_ledger(tmp_path):
 
 
 def test_cli_default_view_enhanced(wicket_ledger, capsys):
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     rc = main(["ledger", "view", str(wicket_ledger)])
     assert rc == 0
@@ -256,7 +274,7 @@ def test_the_html_pages_moved_to_capsule_viewer(wicket_ledger, capsys):
     """``ledger view --html`` and ``render_html`` are capsule-viewer's
     (``python -m capsule_viewer.ledger``), and so is ``report``; the terminal
     table stays."""
-    from capsule_emit.cli import main
+    from capsule_evidence.cli import main
 
     with pytest.raises(SystemExit) as exc:
         main(["ledger", "view", str(wicket_ledger), "--html", "out.html"])
@@ -267,4 +285,132 @@ def test_the_html_pages_moved_to_capsule_viewer(wicket_ledger, capsys):
     with pytest.raises(SystemExit) as exc:
         main(["report", str(wicket_ledger)])
     assert exc.value.code == 2
-    assert importlib.util.find_spec("capsule_emit.evidence_report") is None
+    assert importlib.util.find_spec("capsule_evidence.evidence_report") is None
+
+
+def _quickstart_seal(ledger, **over):
+    """The README quickstart's seal() call, into ``ledger``."""
+    from capsule_evidence import seal
+
+    return seal(
+        {"vendor": "Frobozz Supply", "total": "1240.19"},
+        action="write_order",
+        operator="acme-co",
+        developer="po-agent@v1",
+        agent_output={"po_id": "PO-7781"},
+        model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
+        ledger=ledger,
+        witness=False,
+        **over,
+    )
+
+
+def test_quickstart_view_never_calls_a_dispatched_effect_applied(tmp_path, capsys):
+    from capsule_evidence.cli import main
+
+    ledger = str(tmp_path / "capsule-ledger")
+    sent = _quickstart_seal(ledger, verdict="executed", effect={"type": "write_order", "status": "dispatched"})
+    assert main(["ledger", "view", ledger]) == 0
+    row = next(line for line in capsys.readouterr().out.splitlines() if sent.capsule_id[:14] in line)
+    assert "write_order:dispatched_unconfirmed" in row
+    assert "applied" not in row
+
+    confirmed = _quickstart_seal(
+        ledger,
+        verdict="confirmed",
+        effect={"type": "write_order", "status": "confirmed", "response_digest": "ab" * 32},
+        confirms=sent.capsule_id,
+    )
+    assert main(["ledger", "view", ledger]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    first = next(line for line in lines if line.split()[:1] == [sent.capsule_id[:14]])
+    second = next(line for line in lines if line.split()[:1] == [confirmed.capsule_id[:14]])
+    # The confirmation does not rewrite what the first record says.
+    assert "write_order:dispatched_unconfirmed" in first
+    assert "write_order:applied" in second
+
+
+# ---------------------------------------------------------------------------
+# A changed record whose fields were retyped (#835)
+# ---------------------------------------------------------------------------
+
+_RETYPED = [
+    ("effect", "not-an-object"),
+    ("disposition", ["x"]),
+    ("chain", 7),
+    ("model_attestation", "not-an-object"),
+    ("action_id", 12),
+    ("operator", {"a": 1}),
+    ("developer", ["d"]),
+    ("effect", {"status": ["x"], "type": 7}),
+    ("disposition", {"verdict_class": 3, "decision": 4}),
+    ("chain", {"relation": 5, "parent_capsule_id": 6}),
+    ("model_attestation", {"compute_attestation": "not-an-object"}),
+]
+
+
+def _retyped_ledger(tmp_path, monkeypatch, field, value):
+    from capsule_evidence import seal
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "ledger.jsonl"
+    cid = seal({"n": 0}, action="write_order", operator="acme-co", developer="po@v1", ledger=path).capsule_id
+    line = json.loads(path.read_text().split("\n")[0])
+    # The line holds the capsule as a dict in `capsule` or at the top level.
+    target = line.get("capsule") if isinstance(line.get("capsule"), dict) else line
+    target[field] = value
+    path.write_text(json.dumps(line) + "\n")
+    return path, cid
+
+
+@pytest.mark.parametrize(("field", "value"), _RETYPED)
+def test_ledger_view_prints_a_retyped_record_with_its_failure_line(tmp_path, monkeypatch, capsys, field, value):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, field, value)
+    try:
+        main(["ledger", "view", str(path)])
+    except SystemExit:
+        pass
+    out = capsys.readouterr().out
+    assert cid[:12] in out
+    assert "✗" in out, out
+
+
+@pytest.mark.parametrize(("field", "value"), _RETYPED)
+def test_ledger_show_prints_a_retyped_record_with_its_failure_line(tmp_path, monkeypatch, capsys, field, value):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, field, value)
+    try:
+        main(["ledger", "show", str(path), cid[:12]])
+    except SystemExit:
+        pass
+    out = capsys.readouterr().out
+    assert "this record fails verification" in out, out
+    assert f"capsule {cid}" in out
+
+
+def test_ledger_show_keeps_a_retyped_compute_attestation_visible(tmp_path, monkeypatch, capsys):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, "model_attestation", {"compute_attestation": "changed-value"})
+    try:
+        main(["ledger", "show", str(path), cid[:12]])
+    except SystemExit:
+        pass
+    assert "changed-value" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", [False, 0, [], ""])
+def test_ledger_show_keeps_an_empty_retyped_block_visible(tmp_path, monkeypatch, capsys, value):
+    from capsule_evidence.cli import main
+
+    path, cid = _retyped_ledger(tmp_path, monkeypatch, "model_attestation", {"compute_attestation": value})
+    try:
+        main(["ledger", "show", str(path), cid[:12]])
+    except SystemExit:
+        pass
+    out = capsys.readouterr().out
+    assert "compute_attestation:" in out
+    assert (f"    {value}" if isinstance(value, str) else f"    {value!r}") in out

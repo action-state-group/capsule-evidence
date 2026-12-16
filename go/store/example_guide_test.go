@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/capsule-emit/go/store"
+	"github.com/action-state-group/capsule-evidence/go/store"
 )
 
 // The Examples below are the paths of evidencebook's docs/GUIDE.md. Each reads a corpus

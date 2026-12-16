@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/testutil"
-	"github.com/action-state-group/capsule-emit/go/artifact/postgres"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
+	"github.com/action-state-group/capsule-evidence/go/artifact/postgres"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -183,5 +183,48 @@ func TestPostgresCallerRowAndRecordAreAtomic(t *testing.T) {
 			assert.Zero(t, rows)
 			require.ErrorIs(t, getErr, artifact.ErrNotFound)
 		}
+	}
+}
+
+// A duplicate inside a caller transaction: the identical record lets it commit
+// the caller's row; a different one is a conflict, and the caller's rollback
+// takes the row with it and leaves the stored record as it was.
+func TestPostgresCallerTransactionWithDuplicateRecord(t *testing.T) {
+	db, store, record, _ := regressionStore(t)
+	require.NoError(t, store.Put(t.Context(), record))
+	before, err := store.Get(t.Context(), record.CapsuleID)
+	require.NoError(t, err)
+	different := record
+	different.Artifacts = append([]artifact.Artifact(nil), record.Artifacts...)
+	require.NotEmpty(t, different.Artifacts)
+	different.Artifacts[0] = artifact.Artifact{
+		Name: record.Artifacts[0].Name, Binding: record.Artifacts[0].Binding, State: artifact.NeverRetained,
+	}
+	table := fmt.Sprintf("caller_dup_%d", time.Now().UnixNano())
+	_, err = db.ExecContext(t.Context(), `CREATE TABLE `+table+` (note text)`)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = db.Exec(`DROP TABLE ` + table) })
+	for _, step := range []struct {
+		record artifact.Record
+		want   error
+	}{{record, nil}, {different, artifact.ErrConflict}} {
+		tx, err := db.BeginTx(t.Context(), nil)
+		require.NoError(t, err)
+		_, err = tx.ExecContext(t.Context(), `INSERT INTO `+table+` VALUES ('x')`)
+		require.NoError(t, err)
+		err = store.PutTx(t.Context(), tx, step.record)
+		if step.want == nil {
+			require.NoError(t, err)
+			require.NoError(t, tx.Commit())
+		} else {
+			require.ErrorIs(t, err, step.want)
+			require.NoError(t, tx.Rollback())
+		}
+		var rows int
+		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM `+table).Scan(&rows))
+		assert.Equal(t, 1, rows)
+		after, err := store.Get(t.Context(), record.CapsuleID)
+		require.NoError(t, err)
+		assert.Equal(t, before, after)
 	}
 }

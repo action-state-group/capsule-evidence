@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A float is refused wherever it sits in the standard containers, even beside a
-non-JSON value (capsule-emit#431).
+non-JSON value (capsule-evidence#431).
 
 The legacy ``default=str`` fallback used to seal such a float via ``repr()``,
 which §5.1 forbids and ``verify_input_digest`` cannot reproduce. Only dict, list,
@@ -19,7 +19,7 @@ from typing import ClassVar
 import pytest
 from agent_action_capsule.canonical import FloatInDigestError
 
-from capsule_emit.core import _digest
+from capsule_evidence.core import _digest
 
 
 @dataclass(frozen=True)
@@ -220,7 +220,7 @@ def test_walk_runs_no_user_code(salt):
     if salt is not None:
         expected_raw += "|" + salt
     assert _digest(sortable, salt=salt) == hashlib.sha256(expected_raw.encode()).hexdigest()
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     _ARMED[0] = True
     try:
@@ -230,7 +230,7 @@ def test_walk_runs_no_user_code(salt):
 
 
 def test_walk_labels_found_float_without_formatting_hostile_keys():
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     key = _hostile(int, 1)
     assert deep_float_path({key: [1.5]}) == "<key>[0]"
@@ -243,7 +243,7 @@ def test_walk_labels_found_float_without_formatting_hostile_keys():
 class _RaisingMeta(type):
     """A metaclass whose ``__getattr__`` raises once armed (the ``@dataclass``
     decorator itself probes the class, so it is armed after class creation): the
-    walk must decide dataclass-ness without reaching it (capsule-emit#435)."""
+    walk must decide dataclass-ness without reaching it (capsule-evidence#435)."""
 
     armed = False
 
@@ -279,7 +279,7 @@ class _Pseudo:
 
 
 def test_metaclass_getattr_never_runs():
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     _RaisingMeta.armed = True
     try:
@@ -292,7 +292,7 @@ def test_metaclass_getattr_never_runs():
 
 
 def test_dataclass_classvar_and_initvar_are_not_walked():
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     assert deep_float_path({"d": _Pseudo()}) is None
 
@@ -314,7 +314,7 @@ class _DcHostileAttr(metaclass=_HostileGetattribute):
 
 
 def test_metaclass_getattribute_never_runs():
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     plain = _HostileGetattribute("P", (), {})
     _HostileGetattribute.armed = True
@@ -382,7 +382,7 @@ class _NotAField:
 
 
 def test_walk_skips_descriptor_fields_and_odd_dataclass_fields():
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     d = _DescField(y=1.5)
     _Desc.ran = False  # the dataclass __init__ itself reads the default once
@@ -414,7 +414,7 @@ class _InitFalseChild(_InitFalse):
 
 
 def test_init_false_class_level_default_is_walked():
-    from capsule_emit.pydantic_payload import deep_float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     assert deep_float_path({"a": _InitFalse()}) == "a.rate"
     assert deep_float_path({"a": _InitFalseTuple()}) == "a.rate[0]"

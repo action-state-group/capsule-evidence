@@ -2,7 +2,7 @@
 
 Demonstrates how an A2A callee seals a neutral capsule on every payment action using
 [Agent Action Capsule](https://agentactioncapsule.org) +
-[capsule-emit](https://pypi.org/project/capsule-emit/).
+[capsule-evidence](https://pypi.org/project/capsule-evidence/).
 
 ## Compose framing
 
@@ -37,7 +37,7 @@ digests leave the process.
 ## Quick start
 
 ```bash
-pip install "capsule-emit"
+pip install "capsule-evidence"
 cd examples/a2a-ap2
 python run_example.py
 ```

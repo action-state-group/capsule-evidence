@@ -26,9 +26,9 @@ from _stub_receipt import (
     checkpoint_entry_hash,
 )
 
-import capsule_emit.core as core
-from capsule_emit import seal, witness
-from capsule_emit.checkpoint import Grade
+import capsule_evidence.core as core
+from capsule_evidence import seal, witness
+from capsule_evidence.checkpoint import Grade
 
 
 class _StubWitnessTSHandler(http.server.BaseHTTPRequestHandler):
@@ -166,6 +166,8 @@ def test_witness_url_list_fans_out_to_every_endpoint(tmp_path, two_stub_ts, monk
 
     key = witness._resolve_key(str(ledger))
     state = witness._states[key]
+    # A stub fills `received` before it answers; the record is appended after.
+    _wait_for(lambda: len(state.prev.witnesses) == 2)
     assert len(state.prev.witnesses) == 2, "checkpoint should carry one WitnessRecord per endpoint"
     urls_recorded = {w.ts_url for w in state.prev.witnesses}
     assert urls_recorded == {url_a, url_b}
@@ -246,6 +248,7 @@ def test_one_valid_stamp_grades_witnessed_even_if_another_endpoint_fails(
 
     key = witness._resolve_key(str(ledger))
     state = witness._states[key]
+    _wait_for(lambda: len(state.prev.witnesses) == 1)
     assert len(state.prev.witnesses) == 1, "only the live endpoint should have stamped"
     assert state.prev.grade(ts_pubkey_pem=TEST_TS_PUBLIC_KEY_PEM) == Grade.WITNESSED, (
         "any-of semantics: one valid stamp is enough to grade witnessed, "
@@ -269,7 +272,7 @@ def test_first_use_notice_prints_once_with_disable_instructions(tmp_path, stub_t
     time.sleep(0.1)  # let the notice print land before we capture it
 
     err = capsys.readouterr().err
-    assert err.count("capsule-emit: witnessing is on for this process") == 1
+    assert err.count("capsule-evidence: witnessing is on for this process") == 1
     assert "/checkpoints" in err
     assert ts_url in err
     assert "witness=False" in err
@@ -283,7 +286,7 @@ def test_first_use_notice_prints_once_with_disable_instructions(tmp_path, stub_t
     time.sleep(0.1)
 
     err_after = capsys.readouterr().err
-    assert "capsule-emit: witnessing is on for this process" not in err_after, (
+    assert "capsule-evidence: witnessing is on for this process" not in err_after, (
         "the first-use notice must print at most once per process"
     )
 
@@ -300,7 +303,7 @@ def test_first_use_notice_printed_at_first_seal_before_any_checkpoint_is_due(tmp
     seal(None, action="single-shot", operator="acme", anchor=False, ledger=ledger, witness_url=ts_url)
 
     err = capsys.readouterr().err
-    assert "capsule-emit: witnessing is on for this process" in err
+    assert "capsule-evidence: witnessing is on for this process" in err
     assert received == [], "no checkpoint should actually be due yet at this cadence"
 
 
@@ -319,7 +322,7 @@ def test_first_use_notice_exact_text_snapshot(tmp_path, stub_ts_single, capsys):
 
     err = capsys.readouterr().err.strip()
     assert err == (
-        "capsule-emit: witnessing is on for this process -- once a checkpoint "
+        "capsule-evidence: witnessing is on for this process -- once a checkpoint "
         "is due, a signed checkpoint of your log (its size, a root hash, and a "
         f"timestamp -- never your capsule content) will be POSTed to {ts_url} "
         "at its /checkpoints route for independent witnessing. Disable with "

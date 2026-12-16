@@ -732,7 +732,7 @@ fn seal_sent_refuses_without_writing() {
     let unsafe_int = BTreeMap::from([("deal_x".to_string(), json!(9_007_199_254_740_992u64))]);
     for (name, members) in [
         ("an inline record header", &header),
-        ("a name capsule-emit refuses", &bad_name),
+        ("a name capsule-evidence refuses", &bad_name),
         ("a base-profile member", &base),
         ("a null member", &null),
         ("a float in a member", &float),

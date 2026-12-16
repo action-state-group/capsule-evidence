@@ -18,7 +18,7 @@ An OpenClaw agent records its actions through the
 4. Ask the agent to do something consequential and to record it, then to verify
    the record it made.
 
-Upgrading: if you installed the earlier skill, named `capsule-emit`, remove it
+Upgrading: if you installed the earlier skill, named `capsule-evidence`, remove it
 so the agent does not follow its old instructions. If the directory you start
 the server from has a `capsule_ledger.jsonl` with records not yet imported, and
 `CAPSULE_LEDGER` is unset, the server warns at startup and says how to keep one

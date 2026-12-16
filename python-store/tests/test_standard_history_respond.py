@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-import capsule_emit_store as eb
-from capsule_emit_store.staple import check_staple, staple
+import capsule_evidence_store as eb
+from capsule_evidence_store.staple import check_staple, staple
 
 VECTORS = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "standard-history-respond" / "vectors.json"
 V = json.loads(VECTORS.read_text())
@@ -30,7 +30,7 @@ def _host_inputs(anchor: eb.Checkpoint, records: list[eb.Record]) -> tuple[dict,
     return {"digest": V["policy_digest"], "window": {"months": V["policy_months"]}}, deals
 
 
-def _book(holder_kind: str, source: bool) -> eb.Book:
+def _book(holder_kind: str, source: bool, **kwargs: Any) -> eb.Book:
     at = [datetime.fromisoformat(V["start"].replace("Z", "+00:00"))]
 
     def now() -> datetime:
@@ -40,7 +40,7 @@ def _book(holder_kind: str, source: bool) -> eb.Book:
     b = eb.Book(V["book_id"], V["operator"], signer=eb.Ed25519Signer(bytes.fromhex(V["signer_seed"])),
                 log_id=V["log_id"], log_key=eb.Ed25519Signer(bytes.fromhex(V["log_seed"])), now=now,
                 responder=eb.ResponderPolicy(refusal_policy=eb.REFUSAL_POLICY_SPECIFIC),
-                standard_history=eb.StandardHistorySource(holder_kind, _host_inputs) if source else None)
+                standard_history=eb.StandardHistorySource(holder_kind, _host_inputs) if source else None, **kwargs)
     for e in V["entries"]:
         b.append(eb.Entry(e["record_type"], EPISTEMIC[e["epistemic_type"]],
                           counterparty_ref=e.get("counterparty_ref", ""), statement=e.get("statement")))

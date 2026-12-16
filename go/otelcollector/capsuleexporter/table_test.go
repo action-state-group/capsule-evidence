@@ -109,7 +109,7 @@ func TestNeverEntersStayDenied(t *testing.T) {
 
 // The exported tables are detached copies: writing to them changes no later
 // block and no config validation, so semconv.source always describes the
-// table the block was built from (capsule-emit#586).
+// table the block was built from (capsule-evidence#586).
 func TestExportedTablesAreDetached(t *testing.T) {
 	leaked := NeverEnters[0]
 	const extraResource = "host.name"

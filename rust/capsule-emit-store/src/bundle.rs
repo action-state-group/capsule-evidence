@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use agent_action_capsule::bundle as aacbundle;
 use agent_action_capsule::canonical as aac_canonical;
+use agent_action_capsule::cosekey;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -301,8 +302,14 @@ struct StatementCheckpoint {
     key_id: String,
 }
 
-fn checkpoint_from_statement(statement: &[u8]) -> Result<StatementCheckpoint, BundleError> {
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(statement);
+fn checkpoint_from_statement(
+    statement: &[u8],
+    trusted: Option<&[cll::checkpoint::TrustedKey]>,
+) -> Result<StatementCheckpoint, BundleError> {
+    let verified = match trusted {
+        None => cll::checkpoint::verify_checkpoint_cose_offline(statement),
+        Some(keys) => cll::checkpoint::verify_checkpoint_cose_with_keys(statement, keys),
+    };
     let decoded = match verified.decoded {
         Some(d) if verified.ok => d,
         _ => {
@@ -348,6 +355,94 @@ pub(crate) fn strict_header(raw: &Value) -> Result<Map<String, Value>, String> {
 /// `findings`, and [`VerifiedBundle::fully_verified`] says whether
 /// everything passed.
 pub fn verify_bundle(data: &[u8]) -> Result<VerifiedBundle, BundleError> {
+    verify_bundle_under(data, &[])
+}
+
+/// The caller's keys as the Evidence Bundle verifier takes them (Go
+/// `bundleKeys`).
+#[derive(Default)]
+struct BundleKeys {
+    producers: Vec<cosekey::Key>,
+    /// `None` checks a checkpoint under the key it carries; `Some` (even
+    /// empty) only under these.
+    checkpoints: Option<Vec<cll::checkpoint::TrustedKey>>,
+}
+
+/// Binds each raw public key to the log the bundle's checkpoint names (Go
+/// `newBundleKeys`); with no log named (`log_id` empty) the keys bind to none
+/// and only resolve records. The key's algorithm follows its length: 32 bytes
+/// Ed25519, 1952 ML-DSA-65, 2592 ML-DSA-87.
+fn bundle_keys(log_id: &str, public_keys: &[Vec<u8>]) -> Result<BundleKeys, BundleError> {
+    let mut keys = BundleKeys::default();
+    if public_keys.is_empty() {
+        return Ok(keys);
+    }
+    if !log_id.is_empty() {
+        keys.checkpoints = Some(Vec::new());
+    }
+    for public in public_keys {
+        let alg = match public.len() {
+            32 => None,
+            1952 => Some(cosekey::ALG_MLDSA65),
+            2592 => Some(cosekey::ALG_MLDSA87),
+            n => {
+                return invalid(format!(
+                    "public key: {n} bytes is no Ed25519, ML-DSA-65 or ML-DSA-87 key"
+                ))
+            }
+        };
+        if let Some(trusted) = keys.checkpoints.as_mut() {
+            trusted.push(cll::checkpoint::TrustedKey {
+                log_id: log_id.to_string(),
+                public_key: public.clone(),
+            });
+        }
+        if let Some(alg) = alg {
+            keys.producers.push(cosekey::Key {
+                kty: cosekey::KTY_AKP,
+                alg,
+                crv: 0,
+                public: public.clone(),
+            });
+        }
+    }
+    Ok(keys)
+}
+
+/// [`verify_bundle`] for a bundle whose checkpoint is signed with ML-DSA, which
+/// names its key only by thumbprint (the bundle carries no public key), as
+/// capsule-evidence writes under its default (Go `VerifyBundleWithKeys`). Every key
+/// is accepted, on the caller's word, as a checkpoint key for the log the bundle
+/// names (an authenticated anchor means signed by a key you gave, not by whoever
+/// runs the log); a bundle that
+/// names none (one with no checkpoint) takes the keys as candidates for its
+/// composed members only. A key the caller supplies resolves a signature; it
+/// does not say whose key it is. Unlike [`verify_bundle`] it also runs the
+/// strict verifier's record signature check: a record whose producer signature
+/// fails is refused (a record the keys cannot resolve is not judged). A
+/// producer-selected bundle leaves its interval coverage "withheld", so its
+/// anchor is not reported authenticated. With no key given it is
+/// [`verify_bundle`].
+pub fn verify_bundle_with_keys(
+    data: &[u8],
+    public_keys: &[Vec<u8>],
+) -> Result<VerifiedBundle, BundleError> {
+    verify_bundle_under(data, public_keys)
+}
+
+fn verify_bundle_under(
+    data: &[u8],
+    public_keys: &[Vec<u8>],
+) -> Result<VerifiedBundle, BundleError> {
+    if !public_keys.is_empty() {
+        // The keys only add authentication: the complete keyless verification
+        // runs first and its error is returned unchanged, so the keyed call never
+        // succeeds where `verify_bundle` refuses. Plain `verify_bundle` accepts
+        // every bundle the keys exist for (an ML-DSA checkpoint it cannot
+        // authenticate, a bundle with no checkpoint), reporting the anchor
+        // unauthenticated.
+        verify_bundle_under(data, &[])?;
+    }
     if data.len() > MAX_BUNDLE_BYTES {
         return invalid(format!(
             "limit: bundle bytes: {} over {MAX_BUNDLE_BYTES}",
@@ -381,7 +476,47 @@ pub fn verify_bundle(data: &[u8]) -> Result<VerifiedBundle, BundleError> {
             "limit: witness receipts: {receipts} over {MAX_BUNDLE_RECEIPTS}"
         ));
     }
-    let result = aacbundle::verify_bundle(&decoded);
+    // The keys bind to the log the checkpoint names, read from the tree the
+    // limits above already admitted.
+    let log_id = tree
+        .get("checkpoint")
+        .and_then(|c| c.get("log_id"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let keys = bundle_keys(log_id, public_keys)?;
+    if !public_keys.is_empty() {
+        // A caller that gives keys wants the signatures judged: a record whose
+        // producer signature fails is refused, not read beside a passing
+        // checkpoint. A record the keys cannot resolve stays withheld, as in the
+        // strict verifier.
+        let strict = match &keys.checkpoints {
+            None => aacbundle::verify_bundle_strict_with_keys(
+                &decoded,
+                &aacbundle::StrictOptions::default(),
+                &keys.producers,
+            ),
+            Some(trusted) => aacbundle::verify_bundle_strict_with_checkpoint_keys(
+                &decoded,
+                &aacbundle::StrictOptions::default(),
+                &keys.producers,
+                trusted,
+            ),
+        };
+        if let Some(claim) = strict.claim("signatures") {
+            if claim.status == "fail" {
+                return invalid(format!("bundle record signatures: {:?}", claim.findings));
+            }
+        }
+    }
+    let result = match &keys.checkpoints {
+        None => aacbundle::verify_bundle(&decoded),
+        Some(trusted) => aacbundle::verify_bundle_with_checkpoint_keys(
+            &decoded,
+            &aacbundle::BundleOptions::default(),
+            &keys.producers,
+            trusted,
+        ),
+    };
     let mut out = VerifiedBundle {
         bytes: data.to_vec(),
         claims: BundleClaims {
@@ -443,7 +578,7 @@ pub fn verify_bundle(data: &[u8]) -> Result<VerifiedBundle, BundleError> {
             let Some(statement) = raw_url_base64(&out.anchor.cose) else {
                 return invalid("checkpoint statement: not base64url");
             };
-            let cp = checkpoint_from_statement(&statement)?;
+            let cp = checkpoint_from_statement(&statement, keys.checkpoints.as_deref())?;
             if cp.root != out.anchor.root
                 || cp.tree_size != out.anchor.mmr_size
                 || cp.log_id != out.log_id

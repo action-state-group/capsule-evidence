@@ -42,11 +42,11 @@ an outside party a reference to check those ids against.
    and still matches its checkpoint. What an outside party can check the key
    holder against is an accepted external checkpoint — see
    [Network behavior](#network-behavior).
-3. **You re-check it offline.** `capsule-emit verify --store <ledger>`
+3. **You re-check it offline.** `capsule-evidence verify --store <ledger>`
    recomputes every digest and checks every producer signature it
    finds — no account, no service, no network. It runs the format's reference
    payload verifier plus the producer-envelope check; a record carrying no
-   signature at all is not failed by default — `capsule-emit verify` counts such
+   signature at all is not failed by default — `capsule-evidence verify` counts such
    records in a one-line summary after the tally, and, from 0.8.3, `--require-signature`
    fails them (`INVALID`, exit 1) for ledgers whose producer always signs ([#185](https://github.com/action-state-group/capsule-evidence/issues/185)), and the one check outside it
    is the ledger's checkpoint against the transparency service — see
@@ -64,7 +64,7 @@ declines an over-limit order, a raise routed through the `on_tool_error_callback
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
 python -m venv .venv && . .venv/bin/activate
-pip install "capsule-emit[adk]"
+pip install "capsule-evidence[adk]"
 python examples/adk-capsule/demo.py
 ```
 
@@ -75,7 +75,7 @@ you declared once at construction, `blocked` for the order the guard refused
 `executed` with the error as recorded output for the raise, and two
 `event_stream` records paired by function-call id despite the responses
 arriving in the wrong order. Every record `VALID` under the offline composed check (digest recompute and producer signature), then a
-fail-closed `capsule-emit evidence` render. The demo seals to a throwaway
+fail-closed `capsule-evidence evidence` render. The demo seals to a throwaway
 ledger and checks it for you; the wiring for your own agent is under
 [Path 1](#path-1--tool-callbacks) and [Path 2](#path-2--event-stream-tap) below.
 
@@ -136,11 +136,11 @@ a role/version tag, not personal data. What the adapter takes from `tool_context
   offline — an accepted witness checkpoint is the outside reference for that,
   and why the witness defaults on.
 - **Kinds of `verify` — don't conflate them.** Two checks live inside
-  `capsule-emit verify` — the digest recompute and the producer signature — and
+  `capsule-evidence verify` — the digest recompute and the producer signature — and
   both run offline. Checking the ledger's checkpoint against the transparency
   service is outside it, and that comparison is the outside check described
   under Network behavior.
-  Never quote a green `capsule-emit verify` as witness verification, and never
+  Never quote a green `capsule-evidence verify` as witness verification, and never
   read a valid signature as a name: it proves the key in the record signed it,
   not who holds the key — a ledger re-signed under a fresh key passes it, so does one with the signatures stripped, unless you pass `--require-signature`
   (0.8.3).
@@ -160,12 +160,12 @@ callback-only shim silently emits nothing for the (common) apps that consume the
 event stream and never register callbacks.
 
 ```bash
-pip install "capsule-emit[adk]"
+pip install "capsule-evidence[adk]"
 ```
 
 Developed and verified against `google-adk` 2.3.x on a production deployment; the
 10-minute proof above was re-run on `google-adk` 2.9.1 with the released
-`capsule-emit` 0.8.1 wheel. Event parsing is version-tolerant (accessor methods,
+`capsule-evidence` 0.8.1 wheel. Event parsing is version-tolerant (accessor methods,
 else `content.parts`) to absorb ADK's cross-version drift.
 
 ## Path 1 — tool callbacks
@@ -174,7 +174,7 @@ Pass the emitter's bound callbacks to the agent:
 
 ```python
 from google.adk.agents import LlmAgent
-from capsule_emit.adapters.adk import ADKCapsuleEmitter
+from capsule_evidence.adapters.adk import ADKCapsuleEmitter
 
 def write_order(vendor: str, total_usd: str) -> dict:
     """Place a purchase order."""
@@ -414,7 +414,7 @@ bounded by `max_pending` like the pairing map, not by `max_long_running`.
 
 ## Verify
 
-`capsule-emit verify --store <ledger>` runs the format's reference payload
+`capsule-evidence verify --store <ledger>` runs the format's reference payload
 verifier (every `capsule_id` recomputed from its canonical content) plus the
 producer-envelope check (a COSE_Sign1 signature over that id under the key the
 record names), offline. A green result means each record is internally

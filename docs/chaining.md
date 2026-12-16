@@ -24,7 +24,7 @@ below follows from that one fact.
 You build a trail by pointing each new capsule at its parent with `confirms=`:
 
 ```python
-from capsule_emit import seal
+from capsule_evidence import seal
 
 # the agent attempts the action
 attempt = seal({"po_id": "PO-7781"}, action="write_po", operator="acme-co", developer="po-agent@v1",
@@ -32,8 +32,7 @@ attempt = seal({"po_id": "PO-7781"}, action="write_po", operator="acme-co", deve
 
 # later, your system confirms it landed — chained to the attempt
 done = seal({"po_id": "PO-7781"}, action="write_po", operator="acme-co", developer="po-agent@v1",
-            verdict="confirmed",
-            effect={"type": "write_po", "status": "confirmed"},
+            effect={"type": "write_po", "status": "confirmed"},   # verdict stays "executed"
             confirms=attempt.capsule_id)        # ← chain.parent_capsule_id
 ```
 
@@ -80,12 +79,12 @@ compare it with the entry's `digest`.
 
 > For a same-stream target, `confirms=` writes `relation: "confirms"`; `relation=` picks another of the five
 > registered values (`follows`, `confirms`, `supersedes`, `epoch_opens`,
-> `duplicates`), and capsule-emit refuses any other. New values are registered
+> `duplicates`), and capsule-evidence refuses any other. New values are registered
 > first ([registry-extensible](going-deeper.md)), then written.
 
 ## Approvals close a blocked action: `supersedes`
 
-`capsule_emit.approval.seal_approval` seals a human approval (or denial)
+`capsule_evidence.approval.seal_approval` seals a human approval (or denial)
 chained to the blocked capsule it decides, with `relation: "supersedes"`. That
 is the registered terminal relation: the decision closes the blocked capsule's
 open state, whether it approves or denies.
@@ -129,7 +128,7 @@ value: an informational finding, never a rejection.
 
 Earlier releases and examples wrote some unregistered relation tokens. They are
 read as the registered value each meant, and nothing writes them any more
-(`capsule_emit.relations.LEGACY_RELATION_ALIASES`):
+(`capsule_evidence.relations.LEGACY_RELATION_ALIASES`):
 
 | Token | Read as | Where it came from |
 |---|---|---|

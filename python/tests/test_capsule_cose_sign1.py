@@ -19,8 +19,8 @@ and the closed chain-authentication gap (a tampered ``parent_capsule_id`` /
 """
 from __future__ import annotations
 
-from capsule_emit import seal, verify_capsule_signature
-from capsule_emit.canonicalization import compute_capsule_id
+from capsule_evidence import seal, verify_capsule_signature
+from capsule_evidence.canonicalization import compute_capsule_id
 
 
 def test_tampered_parent_capsule_id_invalidates_signature(tmp_path, monkeypatch):
@@ -99,7 +99,7 @@ def test_ledger_dedup_by_capsule_id_unchanged(tmp_path, monkeypatch):
     """[FLAG 4(a)] regression-confirm: ledger append/read-back by
     capsule_id is unaffected -- each seal() still mints a distinct,
     re-findable leaf keyed by its own capsule_id."""
-    from capsule_emit.ledger import read_ledger
+    from capsule_evidence.ledger import read_ledger
 
     monkeypatch.chdir(tmp_path)
     ledger = tmp_path / "ledger.jsonl"
@@ -125,7 +125,7 @@ def test_content_collision_within_one_producer_is_idempotent_not_dropped(tmp_pat
     base = seal({"amount": 1}, anchor=False, witness=False).capsule
     # Simulate re-minting byte-identical content with the SAME signer/key:
     # same capsule_id, same envelope (Ed25519 is deterministic, RFC 8032).
-    from capsule_emit.signing import resolve_signer, sign_producer_envelope
+    from capsule_evidence.signing import resolve_signer, sign_producer_envelope
 
     signer = resolve_signer(str(tmp_path / "capsule-ledger"))
     envelope_hex, key_id = sign_producer_envelope(signer, base["capsule_id"])

@@ -5,7 +5,7 @@ import sys
 
 from agent_action_capsule.canonical import json_digest
 
-from capsule_emit.numbers import canonicalize_for_digest
+from capsule_evidence.numbers import canonicalize_for_digest
 
 cases = [
  ("fraction", '{"temperature":0.5}'),

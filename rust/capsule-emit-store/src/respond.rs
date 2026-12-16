@@ -22,7 +22,8 @@ use crate::ask::{profile_time, Book, Entry, Sealed};
 use crate::derivation::{Derivations, Registered};
 use crate::record::{record_types, EpistemicType};
 use crate::request::SubjectKind;
-use crate::standard_history::{HeldRecord, StandardHistorySource};
+pub use crate::standard_history::HeldRecord;
+use crate::standard_history::StandardHistorySource;
 use crate::store::{CheckpointedLog, RecordSource};
 use crate::substrate::StatedCheckpoint;
 use ed25519_dalek::SigningKey;
@@ -140,9 +141,9 @@ pub struct ResponderPolicy {
 /// `history_segments` decides who may have the records an underived (or
 /// shared-derivation) record, citing-records or correlation subject names:
 /// `counterparties` (the default) answers only the party each of those
-/// records names as its counterparty; `peers` answers any authenticated
-/// peer; `off` answers no one. `prospective` is accepted and read as
-/// `counterparties`. A correlation subject is an exact-key lookup
+/// records names as its counterparty; `off` answers no one. `prospective`
+/// and `peers` are accepted and read as `counterparties`, as in the Go store
+/// (evidencebook#1532). A correlation subject is an exact-key lookup
 /// ([`RecordSource::correlation`]),
 /// so it is gated like a citing-records subject. Whatever the setting,
 /// range and full_history are refused. A
@@ -200,23 +201,23 @@ impl SharePolicy {
 
     /// Gates a record, citing-records or correlation subject by the records
     /// it names. It fails
-    /// closed: a stranger (no authenticated requester) is never allowed,
-    /// under any tier. `peers` allows any authenticated peer. `counterparties`
-    /// and `prospective` allow only a counterparty of this book, and only
-    /// when every record the subject names names that requester as its
-    /// counterparty.
+    /// closed: a stranger (no authenticated requester, or an empty one) is
+    /// never allowed, under any tier. `counterparties`, `prospective` and
+    /// `peers` allow only a counterparty of this book, and only when every
+    /// record the subject names names that requester as its counterparty;
+    /// `peers` is read as `counterparties`, as the Go store reads it
+    /// (evidencebook#1532), so a stranger never gets a peer's record bodies.
     fn may_have(
         &self,
         requester: Option<&str>,
         relationship: Relationship,
         named: &[Option<String>],
     ) -> bool {
-        let Some(requester) = requester else {
+        let Some(requester) = requester.filter(|r| !r.is_empty()) else {
             return false;
         };
         match self.history_segments.as_str() {
-            "peers" => true,
-            "counterparties" | "prospective" => {
+            "counterparties" | "prospective" | "peers" => {
                 relationship == Relationship::Counterparty
                     && named.iter().all(|c| c.as_deref() == Some(requester))
             }
@@ -300,6 +301,33 @@ pub enum RespondError {
     Sign(String),
 }
 
+/// What a registered [`CardDerivation`] derives a `standard_history/1` card
+/// from, all in plain values so a host needs neither
+/// [`StatedCheckpoint`](crate::substrate::StatedCheckpoint) nor the store's
+/// private `profile_time`: the anchor's wire pin (the SHA-256 of its signed
+/// statement, the digest a request pins) and its profile time, the profile
+/// time of the same snapshot's first checkpoint (the card's `since`, SH
+/// §5.1), and the servable records the anchor covers, in log order.
+#[derive(Clone, Debug)]
+pub struct DeriveInput {
+    pub anchor: String,
+    pub anchor_time: String,
+    pub first_checkpoint_time: String,
+    pub records: Vec<HeldRecord>,
+}
+
+/// Why a registered [`CardDerivation`] made no card.
+pub type CardDerivationError = Box<dyn std::error::Error + Send + Sync>;
+
+/// A host's implementation of `standard_history/1` (Go's `CardDerivation`
+/// `Derive`). The store keeps the gate, the anchor, the envelope and the
+/// seal; the host owns what the card means. Its result must depend on its
+/// input only, so the card does not depend on who asks (ER §5). The store
+/// checks only that the bytes are one JCS JSON object, never what the card
+/// says, so only a trusted host registers one.
+pub type CardDerivation =
+    dyn Fn(&DeriveInput) -> Result<Vec<u8>, CardDerivationError> + Send + Sync;
+
 /// What a responder is configured with besides the book: who signs, the
 /// registered derivations and the cost policy.
 ///
@@ -307,11 +335,16 @@ pub enum RespondError {
 /// over the `full_history` subject to any authenticated requester, whatever
 /// the share policy's tier (never to a stranger); without it that
 /// derivation is `derivation_unsupported` (Go's `Config.StandardHistory`).
+///
+/// With `card_derivation` set, the responder answers the same token through
+/// the host's function instead, under the same gate; it wins over
+/// `standard_history` when both are set (Go's registered `CardDerivation`).
 pub struct Responder<'a> {
     pub signer: &'a SigningKey,
     pub derivations: &'a Derivations,
     pub policy: &'a ResponderPolicy,
     pub standard_history: Option<&'a StandardHistorySource>,
+    pub card_derivation: Option<&'a CardDerivation>,
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -408,7 +441,9 @@ impl Run<'_, '_> {
             0 => DEFAULT_MAX_REQUEST_BYTES,
             n => n,
         };
-        let requester = self.opts.authenticated_requester;
+        // An empty identity is anonymous, as in Go: it never reaches the audit record,
+        // a checkpoint cut or the counts-only card.
+        let requester = self.opts.authenticated_requester.filter(|r| !r.is_empty());
         // Cost policy first: an oversized or over-limit request is declined
         // before it is resolved (FR-37); it is read only to pick the reason
         // (limit_reason).
@@ -437,7 +472,8 @@ impl Run<'_, '_> {
             relationship,
             share: &self.opts.policy,
             derivations: self.responder.derivations,
-            standard_history: self.responder.standard_history.is_some(),
+            standard_history: self.responder.standard_history.is_some()
+                || self.responder.card_derivation.is_some(),
             uniform: policy.refusal_policy == RefusalPolicy::Uniform,
         };
         let mut view = View::of(book)?;
@@ -510,11 +546,15 @@ impl Run<'_, '_> {
                 issued_at: anchor.checkpoint.timestamp.clone(),
             })
         };
-        let standard_card = match self.responder.standard_history {
-            Some(source) if is_standard_history(&req) => {
-                Some(standard_card(source, &view, anchor_at, &leaves)?)
-            }
-            _ => None,
+        let standard_card = if !is_standard_history(&req) {
+            None
+        } else if let Some(derive) = self.responder.card_derivation {
+            Some(registered_card(derive, &view, anchor_at, &leaves)?)
+        } else {
+            self.responder
+                .standard_history
+                .map(|source| standard_card(source, &view, anchor_at, &leaves))
+                .transpose()?
         };
         let book: &B = book;
         let envelope = match answer::build(
@@ -562,6 +602,53 @@ fn is_standard_history(req: &Request) -> bool {
     matches!(&req.derivation, Some(Derivation::Token(t)) if t == answer::DERIVATION_STANDARD_HISTORY)
 }
 
+/// The deepest a registered card may nest: the JCS serializer's own limit
+/// ([`crate::canonical::jcs`]), as Go's `canonical.MaxNestingDepth`.
+const MAX_CARD_NESTING: usize = 128;
+
+/// The servable records the anchor covers, detached for the host.
+fn held_records(view: &View<'_>, leaves: &[u64]) -> Result<Vec<HeldRecord>, RespondError> {
+    leaves
+        .iter()
+        .map(|&leaf| {
+            let record = view.src.record_at(leaf)?;
+            let header = view.src.header_of(&record)?;
+            Some(HeldRecord { record, header })
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| RespondError::Invalid("a record the anchor covers cannot be read".into()))
+}
+
+/// The `standard_history/1` card as of the serving anchor, from the host's
+/// registered derivation; the bytes must be one JCS JSON object.
+fn registered_card(
+    derive: &CardDerivation,
+    view: &View<'_>,
+    anchor_at: usize,
+    leaves: &[u64],
+) -> Result<Vec<u8>, RespondError> {
+    let anchor = &view.checkpoints[anchor_at];
+    let input = DeriveInput {
+        anchor: answer::anchor_digest(anchor),
+        anchor_time: crate::ask::profile_time(&anchor.checkpoint.timestamp),
+        first_checkpoint_time: crate::ask::profile_time(&view.checkpoints[0].checkpoint.timestamp),
+        records: held_records(view, leaves)?,
+    };
+    let card = derive(&input).map_err(|e| RespondError::Invalid(e.to_string()))?;
+    // The crate's own strict reader, not serde_json's, so a member name that
+    // `arbitrary_precision` reads as a number is still an ordinary member.
+    let canonical = crate::derivation::decode_strict_to(&card, MAX_CARD_NESTING)
+        .ok()
+        .filter(Value::is_object)
+        .and_then(|v| crate::canonical::jcs(&v).ok());
+    if canonical.as_deref() != Some(card.as_slice()) {
+        return Err(RespondError::Invalid(
+            "the registered standard history card is not one JCS JSON object".into(),
+        ));
+    }
+    Ok(card)
+}
+
 /// The `standard_history/1` card as of the serving anchor, from the host's
 /// inputs over the servable records it covers (Go `standardHistoryCard`).
 fn standard_card(
@@ -570,15 +657,7 @@ fn standard_card(
     anchor_at: usize,
     leaves: &[u64],
 ) -> Result<Vec<u8>, RespondError> {
-    let held = leaves
-        .iter()
-        .map(|&leaf| {
-            let record = view.src.record_at(leaf)?;
-            let header = view.src.header_of(&record)?;
-            Some(HeldRecord { record, header })
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or_else(|| RespondError::Invalid("a record the anchor covers cannot be read".into()))?;
+    let held = held_records(view, leaves)?;
     source
         .card(
             &view.checkpoints[anchor_at],
@@ -1509,6 +1588,39 @@ mod vectors {
         }
         fn lapsed(&self, _: &Subject, _: UtcTime) -> bool {
             false
+        }
+    }
+
+    /// The record, citing-records (exchange) and correlation gate: `peers` is
+    /// read as `counterparties`, so only a requester named on every record
+    /// is allowed, and an anonymous or empty one never is (Go:
+    /// `gate.mayHave`).
+    #[test]
+    fn peers_gate_requires_every_named_record_to_name_the_requester() {
+        let some = |c: &str| Some(c.to_string());
+        for tier in ["peers", "counterparties", "prospective"] {
+            let share = SharePolicy {
+                history_segments: tier.to_string(),
+                ..SharePolicy::default()
+            };
+            let cp = Relationship::Counterparty;
+            assert!(share.may_have(Some("alice"), cp, &[some("alice"), some("alice")]));
+            assert!(
+                !share.may_have(Some("alice"), cp, &[some("alice"), some("bob")]),
+                "{tier}: mixed"
+            );
+            assert!(
+                !share.may_have(Some("carol"), Relationship::Identified, &[some("alice")]),
+                "{tier}: outsider"
+            );
+            assert!(
+                !share.may_have(None, Relationship::Stranger, &[some("alice")]),
+                "{tier}: anonymous"
+            );
+            assert!(
+                !share.may_have(Some(""), cp, &[some("")]),
+                "{tier}: empty requester"
+            );
         }
     }
 

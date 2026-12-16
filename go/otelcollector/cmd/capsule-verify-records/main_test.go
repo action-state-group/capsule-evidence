@@ -21,8 +21,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/otelcollector/capsuleexporter"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/otelcollector/capsuleexporter"
 )
 
 // TestRunVerifiesRecordsLargerThanAScannerLine covers a record bigger than
@@ -57,7 +57,13 @@ func TestRunVerifiesRecordsLargerThanAScannerLine(t *testing.T) {
 	require.Equal(t, "0 records, 0 failed\n", out.String())
 }
 
-func keys(public ...ed25519.PublicKey) []ed25519.PublicKey { return public }
+func keys(public ...ed25519.PublicKey) [][]byte {
+	out := make([][]byte, len(public))
+	for i, key := range public {
+		out[i] = key
+	}
+	return out
+}
 
 // sealRecord seals a record in the exporter's ledger form (the Capsule's
 // members plus hex `signature` and `key_id`) with the given provenance;
@@ -95,7 +101,7 @@ func runCapture(t *testing.T, public ed25519.PublicKey, lines ...[]byte) (int, s
 	return code, out.String()
 }
 
-// TestRunShowsAndSplitsProvenance covers capsule-emit#583: each line names the
+// TestRunShowsAndSplitsProvenance covers capsule-evidence#583: each line names the
 // provenance the record declares, and the totals are split by it.
 func TestRunShowsAndSplitsProvenance(t *testing.T) {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
@@ -171,7 +177,7 @@ func TestProvenanceLabel(t *testing.T) {
 }
 
 // TestRunWarnsOnMalformedBlocks runs the shared malformed-block vectors
-// (test-vectors/otel/malformed, capsule-emit#582): every record still
+// (test-vectors/otel/malformed, capsule-evidence#582): every record still
 // verifies and the exit status stays 0, each malformed block gets one warning
 // line naming its line and capsule id with the problem codes, and no
 // malformed value is printed.
@@ -250,7 +256,7 @@ func vectorsRun(t *testing.T, files ...string) (int, string) {
 	return code, out.String()
 }
 
-// TestRunGroupsRecordsOfOneSpan covers capsule-emit#648 over the shared
+// TestRunGroupsRecordsOfOneSpan covers capsule-evidence#648 over the shared
 // vectors: the report lists each span's verified records with their declared
 // provenance, and counts the records of no span.
 func TestRunGroupsRecordsOfOneSpan(t *testing.T) {

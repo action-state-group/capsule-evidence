@@ -1,9 +1,14 @@
-# capsule-emit-store
+# capsule-evidence-store
+
 
 An evidence book over a Checkpointed Local Log, and the evidence request
 interaction (`draft-mih-agent-evidence-request-00`, profiles
 `evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Import it as
-`capsule_emit_store`.
+`capsule_evidence_store`.
+
+```
+pip install capsule-evidence-store
+```
 
 It implements the same semantics as the Go module in this repository: for
 the same calls it seals the same records, issues the same checkpoints and
@@ -12,7 +17,7 @@ answers with the same reply octets.
 ## Asking, receiving and responding
 
 ```python
-import capsule_emit_store as eb
+import capsule_evidence_store as eb
 
 book = eb.Book("my-book", "my-operator", signer=eb.Ed25519Signer(seed),
                log_id="my-log", log_key=eb.Ed25519Signer(log_seed),
@@ -62,7 +67,7 @@ Python and Rust each open, continue and verify the others' shelves.
 
 ```python
 import sqlite3
-from capsule_emit.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 
 db = sqlite3.connect("profile.db", isolation_level=None, check_same_thread=False)
 db.execute("PRAGMA foreign_keys=ON")
@@ -83,7 +88,7 @@ with eb.Shelf.open_sqlite("profile.db", operator="my-operator", signer=signer,
 - Each book is its own Checkpointed Local Log in the file (`cll.log.sqlite`),
   checkpointed by CLL's checkpoint runner; its records and checkpoints are the
   shelf's `book_records` and `book_checkpoints`, and its payloads go to the
-  one artifact store (`capsule_emit.artifact`). A book's open appends a record
+  one artifact store (`capsule_evidence.artifact`). A book's open appends a record
   stored but not yet in its log (a crash between the two writes).
 - The shelf takes an exclusive `flock` on `<file>.lock` (unix only), or the
   host passes a lock it already holds (`held_lock`).
@@ -99,7 +104,7 @@ with eb.Shelf.open_sqlite("profile.db", operator="my-operator", signer=signer,
 The request map, the reply envelope, the signed refusal, RFC 8785 and
 capsule ids come from `agent-action-capsule`. The MMR, its proofs, the
 checkpoint claims map, the SQLite log and the checkpoint runner come from
-`checkpointed-local-log`, and a shelf's artifact store from `capsule-emit`.
+`checkpointed-local-log`, and a shelf's artifact store from `capsule-evidence`.
 The package adds
 the book, its record capsules, the responder's decision steps (as Go's
 `evidencerequest.Decide` orders them) and the canonical Artifact.

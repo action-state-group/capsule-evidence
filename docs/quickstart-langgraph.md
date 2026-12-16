@@ -1,11 +1,11 @@
-# Quickstart: LangGraph + capsule-emit
+# Quickstart: LangGraph + capsule-evidence
 
 **One callback. Every tool call in your graph on the record, checkpointed and witnessed once you name a witness.**
 
 ## Install
 
 ```bash
-pip install "capsule-emit" langchain-core langgraph
+pip install "capsule-evidence" langchain-core langgraph
 ```
 
 No anchor/witness setup required. As of 0.5.0, every `seal()`-family call
@@ -15,7 +15,7 @@ stream by default — no opt-in, no env vars. See [`docs/checkpoint.md`](checkpo
 ## Add it to your graph
 
 ```python
-from capsule_emit.adapters.langchain import LangChainCapsuleEmitter
+from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 from langchain_core.runnables import RunnableConfig
 
 emitter = LangChainCapsuleEmitter(
@@ -38,7 +38,7 @@ digest-committed and written to the signed ledger, which is checkpointed and
 witnessed once `CAPSULE_WITNESS_URL` names a witness. Check where your ledger stands:
 
 ```bash
-capsule-emit status graph-capsules
+capsule-evidence status graph-capsules
 ```
 
 ## LangGraph note

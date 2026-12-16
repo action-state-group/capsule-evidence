@@ -8,10 +8,10 @@
 use crate::go_marshal_indent;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
-use capsule_emit_artifact::sqlite::SqliteStore as ArtifactSqlite;
-use capsule_emit_artifact::Store as _;
-use capsule_emit_store::record::EpistemicType;
-use capsule_emit_store::shelf::{
+use capsule_evidence_artifact::sqlite::SqliteStore as ArtifactSqlite;
+use capsule_evidence_artifact::Store as _;
+use capsule_evidence_store::record::EpistemicType;
+use capsule_evidence_store::shelf::{
     BookEntry, Cadence, CadenceConfig, Handover, LegacyCadence, SeededStream, Shelf, ShelfConfig,
     ShelfError, Time, WitnessReceipt, WITNESS_VERIFIED,
 };
@@ -146,7 +146,7 @@ pub fn open(
         authenticated_indexes: None,
         // The record header schema's correlation members, in its order, so a
         // correlation subject is answered as Go's book answers it
-        // (`correlationOf`: exchange_id, else subject_ref).
+        // (`correlationIDs`: subject_ref and exchange_id).
         correlation_members: CORRELATION_MEMBERS.iter().map(|m| m.to_string()).collect(),
         receive: Default::default(),
     })?;
@@ -197,7 +197,7 @@ impl Env {
     /// Append `entry` to `book`; book `journal` is the shelf's journal
     /// ([`Shelf::journal`]).
     fn append(&self, book: &str, entry: &BookEntry) -> Result<(), Error> {
-        let book = if book == capsule_emit_store::shelf::JOURNAL_LOG_ID {
+        let book = if book == capsule_evidence_store::shelf::JOURNAL_LOG_ID {
             self.shelf.journal()?
         } else {
             self.shelf.open(book)?
@@ -224,7 +224,7 @@ impl Env {
     }
 
     /// Cut the next tick at its due time (the first at start + 30 s).
-    fn tick(&self) -> Result<capsule_emit_store::shelf::CadenceTick, Error> {
+    fn tick(&self) -> Result<capsule_evidence_store::shelf::CadenceTick, Error> {
         let now = match self.cadence.last()? {
             Some(last) => last.due_next,
             None => start().plus(Duration::from_secs(30)),
@@ -237,7 +237,7 @@ impl Env {
             .ok_or_else(|| format!("no tick due at {now} (due {})", result.due_next).into())
     }
 
-    fn witness(&self, tick: &capsule_emit_store::shelf::CadenceTick) -> Result<(), Error> {
+    fn witness(&self, tick: &capsule_evidence_store::shelf::CadenceTick) -> Result<(), Error> {
         let receipt = mint_receipt(&tick.checkpoint)?;
         let check = self.cadence.witnessed(tick.n, receipt)?;
         if check.state != WITNESS_VERIFIED {
@@ -448,7 +448,7 @@ pub fn prune_import(dir: &Path) -> Result<(), Error> {
             })?;
             Ok(())
         })?;
-    let mut cut: Vec<capsule_emit_store::shelf::CadenceTick> = Vec::new();
+    let mut cut: Vec<capsule_evidence_store::shelf::CadenceTick> = Vec::new();
     // At least two ticks past the cadence's newest, so the witnessed last one
     // supersedes the first.
     while cut.iter().filter(|t| t.entry_seq > newest).count() < 2 {
@@ -654,7 +654,7 @@ pub fn record_time(dir: &Path) -> Result<(), Error> {
                 }
                 "handover" => {
                     let h = env.as_ref().unwrap().cadence.handover(0)?;
-                    let result = capsule_emit_store::shelf::verify_handover(
+                    let result = capsule_evidence_store::shelf::verify_handover(
                         &h,
                         &checkpoint_key_id(),
                         Some(&witness_directory()),
@@ -877,7 +877,7 @@ pub fn dump(dir: &Path) -> Result<String, Error> {
     // A shelf of book facts (version 2) also dumps its entry documents and
     // its migration row; the backup's digest is left out, since the backup
     // file is SQLite's own bytes, which no contract fixes.
-    if version == capsule_emit_store::shelf::SHELF_VERSION_FACTS {
+    if version == capsule_evidence_store::shelf::SHELF_VERSION_FACTS {
         let text = |b: Option<Vec<u8>>| json!(String::from_utf8_lossy(&b.unwrap_or_default()));
         state.push(("shelf_entries", rows(&db, "SELECT entry_seq, kind, book_id, log_id, doc, link_opening, status_opening, tick FROM shelf_entries ORDER BY entry_seq", |r| {
             Ok(object(vec![
@@ -973,7 +973,7 @@ pub fn handover(dir: &Path) -> Result<String, Error> {
 /// encoding.
 pub fn verify_handover(raw: &[u8]) -> Result<String, Error> {
     let h: Handover = serde_json::from_slice(raw)?;
-    let result = capsule_emit_store::shelf::verify_handover(
+    let result = capsule_evidence_store::shelf::verify_handover(
         &h,
         &checkpoint_key_id(),
         Some(&witness_directory()),
@@ -1096,8 +1096,8 @@ pub const SUBJECT: &str = include_str!("../../../go/store/testdata/shelf/subject
 /// step's outcome must be the vector's, and the dump afterwards is
 /// `after-subject.json`.
 pub fn subject(dir: &Path) -> Result<(), Error> {
-    use capsule_emit_store::record::{Link, LinkType};
-    use capsule_emit_store::subject::SubjectRootStatement;
+    use capsule_evidence_store::record::{Link, LinkType};
+    use capsule_evidence_store::subject::SubjectRootStatement;
     let vector: Value = serde_json::from_str(SUBJECT)?;
     let path = file(dir);
     let mut env: Option<Env> = None;

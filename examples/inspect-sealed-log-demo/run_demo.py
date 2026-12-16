@@ -3,14 +3,14 @@
 """Inspect sealed-log demo — end to end.
 
 Seals a small, offline Inspect ``.eval`` log with
-``capsule_emit.adapters.inspect_ai``, registers ONE checkpoint with the live
+``capsule_evidence.adapters.inspect_ai``, registers ONE checkpoint with the live
 public witness (``witness.agentactioncapsule.org``), and builds two bundles:
 
   1. ``bundle_disclosed.json``  — every sample's payloads revealed
   2. ``bundle_withheld.json``   — the SAME records, one sample's payloads
                                   withheld (digest present, payload absent)
 
-Both are verified offline (``capsule_emit.disclose.verify_disclosure`` — no
+Both are verified offline (``capsule_evidence.disclose.verify_disclosure`` — no
 network, no reader beyond this library) and a tamper check is run against
 the disclosed bundle: flip one byte in a revealed payload, re-verify,
 confirm it fails and names the record.
@@ -21,7 +21,7 @@ Everything this script produces is written to ``--out-dir`` (default:
 click-by-click steps. This script performs no browser step itself.
 
 Usage:
-    pip install inspect_ai "capsule-emit[dev]"
+    pip install inspect_ai "capsule-evidence[dev]"
     python run_demo.py [--out-dir DIR] [--no-witness]
 """
 from __future__ import annotations
@@ -37,13 +37,13 @@ sys.path.insert(0, str(Path(__file__).parent))
 from agent_action_capsule.bundle import build_unproven_bundle  # noqa: E402
 from generate_eval_log import mock_generate, tiny_arithmetic  # noqa: E402
 
-from capsule_emit import witness  # noqa: E402
-from capsule_emit.adapters.inspect_ai import InspectAIListenerCore, seal_eval_log  # noqa: E402
-from capsule_emit.disclose import Disclosure, disclose, verify_disclosure  # noqa: E402
-from capsule_emit.ledger import read_ledger  # noqa: E402
-from capsule_emit.permalink import build_url  # noqa: E402
+from capsule_evidence import witness  # noqa: E402
+from capsule_evidence.adapters.inspect_ai import InspectAIListenerCore, seal_eval_log  # noqa: E402
+from capsule_evidence.disclose import Disclosure, disclose, verify_disclosure  # noqa: E402
+from capsule_evidence.ledger import read_ledger  # noqa: E402
+from capsule_evidence.permalink import build_url  # noqa: E402
 
-#: The verify surface the permalinks name (capsule-emit has no default).
+#: The verify surface the permalinks name (capsule-evidence has no default).
 BASE_URL = "https://verify.agentactioncapsule.org"
 
 WITHHELD_SAMPLE_ID = "add-9-9"  # the sample whose payloads bundle_withheld.json omits
@@ -52,7 +52,7 @@ WITHHELD_SAMPLE_ID = "add-9-9"  # the sample whose payloads bundle_withheld.json
 class _CapturingCore(InspectAIListenerCore):
     """Demo-only: remembers the exact payload each capsule_id committed to,
     so this script can later hand it back to ``disclose(reveal=...)``.
-    capsule-emit itself never stores payloads (digest-only by design) --
+    capsule-evidence itself never stores payloads (digest-only by design) --
     this side channel exists purely so the demo can disclose its own data
     without re-deriving it, and is not part of the adapter."""
 
@@ -252,7 +252,7 @@ def tamper_demo(disclosed: Disclosure, out_dir: Path) -> None:
 
 def _unproven(capsules: list[dict], disclosures: dict) -> dict:
     """The capsules as an Evidence Bundle with no log proof, rooted at the
-    last one, as ``capsule-emit permalink`` builds one from capsule files."""
+    last one, as ``capsule-evidence permalink`` builds one from capsule files."""
     return build_unproven_bundle(
         capsules, root=capsules[-1]["capsule_id"], closure_depth=len(capsules), disclosures=disclosures or None
     )

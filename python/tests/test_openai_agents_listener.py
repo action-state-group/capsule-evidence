@@ -17,7 +17,7 @@ Covered:
   on every path, for both shells
 - the tool's own exception propagates unchanged through a real run
 - digest-only privacy: raw argument/output values never reach the ledger
-- float args canonicalize and chain (capsule-emit#135 riding the _base funnel)
+- float args canonicalize and chain (capsule-evidence#135 riding the _base funnel)
 - the processor's planned capsule declares that the args were NOT observable
   (the SDK assigns FunctionSpanData.input after on_span_start) rather than
   letting an empty payload pass for "no arguments"
@@ -40,7 +40,7 @@ import warnings
 
 import pytest
 
-from capsule_emit.adapters.openai_agents_listener import (
+from capsule_evidence.adapters.openai_agents_listener import (
     ARGS_NOT_OBSERVABLE_NOTE,
     NO_ERROR_HOOK_NOTE,
     PAYLOAD_WITHHELD_NOTE,
@@ -50,7 +50,7 @@ from capsule_emit.adapters.openai_agents_listener import (
     OpenAIAgentsCapsuleProcessor,
     OpenAIAgentsListenerCore,
 )
-from capsule_emit.verification import verify_capsule as verify
+from capsule_evidence.verification import verify_capsule as verify
 
 
 @pytest.fixture(autouse=True)
@@ -152,7 +152,7 @@ def _run(coro):
         loop.close()
 
 
-SEAL_FAILURE = "capsule-emit: OpenAI Agents listener failed to seal a capsule"
+SEAL_FAILURE = "capsule-evidence: OpenAI Agents listener failed to seal a capsule"
 
 
 def _seal_failures(caught) -> list:
@@ -343,7 +343,7 @@ def test_raw_inputs_and_outputs_never_reach_the_ledger(tmp_path):
 
 
 def test_float_args_seal_and_chain(tmp_path):
-    """capsule-emit#135: the _base funnel canonicalizes floats, so calls chain."""
+    """capsule-evidence#135: the _base funnel canonicalizes floats, so calls chain."""
     core = _core(tmp_path)
     planned = core.open_call("get_price", {"qty": 2.5, "rate": 0.1}, key="k1")
     core.close_call("get_price", output="ok", key="k1")
@@ -768,7 +768,7 @@ def test_hooks_inherit_the_other_lifecycle_methods_as_noops(tmp_path):
 
 
 def test_a_second_listener_on_the_same_ledger_warns(tmp_path):
-    import capsule_emit.adapters.openai_agents_listener as mod
+    import capsule_evidence.adapters.openai_agents_listener as mod
 
     mod._LEDGERS_SEEN.clear()
     _processor(tmp_path)

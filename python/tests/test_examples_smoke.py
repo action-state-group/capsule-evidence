@@ -77,7 +77,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 def test_goose_capsule_demo_help_is_offline():
     """demo.py --help prints usage and exits 0 without running the demo,
-    whose default is a live anchor (capsule-emit#531)."""
+    whose default is a live anchor (capsule-evidence#531)."""
     script = EXAMPLES / "goose-capsule" / "demo.py"
     result = subprocess.run(
         [sys.executable, "-c", _NO_NETWORK, str(script), "--help"],

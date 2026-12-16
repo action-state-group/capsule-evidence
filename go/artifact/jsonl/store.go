@@ -24,8 +24,8 @@ import (
 	"regexp"
 	"sync"
 
-	"github.com/action-state-group/capsule-emit/go/artifact"
-	"github.com/action-state-group/capsule-emit/go/artifact/internal/index"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 )
 
 var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -81,7 +81,7 @@ func New(path string, namespace string, trusted []ed25519.PublicKey, opts ...art
 // will return ErrCorrupt for lines that parse enough to be indexed but whose
 // full record unmarshal fails. Last-occurrence-wins for duplicate capsule_ids.
 func (s *Store) scanIndex(r io.Reader) error {
-	br := bufio.NewReader(r)
+	br := bufio.NewReaderSize(r, lineBufferSize)
 	var offset int64
 	for {
 		token, err := readRawLine(br)
@@ -109,12 +109,30 @@ func (s *Store) scanIndex(r io.Reader) error {
 	}
 }
 
+// lineBufferSize is the scan's read buffer. Lines that fit it are returned
+// without a copy or an allocation.
+const lineBufferSize = 64 << 10
+
 // readRawLine returns the next line with its '\n', an unterminated final
 // fragment as it is (so callers can tell a torn last line, from a crash
 // mid-append, from a complete one), or nil at the end. A line has no length
-// limit of its own: a store may hold records larger than this one admits.
+// limit of its own: a store may hold records larger than this one admits. The
+// returned slice may point into r's buffer: it is valid only until the next
+// read from r.
 func readRawLine(r *bufio.Reader) ([]byte, error) {
-	line, err := r.ReadBytes('\n')
+	line, err := r.ReadSlice('\n')
+	if errors.Is(err, bufio.ErrBufferFull) {
+		// A longer line gets its own copy, freed with the line. The next read
+		// overwrites each fragment, so keep a copy and join them once.
+		var parts [][]byte
+		for errors.Is(err, bufio.ErrBufferFull) {
+			parts = append(parts, bytes.Clone(line))
+			line, err = r.ReadSlice('\n')
+		}
+		if err == nil || errors.Is(err, io.EOF) {
+			line = bytes.Join(append(parts, line), nil)
+		}
+	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
@@ -416,7 +434,7 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 		return err
 	}
 
-	br := bufio.NewReader(src)
+	br := bufio.NewReaderSize(src, lineBufferSize)
 	w := bufio.NewWriter(tmp)
 	newIndex := make(map[string]indexEntry, len(s.index))
 	var offset int64
@@ -443,15 +461,13 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 		}
 		_ = jsonv2.Unmarshal(line, &peek)
 
-		var outLine []byte
+		// Every other line is written back verbatim.
+		outLine := line
 		if peek.CapsuleID == targetID {
 			found = true
 			if outLine, err = jsonv2.Marshal(replacement); err != nil {
 				return err
 			}
-		} else {
-			// Copy the original line bytes verbatim.
-			outLine = append([]byte(nil), line...)
 		}
 
 		if _, err = w.Write(outLine); err != nil {

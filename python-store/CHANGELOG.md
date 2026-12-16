@@ -4,6 +4,38 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+### Changed: checkpointed-local-log 0.16
+
+Requires `checkpointed-local-log>=0.16.0,<0.17` and admits agent-action-capsule 0.23 (`>=0.21.0,<0.24`). The published `capsule-evidence` 0.23.0 requires cll below 0.14, so release this store only after a `capsule-evidence` that takes cll 0.16, and raise its `capsule-evidence` floor to that release.
+
+## 0.0.4 — 2026-12-14
+
+### Changed: the first release under the `capsule-evidence-store` name
+
+PyPI `capsule-evidence-store` 0.0.4 (import `capsule_evidence_store`) continues `capsule-emit-store` 0.0.3, the last release under the old name. It requires `capsule-evidence>=0.23.0,<0.24`, `agent-action-capsule>=0.21.0,<0.23` (the ceiling admits AAC 0.22.0, the published release; the store tests pass against it) and `checkpointed-local-log>=0.13.0,<0.14`; behavior and the shelf format are unchanged.
+
+## 0.0.3 — 2026-12-14
+
+### Changed: `capsule-emit-store` becomes `capsule-evidence-store`
+
+The last release under this name. The import `capsule_emit_store` becomes `capsule_evidence_store`; the first release under the new name follows this one, and `capsule-emit-store` gets no releases after it. ([#538](https://github.com/action-state-group/capsule-evidence/issues/538))
+
+
+- Changed: `history_segments: peers` is read as `counterparties`, as the Go store has since evidencebook#1532. A record, exchange or correlation subject is answered only to a counterparty named on every record the subject names; an authenticated requester that is not one is refused where `peers` answered it before (the reason token follows the refusal policy: `not_authorized`, or `policy_declined` under the uniform policy). A recipient-specific grant keeps its own authorization. `SharePolicy` still accepts `peers` (evidencebook#1671).
+- Requires `agent-action-capsule>=0.21.0,<0.22`: the store now needs AAC 0.21, and AAC 0.20 and earlier are no longer accepted (published 0.0.2 accepts `>=0.17.0,<0.21`). The shelf storage interlock resolves again against AAC 0.21.0 (#845).
+- Breaking: a record answers `{"correlation": X}` when X is the whole value of its `subject_ref` or of its `correlation.exchange_id`, under both when it carries both, and no longer because it cites a `subject_root` whose `subject_id` is X (evidencebook#1513). A responder may therefore disclose a record it did not before; do not put a value in `subject_ref` that should not select the record. `capsule_emit_store.subject.correlation_of` is removed; `correlations_of(header)` returns the identifiers a header carries.
+
+## 0.0.2 — 2026-12-09
+
+- Requires `capsule-emit>=0.21.0` (0.20.0 never reached PyPI, so 0.0.1 could not be installed) and accepts `agent-action-capsule` up to 0.20 (#609).
+- Record-header links admit the nine link types of draft-mih-agent-evidence-layer-01 (#758): `amends`, `disputes` and `resolves` join `cites`, `adjudicates`, `supersedes`, `acknowledges`, `rebuts` and `closes`. Compatibility break: a released reader that knows six types refuses a header carrying any of the three. The store admits only: it gives the three no meaning, and it does not check the draft's `resolves` target rule, which is the reader's check.
+
+## 0.0.1 — 2026-12-09
+
+First release on PyPI. The entries below are the history of the code as it grew, including its time as `capsule-evidencebook` and the `evidencebook` import name; the package ships `capsule_emit_store` only, and a statement here about what is not yet implemented describes that earlier point in time.
+
+- The package joins the repository's release flow (#727): `capsule-emit-store` has its own tag prefix, publisher workflow and a Release · Prepare choice, so a merged version change publishes it to PyPI.
+- A stored record whose log append finds the log busy raises `BusyError`, not `CorruptError` (#685): the book keeps the record and retries it first, as before.
 - The x-deal-v1 status value carries the first act (#575): `start["first_act"]` is `{"time": <status time>}` or `None`, as Go's `StatusStart.FirstAct`; every status value's commitment changes.
 - The Goose reference's `loop_book_bundle` takes `disclose` (capsule-emit#407): the bundle then reveals the header of the
   record and of each record it cites, and carries their payloads under `evidencebook/payloads`, as Go's `capsulectl disclose`

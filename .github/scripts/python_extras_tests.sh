@@ -46,7 +46,7 @@ case "$entry" in
   msft-agent-framework)
     # agent_framework/observability.py passes get_logger a second positional
     # argument, which opentelemetry-api 1.46.0 rejects at import
-    # (capsule-emit#559); 1.46.1 accepts it again. The dev extra carries the
+    # (capsule-evidence#559); 1.46.1 accepts it again. The dev extra carries the
     # same exclusion for the capsule-anchor tests (capsule-anchor#158, PR 159);
     # this job needs only pytest. examples.sh carries the same pin. The
     # `agent-framework` extra is the alias of `msft-agent-framework`; its
@@ -88,7 +88,8 @@ case "$entry" in
     fi
     tests=(tests/test_goose.py tests/test_mcp_capture.py tests/test_mcp_harden.py
       tests/test_mcp_toolset_digest.py tests/test_server_stdio_smoke.py
-      "tests/test_ledger_layout.py::test_the_mcp_read_tools_never_refuse_a_path")
+      "tests/test_ledger_layout.py::test_the_mcp_read_tools_never_refuse_a_path"
+      "tests/test_sql_ledger_read.py::test_no_mcp_tool_shows_a_database_url")
     ;;
   adk)
     # test_adk.py drives the adapter with stand-ins; this runs it next to the

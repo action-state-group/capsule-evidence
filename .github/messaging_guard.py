@@ -7,7 +7,7 @@ Entry-authorship tristate GATE, modeled on the neutrality
 gate's (``.github/neutrality_scan.py``) fail-closed, span-based
 allow-phrase design. Before this ticket, ``verify_bundle``/
 ``verify_store_signed`` graded an unsigned entry INVALID (indistinguishable
-from a forged one) — so any public copy repositioning capsule-emit as
+from a forged one) — so any public copy repositioning capsule-evidence as
 "just logging, now provable" would ship a promise the verifier itself
 contradicted, and the first unsigned adopter would hit INVALID on contact.
 
@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 #: The pitch surfaces a prospective adopter reads — NOT the whole repo.
-#: Engineering docstrings (capsule_emit/**) and CHANGELOG.md may legitimately
+#: Engineering docstrings (capsule_evidence/**) and CHANGELOG.md may legitimately
 #: name these phrases to explain the fix; only positioning copy is gated.
 SCAN_PATHS = (
     "README.md",
@@ -59,7 +59,7 @@ FORBIDDEN_PHRASES = (
 #: a doc discussing the history of the fix) — exempt ONLY within the span
 #: of one of these phrases on the same line, not the whole line.
 ALLOW_PHRASES = (
-    'repositioning capsule-emit as "just logging',
+    'repositioning capsule-evidence as "just logging',
     "unsigned/log-first",
 )
 
@@ -120,7 +120,7 @@ def _run_self_tests() -> None:
         errors.append(f"expected a bare mention to be flagged, got {hits!r}")
 
     hits = _line_offenders(
-        'This gate exists because early copy risked repositioning capsule-emit as '
+        'This gate exists because early copy risked repositioning capsule-evidence as '
         '"just logging, now provable" before the verifier caught up.'
     )
     if hits:

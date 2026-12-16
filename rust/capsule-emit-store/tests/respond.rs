@@ -4,15 +4,15 @@
 //! Go's `Respond` (`interop_respond.go`, `requester_gate_test.go`,
 //! `interop_cost_test.go`, `interop_subject_scope_test.go`).
 
-use capsule_emit_store::answer::{Record, RecordSource};
-use capsule_emit_store::ask::{Book, Entry, SealError, Sealed};
-use capsule_emit_store::derivation::Derivations;
-use capsule_emit_store::respond::{
+use capsule_evidence_store::answer::{Record, RecordSource};
+use capsule_evidence_store::ask::{Book, Entry, SealError, Sealed};
+use capsule_evidence_store::derivation::Derivations;
+use capsule_evidence_store::respond::{
     respond, RefusalPolicy, RequestLimiter, RespondOptions, Responder, ResponderPolicy,
     SharePolicy, WindowLimiter, PROFILE_ID, PROFILE_V1,
 };
-use capsule_emit_store::store::CheckpointedLog;
-use capsule_emit_store::substrate::{CllSubstrate, Signer as CheckpointSigner};
+use capsule_evidence_store::store::CheckpointedLog;
+use capsule_evidence_store::substrate::{CllSubstrate, Signer as CheckpointSigner};
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{parse_reply, Binding, Reply};
 use evidence_request::registry::Reason;
@@ -69,6 +69,14 @@ impl Mem {
         self.add_under(record_type, counterparty, &key)
     }
 
+    /// Commit one observation record that cites `half`, naming `counterparty`.
+    fn add_citing(&mut self, counterparty: Option<&str>, half: &str) {
+        self.add_under("observation", counterparty, "deal-cites");
+        let (record, header) = self.records.last_mut().unwrap();
+        header.insert("cites".into(), json!(half));
+        let _ = record;
+    }
+
     /// Commit one observation record held under the correlation key `key`.
     fn add_under(&mut self, record_type: &str, counterparty: Option<&str>, key: &str) -> String {
         self.ticks += 1;
@@ -112,7 +120,9 @@ impl Mem {
     }
 
     fn pin(&self, i: usize) -> String {
-        capsule_emit_store::answer::anchor_digest(&self.substrate.stated_checkpoints().unwrap()[i])
+        capsule_evidence_store::answer::anchor_digest(
+            &self.substrate.stated_checkpoints().unwrap()[i],
+        )
     }
 
     fn answered(&self) -> Vec<Value> {
@@ -145,8 +155,13 @@ impl RecordSource for Mem {
             .map(|(r, _)| r.leaf_index)
             .collect()
     }
-    fn citing(&self, _: &str) -> Vec<u64> {
-        Vec::new()
+    fn citing(&self, half: &str) -> Vec<u64> {
+        // A record cites a half through its header's `cites` member (test fixture).
+        self.records
+            .iter()
+            .filter(|(_, h)| h.get("cites").and_then(Value::as_str) == Some(half))
+            .map(|(r, _)| r.leaf_index)
+            .collect()
     }
     fn header_of(&self, record: &Record) -> Option<Map<String, Value>> {
         if self.headerless {
@@ -162,14 +177,14 @@ impl RecordSource for Mem {
 }
 
 impl CheckpointedLog for Mem {
-    fn leaf_count(&self) -> Result<u64, capsule_emit_store::substrate::SubstrateError> {
+    fn leaf_count(&self) -> Result<u64, capsule_evidence_store::substrate::SubstrateError> {
         self.substrate.leaf_count()
     }
     fn stated_checkpoints(
         &self,
     ) -> Result<
-        Vec<capsule_emit_store::substrate::StatedCheckpoint>,
-        capsule_emit_store::substrate::SubstrateError,
+        Vec<capsule_evidence_store::substrate::StatedCheckpoint>,
+        capsule_evidence_store::substrate::SubstrateError,
     > {
         self.substrate.stated_checkpoints()
     }
@@ -177,7 +192,7 @@ impl CheckpointedLog for Mem {
         &self,
         i: u64,
         size: u64,
-    ) -> Result<Vec<[u8; 32]>, capsule_emit_store::substrate::SubstrateError> {
+    ) -> Result<Vec<[u8; 32]>, capsule_evidence_store::substrate::SubstrateError> {
         self.substrate.inclusion_path(i, size)
     }
     fn consistency_parts(
@@ -185,8 +200,8 @@ impl CheckpointedLog for Mem {
         from: u64,
         to: u64,
     ) -> Result<
-        capsule_emit_store::store::ConsistencyParts,
-        capsule_emit_store::substrate::SubstrateError,
+        capsule_evidence_store::store::ConsistencyParts,
+        capsule_evidence_store::substrate::SubstrateError,
     > {
         self.substrate.consistency_parts(from, to)
     }
@@ -277,6 +292,7 @@ fn run(
         derivations: &derivations,
         policy,
         standard_history: None,
+        card_derivation: None,
     };
     let opts = RespondOptions {
         authenticated_requester: who.requester,
@@ -436,7 +452,8 @@ fn a_record_is_refused_to_a_requester_it_does_not_name_but_the_asking_is_recorde
     assert_eq!(statements[1]["relationship"], "identified");
 
     // Declaring a counterparty_ref as the id grants nothing: only the
-    // authenticated identity is read.
+    // authenticated identity is read. `peers` is read as `counterparties`
+    // (evidencebook#1532), so an authenticated outsider is refused too.
     let peers = Ask {
         requester: Some("carol"),
         policy: SharePolicy {
@@ -445,7 +462,7 @@ fn a_record_is_refused_to_a_requester_it_does_not_name_but_the_asking_is_recorde
         },
     };
     let (reply, _) = run(&mut b, &policy, &request, Binding::Json, &peers);
-    assert!(matches!(reply, Reply::Envelope(_)));
+    assert_eq!(reason(&reply), Reason::NotAuthorized);
     let off = Ask {
         requester: Some("alice"),
         policy: SharePolicy {
@@ -518,16 +535,67 @@ fn tier<'a>(requester: Option<&'a str>, history_segments: &str) -> Ask<'a> {
     }
 }
 
+/// An exchange (citing-records) subject under `peers` is read as
+/// `counterparties`: answered only when every citing record names the
+/// requester, a mixed set and an outsider are refused, and an empty or
+/// absent requester is anonymous, so nothing is sealed for it. Go:
+/// `TestPeersIsReadAsCounterparties`.
+#[test]
+fn an_exchange_under_peers_is_answered_only_to_its_counterparty() {
+    let (mut b, _) = book();
+    let (mine, mixed) = ("ab".repeat(32), "cd".repeat(32));
+    b.add_citing(Some("alice"), &mine);
+    b.add_citing(Some("alice"), &mixed);
+    b.add_citing(Some("bob"), &mixed);
+    b.cut();
+    let policy = ResponderPolicy {
+        refusal_policy: RefusalPolicy::Specific,
+        ..Default::default()
+    };
+    let coverage = json!({"expected_pin": b.pin(b.checkpoints() - 1)});
+    let mut ask_exchange = |who: &Ask<'_>, half: &str| {
+        run(
+            &mut b,
+            &policy,
+            &req(json!({"exchange": half}), coverage.clone()),
+            Binding::Json,
+            who,
+        )
+    };
+    for t in ["peers", "counterparties"] {
+        let (reply, _) = ask_exchange(&tier(Some("alice"), t), &mine);
+        assert!(
+            matches!(reply, Reply::Envelope(_)),
+            "{t}: alice, her exchange"
+        );
+        for (who, half) in [("alice", &mixed), ("bob", &mine), ("carol", &mine)] {
+            let (reply, _) = ask_exchange(&tier(Some(who), t), half);
+            assert_eq!(reason(&reply), Reason::NotAuthorized, "{t}: {who}");
+        }
+    }
+    // An empty requester is anonymous, as None is: refused, and no record of
+    // the answer is sealed for it.
+    for who in [Some(""), None] {
+        let (reply, sealed) = ask_exchange(&tier(who, "peers"), &mine);
+        assert_eq!(reason(&reply), Reason::NotAuthorized, "{who:?}");
+        assert!(
+            sealed.is_none(),
+            "{who:?}: nothing sealed for an anonymous requester"
+        );
+    }
+}
+
 /// A correlation subject is an exact-key lookup, so it is answered under the
 /// rule of a record or citing-records subject (Steven's Q1 amendment on
 /// evidencebook#114): by default only to a counterparty every matching
-/// record names, under `peers` to any authenticated peer, and to a stranger
-/// never. Go: `TestCorrelationIsAnsweredPerRecord`.
+/// record names (`peers` is read as `counterparties`, evidencebook#1532), and
+/// to a stranger never. Go: `TestCorrelationIsAnsweredPerRecord`.
 #[test]
 fn a_correlation_is_answered_per_record() {
     let (mut b, _) = book();
     b.add_under("observation", Some("alice"), "deal-both");
     b.add_under("observation", Some("bob"), "deal-both");
+    b.add_under("observation", Some(""), "deal-empty");
     b.cut();
     let policy = ResponderPolicy {
         refusal_policy: RefusalPolicy::Specific,
@@ -568,15 +636,40 @@ fn a_correlation_is_answered_per_record() {
             );
         }
     }
+    // `peers` is read as `counterparties`: carol is no counterparty, so she
+    // is refused whatever the key, and a counterparty gets only what names
+    // her on every record, so a mixed set is refused.
+    for key in ["deal-alice", "deal-both", "deal-bob", "deal-"] {
+        assert_eq!(
+            reason(&ask_for(&tier(Some("carol"), "peers"), key)),
+            Reason::NotAuthorized,
+            "peers: carol {key}"
+        );
+    }
     assert!(matches!(
-        ask_for(&tier(Some("carol"), "peers"), "deal-both"),
+        ask_for(&tier(Some("alice"), "peers"), "deal-alice"),
         Reply::Envelope(_)
     ));
+    assert_eq!(
+        reason(&ask_for(&tier(Some("alice"), "peers"), "deal-both")),
+        Reason::NotAuthorized
+    );
     // The key matches exactly: a prefix of every key names nothing.
     assert_eq!(
-        reason(&ask_for(&tier(Some("carol"), "peers"), "deal-")),
+        reason(&ask_for(&tier(Some("alice"), "peers"), "deal-")),
         Reason::NoSuchSubject
     );
+    // An empty requester is no identity: never answered, even where a
+    // record carries an empty counterparty_ref.
+    for t in ["counterparties", "peers"] {
+        for key in ["deal-alice", "deal-empty"] {
+            assert_eq!(
+                reason(&ask_for(&tier(Some(""), t), key)),
+                Reason::NotAuthorized,
+                "{t}: empty requester {key}"
+            );
+        }
+    }
     assert_eq!(
         reason(&ask_for(&tier(Some("alice"), "off"), "deal-alice")),
         Reason::NotAuthorized
@@ -704,6 +797,7 @@ fn a_malformed_request_is_refused_signed_and_leaves_no_record() {
             derivations: &derivations,
             policy: &policy,
             standard_history: None,
+            card_derivation: None,
         };
         let (octets, sealed) = respond(
             &mut b,
@@ -1068,6 +1162,7 @@ fn an_invalid_share_policy_is_an_error_not_a_refusal() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let bad = SharePolicy {
         history_segments: "everyone".into(),
@@ -1095,6 +1190,7 @@ fn respond_raw(b: &mut Mem, policy: &ResponderPolicy, request: &[u8], who: Optio
         derivations: &derivations,
         policy,
         standard_history: None,
+        card_derivation: None,
     };
     let opts = RespondOptions {
         authenticated_requester: who,
@@ -1187,6 +1283,7 @@ fn a_book_without_headers_is_an_error_not_a_leak() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let request = req(json!({"record": ids[0]}), json!({"expected_pin": b.pin(1)}));
     let opts = RespondOptions {
@@ -1212,6 +1309,7 @@ fn an_unreadable_clock_is_an_error() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let opts = RespondOptions {
         authenticated_requester: None,
@@ -1235,6 +1333,7 @@ fn a_header_without_a_record_type_is_an_error_too() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let request = req(json!({"record": ids[0]}), json!({"expected_pin": b.pin(1)}));
     let opts = RespondOptions {
@@ -1275,7 +1374,7 @@ fn a_bad_member_wins_over_a_bad_coverage_count() {
 /// passed by the checker a reader runs; it grows no record.
 #[test]
 fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
-    use capsule_emit_store::staple::{check_staple, staple_history_card};
+    use capsule_evidence_store::staple::{check_staple, staple_history_card};
     let (mut b, _) = book();
     b.add("observation", Some("carol")); // past the last checkpoint: stapling cuts one
     let signer = key("responder");
@@ -1289,6 +1388,7 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
     let first = staple_history_card(&mut b, &responder).unwrap();
@@ -1300,7 +1400,10 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
         check_staple(&second.request, &second.reply, &holder).unwrap(),
     );
     let newest = b.stated_checkpoints().unwrap().pop().unwrap();
-    assert_eq!(a.anchor, capsule_emit_store::answer::anchor_digest(&newest));
+    assert_eq!(
+        a.anchor,
+        capsule_evidence_store::answer::anchor_digest(&newest)
+    );
     assert_eq!(a.anchor, c.anchor);
     assert_ne!(a.nonce, c.nonce);
     assert!(check_staple(&first.request, &first.reply, &"00".repeat(32)).is_err());
@@ -1309,7 +1412,7 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
 /// The holder's own staple is not counted by the caller's limiter.
 #[test]
 fn a_history_card_staple_is_not_counted_by_the_limiter() {
-    use capsule_emit_store::staple::{check_staple, staple_history_card};
+    use capsule_evidence_store::staple::{check_staple, staple_history_card};
     let (mut b, _) = book();
     let signer = key("responder");
     let derivations = Derivations::new();
@@ -1325,6 +1428,7 @@ fn a_history_card_staple_is_not_counted_by_the_limiter() {
         derivations: &derivations,
         policy: &policy,
         standard_history: None,
+        card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
     let s = staple_history_card(&mut b, &responder).unwrap();
@@ -1364,7 +1468,9 @@ fn the_default_refusal_policy_is_uniform_and_specific_is_an_opt_in() {
 /// ER -03 §8.1.2: `history_card/2` over a book of many checkpoints.
 mod history_card_2 {
     use super::*;
-    use capsule_emit_store::staple::{check_history_card_2, check_staple, staple_history_card_2};
+    use capsule_evidence_store::staple::{
+        check_history_card_2, check_staple, staple_history_card_2,
+    };
     use evidence_request::history_card::positions as history_card_positions;
 
     /// A book with `n + 1` checkpoints, positions 0 through `n`.
@@ -1486,6 +1592,7 @@ mod history_card_2 {
             derivations: &derivations,
             policy: &policy,
             standard_history: None,
+            card_derivation: None,
         };
         let holder = hex::encode(signer.verifying_key().to_bytes());
         let len = b.len();
@@ -1572,8 +1679,8 @@ mod history_card_2 {
 /// as the records do (Go `buildArtifact`).
 #[test]
 fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
-    use capsule_emit_store::derivation::DerivationDefinition;
-    use capsule_emit_store::request::SubjectKind;
+    use capsule_evidence_store::derivation::DerivationDefinition;
+    use capsule_evidence_store::request::SubjectKind;
     let (mut b, _) = book();
     let served = |b: &mut Mem, proofs: bool, cap: usize| {
         let mut derivations = Derivations::new();
@@ -1598,6 +1705,7 @@ fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
             derivations: &derivations,
             policy: &policy,
             standard_history: None,
+            card_derivation: None,
         };
         let request = serde_json::to_vec(&json!({
             "subject": {"range": [0, 1]}, "derivation": id,

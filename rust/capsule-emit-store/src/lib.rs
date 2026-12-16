@@ -1,4 +1,4 @@
-//! `capsule-emit-store` -- evidence semantics over an embedded commitment history.
+//! `capsule-evidence-store` -- evidence semantics over an embedded commitment history.
 //!
 //! This crate implements the store-level semantics of the Evidence Layer
 //! Internet-Draft, `draft-mih-agent-evidence-layer-00` ("the I-D"; source:
@@ -69,6 +69,7 @@ mod gojson;
 mod gojson_fold;
 pub mod index;
 pub mod padding;
+pub mod policy_check;
 pub mod received;
 pub mod reconcile;
 pub mod record;

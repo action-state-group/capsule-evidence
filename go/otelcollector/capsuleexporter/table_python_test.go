@@ -16,10 +16,10 @@ import (
 )
 
 // pythonTablePath is the Python port's generated copy of table.go. It sits
-// outside the capsule_emit.otel package so capsule_emit.connector, which
-// capsule_emit.otel imports, can read the HTTP methods from it without a
-// circular import; capsule_emit/otel/_table.py re-exports it.
-var pythonTablePath = filepath.Join("..", "..", "..", "python", "capsule_emit", "_otel_table.py")
+// outside the capsule_evidence.otel package so capsule_evidence.connector, which
+// capsule_evidence.otel imports, can read the HTTP methods from it without a
+// circular import; capsule_evidence/otel/_table.py re-exports it.
+var pythonTablePath = filepath.Join("..", "..", "..", "python", "capsule_evidence", "_otel_table.py")
 
 // TestPythonTable is the drift check: the committed Python module must be
 // exactly what renderPythonTable makes from table.go. With -update it
@@ -32,7 +32,7 @@ func TestPythonTable(t *testing.T) {
 	committed, err := os.ReadFile(pythonTablePath)
 	require.NoError(t, err)
 	assert.Equal(t, rendered, string(committed),
-		"python/capsule_emit/_otel_table.py differs from table.go: run go test ./capsuleexporter -run TestPythonTable -update in go/otelcollector")
+		"python/capsule_evidence/_otel_table.py differs from table.go: run go test ./capsuleexporter -run TestPythonTable -update in go/otelcollector")
 }
 
 // TestTableValuesAreASCII guards the case folding: both ports fold only ASCII
@@ -83,7 +83,7 @@ func renderPythonTable() string {
 	blank()
 	comment("HTTP methods that read, compared upper-cased: when the HTTP method is the")
 	comment("deciding signal, these give an observation and any other method an effect.")
-	comment("capsule_emit.connector applies them to any HTTP call, not only OTel spans.")
+	comment("capsule_evidence.connector applies them to any HTTP call, not only OTel spans.")
 	assign("READ_ONLY_HTTP_METHODS", pyFrozenset(sortedKeys(readOnlyHTTPMethods)))
 	blank()
 	comment("db.operation.name values, compared upper-cased after trimming TRIM_CHARACTERS;")
@@ -124,12 +124,12 @@ func renderPythonTable() string {
 # Regenerate: (cd go/otelcollector && go test ./capsuleexporter -run TestPythonTable -update)
 """The OTel span classification and attribute allow-list table, generated from
 the Go reference (go/otelcollector/capsuleexporter/table.go), which owns it.
-capsule_emit.connector, capsule_emit.otel.signal and capsule_emit.otel.allowlist
+capsule_evidence.connector, capsule_evidence.otel.signal and capsule_evidence.otel.allowlist
 read it, and test-vectors/otel checks that both ports give the same results.
 
-This module imports nothing and sits outside the capsule_emit.otel package, so
-capsule_emit.connector reads it without loading any OTel code;
-capsule_emit.otel._table re-exports it.
+This module imports nothing and sits outside the capsule_evidence.otel package, so
+capsule_evidence.connector reads it without loading any OTel code;
+capsule_evidence.otel._table re-exports it.
 """
 
 `)

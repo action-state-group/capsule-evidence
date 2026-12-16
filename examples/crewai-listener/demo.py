@@ -5,7 +5,7 @@
 What this demo does, end to end, with no external service:
 
   1. Starts a hermetic local stub SCITT Transparency Service (the same
-     pattern capsule-emit's own test suite uses) — no network, no live anchor.
+     pattern capsule-evidence's own test suite uses) — no network, no live anchor.
   2. Registers ``CapsuleEventListener`` and drives CrewAI's real event bus
      through a realistic crew run's event sequence:
 
@@ -23,7 +23,7 @@ What this demo does, end to end, with no external service:
      every sealed capsule — the same offline check a third party would run.
 
 Run:
-    pip install "capsule-emit[crewai]"
+    pip install "capsule-evidence[crewai]"
     python examples/crewai-listener/demo.py
 
 Falls back to driving the framework-free core directly (same sealing logic,
@@ -42,8 +42,9 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 
-from capsule_emit.ledger import read_ledger_entries
-from capsule_emit.signing import verify_store_signed
+from capsule_evidence.keys import ledger_public_keys
+from capsule_evidence.ledger import read_ledger_entries
+from capsule_evidence.signing import verify_store_signed
 
 
 def _tristate(result) -> str:
@@ -125,7 +126,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
             crewai_event_bus,
         )
 
-        from capsule_emit.adapters.crewai_listener import CapsuleEventListener
+        from capsule_evidence.adapters.crewai_listener import CapsuleEventListener
 
         print("mode: real crewai event bus\n")
 
@@ -165,7 +166,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
         emit_and_wait(CrewKickoffCompletedEvent(crew_name="po-crew", output=crew_output))
         scope.__exit__(None, None, None)
     except ImportError:
-        from capsule_emit.adapters.crewai import CrewAIListenerCore
+        from capsule_evidence.adapters.crewai import CrewAIListenerCore
 
         core = CrewAIListenerCore(**listener_kw)
         print("mode: crewai not installed — framework-free core, synthetic events\n")
@@ -200,7 +201,7 @@ def verify_ledger(ledger: pathlib.Path) -> bool:
     print(f"{'action':34} {'effect':10} {'verdict':9} {'chained':8} {'verify_store_signed()'}")
     print("-" * 75)
     all_ok = True
-    for cap, result in zip(caps, verify_store_signed(caps)):
+    for cap, result in zip(caps, verify_store_signed(caps, keys=ledger_public_keys(ledger))):
         all_ok &= result.ok
         effect = (cap.get("effect") or {}).get("status", "-")
         verdict = (cap.get("disposition") or {}).get("verdict_class", "-")

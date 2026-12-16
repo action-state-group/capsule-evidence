@@ -17,7 +17,7 @@ verifiable capsules). Then you'll verify both yourself, from the bytes alone.
 > refund or repository read really happened — the *runs* are made up. But the
 > *capsules* are genuine: produced by real `seal()` calls, with real SHA-256
 > input/output digests, real Ed25519 signatures, and real content-addressed
-> `capsule_id`s. The committed ledgers were sealed by an earlier capsule-emit
+> `capsule_id`s. The committed ledgers were sealed by an earlier capsule-evidence
 > release; the commands below read them as committed, so their output matches
 > what is shown. Witnessing is off (`CAPSULE_WITNESS=off`) —
 > these are pure, offline capsule streams.
@@ -25,10 +25,10 @@ verifiable capsules). Then you'll verify both yourself, from the bytes alone.
 ## Set up (once)
 
 ```console
-$ pip install capsule-emit==0.18.0
+$ pip install capsule-evidence
 ```
 
-That pulls `agent-action-capsule` (0.19.0 at the time of writing) — the
+That pulls `agent-action-capsule` — the
 independent verifier — as a dependency. The two sample ledgers live in this repo under
 [`fixtures/`](fixtures/); everything below reads them straight from there.
 
@@ -80,18 +80,18 @@ Delivered 85 days ago, outside the 30-day window → ineligible → **refused**.
 ### (b) The ledger that records it
 
 ```console
-$ capsule-emit ledger view refund-support-agent/ledger.jsonl
+$ capsule-evidence ledger view refund-support-agent/ledger.jsonl
 
 capsule ledger: refund-support-agent/ledger.jsonl  (6 record(s))
 
-  capsule_id      actor                                       verdict       effect                chain    verify
------------------------------------------------------------------------------------------------------------------
-  205b76763d568a  refund-agent@v3                             executed      look_up_order:applie              ✓
-  5d0309e26231ef  refund-agent@v3                             executed      check_refund_policy:              ✓
-  d63f86d98561db  agent [↑ dispatched:5d0309e2] (confirmed)   executed      issue_refund:applied  confirms→5d0309e2…  ✓
-  4b928b1329dc7b  refund-agent@v3                             executed      look_up_order:applie              ✓
-  a81ba6e19294c8  refund-agent@v3                             executed      check_refund_policy:              ✓
-⊛ 3a027af5b7870e  refund-agent@v3                             blocked                             sequence→a81ba6e1…  ✓
+  capsule_id      actor                                       verdict       effect                                      chain    verify
+---------------------------------------------------------------------------------------------------------------------------------------
+  205b76763d568a  refund-agent@v3                             executed      look_up_order:dispatched_unconfirmed                    ✓
+  5d0309e26231ef  refund-agent@v3                             executed      check_refund_policy:dispatched_unconfirmed              ✓
+  d63f86d98561db  agent [↑ dispatched:5d0309e2]               executed      issue_refund:dispatched_unconfirmed         confirms→5d0309e2…  ✓
+  4b928b1329dc7b  refund-agent@v3                             executed      look_up_order:dispatched_unconfirmed                    ✓
+  a81ba6e19294c8  refund-agent@v3                             executed      check_refund_policy:dispatched_unconfirmed              ✓
+⊛ 3a027af5b7870e  refund-agent@v3                             blocked                                                   sequence→a81ba6e1…  ✓
 ```
 
 Six actions, six capsules — one line per consequential thing the agent did. Read
@@ -101,8 +101,11 @@ being dispatched*, is itself the evidence that no refund went out. The `⊛` mar
 it as a non-executing disposition; `sequence→a81ba6e1…` chains it to the policy
 check that drove it.
 
-Row 3 (`d63f86d9…`) is the issued refund, chained (`confirms→5d0309e2…`) to the
-policy check that authorized it — *approved → executed* as one verifiable link.
+Row 3 (`d63f86d9…`) is the refund call, chained (`confirms→5d0309e2…`) to the
+policy check that authorized it — *approved → sent* as one verifiable link. Its
+effect reads `dispatched_unconfirmed`, as every call here does: the records say
+each was sent, and none confirms what came of it. This output is from `main`; the 0.21.0 release on PyPI prints `applied` for a
+dispatched effect too.
 
 ### (c) The mapping — tool call ↔ capsule, args/result ↔ digests
 
@@ -194,7 +197,7 @@ reverting the host change.*
 ### (b) The ledger that records it
 
 ```console
-$ capsule-emit ledger view incident-investigation-agent/ledger.jsonl
+$ capsule-evidence ledger view incident-investigation-agent/ledger.jsonl
 
 capsule ledger: incident-investigation-agent/ledger.jsonl  (4 record(s))
 
@@ -335,7 +338,7 @@ wrote docs/tutorials/fixtures/incident-investigation-agent/held-run.md
 ```
 
 Run it twice — the files are byte-for-byte identical each time. With
-capsule-emit 0.18.0 they differ from the committed ledgers: newer releases seal
+capsule-evidence 0.18.0 they differ from the committed ledgers: newer releases seal
 to a later draft (`spec_version` ends `-05`) and record the refusal's link as
 `follows`, so the `capsule_id`s change and the outputs above no longer match
 exactly; every capsule still verifies. `git checkout -- refund-support-agent

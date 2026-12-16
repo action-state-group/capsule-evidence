@@ -32,9 +32,9 @@ import threading
 
 import pytest
 
-from capsule_emit.holds import Action, HoldEngine
-from capsule_emit.holds.aggregate import active_exposure_minor
-from capsule_emit.ledger import read_ledger
+from capsule_evidence.holds import Action, HoldEngine
+from capsule_evidence.holds.aggregate import active_exposure_minor
+from capsule_evidence.ledger import read_ledger
 
 DEVELOPER = "procurement-agent@v1"
 OPERATOR = "acme-research"
@@ -156,7 +156,7 @@ def test_cross_class_mutant_unscoped_aggregate_wrongly_denies_both(tmp_path):
     race -- B's mutant-read of "current" is pinned at the baseline value
     regardless of thread interleaving.
     """
-    import capsule_emit.holds.engine as holds_engine_module
+    import capsule_evidence.holds.engine as holds_engine_module
 
     real_aggregate = holds_engine_module.active_exposure_minor
 

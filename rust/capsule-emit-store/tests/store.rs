@@ -5,15 +5,15 @@
 //! ledger commits each line's `capsule_id`), keeps its own in-memory MMR,
 //! and answers after the files its checkpoints were cut from are deleted.
 
-use capsule_emit_store::answer::{
+use capsule_evidence_store::answer::{
     anchor_digest, build, select, serving_checkpoint, AnswerError, Options, Selection,
 };
-use capsule_emit_store::derivation::{DerivationDefinition, Derivations};
-use capsule_emit_store::index::committed_records;
-use capsule_emit_store::reconcile::HalfSet;
-use capsule_emit_store::request::SubjectKind;
-use capsule_emit_store::store::{CheckpointedLog, ConsistencyParts, Record, RecordSource};
-use capsule_emit_store::substrate::{
+use capsule_evidence_store::derivation::{DerivationDefinition, Derivations};
+use capsule_evidence_store::index::committed_records;
+use capsule_evidence_store::reconcile::HalfSet;
+use capsule_evidence_store::request::SubjectKind;
+use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts, Record, RecordSource};
+use capsule_evidence_store::substrate::{
     CllSubstrate, Signer as CheckpointSigner, StatedCheckpoint, SubstrateError,
 };
 use cll::mmr::{add_leaf, consistency_proof, inclusion_proof, leaf_hash, MemoryNodeStore};
@@ -485,34 +485,35 @@ fn an_unregistered_digest_derivation_is_answered_by_the_profiles_derive() {
             )
         })
     };
-    let ask =
-        |digest: &str, subject: Value, derive: Option<capsule_emit_store::answer::Derive<'_>>| {
-            let (bytes, mut req) = request(subject, json!({"expected_pin": at.digest()}));
-            req.derivation = Some(evidence_request::request::Derivation::Digest(
-                digest.to_string(),
-            ));
-            build(
-                &f,
-                &f,
-                &req,
-                &bytes,
-                &at,
-                &Selection {
-                    at: 1,
-                    records: vec![],
-                },
-                Options {
-                    prove_beyond_profile: true,
-                    derive,
-                    derivations: Some(&derivations),
-                    requester: None,
-                    standard_card: None,
-                    history_window: 0,
-                },
-                &key("responder") as &dyn EnvelopeSigner,
-                ISSUED_AT,
-            )
-        };
+    let ask = |digest: &str,
+               subject: Value,
+               derive: Option<capsule_evidence_store::answer::Derive<'_>>| {
+        let (bytes, mut req) = request(subject, json!({"expected_pin": at.digest()}));
+        req.derivation = Some(evidence_request::request::Derivation::Digest(
+            digest.to_string(),
+        ));
+        build(
+            &f,
+            &f,
+            &req,
+            &bytes,
+            &at,
+            &Selection {
+                at: 1,
+                records: vec![],
+            },
+            Options {
+                prove_beyond_profile: true,
+                derive,
+                derivations: Some(&derivations),
+                requester: None,
+                standard_card: None,
+                history_window: 0,
+            },
+            &key("responder") as &dyn EnvelopeSigner,
+            ISSUED_AT,
+        )
+    };
     let env = ask(&own, json!({"full_history": null}), Some(&derive)).unwrap();
     let art: Value = serde_json::from_slice(&env.artifact).unwrap();
     assert_eq!(art["derivation"], json!(own));
@@ -521,7 +522,7 @@ fn an_unregistered_digest_derivation_is_answered_by_the_profiles_derive() {
 
     // Derive declines this subject: unsupported, as without Derive.
     for derive in [
-        Some(&derive as capsule_emit_store::answer::Derive<'_>),
+        Some(&derive as capsule_evidence_store::answer::Derive<'_>),
         None,
     ] {
         assert!(matches!(
@@ -700,7 +701,7 @@ fn a_derived_value_with_no_canonical_form_is_an_error_not_a_panic() {
 
 mod set_proofs {
     use super::*;
-    use capsule_emit_store::derived::{derived_inputs, verify_set_inclusion};
+    use capsule_evidence_store::derived::{derived_inputs, verify_set_inclusion};
     use evidence_request::envelope::{sign_with_profile, Anchor, Envelope, EnvelopeParts, PROFILE};
     use evidence_request::request::{Coverage, Derivation, Freshness};
 
@@ -1021,13 +1022,13 @@ mod set_proofs {
         let art = artifact(&a.env);
         let mut many = art.clone();
         let row = art["records"][0].clone();
-        many["records"] = Value::Array(vec![row; capsule_emit_store::derived::MAX_ITEMS + 1]);
+        many["records"] = Value::Array(vec![row; capsule_evidence_store::derived::MAX_ITEMS + 1]);
         let err = verify_set_inclusion(&resign(&a, &many, material(&a.env)), &a.req, &log_key())
             .unwrap_err();
         assert!(err.0.contains("limit: records"), "{err}");
         let mut padded = material(&a.env);
         padded.resize(
-            capsule_emit_store::derived::MAX_ITEMS + 1,
+            capsule_evidence_store::derived::MAX_ITEMS + 1,
             (KIND_INCLUSION.into(), vec![0]),
         );
         let err = verify_set_inclusion(&resign(&a, &art, padded), &a.req, &log_key()).unwrap_err();
@@ -1160,7 +1161,7 @@ mod set_proofs {
         let bytes = serde_json::to_vec(&wire).unwrap();
         let req = parse_json(&bytes).unwrap();
         let mut selection = select(&f, &f, &req, &at, 100).unwrap();
-        selection.records = (0..capsule_emit_store::answer::MAX_RECORDS - 1).collect();
+        selection.records = (0..capsule_evidence_store::answer::MAX_RECORDS - 1).collect();
         let err = build(
             &f,
             &f,

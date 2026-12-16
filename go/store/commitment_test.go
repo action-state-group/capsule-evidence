@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	emit "github.com/action-state-group/capsule-emit/go"
-	"github.com/action-state-group/capsule-emit/go/artifact"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
