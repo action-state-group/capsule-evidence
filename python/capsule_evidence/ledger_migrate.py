@@ -489,11 +489,9 @@ class _Staged:
             if busy:
                 raise OSError(f"{database}: the write-ahead log could not be folded in")
         _store._fsync(self.path)
-        moved = False
         try:
             if self.backup is not None and self.dest.exists() and not self.backup.exists():
                 os.rename(self.dest, self.backup)
-                moved = True
                 _store._fsync(self.dest.parent)
                 _step("moved")
             os.rename(self.path, self.dest)
