@@ -271,11 +271,21 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # ledger import
     imp = ledger_sub.add_parser(
-        "import", help="copy a flat ledger.jsonl into a new ledger store directory (one shot; the source is unchanged)"
+        "import",
+        help="copy an older ledger into a new ledger (one shot; the source is unchanged). "
+        "With --sql the new ledger is a SQL ledger, the default for a new ledger",
     )
-    imp.add_argument("--sql", action="store_true", help="import into a SQL ledger (a directory, or a mysql:// or postgres:// URL#name) in one transaction")
-    imp.add_argument("source", help="path to the flat JSONL ledger, or with --sql a ledger store directory")
-    imp.add_argument("store", help="the new ledger store directory (a new name without a '.', or an empty directory)")
+    imp.add_argument(
+        "--sql",
+        action="store_true",
+        help="import into a SQL ledger in one transaction; it starts a new checkpoint chain and sends no old stamp to a witness",
+    )
+    imp.add_argument("source", help="the older ledger: a flat JSONL file or a ledger store directory (a store only with --sql)")
+    imp.add_argument(
+        "store",
+        metavar="DEST",
+        help="the new ledger: a new name without a '.' or an empty directory; with --sql also a mysql:// or postgres:// URL#name",
+    )
 
     # ledger export
     exp = ledger_sub.add_parser("export", help="write a ledger's lines as plain JSON lines")
