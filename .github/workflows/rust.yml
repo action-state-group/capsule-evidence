@@ -9,9 +9,9 @@ name: Rust CI
 on:
   push:
     branches: [main]
-    paths: ["rust/**", ".github/workflows/rust.yml", "scripts/check.sh", ".github/scripts/check_crate_metadata.py", "python/**", "test-vectors/artifact-store/**", "go/artifact/*/schema.sql", "go/testdata/capsule-emit/format4-interop-v05/**", "go/testdata/produce-cross-check/**", "go/store/testdata/**", "test-vectors/settlement-records/**", "test-vectors/store-backed-ledger/**"]
+    paths: ["rust/**", ".github/workflows/rust.yml", "scripts/check.sh", ".github/scripts/check_crate_metadata.py", "python/**", "test-vectors/artifact-store/**", "go/artifact/*/schema.sql", "go/testdata/capsule-emit/format4-interop-v05/**", "go/testdata/produce-cross-check/**", "go/store/testdata/**", "test-vectors/settlement-records/**", "test-vectors/store-backed-ledger/**", "test-vectors/ledger/**"]
   pull_request:
-    paths: ["rust/**", ".github/workflows/rust.yml", "scripts/check.sh", ".github/scripts/check_crate_metadata.py", "python/**", "test-vectors/artifact-store/**", "go/artifact/*/schema.sql", "go/testdata/capsule-emit/format4-interop-v05/**", "go/testdata/produce-cross-check/**", "go/store/testdata/**", "test-vectors/settlement-records/**", "test-vectors/store-backed-ledger/**"]
+    paths: ["rust/**", ".github/workflows/rust.yml", "scripts/check.sh", ".github/scripts/check_crate_metadata.py", "python/**", "test-vectors/artifact-store/**", "go/artifact/*/schema.sql", "go/testdata/capsule-emit/format4-interop-v05/**", "go/testdata/produce-cross-check/**", "go/store/testdata/**", "test-vectors/settlement-records/**", "test-vectors/store-backed-ledger/**", "test-vectors/ledger/**"]
   schedule:
     - cron: "50 7 * * *"
   workflow_dispatch:
@@ -147,6 +147,28 @@ jobs:
 
       - name: Tests (all features)
         run: cargo test --locked -p capsule-evidence-artifact --all-features
+
+      # The SQL ledger's conformance cases (test-vectors/ledger/cases.json) on
+      # SQLite, MySQL and PostgreSQL. A missing server fails here under CI
+      # instead of skipping.
+      - name: Clippy, the SQL ledger (all engines)
+        run: cargo clippy --locked -p capsule-evidence --features sqlite,mysql,postgres --all-targets -- -D warnings
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the Python ledger (the interop test's other side)
+        run: pip install -e ./python
+        working-directory: .
+
+      - name: Tests, the SQL ledger on SQLite, MySQL and PostgreSQL, and Python interop
+        env:
+          CAPSULE_INTEROP_PYTHON: python
+        run: >-
+          cargo test --locked -p capsule-evidence --features sqlite,mysql,postgres
+          --test sql_ledger --test sql_ledger_conformance --test sql_ledger_mysql
+          --test sql_ledger_postgres --test sql_ledger_interop
 
   # The Rust output verified by the Python reference implementations.
   conformance:

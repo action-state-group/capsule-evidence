@@ -133,3 +133,94 @@ fn cli_rejects_tampered_statement_and_reports_nonzero_exit() {
     assert_eq!(v["ok"], false, "{v}");
     assert_eq!(v["cose_ok"], false, "{v}");
 }
+
+/// The same chain-parent check, against a SQL ledger read through the ledger
+/// contract (`ledger.db`), with a stamp-like `entry` beside the capsule that
+/// must not count as a capsule.
+#[cfg(feature = "sqlite")]
+#[test]
+fn cli_checks_chain_parents_against_a_sql_ledger() {
+    use capsule_evidence::sql_ledger::sqlite::SqliteEngine;
+    use capsule_evidence::sql_ledger::{SqlLedger, DIRECTORY_NAME};
+    use capsule_evidence_artifact::{Record, RecordClass, StoreOptions};
+
+    let dir = tempfile::tempdir().unwrap();
+    let keys = KeyPair::generate();
+    let pubkey_path = dir.path().join("pub.pem");
+    std::fs::write(&pubkey_path, keys.public_key_pem()).unwrap();
+
+    let c1 = seal(&sample_input("sql-1", None)).unwrap();
+    let c1_id = c1["capsule_id"].as_str().unwrap().to_string();
+    let c2 = seal(&sample_input(
+        "sql-2",
+        Some(ChainLink {
+            parent_capsule_id: c1_id.clone(),
+            relation: "follows".to_string(),
+        }),
+    ))
+    .unwrap();
+    let c2_id = c2["capsule_id"].as_str().unwrap().to_string();
+    let p2 = capsule_evidence::capsule::payload_bytes(&c2);
+    let s2 = build_signed_statement(
+        &SignedStatementInput {
+            payload: &p2,
+            issuer: "node",
+            subject: &c2_id,
+            content_type: "application/vnd.agent-action-capsule+json",
+        },
+        &keys.signing_key,
+    );
+    let capsule_path = dir.path().join("c2.json");
+    let statement_path = dir.path().join("c2.cose");
+    std::fs::write(&capsule_path, &p2).unwrap();
+    std::fs::write(&statement_path, &s2).unwrap();
+
+    let options = StoreOptions {
+        admit: vec![RecordClass::UNSIGNED_CAPSULE, RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    let make = |name: &str, with_parent: bool| {
+        let ledger_dir = dir.path().join(name);
+        let ledger = SqlLedger::new(
+            SqliteEngine::open(&ledger_dir, DIRECTORY_NAME, true, options.clone()).unwrap(),
+        );
+        if with_parent {
+            ledger
+                .append(&Record {
+                    capsule_id: c1_id.clone(),
+                    class: RecordClass::UNSIGNED_CAPSULE,
+                    capsule: capsule_evidence::capsule::payload_bytes(&c1),
+                    producer_envelope: Vec::new(),
+                    artifacts: Vec::new(),
+                })
+                .unwrap();
+        }
+        // An opaque entry whose id is the parent's would not make it a capsule.
+        let stamp = serde_json::json!({"kind": "checkpoint_stamp"});
+        ledger
+            .append(&Record {
+                capsule_id: "ab".repeat(32),
+                class: RecordClass::ENTRY,
+                capsule: serde_json::to_vec(&stamp).unwrap(),
+                producer_envelope: Vec::new(),
+                artifacts: Vec::new(),
+            })
+            .unwrap();
+        ledger_dir
+    };
+    let run = |ledger_dir: &std::path::Path| -> Value {
+        let out = Command::new(cli())
+            .args([&capsule_path, &statement_path, &pubkey_path])
+            .arg(ledger_dir)
+            .output()
+            .unwrap();
+        serde_json::from_slice(&out.stdout).unwrap()
+    };
+
+    let with = run(&make("with-parent", true));
+    assert_eq!(with["ok"], true, "{with}");
+    assert_eq!(with["chain_ok"], true, "{with}");
+    let without = run(&make("without-parent", false));
+    assert_eq!(without["chain_ok"], false, "{without}");
+}

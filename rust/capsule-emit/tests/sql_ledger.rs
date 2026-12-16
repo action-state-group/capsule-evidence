@@ -1,0 +1,298 @@
+//! The SQL ledger on SQLite (`docs/ledger.md`, Append and Reading): both
+//! components in one transaction, so a conflict or a failure leaves neither
+//! an entry nor a record.
+#![cfg(feature = "sqlite")]
+
+mod common;
+
+use capsule_evidence::sql_ledger::sqlite::SqliteEngine;
+use capsule_evidence::sql_ledger::{SqlLedger, SqlLedgerError};
+use capsule_evidence_artifact::{ArtifactError, Record, RecordClass, StoreOptions};
+use sha2::{Digest, Sha256};
+
+const NAME: &str = "seal";
+
+fn entry(text: &str) -> Record {
+    Record {
+        capsule_id: hex::encode(Sha256::digest(text.as_bytes())),
+        class: RecordClass::ENTRY,
+        capsule: text.as_bytes().to_vec(),
+        producer_envelope: Vec::new(),
+        artifacts: Vec::new(),
+    }
+}
+
+fn conflicting(of: &Record) -> Record {
+    Record {
+        capsule: b"different bytes".to_vec(),
+        ..of.clone()
+    }
+}
+
+fn open(dir: &std::path::Path) -> SqlLedger<SqliteEngine> {
+    let options = StoreOptions {
+        admit: vec![RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    SqlLedger::new(SqliteEngine::open(dir, NAME, true, options).unwrap())
+}
+
+#[test]
+fn append_then_read_back_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = open(dir.path());
+    let a = entry("a");
+    let b = entry("b");
+    assert_eq!(ledger.append(&a).unwrap().seq, 1);
+    assert_eq!(ledger.append(&b).unwrap().seq, 2);
+    assert_eq!(ledger.count().unwrap(), 2);
+    let all = ledger.entries(0, 10).unwrap();
+    assert_eq!(all.iter().map(|p| p.seq).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(all[0].record, a);
+    assert_eq!(all[1].record, b);
+    assert_eq!(ledger.entries(1, 10).unwrap().len(), 1);
+    assert_eq!(ledger.get(&a.capsule_id).unwrap(), a);
+}
+
+#[test]
+fn identical_repeat_is_one_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = open(dir.path());
+    let a = entry("a");
+    let first = ledger.append(&a).unwrap();
+    let again = ledger.append(&a).unwrap();
+    assert!(first.inserted && !again.inserted);
+    assert_eq!(first.seq, again.seq);
+    assert_eq!(ledger.count().unwrap(), 1);
+}
+
+#[test]
+fn conflict_rolls_back_the_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = open(dir.path());
+    let a = entry("a");
+    ledger.append(&a).unwrap();
+    let err = ledger.append(&conflicting(&a)).unwrap_err();
+    assert!(matches!(
+        err,
+        SqlLedgerError::Record(ArtifactError::Conflict)
+    ));
+    assert_eq!(ledger.count().unwrap(), 1);
+    assert_eq!(ledger.get(&a.capsule_id).unwrap(), a);
+    // The ledger still takes a new record at the next position.
+    assert_eq!(ledger.append(&entry("b")).unwrap().seq, 2);
+}
+
+#[test]
+fn a_record_no_entry_names_is_not_in_the_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = open(dir.path());
+    let missing = entry("never appended");
+    match ledger.get(&missing.capsule_id).unwrap_err() {
+        SqlLedgerError::Record(ArtifactError::NotFound) => {}
+        other => panic!("expected not found, got {other:?}"),
+    }
+    assert!(matches!(
+        ledger.get("not-an-id").unwrap_err(),
+        SqlLedgerError::InvalidId
+    ));
+}
+
+#[test]
+fn reopening_continues_the_same_positions() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+    }
+    let ledger = open(dir.path());
+    assert_eq!(ledger.count().unwrap(), 1);
+    assert_eq!(ledger.append(&entry("b")).unwrap().seq, 2);
+}
+
+mod checkpoints {
+    use super::*;
+    use capsule_evidence::sql_ledger::CheckpointOptions;
+    use cll::checkpoint::verify_checkpoint_cose_offline;
+    use ed25519_dalek::SigningKey;
+
+    const LOG_ID: &str = "public-log";
+
+    fn signer() -> SigningKey {
+        SigningKey::from_bytes(&[9u8; 32])
+    }
+
+    fn force() -> CheckpointOptions {
+        CheckpointOptions {
+            force: true,
+            ..CheckpointOptions::default()
+        }
+    }
+
+    #[test]
+    fn publishes_a_checkpoint_and_its_stamp_together() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+        ledger.append(&entry("b")).unwrap();
+        let cp = ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .expect("two uncovered entries");
+        assert_eq!(cp.log_id, LOG_ID);
+        assert!(cp.verify_signature_offline());
+        // The stamp is the third entry, and the CLL state holds the statement.
+        assert_eq!(ledger.count().unwrap(), 3);
+        let state = ledger.checkpoint_state().unwrap();
+        let stored = state.checkpoint.expect("a checkpoint");
+        assert_eq!(stored.indexed_seq, 2);
+        let checked = verify_checkpoint_cose_offline(&stored.bytes);
+        assert!(checked.ok);
+        assert_eq!(checked.decoded.unwrap().root, cp.root);
+        let stamp = &ledger.entries(2, 1).unwrap()[0];
+        assert_eq!(stamp.record.capsule_id, cp.entry_digest());
+        assert_eq!(stamp.record.class, RecordClass::ENTRY);
+    }
+
+    #[test]
+    fn an_idle_ledger_publishes_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+        assert!(ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .is_some());
+        // Only the stamp is past the checkpoint: bookkeeping never makes one due.
+        assert!(ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .is_none());
+        assert_eq!(ledger.count().unwrap(), 2);
+    }
+
+    #[test]
+    fn below_the_cadence_nothing_is_published() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+        let not_due = CheckpointOptions {
+            cadence_entries: 2,
+            cadence_seconds: 3600.0,
+            force: false,
+        };
+        assert!(ledger
+            .publish_checkpoint(&signer(), LOG_ID, &not_due)
+            .unwrap()
+            .is_none());
+        ledger.append(&entry("b")).unwrap();
+        assert!(ledger
+            .publish_checkpoint(&signer(), LOG_ID, &not_due)
+            .unwrap()
+            .is_some());
+    }
+
+    #[test]
+    fn the_next_checkpoint_extends_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+        let first = ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .unwrap();
+        ledger.append(&entry("b")).unwrap();
+        let second = ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .unwrap();
+        assert_eq!(second.prev_size, first.mmr_size);
+        assert_eq!(second.prev_root, first.root);
+        // Leaves a, b only: the stamp is a leaf too, after the first checkpoint.
+        let state = ledger.checkpoint_state().unwrap();
+        assert_eq!(state.checkpoint.unwrap().indexed_seq, 3);
+    }
+
+    #[test]
+    fn a_different_key_does_not_continue_the_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+        ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .unwrap();
+        ledger.append(&entry("b")).unwrap();
+        let other = SigningKey::from_bytes(&[10u8; 32]);
+        let err = ledger
+            .publish_checkpoint(&other, LOG_ID, &force())
+            .unwrap_err();
+        assert!(matches!(err, SqlLedgerError::Checkpoint(_)));
+        assert_eq!(ledger.count().unwrap(), 3, "nothing was appended");
+    }
+
+    #[test]
+    fn another_public_log_id_starts_a_new_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger.append(&entry("a")).unwrap();
+        ledger
+            .publish_checkpoint(&signer(), LOG_ID, &force())
+            .unwrap()
+            .unwrap();
+        ledger.append(&entry("b")).unwrap();
+        let moved = ledger
+            .publish_checkpoint(&signer(), "moved-log", &force())
+            .unwrap()
+            .unwrap();
+        assert_eq!(moved.prev_size, 0);
+    }
+}
+
+#[test]
+fn unsigned_and_bookkeeping_entries_do_not_make_open_fail() {
+    use capsule_evidence::capsule::seal;
+    use capsule_evidence::sql_ledger::DIRECTORY_NAME;
+
+    let dir = tempfile::tempdir().unwrap();
+    let options = || StoreOptions {
+        admit: vec![RecordClass::UNSIGNED_CAPSULE, RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    let capsule = seal(&common::capsule_input("open", 1, None)).unwrap();
+    {
+        let ledger = SqlLedger::new(
+            SqliteEngine::open(dir.path(), DIRECTORY_NAME, true, options()).unwrap(),
+        );
+        ledger
+            .append(&Record {
+                capsule_id: capsule["capsule_id"].as_str().unwrap().to_string(),
+                class: RecordClass::UNSIGNED_CAPSULE,
+                capsule: capsule_evidence::capsule::payload_bytes(&capsule),
+                producer_envelope: Vec::new(),
+                artifacts: Vec::new(),
+            })
+            .unwrap();
+        ledger.append(&entry("not json at all \u{0}")).unwrap();
+        ledger
+            .append(&Record {
+                capsule_id: "cd".repeat(32),
+                class: RecordClass::ENTRY,
+                capsule: br#"{"kind":"checkpoint_stamp","v":1}"#.to_vec(),
+                producer_envelope: Vec::new(),
+                artifacts: Vec::new(),
+            })
+            .unwrap();
+    }
+    // Opening replays nothing, so none of the three can make it fail, and
+    // every one reads back as stored.
+    let reopened =
+        SqlLedger::new(SqliteEngine::open(dir.path(), DIRECTORY_NAME, false, options()).unwrap());
+    assert_eq!(reopened.count().unwrap(), 3);
+    let all = reopened.entries(0, 10).unwrap();
+    assert_eq!(all[0].record.class, RecordClass::UNSIGNED_CAPSULE);
+    assert_eq!(all[1].record.capsule, "not json at all \u{0}".as_bytes());
+    assert_eq!(reopened.known_capsule_ids().unwrap().len(), 1);
+}

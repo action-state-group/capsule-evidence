@@ -18,6 +18,14 @@ path = "src/lib.rs"
 name = "verify_capsule"
 path = "src/bin/verify_capsule.rs"
 
+[features]
+default = []
+# The SQL ledger (`sql_ledger`) on SQLite; `mysql` and `postgres` add the
+# server engines.
+sqlite = ["checkpointed-local-log/sqlite", "capsule-evidence-artifact/sqlite", "dep:rusqlite"]
+mysql = ["checkpointed-local-log/mysql", "capsule-evidence-artifact/mysql"]
+postgres = ["checkpointed-local-log/postgres", "capsule-evidence-artifact/postgres"]
+
 [dependencies]
 # Canonicalization, record decoding and Class 1 verification come from
 # `agent-action-capsule`; it turns on serde_json's `arbitrary_precision` (see
@@ -40,6 +48,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # 3.6.0 is the first release whose default rustls provider is aws-lc-rs.
 ureq = { version = "3.6.0", features = ["json"] }
 base64 = "0.22"
+rusqlite = { version = "0.40", optional = true }
 # The artifact store a store-backed `ledger::Ledger` keeps its records in, and
 # the `Store` the legacy ledger implements.
 capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact" }

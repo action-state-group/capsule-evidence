@@ -346,6 +346,21 @@ impl IndexStore for SqliteStore {
     }
 }
 
+impl SqliteStore {
+    /// [`TxStore::put_tx`] on a connection that is already inside a
+    /// transaction the caller began (for example a CLL log's `BEGIN
+    /// IMMEDIATE` transaction, which hands out only its connection). Never
+    /// commits, retries or begins; on any error the caller rolls back.
+    pub fn put_on_connection(&self, conn: &Connection, record: &Record) -> Result<()> {
+        self.put_on(conn, record)
+    }
+
+    /// [`TxStore::get_tx`] on a connection inside the caller's transaction.
+    pub fn get_on_connection(&self, conn: &Connection, id: &str) -> Result<Record> {
+        self.read_on(conn, id)
+    }
+}
+
 impl TxStore for SqliteStore {
     type Tx<'t> = Transaction<'t>;
 

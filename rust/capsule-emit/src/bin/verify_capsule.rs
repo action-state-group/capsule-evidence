@@ -71,8 +71,8 @@ fn run(
     };
 
     let known_ids: Option<HashSet<String>> = match &ledger_dir {
-        Some(dir) => match Ledger::open(dir) {
-            Ok((ledger, _report)) => Some(ledger.known_capsule_ids()),
+        Some(dir) => match known_ids(dir) {
+            Ok(ids) => Some(ids),
             Err(e) => {
                 return json!({"ok": false, "error": format!("open ledger: {e}")});
             }
@@ -98,4 +98,37 @@ fn run(
         "findings": report.findings,
         "error": Value::Null,
     })
+}
+
+/// The capsule ids of the ledger in `dir`: a SQL ledger (`ledger.db`) read
+/// through the ledger contract, else the flat layout.
+fn known_ids(dir: &std::path::Path) -> Result<HashSet<String>, String> {
+    if dir.join("ledger.db").exists() {
+        return sql_known_ids(dir);
+    }
+    let (ledger, _report) = Ledger::open(dir).map_err(|e| e.to_string())?;
+    Ok(ledger.known_capsule_ids())
+}
+
+#[cfg(feature = "sqlite")]
+fn sql_known_ids(dir: &std::path::Path) -> Result<HashSet<String>, String> {
+    use capsule_evidence::sql_ledger::sqlite::SqliteEngine;
+    use capsule_evidence::sql_ledger::{SqlLedger, DIRECTORY_NAME};
+    use capsule_evidence_artifact::{RecordClass, StoreOptions};
+
+    let options = StoreOptions {
+        admit: vec![RecordClass::UNSIGNED_CAPSULE, RecordClass::ENTRY],
+        any_signer: true,
+        max_record_bytes: capsule_evidence_artifact::MAX_RECORD_BYTES_CEILING,
+    };
+    let engine =
+        SqliteEngine::open(dir, DIRECTORY_NAME, false, options).map_err(|e| e.to_string())?;
+    SqlLedger::new(engine)
+        .known_capsule_ids()
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(feature = "sqlite"))]
+fn sql_known_ids(_dir: &std::path::Path) -> Result<HashSet<String>, String> {
+    Err("this build reads flat ledgers only; build with --features sqlite for a SQL ledger".into())
 }
