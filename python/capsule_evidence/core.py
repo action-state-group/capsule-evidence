@@ -650,6 +650,7 @@ def _with_resolved_ledger(fn: Any, ledger: Any, args: tuple, kwargs: dict, *, en
             )
         if resolution.layout == "flat":
             _layout.check_new_flat_record(resolution.path, resolution.chosen)
+        _layout.provision(resolution)
         try:
             return fn(*args, ledger=resolution.path, _resolution=resolution, **kwargs)
         except _layout.DefaultMoved:

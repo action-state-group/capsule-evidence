@@ -52,6 +52,7 @@ __all__ = [
     "Resolution",
     "check_new_flat_record",
     "is_store_target",
+    "provision",
     "resolve_ledger",
 ]
 
@@ -111,7 +112,8 @@ class Resolution:
 def _classify(path: Path, chosen: str) -> Resolution:
     if path.is_dir():
         if is_store_path(path):
-            return Resolution(path, "store", chosen)
+            # An empty directory is a new ledger: the SQL ledger.
+            return Resolution(path, "store" if any(path.iterdir()) else "sql", chosen)
         what = "an unmanaged store or another tool's directory" if (path / "segments").is_dir() else "not a ledger store"
         raise LedgerLayoutError(f"{path} is a directory that is {what}, and not empty")
     if path.is_file():
@@ -136,7 +138,21 @@ def _classify(path: Path, chosen: str) -> Resolution:
         raise LedgerLayoutError(
             f"{path}: a new ledger directory's name has no '.'; create the directory first, or choose another name"
         )
-    return Resolution(path, "store", chosen)
+    return Resolution(path, "sql", chosen)
+
+
+def provision(resolution: Resolution) -> None:
+    """Creates the SQL ledger a write resolved to when it does not exist yet
+    (the first write to the default, or to a new directory name). A database
+    URL is never created here: an administrator provisions it."""
+    from ._locator import is_url
+    from .sql_ledger import SqlLedger
+    from .sql_ledger_read import is_sql_ledger
+
+    if resolution.layout != "sql" or is_url(resolution.path) or is_sql_ledger(resolution.path):
+        return
+    with SqlLedger.open(resolution.path):
+        pass
 
 
 def resolve_ledger(ledger: str | os.PathLike | None = None, *, env: tuple[str, ...] = (LEDGER_ENV,)) -> Resolution:
@@ -172,13 +188,17 @@ def resolve_ledger(ledger: str | os.PathLike | None = None, *, env: tuple[str, .
     flat = Path(DEFAULT_FLAT)
     if flat.is_file():
         return Resolution(flat, "flat", "default")
-    return Resolution(store, "store", "default")
+    # Nothing exists yet: the SQL ledger, created by the first write.
+    return Resolution(store, "sql", "default")
 
 
 def default_moved(resolution: Resolution) -> bool:
     """Whether a default that fell back to ``./ledger.jsonl`` would now resolve
     elsewhere (an import published ``./capsule-ledger/`` meanwhile)."""
-    return resolution.default_flat and (Path(DEFAULT_STORE) / MANIFEST_FILENAME).is_file()
+    from .sql_ledger_read import is_sql_ledger
+
+    store = Path(DEFAULT_STORE)
+    return resolution.default_flat and ((store / MANIFEST_FILENAME).is_file() or is_sql_ledger(store))
 
 
 def _installed_version() -> tuple[int, ...] | None:
