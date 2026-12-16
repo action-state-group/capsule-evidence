@@ -90,3 +90,14 @@ def test_cli_import_sql(tmp_path, capsys):
     assert "imported 1 line(s)" in out and "new checkpoint chain" in out
     assert main(["ledger", "import", "--sql", str(source), str(tmp_path / "new")]) == 0
     assert "already imported" in capsys.readouterr().out
+
+
+def test_a_record_over_the_limit_is_listed_by_position_and_nothing_is_imported(tmp_path, monkeypatch):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0), _line(1, pad="x" * 600), _line(2), _line(3, pad="y" * 700)])
+    monkeypatch.setattr(migrate, "MAX_RECORD_BYTES_CEILING", 500)
+    with pytest.raises(migrate.ImportRefused, match=r"line\(s\) 2, 4") as refused:
+        migrate.import_to_sql(source, tmp_path / "new")
+    assert refused.value.lines == [2, 4]
+    assert not (tmp_path / "new").exists()
+    assert main(["ledger", "import", "--sql", str(source), str(tmp_path / "new")]) == 1

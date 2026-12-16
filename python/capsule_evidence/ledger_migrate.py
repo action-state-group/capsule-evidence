@@ -36,6 +36,7 @@ from pathlib import Path
 
 from . import ledger as _ledger
 from . import ledger_store as _store
+from .artifact.record import MAX_RECORD_BYTES_CEILING
 from .legacy_ledger import _line_form
 
 __all__ = ["ImportRefused", "ImportReport", "export_ledger", "import_ledger", "import_to_sql", "suggested_store"]
@@ -418,6 +419,14 @@ def export_to_file(store: str | os.PathLike, target: str | os.PathLike, *, raw: 
     return report
 
 
+def _record_size(record) -> int:
+    return (
+        len(record.capsule)
+        + len(record.producer_envelope)
+        + sum(len(a.content or b"") for a in record.artifacts)
+    )
+
+
 def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
     """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
     directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
@@ -469,6 +478,19 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
         warnings.simplefilter("ignore")  # held-as-entry lines are reported below
         for text in texts:
             records.append(record_for(json.loads(text)))
+    # A flat ledger had no size limit; the SQL ledger's is its record ceiling.
+    # Refuse, listing every larger record by its 1-based position.
+    too_big = [
+        position
+        for position, record in enumerate(records, start=1)
+        if _record_size(record) > MAX_RECORD_BYTES_CEILING
+    ]
+    if too_big:
+        raise ImportRefused(
+            f"line(s) {format_lines(too_big)} exceed the SQL ledger's record limit of {MAX_RECORD_BYTES_CEILING} bytes; "
+            "nothing was imported",
+            too_big,
+        )
     with SqlLedger.open(locator, name, create=True) as ledger:
         have = ledger.count()
         if have:
