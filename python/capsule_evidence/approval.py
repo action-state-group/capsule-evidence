@@ -361,6 +361,55 @@ def seal_approval(
     )
 
 
+def _pending_inputs(ledger_path: str | os.PathLike) -> list[dict[str, Any]] | None:
+    """For a SQL ledger that declares the index paths, the records
+    :func:`list_pending` reads, in log order, without reading the rest: the
+    open-item and planned capsules (the index narrows them), the capsules that
+    name one as their parent (its closers), and every record up the
+    ``supersedes`` path from each of those, which the deferral binding rule
+    walks, plus the ``entry`` records a full scan also meets. Everything else
+    cannot change the result, so it is identical to the full scan's. ``None``
+    for any other ledger, which is read in full."""
+    from .sql_ledger_read import is_sql_ledger, read_narrowed
+
+    if not is_sql_ledger(ledger_path):
+        return None
+    queries = [{"disposition.verdict_class": c} for c in sorted(_OPEN_ITEM_CLASSES)] + [{"effect.status": "planned"}]
+    first = read_narrowed(ledger_path, queries)
+    if first is None:
+        return None
+    found = dict(first)
+
+    def ids_of(values) -> list[str]:
+        return sorted({v["capsule_id"] for v in values if isinstance(v, dict) and isinstance(v.get("capsule_id"), str)})
+
+    candidates = [
+        v for v in found.values() if isinstance(v, dict) and (_verdict_class(v) in _OPEN_ITEM_CLASSES or (v.get("effect") or {}).get("status") == "planned")
+    ]
+    closers = read_narrowed(
+        ledger_path, [{"chain.parent_capsule_id": i} for i in ids_of(candidates)], entries=False
+    )
+    if closers is None:
+        return None
+    found.update(closers)
+    # The ancestors of every parent the walk can reach.
+    loaded = set(ids_of(found.values()))
+    frontier = found
+    while True:
+        wanted = set()
+        for value in frontier.values():
+            chain = value.get("chain") if isinstance(value, dict) else None
+            parent = chain.get("parent_capsule_id") if isinstance(chain, dict) else None
+            if isinstance(parent, str) and parent not in loaded:
+                wanted.add(parent)
+        if not wanted:
+            break
+        frontier = dict(read_narrowed(ledger_path, [], sorted(wanted), entries=False) or [])
+        loaded |= wanted
+        found.update(frontier)
+    return [value for _, value in sorted(found.items())]
+
+
 def list_pending(ledger_path: str | os.PathLike) -> list[dict[str, Any]]:
     """Return all capsules that are blocked with no resolution chained to them.
 
@@ -393,7 +442,9 @@ def list_pending(ledger_path: str | os.PathLike) -> list[dict[str, Any]]:
     Returns:
         List of capsule dicts that are blocked and unresolved, in ledger order.
     """
-    capsules = read_ledger(ledger_path)
+    capsules = _pending_inputs(ledger_path)
+    if capsules is None:
+        capsules = read_ledger(ledger_path)
     if not capsules:
         return []
     store = _Store(capsules)

@@ -51,6 +51,7 @@ from cll.log import CorruptError as LogCorruptError
 from cll.log import NotFoundError as LogNotFoundError
 
 from . import witness
+from .artifact.index import MAX_FIND_LIMIT
 from .artifact.record import (
     CAPSULE,
     ENTRY,
@@ -102,7 +103,23 @@ _SQLITE_BUSY_SECONDS = 5.0
 #: Files of an older ledger; a directory holding one is not written to.
 _OLD_LEDGER_FILES = ("ledger.jsonl", "manifest.json")
 
+#: Paths a new SQL ledger declares for the record store's index extension, so a
+#: reader can narrow its candidates (``docs/ledger.md``, Reading). The index
+#: only narrows: the log still decides membership, order and the upper bound.
+#: A ledger made without them (another writer's, or an earlier one) is read by a
+#: full scan, with the same result.
+INDEX_PATHS = ("chain.parent_capsule_id", "disposition.verdict_class", "effect.status")
+
 T = TypeVar("T")
+
+
+def _declare_default_index(records: Any) -> None:
+    from .artifact.record import ConflictError
+
+    try:
+        records.init_index(INDEX_PATHS)
+    except ConflictError:
+        pass  # a ledger that already declared a set keeps it
 
 
 class SqlLedgerError(Exception):
@@ -246,6 +263,7 @@ def _provision_postgres_store(records: Any) -> None:
         try:
             records.init()
             records.migrate()
+            _declare_default_index(records)
             return
         except Exception as exc:
             if _postgres_sqlstate(exc) not in _POSTGRES_DDL_RACE or attempt == MAX_RETRIES:
@@ -501,6 +519,7 @@ class SqlLedger:
             if create:
                 records.init()
                 records.migrate()
+                _declare_default_index(records)
             return cls._compose(
                 name,
                 log,
@@ -535,6 +554,7 @@ class SqlLedger:
             if create:
                 records.init()
                 records.migrate()
+                _declare_default_index(records)
             _require_innodb(connection)
             return cls._compose(
                 name,
@@ -760,10 +780,44 @@ class SqlLedger:
             return positions
 
     def declare_index(self, paths) -> None:
-        """Declares the record store's index paths (``artifact/index.py``) and
-        indexes what it holds; the same set again does nothing. ``ledger import``
-        uses it for an old store's ``lookup_config.json`` correlation fields."""
-        self._store().init_index(paths)
+        """Replaces the record store's declared index paths with ``INDEX_PATHS``
+        and ``paths`` and indexes what it holds. ``ledger import`` uses it, on
+        a ledger it has not yet written to, for an old store's
+        ``lookup_config.json`` correlation fields."""
+        self._store().reindex(sorted({*INDEX_PATHS, *paths}))
+
+    def ids_where(self, where: dict) -> list[str]:
+        """The ids of the records that hold every ``path: value`` of ``where``
+        (declared index paths): candidates only. The log decides which are in
+        the ledger, and where (:meth:`positions_of`). Raises ``InvalidError``
+        when a path is not declared."""
+        with self._lock:
+            store = self._store()
+            ids, after = [], None
+            while True:
+                page = store.find(where, after=after, limit=MAX_FIND_LIMIT)
+                ids.extend(page.ids)
+                if not page.next:
+                    return ids
+                after = page.next
+
+    def positions_of(self, ids, upto: int) -> list[Position]:
+        """The positions up to ``upto`` of the named records, in log order;
+        an id no entry names is left out."""
+        with self._lock:
+            return self._positions_of(self._store(), list(ids), upto)
+
+    def _positions_of(self, store: Any, ids: list, upto: int) -> list[Position]:
+        found = []
+        for capsule_id in dict.fromkeys(ids):
+            try:
+                entry = self._read_log(partial(self._log.get_entry, bytes.fromhex(capsule_id)))
+            except LogNotFoundError:
+                continue
+            if entry.seq <= upto:
+                found.append((entry.seq, capsule_id))
+        found.sort()
+        return [Position(seq, store.get(capsule_id)) for seq, capsule_id in found]
 
     def entries_of_class(self, record_class: str, upto: int) -> list[Position]:
         """The positions up to ``upto`` whose record is stored under

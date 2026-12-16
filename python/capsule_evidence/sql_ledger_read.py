@@ -147,6 +147,45 @@ def read_bookkeeping(locator: str | os.PathLike, *, keys: Iterable[bytes] = ()) 
     return found
 
 
+def read_narrowed(
+    locator: str | os.PathLike,
+    where: Iterable[dict],
+    ids: Iterable[str] = (),
+    *,
+    entries: bool = True,
+    keys: Iterable[bytes] = (),
+) -> list[tuple[int, dict]] | None:
+    """The entries a reader that wants only some records needs, each with its
+    position, in log order, without reading the others: those whose record
+    holds every ``path: value`` of any one dict in ``where`` (declared index
+    paths), the records named by ``ids``, and, unless ``entries`` is false,
+    every ``entry`` record, because the index does not cover them and a full
+    scan would meet them. The log gives each its position and decides
+    membership and the bound (``SqlLedger.positions_of``). ``None`` when the
+    ledger declared no such paths, so the caller scans in full; an entry that
+    does not decode is ``unreadable_entry``, as in :func:`read_entries`."""
+    from .artifact.record import InvalidError
+
+    found: dict[int, tuple[Row, dict]] = {}
+    with open_for_read(locator, keys=keys) as ledger:
+        bound = ledger.count()
+        try:
+            wanted = [capsule_id for query in where for capsule_id in ledger.ids_where(query)]
+        except InvalidError:
+            return None
+        positions = ledger.positions_of([*wanted, *ids], bound)
+        if entries:
+            positions += ledger.entries_of_class(ENTRY, bound)
+        for position in positions:
+            record = position.record
+            row = Row(position.seq, record.capsule_id, record, _line(ledger, record), ledger.keys)
+            value = decode_row(row)
+            if value is None:
+                value = {"capsule_id": row.capsule_id, "kind": UNREADABLE_ENTRY_KIND}
+            found[position.seq] = (row, value)
+    return [(seq, value) for seq, (_, value) in sorted(found.items())]
+
+
 def decode_row(row: Row) -> dict | None:
     """The row's line as a ledger entry, or ``None`` when it is not one: not a
     JSON object, an ``entry`` that names another id than its position, or a
