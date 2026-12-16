@@ -56,9 +56,8 @@ from agent_action_capsule.evidence_request import (
 )
 from cll.checkpoint import leaf_count, verify_checkpoint_cose_offline
 
-from capsule_evidence import append_to_ledger, push, seal
+from capsule_evidence import append_to_ledger, ledger_store, push, seal
 from capsule_evidence.evidence_file import check_evidence_file
-from capsule_evidence import ledger_store
 from capsule_evidence.legacy_ledger import LegacyLedger
 from capsule_evidence.signing import LocalKeypairSigner
 
