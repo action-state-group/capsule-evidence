@@ -519,6 +519,11 @@ class SqlLedger:
                     f"capsule-evidence ledger import --sql {directory} {directory}"
                 )
             directory.mkdir(parents=True, exist_ok=True)
+            if interrupted_in_place(directory) is not None:  # a conversion's first rename landed meanwhile
+                raise RefusedError(
+                    f"an in-place import of {directory} was interrupted; finish it with "
+                    f"capsule-evidence ledger import --sql {directory} {directory}"
+                )
         log = _open_log(log_sqlite, path, name, create, sqlite3.OperationalError)
         connection = None
         try:

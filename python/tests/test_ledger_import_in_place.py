@@ -305,3 +305,15 @@ def test_a_link_to_a_path_in_the_gap_refuses_a_new_ledger(tmp_path):
     with pytest.raises(migrate.ImportRefused, match="interrupted"):
         migrate.import_ledger(_flat(tmp_path), alias)
     assert not real.exists()
+
+
+def test_a_rival_file_in_the_gap_still_refuses_a_new_ledger_and_is_not_resumed(tmp_path):
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    store = _store(tmp_path)
+    store.rename(tmp_path / "capsule-ledger.pre-sql")
+    store.mkdir()
+    (store / "theirs.txt").write_text("keep")
+    with pytest.raises(RefusedError, match="interrupted"):
+        SqlLedger.open(store, create=True)
+    assert not (store / "ledger.db").exists()

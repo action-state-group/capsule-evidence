@@ -498,12 +498,8 @@ class _Staged:
                 _step("moved")
             os.rename(self.path, self.dest)
         except OSError as exc:
-            # Put the old ledger back only if the path is still free; never delete anything here.
-            if moved and not self.dest.exists():
-                try:
-                    os.rename(self.backup, self.dest)
-                except OSError:
-                    pass
+            # Nothing is put back or deleted here: with the old ledger in the backup and no ledger at
+            # the path, the same command finishes the conversion (no writer can start a new one).
             raise ImportRefused(f"{display(self.dest)} appeared meanwhile; choose a new name", []) from exc
         self.published = True
         _store._fsync(self.dest.parent)
@@ -726,7 +722,7 @@ def import_in_place(directory: Path) -> ImportReport:
     backup = directory.with_name(directory.name + _store.BACKUP_SUFFIX)
     report = ImportReport(source=directory, store=directory, in_place=True, backup=backup)
     with _writer_lock(directory):
-        if _store.interrupted_in_place(directory) is not None:
+        if _store.interrupted_in_place(directory, resumable=True) is not None:
             # Killed between the two renames: the old ledger is complete in the backup, and
             # what the path holds is nothing or the old manifest alone.
             if holds_checkpoint_stamp(backup):

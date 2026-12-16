@@ -1169,13 +1169,18 @@ mod coverage_tests {
 #[cfg(feature = "sqlite")]
 fn interrupted_in_place(directory: &std::path::Path) -> bool {
     let mut real = std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
-    for _ in 0..16 {
+    let mut hops = 0;
+    loop {
         match std::fs::symlink_metadata(&real) {
             Ok(meta) if meta.file_type().is_symlink() => match std::fs::read_link(&real) {
                 Ok(target) => real = real.parent().map(|p| p.join(&target)).unwrap_or(target),
-                Err(_) => break,
+                Err(_) => return true,
             },
             _ => break,
+        }
+        hops += 1;
+        if hops > 64 {
+            return true; // a link chain too long to resolve is refused, never guessed
         }
     }
     let real = real
@@ -1192,8 +1197,6 @@ fn interrupted_in_place(directory: &std::path::Path) -> bool {
     if !real.with_file_name(backup).join("manifest.json").is_file() {
         return false;
     }
-    match std::fs::read_dir(&real) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(_) => !real.exists(),
-    }
+    // Pending while the path holds no ledger of its own, whatever else is there.
+    !real.join("manifest.json").exists() && !real.join("ledger.db").exists()
 }
