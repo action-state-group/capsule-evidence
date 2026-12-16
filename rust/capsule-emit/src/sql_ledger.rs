@@ -880,22 +880,12 @@ pub mod sqlite {
                     )));
                 }
                 // An in-place import killed between its two renames leaves the old ledger
-                // complete in `<dir>.pre-sql`: a new ledger here would fork the history.
-                let absolute =
-                    std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
-                if let Some(file) = absolute.file_name() {
-                    let mut backup = file.to_os_string();
-                    backup.push(".pre-sql");
-                    if absolute
-                        .with_file_name(backup)
-                        .join("manifest.json")
-                        .exists()
-                    {
-                        return Err(SqlLedgerError::Refused(format!(
-                            "an in-place import of {} was interrupted; finish it with capsule-evidence ledger import --sql",
-                            directory.display()
-                        )));
-                    }
+                // complete in `<real dir>.pre-sql`: a new ledger here would fork the history.
+                if interrupted_in_place(directory) {
+                    return Err(SqlLedgerError::Refused(format!(
+                        "an in-place import of {} was interrupted; finish it with capsule-evidence ledger import --sql",
+                        directory.display()
+                    )));
                 }
                 std::fs::create_dir_all(directory).map_err(|e| {
                     SqlLedgerError::Refused(format!("cannot create {}: {e}", directory.display()))
@@ -1170,5 +1160,39 @@ mod coverage_tests {
             covered_by(&bad_peak),
             Err(SqlLedgerError::Corrupt(_))
         ));
+    }
+}
+
+/// Whether an in-place conversion of `directory` was killed between its two renames: the real
+/// path (symbolic links followed, even a dangling one) is missing or an empty directory and
+/// `<real path>.pre-sql` holds the old store's manifest.
+fn interrupted_in_place(directory: &std::path::Path) -> bool {
+    let mut real = std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
+    for _ in 0..16 {
+        match std::fs::symlink_metadata(&real) {
+            Ok(meta) if meta.file_type().is_symlink() => match std::fs::read_link(&real) {
+                Ok(target) => real = real.parent().map(|p| p.join(&target)).unwrap_or(target),
+                Err(_) => break,
+            },
+            _ => break,
+        }
+    }
+    let real = real
+        .parent()
+        .and_then(|p| std::fs::canonicalize(p).ok())
+        .zip(real.file_name().map(|n| n.to_os_string()))
+        .map(|(parent, name)| parent.join(name))
+        .unwrap_or(real);
+    let Some(name) = real.file_name() else {
+        return false;
+    };
+    let mut backup = name.to_os_string();
+    backup.push(".pre-sql");
+    if !real.with_file_name(backup).join("manifest.json").is_file() {
+        return false;
+    }
+    match std::fs::read_dir(&real) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(_) => !real.exists(),
     }
 }

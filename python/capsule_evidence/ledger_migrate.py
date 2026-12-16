@@ -135,6 +135,12 @@ def suggested_store(path: str | os.PathLike) -> str:
 
 def _check_destination(dest: Path) -> None:
     root = _store.store_root(dest)
+    if _store.interrupted_in_place(dest) is not None:
+        raise ImportRefused(
+            f"an in-place import of {display(dest)} was interrupted; finish it with "
+            f"capsule-evidence ledger import --sql {display(dest)} {display(dest)}",
+            [],
+        )
     for parent in (dest.parent, root.parent):
         if not parent.is_dir():
             raise ImportRefused(f"{parent} does not exist; create it first", [])
@@ -489,22 +495,12 @@ class _Staged:
                 os.rename(self.dest, self.backup)
                 moved = True
                 _store._fsync(self.dest.parent)
-                # Until the swap completes the path holds a directory with the old manifest only,
-                # so every writer, in any language, still sees an older ledger and refuses.
-                os.mkdir(self.dest)
-                shutil.copyfile(self.backup / _store.MANIFEST_FILENAME, self.dest / _store.MANIFEST_FILENAME)
-                _store._fsync(self.dest)
-                _store._fsync(self.dest.parent)
                 _step("moved")
-            if self.backup is not None and self.dest.is_dir():
-                gap = self.dest / _store.MANIFEST_FILENAME
-                if gap.is_file() and os.listdir(self.dest) == [_store.MANIFEST_FILENAME]:
-                    gap.unlink()  # the directory is empty again; the next rename replaces it
             os.rename(self.path, self.dest)
         except OSError as exc:
-            if moved:
-                try:  # put the old ledger back: nothing was published
-                    shutil.rmtree(self.dest, ignore_errors=True)
+            # Put the old ledger back only if the path is still free; never delete anything here.
+            if moved and not self.dest.exists():
+                try:
                     os.rename(self.backup, self.dest)
                 except OSError:
                     pass
@@ -572,15 +568,6 @@ def import_to_sql(
         if _store.is_store_path(Path(locator)) and (Path(locator) / _store.MANIFEST_FILENAME).exists():
             raise ImportRefused(f"{display(dest)} is an older ledger store; import into a new directory", [])
         if not _sql.is_sql_ledger(locator):
-            target_path = Path(os.path.abspath(locator))
-            if _store.is_store_path(target_path.with_name(target_path.name + BACKUP_SUFFIX)) and (
-                target_path.with_name(target_path.name + BACKUP_SUFFIX) / _store.MANIFEST_FILENAME
-            ).exists():
-                raise ImportRefused(
-                    f"an in-place import of {display(dest)} was interrupted; finish it with "
-                    f"capsule-evidence ledger import --sql {display(dest)} {display(dest)}",
-                    [],
-                )
             _check_destination(Path(locator))
     from .keys import ledger_public_keys
 
@@ -642,7 +629,7 @@ def import_to_sql(
     staged = None
     if fresh:
         target = Path(os.fspath(dest))
-        staged = _Staged(target, target.with_name(target.name + BACKUP_SUFFIX) if _in_place is not None else None)
+        staged = _Staged(target, target.with_name(target.name + _store.BACKUP_SUFFIX) if _in_place is not None else None)
     try:
         if staged is not None:
             staged.begin()
@@ -684,7 +671,7 @@ def import_to_sql(
     if staged is None and local and _in_place is None:
         # A rerun on a ledger some run published: never place a key here (it could be another
         # run's identity), only say what to do when none is there.
-        source_key, dest_key = _source_key(source), _store_key(Path(os.fspath(dest)))
+        source_key, dest_key = _source_key(source), _store_key(_store.store_root(Path(os.fspath(dest))))
         if source_key.is_file() and not dest_key.exists():
             report.key_note = (
                 f"{display(dest)} has no producer key beside it, so its next seal() makes a new one; to keep the old "
@@ -702,7 +689,7 @@ def _carry_signing_key(source: Path, dest: Path, report: ImportReport) -> None:
     """The producer key kept beside the old ledger goes beside the new one, so
     new records are signed by the same identity. A key already there is never
     replaced; one that differs from the old ledger's is reported."""
-    source_key, dest_key = _source_key(source), _store_key(dest)
+    source_key, dest_key = _source_key(source), _store_key(_store.store_root(dest))
     if source_key.is_file() and not dest_key.exists():
         try:
             _publish_key(source_key, dest_key)
@@ -717,9 +704,6 @@ def _carry_signing_key(source: Path, dest: Path, report: ImportReport) -> None:
         report.key_differs = source_key.read_bytes() != dest_key.read_bytes()
     report.store_key = dest_key
     report.key_in_use, report.key_source = _key_in_use(dest_key)
-
-
-BACKUP_SUFFIX = ".pre-sql"
 
 
 def import_in_place(directory: Path) -> ImportReport:
@@ -739,11 +723,10 @@ def import_in_place(directory: Path) -> ImportReport:
     from .ledger import _writer_lock
 
     directory = Path(os.path.realpath(directory))
-    backup = directory.with_name(directory.name + BACKUP_SUFFIX)
+    backup = directory.with_name(directory.name + _store.BACKUP_SUFFIX)
     report = ImportReport(source=directory, store=directory, in_place=True, backup=backup)
     with _writer_lock(directory):
-        gap = directory.is_dir() and os.listdir(directory) == [_store.MANIFEST_FILENAME]
-        if _ledger.is_ledger_store(backup) and (not directory.exists() or gap):
+        if _store.interrupted_in_place(directory) is not None:
             # Killed between the two renames: the old ledger is complete in the backup, and
             # what the path holds is nothing or the old manifest alone.
             if holds_checkpoint_stamp(backup):

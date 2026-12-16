@@ -509,10 +509,11 @@ class SqlLedger:
         if not path.exists():
             if not create:
                 raise OpenError(f"no ledger in {directory}")
-            if (Path(os.path.abspath(directory)).with_name(Path(os.path.abspath(directory)).name + ".pre-sql") / "manifest.json").exists():
-                # An in-place import was killed between its two renames: the old ledger
-                # waits complete beside the missing directory. A new ledger made here would
-                # fork the history, so finish the import first.
+            from .ledger_store import interrupted_in_place
+
+            if interrupted_in_place(directory) is not None:
+                # An in-place import was killed between its two renames: a new ledger here
+                # would fork the history, so finish the import first.
                 raise RefusedError(
                     f"an in-place import of {directory} was interrupted; finish it with "
                     f"capsule-evidence ledger import --sql {directory} {directory}"

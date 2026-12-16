@@ -5,7 +5,6 @@ works from anywhere (including inside the directory) before ``seal()`` succeeds.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shlex
 import subprocess
@@ -16,6 +15,7 @@ import pytest
 from capsule_evidence import cli, ledger_layout, ledger_store, seal
 from capsule_evidence import ledger_migrate as migrate
 from capsule_evidence.ledger import read_ledger
+from capsule_evidence.sql_ledger import RefusedError
 from capsule_evidence.sql_ledger_read import is_sql_ledger
 
 _WITNESS = "https://witness.invalid"
@@ -91,7 +91,7 @@ def test_a_process_killed_between_the_renames_is_finished_by_the_same_command(tm
     )
     died = subprocess.run([sys.executable, "-c", code, str(store)], capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     assert died.returncode == 9, died.stderr
-    assert os.listdir(store) == ["manifest.json"] and (tmp_path / "capsule-ledger.pre-sql").is_dir()
+    assert not store.exists() and (tmp_path / "capsule-ledger.pre-sql").is_dir()
     assert cli.main(["ledger", "import", "--sql", str(store), str(store)]) == 0
     assert is_sql_ledger(store) and _ids(store) == before
 
@@ -108,11 +108,13 @@ def test_a_seal_between_the_renames_creates_no_second_ledger_and_the_command_fin
     with pytest.raises(KeyboardInterrupt):
         migrate.import_to_sql(store, store)
     monkeypatch.setattr(migrate, "_step", lambda name: None)
-    with pytest.raises((OSError, ValueError, RuntimeError)):  # the path still reads as an older ledger: no second history starts
+    with pytest.raises(RefusedError, match="interrupted"):  # no second history starts
         seal(None, action="late", operator="acme", anchor=False, ledger=store, witness_url=_WITNESS)
-    assert not (store / "ledger.db").exists()
-    with pytest.raises(migrate.ImportRefused, match="older ledger store"):
+    assert not store.exists()
+    with pytest.raises(migrate.ImportRefused, match="interrupted"):
         migrate.import_to_sql(tmp_path / "capsule-ledger.pre-sql", store)  # nor does a copy of another ledger
+    with pytest.raises(migrate.ImportRefused, match="interrupted"):
+        migrate.import_ledger(_flat(tmp_path), store)  # nor a copy into a store
     migrate.import_to_sql(store, store)
     assert _ids(store) == before
 
@@ -264,3 +266,42 @@ def test_a_producer_key_that_cannot_be_read_says_to_fix_it_not_delete_it(tmp_pat
 def test_the_first_write_to_an_empty_current_directory_still_works(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     seal(None, action="first", operator="acme", anchor=False, ledger=".", witness_url=_WITNESS)
+
+
+def _flat(tmp_path):
+    flat = tmp_path / "flat.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    return flat
+
+
+def test_an_empty_directory_left_at_the_path_is_finished_too(tmp_path):
+    store = _store(tmp_path)
+    before = _ids(store)
+    store.rename(tmp_path / "capsule-ledger.pre-sql")
+    store.mkdir()
+    migrate.import_to_sql(store, store)
+    assert is_sql_ledger(store) and _ids(store) == before
+
+
+def test_a_rival_directory_with_files_is_never_deleted_or_overwritten(tmp_path):
+    store = _store(tmp_path)
+    store.rename(tmp_path / "capsule-ledger.pre-sql")
+    store.mkdir()
+    (store / "theirs.txt").write_text("keep")
+    with pytest.raises(migrate.ImportRefused):
+        migrate.import_to_sql(store, store)
+    assert (store / "theirs.txt").read_text() == "keep" and (tmp_path / "capsule-ledger.pre-sql").is_dir()
+
+
+def test_a_link_to_a_path_in_the_gap_refuses_a_new_ledger(tmp_path):
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    real = _store(tmp_path, 1, name="real")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real)
+    real.rename(tmp_path / "real.pre-sql")
+    with pytest.raises(RefusedError, match="interrupted"):
+        SqlLedger.open(alias, create=True)
+    with pytest.raises(migrate.ImportRefused, match="interrupted"):
+        migrate.import_ledger(_flat(tmp_path), alias)
+    assert not real.exists()
