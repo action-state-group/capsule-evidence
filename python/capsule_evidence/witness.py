@@ -435,7 +435,9 @@ def _print_first_use_notice_once(urls: list[str], *, stub: bool = False) -> None
                 "To have checkpoints witnessed, set CAPSULE_WITNESS_URL (or pass "
                 "witness_url=) to the witness(es) you choose: a public one such as "
                 "https://witness.agentactioncapsule.org, or your own. Silence this with "
-                "witness=False or CAPSULE_WITNESS=off. (This notice prints once per process.)",
+                "witness=False or CAPSULE_WITNESS=off. A SQL ledger sends a checkpoint only to "
+                "a witness whose key is in the witnesses.json that CAPSULE_WITNESS_DIRECTORY "
+                "names. (This notice prints once per process.)",
                 file=sys.stderr,
             )
             return
@@ -444,7 +446,9 @@ def _print_first_use_notice_once(urls: list[str], *, stub: bool = False) -> None
             "capsule-evidence: witnessing is on for this process -- once a checkpoint "
             "is due, a signed checkpoint of your log (its size, a root hash, and a "
             f"timestamp -- never your capsule content) will be POSTed to {endpoints} "
-            "at its /checkpoints route for independent witnessing. Disable with "
+            "at its /checkpoints route for independent witnessing, provided a SQL ledger "
+            "has that witness's key (the witnesses.json that CAPSULE_WITNESS_DIRECTORY "
+            "names); without it nothing is sent. Disable with "
             "witness=False or CAPSULE_WITNESS=off. "
             "(This notice prints once per process, before any checkpoint goes out.)",
             file=sys.stderr,

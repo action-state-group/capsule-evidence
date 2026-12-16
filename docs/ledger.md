@@ -94,7 +94,7 @@ Publishing needs a signer with `key_id`, `sign` and `sign_cose_statement`
 
 ## Moving an older ledger
 
-A flat `ledger.jsonl` or a ledger store (a directory with a `manifest.json`) is read as before and takes no new record of any kind; the refusal names the command. `capsule-evidence ledger import --sql SOURCE DEST` copies it into a SQL ledger in one transaction and leaves the source unchanged. `DEST` is a new name without a `.`, an empty directory, or a `mysql://` or `postgres://` URL with `#name`.
+A flat `ledger.jsonl` or a ledger store (a directory with a `manifest.json`) is read as before and takes no new record of any kind; the refusal names the command, in place for a store that holds no stamp and to a new directory otherwise. `capsule-evidence ledger import SOURCE DEST` (`--sql` is the default and may be named) copies it into a SQL ledger in one transaction; a copy to a new `DEST` leaves the source as it is, and `DEST` the same directory as `SOURCE` converts a store in place (below). `DEST` is a new name without a `.`, an empty directory, or a `mysql://` or `postgres://` URL with `#name`. After a copy, seal with `ledger=DEST` or set `CAPSULE_LEDGER=DEST`; `./capsule-ledger` is already the default.
 
 - Every line keeps its id and position, stored as the class its content supports; bookkeeping and lines that do not pass the Capsule checks are `entry` records, as they were.
 - A record over the 256 MiB ceiling, which a flat ledger never limited, is listed by line number and the import refuses.

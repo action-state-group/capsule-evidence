@@ -259,3 +259,55 @@ def test_a_complete_staging_database_that_was_cut_or_replaced_is_rebuilt(tmp_pat
     database.write_bytes(b"" if damage == "truncate" else b"not a database")
     migrate.import_to_sql(store, store)
     assert _ids(store) == before
+
+
+def _printed_command(message: str) -> list[str]:
+    import re
+    import shlex
+
+    found = re.search(r"capsule-evidence (ledger import --sql \S+ \S+)", message)
+    assert found, message
+    return shlex.split(found.group(1))[0:]
+
+
+def test_the_refusal_for_a_store_names_a_command_after_which_seal_works(tmp_path, monkeypatch):
+    from capsule_evidence import cli, ledger_layout
+
+    monkeypatch.chdir(tmp_path)
+    default = tmp_path / "capsule-ledger"
+    ledger_store.create_store(default, lines=[])
+    seal(None, action="old", operator="acme", anchor=False, witness_url="https://witness.invalid", ledger=default)
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", True)
+    monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
+    with pytest.raises(ledger_layout.FlatLedgerWriteRefused) as refused:
+        seal(None, action="new", operator="acme", anchor=False, witness_url="https://witness.invalid")
+    argv = _printed_command(str(refused.value))
+    assert argv[-2:] == ["capsule-ledger", "capsule-ledger"]  # in place: the default stays the default
+    assert cli.main(argv) == 0
+    seal(None, action="new", operator="acme", anchor=False, witness_url="https://witness.invalid")
+    assert len(read_ledger(default)) == 2
+
+
+def test_the_refusal_for_a_stamped_store_names_a_new_directory_and_how_to_seal_to_it(tmp_path, monkeypatch):
+    from capsule_evidence import ledger_layout
+
+    monkeypatch.chdir(tmp_path)
+    default = tmp_path / "capsule-ledger"
+    ledger_store.create_store(default, lines=[])
+    ledger_store.append_line(default, json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":")))
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", True)
+    monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
+    with pytest.raises(ledger_layout.FlatLedgerWriteRefused) as refused:
+        seal(None, action="new", operator="acme", anchor=False, witness_url="https://witness.invalid")
+    text = str(refused.value)
+    assert "capsule-ledger-store" in text and "CAPSULE_LEDGER" in text and "ledger=" in text
+
+
+def test_ledger_import_without_a_flag_writes_a_sql_ledger(tmp_path):
+    from capsule_evidence import cli
+    from capsule_evidence.sql_ledger_read import is_sql_ledger
+
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "new")]) == 0
+    assert is_sql_ledger(tmp_path / "new")
