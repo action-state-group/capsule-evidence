@@ -171,8 +171,17 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 ("already imported: " if report.already else "imported ")
                 + f"{total} line(s) from {report.source} into the SQL ledger {where}"
             )
-            print(f"{report.source} is unchanged and stays readable.")
-            if "://" in str(args.store):
+            if report.in_place:
+                print(
+                    f"The old ledger is now {report.backup} (all of {report.source}'s earlier files); the SQL ledger "
+                    f"is {report.source}. If your shell was inside it, change directory again. Seal as before: "
+                    "its producer key stays where it was."
+                )
+            else:
+                print(f"{report.source} is unchanged and stays readable.")
+            if report.in_place:
+                pass
+            elif "://" in str(args.store):
                 print(
                     "To seal to it, pass the same database URL (with its #name) as ledger= or set it as "
                     "CAPSULE_LEDGER everywhere you seal."
@@ -193,10 +202,20 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 )
             else:
                 print("The old ledger had no public key file to copy.")
-            print(
-                "The new ledger signs with a new producer key (a database ledger needs its own signer=, "
-                "signing_key_path= or CAPSULE_SIGNING_KEY_PATH)."
-            )
+            if report.key_note:
+                print(f"note: {report.key_note}")
+            if report.key_copied:
+                print(f"copied the producer key to {report.key_copied}: the new ledger signs with the old identity.")
+            if report.key_differs:
+                print(
+                    f"note: {report.store_key} was already there and is not the old ledger's key, so records sealed "
+                    "to the new ledger with it carry a different producer identity"
+                )
+            if "://" in str(args.store):
+                print(
+                    "A database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH: "
+                    "no key file is made from a URL."
+                )
             print(
                 "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
                 "sent to a witness again."

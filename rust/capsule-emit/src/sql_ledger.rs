@@ -879,9 +879,25 @@ pub mod sqlite {
                         directory.display()
                     )));
                 }
+                // An in-place import killed between its two renames leaves the old ledger
+                // complete in `<real dir>.pre-sql`: a new ledger here would fork the history.
+                if interrupted_in_place(directory) {
+                    return Err(SqlLedgerError::Refused(format!(
+                        "an in-place import of {} was interrupted; finish it with capsule-evidence ledger import --sql",
+                        directory.display()
+                    )));
+                }
                 std::fs::create_dir_all(directory).map_err(|e| {
                     SqlLedgerError::Refused(format!("cannot create {}: {e}", directory.display()))
                 })?;
+                // Re-checked once the directory exists: a path spelled through a missing
+                // directory (`missing/../DIR`) only resolves now.
+                if interrupted_in_place(directory) {
+                    return Err(SqlLedgerError::Refused(format!(
+                        "an in-place import of {} was interrupted; finish it with capsule-evidence ledger import --sql",
+                        directory.display()
+                    )));
+                }
                 LogStore::init(&path, name)?;
             }
             let log = LogStore::open(&path, name)?;
@@ -1152,5 +1168,64 @@ mod coverage_tests {
             covered_by(&bad_peak),
             Err(SqlLedgerError::Corrupt(_))
         ));
+    }
+}
+
+/// Whether an in-place conversion of `directory` was killed between its two renames: the real
+/// path (symbolic links followed, even a dangling one) is missing or an empty directory and
+/// `<real path>.pre-sql` holds the old store's manifest.
+#[cfg(feature = "sqlite")]
+fn interrupted_in_place(directory: &std::path::Path) -> bool {
+    // An existing path is resolved whole (`..` and links included); only a missing one is resolved
+    // by its parent and its own links below.
+    if let Ok(existing) = std::fs::canonicalize(directory) {
+        return pending_backup(&existing);
+    }
+    let mut real = std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
+    let mut hops = 0;
+    loop {
+        match std::fs::symlink_metadata(&real) {
+            Ok(meta) if meta.file_type().is_symlink() => match std::fs::read_link(&real) {
+                Ok(target) => real = real.parent().map(|p| p.join(&target)).unwrap_or(target),
+                Err(_) => return true,
+            },
+            _ => break,
+        }
+        hops += 1;
+        if hops > 64 {
+            return true; // a link chain too long to resolve is refused, never guessed
+        }
+    }
+    let real = real
+        .parent()
+        .and_then(|p| std::fs::canonicalize(p).ok())
+        .zip(real.file_name().map(|n| n.to_os_string()))
+        .map(|(parent, name)| parent.join(name))
+        .unwrap_or(real);
+    pending_backup(&real)
+}
+
+#[cfg(feature = "sqlite")]
+fn pending_backup(real: &std::path::Path) -> bool {
+    let Some(name) = real.file_name() else {
+        return false;
+    };
+    let mut backup = name.to_os_string();
+    backup.push(".pre-sql");
+    if !real.with_file_name(backup).join("manifest.json").is_file() {
+        return false;
+    }
+    // Pending while the path holds no ledger of its own, whatever else is there.
+    !real.join("manifest.json").exists() && !real.join("ledger.db").exists()
+}
+
+#[cfg(all(test, feature = "sqlite"))]
+mod in_place_guard_tests {
+    #[test]
+    fn a_new_sibling_spelled_with_dotdot_is_not_taken_for_an_interrupted_one() {
+        let parent = tempfile::tempdir().unwrap();
+        std::fs::create_dir(parent.path().join("sub")).unwrap();
+        let path = parent.path().join("sub").join("..").join("new-ledger");
+        assert!(!super::interrupted_in_place(&path));
     }
 }

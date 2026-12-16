@@ -98,6 +98,29 @@ def store_root(path: str | os.PathLike) -> Path:
     return Path(os.path.realpath(os.fspath(path)))
 
 
+BACKUP_SUFFIX = ".pre-sql"
+
+
+def interrupted_in_place(path: str | os.PathLike, *, resumable: bool = False) -> Path | None:
+    """The old ledger's backup when an in-place conversion of ``path`` was
+    killed between its two renames: ``<real path>.pre-sql`` is a complete store
+    and the real path holds no ledger (``resumable``: is missing or an empty
+    directory). Every writer
+    that would create a ledger there, and both copy imports, refuse on it, so
+    no second history starts before the conversion is finished. The path is
+    resolved first (``store_root``), so a symbolic link and its target agree."""
+    real = store_root(path)
+    backup = real.with_name(real.name + BACKUP_SUFFIX)
+    if not (backup / MANIFEST_FILENAME).is_file():
+        return None
+    if resumable:  # the conversion may be finished only over nothing or an empty directory
+        if real.exists() and not (real.is_dir() and not any(real.iterdir())):
+            return None
+    elif (real / MANIFEST_FILENAME).exists() or (real / "ledger.db").exists():
+        return None  # the path holds a ledger of its own, old or new; no new one may start over anything else
+    return backup
+
+
 def is_store_path(path: str | os.PathLike) -> bool:
     """Whether ``path`` is a directory holding a managed store
     (``manifest.json``) or an empty directory, which becomes one."""

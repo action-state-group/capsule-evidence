@@ -240,10 +240,14 @@ def test_a_rerun_keeps_the_declared_index_paths(tmp_path):
         assert ledger.ids_where({"x": "v"}) == []  # declared (an undeclared path raises), nothing indexed yet
 
 
-def test_the_import_copies_no_key(tmp_path):
+def test_the_import_copies_the_producer_key_after_the_ledger_is_published(tmp_path):
     source = tmp_path / "old.jsonl"
     _flat(source, [_line(0)])
     (tmp_path / "old.jsonl.signing_key.pem").write_text("key")
-    migrate.import_to_sql(source, tmp_path / "new")
-    assert not (tmp_path / "new.signing_key.pem").exists()
+    report = migrate.import_to_sql(source, tmp_path / "new")
+    assert (tmp_path / "new.signing_key.pem").read_text() == "key" and report.key_copied
     assert (tmp_path / "old.jsonl.signing_key.pem").read_text() == "key"
+    # A rerun never touches it.
+    again = migrate.import_to_sql(source, tmp_path / "new")
+    assert again.key_copied is None
+    assert (tmp_path / "new.signing_key.pem").read_text() == "key"

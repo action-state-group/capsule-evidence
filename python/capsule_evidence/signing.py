@@ -512,7 +512,7 @@ def _default_key_path(ledger_path: str | os.PathLike) -> Path:
     it."""
     from .ledger_store import is_store_target, store_root
 
-    if is_store_target(ledger_path):
+    if is_store_target(ledger_path) or (Path(ledger_path) / "ledger.db").is_file():  # a SQL ledger is a directory too
         return Path(os.fspath(store_root(ledger_path)) + ".signing_key.pem")
     return Path(os.fspath(ledger_path) + ".signing_key.pem")
 

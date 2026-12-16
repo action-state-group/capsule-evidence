@@ -555,3 +555,62 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
         .unwrap()
         .is_some());
 }
+
+#[test]
+fn a_path_whose_in_place_import_was_interrupted_takes_no_new_ledger() {
+    let parent = tempfile::tempdir().unwrap();
+    let backup = parent.path().join("capsule-ledger.pre-sql");
+    std::fs::create_dir(&backup).unwrap();
+    std::fs::write(backup.join("manifest.json"), b"{}").unwrap();
+    let options = StoreOptions {
+        admit: vec![RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    let refused = SqliteEngine::open(&parent.path().join("capsule-ledger"), NAME, true, options);
+    assert!(matches!(refused, Err(SqlLedgerError::Refused(m)) if m.contains("interrupted")));
+    assert!(!parent.path().join("capsule-ledger").exists());
+}
+
+#[test]
+fn a_dotdot_spelling_of_a_path_in_the_gap_is_refused_too() {
+    let parent = tempfile::tempdir().unwrap();
+    let backup = parent.path().join("capsule-ledger.pre-sql");
+    std::fs::create_dir(&backup).unwrap();
+    std::fs::write(backup.join("manifest.json"), b"{}").unwrap();
+    let real = parent.path().join("capsule-ledger");
+    std::fs::create_dir_all(real.join("child")).unwrap();
+    let options = StoreOptions {
+        admit: vec![RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    let refused = SqliteEngine::open(&real.join("child").join(".."), NAME, true, options);
+    assert!(matches!(refused, Err(SqlLedgerError::Refused(m)) if m.contains("interrupted")));
+    assert!(!real.join("ledger.db").exists());
+}
+
+#[test]
+fn a_path_through_a_missing_directory_is_refused_once_it_resolves() {
+    let parent = tempfile::tempdir().unwrap();
+    let backup = parent.path().join("capsule-ledger.pre-sql");
+    std::fs::create_dir(&backup).unwrap();
+    std::fs::write(backup.join("manifest.json"), b"{}").unwrap();
+    let path = parent
+        .path()
+        .join("missing")
+        .join("..")
+        .join("capsule-ledger");
+    let options = StoreOptions {
+        admit: vec![RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    let refused = SqliteEngine::open(&path, NAME, true, options);
+    assert!(matches!(refused, Err(SqlLedgerError::Refused(m)) if m.contains("interrupted")));
+    assert!(!parent
+        .path()
+        .join("capsule-ledger")
+        .join("ledger.db")
+        .exists());
+}
