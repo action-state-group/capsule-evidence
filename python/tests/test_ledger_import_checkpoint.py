@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+import pytest
 from test_checkpoint_signer import _clean_witness_state, stub_ts  # noqa: F401  (fixtures)
 
 from capsule_evidence import ledger as ledger_mod
@@ -25,6 +26,7 @@ def _cli(*args, cwd):
     )
 
 
+@pytest.mark.default_algorithm
 def test_an_imported_checkpoint_bundles_in_a_process_with_no_access_to_the_source(tmp_path, stub_ts, monkeypatch):  # noqa: F811
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     url, received = stub_ts

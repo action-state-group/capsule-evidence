@@ -292,6 +292,23 @@ def import_ledger(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     return report
 
 
+def _carry_keys(source: Path, dest: Path, report: ImportReport) -> None:
+    """The producer key and the public keys kept beside the old ledger go
+    beside the new one (as ``import_ledger`` does), so the imported records and
+    checkpoints still verify and new records are signed by the same identity."""
+    from .signing import _default_key_path
+
+    source_key, dest_key = _source_key(source), _default_key_path(dest)
+    if source_key.is_file() and not dest_key.exists():
+        _publish_key(source_key, dest_key)
+        report.key_copied = dest_key
+    elif source_key.is_file() and dest_key.is_file():
+        report.key_differs = source_key.read_bytes() != dest_key.read_bytes()
+    _carry_public_keys(source, dest_key)
+    report.store_key = dest_key
+    report.key_in_use, report.key_source = _key_in_use(dest_key)
+
+
 def _carry_public_keys(source: Path, dest_key: Path) -> None:
     """The public keys the source ledger's readers find (beside its own key
     file and the ``CAPSULE_SIGNING_KEY_PATH`` one, with their rotation history)
@@ -441,7 +458,11 @@ def _is_expected_entry(record) -> bool:
         line = json.loads(record.capsule)
     except ValueError:
         return False
-    return line.get("kind") in _ledger.NON_CAPSULE_KINDS or line.get("record_type") == _ledger.PADDING_RECORD_TYPE
+    if line.get("kind") in _ledger.NON_CAPSULE_KINDS:
+        return True
+    # An unsigned padding record only: one carrying a signature that was not
+    # accepted as a capsule is a held line like any other.
+    return line.get("record_type") == _ledger.PADDING_RECORD_TYPE and "signature" not in line and "key_id" not in line
 
 
 def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _staging: bool = False) -> ImportReport:
@@ -523,6 +544,16 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
             too_big,
         )
     where = display(dest)  # a database URL never shows its credentials
+    if fields:
+        # Refuse a set the index cannot hold before anything is written, so the
+        # index declaration after the records cannot fail the import.
+        from .artifact.index import normalize_paths
+        from .sql_ledger import INDEX_PATHS
+
+        try:
+            normalize_paths(sorted({*INDEX_PATHS, *fields}))
+        except ArtifactError as exc:
+            raise ImportRefused(f"the old store's correlation fields cannot be indexed: {exc}", []) from exc
     with SqlLedger.open(locator, name, create=True) as ledger:
         if ledger.count() > len(records):
             raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", [])
@@ -539,6 +570,8 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
             # after the records are in so a refused import changes nothing;
             # its `consequential` fsync flag has no meaning here and is not kept.
             ledger.declare_index(fields)
+        if not is_url(os.fspath(dest)) and not _staging:
+            _carry_keys(source, Path(os.fspath(dest)), report)
         report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
         report.already = not any(d.inserted for d in done) and bool(done)
     return report
@@ -616,7 +649,7 @@ def _import_in_place(directory: Path) -> ImportReport:
             _step("committed")
             _checkpoint_wal(staging / "ledger.db")
             _store._fsync(staging / "ledger.db")
-            (staging / _COMPLETE).write_text("complete\n")
+            (staging / _COMPLETE).write_text(_source_digest(directory) + "\n")
             _store._fsync(staging / _COMPLETE)
             _store._fsync(staging)
             _step("complete")
@@ -643,30 +676,25 @@ def _import_in_place(directory: Path) -> ImportReport:
     return report
 
 
-def _staged_matches_source(directory: Path, staging: Path) -> bool:
-    """Whether the staged SQL ledger holds exactly the old ledger's entries, in
-    order and with the same content, so a complete staging ledger is not
-    published over entries an older writer changed or added after it was built."""
+def _source_digest(directory: Path) -> str:
+    """A digest of the old ledger's lines as ``export_ledger`` writes them, in
+    order: what a staged copy was built from."""
+    import hashlib
     import io
-
-    from . import sql_ledger_read as _sql
 
     buffer = io.BytesIO()
     export_ledger(directory, buffer)
-    wanted = [json.loads(line) for line in buffer.getvalue().splitlines()]
+    return hashlib.sha256(buffer.getvalue()).hexdigest()
+
+
+def _staged_matches_source(directory: Path, staging: Path) -> bool:
+    """Whether the old ledger is still what the complete staging ledger was
+    built from (its marker holds the digest), so a staged copy is not published
+    over entries an older writer changed or added after it was built."""
     try:
-        have = _sql.read_entries(staging)
-    except Exception:  # a staging database that does not open is not the source's copy
+        return (staging / _COMPLETE).read_text().strip() == _source_digest(directory)
+    except OSError:
         return False
-    return len(have) == len(wanted) and all(
-        h.get("capsule_id") == w.get("capsule_id") and _same_content(h, w) for h, w in zip(have, wanted)
-    )
-
-
-def _same_content(stored: dict, source: dict) -> bool:
-    """The stored line against the source's: equal as JSON, ignoring the
-    members a reader adds when it rebuilds a line."""
-    return all(source.get(k) == v for k, v in stored.items() if k in source) and set(source) <= set(stored)
 
 
 def _refuse_published_chain(directory: Path) -> None:

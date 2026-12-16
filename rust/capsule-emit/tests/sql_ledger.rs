@@ -341,7 +341,7 @@ fn a_malformed_backfill_is_not_bookkeeping() {
         let id = hex::encode(Sha256::digest(serde_json::to_vec(&body).unwrap()));
         let line = serde_json::json!({
             "capsule_id": id,
-            "kind": "witness_backfill",
+            "kind": "checkpoint_witness_backfill",
             "checkpoint_entry_digest": digest,
             "witness": witness,
         });
@@ -368,6 +368,60 @@ fn a_malformed_backfill_is_not_bookkeeping() {
             "{witness}"
         );
     }
+}
+
+#[test]
+fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
+    use capsule_evidence::sql_ledger::CheckpointOptions;
+    use cll::checkpoint::CheckpointRecord;
+    use ed25519_dalek::SigningKey;
+
+    let force = CheckpointOptions {
+        force: true,
+        ..CheckpointOptions::default()
+    };
+    let signer = SigningKey::from_bytes(&[9u8; 32]);
+    let source_dir = tempfile::tempdir().unwrap();
+    let source = open(source_dir.path());
+    source.append(&entry("a")).unwrap();
+    source
+        .publish_checkpoint(&signer, "public-log", &force)
+        .unwrap()
+        .unwrap();
+    let stamp = source.entries(0, 10).unwrap().pop().unwrap().record;
+    let mut line: serde_json::Value = serde_json::from_slice(&stamp.capsule).unwrap();
+    assert_eq!(line["kind"], "checkpoint_stamp");
+
+    // The stamp as written is bookkeeping: alone, it makes nothing due.
+    let control_dir = tempfile::tempdir().unwrap();
+    let control = open(control_dir.path());
+    control.append(&stamp).unwrap();
+    assert!(control
+        .publish_checkpoint(&signer, "public-log", &force)
+        .unwrap()
+        .is_none());
+
+    // The same stamp with a changed signature and its id recomputed is not.
+    let mut forged: CheckpointRecord = serde_json::from_value(line["checkpoint"].clone()).unwrap();
+    forged.signature = "00".repeat(64);
+    line["checkpoint"] = serde_json::to_value(&forged).unwrap();
+    line["capsule_id"] = forged.entry_digest().into();
+    line.as_object_mut().unwrap().remove("checkpoint_cose");
+    let tampered_dir = tempfile::tempdir().unwrap();
+    let tampered = open(tampered_dir.path());
+    tampered
+        .append(&Record {
+            capsule_id: forged.entry_digest(),
+            class: RecordClass::ENTRY,
+            capsule: serde_json::to_vec(&line).unwrap(),
+            producer_envelope: Vec::new(),
+            artifacts: Vec::new(),
+        })
+        .unwrap();
+    assert!(tampered
+        .publish_checkpoint(&signer, "public-log", &force)
+        .unwrap()
+        .is_some());
 }
 
 #[test]
