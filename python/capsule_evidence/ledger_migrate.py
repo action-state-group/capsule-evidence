@@ -555,8 +555,20 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
         except ArtifactError as exc:
             raise ImportRefused(f"the old store's correlation fields cannot be indexed: {exc}", []) from exc
     with SqlLedger.open(locator, name, create=True) as ledger:
-        if ledger.count() > len(records):
+        held = ledger.count()
+        if held > len(records):
             raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", [])
+        if not is_url(os.fspath(dest)) and not _staging:
+            # Before the records: a key that cannot be placed refuses the
+            # import whole, so nothing is ever committed under that message.
+            _carry_keys(source, Path(os.fspath(dest)), report)
+        if fields and held == 0:
+            # The old store's correlation fields become declared index paths
+            # (its `consequential` fsync flag has no meaning here and is not
+            # kept). Declared on an empty ledger only, before its records: a
+            # rerun finds them declared and does not rebuild the index, and a
+            # ledger that holds anything else is refused before it is changed.
+            ledger.declare_index(fields)
         try:
             # Each record must land at its own position, checked in the
             # appending transaction: a rerun of the same source passes, any
@@ -565,13 +577,6 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
         except (RefusedError, ConflictError) as exc:
             raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
         _step("appended")  # committed, its write-ahead pages not yet folded in
-        if fields:
-            # The old store's correlation fields become declared index paths,
-            # after the records are in so a refused import changes nothing;
-            # its `consequential` fsync flag has no meaning here and is not kept.
-            ledger.declare_index(fields)
-        if not is_url(os.fspath(dest)) and not _staging:
-            _carry_keys(source, Path(os.fspath(dest)), report)
         report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
         report.already = not any(d.inserted for d in done) and bool(done)
     return report
@@ -631,8 +636,12 @@ def _import_in_place(directory: Path) -> ImportReport:
             shutil.rmtree(staging)  # the old ledger changed after the build: start over
             complete = False
         report.resumed = complete
-        if complete and not (staging / "ledger.db").is_file():
-            raise ImportRefused(f"{staging} is marked complete but holds no database; check it by hand", [])
+        if complete and not _staged_database_intact(staging):
+            if manifest.exists():
+                shutil.rmtree(staging)  # the old files are untouched: build it again
+                complete = False
+            else:
+                raise ImportRefused(f"{staging} is marked complete but its database does not match; check it by hand", [])
         if not complete:
             if not manifest.exists():
                 raise ImportRefused(f"{directory} holds neither an older ledger nor an interrupted import", [])
@@ -649,7 +658,9 @@ def _import_in_place(directory: Path) -> ImportReport:
             _step("committed")
             _checkpoint_wal(staging / "ledger.db")
             _store._fsync(staging / "ledger.db")
-            (staging / _COMPLETE).write_text(_source_digest(directory) + "\n")
+            (staging / _COMPLETE).write_text(
+                f"{_source_digest(directory)} {_file_digest(staging / 'ledger.db')}\n"
+            )
             _store._fsync(staging / _COMPLETE)
             _store._fsync(staging)
             _step("complete")
@@ -687,12 +698,40 @@ def _source_digest(directory: Path) -> str:
     return hashlib.sha256(buffer.getvalue()).hexdigest()
 
 
+def _file_digest(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _marker(staging: Path) -> tuple[str, str] | None:
+    """The digests a complete staging directory was marked with: of the old
+    ledger it was built from, and of the staged database itself."""
+    try:
+        source, database = (staging / _COMPLETE).read_text().split()
+    except (OSError, ValueError):
+        return None
+    return source, database
+
+
 def _staged_matches_source(directory: Path, staging: Path) -> bool:
     """Whether the old ledger is still what the complete staging ledger was
-    built from (its marker holds the digest), so a staged copy is not published
-    over entries an older writer changed or added after it was built."""
+    built from, so a staged copy is not published over entries an older writer
+    changed or added after it was built."""
+    marked = _marker(staging)
+    return marked is not None and marked[0] == _source_digest(directory)
+
+
+def _staged_database_intact(staging: Path) -> bool:
+    """Whether the staged database is the file the marker was written over
+    (not truncated, replaced or cut short before the marker)."""
+    marked = _marker(staging)
     try:
-        return (staging / _COMPLETE).read_text().strip() == _source_digest(directory)
+        return marked is not None and marked[1] == _file_digest(staging / "ledger.db")
     except OSError:
         return False
 

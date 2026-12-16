@@ -240,3 +240,22 @@ def test_a_process_death_with_the_commit_in_the_write_ahead_log_is_recovered(tmp
     assert died.returncode == 9, died.stderr
     migrate.import_to_sql(store, store)
     assert _ids(store) == before
+
+
+@pytest.mark.parametrize("damage", ["truncate", "replace"])
+def test_a_complete_staging_database_that_was_cut_or_replaced_is_rebuilt(tmp_path, monkeypatch, damage):
+    store = _store(tmp_path)
+    before = [r["capsule_id"] for r in read_ledger(store)]
+
+    def die(name):
+        if name == "complete":
+            raise Killed
+
+    monkeypatch.setattr(migrate, "_step", die)
+    with pytest.raises(Killed):
+        migrate.import_to_sql(store, store)
+    monkeypatch.setattr(migrate, "_step", lambda name: None)
+    database = store / migrate.STAGING_NAME / "ledger.db"
+    database.write_bytes(b"" if damage == "truncate" else b"not a database")
+    migrate.import_to_sql(store, store)
+    assert _ids(store) == before

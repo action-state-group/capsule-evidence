@@ -268,10 +268,16 @@ fn is_bookkeeping(record: &Record) -> bool {
             {
                 return false;
             }
-            // An Ed25519 checkpoint (a 32-byte hex key id) is checked by its
-            // signature; an ML-DSA one needs a key this reader is not given.
-            if checkpoint.key_id.len() == 64 && !checkpoint.verify_signature_offline() {
+            // An Ed25519 checkpoint (a 64-byte hex signature) is checked by its
+            // signature; an ML-DSA one (a SHA-256 thumbprint as key id too, so
+            // the signature's size tells them apart) needs a key this reader is
+            // not given, and only its COSE statement below can vouch for it.
+            let ed25519_shaped = checkpoint.signature.len() == 128;
+            if ed25519_shaped && !checkpoint.verify_signature_offline() {
                 return false;
+            }
+            if !ed25519_shaped && value.get("checkpoint_cose").is_none() {
+                return false; // neither verifiable here nor carrying a statement
             }
             match value.get("checkpoint_cose").map(|c| c.as_str()) {
                 None => true,
