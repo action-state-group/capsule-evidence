@@ -149,9 +149,23 @@ def _cmd_ledger_append_result(args: argparse.Namespace) -> int:
 
 
 def _cmd_ledger_import(args: argparse.Namespace) -> int:
-    from .ledger_migrate import ImportRefused, import_ledger
+    from .ledger_migrate import ImportRefused, import_ledger, import_to_sql
 
     try:
+        if args.sql:
+            report = import_to_sql(args.source, args.store)
+            from ._locator import display
+
+            total = sum(report.imported.values())
+            print(
+                ("already imported: " if report.already else "imported ")
+                + f"{total} line(s) from {report.source} into the SQL ledger {display(args.store)}"
+            )
+            print(
+                "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
+                f"sent to a witness again. {report.source} is unchanged and stays readable."
+            )
+            return 0
         report = import_ledger(args.source, args.store)
     except ImportRefused as exc:
         print(f"ledger import: {exc}", file=sys.stderr)
@@ -259,7 +273,8 @@ def _build_parser() -> argparse.ArgumentParser:
     imp = ledger_sub.add_parser(
         "import", help="copy a flat ledger.jsonl into a new ledger store directory (one shot; the source is unchanged)"
     )
-    imp.add_argument("source", help="path to the flat JSONL ledger")
+    imp.add_argument("--sql", action="store_true", help="import into a SQL ledger (a directory, or a mysql:// or postgres:// URL#name) in one transaction")
+    imp.add_argument("source", help="path to the flat JSONL ledger, or with --sql a ledger store directory")
     imp.add_argument("store", help="the new ledger store directory (a new name without a '.', or an empty directory)")
 
     # ledger export
