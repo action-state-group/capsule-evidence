@@ -55,6 +55,7 @@ __all__ = [
     "ledger_loader",
     "line_of",
     "open_for_read",
+    "read_bookkeeping",
     "read_classified",
     "read_entries",
     "read_rows",
@@ -127,6 +128,23 @@ def read_rows(ledger: SqlLedger, *, upto: int | None = None) -> Iterator[Row]:
             record = position.record
             yield Row(position.seq, record.capsule_id, record, _line(ledger, record), ledger.keys)
         after = page[-1].seq
+
+
+def read_bookkeeping(locator: str | os.PathLike, *, keys: Iterable[bytes] = ()) -> list[dict]:
+    """The decodable ``entry`` records of the ledger in log order, read
+    without the capsules: the same entries :func:`read_classified` returns for
+    those positions, so a reader that wants only checkpoint stamps and witness
+    backfills (which are always ``entry`` records) reads them from here and
+    gets what the full scan gives. A position that does not decode is left out,
+    as it is for a reader that looks only for stamps."""
+    found = []
+    with open_for_read(locator, keys=keys) as ledger:
+        for position in ledger.entries_of_class(ENTRY, ledger.count()):
+            record = position.record
+            value = decode_row(Row(position.seq, record.capsule_id, record, _line(ledger, record), ledger.keys))
+            if value is not None:
+                found.append(value)
+    return found
 
 
 def decode_row(row: Row) -> dict | None:

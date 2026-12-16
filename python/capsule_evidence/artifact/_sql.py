@@ -400,6 +400,25 @@ class SqlArtifactStore:
             except CorruptError:
                 continue
 
+    def _ids_of_class_tx(self, tx: Any, record_class: str) -> list:
+        """The ids of the records stored under ``record_class``, in no order.
+        A database provisioned before the column existed holds only capsules."""
+        cursor = self._cursor(tx)
+        try:
+            if not self._has_class_column(cursor):
+                return self._all_ids(cursor) if record_class == CAPSULE else []
+            cursor.execute(
+                self._sql("SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND record_class=?"),
+                (self._namespace, record_class),
+            )
+            return [row[0] for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def _all_ids(self, cursor: Any) -> list:
+        cursor.execute(self._sql("SELECT capsule_id FROM capsule_store_capsules WHERE namespace=?"), (self._namespace,))
+        return [row[0] for row in cursor.fetchall()]
+
     def _find_tx(self, tx: Any, where: Any, since: Any, after: Any, limit: Any) -> Page:
         cursor = self._cursor(tx)
         try:
