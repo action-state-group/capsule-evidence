@@ -158,17 +158,11 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
 
             total = sum(report.imported.values())
             where = display(args.store)
-            if report.in_place:
-                what = "already converted" if report.already else "converted in place"
-                print(f"{what}: {where} is now a SQL ledger" + (f" ({total} line(s))" if total else ""))
-                if not report.already:
-                    print(f"The old ledger's files are in {report.backup}.")
-            else:
-                print(
-                    ("already imported: " if report.already else "imported ")
-                    + f"{total} line(s) from {report.source} into the SQL ledger {where}"
-                )
-                print(f"{report.source} is unchanged and stays readable.")
+            print(
+                ("already imported: " if report.already else "imported ")
+                + f"{total} line(s) from {report.source} into the SQL ledger {where}"
+            )
+            print(f"{report.source} is unchanged and stays readable.")
             if report.key_copied:
                 print(f"copied the producer key to {report.key_copied}")
             if report.key_differs:
@@ -296,9 +290,8 @@ def _build_parser() -> argparse.ArgumentParser:
     # ledger import
     imp = ledger_sub.add_parser(
         "import",
-        help="move an older ledger (a flat ledger.jsonl or a ledger store) into a SQL ledger, one way. "
-        "To a new DEST the source is left as it is; with DEST the same directory as SOURCE the store is "
-        "converted in place and its old files move to DEST.pre-sql (stop anything writing to it first)",
+        help="copy an older ledger (a flat ledger.jsonl or a ledger store) into a new SQL ledger, one way; "
+        "the source is left as it is. Then seal with ledger=DEST or set CAPSULE_LEDGER=DEST",
     )
     imp.add_argument(
         "--sql",
@@ -314,8 +307,7 @@ def _build_parser() -> argparse.ArgumentParser:
     imp.add_argument(
         "store",
         metavar="DEST",
-        help="a new name without a '.', an empty directory or, for a SQL ledger, a mysql:// or postgres:// URL#name; "
-        "the same directory as SOURCE converts a ledger store in place",
+        help="a new name without a '.', an empty directory or, for a SQL ledger, a mysql:// or postgres:// URL#name",
     )
 
     # ledger export

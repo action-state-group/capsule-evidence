@@ -798,12 +798,6 @@ pub mod sqlite {
                     directory.display()
                 )));
             }
-            if directory.join("ledger.db.tmp").exists() {
-                return Err(SqlLedgerError::Refused(format!(
-                    "an import into {} was interrupted; run capsule-evidence ledger import --sql again",
-                    directory.display()
-                )));
-            }
             let path = directory.join(DATABASE_FILE);
             if !path.exists() {
                 if !create {

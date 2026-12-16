@@ -94,14 +94,13 @@ Publishing needs a signer with `key_id`, `sign` and `sign_cose_statement`
 
 ## Moving an older ledger
 
-A flat `ledger.jsonl` or a ledger store (a directory with a `manifest.json`) is read as before and takes no new record of any kind; the refusal names the command, in place for a store that holds no stamp and to a new directory otherwise. `capsule-evidence ledger import SOURCE DEST` (`--sql` is the default and may be named) copies it into a SQL ledger in one transaction; a copy to a new `DEST` leaves the source as it is, and `DEST` the same directory as `SOURCE` converts a store in place (below). `DEST` is a new name without a `.`, an empty directory, or a `mysql://` or `postgres://` URL with `#name`. After a copy, seal with `ledger=DEST` or set `CAPSULE_LEDGER=DEST`; `./capsule-ledger` is already the default.
+A flat `ledger.jsonl` or a ledger store (a directory with a `manifest.json`) is read as before and takes no new record of any kind; the refusal prints the command for its path. `capsule-evidence ledger import SOURCE DEST` (`--sql` is the default and may be named) copies it into a new SQL ledger in one transaction and leaves the source as it is. `DEST` is a new name without a `.`, an empty directory, or a `mysql://` or `postgres://` URL with `#name`; the import makes the directory itself and a failed import removes it, so a failed run leaves no empty ledger that would take the old one's place. After the copy, seal with `ledger=DEST` or set `CAPSULE_LEDGER=DEST` (`./capsule-ledger` is already the default). Converting a store in place is not part of this command yet.
 
 - Every line keeps its id and position, stored as the class its content supports; bookkeeping and lines that do not pass the Capsule checks are `entry` records, as they were.
 - A record over the 256 MiB ceiling, which a flat ledger never limited, is listed by line number and the import refuses.
 - An old store's `lookup_config.json` correlation fields become declared index paths; its `consequential` flag, which chose when the old store synced, is not carried over.
 - The new ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is sent to a witness again. A SQL ledger sends a checkpoint only to a witness whose key is in the `CAPSULE_WITNESS_DIRECTORY` `witnesses.json` file, so a witness URL with no key there receives nothing.
 - A rerun with the same source is a no-op; a destination holding other records is refused.
-- `ledger import --sql DIR DIR` converts a store in place: the SQL ledger is built in `DIR/ledger.db.tmp/`, the old files move to `DIR.pre-sql/` (manifest first), and `ledger.db` is renamed into `DIR` last. A directory holding `ledger.db.tmp` takes no write; the same command finishes from a complete temporary ledger and starts over from an incomplete one. A store that holds a checkpoint stamp is imported to a new directory instead, because its chain would fork under the same `log_id`.
 
 ## Operations
 

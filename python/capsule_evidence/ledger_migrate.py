@@ -465,7 +465,43 @@ def _is_expected_entry(record) -> bool:
     return line.get("record_type") == _ledger.PADDING_RECORD_TYPE and "signature" not in line and "key_id" not in line
 
 
-def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _staging: bool = False) -> ImportReport:
+class _Undo:
+    """What an import made at its destination, so a failed one leaves nothing:
+    the directory when this run created it (or the files in an empty one) and
+    the key files it copied beside it."""
+
+    def __init__(self, dest: Path, source: Path) -> None:
+        from .keys import public_key_path
+        from .signing import _default_key_path
+
+        self.dest = dest
+        self.existed = dest.exists()
+        key = _default_key_path(dest)
+        self.files = [key, public_key_path(key), Path(os.fspath(dest) + ".lock")]
+        self.preexisting = {f for f in self.files if f.exists()}
+
+    def begin(self) -> None:
+        if not self.existed:
+            try:
+                os.mkdir(self.dest)
+            except FileExistsError as exc:
+                raise ImportRefused(f"{display(self.dest)} was created meanwhile; choose a new name", []) from exc
+            except OSError:
+                pass  # the ledger's own open reports it
+
+    def rollback(self) -> None:
+        if self.dest.is_dir():
+            if self.existed:
+                for child in self.dest.iterdir():
+                    shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
+            else:
+                shutil.rmtree(self.dest, ignore_errors=True)
+        for path in self.files:
+            if path not in self.preexisting:
+                path.unlink(missing_ok=True)
+
+
+def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
     """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
     directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
     line is stored as the class its content supports (``sql_ledger_write.record_for``),
@@ -485,8 +521,6 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
     from .sql_ledger_write import record_for
 
     source = Path(source)
-    if not _staging and Path(dest).is_dir() and Path(dest).resolve() == source.resolve():
-        return _import_in_place(source)
     fields: list[str] = []
     report = ImportReport(source=source, store=Path(os.fspath(dest)))
     if _sql.is_sql_ledger(source):
@@ -512,7 +546,9 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
         locator, _, name = locator.partition("#")
         if not name:
             raise ImportRefused("a database URL names its ledger after '#'", [])
-    elif not _staging:
+    else:
+        if Path(locator).resolve() == source.resolve():
+            raise ImportRefused(f"{display(dest)} is the source; import into a new directory", [])
         if _store.is_store_path(Path(locator)) and (Path(locator) / _store.MANIFEST_FILENAME).exists():
             raise ImportRefused(f"{display(dest)} is an older ledger store; import into a new directory", [])
         if not _sql.is_sql_ledger(locator):
@@ -554,223 +590,36 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
             normalize_paths(sorted({*INDEX_PATHS, *fields}))
         except ArtifactError as exc:
             raise ImportRefused(f"the old store's correlation fields cannot be indexed: {exc}", []) from exc
-    with SqlLedger.open(locator, name, create=True) as ledger:
-        held = ledger.count()
-        if held > len(records):
-            raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", [])
-        if not is_url(os.fspath(dest)) and not _staging:
-            # Before the records: a key that cannot be placed refuses the
-            # import whole, so nothing is ever committed under that message.
-            _carry_keys(source, Path(os.fspath(dest)), report)
-        if fields and held == 0:
-            # The old store's correlation fields become declared index paths
-            # (its `consequential` fsync flag has no meaning here and is not
-            # kept). Declared on an empty ledger only, before its records: a
-            # rerun finds them declared and does not rebuild the index, and a
-            # ledger that holds anything else is refused before it is changed.
-            ledger.declare_index(fields)
-        try:
-            # Each record must land at its own position, checked in the
-            # appending transaction: a rerun of the same source passes, any
-            # other content or order is refused whole.
-            done = ledger.append_many(records, from_start=True)
-        except (RefusedError, ConflictError) as exc:
-            raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
-        _step("appended")  # committed, its write-ahead pages not yet folded in
-        report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
-        report.already = not any(d.inserted for d in done) and bool(done)
+    fresh = not is_url(os.fspath(dest)) and not _sql.is_sql_ledger(locator)
+    undo = _Undo(Path(os.fspath(dest)), source) if fresh else None
+    try:
+        if fresh:
+            undo.begin()  # the directory is made exclusively: a second importer finds it and is refused
+        with SqlLedger.open(locator, name, create=True) as ledger:
+            held = ledger.count()
+            if held > len(records):
+                raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", [])
+            if fresh:
+                # Before the records, on a destination this run made, so a refused
+                # import has changed nothing and a failed one is undone below.
+                _carry_keys(source, Path(os.fspath(dest)), report)
+            if fields and (fresh or held == 0):
+                # The old store's correlation fields become declared index paths
+                # (its `consequential` fsync flag has no meaning here and is not
+                # kept), on a ledger this run made or an empty one a database
+                # administrator provisioned.
+                ledger.declare_index(fields)
+            try:
+                # Each record must land at its own position, checked in the
+                # appending transaction: a rerun of the same source passes, any
+                # other content or order is refused whole.
+                done = ledger.append_many(records, from_start=True)
+            except (RefusedError, ConflictError) as exc:
+                raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
+            report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
+            report.already = not any(d.inserted for d in done) and bool(done)
+    except BaseException:
+        if undo is not None:
+            undo.rollback()
+        raise
     return report
-
-
-# -- in place ----------------------------------------------------------------
-#
-# ``ledger import --sql DIR DIR`` converts an older ledger store where it is.
-# The SQL ledger is built complete in ``DIR/ledger.db.tmp/`` (a directory, so
-# SQLite's own files stay inside it), the old store's files are moved to
-# ``DIR.pre-sql/`` with the manifest first, and ``ledger.db`` is renamed into
-# ``DIR`` last. At every point one of two things holds: ``DIR`` still holds the
-# old manifest (an older ledger, refused for writes, unchanged), or it holds
-# ``ledger.db.tmp`` or ``ledger.db`` and the old files are in the backup. A
-# directory with ``ledger.db.tmp`` is refused by ``SqlLedger.open``; rerunning
-# the import finishes from a complete temporary ledger and starts over from an
-# incomplete one.
-
-STAGING_NAME = "ledger.db.tmp"
-BACKUP_SUFFIX = ".pre-sql"
-_COMPLETE = "COMPLETE"
-#: The old store's own files, manifest first (it is what makes the directory an old ledger).
-_OLD_FILES = ("manifest.json", "capsule-emit-store.json", "segments", "index.sqlite3", "index.sqlite")
-
-#: Test hook: called with the name of each step; a test raises to stop there.
-_step = lambda name: None  # noqa: E731
-
-
-def _import_in_place(directory: Path) -> ImportReport:
-    backup = directory.with_name(directory.name + BACKUP_SUFFIX)
-    staging = directory / STAGING_NAME
-    manifest = directory / _store.MANIFEST_FILENAME
-    database = directory / "ledger.db"
-    report = ImportReport(source=directory, store=directory, in_place=True, backup=backup)
-    from .ledger import _writer_lock
-
-    with _writer_lock(directory):  # the old writer's lock, held for the whole run
-        if database.is_file() and not manifest.exists():
-            # Published. What is left of the staging directory is only the
-            # cleanup a kill interrupted, unless it still holds a database: then
-            # two ledgers claim the directory and a person decides.
-            if staging.exists():
-                if (staging / "ledger.db").exists():
-                    raise ImportRefused(f"{directory} holds ledger.db and a staged ledger; check it by hand", [])
-                shutil.rmtree(staging)
-                _store._fsync(directory)
-                _step("cleaned")
-                return report
-            report.already = True
-            return report
-        if database.exists():
-            raise ImportRefused(f"{directory} holds both an older ledger and ledger.db; check it by hand", [])
-        complete = (staging / _COMPLETE).is_file()
-        if complete and manifest.exists():
-            _refuse_published_chain(directory)  # a stamp an older writer added since
-        if complete and manifest.exists() and not _staged_matches_source(directory, staging):
-            shutil.rmtree(staging)  # the old ledger changed after the build: start over
-            complete = False
-        report.resumed = complete
-        if complete and not _staged_database_intact(staging):
-            if manifest.exists():
-                shutil.rmtree(staging)  # the old files are untouched: build it again
-                complete = False
-            else:
-                raise ImportRefused(f"{staging} is marked complete but its database does not match; check it by hand", [])
-        if not complete:
-            if not manifest.exists():
-                raise ImportRefused(f"{directory} holds neither an older ledger nor an interrupted import", [])
-            _refuse_published_chain(directory)
-            if backup.exists() and any(backup.iterdir()):
-                raise ImportRefused(f"{backup} already holds files from an earlier import; move it away first", [])
-            if staging.exists():
-                shutil.rmtree(staging)  # an incomplete build: the old files are untouched, so start over
-            staging.mkdir()
-            _store._fsync(directory)
-            built = import_to_sql(directory, staging, _staging=True)
-            report.imported, report.held_as_entry = built.imported, built.held_as_entry
-            report.skipped_unparseable = built.skipped_unparseable
-            _step("committed")
-            _checkpoint_wal(staging / "ledger.db")
-            _store._fsync(staging / "ledger.db")
-            (staging / _COMPLETE).write_text(
-                f"{_source_digest(directory)} {_file_digest(staging / 'ledger.db')}\n"
-            )
-            _store._fsync(staging / _COMPLETE)
-            _store._fsync(staging)
-            _step("complete")
-        backup.mkdir(exist_ok=True)
-        _store._fsync(backup.parent)
-        for name in _OLD_FILES:
-            source = directory / name
-            if source.exists():
-                if (backup / name).exists():
-                    raise ImportRefused(f"{backup / name} exists; check it by hand", [])
-                os.rename(source, backup / name)
-                _store._fsync(directory)
-                _store._fsync(backup)
-                _step(f"moved:{name}")
-        if database.exists():
-            raise ImportRefused(f"{database} appeared during the import; check it by hand", [])
-        os.rename(staging / "ledger.db", database)
-        _store._fsync(directory)
-        _step("renamed")
-        shutil.rmtree(staging)
-        _store._fsync(directory)
-        _step("done")
-    report.already = not report.imported and not report.resumed
-    return report
-
-
-def _source_digest(directory: Path) -> str:
-    """A digest of the old ledger's lines as ``export_ledger`` writes them, in
-    order: what a staged copy was built from."""
-    import hashlib
-    import io
-
-    buffer = io.BytesIO()
-    export_ledger(directory, buffer)
-    return hashlib.sha256(buffer.getvalue()).hexdigest()
-
-
-def _file_digest(path: Path) -> str:
-    import hashlib
-
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def _marker(staging: Path) -> tuple[str, str] | None:
-    """The digests a complete staging directory was marked with: of the old
-    ledger it was built from, and of the staged database itself."""
-    try:
-        source, database = (staging / _COMPLETE).read_text().split()
-    except (OSError, ValueError):
-        return None
-    return source, database
-
-
-def _staged_matches_source(directory: Path, staging: Path) -> bool:
-    """Whether the old ledger is still what the complete staging ledger was
-    built from, so a staged copy is not published over entries an older writer
-    changed or added after it was built."""
-    marked = _marker(staging)
-    return marked is not None and marked[0] == _source_digest(directory)
-
-
-def _staged_database_intact(staging: Path) -> bool:
-    """Whether the staged database is the file the marker was written over
-    (not truncated, replaced or cut short before the marker)."""
-    marked = _marker(staging)
-    try:
-        return marked is not None and marked[1] == _file_digest(staging / "ledger.db")
-    except OSError:
-        return False
-
-
-def _refuse_published_chain(directory: Path) -> None:
-    """A checkpoint's ``log_id`` comes from the ledger's path, so converting in
-    place would start a new chain under the old chain's ``log_id``: a witness
-    that holds a stamp of the old chain would see it fork. A store that holds a
-    checkpoint stamp is imported into a new directory instead, whose chain has
-    its own ``log_id`` (an old chain is continued only when it can be proved,
-    which this import does not do)."""
-    if holds_checkpoint_stamp(directory):
-        raise ImportRefused(
-            f"{directory} holds a checkpoint stamp, and an in-place import would start a new chain under its "
-            f"log_id; import into a new directory instead: capsule-evidence ledger import --sql {directory} "
-            f"{suggested_store(directory)}, then seal with ledger={suggested_store(directory)} "
-            f"(or set CAPSULE_LEDGER={suggested_store(directory)})",
-            [],
-        )
-
-
-def holds_checkpoint_stamp(path: str | os.PathLike) -> bool:
-    """Whether the older ledger at ``path`` holds a checkpoint stamp."""
-    import io
-
-    buffer = io.BytesIO()
-    export_ledger(Path(path), buffer)
-    return any(json.loads(line).get("kind") == "checkpoint_stamp" for line in buffer.getvalue().splitlines())
-
-
-def _checkpoint_wal(database: Path) -> None:
-    """Folds the write-ahead log into the database file and closes it, so the
-    one file holds everything before it is renamed into place."""
-    import sqlite3
-
-    connection = sqlite3.connect(database)
-    try:
-        busy, _, _ = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-    finally:
-        connection.close()
-    if busy:
-        raise OSError(f"{database}: the write-ahead log could not be folded in; nothing was published")

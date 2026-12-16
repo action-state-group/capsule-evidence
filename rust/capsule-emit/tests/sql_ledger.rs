@@ -486,19 +486,3 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
         .unwrap()
         .is_some());
 }
-
-#[test]
-fn a_directory_with_an_interrupted_import_takes_no_open() {
-    let dir = tempfile::tempdir().unwrap();
-    drop(open(dir.path()));
-    std::fs::create_dir(dir.path().join("ledger.db.tmp")).unwrap();
-    let options = StoreOptions {
-        admit: vec![RecordClass::ENTRY],
-        any_signer: true,
-        ..StoreOptions::default()
-    };
-    assert!(matches!(
-        SqliteEngine::open(dir.path(), NAME, false, options),
-        Err(SqlLedgerError::Refused(_))
-    ));
-}

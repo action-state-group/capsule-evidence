@@ -260,35 +260,27 @@ def refuse_old_ledger_write(path: str | os.PathLike) -> None:
 
 
 def _shown(path: Path) -> Path:
-    """``path`` as the person typed it relative to where they are, when it is under the working directory."""
+    """``path`` as the person typed it relative to where they are, when it is under the working directory
+    (never ``.``, which names no ledger: the absolute path is shown instead)."""
     try:
         relative = Path(os.path.relpath(path))
     except ValueError:
         return path
-    return path if relative.parts[:1] == ("..",) else relative
+    if relative.parts[:1] == ("..",) or relative == Path("."):
+        return Path(os.path.abspath(path))
+    return relative
 
 
 def _refusal(path: Path) -> str:
     """The refusal for an older ledger, with the command that makes it work: a
-    store that holds no stamp is converted where it is (the default
-    ``./capsule-ledger`` stays the default); a flat file, or a store with a
-    stamp, goes to a new directory that the next write is pointed at."""
-    from .ledger_migrate import holds_checkpoint_stamp, suggested_store
+    copy into a new directory, and how to point the next write at it."""
+    from .ledger_migrate import suggested_store
 
     path = _shown(path)
-    head = f"{path} is an older ledger and takes no new records; reading it keeps working. "
-    try:
-        in_place = Path(path).is_dir() and not holds_checkpoint_stamp(path)
-    except Exception:  # an unreadable older ledger is moved to a new directory by hand
-        in_place = False
-    if in_place:
-        return (
-            head + f"To move it to a SQL ledger where it is (stop anything writing to it first): "
-            f"capsule-evidence ledger import --sql {path} {path}"
-        )
     target = suggested_store(path)
     return (
-        head + f"To move it to a SQL ledger: capsule-evidence ledger import --sql {path} {target}, then seal with "
+        f"{path} is an older ledger and takes no new records; reading it keeps working. "
+        f"To move it to a SQL ledger: capsule-evidence ledger import --sql {path} {target}, then seal with "
         f'ledger="{target}" or set CAPSULE_LEDGER={target}'
     )
 
