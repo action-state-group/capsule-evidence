@@ -71,6 +71,8 @@ class ImportReport:
     replaced_utf8: list[int] = field(default_factory=list)
     #: The key seal() to this store will sign with, and why.
     key_in_use: Path | None = None
+    #: A rerun found the old ledger's producer key and none beside the new ledger: the command that places it.
+    key_note: str = ""
     key_source: str = ""
     #: Lines the SQL ledger holds as opaque entries (not bookkeeping): see import_to_sql.
     held_as_entry: int = 0
@@ -483,15 +485,26 @@ class _Staged:
         _store._fsync(self.path)
         moved = False
         try:
-            if self.backup is not None and self.dest.exists():
+            if self.backup is not None and self.dest.exists() and not self.backup.exists():
                 os.rename(self.dest, self.backup)
                 moved = True
                 _store._fsync(self.dest.parent)
+                # Until the swap completes the path holds a directory with the old manifest only,
+                # so every writer, in any language, still sees an older ledger and refuses.
+                os.mkdir(self.dest)
+                shutil.copyfile(self.backup / _store.MANIFEST_FILENAME, self.dest / _store.MANIFEST_FILENAME)
+                _store._fsync(self.dest)
+                _store._fsync(self.dest.parent)
                 _step("moved")
+            if self.backup is not None and self.dest.is_dir():
+                gap = self.dest / _store.MANIFEST_FILENAME
+                if gap.is_file() and os.listdir(self.dest) == [_store.MANIFEST_FILENAME]:
+                    gap.unlink()  # the directory is empty again; the next rename replaces it
             os.rename(self.path, self.dest)
         except OSError as exc:
             if moved:
                 try:  # put the old ledger back: nothing was published
+                    shutil.rmtree(self.dest, ignore_errors=True)
                     os.rename(self.backup, self.dest)
                 except OSError:
                     pass
@@ -559,21 +572,37 @@ def import_to_sql(
         if _store.is_store_path(Path(locator)) and (Path(locator) / _store.MANIFEST_FILENAME).exists():
             raise ImportRefused(f"{display(dest)} is an older ledger store; import into a new directory", [])
         if not _sql.is_sql_ledger(locator):
+            target_path = Path(os.path.abspath(locator))
+            if _store.is_store_path(target_path.with_name(target_path.name + BACKUP_SUFFIX)) and (
+                target_path.with_name(target_path.name + BACKUP_SUFFIX) / _store.MANIFEST_FILENAME
+            ).exists():
+                raise ImportRefused(
+                    f"an in-place import of {display(dest)} was interrupted; finish it with "
+                    f"capsule-evidence ledger import --sql {display(dest)} {display(dest)}",
+                    [],
+                )
             _check_destination(Path(locator))
     from .keys import ledger_public_keys
 
     # The public keys kept beside the old ledger resolve an ML-DSA signature,
     # which the SQL ledger then keeps with the record.
+    if _in_place is None and not is_url(locator):
+        source_key = _source_key(source)
+        try:
+            if source_key.is_file():
+                source_key.read_bytes()
+        except OSError as exc:
+            raise ImportRefused(
+                f"the producer key {source_key} cannot be read ({type(exc).__name__}); fix its permissions, and do "
+                "not delete it, because it is the signing identity of the old ledger. Nothing was imported.",
+                [],
+            ) from exc
     try:
         keys = ledger_public_keys(_in_place or source, strict=True)
-        if _in_place is None and not is_url(locator):
-            source_key = _source_key(source)
-            if source_key.is_file():
-                source_key.read_bytes()  # an unreadable producer key refuses before anything is made
     except (OSError, ValueError) as exc:
         raise ImportRefused(
             f"a public key file kept with {display(source)} cannot be read ({type(exc).__name__}); "
-            "fix or remove it, then import again, so no key the old checkpoints need is lost",
+            "fix its permissions or content, then import again, so no key the old checkpoints need is lost",
             [],
         ) from exc
     records = []
@@ -652,6 +681,15 @@ def import_to_sql(
         if staged is not None:
             staged.rollback()
         raise
+    if staged is None and local and _in_place is None:
+        # A rerun on a ledger some run published: never place a key here (it could be another
+        # run's identity), only say what to do when none is there.
+        source_key, dest_key = _source_key(source), _store_key(Path(os.fspath(dest)))
+        if source_key.is_file() and not dest_key.exists():
+            report.key_note = (
+                f"{display(dest)} has no producer key beside it, so its next seal() makes a new one; to keep the old "
+                f"identity: {_cp_command(source_key, dest_key)}"
+            )
     if staged is not None and staged.published and _in_place is None:
         # Only by the run that published the ledger, and after it (the key file sits beside
         # the directory, outside the one rename): a refused, raced or killed import leaves
@@ -704,12 +742,20 @@ def import_in_place(directory: Path) -> ImportReport:
     backup = directory.with_name(directory.name + BACKUP_SUFFIX)
     report = ImportReport(source=directory, store=directory, in_place=True, backup=backup)
     with _writer_lock(directory):
-        if not directory.exists():
-            if not _ledger.is_ledger_store(backup):
-                raise ImportRefused(f"{directory} does not exist", [])
-            # Killed between the two renames: the old ledger is complete in the backup.
+        gap = directory.is_dir() and os.listdir(directory) == [_store.MANIFEST_FILENAME]
+        if _ledger.is_ledger_store(backup) and (not directory.exists() or gap):
+            # Killed between the two renames: the old ledger is complete in the backup, and
+            # what the path holds is nothing or the old manifest alone.
+            if holds_checkpoint_stamp(backup):
+                raise ImportRefused(
+                    f"{backup} holds a checkpoint stamp, which an in-place import does not take; move {backup} "
+                    f"back to {directory} (remove {directory} first) and import into a new directory instead",
+                    [],
+                )
             built = import_to_sql(backup, directory, _in_place=directory)
             report.resumed = True
+        elif not directory.exists():
+            raise ImportRefused(f"{directory} does not exist", [])
         else:
             if _sql.is_sql_ledger(directory):
                 if backup.exists():

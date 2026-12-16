@@ -879,6 +879,24 @@ pub mod sqlite {
                         directory.display()
                     )));
                 }
+                // An in-place import killed between its two renames leaves the old ledger
+                // complete in `<dir>.pre-sql`: a new ledger here would fork the history.
+                let absolute =
+                    std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
+                if let Some(file) = absolute.file_name() {
+                    let mut backup = file.to_os_string();
+                    backup.push(".pre-sql");
+                    if absolute
+                        .with_file_name(backup)
+                        .join("manifest.json")
+                        .exists()
+                    {
+                        return Err(SqlLedgerError::Refused(format!(
+                            "an in-place import of {} was interrupted; finish it with capsule-evidence ledger import --sql",
+                            directory.display()
+                        )));
+                    }
+                }
                 std::fs::create_dir_all(directory).map_err(|e| {
                     SqlLedgerError::Refused(format!("cannot create {}: {e}", directory.display()))
                 })?;

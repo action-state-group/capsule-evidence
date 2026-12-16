@@ -509,7 +509,7 @@ class SqlLedger:
         if not path.exists():
             if not create:
                 raise OpenError(f"no ledger in {directory}")
-            if (directory.with_name(directory.name + ".pre-sql") / "manifest.json").exists():
+            if (Path(os.path.abspath(directory)).with_name(Path(os.path.abspath(directory)).name + ".pre-sql") / "manifest.json").exists():
                 # An in-place import was killed between its two renames: the old ledger
                 # waits complete beside the missing directory. A new ledger made here would
                 # fork the history, so finish the import first.

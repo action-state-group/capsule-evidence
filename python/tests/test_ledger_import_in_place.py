@@ -5,6 +5,7 @@ works from anywhere (including inside the directory) before ``seal()`` succeeds.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -90,7 +91,7 @@ def test_a_process_killed_between_the_renames_is_finished_by_the_same_command(tm
     )
     died = subprocess.run([sys.executable, "-c", code, str(store)], capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     assert died.returncode == 9, died.stderr
-    assert not store.exists() and (tmp_path / "capsule-ledger.pre-sql").is_dir()
+    assert os.listdir(store) == ["manifest.json"] and (tmp_path / "capsule-ledger.pre-sql").is_dir()
     assert cli.main(["ledger", "import", "--sql", str(store), str(store)]) == 0
     assert is_sql_ledger(store) and _ids(store) == before
 
@@ -107,9 +108,11 @@ def test_a_seal_between_the_renames_creates_no_second_ledger_and_the_command_fin
     with pytest.raises(KeyboardInterrupt):
         migrate.import_to_sql(store, store)
     monkeypatch.setattr(migrate, "_step", lambda name: None)
-    with pytest.raises(Exception, match="interrupted"):
+    with pytest.raises((OSError, ValueError, RuntimeError)):  # the path still reads as an older ledger: no second history starts
         seal(None, action="late", operator="acme", anchor=False, ledger=store, witness_url=_WITNESS)
-    assert not store.exists()
+    assert not (store / "ledger.db").exists()
+    with pytest.raises(migrate.ImportRefused, match="older ledger store"):
+        migrate.import_to_sql(tmp_path / "capsule-ledger.pre-sql", store)  # nor does a copy of another ledger
     migrate.import_to_sql(store, store)
     assert _ids(store) == before
 
@@ -197,3 +200,67 @@ def test_an_import_while_the_old_writer_lock_is_held_changes_nothing(tmp_path):
             migrate.import_to_sql(store, store)
     assert (store / "manifest.json").is_file() and not (tmp_path / "capsule-ledger.pre-sql").exists()
     assert not (tmp_path / "capsule-ledger-sql-new").exists()
+
+
+def test_a_missing_path_in_the_gap_refuses_a_new_ledger_and_a_copy(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+    (tmp_path / "capsule-ledger").rename(tmp_path / "capsule-ledger.pre-sql")  # killed right after the first rename
+    from capsule_evidence.sql_ledger import RefusedError, SqlLedger
+
+    with pytest.raises(RefusedError, match="interrupted"):
+        SqlLedger.open(store, create=True)
+    flat = tmp_path / "other.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    with pytest.raises(migrate.ImportRefused, match="interrupted"):
+        migrate.import_to_sql(flat, store)
+    migrate.import_to_sql(store, store)
+    assert is_sql_ledger(store) and len(_ids(store)) == 3
+
+
+def test_a_backup_that_gained_a_checkpoint_stamp_is_not_resumed(tmp_path):
+    store = _store(tmp_path, 1)
+    (tmp_path / "capsule-ledger").rename(tmp_path / "capsule-ledger.pre-sql")
+    ledger_store.append_line(
+        tmp_path / "capsule-ledger.pre-sql", json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":"))
+    )
+    with pytest.raises(migrate.ImportRefused, match="checkpoint stamp"):
+        migrate.import_to_sql(store, store)
+    assert not store.exists()
+
+
+def test_a_rerun_says_how_to_place_a_key_that_a_killed_run_never_placed(tmp_path, capsys):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    migrate.import_to_sql(flat, tmp_path / "new")
+    (tmp_path / "old.jsonl.signing_key.pem").write_text("key")
+    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "new")]) == 0
+    assert "cp -n" in capsys.readouterr().out and not (tmp_path / "new.signing_key.pem").exists()
+
+
+def test_the_producer_key_of_a_link_is_the_real_ledgers_before_and_after(tmp_path):
+    from capsule_evidence.signing import _default_key_path
+
+    real = _store(tmp_path, 1, name="real")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real)
+    before = _default_key_path(alias)
+    migrate.import_to_sql(alias, alias)
+    assert _default_key_path(alias) == before == tmp_path / "real.signing_key.pem"
+
+
+def test_a_producer_key_that_cannot_be_read_says_to_fix_it_not_delete_it(tmp_path):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    key = tmp_path / "old.jsonl.signing_key.pem"
+    key.write_text("key")
+    key.chmod(0)
+    try:
+        with pytest.raises(migrate.ImportRefused, match="do not delete it|not delete it"):
+            migrate.import_to_sql(flat, tmp_path / "new")
+    finally:
+        key.chmod(0o600)
+
+
+def test_the_first_write_to_an_empty_current_directory_still_works(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    seal(None, action="first", operator="acme", anchor=False, ledger=".", witness_url=_WITNESS)

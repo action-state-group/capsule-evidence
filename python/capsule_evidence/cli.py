@@ -202,6 +202,8 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 )
             else:
                 print("The old ledger had no public key file to copy.")
+            if report.key_note:
+                print(f"note: {report.key_note}")
             if report.key_copied:
                 print(f"copied the producer key to {report.key_copied}: the new ledger signs with the old identity.")
             if report.key_differs:
