@@ -427,7 +427,7 @@ def _record_size(record) -> int:
     )
 
 
-def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
+def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _staging: bool = False) -> ImportReport:
     """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
     directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
     line is stored as the class its content supports (``sql_ledger_write.record_for``),
@@ -447,6 +447,8 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     from .sql_ledger_write import record_for
 
     source = Path(source)
+    if not _staging and Path(dest).is_dir() and Path(dest).resolve() == source.resolve():
+        return _import_in_place(source)
     fields: list[str] = []
     report = ImportReport(source=source, store=Path(os.fspath(dest)))
     if _sql.is_sql_ledger(source):
@@ -472,7 +474,7 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
         locator, _, name = locator.partition("#")
         if not name:
             raise ImportRefused("a database URL names its ledger after '#'", [])
-    else:
+    elif not _staging:
         if _store.is_store_path(Path(locator)) and (Path(locator) / _store.MANIFEST_FILENAME).exists():
             raise ImportRefused(f"{dest} is an older ledger store; import into a new directory", [])
         if not _sql.is_sql_ledger(locator):
@@ -513,3 +515,85 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
         report.held_as_entry = max(held, 0)
         report.already = not any(d.inserted for d in done) and bool(done)
     return report
+
+
+# -- in place ----------------------------------------------------------------
+#
+# ``ledger import --sql DIR DIR`` converts an older ledger store where it is.
+# The SQL ledger is built complete in ``DIR/ledger.db.tmp/`` (a directory, so
+# SQLite's own files stay inside it), the old store's files are moved to
+# ``DIR.pre-sql/`` with the manifest first, and ``ledger.db`` is renamed into
+# ``DIR`` last. At every point one of two things holds: ``DIR`` still holds the
+# old manifest (an older ledger, refused for writes, unchanged), or it holds
+# ``ledger.db.tmp`` or ``ledger.db`` and the old files are in the backup. A
+# directory with ``ledger.db.tmp`` is refused by ``SqlLedger.open``; rerunning
+# the import finishes from a complete temporary ledger and starts over from an
+# incomplete one.
+
+STAGING_NAME = "ledger.db.tmp"
+BACKUP_SUFFIX = ".pre-sql"
+_COMPLETE = "COMPLETE"
+#: The old store's own files, manifest first (it is what makes the directory an old ledger).
+_OLD_FILES = ("manifest.json", "capsule-emit-store.json", "segments", "index.sqlite3", "index.sqlite")
+
+#: Test hook: called with the name of each step; a test raises to stop there.
+_step = lambda name: None  # noqa: E731
+
+
+def _import_in_place(directory: Path) -> ImportReport:
+
+    backup = directory.with_name(directory.name + BACKUP_SUFFIX)
+    staging = directory / STAGING_NAME
+    manifest = directory / _store.MANIFEST_FILENAME
+    report = ImportReport(source=directory, store=directory)
+    from .ledger import _writer_lock
+
+    with _writer_lock(directory):  # the old writer's lock, held for the whole run
+        if (directory / "ledger.db").is_file() and not manifest.exists() and not staging.exists():
+            report.already = True
+            return report
+        if not (staging / _COMPLETE).is_file():
+            if (directory / "ledger.db").exists():
+                raise ImportRefused(f"{directory} holds both ledger.db and an incomplete {STAGING_NAME}; check it by hand", [])
+            if not manifest.exists():
+                raise ImportRefused(f"{directory} holds neither an older ledger nor an interrupted import", [])
+            if staging.exists():
+                shutil.rmtree(staging)  # an incomplete build: the old files are untouched, so start over
+            staging.mkdir()
+            _store._fsync(directory)
+            built = import_to_sql(directory, staging, _staging=True)
+            report.imported, report.held_as_entry = built.imported, built.held_as_entry
+            _step("committed")
+            _checkpoint_wal(staging / "ledger.db")
+            _store._fsync(staging / "ledger.db")
+            (staging / _COMPLETE).write_text("complete\n")
+            _store._fsync(staging / _COMPLETE)
+            _store._fsync(staging)
+            _step("complete")
+        backup.mkdir(exist_ok=True)
+        for name in _OLD_FILES:
+            if (directory / name).exists():
+                os.rename(directory / name, backup / name)
+                _store._fsync(directory)
+                _store._fsync(backup)
+                _step(f"moved:{name}")
+        if (staging / "ledger.db").exists():
+            os.rename(staging / "ledger.db", directory / "ledger.db")
+        _step("renamed")
+        shutil.rmtree(staging)
+        _store._fsync(directory)
+        _step("done")
+    report.already = not report.imported
+    return report
+
+
+def _checkpoint_wal(database: Path) -> None:
+    """Folds the write-ahead log into the database file and closes it, so the
+    one file holds everything before it is renamed into place."""
+    import sqlite3
+
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        connection.close()
