@@ -10,6 +10,7 @@ from capsule_evidence import sql_ledger_read as reader
 from capsule_evidence.approval import list_pending, seal_approval
 from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 from capsule_evidence.core import _emit_capsule
+from capsule_evidence.ledger import DISCLOSURE_RECORD_KIND
 from capsule_evidence.sql_ledger import SqlLedger
 
 
@@ -87,3 +88,46 @@ def test_a_ledger_without_declared_paths_is_read_in_full(ledger, monkeypatch):
         sql._store().reindex(["operator"])  # another writer's ledger declares other paths
     assert reader.read_narrowed(path, [{"effect.status": "planned"}]) is None
     assert [c["capsule_id"] for c in list_pending(path)] == expected
+
+
+def _entry_line(path, **fields):
+    """A line the SQL ledger holds as an ``entry`` (it is not a checked capsule)."""
+    import hashlib
+    import json
+
+    from capsule_evidence.ledger import append_to_ledger
+
+    line = {"capsule_id": hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest(), **fields}
+    append_to_ledger(line, path)
+    return line
+
+
+def test_non_capsule_entries_are_filtered_as_the_full_scan_filters_them(ledger, monkeypatch):
+    path, expected = ledger
+    # A disclosure that carries a planned effect, and a padding-shaped line, are not capsules.
+    _entry_line(path, kind=DISCLOSURE_RECORD_KIND, effect={"status": "planned"}, developer="x")
+    _entry_line(path, record_type="padding", effect={"status": "planned"})
+    narrow = list_pending(path)
+    assert [c["capsule_id"] for c in narrow] == expected
+    monkeypatch.setattr(approval, "_pending_inputs", lambda _: None)
+    assert list_pending(path) == narrow
+
+
+def test_a_parent_id_that_is_not_an_id_closes_nothing_and_raises_nothing(ledger, monkeypatch):
+    path, expected = ledger
+    _entry_line(path, developer="x", chain={"parent_capsule_id": "not-hex", "relation": "supersedes"})
+    _entry_line(path, developer="x", chain={"parent_capsule_id": "", "relation": "supersedes"})
+    narrow = list_pending(path)
+    assert [c["capsule_id"] for c in narrow] == expected
+    monkeypatch.setattr(approval, "_pending_inputs", lambda _: None)
+    assert list_pending(path) == narrow
+
+
+def test_the_rounds_of_a_narrowed_read_share_one_prefix(ledger):
+    path, _ = ledger
+    with reader.open_narrowed(path) as narrowed:
+        before = narrowed.read([{"effect.status": "planned"}])
+        _blocked(path, "written_while_open")  # appended after the reader opened
+        after = narrowed.read([{"effect.status": "planned"}])
+    assert after == before
+    assert len(reader.read_narrowed(path, [{"effect.status": "planned"}])) == len(before) + 1

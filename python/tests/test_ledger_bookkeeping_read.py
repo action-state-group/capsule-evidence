@@ -88,3 +88,29 @@ def test_proof_leaves_equal_the_full_read_and_read_only_entry_records(tmp_path, 
         assert narrow == 2 and len(gets) == 2 + 11  # the 2 stamps, against all 11 positions
     finally:
         log.close()
+
+
+def test_a_signed_padding_record_is_not_listed_as_a_record(tmp_path, monkeypatch):
+    from capsule_evidence.ledger import append_to_ledger
+    from capsule_evidence.signing import LocalKeypairSigner, sign_producer_envelope
+    from capsule_evidence.store_backed_ledger import padding_record_with_nonce
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "led"
+    _seal(path, 0)
+    padding = padding_record_with_nonce("ab" * 32)
+    padding["signature"], padding["key_id"] = sign_producer_envelope(
+        LocalKeypairSigner(tmp_path / "pad.pem", algorithm="EdDSA"), padding["capsule_id"]
+    )
+    append_to_ledger(padding, path)  # stored as a ``capsule`` record: padding signed by a producer
+    _seal(path, 1)
+    log = reader.ProofLog(path)
+    try:
+        listed = log.leaves().records
+        reference = []
+        for entry in log.scan_entries(0, 100):
+            record, line = log._stored(entry.value.hex())
+            reference.append(reader._is_listed(record, entry.value.hex(), line))
+        assert listed == reference == [True, False, True]
+    finally:
+        log.close()

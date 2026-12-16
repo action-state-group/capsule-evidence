@@ -123,3 +123,63 @@ def test_a_store_holding_a_checkpoint_stamp_is_not_converted_in_place(tmp_path):
     assert (store / "manifest.json").exists() and not (store / migrate.STAGING_NAME).exists()
     # Into a new directory the chain has its own log_id, so that import goes ahead.
     assert not migrate.import_to_sql(store, tmp_path / "elsewhere").already
+
+
+def test_a_kill_between_the_rename_and_the_cleanup_leaves_only_cleanup(tmp_path):
+    store = _store(tmp_path)
+    before = [r["capsule_id"] for r in read_ledger(store)]
+    migrate.import_to_sql(store, store)
+    # What a kill after the rename and during rmtree leaves: a staging directory without a database.
+    (store / migrate.STAGING_NAME).mkdir()
+    with pytest.raises(RefusedError):
+        SqlLedger.open(str(store)).close()
+    migrate.import_to_sql(store, store)
+    assert not (store / migrate.STAGING_NAME).exists() and _ids(store) == before
+
+
+@pytest.mark.parametrize("step", ["committed", "complete", "moved:manifest.json", "moved:segments", "renamed"])
+def test_a_process_death_at_each_step_is_recovered(tmp_path, step):
+    """A real process death (``os._exit``), not an exception unwinding the stack."""
+    import subprocess
+    import sys
+
+    store = _store(tmp_path)
+    before = [r["capsule_id"] for r in read_ledger(store)]
+    code = (
+        "import os, sys\n"
+        "from capsule_evidence import ledger_migrate as m\n"
+        f"m._step = lambda name: os._exit(9) if name == {step!r} else None\n"
+        "m.import_to_sql(sys.argv[1], sys.argv[1])\n"
+    )
+    died = subprocess.run([sys.executable, "-c", code, str(store)], capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    assert died.returncode == 9, died.stderr
+    migrate.import_to_sql(store, store)
+    assert _ids(store) == before
+    assert not (store / migrate.STAGING_NAME).exists()
+
+
+def test_a_complete_staging_ledger_is_rebuilt_when_the_old_ledger_changed_after_it(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+
+    def die(name):
+        if name == "complete":
+            raise Killed
+
+    monkeypatch.setattr(migrate, "_step", die)
+    with pytest.raises(Killed):
+        migrate.import_to_sql(store, store)
+    monkeypatch.setattr(migrate, "_step", lambda name: None)
+    ledger_store.append_line(store, json.dumps({"capsule_id": "cd" * 32, "n": 99}, separators=(",", ":")))
+    after = [r["capsule_id"] for r in read_ledger(store)]
+    migrate.import_to_sql(store, store)
+    assert _ids(store) == after and "cd" * 32 in after
+
+
+def test_a_backup_directory_holding_files_is_not_written_over(tmp_path):
+    store = _store(tmp_path)
+    backup = tmp_path / ("ledger" + migrate.BACKUP_SUFFIX)
+    backup.mkdir()
+    (backup / "manifest.json").write_text("someone else's")
+    with pytest.raises(migrate.ImportRefused, match="already holds files"):
+        migrate.import_to_sql(store, store)
+    assert (store / "manifest.json").exists() and (backup / "manifest.json").read_text() == "someone else's"

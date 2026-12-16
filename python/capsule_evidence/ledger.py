@@ -258,14 +258,16 @@ def _writer_lock(path: Path, *, wait: bool = False, timeout: float | None = None
 
 
 def _is_new_ledger(path: str | os.PathLike) -> bool:
-    """A path nothing is at yet, with a name that has no ``.`` (a URL names a
-    ledger an administrator provisions; an empty directory a caller made is
-    left to the layout it already resolves to)."""
+    """A path nothing is at yet, with a name that has no ``.``, or an empty
+    directory: a new ledger, which is a SQL ledger (a URL names a ledger an
+    administrator provisions)."""
     from ._locator import is_url
 
     if is_url(path):
         return False
     target = Path(path)
+    if target.is_dir():
+        return not any(target.iterdir())
     return not target.exists() and "." not in Path(os.path.normpath(os.fspath(target))).name
 
 

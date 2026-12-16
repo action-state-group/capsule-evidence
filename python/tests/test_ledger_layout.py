@@ -705,3 +705,20 @@ def test_an_older_ledger_takes_no_new_record_and_names_the_import(tmp_path, monk
     # The same record again writes nothing, and reading keeps working.
     assert read_ledger(store) == [first.capsule]
     assert read_ledger(flat) == []
+
+
+def test_an_empty_default_directory_and_an_empty_directory_argument_are_new_sql_ledgers(tmp_path, monkeypatch):
+    from capsule_evidence.ledger import append_to_ledger
+    from capsule_evidence.sql_ledger_read import is_sql_ledger
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", True)
+    monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
+    (tmp_path / "capsule-ledger").mkdir()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        _seal(witness=False)
+    assert is_sql_ledger(tmp_path / "capsule-ledger")
+    (tmp_path / "empty").mkdir()
+    append_to_ledger({"capsule_id": "ab" * 32}, tmp_path / "empty")
+    assert is_sql_ledger(tmp_path / "empty")

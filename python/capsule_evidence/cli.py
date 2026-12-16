@@ -157,14 +157,31 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
             from ._locator import display
 
             total = sum(report.imported.values())
-            print(
-                ("already imported: " if report.already else "imported ")
-                + f"{total} line(s) from {report.source} into the SQL ledger {display(args.store)}"
-            )
+            where = display(args.store)
+            if report.in_place:
+                what = "already converted" if report.already else "converted in place"
+                print(f"{what}: {where} is now a SQL ledger" + (f" ({total} line(s))" if total else ""))
+                if not report.already:
+                    print(f"The old ledger's files are in {report.backup}.")
+            else:
+                print(
+                    ("already imported: " if report.already else "imported ")
+                    + f"{total} line(s) from {report.source} into the SQL ledger {where}"
+                )
+                print(f"{report.source} is unchanged and stays readable.")
             print(
                 "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
-                f"sent to a witness again. {report.source} is unchanged and stays readable."
+                "sent to a witness again."
             )
+            from .ledger_migrate import format_lines as _lines
+
+            if report.skipped_unparseable:
+                print(f"skipped line(s) {_lines(report.skipped_unparseable)}: not JSON (fragments a crashed write left)")
+            if report.held_as_entry:
+                print(
+                    f"{report.held_as_entry} line(s) are kept as opaque entries, not capsules: they did not pass the "
+                    "capsule checks (see `capsule-evidence ledger view`)."
+                )
             return 0
         report = import_ledger(args.source, args.store)
     except ImportRefused as exc:
