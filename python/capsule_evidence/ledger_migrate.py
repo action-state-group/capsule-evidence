@@ -37,7 +37,7 @@ from pathlib import Path
 from . import ledger as _ledger
 from . import ledger_store as _store
 from ._locator import display
-from .artifact.record import MAX_RECORD_BYTES_CEILING, ConflictError
+from .artifact.record import MAX_RECORD_BYTES_CEILING, ArtifactError, ConflictError
 from .legacy_ledger import _line_form
 
 __all__ = ["ImportRefused", "ImportReport", "export_ledger", "import_ledger", "import_to_sql", "suggested_store"]
@@ -433,6 +433,17 @@ def _record_size(record) -> int:
     )
 
 
+def _is_expected_entry(record) -> bool:
+    """Whether an ``entry`` record is one the SQL ledger keeps as an entry by
+    design (a bookkeeping kind or an unsigned padding record), not a line held
+    back because it failed the capsule checks."""
+    try:
+        line = json.loads(record.capsule)
+    except ValueError:
+        return False
+    return line.get("kind") in _ledger.NON_CAPSULE_KINDS or line.get("record_type") == _ledger.PADDING_RECORD_TYPE
+
+
 def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _staging: bool = False) -> ImportReport:
     """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
     directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
@@ -493,8 +504,11 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
     records = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # held-as-entry lines are reported below
-        for text in texts:
-            records.append(record_for(json.loads(text), keys=keys))
+        for position, text in enumerate(texts, start=1):
+            try:
+                records.append(record_for(json.loads(text), keys=keys))
+            except ArtifactError as exc:
+                raise ImportRefused(f"line {position} cannot be stored in a SQL ledger: {exc}", [position]) from exc
     # A flat ledger had no size limit; the SQL ledger's is its record ceiling.
     # Refuse, listing every larger record by its 1-based position.
     too_big = [
@@ -512,10 +526,6 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
     with SqlLedger.open(locator, name, create=True) as ledger:
         if ledger.count() > len(records):
             raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", [])
-        if fields:
-            # The old store's correlation fields become declared index paths;
-            # its `consequential` fsync flag has no meaning here and is not kept.
-            ledger.declare_index(fields)
         try:
             # Each record must land at its own position, checked in the
             # appending transaction: a rerun of the same source passes, any
@@ -523,10 +533,13 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
             done = ledger.append_many(records, from_start=True)
         except (RefusedError, ConflictError) as exc:
             raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
-        held = sum(1 for r in records if r.record_class == "entry") - sum(
-            1 for t in texts if json.loads(t).get("kind") or json.loads(t).get("record_type") == _ledger.PADDING_RECORD_TYPE
-        )
-        report.held_as_entry = max(held, 0)
+        _step("appended")  # committed, its write-ahead pages not yet folded in
+        if fields:
+            # The old store's correlation fields become declared index paths,
+            # after the records are in so a refused import changes nothing;
+            # its `consequential` fsync flag has no meaning here and is not kept.
+            ledger.declare_index(fields)
+        report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
         report.already = not any(d.inserted for d in done) and bool(done)
     return report
 
@@ -579,6 +592,8 @@ def _import_in_place(directory: Path) -> ImportReport:
         if database.exists():
             raise ImportRefused(f"{directory} holds both an older ledger and ledger.db; check it by hand", [])
         complete = (staging / _COMPLETE).is_file()
+        if complete and manifest.exists():
+            _refuse_published_chain(directory)  # a stamp an older writer added since
         if complete and manifest.exists() and not _staged_matches_source(directory, staging):
             shutil.rmtree(staging)  # the old ledger changed after the build: start over
             complete = False
@@ -629,22 +644,29 @@ def _import_in_place(directory: Path) -> ImportReport:
 
 
 def _staged_matches_source(directory: Path, staging: Path) -> bool:
-    """Whether the staged SQL ledger holds exactly the old ledger's ids in
-    order, so a complete staging ledger is not published over entries an older
-    writer added after it was built."""
+    """Whether the staged SQL ledger holds exactly the old ledger's entries, in
+    order and with the same content, so a complete staging ledger is not
+    published over entries an older writer changed or added after it was built."""
     import io
 
     from . import sql_ledger_read as _sql
 
     buffer = io.BytesIO()
     export_ledger(directory, buffer)
-    wanted = [json.loads(line)["capsule_id"] for line in buffer.getvalue().splitlines()]
+    wanted = [json.loads(line) for line in buffer.getvalue().splitlines()]
     try:
-        with _sql.open_for_read(staging) as ledger:
-            have = [row.capsule_id for row in _sql.read_rows(ledger)]
+        have = _sql.read_entries(staging)
     except Exception:  # a staging database that does not open is not the source's copy
         return False
-    return have == wanted
+    return len(have) == len(wanted) and all(
+        h.get("capsule_id") == w.get("capsule_id") and _same_content(h, w) for h, w in zip(have, wanted)
+    )
+
+
+def _same_content(stored: dict, source: dict) -> bool:
+    """The stored line against the source's: equal as JSON, ignoring the
+    members a reader adds when it rebuilds a line."""
+    return all(source.get(k) == v for k, v in stored.items() if k in source) and set(source) <= set(stored)
 
 
 def _refuse_published_chain(directory: Path) -> None:

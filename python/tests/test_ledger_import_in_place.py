@@ -183,3 +183,60 @@ def test_a_backup_directory_holding_files_is_not_written_over(tmp_path):
     with pytest.raises(migrate.ImportRefused, match="already holds files"):
         migrate.import_to_sql(store, store)
     assert (store / "manifest.json").exists() and (backup / "manifest.json").read_text() == "someone else's"
+
+
+def test_a_complete_staging_ledger_is_rebuilt_when_an_old_entry_changed_with_the_same_id(tmp_path, monkeypatch):
+    store = _store(tmp_path)
+
+    def die(name):
+        if name == "complete":
+            raise Killed
+
+    monkeypatch.setattr(migrate, "_step", die)
+    with pytest.raises(Killed):
+        migrate.import_to_sql(store, store)
+    monkeypatch.setattr(migrate, "_step", lambda name: None)
+    # The staged copy is replaced by a different one for the same ids: stage content differs from the source.
+    staged = ledger_migrate_read(store / migrate.STAGING_NAME)
+    assert staged
+    segments = store / "segments"
+    name = json.loads((store / "manifest.json").read_text())["active_segment"]
+    data = (segments / name).read_bytes()
+    first = data.splitlines()[0]
+    changed = json.loads(first)
+    changed["note"] = "changed after the staged copy was built"
+    (segments / name).write_bytes(data.replace(first, json.dumps(changed, separators=(",", ":")).encode(), 1))
+    migrate.import_to_sql(store, store)
+    published = [json.loads(row) for row in _rows(store)]
+    assert published[0].get("note") == "changed after the staged copy was built"
+
+
+def ledger_migrate_read(locator):
+    from capsule_evidence import sql_ledger_read as reader
+
+    return reader.read_entries(locator)
+
+
+def _rows(locator):
+    from capsule_evidence import sql_ledger_read as reader
+
+    with reader.open_for_read(locator) as ledger:
+        return [row.raw for row in reader.read_rows(ledger)]
+
+
+def test_a_process_death_with_the_commit_in_the_write_ahead_log_is_recovered(tmp_path):
+    import subprocess
+    import sys
+
+    store = _store(tmp_path)
+    before = [r["capsule_id"] for r in read_ledger(store)]
+    code = (
+        "import os, sys\n"
+        "from capsule_evidence import ledger_migrate as m\n"
+        "m._step = lambda name: os._exit(9) if name == 'appended' else None\n"
+        "m.import_to_sql(sys.argv[1], sys.argv[1])\n"
+    )
+    died = subprocess.run([sys.executable, "-c", code, str(store)], capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    assert died.returncode == 9, died.stderr
+    migrate.import_to_sql(store, store)
+    assert _ids(store) == before
