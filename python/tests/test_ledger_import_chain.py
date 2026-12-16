@@ -15,7 +15,7 @@ from test_checkpoint_signer import _clean_witness_state, stub_ts  # noqa: F401  
 
 from capsule_evidence import ledger as ledger_mod
 from capsule_evidence import ledger_migrate as migrate
-from capsule_evidence import ledger_store, seal, signing
+from capsule_evidence import ledger_store, seal, signing, witness
 from capsule_evidence.checkpoint_keys import verify_statement
 from capsule_evidence.keys import ledger_public_keys
 from capsule_evidence.sql_ledger import SqlLedger
@@ -41,6 +41,7 @@ def _stamped_store(tmp_path, stub_ts, monkeypatch, name="capsule-ledger", n=2): 
     for i in range(n):
         seal(None, action=f"a{i}", operator="acme", anchor=False, ledger=store, witness_url=url)
     _wait_for_stamps(store, 1)
+    witness._join_pending_at_exit()  # no background checkpoint thread may still hold the writer lock
     return store, url
 
 
