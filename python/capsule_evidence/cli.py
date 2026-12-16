@@ -148,10 +148,69 @@ def _cmd_ledger_append_result(args: argparse.Namespace) -> int:
     return 0
 
 
+def _is_default_ledger(dest) -> bool:
+    """Whether ``dest`` is the ``./capsule-ledger`` a seal() with no ledger writes."""
+    import os
+
+    from .ledger_layout import DEFAULT_STORE
+
+    return os.path.realpath(os.fspath(dest)) == os.path.realpath(DEFAULT_STORE)
+
+
 def _cmd_ledger_import(args: argparse.Namespace) -> int:
-    from .ledger_migrate import ImportRefused, import_ledger
+    from .ledger_migrate import ImportRefused, import_ledger, import_to_sql
 
     try:
+        if not args.cll_store:
+            report = import_to_sql(args.source, args.store)
+            from ._locator import display
+
+            total = sum(report.imported.values())
+            where = display(args.store)
+            print(
+                ("already imported: " if report.already else "imported ")
+                + f"{total} line(s) from {report.source} into the SQL ledger {where}"
+            )
+            print(f"{report.source} is unchanged and stays readable.")
+            if "://" in str(args.store):
+                print(
+                    "To seal to it, pass the same database URL (with its #name) as ledger= or set it as "
+                    "CAPSULE_LEDGER everywhere you seal."
+                )
+            elif not _is_default_ledger(args.store):
+                print(
+                    f'To seal to it, pass ledger="{where}" or set CAPSULE_LEDGER={where} everywhere you seal.'
+                )
+            if report.public_keys_copied:
+                print(
+                    f"{report.public_keys_copied} public (verification) key(s) of the old ledger were copied into "
+                    "the new ledger directory (no signing key was), so it verifies after the old ledger is deleted."
+                )
+            elif "://" in str(args.store):
+                print(
+                    "No key was copied. Keep the old ledger's `.signing_key.pub.pem` file and pass it to `verify` "
+                    "and `bundle` with `--public-key-file`; without it, old checkpoints are reported as INVALID."
+                )
+            else:
+                print("The old ledger had no public key file to copy.")
+            print(
+                "The new ledger signs with a new producer key (a database ledger needs its own signer=, "
+                "signing_key_path= or CAPSULE_SIGNING_KEY_PATH)."
+            )
+            print(
+                "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
+                "sent to a witness again."
+            )
+            from .ledger_migrate import format_lines as _lines
+
+            if report.skipped_unparseable:
+                print(f"skipped line(s) {_lines(report.skipped_unparseable)}: not JSON (fragments a crashed write left)")
+            if report.held_as_entry:
+                print(
+                    f"{report.held_as_entry} line(s) are kept as opaque entries, not capsules: they did not pass the "
+                    "capsule checks (see `capsule-evidence ledger view`)."
+                )
+            return 0
         report = import_ledger(args.source, args.store)
     except ImportRefused as exc:
         print(f"ledger import: {exc}", file=sys.stderr)
@@ -186,13 +245,12 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
         if report.key_source not in ("default", "new"):
             note += f" (while {report.key_source} is set, seal() signs with that key instead)"
         print(note)
-    if report.key_source == "default":
-        print(f"seal() to this store signs with {report.key_in_use}")
-    elif report.key_source:
+    if report.key_source and report.key_source != "default":
         if report.key_source != "new":
-            print(f"seal() signs with {report.key_in_use}, the key {report.key_source} names")
+            print(f"the producer key is {report.key_in_use}, the key {report.key_source} names")
         else:
-            print("no producer key was found for the old ledger; the first seal() to this store creates a new one")
+            print("no producer key was found for the old ledger")
+    print("This store takes no new records: it is for tools that read an older store. Use `ledger import --sql` for a ledger you seal to.")
     print(
         "The old checkpoints' roots match the store's prefix. Witnessing starts a new log for the store "
         f"(its log id is its path); the old file's witness receipts still verify against {report.source}, "
@@ -257,10 +315,27 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # ledger import
     imp = ledger_sub.add_parser(
-        "import", help="copy a flat ledger.jsonl into a new ledger store directory (one shot; the source is unchanged)"
+        "import",
+        help="copy an older ledger (a flat ledger.jsonl or a ledger store) into a new SQL ledger, one way; "
+        "the source is left as it is. Then seal with ledger=DEST or set CAPSULE_LEDGER=DEST",
     )
-    imp.add_argument("source", help="path to the flat JSONL ledger")
-    imp.add_argument("store", help="the new ledger store directory (a new name without a '.', or an empty directory)")
+    kind = imp.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--sql",
+        action="store_true",
+        help="import into a SQL ledger (the default; accepted for scripts that name it)",
+    )
+    kind.add_argument(
+        "--cll-store",
+        action="store_true",
+        help="copy a flat ledger into an older ledger store instead (it takes no new records; for tools that read one)",
+    )
+    imp.add_argument("source", help="the older ledger: a flat JSONL file or a ledger store directory")
+    imp.add_argument(
+        "store",
+        metavar="DEST",
+        help="a new name without a '.', an empty directory or, for a SQL ledger, a mysql:// or postgres:// URL#name",
+    )
 
     # ledger export
     exp = ledger_sub.add_parser("export", help="write a ledger's lines as plain JSON lines")

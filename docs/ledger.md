@@ -92,6 +92,16 @@ with SqlLedger.open("./sql-ledger") as ledger:
 Publishing needs a signer with `key_id`, `sign` and `sign_cose_statement`
 (`CheckpointSigner`).
 
+## Moving an older ledger
+
+A flat `ledger.jsonl` or a ledger store (a directory with a `manifest.json`) is read as before and takes no new record of any kind; the refusal prints the command for its path. Stop anything writing to it first. `capsule-evidence ledger import SOURCE DEST` (`--sql` is the default and may be named) copies it into a new SQL ledger in one transaction and leaves the source as it is. `DEST` is a new name without a `.`, an empty directory, or a `mysql://` or `postgres://` URL with `#name`; the import makes the directory itself and a failed import removes it, so a failed run leaves no empty ledger that would take the old one's place. After the copy, seal with `ledger=DEST` or set `CAPSULE_LEDGER=DEST` (`./capsule-ledger` is already the default). The import copies the old ledger's public (verification) keys into the new directory (`imported.pub.pem`) and no signing key, so the copy verifies after the old ledger is deleted (an unreadable key file refuses the import; the key copy applies to a directory ledger; for a database destination: No key is copied. Keep the old ledger's `.signing_key.pub.pem` file and pass it to `verify` and `bundle` with `--public-key-file`; without it, old checkpoints are reported as INVALID.); the new ledger signs with a new producer key, and a database ledger needs its own `signer=`, `signing_key_path=` or `CAPSULE_SIGNING_KEY_PATH`. Converting a store in place, and carrying the signing key, are not part of this command yet.
+
+- Every line keeps its id and position, stored as the class its content supports; bookkeeping and lines that do not pass the Capsule checks are `entry` records, as they were.
+- A record over the 256 MiB ceiling, which a flat ledger never limited, is listed by line number and the import refuses.
+- An old store's `lookup_config.json` correlation fields become declared index paths; its `consequential` flag, which chose when the old store synced, is not carried over.
+- The new ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is sent to a witness again. A SQL ledger sends a checkpoint only to a witness whose key is in the `CAPSULE_WITNESS_DIRECTORY` `witnesses.json` file, so a witness URL with no key there receives nothing.
+- A rerun with the same source is a no-op; a destination holding other records is refused.
+
 ## Operations
 
 | Operation | Result |

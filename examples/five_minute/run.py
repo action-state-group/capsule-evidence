@@ -58,8 +58,8 @@ from cll.checkpoint import leaf_count, verify_checkpoint_cose_offline
 
 from capsule_evidence import append_to_ledger, push, seal
 from capsule_evidence.evidence_file import check_evidence_file
-from capsule_evidence.legacy_ledger import LegacyLedger
 from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger_read import ProofLog
 
 ORDER = "order-1001"
 COLOR = sys.stdout.isatty() or bool(os.environ.get("FORCE_COLOR"))
@@ -160,7 +160,7 @@ class OrderStore:
 
     def __init__(self, party: Party):
         self.party = party
-        log = LegacyLedger(party.ledger)
+        log = ProofLog(party.ledger)
         self.source = proof_source_from_cll(log, log)
         cose = bytes(self.source.checkpoint())
         signed = verify_checkpoint_cose_offline(cose).decoded

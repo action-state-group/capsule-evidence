@@ -52,6 +52,8 @@ __all__ = [
     "Resolution",
     "check_new_flat_record",
     "is_store_target",
+    "provision",
+    "refuse_old_ledger_write",
     "resolve_ledger",
 ]
 
@@ -69,6 +71,7 @@ FLAT_WRITES_STOP = "0.15.0"
 # once the installed version reaches FLAT_WRITES_STOP, and would warn on every one; the rule and the warning are
 # tested on their own (tests/test_ledger_layout.py).
 _allow_new_flat = False
+_refuse_old_writes = True
 _warn_flat_writes = True
 
 
@@ -111,7 +114,8 @@ class Resolution:
 def _classify(path: Path, chosen: str) -> Resolution:
     if path.is_dir():
         if is_store_path(path):
-            return Resolution(path, "store", chosen)
+            # An empty directory is a new ledger: the SQL ledger.
+            return Resolution(path, "store" if any(path.iterdir()) else "sql", chosen)
         what = "an unmanaged store or another tool's directory" if (path / "segments").is_dir() else "not a ledger store"
         raise LedgerLayoutError(f"{path} is a directory that is {what}, and not empty")
     if path.is_file():
@@ -136,7 +140,21 @@ def _classify(path: Path, chosen: str) -> Resolution:
         raise LedgerLayoutError(
             f"{path}: a new ledger directory's name has no '.'; create the directory first, or choose another name"
         )
-    return Resolution(path, "store", chosen)
+    return Resolution(path, "sql", chosen)
+
+
+def provision(resolution: Resolution) -> None:
+    """Creates the SQL ledger a write resolved to when it does not exist yet
+    (the first write to the default, or to a new directory name). A database
+    URL is never created here: an administrator provisions it."""
+    from ._locator import is_url
+    from .sql_ledger import SqlLedger
+    from .sql_ledger_read import is_sql_ledger
+
+    if resolution.layout != "sql" or is_url(resolution.path) or is_sql_ledger(resolution.path):
+        return
+    with SqlLedger.open(resolution.path):
+        pass
 
 
 def resolve_ledger(ledger: str | os.PathLike | None = None, *, env: tuple[str, ...] = (LEDGER_ENV,)) -> Resolution:
@@ -164,7 +182,8 @@ def resolve_ledger(ledger: str | os.PathLike | None = None, *, env: tuple[str, .
         return Resolution(store, "sql", "default")
     if store.exists():
         if store.is_dir() and is_store_path(store):
-            return Resolution(store, "store", "default")
+            # An empty directory is a new ledger: the SQL ledger.
+            return Resolution(store, "store" if any(store.iterdir()) else "sql", "default")
         raise LedgerLayoutError(
             f"./{DEFAULT_STORE} exists and is not a ledger store or an empty directory; "
             "pass ledger= to choose a ledger"
@@ -172,13 +191,17 @@ def resolve_ledger(ledger: str | os.PathLike | None = None, *, env: tuple[str, .
     flat = Path(DEFAULT_FLAT)
     if flat.is_file():
         return Resolution(flat, "flat", "default")
-    return Resolution(store, "store", "default")
+    # Nothing exists yet: the SQL ledger, created by the first write.
+    return Resolution(store, "sql", "default")
 
 
 def default_moved(resolution: Resolution) -> bool:
     """Whether a default that fell back to ``./ledger.jsonl`` would now resolve
     elsewhere (an import published ``./capsule-ledger/`` meanwhile)."""
-    return resolution.default_flat and (Path(DEFAULT_STORE) / MANIFEST_FILENAME).is_file()
+    from .sql_ledger_read import is_sql_ledger
+
+    store = Path(DEFAULT_STORE)
+    return resolution.default_flat and ((store / MANIFEST_FILENAME).is_file() or is_sql_ledger(store))
 
 
 def _installed_version() -> tuple[int, ...] | None:
@@ -217,8 +240,49 @@ def _message(path: Path, chosen: str, *, stopped: bool = False) -> str:
     when = f"are refused from capsule-evidence {FLAT_WRITES_STOP}" if stopped else f"stop in capsule-evidence {FLAT_WRITES_STOP}"
     return (
         f"capsule-evidence: new records to the flat ledger {path} {when}. "
-        f"To move it: capsule-evidence ledger import {path} {target}, {then}. "
+        f"To move it: capsule-evidence ledger import --sql {path} {target}, {then}. "
         f"Reading {path} keeps working."
+    )
+
+
+def refuse_old_ledger_write(path: str | os.PathLike) -> None:
+    """Refuses a new record, of any kind (a capsule, a checkpoint stamp, a
+    witness backfill, a disclosure), to an older ledger: a flat ``ledger.jsonl``
+    or a CLL ledger store. They are read as before; ``ledger import --sql``
+    moves one to a SQL ledger. The test suite's hook (``_refuse_old_writes``)
+    keeps its own older-ledger tests writing; the refusal is tested on its own."""
+    # The suite's older-ledger tests also run capsule-evidence in subprocesses,
+    # which inherit the environment, not the module flag.
+    if not _refuse_old_writes or os.environ.get("_CAPSULE_TEST_OLD_LEDGER_WRITES") == "1":
+        return
+    path = Path(path)
+    raise FlatLedgerWriteRefused(_refusal(path))
+
+
+def _shown(path: Path) -> Path:
+    """``path`` as the person typed it relative to where they are, when it is under the working directory
+    (never ``.``, which names no ledger: the absolute path is shown instead)."""
+    try:
+        relative = Path(os.path.relpath(path))
+    except ValueError:
+        return path
+    if relative.parts[:1] == ("..",) or relative == Path("."):
+        return Path(os.path.abspath(path))
+    return relative
+
+
+def _refusal(path: Path) -> str:
+    """The refusal for an older ledger, with the command that makes it work: a
+    copy into a new directory, and how to point the next write at it."""
+    from .ledger_migrate import suggested_store
+
+    path = _shown(path)
+    target = suggested_store(path)
+    return (
+        f"{path} is an older ledger and takes no new records; reading it keeps working. "
+        f"To move it to a SQL ledger: capsule-evidence ledger import --sql {path} {target}, then seal with "
+        f'ledger="{target}" or set CAPSULE_LEDGER={target}. If you already moved it, do not import again: '
+        "set CAPSULE_LEDGER to that ledger."
     )
 
 

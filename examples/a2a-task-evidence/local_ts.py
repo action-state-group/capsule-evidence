@@ -26,6 +26,9 @@ import base64
 import hashlib
 import http.server
 import json
+import os
+import shutil
+import tempfile
 import threading
 from dataclasses import dataclass
 
@@ -72,10 +75,20 @@ class LocalTransparencyService:
     public_key_pem: bytes
     _server: http.server.ThreadingHTTPServer
     _thread: threading.Thread
+    #: The witness directory naming this double's key, which a SQL ledger needs
+    #: before it sends a checkpoint here; start_local_ts() points
+    #: CAPSULE_WITNESS_DIRECTORY at it until stop().
+    directory: str = ""
+    _previous_directory: str | None = None
 
     def stop(self) -> None:
         self._server.shutdown()
         self._thread.join(timeout=5)
+        if self._previous_directory is None:
+            os.environ.pop("CAPSULE_WITNESS_DIRECTORY", None)
+        else:
+            os.environ["CAPSULE_WITNESS_DIRECTORY"] = self._previous_directory
+        shutil.rmtree(os.path.dirname(self.directory), ignore_errors=True)
 
 
 def start_local_ts(*, host: str = "127.0.0.1", port: int = 0) -> LocalTransparencyService:
@@ -131,9 +144,34 @@ def start_local_ts(*, host: str = "127.0.0.1", port: int = 0) -> LocalTransparen
     actual_port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    url = f"http://{host}:{actual_port}"
+    raw = private_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    der = private_key.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+    directory = os.path.join(tempfile.mkdtemp(prefix="local-ts-"), "witnesses.json")
+    with open(directory, "w") as handle:
+        json.dump(
+            {
+                "directory_version": "1",
+                "witnesses": [
+                    {
+                        "name": "local-ts-double",
+                        "endpoint": url,
+                        "binding": "cll",
+                        "key_ids": [raw.hex()],
+                        "public_keys": [base64.b64encode(der).decode()],
+                        "since": "2026-01-01",
+                    }
+                ],
+            },
+            handle,
+        )
+    previous = os.environ.get("CAPSULE_WITNESS_DIRECTORY")
+    os.environ["CAPSULE_WITNESS_DIRECTORY"] = directory
     return LocalTransparencyService(
-        url=f"http://{host}:{actual_port}",
+        url=url,
         public_key_pem=public_pem,
         _server=server,
         _thread=thread,
+        directory=directory,
+        _previous_directory=previous,
     )

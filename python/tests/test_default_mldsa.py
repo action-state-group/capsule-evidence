@@ -24,7 +24,7 @@ from capsule_evidence.record_proof import record_proof, verify_record_proof
 from capsule_evidence.signing import LocalKeypairSigner, verify_store_signed
 from capsule_evidence.witness import WitnessRequiredError
 
-pytestmark = pytest.mark.default_algorithm
+pytestmark = [pytest.mark.default_algorithm, pytest.mark.old_store_default("ledger")]
 
 
 class _Witness(BaseHTTPRequestHandler):
@@ -360,7 +360,7 @@ def test_ledger_import_of_a_rotated_ml_dsa_ledger_carries_the_key_history(tmp_pa
     seal({"a": 1}, action="a", operator="acme", ledger="flat.jsonl", anchor=False, witness=False, signer=signer)
     signer.rotate()
     seal({"a": 2}, action="b", operator="acme", ledger="flat.jsonl", anchor=False, witness=False, signer=signer)
-    code, out = _cli(capsys, "ledger", "import", "flat.jsonl", "imported")
+    code, out = _cli(capsys, "ledger", "import", "--cll-store", "--cll-store", "flat.jsonl", "imported")
     assert code == 0, out
     code, out = _cli(capsys, "verify", "--store", "imported", "--require-signature")
     assert code == 0, out
@@ -410,7 +410,7 @@ def test_import_carries_keys_found_through_the_signing_key_path_variable(tmp_pat
 
     signing._cache.clear()
     seal({"a": 2}, action="b", operator="acme", ledger="flat.jsonl", anchor=False, witness=False)
-    code, out = _cli(capsys, "ledger", "import", "flat.jsonl", "imported")
+    code, out = _cli(capsys, "ledger", "import", "--cll-store", "--cll-store", "flat.jsonl", "imported")
     assert code == 0, out
     monkeypatch.delenv("CAPSULE_SIGNING_KEY_PATH")
     code, out = _cli(capsys, "verify", "--store", "imported", "--require-signature")

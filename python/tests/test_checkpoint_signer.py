@@ -57,6 +57,8 @@ _CHECKPOINT_SIGNING_FIELDS = (
 )
 
 
+pytestmark = pytest.mark.old_store_default("ledger", "capsule-ledger")
+
 def _entry_hash_for(cp: dict) -> str:
     """Reproduce capsule-anchor's ``/checkpoints`` entry_hash derivation --
     inlined (not imported from ``_stub_receipt``) to keep this file's

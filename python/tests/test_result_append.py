@@ -177,6 +177,6 @@ def test_cli_appends_and_is_idempotent_and_refuses(store, tmp_path, capsys):
     assert "already in the ledger: Result" in capsys.readouterr().out
     empty = tmp_path / "empty-ledger"
     assert cli.main(["ledger", "append-result", str(path), "--ledger", str(empty)]) == 1
-    assert "no ledger at" in capsys.readouterr().err
+    assert "no ledger" in capsys.readouterr().err
     assert cli.main(["ledger", "append-result", str(tmp_path / "missing.json"), "--ledger", str(store)]) == 1
     assert "not an artifact record file" in capsys.readouterr().err

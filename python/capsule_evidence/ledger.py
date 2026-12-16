@@ -257,6 +257,20 @@ def _writer_lock(path: Path, *, wait: bool = False, timeout: float | None = None
         lock_fh.close()
 
 
+def _is_new_ledger(path: str | os.PathLike) -> bool:
+    """A path nothing is at yet, with a name that has no ``.``, or an empty
+    directory: a new ledger, which is a SQL ledger (a URL names a ledger an
+    administrator provisions)."""
+    from ._locator import is_url
+
+    if is_url(path):
+        return False
+    target = Path(path)
+    if target.is_dir():
+        return not any(target.iterdir())
+    return not target.exists() and "." not in Path(os.path.normpath(os.fspath(target))).name
+
+
 def append_to_ledger(
     capsule: dict,
     path: str | os.PathLike | None = None,
@@ -315,6 +329,9 @@ def append_to_ledger(
     from .signing import share_public_keys
 
     keys = tuple(keys)  # walked by the key file and by the SQL write
+    if path is not None and _is_new_ledger(path):
+        # A new directory name or an empty directory is a SQL ledger, as for seal().
+        _layout.provision(_layout.resolve_ledger(path))
     if path is not None:
         share_public_keys(os.fspath(path), None, keys)
     try:

@@ -40,12 +40,12 @@ def _seal(**kwargs):
 # -- the default ---------------------------------------------------------------
 
 
-def test_a_fresh_seal_writes_the_store(tmp_path):
+def test_a_fresh_seal_writes_the_sql_ledger(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         result = _seal()
-    assert (tmp_path / "capsule-ledger" / "manifest.json").is_file()
-    assert (tmp_path / "capsule-ledger" / ledger_store.MARKER_FILENAME).is_file()
+    assert (tmp_path / "capsule-ledger" / "ledger.db").is_file()
+    assert not (tmp_path / "capsule-ledger" / "manifest.json").exists()
     assert read_ledger(tmp_path / "capsule-ledger") == [result.capsule]
     assert not (tmp_path / "ledger.jsonl").exists()
     assert (tmp_path / "capsule-ledger.signing_key.pem").is_file()
@@ -58,7 +58,7 @@ def test_an_existing_flat_default_keeps_working_with_one_warning(tmp_path):
         _seal()
     assert len(caught) == 1
     message = str(caught[0].message)
-    assert "capsule-evidence ledger import ledger.jsonl ./capsule-ledger" in message
+    assert "capsule-evidence ledger import --sql ledger.jsonl ./capsule-ledger" in message
     assert 'ledger="./capsule-ledger" (or leave ledger= unset to use the default)' in message
     assert f"stop in capsule-evidence {ledger_layout.FLAT_WRITES_STOP}" in message
     assert len(read_ledger(tmp_path / "ledger.jsonl")) == 2
@@ -100,7 +100,7 @@ def test_an_env_flat_ledger_warns_with_the_env_remedy(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     ("make", "expected"),
-    [("store_name", "store"), ("empty_dir", "store"), ("existing_file", "flat")],
+    [("store_name", "sql"), ("empty_dir", "sql"), ("existing_file", "flat")],
 )
 def test_an_explicit_path_resolves_by_what_it_is(tmp_path, make, expected):
     target = tmp_path / ("audit.jsonl" if make == "existing_file" else "audit")
@@ -140,7 +140,7 @@ def test_from_flat_writes_stop_a_new_record_to_a_flat_ledger_is_refused(tmp_path
     monkeypatch.setattr(ledger_layout, "_installed_version", lambda: (0, 15, 0))
     with pytest.raises(FlatLedgerWriteRefused, match="are refused from capsule-evidence 0.15.0") as info:
         _seal()
-    assert "capsule-evidence ledger import ledger.jsonl ./capsule-ledger" in str(info.value)
+    assert "capsule-evidence ledger import --sql ledger.jsonl ./capsule-ledger" in str(info.value)
     assert read_ledger_entries(tmp_path / "ledger.jsonl") == []
 
 
@@ -615,7 +615,7 @@ def test_a_warnings_hook_that_writes_the_same_flat_ledger_does_not_recurse(tmp_p
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
-    lines = iter([_seal(ledger=tmp_path / "scratch").capsule for _ in range(3)])
+    lines = iter([_seal(ledger=tmp_path / "scratch", witness=False).capsule for _ in range(3)])
     hooked = []
 
     def record_the_warning(message, category, filename, lineno, file=None, line=None):
@@ -649,7 +649,7 @@ def test_every_write_creates_a_new_nested_ledgers_parent(tmp_path, how):
         append_to_ledger(_a_capsule(tmp_path), target)
     else:
         LegacyLedger(target).init()
-    assert (target / "manifest.json").is_file()
+    assert (target / ("manifest.json" if how == "init" else "ledger.db")).is_file()
 
 
 def test_a_warning_raised_as_an_error_writes_nothing(tmp_path):
@@ -685,3 +685,40 @@ def test_a_resend_during_the_window_is_idempotent_under_warnings_as_errors(tmp_p
     with warnings.catch_warnings():
         warnings.simplefilter("error", LedgerDeprecationWarning)
         assert append_to_ledger(line, flat) == seq
+
+
+def test_an_older_ledger_takes_no_new_record_and_names_the_import(tmp_path, monkeypatch):
+    from capsule_evidence import ledger_store
+
+    monkeypatch.setattr(ledger_layout, "_allow_new_flat", True)
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    flat = tmp_path / "old.jsonl"
+    flat.touch()
+    first = _seal(ledger=store, witness=False)
+    assert read_ledger(store) == [first.capsule]
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", True)
+    monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
+    for target in (store, flat):
+        with pytest.raises(FlatLedgerWriteRefused, match=r"ledger import --sql"):
+            _seal(ledger=target, witness=False)
+    # The same record again writes nothing, and reading keeps working.
+    assert read_ledger(store) == [first.capsule]
+    assert read_ledger(flat) == []
+
+
+def test_an_empty_default_directory_and_an_empty_directory_argument_are_new_sql_ledgers(tmp_path, monkeypatch):
+    from capsule_evidence.ledger import append_to_ledger
+    from capsule_evidence.sql_ledger_read import is_sql_ledger
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", True)
+    monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
+    (tmp_path / "capsule-ledger").mkdir()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        _seal(witness=False)
+    assert is_sql_ledger(tmp_path / "capsule-ledger")
+    (tmp_path / "empty").mkdir()
+    append_to_ledger({"capsule_id": "ab" * 32}, tmp_path / "empty")
+    assert is_sql_ledger(tmp_path / "empty")

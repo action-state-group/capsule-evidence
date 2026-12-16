@@ -264,7 +264,9 @@ def _print_first_run_disclosure_once(
         lines.append(
             f"  - WITNESS: a signed checkpoint of the log (its size, a root hash, a "
             f"timestamp — no capsule content) is POSTed to {display} at its "
-            "/checkpoints route once enough ledger entries accumulate. Disable "
+            "/checkpoints route once enough ledger entries accumulate; a SQL ledger sends it only "
+            "if that witness's key is in the witnesses.json that CAPSULE_WITNESS_DIRECTORY names, "
+            "and nothing otherwise. Disable "
             "with witness=False or CAPSULE_WITNESS=off."
         )
     lines.append(
@@ -650,6 +652,7 @@ def _with_resolved_ledger(fn: Any, ledger: Any, args: tuple, kwargs: dict, *, en
             )
         if resolution.layout == "flat":
             _layout.check_new_flat_record(resolution.path, resolution.chosen)
+        _layout.provision(resolution)
         try:
             return fn(*args, ledger=resolution.path, _resolution=resolution, **kwargs)
         except _layout.DefaultMoved:

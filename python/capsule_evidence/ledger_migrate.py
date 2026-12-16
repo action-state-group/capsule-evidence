@@ -29,15 +29,18 @@ import re
 import secrets
 import shlex
 import shutil
+import warnings
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import ledger as _ledger
 from . import ledger_store as _store
+from ._locator import display
+from .artifact.record import MAX_RECORD_BYTES_CEILING, ArtifactError, ConflictError
 from .legacy_ledger import _line_form
 
-__all__ = ["ImportRefused", "ImportReport", "export_ledger", "import_ledger", "suggested_store"]
+__all__ = ["ImportRefused", "ImportReport", "export_ledger", "import_ledger", "import_to_sql", "suggested_store"]
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -60,6 +63,8 @@ class ImportReport:
     skipped_unparseable: list[int] = field(default_factory=list)
     reserialized: list[int] = field(default_factory=list)
     key_copied: Path | None = None
+    #: How many of the old ledger's public (verification) keys went into the new ledger directory.
+    public_keys_copied: int = 0
     #: The store already had a key (``store_key``) that is not the old ledger's.
     key_differs: bool = False
     store_key: Path | None = None
@@ -67,6 +72,15 @@ class ImportReport:
     #: The key seal() to this store will sign with, and why.
     key_in_use: Path | None = None
     key_source: str = ""
+    #: Lines the SQL ledger holds as opaque entries (not bookkeeping): see import_to_sql.
+    held_as_entry: int = 0
+    #: ``DIR DIR``: the old files were moved to ``backup`` and the SQL ledger takes their place.
+    in_place: bool = False
+    backup: Path | None = None
+    #: An in-place run that finished a complete staging ledger an earlier run left.
+    resumed: bool = False
+    #: A rerun: every line was already there.
+    already: bool = False
 
 
 def _kind(obj: dict) -> str:
@@ -182,6 +196,66 @@ def _cp_command(source_key: Path, dest_key: Path) -> str:
     return f"cp -n -- {shlex.quote(os.fspath(source_key))} {shlex.quote(os.fspath(dest_key))}"
 
 
+def _collect(source: Path, report: ImportReport, root: Path) -> list[str]:
+    """The lines of the flat ledger ``source`` in order, as the flat reader
+    counts them; refuses (nothing written) a line without a 64-hex
+    ``capsule_id`` and a repeated ``capsule_id``."""
+    texts: list[str] = []
+    seen: dict[str, int] = {}
+    bad_ids: list[int] = []
+    repeats: list[int] = []
+    with open(source, "rb") as fh:
+        for number, raw in enumerate(fh, start=1):
+            # Decoded, then stripped, exactly as the flat reader reads it
+            # (LegacyLedger._parse), so a line it counts as a leaf is a
+            # leaf here too.
+            text = raw.decode("utf-8", errors="replace").strip()
+            if not text:
+                continue
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                report.skipped_unparseable.append(number)
+                continue
+            try:
+                raw.decode("utf-8")
+            except UnicodeDecodeError:
+                report.replaced_utf8.append(number)
+            if not isinstance(obj, dict) or not isinstance(obj.get("capsule_id"), str) or not _HEX64.fullmatch(obj["capsule_id"]):
+                bad_ids.append(number)
+                continue
+            if obj["capsule_id"] in seen:
+                repeats.append(number)
+                continue
+            seen[obj["capsule_id"]] = number
+            line = _line_form(obj)
+            if line.encode() != raw.strip() and number not in report.replaced_utf8:
+                report.reserialized.append(number)
+            texts.append(line)
+            report.imported[_kind(obj)] += 1
+    if bad_ids:
+        raise ImportRefused(
+            f"{source}: line(s) {_lines(bad_ids)} have no lowercase 64-hex capsule_id, which a ledger store "
+            "needs; nothing was imported",
+            bad_ids,
+        )
+    if repeats:
+        message = (
+            f"{source}: line(s) {_lines(repeats)} repeat a capsule_id already on an earlier line, "
+            "which a ledger store admits only once (likely repeated hold lines, which capsule-evidence "
+            "wrote before it checked for repeats); nothing was imported. Keep the file for reading "
+            "and verifying, and seal new records to a new ledger directory."
+        )
+        source_key, dest_key = _source_key(source), _store_key(root)
+        if source_key.is_file() and not dest_key.exists():
+            message += (
+                " To keep the producer identity, run this before the first seal to the new directory: "
+                + _cp_command(source_key, dest_key)
+            )
+        raise ImportRefused(message, repeats)
+    return texts
+
+
 def import_ledger(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
     """Copy the flat ledger ``source`` into a new ledger store ``dest``.
     Raises :class:`ImportRefused` (nothing written) when it cannot be copied
@@ -200,59 +274,7 @@ def import_ledger(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     report = ImportReport(source=source, store=root)
     with _ledger._writer_lock(root, wait=True), _ledger._writer_lock(source, wait=True):
         _check_destination(dest)
-        texts: list[str] = []
-        seen: dict[str, int] = {}
-        bad_ids: list[int] = []
-        repeats: list[int] = []
-        with open(source, "rb") as fh:
-            for number, raw in enumerate(fh, start=1):
-                # Decoded, then stripped, exactly as the flat reader reads it
-                # (LegacyLedger._parse), so a line it counts as a leaf is a
-                # leaf here too.
-                text = raw.decode("utf-8", errors="replace").strip()
-                if not text:
-                    continue
-                try:
-                    obj = json.loads(text)
-                except ValueError:
-                    report.skipped_unparseable.append(number)
-                    continue
-                try:
-                    raw.decode("utf-8")
-                except UnicodeDecodeError:
-                    report.replaced_utf8.append(number)
-                if not isinstance(obj, dict) or not isinstance(obj.get("capsule_id"), str) or not _HEX64.fullmatch(obj["capsule_id"]):
-                    bad_ids.append(number)
-                    continue
-                if obj["capsule_id"] in seen:
-                    repeats.append(number)
-                    continue
-                seen[obj["capsule_id"]] = number
-                line = _line_form(obj)
-                if line.encode() != raw.strip() and number not in report.replaced_utf8:
-                    report.reserialized.append(number)
-                texts.append(line)
-                report.imported[_kind(obj)] += 1
-        if bad_ids:
-            raise ImportRefused(
-                f"{source}: line(s) {_lines(bad_ids)} have no lowercase 64-hex capsule_id, which a ledger store "
-                "needs; nothing was imported",
-                bad_ids,
-            )
-        if repeats:
-            message = (
-                f"{source}: line(s) {_lines(repeats)} repeat a capsule_id already on an earlier line, "
-                "which a ledger store admits only once (likely repeated hold lines, which capsule-evidence "
-                "wrote before it checked for repeats); nothing was imported. Keep the file for reading "
-                "and verifying, and seal new records to a new ledger directory."
-            )
-            source_key, dest_key = _source_key(source), _store_key(root)
-            if source_key.is_file() and not dest_key.exists():
-                message += (
-                    " To keep the producer identity, run this before the first seal to the new directory: "
-                    + _cp_command(source_key, dest_key)
-                )
-            raise ImportRefused(message, repeats)
+        texts = _collect(source, report, root)
 
         source_key, dest_key = _source_key(source), _store_key(root)
         if source_key.is_file() and not dest_key.exists():
@@ -402,4 +424,206 @@ def export_to_file(store: str | os.PathLike, target: str | os.PathLike, *, raw: 
                 raise
     finally:
         tmp.unlink(missing_ok=True)
+    return report
+
+
+def _record_size(record) -> int:
+    return (
+        len(record.capsule)
+        + len(record.producer_envelope)
+        + sum(len(a.content or b"") for a in record.artifacts)
+    )
+
+
+def _is_expected_entry(record) -> bool:
+    """Whether an ``entry`` record is one the SQL ledger keeps as an entry by
+    design (a bookkeeping kind or an unsigned padding record), not a line held
+    back because it failed the capsule checks."""
+    try:
+        line = json.loads(record.capsule)
+    except ValueError:
+        return False
+    if line.get("kind") in _ledger.NON_CAPSULE_KINDS:
+        return True
+    # An unsigned padding record only: one carrying a signature that was not
+    # accepted as a capsule is a held line like any other.
+    return line.get("record_type") == _ledger.PADDING_RECORD_TYPE and "signature" not in line and "key_id" not in line
+
+
+class _Staged:
+    """A local destination built beside its final name and published by one
+    rename, so the destination appears whole or not at all: a process killed
+    meanwhile leaves only a hidden sibling directory, never an empty ledger
+    that the next seal would take for the default. A failed import removes the
+    staging directory."""
+
+    def __init__(self, dest: Path) -> None:
+        self.dest = dest
+        self.path = dest.parent / f".{dest.name}.importing-{secrets.token_hex(4)}"
+
+    def begin(self) -> None:
+        os.mkdir(self.path)
+
+    def publish(self) -> None:
+        """Folds the database's write-ahead log in, then renames the staging
+        directory onto the destination (an empty directory, or no entry)."""
+        import sqlite3
+
+        database = self.path / "ledger.db"
+        if database.exists():
+            connection = sqlite3.connect(database)
+            try:
+                busy, _, _ = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            finally:
+                connection.close()
+            if busy:
+                raise OSError(f"{database}: the write-ahead log could not be folded in")
+        _store._fsync(self.path)
+        try:
+            os.rename(self.path, self.dest)
+        except OSError as exc:
+            raise ImportRefused(f"{display(self.dest)} appeared meanwhile; choose a new name", []) from exc
+        _store._fsync(self.dest.parent)
+
+    def rollback(self) -> None:
+        shutil.rmtree(self.path, ignore_errors=True)
+
+
+def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
+    """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
+    directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
+    line is stored as the class its content supports (``sql_ledger_write.record_for``),
+    in source order, so the SQL ledger holds the same ids at the same positions.
+
+    ``dest`` is a new directory (or an empty one) or a database URL naming its
+    ledger after ``#``. The imported ledger starts a new checkpoint chain: no
+    old checkpoint is continued and no old stamp is delivered again to a
+    witness; old stamp and backfill lines stay in the ledger as entries.
+    Running it again on the same source is a no-op; a ``dest`` holding other
+    records is refused. The source is not modified."""
+    import io
+
+    from . import sql_ledger_read as _sql
+    from ._locator import is_url
+    from .sql_ledger import RefusedError, SqlLedger
+    from .sql_ledger_write import record_for
+
+    source = Path(source)
+    fields: list[str] = []
+    report = ImportReport(source=source, store=Path(os.fspath(dest)))
+    if _sql.is_sql_ledger(source):
+        raise ImportRefused(f"{source} is already a SQL ledger", [])
+    if source.is_file():
+        texts = _collect(source, report, source)
+    elif _ledger.is_ledger_store(source):
+        from .ledger_io import _correlation_fields
+
+        fields = list(_correlation_fields(source))
+        buffer = io.BytesIO()
+        export_ledger(source, buffer)
+        texts = []
+        for line in buffer.getvalue().splitlines():
+            texts.append(line.decode("utf-8", errors="replace"))
+            report.imported[_kind(json.loads(texts[-1]))] += 1
+    else:
+        raise ImportRefused(f"{source} is not a flat ledger file or a ledger store directory", [])
+
+    locator = os.fspath(dest)
+    name = None
+    if is_url(locator):
+        locator, _, name = locator.partition("#")
+        if not name:
+            raise ImportRefused("a database URL names its ledger after '#'", [])
+    else:
+        if Path(locator).resolve() == source.resolve():
+            raise ImportRefused(f"{display(dest)} is the source; import into a new directory", [])
+        if _store.is_store_path(Path(locator)) and (Path(locator) / _store.MANIFEST_FILENAME).exists():
+            raise ImportRefused(f"{display(dest)} is an older ledger store; import into a new directory", [])
+        if not _sql.is_sql_ledger(locator):
+            _check_destination(Path(locator))
+    from .keys import ledger_public_keys
+
+    # The public keys kept beside the old ledger resolve an ML-DSA signature,
+    # which the SQL ledger then keeps with the record.
+    try:
+        keys = ledger_public_keys(source, strict=True)
+    except (OSError, ValueError) as exc:
+        raise ImportRefused(
+            f"a public key file kept with {display(source)} cannot be read ({type(exc).__name__}); "
+            "fix or remove it, then import again, so no key the old checkpoints need is lost",
+            [],
+        ) from exc
+    records = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # held-as-entry lines are reported below
+        for position, text in enumerate(texts, start=1):
+            try:
+                records.append(record_for(json.loads(text), keys=keys))
+            except ArtifactError as exc:
+                raise ImportRefused(f"line {position} cannot be stored in a SQL ledger: {exc}", [position]) from exc
+    # A flat ledger had no size limit; the SQL ledger's is its record ceiling.
+    # Refuse, listing every larger record by its 1-based position.
+    too_big = [
+        position
+        for position, record in enumerate(records, start=1)
+        if _record_size(record) > MAX_RECORD_BYTES_CEILING
+    ]
+    if too_big:
+        raise ImportRefused(
+            f"line(s) {format_lines(too_big)} exceed the SQL ledger's record limit of {MAX_RECORD_BYTES_CEILING} bytes; "
+            "nothing was imported",
+            too_big,
+        )
+    where = display(dest)  # a database URL never shows its credentials
+    if fields:
+        # Refuse a set the index cannot hold before anything is written, so the
+        # index declaration after the records cannot fail the import.
+        from .artifact.index import normalize_paths
+        from .sql_ledger import INDEX_PATHS
+
+        try:
+            normalize_paths(sorted({*INDEX_PATHS, *fields}))
+        except ArtifactError as exc:
+            raise ImportRefused(f"the old store's correlation fields cannot be indexed: {exc}", []) from exc
+    local = not is_url(os.fspath(dest))
+    fresh = local and not _sql.is_sql_ledger(locator)
+    staged = _Staged(Path(os.fspath(dest))) if fresh else None
+    try:
+        if staged is not None:
+            staged.begin()
+            locator = os.fspath(staged.path)
+        if staged is not None:
+            # The old ledger's public keys (verification only, never a signing key) go
+            # inside the staging directory, so the one rename publishes them with the ledger.
+            from .keys import public_key_from_raw, record_public_key
+
+            for raw in keys:
+                record_public_key(staged.path / "imported.pem", public_key_from_raw(raw))
+            report.public_keys_copied = len(keys)
+        with SqlLedger.open(locator, name, create=True) as ledger:
+            held = ledger.count()
+            if held > len(records) or (local and not fresh and held != len(records)):
+                # A local ledger that exists is only ever re-read, never written to.
+                raise ImportRefused(f"{where} already holds other entries; import needs a new destination", [])
+            if fields and (fresh or (not local and held == 0)):
+                # The old store's correlation fields become declared index paths
+                # (its `consequential` fsync flag has no meaning here and is not
+                # kept), on a ledger this run made or an empty one a database
+                # administrator provisioned.
+                ledger.declare_index(fields)
+            try:
+                # Each record must land at its own position, checked in the
+                # appending transaction: a rerun of the same source passes, any
+                # other content or order is refused whole.
+                done = ledger.append_many(records, from_start=True)
+            except (RefusedError, ConflictError) as exc:
+                raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
+            report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
+            report.already = not any(d.inserted for d in done) and bool(done)
+        if staged is not None:
+            staged.publish()
+    except BaseException:
+        if staged is not None:
+            staged.rollback()
+        raise
     return report

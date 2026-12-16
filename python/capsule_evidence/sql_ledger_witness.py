@@ -88,9 +88,10 @@ def _states(locator: str, ledger: SqlLedger) -> list:
     """The checkpoint stamps of the ledger, read with the keys the open ledger
     holds (the signer's included), so a stamp under a key file the ledger's
     default path does not name is not skipped."""
-    from .sql_ledger_read import read_classified
+    from .sql_ledger_read import read_bookkeeping
 
-    entries = [entry for entry, _ in read_classified(locator, keys=ledger.keys)[0]]
+    # Stamps and backfills are entry records: the capsules are not read.
+    entries = read_bookkeeping(locator, keys=ledger.keys)
     return _witness.checkpoint_witness_states(locator, entries=entries)
 
 

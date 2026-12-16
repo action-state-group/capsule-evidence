@@ -41,26 +41,43 @@ def _seal(ledger_path, action: str = "act", **kwargs):
     return seal(None, action=action, operator="acme", anchor=False, ledger=ledger_path, witness_url=_NO_WITNESS, **kwargs)
 
 
+def _first_line(line, root):
+    """The older store's own first write, which an empty directory no longer gets from ``append_to_ledger``."""
+    ledger_store.append_line(root, json.dumps(line, separators=(",", ":")))
+
+
 def _segment(root) -> bytes:
     manifest = json.loads((root / "manifest.json").read_text())
     return (root / "segments" / manifest["active_segment"]).read_bytes()
 
 
 @pytest.fixture
-def store_dir(tmp_path):
+def fresh_dir(tmp_path):
+    """An empty directory, which a write makes a SQL ledger."""
     d = tmp_path / "capsule-ledger"
     d.mkdir()
     return d
 
 
-def test_seal_into_an_empty_directory_makes_a_marked_store(store_dir):
-    result = _seal(store_dir)
-    assert (store_dir / "manifest.json").is_file()
-    assert (store_dir / ledger_store.MARKER_FILENAME).is_file()
-    assert read_ledger(store_dir) == [result.capsule]
-    assert _segment(store_dir) == json.dumps(result.capsule, separators=(",", ":")).encode() + b"\n"
-    assert not (store_dir / "signing_key.pem").exists()
-    assert (store_dir.parent / "capsule-ledger.signing_key.pem").is_file()
+@pytest.fixture
+def store_dir(fresh_dir):
+    """A CLL ledger store: the older layout these tests exercise."""
+    ledger_store.create_store(fresh_dir, lines=[])
+    return fresh_dir
+
+
+@pytest.fixture
+def made_store(store_dir):
+    return store_dir
+
+
+def test_seal_into_an_empty_directory_makes_a_sql_ledger(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    result = _seal(empty)
+    assert (empty / "ledger.db").is_file()
+    assert not (empty / "manifest.json").exists()
+    assert read_ledger(empty) == [result.capsule]
 
 
 def test_store_lines_and_leaves_match_a_flat_ledger(tmp_path, store_dir):
@@ -96,13 +113,13 @@ def test_identical_line_is_idempotent_and_a_different_one_conflicts(store_dir):
     assert len(read_ledger_entries(store_dir)) == 1
 
 
-def test_resealing_the_same_capsule_writes_nothing(store_dir):
+def test_resealing_the_same_capsule_writes_nothing(store_dir, made_store):
     first = _seal(store_dir)
     assert shared(store_dir).append_line(dict(first.capsule)).entry.seq == 1
     assert len(read_ledger(store_dir)) == 1
 
 
-def test_every_spelling_of_a_store_is_one_ledger(store_dir, tmp_path):
+def test_every_spelling_of_a_store_is_one_ledger(store_dir, tmp_path, made_store):
     link = tmp_path / "alias"
     link.symlink_to(store_dir)
     _seal(f"{store_dir}/")
@@ -141,21 +158,23 @@ def test_a_directory_that_is_neither_store_nor_empty_is_refused(tmp_path):
         read_ledger_entries(d)
 
 
-def test_an_interrupted_first_write_leaves_no_half_made_store(store_dir, monkeypatch):
+def test_an_interrupted_first_write_leaves_no_half_made_store(fresh_dir, monkeypatch):
     def boom(self, *args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(LedgerStore, "append", boom)
-    with pytest.raises(KeyboardInterrupt):
-        append_to_ledger({"capsule_id": _cid("x")}, store_dir)
-    monkeypatch.undo()
-    assert list(store_dir.iterdir()) == []
-    assert [p.name for p in store_dir.parent.iterdir() if ".staging-" in p.name] == []
-    append_to_ledger({"capsule_id": _cid("x")}, store_dir)
-    assert len(read_ledger_entries(store_dir)) == 1
+    line = json.dumps({"capsule_id": _cid("x")}, separators=(",", ":"))
+    with monkeypatch.context() as patched:  # not monkeypatch.undo(), which would also undo the suite's hooks
+        patched.setattr(LedgerStore, "append", boom)
+        with pytest.raises(KeyboardInterrupt):
+            ledger_store.create_store(fresh_dir, first_line=line)
+    assert list(fresh_dir.iterdir()) == []
+    assert [p.name for p in fresh_dir.parent.iterdir() if ".staging-" in p.name] == []
+    ledger_store.create_store(fresh_dir, first_line=line)
+    assert len(read_ledger_entries(fresh_dir)) == 1
 
 
-def test_a_new_store_path_is_created_by_init_never_as_a_file(store_dir):
+def test_a_new_store_path_is_created_by_init_never_as_a_file(fresh_dir):
+    store_dir = fresh_dir
     LegacyLedger(store_dir).init()
     assert (store_dir / "manifest.json").is_file() and (store_dir / ledger_store.MARKER_FILENAME).is_file()
     assert read_ledger_entries(store_dir) == []
@@ -173,7 +192,7 @@ def test_a_torn_tail_is_not_an_entry_and_the_next_write_repairs_it(store_dir):
     assert b"torn" not in _segment(store_dir)
 
 
-def test_reads_create_nothing_and_work_on_a_read_only_copy(store_dir):
+def test_reads_create_nothing_and_work_on_a_read_only_copy(store_dir, made_store):
     _seal(store_dir)
     before = sorted(p.name for p in store_dir.rglob("*"))
     for path in store_dir.rglob("*"):
@@ -245,7 +264,7 @@ def test_a_second_writer_process_is_refused(store_dir):
 
 
 @pytest.fixture
-def witnessed_store(store_dir, monkeypatch):
+def witnessed_store(store_dir, made_store, monkeypatch):
     url, _, stop = _start_stub_ts()
     monkeypatch.setenv("CAPSULE_WITNESS_URL", url)
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
@@ -344,12 +363,12 @@ def test_the_first_write_keeps_the_directory_mode_and_group(store_dir):
     assert store_dir.stat().st_gid == group
 
 
-def test_a_mount_point_is_refused_with_a_clear_message(store_dir, monkeypatch):
+def test_a_mount_point_is_refused_with_a_clear_message(fresh_dir, monkeypatch):
     real = os.path.ismount
-    monkeypatch.setattr(ledger_store.os.path, "ismount", lambda p: os.fspath(p) == os.fspath(ledger_store.store_root(store_dir)) or real(p))
+    monkeypatch.setattr(ledger_store.os.path, "ismount", lambda p: os.fspath(p) == os.fspath(ledger_store.store_root(fresh_dir)) or real(p))
     with pytest.raises(ledger_store.LedgerLayoutError, match="mount point"):
-        append_to_ledger({"capsule_id": _cid("a")}, store_dir)
-    assert list(store_dir.iterdir()) == []
+        _first_line({"capsule_id": _cid("a")}, fresh_dir)
+    assert list(fresh_dir.iterdir()) == []
 
 
 @pytest.mark.parametrize("line", [{"capsule_id": "short"}, {"no": "id"}, {"capsule_id": "AB" * 32}])
@@ -369,11 +388,11 @@ def test_append_to_ledger_reports_a_corrupt_store_as_oserror(store_dir):
         append_to_ledger({"capsule_id": _cid("b")}, store_dir)
 
 
-def test_scan_verbs_leave_an_empty_directory_empty(store_dir):
-    with open_ledger(store_dir) as store:
+def test_scan_verbs_leave_an_empty_directory_empty(fresh_dir):
+    with open_ledger(fresh_dir) as store:
         assert list(store.scan()) == []
-    assert list(store_dir.iterdir()) == []
-    append_to_ledger({"capsule_id": _cid("a")}, store_dir)
+    assert list(fresh_dir.iterdir()) == []
+    _first_line({"capsule_id": _cid("a")}, fresh_dir)
 
 
 def _archived_store(tmp_path):
@@ -573,46 +592,46 @@ def test_a_repeated_line_is_reported_through_the_proof_reader_too(store_dir, cap
     assert "repeating capsule_id" in caplog.text
 
 
-def test_a_store_deleted_and_recreated_is_read_afresh(store_dir):
+def test_a_store_deleted_and_recreated_is_read_afresh(fresh_dir):
     import shutil
 
-    append_to_ledger({"capsule_id": _cid("a")}, store_dir)
-    shared(store_dir).entries()
-    shutil.rmtree(store_dir)
-    store_dir.mkdir()
-    append_to_ledger({"capsule_id": _cid("bb"), "padding": "x" * 200}, store_dir)
-    assert [e.value.hex() for e in shared(store_dir).entries()] == [_cid("bb")]
+    _first_line({"capsule_id": _cid("a")}, fresh_dir)
+    shared(fresh_dir).entries()
+    shutil.rmtree(fresh_dir)
+    fresh_dir.mkdir()
+    _first_line({"capsule_id": _cid("bb"), "padding": "x" * 200}, fresh_dir)
+    assert [e.value.hex() for e in shared(fresh_dir).entries()] == [_cid("bb")]
 
 
 # -- review round 3 ------------------------------------------------------------
 
 
-def test_another_reader_sees_a_recreated_store_afresh(store_dir):
+def test_another_reader_sees_a_recreated_store_afresh(fresh_dir):
     import shutil
 
-    append_to_ledger({"capsule_id": _cid("old")}, store_dir)
-    reader = LegacyLedger(store_dir)
+    _first_line({"capsule_id": _cid("old")}, fresh_dir)
+    reader = LegacyLedger(fresh_dir)
     assert [e.value.hex() for e in reader.entries()] == [_cid("old")]
-    shutil.rmtree(store_dir)
-    store_dir.mkdir()
+    shutil.rmtree(fresh_dir)
+    fresh_dir.mkdir()
     for name in ("new1", "new2"):
-        append_to_ledger({"capsule_id": _cid(name), "padding": "x" * 300}, store_dir)
+        _first_line({"capsule_id": _cid(name), "padding": "x" * 300}, fresh_dir)
     assert [e.value.hex() for e in reader.entries()] == [_cid("new1"), _cid("new2")]
 
 
-def test_a_group_that_cannot_be_kept_refuses_the_first_write(store_dir, monkeypatch):
-    others = [g for g in os.getgroups() if g != store_dir.parent.stat().st_gid]
+def test_a_group_that_cannot_be_kept_refuses_the_first_write(fresh_dir, monkeypatch):
+    others = [g for g in os.getgroups() if g != fresh_dir.parent.stat().st_gid]
     if not others:
         pytest.skip("needs membership of a second group")
-    os.chown(store_dir, -1, others[0])
+    os.chown(fresh_dir, -1, others[0])
 
     def fail(*args, **kwargs):
         raise PermissionError("not allowed")
 
     monkeypatch.setattr(ledger_store.os, "chown", fail)
     with pytest.raises(ledger_store.LedgerLayoutError, match="group"):
-        append_to_ledger({"capsule_id": _cid("a")}, store_dir)
-    assert list(store_dir.iterdir()) == []
+        _first_line({"capsule_id": _cid("a")}, fresh_dir)
+    assert list(fresh_dir.iterdir()) == []
 
 
 def test_scan_verbs_keep_stored_metadata_and_correlation_fields(tmp_path):
@@ -648,7 +667,7 @@ def test_scan_verbs_keep_signed_admission(store_dir):
         assert record.authenticity == "signed"
 
 
-def test_scan_verbs_work_on_a_read_only_copy_and_write_nothing(store_dir):
+def test_scan_verbs_work_on_a_read_only_copy_and_write_nothing(store_dir, made_store):
     _seal(store_dir)
     before = {p.relative_to(store_dir): p.read_bytes() for p in store_dir.rglob("*") if p.is_file()}
     for path in store_dir.rglob("*"):
@@ -712,19 +731,19 @@ def test_scan_flags_survive_a_wal_checkpoint_between_copies_and_a_late_append(tm
         writer.close()
 
 
-def test_a_recreated_store_that_reuses_a_segments_inode_is_read_afresh(store_dir, monkeypatch):
+def test_a_recreated_store_that_reuses_a_segments_inode_is_read_afresh(fresh_dir, monkeypatch):
     """Linux reuses a deleted file's inode number at once: the reader must not
     take a recreated segment for the old one grown (Python CI, capsule-evidence#360)."""
     import shutil
 
-    append_to_ledger({"capsule_id": _cid("old")}, store_dir)
-    reader = LegacyLedger(store_dir)
+    _first_line({"capsule_id": _cid("old")}, fresh_dir)
+    reader = LegacyLedger(fresh_dir)
     assert [e.value.hex() for e in reader.entries()] == [_cid("old")]
     pinned = dict(reader._store._identity)
-    shutil.rmtree(store_dir)
-    store_dir.mkdir()
+    shutil.rmtree(fresh_dir)
+    fresh_dir.mkdir()
     for name in ("new1", "new2"):
-        append_to_ledger({"capsule_id": _cid(name), "padding": "x" * 300}, store_dir)
+        _first_line({"capsule_id": _cid(name), "padding": "x" * 300}, fresh_dir)
     reader._store._identity.update(pinned)  # as if the inode were reused
     real_stat = Path.stat
 

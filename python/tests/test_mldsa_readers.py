@@ -52,6 +52,8 @@ NAMESPACE = "mldsa-readers"
 VARIANTS = [("ML-DSA-65", False), ("ML-DSA-87", False), ("ML-DSA-87", True)]
 
 
+pytestmark = pytest.mark.old_store_default("ledger")
+
 @pytest.fixture(autouse=True)
 def _cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)

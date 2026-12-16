@@ -250,11 +250,22 @@ def signer_public_keys(signer: Any) -> tuple[bytes, ...]:
     return tuple(dict.fromkeys(found))
 
 
-def ledger_public_keys(ledger_path: str | os.PathLike) -> tuple[bytes, ...]:
+# `ledger import` writes its keys with record_public_key(<dir>/imported.pem, ...), which keeps them here.
+IMPORTED_KEYS_FILE = "imported.pub.pem"
+
+
+def imported_public_keys_path(ledger_dir: str | os.PathLike) -> Path:
+    """The public keys ``ledger import`` carried into the ledger directory
+    ``ledger_dir``: verification keys of the old ledger, never a signing key."""
+    return Path(ledger_dir) / IMPORTED_KEYS_FILE
+
+
+def ledger_public_keys(ledger_path: str | os.PathLike, *, strict: bool = False) -> tuple[bytes, ...]:
     """The public keys capsule-evidence wrote beside the signing key of the ledger
     at ``ledger_path`` (its default key, and ``CAPSULE_SIGNING_KEY_PATH``). They
     resolve ML-DSA signatures only. ``()`` when there are none, or when a file
-    cannot be read."""
+    cannot be read; with ``strict`` a file that exists and cannot be read raises
+    (``OSError`` or ``ValueError``) instead, for a caller that copies the keys."""
     from ._locator import is_url
     from .signing import SIGNING_KEY_PATH_ENV_VAR, _default_key_path
 
@@ -266,6 +277,17 @@ def ledger_public_keys(ledger_path: str | os.PathLike) -> tuple[bytes, ...]:
     for key_file in key_files:
         try:
             found.extend(load_public_keys(public_key_path(key_file)))
-        except (OSError, ValueError):
+        except FileNotFoundError:
             continue
+        except (OSError, ValueError):
+            if strict:
+                raise
+    if not is_url(ledger_path) and Path(ledger_path).is_dir():
+        try:
+            found.extend(load_public_keys(imported_public_keys_path(ledger_path)))
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            if strict:
+                raise
     return tuple(dict.fromkeys(found))

@@ -24,6 +24,7 @@ from .artifact.record import (
     ENTRY,
     PADDING_RECORD_TYPE,
     ArtifactError,
+    InvalidError,
     NotFoundError,
     Record,
     _StrictJSONError,
@@ -55,6 +56,7 @@ __all__ = [
     "ledger_loader",
     "line_of",
     "open_for_read",
+    "read_bookkeeping",
     "read_classified",
     "read_entries",
     "read_rows",
@@ -127,6 +129,83 @@ def read_rows(ledger: SqlLedger, *, upto: int | None = None) -> Iterator[Row]:
             record = position.record
             yield Row(position.seq, record.capsule_id, record, _line(ledger, record), ledger.keys)
         after = page[-1].seq
+
+
+def read_bookkeeping(locator: str | os.PathLike, *, keys: Iterable[bytes] = ()) -> list[dict]:
+    """The decodable ``entry`` records of the ledger in log order, read
+    without the capsules: the same entries :func:`read_classified` returns for
+    those positions, so a reader that wants only checkpoint stamps and witness
+    backfills (which are always ``entry`` records) reads them from here and
+    gets what the full scan gives. A position that does not decode is left out,
+    as it is for a reader that looks only for stamps."""
+    found = []
+    with open_for_read(locator, keys=keys) as ledger:
+        for position in ledger.entries_of_class(ENTRY, ledger.count()):
+            record = position.record
+            value = decode_row(Row(position.seq, record.capsule_id, record, _line(ledger, record), ledger.keys))
+            if value is not None:
+                found.append(value)
+    return found
+
+
+class Narrowed:
+    """Several narrowed reads of one ledger prefix: the bound is the count when
+    the reader opened, so a reader that asks again (for the closers of what it
+    found, say) sees the same ledger, however it is written meanwhile."""
+
+    def __init__(self, ledger: SqlLedger) -> None:
+        self._ledger = ledger
+        self._bound = ledger.count()
+
+    def read(
+        self, where: Iterable[dict], ids: Iterable[str] = (), *, entries: bool = True
+    ) -> list[tuple[int, dict]] | None:
+        """The entries a reader that wants only some records needs, each with
+        its position, in log order, without reading the others: those whose
+        record holds every ``path: value`` of any one dict in ``where``
+        (declared index paths), the records named by ``ids``, and, unless
+        ``entries`` is false, every ``entry`` record, because the index does not
+        cover them and a full scan would meet them. The log gives each its
+        position and decides membership and the bound. ``None`` when the
+        ledger declared no such paths, so the caller scans in full; an entry
+        that does not decode is ``unreadable_entry``, as in
+        :func:`read_entries`."""
+        ledger = self._ledger
+        try:
+            wanted = [capsule_id for query in where for capsule_id in ledger.ids_where(query)]
+        except InvalidError:
+            return None
+        positions = ledger.positions_of([*wanted, *ids], self._bound)
+        if entries:
+            positions += ledger.entries_of_class(ENTRY, self._bound)
+        found: dict[int, dict] = {}
+        for position in positions:
+            record = position.record
+            row = Row(position.seq, record.capsule_id, record, _line(ledger, record), ledger.keys)
+            value = decode_row(row)
+            if value is None:
+                value = {"capsule_id": row.capsule_id, "kind": UNREADABLE_ENTRY_KIND}
+            found[position.seq] = value
+        return sorted(found.items())
+
+
+@contextlib.contextmanager
+def open_narrowed(locator: str | os.PathLike, *, keys: Iterable[bytes] = ()) -> Iterator[Narrowed]:
+    with open_for_read(locator, keys=keys) as ledger:
+        yield Narrowed(ledger)
+
+
+def read_narrowed(
+    locator: str | os.PathLike,
+    where: Iterable[dict],
+    ids: Iterable[str] = (),
+    *,
+    entries: bool = True,
+    keys: Iterable[bytes] = (),
+) -> list[tuple[int, dict]] | None:
+    """One :meth:`Narrowed.read` of its own ledger prefix."""
+    with open_narrowed(locator, keys=keys) as reader:
+        return reader.read(where, ids, entries=entries)
 
 
 def decode_row(row: Row) -> dict | None:
@@ -314,6 +393,17 @@ class ProofLog:
             state = self._ledger.checkpoint_state()
         values, records, statements = [], [], []
         bound, after = self._ledger.count(), 0
+        # Only an ``entry`` record (bookkeeping, or a line naming another id) or
+        # a signed padding record can be left out of the records: every other
+        # position the store checked as a capsule is listed, and its leaf is its
+        # entry. A ledger that declares no ``record_type`` path is read in full.
+        bookkeeping = {p.seq: p.record for p in self._ledger.entries_of_class(ENTRY, bound)}
+        narrowed = True
+        try:
+            padded = self._ledger.ids_where({"record_type": PADDING_RECORD_TYPE})
+            bookkeeping.update({p.seq: p.record for p in self._ledger.positions_of(padded, bound)})
+        except InvalidError:
+            narrowed = False
         while after < bound:
             page = self._ledger.scan_entries(after, min(MAX_SCAN_LIMIT, bound - after))
             if not page:
@@ -322,7 +412,11 @@ class ProofLog:
                 if entry.seq != len(values) + 1:
                     raise LogCorruptError(f"positions are not dense after {len(values)}")
                 values.append(entry.value)
-                record, line = self._stored(entry.value.hex())
+                stored = bookkeeping.get(entry.seq)
+                if stored is None and narrowed:
+                    records.append(True)
+                    continue
+                record, line = self._stored(entry.value.hex()) if stored is None else self._decoded(stored)
                 if record is not None and _is_stamp(record, line, self._ledger.keys):
                     statements.append(stamp_statement(line))
                 records.append(_is_listed(record, entry.value.hex(), line))
@@ -341,6 +435,10 @@ class ProofLog:
             if "envelope_key_unresolved" in str(exc):
                 return None, {}
             raise
+        return self._decoded(record)
+
+    @staticmethod
+    def _decoded(record: Record) -> tuple[Record, dict]:
         try:
             value = decode_strict_json(record.capsule)
         except _StrictJSONError:

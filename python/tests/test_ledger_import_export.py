@@ -45,7 +45,7 @@ def witnessed_flat(tmp_path, monkeypatch):
 
 def test_import_keeps_every_line_leaf_and_checkpoint(witnessed_flat, tmp_path, capsys):
     store = tmp_path / "capsule-ledger"
-    assert cli.main(["ledger", "import", str(witnessed_flat), str(store)]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(witnessed_flat), str(store)]) == 0
     out = capsys.readouterr().out
     assert "imported 3 line(s)" in out and "1 checkpoint_stamp" in out and "2 capsule" in out
     assert read_ledger_entries(store) == read_ledger_entries(witnessed_flat)
@@ -101,7 +101,7 @@ def test_a_repeated_capsule_id_refuses_the_import(tmp_path, capsys, second):
         fh.write(json.dumps({"capsule_id": _cid("x"), "n": 1}) + "\n")
         fh.write(json.dumps({"capsule_id": _cid("x"), **second}) + "\n")
     store = tmp_path / "capsule-ledger"
-    assert cli.main(["ledger", "import", str(flat), str(store)]) == 1
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(store)]) == 1
     err = capsys.readouterr().err
     assert "line(s) 3 repeat a capsule_id" in err and "repeated hold lines" in err
     assert f"cp -n -- {flat}.signing_key.pem {tmp_path / 'capsule-ledger.signing_key.pem'}" in err
@@ -123,7 +123,7 @@ def test_an_unparseable_fragment_is_skipped_and_reported(tmp_path, capsys):
         json.dumps({"capsule_id": _cid("a")}).encode() + b"\n" + b'{"capsule_id":"torn\n'
         + json.dumps({"capsule_id": _cid("b")}).encode() + b"\n"
     )
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
     assert "skipped line(s) 2: not JSON" in capsys.readouterr().out
     assert [e.value for e in LegacyLedger(tmp_path / "s").entries()] == [e.value for e in LegacyLedger(flat).entries()]
 
@@ -210,7 +210,7 @@ def test_the_suggested_store_is_accepted_by_import(tmp_path, monkeypatch):
 def test_export_reports_repeats_it_skipped(tmp_path):
     root = tmp_path / "s"
     root.mkdir()
-    append_to_ledger({"capsule_id": _cid("a")}, root)
+    ledger_store.append_line(root, json.dumps({"capsule_id": _cid("a")}, separators=(",", ":")))  # an older store
     manifest = json.loads((root / "manifest.json").read_text())
     with open(root / "segments" / manifest["active_segment"], "ab") as fh:
         fh.write(json.dumps({"capsule_id": _cid("a")}, separators=(",", ":")).encode() + b"\n")
@@ -314,14 +314,14 @@ def test_a_line_the_store_cannot_hold_refuses_the_import(tmp_path):
 def test_reserialized_lines_are_reported(tmp_path, capsys):
     flat = tmp_path / "ledger.jsonl"
     flat.write_text(json.dumps({"capsule_id": _cid("a"), "n": 1}, indent=None) + "\n")
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
     assert "line(s) 1: stored in compact JSON form" in capsys.readouterr().out
 
 
 def test_invalid_utf8_inside_a_line_is_kept_as_the_flat_reader_keeps_it(tmp_path, capsys):
     flat = tmp_path / "ledger.jsonl"
     flat.write_bytes(b'{"capsule_id":"' + _cid("a").encode() + b'","note":"\xff"}\n' + json.dumps({"capsule_id": _cid("b")}).encode() + b"\n")
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
     assert "not UTF-8, stored as U+FFFD" in capsys.readouterr().out
     assert [e.value for e in LegacyLedger(tmp_path / "s").entries()] == [e.value for e in LegacyLedger(flat).entries()]
 
@@ -329,7 +329,7 @@ def test_invalid_utf8_inside_a_line_is_kept_as_the_flat_reader_keeps_it(tmp_path
 def test_export_refuses_a_directory_target_and_one_inside_the_store(tmp_path, capsys):
     root = tmp_path / "s"
     root.mkdir()
-    append_to_ledger({"capsule_id": _cid("a")}, root)
+    ledger_store.append_line(root, json.dumps({"capsule_id": _cid("a")}, separators=(",", ":")))  # an older store
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     assert cli.main(["ledger", "export", "--jsonl", str(root), "-o", str(out_dir)]) == 1
@@ -375,10 +375,10 @@ def test_export_refuses_an_archived_store(tmp_path):
 def test_the_key_report_names_an_override_and_a_missing_key(tmp_path, capsys, monkeypatch):
     flat = tmp_path / "ledger.jsonl"
     flat.write_text(json.dumps({"capsule_id": _cid("a")}) + "\n")
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
-    assert "creates a new one" in capsys.readouterr().out
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
+    assert "no producer key was found" in capsys.readouterr().out
     monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(tmp_path / "kms.pem"))
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "t")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "t")]) == 0
     assert "the key CAPSULE_SIGNING_KEY_PATH names" in capsys.readouterr().out
 
 
@@ -426,7 +426,7 @@ def test_a_first_seal_into_an_empty_directory_is_consequential(tmp_path):
     import sqlite3
 
     root = tmp_path / "s"
-    root.mkdir()
+    ledger_store.create_store(root, lines=[])  # the CLL store keeps this index; a new directory is a SQL ledger
     _seal(root)
     _seal(root)
     with sqlite3.connect(root / "index.sqlite3") as conn:
@@ -482,7 +482,7 @@ def test_a_store_key_that_differs_from_the_old_one_is_reported(tmp_path, capsys)
     from capsule_evidence import signing
 
     signing.LocalKeypairSigner(tmp_path / "s.signing_key.pem")
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
     assert "is not the old ledger's key" in capsys.readouterr().out
 
 
@@ -528,7 +528,7 @@ def test_the_differing_key_note_names_the_store_key_under_an_override(tmp_path, 
 
     signing.LocalKeypairSigner(tmp_path / "s.signing_key.pem")
     monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(tmp_path / "kms.pem"))
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
     out = capsys.readouterr().out
     assert f"note: {tmp_path / 's.signing_key.pem'} was already there" in out
     assert "while CAPSULE_SIGNING_KEY_PATH is set" in out
@@ -537,7 +537,7 @@ def test_the_differing_key_note_names_the_store_key_under_an_override(tmp_path, 
 def test_a_line_with_a_real_replacement_char_and_a_bad_byte_is_reported(tmp_path, capsys):
     flat = tmp_path / "ledger.jsonl"
     flat.write_bytes(b'{"capsule_id":"' + _cid("a").encode() + b'","x":"\xef\xbf\xbd \xff"}\n')
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "s")]) == 0
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
     assert "line(s) 1: held bytes that are not UTF-8" in capsys.readouterr().out
 
 

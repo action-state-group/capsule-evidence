@@ -325,7 +325,9 @@ def test_first_use_notice_exact_text_snapshot(tmp_path, stub_ts_single, capsys):
         "capsule-evidence: witnessing is on for this process -- once a checkpoint "
         "is due, a signed checkpoint of your log (its size, a root hash, and a "
         f"timestamp -- never your capsule content) will be POSTed to {ts_url} "
-        "at its /checkpoints route for independent witnessing. Disable with "
+        "at its /checkpoints route for independent witnessing, provided a SQL ledger "
+        "has that witness's key (the witnesses.json that CAPSULE_WITNESS_DIRECTORY "
+        "names); without it nothing is sent. Disable with "
         "witness=False or CAPSULE_WITNESS=off. "
         "(This notice prints once per process, before any checkpoint goes out.)"
     )
