@@ -1203,6 +1203,7 @@ fn interrupted_in_place(directory: &std::path::Path) -> bool {
     pending_backup(&real)
 }
 
+#[cfg(feature = "sqlite")]
 fn pending_backup(real: &std::path::Path) -> bool {
     let Some(name) = real.file_name() else {
         return false;
