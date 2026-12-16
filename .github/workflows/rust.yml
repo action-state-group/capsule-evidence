@@ -170,6 +170,14 @@ jobs:
           --test sql_ledger --test sql_ledger_conformance --test sql_ledger_mysql
           --test sql_ledger_postgres --test sql_ledger_interop
 
+      # Python writes and imports a ledger; agent-action-capsule's verifier reads
+      # both. The Rust side ran in the step above; capsulectl is not installed on this runner, so its step runs where scripts/ledger-interop.sh runs with capsulectl on PATH.
+      - name: Ledger interop, agent-action-capsule over Python-written and imported ledgers
+        env:
+          LEDGER_INTEROP_SKIP: capsulectl,rust
+        run: scripts/ledger-interop.sh
+        working-directory: .
+
   # The Rust output verified by the Python reference implementations.
   conformance:
     name: conformance (Python reference)
