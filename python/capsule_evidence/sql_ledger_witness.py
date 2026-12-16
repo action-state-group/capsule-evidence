@@ -205,16 +205,17 @@ def _continuity_note(locator: str) -> str:
     from ._locator import is_url
 
     if is_url(locator):
-        source = "'<this ledger's database URL>#<its name>'"
+        source = "'<DATABASE_URL>#<LEDGER_NAME>'"
         keys = (
-            "copy the ledger's public keys, when it has any (the producer's .signing_key.pub.pem file, kept "
-            "wherever its signing key is), to out.jsonl.signing_key.pub.pem"
+            "copy the ledger's public keys, when it has any (the producer's public key file: its signing key's file "
+            "name with .pem replaced by .pub.pem, kept beside that key), to out.jsonl.signing_key.pub.pem"
         )
     else:
         source = shlex.quote(locator)
         keys = (
-            "copy the ledger's public keys, when it has any (imported.pub.pem inside it and the "
-            "signing_key.pub.pem file beside it, together), into out.jsonl.signing_key.pub.pem"
+            "copy the ledger's public keys, when it has any (imported.pub.pem inside it and the producer's public "
+            "key file beside it, its signing key's file name with .pem replaced by .pub.pem, together), into "
+            "out.jsonl.signing_key.pub.pem"
         )
     return (
         f". {_witness._CONTINUITY_REFUSED_NOTE} To move this ledger to a new log_id: stop every writer of it "

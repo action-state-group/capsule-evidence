@@ -62,7 +62,8 @@ def test_the_first_submission_after_a_new_chain_import_starts_from_nothing_and_r
     assert migrate.import_to_sql(store, new).continued_at is None
 
     accepted: list = []
-    url = servers(_Continuity, accepted=accepted, entries=[])
+    refusals: list = []
+    url = servers(_Continuity, accepted=accepted, refusals=refusals, entries=[])
     path = tmp_path / "witnesses.json"
     path.write_text(json.dumps(_dir(_row("w", url, TEST_TS_PUBLIC_KEY_PEM))))
     monkeypatch.setenv(sql_ledger_witness.DIRECTORY_ENV, str(path))
@@ -74,4 +75,10 @@ def test_the_first_submission_after_a_new_chain_import_starts_from_nothing_and_r
         o["checkpoint"]["log_id"] for o in _stamps(store)
     }]
     assert len(fresh) == 1, "a first checkpoint with no predecessor, under a new log_id"
-    assert [size for size, _root in accepted] == [fresh[0]["checkpoint"]["mmr_size"]], "the witness saw only it"
+    first = fresh[0]["checkpoint"]
+    assert accepted == [(first["mmr_size"], first["root"])], "the witness took only it"
+    assert refusals == [], "no old stamp was sent and refused"
+    backfills = [e for e in ledger_mod.read_ledger_entries(new) if e.get("kind") == WITNESS_BACKFILL_KIND]
+    assert [(b["witness"]["ts_url"], b["checkpoint_entry_digest"]) for b in backfills] == [
+        (url, fresh[0]["capsule_id"])
+    ], "one receipt, stored for the new checkpoint"

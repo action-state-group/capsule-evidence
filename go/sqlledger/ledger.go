@@ -119,7 +119,15 @@ func Open(directory string) (*Ledger, error) {
 	}
 	log, err := cllsqlite.OpenUnvalidated(path, Name)
 	if err != nil {
-		return nil, fmt.Errorf("open ledger: %w", err)
+		// A process killed after SQLite made the file and before the log's metadata was
+		// committed leaves a database with no log. Init is idempotent (it keeps existing
+		// entries) and creates what is missing, as the Python ledger does when it opens.
+		if initErr := cllsqlite.Init(path, Name); initErr != nil {
+			return nil, fmt.Errorf("open ledger: %w", errors.Join(err, initErr))
+		}
+		if log, err = cllsqlite.OpenUnvalidated(path, Name); err != nil {
+			return nil, fmt.Errorf("open ledger: %w", err)
+		}
 	}
 	db, err := sql.Open("sqlite", (&url.URL{
 		Scheme: "file", Path: absolute(path), RawQuery: "mode=rw&_busy_timeout=5000&_foreign_keys=1",

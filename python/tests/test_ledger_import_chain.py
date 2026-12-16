@@ -325,3 +325,17 @@ def test_planning_an_import_writes_no_public_key_file(tmp_path, monkeypatch):
     monkeypatch.setenv(SIGNING_KEY_PATH_ENV_VAR, str(key))
     assert migrate._known_key_id(None)  # reads the key id
     assert sorted(p.name for p in tmp_path.iterdir()) == before, "no public key file was recreated"
+
+
+def test_a_flat_ledger_is_refused_a_destination_whose_log_id_is_one_of_its_stamps(tmp_path, stub_ts, monkeypatch):  # noqa: F811
+    store, _ = _stamped_store(tmp_path, stub_ts, monkeypatch)
+    lines, _ids = _lines(store)
+    dest = tmp_path / "collides"
+    for line in lines:
+        if line.get("kind") == "checkpoint_stamp":
+            line["checkpoint"]["log_id"] = migrate.public_log_id_of(dest)
+    flat = tmp_path / "flat.jsonl"
+    flat.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    with pytest.raises(migrate.ImportRefused, match="fork the chain"):
+        migrate.import_to_sql(flat, dest)
+    assert not dest.exists(), "nothing was created"

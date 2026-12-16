@@ -99,7 +99,7 @@ A flat `ledger.jsonl` or a ledger store (a directory with a `manifest.json`) is 
 - Every line keeps its id and position, stored as the class its content supports; bookkeeping and lines that do not pass the Capsule checks are `entry` records, as they were.
 - A record over the 256 MiB ceiling, which a flat ledger never limited, is listed by line number and the import refuses.
 - An old store's `lookup_config.json` correlation fields become declared index paths; its `consequential` flag, which chose when the old store synced, is not carried over.
-- A copy to a new path starts a new checkpoint chain: no old checkpoint is continued and no old stamp is sent to a witness again. A store converted in place continues its chain (above); its old stamp lines stay in the ledger as entries, and a stamp no configured witness holds a receipt for is delivered as backlog like any pending stamp. A SQL ledger sends a checkpoint only to a witness whose key is in the `CAPSULE_WITNESS_DIRECTORY` `witnesses.json` file, so a witness URL with no key there receives nothing.
+- A copy to a new path starts a new checkpoint chain: no old checkpoint is continued and no old stamp is sent to a witness again. A store converted in place continues its chain (above); its old stamp lines stay in the ledger as entries, and each configured trusted witness is sent, as backlog, the stamps the ledger holds no verified receipt from that witness for. A SQL ledger sends a checkpoint only to a witness whose key is in the `CAPSULE_WITNESS_DIRECTORY` `witnesses.json` file, so a witness URL with no key there receives nothing.
 - A rerun with the same source is a no-op; a destination holding other records is refused.
 
 ## Operations

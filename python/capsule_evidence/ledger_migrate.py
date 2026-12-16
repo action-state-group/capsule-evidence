@@ -761,7 +761,19 @@ def import_to_sql(
             too_big,
         )
     final = Path(os.fspath(dest)) if not is_url(os.fspath(dest)) else None
-    # A flat ledger always starts a new chain (its stamps' log_id came from another path), so only a store plans one.
+    # A flat ledger always starts a new chain (its stamps' log_id came from another path), so only a store plans
+    # one; but a destination whose public log_id is a flat stamp's would start that chain over, forking it.
+    if not fields_store:
+        target = public_log_id_of(final) if final is not None else name
+        for text in texts:
+            line = json.loads(text)
+            decoded = _line_checkpoint(line) if line.get("kind") == _ledger.CHECKPOINT_STAMP_KIND else None
+            if decoded is not None and decoded.log_id == target:
+                raise ImportRefused(
+                    f"{display(source)} holds checkpoint stamps under the log_id of {display(dest)}: a new chain "
+                    "there would fork the chain a witness may hold; import it to a different path or name",
+                    [],
+                )
     plan = plan_chain(
         [json.loads(text) for text in texts] if fields_store else [],
         [record.capsule_id for record in records],

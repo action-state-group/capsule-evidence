@@ -493,3 +493,14 @@ func TestAnInterruptedInitializationIsCompletedByTheNextOpen(t *testing.T) {
 	again := open(t, dir) // and a complete ledger opens again unchanged
 	assert.Equal(t, uint64(1), count(t, again))
 }
+
+// The earlier interruption: the file exists (SQLite made it) and holds nothing yet.
+func TestAnEmptyDatabaseFileIsCompletedByTheNextOpen(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "led")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, DatabaseFile), nil, 0o600))
+	ledger := open(t, dir)
+	got, err := ledger.Append(t.Context(), capsuleRecord(t, "a/1"))
+	require.NoError(t, err)
+	assert.Equal(t, Appended{Seq: 1, Inserted: true}, got)
+}
