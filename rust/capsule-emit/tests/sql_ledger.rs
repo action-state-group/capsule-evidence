@@ -370,6 +370,22 @@ fn a_malformed_backfill_is_not_bookkeeping() {
     }
 }
 
+/// A COSE_Sign1 statement under algorithm `alg` with a 32-byte key id and a
+/// signature of `size` zero bytes, as hex.
+fn statement_with(alg: i64, size: usize) -> String {
+    use coset::{CoseSign1Builder, Header, RegisteredLabelWithPrivate, TaggedCborSerializable};
+
+    let sign1 = CoseSign1Builder::new()
+        .protected(Header {
+            alg: Some(RegisteredLabelWithPrivate::PrivateUse(alg)),
+            key_id: vec![7u8; 32],
+            ..Default::default()
+        })
+        .signature(vec![0u8; size])
+        .build();
+    hex::encode(sign1.to_tagged_vec().unwrap())
+}
+
 /// Whether `line`, a stamp carrying `forged` as its checkpoint, makes a
 /// checkpoint due (it is then not bookkeeping).
 fn counts_towards_the_cadence(
@@ -453,22 +469,15 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
     ));
 
     // A statement under another algorithm (ML-DSA needs a key this reader is
-    // not given) is judged by its shape, never by a signature size.
-    let other_alg = {
-        use coset::{CoseSign1Builder, Header, RegisteredLabelWithPrivate, TaggedCborSerializable};
-        let sign1 = CoseSign1Builder::new()
-            .protected(Header {
-                alg: Some(RegisteredLabelWithPrivate::PrivateUse(-49)),
-                ..Default::default()
-            })
-            .payload(Vec::new())
-            .signature(vec![0u8; 8])
-            .build();
-        hex::encode(sign1.to_tagged_vec().unwrap())
-    };
+    // not given) is judged by its shape, never by a signature size alone.
     let mut ml = line.clone();
-    ml["checkpoint_cose"] = other_alg.into();
-    assert!(!counts_towards_the_cadence(ml, &forged, &signer));
+    ml["checkpoint_cose"] = statement_with(-49, 3309).into();
+    assert!(!counts_towards_the_cadence(ml.clone(), &forged, &signer));
+    // The wrong signature size for the algorithm, or an unknown algorithm, is not a stamp.
+    ml["checkpoint_cose"] = statement_with(-49, 8).into();
+    assert!(counts_towards_the_cadence(ml.clone(), &forged, &signer));
+    ml["checkpoint_cose"] = statement_with(-7, 3309).into();
+    assert!(counts_towards_the_cadence(ml, &forged, &signer));
 
     let tampered_dir = tempfile::tempdir().unwrap();
     let tampered = open(tampered_dir.path());

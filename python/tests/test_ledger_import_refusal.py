@@ -151,3 +151,59 @@ def test_the_cll_store_import_says_the_store_takes_no_new_records_and_the_two_ki
     assert "takes no new records" in out and "signs with" not in out
     with pytest.raises(SystemExit):
         cli.main(["ledger", "import", "--sql", "--cll-store", str(flat), str(tmp_path / "t")])
+
+
+def test_a_destination_that_appears_during_the_import_is_refused_and_left_alone(tmp_path, monkeypatch):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    real = migrate._Staged.publish
+
+    def rival_first(self):
+        # Another importer finished first: a ledger, and its key, now stand at the destination.
+        self.dest.mkdir()
+        (self.dest / "ledger.db").write_text("the rival's ledger")
+        (tmp_path / "new.signing_key.pem").write_text("the rival's key")
+        real(self)
+
+    monkeypatch.setattr(migrate._Staged, "publish", rival_first)
+    with pytest.raises(migrate.ImportRefused, match="appeared meanwhile"):
+        migrate.import_to_sql(flat, tmp_path / "new")
+    assert (tmp_path / "new" / "ledger.db").read_text() == "the rival's ledger"
+    assert (tmp_path / "new.signing_key.pem").read_text() == "the rival's key"
+    assert not [p for p in tmp_path.iterdir() if ".importing-" in p.name]
+
+
+def test_an_existing_empty_local_ledger_is_never_written_to(tmp_path):
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    SqlLedger.open(tmp_path / "empty", create=True).close()
+    with pytest.raises(migrate.ImportRefused, match="already holds other entries"):
+        migrate.import_to_sql(flat, tmp_path / "empty")
+    with SqlLedger.open(tmp_path / "empty") as ledger:
+        assert ledger.count() == 0
+
+
+def test_a_process_killed_mid_import_leaves_no_destination(tmp_path):
+    import subprocess
+    import sys
+
+    flat = tmp_path / "ledger.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    code = (
+        "import os, sys\n"
+        "from capsule_evidence import ledger_migrate as m\n"
+        "m._Staged.publish = lambda self: os._exit(9)\n"
+        "m.import_to_sql(sys.argv[1], sys.argv[2])\n"
+    )
+    died = subprocess.run(
+        [sys.executable, "-c", code, str(flat), str(tmp_path / "capsule-ledger")],
+        capture_output=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+    )
+    assert died.returncode == 9, died.stderr
+    assert not (tmp_path / "capsule-ledger").exists()  # the default is still the old ledger
+    migrate.import_to_sql(flat, tmp_path / "capsule-ledger")
+    assert is_sql_ledger(tmp_path / "capsule-ledger")

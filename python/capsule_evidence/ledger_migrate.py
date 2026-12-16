@@ -292,7 +292,7 @@ def import_ledger(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     return report
 
 
-def _carry_keys(source: Path, dest: Path, report: ImportReport) -> None:
+def _carry_keys(source: Path, dest: Path, report: ImportReport, created: list[Path] | None = None) -> None:
     """The producer key and the public keys kept beside the old ledger go
     beside the new one (as ``import_ledger`` does), so the imported records and
     checkpoints still verify and new records are signed by the same identity."""
@@ -302,8 +302,15 @@ def _carry_keys(source: Path, dest: Path, report: ImportReport) -> None:
     if source_key.is_file() and not dest_key.exists():
         _publish_key(source_key, dest_key)
         report.key_copied = dest_key
+        if created is not None:
+            created.append(dest_key)
     elif source_key.is_file() and dest_key.is_file():
         report.key_differs = source_key.read_bytes() != dest_key.read_bytes()
+    from .keys import public_key_path
+
+    public = public_key_path(dest_key)
+    if created is not None and not public.exists():
+        created.append(public)
     _carry_public_keys(source, dest_key)
     report.store_key = dest_key
     report.key_in_use, report.key_source = _key_in_use(dest_key)
@@ -465,40 +472,46 @@ def _is_expected_entry(record) -> bool:
     return line.get("record_type") == _ledger.PADDING_RECORD_TYPE and "signature" not in line and "key_id" not in line
 
 
-class _Undo:
-    """What an import made at its destination, so a failed one leaves nothing:
-    the directory when this run created it (or the files in an empty one) and
-    the key files it copied beside it."""
+class _Staged:
+    """A local destination built beside its final name and published by one
+    rename, so the destination appears whole or not at all: a process killed
+    meanwhile leaves only a hidden sibling directory, never an empty ledger
+    that the next seal would take for the default. A failed import removes the
+    staging directory and the key files this run itself created."""
 
-    def __init__(self, dest: Path, source: Path) -> None:
-        from .keys import public_key_path
-        from .signing import _default_key_path
-
+    def __init__(self, dest: Path) -> None:
         self.dest = dest
-        self.existed = dest.exists()
-        key = _default_key_path(dest)
-        self.files = [key, public_key_path(key), Path(os.fspath(dest) + ".lock")]
-        self.preexisting = {f for f in self.files if f.exists()}
+        self.path = dest.parent / f".{dest.name}.importing-{secrets.token_hex(4)}"
+        self.created: list[Path] = []
 
     def begin(self) -> None:
-        if not self.existed:
+        os.mkdir(self.path)
+
+    def publish(self) -> None:
+        """Folds the database's write-ahead log in, then renames the staging
+        directory onto the destination (an empty directory, or no entry)."""
+        import sqlite3
+
+        database = self.path / "ledger.db"
+        if database.exists():
+            connection = sqlite3.connect(database)
             try:
-                os.mkdir(self.dest)
-            except FileExistsError as exc:
-                raise ImportRefused(f"{display(self.dest)} was created meanwhile; choose a new name", []) from exc
-            except OSError:
-                pass  # the ledger's own open reports it
+                busy, _, _ = connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            finally:
+                connection.close()
+            if busy:
+                raise OSError(f"{database}: the write-ahead log could not be folded in")
+        _store._fsync(self.path)
+        try:
+            os.rename(self.path, self.dest)
+        except OSError as exc:
+            raise ImportRefused(f"{display(self.dest)} appeared meanwhile; choose a new name", []) from exc
+        _store._fsync(self.dest.parent)
 
     def rollback(self) -> None:
-        if self.dest.is_dir():
-            if self.existed:
-                for child in self.dest.iterdir():
-                    shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
-            else:
-                shutil.rmtree(self.dest, ignore_errors=True)
-        for path in self.files:
-            if path not in self.preexisting:
-                path.unlink(missing_ok=True)
+        shutil.rmtree(self.path, ignore_errors=True)
+        for path in self.created:
+            path.unlink(missing_ok=True)
 
 
 def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
@@ -590,19 +603,21 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
             normalize_paths(sorted({*INDEX_PATHS, *fields}))
         except ArtifactError as exc:
             raise ImportRefused(f"the old store's correlation fields cannot be indexed: {exc}", []) from exc
-    fresh = not is_url(os.fspath(dest)) and not _sql.is_sql_ledger(locator)
-    undo = _Undo(Path(os.fspath(dest)), source) if fresh else None
+    local = not is_url(os.fspath(dest))
+    fresh = local and not _sql.is_sql_ledger(locator)
+    staged = _Staged(Path(os.fspath(dest))) if fresh else None
     try:
-        if fresh:
-            undo.begin()  # the directory is made exclusively: a second importer finds it and is refused
+        if staged is not None:
+            staged.begin()
+            locator = os.fspath(staged.path)
         with SqlLedger.open(locator, name, create=True) as ledger:
             held = ledger.count()
-            if held > len(records):
-                raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", [])
+            if held > len(records) or (local and not fresh and held != len(records)):
+                # A local ledger that exists is only ever re-read, never written to.
+                raise ImportRefused(f"{where} already holds other entries; import needs a new destination", [])
             if fresh:
-                # Before the records, on a destination this run made, so a refused
-                # import has changed nothing and a failed one is undone below.
-                _carry_keys(source, Path(os.fspath(dest)), report)
+                # Before the records, into a destination nothing else can see yet.
+                _carry_keys(source, Path(os.fspath(dest)), report, staged.created)
             if fields and (fresh or held == 0):
                 # The old store's correlation fields become declared index paths
                 # (its `consequential` fsync flag has no meaning here and is not
@@ -618,8 +633,10 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
                 raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
             report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
             report.already = not any(d.inserted for d in done) and bool(done)
+        if staged is not None:
+            staged.publish()
     except BaseException:
-        if undo is not None:
-            undo.rollback()
+        if staged is not None:
+            staged.rollback()
         raise
     return report

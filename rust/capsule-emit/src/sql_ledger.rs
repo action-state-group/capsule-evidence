@@ -275,13 +275,15 @@ fn is_bookkeeping(record: &Record) -> bool {
 }
 
 /// Whether a stamp's signatures hold as far as this reader can tell. By the
-/// algorithm its COSE statement names (never by a size): an EdDSA statement is
-/// verified, together with the record's own signature, and must say the same
-/// checkpoint; any other algorithm (ML-DSA) needs a key this reader is not
-/// given, so only its shape is checked. A stamp with no statement is a JSON
-/// checkpoint signed by an Ed25519 key.
+/// algorithm its COSE statement names (never by a size alone): an Ed25519
+/// statement (`-8`, or the fully specified `-19`) is verified, together with
+/// the record's own signature, and must say the same checkpoint; an ML-DSA one
+/// (`-49`, `-50`) needs a key this reader is not given, so its shape is
+/// checked (a 32-byte key id, the algorithm's signature size, a statement that
+/// agrees where it decodes); any other algorithm is not a stamp. A stamp with
+/// no statement is a JSON checkpoint signed by an Ed25519 key.
 fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json::Value>) -> bool {
-    use coset::{iana, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable};
+    use coset::{iana::EnumI64, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable};
 
     let agrees = |d: &cll::checkpoint::DecodedCheckpointCose| {
         d.root == checkpoint.root
@@ -301,17 +303,25 @@ fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json
     let Ok(sign1) = CoseSign1::from_tagged_slice(&bytes) else {
         return false;
     };
-    let eddsa = matches!(
-        sign1.protected.header.alg,
-        Some(RegisteredLabelWithPrivate::Assigned(iana::Algorithm::EdDSA))
-    );
+    let alg = match sign1.protected.header.alg {
+        Some(RegisteredLabelWithPrivate::Assigned(a)) => a.to_i64(),
+        Some(RegisteredLabelWithPrivate::PrivateUse(n)) => n,
+        _ => return false,
+    };
     let checked = verify_checkpoint_cose_offline(&bytes);
-    if eddsa {
-        checked.ok
-            && checked.decoded.as_ref().is_some_and(agrees)
-            && checkpoint.verify_signature_offline()
-    } else {
-        checked.decoded.as_ref().is_none_or(agrees)
+    match alg {
+        -8 | -19 => {
+            checked.ok
+                && checked.decoded.as_ref().is_some_and(agrees)
+                && checkpoint.verify_signature_offline()
+        }
+        -49 | -50 => {
+            let size = if alg == -49 { 3309 } else { 4627 };
+            sign1.protected.header.key_id.len() == 32
+                && sign1.signature.len() == size
+                && checked.decoded.as_ref().is_none_or(agrees)
+        }
+        _ => false,
     }
 }
 
