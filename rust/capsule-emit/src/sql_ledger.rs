@@ -890,6 +890,14 @@ pub mod sqlite {
                 std::fs::create_dir_all(directory).map_err(|e| {
                     SqlLedgerError::Refused(format!("cannot create {}: {e}", directory.display()))
                 })?;
+                // Re-checked once the directory exists: a path spelled through a missing
+                // directory (`missing/../DIR`) only resolves now.
+                if interrupted_in_place(directory) {
+                    return Err(SqlLedgerError::Refused(format!(
+                        "an in-place import of {} was interrupted; finish it with capsule-evidence ledger import --sql",
+                        directory.display()
+                    )));
+                }
                 LogStore::init(&path, name)?;
             }
             let log = LogStore::open(&path, name)?;
