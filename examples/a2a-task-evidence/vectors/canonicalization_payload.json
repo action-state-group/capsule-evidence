@@ -1,0 +1,24 @@
+{
+  "authority": "reference-implementation-server",
+  "capturePolicyId": "a2a-server-boundary-v1",
+  "contextId": "3e9ff504-0f58-49e2-9d8d-141e41824948",
+  "nonEvidenceArtifacts": [
+    {
+      "artifactId": "response",
+      "contentCommitment": "73c952366f05c772f23228d55f011157a1524ce177ec2bf441f02cc14219ec8f",
+      "name": "response"
+    }
+  ],
+  "sealTime": "2026-09-08T06:04:12.936000+00:00",
+  "taskId": "56e99505-caeb-40dd-9865-becfe2077d4d",
+  "tenantId": null,
+  "terminalState": "TASK_STATE_COMPLETED",
+  "transcript": [
+    {
+      "messageId": "msg-task-evidence-001",
+      "partCommitment": "f9096a204f4ce03bc50a07484a997aa0de398e65346d34234e480c9ef732ebf7",
+      "role": "ROLE_USER",
+      "sequence": 0
+    }
+  ]
+}

@@ -24,6 +24,7 @@ older per-record anchor pattern.
 | `run_demo.py` | Runs the full flow once and writes `vectors/positive_vector.json`. |
 | `make_tamper_vector.py` | Derives `vectors/tamper_negative_vector.json` from the positive vector by flipping one byte in the presented payload. |
 | `test_flow.py` | Acceptance tests, including the mutant-provability check for the tamper isolation. |
+| `test_canonicalization.py` | Pins the RFC 8785 evidence-ID digests of `vectors/canonicalization_payload.json`, a fixed copy of an earlier positive payload. |
 | `vectors/` | The committed positive + tamper-negative vectors. |
 
 ## Why a pinned venv
@@ -45,16 +46,17 @@ in its own pinned virtualenv — the same pattern
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r examples/a2a-task-evidence/requirements.txt -e ./python
+pip install -r examples/a2a-task-evidence/requirements.txt -e ./python pytest
 
 python examples/a2a-task-evidence/run_demo.py            # writes vectors/positive_vector.json
 python examples/a2a-task-evidence/make_tamper_vector.py   # writes vectors/tamper_negative_vector.json
-pytest examples/a2a-task-evidence/test_flow.py -v
+pytest examples/a2a-task-evidence/test_flow.py examples/a2a-task-evidence/test_canonicalization.py examples/a2a-task-evidence/test_commitment_carrier.py -v
 ```
 
-Everything is offline and deterministic — `local_ts.py` never leaves
-loopback, and there is no dependency on `witness.agentactioncapsule.org` or
-any other live service.
+Everything is offline: `local_ts.py` never leaves loopback, and there is no
+dependency on `witness.agentactioncapsule.org` or any other live service. Each
+run seals a new `sealTime` with fresh ids and keys, so a regenerated vector
+differs from the committed one in those values.
 
 ## What `local_ts.py` is not
 
@@ -76,7 +78,7 @@ On the committed positive vector:
 |---|---|---|
 | `contentBinding` | PASS | recomputed digest of the presented payload matches the claimed `evidenceId` |
 | `producerSignature` | PASS | the producer key signed the carried `capsule_id` |
-| `taskBinding` | PASS | payload's authority/task/context/terminal-state/artifacts match the verifier's own observed Task |
+| `taskBinding` | PASS | payload's task id, context id, terminal state and non-evidence Artifact ids match the Task the receiver got (read from the returned Task, not the bundle), and the authority matches the verifier's own configuration. It does not compare an Artifact's content with the committed digest. |
 | `localInclusion` | PASS | MMR inclusion proof verifies against the checkpoint root |
 | `checkpointSignature` | PASS | checkpoint signature verifies offline under its own `key_id` |
 | `externalRegistration` | PASS | a witness stamp from the (non-independent) local TS verifies offline against its pinned key |
