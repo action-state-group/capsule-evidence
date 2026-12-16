@@ -254,6 +254,15 @@ class MeshLedgerLog:
             raise NotFoundError("capsule not found")
         return checked_record(capsule_id, self._lines[index], None, self._keys)
 
+    def padding_content(self, capsule_id: str) -> dict | None:
+        """The padding line filed under ``capsule_id`` (``record_type: "padding"``),
+        or ``None`` when no padding line has that id. A padding line is a leaf but
+        not a record, so ``get`` does not return it."""
+        for line in self._lines:
+            if line.get("capsule_id") == capsule_id and line.get("record_type") == _PADDING:
+                return dict(line)
+        return None
+
     def close(self) -> None:
         """Nothing to release: the files were read when the log was opened."""
 
@@ -299,6 +308,64 @@ ML-DSA stamps signed under a key file the ledger's default path does not name.
         for state in checkpoint_witness_states(str(ledger), keys=keys)
         if _is_checkpoint(state.checkpoint, signed)
     )
+
+
+def padding_of(log: Any, capsule_id: str) -> dict | None:
+    """The padding record ``capsule_id`` names in ``log``, or ``None`` when that
+    leaf is not a padding record. The three readers disagree on where padding
+    lives: a mesh ledger directory keeps it out of ``get`` (``padding_content``
+    returns it), a ledger store and a SQL ledger return it from ``get`` as a
+    record. This is the one place that tells padding from a record."""
+    reader = getattr(log, "padding_content", None)
+    if reader is not None:
+        return reader(capsule_id)
+    try:
+        record = log.get(capsule_id)
+    except Exception as exc:  # the artifact-store contract's not-found code
+        if getattr(exc, "code", None) == "not_found":
+            return None
+        raise
+    try:
+        capsule = json.loads(record.capsule)
+    except ValueError:
+        return None
+    if isinstance(capsule, dict) and capsule.get("record_type") == _PADDING:
+        return capsule
+    return None
+
+
+class PaddingSource:
+    """``source`` (``proof_source_from_cll``'s) with padding made a leaf that is
+    not a record: ``record`` answers ``None`` for a padding leaf and
+    ``leaf_content`` hands the producer its content, so
+    ``build_evidence_bundle(..., carry_non_record_leaves=True)`` lets a range
+    cover it (agent-action-capsule#339). A checkpoint stamp or a repeated leaf
+    has no content here and stays refused by the producer."""
+
+    def __init__(self, source: Any, log: Any) -> None:
+        self._source = source
+        self._log = log
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._source, name)
+
+    def record(self, capsule_id: str) -> Any:
+        record = self._source.record(capsule_id)
+        if record is None:
+            return None
+        try:
+            capsule = json.loads(record.capsule)
+        except ValueError:
+            return record
+        if isinstance(capsule, dict) and capsule.get("record_type") == _PADDING:
+            return None
+        return record
+
+    def leaf_content(self, seq: int) -> dict | None:
+        leaves = self._source.leaves()
+        if not 1 <= seq <= len(leaves):
+            return None
+        return padding_of(self._log, leaves[seq - 1].hex())
 
 
 def build_store_bundle(
