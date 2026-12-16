@@ -1166,6 +1166,7 @@ mod coverage_tests {
 /// Whether an in-place conversion of `directory` was killed between its two renames: the real
 /// path (symbolic links followed, even a dangling one) is missing or an empty directory and
 /// `<real path>.pre-sql` holds the old store's manifest.
+#[cfg(feature = "sqlite")]
 fn interrupted_in_place(directory: &std::path::Path) -> bool {
     let mut real = std::path::absolute(directory).unwrap_or_else(|_| directory.to_path_buf());
     for _ in 0..16 {
