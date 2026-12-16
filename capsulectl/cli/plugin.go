@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/spf13/pflag"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -640,6 +642,33 @@ func discoverPlugins() []pluginInfo {
 // its reason. Deduplication is by filename: the first accepted
 // capsulectl-<name> wins, and a refused one does not shadow a later candidate.
 func discoverPluginsAndRefusals() ([]pluginInfo, []refusedPlugin) {
+	return discoverSelected(selectAllPlugins)
+}
+
+// discoverPluginFor is discoverPluginsAndRefusals for one plugin name: it
+// reads the roots but starts only capsulectl-<name>, so a call that needs one
+// plugin does not pay for the handshake of every other launcher. Shadowing
+// across roots and the refused-does-not-shadow rule are the same as in a full
+// scan, for that name.
+func discoverPluginFor(name string) ([]pluginInfo, []refusedPlugin) {
+	return discoverSelected(pluginSelection{names: []string{name}})
+}
+
+// pluginSelection is the launchers a call has a use for: all of them, or only
+// those named. The zero value selects none.
+type pluginSelection struct {
+	all   bool
+	names []string
+}
+
+var selectAllPlugins = pluginSelection{all: true}
+
+func (s pluginSelection) wants(name string) bool {
+	return s.all || slices.Contains(s.names, name)
+}
+
+// discoverSelected scans the roots and handshakes only the selected launchers.
+func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 	var plugins []pluginInfo
 	var refused []refusedPlugin
 	seen := map[string]bool{}
@@ -662,7 +691,7 @@ func discoverPluginsAndRefusals() ([]pluginInfo, []refusedPlugin) {
 				continue
 			}
 			name := strings.TrimPrefix(base, pluginLauncherPrefix)
-			if name == "" || seen[name] {
+			if name == "" || seen[name] || !sel.wants(name) {
 				continue
 			}
 			path := filepath.Join(root, base)
@@ -889,12 +918,18 @@ func pluginGroup() *cobra.Command {
 // launcher whose name is not a single token is skipped, since cobra would derive
 // its command name from the first whitespace-delimited token and could otherwise
 // alias a core command.
-func addPluginCommands(root *cobra.Command) {
+func addPluginCommands(root *cobra.Command, sel pluginSelection) {
 	reserved := map[string]bool{"help": true, "completion": true}
 	for _, c := range root.Commands() {
 		reserved[c.Name()] = true
 	}
-	plugins, refused := discoverPluginsAndRefusals()
+	plugins, refused := discoverSelected(sel)
+	if !sel.all && len(sel.names) > 0 && len(plugins) == 0 && len(refused) == 0 {
+		// The word names no launcher (a typo, or a hidden cobra command such as
+		// shell completion's): the error or the completion lists the plugins,
+		// so scan them all.
+		plugins, refused = discoverPluginsAndRefusals()
+	}
 	for _, info := range plugins {
 		if strings.ContainsAny(info.Name, " \t") {
 			continue
@@ -918,4 +953,57 @@ func addPluginCommands(root *cobra.Command) {
 		root.AddCommand(refusedPluginPlaceholder(name, refused))
 		reserved[name] = true
 	}
+}
+
+// selectPlugins is the launchers a command line needs at tree-build time,
+// from the arguments the process was started with (NewCommandFor). A core
+// command needs none; `<plugin> ...` needs that plugin alone, and what follows
+// it is the plugin's own; anything else, including help, completion, a word
+// that names no command, an ordinary `doctor` (which lists the plugins) and no
+// word at all, needs all of them. root holds the core commands only.
+func selectPlugins(root *cobra.Command, args []string) pluginSelection {
+	word, rest, help, version := rootWord(args)
+	switch {
+	case word == "":
+		// Only --version alone needs none; help lists the plugins.
+		if version && !help {
+			return pluginSelection{}
+		}
+		return selectAllPlugins
+	case word == "doctor":
+		// doctor --install-check looks up the profile's owner itself; an
+		// ordinary doctor lists every plugin.
+		d := doctorCommand()
+		d.Flags().String("profile", "", "") // the root's persistent flag, which takes a value
+		d.FParseErrWhitelist = cobra.FParseErrWhitelist{UnknownFlags: true}
+		if d.ParseFlags(rest) == nil {
+			if on, err := d.Flags().GetBool("install-check"); err == nil && on {
+				return pluginSelection{}
+			}
+		}
+		return selectAllPlugins
+	case word == "plugin" || word == "help" || word == "completion":
+		return selectAllPlugins
+	}
+	if c, _, err := root.Find([]string{word}); err == nil && c != root {
+		return pluginSelection{}
+	}
+	return pluginSelection{names: []string{word}}
+}
+
+// rootWord is the first word of args that is not a root flag, the arguments
+// after it, and whether --help and --version were given before it. pflag reads
+// them, as cobra does for the root command: --profile takes a value, a bool
+// flag takes =true/false or a bare form, and "--" or a parse error leaves no word.
+func rootWord(args []string) (word string, rest []string, help, version bool) {
+	fs := pflag.NewFlagSet("capsulectl", pflag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.SetInterspersed(false)
+	fs.String("profile", "", "")
+	fs.BoolVarP(&help, "help", "h", false, "")
+	fs.BoolVarP(&version, "version", "v", false, "")
+	if fs.Parse(args) != nil || fs.ArgsLenAtDash() >= 0 || fs.NArg() == 0 {
+		return "", nil, help, version
+	}
+	return fs.Arg(0), fs.Args()[1:], help, version
 }

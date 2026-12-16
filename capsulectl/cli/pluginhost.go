@@ -188,14 +188,14 @@ func CommandLine(c *cobra.Command, args []string) []string {
 // ForwardToPlugin runs the plugin name with args, or says it is
 // not installed and where to install it.
 func ForwardToPlugin(c *cobra.Command, name string, args []string) error {
-	plugins, refused := discoverPluginsAndRefusals()
+	plugins, refused := discoverPluginFor(name)
 	return forwardDiscovered(c, name, args, plugins, refused)
 }
 
 // forwardToPluginAs is ForwardToPlugin with the profile the plugin inherits
 // named instead of scanned out of args.
 func forwardToPluginAs(c *cobra.Command, name string, args []string, profile string, extraEnv ...string) error {
-	plugins, refused := discoverPluginsAndRefusals()
+	plugins, refused := discoverPluginFor(name)
 	for _, info := range plugins {
 		if info.Name == name {
 			return execPluginAs(c, info, args, profile, extraEnv...)

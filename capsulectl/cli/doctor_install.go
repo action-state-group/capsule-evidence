@@ -219,7 +219,8 @@ func profilePlugin(p Profile) string { return p.LogOwner() }
 // version without checking it.
 func pluginInstallCheck(name string) (map[string]any, string) {
 	check := map[string]any{"name": name, "installed": false}
-	for _, info := range discoverPlugins() {
+	plugins, _ := discoverPluginFor(name)
+	for _, info := range plugins {
 		if info.Name != name {
 			continue
 		}

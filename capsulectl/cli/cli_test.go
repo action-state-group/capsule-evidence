@@ -53,7 +53,7 @@ func invoke(t *testing.T, input string, args ...string) (string, error) {
 	oldArgs := os.Args
 	os.Args = append([]string{"capsulectl"}, args...)
 	defer func() { os.Args = oldArgs }()
-	c := NewCommand()
+	c := NewCommandFor(args)
 	var out bytes.Buffer
 	c.SetIn(strings.NewReader(input))
 	c.SetOut(&out)
@@ -642,7 +642,7 @@ func runCapsulectl(t *testing.T, args ...string) (int, string, string) {
 	oldArgs := os.Args
 	os.Args = append([]string{"capsulectl"}, args...)
 	defer func() { os.Args = oldArgs }()
-	root := NewCommand()
+	root := NewCommandFor(args)
 	root.SetArgs(args)
 	var stderr bytes.Buffer
 	f, e := os.CreateTemp(t.TempDir(), "out")

@@ -13,7 +13,7 @@ func main() {
 	defer cancel()
 	// The error line on stderr, and an error object on stdout when the
 	// command printed nothing (capsule-cli#345).
-	code := cli.Run(ctx, cli.NewCommand(), "capsulectl")
+	code := cli.Run(ctx, cli.NewCommandFor(os.Args[1:]), "capsulectl")
 	cancel()
 	os.Exit(code)
 }
