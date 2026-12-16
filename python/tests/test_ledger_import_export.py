@@ -210,7 +210,7 @@ def test_the_suggested_store_is_accepted_by_import(tmp_path, monkeypatch):
 def test_export_reports_repeats_it_skipped(tmp_path):
     root = tmp_path / "s"
     root.mkdir()
-    append_to_ledger({"capsule_id": _cid("a")}, root)
+    ledger_store.append_line(root, json.dumps({"capsule_id": _cid("a")}, separators=(",", ":")))  # an older store
     manifest = json.loads((root / "manifest.json").read_text())
     with open(root / "segments" / manifest["active_segment"], "ab") as fh:
         fh.write(json.dumps({"capsule_id": _cid("a")}, separators=(",", ":")).encode() + b"\n")
@@ -329,7 +329,7 @@ def test_invalid_utf8_inside_a_line_is_kept_as_the_flat_reader_keeps_it(tmp_path
 def test_export_refuses_a_directory_target_and_one_inside_the_store(tmp_path, capsys):
     root = tmp_path / "s"
     root.mkdir()
-    append_to_ledger({"capsule_id": _cid("a")}, root)
+    ledger_store.append_line(root, json.dumps({"capsule_id": _cid("a")}, separators=(",", ":")))  # an older store
     out_dir = tmp_path / "out"
     out_dir.mkdir()
     assert cli.main(["ledger", "export", "--jsonl", str(root), "-o", str(out_dir)]) == 1
