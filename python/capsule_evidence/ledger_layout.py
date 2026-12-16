@@ -182,7 +182,8 @@ def resolve_ledger(ledger: str | os.PathLike | None = None, *, env: tuple[str, .
         return Resolution(store, "sql", "default")
     if store.exists():
         if store.is_dir() and is_store_path(store):
-            return Resolution(store, "store", "default")
+            # An empty directory is a new ledger: the SQL ledger.
+            return Resolution(store, "store" if any(store.iterdir()) else "sql", "default")
         raise LedgerLayoutError(
             f"./{DEFAULT_STORE} exists and is not a ledger store or an empty directory; "
             "pass ledger= to choose a ledger"

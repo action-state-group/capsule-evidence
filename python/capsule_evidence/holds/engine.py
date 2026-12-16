@@ -156,23 +156,29 @@ class HoldEngine:
         index narrows them) and the reserve each one names as its parent, which
         gives a scoped hold its action class. No other record counts, so the
         sum equals the full scan's; any other ledger is read in full."""
-        from ..sql_ledger_read import is_sql_ledger, read_narrowed
+        from ..artifact.record import valid_id
+        from ..ledger import capsule_records
+        from ..sql_ledger_read import is_sql_ledger, open_narrowed
 
         if not is_sql_ledger(self._ledger_path) or not isinstance(subject, str):
             return read_ledger(self._ledger_path)
-        # The ``entry`` records come too: the index does not cover them, and a
-        # full scan would count one that reads as a hold.
-        found = read_narrowed(self._ledger_path, [{"developer": subject}])
-        if found is None:
-            return read_ledger(self._ledger_path)
-        parents = {
-            (v.get("chain") or {}).get("parent_capsule_id")
-            for _, v in found
-            if isinstance(v.get("chain"), dict)
-        }
-        parents = sorted(p for p in parents if isinstance(p, str))
-        extra = read_narrowed(self._ledger_path, [], parents, entries=False) if parents else []
-        return [v for _, v in sorted({**dict(found), **dict(extra or [])}.items())]
+        with open_narrowed(self._ledger_path) as narrowed:
+            # The ``entry`` records come too: the index does not cover them, and
+            # a full scan would count one that reads as a hold.
+            found = narrowed.read([{"developer": subject}])
+            if found is None:
+                return read_ledger(self._ledger_path)
+            parents = sorted(
+                {
+                    v["chain"]["parent_capsule_id"]
+                    for _, v in found
+                    if isinstance(v.get("chain"), dict)
+                    and isinstance(v["chain"].get("parent_capsule_id"), str)
+                    and valid_id(v["chain"]["parent_capsule_id"])
+                }
+            )
+            extra = narrowed.read([], parents, entries=False) if parents else []
+        return capsule_records([v for _, v in sorted({**dict(found), **dict(extra or [])}.items())])
 
     def _evaluate_and_reserve_locked(self, action: Action) -> HoldDecision:
         records = self._exposure_records(action.developer)

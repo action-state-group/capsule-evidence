@@ -142,3 +142,26 @@ def test_an_ml_dsa_signed_store_imports_in_a_new_process_with_its_public_key_bes
     )
     assert done.returncode == 0, done.stderr
     assert [r["capsule_id"] for r in read_ledger(tmp_path / "new")] == [r["capsule_id"] for r in read_ledger(store)]
+
+
+def test_a_destination_with_the_same_ids_in_another_order_is_refused_past_a_thousand_lines(tmp_path):
+    source = tmp_path / "old.jsonl"
+    lines = [_line(i) for i in range(1001)]
+    _flat(source, lines)
+    migrate.import_to_sql(source, tmp_path / "new")
+    reversed_source = tmp_path / "reversed.jsonl"
+    _flat(reversed_source, list(reversed(lines)))
+    with pytest.raises(migrate.ImportRefused, match="already holds other entries"):
+        migrate.import_to_sql(reversed_source, tmp_path / "new")
+    assert migrate.import_to_sql(source, tmp_path / "new").already
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.count() == 1001
+
+
+def test_a_database_url_with_credentials_is_not_echoed_by_a_refusal(tmp_path, capsys):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0)])
+    url = "mysql://alice:hunter2@127.0.0.1:1/db#orders"
+    assert main(["ledger", "import", "--sql", str(source), url]) == 1
+    seen = capsys.readouterr()
+    assert "hunter2" not in seen.out + seen.err

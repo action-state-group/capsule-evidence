@@ -108,7 +108,13 @@ _OLD_LEDGER_FILES = ("ledger.jsonl", "manifest.json")
 #: only narrows: the log still decides membership, order and the upper bound.
 #: A ledger made without them (another writer's, or an earlier one) is read by a
 #: full scan, with the same result.
-INDEX_PATHS = ("chain.parent_capsule_id", "developer", "disposition.verdict_class", "effect.status")
+INDEX_PATHS = (
+    "chain.parent_capsule_id",
+    "developer",
+    "disposition.verdict_class",
+    "effect.status",
+    "record_type",
+)
 
 T = TypeVar("T")
 
@@ -719,10 +725,13 @@ class SqlLedger:
         with self._lock:
             return _retry(lambda: self._transaction(work))
 
-    def append_many(self, records: list[Record]) -> list[Appended]:
+    def append_many(self, records: list[Record], *, from_start: bool = False) -> list[Appended]:
         """Appends every record in one transaction, in order: all of them or,
         on any failure (a conflicting record included), none. A record already
-        present identically is not written again."""
+        present identically is not written again. With ``from_start`` each
+        record must hold the position its index gives it (the ledger was empty,
+        or holds exactly these records in this order), checked in the same
+        transaction that appends, else ``RefusedError`` and nothing is written."""
         for record in records:
             if not valid_id(record.capsule_id):
                 raise InvalidError("capsule id")
@@ -730,8 +739,10 @@ class SqlLedger:
 
         def work(transaction: Any) -> list[Appended]:
             done = []
-            for record in records:
+            for index, record in enumerate(records, start=1):
                 result = transaction.append(AppendInput(bytes.fromhex(record.capsule_id), _now()))
+                if from_start and result.entry.seq != index:
+                    raise RefusedError("the ledger holds other entries, or these in another order")
                 self._records.put_tx(transaction.connection, record)
                 done.append(Appended(result.entry.seq, result.outcome == INSERTED))
             return done
@@ -794,6 +805,8 @@ class SqlLedger:
         with self._lock:
             store = self._store()
             ids, after = [], None
+            if any(not isinstance(v, str) for v in where.values()):
+                return []
             while True:
                 page = store.find(where, after=after, limit=MAX_FIND_LIMIT)
                 ids.extend(page.ids)
@@ -810,6 +823,8 @@ class SqlLedger:
     def _positions_of(self, store: Any, ids: list, upto: int) -> list[Position]:
         found = []
         for capsule_id in dict.fromkeys(ids):
+            if not valid_id(capsule_id):
+                continue  # a parent id that is not an id names no record
             try:
                 entry = self._read_log(partial(self._log.get_entry, bytes.fromhex(capsule_id)))
             except LogNotFoundError:
