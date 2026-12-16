@@ -217,10 +217,18 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     "A database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH: "
                     "no key file is made from a URL."
                 )
-            print(
-                "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
-                "sent to a witness again."
-            )
+            if report.continued_at is not None:
+                print(
+                    f"The checkpoint chain continues: the next checkpoint follows the old stamp at position "
+                    f"{report.continued_at} (log size {report.continued_size}), under the same log_id"
+                    + (f" and the key {report.chain_key_id}." if report.chain_key_id else ".")
+                    + " No old stamp is sent to a witness again."
+                )
+            else:
+                print(
+                    "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
+                    "sent to a witness again."
+                )
             from .ledger_migrate import format_lines as _lines
 
             if report.skipped_unparseable:
