@@ -77,7 +77,8 @@ async def _main_async(ledger_path: str, ts_url: str, ts_pubkey_pem: bytes, port:
 
         payload = bundle["taskEvidencePayload"]
         # Observed values come from the Task the client received, not from
-        # the bundle under check; only the authority is the verifier's own.
+        # the bundle under check. The authority is the verifier's own configuration
+        # in a real deployment; the demo takes it from the payload.
         observed = observe_task(result.final_task_dict, authority=payload["authority"])
         # Trust configuration is the VERIFIER's own, never read from the
         # bundle (§11). The demo pins the local TS's key (obtained out of

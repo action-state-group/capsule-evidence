@@ -2,7 +2,7 @@
   "classification": "tamper-negative (derived from vectors/positive_vector.json)",
   "evidenceBundle": {
     "capsule": {
-      "action_id": "a2a.task_evidence.v1/bdcec751-5023-4af7-8e27-ae81cd8e410d",
+      "action_id": "a2a.task_evidence.v1/78ba1573-3a7f-4670-b623-aa0624376b54",
       "action_type": "decide",
       "assurance": {
         "attestation_mode": "self_attested",
@@ -10,7 +10,7 @@
         "ledger_mode": "standalone"
       },
       "canonicalization_id": "jcs",
-      "capsule_id": "62eab4705ed8f35514cce674b3ef4d4d6251388bb52c3f9cda4d7f739272717f",
+      "capsule_id": "183efb93dc6661dd6f0b7e929d0ba96298a2a76acc88b04a4d545a0396fc8c14",
       "developer": "capsule-emit-examples/a2a-task-evidence@v1",
       "disposition": {
         "approver": "policy",
@@ -25,41 +25,41 @@
         "type": "a2a.task_completed"
       },
       "format_version": "4",
-      "key_id": "47f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c97",
+      "key_id": "e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e",
       "model_attestation": {
         "compute_attestation": {
-          "agent_input_digest": "114fd071c19e01a00dc2ae6df5caeefa901a7266d0c4f504c60fb1423f6c6cb4",
+          "agent_input_digest": "671787f8da6533bbe516592ffd8d21697e1baa25e24299285deeca9fc309be75",
           "agent_output_digest": "a102b10cedee485fe77d39a9e81d9892494fc1e1117f31c9776477562355dc4d"
         }
       },
       "operator": "reference-implementation",
-      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582047f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c970127a0582062eab4705ed8f35514cce674b3ef4d4d6251388bb52c3f9cda4d7f739272717f58405673e66a23d5e237a2ecc3c93d247c0504c3788bf5b3588be9ec927f61bcf52bd564017a69a4d8a359eb48fbee629136453a5fb955e3ad360dc87e88c6ae8505",
+      "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d6964045820e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e0127a05820183efb93dc6661dd6f0b7e929d0ba96298a2a76acc88b04a4d545a0396fc8c145840ae33fdf14f3a7e89241af19ff159efe3a680731cb6a0eef3ac2caf026a571edd3f98aff336c7b8b8ff65fee7bb828dba5e2091d2f2dd19d840484028d3247a09",
       "spec_version": "draft-mih-scitt-agent-action-capsule-05",
-      "timestamp": "2026-12-16T16:12:51.200241Z"
+      "timestamp": "2026-12-16T16:14:48.998388Z"
     },
-    "coreManifestDigest": "f531ae904729b2be1618715268de1942018f47335f25e580fafba290a0d04192",
-    "evidenceId": "114fd071c19e01a00dc2ae6df5caeefa901a7266d0c4f504c60fb1423f6c6cb4",
+    "coreManifestDigest": "0212ffc80ab5d502193f788e045b69d92a16c4cd1ccad92253364ddf3ff831bd",
+    "evidenceId": "671787f8da6533bbe516592ffd8d21697e1baa25e24299285deeca9fc309be75",
     "extensionVersion": "1",
     "manifest": {
       "capturePolicyId": "a2a-server-boundary-v1",
       "cllCheckpoint": {
-        "key_id": "47f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c97",
+        "key_id": "e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e",
         "kind": "mmr_checkpoint",
-        "log_id": "14e8e01b51132fd402ed32e3e0a18dea93507434b386a2e15e1b4164540b1b1f",
+        "log_id": "f6e7261f32cf73fb8f5ef512f9fc46cab35582738ca6665a3502a2fb3e415821",
         "mmr_size": 1,
         "prev_root": "",
         "prev_size": 0,
-        "root": "3ae6a27b8e6972979c3154b6d71ef34e9eebb08660f7f46697c1c4dc82c5e69b",
-        "signature": "76f34dfd98dedd676100983a6fed71af433f293eac81e7bf673075ee2926fd4ae8c7317377b5dadfe282a15bb8b29d55211a296731efd7b5c04156ad0ae6080c",
-        "timestamp": "2026-12-16T16:12:51Z",
+        "root": "a68ca8f002461cfe68120872ebb140b73ce8595bff53a84c512a4838d26631ef",
+        "signature": "28336033371c80d4abd3f42931e0d0a17804a57c0d00b74ca79ba548dd0165ca3e741311c420dde56ade9f769a71b661fd6f219f2d8c98e85c8a2720f879c304",
+        "timestamp": "2026-12-16T16:14:49Z",
         "v": 1,
         "witnesses": [
           {
-            "entry_hash": "0d7bfa7aa6cee4798ebb1672d311f924d7b58d2646ca70e420c7147e244ca84d",
+            "entry_hash": "2e6cf7272c73b1a9b08985b1e059950564cb86e9ddbc0967c2a19ecad4147d23",
             "leaf_index": 0,
-            "receipt_b64": "0oRHohkBiwEBJ6EZAYyhIIFEgwEAgPZYQPeEGICBS8ztrvk77G/KOKerylxsD8wXmPKT5F2f37oruKks6SZpBD2ZR4LepM2YbFaPmboPL01SYPEaqoOu2gA=",
+            "receipt_b64": "0oRHohkBiwEBJ6EZAYyhIIFEgwEAgPZYQDC9ZqlrTDgdRYB21QPecVE2t36o94BZwIR+6f85rFS0zzTWn4/wd0CxUuQ1tcgdhLZsakyJCoqZfYC/acmYbwI=",
             "tree_size": 1,
-            "ts_url": "http://127.0.0.1:53696"
+            "ts_url": "http://127.0.0.1:55854"
           }
         ]
       },
@@ -75,14 +75,14 @@
       },
       "priorCheckpoint": null,
       "producerEnvelope": {
-        "capsuleId": "62eab4705ed8f35514cce674b3ef4d4d6251388bb52c3f9cda4d7f739272717f",
-        "keyId": "47f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c97",
-        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582047f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c970127a0582062eab4705ed8f35514cce674b3ef4d4d6251388bb52c3f9cda4d7f739272717f58405673e66a23d5e237a2ecc3c93d247c0504c3788bf5b3588be9ec927f61bcf52bd564017a69a4d8a359eb48fbee629136453a5fb955e3ad360dc87e88c6ae8505"
+        "capsuleId": "183efb93dc6661dd6f0b7e929d0ba96298a2a76acc88b04a4d545a0396fc8c14",
+        "keyId": "e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e",
+        "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d6964045820e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e0127a05820183efb93dc6661dd6f0b7e929d0ba96298a2a76acc88b04a4d545a0396fc8c145840ae33fdf14f3a7e89241af19ff159efe3a680731cb6a0eef3ac2caf026a571edd3f98aff336c7b8b8ff65fee7bb828dba5e2091d2f2dd19d840484028d3247a09"
       },
       "taskEvidencePayload": {
         "authority": "reference-implementation-server",
         "capturePolicyId": "a2a-server-boundary-v1",
-        "contextId": "3f704bd3-ad5f-47a2-a107-564c1747c894",
+        "contextId": "c4f3a22b-20fb-4a36-a8e9-370e905737b6",
         "nonEvidenceArtifacts": [
           {
             "artifactId": "response",
@@ -90,8 +90,8 @@
             "name": "response"
           }
         ],
-        "sealTime": "2026-12-16T16:12:51.188846+00:00",
-        "taskId": "eb064de0-6416-4994-9ba2-310895a2ebde",
+        "sealTime": "2026-12-16T16:14:48.977816+00:00",
+        "taskId": "654b6369-b3f3-4396-b615-23a20d29ea1f",
         "tenantId": null,
         "terminalState": "TASK_STATE_COMPLETED",
         "transcript": [
@@ -108,7 +108,7 @@
     "taskEvidencePayload": {
       "authority": "reference-implementation-server",
       "capturePolicyId": "a2a-server-boundary-v1",
-      "contextId": "3f704bd3-ad5f-47a2-a107-564c1747c894",
+      "contextId": "c4f3a22b-20fb-4a36-a8e9-370e905737b6",
       "nonEvidenceArtifacts": [
         {
           "artifactId": "response",
@@ -116,8 +116,8 @@
           "name": "response"
         }
       ],
-      "sealTime": "2026-12-16T16:12:51.188846+00:00",
-      "taskId": "eb064de0-6416-4994-9ba2-310895a2ebde",
+      "sealTime": "2026-12-16T16:14:48.977816+00:00",
+      "taskId": "654b6369-b3f3-4396-b615-23a20d29ea1f",
       "tenantId": null,
       "terminalState": "TASK_STATE_COMPLETED",
       "transcript": [
@@ -130,10 +130,10 @@
       ]
     },
     "taskEvidenceReference": {
-      "coreManifestDigest": "f531ae904729b2be1618715268de1942018f47335f25e580fafba290a0d04192",
+      "coreManifestDigest": "0212ffc80ab5d502193f788e045b69d92a16c4cd1ccad92253364ddf3ff831bd",
       "coverageScope": "TASK_TRANSCRIPT",
       "deliveryMode": "EVIDENCE_ARTIFACT",
-      "evidenceId": "114fd071c19e01a00dc2ae6df5caeefa901a7266d0c4f504c60fb1423f6c6cb4",
+      "evidenceId": "671787f8da6533bbe516592ffd8d21697e1baa25e24299285deeca9fc309be75",
       "evidenceStatus": "EVIDENCE_STATUS_EXTERNALLY_REGISTERED",
       "extensionVersion": "1",
       "recordProfile": "https://agentactioncapsule.org/profiles/a2a-task-evidence/aac-cll-scitt/v1",
@@ -152,11 +152,11 @@
       "state": "INCONCLUSIVE"
     },
     "checkpointSignature": {
-      "detail": "checkpoint signature under key_id=47f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c97",
+      "detail": "checkpoint signature under key_id=e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e",
       "state": "PASS"
     },
     "contentBinding": {
-      "detail": "recomputed evidenceId 4fbcf0363b9e74cc38174211b8c20919f48e9c78c1f6aaf467debda7537eb9e6 != claimed 114fd071c19e01a00dc2ae6df5caeefa901a7266d0c4f504c60fb1423f6c6cb4 -- the presented payload does not derive the referenced evidence ID",
+      "detail": "recomputed evidenceId ce47cd95ad3e32eb62184e8cdf9ee767391ef757937189d49c06f057c609d8c3 != claimed 671787f8da6533bbe516592ffd8d21697e1baa25e24299285deeca9fc309be75 -- the presented payload does not derive the referenced evidence ID",
       "state": "FAIL"
     },
     "continuity": {
@@ -164,11 +164,11 @@
       "state": "NOT_PRESENT"
     },
     "externalRegistration": {
-      "detail": "http://127.0.0.1:53696: witnessed",
+      "detail": "http://127.0.0.1:55854: witnessed",
       "state": "PASS"
     },
     "identityAuthorityBinding": {
-      "detail": "key_id=47f5b9519f3b45fd9ddc631739517719660b58658b9e655f4456b0753d974c97 authorized for authority=reference-implementation-server",
+      "detail": "key_id=e6de963e5971794645b9415fd5661841d1096e849bc3d879ebbb063bdaceb37e authorized for authority=reference-implementation-server",
       "state": "PASS"
     },
     "localInclusion": {
@@ -184,7 +184,7 @@
       "state": "PASS"
     },
     "taskBinding": {
-      "detail": "payload binds the observed authority/task/transcript/artifacts",
+      "detail": "payload binds the observed authority/task/context/terminal-state/artifact ids",
       "state": "PASS"
     }
   }

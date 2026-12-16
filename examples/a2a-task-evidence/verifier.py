@@ -160,7 +160,7 @@ def verify_evidence_bundle(
         if mismatches:
             props["taskBinding"] = PropertyResult(FAIL, f"mismatched fields vs observed Task: {mismatches}")
         else:
-            props["taskBinding"] = PropertyResult(PASS, "payload binds the observed authority/task/transcript/artifacts")
+            props["taskBinding"] = PropertyResult(PASS, "payload binds the observed authority/task/context/terminal-state/artifact ids")
 
     # -- log-integrity properties: localInclusion, checkpointSignature,
     #    externalRegistration -- computed from the manifest's checkpoint
