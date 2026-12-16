@@ -479,11 +479,16 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike, *, _stagin
             raise ImportRefused(f"{dest} is an older ledger store; import into a new directory", [])
         if not _sql.is_sql_ledger(locator):
             _check_destination(Path(locator))
+    from .keys import ledger_public_keys
+
+    # The public keys kept beside the old ledger resolve an ML-DSA signature,
+    # which the SQL ledger then keeps with the record.
+    keys = ledger_public_keys(source)
     records = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # held-as-entry lines are reported below
         for text in texts:
-            records.append(record_for(json.loads(text)))
+            records.append(record_for(json.loads(text), keys=keys))
     # A flat ledger had no size limit; the SQL ledger's is its record ceiling.
     # Refuse, listing every larger record by its 1-based position.
     too_big = [

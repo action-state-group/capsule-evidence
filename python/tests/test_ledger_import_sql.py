@@ -119,3 +119,26 @@ def test_a_stores_correlation_fields_become_declared_index_paths(tmp_path):
         assert sorted(ledger._store().find(where={"operator": "acme"}).ids) == expected
     # A rerun declares the same set again and is still a no-op.
     assert migrate.import_to_sql(store, tmp_path / "new").already
+
+
+@pytest.mark.default_algorithm
+def test_an_ml_dsa_signed_store_imports_in_a_new_process_with_its_public_key_beside_it(tmp_path):
+    """A default seal signs with ML-DSA, whose public key is kept beside the
+    ledger. A process that did not seal resolves each signature from that file."""
+    import subprocess
+    import sys
+
+    from capsule_evidence import ledger_store, read_ledger, seal
+
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    seal(None, action="act", operator="acme", anchor=False, witness_url="https://witness.invalid", ledger=store)
+    done = subprocess.run(
+        [sys.executable, "-m", "capsule_evidence.cli", "ledger", "import", "--sql", str(store), str(tmp_path / "new")],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert [r["capsule_id"] for r in read_ledger(tmp_path / "new")] == [r["capsule_id"] for r in read_ledger(store)]
