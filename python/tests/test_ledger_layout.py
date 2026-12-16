@@ -685,3 +685,23 @@ def test_a_resend_during_the_window_is_idempotent_under_warnings_as_errors(tmp_p
     with warnings.catch_warnings():
         warnings.simplefilter("error", LedgerDeprecationWarning)
         assert append_to_ledger(line, flat) == seq
+
+
+def test_an_older_ledger_takes_no_new_record_and_names_the_import(tmp_path, monkeypatch):
+    from capsule_evidence import ledger_store
+
+    monkeypatch.setattr(ledger_layout, "_allow_new_flat", True)
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    flat = tmp_path / "old.jsonl"
+    flat.touch()
+    first = _seal(ledger=store, witness=False)
+    assert read_ledger(store) == [first.capsule]
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", True)
+    monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
+    for target in (store, flat):
+        with pytest.raises(FlatLedgerWriteRefused, match=r"ledger import --sql"):
+            _seal(ledger=target, witness=False)
+    # The same record again writes nothing, and reading keeps working.
+    assert read_ledger(store) == [first.capsule]
+    assert read_ledger(flat) == []

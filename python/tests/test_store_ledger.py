@@ -151,10 +151,10 @@ def test_an_interrupted_first_write_leaves_no_half_made_store(store_dir, monkeyp
     def boom(self, *args, **kwargs):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(LedgerStore, "append", boom)
-    with pytest.raises(KeyboardInterrupt):
-        append_to_ledger({"capsule_id": _cid("x")}, store_dir)
-    monkeypatch.undo()
+    with monkeypatch.context() as patched:  # not monkeypatch.undo(), which would also undo the suite's hooks
+        patched.setattr(LedgerStore, "append", boom)
+        with pytest.raises(KeyboardInterrupt):
+            append_to_ledger({"capsule_id": _cid("x")}, store_dir)
     assert list(store_dir.iterdir()) == []
     assert [p.name for p in store_dir.parent.iterdir() if ".staging-" in p.name] == []
     append_to_ledger({"capsule_id": _cid("x")}, store_dir)
