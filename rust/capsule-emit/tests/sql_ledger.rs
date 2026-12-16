@@ -296,3 +296,47 @@ fn unsigned_and_bookkeeping_entries_do_not_make_open_fail() {
     assert_eq!(all[1].record.capsule, "not json at all \u{0}".as_bytes());
     assert_eq!(reopened.known_capsule_ids().unwrap().len(), 1);
 }
+
+#[test]
+fn an_entry_that_only_names_the_stamp_kind_is_not_bookkeeping() {
+    use capsule_evidence::sql_ledger::CheckpointOptions;
+    use ed25519_dalek::SigningKey;
+
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = open(dir.path());
+    // Well-formed or not, this is opaque bytes naming a kind: it makes a checkpoint due.
+    ledger
+        .append(&Record {
+            capsule_id: "ab".repeat(32),
+            class: RecordClass::ENTRY,
+            capsule: br#"{"kind":"checkpoint_stamp","capsule_id":"abababababababababababababababababababababababababababababababab"}"#.to_vec(),
+            producer_envelope: Vec::new(),
+            artifacts: Vec::new(),
+        })
+        .unwrap();
+    let force = CheckpointOptions {
+        force: true,
+        ..CheckpointOptions::default()
+    };
+    let signer = SigningKey::from_bytes(&[9u8; 32]);
+    assert!(ledger
+        .publish_checkpoint(&signer, "public-log", &force)
+        .unwrap()
+        .is_some());
+}
+
+#[test]
+fn a_directory_with_an_interrupted_import_takes_no_open() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open(dir.path()));
+    std::fs::create_dir(dir.path().join("ledger.db.tmp")).unwrap();
+    let options = StoreOptions {
+        admit: vec![RecordClass::ENTRY],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    assert!(matches!(
+        SqliteEngine::open(dir.path(), NAME, false, options),
+        Err(SqlLedgerError::Refused(_))
+    ));
+}

@@ -208,21 +208,72 @@ struct Scan {
     pending: Vec<(u64, i64)>,
 }
 
-/// A checkpoint stamp or witness backfill: an `entry` record whose JSON
-/// names one of the two kinds and the record's own id. A malformed one is
-/// not bookkeeping, so it counts toward the cadence like any entry.
+/// A checkpoint stamp or witness backfill, well formed and bound to the
+/// record's own id (`docs/ledger.md`, Checkpoints): a backfill's id is the
+/// SHA-256 of its two members in canonical JSON; a stamp's `checkpoint` is
+/// exactly what a checkpoint record writes, its entry digest is the id, and a
+/// carried statement says the same size and root. Anything else, including an
+/// `entry` that only names the kind, is not bookkeeping and counts toward the
+/// cadence like any entry. (The statement's signature is not checked here, as
+/// an ML-DSA one needs a key this reader is not given.)
 fn is_bookkeeping(record: &Record) -> bool {
+    use sha2::{Digest, Sha256};
+
     if record.class != RecordClass::ENTRY {
         return false;
     }
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(&record.capsule) else {
         return false;
     };
-    let kind = value.get("kind").and_then(|k| k.as_str());
-    matches!(
-        kind,
-        Some(CHECKPOINT_STAMP_KIND) | Some(WITNESS_BACKFILL_KIND)
-    ) && value.get("capsule_id").and_then(|c| c.as_str()) == Some(record.capsule_id.as_str())
+    match value.get("kind").and_then(|k| k.as_str()) {
+        Some(WITNESS_BACKFILL_KIND) => {
+            let (Some(digest), Some(witness)) = (
+                value
+                    .get("checkpoint_entry_digest")
+                    .and_then(|d| d.as_str()),
+                value.get("witness"),
+            ) else {
+                return false;
+            };
+            if !witness.is_object()
+                || digest.len() != 64
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return false;
+            }
+            let body = json!({ "checkpoint_entry_digest": digest, "witness": witness });
+            let Ok(encoded) = serde_json::to_vec(&body) else {
+                return false;
+            };
+            hex::encode(Sha256::digest(&encoded)) == record.capsule_id
+        }
+        Some(CHECKPOINT_STAMP_KIND) => {
+            let Some(stored) = value.get("checkpoint") else {
+                return false;
+            };
+            let Ok(checkpoint) = serde_json::from_value::<CheckpointRecord>(stored.clone()) else {
+                return false;
+            };
+            if serde_json::to_value(&checkpoint).ok().as_ref() != Some(stored)
+                || checkpoint.entry_digest() != record.capsule_id
+            {
+                return false;
+            }
+            match value.get("checkpoint_cose").and_then(|c| c.as_str()) {
+                None => true,
+                Some(text) => hex::decode(text).is_ok_and(|bytes| {
+                    verify_checkpoint_cose_offline(&bytes)
+                        .decoded
+                        .is_some_and(|d| {
+                            d.root == checkpoint.root && d.mmr_size == checkpoint.mmr_size
+                        })
+                }),
+            }
+        }
+        _ => false,
+    }
 }
 
 fn hash_of(bytes: &[u8]) -> Result<Hash, SqlLedgerError> {
@@ -254,7 +305,16 @@ fn build_checkpoint(
         Some(stored) => {
             let checked = verify_checkpoint_cose_offline(&stored.bytes);
             match checked.decoded {
-                Some(d) if checked.ok && d.log_id == log_id => {
+                // Another public log id (a moved directory) starts a new chain.
+                Some(d) if d.log_id != log_id => 0,
+                // A stored checkpoint this reader cannot verify (an ML-DSA one,
+                // whose key it is not given) is never taken for "no chain".
+                Some(_) | None if !checked.ok => {
+                    return Err(SqlLedgerError::Checkpoint(
+                        "the latest checkpoint does not verify here; not publishing".into(),
+                    ))
+                }
+                Some(d) => {
                     if d.key_id != signer.key_id() {
                         return Err(SqlLedgerError::Checkpoint(format!(
                             "the latest checkpoint is signed by {}, not {}; not publishing",
@@ -264,7 +324,7 @@ fn build_checkpoint(
                     }
                     d.mmr_size
                 }
-                _ => 0,
+                None => unreachable!("a verified checkpoint decodes"),
             }
         }
         None => 0,
@@ -643,6 +703,12 @@ pub mod sqlite {
             {
                 return Err(SqlLedgerError::Refused(format!(
                     "{} holds an older ledger",
+                    directory.display()
+                )));
+            }
+            if directory.join("ledger.db.tmp").exists() {
+                return Err(SqlLedgerError::Refused(format!(
+                    "an import into {} was interrupted; run capsule-evidence ledger import --sql again",
                     directory.display()
                 )));
             }
