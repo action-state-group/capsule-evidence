@@ -371,6 +371,10 @@ class ProofLog:
             state = self._ledger.checkpoint_state()
         values, records, statements = [], [], []
         bound, after = self._ledger.count(), 0
+        # Only an ``entry`` record can be bookkeeping, padding or a line naming
+        # another id, so only those are read: a record the store checked as a
+        # capsule is always listed (``decode_row``), and its leaf is its entry.
+        bookkeeping = {p.seq: p.record for p in self._ledger.entries_of_class(ENTRY, bound)}
         while after < bound:
             page = self._ledger.scan_entries(after, min(MAX_SCAN_LIMIT, bound - after))
             if not page:
@@ -379,8 +383,12 @@ class ProofLog:
                 if entry.seq != len(values) + 1:
                     raise LogCorruptError(f"positions are not dense after {len(values)}")
                 values.append(entry.value)
-                record, line = self._stored(entry.value.hex())
-                if record is not None and _is_stamp(record, line, self._ledger.keys):
+                stored = bookkeeping.get(entry.seq)
+                if stored is None:
+                    records.append(True)
+                    continue
+                record, line = self._decoded(stored)
+                if _is_stamp(record, line, self._ledger.keys):
                     statements.append(stamp_statement(line))
                 records.append(_is_listed(record, entry.value.hex(), line))
             after = page[-1].seq
@@ -398,6 +406,10 @@ class ProofLog:
             if "envelope_key_unresolved" in str(exc):
                 return None, {}
             raise
+        return self._decoded(record)
+
+    @staticmethod
+    def _decoded(record: Record) -> tuple[Record, dict]:
         try:
             value = decode_strict_json(record.capsule)
         except _StrictJSONError:
