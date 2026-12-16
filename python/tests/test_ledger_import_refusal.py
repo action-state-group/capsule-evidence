@@ -42,11 +42,14 @@ def test_the_printed_command_then_the_printed_seal_instruction_work(tmp_path, mo
         ledger_store.append_line(old, json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":")))
     _enforce_refusal(monkeypatch)
     text = _refusal_text()
-    assert "CAPSULE_LEDGER" in text and "ledger=" in text
     command = re.search(r"capsule-evidence (ledger import --sql \S+ \S+)", text).group(1)
     assert cli.main(shlex.split(command)) == 0
     target = shlex.split(command)[-1]
-    monkeypatch.setenv("CAPSULE_LEDGER", target)
+    if kind == "stamped store":
+        assert "CAPSULE_LEDGER" in text and "ledger=" in text
+        monkeypatch.setenv("CAPSULE_LEDGER", target)
+    else:  # converted where it is: the default is the SQL ledger now, nothing to set
+        assert target == str(old) or target == "capsule-ledger"
     _seal()
     assert is_sql_ledger(target) and len(read_ledger(target)) == 2
 
@@ -164,6 +167,9 @@ def test_the_import_says_how_to_seal_to_a_copy_that_is_not_the_default(tmp_path,
 def test_a_store_refusal_says_not_to_import_twice(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     ledger_store.create_store(tmp_path / "capsule-ledger", lines=[])
+    ledger_store.append_line(
+        tmp_path / "capsule-ledger", json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":"))
+    )
     _enforce_refusal(monkeypatch)
     assert "do not import again" in _refusal_text()
 
