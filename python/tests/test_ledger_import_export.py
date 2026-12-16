@@ -426,7 +426,7 @@ def test_a_first_seal_into_an_empty_directory_is_consequential(tmp_path):
     import sqlite3
 
     root = tmp_path / "s"
-    root.mkdir()
+    ledger_store.create_store(root, lines=[])  # the CLL store keeps this index; a new directory is a SQL ledger
     _seal(root)
     _seal(root)
     with sqlite3.connect(root / "index.sqlite3") as conn:

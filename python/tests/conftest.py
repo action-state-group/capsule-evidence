@@ -28,5 +28,19 @@ def _ed25519_keys_for_the_suite(request, monkeypatch):
         monkeypatch.setattr(signing, "DEFAULT_ALGORITHM", "EdDSA")
 
 
+@pytest.fixture(autouse=True)
+def _old_store_default(request, tmp_path):
+    """A test marked ``old_store_default("name", ...)`` runs with CLL ledger stores
+    at ``tmp_path/name`` (``capsule-ledger`` without names): the default before
+    the SQL ledger became it. The test is about that store or what is written on it."""
+    marker = request.node.get_closest_marker("old_store_default")
+    if marker is not None:
+        from capsule_evidence import ledger_store
+
+        for name in marker.args or ("capsule-ledger",):
+            ledger_store.create_store(tmp_path / name, lines=[])
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "default_algorithm: seal with the shipped default algorithm")
+    config.addinivalue_line("markers", "old_store_default: the default ledger is a CLL store, as before the SQL ledger")

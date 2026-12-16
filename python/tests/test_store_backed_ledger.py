@@ -499,7 +499,9 @@ def test_import_from_an_untrusted_signer_writes_no_entry(flat):
 def test_import_from_a_ledger_store_directory(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")
     store = tmp_path / "goose-store"
-    store.mkdir()
+    from capsule_evidence import ledger_store
+
+    ledger_store.create_store(store, lines=[])  # the CLL store this reads back
     kw = {"operator": "goose-user", "anchor": False, "witness": False, "ledger": store}
     first = seal({"join": "goose-user"}, action="loop.join", **kw)
     seal({"ask": 1}, action="loop.request", confirms=first.capsule["capsule_id"], **kw)

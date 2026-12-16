@@ -261,6 +261,7 @@ def test_mldsa_records_need_the_key_to_verify(tmp_path, monkeypatch):
     assert aac.verify_record_signature(capsule, [_cose_key(-49, signer.public_key)]) == (aac.AUTHORED, [])
 
 
+@pytest.mark.old_store_default("ledger")
 def test_best_effort_log_keeps_its_entry_when_the_key_is_unreadable(tmp_path):
     """log() appends an unsigned entry; a broken key file must not lose it."""
     key = tmp_path / "key.pem"
