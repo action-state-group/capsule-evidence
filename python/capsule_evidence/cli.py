@@ -222,7 +222,7 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     f"The checkpoint chain continues: the next checkpoint follows the old stamp at position "
                     f"{report.continued_at} (log size {report.continued_size}), under the same log_id"
                     + (f" and the key {report.chain_key_id}." if report.chain_key_id else ".")
-                    + " No old stamp is sent to a witness again."
+                    + " An old stamp no configured witness holds a receipt for is sent as backlog, like any pending stamp."
                 )
             else:
                 print(

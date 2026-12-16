@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/sqlledger"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,24 +70,42 @@ func TestLedgerPathRefusesAnOlderLedgerAtStart(t *testing.T) {
 	require.ErrorIs(t, err, sqlledger.ErrRefused)
 }
 
-// TestLedgerAppendFailureKeepsTheRestOfTheQueue shows a failed append (a record
-// the ledger refuses) is counted and the next record is still appended, unlike a
+// TestLedgerAppendFailureKeepsTheRestOfTheQueue shows a failed append (a line the
+// ledger refuses) is counted and the next, valid record is still appended, unlike a
 // file, which stops after a failed write.
 func TestLedgerAppendFailureKeepsTheRestOfTheQueue(t *testing.T) {
 	cfg, dir := ledgerConfig(t)
 	exp := newExporter(cfg, zap.NewNop())
 	exp.entries = 8
 	require.NoError(t, exp.start(context.Background(), nil))
-	exp.admit([]byte("not json\n"))
-	exp.admit([]byte("{\"capsule_id\":\"zz\",\"signature\":\"00\"}\n"))
+	good := exp.sealer
+	line, err := good.Seal(SpanFacts{
+		Name: "op", TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", SpanID: "00f067aa0ba902b7",
+		Attributes: map[string]any{"http.request.method": "POST"}, Resource: map[string]any{},
+	})
+	require.NoError(t, err)
+	require.True(t, exp.admit([]byte("not json\n")))
+	require.True(t, exp.admit(append(line, '\n')))
 	require.NoError(t, exp.shutdown(context.Background()))
-	assert.Equal(t, int64(2), exp.Counts().Failed)
+	assert.Equal(t, int64(1), exp.Counts().Failed)
+	assert.Equal(t, int64(1), exp.Counts().Sealed, "the record after the failure was appended")
 
 	ledger, err := sqlledger.Open(dir)
 	require.NoError(t, err)
 	defer ledger.Close()
-	_, err = ledger.Get(context.Background(), "zz")
-	assert.ErrorIs(t, err, artifact.ErrInvalid)
+	n, err := ledger.Count(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), n)
+}
+
+// TestWhitespaceLedgerPathDoesNotReplaceOutputPath: validation treats a blank
+// ledger_path as unset, so start must too and write output_path.
+func TestWhitespaceLedgerPathDoesNotReplaceOutputPath(t *testing.T) {
+	cfg, _ := testConfig(t)
+	cfg.LedgerPath = "   "
+	require.NoError(t, cfg.Validate())
+	runExporter(t, cfg, fixtureTraces(t))
+	assert.NotEmpty(t, readLines(t, cfg.OutputPath))
 }
 
 // goWrittenLedger is a ledger this exporter wrote, kept so the Python reader

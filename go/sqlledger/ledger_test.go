@@ -24,6 +24,7 @@ import (
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -476,4 +477,19 @@ func TestAWrongSignatureIsRefusedAndWritesNothing(t *testing.T) {
 	_, err := ledger.Append(t.Context(), record)
 	require.Error(t, err)
 	assert.Zero(t, count(t, ledger))
+}
+
+// A process killed after the log's schema and before the store's leaves a
+// database that has the log and no record tables; the next open completes it.
+func TestAnInterruptedInitializationIsCompletedByTheNextOpen(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "led")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	require.NoError(t, cllsqlite.Init(filepath.Join(dir, DatabaseFile), Name)) // the log only
+	ledger := open(t, dir)
+	got, err := ledger.Append(t.Context(), capsuleRecord(t, "a/1"))
+	require.NoError(t, err)
+	assert.Equal(t, Appended{Seq: 1, Inserted: true}, got)
+	require.NoError(t, ledger.Close())
+	again := open(t, dir) // and a complete ledger opens again unchanged
+	assert.Equal(t, uint64(1), count(t, again))
 }

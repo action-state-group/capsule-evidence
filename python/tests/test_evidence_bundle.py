@@ -1146,3 +1146,26 @@ def test_the_correlation_members_are_four_and_a_same_named_field_elsewhere_is_no
     effect = Effect(type="payment", status="dispatched", irreversibility_class="irreversible", external_ref="order-7")
     assert _correlated({"effect": build._effect_map(effect)}, "order-7")
     assert not _correlated({"effect": build._effect_map(effect)}, "order-")
+
+
+def test_a_range_over_many_padding_leaves_reads_the_leaves_once():
+    from capsule_evidence.evidence_bundle import PaddingSource
+
+    class Source:
+        calls = 0
+
+        def leaves(self):
+            Source.calls += 1
+            return [bytes([i]) * 32 for i in range(1, 41)]
+
+        def record(self, capsule_id):
+            return None
+
+    class Log:
+        def padding_content(self, capsule_id):
+            return {"capsule_id": capsule_id}
+
+    source = PaddingSource(Source(), Log())
+    assert all(source.leaf_content(seq) for seq in range(1, 41))
+    assert Source.calls == 1
+    assert source.leaf_content(0) is None and source.leaf_content(41) is None

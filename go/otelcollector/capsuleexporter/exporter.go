@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -96,7 +97,7 @@ func (e *capsuleExporter) start(_ context.Context, _ component.Host) error {
 		return err
 	}
 	var sink io.WriteCloser
-	if e.config.LedgerPath != "" {
+	if strings.TrimSpace(e.config.LedgerPath) != "" { // the same presence test as Config.Validate
 		e.atomic = true
 		sink, err = e.openLedger(e.config.LedgerPath)
 	} else {

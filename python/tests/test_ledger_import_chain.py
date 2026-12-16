@@ -283,3 +283,45 @@ def test_a_backup_whose_chain_cannot_continue_is_not_resumed(tmp_path, stub_ts, 
         migrate.import_to_sql(store, store)
     assert not store.exists()
     assert os.path.isdir(backup)
+
+
+def test_a_stamp_whose_json_log_id_was_damaged_is_still_a_stamp_of_the_chain(tmp_path, stub_ts, monkeypatch):  # noqa: F811
+    store, _ = _stamped_store(tmp_path, stub_ts, monkeypatch)
+    lines, ids = _lines(store)
+    damaged = copy.deepcopy(lines)
+    for line in damaged:
+        if line.get("kind") == "checkpoint_stamp":
+            line["checkpoint"]["log_id"] = "ab" * 32  # the signed statement still names this log
+    plan = _plan(store, damaged, ids)
+    assert plan.state is None and plan.refused, "never a silent new chain over a stamp the statement says is ours"
+
+
+def test_a_flat_ledger_never_plans_a_chain(tmp_path, stub_ts, monkeypatch):  # noqa: F811
+    store, _ = _stamped_store(tmp_path, stub_ts, monkeypatch)
+    flat = tmp_path / "flat.jsonl"
+    with open(flat, "wb") as handle:
+        migrate.export_ledger(store, handle)
+    seen = []
+    real = migrate.plan_chain
+
+    def spy(lines, *args, **kwargs):
+        seen.append(len(lines))
+        return real(lines, *args, **kwargs)
+
+    monkeypatch.setattr(migrate, "plan_chain", spy)
+    report = migrate.import_to_sql(flat, tmp_path / "from-flat")
+    assert report.continued_at is None and seen == [0], "a flat file's stamps are history, never a chain to continue"
+
+
+def test_planning_an_import_writes_no_public_key_file(tmp_path, monkeypatch):
+    from capsule_evidence.signing import SIGNING_KEY_PATH_ENV_VAR, LocalKeypairSigner
+
+    key = tmp_path / "k.pem"
+    LocalKeypairSigner(key, algorithm="ML-DSA-65")
+    for candidate in tmp_path.iterdir():
+        if candidate.name.endswith(".pub.pem"):
+            candidate.unlink()
+    before = sorted(p.name for p in tmp_path.iterdir())
+    monkeypatch.setenv(SIGNING_KEY_PATH_ENV_VAR, str(key))
+    assert migrate._known_key_id(None)  # reads the key id
+    assert sorted(p.name for p in tmp_path.iterdir()) == before, "no public key file was recreated"

@@ -239,6 +239,16 @@ def _self_check_mldsa(capsule_id: str, envelope: bytes, algorithm: str, public_k
         raise EnvelopeVerificationError(result)
 
 
+def key_id_of_file(key_path: str | os.PathLike) -> str:
+    """The ``key_id`` a :class:`LocalKeypairSigner` over the key file would have, read without
+    creating, rotating or publishing anything (the signer writes an ML-DSA key's public file)."""
+    key = _load_pem_private_key(Path(os.path.realpath(key_path)).read_bytes())
+    algorithm = _key_algorithm(key)
+    if algorithm is None:
+        raise ValueError(f"{key_path} holds a key that cannot sign a Producer Envelope")
+    return _key_id(algorithm, _public_bytes(key)).hex()
+
+
 class LocalKeypairSigner:
     """Zero-config default producer signer: a persisted keypair, ML-DSA-65
     unless the key file or the caller says otherwise.

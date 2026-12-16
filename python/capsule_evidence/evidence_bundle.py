@@ -111,6 +111,7 @@ class MeshLedgerLog:
         if not capsules.is_file():
             raise MeshLedgerError(f"{self._dir}: no capsules.jsonl, so not a mesh ledger directory")
         self._lines: list[dict] = []
+        self._padding_index: dict | None = None
         self._entries: list[Entry] = []
         self._records: dict[str, int] = {}
         previous = _EPOCH
@@ -258,10 +259,13 @@ class MeshLedgerLog:
         """The padding line filed under ``capsule_id`` (``record_type: "padding"``),
         or ``None`` when no padding line has that id. A padding line is a leaf but
         not a record, so ``get`` does not return it."""
-        for line in self._lines:
-            if line.get("capsule_id") == capsule_id and line.get("record_type") == _PADDING:
-                return dict(line)
-        return None
+        if self._padding_index is None:  # one pass over the lines, not one per padding leaf of a range
+            self._padding_index = {}
+            for line in self._lines:
+                if line.get("record_type") == _PADDING:
+                    self._padding_index.setdefault(line.get("capsule_id"), line)
+        found = self._padding_index.get(capsule_id)
+        return dict(found) if found is not None else None
 
     def close(self) -> None:
         """Nothing to release: the files were read when the log was opened."""
@@ -345,6 +349,7 @@ class PaddingSource:
     def __init__(self, source: Any, log: Any) -> None:
         self._source = source
         self._log = log
+        self._leaves: list | None = None  # the pinned checkpoint's leaves, read once
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._source, name)
@@ -362,7 +367,9 @@ class PaddingSource:
         return record
 
     def leaf_content(self, seq: int) -> dict | None:
-        leaves = self._source.leaves()
+        if self._leaves is None:
+            self._leaves = list(self._source.leaves())
+        leaves = self._leaves
         if not 1 <= seq <= len(leaves):
             return None
         return padding_of(self._log, leaves[seq - 1].hex())

@@ -136,17 +136,18 @@ func Open(directory string) (*Ledger, error) {
 		return nil, errors.Join(err, db.Close(), log.Close())
 	}
 	l := &Ledger{log: log, records: records, db: db, now: time.Now}
-	if creating {
-		ctx := context.Background()
-		if err := records.Init(ctx); err != nil {
-			return nil, errors.Join(err, l.Close())
-		}
-		if err := records.Migrate(ctx); err != nil {
-			return nil, errors.Join(err, l.Close())
-		}
-		if err := records.InitIndex(ctx, IndexPaths); err != nil && !errors.Is(err, artifact.ErrConflict) {
-			return nil, errors.Join(err, l.Close())
-		}
+	// Provisioning is idempotent and runs on every open, not only the first: a process
+	// killed after the log's schema and before the store's would otherwise leave a
+	// database every later open accepts and every append fails on.
+	ctx := context.Background()
+	if err := records.Init(ctx); err != nil {
+		return nil, errors.Join(err, l.Close())
+	}
+	if err := records.Migrate(ctx); err != nil {
+		return nil, errors.Join(err, l.Close())
+	}
+	if err := records.InitIndex(ctx, IndexPaths); err != nil && !errors.Is(err, artifact.ErrConflict) {
+		return nil, errors.Join(err, l.Close())
 	}
 	return l, nil
 }

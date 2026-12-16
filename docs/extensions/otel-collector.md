@@ -258,7 +258,10 @@ whether records were written.
   Collector's shutdown deadline, and logs its totals: `sealed`, `observed`,
   `invalid`, `failed` and `dropped`.
   Its logs never include a span name, id or attribute.
-- After a failed write the file may end in a partial line, so the exporter
+- With `ledger_path`, a failed append leaves nothing: the exporter counts that effect span as
+  failed and appends the next record, so no restart is needed and the notes below about
+  a stopped writer apply to `output_path` only.
+- With `output_path`, after a failed write the file may end in a partial line, so the exporter
   stops writing and counts every later effect span as failed until it is restarted.
   At the next start it refuses a file that ends in a partial line; follow
   [Recovering from a failed write](#recovering-from-a-failed-write).
@@ -293,7 +296,7 @@ groups:
       - alert: CapsuleExporterFailedSinceStart
         expr: otelcol_exporter_capsule_failed_spans > 0
         annotations:
-          summary: The capsule exporter has failed spans since it started; after a failed write it writes nothing until restarted.
+          summary: The capsule exporter has failed spans since it started; with `output_path`, after a failed write it writes nothing until restarted.
 ```
 
 `increase` sees a counter that rises between two scrapes in the window. The
@@ -304,13 +307,15 @@ the last scrape of a process, or a rise that falls wholly in a scrape outage
 longer than the window; the shutdown totals line, if it was logged, still has
 them.
 
-`failed` rises only while effect spans arrive: after a failed write on a quiet
+`failed` rises only while effect spans arrive: after a failed `output_path` write on a quiet
 pipeline it stays at 1, and `CapsuleExporterFailed` clears after the window
 although nothing more can be written until the restart.
 `CapsuleExporterFailedSinceStart` stays on until that restart. It also stays on
 after a failure to seal, which does not stop writing.
 
 ### Recovering from a failed write
+
+This applies to `output_path`; a `ledger_path` append that failed wrote nothing and needs no recovery.
 
 1. Stop the Collector. Its `capsule exporter totals` log line gives the final
    `failed` and `dropped` counts of this run; note them, because they start

@@ -588,8 +588,14 @@ def plan_chain(
         return inline or bool(digests & backfilled)
 
     def under_id(line: dict) -> bool:
+        # Either representation names this log: a damaged JSON checkpoint beside an intact statement
+        # (or the other way round) is still a stamp of this chain, never a reason to start a new one.
         decoded = _line_checkpoint(line)
-        return decoded is not None and decoded.log_id == log_id
+        if decoded is not None and decoded.log_id == log_id:
+            return True
+        statement = stamp_statement(line)
+        checked = verify_statement(statement, keys) if statement else None
+        return bool(checked and checked.ok and checked.decoded is not None and checked.decoded.log_id == log_id)
 
     if not any(under_id(line) for _, line in stamps):
         return ChainPlan()
@@ -637,14 +643,14 @@ def _known_key_id(key_file: Path | None) -> str | None:
     """The checkpoint key id of the producer key at ``key_file`` (or the key
     ``CAPSULE_SIGNING_KEY_PATH`` names, which seal() prefers), ``None`` when no
     key is there to say."""
-    from .signing import SIGNING_KEY_PATH_ENV_VAR, LocalKeypairSigner
+    from .signing import SIGNING_KEY_PATH_ENV_VAR, key_id_of_file
 
     override = os.environ.get(SIGNING_KEY_PATH_ENV_VAR)
     path = Path(override) if override else key_file
     if path is None or not path.is_file():
         return None
     try:
-        return LocalKeypairSigner(path).key_id
+        return key_id_of_file(path)
     except Exception:  # an unreadable key: the checkpoint layer says so when it signs
         return None
 
@@ -677,12 +683,14 @@ def import_to_sql(
     if _in_place is None and not is_url(os.fspath(dest)) and os.path.abspath(source) == os.path.abspath(dest):
         return import_in_place(source)
     fields: list[str] = []
+    fields_store = False
     report = ImportReport(source=source, store=Path(os.fspath(dest)))
     if _sql.is_sql_ledger(source):
         raise ImportRefused(f"{source} is already a SQL ledger", [])
     if source.is_file():
         texts = _collect(source, report, source)
     elif _ledger.is_ledger_store(source):
+        fields_store = True
         from .ledger_io import _correlation_fields
 
         fields = list(_correlation_fields(source))
@@ -753,8 +761,9 @@ def import_to_sql(
             too_big,
         )
     final = Path(os.fspath(dest)) if not is_url(os.fspath(dest)) else None
+    # A flat ledger always starts a new chain (its stamps' log_id came from another path), so only a store plans one.
     plan = plan_chain(
-        [json.loads(text) for text in texts],
+        [json.loads(text) for text in texts] if fields_store else [],
         [record.capsule_id for record in records],
         keys,
         public_log_id_of(final) if final is not None else name,
@@ -914,8 +923,10 @@ def import_in_place(directory: Path) -> ImportReport:
                     # records in order, and the checkpoint state while nothing was written since), not just exist.
                     built = import_to_sql(backup, directory, _in_place=directory, _published=True)
                     report.already = True
+                    report.imported, report.held_as_entry = built.imported, built.held_as_entry
                     report.continued_at, report.continued_size = built.continued_at, built.continued_size
                     report.chain_key_id = built.chain_key_id
+                    report.skipped_unparseable = built.skipped_unparseable
                     return report
                 raise ImportRefused(f"{directory} is already a SQL ledger", [])
             if not _ledger.is_ledger_store(directory):
