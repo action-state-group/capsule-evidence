@@ -45,7 +45,7 @@ func (c *Column) has(ctx context.Context, q querier) (bool, error) {
 }
 
 // Select returns the SELECT expression that yields a row's class inside tx.
-func (c *Column) Select(ctx context.Context, tx *sql.Tx) (string, error) {
+func (c *Column) Select(ctx context.Context, tx artifact.SQLHandle) (string, error) {
 	ok, err := c.has(ctx, tx)
 	if err != nil || ok {
 		return "record_class", err
@@ -56,7 +56,7 @@ func (c *Column) Select(ctx context.Context, tx *sql.Tx) (string, error) {
 // Insert returns what an insert of a record of class adds: nothing for a
 // capsule record, which takes the column's default and is written the same way
 // before and after Migrate. Any other class needs the column.
-func (c *Column) Insert(ctx context.Context, tx *sql.Tx, class artifact.Class) (column, placeholder string, args []any, err error) {
+func (c *Column) Insert(ctx context.Context, tx artifact.SQLHandle, class artifact.Class) (column, placeholder string, args []any, err error) {
 	if class.IsZero() {
 		return "", "", nil, nil
 	}

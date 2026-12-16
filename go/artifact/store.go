@@ -23,6 +23,15 @@ type Store interface {
 	Purge(ctx context.Context, id string) error
 }
 
+// SQLHandle runs statements inside one SQL transaction. *sql.Tx satisfies it, as
+// does the handle another library (the CLL log's transaction) hands out, so a
+// record can commit together with that library's own rows.
+type SQLHandle interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // TxStore is the optional transactional extension: Put and Get that join a
 // caller-owned SQL transaction. Only the SQL backends implement it; detect it
 // with a type assertion:

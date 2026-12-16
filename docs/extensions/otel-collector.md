@@ -68,11 +68,19 @@ Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcol
 
 ## Record
 
-One JSON object per line in `output_path`, a flat records file rather than a
-ledger store: the Capsule's members plus `signature` (the Producer Envelope,
+With `output_path`, one JSON object per line in a flat records file: the Capsule's members plus `signature` (the Producer Envelope,
 hex) and `key_id` (the Ed25519 public key, hex). The block is at
 `model_attestation.compute_attestation["org.agentactioncapsule.otel"]`, the
 same path as the Python producer's.
+
+With `ledger_path`, each record is appended to a SQL ledger directory
+([ledger.md](../ledger.md)) instead, the record and its log entry in one
+transaction, so a failed append leaves nothing and the next record is still
+tried. The Python and Rust readers read it as any ledger, and it is the line
+above that they rebuild from the stored Capsule and Producer Envelope. The
+exporter publishes no checkpoint; a Python or Rust writer on the same directory
+does. It refuses a directory that holds an older ledger (`ledger.jsonl` or
+`manifest.json`) or whose in-place import was interrupted.
 
 Verify a file with:
 
@@ -118,14 +126,17 @@ exporters:
     operator: acme-co                  # required
     developer: my-agent@v1             # required
     signing_key_file: /etc/capsule/key.pem   # required, PEM PKCS #8 Ed25519
-    output_path: /var/lib/capsule/records.jsonl  # required, appended to; mode 0600
+    output_path: /var/lib/capsule/records.jsonl  # appended to; mode 0600. Set this or ledger_path, never both
+    # ledger_path: /var/lib/capsule/ledger     # a SQL ledger directory, created when absent
     clear_trace_context: false
     admit_conditional: []              # e.g. [gen_ai.workflow.name]
 ```
 
 `operator`, `developer`, `clear_trace_context` and `admit_conditional` match
-the Python exporter's parameters of the same names; `signing_key_file` and
-`output_path` are the Collector's own. Any other key is refused when the
+the Python exporter's parameters of the same names; `signing_key_file`,
+`output_path` and `ledger_path` are the Collector's own. Exactly one of
+`output_path` and `ledger_path` is required: both set, or neither, is a
+configuration error. Any other key is refused when the
 Collector loads its configuration. A record has a `semconv` member only when
 its span carries an allow-listed attribute, and that member's `source` always
 names the conventions commit the allow-list table was drawn from
@@ -204,7 +215,7 @@ runs. All five are monotonic counters of unit `{spans}` with one attribute,
 
 | Metric | Counts |
 |---|---|
-| `otelcol_exporter_capsule_sealed_spans` | effect spans sealed and written to `output_path` |
+| `otelcol_exporter_capsule_sealed_spans` | effect spans sealed and written to `output_path` or appended to `ledger_path` |
 | `otelcol_exporter_capsule_observed_spans` | spans classified as observations, which are not sealed by design (model inference and reads) |
 | `otelcol_exporter_capsule_invalid_spans` | effect spans not sealed for a malformed or all-zero id |
 | `otelcol_exporter_capsule_failed_spans` | effect spans that failed to seal, or whose record was not written |

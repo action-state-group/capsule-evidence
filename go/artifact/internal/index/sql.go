@@ -29,7 +29,7 @@ type Dialect struct {
 	// InsertRecord, when set, replaces the InsertIgnore insert into
 	// capsule_store_index_records for drivers without LastInsertId. It returns
 	// the new row's seq, or inserted=false when the record was already indexed.
-	InsertRecord func(ctx context.Context, tx *sql.Tx, namespace, id string, ts any) (seq int64, inserted bool, err error)
+	InsertRecord func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (seq int64, inserted bool, err error)
 }
 
 // SQL is one SQL backend's view of the index tables.
@@ -48,21 +48,21 @@ func (s *SQL) bind(q string) string {
 	return q
 }
 
-func (s *SQL) queryRow(ctx context.Context, tx *sql.Tx, q string, args ...any) *sql.Row {
+func (s *SQL) queryRow(ctx context.Context, tx artifact.SQLHandle, q string, args ...any) *sql.Row {
 	return tx.QueryRowContext(ctx, s.bind(q), args...)
 }
 
-func (s *SQL) exec(ctx context.Context, tx *sql.Tx, q string, args ...any) (sql.Result, error) {
+func (s *SQL) exec(ctx context.Context, tx artifact.SQLHandle, q string, args ...any) (sql.Result, error) {
 	return tx.ExecContext(ctx, s.bind(q), args...)
 }
 
-func (s *SQL) query(ctx context.Context, tx *sql.Tx, q string, args ...any) (*sql.Rows, error) {
+func (s *SQL) query(ctx context.Context, tx artifact.SQLHandle, q string, args ...any) (*sql.Rows, error) {
 	return tx.QueryContext(ctx, s.bind(q), args...)
 }
 
 // declared reads the namespace's declaration inside tx. Databases provisioned
 // before the index tables existed have no declaration until init runs again.
-func (s *SQL) declared(ctx context.Context, tx *sql.Tx, lock string) ([]string, bool, error) {
+func (s *SQL) declared(ctx context.Context, tx artifact.SQLHandle, lock string) ([]string, bool, error) {
 	if !s.exist.Load() {
 		var n int
 		if err := s.queryRow(ctx, tx, s.TablesExist).Scan(&n); err != nil {
@@ -87,7 +87,7 @@ func (s *SQL) declared(ctx context.Context, tx *sql.Tx, lock string) ([]string, 
 
 // Admit indexes a record that PutTx has just inserted, when the namespace
 // declares paths. Callers run it in the same transaction as the insert.
-func (s *SQL) Admit(ctx context.Context, tx *sql.Tx, id string, capsule []byte, class artifact.Class) error {
+func (s *SQL) Admit(ctx context.Context, tx artifact.SQLHandle, id string, capsule []byte, class artifact.Class) error {
 	paths, ok, err := s.declared(ctx, tx, s.LockShared)
 	if err != nil || !ok {
 		return err
@@ -95,7 +95,7 @@ func (s *SQL) Admit(ctx context.Context, tx *sql.Tx, id string, capsule []byte, 
 	return s.add(ctx, tx, paths, id, capsule, class)
 }
 
-func (s *SQL) add(ctx context.Context, tx *sql.Tx, paths []string, id string, capsule []byte, class artifact.Class) error {
+func (s *SQL) add(ctx context.Context, tx artifact.SQLHandle, paths []string, id string, capsule []byte, class artifact.Class) error {
 	extracted, err := Extract(capsule, paths, class)
 	if err != nil {
 		return err
@@ -138,7 +138,7 @@ func (s *SQL) add(ctx context.Context, tx *sql.Tx, paths []string, id string, ca
 // otherwise Admit's locking read waits on the uncommitted declaration row and
 // then indexes the record itself. This needs no gap locks, so it holds under
 // READ COMMITTED too.
-func (s *SQL) Declare(ctx context.Context, tx *sql.Tx, paths []string) error {
+func (s *SQL) Declare(ctx context.Context, tx artifact.SQLHandle, paths []string) error {
 	normalized, err := NormalizePaths(paths)
 	if err != nil {
 		return err
@@ -160,7 +160,7 @@ func (s *SQL) Declare(ctx context.Context, tx *sql.Tx, paths []string) error {
 }
 
 // Reindex replaces the declaration and rebuilds the index inside tx.
-func (s *SQL) Reindex(ctx context.Context, tx *sql.Tx, paths []string) error {
+func (s *SQL) Reindex(ctx context.Context, tx artifact.SQLHandle, paths []string) error {
 	normalized, err := NormalizePaths(paths)
 	if err != nil {
 		return err
@@ -186,7 +186,7 @@ func (s *SQL) Reindex(ctx context.Context, tx *sql.Tx, paths []string) error {
 
 // backfill indexes the stored records in creation order. A record whose
 // Capsule bytes no longer decode is left out; Get reports it as corrupt.
-func (s *SQL) backfill(ctx context.Context, tx *sql.Tx, paths []string) (err error) {
+func (s *SQL) backfill(ctx context.Context, tx artifact.SQLHandle, paths []string) (err error) {
 	type stored struct {
 		id      string
 		capsule []byte
@@ -220,7 +220,7 @@ func (s *SQL) backfill(ctx context.Context, tx *sql.Tx, paths []string) (err err
 }
 
 // Find answers q inside tx.
-func (s *SQL) Find(ctx context.Context, tx *sql.Tx, q artifact.Query) (_ artifact.Page, err error) {
+func (s *SQL) Find(ctx context.Context, tx artifact.SQLHandle, q artifact.Query) (_ artifact.Page, err error) {
 	paths, ok, err := s.declared(ctx, tx, "")
 	if err != nil {
 		return artifact.Page{}, err

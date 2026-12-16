@@ -44,6 +44,10 @@ type capsuleExporter struct {
 	entries  int
 	maxBytes int64
 	openSink func(path string) (io.WriteCloser, error)
+	// openLedger opens the ledger_path sink. An append to a ledger is atomic, so
+	// a failed one leaves nothing and later records are still appended.
+	openLedger func(path string) (io.WriteCloser, error)
+	atomic     bool
 
 	// queueMu guards queue and closed, and is held only to admit one record
 	// (a non-blocking send) or to close the queue: never across conversion,
@@ -65,7 +69,8 @@ type capsuleExporter struct {
 func newExporter(config *Config, logger *zap.Logger) *capsuleExporter {
 	return &capsuleExporter{
 		config: config, logger: logger, entries: queueEntries, maxBytes: queueBytes,
-		openSink: func(path string) (io.WriteCloser, error) { return openOutput(path) },
+		openSink:   func(path string) (io.WriteCloser, error) { return openOutput(path) },
+		openLedger: openLedgerSink,
 	}
 }
 
@@ -90,7 +95,13 @@ func (e *capsuleExporter) start(_ context.Context, _ component.Host) error {
 	if err != nil {
 		return err
 	}
-	sink, err := e.openSink(e.config.OutputPath)
+	var sink io.WriteCloser
+	if e.config.LedgerPath != "" {
+		e.atomic = true
+		sink, err = e.openLedger(e.config.LedgerPath)
+	} else {
+		sink, err = e.openSink(e.config.OutputPath)
+	}
 	if err != nil {
 		return err
 	}
@@ -153,7 +164,11 @@ func (e *capsuleExporter) shutdown(ctx context.Context) error {
 		return ctx.Err()
 	}
 	if e.writeErr != nil {
-		e.logger.Error("capsule output write failed; no record was written after it", zap.Error(e.writeErr))
+		if e.atomic {
+			e.logger.Error("capsule ledger append failed; the record was not written and later ones were still tried", zap.Error(e.writeErr))
+		} else {
+			e.logger.Error("capsule output write failed; no record was written after it", zap.Error(e.writeErr))
+		}
 	}
 	c := e.Counts()
 	e.logger.Info("capsule exporter totals",
@@ -246,8 +261,12 @@ func (e *capsuleExporter) run(sink io.WriteCloser) {
 			continue
 		}
 		if _, err := sink.Write(line); err != nil {
-			broken = true
-			e.writeErr = err
+			// A file may end in a partial line, so it stops; a ledger append
+			// leaves nothing behind, so the next record is still tried.
+			broken = !e.atomic
+			if e.writeErr == nil {
+				e.writeErr = err
+			}
 			e.counts.failed.Add(1)
 			continue
 		}

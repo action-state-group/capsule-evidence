@@ -271,3 +271,34 @@ func TestSQLiteIndexDamagedRows(t *testing.T) {
 	assert.ErrorIs(t, store.InitIndex(t.Context(), []string{"a", "a"}), artifact.ErrInvalid)
 	assert.ErrorIs(t, store.Reindex(t.Context(), []string{"a", "a"}), artifact.ErrInvalid)
 }
+
+func TestSQLitePutOnJoinsAnyHandleAndRollsBackWithIt(t *testing.T) {
+	db := openTestDB(t)
+	record, pub := testutil.Record(t, "sqlite-puton")
+	store, err := sqlitestore.New(db, "test-puton", []ed25519.PublicKey{pub})
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+
+	// A *sql.Conn inside BEGIN stands for the handle another library hands out.
+	// The pool has one connection, so each transaction ends before the next read.
+	within := func(end string) {
+		conn, err := db.Conn(t.Context())
+		require.NoError(t, err)
+		defer conn.Close()
+		_, err = conn.ExecContext(t.Context(), "BEGIN IMMEDIATE")
+		require.NoError(t, err)
+		require.NoError(t, store.PutOn(t.Context(), conn, record))
+		_, err = conn.ExecContext(t.Context(), end)
+		require.NoError(t, err)
+	}
+	within("ROLLBACK")
+	_, err = store.Get(t.Context(), record.CapsuleID)
+	assert.ErrorIs(t, err, artifact.ErrNotFound, "a rolled-back handle leaves no record")
+
+	within("COMMIT")
+	got, err := store.Get(t.Context(), record.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, record.Capsule, got.Capsule)
+
+	assert.ErrorIs(t, store.PutOn(t.Context(), nil, record), artifact.ErrInvalid)
+}
