@@ -34,11 +34,17 @@ COUNTERPARTY = ["record", "exchange", "correlation", "deal_half", "adjudication"
 CORROBORATION = "c545ac977a0bb17f297a5fb4857909d3d81aa63ea7127ab149caa00e470feeb8"
 SERVICE_3 = "1021d0c12dbea1c1ff288edc30d4f05197c64e7615796f41d17ade7467ea5780"
 SERVICE_4 = "33321827c0e8678cc16cd41f54e9e6bcb0f9d9dcd71e4d4019c39ecbdf6a3d3b"
+# service_history/5 and /6, the definitions a key minted for inference-service-history/3 serves (a key serves
+# one revision, ISH s6.1 item 10): service-history-5.json and -6.json at capsules-plugin
+# 492150332f37f3dd9e6f96c2fa94a42fee517d5b (evidencebook#1907).
+SERVICE_5 = "6754b001c66fb1da12fd15cdca72fcef79bc8616577ac546ec1419efd54be0f9"
+SERVICE_6 = "6e425072c717375f2dae0e57a037fdf5fee0f77863f3ae0d38e10f8fab11dc98"
 SETTLEMENT = "4bb371d34b195831017aff7da15cec952f0dbdb053da323b762fe44a839103db"
 UNRESOLVED = "ab" * 32
 KNOWN = [{"digest": d, "definition": f"Mesh-LLM/capsules-plugin derivations/{f}"}
          for d, f in [(CORROBORATION, "exchange-corroboration-1.json"), (SERVICE_3, "service-history-3.json"),
-                      (SERVICE_4, "service-history-4.json"), (SETTLEMENT, "settlement-disclosure-1.json")]]
+                      (SERVICE_4, "service-history-4.json"), (SERVICE_5, "service-history-5.json"),
+                      (SERVICE_6, "service-history-6.json"), (SETTLEMENT, "settlement-disclosure-1.json")]]
 
 
 def budget(asks=None, shared=None):
@@ -233,8 +239,13 @@ def disclosure(name, holder, **over):
 ALL_RECORDS = ["record", "exchange", "correlation"]
 
 
-def shape(name, policy, **reads):
-    return {"name": name, "policy": policy, "policy_digest": sha(rfc8785.dumps(policy)), "reads": reads}
+def shape(name, policy, served=None, **reads):
+    # `served` is the book's own input to the reader, beside `policy` and `reads` (never inside them): the
+    # Service History definitions the key serves, which the earlier member does not say.
+    out = {"name": name, "policy": policy, "policy_digest": sha(rfc8785.dumps(policy)), "reads": reads}
+    if served:
+        out["service_history_served"] = served
+    return out
 
 
 def person_reads(budget_asks, name="evidencebook default v1", holder="person"):
@@ -252,10 +263,19 @@ SHAPES = [
     shape("mesh plugin, all off", mesh(share_history_segments="off", share_record_at_completion="off",
                                        share_adjudications="off", share_exchange_corroboration="off"),
           stranger=STRANGER, identified=[], counterparty=[CORROBORATION], kept_as_settings=["advertise_evidence_requests"]),
+    # The counterparty of these two shapes is what the migration table reads, not the full signed tier: a
+    # counterparty is answered the Service History the responder serves with the switch off too, and a member
+    # lists those in counterparty (profile section 3), but an earlier policy does not say which definitions the
+    # key serves, so `reads` does not claim them (evidencebook#1907, Sherlock2).
     # Sharing Service History reads the Service History definitions into identified, and no other
     # definition a reader holds: not the settlement count, which no earlier member states.
-    shape("mesh plugin sharing Service History", mesh(share_standard_history="on"), stranger=STRANGER,
-          identified=[SERVICE_3, SERVICE_4, CORROBORATION],
+    shape("mesh plugin sharing Service History", mesh(share_standard_history="on"), served=[SERVICE_3, SERVICE_4],
+          stranger=STRANGER, identified=[SERVICE_3, SERVICE_4, CORROBORATION],
+          counterparty=ALL_RECORDS + ["deal_half", "adjudication", CORROBORATION],
+          kept_as_settings=["advertise_evidence_requests"]),
+    # A key minted for inference-service-history/3 serves service_history/5 and /6 instead, never /3 or /4.
+    shape("mesh plugin sharing Service History, /3 key", mesh(share_standard_history="on"),
+          served=[SERVICE_5, SERVICE_6], stranger=STRANGER, identified=[SERVICE_5, SERVICE_6, CORROBORATION],
           counterparty=ALL_RECORDS + ["deal_half", "adjudication", CORROBORATION],
           kept_as_settings=["advertise_evidence_requests"]),
     shape("capsule-cli", {"stranger_safe": ["history_card/2"]}, stranger=["history_card/2"]),

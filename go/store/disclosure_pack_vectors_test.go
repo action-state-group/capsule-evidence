@@ -132,6 +132,10 @@ func TestDisclosurePackReadsEarlierShapes(t *testing.T) {
 		Policy       json.RawMessage `json:"policy"`
 		PolicyDigest string          `json:"policy_digest"`
 		Reads        json.RawMessage `json:"reads"`
+		// ServiceHistoryServed is the book's own input: the Service History
+		// definitions its key serves (a key serves one revision), which the earlier
+		// member does not say. A shape without it reads every known definition.
+		ServiceHistoryServed []string `json:"service_history_served"`
 	}
 	readPackVector(t, "shapes.json", &shapes)
 	require.NotEmpty(t, shapes)
@@ -148,6 +152,12 @@ func TestDisclosurePackReadsEarlierShapes(t *testing.T) {
 			// loop's join.sh makes a node whose responder has no
 			// standard-history source; every other shape's book answers it.
 			book := defs
+			if len(s.ServiceHistoryServed) > 0 {
+				for _, d := range s.ServiceHistoryServed {
+					require.Contains(t, serviceHistory, d, "a served definition is a known one")
+				}
+				book.ServiceHistory = s.ServiceHistoryServed
+			}
 			book.StandardHistory = s.Name != "loop join.sh default SharePolicy"
 			r, err := ReadEarlierPolicy(s.Policy, book)
 			require.NoError(t, err)
