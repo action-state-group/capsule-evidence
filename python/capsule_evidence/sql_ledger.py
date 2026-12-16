@@ -482,6 +482,10 @@ class SqlLedger:
         path = directory / DATABASE_FILE
         if any((directory / old).exists() for old in _OLD_LEDGER_FILES):
             raise RefusedError(f"{directory} holds an older ledger")
+        if (directory / "ledger.db.tmp").exists():
+            raise RefusedError(
+                f"an import into {directory} was interrupted; run capsule-evidence ledger import --sql {directory} {directory} again"
+            )
         if not path.exists():
             if not create:
                 raise OpenError(f"no ledger in {directory}")
