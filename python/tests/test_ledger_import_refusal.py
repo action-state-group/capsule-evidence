@@ -122,3 +122,32 @@ def test_the_source_is_never_a_destination(tmp_path):
     with pytest.raises(migrate.ImportRefused, match="is the source"):
         migrate.import_to_sql(store, store)
     assert os.path.exists(store / "manifest.json")
+
+
+def test_the_import_says_how_to_seal_to_a_copy_that_is_not_the_default(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    assert cli.main(["ledger", "import", str(flat), "copy"]) == 0
+    assert "CAPSULE_LEDGER=copy" in capsys.readouterr().out
+    assert cli.main(["ledger", "import", str(flat), "capsule-ledger"]) == 0
+    assert "CAPSULE_LEDGER" not in capsys.readouterr().out
+
+
+def test_a_store_refusal_says_not_to_import_twice(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ledger_store.create_store(tmp_path / "capsule-ledger", lines=[])
+    _enforce_refusal(monkeypatch)
+    assert "do not import again" in _refusal_text()
+
+
+def test_the_cll_store_import_says_the_store_takes_no_new_records_and_the_two_kinds_exclude_each_other(
+    tmp_path, capsys
+):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
+    out = capsys.readouterr().out
+    assert "takes no new records" in out and "signs with" not in out
+    with pytest.raises(SystemExit):
+        cli.main(["ledger", "import", "--sql", "--cll-store", str(flat), str(tmp_path / "t")])

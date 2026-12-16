@@ -264,7 +264,9 @@ def _print_first_run_disclosure_once(
         lines.append(
             f"  - WITNESS: a signed checkpoint of the log (its size, a root hash, a "
             f"timestamp — no capsule content) is POSTed to {display} at its "
-            "/checkpoints route once enough ledger entries accumulate. Disable "
+            "/checkpoints route once enough ledger entries accumulate; a SQL ledger sends it only "
+            "if that witness's key is in the witnesses.json that CAPSULE_WITNESS_DIRECTORY names, "
+            "and nothing otherwise. Disable "
             "with witness=False or CAPSULE_WITNESS=off."
         )
     lines.append(

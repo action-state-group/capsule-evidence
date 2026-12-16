@@ -281,7 +281,8 @@ def _refusal(path: Path) -> str:
     return (
         f"{path} is an older ledger and takes no new records; reading it keeps working. "
         f"To move it to a SQL ledger: capsule-evidence ledger import --sql {path} {target}, then seal with "
-        f'ledger="{target}" or set CAPSULE_LEDGER={target}'
+        f'ledger="{target}" or set CAPSULE_LEDGER={target}. If you already moved it, do not import again: '
+        "set CAPSULE_LEDGER to that ledger."
     )
 
 

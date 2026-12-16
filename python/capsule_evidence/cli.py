@@ -148,6 +148,15 @@ def _cmd_ledger_append_result(args: argparse.Namespace) -> int:
     return 0
 
 
+def _is_default_ledger(dest) -> bool:
+    """Whether ``dest`` is the ``./capsule-ledger`` a seal() with no ledger writes."""
+    import os
+
+    from .ledger_layout import DEFAULT_STORE
+
+    return os.path.realpath(os.fspath(dest)) == os.path.realpath(DEFAULT_STORE)
+
+
 def _cmd_ledger_import(args: argparse.Namespace) -> int:
     from .ledger_migrate import ImportRefused, import_ledger, import_to_sql
 
@@ -163,6 +172,10 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 + f"{total} line(s) from {report.source} into the SQL ledger {where}"
             )
             print(f"{report.source} is unchanged and stays readable.")
+            if not _is_default_ledger(args.store):
+                print(
+                    f'To seal to it, pass ledger="{where}" or set CAPSULE_LEDGER={where} everywhere you seal.'
+                )
             if report.key_copied:
                 print(f"copied the producer key to {report.key_copied}")
             if report.key_differs:
@@ -218,13 +231,12 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
         if report.key_source not in ("default", "new"):
             note += f" (while {report.key_source} is set, seal() signs with that key instead)"
         print(note)
-    if report.key_source == "default":
-        print(f"seal() to this store signs with {report.key_in_use}")
-    elif report.key_source:
+    if report.key_source and report.key_source != "default":
         if report.key_source != "new":
-            print(f"seal() signs with {report.key_in_use}, the key {report.key_source} names")
+            print(f"the producer key is {report.key_in_use}, the key {report.key_source} names")
         else:
-            print("no producer key was found for the old ledger; the first seal() to this store creates a new one")
+            print("no producer key was found for the old ledger")
+    print("This store takes no new records: it is for tools that read an older store. Use `ledger import --sql` for a ledger you seal to.")
     print(
         "The old checkpoints' roots match the store's prefix. Witnessing starts a new log for the store "
         f"(its log id is its path); the old file's witness receipts still verify against {report.source}, "
@@ -293,12 +305,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="copy an older ledger (a flat ledger.jsonl or a ledger store) into a new SQL ledger, one way; "
         "the source is left as it is. Then seal with ledger=DEST or set CAPSULE_LEDGER=DEST",
     )
-    imp.add_argument(
+    kind = imp.add_mutually_exclusive_group()
+    kind.add_argument(
         "--sql",
         action="store_true",
         help="import into a SQL ledger (the default; accepted for scripts that name it)",
     )
-    imp.add_argument(
+    kind.add_argument(
         "--cll-store",
         action="store_true",
         help="copy a flat ledger into an older ledger store instead (it takes no new records; for tools that read one)",

@@ -376,7 +376,7 @@ def test_the_key_report_names_an_override_and_a_missing_key(tmp_path, capsys, mo
     flat = tmp_path / "ledger.jsonl"
     flat.write_text(json.dumps({"capsule_id": _cid("a")}) + "\n")
     assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "s")]) == 0
-    assert "creates a new one" in capsys.readouterr().out
+    assert "no producer key was found" in capsys.readouterr().out
     monkeypatch.setenv("CAPSULE_SIGNING_KEY_PATH", str(tmp_path / "kms.pem"))
     assert cli.main(["ledger", "import", "--cll-store", str(flat), str(tmp_path / "t")]) == 0
     assert "the key CAPSULE_SIGNING_KEY_PATH names" in capsys.readouterr().out
