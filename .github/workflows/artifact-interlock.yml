@@ -59,7 +59,7 @@ jobs:
         format: [jsonl, sqlite, mysql, postgres]
     services:
       mysql:
-        image: mysql:8.4
+        image: mirror.gcr.io/library/mysql:8.4
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
           # Not UTC, so a backend writing local time instead of
@@ -73,7 +73,7 @@ jobs:
           --health-timeout=5s
           --health-retries=20
       postgres:
-        image: postgres:17
+        image: mirror.gcr.io/library/postgres:17
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
