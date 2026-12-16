@@ -169,6 +169,13 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     + f"{total} line(s) from {report.source} into the SQL ledger {where}"
                 )
                 print(f"{report.source} is unchanged and stays readable.")
+            if report.key_copied:
+                print(f"copied the producer key to {report.key_copied}")
+            if report.key_differs:
+                print(
+                    f"note: {report.store_key} was already there and is not the old ledger's key, so records sealed "
+                    "to the new ledger with it carry a different producer identity"
+                )
             print(
                 "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
                 "sent to a witness again."

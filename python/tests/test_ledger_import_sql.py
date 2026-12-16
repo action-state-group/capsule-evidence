@@ -225,3 +225,31 @@ def test_a_signed_padding_does_not_hide_a_held_capsule_in_the_report(tmp_path):
     _flat(source, [padding, bad, badly_signed])
     report = migrate.import_to_sql(source, tmp_path / "new")
     assert report.held_as_entry == 2  # unsigned padding is expected; the bad capsule and the badly signed padding are not
+
+
+def test_a_rerun_keeps_the_declared_index_paths(tmp_path):
+    from capsule_evidence import ledger_store
+
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    ledger_store.append_line(store, json.dumps(_line(1, x="v"), separators=(",", ":")))
+    (store / "lookup_config.json").write_text(json.dumps({"correlation_fields": ["x"]}))
+    migrate.import_to_sql(store, tmp_path / "new")
+    assert migrate.import_to_sql(store, tmp_path / "new").already
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.ids_where({"x": "v"}) == []  # declared (an undeclared path raises), nothing indexed yet
+
+
+def test_a_key_that_cannot_be_placed_refuses_the_import_before_anything_is_committed(tmp_path, monkeypatch):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0)])
+    (tmp_path / "old.jsonl.signing_key.pem").write_text("key")
+
+    def refuse(*args, **kwargs):
+        raise migrate.ImportRefused("the key appeared meanwhile", [])
+
+    monkeypatch.setattr(migrate, "_publish_key", refuse)
+    with pytest.raises(migrate.ImportRefused):
+        migrate.import_to_sql(source, tmp_path / "new")
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.count() == 0
