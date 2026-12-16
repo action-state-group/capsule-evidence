@@ -172,17 +172,20 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 + f"{total} line(s) from {report.source} into the SQL ledger {where}"
             )
             print(f"{report.source} is unchanged and stays readable.")
-            if not _is_default_ledger(args.store):
+            if "://" in str(args.store):
+                print(
+                    "To seal to it, pass the same database URL (with its #name) as ledger= or set it as "
+                    "CAPSULE_LEDGER everywhere you seal."
+                )
+            elif not _is_default_ledger(args.store):
                 print(
                     f'To seal to it, pass ledger="{where}" or set CAPSULE_LEDGER={where} everywhere you seal.'
                 )
-            if report.key_copied:
-                print(f"copied the producer key to {report.key_copied}")
-            if report.key_differs:
-                print(
-                    f"note: {report.store_key} was already there and is not the old ledger's key, so records sealed "
-                    "to the new ledger with it carry a different producer identity"
-                )
+            print(
+                "No key is copied: the new ledger signs with a new producer key. Keep the old ledger's "
+                ".signing_key.pem and .signing_key.pub.pem files, and set CAPSULE_SIGNING_KEY_PATH to the old key "
+                "file to verify the old checkpoints once the old ledger is gone."
+            )
             print(
                 "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
                 "sent to a witness again."

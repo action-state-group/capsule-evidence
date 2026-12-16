@@ -292,30 +292,6 @@ def import_ledger(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     return report
 
 
-def _carry_keys(source: Path, dest: Path, report: ImportReport, created: list[Path] | None = None) -> None:
-    """The producer key and the public keys kept beside the old ledger go
-    beside the new one (as ``import_ledger`` does), so the imported records and
-    checkpoints still verify and new records are signed by the same identity."""
-    from .signing import _default_key_path
-
-    source_key, dest_key = _source_key(source), _default_key_path(dest)
-    if source_key.is_file() and not dest_key.exists():
-        _publish_key(source_key, dest_key)
-        report.key_copied = dest_key
-        if created is not None:
-            created.append(dest_key)
-    elif source_key.is_file() and dest_key.is_file():
-        report.key_differs = source_key.read_bytes() != dest_key.read_bytes()
-    from .keys import public_key_path
-
-    public = public_key_path(dest_key)
-    if created is not None and not public.exists():
-        created.append(public)
-    _carry_public_keys(source, dest_key)
-    report.store_key = dest_key
-    report.key_in_use, report.key_source = _key_in_use(dest_key)
-
-
 def _carry_public_keys(source: Path, dest_key: Path) -> None:
     """The public keys the source ledger's readers find (beside its own key
     file and the ``CAPSULE_SIGNING_KEY_PATH`` one, with their rotation history)
@@ -477,12 +453,11 @@ class _Staged:
     rename, so the destination appears whole or not at all: a process killed
     meanwhile leaves only a hidden sibling directory, never an empty ledger
     that the next seal would take for the default. A failed import removes the
-    staging directory and the key files this run itself created."""
+    staging directory."""
 
     def __init__(self, dest: Path) -> None:
         self.dest = dest
         self.path = dest.parent / f".{dest.name}.importing-{secrets.token_hex(4)}"
-        self.created: list[Path] = []
 
     def begin(self) -> None:
         os.mkdir(self.path)
@@ -510,8 +485,6 @@ class _Staged:
 
     def rollback(self) -> None:
         shutil.rmtree(self.path, ignore_errors=True)
-        for path in self.created:
-            path.unlink(missing_ok=True)
 
 
 def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportReport:
@@ -615,10 +588,7 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
             if held > len(records) or (local and not fresh and held != len(records)):
                 # A local ledger that exists is only ever re-read, never written to.
                 raise ImportRefused(f"{where} already holds other entries; import needs a new destination", [])
-            if fresh:
-                # Before the records, into a destination nothing else can see yet.
-                _carry_keys(source, Path(os.fspath(dest)), report, staged.created)
-            if fields and (fresh or held == 0):
+            if fields and (fresh or (not local and held == 0)):
                 # The old store's correlation fields become declared index paths
                 # (its `consequential` fsync flag has no meaning here and is not
                 # kept), on a ledger this run made or an empty one a database

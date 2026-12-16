@@ -240,16 +240,10 @@ def test_a_rerun_keeps_the_declared_index_paths(tmp_path):
         assert ledger.ids_where({"x": "v"}) == []  # declared (an undeclared path raises), nothing indexed yet
 
 
-def test_a_key_that_cannot_be_placed_refuses_the_import_before_anything_is_committed(tmp_path, monkeypatch):
+def test_the_import_copies_no_key(tmp_path):
     source = tmp_path / "old.jsonl"
     _flat(source, [_line(0)])
     (tmp_path / "old.jsonl.signing_key.pem").write_text("key")
-
-    def refuse(*args, **kwargs):
-        raise migrate.ImportRefused("the key appeared meanwhile", [])
-
-    monkeypatch.setattr(migrate, "_publish_key", refuse)
-    with pytest.raises(migrate.ImportRefused):
-        migrate.import_to_sql(source, tmp_path / "new")
-    with SqlLedger.open(tmp_path / "new") as ledger:
-        assert ledger.count() == 0
+    migrate.import_to_sql(source, tmp_path / "new")
+    assert not (tmp_path / "new.signing_key.pem").exists()
+    assert (tmp_path / "old.jsonl.signing_key.pem").read_text() == "key"

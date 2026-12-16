@@ -468,16 +468,17 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
         &signer
     ));
 
-    // A statement under another algorithm (ML-DSA needs a key this reader is
-    // not given) is judged by its shape, never by a signature size alone.
+    // An ML-DSA statement with the right sizes but no checkpoint payload is not a
+    // stamp: the library requires the payload before it will name only a missing
+    // key. Neither is a wrong signature size or an unknown algorithm.
     let mut ml = line.clone();
-    ml["checkpoint_cose"] = statement_with(-49, 3309).into();
-    assert!(!counts_towards_the_cadence(ml.clone(), &forged, &signer));
-    // The wrong signature size for the algorithm, or an unknown algorithm, is not a stamp.
-    ml["checkpoint_cose"] = statement_with(-49, 8).into();
-    assert!(counts_towards_the_cadence(ml.clone(), &forged, &signer));
-    ml["checkpoint_cose"] = statement_with(-7, 3309).into();
-    assert!(counts_towards_the_cadence(ml, &forged, &signer));
+    for (alg, size) in [(-49, 3309), (-49, 8), (-7, 3309)] {
+        ml["checkpoint_cose"] = statement_with(alg, size).into();
+        assert!(
+            counts_towards_the_cadence(ml.clone(), &forged, &signer),
+            "alg {alg}, signature of {size} bytes"
+        );
+    }
 
     let tampered_dir = tempfile::tempdir().unwrap();
     let tampered = open(tampered_dir.path());

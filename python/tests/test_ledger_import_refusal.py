@@ -85,17 +85,45 @@ def test_a_failed_import_removes_what_it_created_and_the_old_default_stays_the_d
     monkeypatch.chdir(tmp_path)
     flat = tmp_path / "ledger.jsonl"
     flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
-    (tmp_path / "ledger.jsonl.signing_key.pem").write_text("key")
 
     def fail(*args, **kwargs):
-        raise OSError("the key could not be placed")
+        raise OSError("the records could not be placed")
 
-    monkeypatch.setattr(migrate, "_publish_key", fail)
+    monkeypatch.setattr("capsule_evidence.sql_ledger.SqlLedger.append_many", fail)
     with pytest.raises(OSError):
         migrate.import_to_sql(flat, tmp_path / "capsule-ledger")
     assert not (tmp_path / "capsule-ledger").exists()
-    assert not (tmp_path / "capsule-ledger.signing_key.pem").exists()
+    assert not [p for p in tmp_path.iterdir() if ".importing-" in p.name]
     assert ledger_layout.resolve_ledger().layout == "flat"
+
+
+def test_an_empty_source_never_rewrites_the_index_of_an_existing_local_ledger(tmp_path):
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    (store / "lookup_config.json").write_text(json.dumps({"correlation_fields": ["x.y"]}))
+    with SqlLedger.open(tmp_path / "mine", create=True) as ledger:
+        ledger.declare_index(["a.b"])
+    migrate.import_to_sql(store, tmp_path / "mine")  # nothing to write: a no-op, not a rewrite
+    with SqlLedger.open(tmp_path / "mine") as ledger:
+        assert ledger.ids_where({"a.b": "v"}) == []  # still declared
+        from capsule_evidence.artifact.record import InvalidError
+
+        with pytest.raises(InvalidError):
+            ledger.ids_where({"x.y": "v"})
+
+
+def test_a_database_destination_hint_names_no_url_and_does_not_invent_a_directory(tmp_path, monkeypatch, capsys):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    monkeypatch.setattr(
+        migrate, "import_to_sql", lambda source, dest: migrate.ImportReport(source=flat, store=None, imported={"entry": 1})
+    )
+    assert cli.main(["ledger", "import", str(flat), "postgresql://u:pw@h/db#ledger"]) == 0
+    out = capsys.readouterr().out
+    assert "pw" not in out and "a database ledger" in out and 'ledger="a database ledger"' not in out
+    assert "same database URL" in out
 
 
 def test_a_second_import_to_the_same_new_directory_does_not_redeclare_the_index(tmp_path):

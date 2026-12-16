@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use capsule_evidence_artifact::{ArtifactError, Record, RecordClass, Store};
 use cll::checkpoint::{
-    cut_checkpoint, try_sign_checkpoint_digest, verify_checkpoint_cose_offline, CheckpointRecord,
-    CheckpointSigner,
+    checkpoint_outcome, cut_checkpoint, try_sign_checkpoint_digest, verify_checkpoint_cose_offline,
+    CheckpointOutcome, CheckpointRecord, CheckpointSigner,
 };
 use cll::log::{
     AppendInput, AppendOutcome, CheckpointState, Entry, EntryCounter, EntrySource, EntryStore,
@@ -278,9 +278,9 @@ fn is_bookkeeping(record: &Record) -> bool {
 /// algorithm its COSE statement names (never by a size alone): an Ed25519
 /// statement (`-8`, or the fully specified `-19`) is verified, together with
 /// the record's own signature, and must say the same checkpoint; an ML-DSA one
-/// (`-49`, `-50`) needs a key this reader is not given, so its shape is
-/// checked (a 32-byte key id, the algorithm's signature size, a statement that
-/// agrees where it decodes); any other algorithm is not a stamp. A stamp with
+/// (`-49`, `-50`) needs a key this reader is not given, so the library
+/// must find it well formed with only the covering key missing (a payload
+/// and claims included), and it must agree where it decodes; any other algorithm is not a stamp. A stamp with
 /// no statement is a JSON checkpoint signed by an Ed25519 key.
 fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json::Value>) -> bool {
     use coset::{iana::EnumI64, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable};
@@ -316,9 +316,9 @@ fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json
                 && checkpoint.verify_signature_offline()
         }
         -49 | -50 => {
-            let size = if alg == -49 { 3309 } else { 4627 };
-            sign1.protected.header.key_id.len() == 32
-                && sign1.signature.len() == size
+            // Well formed with a payload whose claims hold, and only the key to check
+            // the signature is missing: the library's own judgement, not a size test.
+            checkpoint_outcome(&bytes, None) == CheckpointOutcome::NoCoveringKey
                 && checked.decoded.as_ref().is_none_or(agrees)
         }
         _ => false,
