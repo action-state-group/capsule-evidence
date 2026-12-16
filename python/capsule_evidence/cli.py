@@ -50,7 +50,8 @@ Four rendering levels for the ledger:
     capsule-evidence bundle <ledger> -o FILE         — an Evidence Bundle for a
       (--exchange ID | --peer NODE |               third party, built by
        --since/--until TIME | --record ID |        agent-action-capsule's
-       --all) [--interval-from SEQ]                producer from a ledger.jsonl
+       --correlation ID | --all)                   producer from a ledger.jsonl
+      [--interval-from SEQ]
       [--closure-depth N] [--signing-key KEY.pem]  or a mesh ledger directory:
                                                     the records in scope, proven
                                                     under the signed checkpoint;
@@ -599,6 +600,13 @@ def _build_parser() -> argparse.ArgumentParser:
     bundle_p.add_argument("--since", metavar="TIME", default=None, help="records at or after TIME (ISO 8601)")
     bundle_p.add_argument("--until", metavar="TIME", default=None, help="records at or before TIME (ISO 8601)")
     bundle_p.add_argument("--record", metavar="CAPSULE_ID", default=None, help="one record")
+    bundle_p.add_argument(
+        "--correlation",
+        metavar="ID",
+        default=None,
+        help="the records of one business transaction: those whose whole value of action_id, decision_id, "
+        "effect.external_ref or chain.parent_capsule_id is ID (a prefix does not match)",
+    )
     bundle_p.add_argument(
         "--all",
         action="store_true",
@@ -1606,11 +1614,31 @@ def _mesh_fields(capsule: dict) -> dict:
     }
 
 
+#: The capsule members a ``--correlation`` identifier is compared with, by whole value: top-level
+#: ``action_id`` and ``decision_id``, ``effect.external_ref`` and ``chain.parent_capsule_id``.
+_CORRELATION_PATHS = (("action_id",), ("decision_id",), ("effect", "external_ref"), ("chain", "parent_capsule_id"))
+
+
+def _correlated(capsule: dict, identifier: str) -> bool:
+    """Whether the capsule carries ``identifier`` as the whole value of a correlation member. The same
+    whole-value rule a responder applies to an Evidence Request correlation subject; a member of the
+    same name elsewhere (inside an attestation or a disclosed original) is not one."""
+    for path in _CORRELATION_PATHS:
+        value = capsule
+        for name in path:
+            value = value.get(name) if isinstance(value, dict) else None
+        if isinstance(value, str) and value == identifier:
+            return True
+    return False
+
+
 def _in_scope(capsule: dict, args: argparse.Namespace) -> bool:
     if args.all:
         return True
     if args.record:
         return capsule.get("capsule_id") == args.record
+    if args.correlation:
+        return _correlated(capsule, args.correlation)
     if args.exchange:
         return _mesh_fields(capsule)["exchange_id"] == args.exchange
     if args.peer:
@@ -1750,11 +1778,18 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
     from .evidence_bundle import PaddingSource, checkpoint_witnesses
     from .keys import cose_keys, ledger_public_keys, thumbprints
 
-    scopes = [bool(args.exchange), bool(args.peer), bool(args.since or args.until), bool(args.record), args.all]
+    scopes = [
+        bool(args.exchange),
+        bool(args.peer),
+        bool(args.since or args.until),
+        bool(args.record),
+        bool(args.correlation),
+        args.all,
+    ]
     if sum(scopes) != 1:
         print(
             "bundle: name exactly one scope: --exchange ID, --peer NODE, --since/--until TIME, "
-            "--record ID, or --all (the whole log, every counterparty)",
+            "--record ID, --correlation ID, or --all (the whole log, every counterparty)",
             file=sys.stderr,
         )
         return 1

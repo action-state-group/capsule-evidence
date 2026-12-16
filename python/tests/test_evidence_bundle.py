@@ -1067,3 +1067,78 @@ def test_padding_of_tells_padding_from_a_record_in_a_legacy_ledger(tmp_path, mon
     found = padding_of(log, padding["capsule_id"])
     assert found is not None and found["record_type"] == "padding" and found["capsule_id"] == padding["capsule_id"]
     assert padding_of(log, record_id) is None
+
+
+# -- bundle --correlation (#943) ---------------------------------------------------
+
+
+@pytest.fixture
+def purchases(tmp_path, monkeypatch):
+    """A SQL ledger of capsules a real seal() emitted: purchase P1 as two steps (action ids ``P1`` and
+    ``P1/2``, the second confirming the first), purchase P10, and a checkpoint over them."""
+    from capsule_evidence.signing import LocalKeypairSigner
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "led"
+    signer = LocalKeypairSigner(tmp_path / "led.signing_key.pem", algorithm="EdDSA")
+
+    def _seal(action, **kwargs):
+        return seal(None, action=action, operator="acme", anchor=False, ledger=path, signer=signer, **kwargs).capsule
+
+    first = _seal("pay", action_id="P1")
+    second = _seal("ship", action_id="P1/2", confirms=first["capsule_id"])
+    other = _seal("pay", action_id="P10")
+    with SqlLedger.open(str(path)) as ledger:
+        assert ledger.publish_checkpoint(signer, force=True) is not None
+    return path, first, second, other
+
+
+def _bundled_ids(capsys, path, tmp_path, *argv):
+    out = tmp_path / "corr.json"
+    code, stdout, err = _cli(capsys, path, *argv, "-o", out)
+    return code, stdout, err, ([r["capsule_id"] for r in json.loads(out.read_text())["records"]] if code == 0 else [])
+
+
+def test_a_correlation_selects_by_the_whole_value_of_action_id(purchases, tmp_path, capsys):
+    path, first, second, other = purchases
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", "P1")
+    assert code == 0, err
+    assert ids == [first["capsule_id"]]  # neither P1/2 (a prefix match) nor P10
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", "P1/2")
+    assert code == 0, err
+    assert ids == [second["capsule_id"]]
+
+
+def test_a_correlation_selects_the_records_chained_to_a_parent(purchases, tmp_path, capsys):
+    path, first, second, _ = purchases
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", first["capsule_id"])
+    assert code == 0, err
+    assert ids == [second["capsule_id"]]  # the child names the parent; the parent does not name itself
+
+
+def test_a_correlation_that_matches_nothing_is_an_empty_scope(purchases, tmp_path, capsys):
+    path, *_ = purchases
+    code, _, err, _ = _bundled_ids(capsys, path, tmp_path, "--correlation", "P")
+    assert code == 1 and "no record in scope" in err
+
+
+def test_a_correlation_is_one_scope_among_the_exclusive_ones(purchases, tmp_path, capsys):
+    path, first, *_ = purchases
+    code, _, err, _ = _bundled_ids(capsys, path, tmp_path, "--correlation", "P1", "--record", first["capsule_id"])
+    assert code == 1 and "exactly one scope" in err and "--correlation" in err
+
+
+def test_the_correlation_members_are_four_and_a_same_named_field_elsewhere_is_not_one():
+    from capsule_evidence.cli import _correlated
+    from capsule_evidence.produce import build
+    from capsule_evidence.produce.model import Effect
+
+    assert _correlated({"action_id": "X"}, "X") and _correlated({"decision_id": "X"}, "X")
+    assert _correlated({"chain": {"parent_capsule_id": "X", "relation": "confirms"}}, "X")
+    assert not _correlated({"model_attestation": {"action_id": "X"}, "chain": {"relation": "X"}}, "X")
+    assert not _correlated({"action_id": ["X"]}, "X") and not _correlated({"effect": "X"}, "X")
+    # The member the producer writes for a business reference (produce/build.py:368) is where it is read.
+    effect = Effect(type="payment", status="dispatched", irreversibility_class="irreversible", external_ref="order-7")
+    assert _correlated({"effect": build._effect_map(effect)}, "order-7")
+    assert not _correlated({"effect": build._effect_map(effect)}, "order-")
