@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -960,14 +961,15 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) {
 // that names no command, an ordinary `doctor` (which lists the plugins) and no
 // word at all, needs all of them. root holds the core commands only.
 func selectPlugins(root *cobra.Command, args []string) pluginSelection {
-	word, version, installCheck := rootWord(args)
+	word, f := rootWord(args)
 	switch {
 	case word == "":
-		if version {
+		// Only --version alone needs none; help lists the plugins.
+		if f.version && !f.help {
 			return pluginSelection{}
 		}
 		return selectAllPlugins
-	case word == "doctor" && installCheck:
+	case word == "doctor" && f.installCheck:
 		// doctor --install-check looks up the profile's owner itself.
 		return pluginSelection{}
 	case word == "doctor" || word == "plugin" || word == "help" || word == "completion":
@@ -979,14 +981,32 @@ func selectPlugins(root *cobra.Command, args []string) pluginSelection {
 	return pluginSelection{names: []string{word}}
 }
 
+// rootFlags is what the arguments say about the flags that decide a selection.
+type rootFlags struct {
+	help, version bool // given before the word (a bool flag's last value wins)
+	installCheck  bool // --install-check anywhere: doctor's own flag
+}
+
 // rootWord is the first word of args that is not a root flag (--profile and
-// its value are skipped, any other flag is not a word; "--" ends the search).
-// It also reports --version given before the word, and --install-check anywhere.
-func rootWord(args []string) (word string, version, installCheck bool) {
+// its value are skipped, any other flag is not a word; "--" ends the search),
+// and the flags that decide a selection, read as pflag reads a bool.
+func rootWord(args []string) (word string, f rootFlags) {
 	searching := true
+	boolValue := func(a, name string) (value, ok bool) {
+		if a == name {
+			return true, true
+		}
+		if v, found := strings.CutPrefix(a, name+"="); found {
+			b, err := strconv.ParseBool(v)
+			return b, err == nil
+		}
+		return false, false
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
-		installCheck = installCheck || a == "--install-check"
+		if v, ok := boolValue(a, "--install-check"); ok {
+			f.installCheck = v
+		}
 		if !searching {
 			continue
 		}
@@ -995,12 +1015,20 @@ func rootWord(args []string) (word string, version, installCheck bool) {
 			searching = false
 		case a == "--profile":
 			i++
-		case a == "--version":
-			version = true
+		case a == "-h":
+			f.help = true
+		case a == "-v":
+			f.version = true
 		case strings.HasPrefix(a, "-"):
+			if v, ok := boolValue(a, "--help"); ok {
+				f.help = v
+			}
+			if v, ok := boolValue(a, "--version"); ok {
+				f.version = v
+			}
 		default:
 			word, searching = a, false
 		}
 	}
-	return word, version && word == "", installCheck
+	return word, f
 }

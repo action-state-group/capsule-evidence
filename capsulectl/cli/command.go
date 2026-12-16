@@ -871,7 +871,11 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	addCheckpointCommands(logs)
 	root.AddCommand(NarrateByOutcome(doctorCommand(), doctorNarration))
 	root.AddCommand(pluginGroup())
-	if discover && !isPluginManagement(root, os.Args[1:]) {
+	managing := args
+	if managing == nil {
+		managing = os.Args[1:]
+	}
+	if discover && !isPluginManagement(root, managing) {
 		addPluginCommands(root, selectPlugins(root, args))
 	}
 	replaceCommands(root, extra)

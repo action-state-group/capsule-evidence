@@ -131,6 +131,14 @@ func TestPluginSelection(t *testing.T) {
 		{[]string{"--profile=x", "book"}, pluginSelection{names: []string{"book"}}},
 		{[]string{"doctor"}, selectAllPlugins},
 		{[]string{"doctor", "--install-check"}, pluginSelection{}},
+		{[]string{"doctor", "--install-check=true"}, pluginSelection{}},
+		{[]string{"doctor", "--install-check=false"}, selectAllPlugins},
+		{[]string{"doctor", "--install-check", "--install-check=false"}, selectAllPlugins},
+		{[]string{"-v"}, pluginSelection{}},
+		{[]string{"--version=true"}, pluginSelection{}},
+		{[]string{"--version=false"}, selectAllPlugins},
+		{[]string{"--help", "--version"}, selectAllPlugins},
+		{[]string{"-h", "-v"}, selectAllPlugins},
 		{[]string{"plugin", "ls"}, selectAllPlugins},
 		{[]string{"--", "book"}, selectAllPlugins},
 	} {
@@ -215,4 +223,28 @@ func TestNarrationPacksHandshakeOnlyTheOwner(t *testing.T) {
 	_, err := profilePacks(ownedProfile(t, "sqlite", "deal"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"deal"}, started())
+}
+
+// Shell completion asks for the command names, plugins included.
+func TestCompletionListsEveryPlugin(t *testing.T) {
+	started := selectionFixture(t, nil, "alpha", "beta")
+	out, err := invoke(t, "", "__complete", "")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "alpha")
+	assert.Contains(t, out, "beta")
+	assert.ElementsMatch(t, []string{"alpha", "beta"}, started())
+	_, err = invoke(t, "", "completion", "bash")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"alpha", "beta"}, started())
+}
+
+// plugin remove and install skip discovery by the arguments NewCommandFor is
+// given, not by the process's own.
+func TestManagementSkipsDiscoveryByTheGivenArguments(t *testing.T) {
+	started := selectionFixture(t, nil, "alpha", "beta")
+	oldArgs := os.Args
+	os.Args = []string{"capsulectl", "profile", "list"}
+	defer func() { os.Args = oldArgs }()
+	NewCommandFor([]string{"plugin", "remove", "alpha"})
+	assert.Empty(t, started())
 }
