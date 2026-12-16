@@ -165,3 +165,50 @@ def test_a_database_url_with_credentials_is_not_echoed_by_a_refusal(tmp_path, ca
     assert main(["ledger", "import", "--sql", str(source), url]) == 1
     seen = capsys.readouterr()
     assert "hunter2" not in seen.out + seen.err
+
+
+def test_a_destination_holding_only_a_prefix_of_the_source_is_refused_unchanged(tmp_path):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0), _line(1)])
+    prefix = tmp_path / "prefix.jsonl"
+    _flat(prefix, [_line(0)])
+    migrate.import_to_sql(prefix, tmp_path / "new")
+    with pytest.raises(migrate.ImportRefused, match="already holds other entries"):
+        migrate.import_to_sql(source, tmp_path / "new")
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.count() == 1
+
+
+def test_a_refused_import_leaves_the_destination_index_alone(tmp_path):
+    from capsule_evidence import ledger_store
+
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    other = tmp_path / "other.jsonl"
+    _flat(other, [_line(7)])
+    migrate.import_to_sql(other, tmp_path / "new")
+    (store / "lookup_config.json").write_text(json.dumps({"correlation_fields": ["x.y"]}))
+    ledger_store.append_line(store, json.dumps(_line(8), separators=(",", ":")))
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        before = ledger._store().declared if hasattr(ledger._store(), "declared") else None
+    with pytest.raises(migrate.ImportRefused):
+        migrate.import_to_sql(store, tmp_path / "new")
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        after = ledger._store().declared if hasattr(ledger._store(), "declared") else None
+    assert before == after
+
+
+def test_a_line_the_store_cannot_hold_is_refused_with_its_position(tmp_path):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0), {"capsule_id": "AB" * 32, "n": 1}])
+    with pytest.raises(migrate.ImportRefused, match=r"line\(s\) 2"):
+        migrate.import_to_sql(source, tmp_path / "new")
+
+
+def test_a_signed_padding_does_not_hide_a_held_capsule_in_the_report(tmp_path):
+    source = tmp_path / "old.jsonl"
+    bad = {"capsule_id": "cd" * 32, "signature": "00", "key_id": "00", "n": 1}
+    padding = {"capsule_id": "ef" * 32, "record_type": "padding", "epistemic_type": "producer_claim"}
+    _flat(source, [padding, bad])
+    report = migrate.import_to_sql(source, tmp_path / "new")
+    assert report.held_as_entry == 1  # the padding line is expected, the bad capsule is not

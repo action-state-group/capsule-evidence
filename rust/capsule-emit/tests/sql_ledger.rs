@@ -326,6 +326,51 @@ fn an_entry_that_only_names_the_stamp_kind_is_not_bookkeeping() {
 }
 
 #[test]
+fn a_malformed_backfill_is_not_bookkeeping() {
+    use capsule_evidence::sql_ledger::CheckpointOptions;
+    use ed25519_dalek::SigningKey;
+
+    let digest = "cd".repeat(32);
+    // Each body has a valid id for its two members but a witness the Python
+    // ledger refuses (no members; a member of the wrong type).
+    for witness in [
+        serde_json::json!({}),
+        serde_json::json!({"ts_url": "u", "entry_hash": "h", "receipt_b64": "r", "leaf_index": "1", "tree_size": 1}),
+    ] {
+        let body = serde_json::json!({ "checkpoint_entry_digest": digest, "witness": witness });
+        let id = hex::encode(Sha256::digest(serde_json::to_vec(&body).unwrap()));
+        let line = serde_json::json!({
+            "capsule_id": id,
+            "kind": "witness_backfill",
+            "checkpoint_entry_digest": digest,
+            "witness": witness,
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = open(dir.path());
+        ledger
+            .append(&Record {
+                capsule_id: id,
+                class: RecordClass::ENTRY,
+                capsule: serde_json::to_vec(&line).unwrap(),
+                producer_envelope: Vec::new(),
+                artifacts: Vec::new(),
+            })
+            .unwrap();
+        let force = CheckpointOptions {
+            force: true,
+            ..CheckpointOptions::default()
+        };
+        assert!(
+            ledger
+                .publish_checkpoint(&SigningKey::from_bytes(&[9u8; 32]), "public-log", &force)
+                .unwrap()
+                .is_some(),
+            "{witness}"
+        );
+    }
+}
+
+#[test]
 fn a_directory_with_an_interrupted_import_takes_no_open() {
     let dir = tempfile::tempdir().unwrap();
     drop(open(dir.path()));

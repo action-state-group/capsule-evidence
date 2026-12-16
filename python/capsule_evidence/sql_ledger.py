@@ -745,6 +745,8 @@ class SqlLedger:
                     raise RefusedError("the ledger holds other entries, or these in another order")
                 self._records.put_tx(transaction.connection, record)
                 done.append(Appended(result.entry.seq, result.outcome == INSERTED))
+            if from_start and any(d.inserted for d in done) and not all(d.inserted for d in done):
+                raise RefusedError("the ledger holds some of these records, not all")
             return done
 
         with self._lock:

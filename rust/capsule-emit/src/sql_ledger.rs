@@ -235,7 +235,7 @@ fn is_bookkeeping(record: &Record) -> bool {
             ) else {
                 return false;
             };
-            if !witness.is_object()
+            if !is_witness_record(witness)
                 || digest.len() != 64
                 || !digest
                     .bytes()
@@ -253,6 +253,13 @@ fn is_bookkeeping(record: &Record) -> bool {
             let Some(stored) = value.get("checkpoint") else {
                 return false;
             };
+            if !stored
+                .get("witnesses")
+                .and_then(|w| w.as_array())
+                .is_none_or(|all| all.iter().all(is_witness_record))
+            {
+                return false;
+            }
             let Ok(checkpoint) = serde_json::from_value::<CheckpointRecord>(stored.clone()) else {
                 return false;
             };
@@ -261,9 +268,10 @@ fn is_bookkeeping(record: &Record) -> bool {
             {
                 return false;
             }
-            match value.get("checkpoint_cose").and_then(|c| c.as_str()) {
+            match value.get("checkpoint_cose").map(|c| c.as_str()) {
                 None => true,
-                Some(text) => hex::decode(text).is_ok_and(|bytes| {
+                Some(None) => false, // present but not a string
+                Some(Some(text)) => hex::decode(text).is_ok_and(|bytes| {
                     verify_checkpoint_cose_offline(&bytes)
                         .decoded
                         .is_some_and(|d| {
@@ -274,6 +282,59 @@ fn is_bookkeeping(record: &Record) -> bool {
         }
         _ => false,
     }
+}
+
+/// A witness record's members with their JSON types, which the checkpoint
+/// record would coerce: the same rule as the Python ledger's.
+fn is_witness_record(value: &serde_json::Value) -> bool {
+    fn plain(value: &serde_json::Value) -> bool {
+        match value {
+            serde_json::Value::Object(map) => map.values().all(plain),
+            serde_json::Value::String(_) | serde_json::Value::Bool(_) => true,
+            serde_json::Value::Number(n) => n.is_i64() || n.is_u64(),
+            _ => false,
+        }
+    }
+    let Some(map) = value.as_object() else {
+        return false;
+    };
+    plain(value)
+        && ["ts_url", "entry_hash", "receipt_b64"]
+            .iter()
+            .all(|k| map.get(*k).is_some_and(|v| v.is_string()))
+        && ["leaf_index", "tree_size"]
+            .iter()
+            .all(|k| map.get(*k).is_some_and(|v| v.is_i64() || v.is_u64()))
+        && map.get("is_stub").is_none_or(|v| v.is_boolean())
+}
+
+/// The entries the stored checkpoint covers, after checking that its signed
+/// statement says the same size and root (the Python ledger's `_covered`).
+fn covered_by(state: &State) -> Result<u64, SqlLedgerError> {
+    let Some(stored) = &state.checkpoint else {
+        return Ok(0);
+    };
+    let checked = verify_checkpoint_cose_offline(&stored.bytes);
+    let corrupt = || {
+        SqlLedgerError::Corrupt("the stored checkpoint does not match its signed statement".into())
+    };
+    let Some(signed) = checked.decoded.filter(|_| checked.ok) else {
+        return Err(SqlLedgerError::Checkpoint(
+            "the latest checkpoint does not verify here; not publishing".into(),
+        ));
+    };
+    let peaks = stored
+        .peaks
+        .iter()
+        .map(|p| hash_of(p))
+        .collect::<Result<Vec<Hash>, _>>()?;
+    if signed.mmr_size != stored.size
+        || cll::mmr::leaf_count(stored.size).map_err(|_| corrupt())? != stored.indexed_seq
+        || signed.root != hex::encode(cll::mmr::root_from_peaks(&peaks))
+    {
+        return Err(corrupt());
+    }
+    Ok(stored.indexed_seq)
 }
 
 fn hash_of(bytes: &[u8]) -> Result<Hash, SqlLedgerError> {
@@ -514,7 +575,7 @@ impl<E: Engine> SqlLedger<E> {
         let mut covering: Option<u64> = None;
         for attempt in 0..=MAX_RETRIES {
             let state = self.engine.log().state()?;
-            let covered = state.checkpoint.as_ref().map_or(0, |c| c.indexed_seq);
+            let covered = covered_by(&state)?;
             if covering.is_some_and(|seq| covered >= seq) {
                 return Ok(None);
             }
@@ -942,5 +1003,56 @@ pub mod mysql {
         fn records(&self) -> &dyn Store {
             &self.records
         }
+    }
+}
+
+#[cfg(all(test, feature = "sqlite"))]
+mod coverage_tests {
+    use super::*;
+    use ed25519_dalek::SigningKey;
+    use sha2::Digest;
+
+    #[test]
+    fn a_stored_checkpoint_whose_coverage_disagrees_with_its_statement_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = capsule_evidence_artifact::StoreOptions {
+            admit: vec![RecordClass::ENTRY],
+            any_signer: true,
+            ..Default::default()
+        };
+        let ledger =
+            SqlLedger::new(sqlite::SqliteEngine::open(dir.path(), "t", true, options).unwrap());
+        let text = b"a".to_vec();
+        ledger
+            .append(&Record {
+                capsule_id: hex::encode(sha2::Sha256::digest(&text)),
+                class: RecordClass::ENTRY,
+                capsule: text,
+                producer_envelope: Vec::new(),
+                artifacts: Vec::new(),
+            })
+            .unwrap();
+        let force = CheckpointOptions {
+            force: true,
+            ..CheckpointOptions::default()
+        };
+        ledger
+            .publish_checkpoint(&SigningKey::from_bytes(&[9u8; 32]), "log", &force)
+            .unwrap()
+            .unwrap();
+        let state = ledger.checkpoint_state().unwrap();
+        assert!(covered_by(&state).is_ok());
+        let mut wrong = state.clone();
+        wrong.checkpoint.as_mut().unwrap().indexed_seq += 1;
+        assert!(matches!(
+            covered_by(&wrong),
+            Err(SqlLedgerError::Corrupt(_))
+        ));
+        let mut bad_peak = state;
+        bad_peak.checkpoint.as_mut().unwrap().peaks[0][0] ^= 1;
+        assert!(matches!(
+            covered_by(&bad_peak),
+            Err(SqlLedgerError::Corrupt(_))
+        ));
     }
 }
