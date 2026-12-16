@@ -9,6 +9,7 @@ import pytest
 
 from capsule_evidence import ledger_migrate as migrate
 from capsule_evidence import sql_ledger_read as reader
+from capsule_evidence.artifact.record import InvalidError
 from capsule_evidence.cli import main
 from capsule_evidence.sql_ledger import SqlLedger
 
@@ -189,13 +190,24 @@ def test_a_refused_import_leaves_the_destination_index_alone(tmp_path):
     migrate.import_to_sql(other, tmp_path / "new")
     (store / "lookup_config.json").write_text(json.dumps({"correlation_fields": ["x.y"]}))
     ledger_store.append_line(store, json.dumps(_line(8), separators=(",", ":")))
-    with SqlLedger.open(tmp_path / "new") as ledger:
-        before = ledger._store().declared if hasattr(ledger._store(), "declared") else None
     with pytest.raises(migrate.ImportRefused):
         migrate.import_to_sql(store, tmp_path / "new")
     with SqlLedger.open(tmp_path / "new") as ledger:
-        after = ledger._store().declared if hasattr(ledger._store(), "declared") else None
-    assert before == after
+        assert ledger.ids_where({"developer": "nobody"}) == []  # the default paths still answer
+        with pytest.raises(InvalidError):
+            ledger.ids_where({"x.y": "v"})  # the refused import's path was not declared
+
+
+def test_more_correlation_fields_than_the_index_holds_are_refused_before_anything_is_written(tmp_path):
+    from capsule_evidence import ledger_store
+
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    ledger_store.append_line(store, json.dumps(_line(1), separators=(",", ":")))
+    (store / "lookup_config.json").write_text(json.dumps({"correlation_fields": [f"f{i}" for i in range(40)]}))
+    with pytest.raises(migrate.ImportRefused, match="cannot be indexed"):
+        migrate.import_to_sql(store, tmp_path / "new")
+    assert not (tmp_path / "new").exists() or not any((tmp_path / "new").iterdir())
 
 
 def test_a_line_the_store_cannot_hold_is_refused_with_its_position(tmp_path):
@@ -209,6 +221,7 @@ def test_a_signed_padding_does_not_hide_a_held_capsule_in_the_report(tmp_path):
     source = tmp_path / "old.jsonl"
     bad = {"capsule_id": "cd" * 32, "signature": "00", "key_id": "00", "n": 1}
     padding = {"capsule_id": "ef" * 32, "record_type": "padding", "epistemic_type": "producer_claim"}
-    _flat(source, [padding, bad])
+    badly_signed = {**padding, "capsule_id": "01" * 32, "signature": "00", "key_id": "00"}
+    _flat(source, [padding, bad, badly_signed])
     report = migrate.import_to_sql(source, tmp_path / "new")
-    assert report.held_as_entry == 1  # the padding line is expected, the bad capsule is not
+    assert report.held_as_entry == 2  # unsigned padding is expected; the bad capsule and the badly signed padding are not
