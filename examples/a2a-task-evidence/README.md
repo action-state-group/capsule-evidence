@@ -52,9 +52,10 @@ python examples/a2a-task-evidence/make_tamper_vector.py   # writes vectors/tampe
 pytest examples/a2a-task-evidence/test_flow.py -v
 ```
 
-Everything is offline and deterministic — `local_ts.py` never leaves
-loopback, and there is no dependency on `witness.agentactioncapsule.org` or
-any other live service.
+Everything is offline: `local_ts.py` never leaves loopback, and there is no
+dependency on `witness.agentactioncapsule.org` or any other live service. Each
+run seals a new `sealTime` with fresh ids and keys, so a regenerated vector
+differs from the committed one in those values.
 
 ## What `local_ts.py` is not
 

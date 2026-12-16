@@ -2,7 +2,7 @@
 """The evidence ID is SHA-256 over RFC 8785 (the CPB ``jcs`` token).
 
 Expected digests are the RFC 8785 outputs of an outside vector set built from
-this directory's positive vector (ogasurfproject-jpg/horizon-shield,
+this directory's positive vector (kept as vectors/canonicalization_payload.json) (ogasurfproject-jpg/horizon-shield,
 workers/a2a-task-evidence/canon-v0, discussed on a2aproject/A2A#2576). Each
 case is one place a local JSON serializer parts from RFC 8785: non-ASCII
 text, a number written ``1.0``, and member order above U+FFFF.
@@ -13,7 +13,6 @@ Not collected by the repo's main pytest run, like ``test_flow.py``::
 """
 from __future__ import annotations
 
-import copy
 import json
 import sys
 from pathlib import Path
@@ -30,8 +29,9 @@ NON_ASCII_ID = "fe45cf907225c0cf15518b79eac251dab8e917cf8b3e780c9713c2f1dd54f087
 
 
 def _payload() -> dict:
-    vector = json.loads((HERE / "vectors" / "positive_vector.json").read_text())
-    return copy.deepcopy(vector["evidenceBundle"]["taskEvidencePayload"])
+    # A fixed copy of the payload the digests below were computed from, so
+    # regenerating positive_vector.json (a new sealTime) never moves them.
+    return json.loads((HERE / "vectors" / "canonicalization_payload.json").read_text())
 
 
 def test_published_vector_id_is_unchanged() -> None:

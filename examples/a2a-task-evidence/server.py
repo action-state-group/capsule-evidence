@@ -55,6 +55,9 @@ from google.protobuf.json_format import MessageToDict, ParseDict  # noqa: E402
 MEDIA_TYPE = "application/vnd.agentactioncapsule.a2a-task-evidence+json"
 CAPTURE_POLICY_ID = "a2a-server-boundary-v1"
 SERVER_AUTHORITY = "reference-implementation-server"
+#: The id the server gives its response Artifact and commits in
+#: ``nonEvidenceArtifacts``; set explicitly so the two cannot differ.
+RESPONSE_ARTIFACT_ID = "response"
 
 _ROLE_NAME = {0: "ROLE_UNSPECIFIED", 1: "ROLE_USER", 2: "ROLE_AGENT"}
 
@@ -159,7 +162,7 @@ class TaskEvidenceExecutor(AgentExecutor):
         response_text = text.upper()
 
         if not (activated and requirement):
-            await updater.add_artifact([pb.Part(text=response_text)], name="response")
+            await updater.add_artifact([pb.Part(text=response_text)], artifact_id=RESPONSE_ARTIFACT_ID, name="response")
             await updater.complete()
             return
 
@@ -174,7 +177,7 @@ class TaskEvidenceExecutor(AgentExecutor):
             }
         ]
         non_evidence_artifacts = [
-            {"artifactId": "response", "name": "response", "contentCommitment": response_digest}
+            {"artifactId": RESPONSE_ARTIFACT_ID, "name": "response", "contentCommitment": response_digest}
         ]
         payload = build_task_evidence_payload(
             authority=SERVER_AUTHORITY,
@@ -189,7 +192,7 @@ class TaskEvidenceExecutor(AgentExecutor):
 
         evidence_result = seal_task_evidence(payload, ledger_path=self._ledger_path, ts_url=self._ts_url)
 
-        await updater.add_artifact([pb.Part(text=response_text)], name="response")
+        await updater.add_artifact([pb.Part(text=response_text)], artifact_id=RESPONSE_ARTIFACT_ID, name="response")
 
         bundle_dict = build_evidence_artifact_bundle(evidence_result)
         bundle_bytes = json.dumps(bundle_dict, sort_keys=True, separators=(",", ":")).encode("utf-8")

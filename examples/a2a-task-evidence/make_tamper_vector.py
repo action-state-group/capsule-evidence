@@ -30,7 +30,7 @@ from pathlib import Path
 _ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(_ROOT))
 
-from verifier import ObservedTaskContext, TrustConfig, verify_evidence_bundle  # noqa: E402
+from verifier import TrustConfig, observe_task, verify_evidence_bundle  # noqa: E402
 
 
 def _sep(title: str) -> None:
@@ -59,13 +59,7 @@ def main() -> None:
     )
     final_task = positive["finalTask"]
     payload = positive["evidenceBundle"]["taskEvidencePayload"]
-    observed = ObservedTaskContext(
-        authority=payload["authority"],
-        task_id=final_task["id"],
-        context_id=final_task["contextId"],
-        terminal_state=final_task["status"]["state"],
-        non_evidence_artifact_ids=frozenset(a["artifactId"] for a in payload["nonEvidenceArtifacts"]),
-    )
+    observed = observe_task(final_task, authority=payload["authority"])
 
     _sep("Verifying the TAMPERED bundle (§13 properties)")
     verification = verify_evidence_bundle(tampered_bundle, observed_task=observed, trust=trust)

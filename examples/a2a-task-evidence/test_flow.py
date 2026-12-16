@@ -35,8 +35,8 @@ import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 from client import run_flow  # noqa: E402
 from local_ts import start_local_ts  # noqa: E402
-from server import build_app  # noqa: E402
-from verifier import ObservedTaskContext, TrustConfig, verify_evidence_bundle  # noqa: E402
+from server import RESPONSE_ARTIFACT_ID, build_app  # noqa: E402
+from verifier import TrustConfig, observe_task, verify_evidence_bundle  # noqa: E402
 
 
 class _ServerThread:
@@ -86,13 +86,7 @@ def _trust_and_observed(bundle: dict, ts_url: str, ts_pubkey_pem: bytes, final_t
         ts_pubkeys={ts_url: ts_pubkey_pem},
         authorized_signers={payload["authority"]: frozenset({bundle["capsule"]["key_id"]})},
     )
-    observed = ObservedTaskContext(
-        authority=payload["authority"],
-        task_id=final_task["id"],
-        context_id=final_task["contextId"],
-        terminal_state=final_task["status"]["state"],
-        non_evidence_artifact_ids=frozenset(a["artifactId"] for a in payload["nonEvidenceArtifacts"]),
-    )
+    observed = observe_task(final_task, authority=payload["authority"])
     return trust, observed
 
 
@@ -137,6 +131,57 @@ def test_positive_flow_all_ten_properties_reported(running_flow):
     assert props["continuity"]["state"] == "NOT_PRESENT"
     assert props["captureCoverage"]["state"] == "INCONCLUSIVE"
     assert props["outcomeCorroboration"]["state"] == "NOT_PRESENT"
+
+
+def test_response_artifact_id_is_the_committed_id(running_flow):
+    """#878: the id the receiver gets on the response Artifact is the one the
+    server committed in ``nonEvidenceArtifacts``, and ``taskBinding`` passes
+    against observed ids read from the returned Task, not from the bundle."""
+    endpoint, _ledger_path, ts = running_flow
+
+    async def _run():
+        async with httpx.AsyncClient(timeout=60) as hc:
+            return await run_flow(endpoint, httpx_client=hc)
+
+    result = asyncio.run(_run())
+    bundle = result.evidence_bundle
+    committed = [a["artifactId"] for a in bundle["taskEvidencePayload"]["nonEvidenceArtifacts"]]
+    returned = [
+        a["artifactId"]
+        for a in result.final_task_dict["artifacts"]
+        if "task-evidence-bundle" != a["artifactId"]
+    ]
+    assert committed == [RESPONSE_ARTIFACT_ID]
+    assert returned == committed
+
+    trust, observed = _trust_and_observed(bundle, ts.url, ts.public_key_pem, result.final_task_dict)
+    assert observed.non_evidence_artifact_ids == frozenset(returned)
+    assert verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()["taskBinding"]["state"] == "PASS"
+
+
+def test_mismatched_response_artifact_id_fails_task_binding(running_flow):
+    """#878 negative: the same Task with only the response Artifact's id
+    changed fails ``taskBinding`` on ``nonEvidenceArtifacts`` and nothing else."""
+    endpoint, _ledger_path, ts = running_flow
+
+    async def _run():
+        async with httpx.AsyncClient(timeout=60) as hc:
+            return await run_flow(endpoint, httpx_client=hc)
+
+    result = asyncio.run(_run())
+    bundle = result.evidence_bundle
+    trust, _ = _trust_and_observed(bundle, ts.url, ts.public_key_pem, result.final_task_dict)
+
+    task = copy.deepcopy(result.final_task_dict)
+    changed = [a for a in task["artifacts"] if a["artifactId"] == RESPONSE_ARTIFACT_ID]
+    assert len(changed) == 1
+    changed[0]["artifactId"] = "a501101c-1a43-43de-98dc-a10e1691eb76"
+    observed = observe_task(task, authority=bundle["taskEvidencePayload"]["authority"])
+
+    props = verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()
+    assert props["taskBinding"]["state"] == "FAIL"
+    assert "nonEvidenceArtifacts" in props["taskBinding"]["detail"]
+    assert props["contentBinding"]["state"] == "PASS"
 
 
 def test_terminal_task_never_carries_pending_status(running_flow):
@@ -219,16 +264,15 @@ def test_committed_vectors_still_verify_as_recorded():
             authorized_signers={k: frozenset(v) for k, v in trust_cfg["authorizedSigners"].items()},
         )
         payload = bundle["taskEvidencePayload"]
-        observed = ObservedTaskContext(
-            authority=payload["authority"],
-            task_id=final_task["id"],
-            context_id=final_task["contextId"],
-            terminal_state=final_task["status"]["state"],
-            non_evidence_artifact_ids=frozenset(a["artifactId"] for a in payload["nonEvidenceArtifacts"]),
-        )
+        observed = observe_task(final_task, authority=payload["authority"])
         actual = verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()
         assert actual == recorded, f"{name}: verification drifted from the committed record"
         assert actual["contentBinding"]["state"] == expect_content_binding
+        assert actual["taskBinding"]["state"] == "PASS", f"{name}: observed values come from finalTask"
+        # the response Artifact id in finalTask is the one the payload commits
+        assert {a["artifactId"] for a in final_task["artifacts"]} - {"task-evidence-bundle"} == {
+            a["artifactId"] for a in payload["nonEvidenceArtifacts"]
+        }
 
 
 def test_unsupported_extension_request_is_observable():
@@ -259,7 +303,15 @@ def test_unsupported_extension_request_is_observable():
                 async for resp in client.send_message(pb.SendMessageRequest(message=msg)):
                     t = getattr(resp, "task", None)
                     if t is not None and t.id:
-                        return t
+                        task_id = t.id
+                        break
+                else:
+                    return None
+                for _ in range(50):
+                    got = await client.get_task(pb.GetTaskRequest(id=task_id))
+                    if got.status.state == pb.TaskState.TASK_STATE_COMPLETED:
+                        return got
+                    await asyncio.sleep(0.1)
             return None
 
         task = asyncio.run(_run())
@@ -271,6 +323,7 @@ def test_unsupported_extension_request_is_observable():
         assert ext_uri not in task_dict.get("metadata", {}), (
             "server must not attach evidence extension data when the client never activated it"
         )
+        assert [a["artifactId"] for a in task_dict["artifacts"]] == [RESPONSE_ARTIFACT_ID]
     finally:
         srv.stop()
         ts.stop()

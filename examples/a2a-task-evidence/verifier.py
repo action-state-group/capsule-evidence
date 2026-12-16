@@ -19,7 +19,7 @@ from typing import Any
 import cll.checkpoint as cll_checkpoint
 from cll.checkpoint import core as mmr_core
 from cll.checkpoint.emit import StampVerdict, verify_witness_stamp_tristate
-from evidence_extension import canonical_json_digest
+from evidence_extension import EXTENSION_URI, canonical_json_digest
 
 from capsule_evidence.signing import AuthorshipVerdict, verify_capsule_signature_tristate
 
@@ -72,6 +72,23 @@ class ObservedTaskContext:
     context_id: str
     terminal_state: str
     non_evidence_artifact_ids: frozenset[str]
+
+
+def observe_task(task: dict[str, Any], *, authority: str) -> ObservedTaskContext:
+    """Build the observed context from the Task the receiver got (the
+    ``GetTask`` result as a dict), never from the bundle under check.
+    Every Artifact except the evidence Artifact (marked with the extension
+    URI) is a non-evidence Artifact. ``authority`` is the verifier's own
+    configuration; a Task does not carry it."""
+    return ObservedTaskContext(
+        authority=authority,
+        task_id=task["id"],
+        context_id=task["contextId"],
+        terminal_state=task["status"]["state"],
+        non_evidence_artifact_ids=frozenset(
+            a["artifactId"] for a in task.get("artifacts", []) if EXTENSION_URI not in a.get("extensions", [])
+        ),
+    )
 
 
 @dataclass(frozen=True)

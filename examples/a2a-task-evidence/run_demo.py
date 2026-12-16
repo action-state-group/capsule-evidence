@@ -32,7 +32,7 @@ from client import run_flow  # noqa: E402
 from evidence_extension import EXTENSION_URI  # noqa: E402
 from local_ts import start_local_ts  # noqa: E402
 from server import build_app  # noqa: E402
-from verifier import ObservedTaskContext, TrustConfig, verify_evidence_bundle  # noqa: E402
+from verifier import TrustConfig, observe_task, verify_evidence_bundle  # noqa: E402
 
 
 def _sep(title: str) -> None:
@@ -76,15 +76,9 @@ async def _main_async(ledger_path: str, ts_url: str, ts_pubkey_pem: bytes, port:
         assert bundle is not None, "no evidence bundle artifact on the terminal Task"
 
         payload = bundle["taskEvidencePayload"]
-        observed = ObservedTaskContext(
-            authority=payload["authority"],
-            task_id=payload["taskId"],
-            context_id=payload["contextId"],
-            terminal_state=payload["terminalState"],
-            non_evidence_artifact_ids=frozenset(
-                a["artifactId"] for a in payload["nonEvidenceArtifacts"]
-            ),
-        )
+        # Observed values come from the Task the client received, not from
+        # the bundle under check; only the authority is the verifier's own.
+        observed = observe_task(result.final_task_dict, authority=payload["authority"])
         # Trust configuration is the VERIFIER's own, never read from the
         # bundle (§11). The demo pins the local TS's key (obtained out of
         # band, the way an operator would configure a real deployment) and
