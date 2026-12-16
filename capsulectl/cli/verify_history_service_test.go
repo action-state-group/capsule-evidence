@@ -331,7 +331,7 @@ func TestVerifyHistoryServiceReportsWhyAndSnakeCase(t *testing.T) {
 		}
 		// The key set is pinned: an AAC field rename shows here, not silently.
 		assert.Equal(t, []string{"declared_kind", "properties", "relative_to"}, keys(detail["coverage"]))
-		assert.Equal(t, []string{"checkpoints", "receipts_counted", "receipts_not_counted"}, keys(detail["witness"]))
+		assert.Equal(t, []string{"checkpoints", "no_receipt", "receipts_counted", "receipts_not_counted", "revision", "witness_named"}, keys(detail["witness"]))
 		for key := range detail["coverage"].(map[string]any) {
 			assert.Equal(t, strings.ToLower(key), key, "snake_case member names")
 			assert.NotContains(t, key, "A", "no Go field names")
