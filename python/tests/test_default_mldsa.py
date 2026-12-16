@@ -24,7 +24,7 @@ from capsule_evidence.record_proof import record_proof, verify_record_proof
 from capsule_evidence.signing import LocalKeypairSigner, verify_store_signed
 from capsule_evidence.witness import WitnessRequiredError
 
-pytestmark = pytest.mark.default_algorithm
+pytestmark = [pytest.mark.default_algorithm, pytest.mark.old_store_default("ledger")]
 
 
 class _Witness(BaseHTTPRequestHandler):

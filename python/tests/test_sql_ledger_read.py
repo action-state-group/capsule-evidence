@@ -16,7 +16,17 @@ import pytest
 from agent_action_capsule.canonical import jcs
 from test_disclose import _start_stub_ts
 
-from capsule_evidence import ledger, ledger_io, log, push, seal, sql_ledger, sql_ledger_read, witness
+from capsule_evidence import (
+    ledger,
+    ledger_io,
+    ledger_store,
+    log,
+    push,
+    seal,
+    sql_ledger,
+    sql_ledger_read,
+    witness,
+)
 from capsule_evidence.artifact.record import ENTRY, UNSIGNED_CAPSULE, Record
 from capsule_evidence.checkpoint import CheckpointRecord
 from capsule_evidence.cli import main
@@ -73,6 +83,8 @@ def _seal(path, n):
 @pytest.fixture
 def pair(tmp_path):
     source = tmp_path / "old" / "capsule-ledger"
+    source.parent.mkdir()
+    ledger_store.create_store(source, lines=[])  # the older CLL store the SQL ledger is read against
     first = _seal(source, 1)
     unsigned = log(b"raw bytes", ledger=source, operator="acme", developer="agent@v1")
     _seal(source, 2)

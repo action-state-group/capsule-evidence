@@ -53,14 +53,20 @@ def store_dir(tmp_path):
     return d
 
 
-def test_seal_into_an_empty_directory_makes_a_marked_store(store_dir):
-    result = _seal(store_dir)
-    assert (store_dir / "manifest.json").is_file()
-    assert (store_dir / ledger_store.MARKER_FILENAME).is_file()
-    assert read_ledger(store_dir) == [result.capsule]
-    assert _segment(store_dir) == json.dumps(result.capsule, separators=(",", ":")).encode() + b"\n"
-    assert not (store_dir / "signing_key.pem").exists()
-    assert (store_dir.parent / "capsule-ledger.signing_key.pem").is_file()
+@pytest.fixture
+def made_store(store_dir):
+    """``store_dir`` as an existing CLL ledger store: an empty directory is a SQL ledger now."""
+    ledger_store.create_store(store_dir, lines=[])
+    return store_dir
+
+
+def test_seal_into_an_empty_directory_makes_a_sql_ledger(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    result = _seal(empty)
+    assert (empty / "ledger.db").is_file()
+    assert not (empty / "manifest.json").exists()
+    assert read_ledger(empty) == [result.capsule]
 
 
 def test_store_lines_and_leaves_match_a_flat_ledger(tmp_path, store_dir):
@@ -96,13 +102,13 @@ def test_identical_line_is_idempotent_and_a_different_one_conflicts(store_dir):
     assert len(read_ledger_entries(store_dir)) == 1
 
 
-def test_resealing_the_same_capsule_writes_nothing(store_dir):
+def test_resealing_the_same_capsule_writes_nothing(store_dir, made_store):
     first = _seal(store_dir)
     assert shared(store_dir).append_line(dict(first.capsule)).entry.seq == 1
     assert len(read_ledger(store_dir)) == 1
 
 
-def test_every_spelling_of_a_store_is_one_ledger(store_dir, tmp_path):
+def test_every_spelling_of_a_store_is_one_ledger(store_dir, tmp_path, made_store):
     link = tmp_path / "alias"
     link.symlink_to(store_dir)
     _seal(f"{store_dir}/")
@@ -173,7 +179,7 @@ def test_a_torn_tail_is_not_an_entry_and_the_next_write_repairs_it(store_dir):
     assert b"torn" not in _segment(store_dir)
 
 
-def test_reads_create_nothing_and_work_on_a_read_only_copy(store_dir):
+def test_reads_create_nothing_and_work_on_a_read_only_copy(store_dir, made_store):
     _seal(store_dir)
     before = sorted(p.name for p in store_dir.rglob("*"))
     for path in store_dir.rglob("*"):
@@ -245,7 +251,7 @@ def test_a_second_writer_process_is_refused(store_dir):
 
 
 @pytest.fixture
-def witnessed_store(store_dir, monkeypatch):
+def witnessed_store(store_dir, made_store, monkeypatch):
     url, _, stop = _start_stub_ts()
     monkeypatch.setenv("CAPSULE_WITNESS_URL", url)
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
@@ -648,7 +654,7 @@ def test_scan_verbs_keep_signed_admission(store_dir):
         assert record.authenticity == "signed"
 
 
-def test_scan_verbs_work_on_a_read_only_copy_and_write_nothing(store_dir):
+def test_scan_verbs_work_on_a_read_only_copy_and_write_nothing(store_dir, made_store):
     _seal(store_dir)
     before = {p.relative_to(store_dir): p.read_bytes() for p in store_dir.rglob("*") if p.is_file()}
     for path in store_dir.rglob("*"):

@@ -33,6 +33,12 @@ LAYOUTS = ["jsonl", "directory", "sql"]
 def stub_witness(monkeypatch, tmp_path):
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     monkeypatch.chdir(tmp_path)
+    # These tests read the CLL store's own files: the default is pinned to one.
+    from pathlib import Path
+
+    from capsule_evidence import ledger_store
+
+    ledger_store.create_store(Path("capsule-ledger"), lines=[])
 
 
 def _backfill(ledger):
