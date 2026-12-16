@@ -447,12 +447,16 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
     from .sql_ledger_write import record_for
 
     source = Path(source)
+    fields: list[str] = []
     report = ImportReport(source=source, store=Path(os.fspath(dest)))
     if _sql.is_sql_ledger(source):
         raise ImportRefused(f"{source} is already a SQL ledger", [])
     if source.is_file():
         texts = _collect(source, report, source)
     elif _ledger.is_ledger_store(source):
+        from .ledger_io import _correlation_fields
+
+        fields = list(_correlation_fields(source))
         buffer = io.BytesIO()
         export_ledger(source, buffer)
         texts = []
@@ -498,6 +502,10 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
             ids = [p.record.capsule_id for p in ledger.entries(0, have)] if have <= 1000 else None
             if have != len(records) or (ids is not None and ids != [r.capsule_id for r in records]):
                 raise ImportRefused(f"{dest} already holds other entries; import needs an empty ledger", [])
+        if fields:
+            # The old store's correlation fields become declared index paths;
+            # its `consequential` fsync flag has no meaning here and is not kept.
+            ledger.declare_index(fields)
         done = ledger.append_many(records)
         held = sum(1 for r in records if r.record_class == "entry") - sum(
             1 for t in texts if json.loads(t).get("kind") or json.loads(t).get("record_type") == _ledger.PADDING_RECORD_TYPE

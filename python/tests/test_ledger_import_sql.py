@@ -101,3 +101,21 @@ def test_a_record_over_the_limit_is_listed_by_position_and_nothing_is_imported(t
     assert refused.value.lines == [2, 4]
     assert not (tmp_path / "new").exists()
     assert main(["ledger", "import", "--sql", str(source), str(tmp_path / "new")]) == 1
+
+
+def test_a_stores_correlation_fields_become_declared_index_paths(tmp_path):
+    from capsule_evidence import ledger_store, read_ledger, seal
+
+    store = tmp_path / "old-store"
+    ledger_store.create_store(store, lines=[])
+    for operator in ("acme", "acme", "other"):
+        seal(None, action=f"act-{operator}-{len(list(store.iterdir()))}", operator=operator, anchor=False,
+             witness_url="https://witness.invalid", ledger=store)
+    (store / "lookup_config.json").write_text(json.dumps({"correlation_fields": ["operator"]}))
+    migrate.import_to_sql(store, tmp_path / "new")
+    expected = sorted(r["capsule_id"] for r in read_ledger(store) if r.get("operator") == "acme")
+    assert len(expected) == 2
+    with SqlLedger.open(str(tmp_path / "new"), None, create=False) as ledger:
+        assert sorted(ledger._store().find(where={"operator": "acme"}).ids) == expected
+    # A rerun declares the same set again and is still a no-op.
+    assert migrate.import_to_sql(store, tmp_path / "new").already
