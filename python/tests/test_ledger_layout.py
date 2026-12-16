@@ -40,12 +40,12 @@ def _seal(**kwargs):
 # -- the default ---------------------------------------------------------------
 
 
-def test_a_fresh_seal_writes_the_store(tmp_path):
+def test_a_fresh_seal_writes_the_sql_ledger(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         result = _seal()
-    assert (tmp_path / "capsule-ledger" / "manifest.json").is_file()
-    assert (tmp_path / "capsule-ledger" / ledger_store.MARKER_FILENAME).is_file()
+    assert (tmp_path / "capsule-ledger" / "ledger.db").is_file()
+    assert not (tmp_path / "capsule-ledger" / "manifest.json").exists()
     assert read_ledger(tmp_path / "capsule-ledger") == [result.capsule]
     assert not (tmp_path / "ledger.jsonl").exists()
     assert (tmp_path / "capsule-ledger.signing_key.pem").is_file()
@@ -100,7 +100,7 @@ def test_an_env_flat_ledger_warns_with_the_env_remedy(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     ("make", "expected"),
-    [("store_name", "store"), ("empty_dir", "store"), ("existing_file", "flat")],
+    [("store_name", "sql"), ("empty_dir", "sql"), ("existing_file", "flat")],
 )
 def test_an_explicit_path_resolves_by_what_it_is(tmp_path, make, expected):
     target = tmp_path / ("audit.jsonl" if make == "existing_file" else "audit")
@@ -615,7 +615,7 @@ def test_a_warnings_hook_that_writes_the_same_flat_ledger_does_not_recurse(tmp_p
 
     flat = tmp_path / "ledger.jsonl"
     flat.touch()
-    lines = iter([_seal(ledger=tmp_path / "scratch").capsule for _ in range(3)])
+    lines = iter([_seal(ledger=tmp_path / "scratch", witness=False).capsule for _ in range(3)])
     hooked = []
 
     def record_the_warning(message, category, filename, lineno, file=None, line=None):
@@ -649,7 +649,7 @@ def test_every_write_creates_a_new_nested_ledgers_parent(tmp_path, how):
         append_to_ledger(_a_capsule(tmp_path), target)
     else:
         LegacyLedger(target).init()
-    assert (target / "manifest.json").is_file()
+    assert (target / ("manifest.json" if how in ("append_to_ledger", "init") else "ledger.db")).is_file()
 
 
 def test_a_warning_raised_as_an_error_writes_nothing(tmp_path):
