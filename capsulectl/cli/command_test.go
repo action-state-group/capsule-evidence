@@ -136,6 +136,7 @@ func TestPluginSelection(t *testing.T) {
 		{[]string{"doctor", "--install-check", "--install-check=false"}, selectAllPlugins},
 		{[]string{"doctor", "--expect-version", "--install-check"}, selectAllPlugins},
 		{[]string{"doctor", "--profile", "x", "--install-check"}, pluginSelection{}},
+		{[]string{"doctor", "--profile", "--install-check", "--profile", "x"}, selectAllPlugins},
 		{[]string{"doctor", "--", "--install-check"}, selectAllPlugins},
 		{[]string{"-v=true"}, pluginSelection{}},
 		{[]string{"-h=true", "--version"}, selectAllPlugins},

@@ -974,6 +974,7 @@ func selectPlugins(root *cobra.Command, args []string) pluginSelection {
 		// doctor --install-check looks up the profile's owner itself; an
 		// ordinary doctor lists every plugin.
 		d := doctorCommand()
+		d.Flags().String("profile", "", "") // the root's persistent flag, which takes a value
 		d.FParseErrWhitelist = cobra.FParseErrWhitelist{UnknownFlags: true}
 		if d.ParseFlags(rest) == nil {
 			if on, err := d.Flags().GetBool("install-check"); err == nil && on {
