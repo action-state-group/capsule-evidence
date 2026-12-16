@@ -276,5 +276,6 @@ def test_a_database_destination_says_to_keep_the_old_public_keys(tmp_path, monke
     )
     assert cli.main(["ledger", "import", str(flat), "postgresql://u:pw@h/db#ledger"]) == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert "No key file was copied" in out and "keep the old ledger's .signing_key.pub.pem" in out
+    assert "No key was copied. Keep the old ledger's `.signing_key.pem`".replace("signing_key.pem","signing_key.pub.pem") in out
+    assert "pass it to `verify` and `bundle` with `--public-key-file`; without it, old checkpoints are reported as INVALID." in out
     assert "were copied" not in out and "pw" not in out

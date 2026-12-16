@@ -188,8 +188,8 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 )
             elif "://" in str(args.store):
                 print(
-                    "No key file was copied (a database ledger has no directory for one): keep the old ledger's "
-                    ".signing_key.pub.pem file, because verifying its ML-DSA checkpoints needs those public keys."
+                    "No key was copied. Keep the old ledger's `.signing_key.pub.pem` file and pass it to `verify` "
+                    "and `bundle` with `--public-key-file`; without it, old checkpoints are reported as INVALID."
                 )
             else:
                 print("The old ledger had no public key file to copy.")
