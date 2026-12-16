@@ -235,3 +235,15 @@ def test_a_process_killed_mid_import_leaves_no_destination(tmp_path):
     assert not (tmp_path / "capsule-ledger").exists()  # the default is still the old ledger
     migrate.import_to_sql(flat, tmp_path / "capsule-ledger")
     assert is_sql_ledger(tmp_path / "capsule-ledger")
+
+
+def test_the_key_guidance_scopes_the_old_key_to_the_verify_command_and_names_the_database_signer(
+    tmp_path, capsys
+):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "copy")]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "for that one verify command only, never in a process that seals" in out
+    assert "a database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH" in out
+    assert "set CAPSULE_SIGNING_KEY_PATH to the old key file until" not in out

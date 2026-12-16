@@ -320,9 +320,35 @@ fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json
             // the signature is missing: the library's own judgement, not a size test.
             checkpoint_outcome(&bytes, None) == CheckpointOutcome::NoCoveringKey
                 && checked.decoded.as_ref().is_none_or(agrees)
+                && ml_dsa_statement_names(&sign1, checkpoint)
         }
         _ => false,
     }
+}
+
+/// Whether an ML-DSA statement, which this reader cannot decode through the
+/// library without its key, says the stored checkpoint: its `kid` is the
+/// record's key id and its `log_size` and `prev_size` claims are the record's.
+fn ml_dsa_statement_names(sign1: &coset::CoseSign1, checkpoint: &CheckpointRecord) -> bool {
+    use coset::cbor::Value;
+
+    if hex::encode(&sign1.protected.header.key_id) != checkpoint.key_id {
+        return false;
+    }
+    let Some(payload) = sign1.payload.as_deref() else {
+        return false;
+    };
+    let Ok(Value::Map(claims)) = coset::cbor::de::from_reader::<Value, _>(payload) else {
+        return false;
+    };
+    let claim = |name: &str| {
+        claims.iter().find_map(|(key, value)| match (key, value) {
+            (Value::Text(key), Value::Integer(n)) if key == name => u64::try_from(*n).ok(),
+            _ => None,
+        })
+    };
+    claim("log_size") == Some(checkpoint.mmr_size)
+        && claim("prev_size") == Some(checkpoint.prev_size)
 }
 
 /// A witness record's members with their JSON types, which the checkpoint

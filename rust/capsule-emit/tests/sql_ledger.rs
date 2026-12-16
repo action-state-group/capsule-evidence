@@ -480,6 +480,32 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
         );
     }
 
+    // A real statement re-labelled ML-DSA (its claims and kid intact, so only the
+    // covering key is missing) is bookkeeping for its own checkpoint, and not for
+    // another checkpoint's record: a swapped statement does not cover this one.
+    let relabelled = {
+        use coset::{
+            iana::Algorithm, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable,
+        };
+        let original = hex::decode(stamp_line["checkpoint_cose"].as_str().unwrap()).unwrap();
+        let mut sign1 = CoseSign1::from_tagged_slice(&original).unwrap();
+        sign1.protected.header.alg =
+            Some(RegisteredLabelWithPrivate::Assigned(Algorithm::ML_DSA_65));
+        sign1.protected.original_data = None;
+        sign1.signature = vec![0u8; 3309];
+        hex::encode(sign1.to_tagged_vec().unwrap())
+    };
+    let own: CheckpointRecord = serde_json::from_value(stamp_line["checkpoint"].clone()).unwrap();
+    let mut ml_line = stamp_line.clone();
+    ml_line["checkpoint_cose"] = relabelled.into();
+    assert!(!counts_towards_the_cadence(ml_line.clone(), &own, &signer));
+    let mut other = own.clone();
+    other.mmr_size += 1;
+    assert!(counts_towards_the_cadence(ml_line.clone(), &other, &signer));
+    let mut elsewhere = own.clone();
+    elsewhere.key_id = "ab".repeat(32);
+    assert!(counts_towards_the_cadence(ml_line, &elsewhere, &signer));
+
     let tampered_dir = tempfile::tempdir().unwrap();
     let tampered = open(tampered_dir.path());
     tampered
