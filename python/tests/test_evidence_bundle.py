@@ -1130,8 +1130,12 @@ def test_a_correlation_is_one_scope_among_the_exclusive_ones(purchases, tmp_path
 
 
 def test_the_correlation_members_are_four_and_a_same_named_field_elsewhere_is_not_one():
+    import importlib
+
     from capsule_evidence.cli import _correlated
-    from capsule_evidence.produce import build
+    from capsule_evidence.produce import build as build_module  # noqa: F401
+
+    build = importlib.import_module("capsule_evidence.produce.build")
     from capsule_evidence.produce.model import Effect
 
     assert _correlated({"action_id": "X"}, "X") and _correlated({"decision_id": "X"}, "X")
