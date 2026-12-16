@@ -380,6 +380,8 @@ dependencies = [
  "flate2",
  "hex",
  "libc",
+ "mysql",
+ "postgres",
  "rusqlite",
  "serde",
  "serde_json",
