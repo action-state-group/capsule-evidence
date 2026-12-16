@@ -53,14 +53,6 @@ def test_a_rerun_after_the_conversion_is_a_no_op(tmp_path):
     assert migrate.import_to_sql(store, store).already
 
 
-def test_a_store_holding_a_checkpoint_stamp_is_refused_in_place_and_left_alone(tmp_path):
-    store = _store(tmp_path, 1)
-    ledger_store.append_line(store, json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":")))
-    with pytest.raises(migrate.ImportRefused, match="new directory"):
-        migrate.import_to_sql(store, store)
-    assert (store / "manifest.json").is_file() and not (tmp_path / "capsule-ledger.pre-sql").exists()
-
-
 @pytest.mark.parametrize("step", ["moved"])
 def test_a_kill_at_every_step_recovers_to_the_old_ids_in_order(tmp_path, monkeypatch, step):
     store = _store(tmp_path)
@@ -217,17 +209,6 @@ def test_a_missing_path_in_the_gap_refuses_a_new_ledger_and_a_copy(tmp_path, mon
         migrate.import_to_sql(flat, store)
     migrate.import_to_sql(store, store)
     assert is_sql_ledger(store) and len(_ids(store)) == 3
-
-
-def test_a_backup_that_gained_a_checkpoint_stamp_is_not_resumed(tmp_path):
-    store = _store(tmp_path, 1)
-    (tmp_path / "capsule-ledger").rename(tmp_path / "capsule-ledger.pre-sql")
-    ledger_store.append_line(
-        tmp_path / "capsule-ledger.pre-sql", json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":"))
-    )
-    with pytest.raises(migrate.ImportRefused, match="checkpoint stamp"):
-        migrate.import_to_sql(store, store)
-    assert not store.exists()
 
 
 def test_a_rerun_says_how_to_place_a_key_that_a_killed_run_never_placed(tmp_path, capsys):

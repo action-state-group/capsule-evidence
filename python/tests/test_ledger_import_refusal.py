@@ -32,20 +32,20 @@ def _enforce_refusal(monkeypatch):
     monkeypatch.delenv("_CAPSULE_TEST_OLD_LEDGER_WRITES")
 
 
-@pytest.mark.parametrize("kind", ["store", "stamped store"])
+@pytest.mark.parametrize("kind", ["store", "store that takes a new directory"])
 def test_the_printed_command_then_the_printed_seal_instruction_work(tmp_path, monkeypatch, kind):
     monkeypatch.chdir(tmp_path)
     old = tmp_path / "capsule-ledger"
     ledger_store.create_store(old, lines=[])
     _seal(ledger=old)
-    if kind == "stamped store":
-        ledger_store.append_line(old, json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":")))
+    if kind != "store":  # a store whose chain cannot continue goes to a new directory
+        monkeypatch.setattr(migrate, "converts_in_place", lambda path: False)
     _enforce_refusal(monkeypatch)
     text = _refusal_text()
     command = re.search(r"capsule-evidence (ledger import --sql \S+ \S+)", text).group(1)
     assert cli.main(shlex.split(command)) == 0
     target = shlex.split(command)[-1]
-    if kind == "stamped store":
+    if kind != "store":
         assert "CAPSULE_LEDGER" in text and "ledger=" in text
         monkeypatch.setenv("CAPSULE_LEDGER", target)
     else:  # converted where it is: the default is the SQL ledger now, nothing to set
@@ -167,9 +167,7 @@ def test_the_import_says_how_to_seal_to_a_copy_that_is_not_the_default(tmp_path,
 def test_a_store_refusal_says_not_to_import_twice(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     ledger_store.create_store(tmp_path / "capsule-ledger", lines=[])
-    ledger_store.append_line(
-        tmp_path / "capsule-ledger", json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":"))
-    )
+    monkeypatch.setattr(migrate, "converts_in_place", lambda path: False)
     _enforce_refusal(monkeypatch)
     assert "do not import again" in _refusal_text()
 

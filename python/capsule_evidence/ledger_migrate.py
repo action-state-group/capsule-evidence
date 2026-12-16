@@ -83,6 +83,12 @@ class ImportReport:
     resumed: bool = False
     #: A rerun: every line was already there.
     already: bool = False
+    #: The old ledger's checkpoint chain continues in the SQL ledger: the chosen stamp's position (1-based)
+    #: and its checkpoint size, or ``None`` for a new chain.
+    continued_at: int | None = None
+    continued_size: int | None = None
+    #: The producer key the next checkpoint needs (the old stamps' key id), when the import continues a chain.
+    chain_key_id: str = ""
 
 
 def _kind(obj: dict) -> str:
@@ -514,8 +520,137 @@ class _Staged:
             shutil.rmtree(self.path, ignore_errors=True)
 
 
+@dataclass(frozen=True)
+class ChainPlan:
+    """What an import does with the old ledger's checkpoint chain. ``state`` is
+    the CLL state to commit with the records (the chain continues from the
+    newest stamp that proves it), ``None`` for a new chain. ``refused`` says why
+    the import cannot go on: a stamp of this very public ``log_id`` exists that
+    the destination cannot prove it continues, so a new chain under that id
+    could fork the one a witness holds."""
+
+    state: object | None = None
+    position: int | None = None
+    refused: str = ""
+
+
+def _line_checkpoint(line: dict):
+    """The ``CheckpointRecord`` of a stamp line, or ``None`` when it does not decode."""
+    from cll.checkpoint.emit import CheckpointRecord
+
+    try:
+        return CheckpointRecord.from_dict(line["checkpoint"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def public_log_id_of(dest: str | os.PathLike) -> str:
+    """The public ``log_id`` a SQLite ledger at ``dest`` signs its checkpoints under (a hash of the
+    resolved path, as ``SqlLedger.open`` derives it)."""
+    from . import witness
+
+    return witness._public_log_id(witness._resolve_key(os.fspath(dest)))
+
+
+def plan_chain(
+    lines: list[dict], leaf_ids: list[str], keys: tuple, log_id: str, key_id: str | None
+) -> ChainPlan:
+    """Decide whether the old ledger's checkpoint chain continues in a SQL
+    ledger whose public ``log_id`` will be ``log_id`` and whose next checkpoint
+    is signed by ``key_id`` (``None``: not known here; the checkpoint layer then
+    refuses a wrong key when it publishes).
+
+    A stamp qualifies when its COSE statement verifies, its JSON checkpoint,
+    entry digest and statement agree, its ``log_id`` is ``log_id`` and its key
+    is ``key_id``, and the log's first leaves rebuild its signed root. The
+    newest qualifying stamp wins. The chain continues from it only when no
+    later stamp has a receipt (inline, or a witness backfill) and, with no
+    qualifying stamp at all, no stamp has a receipt; otherwise the import is
+    refused, because the destination cannot prove it continues the chain a
+    witness already holds. A ledger none of whose stamps carry this ``log_id``
+    starts a new chain: its first checkpoint is under an id no witness has seen."""
+    from .checkpoint_keys import verify_statement
+    from .legacy_ledger import _cll_state_at, stamp_statement
+    from .sql_ledger import _stamp_agrees
+
+    stamps = [(i, line) for i, line in enumerate(lines) if line.get("kind") == _ledger.CHECKPOINT_STAMP_KIND]
+    if not stamps:
+        return ChainPlan()
+    backfilled = {
+        line.get("checkpoint_entry_digest") for line in lines if line.get("kind") == _ledger.WITNESS_BACKFILL_KIND
+    }
+
+    def receipt(line: dict) -> bool:
+        checkpoint = line.get("checkpoint")
+        inline = isinstance(checkpoint, dict) and bool(checkpoint.get("witnesses"))
+        decoded = _line_checkpoint(line)
+        digests = {line.get("capsule_id"), decoded.entry_digest() if decoded is not None else None}
+        return inline or bool(digests & backfilled)
+
+    def under_id(line: dict) -> bool:
+        decoded = _line_checkpoint(line)
+        return decoded is not None and decoded.log_id == log_id
+
+    if not any(under_id(line) for _, line in stamps):
+        return ChainPlan()
+    values = [bytes.fromhex(i) for i in leaf_ids]
+    for index, line in reversed([(i, line) for i, line in stamps if under_id(line)]):
+        statement = stamp_statement(line)
+        decoded = _line_checkpoint(line)
+        if not statement or decoded is None:
+            continue
+        checked = verify_statement(statement, keys)
+        if not checked.ok or checked.decoded is None:
+            continue
+        if not _stamp_agrees(decoded, statement, keys) or decoded.entry_digest() != line.get("capsule_id"):
+            continue
+        if key_id is not None and checked.decoded.key_id != key_id:
+            continue
+        try:
+            state = _cll_state_at(values, statement, keys)
+        except Exception:  # a root that does not rebuild, or an undecodable statement
+            continue
+        if any(receipt(later) for at, later in stamps if at > index):
+            return ChainPlan(
+                refused=(
+                    "a checkpoint stamp after the newest one this import can continue carries a witness receipt, so "
+                    "the new ledger cannot prove it continues the chain the witness holds"
+                )
+            )
+        return ChainPlan(state=state, position=index + 1)
+    if any(receipt(line) for _at, line in stamps if under_id(line)):
+        return ChainPlan(
+            refused=(
+                "the ledger holds witness receipts, and no checkpoint stamp of it verifies under this ledger's "
+                "log_id and signing key with a root its entries rebuild, so the new ledger cannot continue the chain"
+            )
+        )
+    return ChainPlan(
+        refused=(
+            "its checkpoint stamps do not verify under this ledger's signing key and log_id with a root its "
+            "entries rebuild, and a new chain under the same log_id could fork one a witness holds"
+        )
+    )
+
+
+def _known_key_id(key_file: Path | None) -> str | None:
+    """The checkpoint key id of the producer key at ``key_file`` (or the key
+    ``CAPSULE_SIGNING_KEY_PATH`` names, which seal() prefers), ``None`` when no
+    key is there to say."""
+    from .signing import SIGNING_KEY_PATH_ENV_VAR, LocalKeypairSigner
+
+    override = os.environ.get(SIGNING_KEY_PATH_ENV_VAR)
+    path = Path(override) if override else key_file
+    if path is None or not path.is_file():
+        return None
+    try:
+        return LocalKeypairSigner(path).key_id
+    except Exception:  # an unreadable key: the checkpoint layer says so when it signs
+        return None
+
+
 def import_to_sql(
-    source: str | os.PathLike, dest: str | os.PathLike, *, _in_place: Path | None = None
+    source: str | os.PathLike, dest: str | os.PathLike, *, _in_place: Path | None = None, _published: bool = False
 ) -> ImportReport:
     """Copy an older ledger (a flat ``ledger.jsonl`` or a ledger store
     directory) into the SQL ledger ``dest`` in one transaction, one-way. Every
@@ -523,9 +658,12 @@ def import_to_sql(
     in source order, so the SQL ledger holds the same ids at the same positions.
 
     ``dest`` is a new directory (or an empty one) or a database URL naming its
-    ledger after ``#``. The imported ledger starts a new checkpoint chain: no
-    old checkpoint is continued and no old stamp is delivered again to a
-    witness; old stamp and backfill lines stay in the ledger as entries.
+    ledger after ``#``. The imported ledger starts a new checkpoint chain, no
+    old stamp is delivered again to a witness, and old stamp and backfill lines
+    stay in the ledger as entries; the one exception is a destination whose
+    public ``log_id`` is the old stamps' (the store converted in place, or a
+    database named by that id): it continues the chain from the newest stamp
+    that proves it (``plan_chain``) or is refused.
     Running it again on the same source is a no-op; a ``dest`` holding other
     records is refused. The source is not modified."""
     import io
@@ -614,6 +752,29 @@ def import_to_sql(
             "nothing was imported",
             too_big,
         )
+    final = Path(os.fspath(dest)) if not is_url(os.fspath(dest)) else None
+    plan = plan_chain(
+        [json.loads(text) for text in texts],
+        [record.capsule_id for record in records],
+        keys,
+        public_log_id_of(final) if final is not None else name,
+        _known_key_id(_store_key(_store.store_root(final)) if final is not None else None),
+    )
+    if plan.refused:
+        elsewhere = (
+            f": capsule-evidence ledger import --sql {shlex.quote(display(source))} {shlex.quote(suggested_store(source))}"
+            if _in_place is not None
+            else ""
+        )
+        raise ImportRefused(
+            f"{display(source)}: {plan.refused}; import it into a new directory instead (a new chain under a new "
+            f"log_id, which a witness sees as a different log){elsewhere}",
+            [],
+        )
+    if plan.state is not None:
+        report.continued_at = plan.position
+        report.continued_size = plan.state.checkpoint.size
+        report.chain_key_id = _known_key_id(_store_key(_store.store_root(final))) or "" if final is not None else ""
     where = display(dest)  # a database URL never shows its credentials
     if fields:
         # Refuse a set the index cannot hold before anything is written, so the
@@ -626,7 +787,7 @@ def import_to_sql(
         except ArtifactError as exc:
             raise ImportRefused(f"the old store's correlation fields cannot be indexed: {exc}", []) from exc
     local = not is_url(os.fspath(dest))
-    fresh = local and (_in_place is not None or not _sql.is_sql_ledger(locator))
+    fresh = local and not _sql.is_sql_ledger(locator)
     staged = None
     if fresh:
         target = Path(os.fspath(dest))
@@ -645,7 +806,9 @@ def import_to_sql(
             report.public_keys_copied = len(keys)
         with SqlLedger.open(locator, name, create=True) as ledger:
             held = ledger.count()
-            if held > len(records) or (local and not fresh and held != len(records)):
+            if (held > len(records) and not _published) or (
+                local and not fresh and held != len(records) and not (_published and held > len(records))
+            ):
                 # A local ledger that exists is only ever re-read, never written to.
                 raise ImportRefused(f"{where} already holds other entries; import needs a new destination", [])
             if fields and (fresh or (not local and held == 0)):
@@ -658,9 +821,18 @@ def import_to_sql(
                 # Each record must land at its own position, checked in the
                 # appending transaction: a rerun of the same source passes, any
                 # other content or order is refused whole.
-                done = ledger.append_many(records, from_start=True)
+                done = ledger.append_many(records, from_start=True, checkpoint=plan.state)
             except (RefusedError, ConflictError) as exc:
                 raise ImportRefused(f"{where} already holds other entries; import needs an empty ledger", []) from exc
+            if held == len(records) and not ledger.has_checkpoint_state(plan.state):
+                # A rerun after a lost commit answer: the destination must be what this import would have made,
+                # the checkpoint state included.
+                raise ImportRefused(
+                    f"{where} holds these records but not the checkpoint state this import would have made "
+                    f"({'the old chain continued' if plan.state is not None else 'an empty one, a new chain'}); "
+                    "import needs an empty ledger",
+                    [],
+                )
             report.held_as_entry = sum(1 for r in records if r.record_class == "entry" and not _is_expected_entry(r))
             report.already = not any(d.inserted for d in done) and bool(done)
         if staged is not None:
@@ -717,9 +889,10 @@ def import_in_place(directory: Path) -> ImportReport:
     finishes it by copying ``DIR.pre-sql`` again, so no half-built file is ever
     trusted. The old writer's lock is held for the whole run, and the producer
     key (named by ``DIR``) is already where the new ledger finds it. A store that
-    holds a checkpoint stamp is refused: a checkpoint's ``log_id`` comes from the
-    ledger's path, so the new chain would fork the one a witness holds. A
-    symbolic link is followed, as every writer of the old ledger does."""
+    holds checkpoint stamps keeps its public ``log_id`` (it comes from the
+    ledger's path), so the chain must continue (``plan_chain``) and the import is
+    refused when it cannot prove that. A symbolic link is followed, as every
+    writer of the old ledger does."""
     from . import sql_ledger_read as _sql
     from .ledger import _writer_lock
 
@@ -730,12 +903,6 @@ def import_in_place(directory: Path) -> ImportReport:
         if _store.interrupted_in_place(directory, resumable=True) is not None:
             # Killed between the two renames: the old ledger is complete in the backup, and
             # what the path holds is nothing or the old manifest alone.
-            if holds_checkpoint_stamp(backup):
-                raise ImportRefused(
-                    f"{backup} holds a checkpoint stamp, which an in-place import does not take; move {backup} "
-                    f"back to {directory} (remove {directory} first) and import into a new directory instead",
-                    [],
-                )
             built = import_to_sql(backup, directory, _in_place=directory)
             report.resumed = True
         elif not directory.exists():
@@ -743,23 +910,22 @@ def import_in_place(directory: Path) -> ImportReport:
         else:
             if _sql.is_sql_ledger(directory):
                 if backup.exists():
+                    # A rerun: the published ledger must still hold what this import makes of the backup (the
+                    # records in order, and the checkpoint state while nothing was written since), not just exist.
+                    built = import_to_sql(backup, directory, _in_place=directory, _published=True)
                     report.already = True
+                    report.continued_at, report.continued_size = built.continued_at, built.continued_size
+                    report.chain_key_id = built.chain_key_id
                     return report
                 raise ImportRefused(f"{directory} is already a SQL ledger", [])
             if not _ledger.is_ledger_store(directory):
                 raise ImportRefused(f"{directory} is not a ledger store; in place applies to a store directory", [])
-            if holds_checkpoint_stamp(directory):
-                raise ImportRefused(
-                    f"{directory} holds a checkpoint stamp, and an in-place import would start a new chain under its "
-                    f"log_id; import into a new directory instead: capsule-evidence ledger import --sql {directory} "
-                    f"{suggested_store(directory)}, then seal with ledger={suggested_store(directory)} "
-                    f"(or set CAPSULE_LEDGER={suggested_store(directory)})",
-                    [],
-                )
             if backup.exists():
                 raise ImportRefused(f"{backup} exists from an earlier import; move it away first", [])
             built = import_to_sql(directory, directory, _in_place=directory)
         report.imported, report.held_as_entry = built.imported, built.held_as_entry
+        report.continued_at, report.continued_size = built.continued_at, built.continued_size
+        report.chain_key_id = built.chain_key_id
         report.skipped_unparseable = built.skipped_unparseable
         report.public_keys_copied = built.public_keys_copied
     return report
@@ -767,6 +933,30 @@ def import_in_place(directory: Path) -> ImportReport:
 
 #: Test hook: called with the name of each step; a test raises to stop there.
 _step = lambda name: None  # noqa: E731
+
+
+def converts_in_place(path: str | os.PathLike) -> bool:
+    """Whether the ledger store ``path`` can be converted where it is: it holds no
+    checkpoint stamp of its own ``log_id``, or its chain continues (``plan_chain``)."""
+    import io
+
+    from .keys import ledger_public_keys
+
+    buffer = io.BytesIO()
+    export_ledger(Path(path), buffer)
+    lines = [json.loads(line) for line in buffer.getvalue().splitlines()]
+    if not any(line.get("kind") == _ledger.CHECKPOINT_STAMP_KIND for line in lines):
+        return True
+    ids = [line.get("capsule_id") for line in lines]
+    if not all(isinstance(i, str) and _HEX64.fullmatch(i) for i in ids):
+        return False
+    real = Path(os.path.realpath(path))
+    try:
+        keys = ledger_public_keys(real, strict=True)
+    except (OSError, ValueError):
+        return False
+    plan = plan_chain(lines, ids, keys, public_log_id_of(real), _known_key_id(_store_key(_store.store_root(real))))
+    return not plan.refused
 
 
 def holds_checkpoint_stamp(path: str | os.PathLike) -> bool:

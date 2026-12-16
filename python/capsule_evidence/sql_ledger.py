@@ -760,7 +760,9 @@ class SqlLedger:
         with self._lock:
             return _retry(lambda: self._transaction(work))
 
-    def append_many(self, records: list[Record], *, from_start: bool = False) -> list[Appended]:
+    def append_many(
+        self, records: list[Record], *, from_start: bool = False, checkpoint: CllState | None = None
+    ) -> list[Appended]:
         """Appends every record in one transaction, in order: all of them or,
         on any failure (a conflicting record included), none. A record already
         present identically is not written again. With ``from_start`` each
@@ -782,6 +784,13 @@ class SqlLedger:
                 done.append(Appended(result.entry.seq, result.outcome == INSERTED))
             if from_start and any(d.inserted for d in done) and not all(d.inserted for d in done):
                 raise RefusedError("the ledger holds some of these records, not all")
+            if checkpoint is not None and done and all(d.inserted for d in done):
+                if not from_start:
+                    raise RefusedError("a checkpoint state is seeded only by an append from the start")
+                try:
+                    transaction.commit_cll(0, None, checkpoint)
+                except ContentionError as exc:
+                    raise RefusedError("the ledger already has a checkpoint state") from exc
             return done
 
         with self._lock:
@@ -912,6 +921,22 @@ class SqlLedger:
     def checkpoint_state(self) -> CllState:
         with self._lock:
             return self._read_log(self._log.load_cll)
+
+    def has_checkpoint_state(self, expected: CllState | None) -> bool:
+        """Whether the committed checkpoint state is ``expected``: ``None`` is a
+        ledger that has none (a new chain), else the same statement over the
+        same MMR and indexed position. ``ledger import`` compares a rerun with
+        what it would have produced."""
+        state = self.checkpoint_state()
+        if expected is None:
+            return state.checkpoint is None and state.size == 0 and state.indexed_seq == 0
+        return (
+            state.checkpoint is not None
+            and expected.checkpoint is not None
+            and state.checkpoint.bytes == expected.checkpoint.bytes
+            and (state.size, state.indexed_seq) == (expected.size, expected.indexed_seq)
+            and tuple(state.nodes) == tuple(expected.nodes)
+        )
 
     # -- checkpoints ---------------------------------------------------------------
 
