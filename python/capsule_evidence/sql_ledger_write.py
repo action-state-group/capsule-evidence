@@ -101,8 +101,8 @@ def _envelope(line: dict, keys: tuple[bytes, ...]) -> tuple[bytes | None, tuple[
         detail = failure_detail(result)
         if "envelope_key_unresolved" in detail:
             detail += (
-                " (the producer's public key is expected in a .signing_key.pub.pem file beside the old ledger, "
-                "next to its .signing_key.pem)"
+                " (pass the producer's public key in keys=; `ledger import` reads it from the "
+                ".signing_key.pub.pem file beside the old ledger, next to its .signing_key.pem)"
             )
         raise ArtifactError("the producer signature does not verify: " + detail)
     if getattr(result, "alg", -8) == -8:  # Ed25519: the envelope carries its key
