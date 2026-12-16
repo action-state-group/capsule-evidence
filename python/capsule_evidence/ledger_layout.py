@@ -53,6 +53,7 @@ __all__ = [
     "check_new_flat_record",
     "is_store_target",
     "provision",
+    "refuse_old_ledger_write",
     "resolve_ledger",
 ]
 
@@ -70,6 +71,7 @@ FLAT_WRITES_STOP = "0.15.0"
 # once the installed version reaches FLAT_WRITES_STOP, and would warn on every one; the rule and the warning are
 # tested on their own (tests/test_ledger_layout.py).
 _allow_new_flat = False
+_refuse_old_writes = True
 _warn_flat_writes = True
 
 
@@ -240,6 +242,29 @@ def _message(path: Path, chosen: str, *, stopped: bool = False) -> str:
         f"To move it: capsule-evidence ledger import {path} {target}, {then}. "
         f"Reading {path} keeps working."
     )
+
+
+def refuse_old_ledger_write(path: str | os.PathLike) -> None:
+    """Refuses a new record, of any kind (a capsule, a checkpoint stamp, a
+    witness backfill, a disclosure), to an older ledger: a flat ``ledger.jsonl``
+    or a CLL ledger store. They are read as before; ``ledger import --sql``
+    moves one to a SQL ledger. The test suite's hook (``_refuse_old_writes``)
+    keeps its own older-ledger tests writing; the refusal is tested on its own."""
+    # The suite's older-ledger tests also run capsule-evidence in subprocesses,
+    # which inherit the environment, not the module flag.
+    if not _refuse_old_writes or os.environ.get("_CAPSULE_TEST_OLD_LEDGER_WRITES") == "1":
+        return
+    path = Path(path)
+    raise FlatLedgerWriteRefused(
+        f"{path} is an older ledger and takes no new records; reading it keeps working. "
+        f"To move it to a SQL ledger: capsule-evidence ledger import --sql {path} {_suggested(path)}"
+    )
+
+
+def _suggested(path: Path) -> str:
+    from .ledger_migrate import suggested_store
+
+    return suggested_store(path)
 
 
 def refuse_if_stopped(path: str | os.PathLike, chosen: str = "argument") -> None:

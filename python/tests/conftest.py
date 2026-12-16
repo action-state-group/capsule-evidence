@@ -18,6 +18,8 @@ from capsule_evidence import ledger_layout, signing
 def _flat_ledgers_for_the_suite(monkeypatch):
     monkeypatch.setattr(ledger_layout, "_allow_new_flat", True)
     monkeypatch.setattr(ledger_layout, "_warn_flat_writes", False)
+    monkeypatch.setattr(ledger_layout, "_refuse_old_writes", False)
+    monkeypatch.setenv("_CAPSULE_TEST_OLD_LEDGER_WRITES", "1")
 
 
 @pytest.fixture(autouse=True)

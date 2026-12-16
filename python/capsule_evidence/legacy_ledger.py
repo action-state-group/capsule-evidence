@@ -1029,6 +1029,9 @@ class LegacyLedger:
                     raise ConflictError("immutable record conflict")
                 return AppendResult(existing.entry, IDEMPOTENT)
             if self._store is not None:
+                from .ledger_layout import refuse_old_ledger_write
+
+                refuse_old_ledger_write(self._path)
                 _store.append_line(self._path, text)
             else:
                 _refuse_new_flat_file(self._path)
@@ -1036,6 +1039,9 @@ class LegacyLedger:
                     from .ledger_layout import refuse_if_stopped
 
                     refuse_if_stopped(self._path)
+                from .ledger_layout import refuse_old_ledger_write
+
+                refuse_old_ledger_write(self._path)
                 _ledger._write_line(self._path, text)
             self._refresh()
             written = self._find(value)
