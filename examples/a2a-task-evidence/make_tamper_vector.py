@@ -58,8 +58,9 @@ def main() -> None:
         authorized_signers={k: frozenset(v) for k, v in trust_cfg["authorizedSigners"].items()},
     )
     final_task = positive["finalTask"]
-    payload = positive["evidenceBundle"]["taskEvidencePayload"]
-    observed = observe_task(final_task, authority=payload["authority"])
+    # the configured authority is the one trustConfig authorizes signers for
+    (configured_authority,) = trust.authorized_signers
+    observed = observe_task(final_task, authority=configured_authority)
 
     _sep("Verifying the TAMPERED bundle (§13 properties)")
     verification = verify_evidence_bundle(tampered_bundle, observed_task=observed, trust=trust)

@@ -35,8 +35,8 @@ import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 from client import run_flow  # noqa: E402
 from local_ts import start_local_ts  # noqa: E402
-from server import RESPONSE_ARTIFACT_ID, build_app  # noqa: E402
-from verifier import TrustConfig, observe_task, verify_evidence_bundle  # noqa: E402
+from server import RESPONSE_ARTIFACT_ID, SERVER_AUTHORITY, build_app  # noqa: E402
+from verifier import TrustConfig, observe_task, signer_key_id, verify_evidence_bundle  # noqa: E402
 
 
 class _ServerThread:
@@ -80,18 +80,19 @@ def running_flow(tmp_path):
         ts.stop()
 
 
-def _trust_and_observed(bundle: dict, ts_url: str, ts_pubkey_pem: bytes, final_task: dict):
-    payload = bundle["taskEvidencePayload"]
+def _trust_and_observed(ledger_path: str, ts_url: str, ts_pubkey_pem: bytes, final_task: dict):
+    """The verifier's own configuration: the server's authority and the signer
+    key read from its signing key file, plus the Task the receiver got."""
     trust = TrustConfig(
         ts_pubkeys={ts_url: ts_pubkey_pem},
-        authorized_signers={payload["authority"]: frozenset({bundle["capsule"]["key_id"]})},
+        authorized_signers={SERVER_AUTHORITY: frozenset({signer_key_id(f"{ledger_path}.signing_key.pem")})},
     )
-    observed = observe_task(final_task, authority=payload["authority"])
+    observed = observe_task(final_task, authority=SERVER_AUTHORITY)
     return trust, observed
 
 
 def test_positive_flow_all_ten_properties_reported(running_flow):
-    endpoint, _ledger_path, ts = running_flow
+    endpoint, ledger_path, ts = running_flow
 
     async def _run():
         async with httpx.AsyncClient(timeout=60) as hc:
@@ -103,7 +104,7 @@ def test_positive_flow_all_ten_properties_reported(running_flow):
     bundle = result.evidence_bundle
     assert bundle is not None
 
-    trust, observed = _trust_and_observed(bundle, ts.url, ts.public_key_pem, result.final_task_dict)
+    trust, observed = _trust_and_observed(ledger_path, ts.url, ts.public_key_pem, result.final_task_dict)
     verification = verify_evidence_bundle(bundle, observed_task=observed, trust=trust)
     props = verification.to_dict()
 
@@ -137,7 +138,7 @@ def test_response_artifact_id_is_the_committed_id(running_flow):
     """#878: the id the receiver gets on the response Artifact is the one the
     server committed in ``nonEvidenceArtifacts``, and ``taskBinding`` passes
     against observed ids read from the returned Task, not from the bundle."""
-    endpoint, _ledger_path, ts = running_flow
+    endpoint, ledger_path, ts = running_flow
 
     async def _run():
         async with httpx.AsyncClient(timeout=60) as hc:
@@ -154,7 +155,7 @@ def test_response_artifact_id_is_the_committed_id(running_flow):
     assert committed == [RESPONSE_ARTIFACT_ID]
     assert returned == committed
 
-    trust, observed = _trust_and_observed(bundle, ts.url, ts.public_key_pem, result.final_task_dict)
+    trust, observed = _trust_and_observed(ledger_path, ts.url, ts.public_key_pem, result.final_task_dict)
     assert observed.non_evidence_artifact_ids == frozenset(returned)
     assert verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()["taskBinding"]["state"] == "PASS"
 
@@ -162,7 +163,7 @@ def test_response_artifact_id_is_the_committed_id(running_flow):
 def test_mismatched_response_artifact_id_fails_task_binding(running_flow):
     """#878 negative: the same Task with only the response Artifact's id
     changed fails ``taskBinding`` on ``nonEvidenceArtifacts`` and nothing else."""
-    endpoint, _ledger_path, ts = running_flow
+    endpoint, ledger_path, ts = running_flow
 
     async def _run():
         async with httpx.AsyncClient(timeout=60) as hc:
@@ -170,13 +171,13 @@ def test_mismatched_response_artifact_id_fails_task_binding(running_flow):
 
     result = asyncio.run(_run())
     bundle = result.evidence_bundle
-    trust, _ = _trust_and_observed(bundle, ts.url, ts.public_key_pem, result.final_task_dict)
+    trust, _ = _trust_and_observed(ledger_path, ts.url, ts.public_key_pem, result.final_task_dict)
 
     task = copy.deepcopy(result.final_task_dict)
     changed = [a for a in task["artifacts"] if a["artifactId"] == RESPONSE_ARTIFACT_ID]
     assert len(changed) == 1
     changed[0]["artifactId"] = "a501101c-1a43-43de-98dc-a10e1691eb76"
-    observed = observe_task(task, authority=bundle["taskEvidencePayload"]["authority"])
+    observed = observe_task(task, authority=SERVER_AUTHORITY)
 
     props = verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()
     assert props["taskBinding"]["state"] == "FAIL"
@@ -184,8 +185,44 @@ def test_mismatched_response_artifact_id_fails_task_binding(running_flow):
     assert props["contentBinding"]["state"] == "PASS"
 
 
+def test_wrong_configured_authority_fails_task_binding(running_flow):
+    """The authority is the verifier's own configuration: a verifier
+    configured for another authority must not pass the bundle."""
+    endpoint, ledger_path, ts = running_flow
+
+    async def _run():
+        async with httpx.AsyncClient(timeout=60) as hc:
+            return await run_flow(endpoint, httpx_client=hc)
+
+    result = asyncio.run(_run())
+    trust, _ = _trust_and_observed(ledger_path, ts.url, ts.public_key_pem, result.final_task_dict)
+    observed = observe_task(result.final_task_dict, authority="some-other-server")
+    props = verify_evidence_bundle(result.evidence_bundle, observed_task=observed, trust=trust).to_dict()
+    assert props["taskBinding"]["state"] == "FAIL"
+    assert "authority" in props["taskBinding"]["detail"]
+    assert props["identityAuthorityBinding"]["state"] == "PASS"  # still bound to the bundle's own authority
+
+
+def test_second_marked_artifact_is_refused(running_flow):
+    """A second Artifact carrying the extension marker must not be dropped
+    from the observed set, where it could never fail taskBinding."""
+    endpoint, ledger_path, ts = running_flow
+
+    async def _run():
+        async with httpx.AsyncClient(timeout=60) as hc:
+            return await run_flow(endpoint, httpx_client=hc)
+
+    result = asyncio.run(_run())
+    task = copy.deepcopy(result.final_task_dict)
+    extra = copy.deepcopy(next(a for a in task["artifacts"] if a["artifactId"] == "task-evidence-bundle"))
+    extra["artifactId"] = "smuggled"
+    task["artifacts"].append(extra)
+    with pytest.raises(ValueError, match="exactly one evidence Artifact"):
+        observe_task(task, authority=SERVER_AUTHORITY)
+
+
 def test_terminal_task_never_carries_pending_status(running_flow):
-    endpoint, _ledger_path, _ts = running_flow
+    endpoint, ledger_path, _ts = running_flow
 
     async def _run():
         async with httpx.AsyncClient(timeout=60) as hc:
@@ -198,7 +235,7 @@ def test_terminal_task_never_carries_pending_status(running_flow):
 
 
 def test_first_task_carries_explicit_acceptance(running_flow):
-    endpoint, _ledger_path, _ts = running_flow
+    endpoint, ledger_path, _ts = running_flow
 
     async def _run():
         async with httpx.AsyncClient(timeout=60) as hc:
@@ -213,7 +250,7 @@ def test_first_task_carries_explicit_acceptance(running_flow):
 def test_tamper_flips_contentBinding_and_only_contentBinding(running_flow):
     """The tamper-negative vector's core property, run live (not from the
     committed fixture) so this test fails if the isolation regresses."""
-    endpoint, _ledger_path, ts = running_flow
+    endpoint, ledger_path, ts = running_flow
 
     async def _run():
         async with httpx.AsyncClient(timeout=60) as hc:
@@ -221,7 +258,7 @@ def test_tamper_flips_contentBinding_and_only_contentBinding(running_flow):
 
     result = asyncio.run(_run())
     bundle = result.evidence_bundle
-    trust, observed = _trust_and_observed(bundle, ts.url, ts.public_key_pem, result.final_task_dict)
+    trust, observed = _trust_and_observed(ledger_path, ts.url, ts.public_key_pem, result.final_task_dict)
 
     baseline = verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()
     assert baseline["contentBinding"]["state"] == "PASS"
@@ -264,7 +301,8 @@ def test_committed_vectors_still_verify_as_recorded():
             authorized_signers={k: frozenset(v) for k, v in trust_cfg["authorizedSigners"].items()},
         )
         payload = bundle["taskEvidencePayload"]
-        observed = observe_task(final_task, authority=payload["authority"])
+        (configured_authority,) = trust.authorized_signers
+        observed = observe_task(final_task, authority=configured_authority)
         actual = verify_evidence_bundle(bundle, observed_task=observed, trust=trust).to_dict()
         assert actual == recorded, f"{name}: verification drifted from the committed record"
         assert actual["contentBinding"]["state"] == expect_content_binding

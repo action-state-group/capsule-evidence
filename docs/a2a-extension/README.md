@@ -46,8 +46,8 @@ Every vector and demo run in this directory registers checkpoints with a
 same-process, freshly-keyed Transparency Service double
 (`examples/a2a-task-evidence/local_ts.py`) — never the public witness at
 `witness.agentactioncapsule.org`, and never an actual third party. This is
-deliberate: it keeps the demo and its vectors fully offline and
-deterministic (no live-network dependency in a reproducible artifact), per
+deliberate: it keeps the demo and its vectors fully offline
+(no live-network dependency in a reproducible artifact), per
 the proposal's own §16 experimental-acceptance item 7 ("a same-operator
 service may establish registration under an accepted key but is labeled
 producer-operated, and never promoted to independent continuity"). Anywhere

@@ -78,17 +78,29 @@ def observe_task(task: dict[str, Any], *, authority: str) -> ObservedTaskContext
     """Build the observed context from the Task the receiver got (the
     ``GetTask`` result as a dict), never from the bundle under check.
     Every Artifact except the evidence Artifact (marked with the extension
-    URI) is a non-evidence Artifact. ``authority`` is the verifier's own
-    configuration; a Task does not carry it."""
+    URI, exactly one) is a non-evidence Artifact. ``authority`` is the
+    verifier's own configuration; a Task does not carry it."""
+    artifacts = task.get("artifacts", [])
+    evidence = [a for a in artifacts if EXTENSION_URI in a.get("extensions", [])]
+    if len(evidence) != 1:
+        # A second marked Artifact would be dropped from the observed set and
+        # could never fail taskBinding, so a Task must carry exactly one.
+        raise ValueError(f"expected exactly one evidence Artifact in the Task, found {len(evidence)}")
     return ObservedTaskContext(
         authority=authority,
         task_id=task["id"],
         context_id=task["contextId"],
         terminal_state=task["status"]["state"],
-        non_evidence_artifact_ids=frozenset(
-            a["artifactId"] for a in task.get("artifacts", []) if EXTENSION_URI not in a.get("extensions", [])
-        ),
+        non_evidence_artifact_ids=frozenset(a["artifactId"] for a in artifacts if a is not evidence[0]),
     )
+
+
+def signer_key_id(key_path: str) -> str:
+    """The key_id of the signing key file the verifier's operator configured
+    (the server's own key), read from that file, never from a bundle."""
+    from capsule_evidence.signing import LocalKeypairSigner
+
+    return LocalKeypairSigner(key_path, algorithm="EdDSA").key_id
 
 
 @dataclass(frozen=True)

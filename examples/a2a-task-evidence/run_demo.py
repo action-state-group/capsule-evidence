@@ -31,8 +31,8 @@ import uvicorn  # noqa: E402
 from client import run_flow  # noqa: E402
 from evidence_extension import EXTENSION_URI  # noqa: E402
 from local_ts import start_local_ts  # noqa: E402
-from server import build_app  # noqa: E402
-from verifier import TrustConfig, observe_task, verify_evidence_bundle  # noqa: E402
+from server import SERVER_AUTHORITY, build_app  # noqa: E402
+from verifier import TrustConfig, observe_task, signer_key_id, verify_evidence_bundle  # noqa: E402
 
 
 def _sep(title: str) -> None:
@@ -75,18 +75,18 @@ async def _main_async(ledger_path: str, ts_url: str, ts_pubkey_pem: bytes, port:
         bundle = result.evidence_bundle
         assert bundle is not None, "no evidence bundle artifact on the terminal Task"
 
-        payload = bundle["taskEvidencePayload"]
         # Observed values come from the Task the client received, not from
-        # the bundle under check. The authority is the verifier's own configuration
-        # in a real deployment; the demo takes it from the payload.
-        observed = observe_task(result.final_task_dict, authority=payload["authority"])
+        # the bundle under check. The authority and the authorized signer key
+        # are the verifier's own configuration: the server's configured
+        # authority and the key read from its signing key file.
+        observed = observe_task(result.final_task_dict, authority=SERVER_AUTHORITY)
         # Trust configuration is the VERIFIER's own, never read from the
         # bundle (§11). The demo pins the local TS's key (obtained out of
         # band, the way an operator would configure a real deployment) and
         # authorizes the one signer key_id the reference server used.
         trust = TrustConfig(
             ts_pubkeys={ts_url: ts_pubkey_pem},
-            authorized_signers={payload["authority"]: frozenset({bundle["capsule"]["key_id"]})},
+            authorized_signers={SERVER_AUTHORITY: frozenset({signer_key_id(f"{ledger_path}.signing_key.pem")})},
         )
         verification = verify_evidence_bundle(bundle, observed_task=observed, trust=trust)
         for name, prop in verification.to_dict().items():
