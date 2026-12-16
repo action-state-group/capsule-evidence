@@ -755,6 +755,12 @@ class SqlLedger:
                 positions.append(Position(entry.seq, record))
             return positions
 
+    def declare_index(self, paths) -> None:
+        """Declares the record store's index paths (``artifact/index.py``) and
+        indexes what it holds; the same set again does nothing. ``ledger import``
+        uses it for an old store's ``lookup_config.json`` correlation fields."""
+        self._store().init_index(paths)
+
     def entries_of_class(self, record_class: str, upto: int) -> list[Position]:
         """The positions up to ``upto`` whose record is stored under
         ``record_class``, in log order, read without scanning the others: the
