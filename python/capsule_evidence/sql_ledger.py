@@ -695,6 +695,26 @@ class SqlLedger:
         with self._lock:
             return _retry(lambda: self._transaction(work))
 
+    def append_many(self, records: list[Record]) -> list[Appended]:
+        """Appends every record in one transaction, in order: all of them or,
+        on any failure (a conflicting record included), none. A record already
+        present identically is not written again."""
+        for record in records:
+            if not valid_id(record.capsule_id):
+                raise InvalidError("capsule id")
+        records = [self._with_producer_key(record) for record in records]
+
+        def work(transaction: Any) -> list[Appended]:
+            done = []
+            for record in records:
+                result = transaction.append(AppendInput(bytes.fromhex(record.capsule_id), _now()))
+                self._records.put_tx(transaction.connection, record)
+                done.append(Appended(result.entry.seq, result.outcome == INSERTED))
+            return done
+
+        with self._lock:
+            return _retry(lambda: self._transaction(work))
+
     def _with_producer_key(self, record: Record) -> Record:
         """``record``, carrying the public key of its ML-DSA signature, so it
         reads back without the key. The one admission point of a ledger."""

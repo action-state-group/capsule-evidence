@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``ledger import --sql``: an older ledger copied into a SQL ledger in one transaction."""
+from __future__ import annotations
+
+import hashlib
+import json
+
+import pytest
+
+from capsule_evidence import ledger_migrate as migrate
+from capsule_evidence import sql_ledger_read as reader
+from capsule_evidence.cli import main
+from capsule_evidence.sql_ledger import SqlLedger
+
+
+def _line(i: int, **extra) -> dict:
+    return {"capsule_id": hashlib.sha256(str(i).encode()).hexdigest(), "n": i, **extra}
+
+
+def _flat(path, lines) -> None:
+    path.write_text("".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines))
+
+
+def _lines(locator) -> list[bytes]:
+    with reader.open_for_read(locator) as ledger:
+        return [row.raw for row in reader.read_rows(ledger)]
+
+
+def test_import_keeps_ids_order_and_bytes(tmp_path):
+    source = tmp_path / "old.jsonl"
+    lines = [_line(0), _line(1, kind="disclosure"), _line(2)]
+    _flat(source, lines)
+    report = migrate.import_to_sql(source, tmp_path / "new")
+    assert sum(report.imported.values()) == 3 and not report.already
+    assert [json.loads(raw) for raw in _lines(tmp_path / "new")] == lines
+    assert source.read_text().count("\n") == 3  # the source is unchanged
+
+
+def test_import_differential_against_the_flat_reader(tmp_path):
+    from capsule_evidence.legacy_ledger import LegacyLedger
+
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(i) for i in range(5)])
+    migrate.import_to_sql(source, tmp_path / "new")
+    old_ids = [e.value.hex() for e in LegacyLedger(source).entries()]
+    assert [json.loads(raw)["capsule_id"] for raw in _lines(tmp_path / "new")] == old_ids
+
+
+def test_rerun_is_a_no_op_and_other_content_is_refused(tmp_path):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0), _line(1)])
+    migrate.import_to_sql(source, tmp_path / "new")
+    again = migrate.import_to_sql(source, tmp_path / "new")
+    assert again.already
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.count() == 2
+    other = tmp_path / "other.jsonl"
+    _flat(other, [_line(7), _line(8)])
+    with pytest.raises(migrate.ImportRefused):
+        migrate.import_to_sql(other, tmp_path / "new")
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.count() == 2
+
+
+def test_a_bad_line_writes_nothing(tmp_path):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0), {"capsule_id": "nope"}])
+    with pytest.raises(migrate.ImportRefused):
+        migrate.import_to_sql(source, tmp_path / "new")
+    assert not (tmp_path / "new").exists()
+
+
+def test_the_imported_ledger_starts_a_new_chain(tmp_path):
+    from capsule_evidence import signing
+
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0), _line(1)])
+    migrate.import_to_sql(source, tmp_path / "new")
+    with SqlLedger.open(tmp_path / "new") as ledger:
+        assert ledger.checkpoint_state().checkpoint is None
+        checkpoint = ledger.publish_checkpoint(signing.LocalKeypairSigner(tmp_path / "key.pem"), force=True)
+        assert checkpoint is not None and checkpoint.prev_size == 0
+
+
+def test_cli_import_sql(tmp_path, capsys):
+    source = tmp_path / "old.jsonl"
+    _flat(source, [_line(0)])
+    assert main(["ledger", "import", "--sql", str(source), str(tmp_path / "new")]) == 0
+    out = capsys.readouterr().out
+    assert "imported 1 line(s)" in out and "new checkpoint chain" in out
+    assert main(["ledger", "import", "--sql", str(source), str(tmp_path / "new")]) == 0
+    assert "already imported" in capsys.readouterr().out
