@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import time
@@ -45,13 +44,13 @@ def test_an_imported_checkpoint_bundles_in_a_process_with_no_access_to_the_sourc
     new = tmp_path / "new" / "capsule-ledger"
     new.parent.mkdir()
     migrate.import_to_sql(old, new)
-    # The source ledger disappears; its key files stay where they are, as the release note says.
+    # The source ledger and its key files disappear: the keys carried inside the new ledger remain.
     for path in old.parent.iterdir():
-        if "signing_key" not in path.name:
-            path.unlink()
-    # The old key file is named by CAPSULE_SIGNING_KEY_PATH: the import copies no key.
-    env = {**os.environ, "CAPSULE_SIGNING_KEY_PATH": str(old.parent / "ledger.jsonl.signing_key.pem")}
-    done = _cli("bundle", str(new), "--all", "-o", str(tmp_path / "out.json"), cwd=tmp_path, env=env)
+        path.unlink()
+    assert (new / "imported.pub.pem").is_file() and not list(new.parent.glob("*signing_key.pem"))
+    done = _cli("bundle", str(new), "--all", "-o", str(tmp_path / "out.json"), cwd=tmp_path)
     assert done.returncode == 0, done.stderr
+    checked = _cli("verify", "--store", str(new), cwd=tmp_path)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
     bundle = json.loads((tmp_path / "out.json").read_text())
     assert bundle.get("checkpoint") or "checkpoint" in json.dumps(bundle)[:200000], list(bundle)

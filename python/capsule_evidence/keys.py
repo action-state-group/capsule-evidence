@@ -250,6 +250,16 @@ def signer_public_keys(signer: Any) -> tuple[bytes, ...]:
     return tuple(dict.fromkeys(found))
 
 
+# `ledger import` writes its keys with record_public_key(<dir>/imported.pem, ...), which keeps them here.
+IMPORTED_KEYS_FILE = "imported.pub.pem"
+
+
+def imported_public_keys_path(ledger_dir: str | os.PathLike) -> Path:
+    """The public keys ``ledger import`` carried into the ledger directory
+    ``ledger_dir``: verification keys of the old ledger, never a signing key."""
+    return Path(ledger_dir) / IMPORTED_KEYS_FILE
+
+
 def ledger_public_keys(ledger_path: str | os.PathLike) -> tuple[bytes, ...]:
     """The public keys capsule-evidence wrote beside the signing key of the ledger
     at ``ledger_path`` (its default key, and ``CAPSULE_SIGNING_KEY_PATH``). They
@@ -268,4 +278,9 @@ def ledger_public_keys(ledger_path: str | os.PathLike) -> tuple[bytes, ...]:
             found.extend(load_public_keys(public_key_path(key_file)))
         except (OSError, ValueError):
             continue
+    if not is_url(ledger_path):
+        try:
+            found.extend(load_public_keys(imported_public_keys_path(ledger_path)))
+        except (OSError, ValueError):
+            pass
     return tuple(dict.fromkeys(found))

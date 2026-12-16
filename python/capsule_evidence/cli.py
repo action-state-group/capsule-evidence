@@ -182,11 +182,9 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     f'To seal to it, pass ledger="{where}" or set CAPSULE_LEDGER={where} everywhere you seal.'
                 )
             print(
-                "No key is copied: the new ledger signs with a new producer key (a database ledger needs its "
-                "own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH). Keep the old ledger's "
-                ".signing_key.pem and .signing_key.pub.pem files. To verify the old checkpoints once the old "
-                "ledger is gone, set CAPSULE_SIGNING_KEY_PATH to the old key file for that one verify command "
-                "only, never in a process that seals."
+                "The old ledger's public (verification) keys were copied into the new ledger directory; "
+                "no signing key was. The new ledger signs with a new producer key (a database ledger needs its "
+                "own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH)."
             )
             print(
                 "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "

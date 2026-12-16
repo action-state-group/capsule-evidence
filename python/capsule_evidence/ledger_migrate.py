@@ -583,6 +583,13 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
         if staged is not None:
             staged.begin()
             locator = os.fspath(staged.path)
+        if staged is not None:
+            # The old ledger's public keys (verification only, never a signing key) go
+            # inside the staging directory, so the one rename publishes them with the ledger.
+            from .keys import public_key_from_raw, record_public_key
+
+            for raw in keys:
+                record_public_key(staged.path / "imported.pem", public_key_from_raw(raw))
         with SqlLedger.open(locator, name, create=True) as ledger:
             held = ledger.count()
             if held > len(records) or (local and not fresh and held != len(records)):

@@ -219,6 +219,9 @@ def test_a_process_killed_mid_import_leaves_no_destination(tmp_path):
 
     flat = tmp_path / "ledger.jsonl"
     flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    from capsule_evidence.keys import public_key_from_raw, record_public_key
+
+    record_public_key(tmp_path / "ledger.jsonl.signing_key.pem", public_key_from_raw(bytes(range(32))))
     code = (
         "import os, sys\n"
         "from capsule_evidence import ledger_migrate as m\n"
@@ -233,17 +236,18 @@ def test_a_process_killed_mid_import_leaves_no_destination(tmp_path):
     )
     assert died.returncode == 9, died.stderr
     assert not (tmp_path / "capsule-ledger").exists()  # the default is still the old ledger
+    staging = [p for p in tmp_path.iterdir() if ".importing-" in p.name]
+    assert staging and (staging[0] / "imported.pub.pem").is_file()  # the keys wait inside the staging directory
+    assert not list(tmp_path.glob("capsule-ledger*"))  # and nothing is at the destination
     migrate.import_to_sql(flat, tmp_path / "capsule-ledger")
     assert is_sql_ledger(tmp_path / "capsule-ledger")
 
 
-def test_the_key_guidance_scopes_the_old_key_to_the_verify_command_and_names_the_database_signer(
-    tmp_path, capsys
-):
+def test_the_key_guidance_says_public_keys_only_and_names_the_database_signer(tmp_path, capsys):
     flat = tmp_path / "old.jsonl"
     flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
     assert cli.main(["ledger", "import", str(flat), str(tmp_path / "copy")]) == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert "for that one verify command only, never in a process that seals" in out
+    assert "public (verification) keys were copied" in out and "no signing key was" in out
     assert "a database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH" in out
-    assert "set CAPSULE_SIGNING_KEY_PATH to the old key file until" not in out
+    assert "set CAPSULE_SIGNING_KEY_PATH to the old key" not in out
