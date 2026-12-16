@@ -57,3 +57,34 @@ def test_bookkeeping_read_does_not_read_the_capsules(tmp_path, monkeypatch):
     gets.clear()
     reader.read_classified(led)
     assert narrow == 2 and len(gets) == 11  # 2 stamps, against all 11 positions (9 capsules, 2 stamps)
+
+
+def test_proof_leaves_equal_the_full_read_and_read_only_entry_records(tmp_path, monkeypatch):
+    from capsule_evidence.legacy_ledger import stamp_statement
+
+    led = _ledger_with_checkpoints(tmp_path, monkeypatch)
+    log = reader.ProofLog(led)
+    try:
+        gets: list[str] = []
+        real = SqliteArtifactStore.get
+
+        def counting(self, capsule_id):
+            gets.append(capsule_id)
+            return real(self, capsule_id)
+
+        monkeypatch.setattr(SqliteArtifactStore, "get", counting)
+        leaves = log.leaves()
+        narrow = len(gets)
+        # The reference: every position's record read, as the reader did before.
+        values, listed, statements = [], [], []
+        for entry in log.scan_entries(0, 100):
+            values.append(entry.value)
+            record, line = log._stored(entry.value.hex())
+            if record is not None and reader._is_stamp(record, line, log._ledger.keys):
+                statements.append(stamp_statement(line))
+            listed.append(reader._is_listed(record, entry.value.hex(), line))
+        assert (leaves.values, leaves.records) == (values, listed)
+        assert leaves.statements[: len(statements)] == statements
+        assert narrow == 2 and len(gets) == 2 + 11  # the 2 stamps, against all 11 positions
+    finally:
+        log.close()
