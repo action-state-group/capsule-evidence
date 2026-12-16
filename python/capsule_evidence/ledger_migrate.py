@@ -63,6 +63,8 @@ class ImportReport:
     skipped_unparseable: list[int] = field(default_factory=list)
     reserialized: list[int] = field(default_factory=list)
     key_copied: Path | None = None
+    #: How many of the old ledger's public (verification) keys went into the new ledger directory.
+    public_keys_copied: int = 0
     #: The store already had a key (``store_key``) that is not the old ledger's.
     key_differs: bool = False
     store_key: Path | None = None
@@ -543,7 +545,14 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
 
     # The public keys kept beside the old ledger resolve an ML-DSA signature,
     # which the SQL ledger then keeps with the record.
-    keys = ledger_public_keys(source)
+    try:
+        keys = ledger_public_keys(source, strict=True)
+    except (OSError, ValueError) as exc:
+        raise ImportRefused(
+            f"a public key file kept with {display(source)} cannot be read ({type(exc).__name__}); "
+            "fix or remove it, then import again, so no key the old checkpoints need is lost",
+            [],
+        ) from exc
     records = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # held-as-entry lines are reported below
@@ -590,6 +599,7 @@ def import_to_sql(source: str | os.PathLike, dest: str | os.PathLike) -> ImportR
 
             for raw in keys:
                 record_public_key(staged.path / "imported.pem", public_key_from_raw(raw))
+            report.public_keys_copied = len(keys)
         with SqlLedger.open(locator, name, create=True) as ledger:
             held = ledger.count()
             if held > len(records) or (local and not fresh and held != len(records)):

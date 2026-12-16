@@ -181,10 +181,21 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                 print(
                     f'To seal to it, pass ledger="{where}" or set CAPSULE_LEDGER={where} everywhere you seal.'
                 )
+            if report.public_keys_copied:
+                print(
+                    f"{report.public_keys_copied} public (verification) key(s) of the old ledger were copied into "
+                    "the new ledger directory (no signing key was), so it verifies after the old ledger is deleted."
+                )
+            elif "://" in str(args.store):
+                print(
+                    "No key file was copied (a database ledger has no directory for one): keep the old ledger's "
+                    ".signing_key.pub.pem file, because verifying its ML-DSA checkpoints needs those public keys."
+                )
+            else:
+                print("The old ledger had no public key file to copy.")
             print(
-                "The old ledger's public (verification) keys were copied into the new ledger directory; "
-                "no signing key was. The new ledger signs with a new producer key (a database ledger needs its "
-                "own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH)."
+                "The new ledger signs with a new producer key (a database ledger needs its own signer=, "
+                "signing_key_path= or CAPSULE_SIGNING_KEY_PATH)."
             )
             print(
                 "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "

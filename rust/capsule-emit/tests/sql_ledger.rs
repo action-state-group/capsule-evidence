@@ -504,7 +504,40 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
     assert!(counts_towards_the_cadence(ml_line.clone(), &other, &signer));
     let mut elsewhere = own.clone();
     elsewhere.key_id = "ab".repeat(32);
-    assert!(counts_towards_the_cadence(ml_line, &elsewhere, &signer));
+    assert!(counts_towards_the_cadence(
+        ml_line.clone(),
+        &elsewhere,
+        &signer
+    ));
+
+    // Two ledgers, one key, the same size: the other ledger's checkpoint (another
+    // log id, or the same log id over other content, so another root and time)
+    // is not covered by this statement. Every field of the statement is compared.
+    for (log_id, content) in [("another-log", "a"), ("public-log", "b")] {
+        let other_dir = tempfile::tempdir().unwrap();
+        let other_ledger = open(other_dir.path());
+        other_ledger.append(&entry(content)).unwrap();
+        other_ledger
+            .publish_checkpoint(&signer, log_id, &force)
+            .unwrap()
+            .unwrap();
+        let other_stamp = other_ledger.entries(0, 10).unwrap().pop().unwrap().record;
+        let other_line: serde_json::Value = serde_json::from_slice(&other_stamp.capsule).unwrap();
+        let theirs: CheckpointRecord =
+            serde_json::from_value(other_line["checkpoint"].clone()).unwrap();
+        assert_eq!(
+            (theirs.mmr_size, theirs.prev_size, &theirs.key_id),
+            (own.mmr_size, own.prev_size, &own.key_id)
+        );
+        assert!(
+            counts_towards_the_cadence(ml_line.clone(), &theirs, &signer),
+            "{log_id}/{content}"
+        );
+    }
+    // The same statement and the same record, with only the timestamp changed.
+    let mut later = own.clone();
+    later.timestamp = "2999-01-01T00:00:00Z".into();
+    assert!(counts_towards_the_cadence(ml_line, &later, &signer));
 
     let tampered_dir = tempfile::tempdir().unwrap();
     let tampered = open(tampered_dir.path());

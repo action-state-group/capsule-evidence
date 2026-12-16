@@ -326,13 +326,36 @@ fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json
     }
 }
 
-/// Whether an ML-DSA statement, which this reader cannot decode through the
-/// library without its key, says the stored checkpoint: its `kid` is the
-/// record's key id and its `log_size` and `prev_size` claims are the record's.
+/// Whether an ML-DSA statement, which the library will not decode without its
+/// key, says exactly the stored checkpoint: every field the record holds is read
+/// from the statement itself and compared (the `kid` and the CWT issuer with
+/// `key_id` and `log_id`; `log_size`, the commitment's root, `prev_size`, the
+/// previous commitment's root and `issued_at` with `mmr_size`, `root`,
+/// `prev_size`, `prev_root` and `timestamp`). A statement that leaves one out,
+/// or says another value, is not this record's.
 fn ml_dsa_statement_names(sign1: &coset::CoseSign1, checkpoint: &CheckpointRecord) -> bool {
     use coset::cbor::Value;
+    use coset::Label;
 
     if hex::encode(&sign1.protected.header.key_id) != checkpoint.key_id {
+        return false;
+    }
+    let issuer = sign1
+        .protected
+        .header
+        .rest
+        .iter()
+        .find(|(label, _)| *label == Label::Int(15))
+        .and_then(|(_, claims)| claims.as_map())
+        .and_then(|entries| {
+            entries
+                .iter()
+                .find_map(|(k, v)| match (k.as_integer(), v.as_text()) {
+                    (Some(i), Some(text)) if i128::from(i) == 1 => Some(text.to_string()),
+                    _ => None,
+                })
+        });
+    if issuer.as_deref() != Some(checkpoint.log_id.as_str()) {
         return false;
     }
     let Some(payload) = sign1.payload.as_deref() else {
@@ -342,13 +365,27 @@ fn ml_dsa_statement_names(sign1: &coset::CoseSign1, checkpoint: &CheckpointRecor
         return false;
     };
     let claim = |name: &str| {
-        claims.iter().find_map(|(key, value)| match (key, value) {
-            (Value::Text(key), Value::Integer(n)) if key == name => u64::try_from(*n).ok(),
+        claims.iter().find_map(|(key, value)| match key {
+            Value::Text(key) if key == name => Some(value),
             _ => None,
         })
     };
-    claim("log_size") == Some(checkpoint.mmr_size)
-        && claim("prev_size") == Some(checkpoint.prev_size)
+    let size = |name: &str| match claim(name) {
+        Some(Value::Integer(n)) => u64::try_from(*n).ok(),
+        _ => None,
+    };
+    let root_of = |name: &str| match claim(name) {
+        Some(Value::Bytes(bytes)) if bytes.is_empty() => Some(String::new()),
+        Some(Value::Bytes(bytes)) => cll::mmr::decode_commitment_object(bytes)
+            .ok()
+            .map(|peaks| hex::encode(cll::mmr::root_from_peaks(&peaks))),
+        _ => None,
+    };
+    size("log_size") == Some(checkpoint.mmr_size)
+        && size("prev_size") == Some(checkpoint.prev_size)
+        && root_of("commitment").as_deref() == Some(checkpoint.root.as_str())
+        && root_of("prev_commitment").as_deref() == Some(checkpoint.prev_root.as_str())
+        && matches!(claim("issued_at"), Some(Value::Text(t)) if *t == checkpoint.timestamp)
 }
 
 /// A witness record's members with their JSON types, which the checkpoint

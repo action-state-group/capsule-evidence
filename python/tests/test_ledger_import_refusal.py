@@ -243,11 +243,38 @@ def test_a_process_killed_mid_import_leaves_no_destination(tmp_path):
     assert is_sql_ledger(tmp_path / "capsule-ledger")
 
 
-def test_the_key_guidance_says_public_keys_only_and_names_the_database_signer(tmp_path, capsys):
+def test_the_key_output_says_what_was_really_copied(tmp_path, capsys):
+    from capsule_evidence.keys import public_key_from_raw, record_public_key
+
     flat = tmp_path / "old.jsonl"
     flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
-    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "copy")]) == 0
+    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "none")]) == 0
     out = " ".join(capsys.readouterr().out.split())
-    assert "public (verification) keys were copied" in out and "no signing key was" in out
+    assert "no public key file to copy" in out and "were copied" not in out
     assert "a database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH" in out
-    assert "set CAPSULE_SIGNING_KEY_PATH to the old key" not in out
+    record_public_key(tmp_path / "old.jsonl.signing_key.pem", public_key_from_raw(bytes(range(32))))
+    assert cli.main(["ledger", "import", str(flat), str(tmp_path / "some")]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "1 public (verification) key(s) of the old ledger were copied" in out and "no signing key was" in out
+
+
+def test_an_unreadable_public_key_file_refuses_the_import_and_leaves_nothing(tmp_path):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    (tmp_path / "old.jsonl.signing_key.pub.pem").write_text("not a public key")
+    with pytest.raises(migrate.ImportRefused, match="cannot be read"):
+        migrate.import_to_sql(flat, tmp_path / "new")
+    assert not (tmp_path / "new").exists()
+    assert not [p for p in tmp_path.iterdir() if ".importing-" in p.name]
+
+
+def test_a_database_destination_says_to_keep_the_old_public_keys(tmp_path, monkeypatch, capsys):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    monkeypatch.setattr(
+        migrate, "import_to_sql", lambda source, dest: migrate.ImportReport(source=flat, store=None, imported={"entry": 1})
+    )
+    assert cli.main(["ledger", "import", str(flat), "postgresql://u:pw@h/db#ledger"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "No key file was copied" in out and "keep the old ledger's .signing_key.pub.pem" in out
+    assert "were copied" not in out and "pw" not in out
