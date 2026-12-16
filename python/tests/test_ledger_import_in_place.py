@@ -60,7 +60,7 @@ def test_a_store_holding_a_checkpoint_stamp_is_refused_in_place_and_left_alone(t
     assert (store / "manifest.json").is_file() and not (tmp_path / "capsule-ledger.pre-sql").exists()
 
 
-@pytest.mark.parametrize("step", ["moved", "renamed"])
+@pytest.mark.parametrize("step", ["moved"])
 def test_a_kill_at_every_step_recovers_to_the_old_ids_in_order(tmp_path, monkeypatch, step):
     store = _store(tmp_path)
     before = _ids(store)
@@ -90,18 +90,77 @@ def test_a_process_killed_between_the_renames_is_finished_by_the_same_command(tm
     )
     died = subprocess.run([sys.executable, "-c", code, str(store)], capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     assert died.returncode == 9, died.stderr
-    assert not store.exists() and (tmp_path / "capsule-ledger.pre-sql").is_dir() and (tmp_path / "capsule-ledger-sql-new").is_dir()
+    assert not store.exists() and (tmp_path / "capsule-ledger.pre-sql").is_dir()
     assert cli.main(["ledger", "import", "--sql", str(store), str(store)]) == 0
     assert is_sql_ledger(store) and _ids(store) == before
 
 
-def test_a_kill_after_the_build_and_before_the_swap_starts_over(tmp_path):
+def test_a_seal_between_the_renames_creates_no_second_ledger_and_the_command_finishes(tmp_path, monkeypatch):
     store = _store(tmp_path)
     before = _ids(store)
-    migrate.import_to_sql(store, tmp_path / "capsule-ledger-sql-new")  # a complete leftover build
-    seal(None, action="late", operator="acme", anchor=False, ledger=store, witness_url=_WITNESS)  # the old ledger moved on
+
+    def stop(name):
+        if name == "moved":
+            raise KeyboardInterrupt(name)
+
+    monkeypatch.setattr(migrate, "_step", stop)
+    with pytest.raises(KeyboardInterrupt):
+        migrate.import_to_sql(store, store)
+    monkeypatch.setattr(migrate, "_step", lambda name: None)
+    with pytest.raises(Exception, match="interrupted"):
+        seal(None, action="late", operator="acme", anchor=False, ledger=store, witness_url=_WITNESS)
+    assert not store.exists()
     migrate.import_to_sql(store, store)
-    assert len(_ids(store)) == len(before) + 1 and _ids(store)[: len(before)] == before
+    assert _ids(store) == before
+
+
+def test_a_directory_named_like_the_build_is_never_touched(tmp_path):
+    store = _store(tmp_path)
+    other = _store(tmp_path, 2, name="capsule-ledger-sql-new")
+    migrate.import_to_sql(store, tmp_path / "sidecar")  # a SQL ledger of its own
+    migrate.import_to_sql(other, other)
+    migrate.import_to_sql(store, store)
+    assert len(_ids(tmp_path / "capsule-ledger-sql-new")) == 2 and len(_ids(store)) == 3
+
+
+def test_a_name_with_a_dot_converts_in_place(tmp_path):
+    store = _store(tmp_path, 2, name="audit.v1")
+    before = _ids(store)
+    migrate.import_to_sql(store, store)
+    assert is_sql_ledger(store) and _ids(store) == before
+
+
+def test_a_symbolic_link_converts_the_real_directory_under_the_real_lock(tmp_path):
+    real = _store(tmp_path, 2, name="real")
+    alias = tmp_path / "alias"
+    alias.symlink_to(real)
+    before = _ids(real)
+    migrate.import_to_sql(alias, alias)
+    assert alias.is_symlink() and is_sql_ledger(real) and (tmp_path / "real.pre-sql").is_dir()
+    assert _ids(alias) == before and not (tmp_path / "alias.pre-sql").exists()
+
+
+def test_an_unreadable_producer_key_refuses_a_copy_before_anything_is_made(tmp_path):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    key = tmp_path / "old.jsonl.signing_key.pem"
+    key.write_text("key")
+    key.chmod(0)
+    try:
+        with pytest.raises((OSError, migrate.ImportRefused)):
+            migrate.import_to_sql(flat, tmp_path / "new")
+    finally:
+        key.chmod(0o600)
+    assert not (tmp_path / "new").exists() and not [p for p in tmp_path.iterdir() if ".importing-" in p.name]
+
+
+def test_a_rerun_never_places_a_key_on_a_ledger_another_run_published(tmp_path):
+    flat = tmp_path / "old.jsonl"
+    flat.write_text(json.dumps({"capsule_id": "ab" * 32, "n": 1}) + "\n")
+    migrate.import_to_sql(flat, tmp_path / "new")  # no key beside the source yet
+    (tmp_path / "old.jsonl.signing_key.pem").write_text("a later key")
+    again = migrate.import_to_sql(flat, tmp_path / "new")
+    assert again.key_copied is None and not (tmp_path / "new.signing_key.pem").exists()
 
 
 def test_an_existing_backup_refuses_before_anything_changes(tmp_path):

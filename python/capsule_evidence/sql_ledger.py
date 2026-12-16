@@ -509,6 +509,14 @@ class SqlLedger:
         if not path.exists():
             if not create:
                 raise OpenError(f"no ledger in {directory}")
+            if (directory.with_name(directory.name + ".pre-sql") / "manifest.json").exists():
+                # An in-place import was killed between its two renames: the old ledger
+                # waits complete beside the missing directory. A new ledger made here would
+                # fork the history, so finish the import first.
+                raise RefusedError(
+                    f"an in-place import of {directory} was interrupted; finish it with "
+                    f"capsule-evidence ledger import --sql {directory} {directory}"
+                )
             directory.mkdir(parents=True, exist_ok=True)
         log = _open_log(log_sqlite, path, name, create, sqlite3.OperationalError)
         connection = None
