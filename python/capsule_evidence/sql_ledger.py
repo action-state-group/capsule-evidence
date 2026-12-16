@@ -108,7 +108,7 @@ _OLD_LEDGER_FILES = ("ledger.jsonl", "manifest.json")
 #: only narrows: the log still decides membership, order and the upper bound.
 #: A ledger made without them (another writer's, or an earlier one) is read by a
 #: full scan, with the same result.
-INDEX_PATHS = ("chain.parent_capsule_id", "disposition.verdict_class", "effect.status")
+INDEX_PATHS = ("chain.parent_capsule_id", "developer", "disposition.verdict_class", "effect.status")
 
 T = TypeVar("T")
 

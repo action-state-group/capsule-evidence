@@ -150,8 +150,32 @@ class HoldEngine:
         with self._scope_locks.get(scope):
             return self._evaluate_and_reserve_locked(action)
 
+    def _exposure_records(self, subject: str) -> list[dict]:
+        """The records :func:`active_exposure_minor` reads for ``subject``. For
+        a SQL ledger that declares the index paths: the subject's records (the
+        index narrows them) and the reserve each one names as its parent, which
+        gives a scoped hold its action class. No other record counts, so the
+        sum equals the full scan's; any other ledger is read in full."""
+        from ..sql_ledger_read import is_sql_ledger, read_narrowed
+
+        if not is_sql_ledger(self._ledger_path) or not isinstance(subject, str):
+            return read_ledger(self._ledger_path)
+        # The ``entry`` records come too: the index does not cover them, and a
+        # full scan would count one that reads as a hold.
+        found = read_narrowed(self._ledger_path, [{"developer": subject}])
+        if found is None:
+            return read_ledger(self._ledger_path)
+        parents = {
+            (v.get("chain") or {}).get("parent_capsule_id")
+            for _, v in found
+            if isinstance(v.get("chain"), dict)
+        }
+        parents = sorted(p for p in parents if isinstance(p, str))
+        extra = read_narrowed(self._ledger_path, [], parents, entries=False) if parents else []
+        return [v for _, v in sorted({**dict(found), **dict(extra or [])}.items())]
+
     def _evaluate_and_reserve_locked(self, action: Action) -> HoldDecision:
-        records = read_ledger(self._ledger_path)
+        records = self._exposure_records(action.developer)
         current = active_exposure_minor(records, action.developer, action_class=action.action_class)
         requested = action.amount_minor if action.amount_minor is not None else 0
         cap = self._cap_minor.get(action.action_class)
