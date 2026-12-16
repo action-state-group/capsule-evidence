@@ -105,3 +105,68 @@ fn python_writes_rust_continues_python_reads() {
     assert_eq!(read["log_id"].as_str().unwrap(), log_id);
     assert_eq!(read["count"].as_u64().unwrap(), 6); // 3 + stamp + rust-0 + stamp
 }
+
+#[test]
+fn python_default_signed_capsules_read_in_rust() {
+    // A default `seal()` signs with ML-DSA-65 and the record keeps the producer
+    // key; Rust reads it back without being handed a key.
+    if std::env::var("CAPSULE_INTEROP_PYTHON").is_err() {
+        eprintln!("CAPSULE_INTEROP_PYTHON is not set: interop not run");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ledger_dir = dir.path().join("ledger");
+    let key_path = dir.path().join("key.pem");
+    let sealed = python(&[
+        "seal",
+        ledger_dir.to_str().unwrap(),
+        key_path.to_str().unwrap(),
+        "2",
+    ])
+    .unwrap();
+    let mut expected: Vec<String> = sealed["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect();
+    expected.sort();
+    let ledger = open_rust(&ledger_dir);
+    let mut known: Vec<String> = ledger.known_capsule_ids().unwrap().into_iter().collect();
+    known.sort();
+    assert_eq!(known, expected);
+}
+
+#[test]
+fn a_python_ml_dsa_checkpoint_is_never_taken_for_no_chain() {
+    // Rust is not given the ML-DSA key, so it cannot verify the stored
+    // checkpoint; publishing a "first" checkpoint over it would fork the chain.
+    if std::env::var("CAPSULE_INTEROP_PYTHON").is_err() {
+        eprintln!("CAPSULE_INTEROP_PYTHON is not set: interop not run");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let ledger_dir = dir.path().join("ledger");
+    let key_path = dir.path().join("key.pem");
+    let (ledger_arg, key_arg) = (ledger_dir.to_str().unwrap(), key_path.to_str().unwrap());
+    let written = python(&["write-mldsa", ledger_arg, key_arg, "2"]).unwrap();
+    let log_id = written["log_id"].as_str().unwrap().to_string();
+    let ledger = open_rust(&ledger_dir);
+    ledger
+        .append(&Record {
+            capsule_id: hex::encode(Sha256::digest(b"rust-after")),
+            class: RecordClass::ENTRY,
+            capsule: b"rust-after".to_vec(),
+            producer_envelope: Vec::new(),
+            artifacts: Vec::new(),
+        })
+        .unwrap();
+    let key = SigningKey::from_bytes(&[5u8; 32]);
+    let options = CheckpointOptions {
+        force: true,
+        ..CheckpointOptions::default()
+    };
+    let count = ledger.count().unwrap();
+    assert!(ledger.publish_checkpoint(&key, &log_id, &options).is_err());
+    assert_eq!(ledger.count().unwrap(), count, "nothing was appended");
+}

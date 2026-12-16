@@ -485,9 +485,40 @@ fn verify_record(
     verify_artifacts(record, &capsule)
 }
 
+/// The raw ML-DSA public key a record keeps as `producer_public_key` (1952
+/// bytes for ML-DSA-65, 2592 for ML-DSA-87) as a candidate for the envelope's
+/// thumbprint `kid`; any other length is not a key this resolves.
+fn raw_ml_dsa_key(bytes: &[u8]) -> Option<agent_action_capsule::cosekey::Key> {
+    use agent_action_capsule::cosekey::{Key, ALG_MLDSA65, ALG_MLDSA87, KTY_AKP};
+    let alg = match bytes.len() {
+        1952 => ALG_MLDSA65,
+        2592 => ALG_MLDSA87,
+        _ => return None,
+    };
+    Some(Key {
+        kty: KTY_AKP,
+        alg,
+        crv: 0,
+        public: bytes.to_vec(),
+    })
+}
+
 fn verify_signer(record: &Record, trusted: &[[u8; 32]], any_signer: bool) -> Result<()> {
-    let envelope =
-        agent_action_capsule::envelope::verify(&record.capsule_id, &record.producer_envelope);
+    // An ML-DSA envelope names its key by thumbprint, so the key the record
+    // keeps beside it (`producer_public_key`, as the Python ledger stores it)
+    // is the candidate; an EdDSA envelope carries its key and ignores the list.
+    let candidates: Vec<agent_action_capsule::cosekey::Key> = record
+        .artifacts
+        .iter()
+        .filter(|a| a.name == "producer_public_key")
+        .filter_map(|a| a.content.as_deref())
+        .filter_map(raw_ml_dsa_key)
+        .collect();
+    let envelope = agent_action_capsule::envelope::verify_with_keys(
+        &record.capsule_id,
+        &record.producer_envelope,
+        &candidates,
+    );
     if !envelope.ok {
         let codes: Vec<&str> = envelope.findings.iter().map(|f| f.code.as_str()).collect();
         return Err(ArtifactError::Invalid(format!(

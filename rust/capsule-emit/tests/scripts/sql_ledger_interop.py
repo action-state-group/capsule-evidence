@@ -16,10 +16,23 @@ from capsule_evidence.checkpoint_keys import verify_statement
 from capsule_evidence.sql_ledger import SqlLedger
 
 mode, directory, key_path = sys.argv[1:4]
-signer = signing.LocalKeypairSigner(key_path, algorithm="EdDSA")
+if mode == "seal":
+    # Default seal(): an ML-DSA-65 signed capsule, whose public key the record keeps.
+    import warnings
+
+    import capsule_evidence
+
+    warnings.simplefilter("ignore")
+    ids = [
+        capsule_evidence.seal(None, action=f"a{i}", operator="acme", anchor=False, witness=False, ledger=directory).capsule["capsule_id"]
+        for i in range(int(sys.argv[4]))
+    ]
+    print(json.dumps({"ids": sorted(ids)}))
+    sys.exit(0)
+signer = signing.LocalKeypairSigner(key_path, algorithm="ML-DSA-65" if mode == "write-mldsa" else "EdDSA")
 ledger = SqlLedger.open(directory)
 try:
-    if mode == "write":
+    if mode in ("write", "write-mldsa"):
         for i in range(int(sys.argv[4])):
             label = f"py-{i}"
             ledger.append(Record(hashlib.sha256(label.encode()).hexdigest(), label.encode(), b"", record_class="entry"))
