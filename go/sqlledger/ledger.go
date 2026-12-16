@@ -120,8 +120,11 @@ func Open(directory string) (*Ledger, error) {
 	log, err := cllsqlite.OpenUnvalidated(path, Name)
 	if err != nil {
 		// A process killed after SQLite made the file and before the log's metadata was
-		// committed leaves a database with no log. Init is idempotent (it keeps existing
-		// entries) and creates what is missing, as the Python ledger does when it opens.
+		// committed leaves a database with no log and no entry. Only that is completed; a
+		// database that holds entries but lost its metadata is damaged, and is left alone.
+		if holds, holdErr := holdsEntries(path); holdErr != nil || holds {
+			return nil, fmt.Errorf("open ledger: %w", errors.Join(err, holdErr))
+		}
 		if initErr := cllsqlite.Init(path, Name); initErr != nil {
 			return nil, fmt.Errorf("open ledger: %w", errors.Join(err, initErr))
 		}
@@ -332,4 +335,24 @@ func RecordFromLine(line []byte) (artifact.Record, error) {
 		Capsule:          bytes.TrimSuffix(capsule.Bytes(), []byte("\n")),
 		ProducerEnvelope: envelope,
 	}, nil
+}
+
+// holdsEntries reports whether the database already has a log entry: such a
+// ledger is never re-initialized to repair a missing piece of metadata.
+func holdsEntries(path string) (bool, error) {
+	db, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: absolute(path), RawQuery: "mode=ro"}).String())
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+	var tables int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='cll_entries'`).Scan(&tables); err != nil {
+		return false, err
+	}
+	if tables == 0 {
+		return false, nil
+	}
+	var any int
+	err = db.QueryRow(`SELECT EXISTS(SELECT 1 FROM cll_entries)`).Scan(&any)
+	return any == 1, err
 }

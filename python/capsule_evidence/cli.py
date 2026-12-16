@@ -196,13 +196,13 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     f"{report.public_keys_copied} public (verification) key(s) of the old ledger were copied into "
                     "the new ledger directory (no signing key was), so it verifies after the old ledger is deleted."
                 )
-            elif report.already:
-                print("Its public keys were copied by the earlier import; nothing was copied again.")
             elif "://" in str(args.store):
                 print(
                     "No key was copied. Keep the old ledger's `.signing_key.pub.pem` file and pass it to `verify` "
                     "and `bundle` with `--public-key-file`; without it, old checkpoints are reported as INVALID."
                 )
+            elif report.already:
+                print("This run copied no key; a directory ledger keeps the ones the earlier import copied.")
             else:
                 print("The old ledger had no public key file to copy.")
             if report.key_note:
@@ -224,7 +224,7 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     f"The checkpoint chain continues: the next checkpoint follows the old stamp at position "
                     f"{report.continued_at} (log size {report.continued_size}), under the same log_id"
                     + (f" and the key {report.chain_key_id}." if report.chain_key_id else ".")
-                    + " Each configured witness is sent, as backlog, the old stamps the ledger holds no verified receipt from that witness for."
+                    + " Each configured trusted witness is sent, as backlog, the old stamps the ledger holds no verified receipt from that witness for."
                 )
             else:
                 print(

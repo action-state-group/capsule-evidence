@@ -339,3 +339,21 @@ def test_a_flat_ledger_is_refused_a_destination_whose_log_id_is_one_of_its_stamp
     with pytest.raises(migrate.ImportRefused, match="fork the chain"):
         migrate.import_to_sql(flat, dest)
     assert not dest.exists(), "nothing was created"
+
+
+def test_a_flat_stamp_whose_json_is_damaged_but_whose_statement_names_the_destination_is_refused(
+    tmp_path, stub_ts, monkeypatch  # noqa: F811
+):
+    store, _ = _stamped_store(tmp_path, stub_ts, monkeypatch)
+    lines, _ids = _lines(store)
+    dest = tmp_path / "collides"
+    # Re-file the stamps' statements under the destination's id by moving the destination to the stamps' path.
+    old_id = _stamps(store)[0]["checkpoint"]["log_id"]
+    for line in lines:
+        if line.get("kind") == "checkpoint_stamp":
+            line["checkpoint"]["log_id"] = "ab" * 32  # damaged JSON; the statement still names the old log
+    flat = tmp_path / "flat.jsonl"
+    flat.write_text("".join(json.dumps(line) + "\n" for line in lines))
+    monkeypatch.setattr(migrate, "public_log_id_of", lambda _path: old_id)
+    with pytest.raises(migrate.ImportRefused, match="fork the chain"):
+        migrate.import_to_sql(flat, dest)

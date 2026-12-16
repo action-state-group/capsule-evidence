@@ -8,6 +8,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -503,4 +504,27 @@ func TestAnEmptyDatabaseFileIsCompletedByTheNextOpen(t *testing.T) {
 	got, err := ledger.Append(t.Context(), capsuleRecord(t, "a/1"))
 	require.NoError(t, err)
 	assert.Equal(t, Appended{Seq: 1, Inserted: true}, got)
+}
+
+// A database that holds entries but lost the log's metadata is damaged: it is
+// refused and left as it was, not re-initialized.
+func TestADatabaseWithEntriesAndNoMetadataIsRefusedAndUnchanged(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "led")
+	ledger := open(t, dir)
+	_, err := ledger.Append(t.Context(), entry("one"))
+	require.NoError(t, err)
+	require.NoError(t, ledger.Close())
+	path := filepath.Join(dir, DatabaseFile)
+	raw, err := sql.Open("sqlite", "file:"+path)
+	require.NoError(t, err)
+	_, err = raw.Exec(`DELETE FROM cll_meta`)
+	require.NoError(t, err)
+	require.NoError(t, raw.Close())
+	before, err := os.ReadFile(path)
+	require.NoError(t, err)
+	_, err = Open(dir)
+	require.Error(t, err)
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, before, after, "the refused database was not touched")
 }

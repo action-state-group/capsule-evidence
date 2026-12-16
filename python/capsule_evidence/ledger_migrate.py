@@ -544,6 +544,24 @@ def _line_checkpoint(line: dict):
         return None
 
 
+def stamp_log_ids(line: dict, keys: tuple) -> set[str]:
+    """Every ``log_id`` a stamp line names: its JSON checkpoint's and its verified COSE statement's. Either
+    names the log: a damaged JSON checkpoint beside an intact statement (or the other way round) is still a
+    stamp of that chain, never a reason to start a new one under the same id."""
+    from .checkpoint_keys import verify_statement
+    from .legacy_ledger import stamp_statement
+
+    found: set[str] = set()
+    decoded = _line_checkpoint(line)
+    if decoded is not None:
+        found.add(decoded.log_id)
+    statement = stamp_statement(line)
+    checked = verify_statement(statement, keys) if statement else None
+    if checked is not None and checked.ok and checked.decoded is not None:
+        found.add(checked.decoded.log_id)
+    return found
+
+
 def public_log_id_of(dest: str | os.PathLike) -> str:
     """The public ``log_id`` a SQLite ledger at ``dest`` signs its checkpoints under (a hash of the
     resolved path, as ``SqlLedger.open`` derives it)."""
@@ -588,14 +606,7 @@ def plan_chain(
         return inline or bool(digests & backfilled)
 
     def under_id(line: dict) -> bool:
-        # Either representation names this log: a damaged JSON checkpoint beside an intact statement
-        # (or the other way round) is still a stamp of this chain, never a reason to start a new one.
-        decoded = _line_checkpoint(line)
-        if decoded is not None and decoded.log_id == log_id:
-            return True
-        statement = stamp_statement(line)
-        checked = verify_statement(statement, keys) if statement else None
-        return bool(checked and checked.ok and checked.decoded is not None and checked.decoded.log_id == log_id)
+        return log_id in stamp_log_ids(line, keys)
 
     if not any(under_id(line) for _, line in stamps):
         return ChainPlan()
@@ -767,8 +778,7 @@ def import_to_sql(
         target = public_log_id_of(final) if final is not None else name
         for text in texts:
             line = json.loads(text)
-            decoded = _line_checkpoint(line) if line.get("kind") == _ledger.CHECKPOINT_STAMP_KIND else None
-            if decoded is not None and decoded.log_id == target:
+            if line.get("kind") == _ledger.CHECKPOINT_STAMP_KIND and target in stamp_log_ids(line, keys):
                 raise ImportRefused(
                     f"{display(source)} holds checkpoint stamps under the log_id of {display(dest)}: a new chain "
                     "there would fork the chain a witness may hold; import it to a different path or name",
