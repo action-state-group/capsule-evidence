@@ -649,7 +649,7 @@ def test_every_write_creates_a_new_nested_ledgers_parent(tmp_path, how):
         append_to_ledger(_a_capsule(tmp_path), target)
     else:
         LegacyLedger(target).init()
-    assert (target / ("manifest.json" if how in ("append_to_ledger", "init") else "ledger.db")).is_file()
+    assert (target / ("manifest.json" if how == "init" else "ledger.db")).is_file()
 
 
 def test_a_warning_raised_as_an_error_writes_nothing(tmp_path):

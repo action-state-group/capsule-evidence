@@ -56,10 +56,10 @@ from agent_action_capsule.evidence_request import (
 )
 from cll.checkpoint import leaf_count, verify_checkpoint_cose_offline
 
-from capsule_evidence import append_to_ledger, ledger_store, push, seal
+from capsule_evidence import append_to_ledger, push, seal
 from capsule_evidence.evidence_file import check_evidence_file
-from capsule_evidence.legacy_ledger import LegacyLedger
 from capsule_evidence.signing import LocalKeypairSigner
+from capsule_evidence.sql_ledger_read import ProofLog
 
 ORDER = "order-1001"
 COLOR = sys.stdout.isatty() or bool(os.environ.get("FORCE_COLOR"))
@@ -129,10 +129,6 @@ class Party:
 
 
 def record(workdir: Path) -> tuple[Party, Party, list]:
-    # Each party keeps a ledger store, which the responder below reads through
-    # LegacyLedger; a new directory would otherwise be a SQL ledger.
-    for log_dir in ("buyer-log", "seller-log"):
-        ledger_store.create_store(workdir / log_dir, lines=[])
     buyer = Party("buyer.example", workdir / "buyer-log")
     seller = Party("seller.example", workdir / "seller-log")
 
@@ -164,7 +160,7 @@ class OrderStore:
 
     def __init__(self, party: Party):
         self.party = party
-        log = LegacyLedger(party.ledger)
+        log = ProofLog(party.ledger)
         self.source = proof_source_from_cll(log, log)
         cose = bytes(self.source.checkpoint())
         signed = verify_checkpoint_cose_offline(cose).decoded
