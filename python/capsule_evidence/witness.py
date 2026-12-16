@@ -688,6 +688,26 @@ def _get_state(ledger_path: str, signer: _signing.Signer | None = None) -> _Witn
         return state
 
 
+#: What a witness's continuity refusal can mean, for the warning every delivery path prints. The ledger keeps
+#: chaining each checkpoint from its own newest one (the chain consistent with the log); it never rewinds to a
+#: checkpoint one witness accepted, because other witnesses accept other prefixes and a missing receipt is not
+#: a rejection.
+_CONTINUITY_REFUSED_NOTE = (
+    "Two processes checkpointing one ledger at the same time, a checkpoint this witness refused that later "
+    "checkpoints then extended, or a ledger whose local state was lost or rebuilt each leave the ledger's "
+    "newest checkpoint on a chain the witness does not hold: the witness then refuses every later one, and the "
+    "ledger must start a new log_id."
+)
+
+
+def _continuity_suffix(exc: BaseException) -> str:
+    """The note a continuity refusal (one that names the witness's last-accepted checkpoint) adds to a
+    registration warning; nothing for any other failure."""
+    if getattr(exc, "last_accepted_mmr_size", None) is None:
+        return ""
+    return f". {_CONTINUITY_REFUSED_NOTE}"
+
+
 def _last_persisted_checkpoint(ledger_path: str, log_id: str) -> Any:
     """The newest checkpoint stamp already in ``ledger_path`` for ``log_id``,
     or ``None``. A fresh process chains its first checkpoint from it, so that
@@ -1418,8 +1438,9 @@ def retry_pending_witness_stamps(
                         f"capsule-evidence: witness {url} refused checkpoint "
                         f"log_id={state.checkpoint.log_id!r} mmr_size={state.checkpoint.mmr_size}: "
                         f"it last accepted mmr_size={last_accepted} root={last_root}, which this "
-                        f"checkpoint does not chain from ({exc}). If this ledger's local state "
-                        "was lost or rebuilt, it must start a new log_id.",
+                        f"checkpoint does not chain from ({exc}). {_CONTINUITY_REFUSED_NOTE} "
+                        "To move this ledger to a new log_id: stop every process writing to it, then "
+                        "capsule-evidence ledger import --sql THIS_LEDGER NEW_LEDGER.",
                         RuntimeWarning,
                         stacklevel=1,
                     )
@@ -1549,7 +1570,7 @@ def _build_and_register(state: _WitnessState, ts_urls: list[str], *, stub: bool 
             except Exception as exc:  # noqa: BLE001 -- fire-and-forget, never raises into emit()
                 warnings.warn(
                     f"capsule-evidence: witness registration for checkpoint log_id={state.log_id!r} "
-                    f"mmr_size={cp.mmr_size} to {url} did not complete: {exc}",
+                    f"mmr_size={cp.mmr_size} to {url} did not complete: {exc}{_continuity_suffix(exc)}",
                     RuntimeWarning,
                     stacklevel=1,
                 )
@@ -1575,7 +1596,7 @@ def _build_and_register(state: _WitnessState, ts_urls: list[str], *, stub: bool 
             except Exception as exc:  # noqa: BLE001 -- fire-and-forget, never raises into emit()
                 warnings.warn(
                     f"capsule-evidence: witness registration for checkpoint log_id={state.log_id!r} "
-                    f"mmr_size={cp.mmr_size} to {url} did not complete: {exc}",
+                    f"mmr_size={cp.mmr_size} to {url} did not complete: {exc}{_continuity_suffix(exc)}",
                     RuntimeWarning,
                     stacklevel=1,
                 )

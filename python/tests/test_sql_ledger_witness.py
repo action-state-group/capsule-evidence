@@ -347,3 +347,70 @@ def test_a_receipt_under_another_key_is_not_stored(at, start):
     assert _backfills(at) == []
     with SqlLedger.open(at.locator, at.name, create=False) as ledger:
         assert ledger.count() == 2  # the capsule and its stamp
+
+
+# -- a refused checkpoint stays the chain head: what the warning says (#944) ----------------------------
+
+
+def _refused(at, start, accepted):
+    """Seal to a ledger whose witness already holds ``accepted``; the warnings the delivery printed."""
+    start("cll", accepted=accepted)
+    _seal(at, 0, witness=False)
+    with at.open() as ledger:
+        ledger.publish_checkpoint(at.signer, force=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        witness.push(at.writer)
+    return [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+
+
+def test_a_witness_ahead_on_a_chain_this_ledger_lacks_is_told_in_the_warning(at, start):
+    messages = _refused(at, start, [(999, "cd" * 32)])
+    text = " ".join(m for m in messages if "refused" in m or "did not complete" in m)
+    assert "must start a new log_id" in text and "Two processes checkpointing one ledger" in text
+    # A SQL ledger cannot be imported in place: the way out is its export, with its public keys, into a new ledger.
+    assert "ledger export --jsonl" in text and "import --sql out.jsonl NEW_LEDGER" in text
+    assert "stop every writer" in text and "signing_key.pub.pem" in text
+    assert _backfills(at) == []  # nothing the witness refused counts as a receipt
+
+
+def test_a_witness_at_our_size_with_another_root_is_the_same_incompatible_chain(at, start):
+    messages = _refused(at, start, [(3, "ef" * 32)])
+    assert any("must start a new log_id" in m for m in messages)
+
+
+def test_a_witness_ahead_on_this_ledgers_own_stamp_is_not_a_refusal(at, start):
+    start("cll")
+    _seal(at, 0, witness=False)
+    with at.open() as ledger:
+        ledger.publish_checkpoint(at.signer, force=True)
+    witness.push(at.writer)
+    assert len(_backfills(at)) == 1
+    # The witness holds a checkpoint this ledger also holds: a later send that it calls "behind" is not warned about.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        witness.push(at.writer)
+    assert not [w for w in caught if "must start a new log_id" in str(w.message)]
+
+
+def test_two_processes_checkpointing_one_sql_ledger_keep_one_chain(at, monkeypatch):
+    """The refusals in the report came from two writers forking the chain. A SQL ledger commits each checkpoint
+    against the committed state, so concurrent publishers retry on the new head and every stamp chains from the
+    one before it."""
+    for n in range(12):
+        _seal(at, n, witness=False)
+
+    def publish():
+        with at.open() as ledger:
+            ledger.publish_checkpoint(at.signer, force=True)
+
+    run_together(*[publish] * 4)
+    for n in range(12, 16):
+        _seal(at, n, witness=False)
+    run_together(*[publish] * 4)
+    with at.open() as ledger:
+        chain = [s[1]['checkpoint'] for s in stamps(ledger)]
+    assert len(chain) >= 2
+    assert chain[0]["prev_size"] == 0
+    for before, after in zip(chain, chain[1:]):
+        assert (after["prev_size"], after["prev_root"]) == (before["mmr_size"], before["root"]), "the chain forked"

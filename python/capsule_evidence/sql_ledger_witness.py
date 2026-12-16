@@ -174,7 +174,7 @@ def _deliver(
                 ):
                     ahead = True
                     continue
-                _warn(url, state, str(exc))
+                _warn(url, state, str(exc) + (_continuity_note(locator) if last is not None else ""))
                 stopped.add(url)
                 break
             verified = _verified(state, record, directory)
@@ -193,6 +193,22 @@ def _deliver(
                 stopped.add(url)
                 break
     return ahead
+
+
+def _continuity_note(locator: str) -> str:
+    """What a continuity refusal that names the witness's own last-accepted checkpoint can mean, and how a
+    SQL ledger moves to a new ``log_id``. A SQL ledger cannot be imported in place, so the way out is its
+    export, with the public keys the export does not carry, imported into a new ledger."""
+    from ._locator import display
+
+    where = display(locator)
+    return (
+        f". {_witness._CONTINUITY_REFUSED_NOTE} To move this ledger to a new log_id: stop every writer of it "
+        f"(not only the checkpointing ones) and keep them stopped, then capsule-evidence ledger export --jsonl "
+        f"{where} -o out.jsonl; copy the ledger's public keys, when it has any (imported.pub.pem inside it "
+        "and the signing_key.pub.pem file beside it, together), into out.jsonl.signing_key.pub.pem; then capsule-evidence ledger "
+        "import --sql out.jsonl NEW_LEDGER, and seal to NEW_LEDGER from then on"
+    )
 
 
 def _warn(url: str, state: Any, why: str) -> None:
