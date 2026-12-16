@@ -136,6 +136,18 @@ def test_require_witness_returns_with_a_verified_receipt_stored(at, start, bindi
 
 
 @pytest.mark.parametrize("binding", BINDINGS)
+def test_a_record_proof_carries_the_backfilled_receipt(at, start, binding):
+    """A SQL ledger appends a receipt as a backfill entry; the proof of a
+    covered record still names the witness that registered its checkpoint."""
+    from capsule_evidence.record_proof import record_proof
+
+    url = start(binding)
+    sealed = _seal(at, require_witness=True)
+    proof = record_proof(at.writer, sealed.capsule_id)
+    assert [w.ts_url for w in proof.checkpoint.witnesses] == [url]
+
+
+@pytest.mark.parametrize("binding", BINDINGS)
 def test_a_first_append_below_the_cadence_publishes_and_sends_nothing(at, start, binding):
     start(binding)
     assert _seal(at).witness_outcome == "checkpoint_queued"

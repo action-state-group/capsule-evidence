@@ -96,7 +96,32 @@ def record_proof(path, capsule_id: str) -> RecordProof:
     entries = read_positioned_entries(path)
     if not entries:
         raise RecordProofError(f"{_shown(path)}: empty or not found")
+    from .sql_ledger_read import is_sql_ledger
+
+    if is_sql_ledger(path):
+        entries = _with_backfilled_receipts(path, entries)
     return _cll_bundle(entries, capsule_id, non_leaf_kinds=frozenset(NON_CAPSULE_KINDS))
+
+
+def _with_backfilled_receipts(path, entries: list[dict]) -> list[dict]:
+    """``entries`` with each checkpoint stamp's witnesses merged with the
+    receipts later witness-backfill entries hold for it. A SQL ledger appends a
+    receipt as a backfill entry, never inside the stamp, and the CLL bundle
+    reads only the stamp."""
+    from .ledger import CHECKPOINT_STAMP_KIND
+    from .witness import checkpoint_witness_states
+
+    effective = {
+        state.entry_digest: [w.to_dict() for w in state.effective_witnesses.values()]
+        for state in checkpoint_witness_states(str(path), entries=entries)
+    }
+    merged = []
+    for entry in entries:
+        witnesses = effective.get(entry.get("capsule_id")) if entry.get("kind") == CHECKPOINT_STAMP_KIND else None
+        if witnesses and isinstance(entry.get("checkpoint"), dict):
+            entry = {**entry, "checkpoint": {**entry["checkpoint"], "witnesses": witnesses}}
+        merged.append(entry)
+    return merged
 
 
 def _checkpoint_trust_for(b: Any, keys: tuple) -> dict:
