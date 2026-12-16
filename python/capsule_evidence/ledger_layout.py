@@ -240,7 +240,7 @@ def _message(path: Path, chosen: str, *, stopped: bool = False) -> str:
     when = f"are refused from capsule-evidence {FLAT_WRITES_STOP}" if stopped else f"stop in capsule-evidence {FLAT_WRITES_STOP}"
     return (
         f"capsule-evidence: new records to the flat ledger {path} {when}. "
-        f"To move it: capsule-evidence ledger import {path} {target}, {then}. "
+        f"To move it: capsule-evidence ledger import --sql {path} {target}, {then}. "
         f"Reading {path} keeps working."
     )
 
