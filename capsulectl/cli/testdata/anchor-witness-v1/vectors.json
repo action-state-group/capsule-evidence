@@ -711,6 +711,129 @@
       }
     },
     {
+      "name": "pass-ed25519-19-time",
+      "description": "alg -19 (Ed25519) beside -8: one Receipt with a protected iat, same key type",
+      "anchor": "635c3445fd908cfddf18b445c1290b0b4a7c47bf54c600ac6dbdd478ea7f6231",
+      "receipts": [
+        "d2844fa3013219018b010fa1061a6ae6f270a119018ca12081586a830704835820dc6d5607d0a7eb97273f0f7ac0c6cea80064df158ead0e7f2b5964943a7440e35820e3b487301fdc9c67529259c599e4684066edae6926978a2a07ce9ab62f9407ee5820bfdb6dcac01828912f799d47ff575361887423d671a28dca56a8c40f9abab7dff658403bab339509b6ea983b74e7b7ed9ffdf28896abb38fba35bcc7510f631987bb16d7e4cff9e73ce93ef99f08b1f871d8e46e84fa54c24701678f87fd71f728ad05"
+      ],
+      "policy": "default",
+      "expected": {
+        "status": "PASS",
+        "receipts": [
+          {
+            "status": "PASS",
+            "witness": "witness-a",
+            "registration_time": 1793520240
+          }
+        ],
+        "witness": "witness-a",
+        "witnessed_time": 1793520240
+      }
+    },
+    {
+      "name": "ed25519-19-bad-signature",
+      "description": "alg -19 with one signature bit flipped",
+      "anchor": "635c3445fd908cfddf18b445c1290b0b4a7c47bf54c600ac6dbdd478ea7f6231",
+      "receipts": [
+        "d2844fa3013219018b010fa1061a6ae6f270a119018ca12081586a830704835820dc6d5607d0a7eb97273f0f7ac0c6cea80064df158ead0e7f2b5964943a7440e35820e3b487301fdc9c67529259c599e4684066edae6926978a2a07ce9ab62f9407ee5820bfdb6dcac01828912f799d47ff575361887423d671a28dca56a8c40f9abab7dff658403bab339509b6ea983b74e7b7ed9ffdf28896abb38fba35bcc7510f631987bb16d7e4cff9e73ce93ef99f08b1f871d8e46e84fa54c24701678f87fd71f728ad04"
+      ],
+      "policy": "default",
+      "expected": {
+        "status": "FAIL",
+        "receipts": [
+          {
+            "status": "FAIL",
+            "witness": null,
+            "registration_time": null
+          }
+        ],
+        "witness": null,
+        "witnessed_time": null
+      }
+    },
+    {
+      "name": "ed25519-19-s-not-reduced",
+      "description": "alg -19 with a signature S + L: the strict check runs for -19 too",
+      "anchor": "635c3445fd908cfddf18b445c1290b0b4a7c47bf54c600ac6dbdd478ea7f6231",
+      "receipts": [
+        "d2844fa3013219018b010fa1061a6ae6f270a119018ca12081586a830704835820dc6d5607d0a7eb97273f0f7ac0c6cea80064df158ead0e7f2b5964943a7440e35820e3b487301fdc9c67529259c599e4684066edae6926978a2a07ce9ab62f9407ee5820bfdb6dcac01828912f799d47ff575361887423d671a28dca56a8c40f9abab7dff658403bab339509b6ea983b74e7b7ed9ffdf28896abb38fba35bcc7510f631987bb16c4b8c55602a0fb96cf3c0054d76bb7f96e84fa54c24701678f87fd71f728ad15"
+      ],
+      "policy": "default",
+      "expected": {
+        "status": "FAIL",
+        "receipts": [
+          {
+            "status": "FAIL",
+            "witness": null,
+            "registration_time": null
+          }
+        ],
+        "witness": null,
+        "witnessed_time": null
+      }
+    },
+    {
+      "name": "ed25519-19-small-order-key",
+      "description": "alg -19 under an identity key in the policy: the strict check refuses it",
+      "anchor": "635c3445fd908cfddf18b445c1290b0b4a7c47bf54c600ac6dbdd478ea7f6231",
+      "receipts": [
+        "d2844fa3013219018b010fa1061a6ae6f270a119018ca12081586a830704835820dc6d5607d0a7eb97273f0f7ac0c6cea80064df158ead0e7f2b5964943a7440e35820e3b487301fdc9c67529259c599e4684066edae6926978a2a07ce9ab62f9407ee5820bfdb6dcac01828912f799d47ff575361887423d671a28dca56a8c40f9abab7dff6584053afde988113266ff2b229e93398ee6e3203a71d30ae7cf3f9471abaf73138280a24de87ecc94fddd7371222f1f93d00934d9cba91c2880281f08c834a0e5c0e"
+      ],
+      "policy": {
+        "witnesses": [
+          {
+            "name": "witness-small",
+            "keys": [
+              "302a300506032b65700321000100000000000000000000000000000000000000000000000000000000000000"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "status": "FAIL",
+        "receipts": [
+          {
+            "status": "FAIL",
+            "witness": null,
+            "registration_time": null
+          }
+        ],
+        "witness": null,
+        "witnessed_time": null
+      }
+    },
+    {
+      "name": "ed25519-19-es256-key-only",
+      "description": "alg -19 and a policy listing only a P-256 key: no key of the type alg needs",
+      "anchor": "635c3445fd908cfddf18b445c1290b0b4a7c47bf54c600ac6dbdd478ea7f6231",
+      "receipts": [
+        "d2844fa3013219018b010fa1061a6ae6f270a119018ca12081586a830704835820dc6d5607d0a7eb97273f0f7ac0c6cea80064df158ead0e7f2b5964943a7440e35820e3b487301fdc9c67529259c599e4684066edae6926978a2a07ce9ab62f9407ee5820bfdb6dcac01828912f799d47ff575361887423d671a28dca56a8c40f9abab7dff658403bab339509b6ea983b74e7b7ed9ffdf28896abb38fba35bcc7510f631987bb16d7e4cff9e73ce93ef99f08b1f871d8e46e84fa54c24701678f87fd71f728ad05"
+      ],
+      "policy": {
+        "witnesses": [
+          {
+            "name": "witness-b",
+            "keys": [
+              "3059301306072a8648ce3d020106082a8648ce3d030107034200049f81a60399364d2187d027d8635465a03e425b73698cbd74cfd3e604714c06e08fdf017ba1480c68e70923cbb704fce75a80abb01a41f6f9063b7f9f4e39aee2"
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "status": "NOT_CHECKED",
+        "receipts": [
+          {
+            "status": "NOT_CHECKED",
+            "witness": null,
+            "registration_time": null
+          }
+        ],
+        "witness": null,
+        "witnessed_time": null
+      }
+    },
+    {
       "name": "form-checked-before-policy",
       "description": "trailing octets and an empty policy: FAIL, not NOT_CHECKED",
       "anchor": "635c3445fd908cfddf18b445c1290b0b4a7c47bf54c600ac6dbdd478ea7f6231",
