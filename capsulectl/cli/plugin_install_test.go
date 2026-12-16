@@ -1255,10 +1255,10 @@ func TestRefusedLaunchersAddOneCommandPerName(t *testing.T) {
 		require.NoError(t, err)
 		return strings.Count(string(raw), "ran")
 	}
-	require.NoError(t, os.Remove(handshakes))
+	assert.Equal(t, 0, runs(), "bundle for a deal-owned profile handshakes only deal, never the accepted acme")
 	_, err = invoke(t, "", "deal", "list")
 	require.ErrorIs(t, err, ErrInput)
-	assert.Equal(t, 1, runs(), "the tree's discovery only: the error runs no handshake again")
+	assert.Equal(t, 0, runs(), "a call naming deal handshakes only deal: the error runs no handshake, acme's included")
 }
 
 // The printed fix is one command a shell runs as is: with a $HOME holding a

@@ -261,7 +261,7 @@ func profilePacks(p Profile) (builtinPacks, error) {
 	if owner == runningPlugin {
 		return processPacks(), nil
 	}
-	plugins, refused := discoverPluginsAndRefusals()
+	plugins, refused := discoverPluginFor(owner)
 	for _, info := range plugins {
 		if info.Name != owner {
 			continue

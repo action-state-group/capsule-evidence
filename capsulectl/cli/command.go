@@ -492,6 +492,15 @@ func NewCommand() *cobra.Command {
 	return newCommand(true, nil)
 }
 
+// NewCommandFor is NewCommand for a process started with args (os.Args[1:]):
+// it handshakes only the plugins that command line needs, none for a core
+// command, so a call does not pay for every installed plugin. The tree holds
+// the commands args can reach; build it with NewCommand to reach every plugin.
+func NewCommandFor(args []string) *cobra.Command {
+	root, _ := buildTreeFor(true, args, nil)
+	return root
+}
+
 // newCommand builds the tree. With discover, it adds the discovered plugins
 // extra commands are added in process, each replacing a command of the same
 // name.
@@ -505,6 +514,12 @@ func newCommand(discover bool, extra []*cobra.Command) *cobra.Command {
 // only reads the registered grafts, so it may run at once for several trees
 // (each graft's build callback is called by each).
 func buildTree(discover bool, extra []*cobra.Command) (*cobra.Command, []string) {
+	return buildTreeFor(discover, nil, extra)
+}
+
+// buildTreeFor is buildTree with the arguments that select which plugins to
+// discover (selectPlugins); nil selects every plugin.
+func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.Command, []string) {
 	root := &cobra.Command{Use: "capsulectl", Short: "Seal, store and publish AAC Capsules using named profiles", Version: CLIVersion, SilenceUsage: true, SilenceErrors: true}
 	root.SetVersionTemplate("capsulectl {{.Version}} (commit " + CLICommit + ")\n")
 	root.PersistentFlags().String("profile", "", "Named target for commands that operate on a profile")
@@ -857,7 +872,7 @@ func buildTree(discover bool, extra []*cobra.Command) (*cobra.Command, []string)
 	root.AddCommand(NarrateByOutcome(doctorCommand(), doctorNarration))
 	root.AddCommand(pluginGroup())
 	if discover && !isPluginManagement(root, os.Args[1:]) {
-		addPluginCommands(root)
+		addPluginCommands(root, selectPlugins(root, args))
 	}
 	replaceCommands(root, extra)
 	grafted := applyGrafts(root)

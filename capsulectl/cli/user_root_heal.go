@@ -335,7 +335,7 @@ func forwardCadence(c *cobra.Command, args []string) error {
 	case owner == runningPlugin:
 		return InputError("capsulectl-" + owner + " keeps the log of profile " + name + " but has no checkpoint cadence command")
 	}
-	plugins, refused := discoverPluginsAndRefusals()
+	plugins, refused := discoverPluginFor(owner)
 	if home, err := os.UserHomeDir(); err == nil && home != "" && userPluginRefused(home, owner, plugins, refused) {
 		h := healUserRoot(home)
 		if len(h.ChmodGoW)+len(h.Failed) > 0 {
@@ -352,7 +352,7 @@ func forwardCadence(c *cobra.Command, args []string) error {
 		// Discover again unless nothing could have changed: a concurrent
 		// run may have healed the chain since (healUserRoot says ok).
 		if h.State != "absent" && !(h.State == "refused" && len(h.ChmodGoW) == 0) {
-			plugins, refused = discoverPluginsAndRefusals()
+			plugins, refused = discoverPluginFor(owner)
 		}
 	}
 	err = forwardDiscovered(c, owner, append(commandPath(c), args...), plugins, refused)
