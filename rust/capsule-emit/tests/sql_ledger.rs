@@ -370,6 +370,38 @@ fn a_malformed_backfill_is_not_bookkeeping() {
     }
 }
 
+/// Whether `line`, a stamp carrying `forged` as its checkpoint, makes a
+/// checkpoint due (it is then not bookkeeping).
+fn counts_towards_the_cadence(
+    mut line: serde_json::Value,
+    forged: &cll::checkpoint::CheckpointRecord,
+    signer: &ed25519_dalek::SigningKey,
+) -> bool {
+    use capsule_evidence::sql_ledger::CheckpointOptions;
+
+    line["checkpoint"] = serde_json::to_value(forged).unwrap();
+    line["capsule_id"] = forged.entry_digest().into();
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = open(dir.path());
+    ledger
+        .append(&Record {
+            capsule_id: forged.entry_digest(),
+            class: RecordClass::ENTRY,
+            capsule: serde_json::to_vec(&line).unwrap(),
+            producer_envelope: Vec::new(),
+            artifacts: Vec::new(),
+        })
+        .unwrap();
+    let force = CheckpointOptions {
+        force: true,
+        ..CheckpointOptions::default()
+    };
+    ledger
+        .publish_checkpoint(signer, "public-log", &force)
+        .unwrap()
+        .is_some()
+}
+
 #[test]
 fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
     use capsule_evidence::sql_ledger::CheckpointOptions;
@@ -391,6 +423,7 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
     let stamp = source.entries(0, 10).unwrap().pop().unwrap().record;
     let mut line: serde_json::Value = serde_json::from_slice(&stamp.capsule).unwrap();
     assert_eq!(line["kind"], "checkpoint_stamp");
+    let stamp_line = line.clone();
 
     // The stamp as written is bookkeeping: alone, it makes nothing due.
     let control_dir = tempfile::tempdir().unwrap();
@@ -407,6 +440,36 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
     line["checkpoint"] = serde_json::to_value(&forged).unwrap();
     line["capsule_id"] = forged.entry_digest().into();
     line.as_object_mut().unwrap().remove("checkpoint_cose");
+    // Keeping the original COSE statement does not rescue a forged record signature.
+    let forged_with_cose = {
+        let mut kept = line.clone();
+        kept["checkpoint_cose"] = stamp_line["checkpoint_cose"].clone();
+        kept
+    };
+    assert!(counts_towards_the_cadence(
+        forged_with_cose,
+        &forged,
+        &signer
+    ));
+
+    // A statement under another algorithm (ML-DSA needs a key this reader is
+    // not given) is judged by its shape, never by a signature size.
+    let other_alg = {
+        use coset::{CoseSign1Builder, Header, RegisteredLabelWithPrivate, TaggedCborSerializable};
+        let sign1 = CoseSign1Builder::new()
+            .protected(Header {
+                alg: Some(RegisteredLabelWithPrivate::PrivateUse(-49)),
+                ..Default::default()
+            })
+            .payload(Vec::new())
+            .signature(vec![0u8; 8])
+            .build();
+        hex::encode(sign1.to_tagged_vec().unwrap())
+    };
+    let mut ml = line.clone();
+    ml["checkpoint_cose"] = other_alg.into();
+    assert!(!counts_towards_the_cadence(ml, &forged, &signer));
+
     let tampered_dir = tempfile::tempdir().unwrap();
     let tampered = open(tampered_dir.path());
     tampered

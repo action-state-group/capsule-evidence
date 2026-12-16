@@ -268,36 +268,50 @@ fn is_bookkeeping(record: &Record) -> bool {
             {
                 return false;
             }
-            // An Ed25519 checkpoint (a 64-byte hex signature) is checked by its
-            // signature; an ML-DSA one (a SHA-256 thumbprint as key id too, so
-            // the signature's size tells them apart) needs a key this reader is
-            // not given, and only its COSE statement below can vouch for it.
-            let ed25519_shaped = checkpoint.signature.len() == 128;
-            if ed25519_shaped && !checkpoint.verify_signature_offline() {
-                return false;
-            }
-            if !ed25519_shaped && value.get("checkpoint_cose").is_none() {
-                return false; // neither verifiable here nor carrying a statement
-            }
-            match value.get("checkpoint_cose").map(|c| c.as_str()) {
-                None => true,
-                Some(None) => false, // present but not a string
-                Some(Some(text)) => hex::decode(text).is_ok_and(|bytes| {
-                    verify_checkpoint_cose_offline(&bytes)
-                        .decoded
-                        .is_some_and(|d| {
-                            d.root == checkpoint.root
-                                && d.mmr_size == checkpoint.mmr_size
-                                && d.log_id == checkpoint.log_id
-                                && d.key_id == checkpoint.key_id
-                                && d.timestamp == checkpoint.timestamp
-                                && d.prev_size == checkpoint.prev_size
-                                && d.prev_root == checkpoint.prev_root
-                        })
-                }),
-            }
+            stamp_signature_holds(&checkpoint, value.get("checkpoint_cose"))
         }
         _ => false,
+    }
+}
+
+/// Whether a stamp's signatures hold as far as this reader can tell. By the
+/// algorithm its COSE statement names (never by a size): an EdDSA statement is
+/// verified, together with the record's own signature, and must say the same
+/// checkpoint; any other algorithm (ML-DSA) needs a key this reader is not
+/// given, so only its shape is checked. A stamp with no statement is a JSON
+/// checkpoint signed by an Ed25519 key.
+fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json::Value>) -> bool {
+    use coset::{iana, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable};
+
+    let agrees = |d: &cll::checkpoint::DecodedCheckpointCose| {
+        d.root == checkpoint.root
+            && d.mmr_size == checkpoint.mmr_size
+            && d.log_id == checkpoint.log_id
+            && d.key_id == checkpoint.key_id
+            && d.timestamp == checkpoint.timestamp
+            && d.prev_size == checkpoint.prev_size
+            && d.prev_root == checkpoint.prev_root
+    };
+    let Some(cose) = cose else {
+        return checkpoint.verify_signature_offline();
+    };
+    let Some(Ok(bytes)) = cose.as_str().map(hex::decode) else {
+        return false;
+    };
+    let Ok(sign1) = CoseSign1::from_tagged_slice(&bytes) else {
+        return false;
+    };
+    let eddsa = matches!(
+        sign1.protected.header.alg,
+        Some(RegisteredLabelWithPrivate::Assigned(iana::Algorithm::EdDSA))
+    );
+    let checked = verify_checkpoint_cose_offline(&bytes);
+    if eddsa {
+        checked.ok
+            && checked.decoded.as_ref().is_some_and(agrees)
+            && checkpoint.verify_signature_offline()
+    } else {
+        checked.decoded.as_ref().is_none_or(agrees)
     }
 }
 
