@@ -111,3 +111,15 @@ def test_a_writer_holding_the_old_lock_stops_the_import_and_nothing_changes(tmp_
         with pytest.raises(LedgerLockedError):
             migrate.import_to_sql(store, store)
     assert (store / "manifest.json").exists() and not (store / migrate.STAGING_NAME).exists()
+
+
+def test_a_store_holding_a_checkpoint_stamp_is_not_converted_in_place(tmp_path):
+    store = _store(tmp_path)
+    ledger_store.append_line(
+        store, json.dumps({"capsule_id": "ab" * 32, "kind": "checkpoint_stamp"}, separators=(",", ":"))
+    )
+    with pytest.raises(migrate.ImportRefused, match="new directory"):
+        migrate.import_to_sql(store, store)
+    assert (store / "manifest.json").exists() and not (store / migrate.STAGING_NAME).exists()
+    # Into a new directory the chain has its own log_id, so that import goes ahead.
+    assert not migrate.import_to_sql(store, tmp_path / "elsewhere").already
