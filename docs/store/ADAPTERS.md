@@ -705,9 +705,12 @@ mandate's compact JWS (`ES256`, `ES384` or `ES512`) under the key
 `ucp.platform_keys` lists for the header's `kid`: `PASS` when it verifies,
 `FAIL` for a tampered mandate, a wrong key, an unlisted `kid`, an `alg` outside
 those three, a `crit` header or a malformed JWS. It is `NOT_CHECKED` without
-`ucp.platform_keys`, for an SD-JWT, which is not read, and for a key type the
-verifier does not implement. A passing signature shows that the platform key
-signed those octets; it does not say who the buyer is.
+`ucp.platform_keys`, for an unreadable key set, for an SD-JWT, which is not
+read, and for a key type the verifier does not implement. UCP describes the
+checkout mandate as an SD-JWT with key binding, which this check does not read
+(`NOT_CHECKED`): `PASS` applies only to a mandate that is a plain compact JWS.
+A passing signature shows that the key the policy lists as the platform's under
+that `kid` signed those octets; it does not say who the buyer is.
 
 A record is attributed to the merchant when it is signed by a key that the
 profile's `config.record_kids` names in `keys[]`. Such a record key is one of:

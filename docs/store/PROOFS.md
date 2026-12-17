@@ -31,8 +31,9 @@ refuses an entry that could not verify for the record: a stamp whose checkpoint
 breaks the public-file restrictions, whose inclusion proof does not reach the
 checkpoint's commitment from this `capsule_id`, or that has no Receipt; a
 countersignature that names another record or whose signature does not verify.
-It does not check the witnesses' Receipts, which needs the reader's witness
-policy.
+It does not verify the Receipts' signatures, which needs the reader's witness
+policy; it refuses a Receipt that breaks the public-file restrictions or is not
+in the Receipt form.
 
 ## Reading
 
@@ -55,15 +56,19 @@ link: `NoLink()` (the reference carries no `proofs`), `FetchFailed(reason)`, or
   in `record`, a list that is not a list), or about another record. An entry
   that is not of its own form (a stamp or countersignature with another member,
   or the wrong type) does not make the file unusable: that entry alone does not
-  verify;
+  verify. This is this package's reading, not stated by section 13: AAC's
+  reference checker (`schemas/check_ucp_extension_examples.py`, `stamp_result`
+  and `countersignature_result`) reports such an entry as "does not verify"
+  and keeps the file's other entries;
 - `Entries`: each stamp and countersignature, `Verified`, `DoesNotVerify` or
   `NotChecked`. A file with no entry is `Entries` with none.
 
 A stamp is verified when one or more Receipts pass the reader's witness policy
 and the checkpoint and inclusion proof show this record; one Receipt that fails
 (one that is not base64url, not a string, or breaks the public-file restrictions
-included) takes nothing from one that passes. The witnessed time is the earliest passing
-Receipt's registration time; a passing Receipt with no time is "witnessed, no
+included) takes nothing from one that passes. The stamp reports the
+earliest passing Receipt's witness and registration time (interop-profile-v2
+6.2.2); each Receipt's own result and time stay in `Receipts`; a passing Receipt with no time is "witnessed, no
 time", and the checkpoint's own `issued_at` is never reported as a witnessed
 time. The checkpoint's log signature is reported beside the stamp
 (`LogSignatureAttributed`), true when it is signed under one of `RecordKeys`.

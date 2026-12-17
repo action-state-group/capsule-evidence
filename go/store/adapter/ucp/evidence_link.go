@@ -90,7 +90,7 @@ const (
 	methodELMember      = "agent-action-capsule docs/interop/ucp-extension.md §4, §5: the member's form"
 	methodELProfile     = "docs/interop/ucp-extension.md §3, §6: the retained profile's config.record_kids name keys[] entries; the record keys are the OKP/Ed25519 and ML-DSA (AKP) ones that may verify; the profile is that of the transaction's origin"
 	methodELMandate     = "docs/interop/ucp-extension.md §4: the extension member of the mandate's embedded checkout equals the session's (compared; not a buyer authorization)"
-	methodELMandateSig  = "AP2 checkout_mandate compact JWS signature (ES256, ES384 or ES512, JWS signing input header.payload as sent) under the platform key the retained key_sets." + PlatformKeySetName + " lists for the header's kid; NOT_CHECKED without that key set"
+	methodELMandateSig  = "AP2 checkout_mandate, when it is a plain compact JWS (an SD-JWT with key binding is not read), signature (ES256, ES384 or ES512, JWS signing input header.payload as sent) under the platform key the retained key_sets." + PlatformKeySetName + " lists for the header's kid; NOT_CHECKED without that key set"
 	methodELChain       = "docs/interop/ucp-extension.md §5 Joining an order to a held checkout"
 	methodELReference   = "AAC typed digest reference {type, digest_alg, digest} with a uri (draft-06 §Cross-record references)"
 	methodELResolved    = "the capsule the caller supplied for the reference's uri (the adapter fetches nothing)"
@@ -607,7 +607,7 @@ func cardProblem(v any) string {
 // checkout with the session's (§4) and, when the caller supplied the platform
 // key set (PlatformKeySetName), verifies the mandate's compact JWS signature.
 // The match is a comparison, never a buyer authorization; a passing signature
-// shows the platform key signed those octets and nothing about who the buyer
+// shows the key the policy lists as the platform's signed those octets and nothing about who the buyer
 // is.
 func (e *elCheck) mandateRows() {
 	mandate, ok := e.recordedMandate()
@@ -1185,7 +1185,7 @@ func evidenceLinkProperties() []adapter.Property {
 		{PropELMember, methodELMember, "the member has the form §4 and §5 give (FAIL otherwise)"},
 		{PropELProfile, methodELProfile, "the retained profile is the transaction origin's and its config is well formed; a record_kids entry that is not an Ed25519 or ML-DSA record key is passed over (NOT_CHECKED without a profile)"},
 		{PropELMandateMatch, methodELMandate, "the member equals the one in the mandate's embedded checkout (compared; never a buyer authorization)"},
-		{PropELMandateSig, methodELMandateSig, "the mandate's compact JWS verifies under the platform key set the caller supplied (FAIL: it does not, or its header is unusable; NOT_CHECKED: no platform key set, an SD-JWT, or an unsupported key type)"},
+		{PropELMandateSig, methodELMandateSig, "the mandate's compact JWS verifies under the platform key set the caller supplied (FAIL: it does not, or its header is unusable; NOT_CHECKED: no platform key set, an unreadable one, an SD-JWT (UCP's usual mandate form, SD-JWT with key binding, is not read: PASS applies only to a plain compact JWS), or an unsupported key type)"},
 		{PropELChain, methodELChain, "order.id, checkout_id and deal_id agree with a held completed checkout (NOT_CHECKED without one)"},
 		{PropELResolved, methodELResolved, "the caller supplied the capsule a reference names (NOT_CHECKED: unresolved)"},
 		{PropELCapsuleID, methodELCapsuleID, "the supplied capsule recomputes to the reference's digest"},
