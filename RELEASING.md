@@ -14,6 +14,7 @@ merging it tags and publishes. The packages are listed in
 | `ts` | `ts/package.json` and `ts/package-lock.json` | `ts/v<version>` | `publish-ts.yml` | `npm` (tag rule `ts/v*`) |
 | `crates/capsule-emit` | `rust/capsule-emit/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/capsule-emit-artifact` | `rust/capsule-emit-artifact/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-artifact-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+| `crates/capsule-emit-store` | `rust/capsule-emit-store/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-store-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 
 The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
 
@@ -129,6 +130,7 @@ workflow file and its environment:
 | npm | `@action-state-group/capsule-evidence` | `publish-ts.yml` | `npm` or blank |
 | crates.io | `capsule-evidence` | `publish-rust.yml` | `crates-io` |
 | crates.io | `capsule-evidence-artifact` | `publish-rust.yml` | `crates-io` |
+| crates.io | `capsule-evidence-store` | `publish-rust.yml` | `crates-io` |
 
 crates.io offers Trusted Publishing only for a crate that exists, so a crate's
 first version is published by hand by one of its crates.io owners.
@@ -141,6 +143,8 @@ Trusted Publisher. Pushing the tag starts `publish-rust.yml`, whose check
 stops at "already on crates.io": that failure is expected, and the run is not
 re-run. `capsule-emit` depends on this crate, so no `capsule-emit` version
 after 0.0.8 can publish before it.
+
+`capsule-evidence-store` 0.0.1 was uploaded by hand, so its crates.io Trusted Publisher (repository `capsule-evidence`, workflow `publish-rust.yml`, environment `crates-io`) is configured by a crates.io owner of the crate before the version PR that releases 0.0.2 merges; the publish job's first run shows whether it is set.
 
 PyPI offers a pending trusted publisher for a project that does not exist yet,
 so `capsule-evidence-store`'s first version needs no hand upload. Before its

@@ -74,6 +74,7 @@ jobs:
           case "$tagged" in
             capsule-emit) crate=capsule-evidence ;;
             capsule-emit-artifact) crate=capsule-evidence-artifact ;;
+            capsule-emit-store) crate=capsule-evidence-store ;;
             *) echo "::error::$tagged is not a crate this workflow publishes"; exit 1 ;;
           esac
           git fetch --no-tags origin main

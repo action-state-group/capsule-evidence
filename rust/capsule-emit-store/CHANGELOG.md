@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.0.2 (2026-12-17)
+
+Every pull request merged since 0.0.1 (published 2026-12-14) that changed the crate:
+
+- [#893](https://github.com/action-state-group/capsule-evidence/pull/893): the derivation and card-checker seams of Standard History step 2 (capsule-evidence#860). `respond` gains `DeriveInput`, `CardDerivation` and `Responder::card_derivation`, a host's function for `standard_history/1` under the store's gate, anchor, envelope and seal (the store checks only that the bytes are one JCS JSON object; `staple_standard_history` answers through it too), and re-exports `HeldRecord`. `staple` gains `CardState`, `PropertyRow`, `CardVerdict`, `CardChecker`, `CardCheckError`, `CardCheckerError` and `check_staple_with` for `standard_history/1` and `/3`: only Accept passes, and refused, not checked, checker error and no checker are distinct errors, and `StapleCheck` carries the accepted property rows. `check_staple` and the built-in derivation are unchanged. Compatibility break: `Responder` gains the field `card_derivation` and `StapleCheck` gains `properties`, so a struct literal of either must name them.
+- [#908](https://github.com/action-state-group/capsule-evidence/pull/908): `PolicyRecordProof` gains the optional `may_be_unservable` member, and `policy_check` reads an unservable record's `no_such_subject` as not checked (capsule-evidence#835). A struct literal of `PolicyRecordProof` must name the new field.
+- [#889](https://github.com/action-state-group/capsule-evidence/pull/889): the disclosure pack vectors are recopied at evidencebook 8dd753b6 (tests only).
+
+## 0.0.1 (2026-12-14)
+
+The first release under the `capsule-evidence-store` name.
+
 - Changed: `history_segments: peers` is read as `counterparties`, as the Go store has since evidencebook#1532. A record, citing-records or correlation subject is answered only to a counterparty named on every record the subject names, and an empty requester is anonymous, like none (it is refused and nothing is sealed for it; public checkpoint reads stay open); an authenticated requester that is not a counterparty is refused where `peers` answered it before (the reason token follows the refusal policy: `not_authorized`, or `policy_declined` under the uniform policy). A recipient-specific grant keeps its own authorization. `SharePolicy` still accepts `peers` (evidencebook#1671).
 - Breaking: `policy_check` reads `MISMATCH` only where the carriage authenticated a signed asker (capsule-evidence#829). A verdict that depends on a signed tier (the pack does not answer the ask to a stranger) is `NOT_CHECKED` unless `PolicyLogEvidence::carriage_authenticated` is set, for `policy_declined`, `not_authorized` and `no_such_subject`; `derivation_unsupported` and refusals of what a stranger is answered are unchanged. A counterparty-only answer refused with `not_authorized` also needs a record naming the asker in the log that answered, as `policy_declined` already did. `policy_check` without log evidence therefore reads `NOT_CHECKED` for these.
 - `policy_check` no longer reads an honest `policy_declined` as `policy_mismatch` (evidencebook#1529, evidencebook#1559). Under every member shape, so members without a profile now raise fewer findings, it is a mismatch only when the request pins a checkpoint the responder signed, that the asker held when it asked, of the log named by the commitment the asker fetched for this ask, and asks for `checkpoints` or a history card; every other one of a listed answer is `NOT_CHECKED`. Compatibility break: `RetainedPolicy` gains `log_id` and `PolicyEvidence` gains `checkpoints` (`PolicyCheckpointProof`), so a struct literal of either must name them.
