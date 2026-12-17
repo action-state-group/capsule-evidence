@@ -1,0 +1,3 @@
+### Added (CI): a light evidencebook check on pull requests that change capsulectl or the stores ([#968](https://github.com/action-state-group/capsule-evidence/issues/968))
+
+The `evidencebook canary` workflow (`scripts/evidencebook-canary.sh`) builds capsulectl and evidencebook's `capsulectl-book` plugin from the pull request head and runs `capsulectl verify --history` on a `standard_history/1` card: not checked without the plugin (exit 3), accepted with it, refused under another holder's key. A change that breaks that route, or that stops evidencebook compiling against the stores, now fails here, not in evidencebook's CI after the merge.
