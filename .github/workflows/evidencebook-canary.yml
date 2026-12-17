@@ -1,0 +1,50 @@
+# The light downstream check (#968): evidencebook's capsulectl-book plugin
+# answers `capsulectl verify --history` for a standard_history card. This builds
+# capsulectl and that plugin from the pull request head and runs the check
+# (scripts/evidencebook-canary.sh), so a change to capsulectl or the stores that
+# breaks evidencebook is seen here, before merge (PR 963 was not: evidencebook's
+# ard-demo failed from the next run on, evidencebook#2088). Heavy end-to-end runs
+# stay on main and nightly, in evidencebook. The run clones evidencebook's main
+# (public) and receives no secrets.
+name: evidencebook canary
+
+on:
+  pull_request:
+    paths:
+      - "capsulectl/**"
+      - "go/store/**"
+      - "go/go.mod"
+      - "go/go.sum"
+      - "python-store/**"
+      - "rust/capsule-emit-store/**"
+      - "rust/capsule-emit-store-interop/**"
+      - "rust/Cargo.toml"
+      - "rust/Cargo.lock"
+      - "scripts/evidencebook-canary.sh"
+      - ".github/workflows/evidencebook-canary.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: capsulectl/go.mod
+          cache-dependency-path: capsulectl/go.sum
+          cache: true
+      - name: Build capsulectl and evidencebook's plugin from this head, and check a standard_history card
+        run: bash scripts/evidencebook-canary.sh
