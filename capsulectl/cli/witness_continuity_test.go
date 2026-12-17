@@ -125,12 +125,12 @@ func TestAContinuityRefusalIsSentAgainAtTheNextCall(t *testing.T) {
 	assert.Equal(t, continuityPending, text)
 	assert.NotContains(t, text, "not retried")
 	assert.Equal(t, "pending", witnessResult(testWitness, got)["state"])
-	assert.ErrorIs(t, deliveryOutcome(got), ErrPending, "publish ends pending, not failed")
+	assert.ErrorIs(t, deliveryOutcome("", got), ErrPending, "publish ends pending, not failed")
 
 	got, e = deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, w, acceptAll{}, nil, now.Add(2*time.Minute), time.Time{})
 	require.NoError(t, e)
 	require.NotNil(t, got.Receipt)
-	assert.NoError(t, deliveryOutcome(got))
+	assert.NoError(t, deliveryOutcome("", got))
 	assert.Equal(t, []uint64{rows[0].CheckpointSize, rows[0].CheckpointSize}, w.sent)
 }
 
@@ -154,7 +154,7 @@ func TestAContinuityRefusalIsReArmedOnce(t *testing.T) {
 	assert.Equal(t, "witness_error", reason)
 	assert.Equal(t, "not delivered: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); it was not re-anchored: this log's store keeps no tree that capsulectl can prove it from; this delivery is not retried.", text, "no reprover here: re-anchoring is witness_reanchor_test.go's")
 	assert.Equal(t, "failed", witnessResult(testWitness, got)["state"])
-	assert.EqualError(t, deliveryOutcome(got), "checkpoint delivery permanently failed")
+	assert.EqualError(t, deliveryOutcome("", got), "checkpoint delivery permanently failed")
 }
 
 // continuityPending is the status of a continuity refusal due for its one
@@ -185,7 +185,7 @@ func TestTheRetryComesAMinuteAfterTheRefusal(t *testing.T) {
 	assert.True(t, held.NextAttemptAt.After(now), "but not due yet")
 	_, text := WitnessPendingReason(held, testWitness)
 	assert.Equal(t, continuityPending, text)
-	assert.ErrorIs(t, deliveryOutcome(held), ErrPending)
+	assert.ErrorIs(t, deliveryOutcome("", held), ErrPending)
 
 	got, e = deliverSelected(t.Context(), store, "service-test", second, w, acceptAll{}, nil, now.Add(2*time.Minute), time.Time{})
 	require.NoError(t, e)
