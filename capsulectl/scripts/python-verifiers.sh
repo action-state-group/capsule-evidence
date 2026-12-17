@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # python-verifiers.sh -- print the path of a python that has the Python
-# verifiers pinned in scripts/python-verifiers.txt, building a venv for them on
-# first use. scripts/test.sh hands it to the Go/Python agreement tests as
+# verifiers pinned in scripts/python-verifiers.txt (except checkpointed-local-log's
+# python, below), building a venv for them on first use. scripts/check.sh and
+# capsulectl.yml hand it to the Go/Python agreement tests as
 # CAPSULECTL_TEST_PYTHON.
 #
 # The venv lives under ${XDG_CACHE_HOME:-$HOME/.cache}/capsulectl, named by a
