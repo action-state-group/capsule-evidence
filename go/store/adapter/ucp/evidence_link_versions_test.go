@@ -366,6 +366,15 @@ func TestNeutralDealRecords(t *testing.T) {
 		assert.Equal(t, adapter.Pass, status(t, checkBody(t, lw.returned, lw.policy(t, true)), PropELRecordEntry, recEvt))
 	})
 
+	t.Run("a malformed mandate citation is a failure, not an absent proof", func(t *testing.T) {
+		w2 := w.clone(t)
+		w2.held = nil
+		w2.edit(t, dealURI, func(m map[string]any) { m["references"].([]any)[2].(map[string]any)["digest_alg"] = "SHA-512" })
+		r := rowOf(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELDealMandate, "deal")
+		assert.Equal(t, adapter.Fail, r.Status)
+		assert.NotContains(t, r.Detail, "no approval proof")
+	})
+
 	t.Run("references in another order read the same", func(t *testing.T) {
 		w2 := w.clone(t)
 		w2.edit(t, dealURI, func(m map[string]any) {
