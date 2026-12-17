@@ -76,8 +76,8 @@ same path as the Python producer's.
 With `ledger_path`, each record is appended to a SQL ledger directory
 ([ledger.md](../ledger.md)) instead, the record and its log entry in one
 transaction, so a failed append leaves nothing and the next record is still
-tried. The Python and Rust readers read it as any ledger, and it is the line
-above that they rebuild from the stored Capsule and Producer Envelope. The
+tried. The Python and Rust readers read it as any ledger, and they rebuild the JSON line that
+`output_path` would have held from the stored Capsule and Producer Envelope. The
 exporter publishes no checkpoint; a Python or Rust writer on the same directory
 does. It refuses a directory that holds an older ledger (`ledger.jsonl` or
 `manifest.json`) or whose in-place import was interrupted.

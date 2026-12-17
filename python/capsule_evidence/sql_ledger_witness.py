@@ -218,7 +218,7 @@ def _continuity_note(locator: str) -> str:
             "out.jsonl.signing_key.pub.pem"
         )
     return (
-        f". {_witness._CONTINUITY_REFUSED_NOTE} To move this ledger to a new log_id: stop every writer of it "
+        f". {_witness._CONTINUITY_REFUSED_NOTE_SQL} To move this ledger to a new log_id: stop every writer of it "
         f"(not only the checkpointing ones) and keep them stopped, then capsule-evidence ledger export --jsonl "
         f"{source} -o out.jsonl; {keys}; then capsule-evidence ledger import --sql out.jsonl NEW_LEDGER, and "
         "seal to NEW_LEDGER from then on"

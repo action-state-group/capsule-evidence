@@ -370,7 +370,7 @@ def _refused(at, start, accepted):
 def test_a_witness_ahead_on_a_chain_this_ledger_lacks_is_told_in_the_warning(at, start):
     messages = _refused(at, start, [(999, "cd" * 32)])
     text = " ".join(m for m in messages if "refused" in m or "did not complete" in m)
-    assert "must start a new log_id" in text and "Two processes checkpointing one ledger" in text
+    assert "must start a new log_id" in text and "Two processes checkpointing" not in text
     # A SQL ledger cannot be imported in place: the way out is its export, with its public keys, into a new ledger.
     assert "ledger export --jsonl" in text and "import --sql out.jsonl NEW_LEDGER" in text
     assert "stop every writer" in text and "signing_key.pub.pem" in text

@@ -698,6 +698,13 @@ _CONTINUITY_REFUSED_NOTE = (
     "newest checkpoint on a chain the witness does not hold: the witness then refuses every later one, and the "
     "ledger must start a new log_id."
 )
+#: The same note for a SQL ledger, which commits each checkpoint under compare-and-swap, so two processes
+#: checkpointing it do not fork its chain (capsule-evidence#944).
+_CONTINUITY_REFUSED_NOTE_SQL = (
+    "A checkpoint this witness refused that later checkpoints then extended, or a ledger whose local state was "
+    "lost or rebuilt, leaves the ledger's newest checkpoint on a chain the witness does not hold: the witness "
+    "then refuses every later one, and the ledger must start a new log_id."
+)
 
 
 def _continuity_suffix(exc: BaseException) -> str:
@@ -1439,7 +1446,7 @@ def retry_pending_witness_stamps(
                         f"log_id={state.checkpoint.log_id!r} mmr_size={state.checkpoint.mmr_size}: "
                         f"it last accepted mmr_size={last_accepted} root={last_root}, which this "
                         f"checkpoint does not chain from ({exc}). {_CONTINUITY_REFUSED_NOTE} "
-                        "To move this ledger to a new log_id: stop every process writing to it, then "
+                        "To move this ledger to a new log_id: stop every writer of it (not only the checkpointing ones) and keep them stopped, then "
                         "capsule-evidence ledger import --sql THIS_LEDGER NEW_LEDGER.",
                         RuntimeWarning,
                         stacklevel=1,
