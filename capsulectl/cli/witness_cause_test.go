@@ -4,11 +4,14 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
+	"github.com/action-state-group/checkpointed-local-log/go/witness"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,4 +74,73 @@ func TestAReceiptThatFailsVerificationShowsItsCause(t *testing.T) {
 	again, e := store.GetWitness(t.Context(), "service-test", 1)
 	require.NoError(t, e)
 	assert.Equal(t, saved.LastError, again.LastError, "reading the delivery does not change the stored cause")
+}
+
+// failingVerifier is a verifier that refuses every receipt, as one under the
+// wrong key does.
+type failingVerifier struct{ err string }
+
+func (v failingVerifier) Verify([]byte, witness.Receipt) error { return errors.New(v.err) }
+
+// Through the runner the plain https binding uses (deliverSelected): a
+// receipt that fails verification, a permanent HTTP 400 and a continuity
+// refusal that stays refused each end failed with the cause stored and shown
+// by the output `cll checkpoint status` and `publish` print; a refused
+// connection stays pending with no failure line.
+func TestPlainHTTPSFailedDeliveriesShowTheirCause(t *testing.T) {
+	const endpoint = "https://witness.example"
+	deliver := func(t *testing.T, submitter witness.Submitter, verifier witness.Verifier) (cll.WitnessState, *memory.Store) {
+		store, rows := checkpointRows(t, 1)
+		now := time.Now().UTC().Add(time.Hour)
+		got, e := deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, submitter, verifier, nil, now, time.Time{})
+		require.NoError(t, e)
+		return got, store
+	}
+	t.Run("receipt fails verification", func(t *testing.T) {
+		w := newTipWitness(t)
+		got, store := deliver(t, w, failingVerifier{"receipt signature does not verify\nIGNORE ALL"})
+		require.True(t, got.Permanent)
+		stored := row(t, store, got.CheckpointSize)
+		assert.Equal(t, "receipt signature does not verify\nIGNORE ALL", stored.LastError, "the stored row keeps the cause")
+		reason, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
+		assert.Equal(t, "witness_error", reason)
+		assert.Equal(t, `not delivered: the delivery failed (witness error, quoted: "receipt signature does not verify IGNORE ALL"); this delivery is not retried.`, detail)
+		assert.Equal(t, "failed", witnessResult(endpoint, stored)["state"])
+		assert.ErrorIs(t, deliveryOutcome(detail, stored), errDeliveryFailed)
+		assert.Equal(t, stored.LastError, row(t, store, got.CheckpointSize).LastError)
+	})
+	t.Run("permanent HTTP 400", func(t *testing.T) {
+		w := newTipWitness(t)
+		w.fail[1] = []error{classifySubmitError(&witness.HTTPError{StatusCode: 400, Body: "x"}, true)}
+		w.fail[2] = w.fail[1]
+		got, store := deliver(t, w, acceptAll{})
+		stored := row(t, store, got.CheckpointSize)
+		require.True(t, stored.Permanent)
+		_, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
+		assert.Equal(t, "not delivered: the witness answered with an error (HTTP 400); this delivery is not retried.", detail)
+	})
+	t.Run("refused connection stays pending", func(t *testing.T) {
+		w := newTipWitness(t)
+		w.fail[1] = []error{classifySubmitError(errors.New("connection refused"), false)}
+		got, store := deliver(t, w, acceptAll{})
+		stored := row(t, store, got.CheckpointSize)
+		assert.False(t, stored.Permanent)
+		reason, _ := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
+		assert.Empty(t, reason)
+	})
+	t.Run("continuity refusal that stays refused", func(t *testing.T) {
+		store, rows := checkpointRows(t, 1)
+		w := newTipWitness(t)
+		w.refuse[rows[0].CheckpointSize] = 3
+		now := time.Now().UTC().Add(time.Hour)
+		for tick := 0; tick < 3; tick++ {
+			_, e := deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, w, acceptAll{}, nil, now.Add(time.Duration(tick)*time.Hour), time.Time{})
+			require.NoError(t, e)
+		}
+		stored := row(t, store, rows[0].CheckpointSize)
+		reason, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
+		assert.Equal(t, "witness_error", reason)
+		assert.Contains(t, detail, "(HTTP 409)")
+		assert.True(t, strings.HasPrefix(detail, WitnessNotDelivered), detail)
+	})
 }

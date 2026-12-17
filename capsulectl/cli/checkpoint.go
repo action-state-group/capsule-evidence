@@ -684,10 +684,11 @@ func witnessHostOf(endpoint string) string {
 // WitnessFailure is a SCRAPI witness delivery's cause as a reason code and
 // one sentence for the person running capsulectl: which witness, what class
 // of failure, and what to do. It reads only the stored status, the fixed
-// not-reached and timed-out markers and the endpoint's host, never a
-// response body, token, key or request, so it is safe to print. It is empty
-// for a delivery with a receipt, one not yet sent, and for any other
-// binding, whose output is unchanged.
+// not-reached and timed-out markers, the endpoint's host and, for a delivery
+// failed for good with no status, the stored error as permanentCause makes
+// it printable, never a response body, token, key or request. It is empty
+// for a delivery with a receipt or one not yet sent; for the plain https
+// binding it is also empty unless the delivery failed for good.
 func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, string) {
 	if state.Receipt != nil || reanchored(state) || state.Attempts == 0 {
 		return "", ""
@@ -695,10 +696,14 @@ func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, s
 	if !witnessIsSCRAPI(endpoint) {
 		// The plain https binding names only a delivery failed for good (a
 		// pending one keeps its unchanged output), and says why.
-		if status := answeredStatus(state); failedForGood(state) && status != "409" {
+		if !failedForGood(state) {
+			return "", ""
+		}
+		if status := answeredStatus(state); status != "409" {
 			return "witness_error", notDeliveredText(state, status)
 		}
-		return "", ""
+		// A continuity refusal that stays refused has its own text.
+		return WitnessPendingReason(state, endpoint)
 	}
 	host := witnessHostOf(endpoint)
 	final := failedForGood(state)
