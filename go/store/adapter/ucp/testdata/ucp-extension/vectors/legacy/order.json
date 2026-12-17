@@ -1,0 +1,136 @@
+{
+  "ucp": {
+    "version": "2026-08-25",
+    "capabilities": {
+      "dev.ucp.shopping.order": [
+        {
+          "version": "2026-08-25",
+          "spec": "https://ucp.dev/2026-08-25/specification/shopping/order",
+          "schema": "https://ucp.dev/2026-08-25/schemas/shopping/order.json"
+        }
+      ],
+      "org.agentactioncapsule.shopping.evidence_link": [
+        {
+          "version": "2026-12-16",
+          "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md",
+          "schema": "https://agentactioncapsule.org/ucp/2026-12-16/schemas/evidence_link.json",
+          "extends": "dev.ucp.shopping.order"
+        }
+      ]
+    }
+  },
+  "id": "ord_7f3a1c",
+  "checkout_id": "chk_7f3a1c",
+  "permalink_url": "https://shop.example/orders/ord_7f3a1c",
+  "line_items": [
+    {
+      "id": "li_1",
+      "item": {
+        "id": "item_123",
+        "title": "Widget",
+        "price": 2500
+      },
+      "quantity": {
+        "original": 2,
+        "total": 1,
+        "fulfilled": 1
+      },
+      "totals": [
+        {
+          "type": "subtotal",
+          "amount": 5000
+        },
+        {
+          "type": "total",
+          "amount": 5000
+        }
+      ],
+      "status": "fulfilled"
+    }
+  ],
+  "fulfillment": {
+    "events": [
+      {
+        "id": "evt_2",
+        "occurred_at": "2026-12-03T15:00:00Z",
+        "type": "delivered",
+        "line_items": [
+          {
+            "id": "li_1",
+            "quantity": 2
+          }
+        ]
+      }
+    ]
+  },
+  "currency": "USD",
+  "totals": [
+    {
+      "type": "subtotal",
+      "amount": 5000
+    },
+    {
+      "type": "tax",
+      "amount": 400
+    },
+    {
+      "type": "total",
+      "amount": 5400
+    }
+  ],
+  "org.agentactioncapsule.shopping.evidence_link": {
+    "deal_id": "deal-7f3a1c",
+    "deal": {
+      "type": "agent-action-capsule",
+      "digest_alg": "SHA-256",
+      "digest": "0785fb4ab2c249e766eb76b31c724237d1aed1f9817c3d07d4360c0fd7269dc8",
+      "uri": "https://shop.example/records/legacy-deal-7f3a1c.json"
+    },
+    "records": [
+      {
+        "target": {
+          "kind": "fulfillment_event",
+          "id": "evt_2"
+        },
+        "record": {
+          "type": "agent-action-capsule",
+          "digest_alg": "SHA-256",
+          "digest": "8dc08cfa364d2d188d2f92674ddc4dfdead204aac55d81680c1ff792ac459283",
+          "uri": "https://shop.example/records/legacy-deal-7f3a1c-evt_2.json"
+        }
+      },
+      {
+        "target": {
+          "kind": "adjustment",
+          "id": "adj_1"
+        },
+        "record": {
+          "type": "agent-action-capsule",
+          "digest_alg": "SHA-256",
+          "digest": "dc0373018ec2e7c3f576fddac44788d03bd915833e23489f92d97be28bc37992",
+          "uri": "https://shop.example/records/legacy-deal-7f3a1c-adj_1.json"
+        }
+      }
+    ]
+  },
+  "adjustments": [
+    {
+      "id": "adj_1",
+      "type": "return",
+      "occurred_at": "2026-12-05T09:00:00Z",
+      "status": "completed",
+      "line_items": [
+        {
+          "id": "li_1",
+          "quantity": 1
+        }
+      ],
+      "totals": [
+        {
+          "type": "total",
+          "amount": -2700
+        }
+      ]
+    }
+  ]
+}

@@ -27,10 +27,10 @@ import (
 // SHA256SUMS is vectors/SHA256SUMS). testdata/ucp-extension/SHA256SUMS lists
 // every copied file and is this repository's.
 //
-// Pinned to agent-action-capsule main 21aa20ba (#805, docs/interop/ucp-extension.md).
+// Pinned to agent-action-capsule main 9964193cd73773c709a6353ee01f4d5cf8ba7e37 (#1001, docs/interop/ucp-extension.md, version 2026-12-16).
 const (
-	aacUCPExtCommit     = "21aa20ba"
-	aacUCPExtSumsSHA256 = "b2e184c26bebd87fdce586429262f56bf9e474c9adb23b6597e075bffc414e05"
+	aacUCPExtCommit     = "9964193cd73773c709a6353ee01f4d5cf8ba7e37"
+	aacUCPExtSumsSHA256 = "753eeaabea93826474031dbeb4f74d8fd056ffa68d68390a9c19113a4a844514"
 )
 
 const extDir = "testdata/ucp-extension"
@@ -68,7 +68,7 @@ func TestExtensionFixturesPinned(t *testing.T) {
 	s := sha256.Sum256(sums)
 	require.Equal(t, aacUCPExtSumsSHA256, hex.EncodeToString(s[:]), "SHA256SUMS is not the one pinned at %s", aacUCPExtCommit)
 	lines := strings.Split(strings.TrimSpace(string(sums)), "\n")
-	require.Len(t, lines, 18)
+	require.Len(t, lines, 36)
 	for _, line := range lines {
 		want, name, _ := strings.Cut(line, "  ")
 		got := sha256.Sum256(extFile(t, name))
@@ -111,6 +111,11 @@ func newWorld(t testing.TB) *elWorld {
 	manifest := parseJSON(t, extFile(t, "vectors/manifest.json")).(map[string]any)
 	for uri, file := range manifest["served"].(map[string]any) {
 		switch {
+		case strings.HasSuffix(uri, ".proofs.json"),
+			strings.HasPrefix(uri, "https://shop.example/records/legacy-"),
+			strings.HasPrefix(uri, "https://shop.example/records/acp-"):
+			// Proof files are not read here, the legacy deal is newLegacyWorld's,
+			// and the ACP records belong to a reader of ACP messages.
 		case strings.HasPrefix(uri, "https://shop.example/records/"):
 			w.capsules[uri] = parseJSON(t, extFile(t, "vectors/"+file.(string)))
 		case strings.HasPrefix(uri, "https://shop.example/terms/"):
@@ -690,7 +695,7 @@ func TestExtensionReviewCases(t *testing.T) {
 		delete(w2.held["ucp"].(map[string]any)["capabilities"].(map[string]any), ap2Capability)
 		r := rowOf(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELDealRole, "deal")
 		assert.Equal(t, adapter.Fail, r.Status)
-		assert.Contains(t, r.Detail, "request_digest")
+		assert.Contains(t, r.Detail, "AP2 mandate")
 	})
 
 	t.Run("an entry id that appears twice names no single entry", func(t *testing.T) {

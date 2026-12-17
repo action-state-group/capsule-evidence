@@ -1,0 +1,64 @@
+{
+  "type": "order_update",
+  "data": {
+    "type": "order",
+    "id": "ord_acp_7f3a1c",
+    "checkout_session_id": "cs_7f3a1c",
+    "permalink_url": "https://shop.example/orders/ord_acp_7f3a1c",
+    "status": "completed",
+    "fulfillments": [
+      {
+        "id": "ful_1",
+        "type": "shipping",
+        "status": "delivered",
+        "events": [
+          {
+            "id": "evt_2",
+            "type": "delivered",
+            "occurred_at": "2026-12-03T15:00:00Z"
+          }
+        ]
+      }
+    ],
+    "totals": [
+      {
+        "type": "subtotal",
+        "display_text": "Subtotal",
+        "amount": 5000
+      },
+      {
+        "type": "tax",
+        "display_text": "Tax",
+        "amount": 400
+      },
+      {
+        "type": "total",
+        "display_text": "Total",
+        "amount": 5400
+      }
+    ],
+    "evidence_link": {
+      "deal_id": "deal-7f3a1c",
+      "deal": {
+        "type": "agent-action-capsule",
+        "digest_alg": "SHA-256",
+        "digest": "f634f28a1b9b93fb4020b1223c800e89b2c78dc10d1ba447496a8499affdde40",
+        "uri": "https://shop.example/records/acp-deal-7f3a1c.json"
+      },
+      "records": [
+        {
+          "target": {
+            "kind": "fulfillment_event",
+            "id": "evt_2"
+          },
+          "record": {
+            "type": "agent-action-capsule",
+            "digest_alg": "SHA-256",
+            "digest": "40d60efa1cbbf73465a8962f3939e25215d80ad9926aa82c0b576422d7d42e51",
+            "uri": "https://shop.example/records/acp-deal-7f3a1c-evt_2.json"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -712,6 +712,45 @@ checkout mandate as an SD-JWT with key binding, which this check does not read
 A passing signature shows that the key the policy lists as the platform's under
 that `kid` signed those octets; it does not say who the buyer is.
 
+**Two versions of the record names.** The extension has two versions, and a
+record's own signed names choose the rules that read it, whatever version the
+merchant's profile entry now names (a different version in that entry is not a
+failure):
+
+| | `2026-12-06` | `2026-12-16` |
+|---|---|---|
+| `effect.type` of the terms, deal and order entry records | `ucp.terms`, `ucp.deal`, `ucp.order_entry` | `commerce.terms`, `commerce.deal`, `commerce.order_entry` |
+| the deal's protocol | implied by the name | one `references` entry typed `ucp.checkout`, its digest equal to `response_digest` |
+| the AP2 mandate | the deal's `effect.request_digest` | an optional `references` entry typed `ap2.checkout_mandate`; `request_digest` absent |
+
+A deal finishes under the version it started with, and it starts with its
+terms capsule, so the terms record is one of the deal's records. A checkout
+opened on `ucp.terms` that completes after the merchant moved to `2026-12-16`
+makes a `ucp.deal`, and its order entry records stay `ucp.order_entry`. A
+record whose names and shape do not agree (a `commerce.deal` with a
+`request_digest`, a `ucp.deal` with typed references), and a deal whose terms,
+deal and entry records mix the two sets of names, match neither version: the
+record's role report is `FAIL`, and so is the order's `ucp.evidence_link.chain`,
+with or without a held checkout (so does a deal that fails its role report for any
+reason, and entries that disagree with each other when the deal capsule is not
+supplied). A `2026-12-16` deal that cites no
+`ap2.checkout_mandate` is valid; `ucp.evidence_link.deal.mandate` then says "no
+approval proof" and is `NOT_CHECKED`, never a pass. An approval proof of another
+type is `NOT_CHECKED` as unresolved, and more than one approval proof fails the
+deal's role report. The deal capsule must carry exactly one protocol reference,
+and this adapter reads UCP, so an `acp.checkout_session` reference there fails.
+Every reference of a `2026-12-16` record is cited `acted_on`, and a `commerce.deal`'s typed references are `SHA-256`; the `2026-12-06` rules have no such requirement.
+
+A deal's terms are checked against the `sealed_terms` of the profile retained
+when the checkout was made, so `ucp.profile` is that profile and not the
+merchant's current one. Without it the report of the comparison
+(`ucp.evidence_link.terms.standing`) is `NOT_CHECKED` ("sealed terms not
+checked") and never a failure, and the terms capsule's own shape is still
+checked. The member's optional `proofs` URL on the deal and on each record, and
+the profile config's optional `history_card` and `evidence_requests`, are read
+for form only: this adapter does not fetch or verify proof files (see
+`go/store/proofs`) or the merchant's card.
+
 A record is attributed to the merchant when it is signed by a key that the
 profile's `config.record_kids` names in `keys[]`. Such a record key is one of:
 
