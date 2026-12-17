@@ -672,7 +672,11 @@ func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, s
 	case n >= 400 && n < 500 && n != http.StatusForbidden && n != http.StatusConflict:
 		return "witness_retry", fmt.Sprintf("the witness at %s answered HTTP %d, which it may clear by itself: try again later. %s", host, n, next)
 	case n >= 200 && n < 400:
-		return "witness_unfinished", fmt.Sprintf("the witness at %s answered HTTP %d, which did not complete the registration (it was still pending, or gave nothing to poll, when capsulectl stopped); the next attempt registers the checkpoint again. %s", host, n, next)
+		out := fmt.Sprintf("the witness at %s did not complete the registration (HTTP %d: still pending when capsulectl stopped polling, or nothing to poll). %s", host, n, next)
+		if final {
+			out += fixAndRepublish(profile)
+		}
+		return "witness_unfinished", out
 	case n >= 500:
 		return "witness_unavailable", fmt.Sprintf("the witness at %s answered HTTP %d, a server error: the service, or a proxy in front of it, is failing, so try again later; if it keeps happening, check the endpoint URL. %s", host, n, next)
 	}
