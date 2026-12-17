@@ -631,7 +631,7 @@ def test_every_cargo_entry_is_selectable_in_prepare_and_publishable() -> None:
     mapped = dict(re.findall(r"^\s+([a-z0-9-]+)\) crate=([a-z0-9-]+) ;;$", publish, re.M))
     cargo = {k: e for k, e in config.items() if e["kind"] == "cargo"}
     assert offered >= set(cargo), f"prepare-release.yml does not offer {set(cargo) - offered}"
-    for package, entry in cargo.items():
+    for entry in cargo.values():
         tagged = entry["tag_prefix"].removeprefix("crates/").removesuffix("-v")
         manifest = (REPO_ROOT / entry["manifest"]).read_text()
         name = re.search(r'^name = "([^"]+)"', manifest, re.M)
