@@ -38,5 +38,13 @@
     "tag_prefix": "crates/capsule-emit-artifact-v",
     "workflow": "publish-rust.yml",
     "changelog": "rust/capsule-emit-artifact/CHANGELOG.md"
+  },
+  "crates/capsule-emit-store": {
+    "kind": "cargo",
+    "manifest": "rust/capsule-emit-store/Cargo.toml",
+    "lockfile": "rust/Cargo.lock",
+    "tag_prefix": "crates/capsule-emit-store-v",
+    "workflow": "publish-rust.yml",
+    "changelog": "rust/capsule-emit-store/CHANGELOG.md"
   }
 }

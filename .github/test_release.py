@@ -455,6 +455,8 @@ REPOSITORY = "org/repo"
         ("crates/capsule-emit", "0.0.17", "crates/capsule-emit-v0.0.17", "rust/capsule-emit/CHANGELOG.md"),
         ("crates/capsule-emit-artifact", "0.0.5", "crates/capsule-emit-artifact-v0.0.5",
          "rust/capsule-emit-artifact/CHANGELOG.md"),
+        ("crates/capsule-emit-store", "0.0.2", "crates/capsule-emit-store-v0.0.2",
+         "rust/capsule-emit-store/CHANGELOG.md"),
         ("python-store", "0.3.0", "python-store/v0.3.0", "python-store/CHANGELOG.md"),
         ("python", "1.2.3", "python/v1.2.3", "CHANGELOG.md"),
         ("ts", "1.0.0", "ts/v1.0.0", "CHANGELOG.md"),
@@ -613,3 +615,18 @@ def test_release_notes_encode_url_special_characters(repo: Path) -> None:
     text = release_notes.notes(repo, "python", "0.7.0", "python/v0.7.0", "HEAD", REPOSITORY)
     assert "/python/v0.7.0/docs/Release%23Notes%3F%5Bx%5D.md)" in text
     assert "[docs/Release#Notes?\\[x\\].md](" in text
+
+
+def test_every_cargo_entry_is_selectable_in_prepare_and_publishable() -> None:
+    # A crate in releases.json that Release · Prepare does not offer, or that
+    # publish-rust.yml does not map to its published name, merges a version
+    # bump whose publish then fails (capsule-evidence#959).
+    config = json.loads((REPO_ROOT / ".github/releases.json").read_text())
+    prepare = (REPO_ROOT / ".github/workflows/prepare-release.yml").read_text()
+    publish = (REPO_ROOT / ".github/workflows/publish-rust.yml").read_text()
+    for package, entry in config.items():
+        if entry["kind"] != "cargo":
+            continue
+        assert package in prepare, f"{package} is not a prepare-release.yml option"
+        tagged = entry["tag_prefix"].removeprefix("crates/").removesuffix("-v")
+        assert f"            {tagged}) crate=" in publish, f"publish-rust.yml does not map {tagged}"
