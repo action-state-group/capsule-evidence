@@ -601,15 +601,17 @@ func witnessFailureFor(ctx context.Context, store cll.WitnessStateStore, profile
 		}
 	}
 	var blocker *cll.WitnessState
+	seen := map[uint64]bool{state.CheckpointSize: true}
 	for cur := state; blocker == nil; {
 		record, e := checkpoint.ParseRecord(cur.Checkpoint)
 		if e != nil || record.PrevSize == 0 {
 			return "", ""
 		}
 		prev := bySize[record.PrevSize]
-		if prev == nil || prev.Receipt != nil || failedForGood(*prev) || reanchored(*prev) {
+		if prev == nil || seen[prev.CheckpointSize] || prev.Receipt != nil || failedForGood(*prev) || reanchored(*prev) {
 			return "", ""
 		}
+		seen[prev.CheckpointSize] = true
 		if prev.Attempts > 0 {
 			blocker = prev
 		}
@@ -669,8 +671,8 @@ func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, s
 		return "witness_refused", fmt.Sprintf("the witness at %s answered HTTP %d: it refused the request, so check the checkpoint endpoint, token and public key in the profile. %s%s", host, n, next, fixAndRepublish(profile))
 	case n >= 400 && n < 500 && n != http.StatusForbidden && n != http.StatusConflict:
 		return "witness_retry", fmt.Sprintf("the witness at %s answered HTTP %d, which it may clear by itself: try again later. %s", host, n, next)
-	case n == http.StatusAccepted:
-		return "witness_pending", fmt.Sprintf("the witness at %s accepted the registration (HTTP 202) but had not finished it when capsulectl stopped polling for its receipt; it is checked again later. %s", host, next)
+	case n >= 200 && n < 400:
+		return "witness_unfinished", fmt.Sprintf("the witness at %s answered HTTP %d, which did not complete the registration (it was still pending, or gave nothing to poll, when capsulectl stopped); the next attempt registers the checkpoint again. %s", host, n, next)
 	case n >= 500:
 		return "witness_unavailable", fmt.Sprintf("the witness at %s answered HTTP %d, a server error: the service, or a proxy in front of it, is failing, so try again later; if it keeps happening, check the endpoint URL. %s", host, n, next)
 	}
