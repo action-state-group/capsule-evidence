@@ -528,3 +528,69 @@ func TestADatabaseWithEntriesAndNoMetadataIsRefusedAndUnchanged(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, after, "the refused database was not touched")
 }
+
+func TestIDsListsTheEntriesInLogOrderFromAPosition(t *testing.T) {
+	ledger := open(t, filepath.Join(t.TempDir(), "led"))
+	var want []string
+	for _, label := range []string{"a", "b", "c"} {
+		rec := entry(label)
+		_, err := ledger.Append(t.Context(), rec)
+		require.NoError(t, err)
+		want = append(want, rec.CapsuleID)
+	}
+	got, err := ledger.IDs(t.Context(), 0, 10)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	rest, err := ledger.IDs(t.Context(), 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, want[1:], rest)
+	one, err := ledger.IDs(t.Context(), 0, 1)
+	require.NoError(t, err)
+	assert.Equal(t, want[:1], one)
+}
+
+func TestAppendRefusesAnInvalidCapsuleIDAndWritesNothing(t *testing.T) {
+	ledger := open(t, filepath.Join(t.TempDir(), "led"))
+	for _, id := range []string{"", "xyz", strings.Repeat("g", 64)} {
+		rec := entry("a")
+		rec.CapsuleID = id
+		_, err := ledger.Append(t.Context(), rec)
+		require.ErrorIs(t, err, artifact.ErrInvalid, id)
+	}
+	n, err := ledger.Count(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}
+
+func TestAClosedLedgerRefusesToAppendOrList(t *testing.T) {
+	ledger := open(t, filepath.Join(t.TempDir(), "led"))
+	require.NoError(t, ledger.Close())
+	_, err := ledger.Append(t.Context(), entry("a"))
+	require.Error(t, err)
+	_, err = ledger.IDs(t.Context(), 0, 10)
+	require.Error(t, err)
+}
+
+func TestACancelledContextStopsAnAppend(t *testing.T) {
+	ledger := open(t, filepath.Join(t.TempDir(), "led"))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := ledger.Append(ctx, entry("a"))
+	require.Error(t, err)
+	n, err := ledger.Count(t.Context())
+	require.NoError(t, err)
+	assert.Zero(t, n, "a cancelled append wrote nothing")
+}
+
+func TestHoldsEntriesIsFalseForAFileWithoutTheTableAndErrorsOnANonDatabase(t *testing.T) {
+	dir := t.TempDir()
+	empty := filepath.Join(dir, "empty.db")
+	require.NoError(t, os.WriteFile(empty, nil, 0o600))
+	holds, err := holdsEntries(empty)
+	require.NoError(t, err)
+	assert.False(t, holds)
+	junk := filepath.Join(dir, "junk.db")
+	require.NoError(t, os.WriteFile(junk, []byte("not a database, long enough to look like a header......................"), 0o600))
+	_, err = holdsEntries(junk)
+	require.Error(t, err)
+}
