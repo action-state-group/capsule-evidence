@@ -1,0 +1,3 @@
+### Fixed (examples): the boundary-seal `SHA256SUMS` records the current `agent_card.json`, and a test keeps it matching
+
+`examples/a2a-ap2/boundary-seal/SHA256SUMS` still listed the hash `agent_card.json` had before the package rename changed its `documentationUrl`, so `sha256sum -c SHA256SUMS` failed on that line. The line now records the file's current hash. `test_sha256sums.py`, which the example's existing test run picks up, fails when any listed file stops matching, a listed file is missing, or one of the six files the manifest lists today loses its line. ([#971](https://github.com/action-state-group/capsule-evidence/issues/971))
