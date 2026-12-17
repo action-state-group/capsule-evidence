@@ -731,13 +731,15 @@ record whose names and shape do not agree (a `commerce.deal` with a
 `request_digest`, a `ucp.deal` with typed references), and a deal whose terms,
 deal and entry records mix the two sets of names, match neither version: the
 record's role report is `FAIL`, and so is the order's `ucp.evidence_link.chain`,
-with or without a held checkout. A `2026-12-16` deal that cites no
+with or without a held checkout (so does a deal that fails its role report for any
+reason, and entries that disagree with each other when the deal capsule is not
+supplied). A `2026-12-16` deal that cites no
 `ap2.checkout_mandate` is valid; `ucp.evidence_link.deal.mandate` then says "no
 approval proof" and is `NOT_CHECKED`, never a pass. An approval proof of another
 type is `NOT_CHECKED` as unresolved, and more than one approval proof fails the
 deal's role report. The deal capsule must carry exactly one protocol reference,
 and this adapter reads UCP, so an `acp.checkout_session` reference there fails.
-Every typed reference of a `commerce.deal` is `SHA-256` and cited `acted_on`.
+Every reference of a `2026-12-16` record is cited `acted_on`, and a `commerce.deal`'s typed references are `SHA-256`; the `2026-12-06` rules have no such requirement.
 
 A deal's terms are checked against the `sealed_terms` of the profile retained
 when the checkout was made, so `ucp.profile` is that profile and not the
