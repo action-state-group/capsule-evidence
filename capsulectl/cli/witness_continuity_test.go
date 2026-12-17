@@ -251,6 +251,7 @@ func TestAnOldContinuityRefusalIsDueAtOnce(t *testing.T) {
 	old := rows[0]
 	old.Attempts, old.Permanent, old.NextAttemptAt = 1, true, now.Add(-24*time.Hour)
 	old.LastError = "witness returned HTTP 400: checkpoint submission failed (the witness answered HTTP 409); response details suppressed"
+	old.Marks = legacyMarks(old.LastError).toMarks()
 	require.NoError(t, store.CommitWitness(t.Context(), rows[0].Attempts, old))
 	got, e := deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, newTipWitness(t), acceptAll{}, nil, now, time.Time{})
 	require.NoError(t, e)
@@ -276,7 +277,8 @@ func TestTheReArmMarkOutlivesATimeout(t *testing.T) {
 	got := tick(1)
 	assert.False(t, got.Permanent, "the re-armed retry timed out")
 	assert.Contains(t, got.LastError, WitnessTimedOut)
-	assert.Contains(t, got.LastError, witnessRearmed)
+	assert.True(t, marksOf(got).timedOut)
+	assert.True(t, marksOf(got).rearmed, "the re-arm mark outlives the timeout")
 	reason, _ := WitnessPendingReason(got, testWitness)
 	assert.Equal(t, "witness_timeout", reason)
 	got = tick(2)

@@ -142,6 +142,7 @@ func TestDeliverWitnessByLeavesARowPastTheFloor(t *testing.T) {
 		refused := rows[0]
 		refused.Attempts, refused.Permanent = 1, true
 		refused.LastError = "witness returned HTTP 400: " + WitnessFailureBody(http.StatusForbidden)
+		refused.Marks = legacyMarks(refused.LastError).toMarks()
 		require.NoError(t, store.CommitWitness(t.Context(), rows[0].Attempts, refused))
 		submitter := &recordingSubmitter{}
 		got, e := deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, submitter, acceptAll{}, nil, time.Now().UTC().Add(time.Hour), time.Now())

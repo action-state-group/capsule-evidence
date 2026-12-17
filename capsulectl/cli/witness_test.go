@@ -84,7 +84,7 @@ func witnessDelivery(t *testing.T, store cll.WitnessStateStore, public ed25519.P
 	require.NoError(t, e)
 	verifier, e := witness.NewReceiptVerifier(public)
 	require.NoError(t, e)
-	delivery, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}, map[string]witness.Submitter{"service-test": safeSubmitter{client}}, map[string]witness.Verifier{"service-test": verifier})
+	delivery, e := recordedRunner(selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}, safeSubmitter{client}, verifier)
 	require.NoError(t, e)
 	return delivery
 }
@@ -104,7 +104,7 @@ func TestWitnessHTTPSReceiptAndTampering(t *testing.T) {
 	require.NoError(t, e)
 	verifier, e := witness.NewReceiptVerifier(public)
 	require.NoError(t, e)
-	delivery, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}, map[string]witness.Submitter{"service-test": safeSubmitter{client}}, map[string]witness.Verifier{"service-test": verifier})
+	delivery, e := recordedRunner(selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}, safeSubmitter{client}, verifier)
 	require.NoError(t, e)
 	count, e := delivery.RunOnce(t.Context(), time.Now().UTC(), 1)
 	require.NoError(t, e)
@@ -196,6 +196,7 @@ func TestRearmRefusedDelivery(t *testing.T) {
 	stored := due
 	stored.Attempts, stored.Permanent, stored.NextAttemptAt = 1, true, now.Add(time.Hour)
 	stored.LastError = "witness returned HTTP 400: checkpoint submission failed (the witness answered HTTP 403); response details suppressed"
+	stored.Marks = legacyMarks(stored.LastError).toMarks()
 	require.NoError(t, store.CommitWitness(t.Context(), due.Attempts, stored))
 	reason, _ := WitnessPendingReason(stored, testWitness)
 	assert.Equal(t, "refused", reason, "a stored 403 is not said as the witness's answer")
@@ -221,6 +222,7 @@ func TestRearmRefusedDelivery(t *testing.T) {
 	// (a continuity refusal, 409, is re-armed once: witness_continuity_test.go).
 	invalid := saved
 	invalid.Receipt, invalid.Permanent, invalid.LastError = nil, true, "witness returned HTTP 400: "+WitnessFailureBody(422)
+	invalid.Marks = legacyMarks(invalid.LastError).toMarks()
 	kept, e := RearmRefused(t.Context(), store, invalid, now)
 	require.NoError(t, e)
 	assert.True(t, kept.Permanent)
@@ -241,6 +243,7 @@ func TestDeliverWitnessRearmsARefusedRow(t *testing.T) {
 	stored := due
 	stored.Attempts, stored.Permanent = 1, true
 	stored.LastError = "witness returned HTTP 400: checkpoint submission failed (the witness answered HTTP 403); response details suppressed"
+	stored.Marks = legacyMarks(stored.LastError).toMarks()
 	require.NoError(t, store.CommitWitness(t.Context(), due.Attempts, stored))
 	state, e := DeliverWitness(t.Context(), p, store, "service-test", 1)
 	require.NoError(t, e)
@@ -338,7 +341,7 @@ func TestSelectedWitnessDeliversPredecessorsNotNewerRows(t *testing.T) {
 	// after its predecessor: the selection and its predecessor get receipts, in
 	// order; the newer row is untouched.
 	submitter := &continuitySubmitter{t: t}
-	delivery, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), view, map[string]witness.Submitter{"service-test": submitter}, map[string]witness.Verifier{"service-test": acceptAll{}})
+	delivery, e := recordedRunner(view, submitter, acceptAll{})
 	require.NoError(t, e)
 	_, e = delivery.RunOnce(t.Context(), now, cll.MaxWitnesses)
 	require.NoError(t, e)
@@ -410,11 +413,12 @@ func TestSelectedWitnessSkipsPermanentlyFailedPredecessor(t *testing.T) {
 	failed.Attempts++
 	failed.Permanent = true
 	failed.LastError = "refused"
+	failed.Marks = legacyMarks(failed.LastError).toMarks()
 	require.NoError(t, store.CommitWitness(t.Context(), all[0].Attempts, failed))
 
 	view := selectedWitness{WitnessStateStore: store, id: "service-test", size: all[1].CheckpointSize}
 	submitter := &continuitySubmitter{t: t, last: all[0].CheckpointSize}
-	delivery, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), view, map[string]witness.Submitter{"service-test": submitter}, map[string]witness.Verifier{"service-test": acceptAll{}})
+	delivery, e := recordedRunner(view, submitter, acceptAll{})
 	require.NoError(t, e)
 	_, e = delivery.RunOnce(t.Context(), now, cll.MaxWitnesses)
 	require.NoError(t, e)
@@ -463,6 +467,7 @@ func TestDeliverSelectedRearmsOlderRefusedRow(t *testing.T) {
 	refused := rows[0]
 	refused.Attempts, refused.Permanent = 1, true
 	refused.LastError = "witness returned HTTP 400: checkpoint submission failed (the witness answered HTTP 403); response details suppressed"
+	refused.Marks = legacyMarks(refused.LastError).toMarks()
 	require.NoError(t, store.CommitWitness(t.Context(), rows[0].Attempts, refused))
 
 	submitter := &continuitySubmitter{t: t}
@@ -494,6 +499,7 @@ func TestDeliverSelectedHeldByOlderRowInBackoff(t *testing.T) {
 	now := time.Now().UTC().Add(time.Hour)
 	backoff := rows[0]
 	backoff.Attempts, backoff.NextAttemptAt, backoff.LastError = 1, now.Add(time.Hour), "witness not reached"
+	backoff.Marks = legacyMarks(backoff.LastError).toMarks()
 	require.NoError(t, store.CommitWitness(t.Context(), rows[0].Attempts, backoff))
 
 	submitter := &continuitySubmitter{t: t}
@@ -578,6 +584,7 @@ func TestDeliverSelectedAllOlderRowsInBackoff(t *testing.T) {
 	for _, r := range rows[:4] {
 		held := r
 		held.Attempts, held.NextAttemptAt, held.LastError = 1, now.Add(time.Hour), "witness not reached"
+		held.Marks = legacyMarks(held.LastError).toMarks()
 		require.NoError(t, store.CommitWitness(t.Context(), r.Attempts, held))
 	}
 	submitter := &continuitySubmitter{t: t}
