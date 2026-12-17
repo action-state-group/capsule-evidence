@@ -260,25 +260,21 @@ func TestHistoryCheckerDecidesInsteadOfTheBuiltInCheck(t *testing.T) {
 	assert.ErrorIs(t, err, ErrHistoryNotAccepted)
 }
 
-// With no plugin declaring the token, the built-in check still decides
-// (part 1 keeps it); the same path with the built-in check absent leaves the
-// card not checked, exit 3, naming only the token.
-func TestHistoryCheckerNoDeclarationUsesTheBuiltInCheckOnly(t *testing.T) {
+// With no plugin declaring the token, the card is not checked: exit 3,
+// naming only the token, never accepted. Another token's declaration does
+// not touch it.
+func TestHistoryCheckerNoDeclarationLeavesTheCardNotChecked(t *testing.T) {
 	s := servedCases["standard_history/1"](t)
 	root := builtinRoot(t)
+	got, err := verifyServed(t, s)
+	assert.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
+	assert.Equal(t, "the standard_history/1 card was not checked", cardFindings(got))
 	// Another token's declaration does not touch this one.
 	checkerPlugin(t, root, "cards", declares("standard_history/3"), filepath.Join(t.TempDir(), "seen"), "exit 0")
-	got, err := verifyServed(t, s)
-	require.NoError(t, err, got)
-	assert.NotContains(t, got["history_properties"], "checker_row")
-	assert.Equal(t, "ACCEPTED", got["verdict"])
-	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"])
-
-	old := historyCardFallback
-	historyCardFallback = nil
-	t.Cleanup(func() { historyCardFallback = old })
 	got, err = verifyServed(t, s)
 	assert.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
 	assert.Equal(t, "the standard_history/1 card was not checked", cardFindings(got))
 }
 
@@ -296,7 +292,7 @@ func TestHistoryCheckerTwoLaunchersDeclaringOneTokenIsAConflict(t *testing.T) {
 	got, err = verifyServed(t, s3)
 	require.NoError(t, err, got)
 	assert.Equal(t, "ACCEPTED", got["verdict"])
-	assert.Contains(t, got["history_properties"], "checker_row", "the /3 checker decided, not the built-in check")
+	assert.Contains(t, got["history_properties"], "checker_row", "the /3 checker decided")
 }
 
 // One launcher seen twice (a root linked to another) is not a conflict, and a
@@ -324,15 +320,16 @@ func TestHistoryCheckerSameLauncherTwiceAndSameNameInTwoRoots(t *testing.T) {
 }
 
 // A checker declared only where CAPSULECTL_PLUGIN_ROOTS points is ignored: the
-// token has no declaration and the built-in check decides.
+// token has no declaration, so the card is not checked.
 func TestHistoryCheckerIgnoresCAPSULECTLPluginRoots(t *testing.T) {
 	s := servedCases["standard_history/1"](t)
 	builtinRoot(t)
 	env := pluginRoot(t)
 	checkerPlugin(t, env, "cards", declares(s.token), filepath.Join(t.TempDir(), "seen"), answerWith(checkerAnswer(HistoryCheckRefuse, nil)))
 	got, err := verifyServed(t, s)
-	require.NoError(t, err, got)
-	assert.Equal(t, "ACCEPTED", got["verdict"])
+	assert.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
+	assert.Equal(t, "the standard_history/1 card was not checked", cardFindings(got))
 }
 
 // A declaration the core cannot read leaves the tokens it affects not
@@ -351,7 +348,7 @@ func TestHistoryCheckerMalformedDeclarations(t *testing.T) {
 		got, err := verifyServed(t, s3)
 		require.NoError(t, err, got)
 		assert.Equal(t, "ACCEPTED", got["verdict"])
-		assert.Contains(t, got["history_properties"], "checker_row", "the /3 checker decided, not the built-in check")
+		assert.Contains(t, got["history_properties"], "checker_row", "the /3 checker decided")
 	})
 	for name, declared := range map[string]any{
 		"a member that is not an array":  map[string]any{"token": s1.token},
@@ -374,14 +371,16 @@ func TestHistoryCheckerMalformedDeclarations(t *testing.T) {
 		for _, declared := range []any{json.RawMessage("null"), []any{}} {
 			checkerPlugin(t, root, "cards", declared, filepath.Join(t.TempDir(), "seen"), answerWith(checkerAnswer(HistoryCheckRefuse, nil)))
 			got, err := verifyServed(t, s1)
-			require.NoError(t, err, got)
+			assert.ErrorIs(t, err, ErrPartial)
+			assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
 		}
 	})
 	t.Run("a token the core does not route is ignored", func(t *testing.T) {
 		root := builtinRoot(t)
 		checkerPlugin(t, root, "cards", declares("standard_history/2", "other/1"), filepath.Join(t.TempDir(), "seen"), accept)
 		got, err := verifyServed(t, s1)
-		require.NoError(t, err, got)
+		assert.ErrorIs(t, err, ErrPartial)
+		assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
 	})
 }
 
@@ -489,8 +488,8 @@ func TestHistoryCheckerAmbiguousDeclarationsAndLaunchers(t *testing.T) {
 		checkerPlugin(t, root, "verify", declares(s.token), filepath.Join(t.TempDir(), "seen"), refuse)
 		checkerPlugin(t, root, "Bad_Name", declares(s.token), filepath.Join(t.TempDir(), "seen2"), refuse)
 		got, err := verifyServed(t, s)
-		require.NoError(t, err, got)
-		assert.Equal(t, "ACCEPTED", got["verdict"])
+		assert.ErrorIs(t, err, ErrPartial)
+		assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
 	})
 
 	t.Run("an alias that fails the name check does not hide the launcher", func(t *testing.T) {
@@ -667,8 +666,7 @@ func TestHistoryCheckerCancelStopsARunningHandshake(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(200*time.Millisecond, cancel)
 	start := time.Now()
-	d, err := checkHistoryCard(ctx, s.token, s.octets, historyCardFallback)
-	require.NoError(t, err)
+	d := checkHistoryCard(ctx, s.token, s.octets)
 	assert.Equal(t, HistoryCheckNotChecked, d.Decision)
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
@@ -682,8 +680,7 @@ func TestHistoryCheckerCancelStopsAnOrphanedHandshakePipe(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(300*time.Millisecond, cancel)
 	start := time.Now()
-	d, err := checkHistoryCard(ctx, s.token, s.octets, historyCardFallback)
-	require.NoError(t, err)
+	d := checkHistoryCard(ctx, s.token, s.octets)
 	assert.Equal(t, HistoryCheckNotChecked, d.Decision)
 	assert.Less(t, time.Since(start), 2*time.Second)
 }

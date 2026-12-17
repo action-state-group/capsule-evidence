@@ -4,12 +4,10 @@ package	kind	symbol	feature	rust	python
 .	func	ChainPredecessorFromBook	window-books	frozen #798	frozen #799
 .	func	CheckCardRegistered	card-registration	frozen #618	frozen #619
 .	func	CheckHistoryCard2	standard-history	ported	ported
-.	func	CheckStandardHistoryMaterial	standard-history	frozen #648	frozen #647
 .	func	CheckStaple	root-misc	ported	ported
 .	func	CheckStapleWith	root-misc	frozen #1624	ported
 .	func	DefaultDisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	func	DefaultSharePolicy	request-reply-respond	ported	ported
-.	func	DeriveStandardHistory	standard-history	ported	ported
 .	func	DerivedFillers	root-misc	ported	ported
 .	func	DiffBundles	evidence-bundle	frozen #636	frozen #635
 .	func	DisclosurePolicyFromPack	disclosure-policy	frozen #633	frozen #632
@@ -158,7 +156,6 @@ package	kind	symbol	feature	rust	python
 .	type	CoverageOptions	window-books	frozen #798	frozen #799
 .	type	DealCoverage	window-books	frozen #844	frozen #845
 .	type	DealHalf	deal-reconcile	frozen #631	frozen #630
-.	type	DealMapping	standard-history	frozen #648	frozen #647
 .	type	DealReconcile	deal-reconcile	frozen #631	frozen #630
 .	type	DealReconcileInput	deal-reconcile	frozen #631	frozen #630
 .	type	DealReconcileResult	deal-reconcile	frozen #631	frozen #630
@@ -323,9 +320,6 @@ package	kind	symbol	feature	rust	python
 .	type	StampStatusProvider	shelf	ported	frozen #645
 .	type	StandardHistoryAnchor	root-misc	ported	ported
 .	type	StandardHistoryBundleRequest	standard-history	frozen #648	frozen #647
-.	type	StandardHistoryCheck	standard-history	frozen #648	frozen #647
-.	type	StandardHistoryMaterial	standard-history	frozen #648	frozen #647
-.	type	StandardHistorySource	standard-history	ported	ported
 .	type	Staple	root-misc	ported	ported
 .	type	StapleCheck	root-misc	ported	ported
 .	type	StatusInput	shelf	ported	ported
@@ -387,7 +381,6 @@ package	kind	symbol	feature	rust	python
 .	var	ErrInGrace	sentinel-errors	not needed	not needed
 .	var	ErrInvalid	sentinel-errors	not needed	not needed
 .	var	ErrLegalHold	sentinel-errors	not needed	not needed
-.	var	ErrMaterialWithheld	standard-history	not needed	not needed
 .	var	ErrNeverList	disclosure-policy	not needed	not needed
 .	var	ErrNoCardChecker	root-misc	not needed	not needed
 .	var	ErrNoPolicy	disclosure-policy	not needed	not needed

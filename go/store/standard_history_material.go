@@ -6,20 +6,18 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 )
 
 // Handing a standard_history card's material (agent-action-capsule
 // spec/standard-history-v0.md §6 "Handing the material", SH-3): the carriage
 // is one ordinary evidence-bundle/v2 per log the anchor commits, with no new
 // member. The holder builds each with StandardHistoryBundle; a recipient
-// recomputes the card's counts with CheckStandardHistoryMaterial, which
-// reports counts_recompute PASS or FAIL only over shown coverage.
+// verifies them with VerifyHandedMaterial, which returns the records only
+// over shown coverage, and the host that owns the card's meaning recounts.
 
 // StandardHistoryBundleRequest is what the holder hands one recipient of a
 // log, for the log's checkpoint the card's anchor commits.
@@ -168,11 +166,6 @@ func (c *Cadence) StandardHistoryBundles(ctx context.Context, anchor StandardHis
 	return out, nil
 }
 
-// ErrMaterialWithheld is what a DealMapping returns for a member it reads
-// that a handed bundle withholds: the check is then NOT_CHECKED, never a FAIL
-// that would blame the holder for what it was not shown.
-var ErrMaterialWithheld = errors.New("evidencebook: a record member the deal mapping reads is withheld")
-
 // MaterialRecord is one record of a handed bundle whose log's coverage was
 // shown.
 type MaterialRecord struct {
@@ -189,101 +182,11 @@ func (r MaterialRecord) Payload(digest string) ([]byte, bool) {
 	return data, ok
 }
 
-// DealMapping is the host profile's SH-2 mapping from the records of the
-// covered logs, in log order within a log, to deal entries. It returns
-// ErrMaterialWithheld for a record or payload member it reads that is
-// withheld, and an error of its own for a record that is no deal's.
-type DealMapping func(records []MaterialRecord) ([]standardhistory.Deal, error)
-
 // CommittedLog is one log an anchor commits: the SHA-256 of the checkpoint
 // statement it commits for the log, and the log's record count under it.
 type CommittedLog struct {
 	Checkpoint string
 	Leaves     uint64
-}
-
-// StandardHistoryMaterial is what a recipient holds of a standard_history
-// card.
-type StandardHistoryMaterial struct {
-	Card   []byte
-	AsOf   standardhistory.AsOf
-	Policy *standardhistory.Policy
-	// Keys pins the holder's checkpoint key (and the recipient's witness
-	// directory) the bundles are verified under.
-	Keys ResponderKeys
-	// Committed is every log the anchor commits, in a form the recipient
-	// checked against the anchor: for a log's own checkpoint, that
-	// checkpoint alone. It is empty for an anchor that commits its logs
-	// through a salted or sparse tree, such as a cadence tick's (SH-10);
-	// coverage is then not shown.
-	Committed map[string]CommittedLog
-	Bundles   [][]byte
-	Deals     DealMapping
-}
-
-// StandardHistoryCheck is the card's six properties and, when
-// counts_recompute is NOT_CHECKED for want of material, why.
-type StandardHistoryCheck struct {
-	Properties map[string]string
-	// Why is empty unless counts_recompute is NOT_CHECKED because of the
-	// handed material or its mapping.
-	Why string
-}
-
-// CheckStandardHistoryMaterial reports the card's properties (SH §6),
-// recomputing the counts from the handed bundles when, and only when,
-// coverage is shown for the anchor's own log (a) and every other log the
-// anchor commits (b), the mapping reads every member it needs, and the card
-// is well formed. Otherwise counts_recompute is NOT_CHECKED: a partial
-// handover never yields PASS, and never FAIL. The error is for a malformed
-// input or a mapping failure, never for missing material.
-func CheckStandardHistoryMaterial(m StandardHistoryMaterial) (StandardHistoryCheck, error) {
-	properties, err := standardhistory.Check(m.Card, m.Policy, &m.AsOf, nil)
-	if err != nil {
-		return StandardHistoryCheck{}, err
-	}
-	notChecked := func(why string) (StandardHistoryCheck, error) {
-		return StandardHistoryCheck{Properties: properties, Why: why}, nil
-	}
-	for _, p := range []string{"card_form", "counts_integral", "denominator"} {
-		if properties[p] != standardhistory.Pass {
-			return notChecked("the card's " + p + " is not PASS")
-		}
-	}
-	if m.Deals == nil {
-		return notChecked("no deal-entry mapping for the card's host")
-	}
-	records, why := VerifyHandedMaterial(HandedMaterial{Anchor: m.AsOf.Anchor, AnchorTime: m.AsOf.AnchorTime, Keys: m.Keys, Committed: m.Committed, Bundles: m.Bundles})
-	if why != "" {
-		return notChecked(why)
-	}
-	deals, err := m.Deals(records)
-	switch {
-	case errors.Is(err, ErrMaterialWithheld):
-		return notChecked(err.Error())
-	case err != nil:
-		return StandardHistoryCheck{}, err
-	}
-	if deals == nil {
-		deals = []standardhistory.Deal{}
-	}
-	// The counts are recomputed over the card's own window (SH §6), so the
-	// check runs under a policy made of the card's two members: it must not
-	// stand in for the real policy, whose properties are already in
-	// properties.
-	var stated struct {
-		Window standardhistory.Window `json:"window"`
-		Policy string                 `json:"policy"`
-	}
-	if err := json.Unmarshal(m.Card, &stated); err != nil {
-		return notChecked("the card's window is unreadable")
-	}
-	recomputed, err := standardhistory.Check(m.Card, &standardhistory.Policy{Digest: stated.Policy, Window: stated.Window}, &m.AsOf, deals)
-	if err != nil {
-		return StandardHistoryCheck{}, err
-	}
-	properties["counts_recompute"] = recomputed["counts_recompute"]
-	return StandardHistoryCheck{Properties: properties}, nil
 }
 
 // HandedMaterial is the card-free part of a standard_history handover, in
@@ -303,7 +206,7 @@ type HandedMaterial struct {
 // only when coverage is shown for the anchor's own log and every other log
 // the anchor commits; otherwise it returns no records and why not. A host
 // that owns the card's meaning checks the card and recounts over these
-// records; CheckStandardHistoryMaterial does the same with the AAC checker.
+// records.
 // Committed must be the complete list of logs the anchor commits, which the
 // recipient has checked against the anchor: a log it leaves out is not seen,
 // so coverage is shown only over what the caller lists.

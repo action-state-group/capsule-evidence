@@ -29,7 +29,7 @@ func TestCarriageManifestFollowsThePolicyInForce(t *testing.T) {
 		"carriage on, held off": {DefaultSharePolicy(), "off", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+			book := standardHistoryBook(t, "person", nil, nil)
 			// Built before the policy is held: the manifest must follow it.
 			mcp, a2a := mcpServer(t, book, c.carriage), a2aServer(t, book, c.carriage)
 			if c.held != "" {
@@ -49,7 +49,7 @@ func TestCarriageManifestFollowsThePolicyInForce(t *testing.T) {
 
 // Discovery runs beside a policy change (meaningful under -race).
 func TestCarriageManifestWhileThePolicyChanges(t *testing.T) {
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	a2a := a2aServer(t, book, DefaultSharePolicy())
 	var done sync.WaitGroup
 	for range 4 {

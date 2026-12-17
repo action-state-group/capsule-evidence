@@ -261,8 +261,8 @@ func (e *env) derive(ctx context.Context) (map[string]any, error) {
 			return nil, err
 		}
 		anchors = append(anchors, map[string]any{
-			"tick": anchor.Tick.N, "anchor": anchor.AsOf.Anchor, "anchor_time": anchor.AsOf.AnchorTime,
-			"first_checkpoint_time": anchor.AsOf.FirstCheckpointTime, "extents": anchor.Extents,
+			"tick": anchor.Tick.N, "anchor": anchor.Anchor, "anchor_time": anchor.AnchorTime,
+			"first_checkpoint_time": anchor.FirstCheckpointTime, "extents": anchor.Extents,
 		})
 		ids := make([]string, 0, len(tick.Leaves.Deals))
 		for id := range tick.Leaves.Deals {

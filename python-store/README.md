@@ -41,10 +41,14 @@ reply, answered = book.respond(eb.Message(request_octets, eb.MEDIA_TYPE_JSON),
 
 A book answers `standard_history/1` (the standard card over `full_history`) to any
 authenticated requester when it is opened with
-`standard_history=eb.StandardHistorySource("person", inputs)`, where
-`inputs(anchor, records)` returns the policy in force at the anchor (`{"digest", "window"}`)
-and one deal entry per deal in `records`; `eb.staple(book, eb.DERIVATION_STANDARD_HISTORY)`
-then staples it. Without a source the derivation is `derivation_unsupported`.
+`card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(derive)}`, where
+`derive(input)` returns the card's JCS bytes as of `input.anchor` from the servable
+`input.records`. The host that owns the card's meaning derives and checks it; the store
+keeps the gate, the anchor, the reply envelope and the seal, and checks only that the bytes
+are one JCS object. `eb.staple(book, eb.DERIVATION_STANDARD_HISTORY)` then staples it, and
+`eb.check_staple(staple, holder, checker)` passes a `standard_history/1` or `/3` card only
+when the host's `checker` accepts it. Without a registration the derivation is
+`derivation_unsupported`; without a checker such a staple is never accepted.
 
 The records it seals:
 

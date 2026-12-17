@@ -7,48 +7,68 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 )
 
 // standard_history/1 (evidencebook#157): a stranger gets history_card/1, a
-// signed asker gets the card, and the card's counts recompute from the
-// deal entries it was derived from.
+// signed asker gets the card a host registered. What the card says and how it
+// checks belongs to the host that registers its derivation; these tests keep
+// the store's part: the gate, the anchor, the records a derivation is given,
+// the reply envelope and the seal.
 
-var testPolicy = standardhistory.Policy{Digest: digestBytes([]byte("policy v1")), Window: standardhistory.Window{Months: 3}}
+var testPolicyDigest = digestBytes([]byte("policy v1"))
 
-// dealsOf is a test host's deal entries: one per "deal_terms" record, read
-// from its statement, agreed when the book committed it. What the host saw
-// is kept in seen.
-func dealsOf(seen *[][]Record) func(context.Context, Checkpoint, []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-	return func(_ context.Context, _ Checkpoint, records []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-		if seen != nil {
-			*seen = append(*seen, records)
+// testCard is the fake derivation's card: a JCS object that depends only on
+// the derivation's input, as a host's card must.
+func testCard(kind string, in DeriveInput) ([]byte, error) {
+	deals := 0
+	for _, r := range in.Records {
+		if r.Header.RecordType == "deal_terms" {
+			deals++
 		}
-		deals := []standardhistory.Deal{}
-		for _, r := range records {
-			if r.Header.RecordType != "deal_terms" {
-				continue
+	}
+	return evidencerequest.EncodeJCS(map[string]any{
+		"anchor": in.Anchor, "anchor_time": in.AnchorTime, "first_checkpoint_time": in.FirstCheckpointTime,
+		"derivation": DerivationStandardHistory, "holder_kind": kind, "policy": testPolicyDigest,
+		"deals": strconv.Itoa(deals), "records": strconv.Itoa(len(in.Records)),
+	})
+}
+
+// testDerivation is a host's registration over testCard. What the host was
+// given is kept in seen.
+func testDerivation(kind string, seen *[][]Record) CardDerivation {
+	return CardDerivation{
+		Derive: func(_ context.Context, in DeriveInput) ([]byte, error) {
+			if seen != nil {
+				*seen = append(*seen, in.Records)
 			}
-			var d standardhistory.Deal
-			if err := json.Unmarshal(r.Header.Statement, &d); err != nil {
-				return standardhistory.Policy{}, nil, err
-			}
-			d.Deal, d.AgreedAt = r.RecordID, r.Header.CommittedAt
-			deals = append(deals, d)
-		}
-		return testPolicy, deals, nil
+			return testCard(kind, in)
+		},
+		Compare: func(card, policy []byte) (CompareResult, error) {
+			return CompareResult{Window: "3 months", Counted: 2}, nil
+		},
 	}
 }
 
-func standardHistoryBook(t *testing.T, source *StandardHistorySource, cfg func(*Config)) *Book {
+// standardHistoryBook opens a book that serves standard_history/1 through
+// the fake derivation for holder kind, or serves none when kind is empty.
+func standardHistoryBook(t *testing.T, kind string, seen *[][]Record, cfg func(*Config)) *Book {
+	t.Helper()
+	return standardHistoryBookWith(t, map[string]CardDerivation{DerivationStandardHistory: testDerivation(kind, seen)}, kind != "", cfg)
+}
+
+// standardHistoryBookWith is standardHistoryBook with the registration given.
+func standardHistoryBookWith(t *testing.T, regs map[string]CardDerivation, register bool, cfg func(*Config)) *Book {
 	t.Helper()
 	f := newFixture(t, "book-sh", 9)
 	c := f.config(t)
-	c.StandardHistory = source
+	if register {
+		c.CardDerivations = regs
+	}
 	if cfg != nil {
 		cfg(&c)
 	}
@@ -77,7 +97,7 @@ func askStandardHistory(t *testing.T, book *Book, requester, tier, pin string) R
 
 func TestStandardHistoryIsAnsweredToSignedRequestersOnly(t *testing.T) {
 	var seen [][]Record
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(&seen)}, nil)
+	book := standardHistoryBook(t, "person", &seen, nil)
 	pin := anchorPin(t, book)
 	// A stranger has the public questions answered and nothing else.
 	mustRefusal(t, askStandardHistory(t, book, "", "peers", pin), ReasonNotAuthorized)
@@ -108,11 +128,8 @@ func TestStandardHistoryIsAnsweredToSignedRequestersOnly(t *testing.T) {
 	if err := json.Unmarshal(card, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["holder_kind"] != "person" || got["controller_class"] != "person_declared" || got["anchor"] != pin || got["policy"] != testPolicy.Digest {
+	if got["holder_kind"] != "person" || got["anchor"] != pin || got["derivation"] != DerivationStandardHistory {
 		t.Fatalf("card head %v", got)
-	}
-	if in := got["in_window"].(map[string]any); in["of"] != 3.0 || in["counted"] != 2.0 || in["not_counted"] != 1.0 {
-		t.Fatalf("in_window %v", in)
 	}
 	// The host read the servable records the anchor covers, and only those.
 	kinds := map[string]int{}
@@ -131,58 +148,13 @@ func TestStandardHistoryIsAnsweredToSignedRequestersOnly(t *testing.T) {
 	}
 }
 
-// The counts recompute from the deal entries (SH §6 counts_recompute); a
-// recipient without them sees the counts as the holder's statement. Nothing
-// a host hands in turns into a ratio: the card's form is closed.
-func TestStandardHistoryCountsRecomputeFromTheDeals(t *testing.T) {
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "node", Inputs: dealsOf(nil)}, nil)
-	pin := anchorPin(t, book)
-	e := mustEnvelope(t, askStandardHistory(t, book, "carol", "counterparties", pin))
-	checkpoints, err := book.Checkpoints(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	anchor := checkpoints[len(checkpoints)-1]
-	asOf := standardhistory.AsOf{Anchor: pin, AnchorTime: evidencerequest.ProfileTime(anchor.IssuedAt), FirstCheckpointTime: evidencerequest.ProfileTime(checkpoints[0].IssuedAt)}
-	var records []Record
-	records = append(records, book.log...)
-	_, deals, err := dealsOf(nil)(context.Background(), anchor, records)
-	if err != nil {
-		t.Fatal(err)
-	}
-	full, err := standardhistory.Check(e.Artifact, &testPolicy, &asOf, deals)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, property := range standardhistory.Properties {
-		if full[property] != standardhistory.Pass {
-			t.Fatalf("%s is %s with every input", property, full[property])
-		}
-	}
-	bare, err := standardhistory.Check(e.Artifact, nil, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !standardhistory.IsStandard(bare) || bare["counts_recompute"] != standardhistory.NotChecked || bare["window_from_policy"] != standardhistory.NotChecked {
-		t.Fatalf("without the deals: %v", bare)
-	}
-	// Other deals do not recompute to this card.
-	if other, _ := standardhistory.Check(e.Artifact, &testPolicy, &asOf, deals[:1]); other["counts_recompute"] != standardhistory.Fail {
-		t.Fatal("the counts recompute from deals they were not derived from")
-	}
-	for _, ratio := range []string{"%", ".", "percent", "share", "ratio"} {
-		if bytes.Contains(e.Artifact, []byte(ratio)) {
-			t.Fatalf("the card carries %q", ratio)
-		}
-	}
-}
-
-// Without a source the token is not served; a source the card cannot be
-// derived from is an error, never an answer; and the item cap, which
-// bounds record lists, does not decline a card.
+// Without a registration the token is not served; a registration the card
+// cannot be derived from is an error, never an answer; one that returns bytes
+// that are not one JCS object is refused; and the item cap, which bounds
+// record lists, does not decline a card.
 func TestStandardHistoryConfiguration(t *testing.T) {
 	t.Run("not served", func(t *testing.T) {
-		book := standardHistoryBook(t, nil, nil)
+		book := standardHistoryBook(t, "", nil, nil)
 		mustRefusal(t, askStandardHistory(t, book, "carol", "peers", anchorPin(t, book)), ReasonDerivationUnsupported)
 		manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingStream}})
 		if err != nil || bytes.Contains(manifest, []byte(DerivationStandardHistory)) {
@@ -190,7 +162,7 @@ func TestStandardHistoryConfiguration(t *testing.T) {
 		}
 	})
 	t.Run("served", func(t *testing.T) {
-		book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, func(c *Config) { c.Responder.MaxAnswerItems = 1 })
+		book := standardHistoryBook(t, "person", nil, func(c *Config) { c.Responder.MaxAnswerItems = 1 })
 		mustEnvelope(t, askStandardHistory(t, book, "carol", "peers", anchorPin(t, book)))
 		manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingStream}})
 		if err != nil || !bytes.Contains(manifest, []byte(`"derivations":["history_card/1","history_card/2","standard_history/1"]`)) {
@@ -199,21 +171,18 @@ func TestStandardHistoryConfiguration(t *testing.T) {
 		// Only over full_history.
 		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectRange, Range: [2]uint64{0, 1}}, Derivation: DerivationStandardHistory, Coverage: fresh()}), "carol"), ReasonNoSuchSubject)
 	})
-	t.Run("bad inputs", func(t *testing.T) {
+	t.Run("bad derivations", func(t *testing.T) {
 		broken := errors.New("policy store unavailable")
-		for name, inputs := range map[string]func(context.Context, Checkpoint, []Record) (standardhistory.Policy, []standardhistory.Deal, error){
-			"host error": func(context.Context, Checkpoint, []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-				return standardhistory.Policy{}, nil, broken
-			},
-			"no window": func(context.Context, Checkpoint, []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-				return standardhistory.Policy{Digest: testPolicy.Digest}, nil, nil
-			},
-			"a deal not of SH §5.2": func(context.Context, Checkpoint, []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-				return testPolicy, []standardhistory.Deal{{Deal: "d", AgreedAt: "2026-09-26T12:00:00Z", Role: "both"}}, nil
-			},
+		for name, derive := range map[string]func(context.Context, DeriveInput) ([]byte, error){
+			"host error":    func(context.Context, DeriveInput) ([]byte, error) { return nil, broken },
+			"not JSON":      func(context.Context, DeriveInput) ([]byte, error) { return []byte("card"), nil },
+			"not an object": func(context.Context, DeriveInput) ([]byte, error) { return []byte(`[]`), nil },
+			"not JCS":       func(context.Context, DeriveInput) ([]byte, error) { return []byte(`{"b":1, "a":2}`), nil },
 		} {
 			t.Run(name, func(t *testing.T) {
-				book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: inputs}, nil)
+				reg := testDerivation("person", nil)
+				reg.Derive = derive
+				book := standardHistoryBookWith(t, map[string]CardDerivation{DerivationStandardHistory: reg}, true, nil)
 				pin := anchorPin(t, book)
 				_, _, err := book.Respond(context.Background(), jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{ExpectedPin: pin}}),
 					RespondOptions{AuthenticatedRequester: "carol", Policy: DefaultSharePolicy()})
@@ -223,20 +192,13 @@ func TestStandardHistoryConfiguration(t *testing.T) {
 			})
 		}
 	})
-	for _, source := range []*StandardHistorySource{{HolderKind: "agent", Inputs: dealsOf(nil)}, {HolderKind: "person"}} {
-		c := newFixture(t, "book-bad", 10).config(t)
-		c.StandardHistory = source
-		if _, err := Open(context.Background(), c); !errors.Is(err, ErrInvalid) {
-			t.Fatalf("Open took %+v: %v", source, err)
-		}
-	}
 }
 
 // A requester records the card as an answer whose inclusion it could not
 // check (IP P-13).
 func TestStandardHistoryIsRecordedByTheRequester(t *testing.T) {
 	ctx := context.Background()
-	responder := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	responder := standardHistoryBook(t, "person", nil, nil)
 	pin := anchorPin(t, responder)
 	requester := newFixture(t, "requester", 31).open(t)
 	sent, err := requester.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{ExpectedPin: pin}}, "book-sh")
@@ -259,7 +221,7 @@ func TestStandardHistoryIsRecordedByTheRequester(t *testing.T) {
 // it, and a deal after the anchor changes only a later card.
 func TestStandardHistoryIsAsOfItsAnchor(t *testing.T) {
 	var seen [][]Record
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(&seen)}, nil)
+	book := standardHistoryBook(t, "person", &seen, nil)
 	first := anchorPin(t, book)
 	before := mustEnvelope(t, askStandardHistory(t, book, "carol", "peers", first)).Artifact
 	mustAppend(t, book, Entry{RecordType: "deal_terms", EpistemicType: ProducerClaim, Statement: json.RawMessage(
@@ -288,7 +250,7 @@ func TestStandardHistoryIsAsOfItsAnchor(t *testing.T) {
 	if json.Unmarshal(before, &a) != nil || json.Unmarshal(after, &b) != nil {
 		t.Fatal("cards do not read")
 	}
-	if a["in_window"].(map[string]any)["of"] != 3.0 || b["in_window"].(map[string]any)["of"] != 4.0 {
-		t.Fatalf("in_window before %v, after %v", a["in_window"], b["in_window"])
+	if a["deals"] != "3" || b["deals"] != "4" {
+		t.Fatalf("deals before %v, after %v", a["deals"], b["deals"])
 	}
 }

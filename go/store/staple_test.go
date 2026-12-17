@@ -24,7 +24,7 @@ import (
 
 func TestStapleCarriesTheStandardCardAsOfTheNewestCheckpoint(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	holder := KeyID(book.signer)
 	pin := anchorPin(t, book)
 	before := book.Size()
@@ -32,7 +32,7 @@ func TestStapleCarriesTheStandardCardAsOfTheNewestCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := CheckStaple(staple, holder)
+	got, err := CheckStapleWith(staple, holder, acceptAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestStapleCarriesTheStandardCardAsOfTheNewestCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := CheckStaple(again, holder)
+	second, err := CheckStapleWith(again, holder, acceptAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestStapleCarriesTheStandardCardAsOfTheNewestCheckpoint(t *testing.T) {
 
 func TestStapleCarriesTheHistoryCardWithoutGrowingTheLog(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, nil, nil)
+	book := standardHistoryBook(t, "", nil, nil)
 	if _, err := book.Checkpoint(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestStapleCarriesTheHistoryCardWithoutGrowingTheLog(t *testing.T) {
 	if book.Size() != before {
 		t.Fatal("a history_card/1 staple grew the log")
 	}
-	got, err := CheckStaple(staple, KeyID(book.signer))
+	got, err := CheckStapleWith(staple, KeyID(book.signer), acceptAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestStapleCarriesTheHistoryCardWithoutGrowingTheLog(t *testing.T) {
 
 func TestStapleIsCappedAtTheStandardCard(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "node", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "node", nil, nil)
 	for _, derivation := range []string{"", "served_summary/1", "exchange_corroboration/1", "sha256:" + digestBytes([]byte("holder selected"))} {
 		if _, err := book.Staple(ctx, derivation); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%q stapled: %v", derivation, err)
@@ -100,7 +100,7 @@ func TestStapleIsCappedAtTheStandardCard(t *testing.T) {
 }
 
 func TestStapleNeedsTheStandardHistorySource(t *testing.T) {
-	book := standardHistoryBook(t, nil, nil)
+	book := standardHistoryBook(t, "", nil, nil)
 	if _, err := book.Staple(context.Background(), DerivationStandardHistory); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("stapled standard_history/1 with no source: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestStapleNeedsTheStandardHistorySource(t *testing.T) {
 
 func TestCheckStapleRefusesWhatIsNotTheHoldersStaple(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	holder := KeyID(book.signer)
 	staple, err := book.Staple(ctx, DerivationStandardHistory)
 	if err != nil {
@@ -126,7 +126,7 @@ func TestCheckStapleRefusesWhatIsNotTheHoldersStaple(t *testing.T) {
 	reworded := jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{ExpectedPin: pin}, Nonce: "bb"})
 	unpinned := jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{MinFreshness: &Freshness{Size: new(uint64)}}, Nonce: "cc"})
 	refusal := askStandardHistory(t, book, "", "peers", pin)
-	if _, err := CheckStaple(staple, holder); err != nil {
+	if _, err := CheckStapleWith(staple, holder, acceptAll); err != nil {
 		t.Fatal(err)
 	}
 	cases := map[string]Staple{
@@ -140,11 +140,11 @@ func TestCheckStapleRefusesWhatIsNotTheHoldersStaple(t *testing.T) {
 		"a malformed request": {Request: Message{Octets: []byte(`{}`), MediaType: MediaTypeJSON}, Reply: staple.Reply},
 	}
 	for name, s := range cases {
-		if _, err := CheckStaple(s, holder); err == nil {
+		if _, err := CheckStapleWith(s, holder, acceptAll); err == nil {
 			t.Errorf("%s passed", name)
 		}
 	}
-	if _, err := CheckStaple(foreign, KeyID(other.signer)); err != nil {
+	if _, err := CheckStapleWith(foreign, KeyID(other.signer), acceptAll); err != nil {
 		t.Fatalf("the other holder's own staple: %v", err)
 	}
 }
@@ -153,7 +153,7 @@ func standardHistoryBookSeed(t *testing.T, seed byte) *Book {
 	t.Helper()
 	f := newFixture(t, "book-sh-other", seed)
 	c := f.config(t)
-	c.StandardHistory = &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}
+	c.CardDerivations = map[string]CardDerivation{DerivationStandardHistory: testDerivation("person", nil)}
 	book, err := Open(context.Background(), c)
 	if err != nil {
 		t.Fatal(err)
@@ -212,21 +212,62 @@ func TestStapleVectors(t *testing.T) {
 	if len(vectors) < 2 {
 		t.Fatal("no staple vectors")
 	}
+	refuse := func(string, []byte) (CardVerdict, error) { return CardVerdict{State: CardRefuse}, nil }
 	for _, v := range vectors {
-		got, err := CheckStaple(Staple{Request: Message{Octets: []byte(v.Request), MediaType: MediaTypeJSON},
-			Reply: Reply{Message: Message{Octets: []byte(v.Reply), MediaType: MediaTypeJSON}}}, v.Holder)
-		if (err == nil) != v.Pass {
+		staple := Staple{Request: Message{Octets: []byte(v.Request), MediaType: MediaTypeJSON},
+			Reply: Reply{Message: Message{Octets: []byte(v.Reply), MediaType: MediaTypeJSON}}}
+		// A standard_history card is the host's checker's to judge: the store
+		// refuses a vector for its envelope, request, anchor, nonce or
+		// history card, and passes one broken only in a standard card's
+		// content to a checker that accepts.
+		got, err := CheckStapleWith(staple, v.Holder, acceptAll)
+		if (err == nil) != (v.Pass || stapleCardLevelVectors[v.Name]) {
 			t.Errorf("%s: pass %v, got %v", v.Name, v.Pass, err)
 		}
-		if err == nil && (got.Nonce != v.Nonce || got.Anchor != v.Anchor) {
+		if err == nil && v.Pass && (got.Nonce != v.Nonce || got.Anchor != v.Anchor) {
 			t.Errorf("%s: read %s at %s", v.Name, got.Nonce, got.Anchor)
+		}
+		if err == nil && got.Derivation == DerivationStandardHistory {
+			if _, err := CheckStaple(staple, v.Holder); !errors.Is(err, ErrNoCardChecker) {
+				t.Errorf("%s: without a checker: %v", v.Name, err)
+			}
+			if _, err := CheckStapleWith(staple, v.Holder, refuse); !errors.Is(err, ErrCardRefused) {
+				t.Errorf("%s: a refusing checker: %v", v.Name, err)
+			}
 		}
 	}
 }
 
+// stapleCardLevelVectors are the vectors broken only in a standard card's
+// content, which evidencebook's checker refuses and the store does not read.
+var stapleCardLevelVectors = map[string]bool{
+	"a card with more than the standard card": true,
+}
+
+// vectorCardBook is a book whose standard card is the recorded, valid
+// standard_history/1 card of the respond vectors with the book's anchor, so
+// the staple vectors it generates read in Go, Python and Rust alike.
+func vectorCardBook(t *testing.T) *Book {
+	t.Helper()
+	var cards map[string]string
+	readJSONFile(t, standardHistoryVectorCardsPath, &cards)
+	var card map[string]any
+	if err := json.Unmarshal([]byte(cards["person"]), &card); err != nil {
+		t.Fatal(err)
+	}
+	reg := CardDerivation{
+		Derive: func(_ context.Context, in DeriveInput) ([]byte, error) {
+			card["anchor"] = in.Anchor
+			return evidencerequest.EncodeJCS(card)
+		},
+		Compare: func([]byte, []byte) (CompareResult, error) { return CompareResult{Window: "3 months"}, nil },
+	}
+	return standardHistoryBookWith(t, map[string]CardDerivation{DerivationStandardHistory: reg}, true, nil)
+}
+
 func writeStapleVectors(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := vectorCardBook(t)
 	holder := KeyID(book.signer)
 	standard, err := book.Staple(ctx, DerivationStandardHistory)
 	if err != nil {
@@ -244,7 +285,7 @@ func writeStapleVectors(t *testing.T) {
 	}
 	other := standardHistoryBookSeed(t, 33)
 	read := func(s Staple) StapleCheck {
-		got, err := CheckStaple(s, holder)
+		got, err := CheckStapleWith(s, holder, acceptAll)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -382,7 +423,7 @@ func flipped(nonce string) string {
 // that used up the shared bucket cannot stop the holder stapling.
 func TestStapleIsNotCountedByTheLimiter(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, func(c *Config) {
+	book := standardHistoryBook(t, "person", nil, func(c *Config) {
 		c.Responder = ResponderPolicy{RefusalPolicy: RefusalPolicySpecific, Limiter: NewWindowLimiter(1, time.Hour)}
 	})
 	pin := anchorPin(t, book)
@@ -402,7 +443,7 @@ func TestStapleIsNotCountedByTheLimiter(t *testing.T) {
 // the empty text: a staple with nothing for the reader's replay check.
 func emptyNonce(t *testing.T, book *Book, s Staple, holder string) stapleVector {
 	t.Helper()
-	got, err := CheckStaple(s, holder)
+	got, err := CheckStapleWith(s, holder, acceptAll)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +470,7 @@ func duplicateMember(t *testing.T, book *Book, s Staple, holder string) stapleVe
 
 func TestStandardCardDealsListsTheDealsAStapleWasAttachedFor(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	got, err := book.StandardCardDeals(ctx)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("a book with no staple lists %v, %v", got, err)
@@ -440,7 +481,7 @@ func TestStandardCardDealsListsTheDealsAStapleWasAttachedFor(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := CheckStaple(staple, holder); err != nil {
+		if _, err := CheckStapleWith(staple, holder, acceptAll); err != nil {
 			t.Fatalf("a staple for a deal is still a staple: %v", err)
 		}
 	}
@@ -456,7 +497,7 @@ func TestStandardCardDealsListsTheDealsAStapleWasAttachedFor(t *testing.T) {
 
 func TestStapleForDealRefusesWhatItCannotRecord(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	before := book.Size()
 	for name, c := range map[string]struct{ derivation, deal string }{
 		"history card seals no record": {DerivationHistoryCard, "deal-a"},
@@ -478,7 +519,7 @@ func TestStapleForDealRefusesWhatItCannotRecord(t *testing.T) {
 // as a standard card that left the book.
 func TestStandardCardDealsSkipsARefusedStaple(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	request := jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory,
 		Coverage: Coverage{ExpectedPin: strings.Repeat("0", 64)}})
 	reply, record, err := book.respond(ctx, request, RespondOptions{AuthenticatedRequester: KeyID(book.signer), Policy: DefaultSharePolicy(), stapleDeal: "deal-x"}, true)

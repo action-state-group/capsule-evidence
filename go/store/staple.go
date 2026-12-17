@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 )
 
 // A staple is a History card the holder attaches to its own message (a
@@ -68,7 +67,7 @@ var checkedStapleSubjects = map[string]SubjectKind{
 // all is the host's disclosure setting ("attach it when I buy or sell");
 // the book has no default.
 //
-// standard_history/1 needs Config.StandardHistory. Its answer is sealed as
+// standard_history/1 needs a registered CardDerivation (Config.CardDerivations). Its answer is sealed as
 // an evidence_request_answered record, as for any authenticated requester
 // (the holder answers itself), so the holder's book records which standard
 // card it attached; history_card/1 is public and grows no record. The
@@ -182,7 +181,7 @@ type StapleCheck struct {
 	// Artifact is the card, in its canonical octets.
 	Artifact []byte
 	// Properties are the property rows a CardChecker accepted the card
-	// with (CheckStapleWith); nil from CheckStaple.
+	// with (CheckStapleWith); nil for a history card.
 	Properties []PropertyRow
 }
 
@@ -191,27 +190,28 @@ type StapleCheck struct {
 // the cap: the envelope verifies under holder's key and answers this very
 // request, the derivation is history_card/1 or history_card/2 over
 // checkpoints or standard_history/1 or standard_history/3 over full_history, the anchor and profile are the
-// ones the request named, and a standard_history/1 card is of the standard
-// card's form, and a history_card/1 artifact has the card's members and
-// nothing else (historyCardForm) and its checkpoints form one chain
-// (historyCardChain). It does not check the anchor's
-// checkpoint, the card's own properties or the nonce's freshness: those
-// are the reader's verifier and policy.
+// ones the request named, and a history_card/1 artifact has the card's
+// members and nothing else (historyCardForm) and its checkpoints form one
+// chain (historyCardChain). A standard_history card needs a host's checker:
+// CheckStaple has none, so it returns a *CardCheckError wrapping
+// ErrNoCardChecker for one, never success (CheckStapleWith). It does not
+// check the anchor's checkpoint, the card's own properties or the nonce's
+// freshness: those are the reader's verifier and policy.
 func CheckStaple(s Staple, holder string) (StapleCheck, error) {
-	return checkStaple(s, holder, nil, false)
+	return checkStaple(s, holder, nil)
 }
 
 // CheckStapleWith is CheckStaple with the card's own check made by check, a
-// host's CardChecker, in place of the built-in one. Only an Accept passes:
+// host's CardChecker. Only an Accept passes:
 // a refusal, a card not checked, a checker error, an unknown answer and a
 // nil check each return a *CardCheckError (see ErrCardRefused,
 // ErrCardNotChecked and ErrCardCheckFailed), never a StapleCheck. The
 // checker's property rows come back in StapleCheck.Properties.
 func CheckStapleWith(s Staple, holder string, check CardChecker) (StapleCheck, error) {
-	return checkStaple(s, holder, check, true)
+	return checkStaple(s, holder, check)
 }
 
-func checkStaple(s Staple, holder string, check CardChecker, withChecker bool) (StapleCheck, error) {
+func checkStaple(s Staple, holder string, check CardChecker) (StapleCheck, error) {
 	if s.Request.MediaType != MediaTypeJSON || s.Reply.MediaType != MediaTypeJSON {
 		return StapleCheck{}, fmt.Errorf("%w: a staple's request and reply are JSON", ErrInvalid)
 	}
@@ -267,23 +267,11 @@ func checkStaple(s Staple, holder string, check CardChecker, withChecker bool) (
 		}
 	}
 	if req.Derivation == DerivationStandardHistory || req.Derivation == DerivationStandardHistory3 {
-		if withChecker {
-			rows, err := applyChecker(check, req.Derivation, e.Artifact)
-			if err != nil {
-				return StapleCheck{}, err
-			}
-			passed = rows
-		} else {
-			properties, err := standardhistory.CheckAs(req.Derivation, e.Artifact, nil, nil, nil)
-			if err != nil {
-				return StapleCheck{}, err
-			}
-			for _, property := range standardhistory.Properties {
-				if properties[property] == standardhistory.Fail {
-					return StapleCheck{}, fmt.Errorf("%w: the stapled card fails %s", ErrInvalid, property)
-				}
-			}
+		rows, err := applyChecker(check, req.Derivation, e.Artifact)
+		if err != nil {
+			return StapleCheck{}, err
 		}
+		passed = rows
 	}
 	return StapleCheck{Derivation: req.Derivation, Anchor: e.Anchor.Digest, Nonce: req.Nonce, IssuedAt: e.IssuedAt, Artifact: e.Artifact, Properties: passed}, nil
 }
