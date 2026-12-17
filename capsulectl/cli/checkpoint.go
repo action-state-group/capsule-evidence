@@ -15,10 +15,13 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -239,10 +242,229 @@ var witnessAnswered = regexp.MustCompile(`answered HTTP (\d{3})\b`)
 // answeredStatus is the HTTP status a delivery's recorded error says came
 // back, or "" when it records none.
 func answeredStatus(state cll.WitnessState) string {
-	if m := witnessAnswered.FindStringSubmatch(state.LastError); m != nil {
-		return m[1]
+	return marksOf(state).status
+}
+
+// rowMarks is what a delivery row says about how its deliveries went: the
+// HTTP status the witness answered with, whether the witness was not reached
+// or timed out, and the continuity retry's marks. Every reader goes through
+// marksOf, so where the marks are kept is decided in one place.
+type rowMarks struct {
+	status                    string
+	notReached, timedOut      bool
+	rearmed, resent           bool
+	reanchored, notReanchored bool
+	notReanchoredReason       string
+	tipSize                   uint64
+	tipRoot                   string
+	hasTip                    bool
+	timedOutAt                time.Time
+}
+
+// Names of the marks in cll.WitnessMarks.Names. The answered HTTP status is
+// WitnessMarks.HTTPStatus, the witness's tip WitnessMarks.Tip, the time of a
+// timeout WitnessMarks.TimedOutAt and the reason a row is not re-anchored
+// WitnessMarks.Reason.
+const (
+	markNotReached    = "not-reached"
+	markTimedOut      = "timed-out"
+	markRearmed       = "rearmed"
+	markResent        = "resent"
+	markReanchored    = "reanchored"
+	markNotReanchored = "not-reanchored"
+)
+
+// marksOf reads a row's marks. A row stored with the structured field (its
+// Version is set) is read from it and never from the text of LastError, which
+// can hold a receipt's verification error; a row stored before the field
+// existed keeps them in that text, and legacyMarks reads them there.
+func marksOf(state cll.WitnessState) rowMarks {
+	if state.Marks.Version == 0 {
+		return legacyMarks(state.LastError)
 	}
-	return ""
+	w := state.Marks
+	m := rowMarks{
+		notReached:          slices.Contains(w.Names, markNotReached),
+		timedOut:            slices.Contains(w.Names, markTimedOut),
+		rearmed:             slices.Contains(w.Names, markRearmed),
+		resent:              slices.Contains(w.Names, markResent),
+		reanchored:          slices.Contains(w.Names, markReanchored),
+		notReanchored:       slices.Contains(w.Names, markNotReanchored),
+		notReanchoredReason: w.Reason,
+	}
+	if w.HTTPStatus != 0 {
+		m.status = strconv.Itoa(int(w.HTTPStatus))
+	}
+	if w.Tip != nil {
+		m.tipSize, m.tipRoot, m.hasTip = w.Tip.Size, w.Tip.Root, true
+	}
+	if w.TimedOutAt != nil {
+		m.timedOutAt = *w.TimedOutAt
+	}
+	return m
+}
+
+// toMarks is the structured field for m.
+func (m rowMarks) toMarks() cll.WitnessMarks {
+	out := cll.WitnessMarks{Version: cll.WitnessMarksVersion}
+	if n, e := strconv.Atoi(m.status); e == nil && n >= 100 && n <= 599 {
+		out.HTTPStatus = uint16(n)
+	}
+	for _, name := range []struct {
+		set  bool
+		name string
+	}{
+		{m.notReached, markNotReached}, {m.timedOut, markTimedOut}, {m.rearmed, markRearmed},
+		{m.resent, markResent}, {m.reanchored, markReanchored}, {m.notReanchored, markNotReanchored},
+	} {
+		if name.set {
+			out.Names = append(out.Names, name.name)
+		}
+	}
+	// A tip size past what cll accepts would make it refuse the whole write,
+	// losing the delivery's outcome; a witness answering with one has no tip
+	// recorded, and the status and the cause are kept.
+	if m.hasTip && m.tipSize <= cll.MaxPortableInteger {
+		out.Tip = &cll.WitnessTip{Size: m.tipSize, Root: m.tipRoot}
+	}
+	if !m.timedOutAt.IsZero() {
+		at := m.timedOutAt.UTC()
+		out.TimedOutAt = &at
+	}
+	out.Reason = boundedReason(m.notReanchoredReason)
+	return out
+}
+
+// boundedReason is reason cut to cll.MaxMarksReasonBytes at a rune boundary.
+func boundedReason(reason string) string {
+	if len(reason) <= cll.MaxMarksReasonBytes {
+		return reason
+	}
+	reason = reason[:cll.MaxMarksReasonBytes]
+	for !utf8.ValidString(reason) {
+		reason = reason[:len(reason)-1]
+	}
+	return reason
+}
+
+// marksForWrite is the marks a row is written with: its own, read from the
+// field or, for a row stored before the field, converted from its text. A
+// legacy re-anchored or not-re-anchored mark is not converted: only a
+// re-anchor writes one, so a text that merely says so (a receipt's error
+// naming it) is dropped by the next write, as a new attempt's error text
+// dropped it before.
+func marksForWrite(state cll.WitnessState) rowMarks {
+	m := marksOf(state)
+	if state.Marks.Version == 0 {
+		m.reanchored, m.notReanchored, m.notReanchoredReason = false, false, ""
+	}
+	return m
+}
+
+// withMarks is state with its marks, edited by edit (nil to only convert a
+// legacy row). LastError, the stored cause, is never touched.
+func withMarks(state cll.WitnessState, edit func(*rowMarks)) cll.WitnessState {
+	m := marksForWrite(state)
+	if edit != nil {
+		edit(&m)
+	}
+	state.Marks = m.toMarks()
+	return state
+}
+
+// submitRecord keeps what the submitter classified of each failed request,
+// by the checkpoint it sent, until selectedWitness.CommitWitness stores the
+// attempt. The delivery runner stores only the text of the error, a receipt
+// verification error included, so the marks cannot be told from that text:
+// they come from here, from the classification of the submit layer's own
+// error (classifySubmitError, which never keeps a response body).
+type submitRecord struct {
+	mu sync.Mutex
+	by map[string]rowMarks
+}
+
+func (r *submitRecord) note(statement []byte, e error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.by == nil {
+		r.by = map[string]rowMarks{}
+	}
+	if e == nil {
+		// An accepted request has nothing to classify; a receipt that then
+		// fails verification is a failed delivery without marks.
+		delete(r.by, string(statement))
+		return
+	}
+	var m rowMarks
+	var answered *witness.HTTPError
+	if errors.As(e, &answered) {
+		c := legacyMarks(answered.Body)
+		m = rowMarks{status: c.status, notReached: c.notReached, timedOut: c.timedOut, tipSize: c.tipSize, tipRoot: c.tipRoot, hasTip: c.hasTip}
+	}
+	r.by[string(statement)] = m
+}
+
+// take is the classification of the last request that sent statement, once.
+func (r *submitRecord) take(statement []byte) rowMarks {
+	if r == nil {
+		return rowMarks{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	m := r.by[string(statement)]
+	delete(r.by, string(statement))
+	return m
+}
+
+// recording is the view and the submitter to give a delivery runner together:
+// the submitter notes what it classified, and CommitWitness stores it as the
+// marks of the failed attempt.
+func (s selectedWitness) recording(inner witness.Submitter) (selectedWitness, witness.Submitter) {
+	s.rec = &submitRecord{}
+	return s, classifyingSubmitter{inner: inner, rec: s.rec}
+}
+
+// classifyingSubmitter records what its inner submitter classified.
+type classifyingSubmitter struct {
+	inner witness.Submitter
+	rec   *submitRecord
+}
+
+func (s classifyingSubmitter) Submit(ctx context.Context, statement []byte) (witness.Receipt, error) {
+	r, e := s.inner.Submit(ctx, statement)
+	s.rec.note(statement, e)
+	return r, e
+}
+
+// legacyMarks reads the marks of a row stored with them in its LastError, by
+// searching the text. That text can hold a receipt's verification error, so
+// only a row stored before the marks had a field of their own is read this way.
+func legacyMarks(text string) rowMarks {
+	var m rowMarks
+	if a := witnessAnswered.FindStringSubmatch(text); a != nil {
+		m.status = a[1]
+	}
+	m.notReached = strings.Contains(text, WitnessNotReached)
+	m.timedOut = strings.Contains(text, WitnessTimedOut)
+	m.rearmed = strings.Contains(text, witnessRearmed)
+	m.resent = strings.Contains(text, witnessResent)
+	m.reanchored = strings.Contains(text, witnessReanchored)
+	if i := strings.Index(text, witnessNotReanchored); i >= 0 {
+		m.notReanchored = true
+		m.notReanchoredReason = strings.TrimSuffix(text[i+len(witnessNotReanchored):], ".")
+	}
+	if t := witnessTip.FindAllStringSubmatch(text, -1); len(t) > 0 {
+		last := t[len(t)-1]
+		if size, e := strconv.ParseUint(last[1], 10, 64); e == nil {
+			m.tipSize, m.tipRoot, m.hasTip = size, last[2], true
+		}
+	}
+	if t := witnessTimedOutMark.FindStringSubmatch(text); t != nil {
+		if at, e := time.Parse(time.RFC3339, t[1]); e == nil {
+			m.timedOutAt = at
+		}
+	}
+	return m
 }
 
 // WitnessAnsweredStatus is the HTTP status a delivery's recorded error says
@@ -296,21 +518,9 @@ func rearmable(state cll.WitnessState) bool {
 	case "403":
 		return true
 	case "409":
-		return !strings.Contains(state.LastError, witnessRearmed)
+		return !marksOf(state).rearmed
 	}
 	return false
-}
-
-// withRearmed is a delivery error carrying the witnessRearmed mark, within
-// the stored error's bound.
-func withRearmed(lastError string) string {
-	if strings.Contains(lastError, witnessRearmed) {
-		return lastError
-	}
-	if len(lastError)+len(witnessRearmed) > cll.MaxReasonBytes {
-		lastError = WitnessFailureBody(http.StatusConflict)
-	}
-	return lastError + witnessRearmed
 }
 
 // continuityRetryGap is the least time between a continuity refusal and the
@@ -331,10 +541,11 @@ func RearmRefused(ctx context.Context, store cll.WitnessStateStore, state cll.Wi
 	if !rearmable(state) {
 		return state, nil
 	}
-	next := state
-	if answeredStatus(state) == "409" {
-		next.LastError = withRearmed(state.LastError)
-	}
+	next := withMarks(state, func(m *rowMarks) {
+		if m.status == "409" {
+			m.rearmed = true
+		}
+	})
 	next.Permanent = false
 	// Whole seconds: a store that rounds the time it keeps must not move
 	// it past now, or a delivery run at now would skip the row.
@@ -348,39 +559,18 @@ func RearmRefused(ctx context.Context, store cll.WitnessStateStore, state cll.Wi
 	return next, nil
 }
 
-// witnessTimedOutAt marks a timed-out delivery with the time its outcome was
-// recorded (selectedWitness.CommitWitness), the only record of when it was
-// last tried: the runner's next-attempt time adds a random part of the
-// backoff, so the attempt's time cannot be read back from it.
+// witnessTimedOutAt is the text an earlier build appended to the error of a
+// timed-out delivery with the time its outcome was recorded; a row stored then
+// is read by legacyMarks. A newer row keeps the time in its marks.
 const witnessTimedOutAt = "; timed out at "
 
 // witnessTimedOutMark reads the witnessTimedOutAt time.
-var witnessTimedOutMark = regexp.MustCompile(`; timed out at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)`)
+var witnessTimedOutMark = regexp.MustCompile(witnessTimedOutAt + `(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)`)
 
 // timedOutPending reports a delivery that reached the witness but got no
 // answer in time and is still to be retried.
 func timedOutPending(state cll.WitnessState) bool {
-	return !state.Permanent && state.Receipt == nil && strings.Contains(state.LastError, WitnessTimedOut)
-}
-
-// withTimedOutAt is a timed-out delivery's error carrying the
-// witnessTimedOutAt mark for at, in place of any older one, within the
-// stored error's bound. An error too long to take it is replaced by the
-// timeout and the marks the continuity retry reads, so the row still reads
-// as timed out and keeps its retry history.
-func withTimedOutAt(lastError string, at time.Time) string {
-	lastError = witnessTimedOutMark.ReplaceAllString(lastError, "")
-	mark := witnessTimedOutAt + at.UTC().Format(time.RFC3339)
-	if len(lastError)+len(mark) > cll.MaxReasonBytes {
-		short := WitnessTimedOut
-		for _, kept := range []string{witnessRearmed, witnessResent} {
-			if strings.Contains(lastError, kept) {
-				short += kept
-			}
-		}
-		lastError = short
-	}
-	return lastError + mark
+	return !state.Permanent && state.Receipt == nil && marksOf(state).timedOut
 }
 
 // RearmTimedOut makes a delivery that timed out after reaching the witness
@@ -388,7 +578,7 @@ func withTimedOutAt(lastError string, at time.Time) string {
 // checkpoint on request rather than on a schedule: once the witness is
 // back, its answer need not wait out a backoff of up to an hour. Within
 // continuityRetryGap of the time its last attempt was recorded
-// (witnessTimedOutAt) the row is left as it is, so a caller that keeps
+// (its marks' TimedOutAt) the row is left as it is, so a caller that keeps
 // asking brings its retry forward at most once a minute; a retry its
 // backoff already made due is not held back, and a row with no recorded
 // time, stored by an earlier build, is re-armed. A scheduled delivery (a tick)
@@ -398,17 +588,15 @@ func RearmTimedOut(ctx context.Context, store cll.WitnessStateStore, state cll.W
 	if !timedOutPending(state) {
 		return state, nil
 	}
-	if m := witnessTimedOutMark.FindStringSubmatch(state.LastError); m != nil {
-		if at, e := time.Parse(time.RFC3339, m[1]); e == nil && now.Before(at.Add(continuityRetryGap)) {
-			return state, nil
-		}
+	if at := marksOf(state).timedOutAt; !at.IsZero() && now.Before(at.Add(continuityRetryGap)) {
+		return state, nil
 	}
 	// Whole seconds, as in RearmRefused.
 	due := now.Truncate(time.Second)
 	if !due.Before(state.NextAttemptAt) {
 		return state, nil
 	}
-	next := state
+	next := withMarks(state, nil)
 	next.NextAttemptAt = due
 	if e := store.CommitWitness(ctx, state.Attempts, next); e != nil {
 		return state, e
@@ -575,10 +763,11 @@ func notDeliveredText(state cll.WitnessState, status string) string {
 
 // witnessPendingReason classifies a pending delivery from its stored error.
 func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, string) {
-	if strings.Contains(state.LastError, WitnessNotReached) {
+	marks := marksOf(state)
+	if marks.notReached {
 		return "network_consent_needed", WitnessConsentText(endpoint)
 	}
-	if strings.Contains(state.LastError, WitnessTimedOut) {
+	if marks.timedOut {
 		return "witness_timeout", WitnessTimedOutText()
 	}
 	if state.Attempts == 0 {
@@ -590,7 +779,7 @@ func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, stri
 		// next tick (RearmRefused), so it is retried either way.
 		return "refused", "pending: the request was refused (HTTP 403), by the witness or by a network gate on this host; " + WitnessRetryText() + " " + WitnessGrantText(endpoint)
 	}
-	if status == "409" && (rearmable(state) || !state.Permanent && strings.Contains(state.LastError, witnessRearmed)) {
+	if status == "409" && (rearmable(state) || !state.Permanent && marks.rearmed) {
 		return "witness_error", "pending: the witness refused it as not continuing the checkpoint it last accepted (HTTP 409); it is sent once more at a later capsulectl run, a minute or more after the refusal."
 	}
 	if status == "409" && reanchorDue(state) {
@@ -602,8 +791,8 @@ func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, stri
 	}
 	if status == "409" && state.Permanent {
 		text := WitnessNotDelivered + "the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); "
-		if i := strings.Index(state.LastError, witnessNotReanchored); i >= 0 {
-			text += "it was not re-anchored: " + strings.TrimSuffix(state.LastError[i+len(witnessNotReanchored):], ".") + "; "
+		if marks.notReanchored {
+			text += "it was not re-anchored: " + marks.notReanchoredReason + "; "
 		}
 		return "witness_error", text + "this delivery is not retried."
 	}
@@ -711,10 +900,11 @@ func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, s
 	if !final {
 		next = "It is " + strings.TrimPrefix(WitnessRetryText(), "it is ")
 	}
+	marks := marksOf(state)
 	switch {
-	case strings.Contains(state.LastError, WitnessNotReached):
+	case marks.notReached:
 		return "witness_not_reached", "the witness at " + host + " could not be reached or sent no usable answer (connection refused, name not found, no network, or a reply that was not a valid SCRAPI response): check the checkpoint endpoint in the profile and that the service is running. " + next
-	case strings.Contains(state.LastError, WitnessTimedOut):
+	case marks.timedOut:
 		return "witness_timeout", "the witness at " + host + " was reached but did not answer in time: it or the network to it is slow, so try again later. " + next
 	}
 	n := WitnessAnsweredStatus(state)
@@ -760,6 +950,8 @@ type selectedWitness struct {
 	cll.WitnessStateStore
 	id   string
 	size uint64
+	// rec holds what the submitter classified, for CommitWitness.
+	rec *submitRecord
 	// reanchors is set when this delivery re-anchors a refused row
 	// (reanchorRefused), so a row due for it holds later rows.
 	reanchors bool
@@ -790,34 +982,45 @@ func (s selectedWitness) PendingWitnessesFor(ctx context.Context, id string, now
 	return out, nil
 }
 
-// CommitWitness is how the runner records a delivery. A row re-armed after a
-// continuity refusal keeps its witnessRearmed mark through every later
-// failure, a timeout or an unreached witness included, so it is re-armed
-// once however its retries end. A first continuity refusal is stored with a
+// CommitWitness is how the runner records a delivery. The marks of a failed
+// attempt are the classification the submitter recorded (submitRecord), never
+// read from the error text; a row re-armed after a continuity refusal keeps
+// its rearmed mark, and a resent row its resent mark, through every later
+// failure, a timeout or an unreached witness included, so it is re-armed once
+// however its retries end. A first continuity refusal is stored with a
 // next-attempt time no earlier than the moment it is recorded: the runner
 // counts its backoff from the start of its pass, which may be long before
 // the answer, and RearmRefused counts continuityRetryGap from that time. A
-// timed-out attempt is stored with the time it is recorded
-// (witnessTimedOutAt), which RearmTimedOut counts continuityRetryGap from.
+// timed-out attempt is stored with the time it is recorded, which
+// RearmTimedOut counts continuityRetryGap from. A receipt clears the marks.
+// LastError, the stored cause, is stored as the runner gave it.
 func (s selectedWitness) CommitWitness(ctx context.Context, expectedAttempts uint32, next cll.WitnessState) error {
+	if next.Receipt != nil {
+		next.Marks = cll.WitnessMarks{}
+		return s.WitnessStateStore.CommitWitness(ctx, expectedAttempts, next)
+	}
+	current, e := s.WitnessStateStore.GetWitness(ctx, next.WitnessID, next.CheckpointSize)
+	if e != nil && !errors.Is(e, cll.ErrNotFound) {
+		return e
+	}
+	var m rowMarks
+	if next.Attempts > expectedAttempts {
+		m = s.rec.take(next.Checkpoint)
+		if m.timedOut {
+			m.timedOutAt = ceilSecond(witnessClock())
+		}
+	} else {
+		m = marksForWrite(next)
+	}
+	if e == nil {
+		kept := marksOf(current)
+		m.rearmed = m.rearmed || kept.rearmed
+		m.resent = m.resent || kept.resent
+	}
+	next.Marks = m.toMarks()
 	if rearmable(next) && answeredStatus(next) == "409" {
 		if at := ceilSecond(witnessClock()); at.After(next.NextAttemptAt) {
 			next.NextAttemptAt = at
-		}
-	}
-	if next.Receipt == nil {
-		current, e := s.WitnessStateStore.GetWitness(ctx, next.WitnessID, next.CheckpointSize)
-		if e != nil && !errors.Is(e, cll.ErrNotFound) {
-			return e
-		}
-		if e == nil && strings.Contains(current.LastError, witnessRearmed) {
-			next.LastError = withRearmed(next.LastError)
-		}
-		if e == nil && strings.Contains(current.LastError, witnessResent) {
-			next.LastError = withMark(next.LastError, witnessResent)
-		}
-		if next.Attempts > expectedAttempts && timedOutPending(next) {
-			next.LastError = withTimedOutAt(next.LastError, ceilSecond(witnessClock()))
 		}
 	}
 	return s.WitnessStateStore.CommitWitness(ctx, expectedAttempts, next)
@@ -1331,7 +1534,8 @@ func deliverSelected(ctx context.Context, store cll.WitnessStateStore, service s
 		submitter = budgetSubmitter{inner: submitter, deadline: deadline, stop: stop}
 	}
 	view := selectedWitness{WitnessStateStore: store, id: service, size: size, reanchors: prove != nil}
-	runner, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), view, map[string]witness.Submitter{service: submitter}, map[string]witness.Verifier{service: verifier})
+	view, recorded := view.recording(submitter)
+	runner, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), view, map[string]witness.Submitter{service: recorded}, map[string]witness.Verifier{service: verifier})
 	if e != nil {
 		return cll.WitnessState{}, e
 	}

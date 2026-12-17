@@ -393,7 +393,8 @@ func TestAReanchorRefusalEndsIt(t *testing.T) {
 	l.deliver(6, refused, w, v)
 	got := row(t, l.store, refused)
 	assert.False(t, reanchorDue(got))
-	assert.Contains(t, got.LastError, "; not re-anchored: the witness refused the re-anchor (HTTP 422).")
+	assert.Equal(t, "the witness refused the re-anchor (HTTP 422)", marksOf(got).notReanchoredReason)
+	assert.True(t, marksOf(got).notReanchored)
 	_, text := WitnessPendingReason(got, testWitness)
 	assert.Equal(t, "not delivered: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); it was not re-anchored: the witness refused the re-anchor (HTTP 422); this delivery is not retried.", text)
 	sent := len(w.sent)
@@ -453,7 +454,8 @@ func TestARowBehindADeliveredOneIsNotReanchored(t *testing.T) {
 	}
 	older := row(t, l.store, l.sizes[0])
 	older.Attempts, older.Permanent = 2, true
-	older.LastError = withRearmed(continuityRefusal(1).Error())
+	older.LastError = legacyRearmed(continuityRefusal(1).Error())
+	older.Marks = legacyMarks(older.LastError).toMarks()
 	require.NoError(t, l.store.CommitWitness(t.Context(), 0, older))
 	newer := row(t, l.store, l.sizes[1])
 	leaf, size := int64(0), int64(1)
@@ -466,7 +468,9 @@ func TestARowBehindADeliveredOneIsNotReanchored(t *testing.T) {
 	require.NoError(t, e)
 	assert.False(t, moved)
 	assert.Empty(t, w.sent)
-	assert.Contains(t, row(t, l.store, l.sizes[0]).LastError, "; not re-anchored: a later checkpoint was delivered.")
+	notDone := marksOf(row(t, l.store, l.sizes[0]))
+	assert.True(t, notDone.notReanchored)
+	assert.Equal(t, "a later checkpoint was delivered", notDone.notReanchoredReason)
 }
 
 // A log from before re-anchoring can hold several checkpoints each refused
@@ -483,11 +487,12 @@ func TestABacklogOfRefusedCheckpointsIsCleared(t *testing.T) {
 	for n := 1; n < 4; n++ {
 		l.cut(n)
 	}
-	refusal := withRearmed(w.refusal().Error())
+	refusal := legacyRearmed(w.refusal().Error())
 	for _, size := range l.sizes[1:] {
 		r := row(t, l.store, size)
 		next := r
 		next.Attempts, next.Permanent, next.LastError = 2, true, refusal
+		next.Marks = legacyMarks(next.LastError).toMarks()
 		require.NoError(t, l.store.CommitWitness(t.Context(), r.Attempts, next))
 	}
 	w.size, w.root = tip.MMRSize, tip.Root
@@ -517,11 +522,12 @@ func TestABacklogBehindALostCheckpointIsCleared(t *testing.T) {
 	for n := 2; n < 5; n++ {
 		l.cut(n)
 	}
-	refusal := withRearmed(w.refusal().Error())
+	refusal := legacyRearmed(w.refusal().Error())
 	for _, size := range l.sizes[2:] {
 		r := row(t, l.store, size)
 		next := r
 		next.Attempts, next.Permanent, next.LastError = 2, true, refusal
+		next.Marks = legacyMarks(next.LastError).toMarks()
 		require.NoError(t, l.store.CommitWitness(t.Context(), r.Attempts, next))
 	}
 	l.deliver(5, l.sizes[4], w, v)
@@ -575,11 +581,12 @@ func TestABacklogWaitsForAResentRow(t *testing.T) {
 	for n := 1; n < 4; n++ {
 		l.cut(n)
 	}
-	refusal := withRearmed(w.refusal().Error())
+	refusal := legacyRearmed(w.refusal().Error())
 	for _, size := range l.sizes[1:] {
 		r := row(t, l.store, size)
 		next := r
 		next.Attempts, next.Permanent, next.LastError = 2, true, refusal
+		next.Marks = legacyMarks(next.LastError).toMarks()
 		require.NoError(t, l.store.CommitWitness(t.Context(), r.Attempts, next))
 	}
 	w.size, w.root = tip.MMRSize, tip.Root

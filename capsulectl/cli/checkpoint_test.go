@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -27,6 +28,11 @@ func storeRow(t *testing.T, store *memory.Store, size uint64, edit func(*cll.Wit
 	require.NoError(t, e)
 	next := current
 	edit(&next)
+	// A row stored by this build carries its marks in the field; the
+	// fixtures spell them in LastError, whose text is then never read.
+	if next.LastError != current.LastError {
+		next.Marks = legacyMarks(next.LastError).toMarks()
+	}
 	require.NoError(t, store.CommitWitness(t.Context(), current.Attempts, next))
 	return next
 }
@@ -39,8 +45,10 @@ func timedOutRow(t *testing.T, store *memory.Store, at time.Time) cll.WitnessSta
 	return storeRow(t, store, 1, func(w *cll.WitnessState) {
 		w.Attempts, w.Permanent = 1, false
 		w.LastError = timedOutError
+		w.Marks = legacyMarks(w.LastError).toMarks()
 		if !at.IsZero() {
-			w.LastError = withTimedOutAt(w.LastError, at)
+			w.LastError = legacyTimedOutAt(w.LastError, at)
+			w.Marks = legacyMarks(w.LastError).toMarks()
 		}
 		w.NextAttemptAt = time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	})
@@ -83,7 +91,10 @@ func TestRearmTimedOut(t *testing.T) {
 func TestRearmTimedOutLeavesOtherRows(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	cases := map[string]func(*cll.WitnessState){
-		"not reached": func(w *cll.WitnessState) { w.LastError = "witness returned HTTP 503: " + WitnessNotReached },
+		"not reached": func(w *cll.WitnessState) {
+			w.LastError = "witness returned HTTP 503: " + WitnessNotReached
+			w.Marks = legacyMarks(w.LastError).toMarks()
+		},
 		"failed for good": func(w *cll.WitnessState) {
 			w.Permanent = true
 		},
@@ -120,23 +131,6 @@ func TestRearmTimedOutLog(t *testing.T) {
 	assert.Equal(t, now, saved.NextAttemptAt)
 }
 
-// The recorded time replaces an older one and keeps the other marks.
-func TestWithTimedOutAt(t *testing.T) {
-	first := time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC)
-	second := first.Add(time.Hour)
-	marked := withTimedOutAt(withRearmed(timedOutError), first)
-	again := withTimedOutAt(marked, second)
-	assert.Equal(t, 1, strings.Count(again, witnessTimedOutAt))
-	assert.Contains(t, again, witnessRearmed)
-	assert.Contains(t, again, witnessTimedOutAt+"2026-12-01T12:00:00Z")
-	reason, _ := WitnessPendingReason(cll.WitnessState{Attempts: 1, LastError: again}, testWitness)
-	assert.Equal(t, "witness_timeout", reason)
-
-	long := withTimedOutAt(withMark(withRearmed(timedOutError), witnessResent)+strings.Repeat("x", cll.MaxReasonBytes), first)
-	assert.Equal(t, WitnessTimedOut+witnessRearmed+witnessResent+witnessTimedOutAt+"2026-12-01T11:00:00Z", long, "keeps the timeout and its retry history")
-	assert.Empty(t, answeredStatus(cll.WitnessState{LastError: long}))
-}
-
 // A timed-out attempt is stored with the time it is recorded; a re-arm,
 // which records no attempt, keeps the stored time.
 func TestCommitWitnessRecordsTimedOutAt(t *testing.T) {
@@ -151,10 +145,15 @@ func TestCommitWitnessRecordsTimedOutAt(t *testing.T) {
 	next := current
 	next.Attempts++
 	next.LastError = timedOutError
+	// The submitter's classification of the request is what marks the row.
+	view, submitter := view.recording(failingSubmitter{classifySubmitError(context.DeadlineExceeded, true)})
+	_, _ = submitter.Submit(t.Context(), current.Checkpoint)
 	require.NoError(t, view.CommitWitness(t.Context(), current.Attempts, next))
 	saved, e := store.GetWitness(t.Context(), "service-test", 1)
 	require.NoError(t, e)
-	assert.Equal(t, timedOutError+witnessTimedOutAt+"2026-12-01T11:25:50Z", saved.LastError)
+	assert.Equal(t, timedOutError, saved.LastError, "the cause is stored as the runner gave it")
+	require.NotNil(t, saved.Marks.TimedOutAt)
+	assert.Equal(t, time.Date(2026, 12, 1, 11, 25, 50, 0, time.UTC), *saved.Marks.TimedOutAt)
 
 	clock = clock.Add(time.Hour)
 	rearmed := saved
@@ -163,6 +162,7 @@ func TestCommitWitnessRecordsTimedOutAt(t *testing.T) {
 	kept, e := store.GetWitness(t.Context(), "service-test", 1)
 	require.NoError(t, e)
 	assert.Equal(t, saved.LastError, kept.LastError)
+	assert.Equal(t, saved.Marks, kept.Marks, "a re-arm keeps the recorded time")
 }
 
 // cll checkpoint publish (DeliverWitness) is a delivery on request: a
@@ -223,11 +223,10 @@ func TestTimedOutRowRetriedAtMostOnceAMinute(t *testing.T) {
 	// time back by d.
 	longBackoff := func(earlier time.Duration) {
 		storeRow(t, store, 1, func(w *cll.WitnessState) {
-			m := witnessTimedOutMark.FindStringSubmatch(w.LastError)
-			require.NotNil(t, m)
-			at, e := time.Parse(time.RFC3339, m[1])
-			require.NoError(t, e)
-			w.LastError = withTimedOutAt(w.LastError, at.Add(-earlier))
+			at := marksOf(*w).timedOutAt
+			require.False(t, at.IsZero())
+			moved := at.Add(-earlier)
+			w.Marks.TimedOutAt = &moved
 			w.NextAttemptAt = time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 		})
 	}
@@ -277,6 +276,7 @@ func TestRearmTimedOutRowsUpToTheSelection(t *testing.T) {
 	for _, r := range rows {
 		storeRow(t, store, r.CheckpointSize, func(w *cll.WitnessState) {
 			w.Attempts, w.LastError, w.NextAttemptAt = 1, timedOutError, later
+			w.Marks = legacyMarks(w.LastError).toMarks()
 		})
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -288,7 +288,7 @@ func TestRearmTimedOutRowsUpToTheSelection(t *testing.T) {
 	older, e := store.GetWitness(t.Context(), "service-test", rows[0].CheckpointSize)
 	require.NoError(t, e)
 	assert.Equal(t, uint32(2), older.Attempts)
-	assert.Contains(t, older.LastError, witnessTimedOutAt)
+	assert.False(t, marksOf(older).timedOutAt.IsZero(), "the attempt time is recorded")
 	assert.Equal(t, uint32(1), got.Attempts, "the selection was not sent")
 	assert.Equal(t, timedOutError, got.LastError)
 	assert.Equal(t, now, got.NextAttemptAt)
@@ -313,7 +313,8 @@ func TestTimedOutRowsDeliveredOnRequestAfterRecovery(t *testing.T) {
 	for _, r := range rows {
 		storeRow(t, logStore, r.CheckpointSize, func(w *cll.WitnessState) {
 			w.Attempts, w.NextAttemptAt = 1, later
-			w.LastError = withTimedOutAt(timedOutError, time.Now().UTC().Add(-2*continuityRetryGap))
+			w.LastError = legacyTimedOutAt(timedOutError, time.Now().UTC().Add(-2*continuityRetryGap))
+			w.Marks = legacyMarks(w.LastError).toMarks()
 		})
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -384,4 +385,200 @@ func TestWitnessAnsweredStatusNone(t *testing.T) {
 	assert.Zero(t, WitnessAnsweredStatus(cll.WitnessState{LastError: "the witness answered HTTP 000"}))
 	assert.Zero(t, WitnessAnsweredStatus(cll.WitnessState{LastError: "the witness answered HTTP 4090"}))
 	assert.Equal(t, 409, WitnessAnsweredStatus(cll.WitnessState{LastError: WitnessFailureBody(409) + "; then answered HTTP 500"}), "the first recorded answer")
+}
+
+// legacyRearmed, legacyTimedOutAt are the rows an earlier build stored: the
+// marks in the free text of LastError.
+func legacyRearmed(lastError string) string { return lastError + witnessRearmed }
+
+func legacyTimedOutAt(lastError string, at time.Time) string {
+	lastError = witnessTimedOutMark.ReplaceAllString(lastError, "")
+	return lastError + "; timed out at " + at.UTC().Format(time.RFC3339)
+}
+
+// recordedRunner is a delivery runner wired as deliverSelected wires it: the
+// submitter's classification becomes the marks of a failed attempt.
+func recordedRunner(view selectedWitness, submitter witness.Submitter, verifier witness.Verifier) (*witness.DeliveryRunner, error) {
+	view, recorded := view.recording(submitter)
+	return witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), view, map[string]witness.Submitter{"service-test": recorded}, map[string]witness.Verifier{"service-test": verifier})
+}
+
+// failingSubmitter fails every request with its error.
+type failingSubmitter struct{ err error }
+
+func (f failingSubmitter) Submit(context.Context, []byte) (witness.Receipt, error) {
+	return witness.Receipt{}, f.err
+}
+
+// hostileCauses are verification errors a receipt decoder could produce that
+// quote the words every mark is read from: a receipt can make its own error
+// say anything it names, a duplicate-key error naming the key included.
+var hostileCauses = map[string]string{
+	"not reached":     "cbor: duplicate map key " + WitnessNotReached,
+	"timed out":       "cbor: duplicate map key " + WitnessTimedOut,
+	"answered 403":    "cbor: duplicate map key checkpoint submission failed (answered HTTP 403); response details suppressed",
+	"answered 409":    "cbor: duplicate map key answered HTTP 409" + "; the witness last accepted mmr_size 1 root " + strings.Repeat("ab", 32),
+	"re-armed":        "cbor: duplicate map key answered HTTP 409" + witnessRearmed,
+	"re-anchored":     "cbor: duplicate map key answered HTTP 409" + witnessRearmed + witnessReanchored,
+	"not re-anchored": "cbor: duplicate map key answered HTTP 409" + witnessRearmed + witnessNotReanchored + "x.",
+	"resent":          "cbor: duplicate map key" + witnessResent,
+	"timed out at":    "cbor: duplicate map key" + WitnessTimedOut + "; timed out at 2026-12-01T11:25:50Z",
+}
+
+type okSubmitter struct{}
+
+func (okSubmitter) Submit(context.Context, []byte) (witness.Receipt, error) {
+	return witness.Receipt{}, nil
+}
+
+type rejectingVerifier struct{ text string }
+
+func (v rejectingVerifier) Verify([]byte, witness.Receipt) error { return errors.New(v.text) }
+
+// A receipt whose verification error quotes a mark's words leaves the row
+// without that mark: it is a failed delivery with that cause, not a network
+// failure, a retry, or a re-anchored row, and `cll checkpoint publish` (its
+// outcome) fails with it.
+func TestAReceiptErrorQuotingAMarkIsNotAMark(t *testing.T) {
+	for name, cause := range hostileCauses {
+		t.Run(name, func(t *testing.T) {
+			store, rows := checkpointRows(t, 1)
+			got, e := deliverSelected(t.Context(), store, "service-test", rows[0].CheckpointSize, okSubmitter{}, rejectingVerifier{cause}, nil, time.Now().UTC(), time.Time{})
+			require.NoError(t, e)
+			assert.Equal(t, cause, got.LastError, "the cause is kept as it came")
+			assert.True(t, got.Permanent)
+			assert.Equal(t, rowMarks{}, marksOf(got), "no mark comes from the cause's text")
+			assert.Zero(t, WitnessAnsweredStatus(got))
+			assert.False(t, rearmable(got))
+			assert.False(t, reanchored(got))
+			assert.False(t, reanchorDue(got))
+			assert.False(t, timedOutPending(got))
+			assert.True(t, failedForGood(got))
+			reason, _ := WitnessPendingReason(got, testWitness)
+			assert.Equal(t, "witness_error", reason)
+			failure, _ := WitnessFailure("hr", testWitness, got)
+			assert.Equal(t, "witness_error", failure)
+			err := deliveryOutcome("detail", got)
+			require.Error(t, err)
+			assert.ErrorIs(t, err, errDeliveryFailed, "publish does not end without a receipt")
+		})
+	}
+}
+
+// A 4096-byte cause is stored whole beside the marks it later gets: the
+// re-arm, resent and re-anchor marks, and the refusal's own status and tip,
+// never replace or cut it.
+func TestAMarkNeverEditsTheCause(t *testing.T) {
+	cause := strings.Repeat("c", cll.MaxReasonBytes)
+	store, rows := checkpointRows(t, 1)
+	storeRow(t, store, rows[0].CheckpointSize, func(w *cll.WitnessState) { w.Attempts, w.Permanent, w.LastError = 1, true, cause })
+	row := storeRow(t, store, rows[0].CheckpointSize, func(w *cll.WitnessState) {
+		w.Marks = rowMarks{status: "409", rearmed: true, hasTip: true, tipSize: 3, tipRoot: strings.Repeat("ab", 32)}.toMarks()
+	})
+	// A retry that fails verification keeps the re-arm mark and the cause.
+	view := selectedWitness{WitnessStateStore: store, id: "service-test", size: row.CheckpointSize}
+	runner, e := recordedRunner(view, okSubmitter{}, rejectingVerifier{cause})
+	require.NoError(t, e)
+	due := row
+	due.Permanent, due.NextAttemptAt = false, time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	require.NoError(t, store.CommitWitness(t.Context(), row.Attempts, due))
+	_, e = runner.RunOnce(t.Context(), time.Now().UTC(), 1)
+	require.NoError(t, e)
+	saved, e := store.GetWitness(t.Context(), "service-test", row.CheckpointSize)
+	require.NoError(t, e)
+	assert.Equal(t, cause, saved.LastError)
+	assert.Len(t, saved.LastError, cll.MaxReasonBytes)
+	assert.True(t, marksOf(saved).rearmed, "the re-arm mark survives the new attempt")
+
+	// Marks added to a long cause leave it as it is.
+	marked := withMarks(saved, func(m *rowMarks) {
+		m.resent, m.notReanchored, m.notReanchoredReason = true, true, "the witness refused the re-anchor (HTTP 422)"
+	})
+	assert.Equal(t, cause, marked.LastError)
+	m := marksOf(marked)
+	assert.True(t, m.rearmed && m.resent && m.notReanchored)
+}
+
+// Rows an earlier build stored keep their marks in the text of LastError and
+// are read as before; their first write converts them to the field, and a
+// re-anchored mark only a text could have forged is not converted.
+func TestLegacyRowsAreReadAndConverted(t *testing.T) {
+	tip := "; the witness last accepted mmr_size 2 root " + strings.Repeat("cd", 32)
+	refusal := "witness returned HTTP 400: " + WitnessFailureBody(409) + tip
+	cases := map[string]struct {
+		state  cll.WitnessState
+		reason string
+	}{
+		"403":          {cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(403)}, "refused"},
+		"not reached":  {cll.WitnessState{Attempts: 1, LastError: "witness returned HTTP 503: " + WitnessNotReached}, "network_consent_needed"},
+		"timed out":    {cll.WitnessState{Attempts: 1, LastError: "witness returned HTTP 503: " + WitnessTimedOut + "; timed out at 2026-12-01T11:25:50Z"}, "witness_timeout"},
+		"first 409":    {cll.WitnessState{Attempts: 1, Permanent: true, LastError: refusal}, "witness_error"},
+		"re-armed 409": {cll.WitnessState{Attempts: 2, LastError: refusal + witnessRearmed}, "witness_error"},
+		"re-anchored":  {cll.WitnessState{Attempts: 3, Permanent: true, LastError: refusal + witnessRearmed + witnessReanchored}, "witness_error"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			require.Zero(t, c.state.Marks.Version)
+			reason, _ := WitnessPendingReason(c.state, testWitness)
+			assert.Equal(t, c.reason, reason)
+		})
+	}
+	assert.True(t, reanchored(cases["re-anchored"].state))
+	assert.Equal(t, uint64(2), marksOf(cases["first 409"].state).tipSize)
+	assert.Equal(t, 409, WitnessAnsweredStatus(cases["first 409"].state))
+
+	// A legacy 409 is re-armed and written in the field's form, its cause kept.
+	store, rows := checkpointRows(t, 1)
+	stored := storeRow(t, store, rows[0].CheckpointSize, func(w *cll.WitnessState) { w.Attempts, w.Permanent = 1, true })
+	legacy := stored
+	legacy.Marks = cll.WitnessMarks{}
+	legacy.LastError = refusal
+	require.True(t, rearmable(legacy))
+	now := time.Now().UTC()
+	got, e := RearmRefused(t.Context(), store, legacy, now)
+	require.NoError(t, e)
+	saved, e := store.GetWitness(t.Context(), "service-test", rows[0].CheckpointSize)
+	require.NoError(t, e)
+	assert.Equal(t, got.Marks, saved.Marks)
+	assert.Equal(t, refusal, saved.LastError)
+	m := marksOf(saved)
+	assert.Equal(t, "409", m.status)
+	assert.True(t, m.rearmed)
+	assert.True(t, m.hasTip && m.tipSize == 2)
+	assert.False(t, rearmable(saved), "a second refusal stays")
+
+	// A legacy text that merely says "re-anchored" is not carried over.
+	forged := legacy
+	forged.LastError = WitnessFailureBody(403) + witnessReanchored
+	forged.Marks = cll.WitnessMarks{}
+	require.True(t, reanchored(forged), "read as it always was")
+	_, e = RearmRefused(t.Context(), store, forged, now)
+	require.NoError(t, e)
+	saved, e = store.GetWitness(t.Context(), "service-test", rows[0].CheckpointSize)
+	require.NoError(t, e)
+	assert.False(t, reanchored(saved), "the next write drops it, as a new attempt's text always did")
+
+	// Nor a legacy "not re-anchored" with its reason.
+	forgedNot := legacy
+	forgedNot.LastError = WitnessFailureBody(403) + witnessNotReanchored + "no tip."
+	forgedNot.Marks = cll.WitnessMarks{}
+	require.True(t, marksOf(forgedNot).notReanchored, "read as it always was")
+	_, e = RearmRefused(t.Context(), store, forgedNot, now)
+	require.NoError(t, e)
+	saved, e = store.GetWitness(t.Context(), "service-test", rows[0].CheckpointSize)
+	require.NoError(t, e)
+	mk := marksOf(saved)
+	assert.False(t, mk.notReanchored)
+	assert.Empty(t, mk.notReanchoredReason)
+}
+
+// A witness's tip size past what cll accepts is not stored as a tip: cll
+// would refuse the whole write, and the delivery's outcome would be lost.
+func TestAnOutOfRangeTipIsNotRecorded(t *testing.T) {
+	m := rowMarks{status: "409", hasTip: true, tipSize: cll.MaxPortableInteger + 1, tipRoot: strings.Repeat("ab", 32)}
+	out := m.toMarks()
+	assert.Nil(t, out.Tip)
+	assert.Equal(t, 409, int(out.HTTPStatus))
+	m.tipSize = cll.MaxPortableInteger
+	require.NotNil(t, m.toMarks().Tip)
 }

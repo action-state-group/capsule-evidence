@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
@@ -50,16 +48,8 @@ var witnessTip = regexp.MustCompile(`; the witness last accepted mmr_size (\d+) 
 // witnessTipOf is the checkpoint the witness last accepted, as its latest
 // continuity refusal of this delivery named it.
 func witnessTipOf(state cll.WitnessState) (uint64, string, bool) {
-	m := witnessTip.FindAllStringSubmatch(state.LastError, -1)
-	if len(m) == 0 {
-		return 0, "", false
-	}
-	last := m[len(m)-1]
-	size, e := strconv.ParseUint(last[1], 10, 64)
-	if e != nil {
-		return 0, "", false
-	}
-	return size, last[2], true
+	m := marksOf(state)
+	return m.tipSize, m.tipRoot, m.hasTip
 }
 
 // reanchorDue reports a delivery refused again after its retry, whose
@@ -70,41 +60,16 @@ func reanchorDue(state cll.WitnessState) bool {
 	if !state.Permanent || state.Receipt != nil || answeredStatus(state) != "409" {
 		return false
 	}
-	if !strings.Contains(state.LastError, witnessRearmed) || strings.Contains(state.LastError, witnessReanchored) || strings.Contains(state.LastError, witnessNotReanchored) {
+	if m := marksOf(state); !m.rearmed || m.reanchored || m.notReanchored {
 		return false
 	}
 	_, _, ok := witnessTipOf(state)
 	return ok
 }
 
-// withTip is a delivery error naming the witness's tip as size and root, in
-// place of any tip it named before.
-func withTip(lastError string, size uint64, root string) string {
-	return withMark(witnessTip.ReplaceAllString(lastError, ""), fmt.Sprintf("; the witness last accepted mmr_size %d root %s", size, root))
-}
-
 // reanchored reports a delivery whose checkpoint was re-anchored.
 func reanchored(state cll.WitnessState) bool {
-	return state.Receipt == nil && strings.Contains(state.LastError, witnessReanchored)
-}
-
-// withMark is a delivery error carrying mark, within the stored error's
-// bound. An error too long to take it is replaced by the continuity
-// refusal's own marks, which are all the readers of a marked row need.
-func withMark(lastError, mark string) string {
-	if strings.Contains(lastError, mark) {
-		return lastError
-	}
-	if len(lastError)+len(mark) > cll.MaxReasonBytes {
-		lastError = withRearmed(WitnessFailureBody(409))
-	}
-	if len(lastError)+len(mark) > cll.MaxReasonBytes {
-		mark = mark[:cll.MaxReasonBytes-len(lastError)]
-		for !utf8.ValidString(mark) {
-			mark = mark[:len(mark)-1]
-		}
-	}
-	return lastError + mark
+	return state.Receipt == nil && marksOf(state).reanchored
 }
 
 // notReanchored is a definite reason a refused checkpoint is not re-anchored:
@@ -245,11 +210,10 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 			reason = "this log's store keeps no tree that capsulectl can prove it from"
 		case slices.ContainsFunc(rows[i+1:], func(r cll.WitnessState) bool { return r.WitnessID == service && (r.Receipt != nil || reanchored(r)) }):
 			reason = "a later checkpoint was delivered"
-		case !strings.Contains(row.LastError, witnessResent) && chainsOn(row, tipSize, tipRoot):
-			next := row
+		case !marksOf(row).resent && chainsOn(row, tipSize, tipRoot):
+			next := withMarks(row, func(m *rowMarks) { m.resent = true })
 			next.Permanent = false
 			next.NextAttemptAt = now.Truncate(time.Second)
-			next.LastError = withMark(row.LastError, witnessResent)
 			return true, store.CommitWitness(ctx, row.Attempts, next)
 		default:
 			statement, e = prove(ctx, row, tipSize, tipRoot)
@@ -261,7 +225,7 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 			}
 		}
 		if reason != "" {
-			if e = markReanchor(ctx, store, row, witnessNotReanchored+reason+"."); e != nil {
+			if e = markReanchor(ctx, store, row, markNotReanchored, reason); e != nil {
 				return false, e
 			}
 			continue
@@ -273,23 +237,24 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 		var answered *witness.HTTPError
 		switch {
 		case e != nil && errors.As(e, &answered) && !witness.IsRetryable(e):
-			if m := witnessTip.FindStringSubmatch(e.Error()); m != nil {
-				if newer, err := strconv.ParseUint(m[1], 10, 64); err == nil && newer > tipSize {
-					next := row
-					next.Attempts++
-					next.LastError = withTip(row.LastError, newer, m[2])
-					return true, store.CommitWitness(ctx, row.Attempts, next)
-				}
+			refusal := legacyMarks(e.Error())
+			if refusal.hasTip && refusal.tipSize > tipSize {
+				next := withMarks(row, func(m *rowMarks) { m.tipSize, m.tipRoot, m.hasTip = refusal.tipSize, refusal.tipRoot, true })
+				next.Attempts++
+				return true, store.CommitWitness(ctx, row.Attempts, next)
 			}
-			status := answeredStatusOf(e.Error())
-			return false, markReanchor(ctx, store, row, witnessNotReanchored+"the witness refused the re-anchor (HTTP "+status+").")
+			status := refusal.status
+			if status == "" {
+				status = "unknown"
+			}
+			return false, markReanchor(ctx, store, row, markNotReanchored, "the witness refused the re-anchor (HTTP "+status+")")
 		case e != nil:
 			return false, nil
 		}
 		if e = verifier.Verify(statement, receipt); e != nil {
-			return false, markReanchor(ctx, store, row, witnessNotReanchored+"the witness's receipt for the re-anchor did not verify.")
+			return false, markReanchor(ctx, store, row, markNotReanchored, "the witness's receipt for the re-anchor did not verify")
 		}
-		return true, markReanchor(ctx, store, row, witnessReanchored)
+		return true, markReanchor(ctx, store, row, markReanchored, "")
 	}
 	return false, nil
 }
@@ -302,21 +267,18 @@ func chainsOn(row cll.WitnessState, size uint64, root string) bool {
 }
 
 // markReanchor records a re-anchor's end on its row: an attempt, still
-// failed for good and without a receipt, with mark.
-func markReanchor(ctx context.Context, store cll.WitnessStateStore, row cll.WitnessState, mark string) error {
-	next := row
+// failed for good and without a receipt, with mark (and, for not-re-anchored,
+// the reason), the stored cause untouched.
+func markReanchor(ctx context.Context, store cll.WitnessStateStore, row cll.WitnessState, mark, reason string) error {
+	next := withMarks(row, func(m *rowMarks) {
+		if mark == markReanchored {
+			m.reanchored = true
+		} else {
+			m.notReanchored, m.notReanchoredReason = true, reason
+		}
+	})
 	next.Attempts++
-	next.LastError = withMark(row.LastError, mark)
 	return store.CommitWitness(ctx, row.Attempts, next)
-}
-
-// answeredStatusOf is the HTTP status a classified submit error says came
-// back, or "unknown".
-func answeredStatusOf(text string) string {
-	if m := witnessAnswered.FindStringSubmatch(text); m != nil {
-		return m[1]
-	}
-	return "unknown"
 }
 
 // witnessRows is every delivery row of a log that lists them, or the

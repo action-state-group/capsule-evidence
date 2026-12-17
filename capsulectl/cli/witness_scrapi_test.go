@@ -76,7 +76,7 @@ func scrapiDelivery(t *testing.T, p Profile, store cll.WitnessStateStore, server
 	require.NoError(t, e)
 	verifier, e := witnessVerifier(p)
 	require.NoError(t, e)
-	delivery, e := witness.NewDeliveryRunner(witness.DefaultDeliveryConfig(), selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}, map[string]witness.Submitter{"service-test": scrapiSubmitter{client}}, map[string]witness.Verifier{"service-test": verifier})
+	delivery, e := recordedRunner(selectedWitness{WitnessStateStore: store, id: "service-test", size: 1}, scrapiSubmitter{client}, verifier)
 	require.NoError(t, e)
 	return delivery
 }
