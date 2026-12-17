@@ -105,9 +105,11 @@ jobs:
       # prints the commit it resolved.
       - name: Install the Python verifiers
         run: |
-          py=$(bash scripts/python-verifiers.sh 2> >(tee "$RUNNER_TEMP/python-verifiers.log" >&2))
+          log="$RUNNER_TEMP/python-verifiers.log"
+          py=$(bash scripts/python-verifiers.sh 2>"$log") || { cat "$log" >&2; exit 1; }
+          cat "$log" >&2
           echo "CAPSULECTL_TEST_PYTHON=$py" >> "$GITHUB_ENV"
-          grep '^python-verifiers: checkpointed-local-log main ' "$RUNNER_TEMP/python-verifiers.log" >> "$GITHUB_STEP_SUMMARY"
+          grep '^python-verifiers: checkpointed-local-log main ' "$log" >> "$GITHUB_STEP_SUMMARY"
       - name: Test
         run: go test -count=1 -timeout 20m ./...
       - name: Test with the race detector
