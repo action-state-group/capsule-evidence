@@ -18,6 +18,12 @@ const (
 	// ({"keys": [...]}) or a bare array. The adapter never fetches
 	// /.well-known/ucp.
 	KeySetName = "ucp.keys"
+	// PlatformKeySetName names, under the trust policy's key_sets, the
+	// platform's keys that signed the AP2 checkout_mandate: a JWK Set or a
+	// bare keys[] array, kept apart from the merchant's KeySetName. With it
+	// the adapter verifies the mandate's compact JWS; without it the
+	// mandate's signature is NOT_CHECKED.
+	PlatformKeySetName = "ucp.platform_keys"
 	// PinKeysOrigin is the business origin (https://host[:port]) whose
 	// /.well-known/ucp served that copy. For a checkout it is also the origin
 	// the relying party's policy is asked about: the checkout does not name

@@ -1,0 +1,39 @@
+{
+  "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+  "format_version": "4",
+  "canonicalization_id": "jcs",
+  "action_id": "deal-7f3a1c-evt_2",
+  "action_type": "fyi",
+  "operator": "shop.example",
+  "developer": "shop.example/orders@1",
+  "timestamp": "2026-12-03T15:00:05Z",
+  "assurance": {
+    "effect_mode": "confirmed",
+    "attestation_mode": "self_attested",
+    "ledger_mode": "standalone"
+  },
+  "disposition": {
+    "verdict_class": "executed",
+    "decision": "accept",
+    "approver": "policy",
+    "human_disposed": false
+  },
+  "effect": {
+    "status": "confirmed",
+    "effect_attestation": "runtime_claimed",
+    "type": "commerce.order_entry",
+    "external_ref": "deal-7f3a1c",
+    "response_digest": "fb654c6d09f5ddd53f077b350ed6201f856f0db018dc421b19fc16335e265797"
+  },
+  "references": [
+    {
+      "type": "agent-action-capsule",
+      "digest_alg": "SHA-256",
+      "digest": "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7",
+      "citation_purpose": "acted_on"
+    }
+  ],
+  "capsule_id": "481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0",
+  "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a05820481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0584018ef8c1ea966043209fe55d060d7ad0fe3acebbf3803e69251df677d8b8a8cbd31482fb59309684a9035c6c29e0f28bbda37f80033ba3c3897ebd4e871f6170a",
+  "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
+}

@@ -9,6 +9,7 @@ These notes came with the store core (`go/store`, `rust/capsule-emit-store`, `py
 - `PORT-PARITY.md` and `PORT-PARITY.tsv` list where each exported Go name of the store
   package stands in the Rust and Python ports; `go/store/port_parity_test.go` checks the table.
 - `ADAPTERS.md` describes the foreign-evidence adapters in `go/store/adapter`.
+- `PROOFS.md` describes the proof-file builder and reader in `go/store/proofs`.
 
 ## Time markers
 

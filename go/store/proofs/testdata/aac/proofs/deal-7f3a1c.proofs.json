@@ -1,0 +1,26 @@
+{
+  "type": "record-proofs/1",
+  "record": {
+    "type": "agent-action-capsule",
+    "digest_alg": "SHA-256",
+    "digest": "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7"
+  },
+  "stamps": [
+    {
+      "checkpoint": "0oRYR6MBJwRYIA8521RjVPJWyZLHylS3IHOJO4FT-WNaqLLEo5B1-lZ-D6IBdGh0dHBzOi8vc2hvcC5leGFtcGxlAmdyZWNvcmRzoFiXp2RraW5kbmNsbC1jaGVja3BvaW50Z2NhZGVuY2UaAAFRgGhsb2dfc2l6ZQRpaXNzdWVkX2F0dDIwMjYtMTItMDVUMTI6MDA6MDBaaXByZXZfc2l6ZQBqY29tbWl0bWVudFgjgVggYa4qlRLMn7KK8DGPI6gtC0lJAO9mPuPJ-S2kOUitgBlvcHJldl9jb21taXRtZW50QFhA64gOzpsWRG6jcM0_MbAy95PQQSlxvde5ezutbuZW7wGlL4Rq8eYpdAnBl1ZE1vFgVzGSE9NoQXB-zj1a0oBpAg",
+      "inclusion_proof": "ggGCWCAt9lW7EMwUq9pZzc9jjANJ5jiSf7PhFolCtZUDj9lHbFggDrHx1Jx2v6kWyTUrc3H2pevPsuOK2H-BvZMlqKSqMq4",
+      "receipts": [
+        "0oRPowEnGQGLAQ-hBhprE_zeoRkBjKEggVhIgwQCglgg9i3WBUce8LENd71ckVJJoe7BK83kjs0YEQP9DuhMsJZYIGU-a3c9dhXBh9CriJsFVhoB6kjIA9_F9ouL_SlEHRoC9lhAbGZdEg1OwsdAmKxRYLPe-IHcgnRESeDCcIrwDg7JUIIUZINqTXKHMAEzAwCMKUa1uCcjmcZhhryD9LV5UXJTCw"
+      ]
+    }
+  ],
+  "countersignatures": [
+    {
+      "profile": "record-proofs/1",
+      "acceptance_digest": "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7",
+      "received_at": "2026-12-01T10:00:00Z",
+      "receiver": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e",
+      "sig": "bb4f31a1496d8511fab50ce590c4334b5bcd7e34148964be58d05d0d88674b127fa77f01f52a0863497e2640e244ca6aa67c971e551a00dc4732f8f200e5ca0a"
+    }
+  ]
+}
