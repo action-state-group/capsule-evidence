@@ -266,7 +266,12 @@ func TestSCRAPIPollFailures(t *testing.T) {
 	assert.Equal(t, "witness_not_found", reason)
 	assert.Contains(t, detail, "polling for its receipt")
 
+	reason, detail = WitnessFailure("hr", "scrapi+https://witness.example", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(http.StatusNotFound)})
+	assert.Equal(t, "witness_not_found", reason, "a 404 still being retried keeps the endpoint hint")
+	assert.Contains(t, detail, "check the checkpoint endpoint")
+
 	reason, detail = WitnessFailure("hr", "scrapi+https://witness.example", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(http.StatusAccepted)})
+	assert.Contains(t, detail, "Try again later.")
 	assert.Equal(t, "witness_unfinished", reason)
 	assert.Contains(t, detail, "did not complete the registration")
 	assert.NotContains(t, detail, "error")

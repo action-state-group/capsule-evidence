@@ -666,15 +666,19 @@ func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, s
 	n := WitnessAnsweredStatus(state)
 	switch {
 	case n == http.StatusNotFound && final:
-		return "witness_not_found", "the witness at " + host + " answered HTTP 404 while registering the checkpoint or polling for its receipt, so that endpoint is probably not a SCRAPI Transparency Service (or one that lost the registration): check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). " + next + fixAndRepublish(profile)
+		return "witness_not_found", "the witness at " + host + " answered HTTP 404 while registering the checkpoint or polling for its receipt, so that endpoint is probably not a SCRAPI Transparency Service, or the service lost the registration: check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). " + next + fixAndRepublish(profile)
 	case n >= 400 && n < 500 && final && n != http.StatusForbidden && n != http.StatusConflict:
 		return "witness_refused", fmt.Sprintf("the witness at %s answered HTTP %d: it refused the request, so check the checkpoint endpoint, token and public key in the profile. %s%s", host, n, next, fixAndRepublish(profile))
+	case n == http.StatusNotFound:
+		return "witness_not_found", fmt.Sprintf("the witness at %s answered HTTP 404, which may mean a wrong endpoint or a registration the service lost: try again later, and if it keeps happening check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). %s", host, next)
 	case n >= 400 && n < 500 && n != http.StatusForbidden && n != http.StatusConflict:
 		return "witness_retry", fmt.Sprintf("the witness at %s answered HTTP %d, which it may clear by itself: try again later. %s", host, n, next)
 	case n >= 200 && n < 400:
 		out := fmt.Sprintf("the witness at %s did not complete the registration (HTTP %d: still pending when capsulectl stopped polling, or nothing to poll). %s", host, n, next)
 		if final {
 			out += fixAndRepublish(profile)
+		} else {
+			out += " Try again later."
 		}
 		return "witness_unfinished", out
 	case n >= 500:
