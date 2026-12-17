@@ -575,6 +575,127 @@ func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, stri
 	return "witness_error", "pending: the witness answered with an error; " + WitnessRetryText()
 }
 
+// errDeliveryFailed is the class of a delivery failed for good: exit code 1,
+// and the text after it says why (WitnessFailure).
+var errDeliveryFailed = errors.New("checkpoint delivery permanently failed")
+
+// witnessFailureFor is WitnessFailure for a delivery the runner has held
+// back: a checkpoint not yet sent while an older one of the same witness is
+// failing and retried says that one's cause, since the runner sends nothing
+// newer until the older one has a receipt (a predecessor failed for good does
+// not hold it, selectedWitness.GetWitness).
+func witnessFailureFor(ctx context.Context, store cll.WitnessStateStore, profile, endpoint string, state cll.WitnessState) (string, string) {
+	if reason, detail := WitnessFailure(profile, endpoint, state); reason != "" || state.Attempts != 0 || !witnessIsSCRAPI(endpoint) || state.Receipt != nil {
+		return reason, detail
+	}
+	rows, e := witnessRows(ctx, store, state.WitnessID, state.CheckpointSize)
+	if e != nil {
+		return "", ""
+	}
+	// The runner holds a row until its predecessor in the checkpoint chain
+	// has a receipt: follow prev_size to the first row that has been tried.
+	bySize := make(map[uint64]*cll.WitnessState, len(rows))
+	for i, w := range rows {
+		if w.WitnessID == state.WitnessID {
+			bySize[w.CheckpointSize] = &rows[i]
+		}
+	}
+	var blocker *cll.WitnessState
+	seen := map[uint64]bool{state.CheckpointSize: true}
+	for cur := state; blocker == nil; {
+		record, e := checkpoint.ParseRecord(cur.Checkpoint)
+		if e != nil || record.PrevSize == 0 {
+			return "", ""
+		}
+		prev := bySize[record.PrevSize]
+		if prev == nil || seen[prev.CheckpointSize] || prev.Receipt != nil || failedForGood(*prev) || reanchored(*prev) {
+			return "", ""
+		}
+		seen[prev.CheckpointSize] = true
+		if prev.Attempts > 0 {
+			blocker = prev
+		}
+		cur = *prev
+	}
+	reason, detail := WitnessFailure(profile, endpoint, *blocker)
+	if reason == "" {
+		return "", ""
+	}
+	return reason, fmt.Sprintf("this checkpoint waits for checkpoint %d, which is not delivered yet: %s", blocker.CheckpointSize, detail)
+}
+
+// errNoDelivery is the class of a checkpoint with no delivery row for the
+// profile's current witness: exit code 1, as before.
+var errNoDelivery = errors.New("no delivery recorded")
+
+// witnessHostOf is the witness's scheme and host, the part of a configured
+// endpoint a failure may name: ServiceID refuses an endpoint with credentials,
+// a query or a fragment, and the path is left out because a holder may keep a
+// tenant name in it.
+func witnessHostOf(endpoint string) string {
+	u, e := url.Parse(witnessHTTPS(endpoint))
+	if e != nil || u.Host == "" {
+		return "the configured endpoint"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// WitnessFailure is a SCRAPI witness delivery's cause as a reason code and
+// one sentence for the person running capsulectl: which witness, what class
+// of failure, and what to do. It reads only the stored status, the fixed
+// not-reached and timed-out markers and the endpoint's host, never a
+// response body, token, key or request, so it is safe to print. It is empty
+// for a delivery with a receipt, one not yet sent, and for any other
+// binding, whose output is unchanged.
+func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, string) {
+	if !witnessIsSCRAPI(endpoint) || state.Receipt != nil || reanchored(state) || state.Attempts == 0 {
+		return "", ""
+	}
+	host := witnessHostOf(endpoint)
+	final := failedForGood(state)
+	next := "It is not sent again."
+	if !final {
+		next = "It is " + strings.TrimPrefix(WitnessRetryText(), "it is ")
+	}
+	switch {
+	case strings.Contains(state.LastError, WitnessNotReached):
+		return "witness_not_reached", "the witness at " + host + " could not be reached or sent no usable answer (connection refused, name not found, no network, or a reply that was not a valid SCRAPI response): check the checkpoint endpoint in the profile and that the service is running. " + next
+	case strings.Contains(state.LastError, WitnessTimedOut):
+		return "witness_timeout", "the witness at " + host + " was reached but did not answer in time: it or the network to it is slow, so try again later. " + next
+	}
+	n := WitnessAnsweredStatus(state)
+	switch {
+	case n == http.StatusNotFound && final:
+		return "witness_not_found", "the witness at " + host + " answered HTTP 404 while registering the checkpoint or polling for its receipt, so that endpoint is probably not a SCRAPI Transparency Service, or the service lost the registration: check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). " + next + fixAndRepublish(profile)
+	case n >= 400 && n < 500 && final && n != http.StatusForbidden && n != http.StatusConflict:
+		return "witness_refused", fmt.Sprintf("the witness at %s answered HTTP %d: it refused the request, so check the checkpoint endpoint, token and public key in the profile. %s%s", host, n, next, fixAndRepublish(profile))
+	case n == http.StatusNotFound:
+		return "witness_not_found", fmt.Sprintf("the witness at %s answered HTTP 404, which may mean a wrong endpoint or a registration the service lost: try again later, and if it keeps happening check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). %s", host, next)
+	case n >= 400 && n < 500 && n != http.StatusForbidden && n != http.StatusConflict:
+		return "witness_retry", fmt.Sprintf("the witness at %s answered HTTP %d, which it may clear by itself: try again later. %s", host, n, next)
+	case n >= 200 && n < 400:
+		out := fmt.Sprintf("the witness at %s did not complete the registration (HTTP %d: still pending when capsulectl stopped polling, or nothing to poll). %s", host, n, next)
+		if final {
+			out += fixAndRepublish(profile)
+		} else {
+			out += " Try again later."
+		}
+		return "witness_unfinished", out
+	case n >= 500:
+		return "witness_unavailable", fmt.Sprintf("the witness at %s answered HTTP %d, a server error: the service, or a proxy in front of it, is failing, so try again later; if it keeps happening, check the endpoint URL. %s", host, n, next)
+	}
+	// A 403 or a continuity refusal (409) keeps the words hosts already read.
+	return WitnessPendingReason(state, endpoint)
+}
+
+// fixAndRepublish is the way on from a delivery that is never sent again: a
+// checkpoint's delivery belongs to the endpoint and key it was cut for
+// (ServiceID) and a failed row is not sent again, so a corrected profile
+// takes the next checkpoint, not this one.
+func fixAndRepublish(profile string) string {
+	return " After correcting the profile (`capsulectl profile update --profile " + profile + "`), the next checkpoint, cut with `capsulectl --profile " + profile + " cll checkpoint create` after a new entry and published with `capsulectl --profile " + profile + " cll checkpoint publish --checkpoint <its size>`, is sent with the corrected settings; this one is not."
+}
+
 // A scoped view prevents one command from delivering unrelated checkpoint rows.
 // It still shows the selected row's older, due, never-receipted rows of the
 // same witness: the witness refuses a checkpoint whose predecessor it has not
@@ -884,6 +1005,9 @@ func addCheckpointCommands(logs *cobra.Command) {
 				store = backendFor(p).WitnessStore(p)
 			}
 			state, e := store.GetWitness(c.Context(), service, size)
+			if errors.Is(e, cll.ErrNotFound) && witnessIsSCRAPI(p.Checkpoint.Endpoint) {
+				return Hint(errNoDelivery, "checkpoint "+strconv.FormatUint(size, 10)+" has no delivery to the witness the profile names: check the --checkpoint size, or it was cut before the endpoint or witness key changed (a delivery belongs to the endpoint and key its checkpoint was cut for)")
+			}
 			if e != nil {
 				return e
 			}
@@ -903,12 +1027,16 @@ func addCheckpointCommands(logs *cobra.Command) {
 				return e
 			}
 			result := witnessResult(p.Checkpoint.Endpoint, state)
+			reason, detail := witnessFailureFor(c.Context(), store, p.Name, p.Checkpoint.Endpoint, state)
+			if reason != "" {
+				result["reason"], result["detail"] = reason, detail
+			}
 			result["log_id"] = record.LogID
 			if e = Output(c, result); e != nil {
 				return e
 			}
 			if publish {
-				return deliveryOutcome(state)
+				return deliveryOutcome(detail, state)
 			}
 			return nil
 		}}
@@ -921,12 +1049,18 @@ func addCheckpointCommands(logs *cobra.Command) {
 // done with a receipt or re-anchored (the witness has moved on to it),
 // pending while it is retried (a continuity refusal due for its re-arm or
 // its re-anchor included), failed when it never will be.
-func deliveryOutcome(state cll.WitnessState) error {
+func deliveryOutcome(detail string, state cll.WitnessState) error {
 	switch {
 	case state.Receipt != nil, reanchored(state):
 		return nil
 	case failedForGood(state):
-		return errors.New("checkpoint delivery permanently failed")
+		if detail != "" {
+			return Hint(errDeliveryFailed, detail)
+		}
+		return errDeliveryFailed
+	}
+	if detail != "" {
+		return Hint(ErrPending, detail)
 	}
 	return ErrPending
 }

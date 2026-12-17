@@ -224,7 +224,7 @@ func TestAPersistentContinuityRefusalIsReanchored(t *testing.T) {
 	assert.Equal(t, "witness_error", reason)
 	assert.Equal(t, fmt.Sprintf("not delivered: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); capsulectl re-anchored it, proving it again from that checkpoint (mmr_size %d), so later checkpoints are delivered; the receipt for the re-anchor is not kept.", first.MMRSize), text)
 	assert.Equal(t, "re-anchored", witnessResult(testWitness, got)["state"])
-	assert.NoError(t, deliveryOutcome(got))
+	assert.NoError(t, deliveryOutcome("", got))
 	for _, size := range l.sizes[3:] {
 		later := row(t, l.store, size)
 		require.NotNil(t, later.Receipt, "checkpoint %d has its receipt", size)
@@ -321,7 +321,7 @@ func TestAReanchorThatTimesOutHoldsLaterRows(t *testing.T) {
 		assert.Equal(t, "witness_error", reason)
 		assert.Equal(t, "pending: the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); capsulectl proves it again from that checkpoint at a later capsulectl run, and later checkpoints wait for it.", text)
 		assert.Equal(t, "pending", witnessResult(testWitness, got)["state"])
-		assert.ErrorIs(t, deliveryOutcome(got), ErrPending)
+		assert.ErrorIs(t, deliveryOutcome("", got), ErrPending)
 		for _, size := range l.sizes[3:] {
 			assert.Zero(t, row(t, l.store, size).Attempts, "checkpoint %d waits unsent", size)
 		}
