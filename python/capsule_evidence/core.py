@@ -661,6 +661,41 @@ def _with_resolved_ledger(fn: Any, ledger: Any, args: tuple, kwargs: dict, *, en
     raise AssertionError("unreachable")  # pragma: no cover
 
 
+
+#: Effect-dict keys ``seal()`` carries into the Effect Record. ``response_digest`` is
+#: absent on purpose: seal() derives it from ``agent_output`` (or ``confirms``) for a
+#: ``confirmed`` effect, with the call's salt when ``salt_digests`` is on, so a
+#: caller-supplied one could bypass the salt or contradict the output.
+EFFECT_KEYS = frozenset(
+    {"type", "status", "request_digest", "external_ref", "irreversibility_class", "effect_attestation"}
+)
+_EFFECT_STRING_KEYS = ("external_ref", "irreversibility_class", "effect_attestation")
+
+
+def validate_effect_keys(effect: dict[str, Any]) -> None:
+    """Refuse an effect dict key ``seal()`` would drop, and a non-string value.
+
+    Raises ``ValueError`` naming each unknown key and ``TypeError`` for a
+    non-string ``external_ref``, ``irreversibility_class`` or
+    ``effect_attestation`` (the Effect Record does not check them, and a record
+    holding one fails verification). A ``planned`` effect with an
+    ``effect_attestation`` raises ``InvariantError``, as ``build_capsule`` does,
+    so a caller that configures effects up front (the ADK adapter) learns it then.
+    """
+    unknown = sorted(str(k) for k in effect if k not in EFFECT_KEYS)
+    if unknown:
+        raise ValueError(
+            f"effect has key(s) seal() does not carry: {', '.join(unknown)}; "
+            f"allowed: {', '.join(sorted(EFFECT_KEYS))}"
+        )
+    for key in _EFFECT_STRING_KEYS:
+        value = effect.get(key)
+        if value is not None and not isinstance(value, str):
+            raise TypeError(f"effect.{key} must be a string, not {type(value).__name__}")
+    if effect.get("status") == "planned" and effect.get("effect_attestation") is not None:
+        raise InvariantError("effect.status 'planned' takes no effect_attestation: nothing has been done to attest")
+
+
 def _emit_capsule_at(
     action: str,
     operator: str = "",
@@ -711,10 +746,14 @@ def _emit_capsule_at(
         model: Dict with ``"provider"`` and ``"model_id"`` keys.
         verdict: Disposition verdict_class (e.g. ``"executed"``, ``"blocked"``),
             or ``None`` to leave ``verdict_class`` absent.
-        effect: Effect dict with ``"type"`` and ``"status"`` (and optional ``"autonomy"``
-            and ``"request_digest"``, the digest of the request a decider is asked to dispose;
+        effect: Effect dict with ``"type"`` and ``"status"`` and, optionally,
+            ``"request_digest"`` (the digest of the request a decider is asked to dispose;
             agent-action-capsule's Effect Record carries it and a ``supersedes`` closure must
-            repeat it, see :func:`capsule_evidence.approval.seal_approval`).
+            repeat it, see :func:`capsule_evidence.approval.seal_approval`),
+            ``"external_ref"`` (a join key for later outcomes),
+            ``"irreversibility_class"`` and ``"effect_attestation"`` (strings). Any
+            other key raises ``ValueError`` naming it; ``response_digest`` is derived here
+            for a ``confirmed`` effect (salted when ``salt_digests`` is on), never passed in.
         confirms: capsule_id of the prior capsule this one follows up. A
             capsule already in ``ledger`` is this stream's own record, so it
             becomes ``chain.parent_capsule_id``. Any other capsule belongs to
@@ -954,6 +993,7 @@ def _emit_capsule_at(
 
     effect_record: EffectRecord | None = None
     if effect is not None:
+        validate_effect_keys(effect)
         eff_status = effect.get("status", "dispatched")
         response_digest: str | None = None
         if eff_status == "confirmed":
@@ -971,6 +1011,9 @@ def _emit_capsule_at(
             status=eff_status,
             request_digest=effect.get("request_digest"),
             response_digest=response_digest,
+            external_ref=effect.get("external_ref"),
+            irreversibility_class=effect.get("irreversibility_class"),
+            effect_attestation=effect.get("effect_attestation"),
         )
 
     disposition = Disposition(

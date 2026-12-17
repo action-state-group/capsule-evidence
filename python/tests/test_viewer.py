@@ -318,7 +318,7 @@ def test_quickstart_view_never_calls_a_dispatched_effect_applied(tmp_path, capsy
     confirmed = _quickstart_seal(
         ledger,
         verdict="confirmed",
-        effect={"type": "write_order", "status": "confirmed", "response_digest": "ab" * 32},
+        effect={"type": "write_order", "status": "confirmed"},
         confirms=sent.capsule_id,
     )
     assert main(["ledger", "view", ledger]) == 0
