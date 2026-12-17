@@ -76,17 +76,14 @@ func TestSCRAPIFailureNamesTheCause(t *testing.T) {
 			host, e := url.Parse(witnessHTTPS(p.Checkpoint.Endpoint))
 			require.NoError(t, e)
 
-			reason, detail := WitnessFailure(p.Checkpoint.Endpoint, state)
+			reason, detail := WitnessFailure("hr", p.Checkpoint.Endpoint, state)
 			assert.Equal(t, c.reason, reason)
 			assert.Contains(t, detail, "the witness at https://"+host.Host+" ")
 			for _, want := range c.contains {
 				assert.Contains(t, detail, want)
 			}
 
-			// publish and status print the same state, so the same words.
 			result := witnessResult(p.Checkpoint.Endpoint, state)
-			assert.Equal(t, c.reason, result["reason"])
-			assert.Equal(t, detail, result["detail"])
 
 			err := deliveryOutcome(detail, state)
 			require.Error(t, err)
@@ -121,7 +118,7 @@ func TestSCRAPIFailedForGoodSendsNothingOnRetry(t *testing.T) {
 	again := deliver()
 	assert.Equal(t, sent, requests.Load(), "a failed row is not sent again")
 	assert.Equal(t, state.Attempts, again.Attempts)
-	reason, _ := WitnessFailure(p.Checkpoint.Endpoint, again)
+	reason, _ := WitnessFailure("hr", p.Checkpoint.Endpoint, again)
 	assert.Equal(t, "witness_not_found", reason)
 }
 
@@ -131,28 +128,28 @@ func TestSCRAPIFailedForGoodSendsNothingOnRetry(t *testing.T) {
 func TestWitnessFailureOtherStates(t *testing.T) {
 	endpoint := "scrapi+https://witness.example"
 	timedOut := cll.WitnessState{Attempts: 1, LastError: WitnessTimedOut}
-	reason, detail := WitnessFailure(endpoint, timedOut)
+	reason, detail := WitnessFailure("hr", endpoint, timedOut)
 	assert.Equal(t, "witness_timeout", reason)
 	assert.Contains(t, detail, "https://witness.example")
 	assert.Contains(t, detail, "did not answer in time")
 
-	reason, _ = WitnessFailure(endpoint, cll.WitnessState{})
+	reason, _ = WitnessFailure("hr", endpoint, cll.WitnessState{})
 	assert.Empty(t, reason, "never sent")
-	reason, detail = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(403)})
+	reason, detail = WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(403)})
 	assert.Equal(t, "refused", reason, "a 403 keeps WitnessPendingReason's words")
 	assert.Contains(t, detail, "HTTP 403")
-	reason, detail = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(409)})
+	reason, detail = WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(409)})
 	assert.Equal(t, "witness_error", reason, "a continuity refusal keeps its own words")
 	assert.Contains(t, detail, "HTTP 409")
-	reason, detail = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(429)})
+	reason, detail = WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(429)})
 	assert.Equal(t, "witness_retry", reason, "a retried 4xx is not called a wrong profile")
 	assert.Contains(t, detail, "HTTP 429")
 	assert.NotContains(t, detail, "token")
-	reason, _ = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, Receipt: &cll.WitnessReceiptState{}})
+	reason, _ = WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, Receipt: &cll.WitnessReceiptState{}})
 	assert.Empty(t, reason, "delivered")
 
 	// The plain https binding's output is unchanged.
-	reason, _ = WitnessFailure("https://witness.example", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
+	reason, _ = WitnessFailure("hr", "https://witness.example", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
 	assert.Empty(t, reason)
 	err := deliveryOutcome("", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
 	assert.EqualError(t, err, "checkpoint delivery permanently failed")
@@ -221,8 +218,8 @@ func TestSCRAPISuccessShowsNoFailure(t *testing.T) {
 	require.NoError(t, e)
 	result := witnessResult(p.Checkpoint.Endpoint, state)
 	assert.Equal(t, "verified", result["state"])
-	assert.NotContains(t, result, "reason")
-	assert.NotContains(t, result, "detail")
+	reason, _ := WitnessFailure("hr", p.Checkpoint.Endpoint, state)
+	assert.Empty(t, reason)
 	assert.NoError(t, deliveryOutcome("", state))
 }
 
@@ -238,10 +235,39 @@ func TestWitnessFailureForAHeldBackCheckpoint(t *testing.T) {
 	require.NoError(t, e)
 	require.Zero(t, got.Attempts, "the newer row waits")
 
-	reason, detail := witnessFailureFor(t.Context(), store, endpoint, got)
+	reason, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, got)
 	assert.Equal(t, "witness_unavailable", reason)
 	assert.Contains(t, detail, fmt.Sprintf("waits for checkpoint %d", rows[0].CheckpointSize))
 	assert.Contains(t, detail, "HTTP 503")
-	reason, _ = witnessFailureFor(t.Context(), store, "https://witness.example", got)
+	reason, _ = witnessFailureFor(t.Context(), store, "hr", "https://witness.example", got)
 	assert.Empty(t, reason, "the plain https binding is unchanged")
+}
+
+// A registration the witness accepted and then answered 404 for at the poll
+// is failed for good and named as such, and one still running when polling
+// stopped says it is unfinished, not an error.
+func TestSCRAPIPollFailures(t *testing.T) {
+	p, store, _, _, _ := scrapiFixture(t)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.Header().Set("Location", "/operations/1")
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	p.Checkpoint.Endpoint = "scrapi+" + server.URL
+	_, e := scrapiDelivery(t, p, store, server).RunOnce(t.Context(), time.Now().UTC().Add(time.Hour), 1)
+	require.NoError(t, e)
+	state, e := store.GetWitness(t.Context(), "service-test", 1)
+	require.NoError(t, e)
+	reason, detail := WitnessFailure("hr", p.Checkpoint.Endpoint, state)
+	assert.Equal(t, "witness_not_found", reason)
+	assert.Contains(t, detail, "polling for its receipt")
+
+	reason, detail = WitnessFailure("hr", "scrapi+https://witness.example", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(http.StatusAccepted)})
+	assert.Equal(t, "witness_pending", reason)
+	assert.Contains(t, detail, "had not finished it")
+	assert.NotContains(t, detail, "error")
 }

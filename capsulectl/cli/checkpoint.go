@@ -584,28 +584,42 @@ var errDeliveryFailed = errors.New("checkpoint delivery permanently failed")
 // failing and retried says that one's cause, since the runner sends nothing
 // newer until the older one has a receipt (a predecessor failed for good does
 // not hold it, selectedWitness.GetWitness).
-func witnessFailureFor(ctx context.Context, store cll.WitnessStateStore, endpoint string, state cll.WitnessState) (string, string) {
-	if reason, detail := WitnessFailure(endpoint, state); reason != "" || state.Attempts != 0 || !witnessIsSCRAPI(endpoint) || state.Receipt != nil {
+func witnessFailureFor(ctx context.Context, store cll.WitnessStateStore, profile, endpoint string, state cll.WitnessState) (string, string) {
+	if reason, detail := WitnessFailure(profile, endpoint, state); reason != "" || state.Attempts != 0 || !witnessIsSCRAPI(endpoint) || state.Receipt != nil {
 		return reason, detail
 	}
 	rows, e := witnessRows(ctx, store, state.WitnessID, state.CheckpointSize)
 	if e != nil {
 		return "", ""
 	}
-	var oldest *cll.WitnessState
+	// The runner holds a row until its predecessor in the checkpoint chain
+	// has a receipt: follow prev_size to the first row that has been tried.
+	bySize := make(map[uint64]*cll.WitnessState, len(rows))
 	for i, w := range rows {
-		if w.WitnessID == state.WitnessID && w.CheckpointSize < state.CheckpointSize && w.Receipt == nil && w.Attempts > 0 && !failedForGood(w) && !reanchored(w) && (oldest == nil || w.CheckpointSize < oldest.CheckpointSize) {
-			oldest = &rows[i]
+		if w.WitnessID == state.WitnessID {
+			bySize[w.CheckpointSize] = &rows[i]
 		}
 	}
-	if oldest == nil {
-		return "", ""
+	var blocker *cll.WitnessState
+	for cur := state; blocker == nil; {
+		record, e := checkpoint.ParseRecord(cur.Checkpoint)
+		if e != nil || record.PrevSize == 0 {
+			return "", ""
+		}
+		prev := bySize[record.PrevSize]
+		if prev == nil || prev.Receipt != nil || failedForGood(*prev) || reanchored(*prev) {
+			return "", ""
+		}
+		if prev.Attempts > 0 {
+			blocker = prev
+		}
+		cur = *prev
 	}
-	reason, detail := WitnessFailure(endpoint, *oldest)
+	reason, detail := WitnessFailure(profile, endpoint, *blocker)
 	if reason == "" {
 		return "", ""
 	}
-	return reason, fmt.Sprintf("this checkpoint waits for checkpoint %d, which is not delivered yet: %s", oldest.CheckpointSize, detail)
+	return reason, fmt.Sprintf("this checkpoint waits for checkpoint %d, which is not delivered yet: %s", blocker.CheckpointSize, detail)
 }
 
 // errNoDelivery is the class of a checkpoint with no delivery row for the
@@ -631,7 +645,7 @@ func witnessHostOf(endpoint string) string {
 // response body, token, key or request, so it is safe to print. It is empty
 // for a delivery with a receipt, one not yet sent, and for any other
 // binding, whose output is unchanged.
-func WitnessFailure(endpoint string, state cll.WitnessState) (string, string) {
+func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, string) {
 	if !witnessIsSCRAPI(endpoint) || state.Receipt != nil || reanchored(state) || state.Attempts == 0 {
 		return "", ""
 	}
@@ -643,18 +657,20 @@ func WitnessFailure(endpoint string, state cll.WitnessState) (string, string) {
 	}
 	switch {
 	case strings.Contains(state.LastError, WitnessNotReached):
-		return "witness_not_reached", "the witness at " + host + " could not be reached (connection refused, name not found or no network): check the checkpoint endpoint in the profile and that the service is running. " + next
+		return "witness_not_reached", "the witness at " + host + " could not be reached or sent no usable answer (connection refused, name not found, no network, or a reply that was not a valid SCRAPI response): check the checkpoint endpoint in the profile and that the service is running. " + next
 	case strings.Contains(state.LastError, WitnessTimedOut):
 		return "witness_timeout", "the witness at " + host + " was reached but did not answer in time: it or the network to it is slow, so try again later. " + next
 	}
 	n := WitnessAnsweredStatus(state)
 	switch {
 	case n == http.StatusNotFound && final:
-		return "witness_not_found", "the witness at " + host + " answered HTTP 404 while registering the checkpoint or polling for its receipt, so that endpoint is probably not a SCRAPI Transparency Service: check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). " + next + fixAndRepublish
+		return "witness_not_found", "the witness at " + host + " answered HTTP 404 while registering the checkpoint or polling for its receipt, so that endpoint is probably not a SCRAPI Transparency Service (or one that lost the registration): check the checkpoint endpoint and its binding (a capsule-anchor witness takes a plain https:// endpoint, without scrapi+). " + next + fixAndRepublish(profile)
 	case n >= 400 && n < 500 && final && n != http.StatusForbidden && n != http.StatusConflict:
-		return "witness_refused", fmt.Sprintf("the witness at %s answered HTTP %d: it refused the request, so check the checkpoint endpoint, token and public key in the profile. %s%s", host, n, next, fixAndRepublish)
+		return "witness_refused", fmt.Sprintf("the witness at %s answered HTTP %d: it refused the request, so check the checkpoint endpoint, token and public key in the profile. %s%s", host, n, next, fixAndRepublish(profile))
 	case n >= 400 && n < 500 && n != http.StatusForbidden && n != http.StatusConflict:
 		return "witness_retry", fmt.Sprintf("the witness at %s answered HTTP %d, which it may clear by itself: try again later. %s", host, n, next)
+	case n == http.StatusAccepted:
+		return "witness_pending", fmt.Sprintf("the witness at %s accepted the registration (HTTP 202) but had not finished it when capsulectl stopped polling for its receipt; it is checked again later. %s", host, next)
 	case n >= 500:
 		return "witness_unavailable", fmt.Sprintf("the witness at %s answered HTTP %d, a server error: the service, or a proxy in front of it, is failing, so try again later; if it keeps happening, check the endpoint URL. %s", host, n, next)
 	}
@@ -666,7 +682,9 @@ func WitnessFailure(endpoint string, state cll.WitnessState) (string, string) {
 // checkpoint's delivery belongs to the endpoint and key it was cut for
 // (ServiceID) and a failed row is not sent again, so a corrected profile
 // takes the next checkpoint, not this one.
-const fixAndRepublish = " After correcting the profile (`capsulectl profile update`), the next checkpoint, cut with `capsulectl cll checkpoint create` after a new entry and published with `capsulectl cll checkpoint publish --checkpoint <its size>`, is sent with the corrected settings; this one is not."
+func fixAndRepublish(profile string) string {
+	return " After correcting the profile (`capsulectl profile update --profile " + profile + "`), the next checkpoint, cut with `capsulectl --profile " + profile + " cll checkpoint create` after a new entry and published with `capsulectl --profile " + profile + " cll checkpoint publish --checkpoint <its size>`, is sent with the corrected settings; this one is not."
+}
 
 // A scoped view prevents one command from delivering unrelated checkpoint rows.
 // It still shows the selected row's older, due, never-receipted rows of the
@@ -788,9 +806,6 @@ func witnessResult(endpoint string, state cll.WitnessState) map[string]any {
 		status = "verified"
 	}
 	out := map[string]any{"state": status, "attempts": state.Attempts, "next_attempt_at": state.NextAttemptAt, "receipt": state.Receipt}
-	if reason, detail := WitnessFailure(endpoint, state); reason != "" {
-		out["reason"], out["detail"] = reason, detail
-	}
 	if r := state.Receipt; r != nil && r.LeafIndex != nil && r.TreeSize != nil {
 		out["witness"] = map[string]any{
 			"ts_url": strings.TrimRight(endpoint, "/"), "entry_hash": r.EntryHash,
@@ -1002,7 +1017,7 @@ func addCheckpointCommands(logs *cobra.Command) {
 				return e
 			}
 			result := witnessResult(p.Checkpoint.Endpoint, state)
-			reason, detail := witnessFailureFor(c.Context(), store, p.Checkpoint.Endpoint, state)
+			reason, detail := witnessFailureFor(c.Context(), store, p.Name, p.Checkpoint.Endpoint, state)
 			if reason != "" {
 				result["reason"], result["detail"] = reason, detail
 			}
