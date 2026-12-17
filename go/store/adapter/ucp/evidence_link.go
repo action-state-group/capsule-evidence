@@ -138,6 +138,20 @@ func setOf(typ any, kind string) ruleSet {
 	return setNone
 }
 
+// purposeProblem is the 2026-12-16 rule that every entry of a record's
+// references is cited acted_on (§6); the 2026-12-06 note has no such rule.
+func purposeProblem(set ruleSet, refs []any) string {
+	if set != setNeutral {
+		return ""
+	}
+	for i, rv := range refs {
+		if rm, _ := rv.(map[string]any); rm["citation_purpose"] != "acted_on" {
+			return fmt.Sprintf("references[%d] is not cited acted_on", i)
+		}
+	}
+	return ""
+}
+
 // typeProblem is the role row's problem for a record whose effect.type is not
 // kind's name under any version, or whose names are not the anchor's: a deal
 // whose records mix the two sets of names matches neither version.
@@ -949,7 +963,11 @@ func (e *elCheck) termsRows(r ref, dealID string) {
 	eff, _ := c.m["effect"].(map[string]any)
 	refs, _ := c.m["references"].([]any)
 	var problems []string
-	if p := typeProblem(eff["type"], "terms", setOf(eff["type"], "terms"), setNone); p != "" {
+	termsSet := setOf(eff["type"], "terms")
+	if p := typeProblem(eff["type"], "terms", termsSet, setNone); p != "" {
+		problems = append(problems, p)
+	}
+	if p := purposeProblem(termsSet, refs); p != "" {
 		problems = append(problems, p)
 	}
 	if eff["status"] != "confirmed" {
@@ -1135,6 +1153,16 @@ func (e *elCheck) order() {
 			}
 		}
 	}
+	if anchor == setNone {
+		// Without the deal capsule the entries still have to agree with each other.
+		for _, en := range entries {
+			if m := e.peek(en.ref); m != nil {
+				if anchor = recordSet(m, "order_entry"); anchor != setNone {
+					break
+				}
+			}
+		}
+	}
 	var deal *capsule
 	if hasDealRef && why == "" {
 		deal = e.resolve("deal", dealRef)
@@ -1164,6 +1192,16 @@ func (e *elCheck) chain(dealID string, held map[string]any, dealResolved bool, r
 	if e.mixed {
 		e.add(PropELChain, adapter.Fail, methodELChain, "the order's records mix ucp.* and commerce.* names: they match neither version", nil)
 		return
+	}
+	// A deal that fails its role (names and shape that agree with no version)
+	// is no chain, with or without a held checkout.
+	if dealResolved {
+		for _, r := range e.out {
+			if r.DetailFields["check"] == PropELDealRole && r.Status == adapter.Fail {
+				e.add(PropELChain, adapter.Fail, methodELChain, "the deal capsule fails its role: "+r.Detail, nil)
+				return
+			}
+		}
 	}
 	if held == nil {
 		e.add(PropELChain, adapter.NotChecked, methodELChain, "no completed checkout was supplied ("+RecordedCheckout+"): records and links are verified, the buyer's authorization is not", nil)
@@ -1232,7 +1270,8 @@ func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, terms
 	if eff["external_ref"] != dealID {
 		problems = append(problems, "effect.external_ref is not the deal id")
 	}
-	if d, _ := eff["response_digest"].(string); !hex64.MatchString(d) {
+	responseDigest, _ := eff["response_digest"].(string)
+	if !hex64.MatchString(responseDigest) {
 		problems = append(problems, "effect.response_digest is not a digest")
 	}
 	refs, _ := c.m["references"].([]any)
@@ -1242,7 +1281,7 @@ func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, terms
 		if _, has := eff["request_digest"]; has {
 			problems = append(problems, "a commerce.deal capsule carries a request_digest: the mandate is a typed reference, so the names and the shape match neither version")
 		}
-		deal = readDealRefs(refs, eff["response_digest"])
+		deal = readDealRefs(refs, responseDigest)
 		problems = append(problems, deal.problems...)
 		if held != nil && !ap2Negotiated(held) && deal.mandate != nil {
 			problems = append(problems, "the deal cites an AP2 mandate but the checkout carries none")
@@ -1344,7 +1383,7 @@ type dealRefs struct {
 // terms capsule, exactly one protocol reference equal to response_digest and
 // of the protocol this reader reads (UCP), and at most one approval proof;
 // every entry is cited acted_on.
-func readDealRefs(refs []any, response any) dealRefs {
+func readDealRefs(refs []any, response string) dealRefs {
 	var out dealRefs
 	var capsules, protocols, proofs []map[string]any
 	for i, rv := range refs {
@@ -1353,11 +1392,15 @@ func readDealRefs(refs []any, response any) dealRefs {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not an object", i))
 			continue
 		}
-		if k, bad := extraKey(rm, "type", "digest_alg", "digest", "citation_purpose", "uri"); bad {
-			out.problems = append(out.problems, fmt.Sprintf("references[%d] has an unexpected member %s", i, quote(k)))
+		// Other members are AAC's own reference metadata (such as retention),
+		// which AAC's verifier checks; the extension reads identity and purpose.
+		if typ, _ := rm["type"].(string); typ == "" {
+			out.problems = append(out.problems, fmt.Sprintf("references[%d] has no type", i))
+			continue
 		}
 		if rm["digest_alg"] != "SHA-256" || !isHex64(rm["digest"]) {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not a SHA-256 typed digest reference", i))
+			continue
 		}
 		if rm["citation_purpose"] != "acted_on" {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not cited acted_on", i))
@@ -1414,6 +1457,9 @@ func (e *elCheck) entryRows(c *capsule, kind, id, dealID string, deal *capsule, 
 
 	var problems []string
 	set := setOf(eff["type"], "order_entry")
+	if p := purposeProblem(set, refs); p != "" {
+		problems = append(problems, p)
+	}
 	if p := typeProblem(eff["type"], "order_entry", set, anchor); p != "" {
 		problems = append(problems, p)
 		if set != setNone {
@@ -1477,20 +1523,20 @@ func evidenceLinkProperties() []adapter.Property {
 		{PropELProfile, methodELProfile, "the retained profile is the transaction origin's and its config is well formed; a record_kids entry that is not an Ed25519 or ML-DSA record key is passed over (NOT_CHECKED without a profile)"},
 		{PropELMandateMatch, methodELMandate, "the member equals the one in the mandate's embedded checkout (compared; never a buyer authorization)"},
 		{PropELMandateSig, methodELMandateSig, "the mandate's compact JWS verifies under the platform key set the caller supplied (FAIL: it does not, or its header is unusable; NOT_CHECKED: no platform key set, an unreadable one, an SD-JWT (UCP's usual mandate form, SD-JWT with key binding, is not read: PASS applies only to a plain compact JWS), or an unsupported key type)"},
-		{PropELChain, methodELChain, "order.id, checkout_id and deal_id agree with a held completed checkout (NOT_CHECKED without one)"},
+		{PropELChain, methodELChain, "order.id, checkout_id and deal_id agree with a held completed checkout (NOT_CHECKED without one); FAIL, with or without one, when the deal capsule fails its role or the order's records mix the ucp.* and commerce.* names"},
 		{PropELResolved, methodELResolved, "the caller supplied the capsule a reference names (NOT_CHECKED: unresolved)"},
 		{PropELCapsuleID, methodELCapsuleID, "the supplied capsule recomputes to the reference's digest"},
 		{PropELSignature, methodELSignature, "the producer envelope verifies over the recomputed capsule_id (NOT_CHECKED: an ML-DSA envelope no record key matches, unless key_id cannot name the key its signature names: FAIL)"},
 		{PropELKeyID, methodELKeyID, "key_id names the key the envelope verified under"},
 		{PropELAttribution, methodELAttribution, "that key is one of config.record_kids in the retained profile (NOT_CHECKED: signed by a key the profile does not name; FAIL: key_id was rewritten)"},
 		{PropELTermsOrigin, methodELTerms, "a per-buyer reference is on the merchant's checkout origin (NOT_CHECKED: unresolved)"},
-		{PropELTermsRole, methodELTerms, "the terms capsule has the effect-table shape of ucp.terms"},
+		{PropELTermsRole, methodELTerms, "the terms capsule has the effect-table shape of commerce.terms (2026-12-16) or ucp.terms (2026-12-06)"},
 		{PropELTermsStanding, methodELTerms, "the terms reference is the profile's sealed_terms, or a per-buyer capsule citing it"},
 		{PropELTermsDocument, methodELTerms, "the JCS digest of the supplied terms file is the capsule's response_digest (NOT_CHECKED without the file: unresolved)"},
-		{PropELDealRole, methodELDeal, "the deal capsule has the effect-table shape of ucp.deal"},
+		{PropELDealRole, methodELDeal, "the deal capsule has the effect-table shape of commerce.deal (2026-12-16: one protocol reference, an optional approval proof, no request_digest) or ucp.deal (2026-12-06: the mandate in request_digest), and its terms capsule has the same names"},
 		{PropELDealCheckout, methodELDeal, "the deal capsule commits to the held completed checkout"},
 		{PropELDealTerms, methodELDeal, "the deal capsule cites the checkout's terms capsule"},
-		{PropELDealMandate, methodELDeal, "the deal capsule's request_digest is the JSON digest of the supplied mandate string"},
+		{PropELDealMandate, methodELDeal, "the deal capsule's mandate (the ap2.checkout_mandate reference of commerce.deal, the request_digest of ucp.deal) is the JSON digest of the supplied mandate string (NOT_CHECKED, as no approval proof, for a commerce.deal that cites none)"},
 		{PropELRecordDealLink, methodELEntry, "each record cites the order's deal capsule"},
 		{PropELRecordEntry, methodELEntry, "each record commits to its entry exactly as the snapshot shows it"},
 	}

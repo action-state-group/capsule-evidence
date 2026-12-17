@@ -133,6 +133,22 @@ func newLegacyWorld(t testing.TB) *elWorld {
 	return w
 }
 
+// editUnsigned changes the deal capsule and gives it its recomputed capsule_id
+// without signing it, for a capsule AAC's own builder would refuse; the order
+// member cites the new id.
+func (w *elWorld) editUnsigned(t testing.TB, change func(m map[string]any)) {
+	t.Helper()
+	m := w.capsules[dealURI].(map[string]any)
+	change(m)
+	delete(m, "capsule_id")
+	id, err := canonical.ComputeCapsuleID(m)
+	require.NoError(t, err)
+	m["capsule_id"] = id
+	delete(m, "signature")
+	delete(m, "key_id")
+	entryOf(w)["deal"].(map[string]any)["digest"] = id
+}
+
 func entryOf(w *elWorld) map[string]any { return w.returned[ExtensionMember].(map[string]any) }
 
 func TestLegacyDealReadUnderTheNewVersion(t *testing.T) {
@@ -279,15 +295,76 @@ func TestNeutralDealRecords(t *testing.T) {
 		}, "cites 0 capsules"},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			w2 := w.clone(t)
-			w2.held, w2.mandate = nil, w.mandate
-			w2.edit(t, dealURI, tc.change)
+		for _, withHeld := range []bool{false, true} {
+			t.Run(tc.name+map[bool]string{false: ", no held checkout", true: ", held checkout"}[withHeld], func(t *testing.T) {
+				w2 := w.clone(t)
+				if !withHeld {
+					w2.held = nil
+				}
+				w2.edit(t, dealURI, tc.change)
+				rs := checkBody(t, w2.returned, w2.policy(t, true))
+				r := rowOf(t, rs, PropELDealRole, "deal")
+				assert.Equal(t, adapter.Fail, r.Status)
+				assert.Contains(t, r.Detail, tc.want)
+				assert.Equal(t, adapter.Fail, status(t, rs, PropELChain, ""), "an invalid deal is no chain")
+			})
+		}
+	}
+
+	t.Run("digests that are JSON objects do not panic", func(t *testing.T) {
+		w2 := w.clone(t)
+		w2.held = nil
+		assert.NotPanics(t, func() {
+			w2.editUnsigned(t, func(m map[string]any) {
+				m["effect"].(map[string]any)["response_digest"] = map[string]any{"a": "x"}
+				m["references"].([]any)[1].(map[string]any)["digest"] = map[string]any{"a": "x"}
+			})
 			r := rowOf(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELDealRole, "deal")
 			assert.Equal(t, adapter.Fail, r.Status)
-			assert.Contains(t, r.Detail, tc.want)
 		})
-	}
+	})
+
+	t.Run("a reference without a type is malformed, not an unaccepted proof", func(t *testing.T) {
+		for _, bad := range []any{nil, "", true} {
+			w2 := w.clone(t)
+			w2.held = nil
+			w2.editUnsigned(t, func(m map[string]any) {
+				ref := m["references"].([]any)[2].(map[string]any)
+				if bad == nil {
+					delete(ref, "type")
+				} else {
+					ref["type"] = bad
+				}
+			})
+			r := rowOf(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELDealRole, "deal")
+			assert.Equal(t, adapter.Fail, r.Status, "%v", bad)
+			assert.Contains(t, r.Detail, "no type")
+		}
+	})
+
+	t.Run("AAC's own reference metadata is admitted", func(t *testing.T) {
+		w2 := w.clone(t)
+		w2.edit(t, dealURI, func(m map[string]any) {
+			m["references"].([]any)[0].(map[string]any)["retention"] = map[string]any{"declarant": "shop.example", "retained_until": "2030-01-01T00:00:00Z"}
+		})
+		assert.Equal(t, adapter.Pass, status(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELDealRole, "deal"))
+	})
+
+	t.Run("an entry or per-buyer terms capsule not cited acted_on", func(t *testing.T) {
+		w2 := w.clone(t)
+		w2.held = nil
+		w2.edit(t, evtURI, func(m map[string]any) { m["references"].([]any)[0].(map[string]any)["citation_purpose"] = "context" })
+		r := rowOf(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELRecordEntry, recEvt)
+		assert.Equal(t, adapter.Fail, r.Status)
+		assert.Contains(t, r.Detail, "acted_on")
+	})
+
+	t.Run("the 2026-12-06 rules have no citation_purpose rule", func(t *testing.T) {
+		lw := newLegacyWorld(t)
+		lw.held = nil
+		lw.edit(t, levtURI, func(m map[string]any) { delete(m["references"].([]any)[0].(map[string]any), "citation_purpose") })
+		assert.Equal(t, adapter.Pass, status(t, checkBody(t, lw.returned, lw.policy(t, true)), PropELRecordEntry, recEvt))
+	})
 
 	t.Run("references in another order read the same", func(t *testing.T) {
 		w2 := w.clone(t)
@@ -406,6 +483,16 @@ func TestMixedNamesMatchNeitherVersion(t *testing.T) {
 		r := rowOf(t, checkBody(t, w2.returned, w2.policy(t, true)), PropELDealRole, "deal")
 		assert.Equal(t, adapter.Fail, r.Status)
 		assert.Contains(t, r.Detail, `"commerce.deal" or "ucp.deal"`)
+	})
+
+	t.Run("without the deal capsule the entries still have to agree", func(t *testing.T) {
+		w2 := w.clone(t)
+		w2.held = nil
+		w2.edit(t, evtURI, retag("ucp.order_entry"))
+		delete(w2.capsules, dealURI)
+		rs := checkBody(t, w2.returned, w2.policy(t, true))
+		assert.Equal(t, adapter.Fail, status(t, rs, PropELRecordEntry, recAdj))
+		assert.Equal(t, adapter.Fail, status(t, rs, PropELChain, ""))
 	})
 
 	t.Run("an unresolved terms capsule leaves the deal under its own names", func(t *testing.T) {
