@@ -665,11 +665,13 @@ func WitnessTimedOutText() string {
 
 // witnessSite is the site an agent host's per-site network grant names for
 // a witness endpoint: its registrable domain (witness.example.org ->
-// example.org), or the host itself when it has none (an IP address).
+// example.org), or the host itself when it has none (an IP address); an
+// endpoint with no host is never echoed, as its path may name a tenant.
 func witnessSite(endpoint string) (host, site string) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" {
-		return endpoint, endpoint
+		// No host to name; the endpoint itself may carry a tenant path.
+		return "the configured endpoint", "the configured endpoint"
 	}
 	host = u.Hostname()
 	if site, err = publicsuffix.EffectiveTLDPlusOne(host); err != nil {

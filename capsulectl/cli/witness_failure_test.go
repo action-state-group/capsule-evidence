@@ -195,6 +195,14 @@ func TestPlainHTTPSPendingFailureClasses(t *testing.T) {
 			assert.Contains(t, SafeError(deliveryOutcome(detail, tc.state)), detail)
 		})
 	}
+	// An endpoint with no host (the port alone passes the profile check) never
+	// has its path echoed by the grant sentence.
+	for _, state := range []cll.WitnessState{{Attempts: 1, LastError: WitnessFailureBody(403)}, {Attempts: 1, LastError: WitnessNotReached}} {
+		_, detail := WitnessFailure("hr", "https://:443/tenant-secret", state)
+		assert.NotContains(t, detail, "tenant-secret")
+		_, detail = WitnessPendingReason(state, "https://:443/tenant-secret")
+		assert.NotContains(t, detail, "tenant-secret")
+	}
 	// Failed for good keeps its own words (#964).
 	_, detail := WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(400)})
 	assert.Contains(t, detail, "not delivered: ")
