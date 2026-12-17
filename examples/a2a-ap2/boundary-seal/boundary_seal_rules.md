@@ -23,7 +23,6 @@ The AAC capsule commits the following A2A task fields:
 | `verdict` | `"executed"` | terminal state for completed task |
 | `effect.type` | `"a2a.task_completed"` | effect descriptor |
 | `effect.status` | `"confirmed"` | task ran and completed |
-| `effect.task_id` | `params.message.taskId` | links capsule back to task |
 
 **NOT committed directly:** raw message text, artifact content, session tokens. Only digests leave the process.
 

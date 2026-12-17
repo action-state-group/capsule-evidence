@@ -123,7 +123,6 @@ def main() -> int:
         effect={
             "type": "a2a.task_completed",
             "status": "confirmed",
-            "task_id": task_id,
         },
         anchor=False,
         ledger=ledger,
