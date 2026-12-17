@@ -233,7 +233,8 @@ func TestMySQLCheckpointCommandsAndRetry(t *testing.T) {
 	p.Checkpoint.Endpoint = "https://other.invalid"
 	require.NoError(t, SaveProfile(p, true))
 	_, e = invoke(t, "", "cll", "checkpoint", "publish", "--profile", p.Name, "--checkpoint", "1")
-	require.ErrorIs(t, e, cll.ErrNotFound)
+	require.ErrorIs(t, e, errNoDelivery)
+	assert.Contains(t, SafeError(e), "has no delivery to the witness the profile names")
 	assert.Equal(t, 1, ExitCode(e))
 }
 
@@ -270,7 +271,8 @@ func TestMySQLCheckpointNewServiceDoesNotRedirectOld(t *testing.T) {
 	require.NoError(t, e)
 	assert.Equal(t, service, current.WitnessID)
 	_, e = invoke(t, "", "cll", "checkpoint", "publish", "--profile", p.Name, "--checkpoint", "1")
-	require.ErrorIs(t, e, cll.ErrNotFound)
+	require.ErrorIs(t, e, errNoDelivery)
+	assert.Contains(t, SafeError(e), "has no delivery to the witness the profile names")
 	assert.Equal(t, 1, ExitCode(e))
 }
 

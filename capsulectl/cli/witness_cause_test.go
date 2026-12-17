@@ -125,8 +125,10 @@ func TestPlainHTTPSFailedDeliveriesShowTheirCause(t *testing.T) {
 		got, store := deliver(t, w, acceptAll{})
 		stored := row(t, store, got.CheckpointSize)
 		assert.False(t, stored.Permanent)
-		reason, _ := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
-		assert.Empty(t, reason)
+		reason, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
+		assert.Equal(t, "witness_not_reached", reason, "pending says what happened and that it is tried again")
+		assert.Contains(t, detail, "tried again")
+		assert.ErrorIs(t, deliveryOutcome(detail, stored), ErrPending)
 	})
 	t.Run("continuity refusal that stays refused", func(t *testing.T) {
 		store, rows := checkpointRows(t, 1)

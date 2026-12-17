@@ -158,7 +158,48 @@ func TestWitnessFailureOtherStates(t *testing.T) {
 	assert.ErrorIs(t, outcome, errDeliveryFailed)
 	assert.Contains(t, SafeError(outcome), detail)
 	assert.ErrorIs(t, deliveryOutcome("", failed), errDeliveryFailed)
-	reason, _ = WitnessFailure("hr", "https://witness.example", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(503)})
+}
+
+// A plain https delivery that is still pending says what its last attempt
+// got and that it is tried again, with no response body, for each class a
+// failed attempt is recorded as.
+func TestPlainHTTPSPendingFailureClasses(t *testing.T) {
+	const endpoint = "https://witness.example/tenant-secret"
+	for _, tc := range []struct {
+		name     string
+		state    cll.WitnessState
+		reason   string
+		contains []string
+	}{
+		{"not reached", cll.WitnessState{Attempts: 1, LastError: WitnessNotReached}, "witness_not_reached",
+			[]string{"https://witness.example", "could not be reached or sent no usable answer", "not a valid witness response", "tried again"}},
+		{"timed out", cll.WitnessState{Attempts: 1, LastError: WitnessTimedOut}, "witness_timeout",
+			[]string{"reached but its answer did not come in time", "tried again"}},
+		{"refused 403", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(403)}, "refused",
+			[]string{"HTTP 403", "tried again"}},
+		{"server error 503", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(503)}, "witness_error",
+			[]string{"HTTP 503", "tried again"}},
+		{"continuity refusal 409", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(409)}, "witness_error",
+			[]string{"HTTP 409"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reason, detail := WitnessFailure("hr", endpoint, tc.state)
+			assert.Equal(t, tc.reason, reason)
+			for _, want := range tc.contains {
+				assert.Contains(t, detail, want)
+			}
+			assert.NotContains(t, detail, "tenant-secret", "the endpoint's path is never named")
+			assert.NotContains(t, detail, "answered HTTP", "the stored body text is not echoed")
+			assert.NotContains(t, detail, "suppressed")
+			assert.ErrorIs(t, deliveryOutcome(detail, tc.state), ErrPending)
+			assert.Contains(t, SafeError(deliveryOutcome(detail, tc.state)), detail)
+		})
+	}
+	// Failed for good keeps its own words (#964).
+	_, detail := WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(400)})
+	assert.Contains(t, detail, "not delivered: ")
+	// Never sent: nothing to say.
+	reason, _ := WitnessFailure("hr", endpoint, cll.WitnessState{})
 	assert.Empty(t, reason)
 }
 
@@ -166,10 +207,11 @@ func TestWitnessFailureOtherStates(t *testing.T) {
 // person types: publish ends pending and says why, status prints the same
 // reason and words, and a checkpoint size with no delivery row for the
 // profile's witness is told so instead of the generic failure.
-func TestCheckpointCommandsNameTheWitnessFailure(t *testing.T) {
+func checkpointCommandFixture(t *testing.T, endpoint string) (run func(args ...string) (string, error), dir, witKey string) {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	dir := t.TempDir()
-	run := func(args ...string) (string, error) {
+	dir = t.TempDir()
+	run = func(args ...string) (string, error) {
 		t.Helper()
 		return invoke(t, "", append([]string{"--profile", "hr"}, args...)...)
 	}
@@ -185,7 +227,7 @@ func TestCheckpointCommandsNameTheWitnessFailure(t *testing.T) {
 	sign, cp, wit := publicOf("sign"), publicOf("cp"), publicOf("wit")
 	_, e := invoke(t, "", "profile", "create", "--name", "hr", "--type", "sqlite", "--sqlite-path", dir+"/hr.db",
 		"--signing-key-file", dir+"/sign.seed", "--log-id", "hr-log", "--operator", "me", "--namespace", "hr",
-		"--checkpoint-endpoint", "scrapi+https://127.0.0.1:1/tenant-secret", "--checkpoint-public-key", wit, "--checkpoint-token", "token-secret")
+		"--checkpoint-endpoint", endpoint, "--checkpoint-public-key", wit, "--checkpoint-token", "token-secret")
 	require.NoError(t, e)
 	_, e = invoke(t, "", "profile", "update", "--profile", "hr", "--trusted-key", sign)
 	require.NoError(t, e)
@@ -198,7 +240,11 @@ func TestCheckpointCommandsNameTheWitnessFailure(t *testing.T) {
 	require.NoError(t, e)
 	_, e = run("cll", "checkpoint", "create")
 	require.NoError(t, e)
+	return run, dir, wit
+}
 
+func TestCheckpointCommandsNameTheWitnessFailure(t *testing.T) {
+	run, _, _ := checkpointCommandFixture(t, "scrapi+https://127.0.0.1:1/tenant-secret")
 	out, publishErr := run("cll", "checkpoint", "publish", "--checkpoint", "1")
 	require.ErrorIs(t, publishErr, ErrPending)
 	assert.Contains(t, out, `"reason":"witness_not_reached"`)
@@ -214,6 +260,38 @@ func TestCheckpointCommandsNameTheWitnessFailure(t *testing.T) {
 	_, e = run("cll", "checkpoint", "status", "--checkpoint", "99")
 	require.Error(t, e)
 	assert.Contains(t, SafeError(e), "has no delivery to the witness the profile names")
+}
+
+// The same commands on the plain https binding, the public witness the docs
+// name: an unreachable witness says so and that it is tried again, and a
+// checkpoint cut for another endpoint says it has no delivery to the
+// witness the profile names instead of the generic failure.
+func TestCheckpointCommandsNameThePlainHTTPSFailure(t *testing.T) {
+	run, _, wit := checkpointCommandFixture(t, "https://127.0.0.1:1")
+	out, publishErr := run("cll", "checkpoint", "publish", "--checkpoint", "1")
+	require.ErrorIs(t, publishErr, ErrPending)
+	assert.Contains(t, out, `"reason":"witness_not_reached"`)
+	assert.Contains(t, SafeError(publishErr), "the witness at https://127.0.0.1:1 could not be reached")
+	assert.Contains(t, SafeError(publishErr), "tried again")
+	status, e := run("cll", "checkpoint", "status", "--checkpoint", "1")
+	require.NoError(t, e)
+	assert.Equal(t, out, status, "status says what publish said")
+	for _, shown := range []string{out, status, SafeError(publishErr)} {
+		assert.NotContains(t, shown, "operation failed")
+		assert.NotContains(t, shown, "token-secret")
+	}
+
+	// The endpoint changed after the checkpoint was cut: its delivery belongs
+	// to the old endpoint.
+	_, e = invoke(t, "", "profile", "update", "--profile", "hr", "--checkpoint-endpoint", "https://witness-other.invalid", "--checkpoint-public-key", wit)
+	require.NoError(t, e)
+	for _, verb := range []string{"publish", "status"} {
+		_, e = run("cll", "checkpoint", verb, "--checkpoint", "1")
+		require.Error(t, e, verb)
+		assert.ErrorIs(t, e, errNoDelivery, verb)
+		assert.Contains(t, SafeError(e), "has no delivery to the witness the profile names", verb)
+		assert.NotContains(t, SafeError(e), "operation failed", verb)
+	}
 }
 
 // A delivery that succeeds shows no failure fields.
@@ -232,7 +310,7 @@ func TestSCRAPISuccessShowsNoFailure(t *testing.T) {
 
 // A checkpoint the runner has not sent because an older one of the same
 // witness is failing and retried says that one's cause, and a checkpoint
-// without a delivery row is told so only for a SCRAPI witness.
+// without a delivery row is told so.
 func TestWitnessFailureForAHeldBackCheckpoint(t *testing.T) {
 	store, rows := checkpointRows(t, 2)
 	endpoint := "scrapi+https://witness.example"
@@ -246,8 +324,10 @@ func TestWitnessFailureForAHeldBackCheckpoint(t *testing.T) {
 	assert.Equal(t, "witness_unavailable", reason)
 	assert.Contains(t, detail, fmt.Sprintf("waits for checkpoint %d", rows[0].CheckpointSize))
 	assert.Contains(t, detail, "HTTP 503")
-	reason, _ = witnessFailureFor(t.Context(), store, "hr", "https://witness.example", got)
-	assert.Empty(t, reason, "the plain https binding is unchanged")
+	reason, detail = witnessFailureFor(t.Context(), store, "hr", "https://witness.example", got)
+	assert.Equal(t, "witness_error", reason, "a plain https checkpoint names its failing predecessor too")
+	assert.Contains(t, detail, fmt.Sprintf("waits for checkpoint %d", rows[0].CheckpointSize))
+	assert.Contains(t, detail, "HTTP 503")
 }
 
 // A registration the witness accepted and then answered 404 for at the poll
