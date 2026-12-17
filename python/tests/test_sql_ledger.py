@@ -1078,3 +1078,66 @@ def test_entries_of_class_names_only_that_class_in_log_order(place):
     assert [p.seq for p in got] == [1, 2, 3]
     assert [p.seq for p in ledger.entries_of_class("entry", 2)] == [1, 2]
     assert ledger.entries_of_class("capsule", 3) == []
+
+
+# ---- PostgreSQL encoding (#937) -------------------------------------------------
+
+
+def fake_psycopg(monkeypatch, *, value=None, error: Exception | None = None):
+    """A ``psycopg`` whose one connection answers ``SHOW server_encoding``."""
+
+    class Probe:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, statement):
+            assert statement == "SHOW server_encoding"
+            return types.SimpleNamespace(fetchone=lambda: (value,))
+
+    def connect(url, **options):
+        if error is not None:
+            raise error
+        return Probe()
+
+    monkeypatch.setitem(sys.modules, "psycopg", types.SimpleNamespace(connect=connect))
+
+
+@pytest.mark.parametrize("value", [b"SQL_ASCII", "SQL_ASCII", "LATIN1"])
+def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
+    fake_psycopg(monkeypatch, value=value)
+    note = sql_ledger._postgres_encoding_note("postgres://u:secret@h/db")
+    assert (value.decode() if isinstance(value, bytes) else value) in note
+    assert "needs a UTF-8 database" in note and "secret" not in note
+
+
+@pytest.mark.parametrize("value", ["UTF8", b"UTF8"])
+def test_a_utf8_database_adds_nothing(monkeypatch, value):
+    fake_psycopg(monkeypatch, value=value)
+    assert sql_ledger._postgres_encoding_note("postgres://h/db") == ""
+
+
+def test_a_probe_that_fails_leaves_the_open_error_alone(monkeypatch):
+    fake_psycopg(monkeypatch, error=OSError("refused"))
+    assert sql_ledger._postgres_encoding_note("postgres://h/db") == ""
+
+
+@needs_postgres
+def test_a_sql_ascii_database_says_what_to_change():
+    import psycopg
+
+    name = f"ascii_{uuid.uuid4().hex[:12]}"
+    admin_url = f"postgres://postgres@{POSTGRES}/postgres"
+    with psycopg.connect(admin_url, autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {name} ENCODING 'SQL_ASCII' TEMPLATE template0")
+    try:
+        with pytest.raises(sql_ledger.OpenError) as raised:
+            SqlLedger.open(f"postgres://postgres@{POSTGRES}/{name}", "ledger", create=True)
+        message = str(raised.value)
+        assert "SQL_ASCII" in message and "needs a UTF-8 database" in message
+        assert message.startswith("cannot open the PostgreSQL ledger: CorruptError")
+    finally:
+        with psycopg.connect(admin_url, autocommit=True) as admin:
+            admin.execute(f"DROP DATABASE {name}")

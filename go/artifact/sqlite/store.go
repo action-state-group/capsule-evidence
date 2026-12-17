@@ -116,6 +116,17 @@ func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) e
 	if tx == nil {
 		return artifact.ErrInvalid
 	}
+	return s.PutOn(ctx, tx, record)
+}
+
+// PutOn is PutTx on any handle inside a caller-owned transaction on this
+// store's database, such as the one a CLL SQLite log's transaction hands out,
+// so the record and a log entry commit together. The same rules apply: it
+// never commits, and on any error the caller rolls the whole transaction back.
+func (s *Store) PutOn(ctx context.Context, tx artifact.SQLHandle, record artifact.Record) error {
+	if tx == nil {
+		return artifact.ErrInvalid
+	}
 	record, err := s.config.Prepare(record)
 	if err != nil {
 		return err
@@ -195,7 +206,7 @@ func (s *Store) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (ar
 	return s.read(ctx, tx, id)
 }
 
-func (s *Store) read(ctx context.Context, tx *sql.Tx, id string) (_ artifact.Record, err error) {
+func (s *Store) read(ctx context.Context, tx artifact.SQLHandle, id string) (_ artifact.Record, err error) {
 	if !idPattern.MatchString(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}

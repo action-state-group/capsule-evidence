@@ -33,7 +33,7 @@ var dialect = index.Dialect{
 	Rebind:     rebind,
 	// PostgreSQL has no LastInsertId; RETURNING yields the new seq, and no row
 	// back means the record was already indexed.
-	InsertRecord: func(ctx context.Context, tx *sql.Tx, namespace, id string, ts any) (int64, bool, error) {
+	InsertRecord: func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (int64, bool, error) {
 		var seq int64
 		err := tx.QueryRowContext(ctx, `INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES($1,$2,$3)`+
 			` ON CONFLICT DO NOTHING RETURNING seq`, namespace, id, ts).Scan(&seq)

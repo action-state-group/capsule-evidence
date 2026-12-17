@@ -104,11 +104,16 @@ func readLines(t *testing.T, path string) [][]byte {
 func TestConfigValidate(t *testing.T) {
 	cfg := &Config{}
 	err := cfg.Validate()
-	for _, field := range []string{"operator", "developer", "signing_key_file", "output_path"} {
+	for _, field := range []string{"operator", "developer", "signing_key_file"} {
 		assert.ErrorContains(t, err, field+" is required")
 	}
+	assert.ErrorContains(t, err, "output_path or ledger_path is required")
 	cfg, _ = testConfig(t)
 	assert.NoError(t, cfg.Validate())
+	cfg.LedgerPath = filepath.Join(t.TempDir(), "led")
+	assert.ErrorContains(t, cfg.Validate(), "output_path and ledger_path are mutually exclusive")
+	cfg.OutputPath = ""
+	assert.NoError(t, cfg.Validate(), "ledger_path alone is a complete sink")
 	cfg.AdmitConditional = []string{"gen_ai.workflow.name", "gen_ai.tool.name"}
 	assert.ErrorContains(t, cfg.Validate(), `"gen_ai.tool.name" is not a clear-safe-conditional row`)
 }

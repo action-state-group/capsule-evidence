@@ -68,11 +68,19 @@ Released as the Go module `github.com/action-state-group/capsule-emit/go/otelcol
 
 ## Record
 
-One JSON object per line in `output_path`, a flat records file rather than a
-ledger store: the Capsule's members plus `signature` (the Producer Envelope,
+With `output_path`, one JSON object per line in a flat records file: the Capsule's members plus `signature` (the Producer Envelope,
 hex) and `key_id` (the Ed25519 public key, hex). The block is at
 `model_attestation.compute_attestation["org.agentactioncapsule.otel"]`, the
 same path as the Python producer's.
+
+With `ledger_path`, each record is appended to a SQL ledger directory
+([ledger.md](../ledger.md)) instead, the record and its log entry in one
+transaction, so a failed append leaves nothing and the next record is still
+tried. The Python and Rust readers read it as any ledger, and they rebuild the JSON line that
+`output_path` would have held from the stored Capsule and Producer Envelope. The
+exporter publishes no checkpoint; a Python or Rust writer on the same directory
+does. It refuses a directory that holds an older ledger (`ledger.jsonl` or
+`manifest.json`) or whose in-place import was interrupted.
 
 Verify a file with:
 
@@ -118,14 +126,17 @@ exporters:
     operator: acme-co                  # required
     developer: my-agent@v1             # required
     signing_key_file: /etc/capsule/key.pem   # required, PEM PKCS #8 Ed25519
-    output_path: /var/lib/capsule/records.jsonl  # required, appended to; mode 0600
+    output_path: /var/lib/capsule/records.jsonl  # appended to; mode 0600. Set this or ledger_path, never both
+    # ledger_path: /var/lib/capsule/ledger     # a SQL ledger directory, created when absent
     clear_trace_context: false
     admit_conditional: []              # e.g. [gen_ai.workflow.name]
 ```
 
 `operator`, `developer`, `clear_trace_context` and `admit_conditional` match
-the Python exporter's parameters of the same names; `signing_key_file` and
-`output_path` are the Collector's own. Any other key is refused when the
+the Python exporter's parameters of the same names; `signing_key_file`,
+`output_path` and `ledger_path` are the Collector's own. Exactly one of
+`output_path` and `ledger_path` is required: both set, or neither, is a
+configuration error. Any other key is refused when the
 Collector loads its configuration. A record has a `semconv` member only when
 its span carries an allow-listed attribute, and that member's `source` always
 names the conventions commit the allow-list table was drawn from
@@ -204,7 +215,7 @@ runs. All five are monotonic counters of unit `{spans}` with one attribute,
 
 | Metric | Counts |
 |---|---|
-| `otelcol_exporter_capsule_sealed_spans` | effect spans sealed and written to `output_path` |
+| `otelcol_exporter_capsule_sealed_spans` | effect spans sealed and written to `output_path` or appended to `ledger_path` |
 | `otelcol_exporter_capsule_observed_spans` | spans classified as observations, which are not sealed by design (model inference and reads) |
 | `otelcol_exporter_capsule_invalid_spans` | effect spans not sealed for a malformed or all-zero id |
 | `otelcol_exporter_capsule_failed_spans` | effect spans that failed to seal, or whose record was not written |
@@ -247,7 +258,10 @@ whether records were written.
   Collector's shutdown deadline, and logs its totals: `sealed`, `observed`,
   `invalid`, `failed` and `dropped`.
   Its logs never include a span name, id or attribute.
-- After a failed write the file may end in a partial line, so the exporter
+- With `ledger_path`, a failed append leaves nothing: the exporter counts that effect span as
+  failed and appends the next record, so no restart is needed and the notes below about
+  a stopped writer apply to `output_path` only.
+- With `output_path`, after a failed write the file may end in a partial line, so the exporter
   stops writing and counts every later effect span as failed until it is restarted.
   At the next start it refuses a file that ends in a partial line; follow
   [Recovering from a failed write](#recovering-from-a-failed-write).
@@ -282,7 +296,7 @@ groups:
       - alert: CapsuleExporterFailedSinceStart
         expr: otelcol_exporter_capsule_failed_spans > 0
         annotations:
-          summary: The capsule exporter has failed spans since it started; after a failed write it writes nothing until restarted.
+          summary: The capsule exporter has failed spans since it started; with `output_path`, after a failed write it writes nothing until restarted.
 ```
 
 `increase` sees a counter that rises between two scrapes in the window. The
@@ -293,13 +307,15 @@ the last scrape of a process, or a rise that falls wholly in a scrape outage
 longer than the window; the shutdown totals line, if it was logged, still has
 them.
 
-`failed` rises only while effect spans arrive: after a failed write on a quiet
+`failed` rises only while effect spans arrive: after a failed `output_path` write on a quiet
 pipeline it stays at 1, and `CapsuleExporterFailed` clears after the window
 although nothing more can be written until the restart.
 `CapsuleExporterFailedSinceStart` stays on until that restart. It also stays on
 after a failure to seal, which does not stop writing.
 
 ### Recovering from a failed write
+
+This applies to `output_path`; a `ledger_path` append that failed wrote nothing and needs no recovery.
 
 1. Stop the Collector. Its `capsule exporter totals` log line gives the final
    `failed` and `dropped` counts of this run; note them, because they start

@@ -210,6 +210,31 @@ def _postgres_sqlstate(exc: BaseException) -> Any:
     return None
 
 
+def _postgres_encoding_note(url: str) -> str:
+    """What to add to a failed PostgreSQL open when the database is not UTF-8.
+    The failing connection is closed by the log's own open, so one short-lived
+    connection to the same URL asks. It names the encoding only when the
+    database reports one other than UTF8, and says nothing (the open's own error
+    stands) when it cannot ask. The ledger stores UTF-8 text, and a ``SQL_ASCII``
+    database hands text back as bytes."""
+    try:
+        import psycopg
+
+        with psycopg.connect(url, connect_timeout=5) as probe:
+            row = probe.execute("SHOW server_encoding").fetchone()
+        value = row[0] if row else ""
+        # A SQL_ASCII database returns text as bytes.
+        encoding = (value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)).strip()
+    except Exception:  # the probe is a courtesy; never hide the open's own error
+        return ""
+    if not encoding or encoding.upper() in ("UTF8", "UTF-8"):
+        return ""
+    return (
+        f"; the database reports the encoding {encoding}, and the ledger needs a UTF-8 database "
+        "(create one with CREATE DATABASE ... ENCODING 'UTF8' TEMPLATE template0)"
+    )
+
+
 def _aborted(exc: BaseException) -> bool:
     """Whether the database ended the transaction without committing it. A
     lost connection is not here: its commit may have happened."""
@@ -638,7 +663,7 @@ class SqlLedger:
             code = _postgres_sqlstate(exc)
             detail = type(exc).__name__ + (f" {code}" if code else "")
             # No ledger name: from a mistyped URL it can be part of the password.
-            raise OpenError(f"cannot open the PostgreSQL ledger: {detail}") from None
+            raise OpenError(f"cannot open the PostgreSQL ledger: {detail}{_postgres_encoding_note(url)}") from None
 
     def close(self) -> None:
         with self._lock:
@@ -735,7 +760,9 @@ class SqlLedger:
         with self._lock:
             return _retry(lambda: self._transaction(work))
 
-    def append_many(self, records: list[Record], *, from_start: bool = False) -> list[Appended]:
+    def append_many(
+        self, records: list[Record], *, from_start: bool = False, checkpoint: CllState | None = None
+    ) -> list[Appended]:
         """Appends every record in one transaction, in order: all of them or,
         on any failure (a conflicting record included), none. A record already
         present identically is not written again. With ``from_start`` each
@@ -757,6 +784,13 @@ class SqlLedger:
                 done.append(Appended(result.entry.seq, result.outcome == INSERTED))
             if from_start and any(d.inserted for d in done) and not all(d.inserted for d in done):
                 raise RefusedError("the ledger holds some of these records, not all")
+            if checkpoint is not None and done and all(d.inserted for d in done):
+                if not from_start:
+                    raise RefusedError("a checkpoint state is seeded only by an append from the start")
+                try:
+                    transaction.commit_cll(0, None, checkpoint)
+                except ContentionError as exc:
+                    raise RefusedError("the ledger already has a checkpoint state") from exc
             return done
 
         with self._lock:
@@ -887,6 +921,22 @@ class SqlLedger:
     def checkpoint_state(self) -> CllState:
         with self._lock:
             return self._read_log(self._log.load_cll)
+
+    def has_checkpoint_state(self, expected: CllState | None) -> bool:
+        """Whether the committed checkpoint state is ``expected``: ``None`` is a
+        ledger that has none (a new chain), else the same statement over the
+        same MMR and indexed position. ``ledger import`` compares a rerun with
+        what it would have produced."""
+        state = self.checkpoint_state()
+        if expected is None:
+            return state.checkpoint is None and state.size == 0 and state.indexed_seq == 0
+        return (
+            state.checkpoint is not None
+            and expected.checkpoint is not None
+            and state.checkpoint.bytes == expected.checkpoint.bytes
+            and (state.size, state.indexed_seq) == (expected.size, expected.indexed_seq)
+            and tuple(state.nodes) == tuple(expected.nodes)
+        )
 
     # -- checkpoints ---------------------------------------------------------------
 

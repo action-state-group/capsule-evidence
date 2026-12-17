@@ -17,7 +17,7 @@ import pytest
 from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM, checkpoint_dict_from_cose
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from test_sql_ledger import place, run_together, stamps  # noqa: F401 -- fixture
+from test_sql_ledger import finish, place, run_together, stamps  # noqa: F401 -- fixture
 from test_witness_bindings import (
     REKOR_TEST_PUBLIC_KEY_PEM,
     _CllHandler,
@@ -44,12 +44,14 @@ class _Continuity(_CllHandler):
     """Refuses a checkpoint at or behind the one it last accepted."""
 
     accepted: list = []
+    refusals: list = []
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers["Content-Length"]))
         body = checkpoint_dict_from_cose(raw)
         if self.accepted and body["mmr_size"] <= self.accepted[-1][0]:
             size, root = self.accepted[-1]
+            self.refusals.append((body["mmr_size"], body["root"]))
             out = json.dumps({"detail": {"error": "behind", "last_accepted_mmr_size": size, "last_accepted_root": root}})
             self.send_response(409)
             self.send_header("Content-Length", str(len(out)))
@@ -93,6 +95,7 @@ def start(servers, monkeypatch, tmp_path):  # noqa: F811
     def run(binding="cll", handler=None, trusted=True, **attrs):
         handler = handler or {"cll": _Continuity, "rekor": _RekorHandler, "scrapi": _ScrapiHandler}[binding]
         attrs.setdefault("accepted", [])
+        attrs.setdefault("refusals", [])
         attrs.setdefault("entries", [])
         url = servers(handler, **attrs)
         url = url if binding == "cll" else f"{binding}+{url}"
@@ -347,3 +350,73 @@ def test_a_receipt_under_another_key_is_not_stored(at, start):
     assert _backfills(at) == []
     with SqlLedger.open(at.locator, at.name, create=False) as ledger:
         assert ledger.count() == 2  # the capsule and its stamp
+
+
+# -- a refused checkpoint stays the chain head: what the warning says (#944) ----------------------------
+
+
+def _refused(at, start, accepted):
+    """Seal to a ledger whose witness already holds ``accepted``; the warnings the delivery printed."""
+    start("cll", accepted=accepted)
+    _seal(at, 0, witness=False)
+    with at.open() as ledger:
+        ledger.publish_checkpoint(at.signer, force=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        witness.push(at.writer)
+    return [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
+
+
+def test_a_witness_ahead_on_a_chain_this_ledger_lacks_is_told_in_the_warning(at, start):
+    messages = _refused(at, start, [(999, "cd" * 32)])
+    text = " ".join(m for m in messages if "refused" in m or "did not complete" in m)
+    assert "must start a new log_id" in text and "Two processes checkpointing" not in text
+    # A SQL ledger cannot be imported in place: the way out is its export, with its public keys, into a new ledger.
+    assert "ledger export --jsonl" in text and "import --sql out.jsonl NEW_LEDGER" in text
+    assert "stop every writer" in text and "signing_key.pub.pem" in text
+    assert _backfills(at) == []  # nothing the witness refused counts as a receipt
+
+
+def test_a_witness_at_our_size_with_another_root_is_the_same_incompatible_chain(at, start):
+    messages = _refused(at, start, [(3, "ef" * 32)])
+    assert any("must start a new log_id" in m for m in messages)
+
+
+def test_a_witness_ahead_on_this_ledgers_own_stamp_is_not_a_refusal(at, start):
+    _seal(at, 0, witness=False)
+    with at.open() as ledger:
+        ledger.publish_checkpoint(at.signer, force=True)
+        held = ledger.checkpoint_state().checkpoint
+        stamp = stamps(ledger)[0][1]["checkpoint"]
+    # The witness already holds this very checkpoint (its receipt never reached the ledger), so it answers
+    # "behind" with a checkpoint the ledger also holds: the ledger drops it silently, with no refusal warning.
+    refusals: list = []
+    start("cll", accepted=[(stamp["mmr_size"], stamp["root"])], refusals=refusals)
+    assert held is not None
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        witness.push(at.writer)
+    assert refusals == [(stamp["mmr_size"], stamp["root"])], "the witness did refuse it"
+    assert not [w for w in caught if "log_id" in str(w.message)]
+    assert _backfills(at) == []
+
+
+def test_processes_checkpointing_one_sql_ledger_keep_one_chain(at):
+    """Separate processes, each on its own connections, publish at once: a SQL ledger commits each checkpoint
+    against the committed state, so the losers retry on the new head and every stamp chains from the one before
+    it (the fork the witness refusals describe does not arise from concurrent publishers)."""
+    for n in range(12):
+        _seal(at, n, witness=False)
+    script = "ledger.publish_checkpoint(signing.LocalKeypairSigner(arguments[0]), force=True)"
+    for round_ in range(2):
+        processes = [at.spawn(script, at.key_path) for _ in range(4)]
+        for process in processes:
+            finish(process)
+        for n in range(4):
+            _seal(at, 100 * (round_ + 1) + n, witness=False)
+    with at.open() as ledger:
+        chain = [s[1]["checkpoint"] for s in stamps(ledger)]
+    assert len(chain) >= 2
+    assert chain[0]["prev_size"] == 0
+    for before, after in zip(chain, chain[1:]):
+        assert (after["prev_size"], after["prev_root"]) == (before["mmr_size"], before["root"]), "the chain forked"

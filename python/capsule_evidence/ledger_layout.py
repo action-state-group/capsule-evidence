@@ -274,12 +274,12 @@ def _shown(path: Path) -> Path:
 def _refusal(path: Path) -> str:
     """The refusal for an older ledger, with the command that makes it work: a
     copy into a new directory, and how to point the next write at it."""
-    from .ledger_migrate import holds_checkpoint_stamp, suggested_store
+    from .ledger_migrate import converts_in_place, suggested_store
 
     path = _shown(path)
-    if Path(path).is_dir() and not holds_checkpoint_stamp(path):
-        # A store with no checkpoint stamp converts where it is: its name, its producer key
-        # and every setting stay, so nothing else changes.
+    if Path(path).is_dir() and converts_in_place(path):
+        # A store converts where it is when it has no checkpoint stamp, or its chain continues: its name,
+        # its producer key and every setting stay, so nothing else changes.
         return (
             f"{path} is an older ledger and takes no new records; reading it keeps working. "
             f"To move it to a SQL ledger where it is (stop anything writing to it first): "

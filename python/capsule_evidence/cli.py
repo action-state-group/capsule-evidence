@@ -50,7 +50,8 @@ Four rendering levels for the ledger:
     capsule-evidence bundle <ledger> -o FILE         — an Evidence Bundle for a
       (--exchange ID | --peer NODE |               third party, built by
        --since/--until TIME | --record ID |        agent-action-capsule's
-       --all) [--interval-from SEQ]                producer from a ledger.jsonl
+       --correlation ID | --all)                   producer from a ledger.jsonl
+      [--interval-from SEQ]
       [--closure-depth N] [--signing-key KEY.pem]  or a mesh ledger directory:
                                                     the records in scope, proven
                                                     under the signed checkpoint;
@@ -200,6 +201,8 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     "No key was copied. Keep the old ledger's `.signing_key.pub.pem` file and pass it to `verify` "
                     "and `bundle` with `--public-key-file`; without it, old checkpoints are reported as INVALID."
                 )
+            elif report.already:
+                print("This run copied no key; a directory ledger keeps the ones the earlier import copied.")
             else:
                 print("The old ledger had no public key file to copy.")
             if report.key_note:
@@ -216,10 +219,18 @@ def _cmd_ledger_import(args: argparse.Namespace) -> int:
                     "A database ledger needs its own signer=, signing_key_path= or CAPSULE_SIGNING_KEY_PATH: "
                     "no key file is made from a URL."
                 )
-            print(
-                "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
-                "sent to a witness again."
-            )
+            if report.continued_at is not None:
+                print(
+                    f"The checkpoint chain continues: the next checkpoint follows the old stamp at position "
+                    f"{report.continued_at} (log size {report.continued_size}), under the same log_id"
+                    + (f" and the key {report.chain_key_id}." if report.chain_key_id else ".")
+                    + " Each configured trusted witness is sent, as backlog, the old stamps the ledger holds no verified receipt from that witness for."
+                )
+            else:
+                print(
+                    "The SQL ledger starts a new checkpoint chain: no old checkpoint is continued and no old stamp is "
+                    "sent to a witness again."
+                )
             from .ledger_migrate import format_lines as _lines
 
             if report.skipped_unparseable:
@@ -600,14 +611,21 @@ def _build_parser() -> argparse.ArgumentParser:
     bundle_p.add_argument("--until", metavar="TIME", default=None, help="records at or before TIME (ISO 8601)")
     bundle_p.add_argument("--record", metavar="CAPSULE_ID", default=None, help="one record")
     bundle_p.add_argument(
+        "--correlation",
+        metavar="ID",
+        default=None,
+        help="the records of one business transaction: those whose whole value of action_id, decision_id, "
+        "effect.external_ref or chain.parent_capsule_id is ID (a prefix does not match)",
+    )
+    bundle_p.add_argument(
         "--all",
         action="store_true",
         help="every record of the log up to its checkpoint, every counterparty, at citation "
-        "closure depth 2, with a range proof from seq 1 when every leaf there is a record: only "
-        "on purpose. A range cannot yet cover a leaf that is not a record (a padding line, which "
-        "agent-action-capsule#339 will let a range cover; a ledger.jsonl's checkpoint stamps, which "
-        "stay uncovered until a draft defines the stamp record), so with one the bundle carries "
-        "no range, each record proven alone (INCOMPLETE), and says which leaf",
+        "closure depth 2, with a range proof from seq 1 when every leaf there is a record or a "
+        "padding record, which the range carries in full: only on purpose. A range cannot yet "
+        "cover a checkpoint stamp (it stays uncovered until a draft defines the stamp record), so "
+        "with one the bundle carries no range, each record proven alone (INCOMPLETE), and says "
+        "which leaf",
     )
     bundle_p.add_argument(
         "--interval-from",
@@ -1606,11 +1624,31 @@ def _mesh_fields(capsule: dict) -> dict:
     }
 
 
+#: The capsule members a ``--correlation`` identifier is compared with, by whole value: top-level
+#: ``action_id`` and ``decision_id``, ``effect.external_ref`` and ``chain.parent_capsule_id``.
+_CORRELATION_PATHS = (("action_id",), ("decision_id",), ("effect", "external_ref"), ("chain", "parent_capsule_id"))
+
+
+def _correlated(capsule: dict, identifier: str) -> bool:
+    """Whether the capsule carries ``identifier`` as the whole value of a correlation member. The same
+    whole-value rule a responder applies to an Evidence Request correlation subject; a member of the
+    same name elsewhere (inside an attestation or a disclosed original) is not one."""
+    for path in _CORRELATION_PATHS:
+        value = capsule
+        for name in path:
+            value = value.get(name) if isinstance(value, dict) else None
+        if isinstance(value, str) and value == identifier:
+            return True
+    return False
+
+
 def _in_scope(capsule: dict, args: argparse.Namespace) -> bool:
     if args.all:
         return True
     if args.record:
         return capsule.get("capsule_id") == args.record
+    if args.correlation:
+        return _correlated(capsule, args.correlation)
     if args.exchange:
         return _mesh_fields(capsule)["exchange_id"] == args.exchange
     if args.peer:
@@ -1627,6 +1665,8 @@ def _records_in_scope(
     below ``up_to_seq`` that is not a record ``(seq, what, until)``, which no
     range can cover yet; ``until`` says what would let one. Without ``up_to_seq`` the records past the checkpoint are
     included (the producer refuses those by name)."""
+    from .evidence_bundle import padding_of
+
     seen: set = set()
     selected: list = []
     left_out = 0
@@ -1650,16 +1690,19 @@ def _records_in_scope(
                 record = log.get(capsule_id)
             except Exception as exc:  # the artifact-store contract's not-found code
                 if getattr(exc, "code", None) == "not_found":
+                    if padding_of(log, capsule_id) is not None:
+                        continue  # a range carries a padding leaf; it is not a record to select
                     if within and non_record is None:
                         non_record = (
                             entry.seq,
-                            "is a padding or checkpoint-stamp leaf, not a record",
-                            "a range over padding waits for agent-action-capsule#339; over a checkpoint "
-                            "stamp, for a draft that defines the stamp record",
+                            "is a checkpoint-stamp leaf, not a record",
+                            "a range over a checkpoint stamp waits for a draft that defines the stamp record",
                         )
                     continue
                 raise
             capsule = json.loads(record.capsule)
+            if capsule.get("record_type") == "padding":
+                continue  # a ledger store or SQL ledger returns padding as a record: it is a leaf, not one to select
             if not _in_scope(capsule, args):
                 continue
             if up_to_seq is not None and entry.seq > up_to_seq:
@@ -1723,6 +1766,12 @@ class _PinnedLog:
     def get(self, capsule_id: str):
         return self._log.get(capsule_id)
 
+    def __getattr__(self, name: str):
+        # A mesh ledger directory keeps padding out of ``get``; ``padding_content`` is how it is read.
+        if name == "padding_content":
+            return getattr(self._log, name)
+        raise AttributeError(name)
+
 
 def _cmd_bundle(args: argparse.Namespace) -> int:
     from agent_action_capsule.bundle import (
@@ -1736,14 +1785,21 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
 
     from .artifact.record import ArtifactError
     from .checkpoint_keys import statement_checkpoint_keys
-    from .evidence_bundle import checkpoint_witnesses
+    from .evidence_bundle import PaddingSource, checkpoint_witnesses
     from .keys import cose_keys, ledger_public_keys, thumbprints
 
-    scopes = [bool(args.exchange), bool(args.peer), bool(args.since or args.until), bool(args.record), args.all]
+    scopes = [
+        bool(args.exchange),
+        bool(args.peer),
+        bool(args.since or args.until),
+        bool(args.record),
+        bool(args.correlation),
+        args.all,
+    ]
     if sum(scopes) != 1:
         print(
             "bundle: name exactly one scope: --exchange ID, --peer NODE, --since/--until TIME, "
-            "--record ID, or --all (the whole log, every counterparty)",
+            "--record ID, --correlation ID, or --all (the whole log, every counterparty)",
             file=sys.stderr,
         )
         return 1
@@ -1776,18 +1832,19 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
             return 1
         ids = [capsule["capsule_id"] for capsule in selected]
         # --all keeps the range from seq 1 when every leaf up to the checkpoint
-        # is a record. A range cannot yet cover any other leaf (padding waits
-        # for agent-action-capsule#339; checkpoint stamps for a draft that
-        # defines the stamp record), so without one each record is proven
-        # alone and the bundle reads INCOMPLETE.
+        # is a record or a padding record, which the range carries
+        # (agent-action-capsule#339). A range cannot yet cover a checkpoint
+        # stamp (a draft has to define the stamp record), so without a range
+        # each record is proven alone and the bundle reads INCOMPLETE.
         interval_from = args.interval_from
         if args.all:
             interval_from = None if non_record else 1
         bundle = build_evidence_bundle(
-            proof_source_from_cll(log, log),
+            PaddingSource(proof_source_from_cll(log, log), log.inner),
             root=ids[-1],
             include=ids[:-1],
             interval_from=interval_from,
+            carry_non_record_leaves=True,
             closure_depth=2 if args.all else (args.closure_depth if args.closure_depth is not None else 0),
             **with_keys,
         )

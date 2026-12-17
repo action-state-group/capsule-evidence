@@ -174,7 +174,7 @@ def _deliver(
                 ):
                     ahead = True
                     continue
-                _warn(url, state, str(exc))
+                _warn(url, state, str(exc) + (_continuity_note(locator) if last is not None else ""))
                 stopped.add(url)
                 break
             verified = _verified(state, record, directory)
@@ -193,6 +193,36 @@ def _deliver(
                 stopped.add(url)
                 break
     return ahead
+
+
+def _continuity_note(locator: str) -> str:
+    """What a continuity refusal that names the witness's own last-accepted checkpoint can mean, and how a
+    SQL ledger moves to a new ``log_id``. A SQL ledger cannot be imported in place, so the way out is its
+    export, with the public keys the export does not carry, imported into a new ledger. A database URL is
+    never printed (it holds a password), so the command names a placeholder for it."""
+    import shlex
+
+    from ._locator import is_url
+
+    if is_url(locator):
+        source = "'<DATABASE_URL>#<LEDGER_NAME>'"
+        keys = (
+            "copy the ledger's public keys, when it has any (the producer's public key file: its signing key's file "
+            "name with .pem replaced by .pub.pem, kept beside that key), to out.jsonl.signing_key.pub.pem"
+        )
+    else:
+        source = shlex.quote(locator)
+        keys = (
+            "copy the ledger's public keys, when it has any (imported.pub.pem inside it and the producer's public "
+            "key file beside it, its signing key's file name with .pem replaced by .pub.pem, together), into "
+            "out.jsonl.signing_key.pub.pem"
+        )
+    return (
+        f". {_witness._CONTINUITY_REFUSED_NOTE_SQL} To move this ledger to a new log_id: stop every writer of it "
+        f"(not only the checkpointing ones) and keep them stopped, then capsule-evidence ledger export --jsonl "
+        f"{source} -o out.jsonl; {keys}; then capsule-evidence ledger import --sql out.jsonl NEW_LEDGER, and "
+        "seal to NEW_LEDGER from then on"
+    )
 
 
 def _warn(url: str, state: Any, why: str) -> None:

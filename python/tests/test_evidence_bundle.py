@@ -14,6 +14,7 @@ import base64
 import dataclasses
 import json
 import secrets
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -59,7 +60,10 @@ class _CheckpointSigner:
 
 
 def _padding() -> dict:
-    return {"capsule_id": secrets.token_hex(32), "record_type": "padding", "store_nonce": secrets.token_hex(16)}
+    """A canonical padding record: its four members, its id the JSON-DIGEST of the other three."""
+    from capsule_evidence.store_backed_ledger import padding_record_with_nonce
+
+    return padding_record_with_nonce(secrets.token_hex(32))
 
 
 def _mesh_ledger(tmp_path, *, padding=True, cose=True, extra_after_checkpoint=False, mesh=None, repeat_first=False):
@@ -328,18 +332,72 @@ def test_cli_mesh_all_is_valid_and_a_one_byte_tamper_is_invalid(tmp_path, capsys
     assert verify_bundle(json.loads(tampered), strict=True).verdict == "INVALID"
 
 
-def test_cli_mesh_all_over_padding_drops_the_range_and_names_the_leaf(tmp_path, capsys):
+def test_cli_mesh_all_over_padding_carries_the_padding_in_a_range(tmp_path, capsys):
     d, _, capsules = _mesh_ledger(tmp_path)
     out = tmp_path / "b.json"
     code, stdout, err = _cli(capsys, d, "--all", "-o", out)
     assert code == 0, err
-    assert "no range: seq 2 is a padding or checkpoint-stamp leaf, not a record" in stdout
-    assert "a range over padding waits for agent-action-capsule#339" in stdout
+    assert "no range" not in stdout and "VALID" in stdout and "INCOMPLETE" not in stdout
     bundle = json.loads(out.read_text())
     assert [r["capsule_id"] for r in bundle["records"]] == [c["capsule_id"] for c in capsules]
-    assert "range_proof" not in bundle["completeness_certificate"]
-    assert bundle["completeness"]["selection"] == "producer-selected"
-    assert verify_bundle(bundle, strict=True).verdict == "INCOMPLETE"
+    certificate = bundle["completeness_certificate"]
+    assert "range_proof" in certificate and certificate["first_seq"] == 1
+    carried = certificate["non_record_leaves"]
+    assert [leaf["seq"] for leaf in carried] == [2] and carried[0]["content"]["record_type"] == "padding"
+    assert verify_bundle(bundle, strict=True).verdict == "VALID"
+
+
+def test_cli_mesh_all_over_a_padding_leaf_that_is_not_canonical_is_refused(tmp_path, capsys, monkeypatch):
+    # An arbitrary digest and a short nonce: the leaf is not what its id says, so no range may carry it.
+    monkeypatch.setattr(
+        sys.modules[__name__], "_padding",
+        lambda: {"capsule_id": secrets.token_hex(32), "record_type": "padding", "store_nonce": secrets.token_hex(16)},
+    )
+    d, _, _ = _mesh_ledger(tmp_path)
+    code, _, err = _cli(capsys, d, "--all", "-o", tmp_path / "b.json")
+    assert code == 1 and "padding" in err
+
+
+def test_cli_interval_from_after_a_padding_leaf_needs_no_padding(tmp_path, capsys):
+    d, _, capsules = _mesh_ledger(tmp_path)
+    out = tmp_path / "b.json"
+    code, _, err = _cli(capsys, d, "--record", capsules[2]["capsule_id"], "--interval-from", "3", "-o", out)
+    assert code == 0, err
+    assert "non_record_leaves" not in json.loads(out.read_text())["completeness_certificate"]
+    assert verify_bundle(json.loads(out.read_text()), strict=True).verdict == "VALID"
+
+
+def test_cli_interval_over_padding_carries_it(tmp_path, capsys):
+    d, _, capsules = _mesh_ledger(tmp_path)
+    out = tmp_path / "b.json"
+    code, _, err = _cli(capsys, d, "--record", capsules[2]["capsule_id"], "--interval-from", "1", "-o", out)
+    assert code == 0, err
+    assert verify_bundle(json.loads(out.read_text()), strict=True).verdict == "VALID"
+
+
+def test_cli_sql_ledger_all_over_a_signed_padding_record_is_valid(tmp_path, capsys, monkeypatch):
+    from capsule_evidence.ledger import append_to_ledger
+    from capsule_evidence.signing import LocalKeypairSigner, sign_producer_envelope
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "led"
+    signer = LocalKeypairSigner(tmp_path / "led.signing_key.pem", algorithm="EdDSA")
+    seal(None, action="a0", operator="acme", anchor=False, ledger=path, signer=signer)
+    padding = _padding()
+    padding["signature"], padding["key_id"] = sign_producer_envelope(signer, padding["capsule_id"])
+    append_to_ledger(padding, path)  # the SQL ledger stores a signed padding record as a record
+    seal(None, action="a1", operator="acme", anchor=False, ledger=path, signer=signer)
+    with SqlLedger.open(str(path)) as ledger:
+        assert ledger.publish_checkpoint(signer, force=True) is not None
+    out = tmp_path / "b.json"
+    code, stdout, err = _cli(capsys, path, "--all", "-o", out)
+    assert code == 0, err
+    bundle = json.loads(out.read_text())
+    assert len(bundle["records"]) == 2  # the padding is a carried leaf, never a selected record
+    assert [leaf["seq"] for leaf in bundle["completeness_certificate"]["non_record_leaves"]] == [2]
+    assert "VALID" in stdout and "no range" not in stdout
+    assert verify_bundle(bundle, strict=True).verdict == "VALID"
 
 
 def test_cli_scopes_read_the_mesh_fields(tmp_path, capsys):
@@ -451,7 +509,7 @@ def test_cli_flat_ledger_scopes(witnessed_ledger, tmp_path, capsys):
 
     code, stdout, err = _cli(capsys, path, "--all", "-o", out)
     assert code == 0, err
-    assert "no range: seq 3 is a padding or checkpoint-stamp leaf, not a record" in stdout
+    assert "no range: seq 3 is a checkpoint-stamp leaf, not a record" in stdout
     bundle = json.loads(out.read_bytes())
     assert [r["capsule_id"] for r in bundle["records"]] == [c["capsule_id"] for c in caps]
     assert "range_proof" not in bundle["completeness_certificate"]
@@ -985,3 +1043,129 @@ def test_a_stamp_with_a_bad_checkpoint_cose_does_not_break_status_or_bundle(witn
     out = tmp_path / "b.json"
     code, _, err = _cli(capsys, path, "--all", "-o", out)
     assert code == 0, err
+
+
+@pytest.mark.parametrize("kind", ["flat", "store"])
+def test_padding_of_tells_padding_from_a_record_in_a_legacy_ledger(tmp_path, monkeypatch, kind):
+    from capsule_evidence import ledger_store
+    from capsule_evidence.evidence_bundle import padding_of
+    from capsule_evidence.ledger import append_to_ledger
+    from capsule_evidence.legacy_ledger import LegacyLedger
+    from capsule_evidence.signing import LocalKeypairSigner, sign_producer_envelope
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / ("ledger.jsonl" if kind == "flat" else "capsule-ledger")
+    if kind == "store":
+        ledger_store.create_store(path, lines=[])
+    signer = LocalKeypairSigner(tmp_path / "k.pem", algorithm="EdDSA")
+    seal(None, action="a0", operator="acme", anchor=False, ledger=path, signer=signer, witness=False)
+    record_id = next(e["capsule_id"] for e in read_ledger(path) if e.get("record_type") != "padding")
+    padding = _padding()
+    padding["signature"], padding["key_id"] = sign_producer_envelope(signer, padding["capsule_id"])
+    append_to_ledger(padding, path)
+    log = LegacyLedger(path)
+    found = padding_of(log, padding["capsule_id"])
+    assert found is not None and found["record_type"] == "padding" and found["capsule_id"] == padding["capsule_id"]
+    assert padding_of(log, record_id) is None
+
+
+# -- bundle --correlation (#943) ---------------------------------------------------
+
+
+@pytest.fixture
+def purchases(tmp_path, monkeypatch):
+    """A SQL ledger of capsules a real seal() emitted: purchase P1 as two steps (action ids ``P1`` and
+    ``P1/2``, the second confirming the first), purchase P10, and a checkpoint over them."""
+    from capsule_evidence.signing import LocalKeypairSigner
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "led"
+    signer = LocalKeypairSigner(tmp_path / "led.signing_key.pem", algorithm="EdDSA")
+
+    def _seal(action, **kwargs):
+        return seal(None, action=action, operator="acme", anchor=False, ledger=path, signer=signer, **kwargs).capsule
+
+    first = _seal("pay", action_id="P1")
+    second = _seal("ship", action_id="P1/2", confirms=first["capsule_id"])
+    other = _seal("pay", action_id="P10")
+    with SqlLedger.open(str(path)) as ledger:
+        assert ledger.publish_checkpoint(signer, force=True) is not None
+    return path, first, second, other
+
+
+def _bundled_ids(capsys, path, tmp_path, *argv):
+    out = tmp_path / "corr.json"
+    code, stdout, err = _cli(capsys, path, *argv, "-o", out)
+    return code, stdout, err, ([r["capsule_id"] for r in json.loads(out.read_text())["records"]] if code == 0 else [])
+
+
+def test_a_correlation_selects_by_the_whole_value_of_action_id(purchases, tmp_path, capsys):
+    path, first, second, other = purchases
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", "P1")
+    assert code == 0, err
+    assert ids == [first["capsule_id"]]  # neither P1/2 (a prefix match) nor P10
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", "P1/2")
+    assert code == 0, err
+    assert ids == [second["capsule_id"]]
+
+
+def test_a_correlation_selects_the_records_chained_to_a_parent(purchases, tmp_path, capsys):
+    path, first, second, _ = purchases
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", first["capsule_id"])
+    assert code == 0, err
+    assert ids == [second["capsule_id"]]  # the child names the parent; the parent does not name itself
+
+
+def test_a_correlation_that_matches_nothing_is_an_empty_scope(purchases, tmp_path, capsys):
+    path, *_ = purchases
+    code, _, err, _ = _bundled_ids(capsys, path, tmp_path, "--correlation", "P")
+    assert code == 1 and "no record in scope" in err
+
+
+def test_a_correlation_is_one_scope_among_the_exclusive_ones(purchases, tmp_path, capsys):
+    path, first, *_ = purchases
+    code, _, err, _ = _bundled_ids(capsys, path, tmp_path, "--correlation", "P1", "--record", first["capsule_id"])
+    assert code == 1 and "exactly one scope" in err and "--correlation" in err
+
+
+def test_the_correlation_members_are_four_and_a_same_named_field_elsewhere_is_not_one():
+    import importlib
+
+    from capsule_evidence.cli import _correlated
+    from capsule_evidence.produce import build as build_module  # noqa: F401
+
+    build = importlib.import_module("capsule_evidence.produce.build")
+    from capsule_evidence.produce.model import Effect
+
+    assert _correlated({"action_id": "X"}, "X") and _correlated({"decision_id": "X"}, "X")
+    assert _correlated({"chain": {"parent_capsule_id": "X", "relation": "confirms"}}, "X")
+    assert not _correlated({"model_attestation": {"action_id": "X"}, "chain": {"relation": "X"}}, "X")
+    assert not _correlated({"action_id": ["X"]}, "X") and not _correlated({"effect": "X"}, "X")
+    # The member the producer writes for a business reference (produce/build.py:368) is where it is read.
+    effect = Effect(type="payment", status="dispatched", irreversibility_class="irreversible", external_ref="order-7")
+    assert _correlated({"effect": build._effect_map(effect)}, "order-7")
+    assert not _correlated({"effect": build._effect_map(effect)}, "order-")
+
+
+def test_a_range_over_many_padding_leaves_reads_the_leaves_once():
+    from capsule_evidence.evidence_bundle import PaddingSource
+
+    class Source:
+        calls = 0
+
+        def leaves(self):
+            Source.calls += 1
+            return [bytes([i]) * 32 for i in range(1, 41)]
+
+        def record(self, capsule_id):
+            return None
+
+    class Log:
+        def padding_content(self, capsule_id):
+            return {"capsule_id": capsule_id}
+
+    source = PaddingSource(Source(), Log())
+    assert all(source.leaf_content(seq) for seq in range(1, 41))
+    assert Source.calls == 1
+    assert source.leaf_content(0) is None and source.leaf_content(41) is None
