@@ -50,16 +50,8 @@ var witnessTip = regexp.MustCompile(`; the witness last accepted mmr_size (\d+) 
 // witnessTipOf is the checkpoint the witness last accepted, as its latest
 // continuity refusal of this delivery named it.
 func witnessTipOf(state cll.WitnessState) (uint64, string, bool) {
-	m := witnessTip.FindAllStringSubmatch(state.LastError, -1)
-	if len(m) == 0 {
-		return 0, "", false
-	}
-	last := m[len(m)-1]
-	size, e := strconv.ParseUint(last[1], 10, 64)
-	if e != nil {
-		return 0, "", false
-	}
-	return size, last[2], true
+	m := marksOf(state)
+	return m.tipSize, m.tipRoot, m.hasTip
 }
 
 // reanchorDue reports a delivery refused again after its retry, whose
@@ -70,7 +62,7 @@ func reanchorDue(state cll.WitnessState) bool {
 	if !state.Permanent || state.Receipt != nil || answeredStatus(state) != "409" {
 		return false
 	}
-	if !strings.Contains(state.LastError, witnessRearmed) || strings.Contains(state.LastError, witnessReanchored) || strings.Contains(state.LastError, witnessNotReanchored) {
+	if m := marksOf(state); !m.rearmed || m.reanchored || m.notReanchored {
 		return false
 	}
 	_, _, ok := witnessTipOf(state)
@@ -85,7 +77,7 @@ func withTip(lastError string, size uint64, root string) string {
 
 // reanchored reports a delivery whose checkpoint was re-anchored.
 func reanchored(state cll.WitnessState) bool {
-	return state.Receipt == nil && strings.Contains(state.LastError, witnessReanchored)
+	return state.Receipt == nil && marksOf(state).reanchored
 }
 
 // withMark is a delivery error carrying mark, within the stored error's
@@ -245,7 +237,7 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 			reason = "this log's store keeps no tree that capsulectl can prove it from"
 		case slices.ContainsFunc(rows[i+1:], func(r cll.WitnessState) bool { return r.WitnessID == service && (r.Receipt != nil || reanchored(r)) }):
 			reason = "a later checkpoint was delivered"
-		case !strings.Contains(row.LastError, witnessResent) && chainsOn(row, tipSize, tipRoot):
+		case !marksOf(row).resent && chainsOn(row, tipSize, tipRoot):
 			next := row
 			next.Permanent = false
 			next.NextAttemptAt = now.Truncate(time.Second)

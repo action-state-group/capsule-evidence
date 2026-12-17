@@ -239,10 +239,61 @@ var witnessAnswered = regexp.MustCompile(`answered HTTP (\d{3})\b`)
 // answeredStatus is the HTTP status a delivery's recorded error says came
 // back, or "" when it records none.
 func answeredStatus(state cll.WitnessState) string {
-	if m := witnessAnswered.FindStringSubmatch(state.LastError); m != nil {
-		return m[1]
+	return marksOf(state).status
+}
+
+// rowMarks is what a delivery row says about how its deliveries went: the
+// HTTP status the witness answered with, whether the witness was not reached
+// or timed out, and the continuity retry's marks. Every reader goes through
+// marksOf, so where the marks are kept is decided in one place.
+type rowMarks struct {
+	status                    string
+	notReached, timedOut      bool
+	rearmed, resent           bool
+	reanchored, notReanchored bool
+	notReanchoredReason       string
+	tipSize                   uint64
+	tipRoot                   string
+	hasTip                    bool
+	timedOutAt                time.Time
+}
+
+// marksOf reads a row's marks. A row stored before the marks had a field of
+// their own keeps them in the free text of LastError, and legacyMarks reads
+// them there.
+func marksOf(state cll.WitnessState) rowMarks {
+	return legacyMarks(state.LastError)
+}
+
+// legacyMarks reads the marks of a row stored with them in its LastError, by
+// searching the text. That text can hold a receipt's verification error, so
+// only a row stored before the marks had a field of their own is read this way.
+func legacyMarks(text string) rowMarks {
+	var m rowMarks
+	if a := witnessAnswered.FindStringSubmatch(text); a != nil {
+		m.status = a[1]
 	}
-	return ""
+	m.notReached = strings.Contains(text, WitnessNotReached)
+	m.timedOut = strings.Contains(text, WitnessTimedOut)
+	m.rearmed = strings.Contains(text, witnessRearmed)
+	m.resent = strings.Contains(text, witnessResent)
+	m.reanchored = strings.Contains(text, witnessReanchored)
+	if i := strings.Index(text, witnessNotReanchored); i >= 0 {
+		m.notReanchored = true
+		m.notReanchoredReason = strings.TrimSuffix(text[i+len(witnessNotReanchored):], ".")
+	}
+	if t := witnessTip.FindAllStringSubmatch(text, -1); len(t) > 0 {
+		last := t[len(t)-1]
+		if size, e := strconv.ParseUint(last[1], 10, 64); e == nil {
+			m.tipSize, m.tipRoot, m.hasTip = size, last[2], true
+		}
+	}
+	if t := witnessTimedOutMark.FindStringSubmatch(text); t != nil {
+		if at, e := time.Parse(time.RFC3339, t[1]); e == nil {
+			m.timedOutAt = at
+		}
+	}
+	return m
 }
 
 // WitnessAnsweredStatus is the HTTP status a delivery's recorded error says
@@ -296,7 +347,7 @@ func rearmable(state cll.WitnessState) bool {
 	case "403":
 		return true
 	case "409":
-		return !strings.Contains(state.LastError, witnessRearmed)
+		return !marksOf(state).rearmed
 	}
 	return false
 }
@@ -360,7 +411,7 @@ var witnessTimedOutMark = regexp.MustCompile(`; timed out at (\d{4}-\d{2}-\d{2}T
 // timedOutPending reports a delivery that reached the witness but got no
 // answer in time and is still to be retried.
 func timedOutPending(state cll.WitnessState) bool {
-	return !state.Permanent && state.Receipt == nil && strings.Contains(state.LastError, WitnessTimedOut)
+	return !state.Permanent && state.Receipt == nil && marksOf(state).timedOut
 }
 
 // withTimedOutAt is a timed-out delivery's error carrying the
@@ -398,10 +449,8 @@ func RearmTimedOut(ctx context.Context, store cll.WitnessStateStore, state cll.W
 	if !timedOutPending(state) {
 		return state, nil
 	}
-	if m := witnessTimedOutMark.FindStringSubmatch(state.LastError); m != nil {
-		if at, e := time.Parse(time.RFC3339, m[1]); e == nil && now.Before(at.Add(continuityRetryGap)) {
-			return state, nil
-		}
+	if at := marksOf(state).timedOutAt; !at.IsZero() && now.Before(at.Add(continuityRetryGap)) {
+		return state, nil
 	}
 	// Whole seconds, as in RearmRefused.
 	due := now.Truncate(time.Second)
@@ -575,10 +624,11 @@ func notDeliveredText(state cll.WitnessState, status string) string {
 
 // witnessPendingReason classifies a pending delivery from its stored error.
 func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, string) {
-	if strings.Contains(state.LastError, WitnessNotReached) {
+	marks := marksOf(state)
+	if marks.notReached {
 		return "network_consent_needed", WitnessConsentText(endpoint)
 	}
-	if strings.Contains(state.LastError, WitnessTimedOut) {
+	if marks.timedOut {
 		return "witness_timeout", WitnessTimedOutText()
 	}
 	if state.Attempts == 0 {
@@ -590,7 +640,7 @@ func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, stri
 		// next tick (RearmRefused), so it is retried either way.
 		return "refused", "pending: the request was refused (HTTP 403), by the witness or by a network gate on this host; " + WitnessRetryText() + " " + WitnessGrantText(endpoint)
 	}
-	if status == "409" && (rearmable(state) || !state.Permanent && strings.Contains(state.LastError, witnessRearmed)) {
+	if status == "409" && (rearmable(state) || !state.Permanent && marks.rearmed) {
 		return "witness_error", "pending: the witness refused it as not continuing the checkpoint it last accepted (HTTP 409); it is sent once more at a later capsulectl run, a minute or more after the refusal."
 	}
 	if status == "409" && reanchorDue(state) {
@@ -602,8 +652,8 @@ func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, stri
 	}
 	if status == "409" && state.Permanent {
 		text := WitnessNotDelivered + "the witness refused it again after a retry, as not continuing the checkpoint it last accepted (HTTP 409); "
-		if i := strings.Index(state.LastError, witnessNotReanchored); i >= 0 {
-			text += "it was not re-anchored: " + strings.TrimSuffix(state.LastError[i+len(witnessNotReanchored):], ".") + "; "
+		if marks.notReanchored {
+			text += "it was not re-anchored: " + marks.notReanchoredReason + "; "
 		}
 		return "witness_error", text + "this delivery is not retried."
 	}
@@ -711,10 +761,11 @@ func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, s
 	if !final {
 		next = "It is " + strings.TrimPrefix(WitnessRetryText(), "it is ")
 	}
+	marks := marksOf(state)
 	switch {
-	case strings.Contains(state.LastError, WitnessNotReached):
+	case marks.notReached:
 		return "witness_not_reached", "the witness at " + host + " could not be reached or sent no usable answer (connection refused, name not found, no network, or a reply that was not a valid SCRAPI response): check the checkpoint endpoint in the profile and that the service is running. " + next
-	case strings.Contains(state.LastError, WitnessTimedOut):
+	case marks.timedOut:
 		return "witness_timeout", "the witness at " + host + " was reached but did not answer in time: it or the network to it is slow, so try again later. " + next
 	}
 	n := WitnessAnsweredStatus(state)
