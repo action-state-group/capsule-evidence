@@ -2,7 +2,9 @@
 # (TestVerifyBundleAgreesWithThePythonVerifier,
 # TestVerifyBundleWitnessVerdictsAgreeWithThePythonVerifier,
 # TestCountersignBundleAgreesWithPythonVerifier). scripts/python-verifiers.sh
-# installs exactly this, hashes required, into a cached venv. After changing a
+# installs exactly this, hashes required, into a cached venv, then replaces
+# checkpointed-local-log (pinned below only as a dependency) with the one at
+# its main. After changing a
 # pin in scripts/python-verifiers.in, regenerate the lines below this comment
 # with (one line; pip reads a trailing backslash even in a comment):
 #
