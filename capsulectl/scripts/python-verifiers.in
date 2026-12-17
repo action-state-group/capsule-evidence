@@ -1,3 +1,5 @@
+# checkpointed-local-log's python is in the lock only as a dependency of these;
+# scripts/python-verifiers.sh replaces it with the one at cll's main.
 # Pins for scripts/python-verifiers.txt (see its header).
 capsule-emit==0.18.0
 agent-action-capsule[bundle]==0.19.0

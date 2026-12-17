@@ -559,6 +559,9 @@ if has 'go*' || has 'python:*' || has 'store:*' || has inspect_ai || has extras 
   aac_main=$(checkout_head agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git)
 fi
 if has interop; then cll=$(checkout_head checkpointed-local-log https://github.com/action-state-group/checkpointed-local-log.git); fi
+# capsulectl's Go/Python agreement tests run against cll's python at its main
+# (capsulectl/scripts/python-verifiers.sh).
+if has capsulectl; then cll_main=$(checkout_main checkpointed-local-log); fi
 if has 'ts:22'; then node_home 22 > /dev/null; fi
 if has 'ts:24' || has interop || has interlock; then node_home 24 > /dev/null; fi
 if ((shared_mysql)); then
@@ -1268,7 +1271,8 @@ capsulectl_check() {
   dk exec "$(db go-postgres)" psql -q -U postgres -c "DROP DATABASE IF EXISTS capsule_cli_test" -c "CREATE DATABASE capsule_cli_test" || return 1
   export CAPSULE_CLI_TEST_MYSQL_PORT=$go_mysql_port CAPSULE_CLI_TEST_POSTGRES_PORT=$pg_port
   cd "$repo/capsulectl"
-  CAPSULECTL_TEST_PYTHON=$(bash scripts/python-verifiers.sh) || return 1
+  echo "used  capsulectl: action-state-group/checkpointed-local-log main $(git -C "$cll_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  CAPSULECTL_TEST_PYTHON=$(CAPSULECTL_CLL_CHECKOUT=$cll_main bash scripts/python-verifiers.sh) || return 1
   export CAPSULECTL_TEST_PYTHON
   test -z "$(gofmt -l .)"
   # The lane tree is not a git checkout: compare the module files before and after.

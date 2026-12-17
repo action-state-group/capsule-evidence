@@ -25,10 +25,37 @@ command -v python3 >/dev/null || {
   echo "python-verifiers: python3 is required" >&2
   exit 1
 }
+
+# cll_main: the full commit of checkpointed-local-log's main, and in $src the
+# python/ of that commit, in a directory nothing else writes in (pip builds in
+# its source).
+src=$(mktemp -d "${TMPDIR:-/tmp}/python-verifiers-cll.XXXXXX")
+trap 'rm -rf "$src"' EXIT
+if [[ -n "${CAPSULECTL_CLL_CHECKOUT:-}" ]]; then
+  cll_sha=$(git -C "$CAPSULECTL_CLL_CHECKOUT" rev-parse HEAD)
+  git -C "$CAPSULECTL_CLL_CHECKOUT" archive HEAD python | tar -xf - -C "$src"
+else
+  cll_url=${CAPSULECTL_CLL_URL:-https://github.com/action-state-group/checkpointed-local-log.git}
+  cll_sha=$(git ls-remote "$cll_url" refs/heads/main | awk -F '\t' '$2 == "refs/heads/main" { print $1 }')
+  [[ "$cll_sha" =~ ^[0-9a-f]{40}$ ]] || {
+    echo "python-verifiers: cannot resolve refs/heads/main of $cll_url" >&2
+    exit 1
+  }
+  git init -q "$src/clone" >&2
+  git -C "$src/clone" fetch -q --depth 1 "$cll_url" "$cll_sha" >&2
+  git -C "$src/clone" archive "$cll_sha" python | tar -xf - -C "$src"
+  rm -rf "$src/clone"
+fi
+[[ "$cll_sha" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "python-verifiers: no commit for checkpointed-local-log's main" >&2
+  exit 1
+}
+echo "python-verifiers: checkpointed-local-log main $cll_sha" >&2
 key=$(python3 -c 'import hashlib, sys
 h = hashlib.sha256(open(sys.argv[1], "rb").read())
 h.update(sys.version.encode())
-print(h.hexdigest()[:16])' "$lock")
+h.update(sys.argv[2].encode())
+print(h.hexdigest()[:16])' "$lock" "$cll_sha")
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/capsulectl
 venv=$cache/python-verifiers-$key
 
@@ -45,10 +72,12 @@ if ! "$venv/bin/python" -c "$probe" 2>/dev/null; then
   if ! "$venv/bin/python" -c "$probe" 2>/dev/null; then
     rm -rf "$venv"
     build=$(mktemp -d "$cache/python-verifiers-build.XXXXXX")
-    trap 'rm -rf "$build"' EXIT
+    trap 'rm -rf "$build" "$src"' EXIT
     python3 -m venv "$build" >&2
     "$build/bin/python" -m pip install --quiet --disable-pip-version-check \
       --require-hashes -r "$lock" >&2
+    "$build/bin/python" -m pip install --quiet --disable-pip-version-check \
+      --no-deps --force-reinstall "$src/python" >&2
     mv "$build" "$venv"
   fi
   exec 9>&-
