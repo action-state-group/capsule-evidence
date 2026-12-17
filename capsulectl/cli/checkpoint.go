@@ -321,7 +321,10 @@ func (m rowMarks) toMarks() cll.WitnessMarks {
 			out.Names = append(out.Names, name.name)
 		}
 	}
-	if m.hasTip {
+	// A tip size past what cll accepts would make it refuse the whole write,
+	// losing the delivery's outcome; a witness answering with one has no tip
+	// recorded, and the status and the cause are kept.
+	if m.hasTip && m.tipSize <= cll.MaxPortableInteger {
 		out.Tip = &cll.WitnessTip{Size: m.tipSize, Root: m.tipRoot}
 	}
 	if !m.timedOutAt.IsZero() {
@@ -386,9 +389,15 @@ func (r *submitRecord) note(statement []byte, e error) {
 	if r.by == nil {
 		r.by = map[string]rowMarks{}
 	}
+	if e == nil {
+		// An accepted request has nothing to classify; a receipt that then
+		// fails verification is a failed delivery without marks.
+		delete(r.by, string(statement))
+		return
+	}
 	var m rowMarks
 	var answered *witness.HTTPError
-	if e != nil && errors.As(e, &answered) {
+	if errors.As(e, &answered) {
 		c := legacyMarks(answered.Body)
 		m = rowMarks{status: c.status, notReached: c.notReached, timedOut: c.timedOut, tipSize: c.tipSize, tipRoot: c.tipRoot, hasTip: c.hasTip}
 	}

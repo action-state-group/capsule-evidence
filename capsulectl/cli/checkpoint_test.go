@@ -557,4 +557,28 @@ func TestLegacyRowsAreReadAndConverted(t *testing.T) {
 	saved, e = store.GetWitness(t.Context(), "service-test", rows[0].CheckpointSize)
 	require.NoError(t, e)
 	assert.False(t, reanchored(saved), "the next write drops it, as a new attempt's text always did")
+
+	// Nor a legacy "not re-anchored" with its reason.
+	forgedNot := legacy
+	forgedNot.LastError = WitnessFailureBody(403) + witnessNotReanchored + "no tip."
+	forgedNot.Marks = cll.WitnessMarks{}
+	require.True(t, marksOf(forgedNot).notReanchored, "read as it always was")
+	_, e = RearmRefused(t.Context(), store, forgedNot, now)
+	require.NoError(t, e)
+	saved, e = store.GetWitness(t.Context(), "service-test", rows[0].CheckpointSize)
+	require.NoError(t, e)
+	mk := marksOf(saved)
+	assert.False(t, mk.notReanchored)
+	assert.Empty(t, mk.notReanchoredReason)
+}
+
+// A witness's tip size past what cll accepts is not stored as a tip: cll
+// would refuse the whole write, and the delivery's outcome would be lost.
+func TestAnOutOfRangeTipIsNotRecorded(t *testing.T) {
+	m := rowMarks{status: "409", hasTip: true, tipSize: cll.MaxPortableInteger + 1, tipRoot: strings.Repeat("ab", 32)}
+	out := m.toMarks()
+	assert.Nil(t, out.Tip)
+	assert.Equal(t, 409, int(out.HTTPStatus))
+	m.tipSize = cll.MaxPortableInteger
+	require.NotNil(t, m.toMarks().Tip)
 }
