@@ -20,9 +20,9 @@
       ],
       "org.agentactioncapsule.shopping.evidence_link": [
         {
-          "version": "2026-12-06",
+          "version": "2026-12-16",
           "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md",
-          "schema": "https://agentactioncapsule.org/ucp/2026-12-06/schemas/evidence_link.json",
+          "schema": "https://agentactioncapsule.org/ucp/2026-12-16/schemas/evidence_link.json",
           "extends": "dev.ucp.shopping.checkout"
         }
       ]
@@ -92,7 +92,7 @@
     "terms": {
       "type": "agent-action-capsule",
       "digest_alg": "SHA-256",
-      "digest": "db5a737d502e71cf496a838d824c1774b0bfa9eaa7b56a377bb3b1e63b74ee5d",
+      "digest": "499017caa044643552a83fc01ce8622cef094a95642373205f705ca378fdec40",
       "uri": "https://shop.example/records/terms-standing.json",
       "document_uri": "https://shop.example/terms/standing.json"
     },
@@ -109,6 +109,6 @@
     "permalink_url": "https://shop.example/orders/ord_7f3a1c"
   },
   "ap2": {
-    "merchant_authorization": "eyJhbGciOiJFUzI1NiIsImtpZCI6InJmYzc1MTUtYXBwZW5kaXgtYTMifQ..XMwl-JuHncCjlhP8kdZ98JX_wZ_YN9j9-RfGfzLp8f7OmKFyXdpY-o1227Nw3VUCz77ZDlT7mYVBEwB2apMNSQ"
+    "merchant_authorization": "eyJhbGciOiJFUzI1NiIsImtpZCI6InJmYzc1MTUtYXBwZW5kaXgtYTMifQ..sSYuy_AEeueRTuVQtfmrJReu7Q6-CxJ3M4UxKhXN8g-3pEKFTYmvzps6wIr_5b1C3x59hHlJa7t1zGEeLABhpg"
   }
 }

@@ -40,9 +40,9 @@
       ],
       "org.agentactioncapsule.shopping.evidence_link": [
         {
-          "version": "2026-12-06",
+          "version": "2026-12-16",
           "spec": "https://github.com/action-state-group/agent-action-capsule/blob/main/docs/interop/ucp-extension.md",
-          "schema": "https://agentactioncapsule.org/ucp/2026-12-06/schemas/evidence_link.json",
+          "schema": "https://agentactioncapsule.org/ucp/2026-12-16/schemas/evidence_link.json",
           "extends": [
             "dev.ucp.shopping.checkout",
             "dev.ucp.shopping.order"

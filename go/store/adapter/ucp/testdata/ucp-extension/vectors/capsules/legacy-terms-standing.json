@@ -1,0 +1,30 @@
+{
+  "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+  "format_version": "4",
+  "canonicalization_id": "jcs",
+  "action_id": "legacy-terms-standing",
+  "action_type": "fyi",
+  "operator": "shop.example",
+  "developer": "shop.example/orders@1",
+  "timestamp": "2026-10-01T00:00:00Z",
+  "assurance": {
+    "effect_mode": "confirmed",
+    "attestation_mode": "self_attested",
+    "ledger_mode": "standalone"
+  },
+  "disposition": {
+    "verdict_class": "executed",
+    "decision": "accept",
+    "approver": "policy",
+    "human_disposed": false
+  },
+  "effect": {
+    "status": "confirmed",
+    "effect_attestation": "runtime_claimed",
+    "type": "ucp.terms",
+    "response_digest": "668083e3194dc8593fb687447fa5ddfafaf0d09821757b50de6c95b81b3d96b5"
+  },
+  "capsule_id": "8da2fcf3fa6d7dbd4ac511534b26876e55297442644f059442f0fb8af0bbdacd",
+  "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a058208da2fcf3fa6d7dbd4ac511534b26876e55297442644f059442f0fb8af0bbdacd58406468310c529b597bf5e98598b955fee425824413184864bf9115c37ed8dc16d2c8d774365c89cf7e62036b64e15046f6457f2b328adc0ad00c08ad8e35fe5000",
+  "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
+}

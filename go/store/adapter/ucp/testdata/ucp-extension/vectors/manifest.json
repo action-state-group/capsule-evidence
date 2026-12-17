@@ -1,17 +1,29 @@
 {
-  "set": "aac-ucp-extension-example-v0",
+  "set": "aac-ucp-extension-example-v1",
+  "version": "2026-12-16",
   "note": "docs/interop/ucp-extension.md",
   "ucp_commit": "87dd4b1fcff9105d68173120897237fa784c74ef",
+  "acp_commit": "7fdd78df677a94dce04c770644b0fbbb1401272b",
   "served": {
     "https://shop.example/evidence/commitment.json": "commitment.json",
+    "https://shop.example/history/card.json": "history-card.json",
+    "https://shop.example/records/acp-deal-7f3a1c-evt_2.json": "capsules/acp-deal-7f3a1c-evt_2.json",
+    "https://shop.example/records/acp-deal-7f3a1c.json": "capsules/acp-deal-7f3a1c.json",
     "https://shop.example/records/deal-7f3a1c-adj_1.json": "capsules/deal-7f3a1c-adj_1.json",
     "https://shop.example/records/deal-7f3a1c-evt_2.json": "capsules/deal-7f3a1c-evt_2.json",
+    "https://shop.example/records/deal-7f3a1c-evt_2.proofs.json": "proofs/deal-7f3a1c-evt_2.proofs.json",
     "https://shop.example/records/deal-7f3a1c.json": "capsules/deal-7f3a1c.json",
+    "https://shop.example/records/deal-7f3a1c.proofs.json": "proofs/deal-7f3a1c.proofs.json",
+    "https://shop.example/records/legacy-deal-7f3a1c-adj_1.json": "capsules/legacy-deal-7f3a1c-adj_1.json",
+    "https://shop.example/records/legacy-deal-7f3a1c-evt_2.json": "capsules/legacy-deal-7f3a1c-evt_2.json",
+    "https://shop.example/records/legacy-deal-7f3a1c.json": "capsules/legacy-deal-7f3a1c.json",
+    "https://shop.example/records/legacy-terms-standing.json": "capsules/legacy-terms-standing.json",
     "https://shop.example/records/terms-standing.json": "capsules/terms-standing.json",
     "https://shop.example/terms/standing.json": "terms-standing.json"
   },
   "card_source": {
-    "file": "vectors/standard-history-v0/vectors-5.json",
-    "case": "shop-purchases-counted"
-  }
+    "file": "buyer-card.json",
+    "origin": "company-held standard-history-v0 corpus, vectors-5.json, case shop-purchases-counted"
+  },
+  "merchant_card": "history-card.json carries the same corpus test card as the merchant's card; the checks read only its signed answer"
 }
