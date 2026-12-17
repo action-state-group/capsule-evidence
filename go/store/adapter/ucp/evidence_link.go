@@ -737,15 +737,31 @@ func (e *elCheck) mandateSignature(mandate string) {
 	e.add(PropELMandateSig, adapter.Pass, methodELMandateSig, "kid "+quote(kid), nil)
 }
 
-// isSDJWT reports whether s is an SD-JWT: a compact JWS of three non-empty
-// base64url parts, then "~" and the disclosures. Anything else with a "~" is
-// a malformed compact JWS, not an SD-JWT.
+// isSDJWT reports whether s is an SD-JWT (draft-ietf-oauth-selective-
+// disclosure-jwt): a compact JWS of three non-empty base64url parts, then
+// "~" and zero or more non-empty base64url disclosures each followed by "~",
+// then either nothing or a key-binding JWT (another compact JWS). Anything
+// else with a "~" is a malformed compact JWS, not an SD-JWT.
 func isSDJWT(s string) bool {
-	first, _, ok := strings.Cut(s, "~")
-	if !ok {
+	segments := strings.Split(s, "~")
+	if len(segments) < 2 || !isCompactJWS(segments[0]) {
 		return false
 	}
-	parts := strings.Split(first, ".")
+	for _, d := range segments[1 : len(segments)-1] {
+		if d == "" {
+			return false
+		}
+		if _, err := b64url.DecodeString(d); err != nil {
+			return false
+		}
+	}
+	last := segments[len(segments)-1]
+	return last == "" || isCompactJWS(last)
+}
+
+// isCompactJWS: three non-empty base64url parts joined by ".".
+func isCompactJWS(s string) bool {
+	parts := strings.Split(s, ".")
 	if len(parts) != 3 {
 		return false
 	}

@@ -484,26 +484,38 @@ func TestCountersignatures(t *testing.T) {
 		assert.Equal(t, Verified, run(c2).Status)
 	})
 
-	mutate := map[string]func(c Countersignature) Countersignature{
-		"another profile":               func(c Countersignature) Countersignature { c.Profile = "evidence-interop/2"; return c },
-		"another record, copied":        func(c Countersignature) Countersignature { c.AcceptanceDigest = strings.Repeat("a", 64); return c },
-		"a time that is not the form":   func(c Countersignature) Countersignature { c.ReceivedAt = "2026-12-03T15:05:00+00:00"; return c },
-		"a later time":                  func(c Countersignature) Countersignature { c.ReceivedAt = "2026-12-03T15:06:00Z"; return c },
-		"a flipped signature bit":       func(c Countersignature) Countersignature { c.Sig = flipHex(c.Sig); return c },
-		"a signature of the wrong size": func(c Countersignature) Countersignature { c.Sig = c.Sig[:126]; return c },
-		"upper-case hex":                func(c Countersignature) Countersignature { c.Sig = strings.ToUpper(c.Sig); return c },
-		"another receiver":              func(c Countersignature) Countersignature { c.Receiver = merchantKey; return c },
-		"a receiver of small order": func(c Countersignature) Countersignature {
+	// resign keeps a field change otherwise valid: only the rule under test fails.
+	resign := func(c Countersignature) Countersignature {
+		msg, err := c.signedBytes()
+		require.NoError(t, err)
+		c.Sig = hex.EncodeToString(ed25519.Sign(key, msg))
+		return c
+	}
+	for name, tc := range map[string]struct {
+		c   Countersignature
+		why string
+	}{
+		"another profile, signed":       {resign(withField(c, func(c *Countersignature) { c.Profile = "evidence-interop/2" })), "profile"},
+		"another record, signed":        {resign(withField(c, func(c *Countersignature) { c.AcceptanceDigest = strings.Repeat("a", 64) })), "names another record"},
+		"a time with an offset, signed": {resign(withField(c, func(c *Countersignature) { c.ReceivedAt = "2026-12-03T15:05:00+00:00" })), "received_at is not a time"},
+		"a fractional second, signed":   {resign(withField(c, func(c *Countersignature) { c.ReceivedAt = "2026-12-03T15:05:00.5Z" })), "received_at is not a time"},
+		"a date with no time, signed":   {resign(withField(c, func(c *Countersignature) { c.ReceivedAt = "2026-12-03" })), "received_at is not a time"},
+		"a short receiver, signed":      {resign(withField(c, func(c *Countersignature) { c.Receiver = c.Receiver[:62] })), "hex of the right length"},
+		"upper-case receiver, signed":   {resign(withField(c, func(c *Countersignature) { c.Receiver = strings.ToUpper(c.Receiver) })), "hex of the right length"},
+		"a flipped signature bit":       {withField(c, func(c *Countersignature) { c.Sig = flipHex(c.Sig) }), "signature does not verify"},
+		"a later time, not re-signed":   {withField(c, func(c *Countersignature) { c.ReceivedAt = "2026-12-03T15:06:00Z" }), "signature does not verify"},
+		"upper-case signature":          {withField(c, func(c *Countersignature) { c.Sig = strings.ToUpper(c.Sig) }), "hex of the right length"},
+		"a signature of the wrong size": {withField(c, func(c *Countersignature) { c.Sig = c.Sig[:126] }), "hex of the right length"},
+		"another receiver's key":        {withField(c, func(c *Countersignature) { c.Receiver = merchantKey }), "signature does not verify"},
+		"a receiver of small order": {withField(c, func(c *Countersignature) {
 			c.Receiver = "01" + strings.Repeat("0", 62)
 			c.Sig = "01" + strings.Repeat("0", 126)
-			return c
-		},
-	}
-	for name, f := range mutate {
+		}), "signature does not verify"},
+	} {
 		t.Run(name, func(t *testing.T) {
-			r := run(f(c))
+			r := run(tc.c)
 			assert.Equal(t, DoesNotVerify, r.Status)
-			assert.NotEmpty(t, r.Reason)
+			assert.Contains(t, r.Reason, tc.why)
 		})
 	}
 

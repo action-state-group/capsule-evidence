@@ -186,6 +186,11 @@ func TestMandateSignature(t *testing.T) {
 			{"two parts", "a.b", keys, adapter.Fail, "three parts"},
 			{"four parts", "a.b.c.d", keys, adapter.Fail, "three parts"},
 			{"an SD-JWT is not read", s.sign(t, nil, payload) + "~WyJzYWx0Il0~", keys, adapter.NotChecked, "SD-JWT"},
+			{"an SD-JWT with no disclosure", s.sign(t, nil, payload) + "~", keys, adapter.NotChecked, "SD-JWT"},
+			{"an SD-JWT with a key-binding JWT", s.sign(t, nil, payload) + "~WyJzYWx0Il0~e30.e30.AAAA", keys, adapter.NotChecked, "SD-JWT"},
+			{"a JWS with a bad suffix is not an SD-JWT", s.sign(t, nil, payload) + "~@@@", keys, adapter.Fail, "signature is not base64url"},
+			{"a JWS with an empty disclosure is not an SD-JWT", s.sign(t, nil, payload) + "~~WyJzYWx0Il0~", keys, adapter.Fail, "signature is not base64url"},
+			{"a JWS with a key-binding token that is not a JWS", s.sign(t, nil, payload) + "~WyJzYWx0Il0~e30", keys, adapter.Fail, "signature is not base64url"},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
