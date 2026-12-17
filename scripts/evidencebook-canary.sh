@@ -33,7 +33,10 @@ if [[ -z "$eb" ]]; then
   eb=$tmp/evidencebook
   git clone --quiet --depth 1 --branch "${EVIDENCEBOOK_REF:-main}" https://github.com/action-state-group/evidencebook.git "$eb"
 fi
-echo "evidencebook at $(git -C "$eb" rev-parse HEAD)"
+# Go resolves a replacement's path from the module directory, so it must be absolute.
+eb=$(cd "$eb" && pwd)
+eb_sha=$(git -C "$eb" rev-parse HEAD) || { echo "FAIL: cannot resolve the evidencebook commit in $eb" >&2; exit 1; }
+echo "evidencebook at $eb_sha"
 
 # A -modfile copy of a module's go.mod that replaces capsule-evidence's two
 # modules with this checkout. $1 is the module directory, $2 the new file.
@@ -76,7 +79,7 @@ PY
 home=$tmp/home
 mkdir -p "$home"
 verify() { # verify <staple> -> prints the output, returns capsulectl's exit status
-  HOME=$home PATH="$bin:/usr/bin:/bin" CAPSULECTL_PLUGIN_ROOTS= \
+  HOME=$home PATH="$bin:/usr/bin:/bin" CAPSULECTL_PLUGIN_ROOTS='' \
     "$bin/capsulectl" verify --history "$tmp/$1.json" --holder-key "$(cat "$tmp/$1.holder")"
 }
 expect() { # expect <exit status> <text in output> <staple>
@@ -90,12 +93,12 @@ expect() { # expect <exit status> <text in output> <staple>
   echo "ok: verify $3: exit $status, \"$2\""
 }
 
-expect 3 NOT_ACCEPTED good # no plugin: the core checks no token itself
+expect 3 '"verdict":"NOT_ACCEPTED"' good # no plugin: the core checks no token itself
 mkdir -p "$home/.local/lib/capsulectl/plugins"
 cp "$bin/capsulectl-book" "$home/.local/lib/capsulectl/plugins/capsulectl-book"
 chmod 0755 "$home/.local/lib/capsulectl/plugins/capsulectl-book"
-expect 0 ACCEPTED good
-expect 1 'responder_trust.*FAIL' other
+expect 0 '"verdict":"ACCEPTED"' good
+expect 1 '"responder_trust":"FAIL"' other
 
 (cd "$eb/capsulectl" && go test -modfile="$tmp/book.mod" ./internal/book -run HistoryCheck -count=1)
 echo "evidencebook canary: ok"
