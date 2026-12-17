@@ -529,6 +529,50 @@ func WitnessRetryText() string {
 	return "it is tried again on a later capsulectl run, after a wait that grows up to " + span + "."
 }
 
+// causeBytes bounds the stored error a not-delivered line quotes.
+const causeBytes = 160
+
+// permanentCause is the stored error of a delivery failed for good, made safe
+// to print: LastError can quote text of a receipt the witness sent, which is
+// untrusted, so only printable ASCII is kept, every other run becomes one
+// space, and the quote is capped. It is "" when no error is stored.
+func permanentCause(state cll.WitnessState) string {
+	var b strings.Builder
+	space := false
+	for _, r := range state.LastError {
+		if r > 0x20 && r < 0x7f {
+			if space && b.Len() > 0 {
+				b.WriteByte(' ')
+			}
+			space = false
+			b.WriteRune(r)
+		} else {
+			space = true
+		}
+		if b.Len() >= causeBytes {
+			break
+		}
+	}
+	out := strings.TrimSpace(b.String())
+	if len(out) > causeBytes {
+		out = out[:causeBytes]
+	}
+	return out
+}
+
+// notDeliveredText says why a delivery failed for good, in one line: the HTTP
+// status the witness answered with, else the stored cause (a receipt that
+// failed verification), else only that it failed.
+func notDeliveredText(state cll.WitnessState, status string) string {
+	if status != "" {
+		return WitnessNotDelivered + "the witness answered with an error (HTTP " + status + "); this delivery is not retried."
+	}
+	if cause := permanentCause(state); cause != "" {
+		return WitnessNotDelivered + "the delivery failed (witness error, quoted: \"" + cause + "\"); this delivery is not retried."
+	}
+	return WitnessNotDelivered + "the delivery failed; it is not retried."
+}
+
 // witnessPendingReason classifies a pending delivery from its stored error.
 func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, string) {
 	if strings.Contains(state.LastError, WitnessNotReached) {
@@ -564,10 +608,7 @@ func WitnessPendingReason(state cll.WitnessState, endpoint string) (string, stri
 		return "witness_error", text + "this delivery is not retried."
 	}
 	if state.Permanent {
-		if status != "" {
-			return "witness_error", WitnessNotDelivered + "the witness answered with an error (HTTP " + status + "); this delivery is not retried."
-		}
-		return "witness_error", WitnessNotDelivered + "the delivery failed; it is not retried."
+		return "witness_error", notDeliveredText(state, status)
 	}
 	if status != "" {
 		return "witness_error", "pending: the witness answered with an error (HTTP " + status + "); " + WitnessRetryText()
@@ -648,7 +689,15 @@ func witnessHostOf(endpoint string) string {
 // for a delivery with a receipt, one not yet sent, and for any other
 // binding, whose output is unchanged.
 func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, string) {
-	if !witnessIsSCRAPI(endpoint) || state.Receipt != nil || reanchored(state) || state.Attempts == 0 {
+	if state.Receipt != nil || reanchored(state) || state.Attempts == 0 {
+		return "", ""
+	}
+	if !witnessIsSCRAPI(endpoint) {
+		// The plain https binding names only a delivery failed for good (a
+		// pending one keeps its unchanged output), and says why.
+		if status := answeredStatus(state); failedForGood(state) && status != "409" {
+			return "witness_error", notDeliveredText(state, status)
+		}
 		return "", ""
 	}
 	host := witnessHostOf(endpoint)
