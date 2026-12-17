@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -624,9 +625,16 @@ def test_every_cargo_entry_is_selectable_in_prepare_and_publishable() -> None:
     config = json.loads((REPO_ROOT / ".github/releases.json").read_text())
     prepare = (REPO_ROOT / ".github/workflows/prepare-release.yml").read_text()
     publish = (REPO_ROOT / ".github/workflows/publish-rust.yml").read_text()
-    for package, entry in config.items():
-        if entry["kind"] != "cargo":
-            continue
-        assert package in prepare, f"{package} is not a prepare-release.yml option"
+    options = re.search(r"options: \[([^\]]*)\]", prepare)
+    assert options, "prepare-release.yml has no options list"
+    offered = {o.strip() for o in options.group(1).split(",")}
+    mapped = dict(re.findall(r"^\s+([a-z0-9-]+)\) crate=([a-z0-9-]+) ;;$", publish, re.M))
+    cargo = {k: e for k, e in config.items() if e["kind"] == "cargo"}
+    assert offered >= set(cargo), f"prepare-release.yml does not offer {set(cargo) - offered}"
+    for package, entry in cargo.items():
         tagged = entry["tag_prefix"].removeprefix("crates/").removesuffix("-v")
-        assert f"            {tagged}) crate=" in publish, f"publish-rust.yml does not map {tagged}"
+        manifest = (REPO_ROOT / entry["manifest"]).read_text()
+        name = re.search(r'^name = "([^"]+)"', manifest, re.M)
+        assert name and mapped.get(tagged) == name.group(1), (
+            f"publish-rust.yml maps {tagged} to {mapped.get(tagged)}, the manifest names {name and name.group(1)}"
+        )
