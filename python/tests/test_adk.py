@@ -15,6 +15,8 @@ import asyncio
 import hashlib
 import json
 
+import pytest
+
 from capsule_evidence.adapters.adk import ADKCapsuleEmitter
 from capsule_evidence.verification import verify_capsule as verify
 
@@ -698,3 +700,19 @@ def test_stub_echo_is_recognised_when_adk_wraps_a_non_dict_placeholder(tmp_path)
     assert len(_ledger(tmp_path)) == n      # the echo is the stub, not an update
     e.tap_event(_FakeEvent(responses=[_FR("poll", "w1", {"result": "done"})]))
     assert _comp(_ledger(tmp_path)[-1])["adk_outcome"] == "update"
+
+
+def test_effect_map_with_a_key_seal_refuses_fails_at_construction(tmp_path):
+    with pytest.raises(ValueError, match="response_digest"):
+        _emitter(
+            tmp_path,
+            effects={"write_order": {"type": "write_order", "status": "dispatched", "response_digest": "0" * 64}},
+        )
+
+
+def test_effect_map_planned_with_an_attestation_fails_at_construction(tmp_path):
+    with pytest.raises(Exception, match="effect_attestation"):
+        _emitter(
+            tmp_path,
+            effects={"write_order": {"type": "write_order", "status": "planned", "effect_attestation": "a"}},
+        )

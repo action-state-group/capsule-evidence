@@ -98,6 +98,7 @@ import warnings
 from collections import OrderedDict, deque
 from typing import Any, Callable
 
+from capsule_evidence.core import validate_effect_keys
 from capsule_evidence.numbers import canonicalize_for_digest
 
 from ._base import CapsuleEmitterBase
@@ -206,6 +207,10 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         kwargs.setdefault("max_results", _MAX_RESULTS)
         CapsuleEmitterBase.__init__(self, **kwargs)
         self._effects: dict[str, dict[str, Any]] = dict(effects or {})
+        # A refused key would otherwise surface per call inside _safe_emit, which
+        # warns and skips the record: fail here, once, instead.
+        for effect in self._effects.values():
+            validate_effect_keys(effect)
         self._max_pending = max_pending
         # function_call_id -> (tool_name, args): the correct, unambiguous pairing.
         # OrderedDict so an unpaired call (no response ever arrives) can be evicted
