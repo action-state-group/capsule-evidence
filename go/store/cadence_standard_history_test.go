@@ -9,8 +9,6 @@ import (
 	"errors"
 	"testing"
 	"time"
-
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 )
 
 // A shelf card is as of a cadence tick: the anchor is the tick's cadence
@@ -72,8 +70,8 @@ func TestTheStandardHistoryAnchorIsACadenceTick(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if anchor.Anchor == "" || anchor.Anchor != anchor.AsOf.Anchor || anchor.AnchorTime != anchor.AsOf.AnchorTime || anchor.FirstCheckpointTime != anchor.AsOf.FirstCheckpointTime {
-			t.Fatalf("the plain as-of fields differ from AsOf: %+v", anchor)
+		if anchor.Anchor == "" {
+			t.Fatalf("no anchor: %+v", anchor)
 		}
 		if anchor.Tick.N != tc.tick.N || len(anchor.Extents) != len(tc.extents) {
 			t.Fatalf("tick %d: anchor %d, extents %v", tc.n, anchor.Tick.N, anchor.Extents)
@@ -85,11 +83,11 @@ func TestTheStandardHistoryAnchorIsACadenceTick(t *testing.T) {
 		}
 		sum := sha256.Sum256(tc.tick.Checkpoint)
 		at := tc.tick.At.Format("2006-01-02T15:04:05Z")
-		if anchor.AsOf.Anchor != hex.EncodeToString(sum[:]) || anchor.AsOf.AnchorTime != at {
-			t.Fatalf("tick %d: as_of %+v", tc.n, anchor.AsOf)
+		if anchor.Anchor != hex.EncodeToString(sum[:]) || anchor.AnchorTime != at {
+			t.Fatalf("tick %d: anchor %s at %s", tc.n, anchor.Anchor, anchor.AnchorTime)
 		}
-		if anchor.AsOf.FirstCheckpointTime != first.At.Format("2006-01-02T15:04:05Z") {
-			t.Fatalf("tick %d: first checkpoint time %s", tc.n, anchor.AsOf.FirstCheckpointTime)
+		if anchor.FirstCheckpointTime != first.At.Format("2006-01-02T15:04:05Z") {
+			t.Fatalf("tick %d: first checkpoint time %s", tc.n, anchor.FirstCheckpointTime)
 		}
 	}
 	if _, err := c.StandardHistoryAnchor(ctx, 4); !errors.Is(err, ErrNotFound) {
@@ -120,40 +118,5 @@ func TestAnUnfinishedTickIsNoAnchor(t *testing.T) {
 	}
 	if _, err := c.StandardHistoryAnchor(ctx, 0); !errors.Is(err, ErrReleased) {
 		t.Fatalf("released shelf: %v", err)
-	}
-}
-
-// DeriveStandardHistory releases only a card that checks against its own
-// inputs, and refuses a holder kind the card cannot state.
-func TestDeriveStandardHistory(t *testing.T) {
-	asOf := standardhistory.AsOf{Anchor: digestBytes([]byte("anchor")), AnchorTime: "2026-10-31T12:00:00Z", FirstCheckpointTime: "2026-01-02T00:00:00Z"}
-	deals := []standardhistory.Deal{{
-		Deal: "deal-1", AgreedAt: "2026-10-01T09:00:00Z", Role: "bought",
-		Amount:  standardhistory.Amount{Value: "4200", AssetCode: "USD", AssetScale: 2},
-		Outcome: "held", Happened: "receipt_only", Disputes: []standardhistory.Dispute{},
-	}}
-	card, err := DeriveStandardHistory("node", asOf, testPolicy, deals)
-	if err != nil {
-		t.Fatal(err)
-	}
-	properties, err := standardhistory.Check(card, &testPolicy, &asOf, deals)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, property := range standardhistory.Properties {
-		if properties[property] != standardhistory.Pass {
-			t.Fatalf("%s: %s", property, properties[property])
-		}
-	}
-	if _, err := DeriveStandardHistory("node", asOf, testPolicy, nil); err != nil {
-		t.Fatalf("no deals is a card of zeros: %v", err)
-	}
-	if _, err := DeriveStandardHistory("", asOf, testPolicy, deals); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("no holder kind: %v", err)
-	}
-	bad := append([]standardhistory.Deal(nil), deals...)
-	bad[0].Amount.AssetCode = "dollars"
-	if _, err := DeriveStandardHistory("person", asOf, testPolicy, bad); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("a deal that makes no standard card: %v", err)
 	}
 }

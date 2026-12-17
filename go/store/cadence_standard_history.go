@@ -9,7 +9,6 @@ import (
 	"fmt"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
@@ -19,17 +18,15 @@ import (
 // checkpoint the witness sees. A single book's checkpoint covers one deal
 // only, and is never a shelf card's anchor. The host reads the books'
 // records under the tick (Extents) and makes the deal entries; it derives
-// the card with DeriveStandardHistory.
+// the card with its own derivation.
 
 // StandardHistoryAnchor is a cadence tick as the anchor of a shelf's card.
 type StandardHistoryAnchor struct {
 	Tick CadenceTick
-	// AsOf names the tick's cadence checkpoint (the SHA-256 of its signed
-	// statement), its time, and the time of the cadence log's first
-	// checkpoint.
-	AsOf standardhistory.AsOf
-	// Anchor, AnchorTime and FirstCheckpointTime are AsOf's three values as
-	// plain strings, for a host that maps them into its own type.
+	// Anchor names the tick's cadence checkpoint (the SHA-256 of its signed
+	// statement), AnchorTime is its time, and FirstCheckpointTime the time
+	// of the cadence log's first checkpoint, all plain strings for a host
+	// that maps them into its own as-of type.
 	Anchor, AnchorTime, FirstCheckpointTime string
 	// Extents is, for every log a tick up to and including this one
 	// carried, how many of its records (seq 1 to the extent) the tick
@@ -85,12 +82,7 @@ func (c *Cadence) StandardHistoryAnchor(ctx context.Context, n uint64) (Standard
 		return StandardHistoryAnchor{}, err
 	}
 	return StandardHistoryAnchor{
-		Tick: tick,
-		AsOf: standardhistory.AsOf{
-			Anchor:              anchorDigest(at),
-			AnchorTime:          evidencerequest.ProfileTime(at.IssuedAt),
-			FirstCheckpointTime: evidencerequest.ProfileTime(firstAt.IssuedAt),
-		},
+		Tick:                tick,
 		Anchor:              anchorDigest(at),
 		AnchorTime:          evidencerequest.ProfileTime(at.IssuedAt),
 		FirstCheckpointTime: evidencerequest.ProfileTime(firstAt.IssuedAt),

@@ -161,10 +161,37 @@ func mustDecode(t *testing.T, raw []byte) any {
 	return v
 }
 
-// A served standard_history/1 answer: its envelope is accepted, its card is
-// a standard card, the properties that need the policy, the anchor time or
-// the deal entries stay NOT_CHECKED, and a card with a count that has no
-// denominator is not accepted.
+// acceptingChecker installs a built-in plugin that declares tokens and accepts
+// every card with one property row, as evidencebook's book plugin does for
+// the four routed tokens. The core keeps no check of its own, so a served
+// answer is accepted only through a declared checker. It returns the path
+// prefix of the files the checker saved what it was handed to (.stdin, .token).
+func acceptingChecker(t *testing.T, tokens ...string) string {
+	t.Helper()
+	root := builtinRoot(t)
+	capture := filepath.Join(t.TempDir(), "seen")
+	checkerPlugin(t, root, "cards", declares(tokens...), capture, answerWith(checkerAnswer(HistoryCheckAccept, map[string]string{"card_form": "PASS"})))
+	return capture
+}
+
+// verifiesNotChecked asserts that a served answer whose envelope passes is
+// not accepted, with nothing failed, when no checker is declared for token:
+// exit 3.
+func verifiesNotChecked(t *testing.T, got map[string]any, err error, token string) {
+	t.Helper()
+	assert.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
+	assert.Equal(t, "the "+token+" card was not checked", cardFindings(got))
+	env, _ := got["envelope_properties"].(map[string]any)
+	for _, p := range envelopeMustPass {
+		assert.Equal(t, "PASS", env[p], "envelope "+p)
+	}
+}
+
+// A served standard_history/1 answer: its envelope is verified by the core
+// and the card goes to the checker a plugin declares. With a checker that
+// accepts, the answer is accepted and the checker's rows are printed; with no
+// checker the card is not checked (exit 3, nothing failed).
 func TestVerifyHistoryServedStandardHistory(t *testing.T) {
 	var file struct {
 		Cases []struct {
@@ -178,38 +205,42 @@ func TestVerifyHistoryServedStandardHistory(t *testing.T) {
 	seed := sha256.Sum256([]byte("capsule-cli verify --history: served standard_history/1 test key"))
 	key := ed25519.NewKeyFromSeed(seed[:])
 	holder := hex.EncodeToString(key.Public().(ed25519.PublicKey))
-	for _, id := range []string{"person-3-months", "count-without-denominator"} {
-		for _, tc := range file.Cases {
-			if tc.ID != id {
-				continue
-			}
-			var card struct {
-				Anchor string `json:"anchor"`
-			}
-			require.NoError(t, json.Unmarshal(tc.Inputs.Card, &card))
-			path := writeHistory(t, signedStandardAnswer(t, key, tc.Inputs.Card, card.Anchor))
-			out, err := invoke(t, "", "verify", "--history", path, "--holder-key", holder)
-			var got struct {
-				Verdict    string            `json:"verdict"`
-				Properties map[string]string `json:"history_properties"`
-				Envelope   map[string]string `json:"envelope_properties"`
-				Anchor     struct {
-					Status string `json:"status"`
-				} `json:"anchor_witnessed"`
-			}
-			require.NoError(t, json.Unmarshal([]byte(out), &got), out)
-			assert.Equal(t, "NOT_PRESENT", got.Anchor.Status, id)
-			if id == "person-3-months" {
-				require.NoError(t, err, out)
-				assert.Equal(t, "ACCEPTED", got.Verdict)
-				assert.Equal(t, "PASS", got.Properties["card_form"])
-				assert.Equal(t, "NOT_CHECKED", got.Properties["counts_recompute"])
-				assert.Equal(t, "PASS", got.Envelope["envelope_signature"])
-			} else {
-				assert.ErrorIs(t, err, ErrHistoryNotAccepted)
-				assert.Equal(t, "NOT_ACCEPTED", got.Verdict)
-			}
+	for _, tc := range file.Cases {
+		if tc.ID != "person-3-months" {
+			continue
 		}
+		var card struct {
+			Anchor string `json:"anchor"`
+		}
+		require.NoError(t, json.Unmarshal(tc.Inputs.Card, &card))
+		path := writeHistory(t, signedStandardAnswer(t, key, tc.Inputs.Card, card.Anchor))
+		type answer struct {
+			Verdict    string            `json:"verdict"`
+			Properties map[string]string `json:"history_properties"`
+			Envelope   map[string]string `json:"envelope_properties"`
+			Anchor     struct {
+				Status string `json:"status"`
+			} `json:"anchor_witnessed"`
+		}
+		var got answer
+		out, err := invoke(t, "", "verify", "--history", path, "--holder-key", holder)
+		require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+		assert.ErrorIs(t, err, ErrPartial, "no checker declared")
+		assert.Equal(t, "NOT_ACCEPTED", got.Verdict)
+		assert.Equal(t, "PASS", got.Envelope["envelope_signature"])
+
+		capture := acceptingChecker(t, "standard_history/1")
+		got = answer{}
+		out, err = invoke(t, "", "verify", "--history", path, "--holder-key", holder)
+		require.NoError(t, err, out)
+		require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+		assert.Equal(t, "ACCEPTED", got.Verdict)
+		assert.Equal(t, "PASS", got.Properties["card_form"])
+		assert.Equal(t, "PASS", got.Envelope["envelope_signature"])
+		assert.Equal(t, "NOT_PRESENT", got.Anchor.Status)
+		handed, err := os.ReadFile(capture + ".stdin")
+		require.NoError(t, err)
+		assert.Contains(t, string(handed), `"anchor":"`+card.Anchor+`"`, "the checker is handed the signed card")
 	}
 	// Under another key the envelope's responder_trust FAILs.
 	tc := file.Cases[0]
@@ -393,9 +424,9 @@ func TestVerifyHistoryPrintedStapleGuards(t *testing.T) {
 }
 
 // A served standard_history/3 answer (capsule-cli#570): a /3 card under a
-// /3 envelope is checked as /3 and accepted; a /2 card is not a /3 card; and
-// a file whose history id is /3 over an answer that names /1 (or the other
-// way round) is not accepted, since the id picks the card rules.
+// /3 envelope goes to the checker declared for /3, and with none it is not
+// checked; a file whose history id is /3 over an answer that names /1 (or the
+// other way round) is not accepted, since the id picks the card rules.
 func TestVerifyHistoryServedStandardHistory3(t *testing.T) {
 	var file struct {
 		Cases []struct {
@@ -425,21 +456,26 @@ func TestVerifyHistoryServedStandardHistory3(t *testing.T) {
 	}
 
 	got, err := verify("standard_history/3", "standard_history/3", "outcomes-from-rows")
+	verifiesNotChecked(t, got, err, "standard_history/3")
+
+	capture := acceptingChecker(t, "standard_history/3")
+	got, err = verify("standard_history/3", "standard_history/3", "outcomes-from-rows")
 	require.NoError(t, err, got)
 	assert.Equal(t, "ACCEPTED", got["verdict"])
 	assert.Equal(t, "standard_history/3", got["kind"])
 	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"])
-	assert.Equal(t, "NOT_CHECKED", got["history_properties"].(map[string]any)["counts_recompute"])
+	token, err := os.ReadFile(capture + ".token")
+	require.NoError(t, err)
+	assert.Equal(t, "standard_history/3\n", string(token))
 
 	for name, c := range map[string]struct{ id, derivation, card string }{
-		"a /2 card under /3":              {"standard_history/3", "standard_history/3", "v2-card-for-v3-request"},
-		"a /3 file over a /1 answer":      {"standard_history/3", "standard_history/1", "outcomes-from-rows"},
-		"a /1 file over a /3 answer":      {"standard_history/1", "standard_history/3", "outcomes-from-rows"},
-		"a count without its denominator": {"standard_history/3", "standard_history/3", "remedied-not-did-not-hold"},
+		"a /3 file over a /1 answer": {"standard_history/3", "standard_history/1", "outcomes-from-rows"},
+		"a /1 file over a /3 answer": {"standard_history/1", "standard_history/3", "outcomes-from-rows"},
 	} {
 		got, err := verify(c.id, c.derivation, c.card)
 		assert.ErrorIs(t, err, ErrHistoryNotAccepted, name)
 		assert.Equal(t, "NOT_ACCEPTED", got["verdict"], name)
+		assert.Contains(t, fmt.Sprint(got["findings"]), "the answer's derivation is", name)
 	}
 }
 
@@ -453,8 +489,8 @@ func pinnedVectors3(t *testing.T) []byte {
 }
 
 // A served standard_history/4 answer (capsule-cli#585): a /4 card under a /4
-// envelope is accepted, and the same card is not accepted under a /3 file or
-// envelope, nor a /3 card under /4, nor a /4 card carrying not_counted.
+// envelope goes to the checker declared for /4 (none: not checked), and a
+// file whose history id is not the answer's derivation is not accepted.
 func TestVerifyHistoryServedStandardHistory4(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "standard-history-v0", "vectors-4.json"))
 	require.NoError(t, err)
@@ -489,31 +525,30 @@ func TestVerifyHistoryServedStandardHistory4(t *testing.T) {
 	}
 
 	got, err := verify("standard_history/4", "standard_history/4", "no-witness-time-card-only")
+	verifiesNotChecked(t, got, err, "standard_history/4")
+
+	acceptingChecker(t, "standard_history/4")
+	got, err = verify("standard_history/4", "standard_history/4", "no-witness-time-card-only")
 	require.NoError(t, err, got)
 	assert.Equal(t, "ACCEPTED", got["verdict"])
 	assert.Equal(t, "standard_history/4", got["kind"])
 	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"])
-	assert.Equal(t, "NOT_CHECKED", got["history_properties"].(map[string]any)["counts_recompute"])
 
-	for name, c := range map[string]struct{ id, derivation, card, reason string }{
-		"a /4 file over a /3 answer": {"standard_history/4", "standard_history/3", "no-witness-time-card-only", "derivation"},
-		"a /3 file over a /4 answer": {"standard_history/3", "standard_history/4", "no-witness-time-card-only", "derivation"},
-		"a /3 card under /4":         {"standard_history/4", "standard_history/4", "v3-card-for-v4-request", "card_form"},
-		"a /4 card with not_counted": {"standard_history/4", "standard_history/4", "not-counted-member", "card_form"},
+	for name, c := range map[string]struct{ id, derivation string }{
+		"a /4 file over a /3 answer": {"standard_history/4", "standard_history/3"},
+		"a /3 file over a /4 answer": {"standard_history/3", "standard_history/4"},
 	} {
-		got, err := verify(c.id, c.derivation, c.card)
+		got, err := verify(c.id, c.derivation, "no-witness-time-card-only")
 		assert.ErrorIs(t, err, ErrHistoryNotAccepted, name)
 		assert.Equal(t, "NOT_ACCEPTED", got["verdict"], name)
-		// The named reason, so a case cannot pass on another check.
-		assert.Contains(t, fmt.Sprint(got["findings"], got["history_properties"]), c.reason, name)
+		assert.Contains(t, fmt.Sprint(got["findings"]), "the answer's derivation is", name)
 	}
 }
 
 // A served standard_history/5 answer (capsule-cli#651): a /5 card under a /5
-// envelope is accepted with counts_recompute NOT_CHECKED (a served answer
-// carries no deal entries). Each refusal is asserted by its own named finding or
-// property value, with every envelope check still PASS, so no case can pass on
-// another check.
+// envelope goes to the checker declared for /5, with every envelope check
+// still PASS; a file whose history id is not the answer's derivation is
+// refused for that, in both directions.
 func TestVerifyHistoryServedStandardHistory5(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "standard-history-v0", "vectors-5.json"))
 	require.NoError(t, err)
@@ -557,26 +592,15 @@ func TestVerifyHistoryServedStandardHistory5(t *testing.T) {
 	}
 
 	got, err := verify("standard_history/5", "standard_history/5", "shop-purchases-card-only")
+	verifiesNotChecked(t, got, err, "standard_history/5")
+
+	acceptingChecker(t, "standard_history/4", "standard_history/5")
+	got, err = verify("standard_history/5", "standard_history/5", "shop-purchases-card-only")
 	require.NoError(t, err, got)
 	assert.Equal(t, "ACCEPTED", got["verdict"])
 	assert.Equal(t, "standard_history/5", got["kind"])
-	props := got["history_properties"].(map[string]any)
-	assert.Equal(t, "PASS", props["card_form"])
-	assert.Equal(t, "NOT_CHECKED", props["counts_recompute"])
+	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"])
 	envelopePasses(got, "accepted")
-
-	// The card is refused for the property the vector names.
-	for name, c := range map[string]struct{ card, property string }{
-		"a /4 card under /5":                 {"v4-card-for-v5-request", "card_form"},
-		"a /5 card carrying not_counted":     {"shop-purchases-not-counted", "denominator"},
-		"a /5 card with a preauth uncounted": {"shop-preauth-not-the-counted", "denominator"},
-	} {
-		got, err := verify("standard_history/5", "standard_history/5", c.card)
-		assert.ErrorIs(t, err, ErrHistoryNotAccepted, name)
-		assert.Equal(t, "NOT_ACCEPTED", got["verdict"], name)
-		assert.Equal(t, "FAIL", got["history_properties"].(map[string]any)[c.property], name)
-		envelopePasses(got, name)
-	}
 
 	// A file whose id is not the answer's derivation is refused for that, in
 	// both directions: the finding names the answer's derivation and the file's.
@@ -616,7 +640,7 @@ func TestVerifyHistoryServedStandardHistory5(t *testing.T) {
 	got = nil
 	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
 	assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
-	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"])
+	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"], "the declared checker still ran")
 	assert.Equal(t, []any{`the answer's derivation is "standard_history/5", not standard_history/4`}, got["findings"])
 	envelopePasses(got, "a /4 file over a /5 answer")
 }

@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +18,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
 )
 
@@ -255,12 +253,6 @@ func TestRegisterCard(t *testing.T) {
 	})
 }
 
-// card_registered is reported beside the card properties and is never one
-// (SH §13.3): a standard card's property set does not name it.
-func TestCardRegisteredIsNotACardProperty(t *testing.T) {
-	assert.False(t, slices.Contains(standardhistory.Properties, aacwitness.CardRegisteredProperty))
-}
-
 // TestCardRegisteredRecordedAnchorReceipt checks a statement and Receipt
 // recorded from a real capsule-anchor run (POST /transparency/register-statement,
 // recorded by RegisterCard), so the leaf and the Receipt form are the real
@@ -412,7 +404,7 @@ func TestAttachCardReceiptChecksTheNewReceiptAlone(t *testing.T) {
 // separate report over the card's octets (SH §13.3, §13.4).
 func TestRegisteringACardChangesNothingAboutTheAnswer(t *testing.T) {
 	ctx := context.Background()
-	responder := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	responder := standardHistoryBook(t, "person", nil, nil)
 	pin := anchorPin(t, responder)
 	requester := newFixture(t, "requester", 31).open(t)
 	sent, err := requester.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{ExpectedPin: pin}}, "book-sh")

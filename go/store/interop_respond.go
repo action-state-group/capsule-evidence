@@ -151,7 +151,7 @@ func allName(named []Header, requester string) bool {
 // an exact-key lookup (bookView.Correlated), so it is gated like an
 // exchange. Whatever the setting, range and full_history are refused, but
 // for full_history under standard_history/1 when the host serves it
-// (StandardHistorySource). A recipient-specific derivation is the
+// (a registered CardDerivation). A recipient-specific derivation is the
 // holder's grant and is not gated by the setting: it is answered to its
 // recipient over every form it declares, "off" included
 // (gate.responderPolicy).

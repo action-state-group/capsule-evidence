@@ -25,7 +25,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
-from agent_action_capsule import standard_history as sh
 from agent_action_capsule.history_card import check_history_card_2 as _check_card, positions as history_positions
 from agent_action_capsule.canonical import compute_capsule_id, jcs
 from agent_action_capsule.evidence_request import (
@@ -130,13 +129,13 @@ from .signer import EvidenceSigner, Signer, key_id
 from .store import MemoryStore, Store, StoredRecord
 from .time_marker import TIME_MARKER_MEMBER, check_time_marker_header, read_time_marker, time_marker_for
 
-DERIVATION_STANDARD_HISTORY = sh.DERIVATION
+#: standard_history/1 (agent-action-capsule SH): the store routes the token;
+#: the host registers the function that derives the card (:class:`CardDerivation`).
+DERIVATION_STANDARD_HISTORY = "standard_history/1"
 
 __all__ = [
-    "StandardHistorySource",
     "CardDerivation",
     "DeriveInput",
-    "derive_standard_history",
     "DEFAULT_DEVELOPER",
     "DEFAULT_MAX_REQUEST_BYTES",
     "DEFAULT_MAX_ANSWER_ITEMS",
@@ -458,34 +457,6 @@ class DerivationDefinition:
 
 
 @dataclass(frozen=True)
-class StandardHistorySource:
-    """What a host supplies for :meth:`Book.respond` to answer
-    ``standard_history/1`` over ``full_history`` (Go ``StandardHistorySource``).
-    With it set, the book answers the card to any authenticated requester,
-    whatever the share policy's tier; a stranger still has only the public
-    questions answered. Without it, ``standard_history/1`` is
-    ``derivation_unsupported``.
-
-    ``holder_kind`` is ``"person"`` or ``"node"``. ``inputs(anchor, records)``
-    returns the policy in force at the anchor (``{"digest", "window"}``, SH
-    §5.1) and one deal entry (SH §5.2) per deal the stream holds at the
-    anchor, read from ``records``: the book's servable records the anchor
-    covers, in log order. It is called under the book's lock, so it must not
-    call back into the book (the records are its argument), and its result
-    must depend on its arguments only, so the card does not depend on who
-    asks."""
-
-    holder_kind: str
-    inputs: Callable[[Checkpoint, list[Record]], tuple[Mapping[str, Any], Sequence[Mapping[str, Any]]]]
-
-    def validate(self) -> None:
-        if self.holder_kind not in sh.CONTROLLER_CLASSES:
-            raise InvalidError(f"standard history holder kind {self.holder_kind!r} is neither person nor node")
-        if not callable(self.inputs):
-            raise InvalidError("standard history needs its inputs")
-
-
-@dataclass(frozen=True)
 class DeriveInput:
     """What a registered :class:`CardDerivation` derives a card from, in plain
     values (Go ``DeriveInput``): the anchor's wire pin and profile time, the
@@ -531,29 +502,6 @@ def _jcs_object(octets: Any) -> None:
         ok = False
     if not ok:
         raise bad
-
-
-def derive_standard_history(holder_kind: str, *, anchor: str, anchor_time: str, first_checkpoint_time: str,
-                            policy: Mapping[str, Any], deals: Sequence[Mapping[str, Any]]) -> bytes:
-    """The ``standard_history/1`` card as of the anchor, in its JCS octets
-    (Go ``DeriveStandardHistory``). Before it returns, the card is checked
-    against the very inputs it was derived from (SH §6), so inputs that make
-    no standard card are :class:`InvalidError`, never a card."""
-    controller = sh.CONTROLLER_CLASSES.get(holder_kind)
-    if controller is None:
-        raise InvalidError(f"standard history holder kind {holder_kind!r} is neither person nor node")
-    as_of = {"anchor": anchor, "anchor_time": anchor_time, "first_checkpoint_time": first_checkpoint_time}
-    try:
-        card = jcs(sh.derive_card(holder_kind=holder_kind, controller_class=controller, anchor=anchor,
-                                  anchor_time=anchor_time, first_checkpoint_time=first_checkpoint_time,
-                                  policy=policy, deals=list(deals)))
-        properties = sh.check_card(json.loads(card), policy=policy, as_of=as_of, deals=list(deals))
-    except (ValueError, KeyError, TypeError, AttributeError) as err:
-        raise InvalidError(f"standard history: {err}") from None
-    for name in sh.PROPERTIES:
-        if properties[name] != "PASS":
-            raise InvalidError(f"standard history: the card fails {name} against its own inputs")
-    return card
 
 
 @dataclass(frozen=True)
@@ -628,11 +576,8 @@ class Book:
         substrate: CLLSubstrate | None = None,
         originals: Any = None,
         indexes: Sequence[Any] | None = None,
-        standard_history: StandardHistorySource | None = None,
         card_derivations: Mapping[str, CardDerivation] | None = None,
     ):
-        if standard_history is not None:
-            standard_history.validate()
         registrations = dict(card_derivations or {})
         for token, registration in registrations.items():
             if token != DERIVATION_STANDARD_HISTORY:
@@ -641,7 +586,6 @@ class Book:
         self._card_derivations = registrations
         if not book_id or not operator.strip() or not (developer or DEFAULT_DEVELOPER).strip():
             raise InvalidError("book id, operator and developer must not be empty")
-        self._standard_history = standard_history
         self._responder = responder or ResponderPolicy()
         self._responder.validate()
         self._id, self._operator, self._developer = book_id, operator, developer or DEFAULT_DEVELOPER
@@ -1422,7 +1366,6 @@ class _Snapshot:
         # Taken once per answer, as Go clones them once (a registration made
         # mid-answer is not seen by it).
         self._derivations = dict(book._derivations) if derivations is None else derivations
-        self._standard_history = book._standard_history
         self._card_derivations = book._card_derivations
         self._responder = book._responder
         self._signer = book._signer
@@ -1673,7 +1616,7 @@ class _Answer:
 
         def derivation(name: str):
             if name == DERIVATION_STANDARD_HISTORY:
-                return ("full_history",) if DERIVATION_STANDARD_HISTORY in book._card_derivations or book._standard_history is not None else None
+                return ("full_history",) if DERIVATION_STANDARD_HISTORY in book._card_derivations else None
             entry = derivations.get(name)
             return None if entry is None else entry.forms
 
@@ -1782,19 +1725,13 @@ class _Answer:
 
     def _standard_history_card(self, view: _View, anchor: Checkpoint, leaves: Sequence[int]) -> bytes:
         book = self.log
-        source = book._standard_history
         records = [_detached(book._records[book._order[leaf]]) for leaf in leaves]
-        registered = book._card_derivations.get(DERIVATION_STANDARD_HISTORY)
-        if registered is not None:
-            card = registered.derive(DeriveInput(
-                anchor=anchor.anchor_digest, anchor_time=profile_time_ns(anchor.issued_at_ns),
-                first_checkpoint_time=profile_time_ns(view.checkpoints[0].issued_at_ns), records=tuple(records)))
-            _jcs_object(card)
-            return card
-        policy, deals = source.inputs(anchor, records)
-        return derive_standard_history(
-            source.holder_kind, anchor=anchor.anchor_digest, anchor_time=profile_time_ns(anchor.issued_at_ns),
-            first_checkpoint_time=profile_time_ns(view.checkpoints[0].issued_at_ns), policy=policy, deals=deals)
+        registered = book._card_derivations[DERIVATION_STANDARD_HISTORY]
+        card = registered.derive(DeriveInput(
+            anchor=anchor.anchor_digest, anchor_time=profile_time_ns(anchor.issued_at_ns),
+            first_checkpoint_time=profile_time_ns(view.checkpoints[0].issued_at_ns), records=tuple(records)))
+        _jcs_object(card)
+        return card
 
     def _cll_material(self, seq: int, anchor: Checkpoint) -> list[tuple[str, bytes]]:
         """The §6.2.1 material for the record at ``seq``: the anchor, the

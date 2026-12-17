@@ -31,7 +31,7 @@ import (
 // executed from the resolved path the trust check judged at dispatch. A
 // token declared by two launchers, a declaration the core cannot read, and a
 // checker that fails or answers invalidly all leave the card not checked:
-// never accepted, and never handed to the built-in check.
+// never accepted: the core has no check of its own.
 const (
 	historyCheckerSchema  = "history-checker-result/v0"
 	historyCheckerCommand = "history-check"
@@ -47,14 +47,10 @@ const (
 var historyCheckerTimeout = 10 * time.Second
 
 // historyCardDecision is what checking a card came to: the decision, the
-// property rows to print, and (for the built-in check) its own wording.
+// property rows to print.
 type historyCardDecision struct {
 	Decision   string
 	Properties map[string]string
-	// finding is the line a refusal adds to the report; empty for the
-	// checker's own words, which the core does not choose.
-	finding string
-	notRun  []string
 }
 
 func notCheckedCard() historyCardDecision {
@@ -74,7 +70,7 @@ type historyChecker struct {
 // historyCheckerResolution is what discovery found for one token: a checker,
 // or that the token cannot be checked (two launchers declare it, or a
 // declaration for it is unreadable). A token with neither has no declaration
-// at all, which is the only case the built-in check may take.
+// at all, and its card is not checked.
 type historyCheckerResolution struct {
 	checker  *historyChecker
 	unusable bool
@@ -190,7 +186,7 @@ func discoverHistoryCheckers(ctx context.Context) map[string]historyCheckerResol
 			info, err := pluginMetadataCtx(ctx, checked, path, name)
 			// A launcher replaced while it answered, whatever it answered,
 			// cannot be tied to what it declared: every routed token is
-			// unusable, never the built-in check.
+			// unusable.
 			if after, serr := os.Stat(checked); serr != nil || !os.SameFile(before, after) {
 				seen[checked] = true
 				for _, token := range historyCheckerTokens {
@@ -218,27 +214,21 @@ func discoverHistoryCheckers(ctx context.Context) map[string]historyCheckerResol
 }
 
 // checkHistoryCard hands a card to the checker declared for its token. With
-// no declaration at all it uses fallback (the built-in check, which part 2 of
-// capsule-cli#833 removes); with none, or when anything goes wrong, the card
-// is not checked.
-func checkHistoryCard(ctx context.Context, token string, card []byte, fallback func(string, []byte) (historyCardDecision, error)) (historyCardDecision, error) {
+// none declared, or when anything goes wrong, the card is not checked: the
+// core has no check of its own.
+func checkHistoryCard(ctx context.Context, token string, card []byte) historyCardDecision {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	found := discoverHistoryCheckers(ctx)
 	if ctx.Err() != nil {
-		// A cancelled run is neither accepted nor handed to the built-in check.
-		return notCheckedCard(), nil
+		// A cancelled run is neither accepted nor checked.
+		return notCheckedCard()
 	}
-	switch r := found[token]; {
-	case r.checker != nil:
-		return runHistoryChecker(ctx, r.checker, token, card), nil
-	case r.unusable:
-		return notCheckedCard(), nil
-	case fallback != nil:
-		return fallback(token, card)
+	if r := found[token]; r.checker != nil {
+		return runHistoryChecker(ctx, r.checker, token, card)
 	}
-	return notCheckedCard(), nil
+	return notCheckedCard()
 }
 
 // runHistoryChecker runs the checker on card. It never errors: a checker

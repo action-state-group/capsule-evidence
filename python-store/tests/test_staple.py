@@ -17,6 +17,14 @@ from test_book import Clock, book
 VECTORS = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "staple" / "staples.json"
 
 
+#: Vectors broken only in a standard card's content (evidencebook's checker refuses them).
+CARD_LEVEL = {"a card with more than the standard card"}
+
+
+def ACCEPT(token: str, card: bytes) -> eb.CardVerdict:
+    return eb.CardVerdict(eb.CARD_ACCEPT, ())
+
+
 def _vectors() -> list[dict]:
     return json.loads(VECTORS.read_text())
 
@@ -24,12 +32,21 @@ def _vectors() -> list[dict]:
 @pytest.mark.parametrize("v", _vectors(), ids=lambda v: v["name"])
 def test_check_staple_agrees_with_go(v: dict) -> None:
     s = Staple(eb.Message(v["request"].encode()), eb.Reply(eb.Message(v["reply"].encode())))
-    if not v["pass"]:
+    # A standard_history card is the host's checker's to judge: the store refuses a
+    # vector for its envelope, request, anchor, nonce or history card, and passes
+    # one broken only in a standard card's content to a checker that accepts.
+    if not v["pass"] and v["name"] not in CARD_LEVEL:
         with pytest.raises(eb.InvalidError):
-            check_staple(s, v["holder"])
+            check_staple(s, v["holder"], ACCEPT)
         return
-    got = check_staple(s, v["holder"])
-    assert (got.nonce, got.anchor) == (v["nonce"], v["anchor"])
+    got = check_staple(s, v["holder"], ACCEPT)
+    if v["pass"]:
+        assert (got.nonce, got.anchor) == (v["nonce"], v["anchor"])
+    if got.derivation == DERIVATION_STANDARD_HISTORY:
+        with pytest.raises(eb.CardNotCheckedError):  # no checker, no pass
+            check_staple(s, v["holder"])
+        with pytest.raises(eb.CardRefusedError):
+            check_staple(s, v["holder"], lambda token, card: eb.CardVerdict(eb.CARD_REFUSE))
 
 
 def test_a_python_book_staples_its_history_card() -> None:
@@ -55,7 +72,7 @@ def test_staple_is_capped_at_the_standard_card(derivation: str) -> None:
 
 
 def test_standard_history_needs_a_responder_that_serves_it() -> None:
-    # Without a StandardHistorySource the book refuses its own request
+    # Without a registered card derivation the book refuses its own request
     # rather than stapling something else.
     b = book(Clock(), "nostandard")
     b.append(eb.Entry("observation", eb.OBSERVED_EVENT))

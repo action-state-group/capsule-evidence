@@ -1,5 +1,5 @@
 """The neutral derive and checker seams (capsule-evidence#848): a host-registered
-card derivation and a staple checker, beside the older source and built-in check."""
+card derivation and a staple checker; the store keeps the gate, anchor and seal."""
 
 from __future__ import annotations
 
@@ -9,25 +9,22 @@ from typing import Any
 import pytest
 
 import capsule_evidence_store as eb
-from capsule_evidence_store import book as book_module
+from capsule_evidence_store.book import profile_time_ns
 from capsule_evidence_store.staple import check_staple, staple
 
-from test_standard_history_respond import EPISTEMIC, V, _book, _host_inputs
+from test_standard_history_respond import CARDS, EPISTEMIC, V, _book
 
 
 def _registered(derive) -> eb.Book:
     """The recipe book of the shared vectors, serving the card through a registration."""
-    return _book("person", False, card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(derive)})
+    return _book("person", derivation=eb.CardDerivation(derive))
 
 
 def _like_source(seen: list | None = None):
     def derive(inp: eb.DeriveInput) -> bytes:
         if seen is not None:
             seen.append(inp)
-        policy, deals = _host_inputs(None, list(inp.records))  # type: ignore[arg-type]
-        return book_module.derive_standard_history(
-            "person", anchor=inp.anchor, anchor_time=inp.anchor_time,
-            first_checkpoint_time=inp.first_checkpoint_time, policy=policy, deals=deals)
+        return CARDS["person"].encode()
     return derive
 
 
@@ -42,37 +39,39 @@ def _ask(b: eb.Book, requester: str, pin: str):
 @pytest.mark.parametrize("scenario", [s for s in V["scenarios"] if s["source"]], ids=lambda s: s["name"])
 def test_a_registered_card_is_served_byte_for_byte_as_the_vectors_say(scenario: dict[str, Any]) -> None:
     seen: list[eb.DeriveInput] = []
-    kind = scenario["holder_kind"]
 
     def derive(inp: eb.DeriveInput) -> bytes:
         seen.append(inp)
-        policy, deals = _host_inputs(None, list(inp.records))  # type: ignore[arg-type]
-        return book_module.derive_standard_history(
-            kind, anchor=inp.anchor, anchor_time=inp.anchor_time,
-            first_checkpoint_time=inp.first_checkpoint_time, policy=policy, deals=deals)
+        return CARDS[scenario["name"]].encode()
 
-    b = _book(kind, False, card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(derive)})
+    b = _book(scenario["name"], derivation=eb.CardDerivation(derive))
     assert b.checkpoint().anchor_digest == scenario["pin"]
     for case in scenario["cases"]:
         reply, _ = b.respond(eb.Message(case["request"].encode()), eb.RespondOptions(authenticated_requester=case.get("requester", "")))
         assert reply.message.octets.decode() == case["reply"], case["name"]
     assert seen and all(i.anchor == scenario["pin"] for i in seen)
     first = seen[0]
-    assert first.anchor_time >= first.first_checkpoint_time
+    cps = b.checkpoints()
+    assert first.first_checkpoint_time == profile_time_ns(cps[0].issued_at_ns)
+    assert first.anchor_time == profile_time_ns(cps[-1].issued_at_ns)
     kinds = [r.header.record_type for r in first.records]
     assert kinds.count("deal_terms") == 3 and kinds.count("observation") == 1
 
 
-def test_a_registration_wins_over_the_source(monkeypatch: pytest.MonkeyPatch) -> None:
-    import test_standard_history_respond as host
-
-    def unused(anchor: Any, records: Any) -> Any:
-        raise AssertionError("the source's inputs were read")
-
-    monkeypatch.setattr(host, "_host_inputs", unused)  # what _book hands the source
-    b = _book("person", True, card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(_like_source())})
-    reply, _ = _ask(b, "carol", b.checkpoint().anchor_digest)
-    assert reply.envelope is not None
+def test_the_host_is_given_the_first_and_the_anchoring_checkpoint_times() -> None:
+    seen: list[eb.DeriveInput] = []
+    b = _registered(_like_source(seen))
+    b.checkpoint()
+    b.append(eb.Entry("observation", eb.OBSERVED_EVENT))
+    pin = b.checkpoint().anchor_digest
+    request = eb.Message(eb.encode_request(eb.EvidenceRequest(
+        eb.Subject("full_history"), eb.Coverage(expected_pin=pin), derivation=eb.DERIVATION_STANDARD_HISTORY)))
+    b.respond(request, eb.RespondOptions(authenticated_requester="carol"))
+    cps = b.checkpoints()
+    assert len(cps) >= 2 and cps[0].issued_at_ns != cps[-1].issued_at_ns
+    assert seen[0].first_checkpoint_time == profile_time_ns(cps[0].issued_at_ns)
+    assert seen[0].anchor_time == profile_time_ns(cps[-1].issued_at_ns)
+    assert seen[0].first_checkpoint_time != seen[0].anchor_time
 
 
 def test_a_stranger_never_reaches_a_registered_derive() -> None:
@@ -143,14 +142,14 @@ def test_a_registration_needs_its_function_and_a_known_token() -> None:
                 card_derivations={eb.DERIVATION_STANDARD_HISTORY: eb.CardDerivation(None)})  # type: ignore[arg-type]
 
 
-def test_a_book_without_either_source_stays_unsupported() -> None:
+def test_a_book_without_a_registration_stays_unsupported() -> None:
     b = _book("person", False)
     reply, _ = _ask(b, "carol", b.checkpoint().anchor_digest)
     assert reply.refusal is not None and reply.refusal.reason == "derivation_unsupported"
 
 
 def _staple() -> tuple[eb.Book, Any]:
-    b = _book("node", True)
+    b = _book("node")
     return b, staple(b, eb.DERIVATION_STANDARD_HISTORY)
 
 
@@ -166,7 +165,8 @@ def test_a_checker_that_accepts_passes_with_its_rows_and_cannot_alter_the_card()
     got = check_staple(s, b.key_id, checker)
     assert got.properties == rows and seen[0][0] == eb.DERIVATION_STANDARD_HISTORY
     assert got.artifact == seen[0][1]
-    assert check_staple(s, b.key_id).properties == ()  # the built-in check, unchanged
+    with pytest.raises(eb.CardNotCheckedError):  # no checker given: never a pass
+        check_staple(s, b.key_id)
 
 
 @pytest.mark.parametrize("verdict,error", [
@@ -216,7 +216,7 @@ def test_a_malformed_signed_card_is_the_checkers_to_judge() -> None:
 
     v = next(v for v in STAPLES if v["name"] == "a /3 card with the card's members and a malformed value")
     s = eb.Staple(eb.Message(v["request"].encode()), eb.Reply(eb.Message(v["reply"].encode())))
-    with pytest.raises(eb.InvalidError):  # the built-in check refuses it
+    with pytest.raises(eb.CardNotCheckedError):  # no checker: never a pass
         check_staple(s, v["holder"])
     tokens: list[str] = []
 

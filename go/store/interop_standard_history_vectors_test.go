@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 )
 
 // The shared standard_history/1 responder fixture (evidencebook#328): Go
@@ -66,6 +64,28 @@ type standardHistoryVectors struct {
 	Scenarios    []standardHistoryVectorScenario `json:"scenarios"`
 }
 
+// standardHistoryVectorCardsPath holds the one card each answering scenario
+// serves, as the host that derives it (evidencebook, which owns the card's
+// meaning) made it: the store carries those bytes and signs them, so the
+// vectors stay what the Python and Rust responders read.
+const standardHistoryVectorCardsPath = "testdata/standard-history-respond/cards.json"
+
+// fixedVectorCard is a registration that serves a scenario's fixed card
+// whatever the book holds.
+func fixedVectorCard(t *testing.T, scenario string) CardDerivation {
+	t.Helper()
+	var cards map[string]string
+	readJSONFile(t, standardHistoryVectorCardsPath, &cards)
+	card, ok := cards[scenario]
+	if !ok {
+		t.Fatalf("no fixed card for scenario %q", scenario)
+	}
+	return CardDerivation{
+		Derive:  func(context.Context, DeriveInput) ([]byte, error) { return []byte(card), nil },
+		Compare: func([]byte, []byte) (CompareResult, error) { return CompareResult{Window: "3 months"}, nil },
+	}
+}
+
 func TestStandardHistoryRespondVectors(t *testing.T) {
 	ctx := context.Background()
 	v := standardHistoryVectors{
@@ -76,17 +96,14 @@ func TestStandardHistoryRespondVectors(t *testing.T) {
 		Operator:     "book-sh-operator",
 		LogID:        "book-sh-log",
 		Start:        "2026-09-26T12:00:00Z",
-		PolicyDigest: testPolicy.Digest,
-		PolicyMonths: testPolicy.Window.Months,
+		PolicyDigest: testPolicyDigest,
+		PolicyMonths: 3,
 		Entries: []standardHistoryVectorEntry{
 			{"deal_terms", "producer_claim", "carol", json.RawMessage(`{"role":"provided","amount":{"value":"2500","assetCode":"USD","assetScale":2},"outcome":"held","happened":"stamped_by_both","disputes":[]}`)},
 			{"deal_terms", "producer_claim", "carol", json.RawMessage(`{"role":"bought","amount":{"value":"999","assetCode":"USD","assetScale":2},"outcome":"undecided","happened":"receipt_only","disputes":[{"side":"raised","outcome":"open","forum":"rail"}]}`)},
 			{"deal_terms", "producer_claim", "carol", json.RawMessage(`{"counterparty_class":"shop_preauth","role":"bought","amount":{"value":"120","assetCode":"EUR","assetScale":0},"outcome":"held","happened":"no_record","disputes":[]}`)},
 			{"observation", "observed_event", "", nil},
 		},
-	}
-	inputs := func(_ context.Context, _ Checkpoint, records []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-		return dealsOf(nil)(ctx, Checkpoint{}, records)
 	}
 	subject := func(kind SubjectKind) Subject {
 		if kind == SubjectRange {
@@ -116,7 +133,7 @@ func TestStandardHistoryRespondVectors(t *testing.T) {
 		f := newFixture(t, "book-sh", 9)
 		cfg := f.config(t)
 		if s.source {
-			cfg.StandardHistory = &StandardHistorySource{HolderKind: s.holderKind, Inputs: inputs}
+			cfg.CardDerivations = map[string]CardDerivation{DerivationStandardHistory: fixedVectorCard(t, s.name)}
 		}
 		book, err := Open(ctx, cfg)
 		if err != nil {

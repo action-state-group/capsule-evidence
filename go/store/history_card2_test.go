@@ -49,7 +49,7 @@ func TestHistoryPositions(t *testing.T) {
 // cardBook is a book with n+1 checkpoints (positions 0 through n).
 func cardBook(t *testing.T, window int, n int) *Book {
 	t.Helper()
-	book := standardHistoryBook(t, nil, func(c *Config) { c.Responder.HistoryWindow = window })
+	book := standardHistoryBook(t, "", nil, func(c *Config) { c.Responder.HistoryWindow = window })
 	ctx := context.Background()
 	if _, err := book.Checkpoint(ctx); err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestHistoryCard2SizeIsLogarithmicAndBelowCardOne(t *testing.T) {
 
 // A book too busy for history_card/1 under its answer cap still serves /2.
 func TestHistoryCard2IsServedWhereCardOneIsOverTheCap(t *testing.T) {
-	book := standardHistoryBook(t, nil, func(c *Config) { c.Responder.MaxAnswerItems = 5 })
+	book := standardHistoryBook(t, "", nil, func(c *Config) { c.Responder.MaxAnswerItems = 5 })
 	ctx := context.Background()
 	for i := 0; i < 12; i++ {
 		mustAppend(t, book, observation("busy", fmt.Sprint(i)))
@@ -428,7 +428,7 @@ func TestARangedCheckpointsRequestIsRefusedByReason(t *testing.T) {
 }
 
 func TestARangedCheckpointsRequestOverTheCapIsDeclined(t *testing.T) {
-	book := standardHistoryBook(t, nil, func(c *Config) { c.Responder.MaxAnswerItems = 3 })
+	book := standardHistoryBook(t, "", nil, func(c *Config) { c.Responder.MaxAnswerItems = 3 })
 	ctx := context.Background()
 	for i := 0; i < 8; i++ {
 		mustAppend(t, book, observation("cap", fmt.Sprint(i)))

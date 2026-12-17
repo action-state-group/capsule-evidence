@@ -73,12 +73,10 @@ type Config struct {
 	// (FR-37). The zero value answers uniformly (policy_declined) with no rate
 	// limit; RefusalPolicySpecific is an explicit opt-in.
 	Responder ResponderPolicy
-	// StandardHistory, when set, has Respond answer standard_history/1 to
-	// authenticated requesters (StandardHistorySource).
-	StandardHistory *StandardHistorySource
 	// CardDerivations registers a host's card per derivation token (only
-	// standard_history/1 today). A registration for a token the older
-	// StandardHistory source also serves wins.
+	// standard_history/1 today): with one set, Respond answers the card to
+	// authenticated requesters, whatever the share policy's tier. Without
+	// one, standard_history/1 is derivation_unsupported.
 	CardDerivations map[string]CardDerivation
 }
 
@@ -149,7 +147,6 @@ type Book struct {
 	closing bool
 
 	responder       ResponderPolicy
-	standardHistory *StandardHistorySource
 	cardDerivations map[string]CardDerivation
 	derivations     map[string]derivationEntry
 	// reportMu serializes ReportFromDerivation's look-up and seal of a
@@ -185,9 +182,6 @@ func Open(ctx context.Context, cfg Config) (*Book, error) {
 		return nil, err
 	}
 	cfg.Responder.Pack = pack
-	if err := cfg.StandardHistory.validate(); err != nil {
-		return nil, err
-	}
 	cardDerivations := make(map[string]CardDerivation, len(cfg.CardDerivations))
 	for token, c := range cfg.CardDerivations {
 		if token != DerivationStandardHistory {
@@ -204,7 +198,7 @@ func Open(ctx context.Context, cfg Config) (*Book, error) {
 	}
 	b := &Book{
 		recordIdentity: identity,
-		responder:      cfg.Responder, standardHistory: cfg.StandardHistory, cardDerivations: cardDerivations, derivations: make(map[string]derivationEntry),
+		responder:      cfg.Responder, cardDerivations: cardDerivations, derivations: make(map[string]derivationEntry),
 		budgets: &askBudgets{},
 		id:      cfg.BookID, operator: cfg.Operator, developer: cfg.Developer,
 		checkpointEvery: cfg.CheckpointEvery, now: cfg.Now, reproduction: cfg.Reproduction, allowPlacement: cfg.AllowPlacement,

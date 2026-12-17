@@ -421,9 +421,9 @@ func TestTheManifestAndDoctorDescribeTheHostMember(t *testing.T) {
 }
 
 func TestStandardHistoryKeepsItsOwnSwitchUnderAHostMember(t *testing.T) {
-	source := &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}
-	with := func(c *Config) { c.StandardHistory = source }
-	book := standardHistoryBook(t, source, func(c *Config) { c.Responder.Pack = hostPack(t, nil) })
+	regs := map[string]CardDerivation{DerivationStandardHistory: testDerivation("person", nil)}
+	with := func(c *Config) { c.CardDerivations = regs }
+	book := standardHistoryBook(t, "person", nil, func(c *Config) { c.Responder.Pack = hostPack(t, nil) })
 	assert.Contains(t, manifestDerivations(t, book), DerivationStandardHistory)
 	assert.NotNil(t, askStandardHistory(t, book, "someone", "counterparties", anchorPin(t, book)).Envelope)
 

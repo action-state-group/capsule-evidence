@@ -58,14 +58,13 @@ func (c CardDerivation) validate() error {
 }
 
 // hasStandardHistory reports whether the book answers standard_history/1:
-// through a registered CardDerivation, or the older StandardHistorySource.
+// through a registered CardDerivation.
 func (b *Book) hasStandardHistory() bool {
-	return b.cardDerivations[DerivationStandardHistory].Derive != nil || b.standardHistory != nil
+	return b.cardDerivations[DerivationStandardHistory].Derive != nil
 }
 
 // deriveInput is what a host derives the card from: the anchor's wire pin
 // and time, the first checkpoint's time and the detached servable records.
-// Both the registered and the source path read it, so they see one snapshot.
 func deriveInput(view *bookView, anchor Checkpoint, leaves []uint64) DeriveInput {
 	records := make([]Record, len(leaves))
 	for i, leaf := range leaves {
@@ -79,9 +78,11 @@ func deriveInput(view *bookView, anchor Checkpoint, leaves []uint64) DeriveInput
 	}
 }
 
-// registeredCard builds the standard_history/1 card as of anchor through the
-// host's registration; the caller has checked the registration exists.
-func (b *Book) registeredCard(ctx context.Context, view *bookView, anchor Checkpoint, leaves []uint64) (builtArtifact, error) {
+// standardHistoryCard builds the standard_history/1 card as of anchor through
+// the host's registration; the caller has checked the registration exists.
+// The card is the whole artifact (SH §3) and carries no verification
+// material: anchor_inclusion is NOT_CHECKED for a derivation (IP P-13).
+func (b *Book) standardHistoryCard(ctx context.Context, view *bookView, anchor Checkpoint, leaves []uint64) (builtArtifact, error) {
 	card, err := b.cardDerivations[DerivationStandardHistory].Derive(ctx, deriveInput(view, anchor, leaves))
 	if err != nil {
 		return builtArtifact{}, err

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -107,24 +106,25 @@ func TestPolicyApplyRefusals(t *testing.T) {
 	}
 }
 
-// policyBook is a standard-history book that adopts a person policy and
-// states the policy in force on its cards.
+// policyBook is a standard-history book that adopts a person policy.
 func policyBook(t *testing.T) *Book {
 	t.Helper()
-	var book *Book
-	inputs := func(ctx context.Context, anchor Checkpoint, records []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-		policy, deals := standardhistory.Policy{}, []standardhistory.Deal{}
-		held, err := book.DisclosurePolicy()
-		if err != nil {
-			return policy, nil, err
+	// The host's compare function reads the window off the policy in force,
+	// as a host that owns the card's meaning does; the store only prints it.
+	reg := testDerivation("person", nil)
+	reg.Compare = func(_, policy []byte) (CompareResult, error) {
+		var held struct {
+			Window string `json:"window"`
 		}
-		if policy, err = held.StandardPolicy(); err != nil {
-			return policy, nil, err
+		if err := json.Unmarshal(policy, &held); err != nil || held.Window == "" {
+			return CompareResult{Window: "3 months", Counted: 2}, nil
 		}
-		_, deals, err = dealsOf(nil)(ctx, anchor, records)
-		return policy, deals, err
+		if held.Window == "all" {
+			return CompareResult{Window: "all time", Counted: 2}, nil
+		}
+		return CompareResult{Window: held.Window + " months", Counted: 2}, nil
 	}
-	book = standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: inputs}, nil)
+	book := standardHistoryBookWith(t, map[string]CardDerivation{DerivationStandardHistory: reg}, true, nil)
 	if _, _, err := book.AdoptPolicy(context.Background(), HolderPerson); err != nil {
 		t.Fatal(err)
 	}
@@ -323,35 +323,6 @@ func TestRespondAppliesTheBooksPolicy(t *testing.T) {
 	}
 }
 
-// The probe checks the card against the policy in force, so a host whose
-// card states another window is a mismatch, not a match.
-func TestDoctorProbeCatchesACardThePolicyDoesNotDescribe(t *testing.T) {
-	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil) // its own window and digest
-	anchorPin(t, book)
-	if _, _, err := book.AdoptPolicy(ctx, HolderPerson); err != nil {
-		t.Fatal(err)
-	}
-	findings, err := book.Doctor(ctx, DoctorOptions{Policy: DefaultSharePolicy(), As: DoctorAsSigned, Probe: strangerTransport(book, DefaultSharePolicy())})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f := findingOf(t, findings, DoctorProbeStandardCard); f.State != DoctorStateMismatch || !strings.Contains(f.Detail, "other than the one in force") {
-		t.Errorf("a card of another policy: %+v", f)
-	}
-	node := standardHistoryBook(t, &StandardHistorySource{HolderKind: "node", Inputs: dealsOf(nil)}, nil)
-	anchorPin(t, node)
-	if _, _, err := node.AdoptPolicy(ctx, HolderPerson); err != nil {
-		t.Fatal(err)
-	}
-	if findings, err = node.Doctor(ctx, DoctorOptions{Policy: DefaultSharePolicy(), As: DoctorAsSigned, Probe: strangerTransport(node, DefaultSharePolicy())}); err != nil {
-		t.Fatal(err)
-	}
-	if f := findingOf(t, findings, DoctorProbeStandardCard); f.State != DoctorStateMismatch || !strings.Contains(f.Detail, "for a node") {
-		t.Errorf("a node host with a person policy: %+v", f)
-	}
-}
-
 func TestZeroSettingsReadInWords(t *testing.T) {
 	node := mustPolicy(t, HolderNode)
 	for _, row := range node.Rows() {
@@ -404,20 +375,7 @@ func TestPolicyUnderTheLegacyDefaultNameStillReads(t *testing.T) {
 		t.Fatalf("a new adoption seals %q (%v), want %q", p.Name, err, DefaultPolicyName)
 	}
 
-	var book *Book
-	inputs := func(ctx context.Context, anchor Checkpoint, records []Record) (standardhistory.Policy, []standardhistory.Deal, error) {
-		held, err := book.DisclosurePolicy()
-		if err != nil {
-			return standardhistory.Policy{}, nil, err
-		}
-		policy, err := held.StandardPolicy()
-		if err != nil {
-			return policy, nil, err
-		}
-		_, deals, err := dealsOf(nil)(ctx, anchor, records)
-		return policy, deals, err
-	}
-	book = standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: inputs}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	legacy := mustPolicy(t, HolderPerson)
 	legacy.Name = LegacyDefaultPolicyName
 	sealedDigest, err := legacy.Digest()

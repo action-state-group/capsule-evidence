@@ -263,8 +263,9 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 	if err != nil {
 		return f, err
 	}
-	var summary *CompareResult
-	if reg := b.cardDerivations[DerivationStandardHistory]; reg.Derive != nil {
+	var summary CompareResult
+	{
+		reg := b.cardDerivations[DerivationStandardHistory]
 		var policy []byte
 		if heldOK {
 			if policy, err = canonicalJSON(held); err != nil {
@@ -284,35 +285,11 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 			f.Detail = result.Mismatch
 			return f, nil
 		}
-		summary = &result
-	} else if heldOK {
-		if mismatch := cardDisagrees(built.artifact, held, b.standardHistory.HolderKind); mismatch != "" {
-			f.Detail = mismatch
-			return f, nil
-		}
+		summary = result
 	}
 	f.State, f.Records, f.Card = DoctorStateMatch, []string{anchorDigest(anchor)}, built.artifact
 	f.Detail = "the standard_history/1 card a signed requester receives, whatever the tier, at the latest checkpoint; built in-process, not sent, so no record was sealed"
-	if summary != nil {
-		f.Detail += fmt.Sprintf("; window %s, %d deals counted", summary.Window, summary.Counted)
-		return f, nil
-	}
-	var card struct {
-		Window struct {
-			Months int  `json:"months"`
-			All    bool `json:"all"`
-		} `json:"window"`
-		InWindow struct {
-			Counted int `json:"counted"`
-		} `json:"in_window"`
-	}
-	if json.Unmarshal(built.artifact, &card) == nil {
-		window := fmt.Sprintf("%d months", card.Window.Months)
-		if card.Window.All {
-			window = "all time"
-		}
-		f.Detail += fmt.Sprintf("; window %s, %d deals counted", window, card.InWindow.Counted)
-	}
+	f.Detail += fmt.Sprintf("; window %s, %d deals counted", summary.Window, summary.Counted)
 	return f, nil
 }
 
@@ -642,33 +619,4 @@ func (t probeTarget) probe(ctx context.Context, send DoctorTransport, check stri
 		f.Records = []string{st.Anchor}
 	}
 	return f, nil
-}
-
-// cardDisagrees reports how a standard_history/1 card differs from the
-// disclosure policy in force: its policy digest, its window, or its holder
-// kind. The host builds the card, so the policy is not true of it until
-// the card says so.
-func cardDisagrees(card []byte, held DisclosurePolicy, holderKind string) string {
-	var got struct {
-		Policy string `json:"policy"`
-		Window struct {
-			Months int  `json:"months"`
-			All    bool `json:"all"`
-		} `json:"window"`
-	}
-	if json.Unmarshal(card, &got) != nil {
-		return "the standard_history/1 card cannot be read"
-	}
-	want, err := held.StandardPolicy()
-	switch {
-	case err != nil:
-		return "the policy in force has no digest: " + err.Error()
-	case holderKind != held.Holder:
-		return fmt.Sprintf("the host serves standard_history/1 for a %s, but the policy in force is a %s's", holderKind, held.Holder)
-	case got.Policy != want.Digest:
-		return "the card names a policy other than the one in force (digest " + got.Policy + ", in force " + want.Digest + ")"
-	case got.Window.Months != want.Window.Months || got.Window.All != want.Window.All:
-		return "the card counts a window other than the one the policy sets (window " + held.Window + ")"
-	}
-	return ""
 }

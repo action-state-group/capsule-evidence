@@ -276,7 +276,7 @@ func TestARecordIdentityIsMLDSAOnly(t *testing.T) {
 func TestAnMLDSABookStillSignsEverythingElseWithItsSigner(t *testing.T) {
 	ctx := context.Background()
 	identity := mldsaIdentity(t, 1)
-	responder := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, func(c *Config) {
+	responder := standardHistoryBook(t, "person", nil, func(c *Config) {
 		c.RecordIdentity = &identity
 		c.Originals = trustingOriginals(t, filepath.Join(t.TempDir(), "originals.jsonl"), "book", c.Signer, artifact.TrustMLDSA(identity.PublicKey()))
 	})

@@ -381,7 +381,7 @@ func TestDoctorUnanchoredSubstrate(t *testing.T) {
 // derivation_unsupported.
 func TestDoctorReportsStandardHistory(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	anchorPin(t, book)
 	off := SharePolicy{RecordAtCompletion: "off", HistorySegments: "off", Adjudications: "off"}
 	findings, err := book.Doctor(ctx, DoctorOptions{Policy: off})
@@ -419,7 +419,7 @@ func TestDoctorReportsStandardHistory(t *testing.T) {
 // served, byte for byte what Respond answers, and seals nothing.
 func TestDoctorProbeRendersTheStandardCard(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	pin := anchorPin(t, book)
 	policy := DefaultSharePolicy()
 	size := book.Size()
@@ -455,7 +455,7 @@ func TestDoctorProbeRendersTheStandardCard(t *testing.T) {
 func TestDoctorProbeStandardCardEdges(t *testing.T) {
 	ctx := context.Background()
 	policy := DefaultSharePolicy()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	findings, err := book.Doctor(ctx, DoctorOptions{Policy: policy, Probe: strangerTransport(book, policy)})
 	if err != nil {
 		t.Fatal(err)
@@ -476,7 +476,7 @@ func TestDoctorProbeStandardCardEdges(t *testing.T) {
 		}
 	}
 	// Without Probe the card is not built.
-	book2 := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book2 := standardHistoryBook(t, "person", nil, nil)
 	anchorPin(t, book2)
 	if findings, err = book2.Doctor(ctx, DoctorOptions{Policy: policy}); err != nil {
 		t.Fatal(err)
@@ -500,7 +500,7 @@ func TestDoctorProbeStandardCardUnanchoredSubstrate(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Substrate = substrate
-	cfg.StandardHistory = &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}
+	cfg.CardDerivations = map[string]CardDerivation{DerivationStandardHistory: testDerivation("person", nil)}
 	book, err := Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

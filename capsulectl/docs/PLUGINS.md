@@ -491,13 +491,12 @@ and anchor checks; the checker decides only whether the card is acceptable.
   declare, and a declaration the core cannot read (a malformed entry makes its
   own token unusable; a member or entry that names no token makes all four) all
   leave the card not checked: NOT_ACCEPTED with nothing failed, exit 3, and a
-  message that names only the token. It is never accepted, and never handed to
-  a built-in check. A core failure (signature, binding, derivation) stays a
+  message that names only the token. It is never accepted: the core has no
+  check of its own. A core failure (signature, binding, derivation) stays a
   failure, exit 1, whatever the checker answers.
-- **No declaration.** Until the built-in check is removed
-  ([capsule-cli#833](https://github.com/action-state-group/capsule-cli/issues/833)
-  part 2), a token no plugin declares is checked by the built-in check, so
-  output is unchanged. After it, such a card is not checked.
+- **No declaration.** A token no plugin declares is not checked: the core keeps
+  no built-in check of a card, so such a card is NOT_ACCEPTED with nothing
+  failed, exit 3, as above.
 
 ## The rule that matters most: a plugin may never change what `verify` says
 

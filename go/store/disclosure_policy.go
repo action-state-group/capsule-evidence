@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -188,21 +187,6 @@ func (p DisclosurePolicy) Digest() (string, error) {
 // at their defaults. A book that holds the policy applies it over whatever
 // SharePolicy its caller passes (Book.Respond, Book.Doctor).
 func (p DisclosurePolicy) SharePolicy() SharePolicy { return p.overlay(DefaultSharePolicy()) }
-
-// StandardPolicy is the two members of the policy a standard_history/1
-// card states: its digest and its window (SH §5.1).
-func (p DisclosurePolicy) StandardPolicy() (standardhistory.Policy, error) {
-	digest, err := p.Digest()
-	if err != nil {
-		return standardhistory.Policy{}, err
-	}
-	w := standardhistory.Window{All: true}
-	if p.Window != "all" {
-		months, _ := strconv.Atoi(p.Window)
-		w = standardhistory.Window{Months: months}
-	}
-	return standardhistory.Policy{Digest: digest, Window: w}, nil
-}
 
 // overlay is base with the switches this policy governs: standard history
 // and record-at-completion. The others (history_segments, adjudications,

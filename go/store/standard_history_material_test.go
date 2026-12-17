@@ -11,30 +11,7 @@ import (
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/standardhistory"
 )
-
-// dealsOfMaterial is the test host's SH-2 mapping over handed records: the
-// same reading as dealsOf, from the headers the bundles disclose. A record
-// whose header is withheld could be a deal, so it is withheld material.
-func dealsOfMaterial(records []MaterialRecord) ([]standardhistory.Deal, error) {
-	deals := []standardhistory.Deal{}
-	for _, r := range records {
-		if r.Header == nil || !r.HeaderVerified {
-			return nil, ErrMaterialWithheld
-		}
-		if r.Header.RecordType != "deal_terms" {
-			continue
-		}
-		var d standardhistory.Deal
-		if err := json.Unmarshal(r.Header.Statement, &d); err != nil {
-			return nil, err
-		}
-		d.Deal, d.AgreedAt = r.RecordID, r.Header.CommittedAt
-		deals = append(deals, d)
-	}
-	return deals, nil
-}
 
 func addDeal(t *testing.T, book *Book, amount string) {
 	t.Helper()
@@ -42,31 +19,10 @@ func addDeal(t *testing.T, book *Book, amount string) {
 		`{"role":"provided","amount":{"value":"` + amount + `","assetCode":"USD","assetScale":0},"outcome":"held","happened":"no_record","disputes":[]}`)})
 }
 
-// cardOf is the card the book's host derives as of cp from all its deal
-// records.
-func cardOf(t *testing.T, book *Book, cp Checkpoint) ([]byte, standardhistory.AsOf) {
-	t.Helper()
-	var records []Record
-	for _, r := range book.log[:cp.Entries] {
-		records = append(records, r.detached())
-	}
-	policy, deals, err := dealsOf(nil)(context.Background(), cp, records)
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := evidencerequest.ProfileTime(cp.IssuedAt)
-	asOf := standardhistory.AsOf{Anchor: anchorDigest(cp), AnchorTime: at, FirstCheckpointTime: at}
-	card, err := DeriveStandardHistory("person", asOf, policy, deals)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return card, asOf
-}
-
 type material struct {
 	book *Book
 	cp   Checkpoint
-	m    StandardHistoryMaterial
+	m    HandedMaterial
 }
 
 func newMaterial(t *testing.T, disclose func(Record) bool) material {
@@ -76,7 +32,7 @@ func newMaterial(t *testing.T, disclose func(Record) bool) material {
 
 func newMaterialWith(t *testing.T, disclose func(Record) bool, prepare func(*Book)) material {
 	t.Helper()
-	book := standardHistoryBook(t, &StandardHistorySource{HolderKind: "person", Inputs: dealsOf(nil)}, nil)
+	book := standardHistoryBook(t, "person", nil, nil)
 	if prepare != nil {
 		prepare(book)
 	}
@@ -84,66 +40,53 @@ func newMaterialWith(t *testing.T, disclose func(Record) bool, prepare func(*Boo
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, asOf := cardOf(t, book, cp)
 	bundle, err := book.StandardHistoryBundle(context.Background(), cp, StandardHistoryBundleRequest{Disclose: disclose})
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy := testPolicy
-	return material{book: book, cp: cp, m: StandardHistoryMaterial{
-		Card: card, AsOf: asOf, Policy: &policy, Keys: responderKeys(book, 9),
+	return material{book: book, cp: cp, m: HandedMaterial{
+		Anchor: anchorDigest(cp), AnchorTime: evidencerequest.ProfileTime(cp.IssuedAt), Keys: responderKeys(book, 9),
 		Committed: map[string]CommittedLog{cp.LogID: {Checkpoint: anchorDigest(cp), Leaves: cp.Entries}},
-		Bundles:   [][]byte{bundle.JSON}, Deals: dealsOfMaterial,
+		Bundles:   [][]byte{bundle.JSON},
 	}}
 }
 
-func recompute(t *testing.T, m StandardHistoryMaterial) StandardHistoryCheck {
+// shown verifies the handed material and requires that coverage is shown:
+// the records of every committed log, and no reason.
+func shown(t *testing.T, m HandedMaterial) []MaterialRecord {
 	t.Helper()
-	check, err := CheckStandardHistoryMaterial(m)
-	if err != nil {
-		t.Fatal(err)
+	records, why := VerifyHandedMaterial(m)
+	if why != "" || len(records) == 0 {
+		t.Fatalf("coverage not shown: %q (%d records)", why, len(records))
 	}
-	return check
+	return records
 }
 
-func TestHandedMaterialRecomputesTheCounts(t *testing.T) {
-	m := newMaterial(t, nil).m
-	check := recompute(t, m)
-	if check.Properties["counts_recompute"] != standardhistory.Pass || check.Why != "" {
-		t.Fatalf("counts_recompute %s (%s)", check.Properties["counts_recompute"], check.Why)
+// notShown requires that the material shows no coverage, with a reason, and
+// returns that reason.
+func notShown(t *testing.T, m HandedMaterial) string {
+	t.Helper()
+	records, why := VerifyHandedMaterial(m)
+	if records != nil || why == "" {
+		t.Fatalf("coverage shown, or no reason: %d records, %q", len(records), why)
 	}
-	if !standardhistory.IsStandard(check.Properties) || check.Properties["window_from_policy"] != standardhistory.Pass {
-		t.Fatalf("properties %v", check.Properties)
-	}
-	// Without the policy the counts still recompute over the card's own window.
-	m.Policy = nil
-	check = recompute(t, m)
-	if check.Properties["counts_recompute"] != standardhistory.Pass || check.Properties["window_from_policy"] != standardhistory.NotChecked {
-		t.Fatalf("no policy: %v", check.Properties)
-	}
+	return why
 }
 
-func TestACardWhoseCountsDifferFailsOverShownCoverage(t *testing.T) {
+func TestHandedMaterialShowsCoverageOverEveryRecord(t *testing.T) {
 	h := newMaterial(t, nil)
-	var records []Record
-	for _, r := range h.book.log {
-		records = append(records, r.detached())
+	records := shown(t, h.m)
+	if uint64(len(records)) != h.cp.Entries {
+		t.Fatalf("%d records for a log of %d", len(records), h.cp.Entries)
 	}
-	policy, deals, err := dealsOf(nil)(context.Background(), h.cp, records)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A card that leaves out the first deal, handed with the whole log.
-	if h.m.Card, err = DeriveStandardHistory("person", h.m.AsOf, policy, deals[1:]); err != nil {
-		t.Fatal(err)
-	}
-	check := recompute(t, h.m)
-	if check.Properties["counts_recompute"] != standardhistory.Fail || standardhistory.IsStandard(check.Properties) {
-		t.Fatalf("%v", check.Properties)
+	for _, r := range records {
+		if r.LogID != h.cp.LogID || r.Header == nil || !r.HeaderVerified {
+			t.Fatalf("record %s of %s: header %v verified %v", r.RecordID, r.LogID, r.Header, r.HeaderVerified)
+		}
 	}
 }
 
-func TestPartialMaterialIsNeverPassAndNeverFail(t *testing.T) {
+func TestPartialMaterialShowsNoCoverage(t *testing.T) {
 	for name, mutate := range map[string]func(*testing.T, *material){
 		"a record's header withheld": func(t *testing.T, h *material) {
 			*h = newMaterial(t, func(r Record) bool { return r.Header.RecordType != "observation" })
@@ -159,43 +102,16 @@ func TestPartialMaterialIsNeverPassAndNeverFail(t *testing.T) {
 			h.m.Committed["other"] = CommittedLog{Checkpoint: "22", Leaves: 3}
 		},
 		"no bundle at all":         func(_ *testing.T, h *material) { h.m.Bundles = nil },
-		"no mapping":               func(_ *testing.T, h *material) { h.m.Deals = nil },
 		"a bundle that is no JSON": func(_ *testing.T, h *material) { h.m.Bundles = [][]byte{[]byte("{")} },
 		"another holder's key": func(_ *testing.T, h *material) {
 			h.m.Keys.Checkpoint = responderKeys(h.book, 10).Checkpoint
-		},
-		"a mapping that reports withheld": func(_ *testing.T, h *material) {
-			h.m.Deals = func([]MaterialRecord) ([]standardhistory.Deal, error) { return nil, ErrMaterialWithheld }
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newMaterial(t, nil)
 			mutate(t, &h)
-			check := recompute(t, h.m)
-			if got := check.Properties["counts_recompute"]; got != standardhistory.NotChecked || check.Why == "" {
-				t.Fatalf("counts_recompute %s (%q), want NOT_CHECKED with a reason", got, check.Why)
-			}
-			if !standardhistory.IsStandard(check.Properties) {
-				t.Fatalf("a partial handover made a non-standard card: %v", check.Properties)
-			}
+			notShown(t, h.m)
 		})
-	}
-}
-
-func TestACardThatIsNotWellFormedIsNotRecomputed(t *testing.T) {
-	h := newMaterial(t, nil)
-	h.m.Card = []byte(`{"not":"a card"}`)
-	check := recompute(t, h.m)
-	if check.Properties["counts_recompute"] != standardhistory.NotChecked || check.Properties["card_form"] != standardhistory.Fail {
-		t.Fatalf("%v", check.Properties)
-	}
-}
-
-func TestAMappingFailureIsAnError(t *testing.T) {
-	h := newMaterial(t, nil)
-	h.m.Deals = func([]MaterialRecord) ([]standardhistory.Deal, error) { return nil, errors.New("not a deal") }
-	if _, err := CheckStandardHistoryMaterial(h.m); err == nil {
-		t.Fatal("a mapping failure was read as no deals")
 	}
 }
 
@@ -217,40 +133,21 @@ func TestEveryCommittedLogMustBeHanded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The card counts both logs' deals (three here, one there).
-	var records []Record
-	for _, r := range h.book.log[:h.cp.Entries] {
-		records = append(records, r.detached())
-	}
-	for _, r := range other.log[:cpB.Entries] {
-		records = append(records, r.detached())
-	}
-	policy, deals, err := dealsOf(nil)(context.Background(), h.cp, records)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if h.m.Card, err = DeriveStandardHistory("person", h.m.AsOf, policy, deals); err != nil {
-		t.Fatal(err)
-	}
 	h.m.Committed[cpB.LogID] = CommittedLog{Checkpoint: anchorDigest(cpB), Leaves: cpB.Entries}
-
-	if check := recompute(t, h.m); check.Properties["counts_recompute"] != standardhistory.NotChecked {
-		t.Fatalf("one of two committed logs handed: %v", check.Properties)
-	}
+	notShown(t, h.m) // one of two committed logs handed
 	h.m.Bundles = append(h.m.Bundles, bundleB.JSON)
 	h.m.Committed[cpB.LogID] = CommittedLog{Checkpoint: "00", Leaves: cpB.Entries}
-	if check := recompute(t, h.m); check.Properties["counts_recompute"] != standardhistory.NotChecked {
-		t.Fatalf("a bundle for another checkpoint of the second log: %v", check.Properties)
-	}
+	notShown(t, h.m) // a bundle for another checkpoint of the second log
 	h.m.Committed[cpB.LogID] = CommittedLog{Checkpoint: anchorDigest(cpB), Leaves: cpB.Entries}
-	if check := recompute(t, h.m); check.Properties["counts_recompute"] != standardhistory.Pass {
-		t.Fatalf("both handed: %v (%s)", check.Properties, check.Why)
+	records := shown(t, h.m) // both handed
+	if uint64(len(records)) != h.cp.Entries+cpB.Entries {
+		t.Fatalf("%d records for two logs of %d and %d", len(records), h.cp.Entries, cpB.Entries)
 	}
 }
 
 func TestTheHolderHandsNothingItMayNotShowOrNeverIssued(t *testing.T) {
 	ctx := context.Background()
-	book := standardHistoryBook(t, nil, nil)
+	book := standardHistoryBook(t, "", nil, nil)
 	cp, err := book.Checkpoint(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -345,15 +242,15 @@ func TestTheIntervalStartsAtSeq1WhateverTheGateRefuses(t *testing.T) {
 			t.Fatalf("record at seq %d: header %v", r.Seq, r.Header)
 		}
 	}
-	// Coverage is shown, and the withheld headers keep the check NOT_CHECKED.
-	if check := recompute(t, h.m); check.Properties["counts_recompute"] != standardhistory.NotChecked {
-		t.Fatalf("%v", check.Properties)
+	// Withheld headers show no coverage to a recipient that must read them.
+	if why := notShown(t, h.m); !strings.Contains(why, "withheld") {
+		t.Fatalf("reason %q", why)
 	}
 }
 
 // A record that cites a record outside the log leaves the bundle's citation
 // closure incomplete, which SH-3 does not read: coverage still shows.
-func TestACitationOutsideTheLogDoesNotHoldBackTheCounts(t *testing.T) {
+func TestACitationOutsideTheLogDoesNotHoldBackCoverage(t *testing.T) {
 	h := newMaterialWith(t, nil, func(book *Book) {
 		mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent,
 			Links: []Link{{Type: Cites, Target: digestBytes([]byte("a record of another log"))}}})
@@ -361,57 +258,30 @@ func TestACitationOutsideTheLogDoesNotHoldBackTheCounts(t *testing.T) {
 	if verified, err := VerifyBundle(h.m.Bundles[0]); err != nil || verified.Claims.GraphClosure != "pass" {
 		t.Fatalf("a handover's graph closure is %q (%v)", verified.Claims.GraphClosure, err)
 	}
-	if check := recompute(t, h.m); check.Properties["counts_recompute"] != standardhistory.Pass {
-		t.Fatalf("%v (%s)", check.Properties, check.Why)
-	}
-}
-
-// A card whose counts differ is FAIL only over shown coverage: a mapping
-// that skips a record whose header is withheld (as it might for any record
-// it cannot read) must not turn a partial handover into one.
-func TestAWithheldHeaderIsNotLeftToTheMapping(t *testing.T) {
-	h := newMaterial(t, func(r Record) bool { return r.Header.RecordType != "deal_terms" || r.Seq != 1 })
-	h.m.Deals = func(records []MaterialRecord) ([]standardhistory.Deal, error) {
-		var kept []MaterialRecord
-		for _, r := range records {
-			if r.Header != nil {
-				kept = append(kept, r)
-			}
-		}
-		return dealsOfMaterial(kept)
-	}
-	check := recompute(t, h.m)
-	if got := check.Properties["counts_recompute"]; got != standardhistory.NotChecked {
-		t.Fatalf("counts_recompute %s (%s), want NOT_CHECKED", got, check.Why)
-	}
+	shown(t, h.m)
 }
 
 // The anchor's time is not bound by the card's as_of, but the window is
-// read against it: material handed with another time is not recomputed.
+// read against it: material handed with another time shows no coverage.
 func TestTheAnchorTimeIsTheCheckpointsOwn(t *testing.T) {
 	h := newMaterial(t, nil)
-	h.m.AsOf.AnchorTime = "2025-01-01T00:00:00Z"
-	check := recompute(t, h.m)
-	if got := check.Properties["counts_recompute"]; got != standardhistory.NotChecked || check.Why == "" {
-		t.Fatalf("counts_recompute %s (%q)", got, check.Why)
+	h.m.AnchorTime = "2025-01-01T00:00:00Z"
+	if why := notShown(t, h.m); why == "" {
+		t.Fatal("no reason")
 	}
 }
 
 func TestTwoBundlesForOneLogAreNotCoverage(t *testing.T) {
 	h := newMaterial(t, nil)
 	h.m.Bundles = append(h.m.Bundles, h.m.Bundles[0])
-	if got := recompute(t, h.m).Properties["counts_recompute"]; got != standardhistory.NotChecked {
-		t.Fatalf("counts_recompute %s", got)
-	}
+	notShown(t, h.m)
 }
 
 // Another committed log with no record has nothing to show (SH-3 (b)).
 func TestAnEmptyCommittedLogNeedsNoBundle(t *testing.T) {
 	h := newMaterial(t, nil)
 	h.m.Committed["empty"] = CommittedLog{Checkpoint: "33"}
-	if check := recompute(t, h.m); check.Properties["counts_recompute"] != standardhistory.Pass {
-		t.Fatalf("%v (%s)", check.Properties, check.Why)
-	}
+	shown(t, h.m)
 }
 
 // A caller-sealed record holds its header in its capsule, which travels
@@ -447,16 +317,11 @@ func TestACapsuleSealedLog(t *testing.T) {
 	if verified, err := VerifyBundle(foreign.JSON); err != nil || verified.Claims.GraphClosure == "pass" {
 		t.Fatalf("the foreign bundle's graph closure is %q (%v), want a closure that is not pass", verified.Claims.GraphClosure, err)
 	}
-	card, asOf := cardOf(t, book, cp)
-	policy := testPolicy
-	check := recompute(t, StandardHistoryMaterial{
-		Card: card, AsOf: asOf, Policy: &policy, Keys: responderKeys(book, 1),
+	shown(t, HandedMaterial{
+		Anchor: anchorDigest(cp), AnchorTime: evidencerequest.ProfileTime(cp.IssuedAt), Keys: responderKeys(book, 1),
 		Committed: map[string]CommittedLog{cp.LogID: {Checkpoint: anchorDigest(cp), Leaves: cp.Entries}},
-		Bundles:   [][]byte{foreign.JSON}, Deals: dealsOfMaterial,
+		Bundles:   [][]byte{foreign.JSON},
 	})
-	if check.Properties["counts_recompute"] != standardhistory.Pass {
-		t.Fatalf("%v (%s)", check.Properties, check.Why)
-	}
 }
 
 // The root of a handover brings no link targets with it: a refused record
@@ -510,7 +375,7 @@ func TestAFailedSetAppendsNothing(t *testing.T) {
 
 // A carried record the bundle also lists as missing is no coverage, and a
 // checkpoint whose statement is gone is no authenticated anchor. Each is
-// reported for its own reason, and the mapping never runs.
+// reported for its own reason.
 func TestAHandedBundleTamperedAtTheEdges(t *testing.T) {
 	for name, tc := range map[string]struct {
 		edit func(map[string]any, string)
@@ -554,10 +419,8 @@ func TestAHandedBundleTamperedAtTheEdges(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.m.Bundles = [][]byte{edited}
-			h.m.Deals = func([]MaterialRecord) ([]standardhistory.Deal, error) { t.Fatal("the mapping ran"); return nil, nil }
-			check := recompute(t, h.m)
-			if check.Properties["counts_recompute"] != standardhistory.NotChecked || !strings.Contains(check.Why, tc.why) {
-				t.Fatalf("%s: counts_recompute %s (%q)", name, check.Properties["counts_recompute"], check.Why)
+			if why := notShown(t, h.m); !strings.Contains(why, tc.why) {
+				t.Fatalf("%s: reason %q, want it to contain %q", name, why, tc.why)
 			}
 		})
 	}

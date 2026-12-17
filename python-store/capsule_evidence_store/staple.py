@@ -17,7 +17,6 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from agent_action_capsule import standard_history as sh
 from agent_action_capsule.evidence_request import VerificationError
 
 from ._cll import read_checkpoint
@@ -39,10 +38,10 @@ from .request import (
     strict_json,
 )
 
-DERIVATION_STANDARD_HISTORY = sh.DERIVATION
+DERIVATION_STANDARD_HISTORY = "standard_history/1"
 #: standard_history/3 (SH §11): a card the host counts from a shelf's book
 #: facts. A book builds none (:func:`staple`); :func:`check_staple` reads one.
-DERIVATION_STANDARD_HISTORY_3 = sh.DERIVATION_3
+DERIVATION_STANDARD_HISTORY_3 = "standard_history/3"
 
 #: The cap: each derivation a staple may carry and the one subject it is
 #: answered over.
@@ -104,9 +103,6 @@ class CardNotCheckedError(BookError):
 
 class CardCheckFailedError(BookError):
     """The checker raised or answered invalidly (Go ``ErrCardCheckFailed``)."""
-
-
-_UNSET = object()
 
 
 def _apply_checker(checker, token: str, card: bytes) -> tuple[PropertyRow, ...]:
@@ -183,7 +179,7 @@ def staple(book, derivation: str) -> Staple:
     return Staple(request, reply)
 
 
-def check_staple(s: Staple, holder: str, checker=_UNSET) -> StapleCheck:
+def check_staple(s: Staple, holder: str, checker=None) -> StapleCheck:
     """Check that ``s`` is presented by ``holder`` (lowercase hex Ed25519)
     and stays inside the cap, as Go's ``CheckStaple`` does. Every failure of the
     staple itself is :class:`InvalidError`; a host checker's outcomes are below.
@@ -193,9 +189,9 @@ def check_staple(s: Staple, holder: str, checker=_UNSET) -> StapleCheck:
     seven checks of ER -03 §8.1.2 (:func:`check_history_card_2`).
 
     ``checker(token, card) -> CardVerdict`` is a host's check of a
-    ``standard_history/1`` or ``/3`` card, in place of the built-in one. Left
-    out, the built-in check runs as before; passed as ``None`` there is no
-    checker. Only ``CARD_ACCEPT`` passes: a refusal raises
+    ``standard_history/1`` or ``/3`` card, whose meaning the store does not
+    read. Left out (``None``) there is no checker and such a card never
+    passes, as :class:`CardNotCheckedError`. Only ``CARD_ACCEPT`` passes: a refusal raises
     :class:`CardRefusedError` (an :class:`InvalidError`), a card not checked
     :class:`CardNotCheckedError`, a checker that raised or answered invalidly
     :class:`CardCheckFailedError`; none returns a :class:`StapleCheck`."""
@@ -234,16 +230,8 @@ def check_staple(s: Staple, holder: str, checker=_UNSET) -> StapleCheck:
     if req.derivation == DERIVATION_HISTORY_CARD_2:
         check_history_card_2(e.artifact, e.anchor_digest)
     rows: tuple[PropertyRow, ...] = ()
-    if checker is not _UNSET and req.derivation in (DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3):
+    if req.derivation in (DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3):
         rows = _apply_checker(checker, req.derivation, e.artifact)
-    elif req.derivation in (DERIVATION_STANDARD_HISTORY, DERIVATION_STANDARD_HISTORY_3):
-        try:
-            card = strict_json(e.artifact)
-        except ValueError:
-            card = None
-        for name, status in sh.check_card(card, derivation=req.derivation).items():
-            if status == "FAIL":
-                raise InvalidError(f"the stapled card fails {name}")
     return StapleCheck(req.derivation, e.anchor_digest, req.nonce, e.issued_at, e.artifact, rows)
 
 
