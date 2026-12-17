@@ -1,0 +1,16 @@
+{
+  "witnesses": [
+    {
+      "name": "witness-a",
+      "keys": [
+        "302a300506032b6570032100cfcad87b2013dfbca31eff1f1a7ec75b1d514c20fecc3d372f5116bc6f592241"
+      ]
+    },
+    {
+      "name": "witness-b",
+      "keys": [
+        "302a300506032b6570032100a42de7e76b5ccda89a833ce1b9b0c0fc3f9b6d04937b372d3a442f5c54b9d4b6"
+      ]
+    }
+  ]
+}

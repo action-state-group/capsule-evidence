@@ -5,8 +5,10 @@ package ucp
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdsa"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -88,7 +90,7 @@ const (
 	methodELMember      = "agent-action-capsule docs/interop/ucp-extension.md §4, §5: the member's form"
 	methodELProfile     = "docs/interop/ucp-extension.md §3, §6: the retained profile's config.record_kids name keys[] entries; the record keys are the OKP/Ed25519 and ML-DSA (AKP) ones that may verify; the profile is that of the transaction's origin"
 	methodELMandate     = "docs/interop/ucp-extension.md §4: the extension member of the mandate's embedded checkout equals the session's (compared; not a buyer authorization)"
-	methodELMandateSig  = "AP2 checkout_mandate signature under the platform's key: not run (the platform key is not an input)"
+	methodELMandateSig  = "AP2 checkout_mandate, when it is a plain compact JWS (an SD-JWT with key binding is not read), signature (ES256, ES384 or ES512, JWS signing input header.payload as sent) under the platform key the retained key_sets." + PlatformKeySetName + " lists for the header's kid; NOT_CHECKED without that key set"
 	methodELChain       = "docs/interop/ucp-extension.md §5 Joining an order to a held checkout"
 	methodELReference   = "AAC typed digest reference {type, digest_alg, digest} with a uri (draft-06 §Cross-record references)"
 	methodELResolved    = "the capsule the caller supplied for the reference's uri (the adapter fetches nothing)"
@@ -602,9 +604,11 @@ func cardProblem(v any) string {
 }
 
 // mandateRows compares the extension member of the mandate's embedded
-// checkout with the session's (§4). It does not verify the mandate's
-// signature (the platform key is not an input) and so never reports a buyer
-// authorization.
+// checkout with the session's (§4) and, when the caller supplied the platform
+// key set (PlatformKeySetName), verifies the mandate's compact JWS signature.
+// The match is a comparison, never a buyer authorization; a passing signature
+// shows the key the policy lists as the platform's signed those octets and nothing about who the buyer
+// is.
 func (e *elCheck) mandateRows() {
 	mandate, ok := e.recordedMandate()
 	if !ok {
@@ -612,7 +616,7 @@ func (e *elCheck) mandateRows() {
 		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "no mandate was supplied", nil)
 		return
 	}
-	e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "the platform key is not an input, so the mandate's signature is not checked", nil)
+	e.mandateSignature(mandate)
 	parts := strings.Split(mandate, ".")
 	if len(parts) != 3 {
 		e.add(PropELMandateMatch, adapter.NotChecked, methodELMandate, "the mandate is not a compact JWS whose payload embeds the checkout (an SD-JWT is not read)", nil)
@@ -643,6 +647,133 @@ func (e *elCheck) mandateRows() {
 	default:
 		e.add(PropELMandateMatch, adapter.Pass, methodELMandate, "the member equals the mandate's embedded one", nil)
 	}
+}
+
+// mandateSignature reports PropELMandateSig for a recorded mandate: PASS or
+// FAIL when the platform key set is supplied, NOT_CHECKED (with the old
+// reason) when it is not, and NOT_CHECKED for an SD-JWT, which is not read.
+func (e *elCheck) mandateSignature(mandate string) {
+	text := e.policy.KeySets[PlatformKeySetName]
+	if len(text) == 0 {
+		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "the platform key is not an input, so the mandate's signature is not checked", nil)
+		return
+	}
+	if isSDJWT(mandate) {
+		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "the mandate is an SD-JWT, which is not read", nil)
+		return
+	}
+	parts := strings.Split(mandate, ".")
+	if len(parts) != 3 {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate is not a compact JWS of three parts", nil)
+		return
+	}
+	hb, err := b64url.DecodeString(parts[0])
+	if err != nil {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header is not base64url without padding", nil)
+		return
+	}
+	hv, err := ijson.Parse(hb)
+	hdr, isObj := hv.(map[string]any)
+	if err != nil || !isObj {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header is not a JSON object", nil)
+		return
+	}
+	alg, _ := hdr["alg"].(string)
+	kid, _ := hdr["kid"].(string)
+	if _, crit := hdr["crit"]; crit {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header has crit, and no extension is understood", nil)
+		return
+	}
+	spec, ok := ap2Algs[alg]
+	if !ok {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, fmt.Sprintf("alg %q is not one AP2 accepts (ES256, ES384, ES512)", alg), nil)
+		return
+	}
+	if kid == "" {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header has no kid", nil)
+		return
+	}
+	if _, err := b64url.DecodeString(parts[1]); err != nil {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's payload is not base64url without padding", nil)
+		return
+	}
+	sig, err := b64url.DecodeString(parts[2])
+	if err != nil {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's signature is not base64url without padding", nil)
+		return
+	}
+	ks, err := parseKeySet(text)
+	if err != nil {
+		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "the trust policy's "+PlatformKeySetName+" is unreadable: "+err.Error(), nil)
+		return
+	}
+	k, found, skipped := ks.lookup(kid)
+	if !found {
+		why := "kid " + quote(kid) + " is not listed among the platform keys usable for verification"
+		if skipped != "" {
+			why += " (a key with that kid is " + skipped + ")"
+		}
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, why, nil)
+		return
+	}
+	pub, err := k.publicKey()
+	switch {
+	case errors.Is(err, errUnsupportedKey):
+		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "kid "+quote(kid)+": "+err.Error(), nil)
+		return
+	case err != nil:
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "kid "+quote(kid)+" is not a usable key: "+err.Error(), nil)
+		return
+	}
+	ec, isEC := pub.(*ecdsa.PublicKey)
+	if !isEC || ec.Curve.Params().Name != spec.crv {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, fmt.Sprintf("the key for kid %s is not a %s key, as %s requires", quote(kid), spec.crv, alg), nil)
+		return
+	}
+	if !verifyECDSA(ec, spec.hash, []byte(parts[0]+"."+parts[1]), sig) {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's signature does not verify under the platform key for kid "+quote(kid), nil)
+		return
+	}
+	e.add(PropELMandateSig, adapter.Pass, methodELMandateSig, "kid "+quote(kid), nil)
+}
+
+// isSDJWT reports whether s is an SD-JWT (draft-ietf-oauth-selective-
+// disclosure-jwt): a compact JWS of three non-empty base64url parts, then
+// "~" and zero or more non-empty base64url disclosures each followed by "~",
+// then either nothing or a key-binding JWT (another compact JWS). Anything
+// else with a "~" is a malformed compact JWS, not an SD-JWT.
+func isSDJWT(s string) bool {
+	segments := strings.Split(s, "~")
+	if len(segments) < 2 || !isCompactJWS(segments[0]) {
+		return false
+	}
+	for _, d := range segments[1 : len(segments)-1] {
+		if d == "" {
+			return false
+		}
+		if _, err := b64url.DecodeString(d); err != nil {
+			return false
+		}
+	}
+	last := segments[len(segments)-1]
+	return last == "" || isCompactJWS(last)
+}
+
+// isCompactJWS: three non-empty base64url parts joined by ".".
+func isCompactJWS(s string) bool {
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		if _, err := b64url.DecodeString(p); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // termsRows resolves the terms capsule and its file (§6).
@@ -1054,7 +1185,7 @@ func evidenceLinkProperties() []adapter.Property {
 		{PropELMember, methodELMember, "the member has the form §4 and §5 give (FAIL otherwise)"},
 		{PropELProfile, methodELProfile, "the retained profile is the transaction origin's and its config is well formed; a record_kids entry that is not an Ed25519 or ML-DSA record key is passed over (NOT_CHECKED without a profile)"},
 		{PropELMandateMatch, methodELMandate, "the member equals the one in the mandate's embedded checkout (compared; never a buyer authorization)"},
-		{PropELMandateSig, methodELMandateSig, "NOT_CHECKED: the platform key is not an input"},
+		{PropELMandateSig, methodELMandateSig, "the mandate's compact JWS verifies under the platform key set the caller supplied (FAIL: it does not, or its header is unusable; NOT_CHECKED: no platform key set, an unreadable one, an SD-JWT (UCP's usual mandate form, SD-JWT with key binding, is not read: PASS applies only to a plain compact JWS), or an unsupported key type)"},
 		{PropELChain, methodELChain, "order.id, checkout_id and deal_id agree with a held completed checkout (NOT_CHECKED without one)"},
 		{PropELResolved, methodELResolved, "the caller supplied the capsule a reference names (NOT_CHECKED: unresolved)"},
 		{PropELCapsuleID, methodELCapsuleID, "the supplied capsule recomputes to the reference's digest"},

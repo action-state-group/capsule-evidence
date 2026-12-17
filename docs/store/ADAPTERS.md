@@ -689,6 +689,7 @@ the checks read, in the trust policy:
 | `ucp.evidence_link.capsules` | recorded | `{uri: capsule}` for the references the member carries |
 | `ucp.evidence_link.terms_files` | recorded | `{document_uri: terms file}` |
 | `ucp.evidence_link.mandate` | recorded | the AP2 `checkout_mandate` string of the completion request |
+| `ucp.platform_keys` | key_sets | the platform's keys (a JWK Set or a `keys[]` array) that signed the mandate, apart from the merchant's `ucp.keys`; with it the mandate's compact JWS signature is verified |
 | `ucp.evidence_link.checkout` | recorded | the completed checkout response an order is joined to |
 
 The merchant origin is `ucp.keys.origin`; for a webhook it is known only when
@@ -698,8 +699,18 @@ themselves lack, such as a capsule's signature, is `NOT_PRESENT`. The per-capsul
 capsule, with its role in `detail`'s `target` (`terms`, `deal`, or
 `<kind>/<id>` of an order entry); `Evaluate` counts a repeated check as its
 weakest report. The mandate check compares the extension member inside the
-mandate's checkout with the session's; it does not verify the mandate's
-signature and is not a buyer authorization.
+mandate's checkout with the session's and is not a buyer authorization. The
+mandate signature check (`ucp.evidence_link.mandate_signature`) verifies the
+mandate's compact JWS (`ES256`, `ES384` or `ES512`) under the key
+`ucp.platform_keys` lists for the header's `kid`: `PASS` when it verifies,
+`FAIL` for a tampered mandate, a wrong key, an unlisted `kid`, an `alg` outside
+those three, a `crit` header or a malformed JWS. It is `NOT_CHECKED` without
+`ucp.platform_keys`, for an unreadable key set, for an SD-JWT, which is not
+read, and for a key type the verifier does not implement. UCP describes the
+checkout mandate as an SD-JWT with key binding, which this check does not read
+(`NOT_CHECKED`): `PASS` applies only to a mandate that is a plain compact JWS.
+A passing signature shows that the key the policy lists as the platform's under
+that `kid` signed those octets; it does not say who the buyer is.
 
 A record is attributed to the merchant when it is signed by a key that the
 profile's `config.record_kids` names in `keys[]`. Such a record key is one of:
