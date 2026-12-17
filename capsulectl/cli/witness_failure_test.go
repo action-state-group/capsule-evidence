@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/witness"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -65,7 +67,7 @@ func TestSCRAPIFailureNamesTheCause(t *testing.T) {
 	}{
 		{"404 is a wrong endpoint", http.StatusNotFound, "witness_not_found", []string{"HTTP 404", "probably not a SCRAPI Transparency Service", "plain https://", "not sent again"}, 1, ""},
 		{"other 4xx is a refused request", http.StatusUnauthorized, "witness_refused", []string{"HTTP 401", "token and public key", "not sent again"}, 1, ""},
-		{"5xx is a down service", http.StatusServiceUnavailable, "witness_unavailable", []string{"HTTP 503", "service is down or failing", "later capsulectl run"}, 4, ""},
+		{"5xx is a down service", http.StatusServiceUnavailable, "witness_unavailable", []string{"HTTP 503", "is failing, so try again later", "later capsulectl run"}, 4, ""},
 		{"a refused connection is not reached", 0, "witness_not_reached", []string{"could not be reached", "service is running", "later capsulectl run"}, 4, ""},
 	}
 	for _, c := range cases {
@@ -86,7 +88,7 @@ func TestSCRAPIFailureNamesTheCause(t *testing.T) {
 			assert.Equal(t, c.reason, result["reason"])
 			assert.Equal(t, detail, result["detail"])
 
-			err := deliveryOutcome(p.Checkpoint.Endpoint, state)
+			err := deliveryOutcome(detail, state)
 			require.Error(t, err)
 			assert.Equal(t, c.exit, ExitCode(err))
 			var stdout, stderr bytes.Buffer
@@ -136,17 +138,23 @@ func TestWitnessFailureOtherStates(t *testing.T) {
 
 	reason, _ = WitnessFailure(endpoint, cll.WitnessState{})
 	assert.Empty(t, reason, "never sent")
-	reason, _ = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(403)})
-	assert.Empty(t, reason, "a 403 keeps WitnessPendingReason's words")
-	reason, _ = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(409)})
-	assert.Empty(t, reason, "a continuity refusal keeps its own words")
+	reason, detail = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(403)})
+	assert.Equal(t, "refused", reason, "a 403 keeps WitnessPendingReason's words")
+	assert.Contains(t, detail, "HTTP 403")
+	reason, detail = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(409)})
+	assert.Equal(t, "witness_error", reason, "a continuity refusal keeps its own words")
+	assert.Contains(t, detail, "HTTP 409")
+	reason, detail = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(429)})
+	assert.Equal(t, "witness_retry", reason, "a retried 4xx is not called a wrong profile")
+	assert.Contains(t, detail, "HTTP 429")
+	assert.NotContains(t, detail, "token")
 	reason, _ = WitnessFailure(endpoint, cll.WitnessState{Attempts: 1, Receipt: &cll.WitnessReceiptState{}})
 	assert.Empty(t, reason, "delivered")
 
 	// The plain https binding's output is unchanged.
 	reason, _ = WitnessFailure("https://witness.example", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
 	assert.Empty(t, reason)
-	err := deliveryOutcome("https://witness.example", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
+	err := deliveryOutcome("", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
 	assert.EqualError(t, err, "checkpoint delivery permanently failed")
 }
 
@@ -187,14 +195,14 @@ func TestCheckpointCommandsNameTheWitnessFailure(t *testing.T) {
 	_, e = run("cll", "checkpoint", "create")
 	require.NoError(t, e)
 
-	out, e := run("cll", "checkpoint", "publish", "--checkpoint", "1")
-	require.ErrorIs(t, e, ErrPending)
+	out, publishErr := run("cll", "checkpoint", "publish", "--checkpoint", "1")
+	require.ErrorIs(t, publishErr, ErrPending)
 	assert.Contains(t, out, `"reason":"witness_not_reached"`)
-	assert.Contains(t, SafeError(e), "the witness at https://127.0.0.1:1 could not be reached")
+	assert.Contains(t, SafeError(publishErr), "the witness at https://127.0.0.1:1 could not be reached")
 	status, e := run("cll", "checkpoint", "status", "--checkpoint", "1")
 	require.NoError(t, e)
 	assert.Equal(t, out, status, "status says what publish said")
-	for _, shown := range []string{out, status, SafeError(e)} {
+	for _, shown := range []string{out, status, SafeError(publishErr)} {
 		assert.NotContains(t, shown, "token-secret")
 		assert.NotContains(t, shown, "tenant-secret")
 	}
@@ -215,5 +223,25 @@ func TestSCRAPISuccessShowsNoFailure(t *testing.T) {
 	assert.Equal(t, "verified", result["state"])
 	assert.NotContains(t, result, "reason")
 	assert.NotContains(t, result, "detail")
-	assert.NoError(t, deliveryOutcome(p.Checkpoint.Endpoint, state))
+	assert.NoError(t, deliveryOutcome("", state))
+}
+
+// A checkpoint the runner has not sent because an older one of the same
+// witness is failing and retried says that one's cause, and a checkpoint
+// without a delivery row is told so only for a SCRAPI witness.
+func TestWitnessFailureForAHeldBackCheckpoint(t *testing.T) {
+	store, rows := checkpointRows(t, 2)
+	endpoint := "scrapi+https://witness.example"
+	w := newTipWitness(t)
+	w.fail[rows[0].CheckpointSize] = []error{&witness.HTTPError{StatusCode: 503, Body: WitnessFailureBody(503)}}
+	got, e := deliverSelected(t.Context(), store, "service-test", rows[1].CheckpointSize, w, acceptAll{}, nil, time.Now().UTC().Add(time.Hour), time.Time{})
+	require.NoError(t, e)
+	require.Zero(t, got.Attempts, "the newer row waits")
+
+	reason, detail := witnessFailureFor(t.Context(), store, endpoint, got)
+	assert.Equal(t, "witness_unavailable", reason)
+	assert.Contains(t, detail, fmt.Sprintf("waits for checkpoint %d", rows[0].CheckpointSize))
+	assert.Contains(t, detail, "HTTP 503")
+	reason, _ = witnessFailureFor(t.Context(), store, "https://witness.example", got)
+	assert.Empty(t, reason, "the plain https binding is unchanged")
 }
