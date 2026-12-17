@@ -148,11 +148,18 @@ func TestWitnessFailureOtherStates(t *testing.T) {
 	reason, _ = WitnessFailure("hr", endpoint, cll.WitnessState{Attempts: 1, Receipt: &cll.WitnessReceiptState{}})
 	assert.Empty(t, reason, "delivered")
 
-	// The plain https binding's output is unchanged.
-	reason, _ = WitnessFailure("hr", "https://witness.example", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
+	// The plain https binding names a delivery failed for good, and says why;
+	// a pending one keeps its unchanged output (no reason).
+	failed := cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)}
+	reason, detail = WitnessFailure("hr", "https://witness.example", failed)
+	assert.Equal(t, "witness_error", reason)
+	assert.Equal(t, "not delivered: the witness answered with an error (HTTP 404); this delivery is not retried.", detail)
+	outcome := deliveryOutcome(detail, failed)
+	assert.ErrorIs(t, outcome, errDeliveryFailed)
+	assert.Contains(t, SafeError(outcome), detail)
+	assert.ErrorIs(t, deliveryOutcome("", failed), errDeliveryFailed)
+	reason, _ = WitnessFailure("hr", "https://witness.example", cll.WitnessState{Attempts: 1, LastError: WitnessFailureBody(503)})
 	assert.Empty(t, reason)
-	err := deliveryOutcome("", cll.WitnessState{Attempts: 1, Permanent: true, LastError: WitnessFailureBody(404)})
-	assert.EqualError(t, err, "checkpoint delivery permanently failed")
 }
 
 // A delivery to an unreachable SCRAPI witness, driven through the commands a
