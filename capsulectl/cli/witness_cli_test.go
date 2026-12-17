@@ -48,8 +48,8 @@ func TestCheckpointCommandsReadMarksFromTheFieldNotTheCause(t *testing.T) {
 
 	out, e := invoke(t, "", "cll", "checkpoint", "status", "--profile", p.Name, "--checkpoint", "1")
 	require.NoError(t, e)
-	assert.NotContains(t, out, "not_reached")
-	assert.NotContains(t, out, "reanchored")
+	assert.Contains(t, out, `"state":"failed"`)
+	assert.Contains(t, out, `"reason":"witness_error"`, "the cause's words are quoted, not read as marks")
 	_, e = invoke(t, "", "cll", "checkpoint", "publish", "--profile", p.Name, "--checkpoint", "1")
 	require.ErrorIs(t, e, errDeliveryFailed, "a failed delivery, not a pending or re-anchored one")
 
@@ -57,4 +57,23 @@ func TestCheckpointCommandsReadMarksFromTheFieldNotTheCause(t *testing.T) {
 	require.NoError(t, e)
 	assert.Equal(t, cause, after.LastError, "the 4096-byte cause is stored whole")
 	assert.Equal(t, rowMarks{}, marksOf(after))
+
+	// The same 4096-byte cause on a structured 409, not yet re-armed: publish
+	// re-arms it, which writes the mark beside the cause and leaves the cause
+	// byte for byte as it was.
+	state, e = target.Log.GetWitness(t.Context(), service, 1)
+	require.NoError(t, e)
+	state.Permanent = true
+	state.NextAttemptAt = time.Now().UTC()
+	state.Marks = cll.WitnessMarks{Version: cll.WitnessMarksVersion, HTTPStatus: 409}
+	require.True(t, rearmable(state))
+	require.NoError(t, target.Log.CommitWitness(t.Context(), state.Attempts, state))
+	_, e = invoke(t, "", "cll", "checkpoint", "publish", "--profile", p.Name, "--checkpoint", "1")
+	require.ErrorIs(t, e, ErrPending, "re-armed, due again after the retry gap")
+	after, e = target.Log.GetWitness(t.Context(), service, 1)
+	require.NoError(t, e)
+	assert.Equal(t, cause, after.LastError, "the mark is added beside the cause, which is not cut or replaced")
+	mk := marksOf(after)
+	assert.True(t, mk.rearmed)
+	assert.Equal(t, "409", mk.status)
 }
