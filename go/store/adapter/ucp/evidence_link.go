@@ -1340,6 +1340,8 @@ func (e *elCheck) dealRows(c *capsule, dealID string, held map[string]any, terms
 
 	mandate, ok := e.recordedMandate()
 	switch {
+	case set == setNeutral && deal.badMandate:
+		e.add(PropELDealMandate, adapter.Fail, methodELDeal, "the deal capsule's "+TypeAP2Mandate+" reference is not a SHA-256 typed digest reference", x)
 	case set == setNeutral && deal.mandate == nil && deal.unaccepted == "":
 		e.add(PropELDealMandate, adapter.NotChecked, methodELDeal, "no approval proof: the deal capsule cites no "+TypeAP2Mandate+" (never reported as approved)", x)
 	case set == setNeutral && deal.mandate == nil:
@@ -1377,6 +1379,7 @@ type dealRefs struct {
 	terms      any    // the terms capsule's digest
 	mandate    any    // the AP2 mandate reference's digest, nil without one
 	unaccepted string // the type of an approval proof this reader does not accept
+	badMandate bool   // an ap2.checkout_mandate reference that is not a SHA-256 typed digest
 }
 
 // readDealRefs reads the references of a commerce.deal capsule (§6): one
@@ -1400,6 +1403,9 @@ func readDealRefs(refs []any, response string) dealRefs {
 		}
 		if rm["digest_alg"] != "SHA-256" || !isHex64(rm["digest"]) {
 			out.problems = append(out.problems, fmt.Sprintf("references[%d] is not a SHA-256 typed digest reference", i))
+			if rm["type"] == TypeAP2Mandate {
+				out.badMandate = true
+			}
 			continue
 		}
 		if rm["citation_purpose"] != "acted_on" {
