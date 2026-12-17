@@ -140,6 +140,8 @@ func TestPlainHTTPSFailedDeliveriesShowTheirCause(t *testing.T) {
 		stored := row(t, store, rows[0].CheckpointSize)
 		reason, detail := witnessFailureFor(t.Context(), store, "hr", endpoint, stored)
 		assert.Equal(t, "witness_error", reason)
+		assert.Contains(t, detail, "refused it again after a retry")
+		assert.Contains(t, detail, "it was not re-anchored")
 		assert.Contains(t, detail, "(HTTP 409)")
 		assert.True(t, strings.HasPrefix(detail, WitnessNotDelivered), detail)
 	})
