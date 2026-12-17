@@ -50,15 +50,19 @@ link: `NoLink()` (the reference carries no `proofs`), `FetchFailed(reason)`, or
 `Fetched(bytes)`. `Check` reports one of the section 13.4 outcomes:
 
 - `NoProofFile`, `CouldNotFetch`;
-- `NotUsable` with the reason: not JSON, a repeated member name, not of the
-  section 13.1 form (a member beyond the form's, at any level, is a reason), or
-  about another record;
+- `NotUsable` with the reason: not JSON, a repeated member name at any level,
+  not of the section 13.1 form (a member beyond the form's at the top level or
+  in `record`, a list that is not a list), or about another record. An entry
+  that is not of its own form (a stamp or countersignature with another member,
+  or the wrong type) does not make the file unusable: that entry alone does not
+  verify;
 - `Entries`: each stamp and countersignature, `Verified`, `DoesNotVerify` or
   `NotChecked`. A file with no entry is `Entries` with none.
 
 A stamp is verified when one or more Receipts pass the reader's witness policy
 and the checkpoint and inclusion proof show this record; one Receipt that fails
-takes nothing from one that passes. The witnessed time is the earliest passing
+(one that is not base64url, not a string, or breaks the public-file restrictions
+included) takes nothing from one that passes. The witnessed time is the earliest passing
 Receipt's registration time; a passing Receipt with no time is "witnessed, no
 time", and the checkpoint's own `issued_at` is never reported as a witnessed
 time. The checkpoint's log signature is reported beside the stamp

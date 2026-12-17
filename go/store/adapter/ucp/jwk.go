@@ -17,7 +17,28 @@ import (
 	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
-var b64url = base64.RawURLEncoding.Strict()
+// b64url decodes unpadded base64url strictly: only its alphabet, and the
+// canonical encoding. Go's own Strict decoder still skips carriage returns and
+// newlines, which would let a signature or key with a line break verify.
+var b64url = strictB64{}
+
+type strictB64 struct{}
+
+var rawURL = base64.RawURLEncoding.Strict()
+
+func (strictB64) DecodeString(s string) ([]byte, error) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return nil, base64.CorruptInputError(i)
+		}
+	}
+	return rawURL.DecodeString(s)
+}
+
+func (strictB64) EncodedLen(n int) int { return rawURL.EncodedLen(n) }
+
+func (strictB64) EncodeToString(b []byte) string { return rawURL.EncodeToString(b) }
 
 // jwk is one member of a business profile's keys[] (RFC 7517), as retained
 // by the relying party.

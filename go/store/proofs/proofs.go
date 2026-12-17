@@ -148,6 +148,19 @@ func refOf(capsuleID string) recordRef {
 
 var b64 = base64.RawURLEncoding.Strict()
 
+// decodeB64 reads unpadded base64url (RFC 4648 section 5): its alphabet only
+// and the canonical encoding. Go's Strict decoder alone still skips carriage
+// returns and newlines.
+func decodeB64(s string) ([]byte, error) {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return nil, base64.CorruptInputError(i)
+		}
+	}
+	return b64.DecodeString(s)
+}
+
 // Builder writes the proof file of one record.
 type Builder struct{ f file }
 
@@ -178,7 +191,15 @@ func Continue(data []byte, capsuleID string) (*Builder, error) {
 		if s.malformed != "" {
 			return nil, fmt.Errorf("proofs: stamp %d is not of its form: %s", i, s.malformed)
 		}
-		b.f.Stamps = append(b.f.Stamps, s.stampJSON)
+		j := s.stampJSON
+		for _, r := range s.receipts {
+			text, ok := r.(string)
+			if !ok {
+				return nil, fmt.Errorf("proofs: stamp %d is not of its form: a Receipt is not a string", i)
+			}
+			j.Receipts = append(j.Receipts, text)
+		}
+		b.f.Stamps = append(b.f.Stamps, j)
 	}
 	for i, c := range p.countersignatures {
 		if c.malformed != "" {

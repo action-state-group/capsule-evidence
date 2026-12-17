@@ -9,6 +9,8 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -177,7 +179,10 @@ func (v Verifier) Check(src Source, capsuleID string) Result {
 // --- parsing the file (section 13.1) ---------------------------------------
 
 type parsedStamp struct {
-	stampJSON
+	stampJSON // Checkpoint and InclusionProof; Receipts is left empty
+	// receipts are each Receipt as the file has it: a string, or another
+	// value, which does not verify on its own without taking the rest down.
+	receipts  []any
 	malformed string
 }
 
@@ -247,15 +252,7 @@ func parseStamp(e any) parsedStamp {
 	if !ok1 || !ok2 || !ok3 || len(list) == 0 {
 		return parsedStamp{malformed: "not of the stamp form, with one or more Receipts"}
 	}
-	s := parsedStamp{stampJSON: stampJSON{Checkpoint: cp, InclusionProof: inc}}
-	for _, r := range list {
-		text, ok := r.(string)
-		if !ok {
-			return parsedStamp{malformed: "a Receipt is not a string"}
-		}
-		s.Receipts = append(s.Receipts, text)
-	}
-	return s
+	return parsedStamp{stampJSON: stampJSON{Checkpoint: cp, InclusionProof: inc}, receipts: list}
 }
 
 func parseCountersignature(e any) parsedCountersignature {
@@ -415,11 +412,45 @@ func checkpointPublicFailure(octets []byte) (*evidencerequest.CLLCheckpoint, str
 	return cp, ""
 }
 
-// isHTTPSOrigin: https:// and a host, with no path, query, fragment or
-// userinfo.
+var ldhLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$`)
+
+// isHTTPSOrigin reports whether s is the merchant's HTTPS origin: https:// and
+// a plain DNS host name with an optional port, and no path, query, fragment or
+// userinfo. Anything a WHATWG URL parser could read differently fails closed:
+// a backslash, white space, percent-encoding, a non-ASCII host, a bracketed
+// host, a host whose last label is a number (such as 127.1) and a port above
+// 65535 (the reference checker's https_origin in agent-action-capsule's
+// schemas/check_ucp_extension_examples.py).
 func isHTTPSOrigin(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 || strings.IndexByte("\\ \t\r\n", s[i]) >= 0 {
+			return false
+		}
+	}
+	if !strings.HasPrefix(s, "https://") {
+		return false
+	}
 	u, err := url.Parse(s)
-	return err == nil && u.Scheme == "https" && u.Host != "" && u.Hostname() != "" && u.User == nil && s == "https://"+u.Host
+	if err != nil || u.User != nil || s != "https://"+u.Host || strings.ContainsAny(u.Host, "@%[]") {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	labels := strings.Split(strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")), ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if !ldhLabel.MatchString(l) {
+			return false
+		}
+	}
+	last := labels[len(labels)-1]
+	return last[0] >= 'a' && last[0] <= 'z'
 }
 
 // receiptPublicFailure is why a Receipt breaks the public-file restrictions
@@ -465,9 +496,16 @@ func stampFormFailure(s Stamp, capsuleID string) string {
 	if err := evidencerequest.VerifyCLLInclusion(cp.Commitment, entry, s.InclusionProof); err != nil {
 		return "stamp is not a stamp of this record: " + err.Error()
 	}
+	sum := sha256.Sum256(s.Checkpoint)
+	anchor := hex.EncodeToString(sum[:])
 	for i, r := range s.Receipts {
 		if why := receiptPublicFailure(r); why != "" {
 			return fmt.Sprintf("stamp receipt %d: %s", i, why)
+		}
+		// An empty policy lists no key, so a Receipt in its form is not
+		// checked; one that is not in the form fails.
+		if rep := witness.CheckAnchorReceipt(anchor, r, witness.AnchorWitnessPolicy{}); rep.Status == witness.AnchorFail {
+			return fmt.Sprintf("stamp receipt %d: %s", i, rep.Detail)
 		}
 	}
 	return ""
@@ -477,8 +515,8 @@ func (v Verifier) stampResult(s parsedStamp, capsuleID string) StampResult {
 	if s.malformed != "" {
 		return StampResult{Status: DoesNotVerify, Reason: s.malformed}
 	}
-	checkpoint, err1 := b64.DecodeString(s.Checkpoint)
-	inclusion, err2 := b64.DecodeString(s.InclusionProof)
+	checkpoint, err1 := decodeB64(s.Checkpoint)
+	inclusion, err2 := decodeB64(s.InclusionProof)
 	if err1 != nil || err2 != nil {
 		return StampResult{Status: DoesNotVerify, Reason: "not base64url"}
 	}
@@ -500,28 +538,24 @@ func (v Verifier) stampResult(s parsedStamp, capsuleID string) StampResult {
 	sum := sha256.Sum256(checkpoint)
 	anchor := hex.EncodeToString(sum[:])
 	var passed, failed bool
-	var best *ReceiptResult
-	for _, text := range s.Receipts {
-		// Each Receipt is judged on its own: one that fails takes nothing
-		// from another.
-		rr := v.receiptResult(anchor, text)
+	for _, item := range s.receipts {
+		// Each Receipt is judged on its own: one that fails, as one that is
+		// not even a string, takes nothing from another.
+		rr := ReceiptResult{Status: DoesNotVerify, Reason: "a Receipt is not a string"}
+		if text, ok := item.(string); ok {
+			rr = v.receiptResult(anchor, text)
+		}
 		r.Receipts = append(r.Receipts, rr)
 		switch rr.Status {
 		case Verified:
 			passed = true
-			cur := &r.Receipts[len(r.Receipts)-1]
-			switch {
-			case best == nil:
-				best = cur
-			case cur.RegistrationTime != nil && (best.RegistrationTime == nil || cur.RegistrationTime.Before(*best.RegistrationTime)):
-				best = cur
-			}
 		case DoesNotVerify:
 			failed = true
 		}
 	}
 	switch {
 	case passed:
+		best := earliestPassing(r.Receipts)
 		r.Status, r.Witness, r.WitnessedTime = Verified, best.Witness, best.RegistrationTime
 	case failed:
 		r.Status = DoesNotVerify
@@ -531,8 +565,26 @@ func (v Verifier) stampResult(s parsedStamp, capsuleID string) StampResult {
 	return r
 }
 
+// earliestPassing is the passing Receipt that names the stamp's witness and
+// time (interop-profile-v2 6.2.2): the earliest registration time, the first
+// of equal times, and with no timed passing Receipt the first that passes.
+// It returns nil when none passes.
+func earliestPassing(rs []ReceiptResult) *ReceiptResult {
+	var best *ReceiptResult
+	for i := range rs {
+		cur := &rs[i]
+		if cur.Status != Verified {
+			continue
+		}
+		if best == nil || (cur.RegistrationTime != nil && (best.RegistrationTime == nil || cur.RegistrationTime.Before(*best.RegistrationTime))) {
+			best = cur
+		}
+	}
+	return best
+}
+
 func (v Verifier) receiptResult(anchor, text string) ReceiptResult {
-	octets, err := b64.DecodeString(text)
+	octets, err := decodeB64(text)
 	if err != nil {
 		return ReceiptResult{Status: DoesNotVerify, Reason: "not base64url"}
 	}

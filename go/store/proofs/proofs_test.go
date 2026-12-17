@@ -423,6 +423,22 @@ func TestStampMutations(t *testing.T) {
 		assert.Equal(t, NotChecked, r.Stamps[0].Status)
 	})
 
+	t.Run("witness choice among passing Receipts", func(t *testing.T) {
+		t1, t2 := unix(t, "2026-12-05T12:00:00Z"), unix(t, "2026-12-05T12:00:30Z")
+		a := ReceiptResult{Status: Verified, Witness: "a", RegistrationTime: &t2}
+		b := ReceiptResult{Status: Verified, Witness: "b", RegistrationTime: &t1}
+		untimed := ReceiptResult{Status: Verified, Witness: "u"}
+		failed := ReceiptResult{Status: DoesNotVerify, Witness: "f", RegistrationTime: &t1}
+		assert.Equal(t, "b", earliestPassing([]ReceiptResult{a, b}).Witness, "the earlier time wins")
+		assert.Equal(t, "b", earliestPassing([]ReceiptResult{b, a}).Witness, "whatever the order")
+		assert.Equal(t, "a", earliestPassing([]ReceiptResult{untimed, a, failed}).Witness, "a timed Receipt outranks an untimed one that came first")
+		assert.Equal(t, "u", earliestPassing([]ReceiptResult{failed, untimed}).Witness, "with no time, the first that passes")
+		b2 := b
+		b2.Witness = "b2"
+		assert.Equal(t, "b", earliestPassing([]ReceiptResult{b, b2}).Witness, "the first of equal times")
+		assert.Nil(t, earliestPassing([]ReceiptResult{failed, {Status: NotChecked}}))
+	})
+
 	t.Run("the earliest timed Receipt names the witnessed time", func(t *testing.T) {
 		body := fileWith(t, evtID, nil, []stampJSON{{Checkpoint: b64s(cp), InclusionProof: inc, Receipts: []string{rcpts[1], rcpts[0]}}})
 		r := v.Check(Fetched(body), evtID)
@@ -504,6 +520,11 @@ func TestCountersignatures(t *testing.T) {
 		b, _ := json.Marshal(map[string]any{"type": Type, "record": refOf(dealID), "countersignatures": []Countersignature{c}})
 		assert.Equal(t, Merchant, v2.Check(Fetched(b), dealID).Countersignatures[0].Attribution)
 	})
+}
+
+func withField(c Countersignature, f func(*Countersignature)) Countersignature {
+	f(&c)
+	return c
 }
 
 func flipHex(s string) string {
@@ -652,4 +673,88 @@ func mustJSON(t testing.TB, v any) string {
 	b, err := json.Marshal(v)
 	require.NoError(t, err)
 	return string(b)
+}
+
+func TestReceiptsOfOtherShapes(t *testing.T) {
+	v := verifier(t)
+	f := vectorFile(t, "proofs/deal-7f3a1c-evt_2.proofs.json")
+	evtID := capsuleID(t, "capsules/deal-7f3a1c-evt_2.json")
+	st := f.Stamps[0]
+	body := func(receipts string) []byte {
+		return []byte(`{"type":"record-proofs/1","record":` + mustJSON(t, refOf(evtID)) + `,"stamps":[{"checkpoint":"` + st.Checkpoint + `","inclusion_proof":"` + st.InclusionProof + `","receipts":` + receipts + `}]}`)
+	}
+	good := mustJSON(t, st.Receipts[0])
+
+	t.Run("a Receipt that is not a string fails on its own", func(t *testing.T) {
+		for _, bad := range []string{"null", "1", "{}", "[]", "true"} {
+			r := v.Check(Fetched(body("["+bad+","+good+"]")), evtID)
+			require.Equal(t, Entries, r.Outcome, r.Reason)
+			s := r.Stamps[0]
+			assert.Equal(t, Verified, s.Status, bad)
+			assert.Equal(t, DoesNotVerify, s.Receipts[0].Status, bad)
+			assert.Equal(t, Verified, s.Receipts[1].Status, bad)
+			alone := v.Check(Fetched(body("["+bad+"]")), evtID).Stamps[0]
+			assert.Equal(t, DoesNotVerify, alone.Status, bad)
+		}
+	})
+
+	t.Run("line breaks in base64url are not base64url", func(t *testing.T) {
+		for _, ins := range []string{"\\n", "\\r", "\\r\\n"} {
+			bad := st.Receipts[0][:20] + ins + st.Receipts[0][20:]
+			r := v.Check(Fetched(body(`["`+bad+`","`+st.Receipts[0]+`"]`)), evtID)
+			require.Equal(t, Entries, r.Outcome)
+			assert.Equal(t, DoesNotVerify, r.Stamps[0].Receipts[0].Status, "%q", ins)
+			assert.Equal(t, "not base64url", r.Stamps[0].Receipts[0].Reason)
+			assert.Equal(t, Verified, r.Stamps[0].Status)
+		}
+		cp := strings.Replace(string(body("[]")), st.Checkpoint, st.Checkpoint[:20]+"\\n"+st.Checkpoint[20:], 1)
+		r := v.Check(Fetched([]byte(strings.Replace(cp, `"receipts":[]`, `"receipts":[`+mustJSON(t, st.Receipts[0])+`]`, 1))), evtID)
+		assert.Equal(t, DoesNotVerify, r.Stamps[0].Status)
+		assert.Equal(t, "not base64url", r.Stamps[0].Reason)
+	})
+
+	t.Run("the builder refuses a Receipt that is not a Receipt, and one that is not base64url on Continue", func(t *testing.T) {
+		b, err := NewBuilder(evtID)
+		require.NoError(t, err)
+		stamp := Stamp{Checkpoint: unb64(t, st.Checkpoint), InclusionProof: unb64(t, st.InclusionProof)}
+		stamp.Receipts = [][]byte{nil}
+		assert.Error(t, b.AddStamp(stamp))
+		stamp.Receipts = [][]byte{[]byte("not cbor")}
+		assert.Error(t, b.AddStamp(stamp))
+		stamp.Receipts = [][]byte{unb64(t, st.Receipts[0])}
+		assert.NoError(t, b.AddStamp(stamp), "a Receipt in its form is accepted whatever witnesses the reader lists")
+		_, err = Continue(body("[null]"), evtID)
+		assert.ErrorContains(t, err, "not a string")
+	})
+}
+
+func TestHTTPSOrigin(t *testing.T) {
+	for _, ok := range []string{"https://shop.example", "https://shop.example:8443", "https://a.b.example", "https://SHOP.example"} {
+		assert.True(t, isHTTPSOrigin(ok), ok)
+	}
+	for _, bad := range []string{
+		"http://shop.example", "https://", "https://shop.example/", "https://shop.example/x", "https://shop.example?a=b",
+		"https://shop.example#f", "https://user@shop.example", "https://shop.example:99999", "https://shop.example:0",
+		"https://127.1", "https://127.0.0.1", "https://0x7f.1", "https://[::1]", "https://localhost", "https://shop..example",
+		"https://-a.example", "https://shop.example\\x", "https://shop.exam%70le", "https://shop .example", "https://shöp.example",
+		"HTTPS://shop.example",
+	} {
+		assert.False(t, isHTTPSOrigin(bad), bad)
+	}
+}
+
+func TestMerchantKeyIsTheProfilesRecordKey(t *testing.T) {
+	var p struct {
+		Keys []map[string]string `json:"keys"`
+	}
+	require.NoError(t, json.Unmarshal(vec(t, "business-profile.json"), &p))
+	for _, k := range p.Keys {
+		if k["kid"] == "records-2026" {
+			raw, err := base64.RawURLEncoding.DecodeString(k["x"])
+			require.NoError(t, err)
+			assert.Equal(t, merchantKey, hex.EncodeToString(raw))
+			return
+		}
+	}
+	t.Fatal("no records-2026 key in the business profile")
 }

@@ -72,13 +72,19 @@ func (s testSigner) jwks(t testing.TB, extra map[string]any) json.RawMessage {
 // the signer's).
 func (s testSigner) sign(t testing.TB, header map[string]any, payload string) string {
 	t.Helper()
+	return s.signSegment(t, header, base64.RawURLEncoding.EncodeToString([]byte(payload)))
+}
+
+// signSegment signs header.segment, whatever the payload segment holds.
+func (s testSigner) signSegment(t testing.TB, header map[string]any, segment string) string {
+	t.Helper()
 	h := map[string]any{"alg": s.alg, "kid": s.kid}
 	for n, v := range header {
 		h[n] = v
 	}
 	hb, err := json.Marshal(h)
 	require.NoError(t, err)
-	input := base64.RawURLEncoding.EncodeToString(hb) + "." + base64.RawURLEncoding.EncodeToString([]byte(payload))
+	input := base64.RawURLEncoding.EncodeToString(hb) + "." + segment
 	hash := map[string]crypto.Hash{"ES256": crypto.SHA256, "ES384": crypto.SHA384, "ES512": crypto.SHA512}[s.alg]
 	if hash == 0 {
 		hash = crypto.SHA256
@@ -171,6 +177,12 @@ func TestMandateSignature(t *testing.T) {
 			{"header not an object", base64.RawURLEncoding.EncodeToString([]byte(`[1]`)) + ".e30.AAAA", keys, adapter.Fail, "not a JSON object"},
 			{"signature not base64url", base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"`+s.kid+`"}`)) + ".e30.@@", keys, adapter.Fail, "signature is not base64url"},
 			{"signature of the wrong length", base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"`+s.kid+`"}`)) + ".e30.AAAA", keys, adapter.Fail, "does not verify"},
+			{"a signed payload that is not base64url", s.signSegment(t, nil, "e30@"), keys, adapter.Fail, "payload is not base64url"},
+			{"a signed payload with a line break", s.signSegment(t, nil, "e3\n0"), keys, adapter.Fail, "payload is not base64url"},
+			{"a signature with a line break", withBreak(s.sign(t, nil, payload)), keys, adapter.Fail, "signature is not base64url"},
+			{"a header with a line break", "ey\nJhbGciOiJFUzI1NiJ9.e30.AAAA", keys, adapter.Fail, "header is not base64url"},
+			{"a tilde in the wrong place is not an SD-JWT", "a~b.c.d", keys, adapter.Fail, "header is not base64url"},
+			{"a tilde after a malformed JWS", "a.b~WyJzYWx0Il0~", keys, adapter.Fail, "three parts"},
 			{"two parts", "a.b", keys, adapter.Fail, "three parts"},
 			{"four parts", "a.b.c.d", keys, adapter.Fail, "three parts"},
 			{"an SD-JWT is not read", s.sign(t, nil, payload) + "~WyJzYWx0Il0~", keys, adapter.NotChecked, "SD-JWT"},
@@ -189,4 +201,11 @@ func TestMandateSignature(t *testing.T) {
 		assert.Equal(t, adapter.NotChecked, r.Status)
 		assert.Equal(t, "no mandate was supplied", r.Detail)
 	})
+}
+
+// withBreak puts a line break inside the signature segment: Go's strict
+// base64 decoder skips it, so the same octets would verify.
+func withBreak(jws string) string {
+	i := strings.LastIndex(jws, ".") + 10
+	return jws[:i] + "\n" + jws[i:]
 }

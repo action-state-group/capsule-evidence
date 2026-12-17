@@ -658,7 +658,7 @@ func (e *elCheck) mandateSignature(mandate string) {
 		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "the platform key is not an input, so the mandate's signature is not checked", nil)
 		return
 	}
-	if strings.Contains(mandate, "~") {
+	if isSDJWT(mandate) {
 		e.add(PropELMandateSig, adapter.NotChecked, methodELMandateSig, "the mandate is an SD-JWT, which is not read", nil)
 		return
 	}
@@ -691,6 +691,10 @@ func (e *elCheck) mandateSignature(mandate string) {
 	}
 	if kid == "" {
 		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's protected header has no kid", nil)
+		return
+	}
+	if _, err := b64url.DecodeString(parts[1]); err != nil {
+		e.add(PropELMandateSig, adapter.Fail, methodELMandateSig, "the mandate's payload is not base64url without padding", nil)
 		return
 	}
 	sig, err := b64url.DecodeString(parts[2])
@@ -731,6 +735,29 @@ func (e *elCheck) mandateSignature(mandate string) {
 		return
 	}
 	e.add(PropELMandateSig, adapter.Pass, methodELMandateSig, "kid "+quote(kid), nil)
+}
+
+// isSDJWT reports whether s is an SD-JWT: a compact JWS of three non-empty
+// base64url parts, then "~" and the disclosures. Anything else with a "~" is
+// a malformed compact JWS, not an SD-JWT.
+func isSDJWT(s string) bool {
+	first, _, ok := strings.Cut(s, "~")
+	if !ok {
+		return false
+	}
+	parts := strings.Split(first, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		if _, err := b64url.DecodeString(p); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // termsRows resolves the terms capsule and its file (§6).
