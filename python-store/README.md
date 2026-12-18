@@ -17,26 +17,45 @@ answers with the same reply octets.
 ## Asking, receiving and responding
 
 ```python
+import secrets
+
 import capsule_evidence_store as eb
 
-book = eb.Book("my-book", "my-operator", signer=eb.Ed25519Signer(seed),
-               log_id="my-log", log_key=eb.Ed25519Signer(log_seed),
-               store=eb.FileStore("book"))
+# Each side is a book: a signer for its records, a key for its log, and a store.
+# Keep the seeds: they are the book's identity (here fresh ones, for the example).
+responder = eb.Book("responder", "responder-operator", signer=eb.Ed25519Signer(secrets.token_bytes(32)),
+                    log_id="responder-log", log_key=eb.Ed25519Signer(secrets.token_bytes(32)),
+                    store=eb.FileStore("responder-book"))
+requester = eb.Book("requester", "requester-operator", signer=eb.Ed25519Signer(secrets.token_bytes(32)),
+                    log_id="requester-log", log_key=eb.Ed25519Signer(secrets.token_bytes(32)),
+                    store=eb.FileStore("requester-book"))
 
-# As a requester: record that you asked, before sending.
-sent = book.request(eb.EvidenceRequest(eb.Subject("record", digest),
-                                       eb.Coverage(expected_pin=anchor)), "responder-1")
-octets = sent.octets  # transmit these
+# The responder holds a record about "alice" and has issued a checkpoint over it.
+record = responder.append(eb.Entry("observation", eb.OBSERVED_EVENT,
+                                   subject_ref="order-1", counterparty_ref="alice"))
+responder.checkpoint()
+digest = record.record_id                              # what the request asks for
+anchor = responder.checkpoints()[-1].anchor_digest     # the checkpoint the requester pins
 
-# Then record what came back, verified under the keys you pinned for the
-# responder, or, once your waiting window closed with nothing, the absence.
-book.record_response(sent.record_id, eb.Message(reply_octets), eb.ResponderKeys(signer_key, log_key_id))
-book.record_absence(sent.record_id, window_end)
+# As a requester: record that you asked, before sending. Coverage says how current
+# the answer must be: pin the checkpoint (expected_pin), or accept a freshness
+# bound (min_freshness=1); give exactly one of the two.
+sent = requester.request(eb.EvidenceRequest(eb.Subject("record", digest),
+                                            eb.Coverage(expected_pin=anchor)), "responder-1")
+request_octets = sent.octets  # transmit these
 
 # As a responder: answer a request. authenticated_requester is the identity
 # your transport authenticated, or "" for a caller it did not.
-reply, answered = book.respond(eb.Message(request_octets, eb.MEDIA_TYPE_JSON),
-                               eb.RespondOptions(authenticated_requester=peer))
+reply, answered = responder.respond(eb.Message(request_octets, eb.MEDIA_TYPE_JSON),
+                                    eb.RespondOptions(authenticated_requester="alice",
+                                                      policy=eb.SharePolicy(history_segments="peers")))
+reply_octets = reply.message.octets  # transmit these back
+
+# Then record what came back, verified under the keys you pinned for the
+# responder, or, once your waiting window closed with nothing, the absence
+# (requester.record_absence(sent.record_id, window_end)).
+keys = eb.ResponderKeys(signer=responder.key_id, checkpoint=responder.checkpoints()[-1].key_id)
+requester.record_response(sent.record_id, eb.Message(reply_octets), keys)
 ```
 
 A book answers `standard_history/1` (the standard card over `full_history`) to any
