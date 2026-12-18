@@ -39,6 +39,7 @@ GO_ISSUE = "https://github.com/action-state-group/checkpointed-local-log/issues/
 _MUST_IGNORE = "-01 The Checkpoint: other claims MAY be present; verifiers MUST ignore claims they do not understand"
 _PROOF_CLAIM = "-01 defines no consistency_proof claim (the proof is made available with the checkpoint or on request); ignored"
 _ENCODING = "RFC 8949 §3, §4: valid CBOR; RFC 9052 §9 requires deterministic encoding of the Sig_structure only"
+_ITEMS = "the spec sets no item limit; Go reads at most 10000 array elements and map entries per item (strictMaxItems)"
 _PEAKS = "-01 Commitment Representation: the peak list of the MMR at that size"
 #: (case name, without its first-/second- prefix when the departure holds for
 #: both checkpoints, the spec's verdict, the basis).
@@ -74,7 +75,26 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("claims-cadence-depth-17", "accept", "-03 Table 1: cadence is OPTIONAL and the draft names no refusal; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
     ("claims-extra-depth-32", "accept", _MUST_IGNORE + "; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
     ("claims-extra-one-and-true", "accept", _MUST_IGNORE + "; RFC 8949 §5.6.1: 1 and true are different keys"),
+    ("claims-extra-items-over-budget", "accept", _MUST_IGNORE + "; " + _ITEMS),
+    ("unprotected-items-over-budget", "accept", _ITEMS),
 ]
+#: Cases both readers must accept, at the edge of what Go's reader allows; the
+#: comparison checks the verdicts, not only that they agree.
+BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget")
+#: The reason Go gives where a pinned departure is only about one rule, so another
+#: refusal cannot stand in for it.
+GO_REASON = {"claims-extra-items-over-budget": "CBOR item holds too many elements",
+             "unprotected-items-over-budget": "CBOR item holds too many elements"}
+
+
+def go_items(value: object) -> int:
+    """The array elements and map entries of a value, nested ones included, as
+    Go's strictReader counts them against strictMaxItems."""
+    if isinstance(value, dict):
+        return len(value) + sum(go_items(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return len(value) + sum(go_items(v) for v in value)
+    return 0
 
 
 def departure(name: str) -> tuple[str, str] | None:
@@ -262,6 +282,10 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
     shallow: object = 0
     for _ in range(15):
         shallow = [shallow]
+    # Go counts each array element and map entry of an item against strictMaxItems (10000), the claims map's own entries included.
+    budget = 10000 - (go_items(claims) + 1)
+    claims_case("extra-items-at-budget", dict(claims, extra=[0] * budget))
+    claims_case("extra-items-over-budget", dict(claims, extra=[0] * (budget + 1)))
     claims_case("extra-depth-16", dict(claims, extra=shallow))
     claims_case("extra-depth-17", dict(claims, extra=[shallow]))
     claims_case("cadence-depth-17", dict(claims, cadence=[shallow]))
@@ -340,6 +364,8 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
         out[f"{label}-unprotected-{name}"] = sign(base, payload, unprotected=unprotected)
     out[f"{label}-outer-payload-nested-indefinite"] = b"\xd2\x84" + cbor2.dumps(prot_bstr) + b"\xa0" + b"\x5f\x5f" + \
         cbor2.dumps(payload) + b"\xff\xff" + cbor2.dumps(sig)
+    for name, size in (("at-budget", 9999), ("over-budget", 10000)):  # the map's one entry counts too
+        out[f"{label}-unprotected-items-{name}"] = sign(prot_bstr, payload, unprotected={33: [0] * size})
     for name, unprotected in (("nested-bool-key-in-crit", {2: {True: 0}}), ("nested-bool-key", {33: [{True: 0}]})):
         out[f"{label}-unprotected-{name}"] = sign(prot_bstr, payload, unprotected=unprotected)
     out[f"{label}-outer-unprotected-noncanonical-key"] = b"\xd2\x84" + cbor2.dumps(prot_bstr) + b"\xa1\x18\x02\x81\x01" + \
@@ -401,9 +427,13 @@ def main() -> int:
             departs = departure(row["name"])
             if departs is None:
                 ok, mark = py_v == go_v and not py.startswith("UNEXPECTED"), ""
+                if row["name"].split("-", 1)[1] in BOTH_ACCEPT:
+                    ok = ok and py_v == "accept"
             else:
                 spec = departs[0]
                 ok = py_v == spec and go_v != spec
+                reason = GO_REASON.get(row["name"].split("-", 1)[1])
+                ok = ok and (reason is None or reason in g)
                 pinned += ok
                 mark = f"  [spec-required, Go to fix: {GO_ISSUE}; {departs[1]}]"
             wrong += not ok

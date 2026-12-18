@@ -142,3 +142,15 @@ def test_the_rules_that_stay_refuse(label, name):
     """-05: every map's keys are integers or texts, at any depth, in the
     unprotected header too; Go refuses a protected IV or Partial IV on its own."""
     assert parity.python_verdict(CASES[f"{label}-{name}"]) != "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+@pytest.mark.parametrize("name", ["claims-extra-items", "unprotected-items"])
+def test_the_item_budget_is_pinned_at_go_s_edge(label, name):
+    """Go reads at most 10000 array elements and map entries per item
+    (strictMaxItems); the spec sets none. At the budget both accept; one over,
+    Python gives the spec's verdict and the case is pinned (#1008)."""
+    assert parity.python_verdict(CASES[f"{label}-{name}-at-budget"]) == "accept"
+    over = f"{label}-{name}-over-budget"
+    assert parity.python_verdict(CASES[over]) == "accept"
+    assert parity.departure(over)[0] == "accept"
