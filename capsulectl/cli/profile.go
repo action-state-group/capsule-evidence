@@ -675,6 +675,12 @@ func profileCommands() *cobra.Command {
 		c := &cobra.Command{Use: verb, Args: NoArgs}
 		f := c.Flags()
 		f.String("name", "", "New profile name")
+		if update {
+			// update selects the profile with --profile and ignores --name; the flag
+			// stays registered so that existing callers keep their behavior, but
+			// its help must not offer it (#1013).
+			f.Lookup("name").Hidden = true
+		}
 		f.Bool("interactive", false, "Ask for missing nonsecret connection fields")
 		fields := map[string]string{"type": "type", "log": "log", "log-id": "log_id", "namespace": "namespace", "mysql-host": "connection.host", "mysql-database": "connection.database", "mysql-tls": "connection.tls", "mysql-user": "credentials.username", "checkpoint-endpoint": "checkpoint.endpoint", "checkpoint-public-key": "checkpoint.public_key", "operator": "operator", "clock-tolerance": "clock_tolerance", "url": "connection.url", "requester-id": "connection.requester_id", "countersign-directory": "countersign.directory"}
 		for flag := range fields {

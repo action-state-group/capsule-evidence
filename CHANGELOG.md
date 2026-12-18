@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (capsulectl): `profile update --help` no longer lists `--name`
+
+`profile update` selects the profile with `--profile NAME` and does not read `--name`, but its help listed `--name` as "New profile name". The flag is now hidden on `update` (it is still accepted and ignored, as before) and stays on `profile create`, where it names the new profile. ([#1013](https://github.com/action-state-group/capsule-evidence/issues/1013))
+
 ## capsulectl 0.1.20 — 2026-12-18
 
 ### Added (capsulectl): `seal` accepts `decision_id`, and `verify --history` explains an `anchor_witnessed` FAIL
