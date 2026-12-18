@@ -120,7 +120,7 @@ func reproveCheckpoint(ctx context.Context, p Profile, log cll.CheckpointStateSt
 	if e != nil {
 		return nil, fmt.Errorf("re-anchor a refused checkpoint: %w", e)
 	}
-	signer, e := checkpoint.NewEd25519Signer(key)
+	signer, e := newCheckpointSigner(key)
 	if e != nil {
 		return nil, fmt.Errorf("re-anchor a refused checkpoint: %w", e)
 	}

@@ -160,6 +160,21 @@ func cllLogAbsentIn(db *sql.DB, logID string) (bool, error) {
 	return true, nil
 }
 
+// legacyCheckpointSigner signs every checkpoint in the draft -01 claim form (each
+// commitment a CBOR array of peaks, the consistency proof a map), which checkpointed-local-log
+// 0.10 offers "for a consumer that reads only -01, such as the AAC interop profiles v0 to v2".
+// agent-action-capsule's evidencerequest reads only that form, and a book's checkpoints are
+// handed to it (history_card/2); the default -04 form would fail its checkpoint_invalid check.
+type legacyCheckpointSigner struct{ *checkpoint.Ed25519Signer }
+
+func (s *legacyCheckpointSigner) SignCheckpoint(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof) ([]byte, error) {
+	return s.Ed25519Signer.SignCheckpointLegacy(ctx, payload, newPeaks, prevPeaks, proof)
+}
+
+func (s *legacyCheckpointSigner) SignCheckpointWithCadence(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof, cadence uint64) ([]byte, error) {
+	return s.Ed25519Signer.SignCheckpointLegacyWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
+}
+
 // newCLLSubstrate wraps an open CLL backend, which it then owns.
 func newCLLSubstrate(log cll.Backend, logID string, checkpointKey ed25519.PrivateKey) (*CLLSubstrate, error) {
 	return newCLLSubstrateWith(log, logID, checkpointKey, nil)
@@ -169,10 +184,11 @@ func newCLLSubstrate(log cll.Backend, logID string, checkpointKey ed25519.Privat
 // pending delivery to every witness in witnessIDs, in the same commit, as
 // capsule-cli's checkpoint runner does for a profile with a witness.
 func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.PrivateKey, witnessIDs []string) (*CLLSubstrate, error) {
-	signer, err := checkpoint.NewEd25519Signer(checkpointKey)
+	ed25519Signer, err := checkpoint.NewEd25519Signer(checkpointKey)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: checkpoint key: %v", ErrInvalid, err), log.Close())
 	}
+	signer := &legacyCheckpointSigner{ed25519Signer}
 	config := checkpoint.DefaultRunnerConfig(logID)
 	// The book, not the runner, decides when to checkpoint: any pending entry
 	// is due the moment the book asks.

@@ -4,6 +4,14 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.6 — 2026-12-18
+
+### Changed (python-store): require checkpointed-local-log 0.18 and agent-action-capsule 0.25; keep writing -01 checkpoints and read -04 too ([#977](https://github.com/action-state-group/capsule-evidence/issues/977))
+
+No action needed: the store still writes the -01 checkpoint form of `draft-mih-scitt-checkpointed-local-log-01` (a CBOR array of peaks as `commitment`), which is the only form agent-action-capsule's evidence-request checks (such as `history_card/2`) read, and checkpoints already written stay readable. New: it also reads the -04 form (the peaks concatenated), and refuses a statement that mixes the two.
+
+`capsule-evidence-store` requires `checkpointed-local-log>=0.18.0,<0.19`, `agent-action-capsule>=0.25.0,<0.26` and `capsule-evidence>=0.25.0,<0.26`.
+
 ## 0.0.5 — 2026-12-17
 
 ### Removed (go store, python store, capsulectl): the agent-action-capsule `standardhistory` import and the old Standard History API; a standard_history card is derived and checked only by what the host registers ([#848](https://github.com/action-state-group/capsule-evidence/issues/848) part 2, [#962](https://github.com/action-state-group/capsule-evidence/issues/962))

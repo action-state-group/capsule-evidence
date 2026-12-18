@@ -1202,7 +1202,7 @@ func addCheckpointCommands(logs *cobra.Command) {
 		if e != nil {
 			return e
 		}
-		signer, e := checkpoint.NewEd25519Signer(key)
+		signer, e := newCheckpointSigner(key)
 		if e != nil {
 			return e
 		}
@@ -1359,7 +1359,7 @@ func CutCheckpointAt(ctx context.Context, p Profile, log cll.Backend, at time.Ti
 	if e != nil {
 		return nil, e
 	}
-	signer, e := checkpoint.NewEd25519Signer(key)
+	signer, e := newCheckpointSigner(key)
 	if e != nil {
 		return nil, e
 	}
