@@ -769,6 +769,7 @@ def _build_checkpoint_cose_hex(
             new_peak_hashes,
             prev_peak_hashes=prev_peak_hashes,
             consistency_proof=consistency_proof,
+            legacy=True,  # the -01 claim form: Rust on cll 0.8 and agent-action-capsule's evidence checks read only it
         ).hex()
     except Exception as exc:  # noqa: BLE001 -- best-effort, never raises into emit()
         warnings.warn(

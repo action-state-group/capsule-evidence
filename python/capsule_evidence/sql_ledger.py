@@ -1051,6 +1051,7 @@ class SqlLedger:
             new_peaks,
             prev_peak_hashes=None if previous is None else mmr.peak_hashes_at(previous.mmr_size),
             consistency_proof=None if previous is None else consistency_proof(nodes, previous.mmr_size, size),
+            legacy=True,  # the -01 claim form: Rust on cll 0.8 and agent-action-capsule's evidence checks read only it
         )
         # The key may have rotated between the two signatures.
         if checkpoint.root != root_from_peaks(new_peaks).hex() or not _stamp_agrees(checkpoint, statement, self.keys):

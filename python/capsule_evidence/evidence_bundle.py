@@ -233,6 +233,7 @@ class MeshLedgerLog:
             peak_hashes(cp.mmr_size),
             prev_peak_hashes=peak_hashes(prev) if prev else None,
             consistency_proof=consistency_proof(nodes, prev, cp.mmr_size) if prev else None,
+            legacy=True,  # the -01 claim form: Rust on cll 0.8 and agent-action-capsule's evidence checks read only it
         )
 
     def checkpoint_witnesses(self, signed: Mapping[str, Any]) -> list[dict]:
