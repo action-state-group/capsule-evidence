@@ -57,12 +57,16 @@ func (s SentRequest) Message() Message {
 
 // Request records that this book is asking responder for evidence and
 // returns the octets to transmit: the request map under this profile (its
-// profile member set to ProfileID), in JCS (profile §6.1, P-9). An empty
+// profile member set to ProfileID, or, for record_payload/1, to the profile
+// that registers it), in JCS (profile §6.1, P-9). An empty
 // nonce is filled with a fresh random one, and a nonce this book already
 // used is refused. Recording happens before sending, so "I asked" is
 // committed whatever comes back.
 func (b *Book) Request(ctx context.Context, req EvidenceRequest, responder string) (SentRequest, error) {
 	req.Profile = ProfileID
+	if req.Derivation == DerivationRecordPayload {
+		req.Profile = recordPayloadProfile
+	}
 	if req.Nonce == "" {
 		nonce := make([]byte, 16)
 		if _, err := rand.Read(nonce); err != nil {
@@ -169,6 +173,10 @@ type sentRequest struct {
 	digest    string
 	request   EvidenceRequest
 	floorTime time.Time
+	// payloadHeader is the canonical record header a record_payload/1
+	// requester holds (VerifyRecordPayloadReply); nil for a book's own
+	// request, which holds none.
+	payloadHeader []byte
 }
 
 func (b *Book) sentLocked(requestRecordID string) (sentRequest, error) {
@@ -386,6 +394,12 @@ func verifyEnvelopeContent(sent sentRequest, e Envelope, keys ResponderKeys) ([]
 				return nil, nil, fmt.Errorf("%w: anchor_match: the anchor does not state a time meeting the floor", ErrInvalid)
 			}
 		}
+	}
+	if req.Subject.Kind == SubjectRecord && req.Derivation == DerivationRecordPayload {
+		if req.Profile != recordPayloadProfile {
+			return nil, nil, fmt.Errorf("%w: profile_version: %s is registered under %s, not %s", ErrInvalid, DerivationRecordPayload, recordPayloadProfile, req.Profile)
+		}
+		return verifyRecordPayload(e, keys.Checkpoint, sent.payloadHeader)
 	}
 	return verifyAnchorInclusion(req, e, keys.Checkpoint)
 }
