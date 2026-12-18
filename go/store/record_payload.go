@@ -31,8 +31,11 @@ const DerivationRecordPayload = "record_payload/1"
 
 // recordPayloadProfile is the evidence-interop revision under which
 // record_payload/1 is answered and verified; under any other profile it is
-// derivation_unsupported. Provisional: agent-action-capsule#1032 names the
-// revision that registers the derivation, and this follows it.
+// derivation_unsupported. Provisional: the draft (agent-action-capsule#1032)
+// leaves the profile and the material kinds to the evidence-interop
+// profile, whose next revision (evidence-interop/3,
+// agent-action-capsule#1023) names them; this and the two kinds below
+// follow it.
 const recordPayloadProfile = ProfileIDv1
 
 // KindRecordHeader is the verification-material kind of the record's
