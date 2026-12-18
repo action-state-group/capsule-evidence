@@ -271,7 +271,10 @@ file itself, and get their yes to sending it; list what it opens with:
 jq '.disclosures' BUNDLE.json
 ```
  `--suppress agent_input` or `--suppress agent_output`
-withholds that member from all of them; there is no way to withhold one record. It refuses when no checkpoint covers the record; the
+withholds that member from all of them. To leave out one record's originals, pass its Capsule ID with
+`--payloads selected --withhold-payload CAPSULE_ID` (repeat the flag for more records): that record verifies
+as WITHHELD and the rest are carried; the default `--payloads all` refuses it, as does an id the log does not
+hold or a log kept by a plugin that does not support it yet. It refuses when no checkpoint covers the record; the
 checkpoint is part of this step and needs the profile's checkpoint key.
 `bundle --profile NAME --root CAPSULE_ID --out FILE` writes the same bundle
 without originals and records no disclosure.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -270,4 +272,141 @@ func TestAssembleBundleRefusals(t *testing.T) {
 	_, err = AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: strings.Repeat("a", 64), ClosureDepth: 2})
 	var refused *aacbundle.BuildError
 	assert.ErrorAs(t, err, &refused)
+}
+
+// threeRecordLog is a checkpointed log of three chained records and the
+// artifact store holding their originals; root cites the other two.
+func threeRecordLog(t *testing.T) (Profile, mapArtifactStore, cll.Backend, []artifact.Record) {
+	t.Helper()
+	profile, key := profileFixture(t)
+	store := mapArtifactStore{}
+	first := bundleRecord(t, key, nil, nil)
+	second := bundleRecord(t, key, &emit.Chain{ParentCapsuleID: first.CapsuleID, Relation: emit.ChainConfirms}, nil)
+	root := bundleRecord(t, key, &emit.Chain{ParentCapsuleID: second.CapsuleID, Relation: emit.ChainConfirms}, []emit.Reference{{Type: "agent-action-capsule", DigestAlg: "SHA-256", Digest: first.CapsuleID}})
+	records := []artifact.Record{first, second, root}
+	log := memory.New()
+	t.Cleanup(func() { require.NoError(t, log.Close()) })
+	for _, record := range records {
+		store[record.CapsuleID] = record
+		value, err := hex.DecodeString(record.CapsuleID)
+		require.NoError(t, err)
+		_, err = log.Append(t.Context(), cll.AppendInput{Value: value, AppendedAt: time.Now().UTC()})
+		require.NoError(t, err)
+	}
+	signer, err := checkpoint.NewEd25519Signer(key)
+	require.NoError(t, err)
+	config := checkpoint.DefaultRunnerConfig(profile.LogID)
+	config.Cadence.CadenceEntries = 1
+	runner, err := checkpoint.NewRunner(config, log, signer)
+	require.NoError(t, err)
+	_, err = runner.RunOnce(t.Context(), time.Now().UTC())
+	require.NoError(t, err)
+	return profile, store, log, records
+}
+
+// A record named in Withhold carries no originals: its members read withheld
+// and every other record still matches; the bundle is otherwise sound.
+func TestAssembleWithholdsOneRecordsPayload(t *testing.T) {
+	profile, store, log, records := threeRecordLog(t)
+	first, second, root := records[0], records[1], records[2]
+	bundle, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: root.CapsuleID, ClosureDepth: 2, Payloads: "selected", WithDisclosure: true, Withhold: map[string]bool{first.CapsuleID: true}})
+	require.NoError(t, err)
+	verified := aacbundle.VerifyBundle(bundle)
+	require.Equal(t, "pass", verified.PerRecordMembership.Status)
+	matched := map[string]bool{}
+	withheld := map[string]bool{}
+	for _, result := range verified.Disclosures {
+		switch result.Status {
+		case disclosure.Match:
+			matched[result.CapsuleID] = true
+		case "withheld":
+			withheld[result.CapsuleID] = true
+		}
+	}
+	assert.True(t, withheld[first.CapsuleID], "the named record reads withheld")
+	assert.False(t, matched[first.CapsuleID], "and none of its originals match")
+	assert.True(t, matched[second.CapsuleID] && matched[root.CapsuleID], "the others are still disclosed")
+}
+
+func TestAssembleRefusesWithholdOfAnUnknownRecord(t *testing.T) {
+	profile, store, log, records := threeRecordLog(t)
+	unknown := strings.Repeat("ab", 32)
+	_, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: records[2].CapsuleID, ClosureDepth: 2, Payloads: "selected", WithDisclosure: true, Withhold: map[string]bool{unknown: true}})
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), unknown)
+	assert.Contains(t, SafeError(err), "not a checkpointed record")
+}
+
+func TestAssembleRefusesWithholdWithPayloadsAll(t *testing.T) {
+	profile, store, log, records := threeRecordLog(t)
+	_, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: records[2].CapsuleID, ClosureDepth: 2, Payloads: "all", WithDisclosure: true, Withhold: map[string]bool{records[0].CapsuleID: true}})
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "cannot withhold any")
+}
+
+// discloseFixture is a sqlite profile holding one published, checkpointed
+// record, and that record's id.
+func discloseFixture(t *testing.T) (Profile, string) {
+	t.Helper()
+	p := sqliteProfile(t)
+	identity, listed := mldsaIdentity(t)
+	p.TrustedCOSEKeys = []string{listed}
+	require.NoError(t, SaveProfile(p, false))
+	_, err := invoke(t, "", "store", "init", "--profile", p.Name)
+	require.NoError(t, err)
+	target, err := OpenTarget(t.Context(), p, UsePublication)
+	require.NoError(t, err)
+	pub, err := target.PublishWith(t.Context(), fixtureRequest(t), identity)
+	require.NoError(t, err)
+	require.NoError(t, target.Close())
+	out, err := invoke(t, "", "cll", "checkpoint", "create", "--profile", p.Name)
+	require.NoError(t, err, out)
+	return p, pub.CapsuleID
+}
+
+func TestDiscloseWithholdPayloadFlag(t *testing.T) {
+	p, id := discloseFixture(t)
+	disclose := func(args ...string) (string, error) {
+		return invoke(t, "", append([]string{"disclose", "--profile", p.Name, "--root", id}, args...)...)
+	}
+	// Refusals come before anything is written or recorded.
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"payloads default is all": {[]string{"--withhold-payload", id}, "needs --payloads selected"},
+		"payloads all explicit":   {[]string{"--payloads", "all", "--withhold-payload", id}, "needs --payloads selected"},
+		"not a capsule id":        {[]string{"--payloads", "selected", "--withhold-payload", "xyz"}, "64 lowercase hex"},
+		"empty value":             {[]string{"--payloads", "selected", "--withhold-payload", ""}, "64 lowercase hex"},
+		"unknown record":          {[]string{"--payloads", "selected", "--withhold-payload", strings.Repeat("ab", 32)}, "not a checkpointed record"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "b.json")
+			_, err := disclose(append(tc.args, "--out", path)...)
+			require.ErrorIs(t, err, ErrInput)
+			assert.Contains(t, SafeError(err), tc.want)
+			_, statErr := os.Stat(path)
+			assert.True(t, os.IsNotExist(statErr), "a refused disclose writes nothing")
+		})
+	}
+	// bundle and permalink do not take it.
+	_, err := invoke(t, "", "bundle", "--profile", p.Name, "--root", id, "--withhold-payload", id)
+	require.Error(t, err)
+	_, err = invoke(t, "", "permalink", "--profile", p.Name, "--root", id, "--withhold-payload", id)
+	require.Error(t, err)
+
+	// A repeated id is one record; the bundle verifies and the record is withheld.
+	path := filepath.Join(t.TempDir(), "b.json")
+	out, err := disclose("--payloads", "selected", "--withhold-payload", id, "--withhold-payload", id, "--out", path)
+	require.NoError(t, err, out)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	bundle, err := DecodeBundleJSON(raw)
+	require.NoError(t, err)
+	verified := aacbundle.VerifyBundle(bundle)
+	require.Equal(t, "pass", verified.PerRecordMembership.Status)
+	require.NotEmpty(t, verified.Disclosures)
+	for _, result := range verified.Disclosures {
+		assert.Equal(t, "withheld", result.Status, result.Member)
+	}
 }

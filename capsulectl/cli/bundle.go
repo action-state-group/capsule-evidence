@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -213,6 +214,9 @@ func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte
 	// bundle then states payloads selected, which is what it is.
 	withhold := make(map[string]bool, len(options.Withhold))
 	for id, v := range options.Withhold {
+		if _, ok := records[id]; !ok {
+			return "", nil, InputError(fmt.Sprintf("--withhold-payload %s is not a checkpointed record of this log, so there is no payload to withhold", id))
+		}
 		withhold[id] = v
 	}
 	for id, record := range records {
@@ -591,6 +595,37 @@ func bundleLog(c *cobra.Command, p Profile, use, root string) (Profile, error) {
 	return p, nil
 }
 
+var capsuleIDHex = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// withholdPayloadSet reads disclose's --withhold-payload (absent on bundle and
+// permalink): each value a Capsule ID, and the flag only with --payloads
+// selected, which the default "all" is not. It runs before anything is opened,
+// so a refusal writes and records nothing.
+func withholdPayloadSet(c *cobra.Command, payloads string) (map[string]bool, error) {
+	ids, err := c.Flags().GetStringArray("withhold-payload")
+	if err != nil {
+		return nil, nil // not a disclose: the flag is not defined
+	}
+	if len(ids) == 0 {
+		if c.Flags().Changed("withhold-payload") {
+			// pflag reads a lone empty value back as no values.
+			return nil, InputError("--withhold-payload takes a Capsule ID: 64 lowercase hex characters")
+		}
+		return nil, nil
+	}
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !capsuleIDHex.MatchString(id) {
+			return nil, InputError("--withhold-payload takes a Capsule ID: 64 lowercase hex characters")
+		}
+		set[id] = true
+	}
+	if payloads != "selected" {
+		return nil, InputError("--withhold-payload leaves records out of the bundle, so it needs --payloads selected (disclose defaults to all, which carries every record)")
+	}
+	return set, nil
+}
+
 func bundleCommands() []*cobra.Command {
 	shortFor := map[string]string{
 		"bundle":    "Assemble a self-verifying Evidence Bundle from the root's citation closure",
@@ -598,9 +633,26 @@ func bundleCommands() []*cobra.Command {
 		"permalink": "Mint a viewer permalink over a disclosed Evidence Bundle",
 	}
 	makeCommand := func(use string, disclosure bool, permalink bool) *cobra.Command {
+		// extFlags[i] are the flags bundleExtensions[i] added to this command.
+		extFlags := make([][]string, len(bundleExtensions))
 		command := &cobra.Command{Use: use, Short: shortFor[use], Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
-			for _, ext := range bundleExtensions {
+			payloads, _ := c.Flags().GetString("payloads")
+			withholdSet, err := withholdPayloadSet(c, payloads)
+			if err != nil {
+				return err
+			}
+			for i, ext := range bundleExtensions {
 				if ext.Run == nil {
+					continue
+				}
+				if len(withholdSet) != 0 && !ext.Withholds {
+					if i < len(extFlags) {
+						for _, name := range extFlags[i] {
+							if c.Flags().Changed(name) {
+								return InputError(fmt.Sprintf("--%s does not support --withhold-payload yet: it would disclose the payloads asked to be withheld; drop one of them", name))
+							}
+						}
+					}
 					continue
 				}
 				if handled, err := ext.Run(c, use); handled {
@@ -646,7 +698,6 @@ func bundleCommands() []*cobra.Command {
 			if profile, err = bundleLog(c, profile, use, root); err != nil {
 				return err
 			}
-			payloads, _ := c.Flags().GetString("payloads")
 			suppressNames, _ := c.Flags().GetStringSlice("suppress")
 			suppressSet := make(map[string]bool, len(suppressNames))
 			for _, name := range suppressNames {
@@ -671,13 +722,18 @@ func bundleCommands() []*cobra.Command {
 			var value map[string]interface{}
 			var encoded []byte
 			if target.Owned != nil {
+				if len(withholdSet) != 0 {
+					if w, ok := target.Owned.(LogWithholder); !ok || !w.WithholdsPayloads() {
+						return InputError("this profile's log is kept by a plugin that does not support --withhold-payload yet; nothing was written or recorded")
+					}
+				}
 				// A jsonl profile's bundle comes from its book, which puts every
 				// bundle it builds on record as a disclosure record.
 				attach := false
 				if disclosure || permalink {
 					attach, _ = c.Flags().GetBool("attach-input-originals")
 				}
-				bundle, err := target.Owned.Bundle(c.Context(), LogBundleRequest{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Disclose: disclosure || permalink, AttachOriginals: attach, ProducerKey: producerKey})
+				bundle, err := target.Owned.Bundle(c.Context(), LogBundleRequest{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, Disclose: disclosure || permalink, AttachOriginals: attach, ProducerKey: producerKey})
 				if err != nil {
 					return err
 				}
@@ -685,7 +741,7 @@ func bundleCommands() []*cobra.Command {
 					return err
 				}
 				encoded = bundle
-			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, WithDisclosure: disclosure || permalink, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
+			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, WithDisclosure: disclosure || permalink, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
 				return err
 			}
 			// The page's verdict (PageGate), before anything is put on record. A
@@ -792,6 +848,9 @@ func bundleCommands() []*cobra.Command {
 		if disclosure || permalink {
 			command.Flags().String("payloads", "all", "Disclosure mode: all or selected")
 			command.Flags().StringSlice("suppress", nil, "Disclosed member to withhold (agent_input or agent_output)")
+			if disclosure && !permalink {
+				command.Flags().StringArray("withhold-payload", nil, "Capsule ID (64 hex) of a record whose originals are not carried, so it verifies WITHHELD; repeat for more records. Needs --payloads selected")
+			}
 			command.Flags().Bool("attach-input-originals", false, "Book profiles: also carry each published capsule's retained agent_input original in the bundle (extension "+InputOriginalsExtension+"), read from the artifact store and checked against its agent_input_digest")
 		}
 		if !permalink {
@@ -801,9 +860,16 @@ func bundleCommands() []*cobra.Command {
 		}
 		core := map[string]bool{}
 		command.Flags().VisitAll(func(f *pflag.Flag) { core[f.Name] = true })
-		for _, ext := range bundleExtensions {
+		for i, ext := range bundleExtensions {
 			if ext.Flags != nil {
+				before := map[string]bool{}
+				command.Flags().VisitAll(func(f *pflag.Flag) { before[f.Name] = true })
 				ext.Flags(command.Flags(), use)
+				command.Flags().VisitAll(func(f *pflag.Flag) {
+					if !before[f.Name] && i < len(extFlags) {
+						extFlags[i] = append(extFlags[i], f.Name)
+					}
+				})
 			}
 		}
 		var added []string

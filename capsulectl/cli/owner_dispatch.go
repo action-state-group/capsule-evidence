@@ -155,6 +155,11 @@ type BundleExtension struct {
 	Flags func(f *pflag.FlagSet, use string)
 	// Run runs first, with the flags parsed. When it reports handled, the
 	// command is done and returns its error.
+	//
+	// With disclose's --withhold-payload set, Run is called only when
+	// Withholds is true, and the command is refused when a flag this
+	// extension added is also set: a handler that never heard of the option
+	// would otherwise disclose the payloads the caller asked to leave out.
 	Run func(c *cobra.Command, use string) (handled bool, err error)
 	// Page builds the self-contained page that `bundle --html` and
 	// `disclose --html` write, from the assembled bundle; htmlPath is the file
@@ -162,6 +167,8 @@ type BundleExtension struct {
 	// process that registers one builds pages itself; any other forwards
 	// --html to the presentation plugin (routeToPresentation).
 	Page func(bundle map[string]interface{}, htmlPath string) ([]byte, error)
+	// Withholds says Run honors disclose's --withhold-payload.
+	Withholds bool
 }
 
 var bundleExtensions []BundleExtension
