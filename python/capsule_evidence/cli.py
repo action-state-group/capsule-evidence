@@ -489,7 +489,7 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="WITNESSES.json",
         default=None,
         help="the witnesses (and keys) whose receipts to check for the grade "
-        "(default: none, so no receipt is checked)",
+        "(default: the file CAPSULE_WITNESS_DIRECTORY names; with neither, no receipt is checked)",
     )
     status_p.add_argument(
         "--witness-url",

@@ -226,7 +226,7 @@ def compute_status(
     # own choice of keys, so the environment's directory never replaces it
     # in the grade (it still lists the receipts that verify under it).
     listing_directory = _resolve_directory(witness_directory)
-    witness_directory = listing_directory if (witness_directory is not None or not trust_anchor) else None
+    witness_directory = listing_directory if (witness_directory is not None or trust_anchor is None) else None
     shown = {id(s): witness.verified_witnesses(s, listing_directory) for s in states}
     checkpoints_awaiting_stamp = sum(1 for s in states if not shown[id(s)])
     witnessing_enabled_now = witness.witness_enabled(None)

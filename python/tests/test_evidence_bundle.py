@@ -1009,6 +1009,19 @@ def test_an_explicit_trust_anchor_is_not_replaced_by_the_environments_directory(
     assert result["latest_checkpoint"]["grade"] == "self-attested"
 
 
+def test_an_empty_trust_anchor_is_not_replaced_by_the_environments_directory(
+    witnessed_ledger, tmp_path, monkeypatch, loopback_directory
+):
+    from capsule_evidence import status as status_mod
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)  # the environment holds the right key
+    result = status_mod.compute_status(str(path), offline=True, trust_anchor={})
+    assert result["latest_checkpoint"]["grade"] == "self-attested"
+    assert result["latest_checkpoint"]["grade_keys"] == "none supplied"
+
+
 def test_status_cli_counts_witnessed_receipts_from_the_flag_the_variable_both_and_neither(
     witnessed_ledger, tmp_path, monkeypatch, capsys, loopback_directory
 ):

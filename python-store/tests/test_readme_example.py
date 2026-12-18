@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import capsule_evidence_store as eb
+
 README = Path(__file__).resolve().parent.parent / "README.md"
 
 
@@ -20,4 +22,6 @@ def test_the_request_and_respond_example_runs_as_written(tmp_path, monkeypatch):
     assert scope["answered"] is not None
     kinds = [r.header.record_type for r in scope["requester"].records()]
     assert kinds == ["evidence_request", "evidence_response"]
+    response = scope["requester"].records()[-1]
+    assert response.header.statement["outcome"] == eb.OUTCOME_ARTIFACT
     assert scope["requester"].reply_octets(scope["requester"].records()[-1].record_id) == scope["reply_octets"]
