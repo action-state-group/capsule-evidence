@@ -1,0 +1,3 @@
+### Fixed (capsulectl): a plain `https://` witness that fails now says what happened
+
+On the plain https binding (the public witness the docs name), `cll checkpoint publish` and `status` printed only `state: pending` with the fixed pending line when an attempt was not reached, timed out or was refused, and the generic "operation failed" line for a checkpoint cut for another endpoint. They now say what the last attempt got (not reached or no valid reply, timed out, or the HTTP status), whether it is tried again, and, for a checkpoint with no delivery to the profile's witness, that it has none. Response bodies, tokens and endpoint paths stay out of the text, as on the `scrapi+https://` binding. ([#975](https://github.com/action-state-group/capsule-evidence/issues/975))

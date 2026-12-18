@@ -665,11 +665,13 @@ func WitnessTimedOutText() string {
 
 // witnessSite is the site an agent host's per-site network grant names for
 // a witness endpoint: its registrable domain (witness.example.org ->
-// example.org), or the host itself when it has none (an IP address).
+// example.org), or the host itself when it has none (an IP address); an
+// endpoint with no host is never echoed, as its path may name a tenant.
 func witnessSite(endpoint string) (host, site string) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" {
-		return endpoint, endpoint
+		// No host to name; the endpoint itself may carry a tenant path.
+		return "the configured endpoint", "the configured endpoint"
 	}
 	host = u.Hostname()
 	if site, err = publicsuffix.EffectiveTLDPlusOne(host); err != nil {
@@ -815,7 +817,7 @@ var errDeliveryFailed = errors.New("checkpoint delivery permanently failed")
 // newer until the older one has a receipt (a predecessor failed for good does
 // not hold it, selectedWitness.GetWitness).
 func witnessFailureFor(ctx context.Context, store cll.WitnessStateStore, profile, endpoint string, state cll.WitnessState) (string, string) {
-	if reason, detail := WitnessFailure(profile, endpoint, state); reason != "" || state.Attempts != 0 || !witnessIsSCRAPI(endpoint) || state.Receipt != nil {
+	if reason, detail := WitnessFailure(profile, endpoint, state); reason != "" || state.Attempts != 0 || state.Receipt != nil {
 		return reason, detail
 	}
 	rows, e := witnessRows(ctx, store, state.WitnessID, state.CheckpointSize)
@@ -870,23 +872,29 @@ func witnessHostOf(endpoint string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// WitnessFailure is a SCRAPI witness delivery's cause as a reason code and
+// WitnessFailure is a witness delivery's cause as a reason code and
 // one sentence for the person running capsulectl: which witness, what class
 // of failure, and what to do. It reads only the stored status, the fixed
 // not-reached and timed-out markers, the endpoint's host and, for a delivery
 // failed for good with no status, the stored error as permanentCause makes
 // it printable, never a response body, token, key or request. It is empty
-// for a delivery with a receipt or one not yet sent; for the plain https
-// binding it is also empty unless the delivery failed for good.
+// for a delivery with a receipt or one not yet sent. For the plain https
+// binding a pending delivery says what its last attempt got and that it is
+// tried again (WitnessPendingReason's words, except that a request not
+// reached says it may also have got no valid reply).
 func WitnessFailure(profile, endpoint string, state cll.WitnessState) (string, string) {
 	if state.Receipt != nil || reanchored(state) || state.Attempts == 0 {
 		return "", ""
 	}
 	if !witnessIsSCRAPI(endpoint) {
-		// The plain https binding names only a delivery failed for good (a
-		// pending one keeps its unchanged output), and says why.
+		// The plain https binding: a delivery failed for good says why
+		// (notDeliveredText), a pending one says what the last attempt got
+		// and that it is tried again.
 		if !failedForGood(state) {
-			return "", ""
+			if marksOf(state).notReached {
+				return "witness_not_reached", "the witness at " + witnessHostOf(endpoint) + " could not be reached or sent no usable answer (connection refused, name not found, no network, or a reply that was not a valid witness response): check the checkpoint endpoint in the profile and that the service is running; on an agent host that asks before network access, the site may need a standing grant. pending: " + WitnessRetryText()
+			}
+			return WitnessPendingReason(state, endpoint)
 		}
 		if status := answeredStatus(state); status != "409" {
 			return "witness_error", notDeliveredText(state, status)
@@ -1262,7 +1270,7 @@ func addCheckpointCommands(logs *cobra.Command) {
 				store = backendFor(p).WitnessStore(p)
 			}
 			state, e := store.GetWitness(c.Context(), service, size)
-			if errors.Is(e, cll.ErrNotFound) && witnessIsSCRAPI(p.Checkpoint.Endpoint) {
+			if errors.Is(e, cll.ErrNotFound) {
 				return Hint(errNoDelivery, "checkpoint "+strconv.FormatUint(size, 10)+" has no delivery to the witness the profile names: check the --checkpoint size, or it was cut before the endpoint or witness key changed (a delivery belongs to the endpoint and key its checkpoint was cut for)")
 			}
 			if e != nil {
