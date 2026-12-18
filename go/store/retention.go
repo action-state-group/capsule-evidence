@@ -51,12 +51,27 @@ func (b *Book) retentionLocked(recordID string) (state RetentionState, latest st
 // them in seq order) at now: retentionLocked over any such view, so a
 // shelf can read it without opening the book (Shelf.Records).
 func retentionOf(records map[string]Record, log []Record, recordID string, now time.Time) (state RetentionState, latest string, held bool, err error) {
+	state, latest, err = lifecycleStateOf(records, log, recordID)
+	if err != nil || state == Deleted {
+		return state, latest, false, err
+	}
+	held = state == LegalHold || heldBy(log, records[recordID], now)
+	if held && (state == Available || state == Partial) {
+		state = LegalHold
+	}
+	return state, latest, held, nil
+}
+
+// lifecycleStateOf is a record's retention state as its own header and its
+// lifecycle records set it, before any hold is folded in, and the id of the
+// newest of those records.
+func lifecycleStateOf(records map[string]Record, log []Record, recordID string) (state RetentionState, latest string, err error) {
 	record, ok := records[recordID]
 	if !ok {
-		return "", "", false, fmt.Errorf("%w: record %s", ErrNotFound, recordID)
+		return "", "", fmt.Errorf("%w: record %s", ErrNotFound, recordID)
 	}
 	if len(record.Header.PayloadCommitments) == 0 && len(record.Header.FieldCommitments) == 0 {
-		return "", "", false, fmt.Errorf("%w: record %s commits no payload or field, so it has no retention state", ErrNotFound, recordID)
+		return "", "", fmt.Errorf("%w: record %s commits no payload or field, so it has no retention state", ErrNotFound, recordID)
 	}
 	state, latest = record.Header.RetentionState, recordID
 	for _, r := range log[record.Seq:] {
@@ -66,18 +81,11 @@ func retentionOf(records map[string]Record, log []Record, recordID string, now t
 		}
 		var statement LifecycleStatement
 		if err := json.Unmarshal(h.Statement, &statement); err != nil {
-			return "", "", false, fmt.Errorf("%w: lifecycle record %s: %v", ErrCorrupt, id, err)
+			return "", "", fmt.Errorf("%w: lifecycle record %s: %v", ErrCorrupt, id, err)
 		}
 		state, latest = statement.RetentionState, id
 	}
-	if state == Deleted {
-		return state, latest, false, nil
-	}
-	held = state == LegalHold || heldBy(log, record, now)
-	if held && (state == Available || state == Partial) {
-		state = LegalHold
-	}
-	return state, latest, held, nil
+	return state, latest, nil
 }
 
 // heldBy reports whether a retention commitment covers record and has
