@@ -31,6 +31,7 @@ def _result(**overrides):
         "witnessing_mode_now": "on",
         "configured_witness_urls": [WITNESS],
         "witness_backlog": {WITNESS: 0},
+        "witness_keys": "none supplied",
         "latest_checkpoint": None,
     }
     base.update(overrides)
@@ -77,6 +78,7 @@ capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
+                                (witness signatures not checked: no witness keys supplied; pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY)
   awaiting witness              3
   witnessing (this process)     on
 
@@ -96,6 +98,7 @@ capsule-evidence status: ledger.jsonl
 
   receipts sealed               2
   witnessed                     none confirmed
+                                (witness signatures not checked: no witness keys supplied; pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY)
   awaiting witness              2
   witnessing (this process)     on
 
@@ -114,7 +117,7 @@ capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
-                                (witness signatures not checked: no witness keys supplied; pass --witness-directory)
+                                (witness signatures not checked: no witness keys supplied; pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY)
   awaiting witness              3
   witnessing (this process)     on
 
@@ -282,6 +285,7 @@ capsule-evidence status: ledger.jsonl
 
   receipts sealed               3
   witnessed                     none confirmed
+                                (witness signatures not checked: no witness keys supplied; pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY)
   awaiting witness              3
   witnessing (this process)     on
 
@@ -388,6 +392,7 @@ capsule-evidence status: ledger.jsonl
       7 (not a string)          1
       not declared              3
   witnessed                     none confirmed
+                                (witness signatures not checked: no witness keys supplied; pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY)
   awaiting witness              6
   witnessing (this process)     on
 

@@ -1343,9 +1343,13 @@ def _cmd_status(args: argparse.Namespace) -> int:
     except (ValueError, OSError) as err:
         print(f"status: {err}", file=sys.stderr)
         return 1
-    result = compute_status(
-        args.path, offline=args.offline, ts_url=args.witness_url, witness_directory=directory, keys=keys
-    )
+    try:
+        result = compute_status(
+            args.path, offline=args.offline, ts_url=args.witness_url, witness_directory=directory, keys=keys
+        )
+    except ValueError as err:
+        print(f"status: {err}", file=sys.stderr)
+        return 1
 
     if args.as_json:
         print(json.dumps(result, indent=2, default=str))

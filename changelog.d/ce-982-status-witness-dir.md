@@ -1,0 +1,7 @@
+### Fixed (python): `capsule-evidence status` counts a receipt as witnessed under the key in `CAPSULE_WITNESS_DIRECTORY`, as it does under `--witness-directory`
+
+`status` listed receipts that verify under the directory the environment variable names but graded only under `--witness-directory`, so a receipt the witness had issued read `witnessed none confirmed` and `awaiting witness 1` unless the flag was passed, contrary to the README. The flag still wins when both are given; an explicit `trust_anchor` is never replaced by the environment's directory; a malformed directory in the variable stops `status` with the same error the flag gives. The output now says what to set (`--witness-directory FILE` or `CAPSULE_WITNESS_DIRECTORY`) whenever receipts are sealed and no keys are supplied, including before the first checkpoint, and `compute_status` reports `witness_keys`. The README's `status` and witness lines match. ([#982](https://github.com/action-state-group/capsule-evidence/issues/982))
+
+### Fixed (python-store): the README's request and respond example runs as written
+
+It used an undefined seed, digest and anchor and a Coverage without a pin or freshness bound. The example now builds a responder and a requester book, shows where the digest and anchor come from and that a Coverage takes exactly one of `expected_pin` or `min_freshness`, and a test runs the README block unchanged. ([#983](https://github.com/action-state-group/capsule-evidence/issues/983))
