@@ -1,0 +1,3 @@
+### Added (go): `Input.DecisionID` writes an opaque top-level `decision_id`, with or without an effect
+
+`Input.DecisionID` (a `*string`) makes `Build`, `BuildComposition` and `Seal` write the id as the capsule's top-level `decision_id`, committed to `capsule_id`, so every step of one purchase can carry one correlation id even when a step has no effect. An empty string is refused rather than dropped, and an `Extension` named `decision_id` follows the same non-empty-string rule and cannot repeat the field. It only groups records and is never a user, account or session id; `Effect.ExternalRef` keeps its per-effect meaning. On a composition it names the composition only. Matches the Python producer. ([#986](https://github.com/action-state-group/capsule-evidence/issues/986))

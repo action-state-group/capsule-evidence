@@ -18,6 +18,13 @@ type Input struct {
 	EpochID    string
 	Domain     Domain
 	Provenance Provenance
+	// DecisionID is an opaque id every step of one decision may carry, with
+	// or without an Effect; Build writes it as the top-level decision_id. It
+	// only groups records: Effect.ExternalRef keeps its per-effect meaning,
+	// and it must never be a user, account or session id. A non-nil empty
+	// string is refused rather than dropped. On a composition it names the
+	// composition only; the members keep their own.
+	DecisionID *string
 
 	Disposition    *Disposition
 	Effect         *Effect
@@ -48,7 +55,8 @@ type Input struct {
 // Value is JSON; it participates in capsule_id like every other member. Build
 // checks only that Name is not a base-profile member and that Value is
 // well-formed, float-free JSON. What the member means, and whether it is
-// valid under its own document, is the caller's to check.
+// valid under its own document, is the caller's to check, except a member
+// named decision_id, which must be a non-empty string like Input.DecisionID.
 type Extension struct {
 	Name  string
 	Value json.RawMessage

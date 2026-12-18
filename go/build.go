@@ -51,6 +51,9 @@ func Build(input Input) (BuiltPayload, error) {
 	if input.ProvenanceMode != nil {
 		payload["provenance_mode"] = provenanceModeMap(*input.ProvenanceMode)
 	}
+	if input.DecisionID != nil {
+		payload["decision_id"] = *input.DecisionID
+	}
 	if input.Disposition != nil {
 		payload["disposition"] = dispositionMap(*input.Disposition)
 	}
@@ -92,6 +95,10 @@ func Build(input Input) (BuiltPayload, error) {
 		value, err := extensionValue(extension, payload)
 		if err != nil {
 			return BuiltPayload{}, err
+		}
+		// decision_id is checked like Input.DecisionID, whichever way it arrives.
+		if text, isString := value.(string); extension.Name == "decision_id" && (!isString || text == "") {
+			return BuiltPayload{}, fmt.Errorf(`extension "decision_id" must be a non-empty string`)
 		}
 		payload[extension.Name] = value
 	}
@@ -230,6 +237,9 @@ func validateInput(input Input) error {
 	}
 	if input.ActionType == ActionTypeDecide && input.Disposition == nil {
 		return fmt.Errorf("decide action requires a disposition")
+	}
+	if input.DecisionID != nil && *input.DecisionID == "" {
+		return fmt.Errorf("decision id must not be empty")
 	}
 	if input.Disposition != nil {
 		if err := validateDisposition(*input.Disposition); err != nil {
