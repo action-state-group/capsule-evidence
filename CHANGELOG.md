@@ -14,6 +14,10 @@ A capsule-seal-request/v1 request may carry a top-level `decision_id`, which cap
 
 `verify --history` now gives an `anchor_witnessed` FAIL a `reason`: "No accepted witness key verifies this Receipt over the anchor. A cll-binding witness may have registered a different leaf." It names no cause (a wrong key, a bad signature and a different leaf fail the same way), the result stays FAIL, and a Receipt that is not a Receipt keeps its own detail. The capsulectl reference says a cll-binding witness's Receipt does not witness a History anchor. ([#996](https://github.com/action-state-group/capsule-evidence/issues/996))
 
+### Fixed (capsulectl): `seal --help` and the reference describe `decision_id`, and `verify` names the real command when the profile has no trusted key
+
+`capsulectl seal --help` (and `emit --help`) and the capsulectl skill's reference now say that a `capsule-seal-request/v1` request may carry a top-level `decision_id`, one non-empty string sealed as the capsule's `decision_id`, and what is refused. When a profile lists no trusted Ed25519 key, `verify --capsule` no longer tells you to use a `--trusted-key` flag it does not have: it says to pin the producer's public key with `capsulectl profile update --profile NAME --trusted-key PUBLIC_KEY_HEX`. ([#1011](https://github.com/action-state-group/capsule-evidence/issues/1011))
+
 ## python-store 0.0.7 — 2026-12-18
 
 ### Fixed (python-store): `read_checkpoint` reads the unsigned unprotected header as sent, as checkpointed-local-log Go v0.10.0 does

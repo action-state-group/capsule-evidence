@@ -208,7 +208,7 @@ func TestIncompleteVerifyCapsuleNamesItsCause(t *testing.T) {
 	bareCapsuleProfile(t)
 	code, stderr := verify(bareCapsuleFixture)
 	assert.Equal(t, 3, code)
-	assert.Equal(t, line("the profile lists no trusted Ed25519 key (--trusted-key), so the producer's trust was not checked"), stderr)
+	assert.Equal(t, line("the profile lists no trusted Ed25519 key, so the producer's trust was not checked: pin the producer's public key with `capsulectl profile update --profile NAME --trusted-key PUBLIC_KEY_HEX`"), stderr)
 
 	raw, err := os.ReadFile(bareCapsuleFixture)
 	require.NoError(t, err)

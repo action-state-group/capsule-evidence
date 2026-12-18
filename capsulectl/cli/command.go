@@ -202,7 +202,9 @@ func flagError(c *cobra.Command, err error) error {
 // `seal` and `emit` can share one implementation while each keeping the flag
 // name their own callers already expect.
 func sealToFileCommand(use, outputFlag, short string) *cobra.Command {
-	cmd := &cobra.Command{Use: use, Short: short, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: use, Short: short, Long: short + `.
+
+The request is a capsule-seal-request/v1 file. It may carry a top-level "decision_id": one non-empty string, sealed as the capsule's decision_id so every step of one decision can carry the same id. A null, empty or non-string value, a duplicate, a name that is not exactly lowercase decision_id, or an id set both at the top level and inside the capsule is refused.`, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e

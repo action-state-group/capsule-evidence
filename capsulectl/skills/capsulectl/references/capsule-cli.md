@@ -216,7 +216,11 @@ capsulectl seal --profile NAME --request REQUEST.json --output CAPSULE.json
 ```
 
 Builds and signs a Capsule to a file — no store connection, no CLL append,
-no parent-existence check. A `Chain` block in the request can point at a
+no parent-existence check. The request may carry a top-level `decision_id`
+(one non-empty string) that is sealed as the capsule's `decision_id`, so every
+step of one decision can carry the same id; a null, empty or non-string value,
+a duplicate, a name that is not exactly lowercase `decision_id`, or an id set
+both at the top level and inside `capsule` is refused. A `Chain` block in the request can point at a
 prior `capsule_id` the same way `publish` accepts one (see above); the
 output file is independently verifiable with `capsulectl verify` with no
 store required, and can be appended to a CLL later with `cll append` if
