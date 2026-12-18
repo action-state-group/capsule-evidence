@@ -1,0 +1,3 @@
+### Fixed (capsulectl): `seal --help` and the reference describe `decision_id`, and `verify` names the real command when the profile has no trusted key
+
+`capsulectl seal --help` (and `emit --help`) and the capsulectl skill's reference now say that a `capsule-seal-request/v1` request may carry a top-level `decision_id`, one non-empty string sealed as the capsule's `decision_id`, and what is refused. When a profile lists no trusted Ed25519 key, `verify --capsule` no longer tells you to use a `--trusted-key` flag it does not have: it says to get the producer's public key from the producer, not from the file, and pin it with `capsulectl profile update --profile NAME --trusted-key PUBLIC_KEY_HEX`. ([#1011](https://github.com/action-state-group/capsule-evidence/issues/1011))

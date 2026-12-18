@@ -121,3 +121,14 @@ func TestSealWithMergesADirectRequestsDecisionID(t *testing.T) {
 	_, e = Seal(request, key)
 	require.ErrorIs(t, e, ErrInput)
 }
+
+// The seal and emit help say what a request's top-level decision_id is, so the
+// feature can be found from the tool (#1011).
+func TestSealAndEmitHelpDescribeDecisionID(t *testing.T) {
+	for _, verb := range []string{"seal", "emit"} {
+		code, stdout, _ := runCapsulectl(t, verb, "--help")
+		assert.Zero(t, code, verb)
+		assert.Contains(t, stdout, `top-level "decision_id"`, verb)
+		assert.Contains(t, stdout, "refused", verb)
+	}
+}
