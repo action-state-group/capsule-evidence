@@ -118,6 +118,16 @@ A capsule records the action **and its outcome**, with a *confirmed-effect bindi
 - **Capture more, write less** — a decorator [adapter](https://github.com/action-state-group/capsule-evidence/blob/main/docs/adapters/) (MCP / LangChain / CrewAI / Hermes / Goose / ADK) seals each wrapped tool call automatically; the [agentgateway](https://github.com/action-state-group/capsule-evidence/blob/main/docs/adapters/agentgateway.md) adapter seals all consequential traffic at the gateway chokepoint — no per-tool changes needed.
 - **Link records into trails** — chain a confirmation capsule to its parent: *approved → executed → confirmed*, human-in-the-loop, and disclosure all ride this. This is where *may/did* becomes a verifiable sequence. → `seal(payload, confirms=parent_id)` · [within one stream, and citing other streams](https://github.com/action-state-group/capsule-evidence/blob/main/docs/chaining.md)
 - **Cite external records** — add a cross-record citation to a capsule outside this chain's scope (draft-04 §5.5.5): `seal(payload, references=(ReferenceEntry(type="agent-action-capsule", digest_alg="SHA-256", digest=other_id),))`. On the slot-form `seal(who(...), did(...), references=...)` the citation lands on the composition capsule only, not the individual members. References are committed to `capsule_id` before signing.
+- **Group the steps of one decision** — pass the same opaque `decision_id` to every `seal()` of a multi-step flow, with or without an effect, and one `capsule-evidence bundle --correlation <id>` collects them all:
+
+  ```python
+  purchase = "purchase-7f3a"  # an opaque id you mint, never a user, account or session id
+  seal(quote, action="quote", decision_id=purchase)
+  seal(order, action="order", decision_id=purchase, effect={"type": "order", "status": "planned", "external_ref": "psp-991"})
+  seal(receipt, action="deliver", decision_id=purchase)
+  ```
+
+  The id is written at the capsule's top level and committed to `capsule_id`, so changing it afterwards fails verification. It only groups records: it proves nothing about completeness, and `effect.external_ref` keeps its per-effect meaning. On the slot form it lands on the composition capsule only; `seal(received(...))` takes none (pass it to `received()`). A non-string or empty id raises.
 - **Declare now, enforce later** — a `manifest.md` declares your rules; a compatible gateway enforces the *same file*, with no change to your `seal()` calls.
 
 The unit is the **capsule** (one action). What you keep and grow is the **ledger** (the witnessed trail). Chaining links specific capsules within it. Start with the ledger; add the rest when you need it. → walk it end-to-end in the **[tutorials](https://github.com/action-state-group/capsule-evidence/blob/main/docs/tutorials/)**.

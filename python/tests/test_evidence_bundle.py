@@ -1280,3 +1280,26 @@ def test_a_range_over_many_padding_leaves_reads_the_leaves_once():
     assert all(source.leaf_content(seq) for seq in range(1, 41))
     assert Source.calls == 1
     assert source.leaf_content(0) is None and source.leaf_content(41) is None
+
+
+def test_a_correlation_selects_every_step_of_one_decision_id_with_or_without_an_effect(tmp_path, monkeypatch, capsys):
+    from capsule_evidence.sql_ledger import SqlLedger
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "led"
+    signer = LocalKeypairSigner(tmp_path / "led.signing_key.pem", algorithm="EdDSA")
+
+    def _seal(action_id, **kwargs):
+        return seal(None, action="step", operator="acme", anchor=False, ledger=path, signer=signer, action_id=action_id, **kwargs).capsule
+
+    quote = _seal("q-1", decision_id="D-1")  # no effect
+    pay = _seal("q-2", decision_id="D-1", effect={"type": "payment", "status": "planned"})
+    ship = _seal("q-3", decision_id="D-1")
+    other = _seal("q-4", decision_id="D-10")
+    _seal("q-5")
+    with SqlLedger.open(str(path)) as ledger:
+        assert ledger.publish_checkpoint(signer, force=True) is not None
+    code, _, err, ids = _bundled_ids(capsys, path, tmp_path, "--correlation", "D-1")
+    assert code == 0, err
+    assert sorted(ids) == sorted([quote["capsule_id"], pay["capsule_id"], ship["capsule_id"]])
+    assert other["capsule_id"] not in ids  # D-10 is not a prefix match

@@ -384,9 +384,14 @@ def _seal_slots(members: list[_SlotMember], **kwargs: Any) -> Capsule:
     # _emit_capsule() call directly — adds references[] to a capsule; payload
     # content is never inspected for references, and no implicit promotion occurs.
     composition_references = kwargs.pop("references", None)
+    # decision_id groups the steps of one decision; it names the composition,
+    # so the members minted for raw payloads do not carry it.
+    composition_decision_id = kwargs.pop("decision_id", None)
     # trace_context, like references, belongs on the composition only: the
     # block names the action the composition records, not each member.
     composition_kwargs = dict(kwargs)
+    if composition_decision_id is not None:
+        composition_kwargs["decision_id"] = composition_decision_id
     span = _attach_trace_context(composition_kwargs)
     kwargs.pop("trace_context", None)
     resolved: list[Capsule] = []
