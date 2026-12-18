@@ -730,7 +730,8 @@ func TestALegalHoldDoesNotServeAPartialPayload(t *testing.T) {
 	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("text"))
 	_, err := pb.book.SetRetention(ctx, pb.record.RecordID, Partial, "test")
 	require.NoError(t, err)
-	_, err = pb.book.CommitRetention(ctx, Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, pb.f.clock.Now().Add(time.Hour))
+	// The latest until a profile time can state holds it longest.
+	_, err = pb.book.CommitRetention(ctx, Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC))
 	require.NoError(t, err)
 	state, err := pb.book.Retention(ctx, pb.record.RecordID)
 	require.NoError(t, err)

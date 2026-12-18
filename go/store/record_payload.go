@@ -142,11 +142,6 @@ type heldState struct {
 	bytes    []byte
 }
 
-// noLiveCommitment is a time after every retention commitment's until, so
-// retentionOf reads a record's lifecycle state with no commitment holding
-// it: under a legal hold the payload's own state decides (ER -04).
-var noLiveCommitment = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
-
 // heldPayload reads a record's retention state and its payload under the
 // book's lock, as ResolvePayload does, so a state set at the same time
 // cannot let bytes out that it withholds. A record that commits no payload,
@@ -159,7 +154,9 @@ func (b *Book) heldPayload(ctx context.Context, record Record) (heldState, error
 	if len(commitments) == 0 {
 		return heldState{}, nil
 	}
-	state, _, _, err := retentionOf(b.records, b.log, record.RecordID, noLiveCommitment)
+	// Under a legal hold the payload's own state decides (ER -04), so the
+	// hold is not folded in.
+	state, _, err := lifecycleStateOf(b.records, b.log, record.RecordID)
 	if err != nil {
 		return heldState{}, err
 	}
