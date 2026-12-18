@@ -338,11 +338,14 @@ func TestAssembleWithholdsACheckpointedRecordOutsideTheClosure(t *testing.T) {
 	require.NoError(t, err)
 	verified := aacbundle.VerifyBundle(bundle)
 	require.Equal(t, "pass", verified.PerRecordMembership.Status)
+	seen := 0
 	for _, result := range verified.Disclosures {
 		if result.CapsuleID == first.CapsuleID {
+			seen++
 			assert.Equal(t, "withheld", result.Status, result.Member)
 		}
 	}
+	assert.NotZero(t, seen, "the verifier reports the withheld record's members")
 	overlay, _ := bundle["disclosures"].(map[string]interface{})
 	assert.NotContains(t, overlay, first.CapsuleID)
 }

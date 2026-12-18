@@ -323,13 +323,6 @@ func TestWithholdPayloadNeverReachesAnExtensionThatDoesNotDeclareIt(t *testing.T
 	id := strings.Repeat("ab", 32)
 	var ran []string
 	ExtendBundle(BundleExtension{
-		Flags: func(f *pflag.FlagSet, use string) { f.String("legacy-case", "", "legacy") },
-		Run: func(c *cobra.Command, use string) (bool, error) {
-			ran = append(ran, "legacy")
-			return true, nil
-		},
-	})
-	ExtendBundle(BundleExtension{
 		Withholds: true,
 		Flags:     func(f *pflag.FlagSet, use string) { f.String("honoring-case", "", "honoring") },
 		Run: func(c *cobra.Command, use string) (bool, error) {
@@ -337,6 +330,13 @@ func TestWithholdPayloadNeverReachesAnExtensionThatDoesNotDeclareIt(t *testing.T
 				return false, nil
 			}
 			ran = append(ran, "honoring")
+			return true, nil
+		},
+	})
+	ExtendBundle(BundleExtension{
+		Flags: func(f *pflag.FlagSet, use string) { f.String("legacy-case", "", "legacy") },
+		Run: func(c *cobra.Command, use string) (bool, error) {
+			ran = append(ran, "legacy")
 			return true, nil
 		},
 	})
