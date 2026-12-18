@@ -6,11 +6,15 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## capsulectl 0.1.20 — 2026-12-18
+
 ### Added (capsulectl): `seal` accepts `decision_id`, and `verify --history` explains an `anchor_witnessed` FAIL
 
 A capsule-seal-request/v1 request may carry a top-level `decision_id`, which capsulectl (now on `capsule-evidence/go` v0.9.0) seals as the capsule's `decision_id`. A `null`, empty or non-string value, a duplicate, a case variant of the name, or the id set on both the request and the capsule is refused instead of dropped. ([#988](https://github.com/action-state-group/capsule-evidence/issues/988))
 
 `verify --history` now gives an `anchor_witnessed` FAIL a `reason`: "No accepted witness key verifies this Receipt over the anchor. A cll-binding witness may have registered a different leaf." It names no cause (a wrong key, a bad signature and a different leaf fail the same way), the result stays FAIL, and a Receipt that is not a Receipt keeps its own detail. The capsulectl reference says a cll-binding witness's Receipt does not witness a History anchor. ([#996](https://github.com/action-state-group/capsule-evidence/issues/996))
+
+## python-store 0.0.7 — 2026-12-18
 
 ### Fixed (python-store): `read_checkpoint` reads the unsigned unprotected header as sent, as checkpointed-local-log Go v0.10.0 does
 
