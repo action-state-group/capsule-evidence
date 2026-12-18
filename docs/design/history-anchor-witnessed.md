@@ -23,7 +23,7 @@ All citations are `origin/main` of each repository on 2026-12-18.
   and proof verify: `FAIL`. The Receipt is not by an accepted witness, or not over this anchor."
 - §6.2.2 `anchor_witnessed` (lines 712 to 716): `PASS` when one or more Receipts pass, `FAIL` when
   none passes and one or more fail.
-- §6.2.1 (line 504): the checkpoint is a tagged COSE_Sign1 with an attached payload, so the anchor is
+- §6.2.1 (lines 497, 501-504): the checkpoint is a tagged COSE_Sign1 with an attached payload, so the anchor is
   SHA-256 of those whole octets.
 
 **Producer.** A History's anchor is `sha256(checkpoint statement)`:
@@ -33,23 +33,33 @@ capsule-anchor: for a COSE_Sign1 with an embedded payload it derives the entry a
 RFC 9052 Sig_structure (`entry_hash_scheme: "sig_structure"`, `packages/capsule_anchor/anchoring/router.py:391-397`);
 `POST /checkpoints` registers "the 32-byte checkpoint digest, not the submitted COSE or JSON"
 (`anchoring/service.py:980-982`); `POST /register` registers the 32 raw submitted bytes under the
-legacy rule, entry = SHA-256 of them (`service.py:973-979`). The CT leaf preimage is that entry's
-raw 32 bytes (`service.py:915-916`). So no route yields E equal to the anchor: `/checkpoints` gives
+legacy rule, entry = SHA-256 of them (`service.py:973-983`). The CT leaf preimage is that entry's
+raw 32 bytes (`service.py:915-916`). So no route yields E equal to the anchor for a fresh registration: `/checkpoints` gives
 SHA-256 of a digest of the nine-field record, `/register` of an anchor gives SHA-256(anchor), and
-`/transparency/register-statement` of the checkpoint gives SHA-256 of its Sig_structure.
+`/transparency/register-statement` of the checkpoint gives SHA-256 of its Sig_structure. One
+exception: on a cache miss under the new scheme `register-statement` also looks up the legacy
+full-envelope hash and returns an earlier Receipt (`service.py:390-405,1813-1817,1867-1881`); that hash equals the
+anchor only for the same checkpoint bytes registered earlier under the legacy rule, so it is a replay
+of old entries, not a way to witness a new checkpoint.
+
+The client side already exists: capsule-emit's SCRAPI submitter posts the checkpoint statement bytes,
+exactly as signed, to `POST /entries` (`capsulectl/cli/witness_scrapi.go:20-24,46-76`; the test server
+`witness_scrapi_test.go:35-48` returns 201 and a Receipt over `SHA-256(body)`). capsule-anchor's
+README lists only `GET /entries/{id}` (`README.md:545`), no `POST /entries`, so the hosted witness is
+not a `scrapi+https://` witness.
 
 **Reader.** `capsulectl/cli/verify_history.go:316-324` (`addAnchorWitnessed`) takes the History's
 anchor from the first exchange's `anchor.digest` (`:270-271`) and calls `anchorWitnessed`
 (`capsulectl/cli/verify_history_frame.go:119-125`), which calls agent-action-capsule's
 `CheckAnchorWitnessed` (`go/witness/anchor.go:355`, `CheckAnchorReceipt` at `:309-314` takes the
 anchor's raw octets as the leaf). The reader is faithful to §6.2.2. The test
-`witness_scrapi_test.go:129-135` already pins the result: a cll Receipt for the same checkpoint is
-`FAIL`, a SCRAPI-binding Receipt over the anchor `PASS`.
+`witness_scrapi_test.go:107-109` (SCRAPI-binding Receipt over the anchor: `PASS`) and `:129-135`
+(cll Receipt for the same checkpoint: `FAIL`) already pin the result.
 
 evidencebook already handles this from the other side: a cll witness's Receipt travels beside a
 card in `x-standard-history-anchor-witness/v0` and is tied to the card's signed anchor by its own
-check, `reader_witnesses` (evidencebook `capsulectl/internal/deal/deal_standard_history.go:721-735`,
-Sherlock2's ruling u220). That check is not `anchor_witnessed`.
+check, `reader_witnesses` (evidencebook `capsulectl/internal/deal/deal_standard_history.go:770-786`, ruling u220 cited there;
+the check is `deal_verify_card_witness.go:44`, called from `deal_verify_reader.go:98`). That check is not `anchor_witnessed`.
 
 ## Options
 
@@ -61,9 +71,16 @@ Sherlock2's ruling u220). That check is not `anchor_witnessed`.
    (`vectors/anchor-witness-v1`). It also needs a spec change in agent-action-capsule.
 2. **The witness issues a Receipt whose leaf is the anchor.** Recommended. The witness registers the
    anchor itself as a leaf: a registration whose entry E is the raw anchor digest (for the checkpoint
-   statement, SHA-256 of its exact octets, which is what a legacy-rule registration of the statement
-   bytes would give, and what a SCRAPI-binding witness already does). capsule-anchor today derives
-   Sig_structure entries for a COSE_Sign1, so this is a new or changed route there. Nothing in the
+   statement, SHA-256 of its exact octets, which is what a SCRAPI-binding witness already does).
+   Concretely: a SCRAPI `POST /entries` on capsule-anchor (content type `witness.SCRAPIContentType`,
+   201 and a COSE Receipt) that registers the posted statement bytes under the legacy rule, so that
+   capsule-emit's existing client works unchanged once the profile's witness endpoint is configured
+   as `scrapi+https://witness.agentactioncapsule.org`. capsule-anchor today derives Sig_structure
+   entries for a COSE_Sign1, so this is a new route there.
+   Algorithm compatibility: capsule-anchor signs Receipts with `alg` -19 (`README.md:400-406`).
+   v1 allows only -8 and -7 (`interop-profile-v1.md:646-649`); `interop-profile-v2.md:651-653,687,705`
+   accepts -19 and keeps the same entry rule, and the Go checker implements v2. The contract for a
+   verifier is therefore v2, and the leaf rule is unchanged. Nothing in the
    check, the spec or the producer changes, and every verifier passes it.
 3. **The producer anchors what the witness logs.** Rejected. The anchor is fixed by §6.2.1 as
    SHA-256 over the checkpoint octets and is signed into the answer; no producer-side choice makes it
@@ -80,12 +97,12 @@ Keep `anchor_witnessed` as it is (no verifier change). Fix the public witness (o
 document the interim (option 4). Neither is a change in capsule-evidence: `capsulectl` lives in
 capsule-emit (`capsulectl/cli`), and the witness in capsule-anchor. The hand-off:
 
-- capsule-anchor: a registration route whose leaf entry is the raw submitted 32-octet digest (or the
-  legacy-rule registration of checkpoint statement bytes), with a test that the Receipt passes
+- capsule-anchor: a SCRAPI `POST /entries` registering the posted statement bytes under the legacy
+  rule, with a test that delivery through capsule-emit's SCRAPI client yields a Receipt that passes
   `CheckAnchorReceipt` for `sha256(statement)`. Files: `packages/capsule_anchor/anchoring/service.py`,
   `router.py`.
 - capsule-emit: a doc line in the `verify --history` documentation stating the cll rule above.
-- agent-action-capsule: no spec edit.
+- agent-action-capsule: no spec edit (v2 already covers alg -19).
 
 What a verifier reports does not change (cll Receipt: FAIL, SCRAPI-binding Receipt over the anchor:
 PASS), so Sherlock's confirmation is of the what: that FAIL for a cll-binding Receipt stays correct.
