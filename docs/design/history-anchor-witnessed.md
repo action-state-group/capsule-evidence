@@ -105,9 +105,10 @@ capsule-emit (`capsulectl/cli`), and the witness in capsule-anchor. The hand-off
 - agent-action-capsule: no spec edit (v2 already covers alg -19).
 - capsule-anchor route policy (Sherlock, 2026-12-18): a public `POST /entries` that registers any
   posted bytes is an open append, so the hand-off states what it accepts: at minimum a well-formed
-  COSE_Sign1 within a size cap and a rate limit, whose signature verifies under the key its own
-  header names (as `POST /checkpoints` already does: a signature that does not verify is refused with
-  401, `README.md`); further restrictions are the service's. SCRAPI leaves that policy to the service.
+  COSE_Sign1 within a size cap and a rate limit, whose signature verifies under the issuer's
+  resolved key, resolved as `POST /checkpoints` does (the pinned key of an enrolled log, which keeps
+  its issuer binding, else the key the header names: `checkpoint_cose.py:409-447`; a signature that
+  does not verify is refused with 401, `README.md`); further restrictions are the service's. SCRAPI leaves that policy to the service.
 - capsule-emit, `capsulectl` text only: a FAIL for a Receipt whose leaf is not the anchor names that
   case in the detail without asserting a cause the verifier cannot tell apart (a wrong key, a bad
   signature and a different leaf all fail the same way), for example "No accepted witness key verifies
@@ -128,5 +129,7 @@ PASS), so Sherlock's confirmation is of the what: that FAIL for a cll-binding Re
   policy (the witness's key) and only its cll Receipt for the same checkpoint reports the documented
   `anchor_witnessed` FAIL.
 - Option 2 part (capsule-anchor): the same run with a Receipt from the new route reports PASS.
-- capsule-anchor test: `POST /entries` refuses a body that is not a COSE_Sign1 and one over the size cap.
+- capsule-anchor test: `POST /entries` refuses a body that is not a COSE_Sign1 and one over the size cap,
+  and refuses (401) a statement whose signature does not verify, including one signed with a different
+  key for an enrolled issuer.
 - capsule-emit test: `verify --history` with a cll Receipt shows the new FAIL detail text.
