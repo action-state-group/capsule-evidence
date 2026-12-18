@@ -36,6 +36,10 @@ It used an undefined seed, digest and anchor and a Coverage without a pin or fre
 
 `Input.DecisionID` (a `*string`) makes `Build`, `BuildComposition` and `Seal` write the id as the capsule's top-level `decision_id`, committed to `capsule_id`, so every step of one purchase can carry one correlation id even when a step has no effect. An empty string is refused rather than dropped, and an `Extension` named `decision_id` follows the same non-empty-string rule and cannot repeat the field. It only groups records and is never a user, account or session id; `Effect.ExternalRef` keeps its per-effect meaning. On a composition it names the composition only. Matches the Python producer. ([#986](https://github.com/action-state-group/capsule-evidence/issues/986))
 
+### Changed (capsulectl): require capsule-evidence go v0.9.0
+
+`capsulectl` requires `github.com/action-state-group/capsule-evidence/go` v0.9.0 (it was v0.8.1), whose store writes checkpoints in the -01 form while checkpointed-local-log go v0.10.0 is in the same build. No action needed.
+
 ### Added (capsulectl): `disclose --withhold-payload CAPSULE_ID` leaves one record's originals out of a disclosure bundle
 
 A repeatable flag, used with `--payloads selected` (`disclose` defaults to `all`, which refuses it), names records whose `agent_input` and `agent_output` originals are not carried; each verifies as WITHHELD and the other records are disclosed as before. An id that is not a 64-hex Capsule ID, or not a checkpointed record of the log, is refused before anything is written or recorded. For a log kept by a plugin, `LogBundleRequest.Withhold` hands the ids to the plugin, and the command is refused unless the log implements `LogWithholder`; a `BundleExtension` runs with the flag only if it declares `Withholds`. ([#991](https://github.com/action-state-group/capsule-evidence/issues/991))
