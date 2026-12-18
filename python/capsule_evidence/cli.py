@@ -489,7 +489,7 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="WITNESSES.json",
         default=None,
         help="the witnesses (and keys) whose receipts to check for the grade "
-        "(default: none, so no receipt is checked)",
+        "(default: the file CAPSULE_WITNESS_DIRECTORY names; with neither, no receipt is checked)",
     )
     status_p.add_argument(
         "--witness-url",
@@ -1343,9 +1343,13 @@ def _cmd_status(args: argparse.Namespace) -> int:
     except (ValueError, OSError) as err:
         print(f"status: {err}", file=sys.stderr)
         return 1
-    result = compute_status(
-        args.path, offline=args.offline, ts_url=args.witness_url, witness_directory=directory, keys=keys
-    )
+    try:
+        result = compute_status(
+            args.path, offline=args.offline, ts_url=args.witness_url, witness_directory=directory, keys=keys
+        )
+    except ValueError as err:
+        print(f"status: {err}", file=sys.stderr)
+        return 1
 
     if args.as_json:
         print(json.dumps(result, indent=2, default=str))

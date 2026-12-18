@@ -181,7 +181,8 @@ def compute_status(
 
     The latest checkpoint grades ``witnessed`` only when a receipt verifies
     under a key the caller supplied: ``witness_directory`` (a parsed
-    ``witnesses.json`` the caller chose) or ``trust_anchor`` (``ts_url ->
+    ``witnesses.json`` the caller chose, else the one ``CAPSULE_WITNESS_DIRECTORY``
+    names) or ``trust_anchor`` (``ts_url ->
     public key``). No witness has a built-in key. ``grade_keys`` says which
     was used, or ``"none supplied"`` (then no receipt was checked).
     """
@@ -219,15 +220,13 @@ def compute_status(
     # Effective grade -- original registration plus any later backfill --
     # not CheckpointRecord.grade() (original registration only). See the
     # module docstring's "Witness outage" section.
-    # The receipts shown are those that verify under the witness directory
-    # (the explicit one, else CAPSULE_WITNESS_DIRECTORY, as a SQL ledger's
-    # are): a later receipt that does not verify hides no real one.
-    if witness_directory is None:
-        from .sql_ledger_witness import _trusted
-
-        listing_directory = _trusted([])[0]
-    else:
-        listing_directory = witness_directory
+    # The receipts shown and the grade both read one directory: the explicit
+    # one, else CAPSULE_WITNESS_DIRECTORY, loaded and validated as
+    # ``--witness-directory`` is. An explicit ``trust_anchor`` is the caller's
+    # own choice of keys, so the environment's directory never replaces it
+    # in the grade (it still lists the receipts that verify under it).
+    listing_directory = _resolve_directory(witness_directory)
+    witness_directory = listing_directory if (witness_directory is not None or trust_anchor is None) else None
     shown = {id(s): witness.verified_witnesses(s, listing_directory) for s in states}
     checkpoints_awaiting_stamp = sum(1 for s in states if not shown[id(s)])
     witnessing_enabled_now = witness.witness_enabled(None)
@@ -253,6 +252,7 @@ def compute_status(
         "witnessing_mode_now": witness.witness_mode(None),
         "configured_witness_urls": configured_urls,
         "witness_backlog": witness_backlog,
+        "witness_keys": _keys_label(witness_directory, trust_anchor),
         "latest_checkpoint": None,
     }
 
@@ -299,13 +299,7 @@ def compute_status(
             "mmr_size": last_cp.mmr_size,
             "leaf_count": covered_leaves,
             "grade": _grade(last_state, trust_anchor, witness_directory).value,
-            "grade_keys": (
-                "witness directory"
-                if witness_directory is not None
-                else "trust anchor"
-                if trust_anchor
-                else "none supplied"
-            ),
+            "grade_keys": _keys_label(witness_directory, trust_anchor),
             "stub_witness": stub_witness_only,
             "timestamp": last_cp.timestamp,
             "key_id": last_cp.key_id,
@@ -313,6 +307,34 @@ def compute_status(
         }
 
     return result
+
+
+def _keys_label(directory: Any, trust_anchor: dict | None) -> str:
+    """Which keys the grade read: ``grade_keys``'s value."""
+    if directory is not None:
+        return "witness directory"
+    return "trust anchor" if trust_anchor else "none supplied"
+
+
+def _resolve_directory(explicit: Any) -> Any:
+    """The explicit witness directory, else the one ``CAPSULE_WITNESS_DIRECTORY``
+    names, read and validated as ``--witness-directory`` is; ``None`` when
+    neither is set. Raises ``ValueError`` naming every problem with the
+    environment's file."""
+    import os
+
+    from .sql_ledger_witness import DIRECTORY_ENV
+    from .witness_directory import load_directory
+
+    if explicit is not None:
+        return explicit
+    path = os.environ.get(DIRECTORY_ENV)
+    if not path:
+        return None
+    try:
+        return load_directory(path)
+    except (OSError, ValueError) as err:
+        raise ValueError(f"{DIRECTORY_ENV}: {err}") from err
 
 
 def _grade(state: Any, trust_anchor: dict | None, directory: Any) -> Any:
@@ -374,10 +396,11 @@ def render_status(status: dict, *, out: Any = None, verbose: bool = False) -> No
     if held_line:
         print(f"  {held_line}", file=out)
     print(f"  {'witnessed':<30}{witnessed if witnessed else 'none confirmed'}", file=out)
-    if cp is not None and cp.get("grade_keys") == "none supplied" and cp["witnesses"]:
+    keys_used = cp["grade_keys"] if cp is not None else status.get("witness_keys")
+    if keys_used == "none supplied" and sealed:
         print(
             f"  {'':<30}(witness signatures not checked: no witness keys supplied; "
-            "pass --witness-directory)",
+            "pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY)",
             file=out,
         )
     if cp is not None and cp.get("stub_witness"):

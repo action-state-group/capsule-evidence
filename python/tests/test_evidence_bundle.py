@@ -773,8 +773,18 @@ def test_bundle_keeps_the_real_receipt_when_a_later_one_does_not_verify(witnesse
     assert [(r.ts_url, r.status) for r in result.witness_receipts] == [(url, "pass")]
 
 
+@pytest.fixture
+def loopback_directory(monkeypatch):
+    """The stub witness listens on loopback http, which the directory validator
+    (the one ``--witness-directory`` and the environment variable share) refuses;
+    accept it here so the fixtures' directories load the way a real https one does."""
+    from capsule_evidence import witness_directory
+
+    monkeypatch.setattr(witness_directory, "validate_directory", lambda doc: [])
+
+
 def test_status_lists_the_real_receipt_and_counts_a_url_with_only_a_bad_one(
-    witnessed_ledger, tmp_path, monkeypatch
+    witnessed_ledger, tmp_path, monkeypatch, loopback_directory
 ):
     import cll.checkpoint as checkpoint_mod
 
@@ -935,9 +945,8 @@ def test_a_malformed_url_in_a_backfill_does_not_stop_the_filter(witnessed_ledger
     assert {u: w.receipt_b64 for u, w in verified_witnesses(state).items()} == {url: real}
 
 
-def test_status_directory_precedence_and_grade_are_independent(witnessed_ledger, tmp_path, monkeypatch):
-    """The explicit directory wins the listing over the environment's; the
-    grade reads only the explicit one."""
+def test_status_directory_precedence(witnessed_ledger, tmp_path, monkeypatch, loopback_directory):
+    """The explicit directory wins over the environment's, for the listing and the grade."""
     import cll.checkpoint as checkpoint_mod
 
     from capsule_evidence import status as status_mod
@@ -957,14 +966,16 @@ def test_status_directory_precedence_and_grade_are_independent(witnessed_ledger,
     explicit = status_mod.compute_status(str(path), offline=False, witness_directory=directory)
     assert seen == [real]
     assert explicit["latest_checkpoint"]["grade_keys"] == "witness directory"
-    # The environment's directory alone holds no matching key: no receipt shows, the grade names no keys.
+    assert explicit["latest_checkpoint"]["grade"] == "witnessed"
+    # The environment's directory alone holds no matching key: no receipt shows and none grades.
     seen.clear()
     env_only = status_mod.compute_status(str(path), offline=False)
     assert seen == [] and env_only["witness_backlog"] == {url: 2}
-    assert env_only["latest_checkpoint"]["grade_keys"] == "none supplied"
+    assert env_only["latest_checkpoint"]["grade_keys"] == "witness directory"
+    assert env_only["latest_checkpoint"]["grade"] == "self-attested"
 
 
-def test_a_directory_in_the_environment_never_grades(witnessed_ledger, tmp_path, monkeypatch):
+def test_a_directory_in_the_environment_grades_as_the_flag_does(witnessed_ledger, tmp_path, monkeypatch, loopback_directory):
     import cll.checkpoint as checkpoint_mod
 
     from capsule_evidence import status as status_mod
@@ -975,10 +986,110 @@ def test_a_directory_in_the_environment_never_grades(witnessed_ledger, tmp_path,
     monkeypatch.setattr(checkpoint_mod, "verify_receipt_offline", lambda w, **_: (True, []))
     monkeypatch.setattr(status_mod, "_fetch_witness_identity", lambda _url: {})
     env_only = status_mod.compute_status(str(path), offline=False)
-    assert env_only["witness_backlog"] == {url: 0}  # the real receipt is listed ...
-    assert env_only["latest_checkpoint"]["grade"] == "self-attested"  # ... and not graded
     explicit = status_mod.compute_status(str(path), offline=False, witness_directory=directory)
-    assert explicit["latest_checkpoint"]["grade"] == "witnessed"
+    assert env_only["witness_backlog"] == {url: 0}
+    assert env_only["latest_checkpoint"]["grade"] == explicit["latest_checkpoint"]["grade"] == "witnessed"
+    assert env_only["latest_checkpoint"]["grade_keys"] == "witness directory"
+    assert env_only["witness_keys"] == "witness directory"
+
+
+def test_an_explicit_trust_anchor_is_not_replaced_by_the_environments_directory(
+    witnessed_ledger, tmp_path, monkeypatch, loopback_directory
+):
+    from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM
+
+    from capsule_evidence import status as status_mod
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)  # the environment holds the right key
+    wrong_key = TEST_TS_PUBLIC_KEY_PEM.replace(b"A", b"B", 1)
+    result = status_mod.compute_status(str(path), offline=True, trust_anchor={url: wrong_key})
+    assert result["latest_checkpoint"]["grade_keys"] == "trust anchor"
+    assert result["latest_checkpoint"]["grade"] == "self-attested"
+
+
+def test_an_empty_trust_anchor_is_not_replaced_by_the_environments_directory(
+    witnessed_ledger, tmp_path, monkeypatch, loopback_directory
+):
+    from capsule_evidence import status as status_mod
+
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)  # the environment holds the right key
+    result = status_mod.compute_status(str(path), offline=True, trust_anchor={})
+    assert result["latest_checkpoint"]["grade"] == "self-attested"
+    assert result["latest_checkpoint"]["grade_keys"] == "none supplied"
+
+
+def test_status_cli_counts_witnessed_receipts_from_the_flag_the_variable_both_and_neither(
+    witnessed_ledger, tmp_path, monkeypatch, capsys, loopback_directory
+):
+    """capsule-evidence#982: the variable reads as the flag does; the flag wins over it."""
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    right = tmp_path / "witnesses.json"
+    wrong = tmp_path / "wrong.json"
+    wrong.write_text(
+        json.dumps(_directory_for(url) | {"witnesses": [dict(_directory_for(url)["witnesses"][0], key_ids=["00" * 32])]})
+    )
+
+    def counts(*extra):
+        data = _status_cli(capsys, path, *extra)
+        cp = data["latest_checkpoint"]
+        return cp["grade"], cp["grade_keys"]
+
+    monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY")
+    assert counts() == ("self-attested", "none supplied")  # neither
+    assert counts("--witness-directory", right) == ("witnessed", "witness directory")  # the flag
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(right))
+    assert counts() == ("witnessed", "witness directory")  # the variable
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(wrong))
+    assert counts("--witness-directory", right) == ("witnessed", "witness directory")  # both: the flag wins
+    assert counts() == ("self-attested", "witness directory")  # the variable's key does not match
+
+
+def test_status_cli_text_after_delivery_counts_the_receipts_with_the_variable(
+    witnessed_ledger, tmp_path, monkeypatch, capsys, loopback_directory
+):
+    path, _ = witnessed_ledger
+    url = __import__("os").environ["CAPSULE_WITNESS_URL"]
+    _with_later_bad_receipt(path, url, monkeypatch, tmp_path)
+    assert cli.main(["status", str(path), "--offline"]) == 0
+    with_variable = capsys.readouterr().out
+    monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY")
+    assert cli.main(["status", str(path), "--offline"]) == 0
+    neither = capsys.readouterr().out
+    assert "none confirmed" in neither and "CAPSULE_WITNESS_DIRECTORY" in neither
+    assert "none confirmed" not in with_variable and "witness signatures not checked" not in with_variable
+
+
+def test_status_cli_before_delivery_names_what_to_set(tmp_path, monkeypatch, capsys):
+    """No checkpoint yet and no keys: the output says what is awaited and what to set."""
+    monkeypatch.delenv("CAPSULE_WITNESS_DIRECTORY", raising=False)
+    path = tmp_path / "ledger.jsonl"
+    seal(None, action="a", operator="acme", anchor=False, ledger=path, witness=False)
+    assert cli.main(["status", str(path), "--offline"]) == 0
+    out = capsys.readouterr().out
+    assert "awaiting witness              1" in out
+    assert "pass --witness-directory FILE or set CAPSULE_WITNESS_DIRECTORY" in out
+
+
+@pytest.mark.parametrize("content", ["{}", "not json"])
+def test_status_cli_refuses_a_malformed_environment_directory_as_the_flag_does(
+    tmp_path, monkeypatch, capsys, content
+):
+    path = tmp_path / "ledger.jsonl"
+    seal(None, action="a", operator="acme", anchor=False, ledger=path, witness=False)
+    bad = tmp_path / "bad.json"
+    bad.write_text(content)
+    assert cli.main(["status", str(path), "--offline", "--witness-directory", str(bad)]) == 1
+    flag_err = capsys.readouterr().err
+    monkeypatch.setenv("CAPSULE_WITNESS_DIRECTORY", str(bad))
+    assert cli.main(["status", str(path), "--offline"]) == 1
+    env_err = capsys.readouterr().err
+    assert "CAPSULE_WITNESS_DIRECTORY" in env_err and flag_err.split(": ", 1)[1] in env_err
 
 
 # A hand-written line must be skipped, never crash `status` or `bundle` (#728).
