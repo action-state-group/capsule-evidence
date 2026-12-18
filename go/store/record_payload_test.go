@@ -558,3 +558,78 @@ func writeRecordPayloadVectors(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(recordPayloadVectorsPath), 0o755))
 	writeJSONFile(t, recordPayloadVectorsPath, vectors)
 }
+
+// A record with no payload or two is declined, never retention_expired,
+// whatever its retention commitment says: its payloads may all be held.
+func TestAPayloadCountOtherThanOneIsDeclinedUnderALapsedCommitment(t *testing.T) {
+	ctx := context.Background()
+	for _, policy := range []string{RefusalPolicyUniform, RefusalPolicySpecific} {
+		pb := newPayloadBook(t, policy, []byte("text"))
+		none := mustAppend(t, pb.book, Entry{RecordType: "note", EpistemicType: ObservedEvent, SubjectRef: "n"})
+		two := mustAppend(t, pb.book, Entry{RecordType: "note", EpistemicType: ObservedEvent, SubjectRef: "n", Payloads: [][]byte{[]byte("a"), []byte("b")}})
+		for _, r := range []Record{none, two} {
+			_, err := pb.book.CommitRetention(ctx, Subject{Kind: SubjectRecord, Digest: r.RecordID}, pb.f.clock.Now().Add(time.Second))
+			require.NoError(t, err)
+		}
+		pb.f.clock.mu.Lock()
+		pb.f.clock.t = pb.f.clock.t.Add(time.Hour)
+		pb.f.clock.mu.Unlock()
+		pb.pin = anchorPin(t, pb.book)
+		for _, r := range []Record{none, two} {
+			mustRefusal(t, pb.ask(t, pb.payloadRequest(t, r.RecordID, MediaTypeJSON), pb.open("", r.RecordID)), ReasonPolicyDeclined)
+		}
+	}
+}
+
+// The book's own requester path asks record_payload/1 under the profile
+// that registers it and records the answer: fully checked when the
+// preimage carries the header, with the payload's tie not checked when the
+// header is committed by digest only.
+func TestABookAsksForARecordPayload(t *testing.T) {
+	ctx := context.Background()
+	payload := `{"order":17}`
+	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("book-sealed"))
+	sealed, err := pb.book.AppendCapsule(ctx, publishedEntry(), boundPayload(payload), ownSealer(t, 7, payload, nil))
+	require.NoError(t, err)
+	pb.pin = anchorPin(t, pb.book)
+	f := newFixture(t, "auditor", 40)
+	auditor := f.open(t)
+	for _, c := range []struct {
+		id         string
+		notChecked []string
+	}{{sealed.RecordID, nil}, {pb.record.RecordID, []string{"anchor_inclusion"}}} {
+		sent, err := auditor.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: c.id}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, "book-payload")
+		require.NoError(t, err)
+		reply := pb.ask(t, sent.Message(), pb.open("", c.id))
+		mustEnvelope(t, reply)
+		recorded, err := auditor.RecordResponse(ctx, sent.RecordID, reply.Message, pb.keys)
+		require.NoError(t, err)
+		var statement ResponseStatement
+		require.NoError(t, json.Unmarshal(recorded.Header.Statement, &statement))
+		assert.Equal(t, OutcomeArtifact, statement.Outcome)
+		assert.Equal(t, c.notChecked, statement.NotChecked)
+	}
+}
+
+// A reply under a profile that does not register record_payload/1 fails,
+// even signed and otherwise sound.
+func TestARecordPayloadUnderAnotherProfileFails(t *testing.T) {
+	ctx := context.Background()
+	payload := `{"order":17}`
+	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("unused"))
+	sealed, err := pb.book.AppendCapsule(ctx, publishedEntry(), boundPayload(payload), ownSealer(t, 7, payload, nil))
+	require.NoError(t, err)
+	pb.pin = anchorPin(t, pb.book)
+	req := pb.payloadRequest(t, sealed.RecordID, MediaTypeJSON)
+	e := mustEnvelope(t, pb.ask(t, req, pb.open("", sealed.RecordID)))
+	old := EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: sealed.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}
+	octets, err := EncodeRequest(old, MediaTypeJSON)
+	require.NoError(t, err)
+	e.Profile, e.RequestDigest = ProfileID, digestBytes(octets)
+	e, err = e.Sign(ctx, pb.book.signer)
+	require.NoError(t, err)
+	statement, err := verifyReply(sentRequest{bytes: octets, digest: digestBytes(octets), request: old}, Reply{Envelope: &e}, pb.keys, nil)
+	require.NoError(t, err)
+	assert.Equal(t, OutcomeArtifactFailed, statement.Outcome)
+	assert.Contains(t, statement.Failure, "profile_version")
+}
