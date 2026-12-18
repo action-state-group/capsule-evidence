@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -643,4 +644,128 @@ func TestVerifyHistoryServedStandardHistory5(t *testing.T) {
 	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"], "the declared checker still ran")
 	assert.Equal(t, []any{`the answer's derivation is "standard_history/5", not standard_history/4`}, got["findings"])
 	envelopePasses(got, "a /4 file over a /5 answer")
+}
+
+type anchorWitnessedRun struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+}
+
+// servedAnchorHistory is a served standard_history/1 answer (the vector card
+// person-3-months), its signed anchor, and the key that signed it as holder.
+func servedAnchorHistory(t *testing.T) (path, holder string, anchor []byte) {
+	t.Helper()
+	var file struct {
+		Cases []struct {
+			ID     string `json:"id"`
+			Inputs struct {
+				Card json.RawMessage `json:"card"`
+			} `json:"inputs"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(pinnedVectors(t, "standard-history-v0", standardHistoryVectorsSHA), &file))
+	seed := sha256.Sum256([]byte("capsule-cli verify --history: served standard_history/1 test key"))
+	key := ed25519.NewKeyFromSeed(seed[:])
+	for _, tc := range file.Cases {
+		if tc.ID != "person-3-months" {
+			continue
+		}
+		var card struct {
+			Anchor string `json:"anchor"`
+		}
+		require.NoError(t, json.Unmarshal(tc.Inputs.Card, &card))
+		anchor, err := hex.DecodeString(card.Anchor)
+		require.NoError(t, err)
+		require.Len(t, anchor, 32)
+		return writeHistory(t, signedStandardAnswer(t, key, tc.Inputs.Card, card.Anchor)), hex.EncodeToString(key.Public().(ed25519.PublicKey)), anchor
+	}
+	t.Fatal("no person-3-months card")
+	return "", "", nil
+}
+
+// verifyHistoryWithReceipts runs `verify --history` on the served answer with
+// the receipts and a policy trusting policyKey, and returns its
+// anchor_witnessed member. The exit code is not asserted: the card has no
+// declared checker, so the run is NOT_ACCEPTED either way.
+func verifyHistoryWithReceipts(t *testing.T, policyKey ed25519.PrivateKey, receipts ...[]byte) anchorWitnessedRun {
+	t.Helper()
+	path, holder, _ := servedAnchorHistory(t)
+	dir := t.TempDir()
+	policy, err := json.Marshal(anchorPolicy(t, policyKey))
+	require.NoError(t, err)
+	policyPath := filepath.Join(dir, "policy.json")
+	require.NoError(t, os.WriteFile(policyPath, policy, 0o600))
+	args := []string{"verify", "--history", path, "--holder-key", holder, "--anchor-witness-policy", policyPath}
+	for i, r := range receipts {
+		p := filepath.Join(dir, fmt.Sprintf("receipt-%d.cbor", i))
+		require.NoError(t, os.WriteFile(p, r, 0o600))
+		args = append(args, "--receipt", p)
+	}
+	out, _ := invoke(t, "", args...)
+	var got struct {
+		AnchorWitnessed anchorWitnessedRun `json:"anchor_witnessed"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+	return got.AnchorWitnessed
+}
+
+const cllLeafReason = "No accepted witness key verifies this Receipt over the anchor. A cll-binding witness may have registered a different leaf."
+
+// A Receipt whose leaf is not the anchor (what a cll-binding witness issues)
+// stays FAIL and says no accepted key verifies it, without naming a cause.
+func TestVerifyHistoryExplainsAnAnchorWitnessedFailWithoutAssertingACause(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	_, _, anchor := servedAnchorHistory(t)
+	other := sha256.Sum256(anchor)
+
+	got := verifyHistoryWithReceipts(t, key, mintReceipt(t, other[:], key))
+	assert.Equal(t, "FAIL", got.Status)
+	assert.Equal(t, cllLeafReason, got.Reason)
+
+	// A wrong key fails the same way, so it gets the same reason.
+	_, wrongKey, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	got = verifyHistoryWithReceipts(t, key, mintReceipt(t, anchor, wrongKey))
+	assert.Equal(t, "FAIL", got.Status)
+	assert.Equal(t, cllLeafReason, got.Reason)
+}
+
+func TestVerifyHistoryGivesNoFailReasonToAPassOrAMalformedReceiptsOwnDetail(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	_, _, anchor := servedAnchorHistory(t)
+	other := sha256.Sum256(anchor)
+
+	good := mintReceipt(t, anchor, key)
+	got := verifyHistoryWithReceipts(t, key, good)
+	assert.Equal(t, "PASS", got.Status)
+	assert.Empty(t, got.Reason)
+
+	// One passing Receipt among failing ones stays PASS, with no reason.
+	got = verifyHistoryWithReceipts(t, key, mintReceipt(t, other[:], key), good)
+	assert.Equal(t, "PASS", got.Status)
+	assert.Empty(t, got.Reason)
+
+	// A Receipt that is not one keeps the verifier's own detail: it is not a
+	// different-leaf case.
+	got = verifyHistoryWithReceipts(t, key, []byte("not a receipt"))
+	assert.Equal(t, "FAIL", got.Status)
+	assert.Equal(t, "not a Receipt in the one form of profile v1 §6.2.2", got.Reason)
+}
+
+// The verify --history reference says why a cll-binding witness's Receipt
+// fails anchor_witnessed, so a reader does not take it for tampering.
+func TestCapsuleCLIReferenceExplainsACllReceiptAtAnchorWitnessed(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "skills", "capsulectl", "references", "capsule-cli.md"))
+	require.NoError(t, err)
+	doc := strings.Join(strings.Fields(string(raw)), " ")
+	for _, want := range []string{
+		"A Receipt from a cll-binding witness does not witness a History anchor",
+		`interop profile v1 §6.2.2 "The entry"`,
+		"A `scrapi+https://` witness's Receipt over the anchor passes",
+		"`x-standard-history-anchor-witness/v0` extension, checked by that plugin's own `reader_witnesses` check",
+	} {
+		assert.Contains(t, doc, want)
+	}
 }

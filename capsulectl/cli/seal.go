@@ -35,6 +35,11 @@ type Request struct {
 	Artifacts      []artifact.Artifact    `json:"artifacts,omitempty"`
 	ProvenanceMode *provenanceModeRequest `json:"provenance_mode,omitempty"`
 	Chain          *chainRequest          `json:"chain,omitempty"`
+	// DecisionID is the top-level decision_id (snake_case, like the two
+	// blocks above); parseRequest moves it into Capsule.DecisionID. Its
+	// presence is checked on the raw JSON (checkDecisionIDMember), because a
+	// *string decodes an explicit null the same as an absent member.
+	DecisionID *string `json:"decision_id,omitempty"`
 }
 
 // provenanceModeRequest is the -05 §5.3(bis) provenance_mode block. Fields
@@ -248,6 +253,16 @@ func ParseRequest(raw []byte) (Request, error) {
 	if r.Version != "capsule-seal-request/v1" {
 		return r, InputError("spec_version must be capsule-seal-request/v1")
 	}
+	if e := checkDecisionIDMember(raw); e != nil {
+		return r, e
+	}
+	if r.DecisionID != nil {
+		if r.Capsule.DecisionID != nil {
+			return r, InputError("decision_id must not be set on both the request and the capsule")
+		}
+		r.Capsule.DecisionID = r.DecisionID
+		r.DecisionID = nil
+	}
 	if r.ProvenanceMode != nil {
 		if r.Capsule.ProvenanceMode != nil {
 			return r, InputError("provenance_mode must not be set on both the request and the capsule")
@@ -261,6 +276,45 @@ func ParseRequest(raw []byte) (Request, error) {
 		r.Capsule.Chain = r.Chain.toEmit()
 	}
 	return r, nil
+}
+
+// checkDecisionIDMember refuses a top-level decision_id that is null, empty or
+// not a string, a duplicate member, and a case variant of the name (Go's
+// decoder matches member names case-insensitively, so a variant would reach
+// the field unchecked). raw already decoded as one JSON object. A refusal
+// names the field, never its value.
+func checkDecisionIDMember(raw []byte) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if _, e := d.Token(); e != nil {
+		return nil
+	}
+	seen := false
+	for d.More() {
+		keyToken, e := d.Token()
+		key, isKey := keyToken.(string)
+		if e != nil || !isKey {
+			return nil
+		}
+		var value json.RawMessage
+		if e := d.Decode(&value); e != nil {
+			return nil
+		}
+		if !strings.EqualFold(key, "decision_id") {
+			continue
+		}
+		if key != "decision_id" {
+			return InputError("--request: the member name decision_id must be spelled exactly so")
+		}
+		if seen {
+			return InputError("--request: decision_id appears more than once")
+		}
+		seen = true
+		var text string
+		if json.Unmarshal(value, &text) != nil || text == "" {
+			return InputError("--request: decision_id must be a non-empty string")
+		}
+	}
+	return nil
 }
 func Seal(r Request, key ed25519.PrivateKey) (artifact.Record, error) {
 	identity, e := emit.NewEd25519SigningIdentity(key)
