@@ -6,6 +6,20 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (capsulectl): `seal` accepts `decision_id`, and `verify --history` explains an `anchor_witnessed` FAIL
+
+A capsule-seal-request/v1 request may carry a top-level `decision_id`, which capsulectl (now on `capsule-evidence/go` v0.9.0) seals as the capsule's `decision_id`. A `null`, empty or non-string value, a duplicate, a case variant of the name, or the id set on both the request and the capsule is refused instead of dropped. ([#988](https://github.com/action-state-group/capsule-evidence/issues/988))
+
+`verify --history` now gives an `anchor_witnessed` FAIL a `reason`: "No accepted witness key verifies this Receipt over the anchor. A cll-binding witness may have registered a different leaf." It names no cause (a wrong key, a bad signature and a different leaf fail the same way), the result stays FAIL, and a Receipt that is not a Receipt keeps its own detail. The capsulectl reference says a cll-binding witness's Receipt does not witness a History anchor. ([#996](https://github.com/action-state-group/capsule-evidence/issues/996))
+
+### Fixed (python-store): `read_checkpoint` reads the unsigned unprotected header as sent, as checkpointed-local-log Go v0.10.0 does
+
+A `crit`, a repeated `kid` or a text `iv` in the unprotected header no longer refuses a checkpoint: nothing in that header is signed or read, and only the map key rule (integer or text keys at any depth) applies there. A protected `iv` or `partial iv` on its own is now refused, as Go does. ([#1005](https://github.com/action-state-group/capsule-evidence/issues/1005))
+
+### Added (CI): a check that every `changelog.d` fragment a release ships is folded into `CHANGELOG.md`
+
+`scripts/check_changelog_fold.py` reads the fragments in the trees of the release tags and fails when the first line of one (its `###` heading) is not a line of `CHANGELOG.md`. `scripts/check.sh` runs it, and the Changelog fold workflow runs it on pull requests, on `main` and nightly, so a release that leaves a fragment unfolded can no longer go unnoticed. RELEASING.md step 1 names it. ([#1003](https://github.com/action-state-group/capsule-evidence/issues/1003))
+
 ## 0.25.0 — 2026-12-18
 
 ### Changed (python, python-store): require checkpointed-local-log 0.18 and agent-action-capsule 0.25.0; the store keeps writing the -01 checkpoint form and also reads -04 ([#977](https://github.com/action-state-group/capsule-evidence/issues/977))
