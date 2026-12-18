@@ -53,7 +53,7 @@ const (
 	causeMissingOriginal    = "a required original is unavailable"
 	causeUnverifiedOriginal = "a bound original could not be verified"
 	causeStoreOriginals     = "a record's original is missing or not verified"
-	causeNoTrustedKey       = "the profile lists no trusted Ed25519 key, so the producer's trust was not checked: pin the producer's public key with `capsulectl profile update --profile NAME --trusted-key PUBLIC_KEY_HEX`"
+	causeNoTrustedKey       = "the profile lists no trusted Ed25519 key, so the producer's trust was not checked: get the public key from the producer, not from this file, and pin it with `capsulectl profile update --profile NAME --trusted-key PUBLIC_KEY_HEX`"
 	causeNoSignature        = "the capsule carries no producer signature"
 	causeUnresolvedKey      = "the signature's key was not resolved, so the signature was not checked"
 	causeSentPair           = "a sent pair is not checked here"
