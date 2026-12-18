@@ -55,7 +55,8 @@ type Input struct {
 // Value is JSON; it participates in capsule_id like every other member. Build
 // checks only that Name is not a base-profile member and that Value is
 // well-formed, float-free JSON. What the member means, and whether it is
-// valid under its own document, is the caller's to check.
+// valid under its own document, is the caller's to check, except a member
+// named decision_id, which must be a non-empty string like Input.DecisionID.
 type Extension struct {
 	Name  string
 	Value json.RawMessage

@@ -465,7 +465,7 @@ and the other members this library never writes), a repeated name, a name that
 is not lowercase letters, digits and underscores, and a value that is not one
 well-formed JSON value or that carries `null` at the top, a duplicate key, a
 float, or an integer outside the interoperable range. It does not interpret
-the member: validating it under its own document is the caller's job.
+the member: validating it under its own document is the caller's job. The one exception is a member named `decision_id`, which must be a non-empty string (see above).
 
 ### Numbers from decoded tool arguments
 
