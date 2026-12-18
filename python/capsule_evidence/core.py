@@ -672,6 +672,22 @@ EFFECT_KEYS = frozenset(
 _EFFECT_STRING_KEYS = ("external_ref", "irreversibility_class", "effect_attestation")
 
 
+#: Distinguishes "no decision_id passed" from an explicit ``None``, which is refused.
+_UNSET: Any = object()
+
+
+def check_decision_id(value: Any) -> str:
+    """Return ``value`` if it is a usable ``decision_id`` (a non-empty ``str``); raise otherwise.
+
+    ``bool``, numbers and ``None`` are refused rather than coerced, so the id a
+    caller sees in its ledger is the one it passed."""
+    if not isinstance(value, str):
+        raise TypeError(f"decision_id must be a string, got {type(value).__name__}")
+    if not value:
+        raise ValueError("decision_id must not be empty")
+    return value
+
+
 def validate_effect_keys(effect: dict[str, Any]) -> None:
     """Refuse an effect dict key ``seal()`` would drop, and a non-string value.
 
@@ -732,6 +748,7 @@ def _emit_capsule_at(
     provenance_mode: ProvenanceMode | None = None,
     provenance: str | None = None,
     action_id: str | None = None,
+    decision_id: Any = _UNSET,
 ) -> EmitResult:
     """Emit a sealed, optionally anchored Agent Action Capsule.
 
@@ -910,6 +927,12 @@ def _emit_capsule_at(
             :class:`~capsule_evidence.signing.LocalKeypairSigner` persists its
             key (else ``CAPSULE_SIGNING_KEY_PATH``, else a file next to
             ``ledger``). Ignored when ``signer`` is given.
+        decision_id: An opaque identifier written as the capsule's top-level
+            ``decision_id``, with or without an effect, so every step of one
+            decision or transaction can carry the same value. It only groups
+            records: ``effect.external_ref`` keeps its per-effect meaning, and
+            it must never be a user, account or session id. A non-string or
+            empty value raises, never silently dropped.
         payload_members: Extra top-level members a profile defines (for
             example a settlement record's ``settlement``). Added before
             ``capsule_id`` is computed, so they are committed like any other
@@ -1081,7 +1104,14 @@ def _emit_capsule_at(
     # A profile's own top-level member (e.g. a settlement record's
     # ``settlement``), committed by capsule_id like everything else. Never
     # replaces a member this function already wrote.
-    for name, value in (payload_members or {}).items():
+    members = dict(payload_members or {})
+    if "decision_id" in members:  # the same rules, whichever way the caller supplies it
+        if decision_id is not _UNSET:
+            raise ValueError("decision_id was given both as decision_id= and as a payload member")
+        decision_id = members.pop("decision_id")
+    if decision_id is not _UNSET:
+        capsule["decision_id"] = check_decision_id(decision_id)
+    for name, value in members.items():
         if name in capsule or name in ("canonicalization_id", "capsule_id", "signature", "key_id"):
             raise ValueError(f"payload member {name!r} would replace a capsule member")
         capsule[name] = value

@@ -122,6 +122,8 @@ def build_with_binding(input: Input, binding: dict[str, Any] | None) -> BuiltPay
                 value["log_coordinates"] = _copy_json(reference.log_coordinates, "reference log coordinates")
             references.append(value)
         payload["references"] = references
+    if input.decision_id is not None:
+        payload["decision_id"] = input.decision_id
     for extension in input.extensions:
         payload[extension.name] = _extension_value(extension, payload)
     check_json_value(payload, "$")
@@ -192,6 +194,8 @@ def _validate_input(input: Input, binding: dict[str, Any] | None) -> None:
             raise ValueError(f"{name} is required")
     if input.timestamp is None or input.timestamp == "":
         raise ValueError("timestamp is required")
+    if input.decision_id is not None and (not isinstance(input.decision_id, str) or not input.decision_id):
+        raise ValueError("decision id must be a non-empty string")
     if input.action_type not in (ActionType.FYI, ActionType.DECIDE):
         raise ValueError(f'action type must be "{ActionType.FYI}" or "{ActionType.DECIDE}"')
     if input.action_type == ActionType.DECIDE and input.disposition is None:
@@ -434,6 +438,8 @@ def _extension_value(extension: Extension, payload: Mapping[str, Any]) -> Any:
         raise ValueError(f"extension {json.dumps(name)}: {exc}") from None
     if value is None:
         raise ValueError(f"extension {json.dumps(name)} must not be null")
+    if name == "decision_id" and (not isinstance(value, str) or not value):
+        raise ValueError('extension "decision_id" must be a non-empty string')
     _check_extension_numbers(value, "$." + name)
     return value
 
