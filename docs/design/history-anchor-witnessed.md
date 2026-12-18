@@ -1,6 +1,6 @@
 # History `anchor_witnessed` and the public cll-binding witness
 
-Issue: [#993](https://github.com/action-state-group/capsule-evidence/issues/993). Status: draft for review.
+Issue: [#993](https://github.com/action-state-group/capsule-evidence/issues/993). Status: Codex converged; Sherlock confirmed the what (2026-12-18).
 
 ## The question
 
@@ -103,6 +103,17 @@ capsule-emit (`capsulectl/cli`), and the witness in capsule-anchor. The hand-off
   `router.py`.
 - capsule-emit: a doc line in the `verify --history` documentation stating the cll rule above.
 - agent-action-capsule: no spec edit (v2 already covers alg -19).
+- capsule-anchor route policy (Sherlock, 2026-12-18): a public `POST /entries` that registers any
+  posted bytes is an open append, so the hand-off states what it accepts: at minimum a well-formed
+  COSE_Sign1 within a size cap and a rate limit, and whether it checks the issuer signature. SCRAPI
+  leaves that policy to the service.
+- capsule-emit, `capsulectl` text only: a FAIL for a Receipt whose leaf is not the anchor names that
+  case in the detail (for example "Receipt leaf is not this anchor (cll-binding witness?)"), so a
+  reader does not take an honest witness for tampering. The result stays `FAIL`.
+- Verifier versions for -19: v2 P-73 (`interop-profile-v2.md:3586-3591`) says a verifier on the v1
+  Receipt form reports `FAIL` for `alg` -19 and a witness SHOULD NOT issue -19 until the verifiers its
+  relying parties use accept it. The hand-off lists which verifiers the hosted witness's relying
+  parties run (the capsulectl pin, the Python and TypeScript packages) and that they are on v2.
 
 What a verifier reports does not change (cll Receipt: FAIL, SCRAPI-binding Receipt over the anchor:
 PASS), so Sherlock's confirmation is of the what: that FAIL for a cll-binding Receipt stays correct.
