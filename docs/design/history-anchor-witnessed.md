@@ -27,7 +27,7 @@ All citations are `origin/main` of each repository on 2026-12-18.
   SHA-256 of those whole octets.
 
 **Producer.** A History's anchor is `sha256(checkpoint statement)`:
-capsule-emit `capsulectl/cli/witness_scrapi.go:120` (`anchor := sha256.Sum256(statement)`) and
+capsule-evidence `capsulectl/cli/witness_scrapi.go:120` (`anchor := sha256.Sum256(statement)`) and
 `capsulectl/cli/witness_scrapi_test.go:107`. The witness side of the public cll witness is
 capsule-anchor: for a COSE_Sign1 with an embedded payload it derives the entry as SHA-256 of the
 RFC 9052 Sig_structure (`entry_hash_scheme: "sig_structure"`, `packages/capsule_anchor/anchoring/router.py:391-397`);
@@ -42,7 +42,7 @@ full-envelope hash and returns an earlier Receipt (`service.py:390-405,1813-1817
 anchor only for the same checkpoint bytes registered earlier under the legacy rule, so it is a replay
 of old entries, not a way to witness a new checkpoint.
 
-The client side already exists: capsule-emit's SCRAPI submitter posts the checkpoint statement bytes,
+The client side already exists: capsule-evidence's SCRAPI submitter posts the checkpoint statement bytes,
 exactly as signed, to `POST /entries` (`capsulectl/cli/witness_scrapi.go:20-24,46-76`; the test server
 `witness_scrapi_test.go:35-48` returns 201 and a Receipt over `SHA-256(body)`). capsule-anchor's
 README lists only `GET /entries/{id}` (`README.md:545`), no `POST /entries`, so the hosted witness is
@@ -74,7 +74,7 @@ the check is `deal_verify_card_witness.go:44`, called from `deal_verify_reader.g
    statement, SHA-256 of its exact octets, which is what a SCRAPI-binding witness already does).
    Concretely: a SCRAPI `POST /entries` on capsule-anchor (content type `witness.SCRAPIContentType`,
    201 and a COSE Receipt) that registers the posted statement bytes under the legacy rule, so that
-   capsule-emit's existing client works unchanged once the profile's witness endpoint is configured
+   capsule-evidence's existing client works unchanged once the profile's witness endpoint is configured
    as `scrapi+https://witness.agentactioncapsule.org`. capsule-anchor today derives Sig_structure
    entries for a COSE_Sign1, so this is a new route there.
    Algorithm compatibility: capsule-anchor signs Receipts with `alg` -19 (`README.md:400-406`).
@@ -94,14 +94,15 @@ the check is `deal_verify_card_witness.go:44`, called from `deal_verify_reader.g
 ## Recommendation
 
 Keep `anchor_witnessed` as it is (no verifier change). Fix the public witness (option 2) and
-document the interim (option 4). Neither is a change in capsule-evidence: `capsulectl` lives in
-capsule-emit (`capsulectl/cli`), and the witness in capsule-anchor. The hand-off:
+document the interim (option 4). The verifier text and docs are a small change here in
+capsule-evidence (`capsulectl/cli`); the route that makes PASS possible is in capsule-anchor. The
+hand-off:
 
 - capsule-anchor: a SCRAPI `POST /entries` registering the posted statement bytes under the legacy
-  rule, with a test that delivery through capsule-emit's SCRAPI client yields a Receipt that passes
+  rule, with a test that delivery through capsule-evidence's SCRAPI client yields a Receipt that passes
   `CheckAnchorReceipt` for `sha256(statement)`. Files: `packages/capsule_anchor/anchoring/service.py`,
   `router.py`.
-- capsule-emit: a doc line in the `verify --history` documentation stating the cll rule above.
+- capsule-evidence: a doc line in the `verify --history` documentation stating the cll rule above.
 - agent-action-capsule: no spec edit (v2 already covers alg -19).
 - capsule-anchor route policy (Sherlock, 2026-12-18): a public `POST /entries` that registers any
   posted bytes is an open append, so the hand-off states what it accepts: at minimum a well-formed
@@ -109,7 +110,7 @@ capsule-emit (`capsulectl/cli`), and the witness in capsule-anchor. The hand-off
   resolved key, resolved as `POST /checkpoints` does (the pinned key of an enrolled log, which keeps
   its issuer binding, else the key the header names: `checkpoint_cose.py:409-447`; a signature that
   does not verify is refused with 401, `README.md`); further restrictions are the service's. SCRAPI leaves that policy to the service.
-- capsule-emit, `capsulectl` text only: a FAIL for a Receipt whose leaf is not the anchor names that
+- capsule-evidence, `capsulectl` text only: a FAIL for a Receipt whose leaf is not the anchor names that
   case in the detail without asserting a cause the verifier cannot tell apart (a wrong key, a bad
   signature and a different leaf all fail the same way), for example "No accepted witness key verifies
   this Receipt over the anchor. A cll-binding witness may have registered a different leaf.", so a
@@ -132,4 +133,4 @@ PASS), so Sherlock's confirmation is of the what: that FAIL for a cll-binding Re
 - capsule-anchor test: `POST /entries` refuses a body that is not a COSE_Sign1 and one over the size cap,
   and refuses (401) a statement whose signature does not verify, including one signed with a different
   key for an enrolled issuer.
-- capsule-emit test: `verify --history` with a cll Receipt shows the new FAIL detail text.
+- capsule-evidence test: `verify --history` with a cll Receipt shows the new FAIL detail text.
