@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -235,4 +237,132 @@ func TestAPluginThatCannotStartIsNamed(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 1, ExitCode(err))
 	assert.Contains(t, SafeError(err), "plugin deal could not be started")
+}
+
+// withholdLog is a plugin's open log; Bundle notes the request it got.
+type withholdLog struct {
+	OwnedLog
+	honors bool
+	got    *LogBundleRequest
+}
+
+func (w *withholdLog) Bundle(_ context.Context, req LogBundleRequest) ([]byte, error) {
+	w.got = &req
+	return []byte(`{"bundle_kind":"evidence-bundle/v2"}`), nil
+}
+func (w *withholdLog) Release() error { return nil }
+
+// withholdLogWith adds the capability marker.
+type withholdLogWith struct{ *withholdLog }
+
+func (withholdLogWith) WithholdsPayloads() bool { return true }
+
+type withholdBackend struct {
+	LogBackend
+	log OwnedLog
+}
+
+func (b withholdBackend) Open(context.Context, Profile, ArtifactStore) (OwnedLog, error) {
+	return b.log, nil
+}
+
+// A plugin log gets --withhold-payload only when it says it honors it; one
+// that does not is refused before Bundle is called, so it cannot disclose the
+// payloads the caller asked to leave out.
+func TestDiscloseWithholdPayloadReachesOnlyALogThatHonorsIt(t *testing.T) {
+	p := ownedProfile(t, "jsonl", "ledger")
+	previous := runningPlugin
+	runningPlugin = "ledger"
+	t.Cleanup(func() { runningPlugin = previous; delete(logBackends, "ledger") })
+	require.NoError(t, os.MkdirAll(p.Connection.Database, 0o755))
+	root := strings.Repeat("cd", 32)
+	id := strings.Repeat("ab", 32)
+	args := []string{"disclose", "--profile", p.Name, "--root", root, "--payloads", "selected", "--withhold-payload", id}
+
+	plain := &withholdLog{}
+	RegisterLogBackend("ledger", withholdBackend{log: plain})
+	_, err := invoke(t, "", args...)
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "does not support --withhold-payload")
+	assert.Nil(t, plain.got, "Bundle is not called")
+
+	honoring := &withholdLog{}
+	RegisterLogBackend("ledger", withholdBackend{log: withholdLogWith{honoring}})
+	_, err = invoke(t, "", args...)
+	require.NoError(t, err)
+	require.NotNil(t, honoring.got)
+	assert.Equal(t, map[string]bool{id: true}, honoring.got.Withhold)
+	assert.Equal(t, "selected", honoring.got.Payloads)
+
+	// Without the flag the request carries none, for either kind of log.
+	plain.got = nil
+	RegisterLogBackend("ledger", withholdBackend{log: plain})
+	_, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", root, "--payloads", "selected")
+	require.NoError(t, err)
+	require.NotNil(t, plain.got)
+	assert.Empty(t, plain.got.Withhold)
+
+	// All with the flag is refused before the plugin is reached.
+	honoring.got = nil
+	RegisterLogBackend("ledger", withholdBackend{log: withholdLogWith{honoring}})
+	_, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", root, "--withhold-payload", id)
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "needs --payloads selected")
+	assert.Nil(t, honoring.got)
+}
+
+// A bundle extension handles disclose first; one that never heard of
+// --withhold-payload must not run when it is set, nor be combined with it.
+func TestWithholdPayloadNeverReachesAnExtensionThatDoesNotDeclareIt(t *testing.T) {
+	previous := bundleExtensions
+	t.Cleanup(func() { bundleExtensions = previous })
+	pluginRoot(t)
+	p := ownedProfile(t, "jsonl", LogCLL)
+	_ = p
+	root := strings.Repeat("cd", 32)
+	id := strings.Repeat("ab", 32)
+	var ran []string
+	ExtendBundle(BundleExtension{
+		Withholds: true,
+		Flags:     func(f *pflag.FlagSet, use string) { f.String("honoring-case", "", "honoring") },
+		Run: func(c *cobra.Command, use string) (bool, error) {
+			if honoring, _ := c.Flags().GetString("honoring-case"); honoring == "" {
+				return false, nil
+			}
+			ran = append(ran, "honoring")
+			return true, nil
+		},
+	})
+	ExtendBundle(BundleExtension{
+		Flags: func(f *pflag.FlagSet, use string) { f.String("legacy-case", "", "legacy") },
+		Run: func(c *cobra.Command, use string) (bool, error) {
+			ran = append(ran, "legacy")
+			return true, nil
+		},
+	})
+	base := []string{"disclose", "--profile", p.Name, "--root", root, "--payloads", "selected", "--withhold-payload", id}
+
+	// The legacy extension's flag with the option: refused, nothing run.
+	_, err := invoke(t, "", append(base, "--legacy-case", "x")...)
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "--legacy-case does not support --withhold-payload")
+	assert.Empty(t, ran)
+
+	// An extension that declares it is still handed the run.
+	_, err = invoke(t, "", append(base, "--honoring-case", "x")...)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"honoring"}, ran)
+
+	// An honoring extension that takes the run first does not hide the refusal.
+	ran = nil
+	_, err = invoke(t, "", append(base, "--honoring-case", "x", "--legacy-case", "x")...)
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "--legacy-case does not support --withhold-payload")
+	assert.Empty(t, ran)
+
+	// Without the option the legacy extension runs as before.
+	ran = nil
+	_, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", root, "--legacy-case", "x")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"legacy"}, ran)
 }

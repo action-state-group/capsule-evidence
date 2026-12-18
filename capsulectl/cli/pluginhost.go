@@ -75,6 +75,14 @@ func backendOwnsLogID(p Profile, logID string) bool {
 	return ok && b.OwnsLogID(p, logID)
 }
 
+// LogWithholder is implemented by an OwnedLog whose Bundle honors
+// LogBundleRequest.Withhold. `disclose --withhold-payload` is refused on a
+// log that does not, so a plugin that ignores the field cannot disclose what
+// the caller asked to leave out.
+type LogWithholder interface {
+	WithholdsPayloads() bool
+}
+
 // OwnedLog is one open log of a plugin-kept profile.
 type OwnedLog interface {
 	// Publish seals the request as a capsule of the book, carrying its
@@ -94,10 +102,13 @@ type OwnedLog interface {
 // LogBundleRequest is `bundle`, `disclose` or `permalink` on a plugin-kept
 // profile.
 type LogBundleRequest struct {
-	Root            string
-	ClosureDepth    int
-	Payloads        string
-	Suppress        map[string]bool
+	Root         string
+	ClosureDepth int
+	Payloads     string
+	Suppress     map[string]bool
+	// Withhold names records (by capsule_id) whose originals the bundle does
+	// not carry; it is set only for a log that implements LogWithholder.
+	Withhold        map[string]bool
 	Disclose        bool
 	AttachOriginals bool
 	ProducerKey     ed25519.PublicKey
