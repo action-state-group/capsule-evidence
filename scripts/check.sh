@@ -3,7 +3,7 @@
 # The local check before push (CONTRIBUTING.md).
 #
 #   scripts/check.sh          The light run: the repository lints (DCO, hostname,
-#                             messaging guard, neutrality dependencies, OTel
+#                             changelog fold, messaging guard, neutrality dependencies, OTel
 #                             pages, A2A offline tests), then the lint, format,
 #                             vet and tests of what the diff against origin/main
 #                             touches (select_lanes). Pull request CI runs the
@@ -1040,6 +1040,17 @@ otel_docs() {
   "$py/bin/python" scripts/check_otel_docs.py
 }
 
+# changelog-fold.yml: every changelog.d fragment a release tag contains is folded into
+# CHANGELOG.md. It reads git tags, so it runs in the real checkout (needs full history
+# and tags; CI fetches both).
+changelog_fold() {
+  local py
+  py=$(venv changelog-fold 3.12)
+  cd "$repo"
+  "$py/bin/python" -m unittest discover -s scripts -p "test_check_changelog_fold.py" -v
+  "$py/bin/python" scripts/check_changelog_fold.py .
+}
+
 # dco.yml: every commit this branch adds over origin/main is signed off.
 dco() {
   cd "$repo"
@@ -1154,6 +1165,7 @@ lane_lints() {
   local checkout=$repo
   step "dco" dco
   step "hostname lint" hostname_lint
+  step "changelog fold" changelog_fold
   repo=$(lane_tree lints) || return 1
   step "neutrality dependencies" neutrality_deps "$checkout"
   step "messaging guard" messaging_guard

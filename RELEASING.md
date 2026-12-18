@@ -25,6 +25,11 @@ The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
    the version from the current one, commits the bump with a sign-off, and
    pushes `release/<package>-v<version>` (slashes in the package name become
    dashes, e.g. `release/crates-capsule-emit-v0.0.15`).
+   Every `changelog.d` fragment a release ships must be in `CHANGELOG.md` under that release
+   (the fragment stays in the tree): `python scripts/check_changelog_fold.py` fails on a
+   released fragment whose first line (its `###` heading) is not a line of `CHANGELOG.md`.
+   `scripts/check.sh` and the Changelog fold workflow (on pull requests, `main` and nightly)
+   run it, so a gap that a release leaves fails the next pull request.
 2. **Review.** Open the pull request from the link in the run summary. Open it
    yourself: a pull request opened by the workflow would not start CI. Add the
    CHANGELOG entry on the same branch if it is not in yet (the package's own
