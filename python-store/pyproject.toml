@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "capsule-evidence-store"
-version = "0.0.4"
+version = "0.0.5"
 description = "An evidence book over a Checkpointed Local Log, and the evidence request interaction (draft-mih-agent-evidence-request-00, profiles evidence-interop/0 and evidence-interop/1) on both sides of it."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,7 +26,7 @@ classifiers = [
 dependencies = [
     "agent-action-capsule>=0.21.0,<0.25",
     "checkpointed-local-log>=0.16.0,<0.17",
-    "capsule-evidence>=0.23.0,<0.24",
+    "capsule-evidence>=0.24.0,<0.25",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
     # pinned to the minor version that list was taken from.

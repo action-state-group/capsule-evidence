@@ -4,9 +4,23 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.5 — 2026-12-17
+
+### Removed (go store, python store, capsulectl): the agent-action-capsule `standardhistory` import and the old Standard History API; a standard_history card is derived and checked only by what the host registers ([#848](https://github.com/action-state-group/capsule-evidence/issues/848) part 2, [#962](https://github.com/action-state-group/capsule-evidence/issues/962))
+
+Part 1 ([#849](https://github.com/action-state-group/capsule-evidence/pull/849)) added the neutral seams; evidencebook owns `standardhistory`, so the stores and capsulectl no longer import it. This is a breaking change for a host still on the old API; move to the seams first.
+
+- Python store: removed `StandardHistorySource`, `Book(standard_history=)` and `derive_standard_history`; `check_staple` without a checker raises `CardNotCheckedError` for a `standard_history/1` or `/3` card instead of running a built-in check.
+
+The shared reply vectors (`go/store/testdata/standard-history-respond/vectors.json`) and staple vectors are unchanged byte for byte; the store's tests serve fixed cards from a registered function, kept in `cards.json` beside the vectors. Fixes [#962](https://github.com/action-state-group/capsule-evidence/issues/962).
+
+### Changed (python-store): admit agent-action-capsule 0.24
+
+`capsule-evidence-store` now accepts `agent-action-capsule>=0.21.0,<0.25`, so the Shelf storage interlock, which installs agent-action-capsule from its main head (0.24.0), resolves again. The store's tests pass against AAC 0.24.0. ([#936](https://github.com/action-state-group/capsule-evidence/issues/936))
+
 ### Changed: checkpointed-local-log 0.16
 
-Requires `checkpointed-local-log>=0.16.0,<0.17` and admits agent-action-capsule 0.24 (`>=0.21.0,<0.25`; the store's tests pass against AAC 0.24.0, so the Shelf storage interlock resolves against AAC main again, [#936](https://github.com/action-state-group/capsule-evidence/issues/936)). The published `capsule-evidence` 0.23.0 requires cll below 0.14, so release this store only after a `capsule-evidence` that takes cll 0.16, and raise its `capsule-evidence` floor to that release.
+Requires `checkpointed-local-log>=0.16.0,<0.17` and `capsule-evidence>=0.24.0,<0.25`.
 
 ## 0.0.4 — 2026-12-14
 

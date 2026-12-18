@@ -6,6 +6,48 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## 0.24.0 — 2026-12-17
+
+### Changed (python): a new ledger is a SQL ledger; older ledgers take no new records and move with `ledger import --sql` (#637)
+
+**After upgrading, `seal()` to an existing `./capsule-ledger` or `ledger.jsonl` raises `FlatLedgerWriteRefused` until you move that ledger.** Stop anything writing to it, then copy it into a new SQL ledger and point `seal()` at the copy: `capsule-evidence ledger import --sql ledger.jsonl capsule-ledger` for a flat file (a new `./capsule-ledger` is the default again), or, for an existing store, `capsule-evidence ledger import --sql capsule-ledger capsule-ledger-store` (a store that holds checkpoint stamps keeps its checkpoint chain, and a witness's receipts, only with `capsule-evidence ledger import --sql capsule-ledger capsule-ledger`, which converts it in place, so you keep sealing to `./capsule-ledger` and change nothing else; a copy to a new path starts a new chain), then, after a copy, `seal(ledger="./capsule-ledger-store")` or set `CAPSULE_LEDGER=./capsule-ledger-store` in every process that seals: the default does not switch by itself, because the old `./capsule-ledger` is still there, and a process without `CAPSULE_LEDGER` is refused again (do not import a second time). The error prints the exact command for your path. The source is left as it is and stays readable.
+
+A ledger that does not exist yet is created as a SQL ledger (a log and an artifact store in one SQLite database, written in one transaction). A flat `ledger.jsonl` or a CLL ledger store is still read by every reader, but takes no new record of any kind. `ledger import` always writes a SQL ledger (`--cll-store` keeps the old copy into an older store). The destination is made by the import and a failed import removes it. The import copies the old ledger's public (verification) keys into the new directory (`imported.pub.pem`) and, after the ledger is published, its producer key beside it (never replacing a key already there), so the copy verifies and signs as before even after the old ledger is deleted; an unreadable key file refuses the import. A database destination has no directory: keep the old `.signing_key.pub.pem` file and pass it to `verify` and `bundle` with `--public-key-file`, or old checkpoints are reported as INVALID, and the database ledger needs its own `signer=`, `signing_key_path=` or `CAPSULE_SIGNING_KEY_PATH`. A store with no checkpoint stamp also converts in place: `capsule-evidence ledger import --sql DIR DIR` builds the SQL ledger in a hidden sibling directory, then renames `DIR` to `DIR.pre-sql` and the built ledger to `DIR` (keeping the old ledger in `DIR.pre-sql`, its producer key where it was), holding the old writer lock throughout; a process killed between the two renames is finished by running the same command again (until then a new ledger is refused at that path). A store that holds checkpoint stamps converts in place too and continues its chain: it keeps the old `log_id` and checkpoint key, and the next checkpoint follows the newest stamp whose statement verifies and whose root the log rebuilds (#637). The import is refused when a later stamp already has a witness receipt, or when no stamp can be continued while one has a receipt. A copy to a new path, or a flat ledger, always starts a new checkpoint chain, and no old stamp is sent to a witness again; a continued chain sends each configured trusted witness, as backlog, the stamps the ledger holds no verified receipt from that witness for. A SQL ledger sends nothing to a witness URL with no key in CAPSULE_WITNESS_DIRECTORY: it sends a checkpoint only to a witness whose key is in the `witnesses.json` file that `CAPSULE_WITNESS_DIRECTORY` names.
+
+### Changed (python): a SQL ledger's checkpoints, proofs, pending approvals and holds sum read only the records they need (#646)
+
+A new SQL ledger declares the index paths `chain.parent_capsule_id`, `developer`, `disposition.verdict_class` and `effect.status`. For a SQL ledger the checkpoint and witness readers and a record proof's leaf read take the `checkpoint_stamp` and `checkpoint_witness_backfill` entries from a class-filtered read; `list_pending` reads the open-item and planned capsules, their closers and the records up the `supersedes` path; the holds engine's exposure sum reads the subject's records and the reserves they name. The index only narrows: the log still decides membership, order and the upper bound, every `entry` record is still read, and a ledger without the declared paths (another writer's) is read in full. Results equal the full scan's (differential tests) and read-count tests pin the saving. `status` still reads every capsule, because its counts by mode and provenance depend on each capsule's body.
+
+### Changed (python): `ledger import` into a SQL_ASCII PostgreSQL database names the encoding (#937); a witness's continuity refusal says what it can mean and how to move a SQL ledger to a new `log_id` (#944)
+
+An imported SQL_ASCII PostgreSQL message and the witness continuity warning are text changes only: no ledger, record or checkpoint format changes.
+
+### Added (python): `bundle --correlation ID` scopes a bundle to the records whose whole `action_id`, `decision_id`, `effect.external_ref` or `chain.parent_capsule_id` is ID (#943); `bundle` carries padding leaves in a range (#945).
+
+Both are read-side changes: no ledger, bundle or record format changes.
+
+### Changed (python): `ledger view` and `ledger show` print a record whose fields were retyped, with its failure line
+
+A changed ledger line whose `effect`, `disposition`, `chain`, `model_attestation`, `action_id`, `operator` or `developer` holds another type no longer stops either command with `AttributeError`; the record is printed with the same "this record fails verification" line as any other changed record. ([#835](https://github.com/action-state-group/capsule-evidence/issues/835))
+
+### Changed (python): the PostgreSQL SQL ledger takes the log's session from `PostgresStore.session()`; the package declares its licence as an SPDX expression
+
+The ledger no longer reads a private attribute of the log's store, and `python/pyproject.toml` uses `license = "Apache-2.0"` with `setuptools>=77.0.3`, as `python-store` does. ([#712](https://github.com/action-state-group/capsule-evidence/issues/712), [#550](https://github.com/action-state-group/capsule-evidence/issues/550))
+
+### Fixed (python): `disclose` twice within one second no longer fails; the claims-order finding comes from agent-action-capsule
+
+A disclosure record's `timestamp` now keeps microseconds (trailing zeros dropped, so the form is still one the TypeScript checkpoint verifier accepts), where it was whole seconds. The record's id is a content address that leaves out the signature, and the default ML-DSA signature differs on every run, so two `capsule-evidence disclose` runs of the same selection in one second produced the same id with different lines and the second failed with "already holds a different line", writing nothing to `--out` (so `disclose --out /dev/stdout | verify --bundle /dev/stdin` failed too). Each run is now its own recorded disclosure. ([#901](https://github.com/action-state-group/capsule-evidence/issues/901))
+
+`verify --bundle` no longer carries its own copy of the check for a checkpoint refused only for the order of its signed claims. It takes agent-action-capsule's `checkpoint_claims_not_deterministic` finding, and checkpointed-local-log's detail of whether the order matches a known writer's order (an order match, not proof of which software wrote it). The sentences a reader sees are unchanged. The agent-action-capsule floor is now 0.23.0. ([#895](https://github.com/action-state-group/capsule-evidence/issues/895))
+
+### Fixed (python): `verify --store` names a checkpoint refused only for its claims' order
+
+A ledger whose checkpoint statement has a valid signature but claims that are not in deterministic CBOR order (checkpointed-local-log (Rust) 0.2.0 and earlier wrote this order) was reported as "ledger does not match its signed checkpoint: a record was changed, removed or reordered". It now reads "a checkpoint statement's claims are not in deterministic CBOR order, as the format requires; its signature holds, but the statement was not compared with the ledger's entries". The ledger is still INVALID. A bad signature, a changed record or a root that does not rebuild keeps its old message and takes precedence over this one. ([checkpointed-local-log#307](https://github.com/action-state-group/checkpointed-local-log/issues/307))
+
+### Fixed (python): `seal()` carries `external_ref` and the other Effect Record keys, and refuses an effect key it does not carry
+
+`seal(payload, effect={...})` used to read only `type`, `status` and `request_digest` and drop every other key without a word, so a caller had no way to set the `external_ref` join key. It now also carries `external_ref`, `irreversibility_class` and `effect_attestation` (each a string) into the capsule's Effect Record. Any other key raises `ValueError` naming it, before anything is signed or appended, and `ADKCapsuleEmitter` checks its configured `effects` the same way at construction. `response_digest` stays derived by `seal()` for a `confirmed` effect (salted when `salt_digests` is on), so it is refused like any unknown key. The `autonomy` key the `seal()` docstring listed was never read; it is refused now too. The A2A boundary-seal example passed a `task_id` effect key that was always dropped; it no longer does, and its capsule output is unchanged. ([#967](https://github.com/action-state-group/capsule-evidence/issues/967))
+
 ### Changed (python): checkpointed-local-log 0.16 and agent-action-capsule's bundle extra
 
 Requires `checkpointed-local-log>=0.16.0,<0.17` (was `>=0.13.0,<0.14`) and asks for agent-action-capsule's `bundle` extra, which its bundle module needs; no code changed.
@@ -34,7 +76,7 @@ For a file ledger too, when `CAPSULE_WITNESS_DIRECTORY` holds a key for a witnes
 
 ### Changed (python): the SQL ledger uses checkpointed-local-log's public identity API (#712, part)
 
-The SQLite and MySQL ledgers compare databases with `database_identity` from `cll.log.<backend>` and check the log's id, and no longer read CLL's private `_connection`. The PostgreSQL ledger still shares the log's session (open question on #712).
+The SQLite and MySQL ledgers compare databases with `database_identity` from `cll.log.<backend>` and check the log's id, and no longer read CLL's private `_connection`.
 
 ## 0.23.0 — 2026-12-14
 
