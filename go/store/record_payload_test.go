@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -211,9 +213,12 @@ func TestRecordPayloadIsRegisteredUnderOneProfile(t *testing.T) {
 		req := requestIn(t, EvidenceRequest{Profile: profile, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
 		mustRefusal(t, pb.ask(t, req, pb.open("", pb.record.RecordID)), ReasonDerivationUnsupported)
 	}
-	// Over any subject form but record, it is no_such_subject (ER §3.3).
-	req := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectExchange, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
-	assert.NotNil(t, pb.ask(t, req, pb.open("", pb.record.RecordID)).Refusal)
+	// Over any subject form but record, it is no_such_subject (ER -04
+	// "record_payload/1"), whoever asks.
+	specific := newPayloadBook(t, RefusalPolicySpecific, []byte("p"))
+	req := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectExchange, Digest: specific.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: specific.pin}}, MediaTypeJSON)
+	mustRefusal(t, specific.ask(t, req, specific.open("", specific.record.RecordID)), ReasonNoSuchSubject)
+	mustRefusal(t, specific.ask(t, req, RespondOptions{}), ReasonNoSuchSubject)
 }
 
 // specificOr is want under the specific refusal policy, policy_declined
@@ -548,7 +553,7 @@ func TestRecordPayloadVectors(t *testing.T) {
 	assert.Equal(t, digestBytes(raw)+"  replies.json\n", string(sums), "the vectors are what SHA256SUMS pins")
 	var vectors []recordPayloadVector
 	readJSONFile(t, recordPayloadVectorsPath, &vectors)
-	require.Len(t, vectors, 5)
+	require.Len(t, vectors, 6)
 	for _, v := range vectors {
 		t.Run(v.Name, func(t *testing.T) {
 			got, err := VerifyRecordPayloadReply(Message{Octets: []byte(v.Request), MediaType: MediaTypeJSON}, Message{Octets: []byte(v.Reply), MediaType: MediaTypeJSON},
@@ -572,11 +577,14 @@ func writeRecordPayloadVectors(t *testing.T) {
 	ctx := context.Background()
 	pb := newPayloadBook(t, RefusalPolicyUniform, []byte(`{"case_bundle":"example","records":[]}`))
 	other := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-2", Payloads: [][]byte{[]byte("another case")}})
-	gone := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-3", Payloads: [][]byte{[]byte("a withheld case")}})
-	_, err := pb.book.SetRetention(ctx, gone.RecordID, Withheld, "vectors")
+	gone := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-3", Payloads: [][]byte{[]byte("a deleted case")}})
+	_, err := pb.book.SetRetention(ctx, gone.RecordID, Deleted, "vectors")
+	require.NoError(t, err)
+	withheld := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-4", Payloads: [][]byte{[]byte("a withheld case")}})
+	_, err = pb.book.SetRetention(ctx, withheld.RecordID, Withheld, "vectors")
 	require.NoError(t, err)
 	pb.pin = anchorPin(t, pb.book)
-	opts := pb.open("", pb.record.RecordID, other.RecordID, gone.RecordID)
+	opts := pb.open("", pb.record.RecordID, other.RecordID, gone.RecordID, withheld.RecordID)
 	vector := func(name string, req, reply Message, header []byte, verdict string) recordPayloadVector {
 		return recordPayloadVector{Name: name, Request: string(req.Octets), Reply: string(reply.Octets), ResponderKey: pb.keys.Signer, CheckpointKey: pb.keys.Checkpoint, Pin: pb.pin, Header: string(header), Verdict: verdict}
 	}
@@ -596,6 +604,9 @@ func writeRecordPayloadVectors(t *testing.T) {
 	goneReq := pb.payloadRequest(t, gone.RecordID, MediaTypeJSON)
 	goneVector := vector("payload no longer held", goneReq, pb.ask(t, goneReq, opts).Message, pb.headerOf(t, gone), "refusal")
 	goneVector.Reason = ReasonPolicyDeclined
+	withheldReq := pb.payloadRequest(t, withheld.RecordID, MediaTypeJSON)
+	withheldVector := vector("payload withheld", withheldReq, pb.ask(t, withheldReq, opts).Message, pb.headerOf(t, withheld), "refusal")
+	withheldVector.Reason = ReasonPolicyDeclined
 	closedVector := vector("not opened", req, pb.ask(t, req, RespondOptions{}).Message, pb.header, "refusal")
 	closedVector.Reason = ReasonPolicyDeclined
 
@@ -604,6 +615,7 @@ func writeRecordPayloadVectors(t *testing.T) {
 		vector("commitment mismatch", req, mismatch.Message, pb.header, "unverified"),
 		vector("substituted header", req, reply.Message, pb.headerOf(t, other), "unverified"),
 		goneVector,
+		withheldVector,
 		closedVector,
 	}
 	require.NoError(t, os.MkdirAll(filepath.Dir(recordPayloadVectorsPath), 0o755))
@@ -682,4 +694,53 @@ func TestARecordPayloadUnderAnotherProfileFails(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, OutcomeArtifactFailed, statement.Outcome)
 	assert.Contains(t, statement.Failure, "profile_version")
+}
+
+// failingOriginals is an artifact store whose Get reports err, as an
+// integrity-checking backend does for a copy that no longer matches.
+type failingOriginals struct {
+	ArtifactStore
+	err error
+}
+
+func (f failingOriginals) Get(context.Context, string) (artifact.Record, error) {
+	return artifact.Record{}, f.err
+}
+
+// A store that reports its copy corrupt holds no intact payload: the answer
+// is a signed refusal, never a Go error; any other store error stays one.
+func TestACorruptStoredPayloadIsRefused(t *testing.T) {
+	for _, err := range []error{artifact.ErrCorrupt, artifact.ErrDigestMismatch} {
+		pb := newPayloadBook(t, RefusalPolicySpecific, []byte("text"))
+		pb.book.originals = failingOriginals{ArtifactStore: pb.book.originals, err: err}
+		mustRefusal(t, pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID)), ReasonNoSuchSubject)
+	}
+	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("text"))
+	pb.book.originals = failingOriginals{ArtifactStore: pb.book.originals, err: errors.New("disk gone")}
+	opts := pb.open("", pb.record.RecordID)
+	opts.Policy = DefaultSharePolicy()
+	_, _, err := pb.book.Respond(context.Background(), pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), opts)
+	assert.ErrorContains(t, err, "disk gone")
+}
+
+// Under a live retention commitment the book reads LEGAL_HOLD, but the
+// payload's own state decides: a partial payload is not held.
+func TestALegalHoldDoesNotServeAPartialPayload(t *testing.T) {
+	ctx := context.Background()
+	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("text"))
+	_, err := pb.book.SetRetention(ctx, pb.record.RecordID, Partial, "test")
+	require.NoError(t, err)
+	_, err = pb.book.CommitRetention(ctx, Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, pb.f.clock.Now().Add(time.Hour))
+	require.NoError(t, err)
+	state, err := pb.book.Retention(ctx, pb.record.RecordID)
+	require.NoError(t, err)
+	require.Equal(t, LegalHold, state)
+	pb.pin = anchorPin(t, pb.book)
+	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID)), ReasonNoSuchSubject)
+	// A record held with its payload available is served.
+	other := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "c", Payloads: [][]byte{[]byte("held")}})
+	_, err = pb.book.CommitRetention(ctx, Subject{Kind: SubjectRecord, Digest: other.RecordID}, pb.f.clock.Now().Add(time.Hour))
+	require.NoError(t, err)
+	pb.pin = anchorPin(t, pb.book)
+	mustEnvelope(t, pb.ask(t, pb.payloadRequest(t, other.RecordID, MediaTypeJSON), pb.open("", other.RecordID)))
 }
