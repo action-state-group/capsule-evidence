@@ -18,6 +18,7 @@ interlock (``go/store/interop/shelf``) checks. CLL's tables are CLL's
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import os
 import sqlite3
@@ -33,6 +34,7 @@ from urllib.parse import quote
 import cbor2
 from agent_action_capsule.canonical import jcs
 from cll.checkpoint import core
+import cll.checkpoint.runner as _cll_runner
 from cll.checkpoint.runner import CheckpointRunner
 from cll.log import MAX_SCAN_LIMIT, AppendInput, CllError, INSERTED, validate_identifier
 from cll.log import sqlite as cllsqlite
@@ -292,6 +294,21 @@ def _flock(path: str, timeout: float | None) -> Callable[[], None]:
 
 
 # -- a book's commitments on the shelf's file ---------------------------------------
+
+
+def _write_the_01_claim_form() -> None:
+    """checkpointed-local-log 0.18's runner writes the -04 claim form and has no switch for the
+    -01 one, which agent-action-capsule's evidence-request checks (history_card/2) read only, and
+    which the shelf vectors hold. The runner calls its module's ``checkpoint_to_cose``, so that
+    name is bound to the same function with ``legacy=True``, once."""
+    current = _cll_runner.checkpoint_to_cose
+    if not getattr(current, "_legacy_01", False):
+        legacy = functools.partial(current, legacy=True)
+        legacy._legacy_01 = True  # type: ignore[attr-defined]
+        _cll_runner.checkpoint_to_cose = legacy
+
+
+_write_the_01_claim_form()
 
 
 class _RunnerSigner:

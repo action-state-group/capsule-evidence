@@ -8,6 +8,14 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## 0.25.0 — 2026-12-18
 
+### Changed (python, python-store): require checkpointed-local-log 0.18 and agent-action-capsule 0.25.0; the store keeps writing the -01 checkpoint claims and also reads -04 ([#977](https://github.com/action-state-group/capsule-evidence/issues/977))
+
+`capsule-evidence` requires `checkpointed-local-log>=0.18.0,<0.19` and `agent-action-capsule>=0.25.0`. checkpointed-local-log 0.18 writes a checkpoint's `commitment` as the peaks concatenated, tallest first (draft -04). `capsule-evidence-store` keeps writing the -01 claim form (a CBOR array of peaks), which agent-action-capsule's evidence-request checks, such as `history_card/2`, read only; it reads both forms and refuses a statement that mixes them. The differential test against Go (`python-store/interop/checkpoint_parity.py`) adds -04 cases and pins three more cases where Go v0.10.0 accepts an unsigned unprotected header that RFC 9052 refuses. Checkpoints already written stay readable and the shelf vectors do not change.
+
+### Changed (go, capsulectl): require agent-action-capsule go v0.32.0 and checkpointed-local-log go v0.10.0; the Go store keeps writing -01 checkpoints ([#995](https://github.com/action-state-group/capsule-evidence/issues/995))
+
+`go/go.mod`, `capsulectl/go.mod` and `go/otelcollector/go.mod` require agent-action-capsule go v0.32.0, whose verifier checks `decision_id` as a string, so the frozen vector `neg-decision-id-not-string` passes again. checkpointed-local-log go v0.10.0 writes the -04 claim form by default; the Go store signs its checkpoints with `SignCheckpointLegacy`, the -01 form that agent-action-capsule's evidence-request checks read, so its shelf vectors do not change.
+
 ### Added (python): `seal()` takes `decision_id`, one opaque id a multi-step decision's capsules carry at the top level, with or without an effect
 
 `seal(payload, decision_id="purchase-7f3a")` (also `received()` and `produce.Input.decision_id`) writes the id as the capsule's top-level `decision_id`, committed to `capsule_id` and signed, so every step of one purchase can carry one correlation id even when a step has no effect. `capsule-evidence bundle --correlation <id>` already selected it; a test now covers no-effect and effect steps. A non-string or empty id raises instead of being dropped; on the slot form it lands on the composition only. It only groups records and is never a user, account or session id; `effect.external_ref` keeps its per-effect meaning. The Go producer is tracked separately. ([#985](https://github.com/action-state-group/capsule-evidence/issues/985))

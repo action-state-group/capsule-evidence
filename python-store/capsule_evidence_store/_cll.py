@@ -204,19 +204,26 @@ def _uint(value: object, maximum: int = _MAX_PORTABLE) -> bool:
     return type(value) is int and 0 <= value <= maximum
 
 
-def _peaks(raw: object, size: int, what: str) -> list[bytes]:
-    """-01 §Commitment Representation: the peak list of the MMR at ``size``,
-    one 32-byte peak per mountain, in canonical CBOR exactly as the MMR
-    profile's commitment object encodes it."""
+def _peaks(raw: object, size: int, what: str) -> tuple[list[bytes], str]:
+    """The peak list of the MMR at ``size``, one 32-byte peak per mountain, in
+    either wire form: -04 (checkpointed-local-log 0.18) the peaks concatenated,
+    tallest first; -01 the canonical CBOR array the MMR profile's commitment
+    object encodes. The two never have the same length for one size (32 * n
+    against 1 + 33 * n, or 2 + 33 * n from 24 peaks), so the length tells them
+    apart and a -01 checkpoint written before 0.18 stays readable. Returns the
+    peaks and the form read ("-04" or "-01")."""
     if not isinstance(raw, bytes):
         raise _Refused(f"{what} is not a byte string")
+    count = mmr_peak_count(size)
+    if count is not None and len(raw) == 32 * count:
+        return [raw[i:i + 32] for i in range(0, len(raw), 32)], "-04"
     peaks, _ = _decode(raw, what)
     if not isinstance(peaks, list) or not all(isinstance(p, bytes) and len(p) == 32 for p in peaks) or \
             core.commitment_object(peaks) != raw:
         raise _Refused(f"{what} is not a canonical peak list")
     if len(peaks) != mmr_peak_count(size):
         raise _Refused(f"{what} is not the peak list of an MMR of {size} nodes")
-    return peaks
+    return peaks, "-01"
 
 
 def _check_headers(protected: Mapping, unprotected: Mapping, trees: tuple[tuple, tuple]) -> None:
@@ -311,14 +318,17 @@ def _read(statement: bytes) -> Checkpoint:
     # before -02 stay readable; any other subject is refused.
     if cwt[2] not in (cwt[1], f"{cwt[1]}#{log_size}") or not validate_identifier(cwt[1]):
         raise _Refused("the CWT subject is neither the log id nor <log id>#<log_size> under a CLL identifier")
-    peaks = _peaks(claims["commitment"], log_size, "the commitment")
+    peaks, form = _peaks(claims["commitment"], log_size, "the commitment")
     # prev_commitment: zero-length for the first, else the peak list at prev_size.
     if prev_size == 0:
         if claims["prev_commitment"] != b"":
             raise _Refused("a first checkpoint's prev_commitment is not zero-length")
         prev_peaks: list[bytes] = []
     else:
-        prev_peaks = _peaks(claims["prev_commitment"], prev_size, "the previous commitment")
+        prev_peaks, prev_form = _peaks(claims["prev_commitment"], prev_size, "the previous commitment")
+        # checkpointed-local-log 0.18 (-04) forbids mixing the two forms in one statement.
+        if prev_form != form:
+            raise _Refused(f"the commitment is in the {form} form and the previous commitment in the {prev_form} form")
     # The consistency relation at equal sizes is equality. At a greater size
     # it is checked with the proof conveyed beside the checkpoint (profile
     # §6.2.1 cll-consistency-proof), never with a consistency_proof claim:
@@ -453,10 +463,14 @@ class CLLSubstrate:
             prev_size=prev.tree_size if prev else 0, prev_root=prev.root if prev else "", key_id=key_id(self._key),
             timestamp=rfc3339_nano(truncate_ms(now)), signature="",
         )
+        # The -01 claim form (legacy=True): agent-action-capsule's evidence-request checks read only
+        # that form, and a book's checkpoints are handed to them (history_card/2). The default -04
+        # form of checkpointed-local-log 0.18 would fail their checkpoint_invalid check.
         claims = encode_checkpoint_claims(
             record, peaks,
             prev_peak_hashes=list(prev.peaks) if prev else None,
             consistency_proof=core.consistency_proof(self._nodes, prev.tree_size, size) if prev else None,
+            legacy=True,
         )
         protected = {1: _COSE_ALG_EDDSA, 3: CLL_CHECKPOINT_CONTENT_TYPE, 4: self._key.public_key(),
                      15: {1: self.log_id, 2: self.log_id}}

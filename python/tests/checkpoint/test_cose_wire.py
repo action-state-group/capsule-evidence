@@ -503,9 +503,9 @@ def test_encode_checkpoint_claims_uses_id_spec_field_names(signer: LocalKeypairS
     claims = encode_checkpoint_claims(cp, peak_hashes)
     assert claims["kind"] == WIRE_KIND == "cll-checkpoint"
     assert claims["log_size"] == cp.mmr_size
-    # Conformant commitment -- NOT cp.root: the
-    # ordered peak-hash list, canonical-CBOR-encoded, not the bagged fold.
-    assert claims["commitment"] == mmr_core.commitment_object(peak_hashes)
+    # Conformant commitment -- NOT cp.root: the ordered peak-hash list (-04,
+    # checkpointed-local-log 0.18: the peaks concatenated, tallest first), not the bagged fold.
+    assert claims["commitment"] == b"".join(peak_hashes)
     assert mmr_core.root_from_peaks(peak_hashes).hex() == cp.root  # still recoverable from it
     assert claims["prev_size"] == cp.prev_size
     assert claims["prev_commitment"] == b""

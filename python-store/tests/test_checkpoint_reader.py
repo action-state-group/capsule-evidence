@@ -104,3 +104,22 @@ def test_a_claims_map_nested_past_go_s_sixteen_levels_is_pinned_as_a_go_departur
     for name in ("extra-depth-17", "cadence-depth-17"):
         assert parity.python_verdict(CASES[f"{label}-claims-{name}"]) == "accept"
         assert parity.departure(f"{label}-claims-{name}")[0] == "accept"
+
+
+def test_the_04_commitment_is_read_and_the_01_one_still_is():
+    """checkpointed-local-log 0.18 writes the commitment as the peaks concatenated (-04);
+    a checkpoint it or an earlier release wrote as the CBOR array (-01) is still read."""
+    for name in ("base-04-first", "base-04-second", "base-first", "base-second"):
+        assert parity.python_verdict(CASES[name]) == "accept", name
+
+
+@pytest.mark.parametrize("name", [
+    "first-claims-04-commitment-one-byte-short",
+    "first-claims-04-commitment-extra-peak",
+    "second-claims-04-commitment-one-byte-short",
+    "second-claims-04-commitment-extra-peak",
+    "second-claims-04-commitment-with-01-prev-commitment",
+    "second-claims-04-01-commitment-with-prev-commitment",
+])
+def test_a_04_commitment_of_the_wrong_length_or_mixed_with_the_01_form_is_refused(name):
+    assert parity.python_verdict(CASES[name]) != "accept"

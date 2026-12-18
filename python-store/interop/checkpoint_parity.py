@@ -27,7 +27,10 @@ from datetime import datetime, timedelta, timezone
 
 import cbor2
 
+from cll.checkpoint import cose_wire
+
 import capsule_evidence_store as eb
+from capsule_evidence_store import _cll
 from capsule_evidence_store._cll import read_checkpoint
 
 LOG_KEY = eb.Ed25519Signer(hashlib.sha256(b"checkpoint parity: log key").digest())
@@ -36,6 +39,7 @@ GO_ISSUE = "https://github.com/action-state-group/checkpointed-local-log/issues/
 _MUST_IGNORE = "-01 The Checkpoint: other claims MAY be present; verifiers MUST ignore claims they do not understand"
 _PROOF_CLAIM = "-01 defines no consistency_proof claim (the proof is made available with the checkpoint or on request); ignored"
 _ENCODING = "RFC 8949 §3, §4: valid CBOR; RFC 9052 §9 requires deterministic encoding of the Sig_structure only"
+_UNPROTECTED = "RFC 9052 §3.1: crit only in the protected header, a label in one bucket, header parameters of their types"
 _PEAKS = "-01 Commitment Representation: the peak list of the MMR at that size"
 #: (case name, without its first-/second- prefix when the departure holds for
 #: both checkpoints, the spec's verdict, the basis).
@@ -61,7 +65,11 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("protected-indefinite", "accept", _ENCODING),
     ("outer-payload-long-length", "accept", _ENCODING),
     ("outer-unprotected-noncanonical-empty", "accept", _ENCODING),
-    ("outer-unprotected-label", "accept", "-01 Witnessing: a countersignature in the unprotected header"),
+    # checkpointed-local-log Go v0.10.0 (#341, #346) reads nothing in the unsigned unprotected
+    # header and accepts whatever it holds, where RFC 9052 §3.1 refuses these.
+    ("unprotected-crit", "refuse", _UNPROTECTED),
+    ("unprotected-kid-again", "refuse", _UNPROTECTED),
+    ("unprotected-iv-text", "refuse", _UNPROTECTED),
     ("claims-issued-at-lowercase", "accept", "RFC 3339 §5.6 NOTE: t and z may be lower case"),
     ("claims-issued-at-leap-second-1990", "accept", "RFC 3339 §5.7, §5.8: 23:59:60 UTC on a leap-second day"),
     ("claims-issued-at-leap-second-1990-offset", "accept", "RFC 3339 §5.8: the same leap second at -08:00"),
@@ -111,7 +119,20 @@ def sign(protected: bytes, payload: bytes, *, unprotected=None, tag: int | None 
     return cbor2.dumps(cbor2.CBORTag(tag, body) if tag is not None else body)
 
 
-def base_book():
+def base_book(form_04: bool = False):
+    """Two checkpoints of one log, in the form the store writes (-01: the commitment a CBOR
+    array of peaks, the consistency proof a map), or with ``form_04`` in the -04 form
+    checkpointed-local-log 0.18 writes by default (the peaks concatenated)."""
+    real = _cll.encode_checkpoint_claims
+    if form_04:
+        _cll.encode_checkpoint_claims = lambda *a, **k: cose_wire.encode_checkpoint_claims(*a, **{**k, "legacy": False})
+    try:
+        return _base_book()
+    finally:
+        _cll.encode_checkpoint_claims = real
+
+
+def _base_book():
     clock = [datetime(2026, 10, 12, tzinfo=timezone.utc)]
 
     def now():
@@ -140,6 +161,29 @@ def cases() -> dict[str, bytes]:
     out: dict[str, bytes] = {"base-first": first.statement, "base-second": second.statement}
     for label, cp in (("first", first), ("second", second)):
         out.update(mutations(label, cp, second))
+    first04, second04 = base_book(form_04=True)
+    out.update({"base-04-first": first04.statement, "base-04-second": second04.statement})
+    out.update(mutations_04("first", first04))
+    out.update(mutations_04("second", second04))
+    return out
+
+
+def mutations_04(label: str, cp) -> dict[str, bytes]:
+    """The -04 commitment (the peaks concatenated, tallest first): one change each.
+    The two forms are never mixed in one statement."""
+    out: dict[str, bytes] = {}
+    prot, claims = parts(cp.statement)
+
+    def case(name: str, changed: dict) -> None:
+        out[f"{label}-claims-04-{name}"] = sign(cbor2.dumps(prot), canonical(changed))
+
+    case("commitment-one-byte-short", dict(claims, commitment=claims["commitment"][:-1]))
+    case("commitment-extra-peak", dict(claims, commitment=claims["commitment"] + b"\x00" * 32))
+    if claims["prev_commitment"]:
+        old = cbor2.dumps([claims["prev_commitment"][i:i + 32] for i in range(0, len(claims["prev_commitment"]), 32)])
+        case("commitment-with-01-prev-commitment", dict(claims, prev_commitment=old))
+        new = cbor2.dumps([claims["commitment"][i:i + 32] for i in range(0, len(claims["commitment"]), 32)])
+        case("01-commitment-with-prev-commitment", dict(claims, commitment=new))
     return out
 
 
