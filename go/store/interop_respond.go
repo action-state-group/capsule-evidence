@@ -237,6 +237,14 @@ type RespondOptions struct {
 	// sealed, with no book lock held, but Release waits until it returns: keep it
 	// quick, and do not call back into the Book.
 	OnRefusal func(requestDigest, decidedReason, sentReason string)
+	// OpenPayloads are the record ids whose payload the holder opens to
+	// every requester, authenticated or not, and only by record_payload/1
+	// over a record subject (DerivationRecordPayload); nothing else answers
+	// that derivation. It opens no other derivation, subject form or record,
+	// and overrides nothing: a record the book never serves, a private
+	// record (ConductPacks), the budgets and the refusal policy still apply,
+	// and an id outside it is refused as an unknown id is.
+	OpenPayloads []string
 	// ConductPacks are the pack ids the book's owner holds as conduct packs
 	// (BundleRequest.ConductPacks). A record that cites one, whatever its type
 	// and whoever sealed it, is treated like the holder's other private
@@ -465,6 +473,10 @@ type gate struct {
 	// named is the servable records a record, exchange or correlation
 	// subject names.
 	named func(Subject) []Header
+	// openPayloads is RespondOptions.OpenPayloads.
+	openPayloads []string
+	// profile is the profile the request names; decide sets it.
+	profile string
 }
 
 // effectivePolicy is the member the sharing switches and a held disclosure
@@ -516,6 +528,9 @@ func askToken(req EvidenceRequest) string {
 // standard_history/1 card, answers them.
 func (g gate) authorized(req EvidenceRequest) bool {
 	switch {
+	case req.Derivation == DerivationRecordPayload:
+		// Only the holder's opening of the record, to any requester.
+		return g.payloadOpen(req)
 	case req.Derivation == DerivationStandardHistory:
 		// Counts only, the same for every requester it is answered to
 		// (SH §3): any authenticated requester, whatever the tier; never
@@ -552,6 +567,11 @@ func (g gate) responderPolicy(mayIssue bool) evidencerequest.Policy {
 			if name == DerivationStandardHistory {
 				return []SubjectKind{SubjectFullHistory}, g.standardHistory
 			}
+			if name == DerivationRecordPayload {
+				// Registered under one profile only: under any other it is
+				// derivation_unsupported, before authorization.
+				return []SubjectKind{SubjectRecord}, g.profile == recordPayloadProfile
+			}
 			entry, ok := g.derivations[name]
 			return entry.def.Forms, ok && entry.subjectForm == ""
 		},
@@ -580,6 +600,7 @@ type decision struct {
 // when that is what is needed, the decision says NeedAnchor and the caller
 // decides again after issuing one.
 func decide(view evidencerequest.View, check requestCheck, g gate, now time.Time, mayIssue bool) decision {
+	g.profile = check.request.Profile
 	d := decision{Resolution: evidencerequest.Decide(view, check.request, g.responderPolicy(mayIssue), now)}
 	if entry, ok := g.derivations[check.request.Derivation]; ok && d.Reason == "" {
 		d.def = &entry
@@ -641,7 +662,7 @@ func (a *answer) run() (Reply, error) {
 	// every other ask of an unauthenticated requester counts against the one
 	// bucket they share.
 	unlisted := !pack.answers(RelationshipStranger, string(req.Subject.Kind)) && !pack.answers(RelationshipStranger, req.Derivation)
-	if hostPack {
+	if hostPack || req.Derivation == DerivationRecordPayload {
 		// What is asked for is the derivation when there is one: a listed
 		// subject form does not make an unlisted card free.
 		unlisted = !pack.answers(RelationshipStranger, askToken(req))
@@ -681,7 +702,7 @@ func (a *answer) run() (Reply, error) {
 	a.seal = a.statement.Relationship != RelationshipStranger
 	a.statement.Deal = a.opts.stapleDeal
 	_, isCLL := b.commitments.(cllMaterialSource)
-	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, pack: pack, hostPack: hostPack, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.hasStandardHistory()), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named}
+	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, pack: pack, hostPack: hostPack, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.hasStandardHistory()), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named, openPayloads: a.opts.OpenPayloads}
 	d := decide(view, check, g, a.now, a.seal)
 	if d.NeedAnchor {
 		b.mu.Lock()
@@ -725,6 +746,9 @@ func (a *answer) run() (Reply, error) {
 	if built.declined {
 		return a.refuse(ReasonPolicyDeclined, "")
 	}
+	if built.payloadGone {
+		return a.refuse(payloadRefusal(view, req, a), "")
+	}
 	if req.Deadline != "" {
 		if deadline, _ := evidencerequest.ParseRequestTime(req.Deadline); b.clock().After(deadline) {
 			return a.refuse(ReasonDeadlineUnmet, "")
@@ -751,8 +775,17 @@ func (a *answer) run() (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	reply, err := evidencerequest.EncodeReply(a.request.MediaType, &envelope, nil)
+	if err != nil {
+		return Reply{}, err
+	}
+	if req.Derivation == DerivationRecordPayload && len(reply.Octets) > payloadReplyLimit {
+		// The payload travels encoded (base64url in JSON) beside its
+		// material, so the limit a requester applies is to these octets.
+		return a.refuse(limitReason(req.Profile), "")
+	}
 	a.statement.Outcome, a.statement.Anchor, a.statement.ArtifactDigest = OutcomeArtifact, envelope.Anchor.Digest, envelope.ArtifactDigest
-	return evidencerequest.EncodeReply(a.request.MediaType, &envelope, nil)
+	return reply, nil
 }
 
 // issueAnchorLocked issues an anchor meeting check's freshness floor unless one

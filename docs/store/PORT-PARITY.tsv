@@ -74,6 +74,7 @@ package	kind	symbol	feature	rust	python
 .	func	VerifyLeaf	indexes	ported	frozen #637
 .	func	VerifyOpening	originals-and-stores	frozen #640	ported
 .	func	VerifyOpenings	shelf	ported	ported
+.	func	VerifyRecordPayloadReply	request-reply-respond	frozen #2128	frozen #2129
 .	func	VerifyReportCoverage	window-books	frozen #798	frozen #799
 .	func	VerifyStampProof	shelf	ported	ported
 .	func	VerifySubjectBundle	subject-convention	ported	frozen #1013
@@ -278,6 +279,7 @@ package	kind	symbol	feature	rust	python
 .	type	Reconciliation	reconcile-halves	frozen #644	frozen #643
 .	type	Record	originals-and-stores	ported	ported
 .	type	RecordOutcome	shelf	ported	ported
+.	type	RecordPayloadReply	request-reply-respond	frozen #2128	frozen #2129
 .	type	RecordSource	indexes	ported	frozen #637
 .	type	Refusal	request-reply-respond	ported	ported
 .	type	Registrar	substrates	frozen #650	frozen #649
@@ -389,6 +391,7 @@ package	kind	symbol	feature	rust	python
 .	var	ErrOverLimit	sentinel-errors	not needed	not needed
 .	var	ErrRefused	sentinel-errors	not needed	not needed
 .	var	ErrReleased	sentinel-errors	not needed	not needed
+.	var	ErrReplyUnverified	sentinel-errors	not needed	not needed
 .	var	ErrStaleRound	disclosure-policy	not needed	not needed
 .	var	ErrUnavailable	sentinel-errors	not needed	not needed
 .	var	ErrUnsupported	sentinel-errors	not needed	not needed

@@ -169,6 +169,10 @@ type sentRequest struct {
 	digest    string
 	request   EvidenceRequest
 	floorTime time.Time
+	// payloadHeader is the canonical record header a record_payload/1
+	// requester holds (VerifyRecordPayloadReply); nil for a book's own
+	// request, which holds none.
+	payloadHeader []byte
 }
 
 func (b *Book) sentLocked(requestRecordID string) (sentRequest, error) {
@@ -386,6 +390,9 @@ func verifyEnvelopeContent(sent sentRequest, e Envelope, keys ResponderKeys) ([]
 				return nil, nil, fmt.Errorf("%w: anchor_match: the anchor does not state a time meeting the floor", ErrInvalid)
 			}
 		}
+	}
+	if req.Subject.Kind == SubjectRecord && req.Derivation == DerivationRecordPayload {
+		return verifyRecordPayload(e, keys.Checkpoint, sent.payloadHeader)
 	}
 	return verifyAnchorInclusion(req, e, keys.Checkpoint)
 }
