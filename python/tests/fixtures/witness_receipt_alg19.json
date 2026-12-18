@@ -1,0 +1,19 @@
+{
+  "note": "Captured 2026-12-18 from https://witness.agentactioncapsule.org (capsule-anchor v0.3.0) for one checkpoint of a throwaway one-entry log; the receipt's protected header carries COSE alg -19. Content-free: a checkpoint holds a size and hashes.",
+  "checkpoint": {
+    "log_id": "0b0074404def20348c66b06a9d743650f12276cc3a159f1abe394f65b84ddb51",
+    "mmr_size": 1,
+    "root": "8e1032c45761137d96cb78a7a6fe84d204bef29bc7ab600bf25e21d07f962b4a",
+    "prev_size": 0,
+    "prev_root": "",
+    "key_id": "d1889a37a261a82f8d26193d6db999b863865a1cedae27a5b265781b702de328",
+    "timestamp": "2026-12-18T00:43:14Z"
+  },
+  "record": {
+    "ts_url": "https://witness.agentactioncapsule.org",
+    "entry_hash": "7b79b81155a2b16d77ab6bf9dc6af40f95bcae6fef37599e9512076ae2e53c58",
+    "receipt_b64": "0oRYtqUBMhkBiwEPowF4JmRpZDp3ZWI6d2l0bmVzcy5hZ2VudGFjdGlvbmNhcHN1bGUub3JnAnhAN2I3OWI4MTE1NWEyYjE2ZDc3YWI2YmY5ZGM2YWY0MGY5NWJjYWU2ZmVmMzc1OTllOTUxMjA3NmFlMmU1M2M1OAYaaySBogRQMTlhOWFiM2UwMmZhZDU1YzoAAQABggBYICTtVPrcHLliuG46nr9DzclPsTM5lPD6KE38f4ZJXwGToRkBjKEggVkBYIMaAAEscBoAASxvilggvGBHO7M+gkUnZgPDwsc/5uEODMmDvD0YC94gXQkQM1VYIJbecX71Q7jCrajxq4MDr+0o9PEpsYBLoK0N2GQjbGTOWCAlkoup62VijSzr1MrNoMan4dR/A1q2NKNQHAKnQot7U1gg0NzbbKRLfEfo8JtH/+52QiEok7zYpN0f7faf5Yv+68tYII/alyorcxUuE1YnoOEK5wQ1nQbHuwvWILP4XV+qpCFKWCBbbsn3pcGgFyb+E/vtAzgku5oQsRWE8OEfy1Wgej2JNVggQpEdja8jkxeyOFELVDy3O8/M0g3OACkA6RgMHBDqPvpYIEDYJdtevNOjjBrFpcbU85BEkslm6CaN9pHu5ma9Xb3MWCB1UAt6fduPCv82FqFjMdhhdUpoKBjalBHrgTBLiUUcMlgggG1ihnqCH1sOx5WewIaxTj/iDni1/PFrMojqrLgN6E72WED4h+TWGCVKQyhQOMkJzGF/d6UqAshxw4bL5kFiaWFnO2kOCQuDsp2rw/krlThpMGHY/un1jy+cAfoJ6HkcnOQN",
+    "leaf_index": 76911,
+    "tree_size": 76912
+  }
+}
