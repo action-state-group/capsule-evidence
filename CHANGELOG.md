@@ -76,6 +76,14 @@ The marks now live in `WitnessState.Marks` ([checkpointed-local-log#360](https:/
 
 On the plain https binding (the public witness the docs name), `cll checkpoint publish` and `status` printed only `state: pending` with the fixed pending line when an attempt was not reached, timed out or was refused, and the generic "operation failed" line for a checkpoint cut for another endpoint. They now say what the last attempt got (not reached or no valid reply, timed out, or the HTTP status), whether it is tried again, and, for a checkpoint with no delivery to the profile's witness, that it has none. Response bodies, tokens and endpoint paths stay out of the text, as on the `scrapi+https://` binding. ([#975](https://github.com/action-state-group/capsule-evidence/issues/975))
 
+### Added (docs): design note on why a cll-binding witness Receipt cannot pass History `anchor_witnessed`
+
+`docs/design/history-anchor-witnessed.md` traces the spec text (interop profile v1 §6.2.2), the producer and the reader for `anchor_witnessed`, and recommends keeping the check, documenting that a cll-binding witness does not witness a History anchor, and giving the public witness a registration whose leaf is the anchor. ([#993](https://github.com/action-state-group/capsule-evidence/issues/993))
+
+### Fixed (docs): the History `anchor_witnessed` design note names this repository as the home of `capsulectl`
+
+`docs/design/history-anchor-witnessed.md` said `capsulectl` lives in capsule-emit; it is this repository's `capsulectl/` (capsule-emit is an older name for the same repository). The hand-off now names capsule-evidence for the verifier text and documentation. ([#993](https://github.com/action-state-group/capsule-evidence/issues/993))
+
 ## 0.24.0 — 2026-12-17
 
 ### Fixed (python): a Receipt with COSE alg -19 from the public witness verifies, pinned by a real capture
@@ -151,6 +159,84 @@ For a file ledger too, when `CAPSULE_WITNESS_DIRECTORY` holds a key for a witnes
 ### Changed (python): the SQL ledger uses checkpointed-local-log's public identity API (#712, part)
 
 The SQLite and MySQL ledgers compare databases with `database_identity` from `cll.log.<backend>` and check the log's id, and no longer read CLL's private `_connection`.
+
+### Fixed (examples): the A2A task-evidence reference derives the evidence ID under RFC 8785, and its positive vector's `taskBinding` is checked against the returned Task
+
+`examples/a2a-task-evidence` hashed the Task Evidence payload with Python's sorted-key `json.dumps(ensure_ascii=True)`, which is not RFC 8785: non-ASCII text, a number written `1.0`, or member names above U+FFFF gave a different evidence ID than a JCS binding. It now uses RFC 8785, the CPB `jcs` canonicalization the profile declares. New `test_canonicalization.py` pins seven cases from an outside cross-binding vector set ([a2aproject/A2A#2576](https://github.com/a2aproject/A2A/issues/2576)); its digests are computed from `vectors/canonicalization_payload.json`, a fixed copy of the earlier positive payload, so regenerating the vector does not move them.
+
+The positive vector's `taskBinding: PASS` held by construction: the server let the SDK pick the response Artifact's id while the sealed payload recorded `response`, and the demo and tests took the observed ids from the bundle under check. The server now sets the Artifact id it commits, `run_demo.py`, `make_tamper_vector.py` and `test_flow.py` build the observed context from the returned Task (`verifier.observe_task`), with the authority and the authorized signer key taken from the verifier's own configuration, not from the bundle, and both vectors are regenerated. A test fails when the returned response Artifact id differs from the committed one. ([#878](https://github.com/action-state-group/capsule-evidence/issues/878))
+
+### Added (capsulectl): `docs/EXTENSION-SEAM.md` names the two places a plugin of your own plugs in, with vectors and tests
+
+A plugin that reads evidence and decides or reports on it plugs in at one of two points that already exist: a check plugin (`check-plugin/v0`) before an action, and a `capsulectl-<name>` plugin (`cli-plugin/v1`) after the work whose result `publish` seals, chained to the record it is about. The new document says what each receives and returns and how the core records it. `capsulectl/schemas/extension-seam-vectors` holds the sealed-answer and request vectors; a new test runs an out-of-tree launcher through the second point and verifies what it published. No contract changes. ([#598](https://github.com/action-state-group/capsule-evidence/issues/598))
+
+### Removed (go store, python store, capsulectl): the agent-action-capsule `standardhistory` import and the old Standard History API; a standard_history card is derived and checked only by what the host registers ([#848](https://github.com/action-state-group/capsule-evidence/issues/848) part 2, [#962](https://github.com/action-state-group/capsule-evidence/issues/962))
+
+Part 1 ([#849](https://github.com/action-state-group/capsule-evidence/pull/849)) added the neutral seams; evidencebook owns `standardhistory`, so the stores and capsulectl no longer import it. This is a breaking change for a host still on the old API; move to the seams first.
+
+- Go store: removed `StandardHistorySource` and `Config.StandardHistory`, `DeriveStandardHistory`, `DisclosurePolicy.StandardPolicy`, `CheckStandardHistoryMaterial` with `StandardHistoryMaterial` and `DealMapping`, and the `AsOf` field of `StandardHistoryAnchor` (its `Anchor`, `AnchorTime` and `FirstCheckpointTime` stay). A book serves `standard_history/1` only through a registered `CardDerivation`. `CheckStaple` has no checker, so it never passes a `standard_history/1` or `/3` card (`ErrNoCardChecker`); `CheckStapleWith` is the way. `VerifyHandedMaterial` stays. `DerivationStandardHistory` and `DerivationStandardHistory3` are plain strings.
+- Python store: removed `StandardHistorySource`, `Book(standard_history=)` and `derive_standard_history`; `check_staple` without a checker raises `CardNotCheckedError` for a `standard_history/1` or `/3` card instead of running a built-in check.
+- capsulectl: `verify --history` has no built-in check of a `standard_history/1`, `/3`, `/4` or `/5` card. A card whose token no plugin declares is not checked: NOT_ACCEPTED with nothing failed, exit 3, as the checker contract says. A declared checker decides as before.
+
+The shared reply vectors (`go/store/testdata/standard-history-respond/vectors.json`) and staple vectors are unchanged byte for byte; the store's tests serve fixed cards from a registered function, kept in `cards.json` beside the vectors. Fixes [#962](https://github.com/action-state-group/capsule-evidence/issues/962).
+
+### Added (adapters): `adapters/dapr` and `adapters/buzz`, the Dapr workflow-history adapter (Go) and the Buzz event adapter (Python), folded in with their history
+
+The standalone `capsule-emit-dapr` and `capsule-emit-buzz` repositories now live as folders, each with its own check script and a path-filtered CI workflow (`adapter-dapr`, `adapter-buzz`). The Go module is `github.com/action-state-group/capsule-evidence/adapters/dapr`; the Python package keeps the name `capsule-emit-buzz`. The Dapr adapter emits format 4 (draft -05) through `emit.Build` and binds `effect.response_digest` to a JSON digest of the workflow's result, where the standalone repository emitted format 2 (draft -02) and used the signature-chain head; a completed workflow with no result in its history is `dispatched`. Capsule IDs it produced before differ from the ones it produces now. No release has been made from the folders. New pages: `docs/adapters/dapr-go.md` and `docs/adapters/buzz.md`, linked from `docs/adapters/README.md`. ([#856](https://github.com/action-state-group/capsule-evidence/issues/856))
+
+### Changed (capsulectl): carry the capsule-cli changes made after the copy (through capsule-cli cea2a075); a ledger record whose producer key was purged reads as could not check, not failed
+
+capsulectl carries the capsule-cli `cli/` changes after f34d7ab3: the `verdict_counts` read and envelope-FAIL rule (fb893435), `ask` over HTTP and its signed ask and poll (7b84300b, 035853c4), the empty-history Bundle and unverified-checkpoint gate (d94cb088), an unmatched countersign signer never reported independent (b435d528), a ledger profile resolving stored ML-DSA keys so an unlisted signer is could not check (44e189a1, capsule-cli#809) and the untrusted-signer wording (930e75f7). A ledger record whose stored producer key was purged or never kept, read with no key supplied or none that matches, now reads as could not check (exit 3) with its own sentence instead of failed; a wrong stored key stays failed. capsulectl pins `capsule-evidence/go` at the commit with `artifact.ErrKeyUnresolvable` until a `go/v*` tag carries it. ([#880](https://github.com/action-state-group/capsule-evidence/issues/880), [#909](https://github.com/action-state-group/capsule-evidence/issues/909))
+
+### Changed (capsulectl): a plugin declares `ledger_offline` itself, in place of a list of names in the core
+
+The handshake (`cli-plugin/v1`) gains an optional boolean member `ledger_offline`: the plugin's own word that it never reads or writes a profile's log, so a read-only ledger profile does not stop it. The core no longer carries a list of plugin names (`contract`, `discover`, `judge`, `calibration`, `map`, `settlement`), and its help groups no longer name them. A plugin without the member is refused on a ledger profile, and the refusal now says to install the plugin's current release. A plugin built on the host package sets `PluginMetadata.LedgerOffline`. `docs/PLUGINS.md` and the skill's plugin reference are updated.
+
+Upgrade: when you upgrade capsulectl, also install the current release of `contract`, `discover`, `judge`, `calibration`, `map` and `settlement` if you use them (`capsulectl plugin install`). An older installed copy is refused on a ledger profile until you do. In `--help`, a discovered `settlement` plugin is listed under Expert (it was under Verify) and `result` under Expert (it was under Record). ([#903](https://github.com/action-state-group/capsule-evidence/issues/903))
+
+### Changed (go/artifact): a purged producer key with only another signer's key supplied is `artifact.ErrKeyUnresolvable`
+
+A store opened with `artifact.ResolveStoredKeys()` now reports `artifact.ErrKeyUnresolvable` ("no key to check this signature with") from `Get` of an ML-DSA record whose stored `producer_public_key` was purged when the caller supplies no key or only keys that do not match the signature's kid, as AAC's Key discovery requires ("unresolved, a failure distinct from an invalid signature"). It still matches `artifact.ErrInvalid`. A wrong stored key, an altered capsule and a matching key whose signature fails stay `artifact.ErrInvalid` alone. ([#919](https://github.com/action-state-group/capsule-evidence/issues/919))
+
+### Changed (docs): the OpenTelemetry options page quotes the quickstarts in `examples/otel/`, and its checker reads them there
+
+`docs/otel/README.md` quoted the quickstarts from the `capsule-examples` repository at a pinned commit and told Option N readers to run from a `capsule-examples` checkout. Every quoted quickstart block now comes from `examples/otel/` of this repository at one pinned commit, and every quickstart run command is `sh examples/otel/run.sh <option>` from the repository root. `scripts/check_otel_docs.py` checks the page against `examples/otel/` and rejects a quote of `capsule-examples` anywhere on the page. ([#922](https://github.com/action-state-group/capsule-evidence/issues/922))
+
+### Fixed (capsulectl): `http poll --wait` and `--not-before` help now name both limits
+
+The help said `--wait` never reads before the Retry-After time and then takes the final read after the window closes, and did not say that any status other than 204 ends the run. The code cuts a Retry-After or `--not-before` past the window to one second after it, and stops at `--max-retries` with the window still open, leaving the final read to the caller. Only the flag help changes; the behavior was already right. ([#927](https://github.com/action-state-group/capsule-evidence/issues/927))
+
+### Changed (capsulectl): a call starts only the plugins its command needs
+
+capsulectl no longer starts every installed plugin's metadata handshake on every run. When it builds its command tree, a core command (`profile`, `seal`, `verify`, `--version` and the rest) starts none (`verify --history` still looks for its checker plugin when it runs); `capsulectl <plugin> ...` starts that plugin alone; a command a plugin owns (`bundle`, `store init`, a checkpoint cadence, narration wording, `doctor --install-check`) starts the profile's owner alone. `--help`, `help`, completion, an unknown command, `plugin ls` and `doctor` still list every plugin. A missing or broken plugin now fails only the command that uses it. `cli.NewCommand()` still builds the tree with every plugin; `cli.NewCommandFor(args)` builds the one a process started with `args` needs, and `cmd/capsulectl` uses it. ([#934](https://github.com/action-state-group/capsule-evidence/issues/934))
+
+### Changed (python-store): admit agent-action-capsule 0.24
+
+`capsule-evidence-store` now accepts `agent-action-capsule>=0.21.0,<0.25`, so the Shelf storage interlock, which installs agent-action-capsule from its main head (0.24.0), resolves again. The store's tests pass against AAC 0.24.0. ([#936](https://github.com/action-state-group/capsule-evidence/issues/936))
+
+### Added (CI): a light evidencebook check on pull requests that change capsulectl or the stores ([#968](https://github.com/action-state-group/capsule-evidence/issues/968))
+
+The `evidencebook canary` workflow (`scripts/evidencebook-canary.sh`) builds capsulectl and evidencebook's `capsulectl-book` plugin from the pull request head and runs `capsulectl verify --history` on a `standard_history/1` card: not checked without the plugin (exit 3), accepted with it, refused under another holder's key. A change that breaks that route, or that stops evidencebook compiling against the stores, now fails here, not in evidencebook's CI after the merge.
+
+### Fixed (examples): the boundary-seal `SHA256SUMS` records the current `agent_card.json`, and a test keeps it matching
+
+`examples/a2a-ap2/boundary-seal/SHA256SUMS` still listed the hash `agent_card.json` had before the package rename changed its `documentationUrl`, so `sha256sum -c SHA256SUMS` failed on that line. The line now records the file's current hash. `test_sha256sums.py`, which the example's existing test run picks up, fails when any listed file stops matching, a listed file is missing, or one of the six files the manifest lists today loses its line. ([#971](https://github.com/action-state-group/capsule-evidence/issues/971))
+
+### Added (examples): the OpenTelemetry quickstarts and the claims dataset move here from capsule-examples
+
+`examples/otel/` holds the six OpenTelemetry quickstarts (N, 1, 2, 3, 4 and 5), their shared claims agent and checks, and the Jaeger demo; `examples/claims-dataset/` holds the fictitious claims they read. They use the `capsule-evidence` package (`capsule_evidence` imports, `capsule-evidence` command), run through `sh examples/otel/run.sh`, and run in CI on Python 3.10 and 3.13 against the latest release and this checkout (option 4, which builds from the checkout, against the checkout only). The history of both folders comes with them. ([capsule-examples#18](https://github.com/action-state-group/capsule-examples/issues/18))
+
+### Changed (docs): the OpenTelemetry agent guide is regenerated from evidencebook's otel-capsules skill
+
+The skill's maintained copy is `skills/otel-capsules/SKILL.md` in evidencebook (evidencebook-skills is archived), so `scripts/check_otel_docs.py` now pins evidencebook at 38ccbf2 and `docs/otel/agent-guide.md` is regenerated from it. The guide now links the quickstarts in `examples/otel/`. ([capsule-examples#18](https://github.com/action-state-group/capsule-examples/issues/18))
+
+### Changed (capsulectl): require the released capsule-evidence/go v0.8.1
+
+`capsulectl/go.mod` now requires `github.com/action-state-group/capsule-evidence/go v0.8.1` (tag `go/v0.8.1`, commit 7a1e3ae5) instead of a pseudo-version of it, so the capsulectl tag builds against a released library ([evidencebook#1950](https://github.com/action-state-group/evidencebook/issues/1950)).
+
+### Changed (go, capsulectl): require agent-action-capsule go v0.31.0 and checkpointed-local-log go v0.9.0
+
+The `go` and `capsulectl` modules now require agent-action-capsule/go v0.31.0 and checkpointed-local-log/go v0.9.0 (alg -19 receipts, `inference-service-history/3`). `capsulectl verify` reads an empty-history Bundle whose `checkpoint` is not an object (a string or `null`) as `INVALID` (exit 1, `checkpoint_authentication_invalid`) instead of `INCOMPLETE`, as agent-action-capsule's changelog states; a `/3` history's `detail.witness` also carries `no_receipt`, `revision` and `witness_named`. ([evidencebook#1950](https://github.com/action-state-group/evidencebook/issues/1950))
 
 ## 0.23.0 — 2026-12-14
 
