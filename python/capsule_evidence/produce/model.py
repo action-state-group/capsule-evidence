@@ -163,7 +163,7 @@ class Input:
     extensions: Sequence[Extension] = ()
     #: An opaque id every step of one decision may carry, with or without an
     #: effect; written as the top-level ``decision_id``. It only groups records.
-    decision_id: str = ""
+    decision_id: str | None = None
 
 
 @dataclass(frozen=True)

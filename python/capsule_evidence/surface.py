@@ -94,7 +94,16 @@ import hashlib
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from .core import _DEFAULT_LEDGER, EmitResult, LogEntry, ReferenceEntry, _emit_capsule, _emit_log_entry
+from .core import (
+    _DEFAULT_LEDGER,
+    _UNSET,
+    EmitResult,
+    LogEntry,
+    ReferenceEntry,
+    _emit_capsule,
+    _emit_log_entry,
+    check_decision_id,
+)
 
 __all__ = ["Capsule", "seal", "received", "who", "can", "did", "audit", "push", "log", "ReferenceEntry"]
 
@@ -386,11 +395,13 @@ def _seal_slots(members: list[_SlotMember], **kwargs: Any) -> Capsule:
     composition_references = kwargs.pop("references", None)
     # decision_id groups the steps of one decision; it names the composition,
     # so the members minted for raw payloads do not carry it.
-    composition_decision_id = kwargs.pop("decision_id", None)
+    composition_decision_id = kwargs.pop("decision_id", _UNSET)
+    if composition_decision_id is not _UNSET:
+        check_decision_id(composition_decision_id)  # before any member is written
     # trace_context, like references, belongs on the composition only: the
     # block names the action the composition records, not each member.
     composition_kwargs = dict(kwargs)
-    if composition_decision_id is not None:
+    if composition_decision_id is not _UNSET:
         composition_kwargs["decision_id"] = composition_decision_id
     span = _attach_trace_context(composition_kwargs)
     kwargs.pop("trace_context", None)

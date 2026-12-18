@@ -672,6 +672,10 @@ EFFECT_KEYS = frozenset(
 _EFFECT_STRING_KEYS = ("external_ref", "irreversibility_class", "effect_attestation")
 
 
+#: Distinguishes "no decision_id passed" from an explicit ``None``, which is refused.
+_UNSET: Any = object()
+
+
 def check_decision_id(value: Any) -> str:
     """Return ``value`` if it is a usable ``decision_id`` (a non-empty ``str``); raise otherwise.
 
@@ -744,7 +748,7 @@ def _emit_capsule_at(
     provenance_mode: ProvenanceMode | None = None,
     provenance: str | None = None,
     action_id: str | None = None,
-    decision_id: str | None = None,
+    decision_id: Any = _UNSET,
 ) -> EmitResult:
     """Emit a sealed, optionally anchored Agent Action Capsule.
 
@@ -1100,9 +1104,14 @@ def _emit_capsule_at(
     # A profile's own top-level member (e.g. a settlement record's
     # ``settlement``), committed by capsule_id like everything else. Never
     # replaces a member this function already wrote.
-    if decision_id is not None:
+    members = dict(payload_members or {})
+    if "decision_id" in members:  # the same rules, whichever way the caller supplies it
+        if decision_id is not _UNSET:
+            raise ValueError("decision_id was given both as decision_id= and as a payload member")
+        decision_id = members.pop("decision_id")
+    if decision_id is not _UNSET:
         capsule["decision_id"] = check_decision_id(decision_id)
-    for name, value in (payload_members or {}).items():
+    for name, value in members.items():
         if name in capsule or name in ("canonicalization_id", "capsule_id", "signature", "key_id"):
             raise ValueError(f"payload member {name!r} would replace a capsule member")
         capsule[name] = value

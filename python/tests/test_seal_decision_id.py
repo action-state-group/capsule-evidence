@@ -58,7 +58,7 @@ def test_without_decision_id_the_member_is_absent():
     assert "decision_id" not in seal({"a": 1}, anchor=False).capsule
 
 
-@pytest.mark.parametrize("bad", [7, True, 1.5, b"x", ["a"], {"a": 1}])
+@pytest.mark.parametrize("bad", [None, 7, True, 1.5, b"x", ["a"], {"a": 1}])
 def test_a_non_string_is_refused_not_dropped(bad):
     with pytest.raises(TypeError, match="decision_id"):
         seal({"a": 1}, anchor=False, decision_id=bad)
@@ -67,6 +67,25 @@ def test_a_non_string_is_refused_not_dropped(bad):
 def test_an_empty_string_is_refused():
     with pytest.raises(ValueError, match="decision_id"):
         seal({"a": 1}, anchor=False, decision_id="")
+
+
+def test_an_empty_id_on_a_composition_writes_no_member():
+    import capsule_evidence.surface as surface
+
+    with mock.patch.object(surface, "_emit_capsule") as emit:
+        with pytest.raises(ValueError, match="decision_id"):
+            seal(who({"a": 1}), can({"b": 2}), anchor=False, decision_id="")
+    emit.assert_not_called()
+
+
+def test_a_payload_member_decision_id_follows_the_same_rules():
+    from capsule_evidence.core import _emit_capsule
+
+    for bad in (7, "", None):
+        with pytest.raises((TypeError, ValueError), match="decision_id"):
+            _emit_capsule("x", anchor=False, payload_members={"decision_id": bad})
+    ok = _emit_capsule("x", anchor=False, payload_members={"decision_id": "purchase-7f3a"})
+    assert ok.capsule["decision_id"] == "purchase-7f3a"
 
 
 def test_a_payload_member_cannot_supply_a_second_decision_id():
@@ -133,6 +152,11 @@ def test_produce_refuses_a_non_string_and_a_duplicate_extension():
     identity = p.new_ed25519_signing_identity(bytes(range(32)))
     with pytest.raises(ValueError, match="decision id"):
         p.seal(p.SealInput(capsule=_input(decision_id=7), identity=identity))
+    with pytest.raises(ValueError, match="decision id"):
+        p.seal(p.SealInput(capsule=_input(decision_id=""), identity=identity))
+    for bad in ("7", "[1]", '""'):
+        with pytest.raises(ValueError, match="decision_id"):
+            p.seal(p.SealInput(capsule=_input(extensions=[p.Extension(name="decision_id", value=bad)]), identity=identity))
     dup = _input(decision_id="a", extensions=[p.Extension(name="decision_id", value='"b"')])
     with pytest.raises(ValueError, match="decision_id"):
         p.seal(p.SealInput(capsule=dup, identity=identity))
