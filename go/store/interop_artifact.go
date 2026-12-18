@@ -52,8 +52,8 @@ type builtArtifact struct {
 	// overLimit: the answer would carry more items than the cost policy
 	// allows; it is refused for a limit (limitReason).
 	overLimit bool
-	// payloadGone: a record_payload/1 record commits no single payload the
-	// holder still holds; it is refused (payloadRefusal).
+	// payloadGone: the payload a record_payload/1 record commits is no
+	// longer held; it is refused (payloadRefusal).
 	payloadGone bool
 }
 

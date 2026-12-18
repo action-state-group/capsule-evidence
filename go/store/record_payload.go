@@ -55,15 +55,15 @@ func (g gate) payloadOpen(req EvidenceRequest) bool {
 }
 
 // recordPayload builds the record_payload/1 answer for the record at leaf.
-// A record whose header commits no payload or several, and one whose payload
-// the holder no longer holds, are refused (payloadGone), never answered with
-// missing bytes. The payload is the derivation's declared disclosure and is
+// A record whose header commits no payload or several is declined; one whose
+// payload the holder no longer holds is refused (payloadGone), never
+// answered with missing bytes. The payload is the derivation's declared disclosure and is
 // not scanned; the preimage carried as material is, as the plain record
 // answer's artifact is.
 func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, anchor Checkpoint) (builtArtifact, error) {
 	record := view.log[leaf]
 	if len(record.Header.PayloadCommitments) != 1 {
-		return builtArtifact{payloadGone: true}, nil
+		return builtArtifact{declined: true}, nil
 	}
 	payload, err := b.ResolvePayload(ctx, record.RecordID, record.Header.PayloadCommitments[0])
 	if errors.Is(err, ErrUnavailable) {
