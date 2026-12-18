@@ -641,18 +641,22 @@ func bundleCommands() []*cobra.Command {
 			if err != nil {
 				return err
 			}
-			for i, ext := range bundleExtensions {
-				if ext.Run == nil {
-					continue
-				}
-				if len(withholdSet) != 0 && !ext.Withholds {
-					if i < len(extFlags) {
-						for _, name := range extFlags[i] {
-							if c.Flags().Changed(name) {
-								return InputError(fmt.Sprintf("--%s does not support --withhold-payload yet: it would disclose the payloads asked to be withheld; drop one of them", name))
-							}
+			// Refuse first, across every extension: one that takes the run
+			// earlier in the list must not hide another's refused combination.
+			if len(withholdSet) != 0 {
+				for i, ext := range bundleExtensions {
+					if ext.Run == nil || ext.Withholds || i >= len(extFlags) {
+						continue
+					}
+					for _, name := range extFlags[i] {
+						if c.Flags().Changed(name) {
+							return InputError(fmt.Sprintf("--%s does not support --withhold-payload yet: it would disclose the payloads asked to be withheld; drop one of them", name))
 						}
 					}
+				}
+			}
+			for _, ext := range bundleExtensions {
+				if ext.Run == nil || len(withholdSet) != 0 && !ext.Withholds {
 					continue
 				}
 				if handled, err := ext.Run(c, use); handled {

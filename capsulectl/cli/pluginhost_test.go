@@ -353,6 +353,13 @@ func TestWithholdPayloadNeverReachesAnExtensionThatDoesNotDeclareIt(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, []string{"honoring"}, ran)
 
+	// An honoring extension that takes the run first does not hide the refusal.
+	ran = nil
+	_, err = invoke(t, "", append(base, "--honoring-case", "x", "--legacy-case", "x")...)
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "--legacy-case does not support --withhold-payload")
+	assert.Empty(t, ran)
+
 	// Without the option the legacy extension runs as before.
 	ran = nil
 	_, err = invoke(t, "", "disclose", "--profile", p.Name, "--root", root, "--legacy-case", "x")

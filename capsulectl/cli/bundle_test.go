@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -328,6 +329,24 @@ func TestAssembleWithholdsOneRecordsPayload(t *testing.T) {
 	assert.True(t, matched[second.CapsuleID] && matched[root.CapsuleID], "the others are still disclosed")
 }
 
+// A checkpointed record outside the root's citation closure can be withheld
+// too, and the bundle's membership proof still passes.
+func TestAssembleWithholdsACheckpointedRecordOutsideTheClosure(t *testing.T) {
+	profile, store, log, records := threeRecordLog(t)
+	first, root := records[0], records[2]
+	bundle, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: root.CapsuleID, ClosureDepth: 0, Payloads: "selected", WithDisclosure: true, Withhold: map[string]bool{first.CapsuleID: true}})
+	require.NoError(t, err)
+	verified := aacbundle.VerifyBundle(bundle)
+	require.Equal(t, "pass", verified.PerRecordMembership.Status)
+	for _, result := range verified.Disclosures {
+		if result.CapsuleID == first.CapsuleID {
+			assert.Equal(t, "withheld", result.Status, result.Member)
+		}
+	}
+	overlay, _ := bundle["disclosures"].(map[string]interface{})
+	assert.NotContains(t, overlay, first.CapsuleID)
+}
+
 func TestAssembleRefusesWithholdOfAnUnknownRecord(t *testing.T) {
 	profile, store, log, records := threeRecordLog(t)
 	unknown := strings.Repeat("ab", 32)
@@ -369,6 +388,12 @@ func TestDiscloseWithholdPayloadFlag(t *testing.T) {
 	disclose := func(args ...string) (string, error) {
 		return invoke(t, "", append([]string{"disclose", "--profile", p.Name, "--root", id}, args...)...)
 	}
+	entries := func() string {
+		out, err := invoke(t, "", "cll", "list", "--profile", p.Name)
+		require.NoError(t, err, out)
+		return out
+	}
+	before := entries()
 	// Refusals come before anything is written or recorded.
 	for name, tc := range map[string]struct {
 		args []string
@@ -387,6 +412,7 @@ func TestDiscloseWithholdPayloadFlag(t *testing.T) {
 			assert.Contains(t, SafeError(err), tc.want)
 			_, statErr := os.Stat(path)
 			assert.True(t, os.IsNotExist(statErr), "a refused disclose writes nothing")
+			assert.Equal(t, before, entries(), "and records no disclosure")
 		})
 	}
 	// bundle and permalink do not take it.
@@ -409,4 +435,19 @@ func TestDiscloseWithholdPayloadFlag(t *testing.T) {
 	for _, result := range verified.Disclosures {
 		assert.Equal(t, "withheld", result.Status, result.Member)
 	}
+	// Withholding costs the bundle no verdict: verify says what it says of the
+	// same disclosure that withholds nothing.
+	verdict := func(path string) string {
+		out, err := invoke(t, "", "verify", "--bundle", path, "--profile", p.Name)
+		require.NoError(t, err, out)
+		var result map[string]interface{}
+		require.NoError(t, json.Unmarshal([]byte(out), &result), out)
+		v, ok := result["verdict"].(string)
+		require.True(t, ok, out)
+		return v
+	}
+	plain := filepath.Join(t.TempDir(), "plain.json")
+	out, err = disclose("--payloads", "selected", "--out", plain)
+	require.NoError(t, err, out)
+	assert.Equal(t, verdict(plain), verdict(path))
 }
