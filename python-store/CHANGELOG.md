@@ -4,6 +4,12 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.7 — 2026-12-18
+
+### Fixed (python-store): `read_checkpoint` reads the unsigned unprotected header as sent, as checkpointed-local-log Go v0.10.0 does
+
+A `crit`, a repeated `kid` or a text `iv` in the unprotected header no longer refuses a checkpoint: nothing in that header is signed or read, and only the map key rule (integer or text keys at any depth) applies there. A protected `iv` or `partial iv` on its own is now refused, as Go does. ([#1005](https://github.com/action-state-group/capsule-evidence/issues/1005))
+
 ## 0.0.6 — 2026-12-18
 
 ### Changed (python-store): require checkpointed-local-log 0.18 and agent-action-capsule 0.25; keep writing -01 checkpoints and read -04 too ([#977](https://github.com/action-state-group/capsule-evidence/issues/977))
