@@ -137,6 +137,16 @@ matching keys: a stapled card (`history_card/1`, `history_card/2` or
 `personal_history_basic/1`, takes `--holder-key`. A key flag for the other
 kind is refused (exit 2). Take every key from the party by another channel,
 never from the file being checked.
+`verify --history` with `--receipt` and `--anchor-witness-policy` reports
+`anchor_witnessed`. A Receipt from a cll-binding witness does not witness a
+History anchor (interop profile v2 §6.2.2 "The entry"), so it never passes.
+Checked against that witness's key it is a `FAIL`, whose reason says a
+cll-binding witness may have registered a different leaf; a wrong key and a bad
+signature fail the same way. A `scrapi+https://` witness's Receipt over the
+anchor passes when the policy lists that witness's key. With several Receipts,
+one that passes is enough. A cll Receipt may travel in the
+`x-standard-history-anchor-witness/v0` extension of a plugin that writes History
+cards, checked by that plugin's own `reader_witnesses` check.
 `verify --capsule` passes on exit 0 with `capsule_identity` and
 `producer_signature_and_trust` `passed`; `verify --bundle` on exit 0 with
 verdict `VALID`; `verify --history` on `ACCEPTED`.

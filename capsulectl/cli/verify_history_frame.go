@@ -121,7 +121,36 @@ func anchorWitnessed(anchor string, receipts [][]byte, policy witness.AnchorWitn
 		return anchorWitnessedView{Status: witness.AnchorNotPresent, Reason: "no --receipt was given"}
 	}
 	r := witness.CheckAnchorWitnessed(anchor, receipts, policy)
-	return anchorWitnessedView{Status: r.Status, Witness: r.Witness, WitnessedTime: r.WitnessedTime, Receipts: r.Receipts}
+	return anchorWitnessedView{Status: r.Status, Reason: anchorWitnessedFailReason(r), Witness: r.Witness, WitnessedTime: r.WitnessedTime, Receipts: r.Receipts}
+}
+
+// keyVerificationFailDetail is the verifier's Detail for a Receipt that parsed
+// but that no listed key and proof verifies over the anchor.
+const keyVerificationFailDetail = "no accepted witness key verifies the Receipt over this entry"
+
+// anchorWitnessedFailReason explains a FAIL and says nothing for any other
+// status. A wrong key, a bad signature and a different leaf fail the same
+// way, so the Receipt that parsed gets the reason without a stated cause: a
+// cll-binding witness's Receipt (interop profile §6.2.2 "The entry") is the
+// case a reader meets, and it is not tampering. A Receipt that did not parse,
+// or an anchor that is not a digest, keeps the verifier's own Detail.
+func anchorWitnessedFailReason(r witness.AnchorWitnessReport) string {
+	if r.Status != witness.AnchorFail {
+		return ""
+	}
+	var details []string
+	for _, receipt := range r.Receipts {
+		if receipt.Status != witness.AnchorFail {
+			continue
+		}
+		if receipt.Detail == keyVerificationFailDetail {
+			return "No accepted witness key verifies this Receipt over the anchor. A cll-binding witness may have registered a different leaf."
+		}
+		if receipt.Detail != "" {
+			details = append(details, receipt.Detail)
+		}
+	}
+	return strings.Join(details, "; ")
 }
 
 // FrameReport is `verify --history`'s report for an instance other than
