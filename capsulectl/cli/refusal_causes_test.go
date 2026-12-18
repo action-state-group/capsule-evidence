@@ -270,6 +270,8 @@ func TestProfileUpdateHelpDoesNotListName(t *testing.T) {
 // A hidden --name is still accepted by update, and update without --profile
 // still says what it needs.
 func TestProfileUpdateWithoutProfileKeepsItsError(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("CAPSULECTL_PLUGIN_API", "")
 	code, _, stderr := runCapsulectl(t, "profile", "update", "--name", "x")
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stderr, "profile update needs --profile NAME")
