@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ func newPayloadBook(t *testing.T, policy string, payload []byte) *payloadBook {
 	book, err := Open(context.Background(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = book.Release() })
-	record := mustAppend(t, book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-1", CounterpartyRef: "peer-1", Payloads: [][]byte{payload}})
+	record := mustAppend(t, book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-1", Payloads: [][]byte{payload}})
 	pb := &payloadBook{f: f, book: book, record: record, payload: payload, keys: responderKeys(book, 7)}
 	pb.header = pb.headerOf(t, record)
 	pb.pin = anchorPin(t, book)
@@ -98,17 +99,20 @@ func TestRecordPayloadIsTheHeldBytesForEveryRequester(t *testing.T) {
 // payload changes no other answer.
 func TestOpeningAPayloadLeavesThePlainRecordAnswer(t *testing.T) {
 	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("bytes"))
-	plain := requestIn(t, EvidenceRequest{Profile: ProfileIDv1, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
+	// The plain record is answered to its counterparty.
+	theirs := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "c", CounterpartyRef: "peer-1", Payloads: [][]byte{[]byte("q")}})
+	pb.pin = anchorPin(t, pb.book)
+	plain := requestIn(t, EvidenceRequest{Profile: ProfileIDv1, Subject: Subject{Kind: SubjectRecord, Digest: theirs.RecordID}, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
 	opts := RespondOptions{AuthenticatedRequester: "peer-1", Policy: policyWith("peers")}
 	before := mustEnvelope(t, pb.ask(t, plain, opts))
-	opts.OpenPayloads = []string{pb.record.RecordID}
+	opts.OpenPayloads = []string{theirs.RecordID, pb.record.RecordID}
 	after := mustEnvelope(t, pb.ask(t, plain, opts))
-	assert.Equal(t, pb.record.RecordID, after.ArtifactDigest)
+	assert.Equal(t, theirs.RecordID, after.ArtifactDigest)
 	assert.Equal(t, before.Artifact, after.Artifact)
 	assert.Equal(t, before.Verification, after.Verification)
 	assert.Equal(t, before.VerificationContent, after.VerificationContent)
 	// And a stranger asking the plain record of an opened id is refused as before.
-	stranger := pb.ask(t, plain, RespondOptions{OpenPayloads: []string{pb.record.RecordID}})
+	stranger := pb.ask(t, plain, RespondOptions{OpenPayloads: []string{theirs.RecordID}})
 	mustRefusal(t, stranger, ReasonNotAuthorized)
 }
 
@@ -212,43 +216,66 @@ func TestRecordPayloadIsRegisteredUnderOneProfile(t *testing.T) {
 	assert.NotNil(t, pb.ask(t, req, pb.open("", pb.record.RecordID)).Refusal)
 }
 
+// specificOr is want under the specific refusal policy, policy_declined
+// under the uniform one.
+func specificOr(policy, want string) string {
+	if policy == RefusalPolicySpecific {
+		return want
+	}
+	return ReasonPolicyDeclined
+}
+
+// The refusals of ER -04 "When the payload is not served": a withheld
+// payload is not_authorized, never a reason that says it is gone; a payload
+// deleted, or whose bytes the store no longer holds, is no_such_subject;
+// a record with no payload or two never answers.
 func TestAPayloadNoLongerHeldIsRefused(t *testing.T) {
 	ctx := context.Background()
 	for _, policy := range []string{RefusalPolicyUniform, RefusalPolicySpecific} {
 		t.Run(policy, func(t *testing.T) {
-			for _, state := range []RetentionState{Withheld, Deleted} {
+			for state, want := range map[RetentionState]string{Withheld: ReasonNotAuthorized, Deleted: ReasonNoSuchSubject} {
 				pb := newPayloadBook(t, policy, []byte("text"))
 				_, err := pb.book.SetRetention(ctx, pb.record.RecordID, state, "test")
 				require.NoError(t, err)
 				pb.pin = anchorPin(t, pb.book)
 				reply := pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID))
-				mustRefusal(t, reply, ReasonPolicyDeclined)
+				mustRefusal(t, reply, specificOr(policy, want))
 			}
-			// A record that commits no payload, or two, has no one payload.
+			// The store lost the bytes the record still says it holds.
 			pb := newPayloadBook(t, policy, []byte("text"))
+			require.NoError(t, pb.book.originals.Purge(ctx, pb.record.RecordID))
+			mustRefusal(t, pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID)), specificOr(policy, ReasonNoSuchSubject))
+			// A record that commits no payload, or two, has no one payload.
 			none := mustAppend(t, pb.book, Entry{RecordType: "note", EpistemicType: ObservedEvent, SubjectRef: "n"})
 			two := mustAppend(t, pb.book, Entry{RecordType: "note", EpistemicType: ObservedEvent, SubjectRef: "n", Payloads: [][]byte{[]byte("a"), []byte("b")}})
 			pb.pin = anchorPin(t, pb.book)
 			for _, r := range []Record{none, two} {
-				mustRefusal(t, pb.ask(t, pb.payloadRequest(t, r.RecordID, MediaTypeJSON), pb.open("", r.RecordID)), ReasonPolicyDeclined)
+				mustRefusal(t, pb.ask(t, pb.payloadRequest(t, r.RecordID, MediaTypeJSON), pb.open("", r.RecordID)), specificOr(policy, ReasonNoSuchSubject))
 			}
 		})
 	}
 }
 
+// Under a lapsed retention commitment a deleted payload is
+// retention_expired, a withheld one still not_authorized: its bytes are not
+// shown to be gone. The uniform policy says policy_declined for both.
 func TestAGonePayloadUnderALapsedCommitmentIsRetentionExpired(t *testing.T) {
 	ctx := context.Background()
-	pb := newPayloadBook(t, RefusalPolicyUniform, []byte("text"))
-	subject := Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}
-	_, err := pb.book.CommitRetention(ctx, subject, pb.f.clock.Now().Add(2*time.Second))
-	require.NoError(t, err)
-	pb.f.clock.mu.Lock()
-	pb.f.clock.t = pb.f.clock.t.Add(time.Hour)
-	pb.f.clock.mu.Unlock()
-	_, err = pb.book.SetRetention(ctx, pb.record.RecordID, Deleted, "test")
-	require.NoError(t, err)
-	pb.pin = anchorPin(t, pb.book)
-	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID)), ReasonRetentionExpired)
+	for _, policy := range []string{RefusalPolicyUniform, RefusalPolicySpecific} {
+		for state, want := range map[RetentionState]string{Deleted: ReasonRetentionExpired, Withheld: ReasonNotAuthorized} {
+			pb := newPayloadBook(t, policy, []byte("text"))
+			subject := Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}
+			_, err := pb.book.CommitRetention(ctx, subject, pb.f.clock.Now().Add(2*time.Second))
+			require.NoError(t, err)
+			pb.f.clock.mu.Lock()
+			pb.f.clock.t = pb.f.clock.t.Add(time.Hour)
+			pb.f.clock.mu.Unlock()
+			_, err = pb.book.SetRetention(ctx, pb.record.RecordID, state, "test")
+			require.NoError(t, err)
+			pb.pin = anchorPin(t, pb.book)
+			mustRefusal(t, pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID)), specificOr(policy, want))
+		}
+	}
 }
 
 // The payload is served exactly as sealed, whatever it holds: binary,
@@ -303,27 +330,51 @@ func TestACallerSealedRecordsPayload(t *testing.T) {
 	got, err := VerifyRecordPayloadReply(req, reply.Message, pb.keys, pb.pin, pb.headerOf(t, sealed))
 	require.NoError(t, err)
 	assert.Equal(t, []byte(payload), got.Payload)
-	// A requester's book, holding no header, ties it through the inline one.
+	// The preimage carries its header, so the material carries none.
 	parsed, err := ParseReply(reply.Message)
 	require.NoError(t, err)
+	for _, entry := range parsed.Envelope.Verification {
+		assert.NotEqual(t, KindRecordHeader, entry.Kind)
+	}
 	notChecked, _, err := verifyRecordPayload(*parsed.Envelope, pb.keys.Checkpoint, nil)
 	require.NoError(t, err)
 	assert.Empty(t, notChecked)
 
-	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, identified.RecordID, MediaTypeJSON), pb.open("", sealed.RecordID, identified.RecordID)), ReasonPolicyDeclined)
+	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, identified.RecordID, MediaTypeJSON), pb.open("", sealed.RecordID, identified.RecordID)), ReasonNotAuthorized)
 }
 
-// A book-sealed record commits its header by digest only: without the
-// header, a requester's book records the payload's tie as not checked.
-func TestWithoutTheHeaderThePayloadTieIsNotChecked(t *testing.T) {
+// A book-sealed record commits its header by digest only, so the answer
+// carries the header, which a requester with none of its own checks
+// against the commitment. One whose header names a counterparty the book
+// holds is refused, as the header is disclosed too.
+func TestABookSealedRecordsHeaderIsCarried(t *testing.T) {
 	pb := newPayloadBook(t, RefusalPolicySpecific, []byte("p"))
-	reply := pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID))
+	named := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "c", CounterpartyRef: "peer-1", Payloads: [][]byte{[]byte("q")}})
+	pb.pin = anchorPin(t, pb.book)
+	reply := pb.ask(t, pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON), pb.open("", pb.record.RecordID, named.RecordID))
 	parsed, err := ParseReply(reply.Message)
 	require.NoError(t, err)
-	notChecked, anchor, err := verifyRecordPayload(*parsed.Envelope, pb.keys.Checkpoint, nil)
+	e := *parsed.Envelope
+	require.Len(t, e.Verification, 4)
+	assert.Equal(t, KindRecordHeader, e.Verification[1].Kind)
+	assert.Equal(t, pb.header, e.VerificationContent[1])
+	notChecked, anchor, err := verifyRecordPayload(e, pb.keys.Checkpoint, nil)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"anchor_inclusion"}, notChecked)
+	assert.Empty(t, notChecked)
 	assert.NotNil(t, anchor)
+
+	// Without the header, or with another, the material proves nothing.
+	dropped := e
+	dropped.Verification, dropped.VerificationContent = slices.Delete(slices.Clone(e.Verification), 1, 2), slices.Delete(slices.Clone(e.VerificationContent), 1, 2)
+	_, _, err = verifyRecordPayload(dropped, pb.keys.Checkpoint, nil)
+	assert.ErrorIs(t, err, ErrInvalid)
+	swapped := e
+	swapped.VerificationContent = slices.Clone(e.VerificationContent)
+	swapped.VerificationContent[1] = pb.headerOf(t, named)
+	_, _, err = verifyRecordPayload(swapped, pb.keys.Checkpoint, nil)
+	assert.ErrorIs(t, err, ErrInvalid)
+
+	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, named.RecordID, MediaTypeJSON), pb.open("", named.RecordID)), ReasonNotAuthorized)
 }
 
 func TestTheEncodedReplyIsHeldToTheLimit(t *testing.T) {
@@ -559,7 +610,7 @@ func writeRecordPayloadVectors(t *testing.T) {
 	writeJSONFile(t, recordPayloadVectorsPath, vectors)
 }
 
-// A record with no payload or two is declined, never retention_expired,
+// A record with no payload or two never answers, never retention_expired,
 // whatever its retention commitment says: its payloads may all be held.
 func TestAPayloadCountOtherThanOneIsDeclinedUnderALapsedCommitment(t *testing.T) {
 	ctx := context.Background()
@@ -576,15 +627,14 @@ func TestAPayloadCountOtherThanOneIsDeclinedUnderALapsedCommitment(t *testing.T)
 		pb.f.clock.mu.Unlock()
 		pb.pin = anchorPin(t, pb.book)
 		for _, r := range []Record{none, two} {
-			mustRefusal(t, pb.ask(t, pb.payloadRequest(t, r.RecordID, MediaTypeJSON), pb.open("", r.RecordID)), ReasonPolicyDeclined)
+			mustRefusal(t, pb.ask(t, pb.payloadRequest(t, r.RecordID, MediaTypeJSON), pb.open("", r.RecordID)), specificOr(policy, ReasonNoSuchSubject))
 		}
 	}
 }
 
 // The book's own requester path asks record_payload/1 under the profile
-// that registers it and records the answer: fully checked when the
-// preimage carries the header, with the payload's tie not checked when the
-// header is committed by digest only.
+// that registers it and records the answer fully checked, whether the
+// preimage carries its header or commits it and the material carries it.
 func TestABookAsksForARecordPayload(t *testing.T) {
 	ctx := context.Background()
 	payload := `{"order":17}`
@@ -597,7 +647,7 @@ func TestABookAsksForARecordPayload(t *testing.T) {
 	for _, c := range []struct {
 		id         string
 		notChecked []string
-	}{{sealed.RecordID, nil}, {pb.record.RecordID, []string{"anchor_inclusion"}}} {
+	}{{sealed.RecordID, nil}, {pb.record.RecordID, nil}} {
 		sent, err := auditor.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: c.id}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, "book-payload")
 		require.NoError(t, err)
 		reply := pb.ask(t, sent.Message(), pb.open("", c.id))

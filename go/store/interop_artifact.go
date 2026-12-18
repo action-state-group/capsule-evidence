@@ -52,9 +52,9 @@ type builtArtifact struct {
 	// overLimit: the answer would carry more items than the cost policy
 	// allows; it is refused for a limit (limitReason).
 	overLimit bool
-	// payloadGone: the payload a record_payload/1 record commits is no
-	// longer held; it is refused (payloadRefusal).
-	payloadGone bool
+	// payloadRefusal: a record_payload/1 answer is refused (payloadClosed,
+	// payloadNoAnswer, payloadNotHeld; payloadReason).
+	payloadRefusal int
 }
 
 // declaredFields is the field set an artifact form may carry (NFR-2). The
