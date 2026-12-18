@@ -252,3 +252,27 @@ func TestIncompleteVerifyCapsuleNamesItsCause(t *testing.T) {
 	assert.Equal(t, 3, code)
 	assert.Equal(t, line("a required original is unavailable"), stderr)
 }
+
+// profile update selects the profile with --profile; its help does not offer
+// --name, which only create reads (#1013).
+func TestProfileUpdateHelpDoesNotListName(t *testing.T) {
+	code, stdout, _ := runCapsulectl(t, "profile", "update", "--help")
+	assert.Zero(t, code)
+	assert.NotContains(t, stdout, "--name ", "--namespace is a different flag")
+	assert.Contains(t, stdout, "--trusted-key")
+
+	code, stdout, _ = runCapsulectl(t, "profile", "create", "--help")
+	assert.Zero(t, code)
+	assert.Contains(t, stdout, "--name ")
+	assert.Contains(t, stdout, "New profile name")
+}
+
+// A hidden --name is still accepted by update, and update without --profile
+// still says what it needs.
+func TestProfileUpdateWithoutProfileKeepsItsError(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("CAPSULECTL_PLUGIN_API", "")
+	code, _, stderr := runCapsulectl(t, "profile", "update", "--name", "x")
+	assert.Equal(t, 2, code)
+	assert.Contains(t, stderr, "profile update needs --profile NAME")
+}
