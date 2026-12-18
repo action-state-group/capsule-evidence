@@ -8,7 +8,7 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ### Changed (python-store): require checkpointed-local-log 0.18 and agent-action-capsule 0.25; keep writing -01 checkpoints and read -04 too ([#977](https://github.com/action-state-group/capsule-evidence/issues/977))
 
-`capsule-evidence-store` requires `checkpointed-local-log>=0.18.0,<0.19`, `agent-action-capsule>=0.25.0,<0.26` and accepts `capsule-evidence>=0.24.0,<0.26`. It keeps writing a checkpoint's commitment as the CBOR array of peaks (-01), which agent-action-capsule's evidence-request checks read only; it reads the peaks concatenated (-04) as well, and refuses a statement that mixes the two.
+`capsule-evidence-store` requires `checkpointed-local-log>=0.18.0,<0.19`, `agent-action-capsule>=0.25.0,<0.26` and requires `capsule-evidence>=0.25.0,<0.26`. It keeps writing a checkpoint's commitment as the CBOR array of peaks (-01), which agent-action-capsule's evidence-request checks read only; it reads the peaks concatenated (-04) as well, and refuses a statement that mixes the two.
 
 ## 0.0.5 — 2026-12-17
 

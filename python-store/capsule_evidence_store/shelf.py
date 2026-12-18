@@ -18,7 +18,6 @@ interlock (``go/store/interop/shelf``) checks. CLL's tables are CLL's
 from __future__ import annotations
 
 import base64
-import functools
 import json
 import os
 import sqlite3
@@ -299,16 +298,21 @@ def _flock(path: str, timeout: float | None) -> Callable[[], None]:
 def _write_the_01_claim_form() -> None:
     """checkpointed-local-log 0.18's runner writes the -04 claim form and has no switch for the
     -01 one, which agent-action-capsule's evidence-request checks (history_card/2) read only, and
-    which the shelf vectors hold. The runner calls its module's ``checkpoint_to_cose``, so that
-    name is bound to the same function with ``legacy=True``, once."""
+    which the shelf vectors hold. The runner calls its module's ``checkpoint_to_cose`` with its
+    signer, so that name is bound once to a function that writes -01 for this module's
+    :class:`_RunnerSigner` and leaves every other signer's runner on the default."""
     current = _cll_runner.checkpoint_to_cose
-    if not getattr(current, "_legacy_01", False):
-        legacy = functools.partial(current, legacy=True)
-        legacy._legacy_01 = True  # type: ignore[attr-defined]
-        _cll_runner.checkpoint_to_cose = legacy
+    if getattr(current, "_for_runner_signer", False):
+        return
 
+    def checkpoint_to_cose(record, signer, *args, **kwargs):
+        if isinstance(signer, _RunnerSigner):
+            kwargs["legacy"] = True
+        return current(record, signer, *args, **kwargs)
 
-_write_the_01_claim_form()
+    checkpoint_to_cose._for_runner_signer = True  # type: ignore[attr-defined]
+    checkpoint_to_cose._wrapped = current  # type: ignore[attr-defined]
+    _cll_runner.checkpoint_to_cose = checkpoint_to_cose
 
 
 class _RunnerSigner:
@@ -325,6 +329,9 @@ class _RunnerSigner:
                                 canonical=True)
         signature = self._signer.sign(cbor2.dumps(["Signature1", protected, b"", payload], canonical=True))
         return cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature]), canonical=True)
+
+
+_write_the_01_claim_form()
 
 
 def _log_absent(path: str, log_id: str) -> bool:
