@@ -18,7 +18,7 @@ No action needed: the stores still write the -01 checkpoint form, checkpoints al
 
 No action needed: the checkpoints the Go store and `capsulectl` write are still the -01 form, and the shelf vectors are unchanged.
 
-`go/go.mod`, `capsulectl/go.mod` and `go/otelcollector/go.mod` require agent-action-capsule go v0.32.0, whose verifier checks `decision_id` as a string, so the frozen vector `neg-decision-id-not-string` passes again. checkpointed-local-log go v0.10.0 writes the -04 form by default and reads both (so the Go store reads -04 checkpoints too); the Go store and the logs `capsulectl` checkpoints itself (`capsulectl checkpoint`, witness re-anchoring) sign with `SignCheckpointLegacy`, the -01 form that agent-action-capsule's evidence-request checks read, so a log keeps passing them.
+`go/go.mod`, `capsulectl/go.mod` and `go/otelcollector/go.mod` require agent-action-capsule go v0.32.0, whose verifier checks `decision_id` as a string, so the frozen vector `neg-decision-id-not-string` passes again. checkpointed-local-log go v0.10.0 writes the -04 form by default and reads both (so the Go store reads -04 checkpoints too); the Go store and the logs `capsulectl` checkpoints itself (`capsulectl cll checkpoint create`, witness re-anchoring) sign with `SignCheckpointLegacy`, the -01 form that agent-action-capsule's evidence-request checks read, so a log keeps passing them.
 
 ### Added (python): `seal()` takes `decision_id`, one opaque id a multi-step decision's capsules carry at the top level, with or without an effect
 
