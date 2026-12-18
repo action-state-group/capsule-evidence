@@ -39,7 +39,6 @@ GO_ISSUE = "https://github.com/action-state-group/checkpointed-local-log/issues/
 _MUST_IGNORE = "-01 The Checkpoint: other claims MAY be present; verifiers MUST ignore claims they do not understand"
 _PROOF_CLAIM = "-01 defines no consistency_proof claim (the proof is made available with the checkpoint or on request); ignored"
 _ENCODING = "RFC 8949 §3, §4: valid CBOR; RFC 9052 §9 requires deterministic encoding of the Sig_structure only"
-_UNPROTECTED = "RFC 9052 §3.1: crit only in the protected header, a label in one bucket, header parameters of their types"
 _PEAKS = "-01 Commitment Representation: the peak list of the MMR at that size"
 #: (case name, without its first-/second- prefix when the departure holds for
 #: both checkpoints, the spec's verdict, the basis).
@@ -65,11 +64,7 @@ GO_DEPARTS: list[tuple[str, str, str]] = [
     ("protected-indefinite", "accept", _ENCODING),
     ("outer-payload-long-length", "accept", _ENCODING),
     ("outer-unprotected-noncanonical-empty", "accept", _ENCODING),
-    # checkpointed-local-log Go v0.10.0 (#341, #346) reads nothing in the unsigned unprotected
-    # header and accepts whatever it holds, where RFC 9052 §3.1 refuses these.
-    ("unprotected-crit", "refuse", _UNPROTECTED),
-    ("unprotected-kid-again", "refuse", _UNPROTECTED),
-    ("unprotected-iv-text", "refuse", _UNPROTECTED),
+    ("outer-unprotected-noncanonical-key", "accept", _ENCODING),
     ("claims-issued-at-lowercase", "accept", "RFC 3339 §5.6 NOTE: t and z may be lower case"),
     ("claims-issued-at-leap-second-1990", "accept", "RFC 3339 §5.7, §5.8: 23:59:60 UTC on a leap-second day"),
     ("claims-issued-at-leap-second-1990-offset", "accept", "RFC 3339 §5.8: the same leap second at -08:00"),
@@ -333,6 +328,8 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
     header_case("crit-not-understood", cbor2.dumps({**prot, 2: [99], 99: "x"}))
     header_case("crit-empty", cbor2.dumps({**prot, 2: []}))
     header_case("iv-and-partial-iv", cbor2.dumps({**prot, 5: b"\x00" * 16, 6: b"\x00"}))
+    header_case("iv-alone", cbor2.dumps({**prot, 5: b"\x00" * 16}))
+    header_case("partial-iv-alone", cbor2.dumps({**prot, 6: b"\x00"}))
     header_case("text-label-1-beside-alg", cbor2.dumps({**prot, "1": -8}))
     header_case("true-label-beside-alg", raw_map([*prot.items(), (True, "x")]))
     header_case("crit-lists-crit", cbor2.dumps({**prot, 2: [2]}))
@@ -343,6 +340,10 @@ def mutations(label: str, cp, second) -> dict[str, bytes]:
         out[f"{label}-unprotected-{name}"] = sign(base, payload, unprotected=unprotected)
     out[f"{label}-outer-payload-nested-indefinite"] = b"\xd2\x84" + cbor2.dumps(prot_bstr) + b"\xa0" + b"\x5f\x5f" + \
         cbor2.dumps(payload) + b"\xff\xff" + cbor2.dumps(sig)
+    for name, unprotected in (("nested-bool-key-in-crit", {2: {True: 0}}), ("nested-bool-key", {33: [{True: 0}]})):
+        out[f"{label}-unprotected-{name}"] = sign(prot_bstr, payload, unprotected=unprotected)
+    out[f"{label}-outer-unprotected-noncanonical-key"] = b"\xd2\x84" + cbor2.dumps(prot_bstr) + b"\xa1\x18\x02\x81\x01" + \
+        cbor2.dumps(payload) + cbor2.dumps(LOG_KEY.sign(cbor2.dumps(["Signature1", prot_bstr, b"", payload])))
     out[f"{label}-outer-unprotected-noncanonical-empty"] = b"\xd2\x84" + cbor2.dumps(prot_bstr) + b"\xb8\x00" + \
         cbor2.dumps(payload) + cbor2.dumps(LOG_KEY.sign(cbor2.dumps(["Signature1", prot_bstr, b"", payload])))
     out[f"{label}-outer-untagged"] = sign(prot_bstr, payload, tag=None)

@@ -226,31 +226,43 @@ def _peaks(raw: object, size: int, what: str) -> tuple[list[bytes], str]:
     return peaks, "-01"
 
 
-def _check_headers(protected: Mapping, unprotected: Mapping, trees: tuple[tuple, tuple]) -> None:
-    """RFC 9052 §3 and §3.1 over both header buckets: labels are integers or
-    texts (CBOR true is not label 1; text "1" is another label than 1), no
-    label in both buckets, crit only in the protected one, non-empty and
-    naming present labels this reader understands, IV and Partial IV not
-    both in the layer, and the common parameters of their types."""
+def _check_map_keys(tree: tuple) -> bool:
+    """Every map in the faithful form, at any depth, has only integer or text
+    keys (checkpointed-local-log -05 §The Checkpoint; a key repeated by type
+    and value is already refused by :func:`_faithful`)."""
+    if tree[0] == "map":
+        return all(key[0] in ("int", "text") and _check_map_keys(value) for key, value in tree[1])
+    if tree[0] == "array":
+        return all(_check_map_keys(member) for member in tree[1])
+    return tree[0] != "tag" or _check_map_keys(tree[2])
+
+
+def _check_headers(protected: Mapping, trees: tuple[tuple, tuple]) -> None:
+    """The header rules of RFC 9052 §3 and §3.1 on the protected header, and
+    on the unprotected one only the map key rule. The unprotected header is
+    not signed, so nothing in it is read and a witness may add to it
+    (§Witnessing): checkpointed-local-log's Go reader (v0.10.0,
+    checkUnprotectedHeader) takes it as sent, and so does this one. In the
+    protected header: labels are integers or texts (CBOR true is not label 1;
+    text "1" is another label than 1), crit is non-empty and names present
+    labels this reader understands, IV and Partial IV are absent (Go's rule:
+    they belong to encryption), and the common parameters have their types."""
     # Label types are read from the faithful forms: a true beside 1 is
     # invisible in the decoded maps.
-    for tree in trees:
-        if any(kind not in ("int", "text") for kind, _ in _labels(tree)):
-            raise _Refused("a header label is not an integer or a text")
-    if set(protected) & set(unprotected):
-        raise _Refused("a label is in both the protected and the unprotected header")
-    if 2 in unprotected:
-        raise _Refused("crit is in the unprotected header")
+    protected_tree, unprotected_tree = trees
+    if any(kind not in ("int", "text") for kind, _ in _labels(protected_tree)):
+        raise _Refused("a header label is not an integer or a text")
+    if not _check_map_keys(unprotected_tree):
+        raise _Refused("the unprotected header has a map key that is not an integer or a text")
     crit = protected.get(2)
     if 2 in protected and not (isinstance(crit, list) and crit and all(
             type(label) in (int, str) and label in protected and label in _UNDERSTOOD_LABELS for label in crit)):
         raise _Refused("crit lists a label not present or not understood")
-    layer = {**unprotected, **protected}
-    if 5 in layer and 6 in layer:
-        raise _Refused("IV and Partial IV are both present")
-    kinds = {1: (int, str), 3: (int, str), 4: (bytes,), 5: (bytes,), 6: (bytes,)}
+    if 5 in protected or 6 in protected:
+        raise _Refused("IV or Partial IV is present")
+    kinds = {1: (int, str), 3: (int, str), 4: (bytes,)}
     for label, allowed in kinds.items():
-        if label in layer and (type(layer[label]) not in allowed or label == 3 and type(layer[3]) is int and layer[3] < 0):
+        if label in protected and (type(protected[label]) not in allowed or label == 3 and type(protected[3]) is int and protected[3] < 0):
             raise _Refused(f"header parameter {label} is not of its type")
 
 
@@ -280,7 +292,7 @@ def _read(statement: bytes) -> Checkpoint:
     if not isinstance(protected, Mapping):
         raise _Refused("the protected header is not a map")
     # The unprotected header may carry a witness's countersignature (§Witnessing).
-    _check_headers(protected, unprotected, (protected_tree, message_tree[2][1][1]))
+    _check_headers(protected, (protected_tree, message_tree[2][1][1]))
     kid, cwt = protected.get(4), protected.get(15)
     # The draft: the protected header carries the algorithm and the key
     # identifier. Silent on their values and on the content type, so Go's:
