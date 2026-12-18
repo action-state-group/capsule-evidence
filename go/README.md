@@ -435,6 +435,17 @@ func run() error {
 The reference enters through `Input`, including `SealInput.Capsule` when using
 `Seal`. There is no separate reference builder or closed purpose enum.
 
+## Group the steps of one decision
+
+`Input.DecisionID` (a `*string`) carries one opaque id that every step of a multi-step decision may share, with or without an `Effect`. `Build` writes it as the top-level `decision_id`, committed to `capsule_id`, so changing it afterwards fails verification:
+
+```go
+purchase := "purchase-7f3a" // an opaque id you mint, never a user, account or session id
+input.DecisionID = &purchase
+```
+
+It only groups records: it proves nothing about completeness, and `Effect.ExternalRef` keeps its per-effect meaning. An empty string is refused, never dropped, and so is an `Extension` named `decision_id` whose value is not a non-empty string. On a composition (`BuildComposition`, or `Seal` with `Members`) the id names the composition only; the members keep their own.
+
 ## Extension members
 
 A companion document can define an additional top-level Capsule member (for
