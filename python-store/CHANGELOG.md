@@ -4,6 +4,12 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.6 — 2026-12-18
+
+### Changed (python-store): admit capsule-evidence 0.25
+
+`capsule-evidence-store` now accepts `capsule-evidence>=0.24.0,<0.26`, so it installs beside capsule-evidence 0.25.0. Its README example now runs as written, and a test runs it ([#983](https://github.com/action-state-group/capsule-evidence/issues/983)).
+
 ## 0.0.5 — 2026-12-17
 
 ### Removed (go store, python store, capsulectl): the agent-action-capsule `standardhistory` import and the old Standard History API; a standard_history card is derived and checked only by what the host registers ([#848](https://github.com/action-state-group/capsule-evidence/issues/848) part 2, [#962](https://github.com/action-state-group/capsule-evidence/issues/962))
