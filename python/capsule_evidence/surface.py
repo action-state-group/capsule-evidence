@@ -396,6 +396,12 @@ def _seal_slots(members: list[_SlotMember], **kwargs: Any) -> Capsule:
     # decision_id groups the steps of one decision; it names the composition,
     # so the members minted for raw payloads do not carry it.
     composition_decision_id = kwargs.pop("decision_id", _UNSET)
+    members_given = kwargs.get("payload_members") or {}
+    if "decision_id" in members_given:  # either way of supplying it names the composition
+        if composition_decision_id is not _UNSET:
+            raise ValueError("decision_id was given both as decision_id= and as a payload member")
+        composition_decision_id = members_given["decision_id"]
+        kwargs["payload_members"] = {k: v for k, v in members_given.items() if k != "decision_id"}
     if composition_decision_id is not _UNSET:
         check_decision_id(composition_decision_id)  # before any member is written
     # trace_context, like references, belongs on the composition only: the

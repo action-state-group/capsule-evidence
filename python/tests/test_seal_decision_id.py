@@ -78,6 +78,27 @@ def test_an_empty_id_on_a_composition_writes_no_member():
     emit.assert_not_called()
 
 
+def test_a_composition_payload_member_decision_id_names_the_composition_and_conflicts_before_any_write():
+    import capsule_evidence.surface as surface
+
+    real = surface._emit_capsule
+    minted: list[dict] = []
+
+    def spy(*args, **kwargs):
+        result = real(*args, **kwargs)
+        minted.append(result.capsule)
+        return result
+
+    with mock.patch.object(surface, "_emit_capsule", spy):
+        composed = seal(who({"a": 1}), can({"b": 2}), anchor=False, payload_members={"decision_id": "purchase-7f3a"}).capsule
+    assert composed["decision_id"] == "purchase-7f3a"
+    assert all("decision_id" not in m for m in minted if m["capsule_id"] != composed["capsule_id"])
+    with mock.patch.object(surface, "_emit_capsule") as emit:
+        with pytest.raises(ValueError, match="decision_id"):
+            seal(who({"a": 1}), anchor=False, decision_id="a", payload_members={"decision_id": "b"})
+    emit.assert_not_called()
+
+
 def test_a_payload_member_decision_id_follows_the_same_rules():
     from capsule_evidence.core import _emit_capsule
 
