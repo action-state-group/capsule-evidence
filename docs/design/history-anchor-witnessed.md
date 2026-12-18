@@ -124,3 +124,5 @@ PASS), so Sherlock's confirmation is of the what: that FAIL for a cll-binding Re
   policy (the witness's key) and only its cll Receipt for the same checkpoint reports the documented
   `anchor_witnessed` FAIL.
 - Option 2 part (capsule-anchor): the same run with a Receipt from the new route reports PASS.
+- capsule-anchor test: `POST /entries` refuses a body that is not a COSE_Sign1 and one over the size cap.
+- capsule-emit test: `verify --history` with a cll Receipt shows the new FAIL detail text.
