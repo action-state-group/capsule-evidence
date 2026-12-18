@@ -32,6 +32,7 @@ import (
 //     subject, window}, each entry {checkpoint, consistency_from_previous,
 //     position, receipts} (ER -03 §8.1.2);
 //   - standard_history/1: JCS of the card (SH §4), counts only;
+//   - record_payload/1: the one payload the record commits, as held;
 //   - a registered derivation: JCS of {anchor, derivation, evidence_stream,
 //     records, subject}, each record carrying only its digest, its position
 //     and the definition's declared fields (profile §6.5).
@@ -51,6 +52,9 @@ type builtArtifact struct {
 	// overLimit: the answer would carry more items than the cost policy
 	// allows; it is refused for a limit (limitReason).
 	overLimit bool
+	// payloadGone: a record_payload/1 record commits no single payload the
+	// holder still holds; it is refused (payloadRefusal).
+	payloadGone bool
 }
 
 // declaredFields is the field set an artifact form may carry (NFR-2). The
@@ -97,6 +101,8 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 	var built builtArtifact
 	var declared declaredFields
 	switch {
+	case req.Derivation == DerivationRecordPayload:
+		return b.recordPayload(ctx, view, leaves[0], anchor)
 	case req.Derivation == "" && req.Subject.Kind == SubjectCheckpointRange:
 		// The checkpoints at positions a through b (ER -03 §8.1.3): the
 		// artifact is the entries alone, and the envelope's anchor is the

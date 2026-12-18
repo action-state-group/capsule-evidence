@@ -405,6 +405,32 @@ func inlineHeader(capsule []byte) ([]byte, bool, error) {
 	return header, true, err
 }
 
+// capsuleBindsHeader requires the capsule (whole, or its preimage without
+// capsule_id) to commit header exactly once: as its agent_input_digest (a
+// record the book sealed), or by carrying it in RecordHeaderMember (a record
+// its caller sealed). header is the record header's canonical bytes. It does
+// not check the capsule's own identity; its callers do.
+func capsuleBindsHeader(capsule, header []byte) error {
+	var binding capsuleBinding
+	if err := json.Unmarshal(capsule, &binding); err != nil {
+		return err
+	}
+	carried, inline, err := inlineHeader(capsule)
+	if err != nil {
+		return err
+	}
+	committed := binding.ModelAttestation.ComputeAttestation.AgentInputDigest == digestBytes(header)
+	switch {
+	case inline && committed:
+		return errors.New("it commits its header twice")
+	case inline && !bytes.Equal(carried, header):
+		return errors.New("it carries a header other than its record's")
+	case !inline && !committed:
+		return errors.New("it does not commit its header")
+	}
+	return nil
+}
+
 // checkCapsuleCommitsHeader requires the capsule to verify as recordID and to
 // commit header: as its agent_input_digest (a record the book sealed), or by
 // carrying it in RecordHeaderMember (a record its caller sealed). A capsule
@@ -414,22 +440,8 @@ func checkCapsuleCommitsHeader(recordID string, capsule, header []byte) error {
 	if err != nil || !result.OK || result.CapsuleID == nil || *result.CapsuleID != recordID {
 		return fmt.Errorf("%w: capsule for %s does not verify as that id", ErrCorrupt, recordID)
 	}
-	var binding capsuleBinding
-	if err := json.Unmarshal(capsule, &binding); err != nil {
-		return fmt.Errorf("%w: capsule for %s: %v", ErrCorrupt, recordID, err)
-	}
-	carried, inline, err := inlineHeader(capsule)
-	if err != nil {
-		return fmt.Errorf("%w: capsule for %s: %v", ErrCorrupt, recordID, err)
-	}
-	committed := binding.ModelAttestation.ComputeAttestation.AgentInputDigest == digestBytes(header)
-	switch {
-	case inline && committed:
-		return fmt.Errorf("%w: capsule %s commits its header twice", ErrCorrupt, recordID)
-	case inline && !bytes.Equal(carried, header):
-		return fmt.Errorf("%w: capsule %s carries a header other than its record's", ErrCorrupt, recordID)
-	case !inline && !committed:
-		return fmt.Errorf("%w: capsule %s does not commit its header", ErrCorrupt, recordID)
+	if err := capsuleBindsHeader(capsule, header); err != nil {
+		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
 	marker, err := ReadTimeMarker(capsule)
 	if err != nil {
