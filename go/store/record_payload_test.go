@@ -360,8 +360,11 @@ func TestABookSealedRecordsHeaderIsCarried(t *testing.T) {
 	parsed, err := ParseReply(reply.Message)
 	require.NoError(t, err)
 	e := *parsed.Envelope
-	require.Len(t, e.Verification, 4)
+	// The preimage, then the header, then the CLL material.
+	require.Greater(t, len(e.Verification), 3)
+	assert.Equal(t, KindRecordPreimage, e.Verification[0].Kind)
 	assert.Equal(t, KindRecordHeader, e.Verification[1].Kind)
+	assert.Equal(t, KindCLLCheckpoint, e.Verification[2].Kind)
 	assert.Equal(t, pb.header, e.VerificationContent[1])
 	notChecked, anchor, err := verifyRecordPayload(e, pb.keys.Checkpoint, nil)
 	require.NoError(t, err)
