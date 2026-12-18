@@ -92,11 +92,6 @@ const (
 func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, anchor Checkpoint) (builtArtifact, error) {
 	record := view.log[leaf]
 	commitments := record.Header.PayloadCommitments
-	state, err := b.Retention(ctx, record.RecordID)
-	// A record that commits nothing has no retention state, and no payload.
-	if err != nil && (len(commitments) > 0 || !errors.Is(err, ErrNotFound)) {
-		return builtArtifact{}, err
-	}
 	stored, err := b.store.GetRecord(ctx, record.RecordID)
 	if err != nil {
 		return builtArtifact{}, err
@@ -109,26 +104,20 @@ func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, a
 	if err != nil {
 		return builtArtifact{}, fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, record.RecordID, err)
 	}
-	if state == Withheld || !view.disclosureClean(preimage, nil) || !inline && !view.disclosureClean(stored.Header, nil) {
+	held, err := b.heldPayload(ctx, record)
+	if err != nil {
+		return builtArtifact{}, err
+	}
+	if held.withheld || !view.disclosureClean(preimage, nil) || !inline && !view.disclosureClean(stored.Header, nil) {
 		return builtArtifact{payloadRefusal: payloadClosed}, nil
 	}
 	if len(commitments) != 1 || capsuleBindsHeader(preimage, stored.Header) != nil {
 		return builtArtifact{payloadRefusal: payloadNoAnswer}, nil
 	}
-	if state == Deleted || state == Partial {
+	if held.bytes == nil {
 		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
 	}
-	held, err := b.originals.Get(ctx, record.RecordID)
-	if errors.Is(err, artifact.ErrNotFound) {
-		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
-	}
-	if err != nil {
-		return builtArtifact{}, err
-	}
-	payload, _, present := originalBytes(held, commitments[0])
-	if !present {
-		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
-	}
+	payload := held.bytes
 	prover, err := b.commitments.(cllMaterialSource).cllProver(ctx, anchor)
 	if err != nil {
 		return builtArtifact{}, err
@@ -142,6 +131,56 @@ func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, a
 		head, items = append(head, VerificationEntry{Kind: KindRecordHeader, Digest: digestBytes(stored.Header)}), append(items, stored.Header)
 	}
 	return builtArtifact{artifact: payload, verification: append(head, verification...), material: append(items, material...)}, nil
+}
+
+// heldState is what the book holds of a record's one payload, read at one
+// moment: whether it is withheld, and its bytes when they are held (nil
+// when it is deleted or partial, or the artifact store holds no intact
+// copy of them).
+type heldState struct {
+	withheld bool
+	bytes    []byte
+}
+
+// noLiveCommitment is a time after every retention commitment's until, so
+// retentionOf reads a record's lifecycle state with no commitment holding
+// it: under a legal hold the payload's own state decides (ER -04).
+var noLiveCommitment = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+
+// heldPayload reads a record's retention state and its payload under the
+// book's lock, as ResolvePayload does, so a state set at the same time
+// cannot let bytes out that it withholds. A record that commits no payload,
+// or several, has nothing read. An artifact store that reports its copy
+// corrupt holds no intact copy: the payload is not held, never an error.
+func (b *Book) heldPayload(ctx context.Context, record Record) (heldState, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	commitments := record.Header.PayloadCommitments
+	if len(commitments) == 0 {
+		return heldState{}, nil
+	}
+	state, _, _, err := retentionOf(b.records, b.log, record.RecordID, noLiveCommitment)
+	if err != nil {
+		return heldState{}, err
+	}
+	if state == Withheld {
+		return heldState{withheld: true}, nil
+	}
+	if len(commitments) != 1 || state == Deleted || state == Partial {
+		return heldState{}, nil
+	}
+	original, err := b.originals.Get(ctx, record.RecordID)
+	if errors.Is(err, artifact.ErrNotFound) || errors.Is(err, artifact.ErrCorrupt) || errors.Is(err, artifact.ErrDigestMismatch) {
+		return heldState{}, nil
+	}
+	if err != nil {
+		return heldState{}, err
+	}
+	data, _, present := originalBytes(original, commitments[0])
+	if !present {
+		return heldState{}, nil
+	}
+	return heldState{bytes: data}, nil
 }
 
 // payloadReason is the reason a record_payload/1 refusal carries. Under the
