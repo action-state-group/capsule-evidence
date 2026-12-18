@@ -746,8 +746,9 @@ func (a *answer) run() (Reply, error) {
 	if built.declined {
 		return a.refuse(ReasonPolicyDeclined, "")
 	}
-	if built.payloadGone {
-		return a.refuse(payloadRefusal(view, req, a), "")
+	if built.payloadRefusal != 0 {
+		a.decided = payloadReason(built.payloadRefusal, view, req, gate{refusalPolicy: RefusalPolicySpecific}, a.now)
+		return a.refuse(payloadReason(built.payloadRefusal, view, req, g, a.now), "")
 	}
 	if req.Deadline != "" {
 		if deadline, _ := evidencerequest.ParseRequestTime(req.Deadline); b.clock().After(deadline) {

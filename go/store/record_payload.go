@@ -3,12 +3,16 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
+	"time"
+
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
 // record_payload/1 (agent-action-capsule#1032) asks a different question of
@@ -30,6 +34,11 @@ const DerivationRecordPayload = "record_payload/1"
 // derivation_unsupported. Provisional: agent-action-capsule#1032 names the
 // revision that registers the derivation, and this follows it.
 const recordPayloadProfile = ProfileIDv1
+
+// KindRecordHeader is the verification-material kind of the record's
+// header in canonical bytes, carried when the preimage only commits it
+// (agent_input_digest). Provisional, as recordPayloadProfile is.
+const KindRecordHeader = "record-header"
 
 // KindRecordPreimage is the verification-material kind of the record's
 // capsule preimage in a record_payload/1 answer: the record's octets as the
@@ -54,22 +63,35 @@ func (g gate) payloadOpen(req EvidenceRequest) bool {
 	return req.Subject.Kind == SubjectRecord && slices.Contains(g.openPayloads, req.Subject.Digest)
 }
 
-// recordPayload builds the record_payload/1 answer for the record at leaf.
-// A record whose header commits no payload or several is declined; one whose
-// payload the holder no longer holds is refused (payloadGone), never
-// answered with missing bytes. The payload is the derivation's declared disclosure and is
-// not scanned; the preimage carried as material is, as the plain record
-// answer's artifact is.
+// A record_payload/1 refusal (ER -04 "record_payload/1", When the payload
+// is not served), in the order the responder decides them.
+const (
+	// payloadClosed: the payload is withheld, or the record or its header
+	// may not be disclosed: not_authorized (policy_declined under the
+	// uniform policy), never a reason that says the payload is gone.
+	payloadClosed = iota + 1
+	// payloadNoAnswer: the record binds no single header, or its header
+	// names no single payload: no_such_subject.
+	payloadNoAnswer
+	// payloadNotHeld: the holder does not hold the committed bytes:
+	// retention_expired under a lapsed retention commitment, otherwise
+	// no_such_subject.
+	payloadNotHeld
+)
+
+// recordPayload builds the record_payload/1 answer for the record at leaf:
+// the payload as held, with the preimage, the header when the preimage
+// only commits it, and the CLL material as verification material. The
+// payload is the derivation's declared disclosure and is not scanned; the
+// preimage and the header are scanned as the plain record answer's artifact
+// is, and either failing the scan refuses the whole answer. It never answers
+// with missing, partial or substituted bytes.
 func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, anchor Checkpoint) (builtArtifact, error) {
 	record := view.log[leaf]
-	if len(record.Header.PayloadCommitments) != 1 {
-		return builtArtifact{declined: true}, nil
-	}
-	payload, err := b.ResolvePayload(ctx, record.RecordID, record.Header.PayloadCommitments[0])
-	if errors.Is(err, ErrUnavailable) {
-		return builtArtifact{payloadGone: true}, nil
-	}
-	if err != nil {
+	commitments := record.Header.PayloadCommitments
+	state, err := b.Retention(ctx, record.RecordID)
+	// A record that commits nothing has no retention state, and no payload.
+	if err != nil && (len(commitments) > 0 || !errors.Is(err, ErrNotFound)) {
 		return builtArtifact{}, err
 	}
 	stored, err := b.store.GetRecord(ctx, record.RecordID)
@@ -80,8 +102,29 @@ func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, a
 	if err != nil {
 		return builtArtifact{}, err
 	}
-	if !view.disclosureClean(preimage, nil) {
-		return builtArtifact{declined: true}, nil
+	_, inline, err := inlineHeader(preimage)
+	if err != nil {
+		return builtArtifact{}, fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, record.RecordID, err)
+	}
+	if state == Withheld || !view.disclosureClean(preimage, nil) || !inline && !view.disclosureClean(stored.Header, nil) {
+		return builtArtifact{payloadRefusal: payloadClosed}, nil
+	}
+	if len(commitments) != 1 || capsuleBindsHeader(preimage, stored.Header) != nil {
+		return builtArtifact{payloadRefusal: payloadNoAnswer}, nil
+	}
+	if state == Deleted || state == Partial {
+		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
+	}
+	held, err := b.originals.Get(ctx, record.RecordID)
+	if errors.Is(err, artifact.ErrNotFound) {
+		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
+	}
+	if err != nil {
+		return builtArtifact{}, err
+	}
+	payload, _, present := originalBytes(held, commitments[0])
+	if !present {
+		return builtArtifact{payloadRefusal: payloadNotHeld}, nil
 	}
 	prover, err := b.commitments.(cllMaterialSource).cllProver(ctx, anchor)
 	if err != nil {
@@ -91,39 +134,46 @@ func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, a
 	if err != nil {
 		return builtArtifact{}, err
 	}
-	verification = append([]VerificationEntry{{Kind: KindRecordPreimage, Digest: digestBytes(preimage)}}, verification...)
-	material = append([][]byte{preimage}, material...)
-	return builtArtifact{artifact: payload, verification: verification, material: material}, nil
-}
-
-// payloadRefusal is the reason a record_payload/1 answer whose payload is
-// gone is refused: retention_expired where the subject's retention
-// commitment has lapsed (ER §4.2), policy_declined otherwise, which says
-// nothing of why.
-func payloadRefusal(view *bookView, req EvidenceRequest, a *answer) string {
-	if view.Lapsed(req.Subject, a.now) {
-		return ReasonRetentionExpired
+	head, items := []VerificationEntry{{Kind: KindRecordPreimage, Digest: digestBytes(preimage)}}, [][]byte{preimage}
+	if !inline {
+		head, items = append(head, VerificationEntry{Kind: KindRecordHeader, Digest: digestBytes(stored.Header)}), append(items, stored.Header)
 	}
-	return ReasonPolicyDeclined
+	return builtArtifact{artifact: payload, verification: append(head, verification...), material: append(items, material...)}, nil
 }
 
-// verifyRecordPayload is the requester's record_payload/1 procedure over an
-// envelope already checked for its signature, request and anchor_match: the
-// preimage is the subject, it is included under the anchor checkpoint signed
-// by the pinned checkpoint key, and, given the record header the requester
-// holds (its canonical bytes), the preimage commits that header, which names
-// exactly one payload, whose SHA-256 the artifact has. Without a header it
-// uses the header the preimage carries inline; when there is none, the
-// payload's tie to the record is not checked and it reports anchor_inclusion
-// not checked. It returns the anchor's checkpoint statement once the
-// checkpoint verified.
-func verifyRecordPayload(e Envelope, checkpointKey string, header []byte) ([]string, []byte, error) {
+// payloadReason is the reason a record_payload/1 refusal carries. Under the
+// uniform policy every one of them is policy_declined, retention_expired
+// included (ER -04: the uniform responder "does so in the first two cases").
+func payloadReason(refusal int, view *bookView, req EvidenceRequest, g gate, now time.Time) string {
+	reason := ReasonNoSuchSubject
+	switch {
+	case refusal == payloadClosed:
+		reason = ReasonNotAuthorized
+	case refusal == payloadNotHeld && view.Lapsed(req.Subject, now):
+		reason = ReasonRetentionExpired
+	}
+	if g.refusalPolicy != RefusalPolicySpecific {
+		return ReasonPolicyDeclined
+	}
+	return reason
+}
+
+// verifyRecordPayload is the requester's record_payload/1 procedure (ER -04
+// "record_payload/1", Verifying) over an envelope already checked for its
+// signature, request and anchor_match: the checkpoint is the anchor, signed
+// by the pinned checkpoint key; the preimage is the subject and is included
+// under it; the preimage binds exactly one header, carried inline or, when
+// it only commits it, in the material; that header is the one the requester
+// holds, when it holds one (canonical bytes); it names exactly one payload;
+// and the artifact is that payload. It returns the anchor's checkpoint
+// statement.
+func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]string, []byte, error) {
 	items := map[string][]byte{}
 	for i, entry := range e.Verification {
 		if _, repeated := items[entry.Kind]; repeated {
 			return nil, nil, fmt.Errorf("%w: anchor_inclusion: kind %s appears more than once", ErrInvalid, entry.Kind)
 		}
-		if !slices.Contains([]string{KindRecordPreimage, KindCLLCheckpoint, KindCLLInclusionProof, KindCLLConsistencyProof}, entry.Kind) {
+		if !slices.Contains([]string{KindRecordPreimage, KindRecordHeader, KindCLLCheckpoint, KindCLLInclusionProof, KindCLLConsistencyProof}, entry.Kind) {
 			return nil, nil, fmt.Errorf("%w: anchor_inclusion: kind %q is not one this requester implements", ErrInvalid, entry.Kind)
 		}
 		items[entry.Kind] = e.VerificationContent[i]
@@ -131,9 +181,6 @@ func verifyRecordPayload(e Envelope, checkpointKey string, header []byte) ([]str
 	preimage := items[KindRecordPreimage]
 	if preimage == nil || items[KindCLLCheckpoint] == nil || items[KindCLLInclusionProof] == nil {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the preimage, the checkpoint or the inclusion proof is not present", ErrInvalid)
-	}
-	if digestBytes(preimage) != e.Subject.Digest {
-		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the preimage is not the subject record", ErrInvalid)
 	}
 	if digestBytes(items[KindCLLCheckpoint]) != e.Anchor.Digest {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the checkpoint is not the anchor", ErrInvalid)
@@ -145,6 +192,9 @@ func verifyRecordPayload(e Envelope, checkpointKey string, header []byte) ([]str
 	if err := checkFreshnessCommitted(e, cp.Checkpoint); err != nil {
 		return nil, nil, err
 	}
+	if digestBytes(preimage) != e.Subject.Digest {
+		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the preimage is not the subject record", ErrInvalid)
+	}
 	entry, err := hex.DecodeString(e.Subject.Digest)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: subject digest", ErrInvalid)
@@ -152,19 +202,12 @@ func verifyRecordPayload(e Envelope, checkpointKey string, header []byte) ([]str
 	if err := checkCLLInclusion(cp, entry, items[KindCLLInclusionProof], items[KindCLLConsistencyProof]); err != nil {
 		return nil, nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
-	anchor := items[KindCLLCheckpoint]
-	if header == nil {
-		carried, inline, err := inlineHeader(preimage)
-		if err != nil {
-			return nil, nil, fmt.Errorf("%w: anchor_inclusion: the preimage: %v", ErrInvalid, err)
-		}
-		if !inline {
-			return []string{"anchor_inclusion"}, anchor, nil
-		}
-		header = carried
-	}
-	if err := capsuleBindsHeader(preimage, header); err != nil {
+	header, err := boundHeader(preimage, items[KindRecordHeader])
+	if err != nil {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the record header: %v", ErrInvalid, err)
+	}
+	if held != nil && !bytes.Equal(held, header) {
+		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the record header is not the one the requester holds", ErrInvalid)
 	}
 	h, err := strictHeader(header)
 	if err != nil {
@@ -176,7 +219,33 @@ func verifyRecordPayload(e Envelope, checkpointKey string, header []byte) ([]str
 	if digestBytes(e.Artifact) != h.PayloadCommitments[0] {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the payload is not the one the record commits", ErrInvalid)
 	}
-	return nil, anchor, nil
+	return nil, items[KindCLLCheckpoint], nil
+}
+
+// boundHeader is the one header the preimage binds, in canonical bytes:
+// the one it carries, or, when it only commits one, the header carried in
+// the material, which must be the one committed. A carried header that is
+// not the preimage's own is refused.
+func boundHeader(preimage, carried []byte) ([]byte, error) {
+	inlined, inline, err := inlineHeader(preimage)
+	if err != nil {
+		return nil, err
+	}
+	header := inlined
+	if !inline {
+		if carried == nil {
+			return nil, errors.New("the record only commits its header and the material does not carry it")
+		}
+		if header, err = canonicalJSON(json.RawMessage(carried)); err != nil {
+			return nil, err
+		}
+	} else if carried != nil {
+		other, err := canonicalJSON(json.RawMessage(carried))
+		if err != nil || !bytes.Equal(other, inlined) {
+			return nil, errors.New("the material carries a header other than the one the record carries")
+		}
+	}
+	return header, capsuleBindsHeader(preimage, header)
 }
 
 // RecordPayloadReply is a record_payload/1 reply that verified: the payload
