@@ -123,3 +123,22 @@ def test_the_04_commitment_is_read_and_the_01_one_still_is():
 ])
 def test_a_04_commitment_of_the_wrong_length_or_mixed_with_the_01_form_is_refused(name):
     assert parity.python_verdict(CASES[name]) != "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+@pytest.mark.parametrize("name", ["crit", "kid-again", "iv-text"])
+def test_the_unprotected_header_is_read_as_sent(label, name):
+    """The unprotected header is not signed, so nothing in it is read: a crit, a
+    repeated kid or a text iv there is accepted, as checkpointed-local-log Go
+    v0.10.0 (#341, #346) and -05 (only the map key rule applies) have it (#1005)."""
+    assert parity.python_verdict(CASES[f"{label}-unprotected-{name}"]) == "accept"
+
+
+@pytest.mark.parametrize("label", ["first", "second"])
+@pytest.mark.parametrize("name", ["unprotected-nested-bool-key-in-crit", "unprotected-nested-bool-key",
+                                  "protected-iv-alone", "protected-partial-iv-alone",
+                                  "unprotected-partial-iv-beside-protected-iv"])
+def test_the_rules_that_stay_refuse(label, name):
+    """-05: every map's keys are integers or texts, at any depth, in the
+    unprotected header too; Go refuses a protected IV or Partial IV on its own."""
+    assert parity.python_verdict(CASES[f"{label}-{name}"]) != "accept"
