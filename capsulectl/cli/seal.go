@@ -282,7 +282,7 @@ func mergeDecisionID(r *Request) error {
 		return nil
 	}
 	if r.Capsule.DecisionID != nil {
-		return InputError("--request: decision_id is set both here and in the capsule; set it in only one")
+		return InputError("--request: decision_id is set at the top level and again as DecisionID inside capsule; set it in only one")
 	}
 	r.Capsule.DecisionID = r.DecisionID
 	r.DecisionID = nil
@@ -314,7 +314,7 @@ func checkDecisionIDMember(raw []byte) error {
 			continue
 		}
 		if key != "decision_id" {
-			return InputError("--request: the member must be named exactly decision_id (lowercase, as written here)")
+			return InputError("--request: the member must be named exactly decision_id (lowercase)")
 		}
 		if seen {
 			return InputError("--request: decision_id appears more than once")

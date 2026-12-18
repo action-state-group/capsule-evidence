@@ -762,8 +762,9 @@ func TestCapsuleCLIReferenceExplainsACllReceiptAtAnchorWitnessed(t *testing.T) {
 	doc := strings.Join(strings.Fields(string(raw)), " ")
 	for _, want := range []string{
 		"A Receipt from a cll-binding witness does not witness a History anchor",
-		`interop profile v1 §6.2.2 "The entry"`,
-		"A `scrapi+https://` witness's Receipt over the anchor passes",
+		`interop profile v2 §6.2.2 "The entry"`,
+		"A `scrapi+https://` witness's Receipt over the anchor passes when the policy lists that witness's key",
+		"With several Receipts, one that passes is enough",
 		"`x-standard-history-anchor-witness/v0` extension of a plugin that writes History cards, checked by that plugin's own `reader_witnesses` check",
 	} {
 		assert.Contains(t, doc, want)
