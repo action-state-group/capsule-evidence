@@ -74,7 +74,7 @@ func TestParseRequestDecisionIDOnBothTheRequestAndTheCapsuleIsRefused(t *testing
 	raw := strings.Replace(string(decisionRequest(t, `"decision_id":"d-1",`)), `"ActionID"`, `"DecisionID":"d-2","ActionID"`, 1)
 	_, e := ParseRequest([]byte(raw))
 	require.ErrorIs(t, e, ErrInput)
-	assert.Contains(t, e.Error(), "decision_id must not be set on both")
+	assert.Contains(t, e.Error(), "set it in only one")
 }
 
 func TestParseRequestKeepsANestedNullDecisionIDAndRoundTrips(t *testing.T) {
@@ -98,4 +98,26 @@ func TestParseRequestKeepsANestedNullDecisionIDAndRoundTrips(t *testing.T) {
 	assert.NotContains(t, string(raw), `"decision_id"`)
 	_, e = ParseRequest(raw)
 	require.NoError(t, e)
+}
+
+// A Request built in Go, not parsed, seals with its top-level DecisionID, and
+// one that sets it in both places is refused.
+func TestSealWithMergesADirectRequestsDecisionID(t *testing.T) {
+	_, key := profileFixture(t)
+	request, e := ParseRequest(requestFixture(t))
+	require.NoError(t, e)
+	id := "decision-direct"
+	request.DecisionID = &id
+	record, e := Seal(request, key)
+	require.NoError(t, e)
+	var payload struct {
+		DecisionID string `json:"decision_id"`
+	}
+	require.NoError(t, json.Unmarshal(record.Capsule, &payload))
+	assert.Equal(t, id, payload.DecisionID)
+
+	other := "decision-other"
+	request.Capsule.DecisionID = &other
+	_, e = Seal(request, key)
+	require.ErrorIs(t, e, ErrInput)
 }

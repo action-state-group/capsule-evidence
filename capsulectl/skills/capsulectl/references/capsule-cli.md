@@ -139,12 +139,13 @@ kind is refused (exit 2). Take every key from the party by another channel,
 never from the file being checked.
 `verify --history` with `--receipt` and `--anchor-witness-policy` reports
 `anchor_witnessed`. A Receipt from a cll-binding witness does not witness a
-History anchor (interop profile v1 §6.2.2 "The entry"), so it reports `FAIL`
-with a reason that does not name a cause (a wrong key, a bad signature and a
-different leaf fail the same way). A `scrapi+https://` witness's Receipt over
-the anchor passes. A cll Receipt may travel in a card plugin's
-`x-standard-history-anchor-witness/v0` extension, checked by that plugin's own
-`reader_witnesses` check.
+History anchor (interop profile v1 §6.2.2 "The entry"), so it reports `FAIL`;
+the reason says no accepted witness key verifies the Receipt over the anchor and
+that a cll-binding witness may have registered a different leaf (a wrong key and
+a bad signature fail the same way). A `scrapi+https://` witness's Receipt over
+the anchor passes. A cll Receipt may travel in the
+`x-standard-history-anchor-witness/v0` extension of a plugin that writes History
+cards, checked by that plugin's own `reader_witnesses` check.
 `verify --capsule` passes on exit 0 with `capsule_identity` and
 `producer_signature_and_trust` `passed`; `verify --bundle` on exit 0 with
 verdict `VALID`; `verify --history` on `ACCEPTED`.

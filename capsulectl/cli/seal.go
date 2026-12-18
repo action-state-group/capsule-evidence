@@ -256,12 +256,8 @@ func ParseRequest(raw []byte) (Request, error) {
 	if e := checkDecisionIDMember(raw); e != nil {
 		return r, e
 	}
-	if r.DecisionID != nil {
-		if r.Capsule.DecisionID != nil {
-			return r, InputError("decision_id must not be set on both the request and the capsule")
-		}
-		r.Capsule.DecisionID = r.DecisionID
-		r.DecisionID = nil
+	if e := mergeDecisionID(&r); e != nil {
+		return r, e
 	}
 	if r.ProvenanceMode != nil {
 		if r.Capsule.ProvenanceMode != nil {
@@ -276,6 +272,21 @@ func ParseRequest(raw []byte) (Request, error) {
 		r.Capsule.Chain = r.Chain.toEmit()
 	}
 	return r, nil
+}
+
+// mergeDecisionID moves the request's top-level decision_id into the capsule,
+// refusing an id set in both places. ParseRequest and SealWith both call it, so
+// a Request built directly in Go seals with its id too.
+func mergeDecisionID(r *Request) error {
+	if r.DecisionID == nil {
+		return nil
+	}
+	if r.Capsule.DecisionID != nil {
+		return InputError("--request: decision_id is set both here and in the capsule; set it in only one")
+	}
+	r.Capsule.DecisionID = r.DecisionID
+	r.DecisionID = nil
+	return nil
 }
 
 // checkDecisionIDMember refuses a top-level decision_id that is null, empty or
@@ -303,7 +314,7 @@ func checkDecisionIDMember(raw []byte) error {
 			continue
 		}
 		if key != "decision_id" {
-			return InputError("--request: the member name decision_id must be spelled exactly so")
+			return InputError("--request: the member must be named exactly decision_id (lowercase, as written here)")
 		}
 		if seen {
 			return InputError("--request: decision_id appears more than once")
@@ -335,6 +346,9 @@ func SealWith(r Request, identity emit.SigningIdentity) (artifact.Record, error)
 		if isOpening(a) {
 			return artifact.Record{}, InputError("artifact name " + a.Name + " is reserved: " + openingOriginalPrefix + "* names an evidence book's field openings; rename the artifact in the capsule-seal-request/v1 request (--request)")
 		}
+	}
+	if e := mergeDecisionID(&r); e != nil {
+		return artifact.Record{}, e
 	}
 	input := emit.SealInput{Capsule: r.Capsule, Model: r.Model, Runtime: r.Runtime, Identity: identity}
 	if r.Payload != nil {
