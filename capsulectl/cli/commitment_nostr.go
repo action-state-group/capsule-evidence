@@ -207,6 +207,13 @@ func publicOnly(network, address string, _ syscall.RawConn) error {
 	if allowPrivateAddresses {
 		return nil
 	}
+	return checkPublicAddress(address)
+}
+
+// checkPublicAddress is publicOnly's check with no opt-in: it does not read
+// allowPrivateAddresses, so a caller that carries its own per-call opt-in (the
+// exported HTTPAsk) stays restrictive while another verb has lifted the global.
+func checkPublicAddress(address string) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
