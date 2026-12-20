@@ -47,8 +47,6 @@ Tool call denied by policy hook `guard`: rm is not allowed here. Do not retry; t
 no such orderDone.
 ```
 
-`created-by-goose` was still there afterwards: the denied `rm` did not run.
-
 ## What was recorded
 
 | Record | Call | Tool | Phase | Effect status | Chained to |
@@ -177,7 +175,7 @@ Records 6 and 7, the failed call, without their signatures:
 ]
 ```
 
-## The log verifies, and one changed byte fails
+## The log verifies, and one changed byte in a stored record fails
 
 ```text
 $ capsulectl verify --profile goose

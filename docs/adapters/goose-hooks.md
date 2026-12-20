@@ -27,7 +27,7 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    | `PreToolUse` | `planned` |
    | `PostToolUse` | `confirmed`, chained to the planned record |
    | `PostToolUseFailure` | `failed`, chained to the planned record |
-   | `PreToolUseResult` with a denial | none if the call already has its planned record, which then stands alone; otherwise the planned record |
+   | `PreToolUseResult` with a denial | none if the call already has its planned record, which then stands alone; otherwise the planned record. A denial that fits more than one open call writes no record and is not counted as missed |
 
    `confirmed` and `failed` are goose's report of the call. They are not an
    independent check of what happened. A call you decline in goose's own approval
@@ -106,8 +106,9 @@ Apple M4 that was also doing other work, 30 calls per row:
 
 Use sqlite for a long-lived log: a jsonl log is read in full on every run. Calls goose
 runs in parallel queue for the log, so each can wait for the others. A hook run gives up
-about 5 seconds after it starts (`--timeout`), also while another program is writing the
-store, and goose's own limit is the 10 seconds set in `hooks.json`. Keep `--timeout` well
+5 seconds (`--timeout`) after its setup, which is reading the profile and `host.json`, plus
+250 ms to finish a write under way. That holds also while another program is writing the
+store. goose's own limit is the 10 seconds set in `hooks.json`. Keep `--timeout` well
 under that. Both are per run, and one call has three.
 
 ## What it does *not* do
