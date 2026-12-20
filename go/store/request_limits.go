@@ -168,9 +168,10 @@ func checkEnvelopeLimits(req EvidenceRequest, e Envelope) error {
 	if n := len(e.Verification); n > MaxReplyItems {
 		return fmt.Errorf("%w: limit: verification: %d over %d", ErrInvalid, n, MaxReplyItems)
 	}
-	// A bare record's artifact is the record's own octets, which are hashed
-	// and never decoded.
-	if req.Subject.Kind == SubjectRecord && req.Derivation == "" {
+	// A bare record's artifact is the record's own octets, and a
+	// record_payload/1 artifact a payload as held: both are hashed and never
+	// decoded.
+	if req.Subject.Kind == SubjectRecord && (req.Derivation == "" || req.Derivation == DerivationRecordPayload) {
 		return nil
 	}
 	if jsonDepthOver(e.Artifact, MaxReplyDepth) {
