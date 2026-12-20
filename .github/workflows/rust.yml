@@ -38,7 +38,7 @@ env:
   # 0.0.6 (its first version under this name) is. Set this to "false" in a pull
   # request that makes capsule-evidence require an unpublished artifact version.
   # scripts/check.sh reads this line.
-  DEPS_ON_CRATES_IO: "true"
+  DEPS_ON_CRATES_IO: "false"
 
 jobs:
   test:

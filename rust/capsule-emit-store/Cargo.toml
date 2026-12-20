@@ -1,6 +1,6 @@
 [package]
 name = "capsule-evidence-store"
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -46,7 +46,7 @@ agent-action-capsule = { version = "0.18.0", default-features = false, features 
 # originals, base64 for the stored statements, and libc for the writer lock's
 # flock. None is built without the feature.
 rusqlite = { version = "0.40", features = ["bundled"], optional = true }
-capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
+capsule-evidence-artifact = { version = "0.0.7", path = "../capsule-emit-artifact", features = ["sqlite"], optional = true }
 base64 = { version = "0.22", optional = true }
 libc = { version = "0.2", optional = true }
 

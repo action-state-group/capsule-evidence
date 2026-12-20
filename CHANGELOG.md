@@ -18,6 +18,14 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 `VerifyRecordPayloadReply` checks a reply from the request bytes sent, the responder's two keys, the pinned checkpoint and the record header the auditor already holds, and returns the payload or the holder's signed refusal; a reply that fails verification is `ErrReplyUnverified`, never a refusal. Shared vectors are in `go/store/testdata/record_payload`. ([#1014](https://github.com/action-state-group/capsule-evidence/issues/1014))
 
+## rust crates — 2026-12-20
+
+capsule-evidence 0.0.19, capsule-evidence-artifact 0.0.7 and capsule-evidence-store 0.0.3.
+
+### Changed (rust): the Rust crates depend on agent-action-capsule 0.18.0 and checkpointed-local-log 0.9
+
+`capsule-evidence`, `capsule-evidence-artifact`, `capsule-evidence-store` and the unpublished interop crate move from agent-action-capsule 0.17.0 to 0.18.0, and from checkpointed-local-log 0.8 to 0.9 where they depend on it directly. A new `bundle_mldsa` test pins that a bundle whose checkpoint carries no `cose` is not reported fully verified by `verify_bundle` or `verify_bundle_with_keys`. ([#1030](https://github.com/action-state-group/capsule-evidence/issues/1030))
+
 ## capsulectl 0.1.20 — 2026-12-18
 
 ### Added (capsulectl): `seal` accepts `decision_id`, and `verify --history` explains an `anchor_witnessed` FAIL

@@ -6,6 +6,15 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.7 — 2026-12-20
+
+Every pull request merged since 0.0.6 that changed the crate:
+
+- [#870](https://github.com/action-state-group/capsule-evidence/pull/870): every package is renamed to `capsule-evidence` (#538).
+- [asg-agent-team-ethan#1155](https://github.com/action-state-group/asg-agent-team-ethan/issues/1155): `checkpointed-local-log` is declared by its package name (build metadata only; the library name stays `cll`).
+- [#931](https://github.com/action-state-group/capsule-evidence/pull/931): the Rust SQL ledger's support: `SqliteStore` gains `put_on_connection` and `get_on_connection` for a connection already inside the caller's transaction, and a stored ML-DSA record resolves its producer key from the `producer_public_key` it keeps (#639).
+- [#1032](https://github.com/action-state-group/capsule-evidence/pull/1032): the crate depends on agent-action-capsule 0.18.0 (#1030).
+
 ## 0.0.6 — 2026-12-14
 
 ### Changed: the crate becomes `capsule-evidence-artifact`
