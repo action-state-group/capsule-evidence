@@ -76,7 +76,7 @@ func TestStoreInitRefusesRecordKeyForABackendThatDoesNotTakeIt(t *testing.T) {
 	calls := registerInitBackend(t, false)
 	_, err := invoke(t, "", "store", "init", "--profile", p.Name, "--record-key", "ml-dsa-65")
 	require.ErrorIs(t, err, ErrInput)
-	assert.Contains(t, SafeError(err), "capsulectl-ledger plugin does not take --record-key")
+	assert.Contains(t, SafeError(err), "capsulectl-ledger plugin does not take --record-key: update it, or leave the flag out to use the plugin's default key")
 	assert.Empty(t, *calls)
 	assert.NoDirExists(t, p.Connection.Database)
 }
@@ -91,7 +91,7 @@ func TestStoreInitRefusesRecordKeyOnACoreKeptLog(t *testing.T) {
 	require.NoError(t, SaveProfile(p, false))
 	_, err := invoke(t, "", "store", "init", "--profile", p.Name, "--record-key", "ed25519")
 	require.ErrorIs(t, err, ErrInput)
-	assert.Contains(t, SafeError(err), "needs a profile whose log a plugin keeps")
+	assert.Contains(t, SafeError(err), "works only on a jsonl profile whose log a plugin keeps")
 	assert.NoDirExists(t, p.Connection.Database)
 }
 
@@ -105,7 +105,7 @@ func TestStoreInitRefusesRecordKeyOnAProfileWithNoLog(t *testing.T) {
 	require.NoError(t, SaveProfile(p, false))
 	_, err := invoke(t, "", "store", "init", "--profile", p.Name, "--record-key", "ed25519")
 	require.ErrorIs(t, err, ErrInput)
-	assert.Contains(t, SafeError(err), "needs a profile whose log a plugin keeps")
+	assert.Contains(t, SafeError(err), "works only on a jsonl profile whose log a plugin keeps")
 	assert.NoDirExists(t, p.Connection.Database)
 }
 

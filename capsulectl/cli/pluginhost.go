@@ -50,7 +50,10 @@ type LogBackend interface {
 // new store takes a choice of record key: `store init --record-key` reaches it
 // as InitWithRecordKey, with a name from RecordKeys, instead of Init. A backend
 // without it refuses the flag before anything is created, so a requested key is
-// never dropped silently.
+// never dropped silently. The backend owns what the key means for a store that
+// already exists: it must refuse a key that differs from that store's, never
+// switch it. It also prints any creation notice itself (the core prints only
+// the command's result), since the notice is the plugin's wording about its key.
 type RecordKeyInitializer interface {
 	InitWithRecordKey(ctx context.Context, p Profile, recordKey string) error
 }

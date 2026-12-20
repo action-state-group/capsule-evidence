@@ -547,7 +547,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 				return InputError("--record-key must be one of " + strings.Join(RecordKeys, ", "))
 			}
 			if !p.HasPluginLog() {
-				return InputError("--record-key needs a profile whose log a plugin keeps; profile " + p.Name + " has none")
+				return InputError("--record-key works only on a jsonl profile whose log a plugin keeps; profile " + p.Name + " is not one")
 			}
 			ctx = withRecordKey(ctx, key)
 		}
@@ -556,7 +556,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		}
 		if recordKeyFrom(ctx) != "" {
 			if _, ok := backendFor(p).(RecordKeyInitializer); !ok {
-				return InputError("the capsulectl-" + p.LogOwner() + " plugin does not take --record-key: update it, or run store init without the flag")
+				return InputError("the capsulectl-" + p.LogOwner() + " plugin does not take --record-key: update it, or leave the flag out to use the plugin's default key")
 			}
 		}
 		t, e := OpenTarget(ctx, p, UseInitialization)
@@ -566,7 +566,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		defer func() { err = errors.Join(err, t.Close()) }()
 		return Output(c, map[string]string{"log_id": p.LogID, "status": "initialized"})
 	}}
-	init.Flags().String("record-key", "", "Record key algorithm of the new store's book: "+strings.Join(RecordKeys, " or ")+"; a plugin that keeps the log creates the key (default: the plugin's)")
+	init.Flags().String("record-key", "", "Key type that signs the new store's records: "+strings.Join(RecordKeys, " or ")+"; only for a jsonl profile whose log a plugin keeps (default: the plugin's choice)")
 	store.AddCommand(init)
 	root.AddCommand(store)
 	root.AddCommand(sealToFileCommand("seal", "output", "Seal to an explicit private artifact file; no database connection"))
