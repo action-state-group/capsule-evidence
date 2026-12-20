@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # The light downstream check (#968): evidencebook's capsulectl-book plugin
+# (module evidencebook/report/go, where evidencebook moved it, #1293)
 # answers `capsulectl verify --history` for a standard_history card, so a change
 # to capsulectl or the stores that breaks that route breaks evidencebook's CI
 # with no signal here (PR 963 removed the built-in check; evidencebook's ard-demo
@@ -46,12 +47,13 @@ modfile() {
   (cd "$1" && go mod edit -modfile="$2" \
     -replace "github.com/action-state-group/capsule-evidence/go=$here/go")
   if [[ "$1" != "$here/capsulectl" ]]; then
-    # evidencebook's capsulectl module pins evidencebook's root module and its
-    # report module at versions; the working tree is what the check is about.
+    # evidencebook's report/go module pins evidencebook's root module and its
+    # internal/plugin module at versions; the working tree is what the check is
+    # about.
     (cd "$1" && go mod edit -modfile="$2" \
       -replace "github.com/action-state-group/capsule-evidence/capsulectl=$here/capsulectl" \
       -replace "github.com/action-state-group/evidencebook=$eb" \
-      -replace "github.com/action-state-group/evidencebook/report=$eb/report")
+      -replace "github.com/action-state-group/evidencebook/internal/plugin=$eb/internal/plugin")
   fi
 }
 
@@ -59,8 +61,8 @@ bin=$tmp/bin
 mkdir -p "$bin"
 modfile "$here/capsulectl" "$tmp/core.mod"
 (cd "$here/capsulectl" && GOFLAGS=-mod=mod go build -modfile="$tmp/core.mod" -o "$bin/capsulectl" ./cmd/capsulectl)
-modfile "$eb/capsulectl" "$tmp/book.mod"
-(cd "$eb/capsulectl" && GOFLAGS=-mod=mod go build -modfile="$tmp/book.mod" -o "$bin/capsulectl-book" ./cmd/capsulectl-book)
+modfile "$eb/report/go" "$tmp/book.mod"
+(cd "$eb/report/go" && GOFLAGS=-mod=mod go build -modfile="$tmp/book.mod" -o "$bin/capsulectl-book" ./cmd/capsulectl-book)
 
 # The two staples, written the way `verify --history` reads them: the vector's
 # request and reply as the raw text that was signed.
@@ -100,5 +102,5 @@ chmod 0755 "$home/.local/lib/capsulectl/plugins/capsulectl-book"
 expect 0 '"verdict":"ACCEPTED"' good
 expect 1 '"responder_trust":"FAIL"' other
 
-(cd "$eb/capsulectl" && go test -modfile="$tmp/book.mod" ./internal/book -run HistoryCheck -count=1)
+(cd "$eb/report/go" && go test -modfile="$tmp/book.mod" ./internal/book -run HistoryCheck -count=1)
 echo "evidencebook canary: ok"
