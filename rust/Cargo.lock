@@ -305,9 +305,11 @@ version = "0.0.0"
 dependencies = [
  "agent-action-capsule",
  "base64 0.22.1",
+ "capsule-evidence",
  "capsule-evidence-artifact",
  "capsule-evidence-store",
  "checkpointed-local-log 0.9.0",
+ "chrono",
  "ciborium",
  "ed25519-dalek",
  "evidence-request",

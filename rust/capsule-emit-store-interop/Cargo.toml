@@ -22,3 +22,6 @@ base64 = "0.22"
 capsule-evidence-artifact = { version = "0.0.7", path = "../capsule-emit-artifact", features = ["sqlite"] }
 checkpointed-local-log = "0.9.0"
 rusqlite = { version = "0.40", features = ["bundled"] }
+# The benchmark's Rust side (bin bench): the producer it times.
+capsule-evidence = { path = "../capsule-emit" }
+chrono = { version = "0.4", default-features = false }
