@@ -192,3 +192,36 @@ fn the_keyed_call_errs_where_the_plain_call_errs() {
     }
     assert!(verify_bundle(&mldsa).is_ok());
 }
+
+/// Drops `checkpoint.cose` and nothing else.
+fn without_checkpoint_cose(data: &[u8]) -> Vec<u8> {
+    let mut tree: Value = serde_json::from_slice(data).unwrap();
+    tree["checkpoint"]
+        .as_object_mut()
+        .unwrap()
+        .remove("cose")
+        .unwrap();
+    serde_json::to_vec(&tree).unwrap()
+}
+
+#[test]
+fn a_bundle_with_no_checkpoint_cose_is_not_fully_verified() {
+    let (data, _, public) = fixture();
+    // The signed original is the control: the same checks pass under its key.
+    verify_bundle_with_keys(&data, std::slice::from_ref(&public))
+        .unwrap()
+        .fully_verified()
+        .unwrap();
+    let stripped = without_checkpoint_cose(&data);
+    for verified in [
+        verify_bundle(&stripped).unwrap(),
+        verify_bundle_with_keys(&stripped, std::slice::from_ref(&public)).unwrap(),
+    ] {
+        assert!(!verified.anchor_authenticated);
+        assert!(
+            verified.fully_verified().is_err(),
+            "interval coverage: {:?}",
+            verified.claims.interval_coverage
+        );
+    }
+}
