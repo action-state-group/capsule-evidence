@@ -523,9 +523,14 @@ type HTTPAskResult struct {
 // The checks are the `http ask` verb's, which calls this function: https only
 // (plain http only with AllowPrivateNetwork), no credentials in a URL, a
 // manifest's request_url held to the same rules, no private destination
-// without AllowPrivateNetwork (checked after name resolution), no redirects,
+// without AllowPrivateNetwork (a direct connection is checked after name
+// resolution; with a configured HTTP(S) proxy the proxy resolves and reaches
+// the destination, so its policy applies there), no redirects,
 // reads bounded by MaxReplyBytes, and only a 200 whose Content-Type is the
 // request's media type with reply bytes is a reply; anything else is pending.
+//
+// request holds the request octets as JSON (application/json, the media type
+// the recorder reads); they are sent as given and labelled as such.
 //
 // Errors are the verb's: an input problem (ErrInput) for a bad endpoint,
 // options or an oversized reply in the reply position, and ErrNoAnswer when

@@ -325,3 +325,29 @@ func TestPublicOnlyWrapsTheUnconditionalCheck(t *testing.T) {
 	assert.Error(t, checkPublicAddress("[::1]:1"))
 	assert.NoError(t, checkPublicAddress("8.8.8.8:443"))
 }
+
+// A manifest that names an https request_url on a private address passes URL
+// validation (it is https) and is then refused by the dial guard, with no
+// request sent. The two steps are run on their own because an end-to-end run
+// needs a public https origin to read the manifest from.
+func TestHTTPAskExportManifestTargetOnAPrivateAddressIsRefusedAtTheDial(t *testing.T) {
+	var hits atomic.Int32
+	private := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	t.Cleanup(private.Close)
+	manifest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", evidencerequest.MediaTypeJSON)
+		_, _ = w.Write([]byte(`{"bindings":["http"],"request_url":"` + private.URL + `/evidence/request"}`))
+	}))
+	t.Cleanup(manifest.Close)
+	origin, err := url.Parse(manifest.URL)
+	require.NoError(t, err)
+
+	target, _, _, err := manifestRequestURL(t.Context(), httpAskClientFor(true), origin, false, maxHTTPReplyBytes)
+	require.NoError(t, err, "an https request_url passes URL validation")
+	assert.Equal(t, private.URL+"/evidence/request", target)
+
+	ex := httpDoLimit(t.Context(), httpAskClientFor(false), http.MethodPost, target, evidencerequest.MediaTypeJSON, strings.NewReader("{}"), evidencerequest.MediaTypeJSON, nil, maxHTTPReplyBytes)
+	require.Error(t, ex.err)
+	assert.Contains(t, ex.err.Error(), "not a public address")
+	assert.Zero(t, hits.Load())
+}
