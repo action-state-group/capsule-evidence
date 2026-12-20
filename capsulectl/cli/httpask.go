@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	mrand "math/rand/v2"
 	"net"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -70,9 +72,22 @@ type httpAskReport struct {
 	Notes         []string `json:"notes,omitempty"`
 }
 
-// errReplyTooLarge: the body is larger than the recorder reads. It is a read
-// failure to report, not a missing reply: an absence would be wrong.
+// errReplyTooLarge: the body is larger than the read limit (by default the
+// recorder's, MaxInput). It is a read failure to report, not a missing reply:
+// an absence would be wrong.
 var errReplyTooLarge = fmt.Errorf("the response is larger than %d bytes, the most `request --response` reads", maxHTTPReplyBytes)
+
+// replyTooLargeError is errReplyTooLarge for one call's limit.
+type replyTooLargeError struct{ limit int }
+
+func (e *replyTooLargeError) Error() string {
+	if e.limit == maxHTTPReplyBytes {
+		return errReplyTooLarge.Error()
+	}
+	return fmt.Sprintf("the response is larger than %d bytes, this call's read limit", e.limit)
+}
+
+func (e *replyTooLargeError) Is(target error) bool { return target == errReplyTooLarge }
 
 // httpExchange is one response read, with no judgement yet.
 type httpExchange struct {
@@ -131,11 +146,11 @@ func (t *routedTransport) CloseIdleConnections() {
 	}
 }
 
-// httpAskClient is the client of the HTTP ask. A test replaces it. Redirects
-// are never followed: a redirect would carry the request to an address the
-// asker never named, and a redirect is not a reply.
-var httpAskClient = func() *http.Client {
-	guard := &net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}
+// newHTTPAskClientWith builds the client of the HTTP ask around one dialer
+// guard. Redirects are never followed: a redirect would carry the request to
+// an address the asker never named, and a redirect is not a reply.
+func newHTTPAskClientWith(control func(network, address string, c syscall.RawConn) error) *http.Client {
+	guard := &net.Dialer{Timeout: 10 * time.Second, Control: control}
 	return &http.Client{
 		Timeout: httpAskTimeout,
 		Transport: &routedTransport{
@@ -147,9 +162,29 @@ var httpAskClient = func() *http.Client {
 	}
 }
 
-// do sends one request and reads at most maxHTTPReplyBytes of the body. A
+// httpAskClient is the client of `http poll`, guarded by the process-wide
+// allowPrivateAddresses. A test replaces it.
+var httpAskClient = func() *http.Client { return newHTTPAskClientWith(publicOnly) }
+
+// httpAskClientFor is the client of one HTTPAsk call: its guard carries the
+// call's own opt-in and never reads allowPrivateAddresses.
+func httpAskClientFor(allowPrivate bool) *http.Client {
+	return newHTTPAskClientWith(func(_, address string, _ syscall.RawConn) error {
+		if allowPrivate {
+			return nil
+		}
+		return checkPublicAddress(address)
+	})
+}
+
+// httpDo sends one request and reads at most maxHTTPReplyBytes of the body. A
 // transport failure is returned in err and is not a reply.
 func httpDo(ctx context.Context, client *http.Client, method, target, media string, body io.Reader, accept string, signer *httpSigner) httpExchange {
+	return httpDoLimit(ctx, client, method, target, media, body, accept, signer, maxHTTPReplyBytes)
+}
+
+// httpDoLimit is httpDo with the caller's read limit (below math.MaxInt).
+func httpDoLimit(ctx context.Context, client *http.Client, method, target, media string, body io.Reader, accept string, signer *httpSigner, limit int) httpExchange {
 	var sent []byte
 	if signer != nil && body != nil {
 		// The digest covers exactly the bytes sent.
@@ -182,13 +217,13 @@ func httpDo(ctx context.Context, client *http.Client, method, target, media stri
 		loc = l.String()
 	}
 	ex := httpExchange{status: resp.StatusCode, contentType: resp.Header.Get("Content-Type"), location: loc, retryAfter: resp.Header.Get("Retry-After")}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPReplyBytes+1))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		ex.err = err
 		return ex
 	}
-	if len(data) > maxHTTPReplyBytes {
-		ex.err = errReplyTooLarge
+	if len(data) > limit {
+		ex.err = &replyTooLargeError{limit: limit}
 		return ex
 	}
 	ex.body = data
@@ -350,10 +385,10 @@ func httpMediaFlag(c *cobra.Command) (string, error) {
 
 // manifestRequestURL reads the manifest at origin and returns its request_url
 // and the version signals it states (draft, "Discovery: the Manifest").
-func manifestRequestURL(ctx context.Context, client *http.Client, origin *url.URL, allowPrivate bool) (target string, drafts, profiles []string, err error) {
+func manifestRequestURL(ctx context.Context, client *http.Client, origin *url.URL, allowPrivate bool, limit int) (target string, drafts, profiles []string, err error) {
 	u := *origin
 	u.Path, u.RawQuery = wellKnownManifest, ""
-	ex := httpDo(ctx, client, http.MethodGet, u.String(), "", nil, evidencerequest.MediaTypeJSON, nil)
+	ex := httpDoLimit(ctx, client, http.MethodGet, u.String(), "", nil, evidencerequest.MediaTypeJSON, nil, limit)
 	if ex.err != nil {
 		return "", nil, nil, Hint(ErrNoAnswer, "the manifest could not be read: "+ex.err.Error())
 	}
@@ -422,6 +457,137 @@ func manifestTokens(v any) (tokens []string, ok bool) {
 	return nil, false
 }
 
+// Outcomes of HTTPAsk, the Status of a result. Only HTTPAskAnswered and
+// HTTPAskInvalidReply carry reply bytes.
+const (
+	HTTPAskAnswered     = httpAnswered
+	HTTPAskPending      = httpPending
+	HTTPAskInvalidReply = httpInvalidReply
+)
+
+// HTTPEndpoint names where to send a request: exactly one of Origin (the
+// responder's origin, whose manifest names the request URL) or RequestURL.
+type HTTPEndpoint struct {
+	Origin     string
+	RequestURL string
+}
+
+// HTTPAskOptions are the caller's choices.
+type HTTPAskOptions struct {
+	// MaxReplyBytes bounds the manifest read and the reply read: a body of
+	// exactly this many bytes is read, one byte more is refused. Zero means
+	// MaxInput, the most `request --response` reads; a caller whose store
+	// reads less passes its own limit. A negative value, or one at or above
+	// math.MaxInt, is refused.
+	MaxReplyBytes int
+	// AllowPrivateNetwork reaches plain http and loopback, private and
+	// link-local hosts, for a network of your own. It is this call's own
+	// choice and does not read or set any process-wide state. A configured
+	// HTTP(S) proxy is always reachable.
+	AllowPrivateNetwork bool
+
+	signer *httpSigner // set by the `http ask` verb only
+}
+
+// HTTPAskResult is what one HTTPAsk call found.
+type HTTPAskResult struct {
+	// Status is HTTPAskAnswered, HTTPAskPending (nothing in the reply position
+	// arrived, or the answer was deferred with a 202) or HTTPAskInvalidReply (a
+	// reply that fails the reply rules: received, so never an absence).
+	Status string
+	// Reply is the response body when Status is answered or invalid_reply.
+	Reply []byte
+	// RequestURL is the URL the request was sent to: the endpoint's, or the
+	// manifest's request_url.
+	RequestURL  string
+	HTTPStatus  int
+	ContentType string
+	// Outcome is "envelope" or "refusal" for an answered reply.
+	Outcome string
+	// Why says why a result is pending or invalid.
+	Why string
+	// Location and RetryAfter (RFC 3339) come from a 202.
+	Location   string
+	RetryAfter string
+	// Drafts and Profiles are the manifest's version signals (Origin only).
+	Drafts   []string
+	Profiles []string
+}
+
+// HTTPAsk sends one Evidence Request over the HTTP API and classifies what
+// comes back: Evidence Request -05 (agent-action-capsule spec/draft-mih-agent-
+// evidence-request-05.md, d115c48f) "HTTP API" (Discovery: the Manifest and
+// Asking) and "Carriage Rules". It moves bytes and judges nothing: whether a
+// reply verifies is the caller's, for example store.VerifyRecordPayloadReply.
+//
+// The checks are the `http ask` verb's, which calls this function: https only
+// (plain http only with AllowPrivateNetwork), no credentials in a URL, a
+// manifest's request_url held to the same rules, no private destination
+// without AllowPrivateNetwork (checked after name resolution), no redirects,
+// reads bounded by MaxReplyBytes, and only a 200 whose Content-Type is the
+// request's media type with reply bytes is a reply; anything else is pending.
+//
+// Errors are the verb's: an input problem (ErrInput) for a bad endpoint,
+// options or an oversized reply in the reply position, and ErrNoAnswer when
+// discovery found no usable manifest.
+func HTTPAsk(ctx context.Context, request []byte, endpoint HTTPEndpoint, opts HTTPAskOptions) (HTTPAskResult, error) {
+	if (endpoint.Origin == "") == (endpoint.RequestURL == "") {
+		return HTTPAskResult{}, InputError("exactly one of the endpoint's Origin (whose manifest names the request URL) or RequestURL is required")
+	}
+	limit := opts.MaxReplyBytes
+	switch {
+	case limit == 0:
+		limit = maxHTTPReplyBytes
+	case limit < 0 || limit >= math.MaxInt:
+		return HTTPAskResult{}, InputError("the read limit must be positive and below the largest int")
+	}
+	media := evidencerequest.MediaTypeJSON
+	ctx, cancel := context.WithTimeout(ctx, 2*httpAskTimeout)
+	defer cancel()
+	client := httpAskClientFor(opts.AllowPrivateNetwork)
+	defer client.CloseIdleConnections()
+	var res HTTPAskResult
+	target := endpoint.RequestURL
+	if endpoint.Origin != "" {
+		o, err := requireHTTPURL(endpoint.Origin, "--origin", opts.AllowPrivateNetwork)
+		if err != nil {
+			return res, err
+		}
+		if target, res.Drafts, res.Profiles, err = manifestRequestURL(ctx, client, o, opts.AllowPrivateNetwork, limit); err != nil {
+			return res, err
+		}
+	}
+	if _, err := requireHTTPURL(target, "the request URL", opts.AllowPrivateNetwork); err != nil {
+		return res, err
+	}
+	res.RequestURL = target
+	ex := httpDoLimit(ctx, client, http.MethodPost, target, media, bytes.NewReader(request), media, opts.signer, limit)
+	res.HTTPStatus = ex.status
+	if ex.status == http.StatusAccepted {
+		// A 202 is not a reply and records nothing (draft, "Pending and
+		// Polling"); its Location is the way to the final read.
+		res.Status, res.Why, res.Location = httpPending, "HTTP 202: the answer was deferred", ex.location
+		if at, ok := parseRetryAfter(ex.retryAfter, httpNow()); ok {
+			res.RetryAfter = at.UTC().Format(time.RFC3339Nano)
+		}
+		if ex.location == "" {
+			res.Why = "HTTP 202 without a Location: the answer was deferred but cannot be fetched"
+		}
+		return res, nil
+	}
+	// Only a response in the reply position is held to the limit: a proxy's
+	// large 403 page is still just not a reply.
+	if errors.Is(ex.err, errReplyTooLarge) && ex.status == http.StatusOK && ex.contentType == media {
+		return res, Hint(ErrInput, ex.err.Error())
+	}
+	res.ContentType = ex.contentType
+	res.Status, res.Outcome, res.Why = classifyHTTPReply(ex, media)
+	if res.Status != httpPending {
+		res.Reply = ex.body
+	}
+	return res, nil
+}
+
 func httpCommands() *cobra.Command {
 	group := &cobra.Command{Use: "http", Short: "Carry evidence requests and answers over the HTTP API of Evidence Request -04"}
 	group.AddCommand(httpAskCommand(), httpPollCommand())
@@ -458,58 +624,40 @@ func httpAskCommand() *cobra.Command {
 		if err := outputIsNew(output); err != nil {
 			return err
 		}
-		return withPrivateNetwork(c, func() error {
-			ctx, cancel := context.WithTimeout(c.Context(), 2*httpAskTimeout)
-			defer cancel()
-			client := httpAskClient()
-			rep := &httpAskReport{RequestDigest: requestDigest(octets)}
-			target := direct
-			if origin != "" {
-				o, err := requireHTTPURL(origin, "--origin", allow)
-				if err != nil {
-					return err
-				}
-				if target, rep.Drafts, rep.Profiles, err = manifestRequestURL(ctx, client, o, allow); err != nil {
-					return err
-				}
+		res, err := HTTPAsk(c.Context(), octets, HTTPEndpoint{Origin: origin, RequestURL: direct}, HTTPAskOptions{AllowPrivateNetwork: allow, signer: signer})
+		if err != nil {
+			return err
+		}
+		rep := &httpAskReport{RequestDigest: requestDigest(octets), RequestURL: res.RequestURL, Drafts: res.Drafts, Profiles: res.Profiles,
+			Status: res.Status, HTTPStatus: res.HTTPStatus, ContentType: res.ContentType, Outcome: res.Outcome, Why: res.Why}
+		if deadline.IsZero() {
+			rep.Notes = append(rep.Notes, "the request has no deadline: the wait closes at your own timeout")
+		}
+		if res.HTTPStatus == http.StatusAccepted {
+			rep.ContentType, rep.Location = "", res.Location
+			if res.RetryAfter != "" {
+				rep.RetryAfter = res.RetryAfter
+				rep.Notes = append(rep.Notes, "the responder asks not to be read before "+rep.RetryAfter+": pass it to `http poll --wait --not-before`")
 			}
-			if _, err := requireHTTPURL(target, "the request URL", allow); err != nil {
-				return err
-			}
-			rep.RequestURL = target
-			if deadline.IsZero() {
-				rep.Notes = append(rep.Notes, "the request has no deadline: the wait closes at your own timeout")
-			}
-			ex := httpDo(ctx, client, http.MethodPost, target, media, bytes.NewReader(octets), media, signer)
-			if ex.status == http.StatusAccepted {
-				// A 202 is not a reply and records nothing (draft, "Pending
-				// and Polling"). The status resource is read once after the
-				// window closes, with `http poll`, before any absence.
-				rep.Status, rep.HTTPStatus, rep.Why = httpPending, ex.status, "HTTP 202: the answer was deferred"
-				// resp.Location resolves a relative Location against the request URL.
-				rep.Location = ex.location
-				if at, ok := parseRetryAfter(ex.retryAfter, httpNow()); ok {
-					rep.RetryAfter = at.UTC().Format(time.RFC3339Nano)
-					rep.Notes = append(rep.Notes, "the responder asks not to be read before "+rep.RetryAfter+": pass it to `http poll --wait --not-before`")
-				}
-				if ex.location == "" {
-					rep.Why = "HTTP 202 without a Location: the answer was deferred but cannot be fetched"
-				} else {
-					rep.Notes = append(rep.Notes, "after the deadline, read the status resource once with `http poll --location` before recording an absence")
-				}
-				return finishHTTP(c, rep)
-			}
-			if err := fillReply(rep, ex, media, output); err != nil {
-				return err
-			}
-			if signer == nil && (ex.status == http.StatusUnauthorized || ex.status == http.StatusForbidden) {
-				rep.Notes = append(rep.Notes, signatureHint(ex.status))
-			}
-			if rep.Status == httpPending {
-				rep.Notes = append(rep.Notes, "nothing arrived in the reply position: the request is still pending; record `request --absent-until` only once the window has closed")
+			if res.Location != "" {
+				rep.Notes = append(rep.Notes, "after the deadline, read the status resource once with `http poll --location` before recording an absence")
 			}
 			return finishHTTP(c, rep)
-		})
+		}
+		if res.Status != httpPending {
+			rep.ReplyDigest = requestDigest(res.Reply)
+			if err := AtomicFile(output, res.Reply, false); err != nil {
+				return err
+			}
+			rep.Output = output
+		}
+		if signer == nil && (res.HTTPStatus == http.StatusUnauthorized || res.HTTPStatus == http.StatusForbidden) {
+			rep.Notes = append(rep.Notes, signatureHint(res.HTTPStatus))
+		}
+		if rep.Status == httpPending {
+			rep.Notes = append(rep.Notes, "nothing arrived in the reply position: the request is still pending; record `request --absent-until` only once the window has closed")
+		}
+		return finishHTTP(c, rep)
 	}}
 	f := cmd.Flags()
 	f.String("request", "", "The request octets to send, as `request --output` wrote them")
