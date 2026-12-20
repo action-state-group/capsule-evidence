@@ -832,6 +832,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root.AddCommand(publish)
 	root.AddCommand(NewRecordCommand())
 	root.AddCommand(newHookCommand())
+	root.AddCommand(newImportCommand())
 	logs := &cobra.Command{Use: "cll", Short: "Append to, list and verify the profile's checkpointed log"}
 	root.AddCommand(logs)
 	list := &cobra.Command{Use: "list", Short: "List CLL entries in sequence order", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {

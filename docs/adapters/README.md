@@ -27,6 +27,12 @@ methods are unchanged.
 |---|---|---|
 | goose | [goose-hooks.md](goose-hooks.md) | a goose plugin that runs `capsulectl hook`, which records the tool calls goose sends to its hooks, skipping plain reads, in a `capsulectl` profile's log |
 
+## Finished runs
+
+| Source | Page | What it does |
+|---|---|---|
+| ATIF v2 files (Claude Code, Codex and others, through ATIF's converters) | [atif.md](atif.md) | `capsulectl import atif` records the consequential actions in a finished run's file, after the run |
+
 ## Standalone adapters
 
 These two live in their own folders at the top of the repository, each with its own
