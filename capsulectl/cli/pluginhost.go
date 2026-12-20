@@ -46,6 +46,32 @@ type LogBackend interface {
 	WitnessStore(p Profile) cll.WitnessStateStore
 }
 
+// RecordKeyInitializer is an optional LogBackend method for a backend whose
+// new store takes a choice of record key: `store init --record-key` reaches it
+// as InitWithRecordKey, with a name from RecordKeys, instead of Init. A backend
+// without it refuses the flag before anything is created, so a requested key is
+// never dropped silently.
+type RecordKeyInitializer interface {
+	InitWithRecordKey(ctx context.Context, p Profile, recordKey string) error
+}
+
+// RecordKeys are the record key algorithms `store init --record-key` accepts.
+var RecordKeys = []string{"ml-dsa-65", "ed25519"}
+
+type recordKeyContext struct{}
+
+// withRecordKey carries the requested record key from `store init` to the
+// backend call in OpenTarget.
+func withRecordKey(ctx context.Context, recordKey string) context.Context {
+	return context.WithValue(ctx, recordKeyContext{}, recordKey)
+}
+
+// recordKeyFrom is the record key `store init` requested, or "" when none.
+func recordKeyFrom(ctx context.Context) string {
+	key, _ := ctx.Value(recordKeyContext{}).(string)
+	return key
+}
+
 // LogIDOwner is an optional LogBackend method for a backend that keeps more
 // than one log for a profile. OwnsLogID reports whether logID is one of the
 // profile's logs besides p.LogID; VerifyCheckpoint then accepts its

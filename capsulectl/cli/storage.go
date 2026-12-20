@@ -619,7 +619,13 @@ func openTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target, err e
 	} else if needsCLL && p.HasPluginLog() && use == UseInitialization {
 		// store init signs nothing, so it creates the book's files without
 		// opening the book: no signing or checkpoint key, no trust check.
-		if err = backendFor(p).Init(ctx, p); err != nil {
+		if key := recordKeyFrom(ctx); key != "" {
+			// store init checked the backend takes it before opening the target.
+			err = backendFor(p).(RecordKeyInitializer).InitWithRecordKey(ctx, p, key)
+		} else {
+			err = backendFor(p).Init(ctx, p)
+		}
+		if err != nil {
 			return nil, err
 		}
 	} else if needsCLL && p.HasPluginLog() {

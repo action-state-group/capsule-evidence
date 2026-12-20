@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -539,16 +540,33 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		if e != nil {
 			return e
 		}
+		ctx := c.Context()
+		if c.Flags().Changed("record-key") {
+			key, _ := c.Flags().GetString("record-key")
+			if !slices.Contains(RecordKeys, key) {
+				return InputError("--record-key must be one of " + strings.Join(RecordKeys, ", "))
+			}
+			if !p.HasPluginLog() {
+				return InputError("--record-key chooses the record key of a plugin's book; profile " + p.Name + " keeps its log in the core")
+			}
+			ctx = withRecordKey(ctx, key)
+		}
 		if done, e := delegateLog(c, p, nil); done {
 			return e
 		}
-		t, e := OpenTarget(c.Context(), p, UseInitialization)
+		if recordKeyFrom(ctx) != "" {
+			if _, ok := backendFor(p).(RecordKeyInitializer); !ok {
+				return InputError("the capsulectl-" + p.LogOwner() + " plugin does not take --record-key: update it, or run store init without the flag")
+			}
+		}
+		t, e := OpenTarget(ctx, p, UseInitialization)
 		if e != nil {
 			return e
 		}
 		defer func() { err = errors.Join(err, t.Close()) }()
 		return Output(c, map[string]string{"log_id": p.LogID, "status": "initialized"})
 	}}
+	init.Flags().String("record-key", "", "Record key algorithm of the new store's book: "+strings.Join(RecordKeys, " or ")+"; a plugin that keeps the log creates the key (default: the plugin's)")
 	store.AddCommand(init)
 	root.AddCommand(store)
 	root.AddCommand(sealToFileCommand("seal", "output", "Seal to an explicit private artifact file; no database connection"))
