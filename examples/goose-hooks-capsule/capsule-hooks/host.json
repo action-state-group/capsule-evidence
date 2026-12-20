@@ -18,5 +18,5 @@
     "SessionEnd": { "phase": "session_end" }
   },
   "read_only_tools": ["tree", "analyze"],
-  "shell_tools": { "shell": "command", "developer__shell": "command" }
+  "shell_tools": { "shell": "command" }
 }

@@ -32,10 +32,15 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    `confirmed` and `failed` are goose's report of the call. They are not an
    independent check of what happened. A call you decline in goose's own approval
    prompt can be reported as failed even though the tool never ran.
+
+   **A planned record standing alone does not say why.** The log cannot tell a denied
+   call from one whose outcome was lost or one that is still running. A denial is not
+   marked, also when the denial is the first this hook hears of the call and it seals
+   the planned record then.
 2. **Pairing only when one call fits.** goose sends a `tool_call_id`. An outcome is
-   chained to the open planned record with the same session, id, tool and input. When
-   two open calls fit, it is sealed unchained as `unresolved`, naming the candidates.
-   When none fits, because its start was missed, it is `unmatched`. One case cannot be
+   chained to the open planned record with the same session, id, tool and input. Input is
+   not compared when one of the two messages carries none. When two open calls fit, the
+   outcome is sealed unchained as `unresolved`, naming the candidates. When none fits, because its start was missed, it is `unmatched`. One case cannot be
    told apart: if a model reuses an id for an identical call, and the first call's
    outcome and the second call's start were both missed, the second outcome is chained
    to the first call.
@@ -44,7 +49,7 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    identifiers, and as digests when they do not. A digest of a short or guessable
    value can still be worked out by trying values.
 4. **A count of what was missed.** An event whose recording failed leaves a marker, and
-   the next record carries the count as `missed_events`. When goose itself had to kill the
+   the next record carries the count as `missed_events`. If goose itself had to kill the
    hook, the marker is counted once it is two minutes old. If no call follows, goose's
    session-end event seals the count. If goose sends none, or the marker is still too
    young then, the count waits for the next recorded call with this profile.
@@ -56,7 +61,8 @@ skipped, and unknown counts as a change. goose's hook message does not carry a t
 MCP annotations, so the recorder skips only:
 
 - goose's built-in `tree` and `analyze`, which goose itself annotates as read-only
-  (`read_only_tools` in `host.json`);
+  (`read_only_tools` in `host.json`). goose sends its own tools under these bare names, so
+  `developer__tree` would be another extension's tool and is recorded;
 - tools you name with `--read-only-tool`, by their exact name.
 
 Every shell call is recorded, `ls` included, because a line of text cannot show that it
@@ -100,15 +106,21 @@ Apple M4 that was also doing other work, 30 calls per row:
 
 Use sqlite for a long-lived log: a jsonl log is read in full on every run. Calls goose
 runs in parallel queue for the log, so each can wait for the others. A hook run gives up
-after 5 seconds (`--timeout`), and goose kills it after the 10 seconds set in
-`hooks.json`. That is per run, and one call has three.
+about 5 seconds after it starts (`--timeout`), also while another program is writing the
+store, and goose's own limit is the 10 seconds set in `hooks.json`. Keep `--timeout` well
+under that. Both are per run, and one call has three.
 
 ## What it does *not* do
 
 - **It does not prove that every action was recorded.** An event goose never sends, or a
   hook that was turned off, leaves no record and no count. `missed_events` covers only
-  hook runs that started and did not finish. It can count an event twice if a run dies
-  just after sealing, and an event whose marker could not be written is not counted.
+  hook runs that started and did not finish, and an event whose marker could not be
+  written is not counted.
+- **The count can be too high.** It includes an event that is in the log after all when
+  the run was killed or ran out of time just after sealing, when the store reported an
+  error for a write that went through, or when the run was paused for over two minutes and
+  then finished. A run that dies after sealing a count and before clearing it leaves the
+  same events to be counted again.
 - **It does not protect the log from the agent.** An agent with a shell runs as you, so it
   may be able to reach the signing key, the log, the recorder's state and the hook
   settings. A witnessed checkpoint helps show that history was rewritten afterwards. It

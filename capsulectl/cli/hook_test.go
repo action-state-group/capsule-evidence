@@ -389,6 +389,10 @@ func TestHookSkipsOnlyKnownReads(t *testing.T) {
 		{"a built-in goose does not mark read-only", "read_image", nil, 2},
 		{"a tool only named like a read", "github__list_issues", nil, 2},
 		{"another extension's tree", "other__tree", nil, 2},
+		// goose sends its own tools under bare names, so a prefixed one is
+		// some other extension's.
+		{"an extension named developer", "developer__tree", nil, 2},
+		{"an extension named analyze", "analyze__analyze", nil, 2},
 		{"a tool the operator names", "github__list_issues", []string{"--read-only-tool", "github__list_issues"}, 0},
 		{"the operator's name is exact", "github__list_issues_and_close", []string{"--read-only-tool", "github__list_issues"}, 2},
 		{"a shell line that only reads", "shell", nil, 2},
@@ -417,6 +421,13 @@ func TestHookDoesNotRecordASelfSealedActionTwice(t *testing.T) {
 		recs := r.records()
 		require.Len(t, recs, 1)
 		assert.Equal(t, checkRecordKind, recs[0].payload["kind"])
+	})
+	t.Run("a shell tool of another extension", func(t *testing.T) {
+		r := newHookRig(t, "sqlite")
+		r.must(gooseMessage("PreToolUse", "a", "developer__shell", shellInput(line)))
+		recs := r.records()
+		require.Len(t, recs, 1)
+		assert.Equal(t, "planned", recs[0].status())
 	})
 	t.Run("the command sealed nothing", func(t *testing.T) {
 		r := newHookRig(t, "sqlite")
@@ -584,6 +595,69 @@ func TestHookGivesUpOnStdin(t *testing.T) {
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
+// SQLite's own wait for another writer is 5 seconds, set in two places and
+// deaf to the deadline, so the whole run is held to it.
+func TestHookGivesUpWhileAnotherWriterHoldsTheSQLiteStore(t *testing.T) {
+	bin := buildCapsulectl(t)
+	r := newHookRig(t, "sqlite")
+	db, _, err := SqliteConnection(r.profile)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), "BEGIN IMMEDIATE")
+	require.NoError(t, err)
+
+	cmd := exec.Command(bin, "hook", "--host-file", gooseHostFile, "--profile", "goose", "--timeout", "300ms")
+	cmd.Stdin = strings.NewReader(gooseMessage("PreToolUse", "a", "shell", shellInput("x")))
+	start := time.Now()
+	require.Error(t, cmd.Run())
+	assert.Less(t, time.Since(start), 3*time.Second)
+	assert.Equal(t, 1, cmd.ProcessState.ExitCode())
+	require.Len(t, r.markers(), 1)
+
+	_, err = db.ExecContext(t.Context(), "ROLLBACK")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	r.must(gooseMessage("PreToolUse", "b", "shell", shellInput("x")))
+	recs := r.records()
+	require.Len(t, recs, 1)
+	assert.EqualValues(t, 1, recs[0].payload["missed_events"])
+}
+
+// A run that gives up still has at least 40% of goose's limit to spare.
+func TestGoosePluginTimeoutsLeaveHeadroom(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(goosePlugin, "hooks", "hooks.json"))
+	require.NoError(t, err)
+	var config struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Timeout int `json:"timeout"`
+			} `json:"hooks"`
+		} `json:"hooks"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &config))
+	require.Len(t, config.Hooks, 5)
+	for event, groups := range config.Hooks {
+		require.Len(t, groups, 1, event)
+		require.Len(t, groups[0].Hooks, 1, event)
+		limit := time.Duration(groups[0].Hooks[0].Timeout) * time.Second
+		assert.LessOrEqual(t, hookDefaultTimeout+hookGrace, limit*6/10, event)
+	}
+}
+
+// A failure after the record is in the log is an error, not a missed event.
+func TestHookDoesNotCountARecordedEventAsMissed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("file permissions do not stop root")
+	}
+	r := newHookRig(t, "sqlite")
+	// The call's state cannot be saved: its directory takes no new file.
+	require.NoError(t, r.state.init())
+	require.NoError(t, os.Chmod(r.state.callsDir(), 0o500))
+	require.Error(t, r.send(gooseMessage("PreToolUse", "a", "shell", shellInput("x"))))
+	require.NoError(t, os.Chmod(r.state.callsDir(), 0o700))
+	require.Len(t, r.records(), 1)
+	assert.Empty(t, r.markers())
+}
+
 // Another capsulectl command may be writing a jsonl log, which admits one
 // writer: the hook waits for it.
 func TestHookWaitsForAnotherWriterOfTheLog(t *testing.T) {
@@ -600,7 +674,7 @@ func TestHookWaitsForAnotherWriterOfTheLog(t *testing.T) {
 }
 
 // Another host needs a description file and no code: this one names its
-// members differently, as Claude Code does.
+// members differently.
 func TestHookReadsAnotherHostFromItsDescription(t *testing.T) {
 	r := newHookRig(t, "sqlite")
 	host := filepath.Join(t.TempDir(), "host.json")

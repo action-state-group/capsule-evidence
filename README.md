@@ -265,7 +265,7 @@ Adapters marked **`ConnectorPort`** conform to the [`ConnectorPort`](python/caps
 | **LangChain**<br>`ConnectorPort`: `listener` | LangChain callback handler; fires on `on_tool_start` / `on_tool_end` automatically |
 | **CrewAI** | Wraps a CrewAI tool object; emits one capsule per call, input and output captured |
 | **Goose**<br>`ConnectorPort`: `decorator` (via MCP) | Block's open-source AI agent; Goose tools are MCP tools, so the MCP adapter applies |
-| **goose hooks** | a goose plugin that records built-in and extension tool calls through `capsulectl hook`; planned / confirmed / failed capsules per tool call ([guide](docs/adapters/goose-hooks.md)) |
+| **goose hooks** | a goose plugin that records the tool calls goose sends to its hooks, skipping plain reads, through `capsulectl hook`; planned / confirmed / failed capsules per tool call ([guide](docs/adapters/goose-hooks.md)) |
 | **Hermes** | Custom agent loops; call `after_tool(...)` explicitly after any tool finishes |
 | **Dapr Agents** | Dapr Agents decision points; one capsule per action |
 | **Agno** | Agno tool hooks; planned / confirmed / failed capsules per tool call |

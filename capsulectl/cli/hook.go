@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	emit "github.com/action-state-group/capsule-evidence/go"
@@ -55,6 +56,9 @@ const (
 
 	hookDefaultTimeout = 5 * time.Second
 	hookMaxTimeout     = time.Minute
+	// hookGrace is how long past its deadline a run may still finish what it
+	// is writing, so that a record just sealed is not counted as missed.
+	hookGrace = 250 * time.Millisecond
 )
 
 // hookRecorder records one event.
@@ -70,6 +74,7 @@ type hookRecorder struct {
 	readOnlyTools []string
 	selfSealing   []string
 	missed        []string // markers this run seals the count of
+	sealed        atomic.Bool
 	target        *Target
 	key           ed25519.PrivateKey
 	now           func() time.Time
@@ -111,7 +116,7 @@ func hookExit(c *cobra.Command, err error) error {
 	if err == nil {
 		return nil
 	}
-	fmt.Fprintln(c.ErrOrStderr(), "capsulectl hook: not recorded: "+SafeError(err))
+	fmt.Fprintln(c.ErrOrStderr(), "capsulectl hook: not recorded, or not completely: "+SafeError(err))
 	return &PluginExit{Code: 1}
 }
 
@@ -146,12 +151,15 @@ func runHook(c *cobra.Command) (err error) {
 		return err
 	}
 	// From here a failure leaves its marker behind, renamed, and the next
-	// record counts it.
+	// record counts it, unless the event's record is already in the log.
 	defer func() {
-		if err != nil {
+		if err != nil && !r.sealed.Load() {
 			err = errors.Join(err, os.Rename(r.marker, r.marker+hookMissedSuffix))
-		} else {
-			err = os.Remove(r.marker)
+			return
+		}
+		// The marker is gone when a later run took this one for dead.
+		if e := os.Remove(r.marker); !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, e)
 		}
 	}()
 
@@ -182,7 +190,27 @@ func runHook(c *cobra.Command) (err error) {
 	if r.operator, r.developer, err = requireCheckOperator(c, p, "hook"); err != nil {
 		return err
 	}
-	return r.record(ctx, ev)
+	return withinDeadline(ctx, hookGrace, func() error { return r.record(ctx, ev) })
+}
+
+// withinDeadline runs fn and gives up on it when ctx and then grace have run
+// out. Not every wait below fn heeds ctx: SQLite waits up to 5 seconds at a
+// time for another writer, and a file sync waits for the disk. What fn was
+// doing ends with the process, as it would when the host kills it.
+func withinDeadline(ctx context.Context, grace time.Duration, fn func() error) error {
+	done := make(chan error, 1)
+	go func() { done <- fn() }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(grace):
+		return ctx.Err()
+	}
 }
 
 // readHookMessage reads stdin until its end or the deadline. On the deadline
@@ -470,6 +498,7 @@ func (r *hookRecorder) seal(ctx context.Context, id string, payload map[string]a
 	if err != nil {
 		return "", err
 	}
+	r.sealed.Store(true)
 	for _, m := range r.missed {
 		_ = os.Remove(m)
 	}

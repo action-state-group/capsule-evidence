@@ -25,7 +25,7 @@ methods are unchanged.
 
 | Agent host | Page | What it does |
 |---|---|---|
-| goose | [goose-hooks.md](goose-hooks.md) | a goose plugin that runs `capsulectl hook`, which records tool calls across all extensions in a `capsulectl` profile's log |
+| goose | [goose-hooks.md](goose-hooks.md) | a goose plugin that runs `capsulectl hook`, which records the tool calls goose sends to its hooks, skipping plain reads, in a `capsulectl` profile's log |
 
 ## Standalone adapters
 
