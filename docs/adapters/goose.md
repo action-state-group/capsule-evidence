@@ -103,7 +103,8 @@ recovered by enumeration.
   consistent and, where a signature is present, signed by the key it names. It does **not** prove the tools actually
   ran, or that every call was recorded — a record nobody wrote leaves no trace.
   Only tools you decorate seal; what Goose does with its other extensions, or
-  in its own shell, is never sealed here. Closing that is a separate
+  in its own shell, is never sealed here; the [goose hooks adapter](goose-hooks.md)
+  records those. Closing the gap fully is a separate
   consistency check against an independent log.
 - **Dispatched is not confirmed.** The decorator's record says the tool ran;
   a confirmed effect is a second record you seal from where you can see it.

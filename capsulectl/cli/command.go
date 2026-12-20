@@ -831,6 +831,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	publish.Flags().String("counterparty", "", "The other party to this record: their identity, exactly as you will pass it to respond --requester once you have authenticated them (their Ed25519 public key, 64 lowercase hex). `respond` gives the record only to them; leave this out and it gives the record to no one. The identity is written into the signed record as plain text and can't be changed later. Needs a --log store profile")
 	root.AddCommand(publish)
 	root.AddCommand(NewRecordCommand())
+	root.AddCommand(newHookCommand())
 	logs := &cobra.Command{Use: "cll", Short: "Append to, list and verify the profile's checkpointed log"}
 	root.AddCommand(logs)
 	list := &cobra.Command{Use: "list", Short: "List CLL entries in sequence order", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {

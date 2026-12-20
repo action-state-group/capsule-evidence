@@ -21,6 +21,12 @@ methods are unchanged.
 | LiteLLM proxy | [litellm.md](litellm.md) | `LiteLLMCapsuleListener` | `config.yaml` callback (out of tree) |
 | OpenTelemetry | [../extensions/otel-correlation.md](../extensions/otel-correlation.md) | `CapsuleOTelSpanExporter` | `SpanExporter` on your `TracerProvider` |
 
+## Host hooks
+
+| Agent host | Page | What it does |
+|---|---|---|
+| goose | [goose-hooks.md](goose-hooks.md) | a goose plugin that runs `capsulectl hook`, which records tool calls across all extensions in a `capsulectl` profile's log |
+
 ## Standalone adapters
 
 These two live in their own folders at the top of the repository, each with its own

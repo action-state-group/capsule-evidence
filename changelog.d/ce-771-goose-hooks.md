@@ -1,0 +1,3 @@
+### Added (capsulectl): `capsulectl hook` records a goose agent's tool calls
+
+`capsulectl hook --host-file FILE --profile NAME` reads one hook message, as the host file describes it, and records it in the profile's log: `planned` before a tool call, `confirmed` or `failed` after it, chained by the host's call id. Arguments and results are recorded as digests, plain reads are skipped, and events whose recording failed are counted in the next record. The goose plugin that runs it, with its host file, is `examples/goose-hooks-capsule/capsule-hooks`; by default a failed recorder never stops a tool call. Guide: `docs/adapters/goose-hooks.md`. ([#771](https://github.com/action-state-group/capsule-evidence/issues/771))

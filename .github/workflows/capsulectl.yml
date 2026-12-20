@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "capsulectl/**"
+      - "examples/goose-hooks-capsule/**"
       - ".github/workflows/capsulectl.yml"
       - ".github/workflows/capsulectl-release.yml"
       - "scripts/check.sh"

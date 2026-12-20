@@ -304,7 +304,8 @@ select_lanes() {
         case "$path" in go/testdata/*) add_lane interop ;; esac
         ;;
       go/otelcollector/*) add_lane otel_collector ;;
-      capsulectl/*) add_lane capsulectl ;;
+      # capsulectl's tests run this plugin.
+      capsulectl/* | examples/goose-hooks-capsule/*) add_lane capsulectl ;;
       go/go.mod | go/go.sum | go/scripts/*) go_all=1 ;;
       go/artifact/*/schema.sql) add_go_package "$path"; add_lane python:3.12 rust ;;
       go/*.md) ;;

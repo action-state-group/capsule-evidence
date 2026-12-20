@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"syscall"
 	"time"
@@ -12,23 +13,40 @@ import (
 // releases when the run ends, however it ends, so a killed run leaves nothing
 // behind and two runs never hold it together.
 func (p *commitmentPins) acquire() error {
-	f, err := os.OpenFile(p.lock, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := lockFile(p.lock, 5*time.Second, 100*time.Millisecond)
+	if errors.Is(err, errLockHeld) {
+		return InputError("another run holds " + p.lock + " for longer than 5 seconds")
+	}
 	if err != nil {
 		return err
 	}
-	for waited := time.Duration(0); ; waited += 100 * time.Millisecond {
+	p.lockFile = f
+	return nil
+}
+
+// errLockHeld is lockFile's error when another run kept the lock for the
+// whole wait.
+var errLockHeld = errors.New("another run holds the lock")
+
+// lockFile takes an exclusive flock on path, created when absent, trying
+// again every poll for at most wait. Closing the file releases the lock.
+func lockFile(path string, wait, poll time.Duration) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for waited := time.Duration(0); ; waited += poll {
 		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-			p.lockFile = f
-			return nil
+			return f, nil
 		} else if err != syscall.EWOULDBLOCK {
 			f.Close()
-			return err
+			return nil, err
 		}
-		if waited >= 5*time.Second {
+		if waited >= wait {
 			f.Close()
-			return InputError("another run holds " + p.lock + " for longer than 5 seconds")
+			return nil, errLockHeld
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(poll)
 	}
 }
 

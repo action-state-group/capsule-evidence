@@ -1,0 +1,5 @@
+{
+  "name": "capsule-hooks",
+  "version": "0.1.0",
+  "description": "Records tool calls as signed capsules in a capsulectl profile's log."
+}
