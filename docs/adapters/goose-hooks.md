@@ -133,7 +133,8 @@ under that. Both are per run, and one call has three.
 ## Add it yourself
 
 You need a `capsulectl` that has the `hook` command, and a goose that sends
-`tool_call_id` and `PreToolUseResult`; this was written against goose v1.64.0.
+`tool_call_id` and `PreToolUseResult`. This was run with goose v1.64.0 and a scripted model
+([transcript](../../examples/goose-hooks-capsule/TRANSCRIPT.md)).
 
 ```bash
 # 1. A profile with a key and a local store
