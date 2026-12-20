@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.0.3 (2026-12-20)
+
+Every pull request merged since 0.0.2 that changed the crate:
+
+- [#1032](https://github.com/action-state-group/capsule-evidence/pull/1032): the crate depends on agent-action-capsule 0.18.0 and checkpointed-local-log 0.9, and a new `bundle_mldsa` test pins that a bundle whose checkpoint carries no `cose` is not reported fully verified by `verify_bundle` or `verify_bundle_with_keys` (#1030).
+
 ## 0.0.2 (2026-12-17)
 
 Every pull request merged since 0.0.1 (published 2026-12-14) that changed the crate:

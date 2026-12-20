@@ -1,6 +1,6 @@
 [package]
 name = "capsule-evidence"
-version = "0.0.18"
+version = "0.0.19"
 edition = "2021"
 license = "Apache-2.0"
 description = "Seal, sign, chain and checkpoint Agent Action Capsule records: JCS capsule ids, COSE_Sign1 signed statements, a durable local ledger, and signed log checkpoints."
@@ -51,7 +51,7 @@ base64 = "0.22"
 rusqlite = { version = "0.40", optional = true }
 # The artifact store a store-backed `ledger::Ledger` keeps its records in, and
 # the `Store` the legacy ledger implements.
-capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact" }
+capsule-evidence-artifact = { version = "0.0.7", path = "../capsule-emit-artifact" }
 
 [dev-dependencies]
 tempfile = "3"
@@ -60,7 +60,7 @@ tempfile = "3"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
 rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
 checkpointed-local-log = { version = "0.9.0", features = ["sqlite"] }
-capsule-evidence-artifact = { version = "0.0.6", path = "../capsule-emit-artifact", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.7", path = "../capsule-emit-artifact", features = ["sqlite"] }
 # The Evidence Bundle producer, to check that a store-backed log is a CLL
 # backend it reads.
 agent-action-capsule = { version = "0.18.0", features = ["strict"] }

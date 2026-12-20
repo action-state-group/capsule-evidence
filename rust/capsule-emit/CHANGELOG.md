@@ -7,6 +7,14 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.19 — 2026-12-20
+
+Every pull request merged since 0.0.18 that changed the crate:
+
+- [#931](https://github.com/action-state-group/capsule-evidence/pull/931): the SQL ledger on SQLite, PostgreSQL and MySQL: the `sql_ledger` module appends a record and its log entry in one transaction, passes the shared `test-vectors/ledger/cases.json` cases on each, continues a ledger Python wrote with identical roots, and opens a ledger holding unsigned capsules and bookkeeping entries; `verify-capsule` reads a SQL ledger's `ledger.db` (#639).
+- [#941](https://github.com/action-state-group/capsule-evidence/pull/941): `sql_ledger` refuses to create a new ledger at a path where an in-place `ledger import` was interrupted between its two renames, naming the command that finishes it (#933).
+- [#1032](https://github.com/action-state-group/capsule-evidence/pull/1032): the crate depends on agent-action-capsule 0.18.0 and checkpointed-local-log 0.9 (#1030).
+
 ## 0.0.18 — 2026-12-14
 
 ### Changed: the crate becomes `capsule-evidence`
