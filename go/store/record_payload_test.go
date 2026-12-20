@@ -213,7 +213,7 @@ func TestRecordPayloadIsRegisteredUnderOneProfile(t *testing.T) {
 		req := requestIn(t, EvidenceRequest{Profile: profile, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
 		mustRefusal(t, pb.ask(t, req, pb.open("", pb.record.RecordID)), ReasonDerivationUnsupported)
 	}
-	// Over any subject form but record, it is no_such_subject (ER -04
+	// Over any subject form but record, it is no_such_subject (ER -05
 	// "record_payload/1"), whoever asks.
 	specific := newPayloadBook(t, RefusalPolicySpecific, []byte("p"))
 	req := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectExchange, Digest: specific.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: specific.pin}}, MediaTypeJSON)
@@ -230,7 +230,7 @@ func specificOr(policy, want string) string {
 	return ReasonPolicyDeclined
 }
 
-// The refusals of ER -04 "When the payload is not served": a withheld
+// The refusals of ER -05 "When the payload is not served": a withheld
 // payload is not_authorized, never a reason that says it is gone; a payload
 // deleted, or whose bytes the store no longer holds, is no_such_subject;
 // a record with no payload or two never answers.

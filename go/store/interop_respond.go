@@ -531,7 +531,7 @@ func (g gate) authorized(req EvidenceRequest) bool {
 	case req.Derivation == DerivationRecordPayload:
 		// Only the holder's opening of the record, to any requester. Over
 		// another subject form the registration refuses it no_such_subject
-		// (ER -04 "record_payload/1"), after this step.
+		// (ER -05 "record_payload/1"), after this step.
 		return req.Subject.Kind != SubjectRecord || g.payloadOpen(req)
 	case req.Derivation == DerivationStandardHistory:
 		// Counts only, the same for every requester it is answered to

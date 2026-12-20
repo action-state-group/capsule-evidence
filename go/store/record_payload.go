@@ -66,7 +66,7 @@ func (g gate) payloadOpen(req EvidenceRequest) bool {
 	return req.Subject.Kind == SubjectRecord && slices.Contains(g.openPayloads, req.Subject.Digest)
 }
 
-// A record_payload/1 refusal (ER -04 "record_payload/1", When the payload
+// A record_payload/1 refusal (ER -05 "record_payload/1", When the payload
 // is not served), in the order the responder decides them.
 const (
 	// payloadClosed: the payload is withheld, or the record or its header
@@ -154,7 +154,7 @@ func (b *Book) heldPayload(ctx context.Context, record Record) (heldState, error
 	if len(commitments) == 0 {
 		return heldState{}, nil
 	}
-	// Under a legal hold the payload's own state decides (ER -04), so the
+	// Under a legal hold the payload's own state decides (ER -05), so the
 	// hold is not folded in.
 	state, _, err := lifecycleStateOf(b.records, b.log, record.RecordID)
 	if err != nil {
@@ -182,7 +182,7 @@ func (b *Book) heldPayload(ctx context.Context, record Record) (heldState, error
 
 // payloadReason is the reason a record_payload/1 refusal carries. Under the
 // uniform policy every one of them is policy_declined, retention_expired
-// included (ER -04: the uniform responder "does so in the first two cases").
+// included (ER -05: the uniform responder "does so in the first two cases").
 func payloadReason(refusal int, view *bookView, req EvidenceRequest, g gate, now time.Time) string {
 	reason := ReasonNoSuchSubject
 	switch {
@@ -197,7 +197,7 @@ func payloadReason(refusal int, view *bookView, req EvidenceRequest, g gate, now
 	return reason
 }
 
-// verifyRecordPayload is the requester's record_payload/1 procedure (ER -04
+// verifyRecordPayload is the requester's record_payload/1 procedure (ER -05
 // "record_payload/1", Verifying) over an envelope already checked for its
 // signature, request and anchor_match: the checkpoint is the anchor, signed
 // by the pinned checkpoint key; the preimage is the subject and is included
