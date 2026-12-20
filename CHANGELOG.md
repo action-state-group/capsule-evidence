@@ -6,6 +6,18 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (capsulectl): `cli.HTTPAsk`, the `http ask` client as an exported function for plugins, with the caller's read limit and the local-network opt-in as options
+
+`HTTPAsk(ctx, request, HTTPEndpoint{Origin | RequestURL}, HTTPAskOptions{MaxReplyBytes, AllowPrivateNetwork})` sends one Evidence Request over the HTTP API (the request octets are JSON) (Evidence Request -05, "HTTP API" and "Carriage Rules") and returns the outcome: answered with the reply bytes, pending (including a deferred 202 with its `Location`), or an invalid reply whose bytes are kept. It keeps every check of `http ask`, which now calls it: https only, no private destination (a direct connection is checked after name resolution; a configured proxy applies its own policy), the manifest's `request_url` held to the same rules, no redirects, bounded reads, and a 200 with the request's media type kept apart from "not a reply". `MaxReplyBytes` bounds the manifest and the reply (a body of exactly the limit is read, one byte over is refused; zero is `MaxInput`), so a caller whose store reads less, such as `store.MaxReplyBytes`, passes its own. `AllowPrivateNetwork` is the call's own choice: it no longer depends on the process-wide switch `--allow-private-network` sets for other verbs, through `checkPublicAddress`, the unconditional half of `publicOnly`, whose behavior is unchanged. What `http ask` checks and prints is unchanged. ([#1021](https://github.com/action-state-group/capsule-evidence/issues/1021))
+
+### Fixed (CI): the evidencebook canary builds the book plugin from evidencebook's `report/go` module
+
+evidencebook moved `capsulectl-book` and its `internal/book` package from `capsulectl/` into the `evidencebook/report/go` module ([evidencebook#1293](https://github.com/action-state-group/evidencebook/issues/1293)), so `scripts/evidencebook-canary.sh` failed with `capsulectl/cmd/capsulectl-book: directory not found` on every pull request that triggered it. It now builds the plugin and runs the `HistoryCheck` tests from `report/go`, with that module's pins on evidencebook's root module and `internal/plugin` replaced by the working tree. Its three checks are unchanged and pass against evidencebook main at 68c7a26a. ([#1023](https://github.com/action-state-group/capsule-evidence/issues/1023))
+
+### Added (capsulectl): `store init --record-key ml-dsa-65|ed25519` hands the record key choice to the plugin that keeps the log
+
+A plugin backend that implements the new optional `RecordKeyInitializer` receives the name through `InitWithRecordKey`; without the flag `Init` runs as before. A backend that lacks the interface, a profile whose log the core keeps, and a value outside the two names are each refused before anything is created, so a requested key is never dropped silently. The default key is unchanged. The book plugin does not accept the flag yet (evidencebook#1355). ([#1028](https://github.com/action-state-group/capsule-evidence/issues/1028))
+
 ### Fixed (capsulectl): `profile update --help` no longer lists `--name`
 
 `profile update` selects the profile with `--profile NAME` and does not read `--name`, but its help listed `--name` as "New profile name". The flag is now hidden on `update` (it is still accepted and ignored, as before) and stays on `profile create`, where it names the new profile. ([#1013](https://github.com/action-state-group/capsule-evidence/issues/1013))
@@ -22,9 +34,11 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 capsule-evidence 0.0.19, capsule-evidence-artifact 0.0.7 and capsule-evidence-store 0.0.3.
 
+capsule-evidence 0.0.19 and capsule-evidence-artifact 0.0.7 also carry the Rust SQL ledger on SQLite, PostgreSQL and MySQL ([#931](https://github.com/action-state-group/capsule-evidence/pull/931), [#941](https://github.com/action-state-group/capsule-evidence/pull/941)); each crate's `CHANGELOG.md` lists its pull requests.
+
 ### Changed (rust): the Rust crates depend on agent-action-capsule 0.18.0 and checkpointed-local-log 0.9
 
-`capsule-evidence`, `capsule-evidence-artifact`, `capsule-evidence-store` and the unpublished interop crate move from agent-action-capsule 0.17.0 to 0.18.0, and from checkpointed-local-log 0.8 to 0.9 where they depend on it directly. A new `bundle_mldsa` test pins that a bundle whose checkpoint carries no `cose` is not reported fully verified by `verify_bundle` or `verify_bundle_with_keys`. ([#1030](https://github.com/action-state-group/capsule-evidence/issues/1030))
+`capsule-evidence`, `capsule-evidence-artifact`, `capsule-evidence-store` and the unpublished interop crate move from agent-action-capsule 0.17.0 to 0.18.0, and checkpointed-local-log to 0.9 in the crates that ship with it. A new `bundle_mldsa` test pins that a bundle whose checkpoint carries no `cose` is not reported fully verified by `verify_bundle` or `verify_bundle_with_keys`. ([#1030](https://github.com/action-state-group/capsule-evidence/issues/1030))
 
 ## capsulectl 0.1.20 — 2026-12-18
 
