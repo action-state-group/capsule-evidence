@@ -91,7 +91,21 @@ func TestStoreInitRefusesRecordKeyOnACoreKeptLog(t *testing.T) {
 	require.NoError(t, SaveProfile(p, false))
 	_, err := invoke(t, "", "store", "init", "--profile", p.Name, "--record-key", "ed25519")
 	require.ErrorIs(t, err, ErrInput)
-	assert.Contains(t, SafeError(err), "keeps its log in the core")
+	assert.Contains(t, SafeError(err), "needs a profile whose log a plugin keeps")
+	assert.NoDirExists(t, p.Connection.Database)
+}
+
+// A profile with no log at all (artifact store only) gets the same refusal.
+func TestStoreInitRefusesRecordKeyOnAProfileWithNoLog(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, _ := profileFixture(t)
+	p.Type, p.LogID, p.Log = "jsonl", "", ""
+	p.Namespace = "artifacts"
+	p.Connection.Database = filepath.Join(t.TempDir(), "store")
+	require.NoError(t, SaveProfile(p, false))
+	_, err := invoke(t, "", "store", "init", "--profile", p.Name, "--record-key", "ed25519")
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "needs a profile whose log a plugin keeps")
 	assert.NoDirExists(t, p.Connection.Database)
 }
 

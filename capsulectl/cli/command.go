@@ -547,7 +547,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 				return InputError("--record-key must be one of " + strings.Join(RecordKeys, ", "))
 			}
 			if !p.HasPluginLog() {
-				return InputError("--record-key chooses the record key of a plugin's book; profile " + p.Name + " keeps its log in the core")
+				return InputError("--record-key needs a profile whose log a plugin keeps; profile " + p.Name + " has none")
 			}
 			ctx = withRecordKey(ctx, key)
 		}
