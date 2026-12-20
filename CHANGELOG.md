@@ -6,9 +6,27 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## capsulectl 0.1.21 — 2026-12-20
+
+### Added (capsulectl): every failure prints one `capsule-cli-result/v1` object with a status or error class
+
+A failed capsulectl command now carries `status` (`INSUFFICIENT`, `UNRESOLVED` or `UNKNOWN`: missing evidence) or `error_class` (a fault), plus `requirement`, `reason`, `retryable` and `available_actions`, and `policy.name` only when the profile pins a local policy, in the one object it prints. A command that already printed its result carries them in that object; a plugin that failed without a word gets the object too. `error`, the exit codes and the masking are unchanged. The open schema is `capsulectl/schemas/capsule-cli-result-v1.json`. A new test checks that instruction-shaped text in a response, record, bundle or driver error never reaches these fields. ([#1039](https://github.com/action-state-group/capsule-evidence/issues/1039), [#1038](https://github.com/action-state-group/capsule-evidence/issues/1038))
+
+### Changed (capsulectl): a failure that names a local command offers it in `available_actions`
+
+When a `capsulectl` failure's `error` names a local command, the `capsule-cli-result/v1` failure object now lists it in `available_actions` as `{"action": "profile list"}`, `plugin ls`, `store init` or `help`. Only the commands the message itself names are offered, and a failure that names none keeps the empty list. The `error` text, `error_class` and exit codes are unchanged. ([#1042](https://github.com/action-state-group/capsule-evidence/issues/1042))
+
+### Added (CI): a check that every capsulectl command's failure prints one valid `capsule-cli-result/v1` object
+
+A new capsulectl test reads every runnable command from the CLI's own command tree, tries two failing inputs on each (an unknown flag, which every command refuses, and a missing profile), and requires every failed run to print exactly one object that validates as a failure against `capsulectl/schemas/capsule-cli-result-v1.json`, whose sha256 it pins. It also seeds each producer of that object: the core fallback, a command's own report (`verify` on an edited bundle), a plugin that fails silently and one that speaks for itself, and a narration-exempt command that prints its own object or none. It runs in the existing capsulectl test job on every pull request that touches `capsulectl/`. ([#2426](https://github.com/action-state-group/evidencebook/issues/2426))
+
 ### Added (capsulectl): `cli.HTTPAsk`, the `http ask` client as an exported function for plugins, with the caller's read limit and the local-network opt-in as options
 
 `HTTPAsk(ctx, request, HTTPEndpoint{Origin | RequestURL}, HTTPAskOptions{MaxReplyBytes, AllowPrivateNetwork})` sends one Evidence Request over the HTTP API (the request octets are JSON) (Evidence Request -05, "HTTP API" and "Carriage Rules") and returns the outcome: answered with the reply bytes, pending (including a deferred 202 with its `Location`), or an invalid reply whose bytes are kept. It keeps every check of `http ask`, which now calls it: https only, no private destination (a direct connection is checked after name resolution; a configured proxy applies its own policy), the manifest's `request_url` held to the same rules, no redirects, bounded reads, and a 200 with the request's media type kept apart from "not a reply". `MaxReplyBytes` bounds the manifest and the reply (a body of exactly the limit is read, one byte over is refused; zero is `MaxInput`), so a caller whose store reads less, such as `store.MaxReplyBytes`, passes its own. `AllowPrivateNetwork` is the call's own choice: it no longer depends on the process-wide switch `--allow-private-network` sets for other verbs, through `checkPublicAddress`, the unconditional half of `publicOnly`, whose behavior is unchanged. What `http ask` checks and prints is unchanged. ([#1021](https://github.com/action-state-group/capsule-evidence/issues/1021))
+
+### Added (tooling): `bench/` times seal, verify and disclose in Go, Python, Rust and TypeScript on the same books
+
+`bench/run.py` waits for an idle machine, keeps every sample, and stops unless the languages answered for every record, found everything valid and gave the same answers. It is not a CI check.
 
 ### Fixed (CI): the evidencebook canary builds the book plugin from evidencebook's `report/go` module
 
