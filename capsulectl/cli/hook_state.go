@@ -21,8 +21,9 @@ import (
 //	           its run is an event that was missed
 //	calls/     one file per tool call: its open planned records
 //
-// Nothing in it is evidence: losing it turns a later outcome into an
-// `unmatched` record. The files of finished calls are removed.
+// Nothing in it is evidence, but pairing depends on it: without it an outcome
+// is `unmatched`, or is taken for that of an identical call that is open. The
+// files of finished calls are removed.
 
 const (
 	hookMissedSuffix = ".missed"
@@ -48,11 +49,17 @@ type hookOpenCall struct {
 	// and ArgvDigest the command its record must name, empty for `publish`.
 	LogSeq     uint64 `json:"log_seq,omitempty"`
 	ArgvDigest string `json:"argv_digest,omitempty"`
+	// Ambiguous is set once an outcome fitted this call and another: this call
+	// may have ended, so no outcome is chained to it any more.
+	Ambiguous bool `json:"ambiguous,omitempty"`
 }
 
 // hookCall is everything kept for one call key.
 type hookCall struct {
 	Open []hookOpenCall `json:"open,omitempty"`
+	// Ended is how many of the ambiguous calls in Open have ended. Which ones
+	// is unknown, so they all stay until every one of them has.
+	Ended int `json:"ended,omitempty"`
 }
 
 func newHookOpenCall(ev hookEvent) hookOpenCall {
@@ -64,18 +71,35 @@ func newHookOpenCall(ev hookEvent) hookOpenCall {
 	return o
 }
 
-// take removes and returns the open calls ev can belong to: the same tool,
-// and the same input when the host sent one both times.
-func (c *hookCall) take(ev hookEvent) (matches []hookOpenCall) {
+// take returns the open calls ev can belong to: the same tool, and the same
+// input when the host sent one both times. The one call that fits is removed.
+// When several fit, or the one that does is already ambiguous, which call
+// ended is unknown: resolved is false, and those calls stay open, marked, so
+// that a later outcome is not chained to a call opened in between.
+func (c *hookCall) take(ev hookEvent) (matches []hookOpenCall, resolved bool) {
 	want := newHookOpenCall(ev)
-	c.Open = slices.DeleteFunc(c.Open, func(o hookOpenCall) bool {
-		same := o.Tool == want.Tool && (o.Input == want.Input || o.Input == "" || want.Input == "")
-		if same {
-			matches = append(matches, o)
+	var fits []int
+	for i, o := range c.Open {
+		if o.Tool == want.Tool && (o.Input == want.Input || o.Input == "" || want.Input == "") {
+			fits, matches = append(fits, i), append(matches, o)
 		}
-		return same
-	})
-	return matches
+	}
+	if len(fits) == 0 {
+		return nil, true
+	}
+	if len(fits) == 1 && !matches[0].Ambiguous {
+		c.Open = slices.Delete(c.Open, fits[0], fits[0]+1)
+		return matches, true
+	}
+	for _, i := range fits {
+		c.Open[i].Ambiguous = true
+	}
+	c.Ended++
+	known := slices.DeleteFunc(slices.Clone(c.Open), func(o hookOpenCall) bool { return o.Ambiguous })
+	if c.Ended == len(c.Open)-len(known) { // every ambiguous call has ended
+		c.Open, c.Ended = known, 0
+	}
+	return matches, false
 }
 
 type hookState struct{ dir string }
@@ -106,7 +130,8 @@ func defaultHookStateDir(profile string) (string, error) {
 
 // hookCallKey names a call's file. With a call id the id decides. Without
 // one, calls of the same tool with the same input in one session share a key,
-// and an outcome is paired only when exactly one of them is open.
+// and an outcome is paired only when, by this state, exactly one of them can
+// have ended. A start that never reached the state is not seen here.
 func hookCallKey(host string, ev hookEvent) string {
 	parts := []string{host, ev.Session, "id", ev.CallID}
 	if ev.CallID == "" {

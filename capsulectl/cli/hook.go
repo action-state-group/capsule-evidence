@@ -344,9 +344,12 @@ func (r *hookRecorder) before(ctx context.Context, ev hookEvent, key string, cal
 // nothing is chained to it. A call denied before this hook saw it, or one
 // that was expected to seal itself, gets its planned record now.
 func (r *hookRecorder) denied(ctx context.Context, ev hookEvent, key string, call hookCall) error {
-	matches := call.take(ev)
-	if len(matches) > 1 {
-		return nil // which of them was denied is unknown: all stay open
+	matches, resolved := call.take(ev)
+	if !resolved {
+		// Which call was denied is unknown, and it may be one whose start this
+		// hook never saw. So the state is left as it was: counting a call as
+		// ended here could let a later outcome be chained to the wrong call.
+		return nil
 	}
 	if err := r.state.saveCall(key, call); err != nil {
 		return err
@@ -360,9 +363,10 @@ func (r *hookRecorder) denied(ctx context.Context, ev hookEvent, key string, cal
 
 // after records how a call ended. The call is closed in the state first: a
 // run that dies in between leaves a planned record with no outcome and a
-// marker, never an ended call that a later outcome could be chained to.
+// marker, never an ended call that a later outcome could be chained to. Calls
+// an outcome could not be told apart between stay open, marked (see take).
 func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call hookCall) error {
-	matches := call.take(ev)
+	matches, resolved := call.take(ev)
 	if err := r.state.saveCall(key, call); err != nil {
 		return err
 	}
@@ -371,9 +375,8 @@ func (r *hookRecorder) after(ctx context.Context, ev hookEvent, key string, call
 	switch {
 	case len(matches) == 0:
 		pairing["status"] = "unmatched"
-	case len(matches) > 1:
-		// A guessed pairing is a false record. None of these can claim a
-		// later outcome either, so all are closed.
+	case !resolved:
+		// A guessed pairing is a false record.
 		candidates := []string{}
 		for _, o := range matches {
 			if o.PlannedID != "" {

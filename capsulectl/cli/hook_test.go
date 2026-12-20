@@ -243,6 +243,14 @@ func TestHookStoresNoContent(t *testing.T) {
 func TestHookPairsOnlyWhatIsUnambiguous(t *testing.T) {
 	pre := func(id string) string { return gooseMessage("PreToolUse", id, "shell", shellInput("make")) }
 	post := func(id string) string { return gooseMessage("PostToolUse", id, "shell", shellOutput("make", "ok")) }
+	// A host may use one call id again, so the id alone does not pair.
+	other := func(event string, extra map[string]any) string {
+		m := shellInput("rm -r b")
+		for k, v := range extra {
+			m[k] = v
+		}
+		return gooseMessage(event, "a", "shell", m)
+	}
 	t.Run("interleaved calls pair by call id", func(t *testing.T) {
 		r := newHookRig(t, "sqlite")
 		for _, m := range []string{pre("a"), pre("b"), post("b"), post("a")} {
@@ -270,7 +278,91 @@ func TestHookPairsOnlyWhatIsUnambiguous(t *testing.T) {
 		assert.Equal(t, "unresolved", recs[2].pairing()["status"])
 		assert.Equal(t, []any{recs[0].id, recs[1].id}, recs[2].pairing()["candidates"])
 		assert.Empty(t, recs[3].parent())
-		assert.Equal(t, "unmatched", recs[3].pairing()["status"])
+		assert.Equal(t, "unresolved", recs[3].pairing()["status"])
+	})
+	// unresolved checks that rec is chained to nothing and names the calls it
+	// can belong to.
+	unresolved := func(t *testing.T, rec hookRecord, candidates ...string) {
+		t.Helper()
+		assert.Empty(t, rec.parent())
+		want := []any{}
+		for _, id := range candidates {
+			want = append(want, id)
+		}
+		assert.Equal(t, map[string]any{"status": "unresolved", "open_calls": float64(len(want)), "candidates": want}, rec.pairing())
+	}
+	for name, id := range map[string]string{"no id": "", "a reused id": "a"} {
+		t.Run(name+", a call opened between two unresolved outcomes", func(t *testing.T) {
+			r := newHookRig(t, "sqlite")
+			// A starts, B starts, A ends, C starts, B ends, C ends.
+			for _, m := range []string{pre(id), pre(id), post(id), pre(id), post(id), post(id)} {
+				r.must(m)
+			}
+			recs := r.records()
+			require.Len(t, recs, 6)
+			a, b, c := recs[0].id, recs[1].id, recs[3].id
+			unresolved(t, recs[2], a, b)
+			unresolved(t, recs[4], a, b, c)
+			unresolved(t, recs[5], a, b, c)
+			left, err := os.ReadDir(r.state.callsDir())
+			require.NoError(t, err)
+			assert.Empty(t, left, "every call has ended")
+
+			r.must(pre(id))
+			r.must(post(id))
+			recs = r.records()
+			assert.Equal(t, recs[6].id, recs[7].parent(), "a call opened after they all ended pairs again")
+		})
+	}
+	t.Run("an outcome that fits one call, which may have ended", func(t *testing.T) {
+		r := newHookRig(t, "sqlite")
+		in := func(event, command string) string { return gooseMessage(event, "a", "shell", shellInput(command)) }
+		// The outcome without input fits both calls. The next fits only the
+		// first, which may be the one that ended.
+		for _, m := range []string{in("PreToolUse", "x"), in("PreToolUse", "y"), gooseMessage("PostToolUse", "a", "shell", nil), in("PostToolUse", "x")} {
+			r.must(m)
+		}
+		recs := r.records()
+		require.Len(t, recs, 4)
+		unresolved(t, recs[2], recs[0].id, recs[1].id)
+		unresolved(t, recs[3], recs[0].id)
+	})
+	t.Run("calls in doubt do not hold back another call", func(t *testing.T) {
+		r := newHookRig(t, "sqlite")
+		for _, m := range []string{pre("a"), pre("a"), other("PreToolUse", nil), post("a"), post("a"), other("PostToolUse", nil)} {
+			r.must(m)
+		}
+		recs := r.records()
+		require.Len(t, recs, 6)
+		unresolved(t, recs[3], recs[0].id, recs[1].id)
+		unresolved(t, recs[4], recs[0].id, recs[1].id)
+		assert.Equal(t, recs[2].id, recs[5].parent())
+	})
+	t.Run("a denial that fits one call in doubt does not end it", func(t *testing.T) {
+		r := newHookRig(t, "sqlite")
+		in := func(event, command string) string {
+			return gooseMessage(event, "a", "shell", map[string]any{"tool_input": map[string]any{"command": command}, "decision": "deny"})
+		}
+		for _, m := range []string{in("PreToolUse", "x"), in("PreToolUse", "y"), gooseMessage("PostToolUse", "a", "shell", nil),
+			in("PreToolUseResult", "x"), in("PreToolUse", "x"), in("PostToolUse", "x")} {
+			r.must(m)
+		}
+		recs := r.records()
+		require.Len(t, recs, 5, "the denial writes no record")
+		unresolved(t, recs[4], recs[0].id, recs[3].id)
+	})
+	t.Run("a denial that fits two open calls ends neither", func(t *testing.T) {
+		r := newHookRig(t, "sqlite")
+		deny := gooseMessage("PreToolUseResult", "", "shell", map[string]any{"tool_input": map[string]any{"command": "make"}, "decision": "deny"})
+		// The denied call may be a third one whose start was missed, so A and B
+		// can both still end after C starts.
+		for _, m := range []string{pre(""), pre(""), deny, post(""), pre(""), post("")} {
+			r.must(m)
+		}
+		recs := r.records()
+		require.Len(t, recs, 5)
+		unresolved(t, recs[2], recs[0].id, recs[1].id)
+		unresolved(t, recs[4], recs[0].id, recs[1].id, recs[3].id)
 	})
 	t.Run("a call id reused while its first call is open", func(t *testing.T) {
 		r := newHookRig(t, "sqlite")
@@ -296,14 +388,6 @@ func TestHookPairsOnlyWhatIsUnambiguous(t *testing.T) {
 		assert.Equal(t, "unmatched", recs[0].pairing()["status"])
 		assert.Empty(t, recs[0].parent())
 	})
-	// A host may use one call id again, so the id alone does not pair.
-	other := func(event string, extra map[string]any) string {
-		m := shellInput("rm -r b")
-		for k, v := range extra {
-			m[k] = v
-		}
-		return gooseMessage(event, "a", "shell", m)
-	}
 	t.Run("a reused id whose own start was missed", func(t *testing.T) {
 		r := newHookRig(t, "sqlite")
 		for _, m := range []string{pre("a"), other("PostToolUse", nil), post("a")} {

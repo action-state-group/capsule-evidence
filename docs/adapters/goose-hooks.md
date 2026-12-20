@@ -27,7 +27,7 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    | `PreToolUse` | `planned` |
    | `PostToolUse` | `confirmed`, chained to the planned record |
    | `PostToolUseFailure` | `failed`, chained to the planned record |
-   | `PreToolUseResult` with a denial | none if the call already has its planned record, which then stands alone; otherwise the planned record. A denial that fits more than one open call writes no record and is not counted as missed |
+   | `PreToolUseResult` with a denial | none if the call already has its planned record, which then stands alone; otherwise the planned record. A denial that fits more than one open call, or one an `unresolved` outcome named, writes no record and is not counted as missed |
 
    `confirmed` and `failed` are goose's report of the call. They are not an
    independent check of what happened. A call you decline in goose's own approval
@@ -38,12 +38,26 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    marked, also when the denial is the first this hook hears of the call and it seals
    the planned record then.
 2. **Pairing only when one call fits.** goose sends a `tool_call_id`. An outcome is
-   chained to the open planned record with the same session, id, tool and input. Input is
-   not compared when one of the two messages carries none. When two open calls fit, the
-   outcome is sealed unchained as `unresolved`, naming the candidates. When none fits, because its start was missed, it is `unmatched`. One case cannot be
-   told apart: if a model reuses an id for an identical call, and the first call's
-   outcome and the second call's start were both missed, the second outcome is chained
-   to the first call.
+   chained to the open planned record with the same session, id, tool and input. When
+   there is an id, input is not compared if one of the two messages carries none. When two open calls fit, the
+   outcome is sealed unchained as `unresolved`, naming the candidates. When none fits, usually because its start was missed, it is `unmatched`.
+
+   **After an `unresolved` outcome, the calls it named stay in doubt.** Any of them may be
+   the one that ended. Say a host sends no call id, and calls A and B, with the same tool
+   and input, are both open. A's outcome is `unresolved`. If an identical call C then
+   starts, B's outcome fits A, B and C, so it is `unresolved` too and is not chained to C.
+   Identical calls in that session pair again once as many outcomes have arrived as there
+   are calls in doubt. If one of those outcomes never arrives, because it was lost or the
+   call was denied, they stay `unresolved` for the rest of the session, or until that
+   input has not been seen for seven days.
+
+   **A start the recorder does not know of can still lead to a wrong pairing.** The start
+   may have been missed, the run may have stopped after sealing the planned record and
+   before saving its own state, or another hook may have denied the call first. If an
+   identical call with the same id, or with no id, is open then, the unknown call's outcome
+   or denial counts as the open call's. That call's own outcome can then be chained to a
+   later identical call. The same can happen with a host that sends no call id and gives the
+   input in only one of a call's messages.
 3. **Digests, not content.** Arguments, results and error text go in as digests. The
    tool name, session id and call id go in as they are when they look like
    identifiers, and as digests when they do not. A digest of a short or guessable
@@ -74,7 +88,8 @@ call the hook sees, reads included, add `--record-reads`.
 record it printed is in this log and, for `record action`, names the same command. For a
 tool that seals its own calls somewhere else, such as a server using `@emitter.tool()`,
 name it with `--self-sealing-tool`. Its successful calls are then left to it, and its
-failed and denied calls are recorded here.
+failed and denied calls are recorded here. The exception is an `unresolved` outcome: it is
+recorded here even if the call sealed itself.
 
 ## If the recorder fails
 
