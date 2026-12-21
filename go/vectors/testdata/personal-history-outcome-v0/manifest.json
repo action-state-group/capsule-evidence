@@ -1,0 +1,22 @@
+{
+  "set": "aac-personal-history-outcome-v0",
+  "status": "Conformance vectors for the informational Personal-Agent History Profile v0, Outcome level, over evidence-interop/0. Every key is a test key derived from a public seed; never use one for anything else.",
+  "spec": "spec/personal-agent-history-outcome-v0.md",
+  "generator": "python/scripts/generate_personal_history_outcome_v0_vectors.py",
+  "run": {
+    "path": "personal-history-basic-v0/responder-run.json",
+    "sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
+  },
+  "native_objects": {
+    "corpus": "adapters/x402/cases.json",
+    "case": "positive",
+    "note": "the payment payload and settlement response octets unchanged; the lookup with final set to true"
+  },
+  "files": [
+    {
+      "path": "vectors.json",
+      "sha256": "cee3adfc48a35210abdd1c5ff5730a00512fae86ccee7f10b7cca6ac24658654",
+      "count": 29
+    }
+  ]
+}

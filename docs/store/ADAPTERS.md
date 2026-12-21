@@ -1,8 +1,8 @@
 # Foreign-evidence adapters
 
-> The `adapt` command line shown below is `cmd/evidencebook`, which stays in
-> evidencebook; this repository holds the adapter packages themselves
-> (`go/store/adapter`).
+> The `adapt` command line shown below is `go/cmd/capsule-adapt`. Run its
+> commands from the `go/` directory of this repository; the adapter packages
+> are `go/store/adapter`, and the fixture paths below are relative to `go/`.
 
 An adapter checks an object produced by another protocol under that
 protocol's own verification method, over the octets as the protocol delivered
@@ -170,7 +170,7 @@ The objects, issuers and predicates are those of the declaration (§4, §5, §8)
   the signer is authorized for `resourceUrl`.
 
 The adapter supports predicates X1 to X5 of the declaration's §8 and nothing
-more. `go run ./cmd/evidencebook adapt x402 -declare` prints the declaration
+more. `go run ./cmd/capsule-adapt adapt x402 -declare` prints the declaration
 as data.
 
 ### Checks
@@ -277,12 +277,12 @@ Leave out `x402.payer_accounts` for the default (`eoa-or-contract`). Leave out
 ### Running it
 
 ```
-go run ./cmd/evidencebook adapt x402 -policy adapter/x402/testdata/trust-policy.json adapter/x402/testdata/exchange-positive.http
-go run ./cmd/evidencebook adapt x402 -policy adapter/x402/testdata/trust-policy.json adapter/x402/testdata/payment-payload.json
-go run ./cmd/evidencebook adapt x402 -policy adapter/x402/testdata/trust-policy-recorded-lookup.json adapter/x402/testdata/leg-payer-observed.json
-go run ./cmd/evidencebook adapt x402 -policy adapter/x402/testdata/trust-policy-eoa.json adapter/x402/testdata/leg-payer-observed-signature-bit-flip.json
-go run ./cmd/evidencebook adapt x402 -explain -policy adapter/x402/testdata/trust-policy-eoa.json - < adapter/x402/testdata/payment-payload-signature-bit-flip.json
-go run ./cmd/evidencebook adapt x402 -declare
+go run ./cmd/capsule-adapt adapt x402 -policy store/adapter/x402/testdata/trust-policy.json store/adapter/x402/testdata/exchange-positive.http
+go run ./cmd/capsule-adapt adapt x402 -policy store/adapter/x402/testdata/trust-policy.json store/adapter/x402/testdata/payment-payload.json
+go run ./cmd/capsule-adapt adapt x402 -policy store/adapter/x402/testdata/trust-policy-recorded-lookup.json store/adapter/x402/testdata/leg-payer-observed.json
+go run ./cmd/capsule-adapt adapt x402 -policy store/adapter/x402/testdata/trust-policy-eoa.json store/adapter/x402/testdata/leg-payer-observed-signature-bit-flip.json
+go run ./cmd/capsule-adapt adapt x402 -explain -policy store/adapter/x402/testdata/trust-policy-eoa.json - < store/adapter/x402/testdata/payment-payload-signature-bit-flip.json
+go run ./cmd/capsule-adapt adapt x402 -declare
 ```
 
 Flags come before the file, and `-` reads standard input. The command prints
@@ -290,15 +290,15 @@ Flags come before the file, and `-` reads standard input. The command prints
 `FAIL`, 1 when any is, and 2 on a usage or input error. `-explain` adds each
 report's human-readable `explanation` beside the report members.
 
-The fixtures in `adapter/x402/testdata/` are constructed, not recorded.
-`adapter/x402/testdata/README.md` lists them and the published development
+The fixtures in `go/store/adapter/x402/testdata/` are constructed, not recorded.
+`go/store/adapter/x402/testdata/README.md` lists them and the published development
 keys they are signed with. `go test ./adapter/x402 -run TestFixturesUpToDate
 -update` regenerates them. The negative fixtures are meant for policy `eoa`,
 under which a changed signature is `FAIL`. Under the default policy the same
 fixture is `INCONCLUSIVE`.
 
 The agent-action-capsule vectors (`vectors/adapters/x402/`) are vendored byte
-for byte in `adapter/x402/testdata/aac-vectors/`, checked against their
+for byte in `go/store/adapter/x402/testdata/aac-vectors/`, checked against their
 `SHA256SUMS`. `TestAACVectors` requires every expected report to be
 reproduced exactly, and the §8.1 mapping of each listed requirement. The
 vectors are pinned to agent-action-capsule main `3c778daa`.
@@ -426,15 +426,15 @@ both cases.
 ### Running it
 
 ```
-go run ./cmd/evidencebook adapt acp -policy adapter/acp/testdata/trust-policy.json adapter/acp/testdata/checkout-session.json
-go run ./cmd/evidencebook adapt acp adapter/acp/testdata/checkout-session-with-order.json
-go run ./cmd/evidencebook adapt acp adapter/acp/testdata/order-event.http
-go run ./cmd/evidencebook adapt acp adapter/acp/testdata/leg-checkout-session.json
-go run ./cmd/evidencebook adapt acp - < adapter/acp/testdata/delegate-payment-response.json
-go run ./cmd/evidencebook adapt acp -declare
+go run ./cmd/capsule-adapt adapt acp -policy store/adapter/acp/testdata/trust-policy.json store/adapter/acp/testdata/checkout-session.json
+go run ./cmd/capsule-adapt adapt acp store/adapter/acp/testdata/checkout-session-with-order.json
+go run ./cmd/capsule-adapt adapt acp store/adapter/acp/testdata/order-event.http
+go run ./cmd/capsule-adapt adapt acp store/adapter/acp/testdata/leg-checkout-session.json
+go run ./cmd/capsule-adapt adapt acp - < store/adapter/acp/testdata/delegate-payment-response.json
+go run ./cmd/capsule-adapt adapt acp -declare
 ```
 
-The fixtures in `adapter/acp/testdata/` are built from ACP's published
+The fixtures in `go/store/adapter/acp/testdata/` are built from ACP's published
 examples, not from recorded traffic. The leg fixture is a constructed minimal
 leg around one of them. `testdata/SOURCES` names the example
 each one came from. Some published examples fail ACP's own schema and are not
@@ -785,7 +785,7 @@ reads the same way, because one profile cannot tell a revoked key from one it
 never listed. A reader who needs to tell them apart keeps the earlier profiles.
 
 The examples and vectors are in
-`adapter/ucp/testdata/ucp-extension`, and `adapter/ucp/evidence_link_test.go`
+`go/store/adapter/ucp/testdata/ucp-extension`, and `go/store/adapter/ucp/evidence_link_test.go`
 builds the trust policy for each. From `go/`:
 
 ```
@@ -795,15 +795,15 @@ go test -v -run TestExtensionExamples ./store/adapter/ucp
 ### Running it
 
 ```
-go run ./cmd/evidencebook adapt ucp -policy adapter/ucp/testdata/trust-policy.json adapter/ucp/testdata/checkout-positive.json
-go run ./cmd/evidencebook adapt ucp -policy adapter/ucp/testdata/trust-policy.json adapter/ucp/testdata/checkout-member-mutated.json
-go run ./cmd/evidencebook adapt ucp -policy adapter/ucp/testdata/trust-policy.json adapter/ucp/testdata/order-webhook.http
-go run ./cmd/evidencebook adapt ucp -declare
+go run ./cmd/capsule-adapt adapt ucp -policy store/adapter/ucp/testdata/trust-policy.json store/adapter/ucp/testdata/checkout-positive.json
+go run ./cmd/capsule-adapt adapt ucp -policy store/adapter/ucp/testdata/trust-policy.json store/adapter/ucp/testdata/checkout-member-mutated.json
+go run ./cmd/capsule-adapt adapt ucp -policy store/adapter/ucp/testdata/trust-policy.json store/adapter/ucp/testdata/order-webhook.http
+go run ./cmd/capsule-adapt adapt ucp -declare
 ```
 
 The exit status is the same as for x402.
 
-The fixtures in `adapter/ucp/testdata/` are constructed, not recorded.
+The fixtures in `go/store/adapter/ucp/testdata/` are constructed, not recorded.
 `go test ./adapter/ucp -run TestFixturesUpToDate -update` regenerates them,
 and without `-update` the test requires them to be byte-identical. They are
 signed with the **ES256 example key of RFC 7515 Appendix A.3**, a key
@@ -846,7 +846,7 @@ parameters and the body in turn.
 
 `TestAACVectors` runs the `agent-action-capsule` vectors
 `vectors/adapters/ucp/`, copied byte for byte into
-`adapter/ucp/testdata/aac-vectors/`, with their `SHA256SUMS` pinned. Every
+`go/store/adapter/ucp/testdata/aac-vectors/`, with their `SHA256SUMS` pinned. Every
 report matches the vector's property, status, method and whole `detail`
 object.
 
@@ -866,7 +866,7 @@ regular expressions, and a loader that refuses every `$ref` it does not hold.
 `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3 (Apache-2.0), which pulls
 in `golang.org/x/text`. ECDSA, Ed25519 and SHA-2 come from the Go standard
 library. RFC 8785 is implemented in the package, including number
-serialization. evidencebook's own `canonicalJSON` uses the Agent Action
+serialization. the store's own `canonicalJSON` uses the Agent Action
 Capsule integer-only profile of RFC 8785, which refuses a non-integer number.
 A checkout may carry one, so that profile cannot be used here. For every
 input the profile accepts, the two produce the same bytes. RFC 8941
