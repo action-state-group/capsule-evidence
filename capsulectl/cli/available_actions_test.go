@@ -171,3 +171,46 @@ func TestHintsNameTheirActions(t *testing.T) {
 		}
 	}
 }
+
+// A joined chain offers the actions of the hint the error line shows, not of
+// a later one.
+func TestOnlyTheShownHintOffersActions(t *testing.T) {
+	out, _ := runFailing(t, func(*cobra.Command) error {
+		return errors.Join(InputError("flag --x needs a value"), InputErrorActions("see `capsulectl profile list`", actionProfileList))
+	})
+	assert.Equal(t, []string{}, actionsOf(t, out))
+}
+
+func TestJSONDecodeOffersHelpOnlyWhenItNamesIt(t *testing.T) {
+	var v struct{ A string }
+	for name, tc := range map[string]struct {
+		in      string
+		actions []string
+	}{
+		"unknown field": {`{"b":1}`, []string{"help"}},
+		"syntax":        {`{,}`, []string{}},
+		"wrong type":    {`{"A":1}`, []string{}},
+		"empty":         {``, []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := json.NewDecoder(strings.NewReader(tc.in))
+			d.DisallowUnknownFields()
+			e := d.Decode(&v)
+			require.Error(t, e)
+			out, _ := runFailing(t, func(*cobra.Command) error { return jsonDecodeError("--in", e) })
+			assert.Equal(t, tc.actions, actionsOf(t, out))
+		})
+	}
+}
+
+// A refusal that ends in its own fix does not name `plugin ls`.
+func TestPluginRefusalOffersPluginLsOnlyWithItsNextStep(t *testing.T) {
+	plain := refusedPluginError("x", []refusedPlugin{{Path: "/p/capsulectl-x", Reason: "it did not answer"}})
+	require.Error(t, plain)
+	out, _ := runFailing(t, func(*cobra.Command) error { return plain })
+	assert.Equal(t, []string{"plugin ls"}, actionsOf(t, out))
+	fixed := refusedPluginError("x", []refusedPlugin{{Path: "/p/capsulectl-x", Reason: "/p/capsulectl-x is on a path another user could change (/p); fix: chmod go-w /p"}})
+	require.Error(t, fixed)
+	out, _ = runFailing(t, func(*cobra.Command) error { return fixed })
+	assert.Equal(t, []string{}, actionsOf(t, out))
+}

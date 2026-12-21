@@ -305,35 +305,15 @@ func InputErrorActions(reason string, actions ...string) error {
 	return HintActions(ErrInput, reason, actions...)
 }
 
-// hintActions collects the actions of the hints in err's chain, in order and
-// without repeats.
+// hintActions is the actions of the hint SafeError shows: the first hint in
+// err's chain, so the field never offers a command the printed error does not
+// name.
 func hintActions(err error) []string {
-	var out []string
-	seen := map[string]bool{}
-	var walk func(error)
-	walk = func(e error) {
-		switch x := e.(type) {
-		case nil:
-			return
-		case *hintError:
-			for _, a := range x.actions {
-				if !seen[a] {
-					seen[a] = true
-					out = append(out, a)
-				}
-			}
-		}
-		switch x := e.(type) {
-		case interface{ Unwrap() []error }:
-			for _, c := range x.Unwrap() {
-				walk(c)
-			}
-		case interface{ Unwrap() error }:
-			walk(x.Unwrap())
-		}
+	var h *hintError
+	if errors.As(err, &h) {
+		return h.actions
 	}
-	walk(err)
-	return out
+	return nil
 }
 
 // refusedCommand names c in a refusal: its path below the root, since the
