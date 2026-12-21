@@ -1085,6 +1085,74 @@ def _record_name(record: dict, index: int) -> str:
     return cid if isinstance(cid, str) and _CAPSULE_ID_RE.fullmatch(cid) else f"record {index}"
 
 
+def _is_ledger_structure(exc: BaseException) -> bool:
+    """A log whose entries were removed or reordered: for the checkpoint and
+    bookkeeping reads that is a verdict on the ledger (``ledger: INVALID``),
+    not a failure to read it."""
+    from cll.log import CorruptError as LogCorruptError
+
+    from . import sql_ledger_read
+
+    return isinstance(exc, (LogCorruptError, sql_ledger_read.CorruptLedgerError))
+
+
+def _one_line(text: str) -> str:
+    """``text`` with its line breaks and other control characters escaped: a
+    path can hold them, and a diagnostic stays one line."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text)
+
+
+def _store_read_failure(path: str, exc: BaseException) -> str | None:
+    """The one line ``verify --store`` prints for a SQL ledger it cannot read,
+    or ``None`` for an error that is not a failure to read one (it keeps its
+    own handling). Damaged, unreadable and unverifiable are told apart so an
+    agent need not read a stack: a stored record that fails its integrity
+    check or a database that is not one is damaged; a file the process cannot
+    open is unreadable; a record whose signing key is not at hand is neither."""
+    import sqlite3
+
+    from cll.log import CorruptError as LogCorruptError
+
+    from . import sql_ledger_read
+    from .artifact.record import CorruptError, InvalidError
+
+    if not sql_ledger_read.is_sql_ledger(path):
+        return None
+    reason = None
+    if isinstance(exc, InvalidError) and "envelope_key_unresolved" in str(exc):
+        what = "a record cannot be checked"
+    elif isinstance(exc, (CorruptError, LogCorruptError, sql_ledger_read.CorruptLedgerError)):
+        what = "ledger is damaged"
+    elif isinstance(exc, sqlite3.Error):
+        # SQLite's own text can quote a stored value (a decode failure does), so
+        # only these messages are shown; Python 3.9 has no sqlite_errorcode to ask.
+        text = str(exc).lower()
+        if "no such table" in text or "no such column" in text:
+            what, reason = "ledger is damaged", "a table or column the ledger needs is missing"
+        elif "malformed" in text or "not a database" in text:
+            what, reason = "ledger is damaged", "the database file is damaged"
+        elif "decode" in text:
+            what, reason = "ledger is damaged", "a stored value is not valid text"
+        else:
+            what = "ledger cannot be read"
+            shown = ("unable to open database file", "disk i/o error", "database is locked", "readonly")
+            reason = next((t for t in shown if t in text), f"database error ({type(exc).__name__})")
+    elif isinstance(exc, OSError):
+        what = "ledger cannot be read"
+    elif type(exc).__module__.split(".")[0] in ("psycopg", "psycopg2", "pymysql", "MySQLdb", "mysql"):
+        # A server ledger's driver errors can quote a statement or a host.
+        what, reason = "ledger cannot be read", f"database error ({type(exc).__name__})"
+    elif isinstance(exc, (AttributeError, TypeError, UnicodeError)):
+        # A stored value of a type no writer produces (a BLOB where text belongs).
+        what, reason = "ledger is damaged", "a stored value has an unexpected type"
+    else:
+        return None
+    if reason is None:
+        reason = " ".join(str(exc).split()) or type(exc).__name__
+    # A path can hold a line break; the line stays one line.
+    return f"verify: {_one_line(_shown(path))}: {what}: {reason}"
+
+
 def _checkpoint_line(path: str, keys: Iterable[bytes] = ()) -> tuple[Callable[[int], str], bool]:
     """What the ledger's own checkpoints say about the ledger as a whole, and
     whether that fails ``verify --store``: records changed, removed or
@@ -1117,6 +1185,8 @@ def _checkpoint_line(path: str, keys: Iterable[bytes] = ()) -> tuple[Callable[[i
         message = f"ledger: INCOMPLETE: {exc}; {unchecked}"
         return lambda _: message, False
     except (CllError, ArtifactError, sql_ledger_read.CorruptLedgerError, ValueError, OSError) as exc:
+        if _store_read_failure(path, exc) and not _is_ledger_structure(exc):
+            raise  # `verify` says it in one line, not as a checkpoint verdict
         message = f"ledger: INVALID: the ledger cannot be compared with its checkpoints: {exc}"
         return lambda _: message, True
     if check.error:
@@ -1173,6 +1243,8 @@ def _bookkeeping_lines(path: str, keys: list[bytes]) -> tuple[list[str], bool]:
         else:
             found = legacy_ledger.check_line_content(path)
     except (ArtifactError, LedgerLayoutError, sql_ledger_read.CorruptLedgerError, ValueError, OSError) as exc:
+        if _store_read_failure(path, exc) and not _is_ledger_structure(exc):
+            raise
         return [f"bookkeeping: INVALID: the lines cannot be read: {exc}"], True
     if not found:
         return [], False
@@ -1213,17 +1285,24 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         return 1
     # Compared with its checkpoints before the records are read: the ledger
     # only grows, so every record a checkpoint covers is then checked below.
-    line, failed = _checkpoint_line(path, keys)
-    found = listed(path, require_signature=args.require_signature, keys=keys)
-    # Read after the records, so every line before a record counted below is
-    # checked, however the ledger grows between the two reads.
-    bookkeeping, bad_line = _bookkeeping_lines(path, keys)
+    try:
+        line, failed = _checkpoint_line(path, keys)
+        found = listed(path, require_signature=args.require_signature, keys=keys)
+        # Read after the records, so every line before a record counted below is
+        # checked, however the ledger grows between the two reads.
+        bookkeeping, bad_line = _bookkeeping_lines(path, keys)
+    except Exception as exc:
+        failure = _store_read_failure(path, exc)
+        if failure is None:
+            raise
+        print(failure, file=sys.stderr)
+        return 1
     checked = [position for position in found if position.record is not None]
     summary = apart_summary(found)
     if not checked:
         if summary:
             print(summary)
-        print(f"verify: {_shown(path)} — empty or not found")
+        print(f"verify: {_one_line(_shown(path))} — empty or not found")
         for text in bookkeeping:
             print(text)
         # Every record gone with a checkpoint left behind still says so.
