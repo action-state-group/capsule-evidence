@@ -387,7 +387,10 @@ impl ShelfBook {
     /// Every checkpoint this book has kept, oldest first.
     pub fn checkpoints(&self) -> Result<Vec<Checkpoint>, ShelfError> {
         let rows = store::checkpoints(&self.0.shared.db(), &self.0.id)?;
-        rows.iter().map(|r| Checkpoint::from_json(r)).collect()
+        let keys = &self.0.shared.trusted_checkpoint_keys;
+        rows.iter()
+            .map(|r| Checkpoint::from_json_with_keys(r, keys))
+            .collect()
     }
 
     /// The record `record_id`.
@@ -997,7 +1000,11 @@ impl CheckpointedLog for ShelfBook {
         checkpoints
             .into_iter()
             .map(|cp| {
-                let verified = cll::checkpoint::verify_checkpoint_cose_offline(&cp.statement);
+                let verified = crate::substrate::verify_statement(
+                    &cp.statement,
+                    &self.0.shared.trusted_checkpoint_keys,
+                )
+                .verified;
                 let decoded = verified.decoded.filter(|_| verified.ok).ok_or_else(|| {
                     SubstrateError::Store("a kept checkpoint does not verify".into())
                 })?;

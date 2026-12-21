@@ -26,7 +26,10 @@
 //! [`CllSubstrate::commit_checkpoint`] persists it. Checkpoint time is the
 //! caller's: coarsening it is a privacy decision of the store, not of the log.
 
-use cll::checkpoint::verify_checkpoint_cose_offline;
+use cll::checkpoint::{
+    checkpoint_outcome, verify_checkpoint_cose_offline, verify_checkpoint_cose_with_keys,
+    CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
+};
 use cll::checkpoint::{
     checkpoint_to_cose, try_sign_checkpoint_digest, CheckpointRecord as LogCheckpoint,
     CheckpointSigner as LogSigner, Signature as LogSignature, SignerError as LogSignerError,
@@ -98,6 +101,59 @@ impl CheckpointSigner for ed25519_dalek::SigningKey {
     fn key_id(&self) -> String {
         hex::encode(self.verifying_key().to_bytes())
     }
+}
+
+/// A public key the caller trusts to sign one log's checkpoints: Ed25519 (32
+/// bytes), ML-DSA-65 (1952 bytes) or ML-DSA-87 (2592 bytes), told apart by
+/// length. An ML-DSA checkpoint names its key only by RFC 9679 thumbprint (its
+/// `kid`), so it verifies only under such a key; the log matches the `kid` to
+/// each key's thumbprint. An Ed25519 checkpoint carries its key as its `kid`
+/// and is read as before, with or without trusted keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckpointTrustedKey {
+    /// The log whose checkpoints the key may sign (the checkpoint's `iss`).
+    pub log_id: String,
+    /// The raw public key.
+    pub public_key: Vec<u8>,
+}
+
+impl CheckpointTrustedKey {
+    fn to_log(&self) -> LogTrustedKey {
+        LogTrustedKey {
+            log_id: self.log_id.clone(),
+            public_key: self.public_key.clone(),
+        }
+    }
+}
+
+/// `keys` as the log's trusted keys.
+pub(crate) fn log_trusted_keys(keys: &[CheckpointTrustedKey]) -> Vec<LogTrustedKey> {
+    keys.iter().map(CheckpointTrustedKey::to_log).collect()
+}
+
+/// Verify a stored checkpoint statement. An Ed25519 statement is checked under
+/// its own `kid`, as it always was (a key list would turn that off); one the
+/// offline verifier cannot cover, an ML-DSA statement, is checked under
+/// `keys`. An ML-DSA statement none of `keys` covers does not verify, and its
+/// errors say so.
+pub(crate) fn verify_stored_checkpoint(
+    cose: &[u8],
+    keys: &[LogTrustedKey],
+) -> CoseCheckpointVerification {
+    let offline = verify_checkpoint_cose_offline(cose);
+    if offline.ok || checkpoint_outcome(cose, None) != CheckpointOutcome::NoCoveringKey {
+        return offline;
+    }
+    let mut keyed = verify_checkpoint_cose_with_keys(cose, keys);
+    if !keyed.ok && checkpoint_outcome(cose, Some(keys)) == CheckpointOutcome::NoCoveringKey {
+        keyed.errors.insert(
+            0,
+            "no trusted checkpoint key covers this ML-DSA checkpoint: configure the public key \
+             of its signer for its log id"
+                .into(),
+        );
+    }
+    keyed
 }
 
 /// Why a [`CheckpointSigner`] could not sign.
@@ -532,6 +588,7 @@ impl CllSubstrate {
         log_id: &str,
         ids: &[RecordId],
         signers: &[&dyn CheckpointSigner],
+        trusted: &[LogTrustedKey],
         witness_ids: Vec<String>,
     ) -> Result<(Self, u64, Vec<WitnessState>), SubstrateError> {
         let state = backend.load_cll().log_err()?;
@@ -567,7 +624,7 @@ impl CllSubstrate {
         let (last_checkpoint, last_checkpoint_cose) = match &state.checkpoint {
             None => (None, None),
             Some(cp) => {
-                let record = checked_checkpoint(cp, log_id, &rebuilt, signers)?;
+                let record = checked_checkpoint(cp, log_id, &rebuilt, signers, trusted)?;
                 (Some(record), Some(cp.bytes.clone()))
             }
         };
@@ -853,9 +910,10 @@ fn checked_checkpoint(
     log_id: &str,
     rebuilt: &MemoryNodeStore,
     signers: &[&dyn CheckpointSigner],
+    trusted: &[LogTrustedKey],
 ) -> Result<CheckpointRecord, SubstrateError> {
     let invalid = |detail: String| SubstrateError::StateInvalid(detail);
-    let verified = verify_checkpoint_cose_offline(&cp.bytes);
+    let verified = verify_stored_checkpoint(&cp.bytes, trusted);
     let decoded = match (verified.ok, verified.decoded) {
         (true, Some(decoded)) => decoded,
         _ => {

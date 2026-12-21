@@ -27,6 +27,10 @@
 
 use crate::store::{CheckpointedLog, ConsistencyParts};
 use cll::checkpoint::{
+    checkpoint_outcome, verify_checkpoint_cose_offline, verify_checkpoint_cose_with_keys,
+    CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
+};
+use cll::checkpoint::{
     cut_checkpoint, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
     Signature as CllSignature, SignerError, WitnessRecord,
 };
@@ -459,6 +463,70 @@ impl PreparedCheckpoint {
     pub fn leaf_count(&self) -> u64 {
         self.leaf_count
     }
+}
+
+/// A public key the caller trusts to sign one log's checkpoints: Ed25519 (32
+/// bytes), ML-DSA-65 (1952) or ML-DSA-87 (2592), told apart by length. An
+/// ML-DSA checkpoint statement names its key only by RFC 9679 thumbprint (its
+/// `kid`), so it verifies only under such a key (CLL -04, "Signature
+/// Algorithms and Key Identifiers"); an Ed25519 statement carries its key as
+/// its `kid` and is read as before, with or without trusted keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrustedCheckpointKey {
+    /// The log whose checkpoints the key may sign (the statement's `iss`).
+    pub log_id: String,
+    /// The raw public key.
+    pub public_key: Vec<u8>,
+}
+
+/// `keys` as the log's own trusted keys.
+pub(crate) fn log_trusted_keys(keys: &[TrustedCheckpointKey]) -> Vec<LogTrustedKey> {
+    keys.iter()
+        .map(|k| LogTrustedKey {
+            log_id: k.log_id.clone(),
+            public_key: k.public_key.clone(),
+        })
+        .collect()
+}
+
+/// A checkpoint statement as [`verify_statement`] read it.
+pub(crate) struct ReadStatement {
+    /// The log's verification: `ok`, and the decoded claims when it holds.
+    pub(crate) verified: CoseCheckpointVerification,
+    /// It verified under a trusted key (an ML-DSA statement), not under its
+    /// own `kid`; a path that also checks Ed25519 strictly skips that check.
+    pub(crate) keyed: bool,
+}
+
+/// Verify a checkpoint statement. An Ed25519 statement is checked under its
+/// own `kid`, as always (a key list would turn that off); one the offline
+/// verifier cannot cover, an ML-DSA statement, under `keys`. Every read of a
+/// stored or received statement in this crate goes through here.
+pub(crate) fn verify_statement(statement: &[u8], keys: &[TrustedCheckpointKey]) -> ReadStatement {
+    let offline = verify_checkpoint_cose_offline(statement);
+    if offline.ok || checkpoint_outcome(statement, None) != CheckpointOutcome::NoCoveringKey {
+        return ReadStatement {
+            verified: offline,
+            keyed: false,
+        };
+    }
+    ReadStatement {
+        verified: verify_checkpoint_cose_with_keys(statement, &log_trusted_keys(keys)),
+        keyed: true,
+    }
+}
+
+/// The checkpoint a COSE statement states, when it verifies: an Ed25519
+/// statement under its own `kid`, an ML-DSA one under one of `keys`. Its
+/// `signature` is empty: the statement's signature covers the claims, not the
+/// JSON record's digest.
+pub fn checkpoint_from_statement(
+    statement: &[u8],
+    keys: &[TrustedCheckpointKey],
+) -> Option<Checkpoint> {
+    let read = verify_statement(statement, keys);
+    let decoded = read.verified.decoded.filter(|_| read.verified.ok)?;
+    Some(Checkpoint::from_log(decoded.to_checkpoint_record()))
 }
 
 /// A persisted checkpoint and its COSE wire statement: the form a stranger

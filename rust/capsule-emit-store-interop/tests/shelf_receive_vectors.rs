@@ -160,6 +160,7 @@ fn open(
         developer: String::new(),
         signer: Arc::new(signer),
         checkpoint_key: SigningKey::from_bytes(&Sha256::digest(b"checkpoint").into()),
+        trusted_checkpoint_keys: Vec::new(),
         originals: Arc::new(originals),
         now: Some(Arc::new(move || *clock.lock().unwrap())),
         authenticated_indexes: None,

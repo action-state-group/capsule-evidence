@@ -32,11 +32,14 @@
 //! without padding.
 
 use crate::anchor::AnchorClient;
-use crate::substrate::{record_id_from_hex, CllSubstrate, RECORD_ID_LEN};
+use crate::substrate::{
+    log_trusted_keys, record_id_from_hex, verify_stored_checkpoint, CllSubstrate, RECORD_ID_LEN,
+};
 pub use crate::substrate::{
     verify_inclusion, CheckpointLog, CheckpointRecord, CheckpointSignError, CheckpointSigner,
-    CheckpointWitness, InclusionProof, OpenReport, SubstrateError,
+    CheckpointTrustedKey, CheckpointWitness, InclusionProof, OpenReport, SubstrateError,
 };
+use cll::checkpoint::TrustedKey as LogTrustedKey;
 use cll::log::{Timestamp, WitnessReceiptState, WitnessState, MAX_REASON_BYTES, MAX_SCAN_LIMIT};
 use cll::scrapi::ScrapiClient;
 use cll::witness_delivery::{HttpWitnessClient, Receipt, SubmitError, Submitter};
@@ -418,6 +421,13 @@ pub struct CheckpointCadenceConfig {
     /// ([`CheckpointState::set_padding_sink`]) -- without one this state has
     /// no way to write the ledger and cuts at whatever size it has.
     pub pad_bucket: u64,
+    /// Public keys trusted to sign this log's checkpoints, beside the
+    /// signers given to [`CheckpointState::load_log`]. A stored ML-DSA
+    /// checkpoint verifies only under one of them (CLL -04, "Signature
+    /// Algorithms and Key Identifiers"); Ed25519 checkpoints need none. Used
+    /// wherever a stored checkpoint is read: reopening a store-backed log,
+    /// witness rows, catch-up and registration.
+    pub trusted_keys: Vec<CheckpointTrustedKey>,
 }
 
 /// `checkpoint_pad_bucket`'s default.
@@ -432,6 +442,7 @@ impl Default for CheckpointCadenceConfig {
             cadence_seconds: 300,
             witness_urls: Vec::new(),
             pad_bucket: DEFAULT_PAD_BUCKET,
+            trusted_keys: Vec::new(),
         }
     }
 }
@@ -774,6 +785,7 @@ impl CheckpointState {
             &log_id,
             &record_ids,
             signers,
+            &log_trusted_keys(&cfg.trusted_keys),
             cfg.witness_urls.clone(),
         )
         .map_err(|e| match e {
@@ -1243,6 +1255,7 @@ impl CheckpointState {
             cadence_seconds: self.cfg.cadence_seconds,
             latest: self.substrate.last_checkpoint().cloned(),
             all_witness_ids: row_witness_ids.clone(),
+            trusted: log_trusted_keys(&self.cfg.trusted_keys),
             recorded: false,
             out: self.witness_delivery_out.clone(),
         })
@@ -1312,6 +1325,7 @@ impl CheckpointState {
                 cose.as_deref(),
                 &ts_urls,
                 &self.checkpoints_path(),
+                &log_trusted_keys(&self.cfg.trusted_keys),
             );
             self.pending_witness_urls = still_pending;
             self.witness_deferred = false;
@@ -1387,8 +1401,13 @@ impl CheckpointState {
         let ts_urls = std::mem::take(&mut self.pending_witness_urls);
         let before = cp.witnesses.len();
         let cose = self.substrate.last_checkpoint_cose().map(<[u8]>::to_vec);
-        let still_pending =
-            register_with(&mut cp, cose.as_deref(), &ts_urls, &self.checkpoints_path());
+        let still_pending = register_with(
+            &mut cp,
+            cose.as_deref(),
+            &ts_urls,
+            &self.checkpoints_path(),
+            &log_trusted_keys(&self.cfg.trusted_keys),
+        );
         self.pending_witness_urls = still_pending;
         let added = cp.witnesses.len() > before;
         // `checkpoints.jsonl` already holds this checkpoint without these
@@ -1429,9 +1448,13 @@ fn is_witness_ahead(row: &WitnessState) -> bool {
             .is_some_and(|e| e.starts_with(WITNESS_AHEAD))
 }
 
-/// The checkpoint a witness row carries, decoded from its COSE bytes.
-fn row_checkpoint(row: &WitnessState) -> Option<cll::checkpoint::DecodedCheckpointCose> {
-    cll::checkpoint::verify_checkpoint_cose_offline(&row.checkpoint).decoded
+/// The checkpoint a witness row carries, decoded from its COSE bytes (an
+/// ML-DSA one under the log's trusted keys).
+fn row_checkpoint(
+    row: &WitnessState,
+    trusted: &[LogTrustedKey],
+) -> Option<cll::checkpoint::DecodedCheckpointCose> {
+    verify_stored_checkpoint(&row.checkpoint, trusted).decoded
 }
 
 /// `witness_id`'s undelivered cuts, in chain order: its rows past the last
@@ -1472,14 +1495,18 @@ fn row_error(why: &str) -> String {
 /// is not canonical base64, an empty or oversized one, a bad `entry_hash` or
 /// position), as [`SubmitError::Rejected`]: an ordinary failed attempt, which
 /// leaves the row due and is retried with the cadence.
-fn receipt_for(row: &WitnessState, receipt: &Receipt) -> WitnessReceiptState {
+fn receipt_for(
+    row: &WitnessState,
+    receipt: &Receipt,
+    trusted: &[LogTrustedKey],
+) -> WitnessReceiptState {
     use sha2::{Digest, Sha256};
     let hash = &receipt.entry_hash;
     let size = row.checkpoint_size;
     let bound = if scrapi_base(&row.witness_id).is_some() {
         Some(bound_scrapi_entry_hash(&row.checkpoint))
     } else {
-        row_checkpoint(row).and_then(|cp| {
+        row_checkpoint(row, trusted).and_then(|cp| {
             let digest = hex::decode(cp.to_checkpoint_record().digest()).ok()?;
             Some(hex::encode(Sha256::digest(digest)))
         })
@@ -1546,6 +1573,9 @@ pub struct WitnessDelivery {
     cadence_seconds: u64,
     latest: Option<CheckpointRecord>,
     all_witness_ids: Vec<String>,
+    /// The log's trusted checkpoint keys (see
+    /// [`CheckpointCadenceConfig::trusted_keys`]).
+    trusted: Vec<LogTrustedKey>,
     recorded: bool,
     out: Arc<AtomicBool>,
 }
@@ -1560,6 +1590,7 @@ impl WitnessDelivery {
             cadence_seconds,
             latest,
             all_witness_ids,
+            trusted,
             recorded,
             ..
         } = self;
@@ -1567,7 +1598,7 @@ impl WitnessDelivery {
             let delivery = RowDelivery {
                 backend: backend.as_ref(),
                 witness_id,
-                client: match client_for(witness_id) {
+                client: match client_for(witness_id, trusted) {
                     Ok(client) => client,
                     Err(why) => {
                         eprintln!("[checkpoint] cannot reach witness {witness_id}: {why}");
@@ -1577,6 +1608,7 @@ impl WitnessDelivery {
                 cadence_seconds: *cadence_seconds,
                 latest: latest.as_ref(),
                 all_witness_ids,
+                trusted,
             };
             *recorded |= delivery.run(queue);
         }
@@ -1602,6 +1634,8 @@ struct RowDelivery<'a> {
     /// (it was not configured then) is read from another's. Only configured
     /// witnesses are ever sent anything.
     all_witness_ids: &'a [String],
+    /// The log's trusted checkpoint keys, to read the cuts the rows carry.
+    trusted: &'a [LogTrustedKey],
 }
 
 impl RowDelivery<'_> {
@@ -1640,7 +1674,12 @@ impl RowDelivery<'_> {
             }
             match self.client.submit(&row.checkpoint) {
                 Ok(resp) => {
-                    if !self.commit(&row, Some(receipt_for(&row, &resp)), false, None) {
+                    if !self.commit(
+                        &row,
+                        Some(receipt_for(&row, &resp, self.trusted)),
+                        false,
+                        None,
+                    ) {
                         return recorded;
                     }
                     queue.pop_front();
@@ -1775,7 +1814,7 @@ impl RowDelivery<'_> {
         }
         matches!(
             self.cut_at(size),
-            Ok((_, Some(cose))) if decoded_root(&cose).as_deref() == Some(root)
+            Ok((_, Some(cose))) if decoded_root(&cose, self.trusted).as_deref() == Some(root)
         )
     }
 
@@ -1823,7 +1862,7 @@ impl RowDelivery<'_> {
             )
         };
         let mut between = Vec::new();
-        let mut size = row_checkpoint(row)
+        let mut size = row_checkpoint(row, self.trusted)
             .ok_or("the row holds no readable checkpoint")?
             .prev_size;
         loop {
@@ -1832,7 +1871,7 @@ impl RowDelivery<'_> {
             }
             let (own, cose) = self.cut_at(size)?;
             let cose = cose.ok_or_else(not_held)?;
-            let cp = cll::checkpoint::verify_checkpoint_cose_offline(&cose)
+            let cp = verify_stored_checkpoint(&cose, self.trusted)
                 .decoded
                 .ok_or_else(not_held)?;
             if size == accepted {
@@ -1855,7 +1894,12 @@ impl RowDelivery<'_> {
                 continue;
             };
             // A row that moved under this state stops the pass.
-            if !self.commit(own, Some(receipt_for(own, &resp)), false, None) {
+            if !self.commit(
+                own,
+                Some(receipt_for(own, &resp, self.trusted)),
+                false,
+                None,
+            ) {
                 return Err(format!("could not record the receipt for size {size}"));
             }
         }
@@ -1864,8 +1908,8 @@ impl RowDelivery<'_> {
 }
 
 /// The root a checkpoint's COSE bytes state.
-fn decoded_root(cose: &[u8]) -> Option<String> {
-    cll::checkpoint::verify_checkpoint_cose_offline(cose)
+fn decoded_root(cose: &[u8], trusted: &[LogTrustedKey]) -> Option<String> {
+    verify_stored_checkpoint(cose, trusted)
         .decoded
         .map(|cp| cp.root)
 }
@@ -1937,41 +1981,73 @@ fn scrapi_base(ts_url: &str) -> Option<&str> {
 /// The client registering with the witness at `ts_url`: that URL, verbatim
 /// (no alias, no rewriting). A `scrapi+http(s)://` entry goes to the SCRAPI
 /// client with the prefix removed; its rows, receipts and backfills are still
-/// keyed by the entry as configured.
-fn client_for(ts_url: &str) -> Result<WitnessClient, String> {
-    match scrapi_base(ts_url) {
+/// keyed by the entry as configured. `trusted` are the log's trusted
+/// checkpoint keys, for the ML-DSA checkpoints it sends.
+fn client_for(ts_url: &str, trusted: &[LogTrustedKey]) -> Result<WitnessClient, String> {
+    let endpoint = |keys: Option<Vec<LogTrustedKey>>| match scrapi_base(ts_url) {
         Some(base) => ScrapiClient::new(base)
-            .map(WitnessClient::Scrapi)
+            .map(WitnessEndpoint::Scrapi)
             .map_err(|e| e.to_string()),
         None => HttpWitnessClient::new(ts_url)
-            .map(WitnessClient::Http)
+            .map(|client| match keys {
+                Some(keys) => client.with_trusted_keys(keys),
+                None => client,
+            })
+            .map(WitnessEndpoint::Http)
             .map_err(|e| e.to_string()),
+    };
+    let keyed = match trusted {
+        [] => None,
+        keys => Some(endpoint(Some(keys.to_vec()))?),
+    };
+    Ok(WitnessClient {
+        plain: endpoint(None)?,
+        keyed,
+    })
+}
+
+/// One witness-list entry's client: a `/checkpoints` witness or a SCRAPI
+/// Transparency Service. Both are [`Submitter`]s.
+enum WitnessEndpoint {
+    Http(HttpWitnessClient),
+    Scrapi(ScrapiClient),
+}
+
+impl Submitter for WitnessEndpoint {
+    fn submit(&self, checkpoint: &[u8]) -> Result<Receipt, SubmitError> {
+        match self {
+            Self::Http(c) => c.submit(checkpoint),
+            Self::Scrapi(c) => c.submit(checkpoint),
+        }
     }
 }
 
-/// The client for one witness-list entry: a `/checkpoints` witness or a
-/// SCRAPI Transparency Service. Both are [`Submitter`]s.
-enum WitnessClient {
-    Http(HttpWitnessClient),
-    Scrapi(ScrapiClient),
+/// The client for one witness-list entry. A client given trusted keys checks
+/// every statement under those keys alone, so an Ed25519 checkpoint goes
+/// through `plain`, which checks it under its own `kid` as before; only one
+/// that `plain` refuses for want of a key before sending anything (an ML-DSA
+/// checkpoint, [`SubmitError::Untrusted`]) goes through `keyed`.
+struct WitnessClient {
+    plain: WitnessEndpoint,
+    keyed: Option<WitnessEndpoint>,
 }
 
 impl WitnessClient {
     /// The URL submissions are posted to.
     #[cfg(test)]
     fn endpoint(&self) -> &str {
-        match self {
-            Self::Http(c) => c.endpoint(),
-            Self::Scrapi(c) => c.endpoint(),
+        match &self.plain {
+            WitnessEndpoint::Http(c) => c.endpoint(),
+            WitnessEndpoint::Scrapi(c) => c.endpoint(),
         }
     }
 }
 
 impl Submitter for WitnessClient {
     fn submit(&self, checkpoint: &[u8]) -> Result<Receipt, SubmitError> {
-        match self {
-            Self::Http(c) => c.submit(checkpoint),
-            Self::Scrapi(c) => c.submit(checkpoint),
+        match (self.plain.submit(checkpoint), &self.keyed) {
+            (Err(SubmitError::Untrusted(_)), Some(keyed)) => keyed.submit(checkpoint),
+            (result, _) => result,
         }
     }
 }
@@ -1999,6 +2075,7 @@ fn register_with(
     checkpoint_cose: Option<&[u8]>,
     ts_urls: &[String],
     checkpoints_path: &Path,
+    trusted: &[LogTrustedKey],
 ) -> Vec<String> {
     let mut still_pending = Vec::new();
     for ts_url in ts_urls {
@@ -2010,7 +2087,7 @@ fn register_with(
         // Each witness is reached through its own client, at exactly the
         // URL the operator configured: a request for one witness never goes
         // to another, and none goes to a witness that is not configured.
-        let client = match client_for(ts_url) {
+        let client = match client_for(ts_url, trusted) {
             Ok(client) => client,
             Err(why) => {
                 eprintln!(
@@ -2360,6 +2437,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: Vec::new(),
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         let anchor = AnchorClient::new("http://127.0.0.1:1");
@@ -2380,6 +2458,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: Vec::new(),
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         let anchor = AnchorClient::new("http://127.0.0.1:1");
@@ -2687,6 +2766,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: Vec::new(),
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         assert_eq!(state.leaf_count(), 2);
@@ -2749,6 +2829,7 @@ mod tests {
             // for an unreachable witness without a live network dependency.
             witness_urls: vec!["http://127.0.0.1:1/".to_string()],
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         let anchor = AnchorClient::new("http://127.0.0.1:1");
@@ -2902,6 +2983,7 @@ mod tests {
             // which is how this test observes whether one was made.
             witness_urls: vec!["http://127.0.0.1:1".to_string()],
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         let anchor = AnchorClient::new("http://127.0.0.1:1");
@@ -3206,6 +3288,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: vec![a.url.clone(), b.url.clone()],
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         let anchor = AnchorClient::new(&unconfigured.url);
@@ -3275,6 +3358,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: vec![url.to_string()],
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         }
     }
 
@@ -3287,7 +3371,7 @@ mod tests {
             "https://witness.example/base/",
         ] {
             assert_eq!(
-                client_for(url).unwrap().endpoint(),
+                client_for(url, &[]).unwrap().endpoint(),
                 format!("{}/checkpoints", url.trim_end_matches('/'))
             );
         }
@@ -3400,6 +3484,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: Vec::new(),
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         let anchor = AnchorClient::new("http://127.0.0.1:1");
@@ -3693,6 +3778,7 @@ mod tests {
             Some(&cose),
             std::slice::from_ref(&witness.url),
             &dir.join("checkpoints.jsonl"),
+            &[],
         )
     }
 
@@ -3769,6 +3855,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: urls.iter().map(|u| u.to_string()).collect(),
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         }
     }
 
@@ -4515,7 +4602,7 @@ mod tests {
             tree_size: 1,
         };
         // An entry_hash not bound to the row's checkpoint is kept, as inline.
-        let kept = receipt_for(&r, &receipt);
+        let kept = receipt_for(&r, &receipt, &[]);
         assert_eq!(kept.bytes, b"stub");
         assert_eq!(
             kept.entry_hash.as_deref(),
@@ -5027,18 +5114,19 @@ mod tests {
 
     #[test]
     fn scrapi_entry_selects_the_scrapi_client_and_other_entries_do_not() {
-        let scrapi = client_for("scrapi+https://ts.example/base").unwrap();
-        assert!(matches!(scrapi, WitnessClient::Scrapi(_)));
+        let scrapi = client_for("scrapi+https://ts.example/base", &[]).unwrap();
+        assert!(matches!(scrapi.plain, WitnessEndpoint::Scrapi(_)));
+        assert!(scrapi.keyed.is_none());
         assert_eq!(scrapi.endpoint(), "https://ts.example/base/entries");
-        let http = client_for("https://w.example").unwrap();
-        assert!(matches!(http, WitnessClient::Http(_)));
+        let http = client_for("https://w.example", &[]).unwrap();
+        assert!(matches!(http.plain, WitnessEndpoint::Http(_)));
         // Only scrapi+http(s) selects SCRAPI: another scheme behind the
         // prefix is not stripped, and fails as a /checkpoints entry does.
-        assert!(client_for("scrapi+ftp://ts.example").is_err());
-        assert!(client_for("scrapi+").is_err());
-        assert!(client_for("SCRAPI+https://ts.example").is_err());
+        assert!(client_for("scrapi+ftp://ts.example", &[]).is_err());
+        assert!(client_for("scrapi+", &[]).is_err());
+        assert!(client_for("SCRAPI+https://ts.example", &[]).is_err());
         // A SCRAPI base URL the client refuses (a query) is an error too.
-        assert!(client_for("scrapi+https://ts.example/?q=1").is_err());
+        assert!(client_for("scrapi+https://ts.example/?q=1", &[]).is_err());
     }
 
     #[test]
@@ -5165,6 +5253,7 @@ mod tests {
             cadence_seconds: 300,
             witness_urls: vec![scrapi.entry(), witness.url.clone()],
             pad_bucket: 0,
+            trusted_keys: Vec::new(),
         };
         let (mut state, _) = CheckpointState::load(dir.path(), "test-log", cfg).unwrap();
         write_capsule(dir.path(), "one");
@@ -5250,7 +5339,7 @@ mod tests {
             // receipt_for keeps the receipt either way; it only warns on
             // stderr, so bind is observed through the same helpers it uses.
             let row = row_for(id);
-            let kept = receipt_for(&row, &receipt(hash, scheme));
+            let kept = receipt_for(&row, &receipt(hash, scheme), &[]);
             assert_eq!(kept.entry_hash.as_deref(), Some(hash));
             if scrapi_base(id).is_some() {
                 bound_scrapi_entry_hash(&row.checkpoint) != hash

@@ -20,7 +20,7 @@
 //! number (`NaN`, `inf`) is not counted ([`latency`]). The Python would fold
 //! it into the percentiles and publish `nan`.
 
-use crate::substrate::Checkpoint;
+use crate::substrate::{verify_statement, Checkpoint, TrustedCheckpointKey};
 use agent_action_capsule::witness;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -102,6 +102,10 @@ pub struct Coverage<'a> {
     /// The witness directory (a `witnesses.json` value) receipts are
     /// verified under; `None` trusts no witness.
     pub witness_directory: Option<&'a Value>,
+    /// Keys trusted to sign the checkpoint: an ML-DSA-65 or ML-DSA-87
+    /// statement verifies only under one of them; an Ed25519 statement needs
+    /// none.
+    pub checkpoint_keys: &'a [TrustedCheckpointKey],
 }
 
 /// What the checkpoint's witness receipts came to, as the summary's
@@ -173,7 +177,12 @@ impl WitnessCheck {
 /// stated (`log_id`, `mmr_size`, `root`, `key_id`, `timestamp`,
 /// `prev_size`, `prev_root`), the checkpoint was checked and does not hold:
 /// every receipt is `FAIL`.
-fn witness_check(cp: &Checkpoint, statement: &[u8], directory: Option<&Value>) -> WitnessCheck {
+fn witness_check(
+    cp: &Checkpoint,
+    statement: &[u8],
+    directory: Option<&Value>,
+    keys: &[TrustedCheckpointKey],
+) -> WitnessCheck {
     if cp.witnesses.is_empty() {
         return WitnessCheck {
             witnesses: BTreeSet::new(),
@@ -185,11 +194,13 @@ fn witness_check(cp: &Checkpoint, statement: &[u8], directory: Option<&Value>) -
         return WitnessCheck::all(cp, NOT_CHECKED);
     }
     // checkpointed-local-log 0.3.1 verifies the statement's signature with
-    // dalek's lenient `verify`; the strict check comes first (#108).
-    if !crate::ed25519::statement_verifies(statement) {
+    // dalek's lenient `verify`; the strict check comes first for Ed25519
+    // (#108). An ML-DSA statement verified under a trusted key has none.
+    let read = verify_statement(statement, keys);
+    if !read.keyed && !crate::ed25519::statement_verifies(statement) {
         return WitnessCheck::all(cp, FAIL);
     }
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(statement);
+    let verified = read.verified;
     let decoded = match verified.decoded {
         Some(decoded) if verified.ok => decoded,
         _ => return WitnessCheck::all(cp, FAIL),
@@ -356,7 +367,12 @@ pub fn summary_value(
         .map(|(group, bucket)| (group.to_string(), bucket.to_value(labels)))
         .collect();
     let adjudications_received = adjudications_received(leaves, covered, leaf_index_of);
-    let witnessed = witness_check(cp, coverage.statement, coverage.witness_directory);
+    let witnessed = witness_check(
+        cp,
+        coverage.statement,
+        coverage.witness_directory,
+        coverage.checkpoint_keys,
+    );
     let mut derivation = Map::new();
     derivation.insert("kind".into(), json!("served_summary_fold"));
     derivation.insert("definition_digest".into(), json!(labels.definition_digest));
@@ -472,6 +488,7 @@ mod tests {
                 covered,
                 statement: &[],
                 witness_directory: None,
+                checkpoint_keys: &[],
             },
             &|id| (id == "mine").then_some(0),
             &LABELS,
@@ -650,6 +667,7 @@ mod tests {
                 covered: 0,
                 statement,
                 witness_directory: directory,
+                checkpoint_keys: &[],
             },
             &|_| None,
             &LABELS,
@@ -766,6 +784,7 @@ mod tests {
                 covered,
                 statement: &[],
                 witness_directory: None,
+                checkpoint_keys: &[],
             },
             &index_of,
             &LABELS,

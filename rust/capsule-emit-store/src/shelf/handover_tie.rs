@@ -237,7 +237,7 @@ pub(crate) fn verify_tie(
         return Err("the handed-over entries do not recompute the cadence checkpoint".into());
     }
     let verified = t.receipts.iter().any(|r| {
-        verify_witness_receipt(&t.cadence_checkpoint, r, witnesses)
+        verify_witness_receipt(&t.cadence_checkpoint, r, witnesses, &[])
             .is_ok_and(|(check, _)| check.state == WITNESS_VERIFIED)
     });
     if !verified {

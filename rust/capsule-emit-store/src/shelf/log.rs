@@ -4,6 +4,7 @@
 use super::time::Time;
 use super::ShelfError;
 use crate::store::ConsistencyParts;
+use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use cll::log::sqlite::SqliteStore;
@@ -47,14 +48,26 @@ pub struct Checkpoint {
 impl Checkpoint {
     /// Parse and signature-check a CLL checkpoint statement (Go
     /// `checkpointFromStatement`). Its signature is checked with strict
-    /// Ed25519 first, then by the log's own offline verifier.
+    /// Ed25519 first, then by the log's own offline verifier. An ML-DSA
+    /// statement needs [`Checkpoint::from_statement_with_keys`].
     pub fn from_statement(statement: &[u8]) -> Result<Self, ShelfError> {
-        if !crate::ed25519::statement_verifies(statement) {
+        Self::from_statement_with_keys(statement, &[])
+    }
+
+    /// [`Checkpoint::from_statement`] that also reads an ML-DSA-65 or
+    /// ML-DSA-87 statement, verified under one of `keys` (an Ed25519 statement
+    /// is checked as before).
+    pub fn from_statement_with_keys(
+        statement: &[u8],
+        keys: &[TrustedCheckpointKey],
+    ) -> Result<Self, ShelfError> {
+        let read = verify_statement(statement, keys);
+        if !read.keyed && !crate::ed25519::statement_verifies(statement) {
             return Err(ShelfError::Corrupt(
                 "checkpoint signature does not verify".into(),
             ));
         }
-        let verified = cll::checkpoint::verify_checkpoint_cose_offline(statement);
+        let verified = read.verified;
         let decoded = match verified.decoded {
             Some(d) if verified.ok => d,
             _ => {
@@ -117,6 +130,14 @@ impl Checkpoint {
     /// Read a checkpoint back from its JSON, taking every field from its
     /// signed statement.
     pub fn from_json(encoded: &[u8]) -> Result<Self, ShelfError> {
+        Self::from_json_with_keys(encoded, &[])
+    }
+
+    /// [`Checkpoint::from_json`], reading an ML-DSA statement under `keys`.
+    pub fn from_json_with_keys(
+        encoded: &[u8],
+        keys: &[TrustedCheckpointKey],
+    ) -> Result<Self, ShelfError> {
         let v: Value = serde_json::from_slice(encoded)
             .map_err(|e| ShelfError::Corrupt(format!("a stored checkpoint: {e}")))?;
         let statement = v
@@ -124,7 +145,7 @@ impl Checkpoint {
             .and_then(Value::as_str)
             .and_then(|s| STANDARD.decode(s).ok())
             .ok_or_else(|| ShelfError::Corrupt("a stored checkpoint has no statement".into()))?;
-        Self::from_statement(&statement)
+        Self::from_statement_with_keys(&statement, keys)
     }
 }
 

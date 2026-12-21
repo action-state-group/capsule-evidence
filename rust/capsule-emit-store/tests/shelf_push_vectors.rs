@@ -173,6 +173,7 @@ fn open_with(dir: &Path, script: &Value, clock: &Clock, profile: Arc<VectorProfi
         developer: String::new(),
         signer: Arc::new(signer),
         checkpoint_key: key("checkpoint"),
+        trusted_checkpoint_keys: Vec::new(),
         originals: Arc::new(originals),
         now: Some(Arc::new(move || *now.0.lock().unwrap())),
         authenticated_indexes: None,

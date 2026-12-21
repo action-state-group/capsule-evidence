@@ -250,6 +250,11 @@ pub struct ShelfConfig {
     pub signer: Arc<dyn Signer + Send + Sync>,
     /// Signs every log's checkpoints.
     pub checkpoint_key: SigningKey,
+    /// Public keys trusted to sign checkpoints the shelf reads back, beside
+    /// `checkpoint_key` (whose statements carry their own key). A checkpoint
+    /// another writer of the same file signed with ML-DSA-65 or ML-DSA-87
+    /// verifies only under one of them.
+    pub trusted_checkpoint_keys: Vec<crate::substrate::TrustedCheckpointKey>,
     /// The shelf's one artifact store, which must trust `signer`'s key: the
     /// originals of every book and the records of every host log. For the
     /// contract's file it is capsule-evidence's SQLite store on `path` (§2.5).
@@ -285,6 +290,7 @@ pub(crate) struct ShelfShared {
     pub(crate) developer: String,
     pub(crate) signer: Arc<dyn Signer + Send + Sync>,
     pub(crate) checkpoint_key: SigningKey,
+    pub(crate) trusted_checkpoint_keys: Vec<crate::substrate::TrustedCheckpointKey>,
     pub(crate) originals: Arc<dyn ArtifactStore + Send + Sync>,
     now: Option<Clock>,
     authenticated: Option<IndexChoice>,
@@ -400,6 +406,7 @@ impl Shelf {
             developer: cfg.developer,
             signer: cfg.signer,
             checkpoint_key: cfg.checkpoint_key,
+            trusted_checkpoint_keys: cfg.trusted_checkpoint_keys,
             originals: cfg.originals,
             now: cfg.now,
             authenticated: cfg.authenticated_indexes,

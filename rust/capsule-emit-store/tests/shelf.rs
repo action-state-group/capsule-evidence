@@ -91,6 +91,7 @@ fn open_with(path: &Path, clock: &Clock, opts: Opts) -> Result<Shelf, ShelfError
         developer: String::new(),
         signer: Arc::new(signer),
         checkpoint_key: key("checkpoint"),
+        trusted_checkpoint_keys: Vec::new(),
         originals: Arc::new(originals),
         now: Some(Arc::new(move || *now.0.lock().unwrap())),
         authenticated_indexes: opts.indexes.map(|i| Arc::new(move |_: &str| i) as _),

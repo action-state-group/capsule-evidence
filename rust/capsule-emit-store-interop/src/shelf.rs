@@ -141,6 +141,7 @@ pub fn open(
         developer: text(&v, &hp("/developer")).to_string(),
         signer: Arc::new(signer),
         checkpoint_key: key(&v, "checkpoint"),
+        trusted_checkpoint_keys: Vec::new(),
         originals: Arc::new(originals),
         now: Some(Arc::new(move || now.now())),
         authenticated_indexes: None,
@@ -273,14 +274,28 @@ fn observation(subject: &str, payload: Option<&str>) -> BookEntry {
 /// `MintReceipt`): an RFC 9162 COSE receipt from the witness key over a
 /// one-entry log holding the checkpoint, so its inclusion path is empty.
 pub fn mint_receipt(statement: &[u8]) -> Result<WitnessReceipt, Error> {
+    mint_receipt_with_keys(statement, &[])
+}
+
+/// [`mint_receipt`] for a statement signed with ML-DSA-65 or ML-DSA-87,
+/// verified under one of `keys`.
+pub fn mint_receipt_with_keys(
+    statement: &[u8],
+    keys: &[capsule_evidence_store::substrate::TrustedCheckpointKey],
+) -> Result<WitnessReceipt, Error> {
     let v = script();
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(statement);
-    let decoded = verified
-        .decoded
-        .filter(|_| verified.ok)
+    let cp = capsule_evidence_store::substrate::checkpoint_from_statement(statement, keys)
         .ok_or("checkpoint statement")?;
     let digest = agent_action_capsule::witness::checkpoint_digest(
-        &agent_action_capsule::witness::SignedCheckpoint::from(&decoded),
+        &agent_action_capsule::witness::SignedCheckpoint {
+            log_id: cp.log_id,
+            mmr_size: cp.mmr_size,
+            root: cp.root,
+            key_id: cp.key_id,
+            timestamp: cp.timestamp,
+            prev_size: cp.prev_size,
+            prev_root: cp.prev_root,
+        },
     );
     let entry: [u8; 32] = Sha256::digest(hex::decode(digest)?).into();
     let encode = |value: &Cbor| {

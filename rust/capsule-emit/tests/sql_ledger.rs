@@ -480,9 +480,9 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
         );
     }
 
-    // A real statement re-labelled ML-DSA (its claims and kid intact, so only the
-    // covering key is missing) is bookkeeping for its own checkpoint, and not for
-    // another checkpoint's record: a swapped statement does not cover this one.
+    // A real statement re-labelled ML-DSA (its claims and kid intact, its
+    // signature not one) is not a stamp: an ML-DSA statement is bookkeeping only
+    // when a trusted key verifies it, and the ledger here trusts none.
     let relabelled = {
         use coset::{
             iana::Algorithm, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable,
@@ -498,7 +498,7 @@ fn a_stamp_whose_signature_does_not_verify_is_not_bookkeeping() {
     let own: CheckpointRecord = serde_json::from_value(stamp_line["checkpoint"].clone()).unwrap();
     let mut ml_line = stamp_line.clone();
     ml_line["checkpoint_cose"] = relabelled.into();
-    assert!(!counts_towards_the_cadence(ml_line.clone(), &own, &signer));
+    assert!(counts_towards_the_cadence(ml_line.clone(), &own, &signer));
     let mut other = own.clone();
     other.mmr_size += 1;
     assert!(counts_towards_the_cadence(ml_line.clone(), &other, &signer));

@@ -61,7 +61,8 @@ pub fn verify_handover_times(
         let cp = Checkpoint::from_statement(&w.checkpoint)?;
         let mut at: HashMap<String, i64> = HashMap::new();
         for r in &w.receipts {
-            let Ok((check, verified)) = verify_witness_receipt(&w.checkpoint, r, witnesses) else {
+            let Ok((check, verified)) = verify_witness_receipt(&w.checkpoint, r, witnesses, &[])
+            else {
                 continue;
             };
             let Some(t) = verified

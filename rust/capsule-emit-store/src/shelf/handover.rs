@@ -856,7 +856,7 @@ pub fn verify_handover(
     // Only a receipt that gives a registration time gives the witnessed
     // level (§2.7).
     let witnessed = h.receipts.iter().any(|r| {
-        verify_witness_receipt(&h.anchor, r, witnesses)
+        verify_witness_receipt(&h.anchor, r, witnesses, &[])
             .is_ok_and(|(c, v)| c.state == WITNESS_VERIFIED && v.registered_at.is_some())
     });
     Ok(HandoverResult {
