@@ -1,0 +1,921 @@
+//! ML-DSA producer signing and verification (capsule-evidence#1061): the AAC
+//! `vectors/pq-mldsa` envelope and record cases, Rust-signed records under
+//! the reference verifier, signed statements, a failing signer, and ledgers
+//! holding Ed25519 and ML-DSA lines reopened under both layouts.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use agent_action_capsule::cosekey;
+use capsule_evidence::capsule::{
+    attach_producer_envelope, payload_bytes, seal, seal_local_record, CapsuleInput, ChainLink,
+    EnvelopeError, LocalRecordHeader, SealError,
+};
+use capsule_evidence::cose::{
+    build_signed_statement, build_signed_statement_with, key_id, ml_dsa_key, protected_kid,
+    sign_producer_envelope, sign_producer_envelope_with, verify_envelope_with_keys,
+    verify_producer_envelope, verify_producer_envelope_with_keys, verify_signed_statement_with_key,
+    EnvelopeCheckError, ProducerSigner, SignError, SignedStatementInput, VerifyError,
+};
+use capsule_evidence::ledger::{
+    check_statement_matches, check_statement_matches_with_keys, counterparty_citation_keys, Ledger,
+    LedgerError,
+};
+use capsule_evidence::mldsa::MlDsaSigningKey;
+use capsule_evidence_artifact::Store;
+use cll::log::EntryStore;
+use ed25519_dalek::SigningKey;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+
+const ISSUER: &str = "mldsa-test";
+const CONTENT_TYPE: &str = "application/vnd.agent-action-capsule+json";
+const NAMESPACE: &str = "ledger";
+const LOG_ID: &str = "mldsa-test-log";
+
+fn vectors(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/vectors/aac-pq-mldsa")
+        .join(name)
+        .join("vectors.json");
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+fn cose_keys(case: &Value) -> Vec<cosekey::Key> {
+    case["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| cosekey::parse(&hex::decode(k.as_str().unwrap()).unwrap()).unwrap())
+        .collect()
+}
+
+/// The vectors' key derivation: SHA-256 of `aac-pq-vectors/<label>`.
+fn vector_seed(label: &str) -> [u8; 32] {
+    Sha256::digest(format!("aac-pq-vectors/{label}").as_bytes()).into()
+}
+
+fn ed_key() -> SigningKey {
+    SigningKey::from_bytes(&[7u8; 32])
+}
+
+fn ml65() -> MlDsaSigningKey {
+    MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[65u8; 32]).unwrap()
+}
+
+fn ml87() -> MlDsaSigningKey {
+    MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA87, &[87u8; 32]).unwrap()
+}
+
+fn ml87_cnsa() -> MlDsaSigningKey {
+    ml87().with_cnsa2().unwrap()
+}
+
+// ---------------------------------------------------------------------------
+// AAC vectors
+// ---------------------------------------------------------------------------
+
+#[test]
+fn envelope_vectors_verify_as_aac_expects() {
+    let set = vectors("envelope");
+    let cases = set["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 11);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let expected = &case["expected"];
+        let result = verify_envelope_with_keys(
+            case["capsule_id"].as_str().unwrap(),
+            &hex::decode(case["envelope"].as_str().unwrap()).unwrap(),
+            &cose_keys(case),
+        );
+        assert_eq!(result.ok, expected["ok"].as_bool().unwrap(), "{name}");
+        let codes: Vec<&str> = result.findings.iter().map(|f| f.code.as_str()).collect();
+        let want: Vec<&str> = expected["finding_codes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c.as_str().unwrap())
+            .collect();
+        assert_eq!(codes, want, "{name}");
+        if result.ok {
+            assert_eq!(result.alg, expected["alg"].as_i64().unwrap(), "{name}");
+            assert_eq!(
+                hex::encode(&result.public_key),
+                expected["public_key_hex"].as_str().unwrap(),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn record_vectors_grade_as_aac_expects() {
+    let set = vectors("record");
+    let cases = set["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 23);
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let keys = cose_keys(case);
+        let got = match verify_producer_envelope_with_keys(&case["record"], &keys) {
+            Ok(verified) => {
+                assert_eq!(verified.key_id, case["record"]["key_id"].as_str().unwrap());
+                "authored"
+            }
+            Err(EnvelopeCheckError::Unresolved(_)) => "unchecked",
+            Err(EnvelopeCheckError::Invalid(_)) => "invalid",
+        };
+        assert_eq!(got, case["expected"]["verdict"].as_str().unwrap(), "{name}");
+        // The same verdict as the reference grading.
+        let (reference, _) = agent_action_capsule::envelope::verify_record_signature_with_keys(
+            &case["record"],
+            &keys,
+        );
+        assert_eq!(got, reference, "{name}");
+    }
+}
+
+/// A key from a vector seed is the vectors' key: the 32-byte seed form is
+/// the one Go's `mldsa.NewPrivateKey` reads.
+#[test]
+fn a_vector_seed_gives_the_vector_key() {
+    let set = vectors("envelope");
+    let case = |name: &str| {
+        set["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    for (alg, label, name) in [
+        (cosekey::ALG_MLDSA65, "producer/ml-dsa-65", "mldsa65-valid"),
+        (cosekey::ALG_MLDSA87, "producer/ml-dsa-87", "mldsa87-valid"),
+    ] {
+        let key = MlDsaSigningKey::from_seed(alg, &vector_seed(label)).unwrap();
+        assert_eq!(
+            hex::encode(key.public_key()),
+            case(name)["expected"]["public_key_hex"].as_str().unwrap(),
+            "{name}"
+        );
+        // Its kid is the vector envelope's kid.
+        let envelope = hex::decode(case(name)["envelope"].as_str().unwrap()).unwrap();
+        assert_eq!(protected_kid(&envelope).unwrap(), key.kid(), "{name}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Signing
+// ---------------------------------------------------------------------------
+
+fn header() -> LocalRecordHeader<'static> {
+    LocalRecordHeader {
+        operator: "example-operator",
+        developer: "capsule-emit/mldsa-test",
+        provider: "example-provider",
+        model_id: "example-model",
+    }
+}
+
+fn local_record<S: ProducerSigner + ?Sized>(n: usize, chain: Option<&str>, signer: &S) -> Value {
+    let chain = chain.map(|p| ChainLink {
+        parent_capsule_id: p.to_string(),
+        relation: "follows".to_string(),
+    });
+    let mut blocks = Map::new();
+    blocks.insert("observed".into(), json!({ "n": n }));
+    seal_local_record(
+        &header(),
+        format!("example/mldsa/{n:08}"),
+        blocks,
+        None,
+        chain,
+        signer,
+    )
+    .unwrap()
+}
+
+#[test]
+fn an_ml_dsa_record_verifies_under_the_reference_verifier() {
+    let signers: [(&str, &dyn ProducerSigner, usize); 3] = [
+        ("ML-DSA-65", &ml65(), 32),
+        ("ML-DSA-87", &ml87(), 32),
+        ("ML-DSA-87 CNSA 2.0", &ml87_cnsa(), 48),
+    ];
+    for (name, signer, kid_len) in signers {
+        let record = local_record(1, None, signer);
+        let key = signer.cose_key();
+        let envelope = hex::decode(record["signature"].as_str().unwrap()).unwrap();
+        assert_eq!(protected_kid(&envelope).unwrap().len(), kid_len, "{name}");
+        assert_eq!(record["key_id"], json!(key_id(signer)), "{name}");
+
+        let verified =
+            verify_producer_envelope_with_keys(&record, std::slice::from_ref(&key)).unwrap();
+        assert_eq!(verified.alg, signer.alg(), "{name}");
+        assert_eq!(verified.public_key, key.public, "{name}");
+        assert_eq!(verified.key_id, key_id(signer), "{name}");
+
+        let (verdict, findings) =
+            agent_action_capsule::envelope::verify_record_signature_with_keys(&record, &[key]);
+        assert_eq!(verdict, "authored", "{name}: {findings:?}");
+
+        // Without the key the signature cannot be checked: unresolved, not
+        // invalid, and the keyless verifier says so too.
+        assert!(matches!(
+            verify_producer_envelope_with_keys(&record, &[]),
+            Err(EnvelopeCheckError::Unresolved(_))
+        ));
+        assert!(verify_producer_envelope(&record)
+            .unwrap_err()
+            .contains("not resolved"));
+        // Another key of the same alg resolves nothing either.
+        assert!(matches!(
+            verify_producer_envelope_with_keys(
+                &record,
+                &[MlDsaSigningKey::from_seed(signer.alg(), &[1u8; 32])
+                    .unwrap()
+                    .cose_key()]
+            ),
+            Err(EnvelopeCheckError::Unresolved(_))
+        ));
+    }
+}
+
+#[test]
+fn an_altered_ml_dsa_record_is_invalid() {
+    let signer = ml65();
+    let keys = [signer.cose_key()];
+    let record = local_record(2, None, &signer);
+
+    let mut content = record.clone();
+    content["action_id"] = json!("example/mldsa/altered");
+    assert!(matches!(
+        verify_producer_envelope_with_keys(&content, &keys),
+        Err(EnvelopeCheckError::Invalid(_))
+    ));
+
+    let mut swapped = record.clone();
+    swapped["key_id"] = json!(key_id(&ml87()));
+    assert!(matches!(
+        verify_producer_envelope_with_keys(&swapped, &[signer.cose_key(), ml87().cose_key()]),
+        Err(EnvelopeCheckError::Invalid(_))
+    ));
+
+    // A truncated signature.
+    let envelope = hex::decode(record["signature"].as_str().unwrap()).unwrap();
+    let mut truncated = record.clone();
+    truncated["signature"] = json!(hex::encode(&envelope[..envelope.len() - 1]));
+    assert!(matches!(
+        verify_producer_envelope_with_keys(&truncated, &keys),
+        Err(EnvelopeCheckError::Invalid(_))
+    ));
+}
+
+#[test]
+fn ed25519_signing_is_unchanged() {
+    // The bytes the crate wrote before ML-DSA signing existed (5b45d619,
+    // the same key and inputs): Ed25519 output must not move.
+    const ENVELOPE: &str = "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d6964045820ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22ca0582003030303030303030303030303030303030303030303030303030303030303035840ba1e3023c1f2fb6d152b7d6f388d446a34c8bb5d646f5099ef1abda741efe13bf0e85bcaab00b45523db98dbf87ce35bff4ad3a681e1c07ed5fe9b5abf7a6d04";
+    const STATEMENT: &str = "d2845840a301270378296170706c69636174696f6e2f766e642e6167656e742d616374696f6e2d63617073756c652b6a736f6e0fa2016a6d6c6473612d74657374026173a0427b7d584077a8b75b41b7cf02259362d382104b068325ac90396da0e58633c7ef698d84b620da020d4a2689ab49f6ad4e93cebbb3e6e3df9e7156cf9bc36f705b40b04d00";
+    let key = ed_key();
+    let digest = [3u8; 32];
+    assert_eq!(hex::encode(sign_producer_envelope(&digest, &key)), ENVELOPE);
+    assert_eq!(
+        hex::encode(sign_producer_envelope_with(&digest, &key).unwrap()),
+        ENVELOPE
+    );
+    let input = SignedStatementInput {
+        payload: b"{}",
+        issuer: ISSUER,
+        subject: "s",
+        content_type: CONTENT_TYPE,
+    };
+    assert_eq!(hex::encode(build_signed_statement(&input, &key)), STATEMENT);
+    assert_eq!(
+        hex::encode(build_signed_statement_with(&input, &key).unwrap()),
+        STATEMENT
+    );
+    // A signer behind a pointer signs as itself (callers holding an
+    // `Arc<SigningKey>` or a `Box<dyn ProducerSigner>` pass it as is).
+    let shared = std::sync::Arc::new(ed_key());
+    assert_eq!(
+        hex::encode(sign_producer_envelope_with(&digest, &shared).unwrap()),
+        ENVELOPE
+    );
+    let boxed: Box<dyn ProducerSigner> = Box::new(ed_key());
+    assert_eq!(
+        hex::encode(sign_producer_envelope_with(&digest, &boxed).unwrap()),
+        ENVELOPE
+    );
+    assert_eq!(
+        verify_producer_envelope(&local_record(3, None, &shared)).unwrap(),
+        hex::encode(key.verifying_key().to_bytes())
+    );
+    let record = local_record(3, None, &key);
+    let verified = verify_producer_envelope_with_keys(&record, &[]).unwrap();
+    assert_eq!(verified.alg, cosekey::ALG_EDDSA);
+    assert_eq!(verified.key_id, hex::encode(key.verifying_key().to_bytes()));
+    assert_eq!(verify_producer_envelope(&record).unwrap(), verified.key_id);
+}
+
+#[test]
+fn an_ml_dsa_statement_verifies_only_under_its_own_key() {
+    let signer = ml87_cnsa();
+    let input = SignedStatementInput {
+        payload: b"{\"capsule_id\":\"x\"}",
+        issuer: ISSUER,
+        subject: "subject",
+        content_type: CONTENT_TYPE,
+    };
+    let statement = build_signed_statement_with(&input, &signer).unwrap();
+    assert_eq!(protected_kid(&statement).unwrap(), signer.kid());
+    let verified = verify_signed_statement_with_key(&statement, &signer.cose_key()).unwrap();
+    assert_eq!(verified.payload, input.payload);
+    assert_eq!(verified.issuer.as_deref(), Some(ISSUER));
+    assert_eq!(verified.subject.as_deref(), Some("subject"));
+    assert_eq!(verified.content_type.as_deref(), Some(CONTENT_TYPE));
+
+    // The other ML-DSA alg, an Ed25519 key: the alg does not fit the key.
+    for key in [ml65().cose_key(), ed_key().cose_key()] {
+        assert!(matches!(
+            verify_signed_statement_with_key(&statement, &key),
+            Err(VerifyError::KeyMismatch { .. })
+        ));
+    }
+    // Another ML-DSA-87 key: a bad signature.
+    let other = MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA87, &[1u8; 32]).unwrap();
+    assert!(matches!(
+        verify_signed_statement_with_key(&statement, &other.cose_key()),
+        Err(VerifyError::BadSignature)
+    ));
+    // An Ed25519 statement under its Ed25519 COSE_Key.
+    let ed = build_signed_statement(&input, &ed_key());
+    verify_signed_statement_with_key(&ed, &ed_key().cose_key()).unwrap();
+    assert!(matches!(
+        verify_signed_statement_with_key(&ed, &signer.cose_key()),
+        Err(VerifyError::KeyMismatch { .. })
+    ));
+}
+
+/// A signer whose signature fails, with a real key's identity.
+struct FailingSigner(MlDsaSigningKey);
+
+impl ProducerSigner for FailingSigner {
+    fn alg(&self) -> i64 {
+        self.0.alg()
+    }
+    fn kid(&self) -> Vec<u8> {
+        self.0.kid()
+    }
+    fn cose_key(&self) -> cosekey::Key {
+        self.0.cose_key()
+    }
+    fn sign(&self, _: &[u8]) -> Result<Vec<u8>, SignError> {
+        Err(SignError("the HSM is offline".to_string()))
+    }
+}
+
+#[test]
+fn a_failing_signer_signs_and_writes_nothing() {
+    let failing = FailingSigner(ml65());
+    let mut capsule = local_record(4, None, &ed_key());
+    let before = capsule.clone();
+    assert!(matches!(
+        attach_producer_envelope(&mut capsule, &failing),
+        Err(EnvelopeError::Sign(_))
+    ));
+    assert_eq!(capsule, before);
+
+    let mut blocks = Map::new();
+    blocks.insert("observed".into(), json!({ "n": 4 }));
+    assert!(matches!(
+        seal_local_record(
+            &header(),
+            "example/fail".into(),
+            blocks,
+            None,
+            None,
+            &failing
+        ),
+        Err(SealError::Sign(_))
+    ));
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) = Ledger::open(dir.path()).unwrap();
+    let record = local_record(5, None, &ed_key());
+    append(&mut ledger, &record, &ed_key());
+    assert!(matches!(
+        ledger.pad_to_bucket(4, &failing, ISSUER),
+        Err(LedgerError::Sign(_))
+    ));
+    assert_eq!(ledger.entries(), 1);
+    drop(ledger);
+    let (reopened, _) = Ledger::open(dir.path()).unwrap();
+    assert_eq!(reopened.entries(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// Ledgers
+// ---------------------------------------------------------------------------
+
+fn statement<S: ProducerSigner + ?Sized>(line: &Value, signer: &S, content_type: &str) -> Vec<u8> {
+    build_signed_statement_with(
+        &SignedStatementInput {
+            payload: &payload_bytes(line),
+            issuer: ISSUER,
+            subject: line["capsule_id"].as_str().unwrap(),
+            content_type,
+        },
+        signer,
+    )
+    .unwrap()
+}
+
+fn append<S: ProducerSigner + ?Sized>(ledger: &mut Ledger, line: &Value, signer: &S) {
+    ledger
+        .append(line, &statement(line, signer, CONTENT_TYPE))
+        .unwrap();
+}
+
+/// Ed25519, ML-DSA-65 and ML-DSA-87 (CNSA 2.0) records, chained, then
+/// ML-DSA-65 padding to a bucket of 8. Returns the capsule ids in order.
+fn fill<S: ProducerSigner + ?Sized>(ledger: &mut Ledger, padder: &S) -> Vec<String> {
+    let a = local_record(10, None, &ed_key());
+    append(ledger, &a, &ed_key());
+    let b = local_record(11, Some(a["capsule_id"].as_str().unwrap()), &ml65());
+    append(ledger, &b, &ml65());
+    let c = local_record(12, Some(b["capsule_id"].as_str().unwrap()), &ml87_cnsa());
+    append(ledger, &c, &ml87_cnsa());
+    assert_eq!(ledger.pad_to_bucket(8, padder, ISSUER).unwrap(), 8);
+    ledger.capsule_ids_in_order()
+}
+
+fn all_keys() -> Vec<cosekey::Key> {
+    vec![ml65().cose_key(), ml87_cnsa().cose_key()]
+}
+
+fn capsules_path(dir: &Path) -> PathBuf {
+    dir.join("capsules.jsonl")
+}
+
+#[test]
+fn a_flat_ledger_of_ed25519_and_ml_dsa_lines_reopens_with_its_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    let ids = fill(&mut ledger, &ml65());
+    let head = ledger.chain_head().unwrap().to_string();
+    drop(ledger);
+
+    let (reopened, report) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    assert_eq!(report.valid_entries, 8);
+    assert_eq!(reopened.entries(), 8);
+    assert_eq!(reopened.chain_head(), Some(head.as_str()));
+    assert_eq!(reopened.capsule_ids_in_order(), ids);
+    // Each line reads back with its statement, which checks against it.
+    for line in reopened.lines() {
+        let value = reopened.read_line(line.offset).unwrap();
+        let stmt = reopened.read_statement(&line.capsule_id).unwrap();
+        check_statement_matches_with_keys(&value, &line.capsule_id, &stmt, &all_keys()).unwrap();
+    }
+
+    // A torn tail is truncated and the rest reopens.
+    let mut torn = std::fs::OpenOptions::new()
+        .append(true)
+        .open(capsules_path(dir.path()))
+        .unwrap();
+    std::io::Write::write_all(&mut torn, b"{\"capsule_id\":\"ab").unwrap();
+    drop(torn);
+    let (_, report) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    assert!(report.truncated_torn_write_at.is_some());
+    assert_eq!(report.valid_entries, 8);
+}
+
+#[test]
+fn a_flat_ml_dsa_line_without_its_key_is_unresolved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    fill(&mut ledger, &ml65());
+    drop(ledger);
+
+    // No key: the first ML-DSA line (line 2) cannot be checked.
+    let err = Ledger::open(dir.path()).unwrap_err();
+    assert!(
+        matches!(err, LedgerError::KeyUnresolved { line: 2, .. }),
+        "{err}"
+    );
+    // Only an unrelated key: the same.
+    let unrelated = [MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[1u8; 32])
+        .unwrap()
+        .cose_key()];
+    let err =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &unrelated).unwrap_err();
+    assert!(matches!(err, LedgerError::KeyUnresolved { line: 2, .. }));
+    // One key but not the other: line 3 (ML-DSA-87) is unresolved.
+    let err = Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &[ml65().cose_key()])
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::KeyUnresolved { line: 3, .. }));
+
+    // The keyless statement check says so too.
+    let (ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    let line = &ledger.lines()[1];
+    let value = ledger.read_line(line.offset).unwrap();
+    let stmt = ledger.read_statement(&line.capsule_id).unwrap();
+    assert!(check_statement_matches(&value, &line.capsule_id, &stmt).is_err());
+}
+
+#[test]
+fn an_altered_ml_dsa_envelope_or_statement_fails_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    let ids = fill(&mut ledger, &ml65());
+    drop(ledger);
+    let original = std::fs::read_to_string(capsules_path(dir.path())).unwrap();
+
+    // The second line's envelope signature, one byte flipped: the capsule_id
+    // still recomputes (the envelope is local-only), the envelope fails.
+    let mut lines: Vec<Value> = original
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let mut envelope = hex::decode(lines[1]["signature"].as_str().unwrap()).unwrap();
+    let last = envelope.len() - 1;
+    envelope[last] ^= 1;
+    lines[1]["signature"] = json!(hex::encode(&envelope));
+    let altered: String = lines
+        .iter()
+        .map(|l| serde_json::to_string(l).unwrap() + "\n")
+        .collect();
+    std::fs::write(capsules_path(dir.path()), altered).unwrap();
+    let err =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap_err();
+    assert!(matches!(err, LedgerError::Envelope { .. }), "{err}");
+    std::fs::write(capsules_path(dir.path()), &original).unwrap();
+
+    // Its statement replaced by one from another ML-DSA-65 key.
+    let other = MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[1u8; 32]).unwrap();
+    let forged = statement(&lines[1], &other, CONTENT_TYPE);
+    let path = dir
+        .path()
+        .join("signed-statements")
+        .join(format!("{}.cose", ids[1]));
+    std::fs::write(&path, forged).unwrap();
+    let err =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap_err();
+    assert!(
+        matches!(err, LedgerError::StatementInvalid { line: 2, .. }),
+        "{err}"
+    );
+}
+
+#[test]
+fn append_refuses_an_ml_dsa_line_the_ledger_cannot_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) = Ledger::open(dir.path()).unwrap();
+    let record = local_record(20, None, &ml65());
+    let err = ledger
+        .append(&record, &statement(&record, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::KeyUnresolved { line: 1, .. }));
+    // A statement from another key, with the key: refused.
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    let err = ledger
+        .append(&record, &statement(&record, &ml87_cnsa(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::StatementInvalid { .. }));
+    // A key_id that is the key's other valid thumbprint: the line would not
+    // read back from a store as written, so the ledger refuses it.
+    let record87 = local_record(21, None, &ml87());
+    let mut other_hash = record87.clone();
+    other_hash["key_id"] = json!(key_id(&ml87_cnsa()));
+    verify_producer_envelope_with_keys(&other_hash, &[ml87().cose_key()]).unwrap();
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &[ml87().cose_key()])
+            .unwrap();
+    let err = ledger
+        .append(&other_hash, &statement(&other_hash, &ml87(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::Envelope { .. }), "{err}");
+    assert_eq!(ledger.entries(), 0);
+}
+
+/// `record`'s Ed25519 envelope re-signed by `ed_key()` with protected `alg`
+/// set to `alg` (none when `None`): a valid Ed25519 signature over a header
+/// that does not say EdDSA.
+fn ed25519_envelope_saying(record: &Value, alg: Option<coset::iana::Algorithm>) -> Value {
+    use coset::TaggedCborSerializable;
+    use ed25519_dalek::Signer;
+    let key = ed_key();
+    let mut header = coset::HeaderBuilder::new()
+        .content_type("application/agent-action-capsule-id".to_string())
+        .key_id(key.verifying_key().to_bytes().to_vec());
+    if let Some(alg) = alg {
+        header = header.algorithm(alg);
+    }
+    let digest = hex::decode(record["capsule_id"].as_str().unwrap()).unwrap();
+    let envelope = coset::CoseSign1Builder::new()
+        .protected(header.build())
+        .payload(digest)
+        .create_signature(b"", |tbs| Signer::sign(&key, tbs).to_bytes().to_vec())
+        .build()
+        .to_tagged_vec()
+        .unwrap();
+    let mut altered = record.clone();
+    altered["signature"] = json!(hex::encode(envelope));
+    altered
+}
+
+#[test]
+fn an_envelope_not_saying_a_profile_alg_is_invalid() {
+    let record = local_record(40, None, &ed_key());
+    // The re-signing itself is sound: saying EdDSA, it verifies.
+    let eddsa = ed25519_envelope_saying(&record, Some(coset::iana::Algorithm::EdDSA));
+    verify_producer_envelope_with_keys(&eddsa, &[]).unwrap();
+    for alg in [Some(coset::iana::Algorithm::ES256), None] {
+        let altered = ed25519_envelope_saying(&record, alg);
+        assert!(
+            matches!(
+                verify_producer_envelope_with_keys(&altered, &[]),
+                Err(EnvelopeCheckError::Invalid(_))
+            ),
+            "{alg:?}"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let (mut ledger, _) = Ledger::open(dir.path()).unwrap();
+        let err = ledger
+            .append(&altered, &statement(&altered, &ed_key(), CONTENT_TYPE))
+            .unwrap_err();
+        assert!(matches!(err, LedgerError::StatementInvalid { .. }), "{err}");
+    }
+}
+
+#[test]
+fn only_a_record_with_no_envelope_reads_without_a_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    let record = local_record(41, None, &ml65());
+    // An envelope with its key_id stripped: not a pre-envelope record.
+    let mut no_key_id = record.clone();
+    no_key_id.as_object_mut().unwrap().remove("key_id");
+    let err = ledger
+        .append(&no_key_id, &statement(&no_key_id, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::Envelope { .. }), "{err}");
+    // An unparseable envelope with no key_id: refused, not read unchecked.
+    let mut garbage = no_key_id.clone();
+    garbage["signature"] = json!("00");
+    let err = ledger
+        .append(&garbage, &statement(&garbage, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::StatementInvalid { .. }), "{err}");
+    // No envelope at all but an ML-DSA statement: its key is unnamed.
+    let mut bare = no_key_id.clone();
+    bare.as_object_mut().unwrap().remove("signature");
+    let err = ledger
+        .append(&bare, &statement(&bare, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::StatementInvalid { .. }), "{err}");
+    assert!(check_statement_matches_with_keys(
+        &bare,
+        bare["capsule_id"].as_str().unwrap(),
+        &statement(&bare, &ml65(), CONTENT_TYPE),
+        &all_keys()
+    )
+    .is_err());
+    // A pre-envelope record with an Ed25519 statement still reads.
+    ledger
+        .append(&bare, &statement(&bare, &ed_key(), CONTENT_TYPE))
+        .unwrap();
+    assert_eq!(ledger.entries(), 1);
+}
+
+#[test]
+fn pad_to_bucket_with_an_ml_dsa_key_reopens_with_that_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) = Ledger::open(dir.path()).unwrap();
+    let first = local_record(30, None, &ed_key());
+    append(&mut ledger, &first, &ed_key());
+    assert_eq!(ledger.pad_to_bucket(4, &ml87(), ISSUER).unwrap(), 4);
+    // The signer's key joined the ledger's keys: a later ML-DSA-87 line by
+    // the same key appends.
+    let record = local_record(31, Some(first["capsule_id"].as_str().unwrap()), &ml87());
+    append(&mut ledger, &record, &ml87());
+    drop(ledger);
+    assert!(matches!(
+        Ledger::open(dir.path()).unwrap_err(),
+        LedgerError::KeyUnresolved { line: 2, .. }
+    ));
+    let (ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &[ml87().cose_key()])
+            .unwrap();
+    assert_eq!(ledger.entries(), 5);
+}
+
+fn trusted() -> Vec<Vec<u8>> {
+    vec![
+        ed_key().verifying_key().to_bytes().to_vec(),
+        ml65().public_key().to_vec(),
+        ml87().public_key().to_vec(),
+    ]
+}
+
+type Artifacts = Arc<dyn Store + Send + Sync>;
+type Log = Arc<dyn EntryStore + Send + Sync>;
+
+fn sqlite(dir: &Path) -> (Log, Artifacts) {
+    let db = dir.join("ledger.db");
+    if !db.exists() {
+        cll::log::sqlite::SqliteStore::init(&db, LOG_ID).unwrap();
+    }
+    let log = Arc::new(cll::log::sqlite::SqliteStore::open(&db, LOG_ID).unwrap());
+    let artifacts = capsule_evidence_artifact::sqlite::SqliteStore::new(
+        rusqlite::Connection::open(&db).unwrap(),
+        NAMESPACE,
+        trusted(),
+    )
+    .unwrap();
+    artifacts.init().unwrap();
+    (log, Arc::new(artifacts))
+}
+
+#[test]
+fn a_store_backed_ledger_keeps_the_ml_dsa_key_and_reopens_without_one() {
+    // Memory stores, kept across the reopen through their Arcs.
+    let artifacts: Artifacts = Arc::new(
+        capsule_evidence_artifact::memory::MemoryStore::new(NAMESPACE, trusted()).unwrap(),
+    );
+    artifacts.init().unwrap();
+    let log: Log = Arc::new(cll::log::memory::MemoryStore::new());
+    let (mut ledger, _) = Ledger::open_stores_with_keys(
+        log.clone(),
+        artifacts.clone(),
+        counterparty_citation_keys,
+        &all_keys(),
+    )
+    .unwrap();
+    let a = local_record(40, None, &ed_key());
+    append(&mut ledger, &a, &ed_key());
+    let b = local_record(41, Some(a["capsule_id"].as_str().unwrap()), &ml65());
+    append(&mut ledger, &b, &ml65());
+    let c = local_record(42, Some(b["capsule_id"].as_str().unwrap()), &ml87());
+    append(&mut ledger, &c, &ml87());
+    assert_eq!(ledger.pad_to_bucket(4, &ml65(), ISSUER).unwrap(), 4);
+    let ids = ledger.capsule_ids_in_order();
+    drop(ledger);
+
+    // The stored record keeps the ML-DSA key beside it.
+    let stored = artifacts.get(&ids[1]).unwrap();
+    let key = stored
+        .artifacts
+        .iter()
+        .find(|a| a.name == "producer_public_key")
+        .unwrap();
+    assert_eq!(key.content.as_deref(), Some(ml65().public_key()));
+    assert!(key.binding.is_empty());
+    assert!(!artifacts
+        .get(&ids[0])
+        .unwrap()
+        .artifacts
+        .iter()
+        .any(|a| a.name == "producer_public_key"));
+
+    // No keys from the caller: the stored ones resolve every line, and each
+    // reads back as the line it was written from.
+    let (reopened, report) = Ledger::open_stores(log, artifacts).unwrap();
+    assert_eq!(report.valid_entries, 4);
+    assert_eq!(reopened.capsule_ids_in_order(), ids);
+    let line = reopened.read_line(reopened.lines()[1].offset).unwrap();
+    assert_eq!(line, b);
+}
+
+#[test]
+fn a_sqlite_ledger_of_ed25519_and_ml_dsa_lines_reopens_without_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let (log, artifacts) = sqlite(dir.path());
+    let (mut ledger, _) = Ledger::open_stores_with_keys(
+        log,
+        artifacts,
+        counterparty_citation_keys,
+        &[ml65().cose_key(), ml87().cose_key()],
+    )
+    .unwrap();
+    let a = local_record(50, None, &ed_key());
+    append(&mut ledger, &a, &ed_key());
+    let b = local_record(51, Some(a["capsule_id"].as_str().unwrap()), &ml87());
+    append(&mut ledger, &b, &ml87());
+    assert_eq!(ledger.pad_to_bucket(4, &ml65(), ISSUER).unwrap(), 4);
+    let ids = ledger.capsule_ids_in_order();
+    drop(ledger);
+
+    let (log, artifacts) = sqlite(dir.path());
+    let (reopened, report) = Ledger::open_stores(log, artifacts).unwrap();
+    assert_eq!(report.valid_entries, 4);
+    assert_eq!(reopened.capsule_ids_in_order(), ids);
+    let entry = reopened.lookup(&ids[1]).unwrap().unwrap();
+    assert_eq!(entry.capsule, b);
+    check_statement_matches_with_keys(
+        &entry.capsule,
+        &ids[1],
+        &entry.signed_statement,
+        &[ml87().cose_key()],
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_store_backed_append_needs_the_ml_dsa_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (log, artifacts) = sqlite(dir.path());
+    let (mut ledger, _) = Ledger::open_stores(log, artifacts).unwrap();
+    let record = local_record(60, None, &ml65());
+    let err = ledger
+        .append(&record, &statement(&record, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::KeyUnresolved { .. }), "{err}");
+    assert_eq!(ledger.entries(), 0);
+}
+
+#[test]
+fn ml_dsa_key_reads_raw_keys_by_length() {
+    assert_eq!(ml_dsa_key(ml65().public_key()).unwrap(), ml65().cose_key());
+    assert_eq!(ml_dsa_key(ml87().public_key()).unwrap(), ml87().cose_key());
+    assert!(ml_dsa_key(&[0u8; 32]).is_none());
+}
+
+/// Writes `tests/fixtures/rust_mldsa65_record.json`, the Rust-signed record
+/// Go's `go/rust_mldsa_interop_test.go` verifies, when
+/// `CAPSULE_EMIT_WRITE_MLDSA_FIXTURE` is set; otherwise checks that the
+/// committed one still verifies here under its stated key.
+#[test]
+fn the_go_interop_fixture_verifies() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rust_mldsa65_record.json");
+    let signer =
+        MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &vector_seed("rust/interop")).unwrap();
+    if std::env::var_os("CAPSULE_EMIT_WRITE_MLDSA_FIXTURE").is_some() {
+        let mut capsule = seal(&interop_input()).unwrap();
+        attach_producer_envelope(&mut capsule, &signer).unwrap();
+        let fixture = json!({
+            "description": "A capsule sealed and signed by the Rust crate with ML-DSA-65 (capsule-evidence#1061); its key is the seed SHA-256(\"aac-pq-vectors/rust/interop\"). Regenerate with CAPSULE_EMIT_WRITE_MLDSA_FIXTURE=1 cargo test -p capsule-evidence --test mldsa.",
+            "public_key_hex": hex::encode(signer.public_key()),
+            "record": capsule,
+        });
+        std::fs::write(
+            &path,
+            serde_json::to_string_pretty(&fixture).unwrap() + "\n",
+        )
+        .unwrap();
+    }
+    let fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        fixture["public_key_hex"].as_str().unwrap(),
+        hex::encode(signer.public_key())
+    );
+    let verified =
+        verify_producer_envelope_with_keys(&fixture["record"], &[signer.cose_key()]).unwrap();
+    assert_eq!(verified.alg, cosekey::ALG_MLDSA65);
+    let (verdict, _) = agent_action_capsule::envelope::verify_record_signature_with_keys(
+        &fixture["record"],
+        &[signer.cose_key()],
+    );
+    assert_eq!(verdict, "authored");
+}
+
+fn interop_input() -> CapsuleInput {
+    CapsuleInput {
+        action_id: "example/rust-mldsa/00000001".to_string(),
+        action_type: "decide".to_string(),
+        operator: "example-operator".to_string(),
+        developer: "capsule-emit/mldsa-interop".to_string(),
+        timestamp: "2026-12-21T00:00:00Z".to_string(),
+        domain: Some("action".to_string()),
+        provenance: Some("collector".to_string()),
+        model_id: "example-model".to_string(),
+        provider: "example-provider".to_string(),
+        agent_input_digest: format!("{:064x}", 1),
+        agent_output_digest: Some(format!("{:064x}", 2)),
+        tool_calls_digest: None,
+        reasoning_digest: None,
+        host_binding: None,
+        runtime: json!({"name": "mldsa-interop"}),
+        compute_attestation_extensions: Map::new(),
+        effect_status: "confirmed".to_string(),
+        effect_type: "inference_completion".to_string(),
+        effect_request_digest: Some(format!("{:064x}", 1)),
+        effect_response_digest: Some(format!("{:064x}", 2)),
+        effect_attestation: "gate_executed".to_string(),
+        disposition_decision: "accept".to_string(),
+        disposition_approver: "policy".to_string(),
+        disposition_human_disposed: false,
+        disposition_verdict_class: "executed".to_string(),
+        chain: None,
+        store_nonce: format!("{:064x}", 0x5eed_1061),
+    }
+}

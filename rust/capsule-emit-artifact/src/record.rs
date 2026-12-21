@@ -417,7 +417,7 @@ pub fn check_class(class: &RecordClass, admit: &[RecordClass]) -> Result<()> {
 }
 
 /// Authenticates the Capsule, authorizes its signer against the caller's
-/// trusted keys and verifies every available bound original. It does not
+/// trusted Ed25519 keys ([`verify_with_keys`] takes ML-DSA keys too) and verifies every available bound original. It does not
 /// verify CLL inclusion, external references or business correctness. It
 /// admits only `capsule` records; [`verify_with`] takes options.
 pub fn verify(
@@ -447,9 +447,32 @@ pub fn verify_with(
     verify_record(record, trusted, &options.admit, options.any_signer)
 }
 
-fn verify_record(
+/// [`verify_with`] with trusted keys of any producer algorithm: raw Ed25519
+/// (32 bytes), ML-DSA-65 (1952) or ML-DSA-87 (2592) public keys, as a store
+/// constructor takes them. A trusted ML-DSA key also resolves the envelope
+/// of a record that keeps no `producer_public_key`. Any other length is
+/// [`ArtifactError::Invalid`].
+pub fn verify_with_keys<K: AsRef<[u8]>>(
     record: &Record,
-    trusted: &[[u8; 32]],
+    trusted: &[K],
+    options: &StoreOptions,
+) -> Result<BTreeMap<String, ArtifactVerification>> {
+    check_admit(&options.admit)?;
+    if options.any_signer && !trusted.is_empty() {
+        return Err(ArtifactError::Invalid(
+            "any_signer takes no trusted keys".into(),
+        ));
+    }
+    let trusted = trusted
+        .iter()
+        .map(|k| trusted_key(k.as_ref()))
+        .collect::<Result<Vec<_>>>()?;
+    verify_record(record, &trusted, &options.admit, options.any_signer)
+}
+
+fn verify_record<K: AsRef<[u8]>>(
+    record: &Record,
+    trusted: &[K],
     admit: &[RecordClass],
     any_signer: bool,
 ) -> Result<BTreeMap<String, ArtifactVerification>> {
@@ -485,9 +508,13 @@ fn verify_record(
     verify_artifacts(record, &capsule)
 }
 
-/// The raw ML-DSA public key a record keeps as `producer_public_key` (1952
-/// bytes for ML-DSA-65, 2592 for ML-DSA-87) as a candidate for the envelope's
-/// thumbprint `kid`; any other length is not a key this resolves.
+/// The name of the unbound artifact a ledger keeps an ML-DSA producer's raw
+/// public key in (docs/artifact-store.md, "The producer key artifact").
+const PRODUCER_KEY: &str = "producer_public_key";
+
+/// A raw ML-DSA public key (1952 bytes for ML-DSA-65, 2592 for ML-DSA-87) as
+/// a candidate for an envelope's thumbprint `kid`; any other length is not a
+/// key this resolves.
 fn raw_ml_dsa_key(bytes: &[u8]) -> Option<agent_action_capsule::cosekey::Key> {
     use agent_action_capsule::cosekey::{Key, ALG_MLDSA65, ALG_MLDSA87, KTY_AKP};
     let alg = match bytes.len() {
@@ -503,17 +530,49 @@ fn raw_ml_dsa_key(bytes: &[u8]) -> Option<agent_action_capsule::cosekey::Key> {
     })
 }
 
-fn verify_signer(record: &Record, trusted: &[[u8; 32]], any_signer: bool) -> Result<()> {
-    // An ML-DSA envelope names its key by thumbprint, so the key the record
-    // keeps beside it (`producer_public_key`, as the Python ledger stores it)
-    // is the candidate; an EdDSA envelope carries its key and ignores the list.
-    let candidates: Vec<agent_action_capsule::cosekey::Key> = record
-        .artifacts
-        .iter()
-        .filter(|a| a.name == "producer_public_key")
-        .filter_map(|a| a.content.as_deref())
-        .filter_map(raw_ml_dsa_key)
-        .collect();
+/// A trusted signer key as a constructor takes it: a raw Ed25519 (32 bytes),
+/// ML-DSA-65 (1952) or ML-DSA-87 (2592) public key.
+fn trusted_key(key: &[u8]) -> Result<Vec<u8>> {
+    if key.len() == 32 || raw_ml_dsa_key(key).is_some() {
+        Ok(key.to_vec())
+    } else {
+        Err(ArtifactError::Invalid("public key size".into()))
+    }
+}
+
+/// Authenticates a `capsule` record's producer envelope and authorizes its
+/// signer, as Go's `verifySigner` does. An ML-DSA envelope names its key by
+/// thumbprint: a record that keeps its producer's key (one unbound, present
+/// [`PRODUCER_KEY`] artifact, as a ledger writes it) is checked under that
+/// key alone, so a wrong stored key is invalid even when a trusted key would
+/// verify; a record with none (or whose stored key was purged or never
+/// retained) is checked under the trusted ML-DSA keys. More than one
+/// [`PRODUCER_KEY`], a bound one, or one beside an EdDSA envelope is invalid
+/// before authorization. Authorization compares the verified raw public key
+/// with `trusted` (any signer with `any_signer`).
+fn verify_signer<K: AsRef<[u8]>>(record: &Record, trusted: &[K], any_signer: bool) -> Result<()> {
+    let mut named = 0;
+    let mut stored: Option<&[u8]> = None;
+    for a in record.artifacts.iter().filter(|a| a.name == PRODUCER_KEY) {
+        named += 1;
+        if named > 1 || !a.binding.is_empty() {
+            return Err(ArtifactError::Invalid(format!(
+                "{PRODUCER_KEY} is one unbound artifact"
+            )));
+        }
+        if a.state == RetentionState::Present {
+            stored = a.content.as_deref();
+        }
+    }
+    let candidates: Vec<agent_action_capsule::cosekey::Key> = match stored {
+        // A stored key that is no ML-DSA key resolves nothing: the envelope
+        // then fails as unresolved, which is invalid.
+        Some(key) => raw_ml_dsa_key(key).into_iter().collect(),
+        None => trusted
+            .iter()
+            .filter_map(|k| raw_ml_dsa_key(k.as_ref()))
+            .collect(),
+    };
     let envelope = agent_action_capsule::envelope::verify_with_keys(
         &record.capsule_id,
         &record.producer_envelope,
@@ -526,7 +585,16 @@ fn verify_signer(record: &Record, trusted: &[[u8; 32]], any_signer: bool) -> Res
             codes.join(",")
         )));
     }
-    if !any_signer && !trusted.iter().any(|k| k[..] == envelope.public_key[..]) {
+    if named > 0 && envelope.alg == agent_action_capsule::cosekey::ALG_EDDSA {
+        return Err(ArtifactError::Invalid(format!(
+            "an EdDSA envelope has no {PRODUCER_KEY}"
+        )));
+    }
+    if !any_signer
+        && !trusted
+            .iter()
+            .any(|k| k.as_ref() == envelope.public_key.as_slice())
+    {
         return Err(ArtifactError::UntrustedSigner);
     }
     Ok(())
@@ -787,7 +855,8 @@ pub(crate) fn has_purged(record: &Record) -> bool {
 }
 
 /// Validates a constructor's namespace and trusted keys (the contract's
-/// `construct` rules), returning the keys; for a backend of your own.
+/// `construct` rules), returning the keys; for a backend of your own. It
+/// takes raw Ed25519 keys only; the stores here also take ML-DSA keys.
 pub fn check_config<K: AsRef<[u8]>>(
     namespace: &str,
     trusted: impl IntoIterator<Item = K>,
@@ -803,6 +872,18 @@ pub fn check_config_with<K: AsRef<[u8]>>(
     trusted: impl IntoIterator<Item = K>,
     options: &StoreOptions,
 ) -> Result<Vec<[u8; 32]>> {
+    check_config_keys(namespace, trusted, options, |k| {
+        <[u8; 32]>::try_from(k).map_err(|_| ArtifactError::Invalid("public key size".into()))
+    })
+}
+
+/// [`check_config_with`], with each trusted key checked and converted by `key`.
+fn check_config_keys<K: AsRef<[u8]>, T>(
+    namespace: &str,
+    trusted: impl IntoIterator<Item = K>,
+    options: &StoreOptions,
+    key: impl Fn(&[u8]) -> Result<T>,
+) -> Result<Vec<T>> {
     let configuration = || ArtifactError::Invalid("store configuration".into());
     if !valid_name(namespace) {
         return Err(configuration());
@@ -814,10 +895,7 @@ pub fn check_config_with<K: AsRef<[u8]>>(
         ));
     }
     let keys = trusted
-        .map(|k| {
-            <[u8; 32]>::try_from(k.as_ref())
-                .map_err(|_| ArtifactError::Invalid("public key size".into()))
-        })
+        .map(|k| key(k.as_ref()))
         .collect::<Result<Vec<_>>>()?;
     if keys.is_empty() && !options.any_signer {
         return Err(configuration());
@@ -845,7 +923,8 @@ fn check_admit(admit: &[RecordClass]) -> Result<()> {
 /// read checks that apply them.
 #[derive(Debug, Clone)]
 pub(crate) struct StoreConfig {
-    trusted: Vec<[u8; 32]>,
+    /// Raw Ed25519, ML-DSA-65 or ML-DSA-87 public keys.
+    trusted: Vec<Vec<u8>>,
     options: StoreOptions,
 }
 
@@ -856,7 +935,7 @@ impl StoreConfig {
         options: StoreOptions,
     ) -> Result<Self> {
         Ok(StoreConfig {
-            trusted: check_config_with(namespace, trusted, &options)?,
+            trusted: check_config_keys(namespace, trusted, &options, trusted_key)?,
             options,
         })
     }

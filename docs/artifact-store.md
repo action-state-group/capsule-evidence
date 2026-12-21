@@ -81,7 +81,12 @@ erases it like any original. Other users of an artifact store do not read it. A
 ledger reader does: the Python SQL ledger always, and in Go a store (or
 `artifact.Verify`) constructed with `artifact.ResolveStoredKeys()`, which also
 reports `invalid` for the name on a record of another class, or for a stored key
-beside an Ed25519 envelope.
+beside an Ed25519 envelope. Every Rust store reads it on a `capsule` record: a
+present stored key is the only candidate (a trusted key does not rescue a wrong
+one), a record with it absent, purged or never retained resolves through the
+trusted ML-DSA keys, and more than one `producer_public_key`, a bound one, or
+one beside an Ed25519 envelope is `invalid`. The Rust store-backed ledger
+(`Ledger::open_stores`) writes it on every ML-DSA record.
 
 ### Record classes
 
@@ -170,7 +175,7 @@ semantics are the same everywhere.
 
 | Operation | Contract |
 |---|---|
-| construct `(storage, namespace, trusted_keys, options)` | Validates configuration and writes nothing: no schema changes, no files created. `namespace` must match the artifact-name pattern above; `trusted_keys` must be non-empty (empty with `any_signer`) and each key a raw 32-byte Ed25519 public key (Python also takes ML-DSA-65 and ML-DSA-87 public keys here; Go takes those through `artifact.TrustMLDSA`, and the list may then be empty), else `invalid`. An ML-DSA envelope names its key by thumbprint, so it also needs the key to resolve: a trusted one, or a resolve-only one (`keys=` in Python, `artifact.ResolveKeys` in Go) that authorizes nothing. See [Construction options](#construction-options). A file backend (`jsonl`) may read existing storage to build its index, and reports a read failure as a backend error |
+| construct `(storage, namespace, trusted_keys, options)` | Validates configuration and writes nothing: no schema changes, no files created. `namespace` must match the artifact-name pattern above; `trusted_keys` must be non-empty (empty with `any_signer`) and each key a raw 32-byte Ed25519 public key (Python and Rust also take ML-DSA-65 and ML-DSA-87 public keys here, and in Rust the list may be ML-DSA only; Go takes those through `artifact.TrustMLDSA`, and the list may then be empty), else `invalid`. An ML-DSA envelope names its key by thumbprint, so it also needs the key to resolve: a trusted one, or a resolve-only one (`keys=` in Python, `artifact.ResolveKeys` in Go) that authorizes nothing. Rust has no resolve-only keys; its free function `verify_with_keys` takes the mixed trusted list. See [Construction options](#construction-options). A file backend (`jsonl`) may read existing storage to build its index, and reports a read failure as a backend error |
 | `namespace` | Returns the namespace the store was constructed with |
 | `init()` | Provisions storage (tables, file). Idempotent; never alters existing schema or data. Run during provisioning, not inside an application transaction |
 | `migrate()` | SQL backends only: adds what a database provisioned by an earlier version lacks (the `record_class` column). Idempotent. Run during provisioning |

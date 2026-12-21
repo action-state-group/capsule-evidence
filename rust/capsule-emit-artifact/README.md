@@ -41,6 +41,11 @@ let stored = store.get(&record.capsule_id)?;
 store.purge(&record.capsule_id)?; // erases originals, keeps their commitments
 ```
 
+A trusted key is a raw Ed25519, ML-DSA-65 or ML-DSA-87 public key. An ML-DSA
+envelope names its key by thumbprint: a record that keeps the key as its unbound
+`producer_public_key` artifact (as the ledger writes it) is checked under that
+key alone; one without is checked under the trusted ML-DSA keys.
+
 By default a store keeps producer-signed `capsule` records of up to 8 MiB. Each backend's
 `with_options` constructor takes `StoreOptions` to admit `unsigned_capsule` and
 `entry` records, accept any signer or change the size limit

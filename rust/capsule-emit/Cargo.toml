@@ -48,6 +48,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # 3.6.0 is the first release whose default rustls provider is aws-lc-rs.
 ureq = { version = "3.6.0", features = ["json"] }
 base64 = "0.22"
+# ML-DSA signing (`mldsa`); 1.18 made its ML-DSA API stable. Already in the
+# tree as ureq's rustls provider. ML-DSA verification is agent-action-capsule's.
+aws-lc-rs = "1.19"
+zeroize = "1"
 rusqlite = { version = "0.40", optional = true }
 # The artifact store a store-backed `ledger::Ledger` keeps its records in, and
 # the `Store` the legacy ledger implements.

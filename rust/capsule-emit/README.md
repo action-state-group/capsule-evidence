@@ -26,7 +26,8 @@ let capsule = seal(&input)?; // `capsule["capsule_id"]` is set
 | `produce` | the Go module's producing calls (see below); writes nothing |
 | `capsule` | `seal` a capsule; `seal_local_record` for a record that cites or observes rather than serving an exchange; the inline producer envelope |
 | `jcs` | canonicalization and `capsule_id` |
-| `cose` | COSE_Sign1 signed statements and producer envelopes |
+| `cose` | COSE_Sign1 signed statements and producer envelopes, signed by any `ProducerSigner` (Ed25519, ML-DSA-65, ML-DSA-87) and verified for -8, -49 and -50 |
+| `mldsa` | ML-DSA-65 and ML-DSA-87 producer keys (`MlDsaSigningKey`; `generate()` is ML-DSA-65, the default for a new key), from a 32-byte FIPS 204 seed |
 | `keys` | Ed25519 keys: generate, load, persist (0600), rotate |
 | `ledger` | the durable local ledger, with caller-defined indexes: `capsules.jsonl` + `signed-statements/`, or a CLL entry log plus an artifact store |
 | `checkpoint` | signed checkpoints on a cadence, optional witness registration; kept beside `capsules.jsonl` or in a CLL backend's state |
@@ -128,6 +129,22 @@ artifacts.init()?;
 let (mut ledger, _) = Ledger::open_stores(log.clone(), Arc::new(artifacts))?;
 let (mut checkpoints, _) = CheckpointState::load_log(log, "my-log", cfg, &[&signing_key])?;
 ```
+
+### ML-DSA producers
+
+`seal_local_record`, `attach_producer_envelope`, `build_signed_statement_with`
+and `Ledger::pad_to_bucket` take any `cose::ProducerSigner`: an Ed25519
+`SigningKey` as before, or an `mldsa::MlDsaSigningKey`. An ML-DSA envelope
+carries alg -49 or -50 and names its key only by COSE Key Thumbprint (the
+capsule's `key_id`; SHA-384 for ML-DSA-87 under `with_cnsa2()`), so verifying
+it needs the public key: `cose::verify_producer_envelope_with_keys(capsule,
+&[signer.cose_key()])`, which reports a missing key as `Unresolved`, apart
+from `Invalid`. A flat ledger holding ML-DSA lines reopens with
+`Ledger::open_with_keys(dir, indexer, &keys)` (without the key a line is
+`LedgerError::KeyUnresolved`). A store-backed ledger keeps each ML-DSA
+record's key as its `producer_public_key` artifact and reopens without keys;
+its artifact store must trust the ML-DSA public key (store constructors take
+raw Ed25519, ML-DSA-65 and ML-DSA-87 keys).
 
 What the store layers provide and what `Ledger` checks is in the `ledger`
 module documentation. In short: records need a producer envelope from a key

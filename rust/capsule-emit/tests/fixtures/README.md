@@ -10,6 +10,11 @@
   of `evidencebook_parity.json` pins the same records cut with padding on
   (fixed store nonces), and `mmr_nodes_sha256` pins each scenario's node
   file; both were written over the `evidencebook` substrate.
+- `rust_mldsa65_record.json`: a capsule this crate sealed and signed with
+  ML-DSA-65 from the seed SHA-256(`aac-pq-vectors/rust/interop`), with the
+  public key. `tests/mldsa.rs` writes it (with
+  `CAPSULE_EMIT_WRITE_MLDSA_FIXTURE` set) and checks it; Go's
+  `go/rust_mldsa_interop_test.go` verifies it.
 - `python_produced_noncanonical_envelope.hex`: a COSE_Sign1 producer envelope
   from the Python reference whose protected header is in non-canonical label
   order (3, 4, 1). `cross_language_conformance.rs` checks that it verifies as
