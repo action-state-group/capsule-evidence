@@ -338,9 +338,15 @@ fn cli_refuses_an_ml_dsa_statement_under_another_key() {
 
 #[test]
 fn cli_opens_a_ledger_holding_ml_dsa_lines_with_the_producer_key() {
+    for (alg, fill) in [(cosekey::ALG_MLDSA65, 65u8), (cosekey::ALG_MLDSA87, 87u8)] {
+        ledger_case(alg, fill);
+    }
+}
+
+fn ledger_case(alg: i64, fill: u8) {
     let dir = tempfile::tempdir().unwrap();
     let ledger_dir = dir.path().join("ledger");
-    let signer = ml_key(cosekey::ALG_MLDSA65, 65);
+    let signer = ml_key(alg, fill);
     let pubkey = write_pub(
         dir.path(),
         "pub.pem",
@@ -500,19 +506,36 @@ fn cli_output_for_an_ed25519_key_matches_verify_offline() {
     ] {
         let statement_path = dir.path().join(format!("{name}.cose"));
         std::fs::write(&statement_path, &statement).unwrap();
-        let (_, v) = run_cli(&[&capsule_path, &statement_path, &pubkey]);
+        let out = Command::new(cli())
+            .args([&capsule_path, &statement_path, &pubkey])
+            .output()
+            .unwrap();
         let report = capsule_evidence::verify::verify_offline(
             &decoded,
             &statement,
             &keys.verifying_key(),
             None,
         );
-        assert_eq!(v["ok"], report.ok(), "{name}: {v}");
-        assert_eq!(v["cose_ok"], report.cose_ok, "{name}: {v}");
+        // The line the CLI printed before ML-DSA keys: the same fields of the
+        // Ed25519-only verifier's report, serialized the same way.
+        let expected = serde_json::json!({
+            "ok": report.ok(),
+            "capsule_id_ok": report.capsule_id_ok,
+            "cose_ok": report.cose_ok,
+            "payload_matches_capsule": report.payload_matches_capsule,
+            "subject_matches_capsule_id": report.subject_matches_capsule_id,
+            "chain_ok": report.chain_ok,
+            "capsule_id": report.capsule_id,
+            "findings": report.findings,
+            "error": Value::Null,
+        });
+        let want = format!("{}\n", serde_json::to_string(&expected).unwrap());
+        assert_eq!(String::from_utf8_lossy(&out.stdout), want, "{name}");
+        assert_eq!(out.status.success(), report.ok(), "{name}");
         assert_eq!(
-            v["findings"],
-            serde_json::json!(report.findings),
-            "{name}: {v}"
+            out.status.code(),
+            Some(if report.ok() { 0 } else { 1 }),
+            "{name}"
         );
     }
 }

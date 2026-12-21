@@ -6,6 +6,8 @@
 //! Usage:
 //!   verify_capsule <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]
 //!
+//! `pubkey.pem` is an Ed25519, ML-DSA-65 or ML-DSA-87 SPKI public key.
+//!
 //! Prints one JSON line (the same field names as
 //! `tests/scripts/verify_rust_capsule.py`'s output, so the two are
 //! diffable) and exits 0 iff the capsule verifies.
@@ -22,7 +24,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 4 || args.len() > 5 {
         eprintln!(
-            "usage: {} <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]",
+            "usage: {} <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]\n  pubkey.pem: an Ed25519, ML-DSA-65 or ML-DSA-87 SPKI public key",
             args[0]
         );
         return ExitCode::from(2);
