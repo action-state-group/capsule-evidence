@@ -8,6 +8,7 @@ on:
     paths:
       - "go/**"
       - "rust/capsule-emit-store/**"
+      - "rust/capsule-emit/tests/fixtures/rust_*"
       - "docs/store/PORT-PARITY.tsv"
       - "test-vectors/artifact-store/**"
       - "test-vectors/number-canonicalization/**"

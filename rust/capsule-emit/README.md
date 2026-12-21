@@ -63,12 +63,16 @@ action id and timestamp and keeps the Capsule and envelope it gets back.
 | `seal(SealInput)` | digest the payload and output, build, sign; returns `Sealed` |
 | `verify_capsule(bytes)` | strict decode plus AAC Class 1 |
 | `verify_envelope(capsule_id, bytes)` | authenticate a Producer Envelope |
+| `verify_envelope_with_keys(capsule_id, bytes, keys)` | the same, with the raw public keys an ML-DSA envelope needs (it names its key only by thumbprint) |
 | `decode_payload(bytes)` | strict JSON decode of Capsule bytes |
-| `SigningIdentity` | `from_ed25519(key)`, or `new(signer, public_key)` for a KMS or HSM signer |
+| `SigningIdentity` | `generate()` (a new ML-DSA-65 key, the default), `from_ml_dsa(key)`, `from_ed25519(key)`, `from_signer(signer)` for a KMS or HSM signer of any algorithm, or `new(signer, public_key)` for an Ed25519 one; `public_key()` is a `Vec<u8>` (was `[u8; 32]`) |
 
-Go names map to Rust as snake_case, except: `NewEd25519SigningIdentity` is
-`SigningIdentity::from_ed25519`, `NewSigningIdentity` is `SigningIdentity::new`,
-and Go's `Result` is `Sealed`.
+Go names map to Rust as snake_case, except: `GenerateSigningIdentity` is
+`SigningIdentity::generate`, `NewEd25519SigningIdentity` is
+`SigningIdentity::from_ed25519`, `NewMLDSA65SigningIdentity` and
+`NewMLDSA87SigningIdentity` are `SigningIdentity::from_ml_dsa`,
+`NewSigningIdentity` is `SigningIdentity::from_signer`, and Go's `Result` is
+`Sealed`.
 
 ```rust
 use capsule_evidence::produce::{self, Input, SealInput, SigningIdentity};
@@ -132,8 +136,9 @@ let (mut checkpoints, _) = CheckpointState::load_log(log, "my-log", cfg, &[&sign
 
 ### ML-DSA producers
 
-`seal_local_record`, `attach_producer_envelope`, `build_signed_statement_with`
-and `Ledger::pad_to_bucket` take any `cose::ProducerSigner`: an Ed25519
+`seal_local_record`, `attach_producer_envelope`, `build_signed_statement_with`,
+`settlement::seal_leg`, `Ledger::pad_to_bucket` and
+`LegacyLedger::pad_to_bucket` take any `cose::ProducerSigner`: an Ed25519
 `SigningKey` as before, or an `mldsa::MlDsaSigningKey`. An ML-DSA envelope
 carries alg -49 or -50 and names its key only by COSE Key Thumbprint (the
 capsule's `key_id`; SHA-384 for ML-DSA-87 under `with_cnsa2()`), so verifying
@@ -144,7 +149,19 @@ from `Invalid`. A flat ledger holding ML-DSA lines reopens with
 `LedgerError::KeyUnresolved`). A store-backed ledger keeps each ML-DSA
 record's key as its `producer_public_key` artifact and reopens without keys;
 its artifact store must trust the ML-DSA public key (store constructors take
-raw Ed25519, ML-DSA-65 and ML-DSA-87 keys).
+raw Ed25519, ML-DSA-65 and ML-DSA-87 keys). `LegacyLedger::new` takes the same
+keys; its trusted ML-DSA keys reopen the ledger's ML-DSA lines, and a line
+whose ML-DSA signer is none of them makes it `UntrustedSigner`.
+`verify::verify_offline_with_key` checks a statement under a key of any of
+the three algorithms (`verify_offline` keeps its Ed25519 key).
+
+Checkpoints are still signed with Ed25519: the checkpointed-local-log crate
+signs only Ed25519 so far
+([checkpointed-local-log#372](https://github.com/action-state-group/checkpointed-local-log/issues/372)),
+and stored checkpoints are read without candidate keys
+([#1065](https://github.com/action-state-group/capsule-evidence/issues/1065)).
+Evidence Request replies and refusals are Ed25519 by that profile's
+encoding.
 
 What the store layers provide and what `Ledger` checks is in the `ledger`
 module documentation. In short: records need a producer envelope from a key

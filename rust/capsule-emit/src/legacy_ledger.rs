@@ -35,7 +35,11 @@ use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::ledger::{check_statement_matches, statement_artifact, Ledger, LedgerError};
+use crate::ledger::{
+    check_statement_matches_with_keys, counterparty_citation_keys, statement_artifact, Ledger,
+    LedgerError,
+};
+use agent_action_capsule::cosekey;
 use cll::log::{
     AppendInput, AppendOutcome, AppendResult, Entry, EntrySource, EntryStore, Error as LogError,
     ErrorCode, Timestamp, ENTRY_BYTES, MAX_PORTABLE_INTEGER, MAX_SCAN_LIMIT,
@@ -43,8 +47,9 @@ use cll::log::{
 use serde_json::{Map, Value};
 
 use capsule_evidence_artifact::{
-    check_class, check_config, decode_strict_json, is_padding, prepare, valid_id, verify,
-    ArtifactError, Record, RecordClass, Result, RetentionState, Store,
+    check_class, check_config_with_keys, decode_strict_json, is_padding, prepare, valid_id,
+    verify_with_keys, ArtifactError, Record, RecordClass, Result, RetentionState, Store,
+    StoreOptions,
 };
 
 /// The name of the required, unbound `signed-statements/<capsule_id>.cose`
@@ -76,7 +81,11 @@ struct State {
 pub struct LegacyLedger {
     dir: PathBuf,
     namespace: String,
-    trusted: Vec<[u8; 32]>,
+    /// Raw Ed25519, ML-DSA-65 or ML-DSA-87 public keys.
+    trusted: Vec<Vec<u8>>,
+    /// The trusted ML-DSA keys, which resolve an ML-DSA line's envelope and
+    /// statement; an EdDSA line carries its key.
+    producer_keys: Vec<cosekey::Key>,
     state: Mutex<State>,
 }
 
@@ -88,6 +97,11 @@ fn storage(error: impl std::error::Error + Send + Sync + 'static) -> ArtifactErr
 fn corrupt(error: LedgerError) -> ArtifactError {
     match error {
         LedgerError::Io(e) => storage(e),
+        // No trusted key resolves the line's ML-DSA signer, so its signature
+        // was not checked: the signer is not configured, which is not damage.
+        LedgerError::KeyUnresolved { .. } => ArtifactError::UntrustedSigner,
+        // The signer failed (an HSM offline, say); the ledger is intact.
+        LedgerError::Sign(e) => storage(e),
         other => ArtifactError::Corrupt(other.to_string()),
     }
 }
@@ -118,15 +132,25 @@ fn parse_time(text: &str) -> Option<Timestamp> {
 }
 
 impl LegacyLedger {
-    /// A store over the ledger directory `dir`. Validates the configuration
-    /// and writes nothing; call [`Store::init`] before use.
+    /// A store over the ledger directory `dir`, trusting raw Ed25519 (32
+    /// bytes), ML-DSA-65 (1952) or ML-DSA-87 (2592) public keys. The trusted
+    /// ML-DSA keys also resolve the ledger's ML-DSA lines when it opens: a
+    /// line whose ML-DSA signer is none of them makes the ledger
+    /// [`ArtifactError::UntrustedSigner`]. Validates the configuration and
+    /// writes nothing; call [`Store::init`] before use.
     pub fn new<K: AsRef<[u8]>>(
         dir: impl AsRef<Path>,
         namespace: &str,
         trusted: impl IntoIterator<Item = K>,
     ) -> Result<Self> {
+        let trusted = check_config_with_keys(namespace, trusted, &StoreOptions::default())?;
+        let producer_keys = trusted
+            .iter()
+            .filter_map(|k| crate::cose::ml_dsa_key(k))
+            .collect();
         Ok(Self {
-            trusted: check_config(namespace, trusted)?,
+            trusted,
+            producer_keys,
             dir: dir.as_ref().to_path_buf(),
             namespace: namespace.to_string(),
             state: Mutex::new(State {
@@ -147,7 +171,7 @@ impl LegacyLedger {
                     "the ledger is not initialized",
                 )));
             }
-            let (ledger, _) = Ledger::open(&self.dir).map_err(corrupt)?;
+            let (ledger, _) = self.open_ledger()?;
             state.ledger = Some(ledger);
         }
         sync(state)
@@ -182,6 +206,18 @@ impl LegacyLedger {
         f(&state)
     }
 
+    /// Opens the ledger with the trusted ML-DSA keys.
+    fn open_ledger(&self) -> Result<(Ledger, crate::ledger::RecoveryReport)> {
+        Ledger::open_with_keys(&self.dir, counterparty_citation_keys, &self.producer_keys)
+            .map_err(corrupt)
+    }
+
+    /// Checks `statement` against the line `record` with the trusted keys.
+    fn check_statement(&self, record: &Value, capsule_id: &str, statement: &[u8]) -> Result<()> {
+        check_statement_matches_with_keys(record, capsule_id, statement, &self.producer_keys)
+            .map_err(|e| ArtifactError::Invalid(format!("signed statement: {e}")))
+    }
+
     /// The ledger directory.
     pub fn dir(&self) -> &Path {
         &self.dir
@@ -202,8 +238,7 @@ impl LegacyLedger {
         if computed != capsule_id {
             return Err(ArtifactError::Invalid("capsule id mismatch".into()));
         }
-        check_statement_matches(record, capsule_id, statement)
-            .map_err(|e| ArtifactError::Invalid(format!("signed statement: {e}")))?;
+        self.check_statement(record, capsule_id, statement)?;
         self.with(|state| {
             if state
                 .first
@@ -222,17 +257,40 @@ impl LegacyLedger {
     }
 
     /// Pads the ledger to a multiple of `bucket` lines ([`Ledger::pad_to_bucket`])
-    /// and returns the line count.
-    pub fn pad_to_bucket(
+    /// and returns the line count. An ML-DSA `signing_key` must be one of the
+    /// trusted keys, or the ledger could not reopen under this
+    /// configuration: otherwise it is [`ArtifactError::Invalid`] and nothing
+    /// is written.
+    pub fn pad_to_bucket<S: crate::cose::ProducerSigner + ?Sized>(
         &self,
         bucket: u64,
-        signing_key: &ed25519_dalek::SigningKey,
+        signing_key: &S,
         issuer: &str,
     ) -> Result<u64> {
+        // The key is read once: the ledger signs under the key checked here
+        // and checks each padding line under it, whatever the signer later
+        // reports.
+        let signer = Pinned {
+            alg: signing_key.alg(),
+            kid: signing_key.kid(),
+            key: signing_key.cose_key(),
+            inner: signing_key,
+        };
+        if crate::cose::is_ml_dsa(signer.alg) && !self.producer_keys.contains(&signer.key) {
+            return Err(ArtifactError::Invalid(
+                "an ML-DSA padding signer must be a trusted key".into(),
+            ));
+        }
         self.with(|state| {
             ledger(state)
-                .pad_to_bucket(bucket, signing_key, issuer)
-                .map_err(corrupt)
+                .pad_to_bucket(bucket, &signer, issuer)
+                .map_err(|e| match e {
+                    // A padding line the ledger refused to write (its
+                    // signature does not verify under the checked key, say)
+                    // is a bad write, not a damaged ledger.
+                    LedgerError::Io(_) | LedgerError::Sign(_) => corrupt(e),
+                    other => ArtifactError::Invalid(other.to_string()),
+                })
         })
     }
 
@@ -261,8 +319,7 @@ impl LegacyLedger {
         let mut line = decode_strict_json(&self.raw_line(offset)?)
             .map_err(|e| ArtifactError::Invalid(format!("capsule verification: {e}")))?;
         let statement = ledger.read_statement(capsule_id).map_err(corrupt)?;
-        check_statement_matches(&line, capsule_id, &statement)
-            .map_err(|e| ArtifactError::Invalid(format!("signed statement: {e}")))?;
+        self.check_statement(&line, capsule_id, &statement)?;
         let object = line
             .as_object_mut()
             .ok_or_else(|| ArtifactError::Invalid("capsule is not an object".into()))?;
@@ -317,8 +374,10 @@ impl LegacyLedger {
     }
 
     /// The legacy check of a record without originals. Returns the envelope
-    /// signer, or `None` for a capsule sealed before producer envelopes.
-    fn check(&self, record: &Record) -> Result<Option<[u8; 32]>> {
+    /// `kid`, which the line's `key_id` carries (the raw Ed25519 key, or an
+    /// ML-DSA key's thumbprint), or `None` for a capsule sealed before
+    /// producer envelopes.
+    fn check(&self, record: &Record) -> Result<Option<Vec<u8>>> {
         if record.producer_envelope.is_empty() {
             let capsule = decode_strict_json(&record.capsule)
                 .map_err(|e| ArtifactError::Invalid(format!("capsule verification: {e}")))?;
@@ -328,12 +387,34 @@ impl LegacyLedger {
             }
             return Ok(None);
         }
-        verify(record, &self.trusted)?;
-        let envelope =
-            agent_action_capsule::envelope::verify(&record.capsule_id, &record.producer_envelope);
-        let signer = <[u8; 32]>::try_from(&envelope.public_key[..])
-            .map_err(|_| ArtifactError::Invalid("envelope: public key".into()))?;
-        Ok(Some(signer))
+        verify_with_keys(record, &self.trusted, &StoreOptions::default())?;
+        let kid = crate::cose::protected_kid(&record.producer_envelope)
+            .filter(|kid| !kid.is_empty())
+            .ok_or_else(|| ArtifactError::Invalid("envelope: kid".into()))?;
+        Ok(Some(kid))
+    }
+}
+
+/// A signer whose algorithm, `kid` and key were read once.
+struct Pinned<'a, S: ?Sized> {
+    alg: i64,
+    kid: Vec<u8>,
+    key: cosekey::Key,
+    inner: &'a S,
+}
+
+impl<S: crate::cose::ProducerSigner + ?Sized> crate::cose::ProducerSigner for Pinned<'_, S> {
+    fn alg(&self) -> i64 {
+        self.alg
+    }
+    fn kid(&self) -> Vec<u8> {
+        self.kid.clone()
+    }
+    fn cose_key(&self) -> cosekey::Key {
+        self.key.clone()
+    }
+    fn sign(&self, message: &[u8]) -> std::result::Result<Vec<u8>, crate::cose::SignError> {
+        self.inner.sign(message)
     }
 }
 
@@ -385,7 +466,7 @@ impl Store for LegacyLedger {
             return Err(storage(std::io::Error::other("the store is closed")));
         }
         if state.ledger.is_none() {
-            let (ledger, _) = Ledger::open(&self.dir).map_err(corrupt)?;
+            let (ledger, _) = self.open_ledger()?;
             state.ledger = Some(ledger);
         }
         Ok(())
@@ -449,8 +530,7 @@ impl Store for LegacyLedger {
         }
         let line = Value::Object(line);
         let padding = is_padding(&line);
-        check_statement_matches(&line, &prepared.capsule_id, &statement)
-            .map_err(|e| ArtifactError::Invalid(format!("signed statement: {e}")))?;
+        self.check_statement(&line, &prepared.capsule_id, &statement)?;
         let text = serde_json::to_vec(&line).map_err(storage)?;
         self.with(|state| {
             let value = hex::decode(&prepared.capsule_id).expect("valid_id checked");

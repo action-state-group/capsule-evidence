@@ -78,7 +78,10 @@ pub(crate) fn record_id_from_hex(s: &str) -> Option<RecordId> {
 }
 
 /// Signs checkpoint digests. Implemented for a local Ed25519 key; a remote or
-/// hardware signer implements it too.
+/// hardware signer implements it too. Ed25519 only: CLL -04 says a signer
+/// SHOULD use ML-DSA-65, but the checkpointed-local-log crate these
+/// checkpoints are made with signs only Ed25519 so far
+/// (checkpointed-local-log#372).
 pub trait CheckpointSigner {
     /// Sign `digest` (the checkpoint's hex digest, as bytes).
     fn sign(&self, digest: &[u8]) -> Result<[u8; 64], CheckpointSignError>;

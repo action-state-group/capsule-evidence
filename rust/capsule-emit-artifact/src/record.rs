@@ -502,6 +502,15 @@ fn verify_record<K: AsRef<[u8]>>(
     } else {
         verify_capsule(&record.capsule_id, &capsule)?;
     }
+    // The producer key artifact belongs to signed records only
+    // (docs/artifact-store.md, "The producer key artifact"); Go refuses it
+    // on any other class the same way (go/artifact/record.go).
+    if !record.class.is_capsule() && record.artifacts.iter().any(|a| a.name == PRODUCER_KEY) {
+        return Err(ArtifactError::Invalid(format!(
+            "{} records have no {PRODUCER_KEY}",
+            record.class
+        )));
+    }
     if record.class.is_capsule() {
         verify_signer(record, trusted, any_signer)?;
     }
@@ -875,6 +884,18 @@ pub fn check_config_with<K: AsRef<[u8]>>(
     check_config_keys(namespace, trusted, options, |k| {
         <[u8; 32]>::try_from(k).map_err(|_| ArtifactError::Invalid("public key size".into()))
     })
+}
+
+/// [`check_config_with`] with trusted keys of any producer algorithm: raw
+/// Ed25519 (32 bytes), ML-DSA-65 (1952) or ML-DSA-87 (2592) public keys, as
+/// the stores here take them; any other length is [`ArtifactError::Invalid`].
+/// For a backend of your own that verifies with [`verify_with_keys`].
+pub fn check_config_with_keys<K: AsRef<[u8]>>(
+    namespace: &str,
+    trusted: impl IntoIterator<Item = K>,
+    options: &StoreOptions,
+) -> Result<Vec<Vec<u8>>> {
+    check_config_keys(namespace, trusted, options, trusted_key)
 }
 
 /// [`check_config_with`], with each trusted key checked and converted by `key`.

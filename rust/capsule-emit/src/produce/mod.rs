@@ -28,9 +28,13 @@
 //! - [`carry`] and [`received`] digest the exact bytes and never parse them.
 //! - Authored input or output digests cannot be combined with a carried
 //!   artifact or composed members.
-//! - A Producer Envelope's protected header is exactly content type, raw
-//!   Ed25519 `kid` and EdDSA `alg`, in the byte order the cross-runtime
-//!   corpus froze; its unprotected map is empty.
+//! - A Producer Envelope's protected header is exactly content type, `kid`
+//!   and `alg`, in the byte order the cross-runtime corpus froze; its
+//!   unprotected map is empty. `alg` is EdDSA, with the raw 32-byte Ed25519
+//!   public key as `kid`, or ML-DSA-65/-87, with the key's COSE Key
+//!   Thumbprint as `kid` (SHA-384 only for ML-DSA-87 under CNSA 2.0). A new
+//!   identity ([`SigningIdentity::generate`]) is ML-DSA-65; [`sign`] and
+//!   [`seal`] take whatever identity the caller passes.
 
 mod build;
 mod constants;
@@ -49,7 +53,7 @@ pub use model::{
     ProvenanceMode, Reference, SealInput, Sealed,
 };
 pub use sign::{seal, sign, EnvelopeSigner, SigningIdentity};
-pub use verify::{decode_payload, verify_capsule, verify_envelope};
+pub use verify::{decode_payload, verify_capsule, verify_envelope, verify_envelope_with_keys};
 
 use agent_action_capsule::canonical;
 use serde_json::Value;

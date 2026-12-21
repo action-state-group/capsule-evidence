@@ -1,7 +1,10 @@
-//! Signing identities, [`sign`] and [`seal`], as Go's `sign.go`.
+//! Signing identities, [`sign`] and [`seal`], as Go's `sign.go` and
+//! `sign_mldsa.go`.
 
+use agent_action_capsule::cosekey;
+use coset::iana::EnumI64;
 use coset::{CoseSign1, Header, HeaderBuilder, ProtectedHeader, TaggedCborSerializable};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -10,9 +13,13 @@ use super::constants::CONTENT_TYPE;
 use super::construction::build_composition;
 use super::model::{BuiltPayload, ComputeAttestation, SealInput, Sealed};
 use super::{digest_json, verify_capsule, ProduceError};
+use crate::cose::{ProducerSigner, SignError};
+use crate::mldsa::MlDsaSigningKey;
 
 /// An EdDSA (Ed25519) signer, such as a KMS or HSM client, that signs the
-/// Producer Envelope's COSE `Sig_structure` bytes.
+/// Producer Envelope's COSE `Sig_structure` bytes. A signer of any Producer
+/// Envelope algorithm, ML-DSA included, implements [`ProducerSigner`] and is
+/// bound with [`SigningIdentity::from_signer`].
 pub trait EnvelopeSigner: Send + Sync {
     /// The 64-byte Ed25519 signature over `message`.
     fn sign_ed25519(&self, message: &[u8]) -> Result<[u8; 64], String>;
@@ -24,40 +31,187 @@ impl EnvelopeSigner for SigningKey {
     }
 }
 
-/// An immutable signer and its raw Ed25519 public key. Keeping the pair
-/// together means the key in the envelope's `kid` is the key that signed.
-#[derive(Clone)]
-pub struct SigningIdentity {
+/// An [`EnvelopeSigner`] and the raw Ed25519 key it claims, as a
+/// [`ProducerSigner`]. Whether its signatures verify under that key is
+/// checked when it signs.
+struct Ed25519External {
     signer: Arc<dyn EnvelopeSigner>,
     public_key: [u8; 32],
 }
 
+impl ProducerSigner for Ed25519External {
+    fn alg(&self) -> i64 {
+        cosekey::ALG_EDDSA
+    }
+
+    fn kid(&self) -> Vec<u8> {
+        self.public_key.to_vec()
+    }
+
+    fn cose_key(&self) -> cosekey::Key {
+        ed25519_cose_key(&self.public_key)
+    }
+
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
+        self.signer
+            .sign_ed25519(message)
+            .map(|signature| signature.to_vec())
+            .map_err(SignError)
+    }
+}
+
+fn ed25519_cose_key(public_key: &[u8]) -> cosekey::Key {
+    cosekey::Key {
+        kty: cosekey::KTY_OKP,
+        alg: 0,
+        crv: cosekey::CRV_ED25519,
+        public: public_key.to_vec(),
+    }
+}
+
+/// An immutable signer, its COSE algorithm, its raw public key and the
+/// envelope `kid` that names the key. Keeping them together means the key
+/// the envelope names is the key that signed.
+#[derive(Clone)]
+pub struct SigningIdentity {
+    signer: Arc<dyn ProducerSigner + Send + Sync>,
+    alg: i64,
+    public_key: Vec<u8>,
+    kid: Vec<u8>,
+}
+
 impl SigningIdentity {
+    /// A new identity with the default algorithm, ML-DSA-65, and its private
+    /// key for the caller to keep (its [`MlDsaSigningKey::seed`] reads back
+    /// with [`MlDsaSigningKey::from_seed`]), as Go's
+    /// `GenerateSigningIdentity`. Verifiers need the identity's
+    /// [`public_key`](Self::public_key). For an existing key use the matching
+    /// constructor, such as [`from_ed25519`](Self::from_ed25519).
+    pub fn generate() -> Result<(Self, MlDsaSigningKey), ProduceError> {
+        let key = MlDsaSigningKey::generate()
+            .map_err(|e| ProduceError::invalid(format!("generate ML-DSA-65 key: {e}")))?;
+        Ok((Self::from_ml_dsa(key.clone()), key))
+    }
+
     /// A local Ed25519 identity.
     pub fn from_ed25519(signing_key: SigningKey) -> Self {
-        let public_key = signing_key.verifying_key().to_bytes();
-        Self {
-            signer: Arc::new(signing_key),
-            public_key,
-        }
+        Self::from_signer(Arc::new(signing_key)).expect("an Ed25519 key is a valid identity")
+    }
+
+    /// A local ML-DSA-65 or ML-DSA-87 identity; an ML-DSA-87 key under the
+    /// CNSA 2.0 profile ([`MlDsaSigningKey::with_cnsa2`]) names itself by its
+    /// SHA-384 thumbprint. Its envelopes name the key only by thumbprint:
+    /// verify them with [`verify_envelope_with_keys`](super::verify_envelope_with_keys)
+    /// and the identity's [`public_key`](Self::public_key).
+    pub fn from_ml_dsa(signing_key: MlDsaSigningKey) -> Self {
+        Self::from_signer(Arc::new(signing_key)).expect("an ML-DSA key is a valid identity")
     }
 
     /// Binds an external Ed25519 signer to its raw public key. A signer whose
     /// signatures do not verify under `public_key` is refused when it signs.
     pub fn new(signer: Arc<dyn EnvelopeSigner>, public_key: [u8; 32]) -> Self {
-        Self { signer, public_key }
+        Self {
+            signer: Arc::new(Ed25519External { signer, public_key }),
+            alg: cosekey::ALG_EDDSA,
+            public_key: public_key.to_vec(),
+            kid: public_key.to_vec(),
+        }
     }
 
-    /// The raw 32-byte Ed25519 public key carried as the envelope's `kid`.
-    pub fn public_key(&self) -> [u8; 32] {
-        self.public_key
+    /// Binds a signer of any Producer Envelope algorithm, for example a KMS
+    /// or HSM client, as Go's `NewSigningIdentity`. Its `alg` must be EdDSA
+    /// (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50), its `cose_key` a key of that
+    /// algorithm, and its `kid` the raw Ed25519 key, or the key's SHA-256
+    /// COSE Key Thumbprint (SHA-384 for ML-DSA-87 under CNSA 2.0); anything
+    /// else is [`ProduceError::Invalid`]. An ML-DSA signer signs the bytes it
+    /// is given with pure ML-DSA and an empty context. A signer whose
+    /// signatures do not verify under its key is refused when it signs.
+    pub fn from_signer(
+        signer: Arc<dyn ProducerSigner + Send + Sync>,
+    ) -> Result<Self, ProduceError> {
+        let alg = signer.alg();
+        let key = signer.cose_key();
+        let kid = signer.kid();
+        let fits = match alg {
+            cosekey::ALG_EDDSA => {
+                key.kty == cosekey::KTY_OKP
+                    && key.crv == cosekey::CRV_ED25519
+                    && <[u8; 32]>::try_from(key.public.as_slice())
+                        .is_ok_and(|raw| VerifyingKey::from_bytes(&raw).is_ok())
+            }
+            cosekey::ALG_MLDSA65 | cosekey::ALG_MLDSA87 => {
+                key.kty == cosekey::KTY_AKP
+                    && key.alg == alg
+                    && crate::cose::ml_dsa_key(&key.public).is_some_and(|k| k.alg == alg)
+            }
+            _ => return Err(ProduceError::invalid(
+                "Producer Envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
+            )),
+        };
+        if !fits {
+            return Err(ProduceError::invalid(format!(
+                "the signer's public key does not fit COSE algorithm {alg}"
+            )));
+        }
+        let names_key = if alg == cosekey::ALG_EDDSA {
+            kid == key.public
+        } else {
+            let thumbprint = |hash| cosekey::thumbprint(&key, hash);
+            thumbprint(cosekey::ThumbprintHash::Sha256).as_ref() == Some(&kid)
+                || (alg == cosekey::ALG_MLDSA87
+                    && thumbprint(cosekey::ThumbprintHash::Sha384).as_ref() == Some(&kid))
+        };
+        if !names_key {
+            return Err(ProduceError::invalid(
+                "the signer's kid does not name its public key",
+            ));
+        }
+        Ok(Self {
+            alg,
+            public_key: key.public,
+            kid,
+            signer,
+        })
+    }
+
+    /// The COSE algorithm the identity signs with: EdDSA (-8), ML-DSA-65
+    /// (-49) or ML-DSA-87 (-50).
+    pub fn alg(&self) -> i64 {
+        self.alg
+    }
+
+    /// The raw public key: the 32-byte Ed25519 key, or the ML-DSA key's
+    /// encoding (the AKP `pub` parameter).
+    pub fn public_key(&self) -> Vec<u8> {
+        self.public_key.clone()
+    }
+
+    /// The envelope `kid`: the raw public key for EdDSA, the key's COSE Key
+    /// Thumbprint for ML-DSA.
+    pub fn key_id(&self) -> Vec<u8> {
+        self.kid.clone()
+    }
+
+    /// The public key as the AAC verifier reads it.
+    fn cose_key(&self) -> cosekey::Key {
+        if self.alg == cosekey::ALG_EDDSA {
+            ed25519_cose_key(&self.public_key)
+        } else {
+            cosekey::Key {
+                kty: cosekey::KTY_AKP,
+                alg: self.alg,
+                crv: 0,
+                public: self.public_key.clone(),
+            }
+        }
     }
 }
 
 impl std::fmt::Debug for SigningIdentity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SigningIdentity")
-            .field("public_key", &hex::encode(self.public_key))
+            .field("alg", &self.alg)
+            .field("key_id", &hex::encode(&self.kid))
             .finish_non_exhaustive()
     }
 }
@@ -82,55 +236,86 @@ pub fn sign(built: &BuiltPayload, identity: &SigningIdentity) -> Result<Vec<u8>,
 }
 
 fn sign_capsule_id(payload: Vec<u8>, identity: &SigningIdentity) -> Result<Vec<u8>, ProduceError> {
+    let algorithm = coset::iana::Algorithm::from_i64(identity.alg)
+        .ok_or_else(|| ProduceError::invalid(format!("unknown COSE algorithm {}", identity.alg)))?;
     let header = HeaderBuilder::new()
-        .algorithm(coset::iana::Algorithm::EdDSA)
+        .algorithm(algorithm)
         .content_type(CONTENT_TYPE.to_string())
-        .key_id(identity.public_key.to_vec())
+        .key_id(identity.kid.clone())
         .build();
     let mut envelope = CoseSign1 {
         protected: ProtectedHeader {
-            original_data: Some(producer_protected_headers(&identity.public_key)),
+            original_data: Some(producer_protected_headers(identity.alg, &identity.kid)),
             header,
         },
         unprotected: Header::default(),
-        payload: Some(payload),
+        payload: Some(payload.clone()),
         signature: Vec::new(),
     };
     let to_be_signed = envelope.tbs_data(b"");
-    let signature = identity
+    envelope.signature = identity
         .signer
-        .sign_ed25519(&to_be_signed)
-        .map_err(|e| ProduceError::invalid(format!("sign Producer Envelope: {e}")))?;
-    let verified = VerifyingKey::from_bytes(&identity.public_key).is_ok_and(|key| {
-        key.verify(&to_be_signed, &Signature::from_bytes(&signature))
-            .is_ok()
-    });
-    if !verified {
+        .sign(&to_be_signed)
+        .map_err(|e| ProduceError::invalid(format!("sign Producer Envelope: {}", e.0)))?;
+    let envelope = envelope
+        .to_tagged_vec()
+        .map_err(|e| ProduceError::invalid(format!("encode Producer Envelope: {e}")))?;
+    // The self-check is the agent-action-capsule verifier, with the
+    // identity's own key as the one candidate (Go's signCapsuleID).
+    let result = agent_action_capsule::envelope::verify_with_keys(
+        &hex::encode(&payload),
+        &envelope,
+        &[identity.cose_key()],
+    );
+    if !result.ok {
         return Err(ProduceError::invalid(
             "Producer Envelope signer does not match public key",
         ));
     }
-    envelope.signature = signature.to_vec();
-    envelope
-        .to_tagged_vec()
-        .map_err(|e| ProduceError::invalid(format!("encode Producer Envelope: {e}")))
+    Ok(envelope)
 }
 
 /// The protected header in the byte order the cross-runtime corpus froze
-/// (content type, raw-public-key `kid`, then EdDSA `alg`), which the Go and
-/// TypeScript producers emit. `coset` would write canonical label order, so
-/// the bytes are laid out here and carried as the header's original data;
-/// `coset` signs and serializes exactly these bytes.
-fn producer_protected_headers(public_key: &[u8; 32]) -> Vec<u8> {
-    // 0x78 is a text string with a one-byte length: valid while the content
-    // type is 24..=255 bytes long. It is a 35-byte constant.
-    const _: () = assert!(CONTENT_TYPE.len() >= 24 && CONTENT_TYPE.len() <= 255);
-    let mut protected = vec![0xa3, 0x03, 0x78, CONTENT_TYPE.len() as u8];
+/// (content type, `kid`, then `alg`), which the Go and TypeScript producers
+/// emit, every item in its shortest form. `coset` would write canonical
+/// label order, so the bytes are laid out here and carried as the header's
+/// original data; `coset` signs and serializes exactly these bytes.
+fn producer_protected_headers(alg: i64, kid: &[u8]) -> Vec<u8> {
+    let mut protected = vec![0xa3, 0x03];
+    cbor_head(&mut protected, 3, CONTENT_TYPE.len() as u64);
     protected.extend_from_slice(CONTENT_TYPE.as_bytes());
-    protected.extend_from_slice(&[0x04, 0x58, 32]);
-    protected.extend_from_slice(public_key);
-    protected.extend_from_slice(&[0x01, 0x27]);
+    protected.push(0x04);
+    cbor_head(&mut protected, 2, kid.len() as u64);
+    protected.extend_from_slice(kid);
+    protected.push(0x01);
+    if alg < 0 {
+        cbor_head(&mut protected, 1, (-1 - alg) as u64);
+    } else {
+        cbor_head(&mut protected, 0, alg as u64);
+    }
     protected
+}
+
+/// Appends a CBOR item head (RFC 8949 section 3) of `major` type with
+/// argument `value`, in its shortest form.
+fn cbor_head(out: &mut Vec<u8>, major: u8, value: u64) {
+    let major = major << 5;
+    match value {
+        0..=23 => out.push(major | value as u8),
+        24..=0xff => out.extend_from_slice(&[major | 24, value as u8]),
+        0x100..=0xffff => {
+            out.push(major | 25);
+            out.extend_from_slice(&(value as u16).to_be_bytes());
+        }
+        0x1_0000..=0xffff_ffff => {
+            out.push(major | 26);
+            out.extend_from_slice(&(value as u32).to_be_bytes());
+        }
+        _ => {
+            out.push(major | 27);
+            out.extend_from_slice(&value.to_be_bytes());
+        }
+    }
 }
 
 /// Digest-commit caller-owned JSON, build one signature-free Capsule, and
