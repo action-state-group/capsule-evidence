@@ -1,16 +1,6 @@
 <div align="center">
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-mark-dark.svg">
-    <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="80">
-  </picture>
-  &nbsp;&nbsp;&nbsp;
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-secretary-bird-dark.svg">
-    <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="88">
-  </picture>
-</p>
+![Agent Action Capsule mark](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-mark.svg) &nbsp;&nbsp; ![secretary bird](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-secretary-bird.svg "secretary bird")
 
 # capsule-evidence
 
@@ -37,12 +27,7 @@ as one project with four verbs: **RECORD** what an agent did, **ASK** another pa
 the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
 a person. Six repositories carry it:
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-six-repositories-dark.svg">
-    <img src="docs/assets/aac-six-repositories.svg" width="440" alt="Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose. Highlighted: capsule-evidence, this repository.">
-  </picture>
-</p>
+![Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose. Highlighted: capsule-evidence, this repository.](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-six-repositories.svg)
 
 | Repository | Use it when |
 |---|---|
