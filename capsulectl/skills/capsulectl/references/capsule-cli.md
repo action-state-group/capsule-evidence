@@ -14,9 +14,23 @@ report does not imply success. Every result object carries `voice` (`silent`,
 `ask`, `line`, `report` or `error`) and, when it speaks, `say`: the words to
 tell the user, verbatim. A command that fails having written nothing to
 stdout prints one object with `voice: "error"`, `hold: true`, `say` and the
-reason in `error`, after the usual stderr line and with the same exit status;
-one that already printed a report and a plugin's
-command that ran do not. Exit codes: 0 success; 1 operational failure or a
+reason in `error`, after the usual stderr line and with the same exit status.
+Every failure carries the same additive fields, in that object or, when the
+command already printed a result object, in that one (never a second object):
+`status` (`INSUFFICIENT` for exit 3, `UNRESOLVED` for exit 4; missing
+evidence is a status; a result that already has its own `status`, such as
+`mailbox poll`'s `answered`, `pending` or `absent`, keeps it) or `error_class`
+(`invalid_input`, `not_set_up`, `not_durable`, `no_answer`, `conflict`,
+`alarm`, `paused`, `refused`, `operation_failed`), plus `requirement`, `reason` (fixed wording,
+never copied from input), `retryable` (true when running the same command again can succeed; false after `record action` ran the command and could not seal its record: finish it with `publish --request`), `available_actions` (only from local
+config, capabilities or policy; empty when none) and, only when the profile
+pins a local policy, `policy.name`. The schema is
+`capsulectl/schemas/capsule-cli-result-v1.json` and is open: more sibling
+fields may be added. A command whose stdout is the requested artifact
+(`bundle --html` without `--out`) keeps printing it, and its refusal stays on
+stderr and in the exit code. A plugin's command that ran and spoke is not
+spoken for again; one that failed without writing anything to a pipe or file
+gets the object (a plugin on a terminal is read directly and gets none). Exit codes: 0 success; 1 operational failure or a
 failing verdict (an invalid document or bundle, a
 command that `record action` ran and that failed); 2 input; 3 partial
 verification, or a `plugin install` that put the plugin in place but could not

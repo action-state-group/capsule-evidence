@@ -491,7 +491,12 @@ func (s Stdout) Write(b []byte) (int, error) {
 // stdoutFile is w's file when w is the counted stdout, so a plugin writes to
 // the real stdout and not behind a pipe.
 func stdoutFile(w io.Writer) io.Writer {
-	if s, ok := w.(Stdout); ok {
+	switch s := w.(type) {
+	case Stdout:
+		return s.File
+	case *heldStdout:
+		// Whatever the core printed before the plugin goes out first.
+		_ = s.flush()
 		return s.File
 	}
 	return w
@@ -531,13 +536,9 @@ func exitTo(stdout, stderr io.Writer, cmd *cobra.Command, err error, name string
 // errorObject is the error result for a failed command, or nil when none is
 // written: a plugin that ran (it speaks for itself) or an exempt command.
 func errorObject(cmd *cobra.Command, err error) map[string]any {
-	var exit *PluginExit
-	switch {
-	case errors.As(err, &exit):
-		return nil
-	case errors.Is(err, errPluginStopped) && !errors.Is(err, errPluginNotStarted):
-		return nil
-	}
+	// A plugin that spoke (its stdout is counted, or went to a terminal) is
+	// not spoken for again: exitTo writes nothing once output was written. One
+	// that failed without a word gets this object.
 	for c := cmd; c != nil; c = c.Parent() {
 		if c.Annotations[NarrationExempt] != "" {
 			return nil
@@ -552,7 +553,16 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 		phase = ErrorPhase(cmd)
 		n = NarrateWith(cmd, build)
 	}
-	out := map[string]any{"spec_version": "capsule-cli-result/v1", "error": SafeError(err)}
+	out := map[string]any{"spec_version": "capsule-cli-result/v1"}
+	// A plugin's own exit has no core line (SafeError is empty): no error key.
+	if msg := SafeError(err); msg != "" {
+		out["error"] = msg
+	}
+	var policyName string
+	if cmd != nil {
+		policyName, _ = cmd.Flags().GetString("profile")
+	}
+	addFailureFields(out, err, localPolicy(policyName))
 	return Narrate(out, n)
 }
 
@@ -595,14 +605,31 @@ func Run(ctx context.Context, root *cobra.Command, name string) int {
 
 func runTo(ctx context.Context, root *cobra.Command, name string, stdout *os.File, stderr io.Writer) int {
 	outputWritten.Store(0)
+	// Output is held until the command ends, so a failure that already
+	// printed its result carries the failure fields in that one object.
+	held := &heldStdout{File: stdout}
 	out := Stdout{File: stdout}
-	root.SetOut(out)
+	root.SetOut(held)
 	root.SetErr(stderr)
 	cmd, err := root.ExecuteContextC(ctx)
 	if err == nil {
+		if werr := held.flush(); werr != nil || held.err != nil {
+			fmt.Fprintln(stderr, name+": could not write the result to stdout")
+			return 1
+		}
 		return 0
 	}
-	return exitTo(out, stderr, cmd, unknownCommandError(root, name, err), name)
+	err = unknownCommandError(root, name, err)
+	if held.buf.Len() > 0 {
+		var policyName string
+		if cmd != nil {
+			policyName, _ = cmd.Flags().GetString("profile")
+		}
+		if merr := held.mergeFailure(err, localPolicy(policyName)); merr != nil || held.err != nil {
+			fmt.Fprintln(stderr, name+": could not write the result to stdout")
+		}
+	}
+	return exitTo(out, stderr, cmd, err, name)
 }
 
 // narratedByOutcome marks a command whose voice follows its outcome (the
@@ -647,6 +674,7 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 		// it passes through byte for byte and a second voice and say are
 		// never added (capsule-cli#679).
 		if _, spoken := result["voice"]; spoken {
+			markResult(out)
 			_, werr := io.WriteString(out, text)
 			return errors.Join(err, werr)
 		}
@@ -654,6 +682,7 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 		if merr != nil {
 			return errors.Join(err, merr)
 		}
+		markResult(out)
 		_, werr := io.WriteString(out, strings.TrimSuffix(trimmed, "}")+","+string(fields[1:])+"\n")
 		return errors.Join(err, werr)
 	}

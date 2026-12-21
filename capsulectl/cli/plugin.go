@@ -742,7 +742,7 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		fmt.Fprintln(c.ErrOrStderr(), warning)
 	}
 	cmd := launcherCommand(c.Context(), checked, info.path, args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), stdoutFile(c.OutOrStdout()), c.ErrOrStderr()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), pluginStdout(c.OutOrStdout()), c.ErrOrStderr()
 	// The profile a plugin inherits is only the one this run selected
 	// (profileInArgs): a CAPSULECTL_PROFILE exported in the operator's shell
 	// never reaches it, or the plugin would read it as selected.
@@ -765,7 +765,16 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 			cmd.Env = append(cmd.Env, "CAPSULECTL_BIN="+self)
 		}
 	}
-	if err := cmd.Run(); err != nil {
+	// A plugin's stdout is a pipe the core copies (pluginStdout); a background
+	// child that keeps it open must not hold the command forever.
+	cmd.WaitDelay = 5 * time.Second
+	err = cmd.Run()
+	if f, ok := stdoutFile(c.OutOrStdout()).(*os.File); ok && cmd.Stdout == io.Writer(f) && cmd.ProcessState != nil {
+		// On a terminal the person read the plugin directly; once it ran, the
+		// core adds no object to what they saw.
+		outputWritten.Add(1)
+	}
+	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			if exit.ExitCode() < 0 {
@@ -774,6 +783,10 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 				return Hint(errPluginStopped, fmt.Sprintf("%s stopped before it finished (%s); check the store before retrying", info.Name, exit.String()))
 			}
 			return &PluginExit{Code: exit.ExitCode()}
+		}
+		if cmd.ProcessState != nil {
+			// It ran, but its output could not be copied.
+			return Hint(errPluginStopped, fmt.Sprintf("%s ran, but its output could not be passed on; check the store before retrying", info.Name))
 		}
 		// Not started at all (removed, or no longer executable, since
 		// discovery): the operator needs the plugin's name, not the generic
@@ -1006,4 +1019,28 @@ func rootWord(args []string) (word string, rest []string, help, version bool) {
 		return "", nil, help, version
 	}
 	return fs.Arg(0), fs.Args()[1:], help, version
+}
+
+// pluginStdout is the stdout a plugin gets. On a terminal a person reads it
+// directly, so the plugin is counted as having spoken; otherwise its bytes
+// are counted, so a plugin that fails without a word gets the core's failure
+// object and one that spoke gets none.
+func pluginStdout(w io.Writer) io.Writer {
+	dst := stdoutFile(w)
+	f, ok := dst.(*os.File)
+	if !ok {
+		return dst
+	}
+	if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		return f
+	}
+	return countingWriter{f}
+}
+
+type countingWriter struct{ w io.Writer }
+
+func (c countingWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	outputWritten.Add(int64(n))
+	return n, err
 }

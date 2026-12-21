@@ -520,8 +520,14 @@ func TestThePhaseAndCauseOfAnErrorPickItsLines(t *testing.T) {
 // nothing, so the core speaks; an operator command is exempt.
 func TestTheCoreNeverSpeaksOverAPlugin(t *testing.T) {
 	cmd := &cobra.Command{Use: "deal"}
-	assert.Nil(t, errorObject(cmd, &PluginExit{Code: 2}))
-	assert.Nil(t, errorObject(cmd, Hint(errPluginStopped, "deal stopped before it finished (signal: killed)")))
+	// A plugin that failed without a word gets the core's object; one that
+	// spoke gets none because exitTo writes nothing once output was written
+	// (TestRunWritesOneObjectAtMost, TestAPluginThatSpokeGetsNoSecondObject).
+	exited := errorObject(cmd, &PluginExit{Code: 2})
+	require.NotNil(t, exited)
+	assert.Equal(t, "invalid_input", exited["error_class"])
+	assert.NotContains(t, exited, "error", "the plugin said it on stderr")
+	assert.NotNil(t, errorObject(cmd, Hint(errPluginStopped, "deal stopped before it finished (signal: killed)")))
 	notStarted := errors.Join(Hint(errPluginStopped, "plugin deal could not be started"), errPluginNotStarted, os.ErrNotExist)
 	assert.NotNil(t, errorObject(cmd, notStarted))
 
@@ -729,7 +735,16 @@ func TestRunWritesOneObjectAtMost(t *testing.T) {
 
 	out, _, code = run(t, func(*cobra.Command) error { return &PluginExit{Code: 5} })
 	assert.Equal(t, 5, code)
-	assert.Empty(t, out, "a plugin that ran spoke for itself")
+	obj = nil
+	require.NoError(t, json.Unmarshal([]byte(out), &obj), out)
+	assert.Equal(t, "conflict", obj["error_class"], "a plugin that failed without a word gets the core's object")
+
+	out, _, code = run(t, func(*cobra.Command) error {
+		outputWritten.Add(1) // what pluginStdout counts when the plugin spoke
+		return &PluginExit{Code: 5}
+	})
+	assert.Equal(t, 5, code)
+	assert.Empty(t, out, "a plugin that spoke is not spoken for again")
 }
 
 // When the pinned pack cannot be used, every result the built-in pack

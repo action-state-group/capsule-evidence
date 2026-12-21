@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentactioncapsule.org/schemas/capsule-cli-result-v1.json",
+  "title": "capsule-cli-result/v1: the one object a capsulectl command prints on stdout",
+  "description": "Open on purpose: a command's own result fields, and later additive siblings, are allowed. This file describes the failure fields every failed command carries. A command whose stdout is the requested artifact (bundle --html without --out) prints that artifact, not this object, and says its refusal on stderr and in its exit code.",
+  "type": "object",
+  "required": [
+    "spec_version"
+  ],
+  "properties": {
+    "spec_version": {
+      "const": "capsule-cli-result/v1"
+    },
+    "error": {
+      "type": "string",
+      "description": "The existing one-line failure text; absent when a plugin already said it on stderr or the producer's verdict report carries none."
+    },
+    "status": {
+      "type": "string",
+      "description": "On a failure that is missing evidence: INSUFFICIENT (exit 3, part could not be checked) or UNRESOLVED (exit 4, still waiting); see $defs/failure. A producer that already reports its own status (mailbox poll: answered, pending, absent) keeps it, and the failure fields do not overwrite it. Missing evidence is a status, never an error_class."
+    },
+    "error_class": {
+      "enum": [
+        "invalid_input",
+        "not_set_up",
+        "not_durable",
+        "no_answer",
+        "conflict",
+        "alarm",
+        "paused",
+        "refused",
+        "operation_failed"
+      ],
+      "description": "Present on a failure that is a fault. Exit codes: 2 invalid_input, 5 conflict, 6 alarm, 7 paused, 8 refused, 1 operation_failed, not_set_up or no_answer; exit 3 not_durable when an install replaced the launcher but could not be made durable."
+    },
+    "requirement": {
+      "type": "string",
+      "description": "A stable code for what the failed step needed (not_set_up, input, pending, partial, conflict, paused, no_answer, plugin_refused, own_key_untrusted, untrusted_signer, other)."
+    },
+    "reason": {
+      "type": "string",
+      "description": "A fixed sentence for the requirement, from the built-in wording pack; never copied from the error text or from any input."
+    },
+    "retryable": {
+      "type": "boolean",
+      "description": "Running the same command again can succeed. False for a governed action that already ran (exit 4 from record action): finish it with publish --request."
+    },
+    "retry_after": {
+      "type": "string",
+      "description": "When a retry makes sense, an RFC 3339 time or a duration; absent when unknown."
+    },
+    "available_actions": {
+      "type": "array",
+      "description": "Next steps that come only from local config, installed capabilities or local policy; empty when none.",
+      "items": {
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "description": "Present only when the selected profile pins a local policy (a rules checker or check plugin), with its name. A local policy may carry its own verdict; the record layer never sets may_proceed, and capsulectl sets none.",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "failure": {
+      "description": "What a failed command's object must satisfy: the root rules, the common failure fields, and a status or an error_class. A producer's own earlier status (mailbox poll: answered, pending, absent) is allowed as the status.",
+      "allOf": [
+        {
+          "$ref": "#"
+        }
+      ],
+      "required": [
+        "requirement",
+        "reason",
+        "retryable",
+        "available_actions"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "status"
+          ]
+        },
+        {
+          "required": [
+            "error_class"
+          ]
+        }
+      ]
+    }
+  }
+}
