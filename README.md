@@ -45,8 +45,7 @@ capsule-evidence records each consequential action your AI agent takes as a **ca
 **1. Install**, in a new directory:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install capsule-evidence
 ```
 
