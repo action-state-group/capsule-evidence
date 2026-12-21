@@ -142,7 +142,7 @@ class ConsolidationTests(unittest.TestCase):
                     if repository is None or repository.group(1).strip() in (
                             "action-state-group/capsule-evidence", "${{ github.repository }}"):
                         own.append(step)
-                self.assertEqual(len(own), 2 if name == "publish-rust.yml" else 1)
+                self.assertEqual(len(own), 2 if name in ("publish-rust.yml", "publish-ts.yml") else 1)
                 for step in own:
                     # The key may be quoted in YAML.
                     self.assertNotRegex(step, r"""\bref["']?[ \t]*:""")

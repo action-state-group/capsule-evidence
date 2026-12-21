@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Publishes python/ to PyPI via OIDC trusted publishing for a python/v<version>
-# tag, which tag-release.yml creates when a version bump merges. The PyPI
+# tag, which tag-release.yml creates when a version bump merges. A
+# python-moved/v<version> tag publishes python-capsule-emit/, the final notice
+# release of the old name capsule-emit (#1072); the `pypi` environment's
+# deployment tag rule must allow python-moved/v*. The PyPI
 # trusted publisher names this file and the pypi environment. See RELEASING.md.
 name: Release · Publish Python
 
@@ -17,8 +20,8 @@ permissions:
 jobs:
   publish:
     if: >-
-      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'python/v')) ||
-      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/python/v'))
+      (github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'python/v') || startsWith(github.event.release.tag_name, 'python-moved/v'))) ||
+      (github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/tags/python/v') || startsWith(github.ref, 'refs/tags/python-moved/v')))
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -37,9 +40,18 @@ jobs:
       - name: Validate Python release identity and source
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
-        run: python .github/release.py check python "$RELEASE_TAG"
+        run: |
+          # python-moved/v* is the old name's final notice (python-capsule-emit/); everything else is python/.
+          case "$RELEASE_TAG" in
+            python-moved/v*)
+              python .github/release.py check python-moved "$RELEASE_TAG"
+              echo "PACKAGE_DIR=python-capsule-emit" >> "$GITHUB_ENV" ;;
+            *)
+              python .github/release.py check python "$RELEASE_TAG"
+              echo "PACKAGE_DIR=python" >> "$GITHUB_ENV" ;;
+          esac
       - run: python -m pip install build
-      - run: python -m build python
+      - run: python -m build "$PACKAGE_DIR"
       - uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
         with:
-          packages-dir: python/dist/
+          packages-dir: ${{ env.PACKAGE_DIR }}/dist/

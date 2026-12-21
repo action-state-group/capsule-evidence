@@ -1,0 +1,23 @@
+[package]
+name = "capsule-emit"
+version = "0.0.19"
+edition = "2021"
+license = "Apache-2.0"
+description = "Moved: capsule-emit is now capsule-evidence. This final release re-exports it."
+repository = "https://github.com/action-state-group/capsule-evidence"
+readme = "README.md"
+keywords = ["scitt", "cose", "evidence", "agents", "moved"]
+categories = ["cryptography"]
+
+[lib]
+name = "capsule_emit"
+path = "src/lib.rs"
+
+[features]
+default = []
+sqlite = ["capsule-evidence/sqlite"]
+mysql = ["capsule-evidence/mysql"]
+postgres = ["capsule-evidence/postgres"]
+
+[dependencies]
+capsule-evidence = "0.0.19"

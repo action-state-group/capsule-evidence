@@ -638,3 +638,32 @@ def test_every_cargo_entry_is_selectable_in_prepare_and_publishable() -> None:
         assert name and mapped.get(tagged) == name.group(1), (
             f"publish-rust.yml maps {tagged} to {mapped.get(tagged)}, the manifest names {name and name.group(1)}"
         )
+
+
+def test_old_name_shims_have_their_own_tag_namespaces() -> None:
+    """The final notice packages of the old names (#538) are listed, exist, and share no tag with another package."""
+    root = Path(__file__).parent.parent
+    config = json.loads((root / ".github/releases.json").read_text())
+    moved = [name for name in config if "moved" in name]
+    assert sorted(moved) == ["crates/moved-capsule-emit", "crates/moved-capsule-emit-artifact", "python-moved", "ts-moved"]
+    for name in moved:
+        entry = config[name]
+        assert (root / entry["manifest"]).is_file() and (root / entry["changelog"]).is_file()
+        version = release.read_version(entry["kind"], (root / entry["manifest"]).read_text())
+        tag = entry["tag_prefix"] + version
+        assert [n for n, e in config.items() if tag.startswith(e["tag_prefix"])] == [name]
+
+
+def test_standalone_lockfile_is_not_rewritten_by_another_crates_bump(repo: Path) -> None:
+    """A shim workspace pins the registry release of a crate of the same name; bumping that crate leaves it alone."""
+    (repo / "main").mkdir()
+    (repo / "main/Cargo.toml").write_text('[package]\nname = "demo"\nversion = "0.1.0"\n')
+    lock = '[[package]]\nname = "demo"\nversion = "0.1.0"\n'
+    (repo / "main/Cargo.lock").write_text(lock)
+    (repo / "shim").mkdir()
+    (repo / "shim/Cargo.lock").write_text(lock)
+    main = {"kind": "cargo", "manifest": "main/Cargo.toml", "lockfile": "main/Cargo.lock"}
+    shim = {"kind": "cargo", "manifest": "shim/Cargo.toml", "lockfile": "shim/Cargo.lock", "standalone_lockfile": True}
+    release.bump(repo, main, "patch", {"main": main, "shim": shim})
+    assert 'version = "0.1.1"' in (repo / "main/Cargo.lock").read_text()
+    assert (repo / "shim/Cargo.lock").read_text() == lock

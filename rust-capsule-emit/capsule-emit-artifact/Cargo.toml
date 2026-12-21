@@ -1,0 +1,24 @@
+[package]
+name = "capsule-emit-artifact"
+version = "0.0.7"
+edition = "2021"
+rust-version = "1.88"
+license = "Apache-2.0"
+description = "Moved: capsule-emit-artifact is now capsule-evidence-artifact. This final release re-exports it."
+repository = "https://github.com/action-state-group/capsule-evidence"
+readme = "README.md"
+keywords = ["scitt", "agent-action-capsule", "evidence", "storage", "moved"]
+categories = ["cryptography", "database"]
+
+[lib]
+name = "capsule_emit_artifact"
+path = "src/lib.rs"
+
+[features]
+default = []
+sqlite = ["capsule-evidence-artifact/sqlite"]
+mysql = ["capsule-evidence-artifact/mysql"]
+postgres = ["capsule-evidence-artifact/postgres"]
+
+[dependencies]
+capsule-evidence-artifact = "0.0.7"
