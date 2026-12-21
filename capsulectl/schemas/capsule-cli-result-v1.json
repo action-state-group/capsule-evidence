@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/capsulectl/schemas/capsule-cli-result-v1.json",
+  "$id": "https://agentactioncapsule.org/schemas/capsule-cli-result-v1.json",
   "title": "capsule-cli-result/v1: the one object a capsulectl command prints on stdout",
   "description": "Open on purpose: a command's own result fields, and later additive siblings, are allowed. This file describes the failure fields every failed command carries. A command whose stdout is the requested artifact (bundle --html without --out) prints that artifact, not this object, and says its refusal on stderr and in its exit code.",
   "type": "object",
@@ -53,12 +53,20 @@
       "type": "array",
       "description": "Next steps that come only from local config, installed capabilities or local policy; empty when none.",
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          }
+        }
       }
     },
     "policy": {
       "type": "object",
-      "description": "Present only when the selected profile pins a local policy (a rules checker or check plugin). The record layer never sets may_proceed.",
+      "description": "Present only when the selected profile pins a local policy (a rules checker or check plugin), with its name. A local policy may carry its own verdict; the record layer never sets may_proceed, and capsulectl sets none.",
       "required": [
         "name"
       ],
@@ -66,11 +74,6 @@
         "name": {
           "type": "string"
         }
-      },
-      "not": {
-        "required": [
-          "may_proceed"
-        ]
       }
     }
   },

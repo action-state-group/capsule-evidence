@@ -112,10 +112,11 @@ func TestFailureSchemaRejectsIncompleteObjects(t *testing.T) {
 		"requirement": "pending", "reason": "r", "retryable": true, "available_actions": []any{}}
 	assert.NoError(t, failureSchema(t).Validate(own), "a producer's own status is kept")
 	for name, bad := range map[string]map[string]any{
-		"wrong spec_version": {"spec_version": "x", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": true, "available_actions": []any{}},
-		"retryable string":   {"spec_version": "capsule-cli-result/v1", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": "yes", "available_actions": []any{}},
-		"actions not array":  {"spec_version": "capsule-cli-result/v1", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": true, "available_actions": "go"},
-		"no class or status": {"spec_version": "capsule-cli-result/v1", "requirement": "r", "reason": "r", "retryable": true, "available_actions": []any{}},
+		"action without name": {"spec_version": "capsule-cli-result/v1", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": true, "available_actions": []any{map[string]any{"x": 1}}},
+		"wrong spec_version":  {"spec_version": "x", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": true, "available_actions": []any{}},
+		"retryable string":    {"spec_version": "capsule-cli-result/v1", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": "yes", "available_actions": []any{}},
+		"actions not array":   {"spec_version": "capsule-cli-result/v1", "status": "UNRESOLVED", "requirement": "r", "reason": "r", "retryable": true, "available_actions": "go"},
+		"no class or status":  {"spec_version": "capsule-cli-result/v1", "requirement": "r", "reason": "r", "retryable": true, "available_actions": []any{}},
 	} {
 		assert.Error(t, failureSchema(t).Validate(bad), name)
 	}
