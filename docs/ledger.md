@@ -168,6 +168,12 @@ out and says so.
 Reading a ledger that holds an ML-DSA `capsule` needs a capsule-evidence newer than
 0.20.0.
 
+The Rust crate's ledger (`capsule_evidence::ledger::Ledger`) holds ML-DSA lines
+too: its store-backed layout keeps the key as `producer_public_key` and reopens
+without keys, and its flat `capsules.jsonl` layout reopens with
+`Ledger::open_with_keys`; a line no key resolves fails as
+`LedgerError::KeyUnresolved`.
+
 A line a reader would report as unreadable is refused. Hold reserve checks stay
 serialized inside one process only: two processes writing one ledger can both
 reserve against the same balance. A disclosure needs a checkpoint covering the

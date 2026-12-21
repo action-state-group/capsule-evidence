@@ -187,6 +187,9 @@ pub enum SealError {
     /// the verifier's.
     #[error(transparent)]
     Class1(Class1Error),
+    /// The producer signer could not sign the sealed record.
+    #[error(transparent)]
+    Sign(crate::cose::SignError),
 }
 
 /// Refuses a sealed record that Class 1 verification refuses. Without a store,
@@ -395,6 +398,9 @@ pub enum EnvelopeError {
     MissingCapsuleId,
     #[error("capsule_id must be lowercase hex")]
     CapsuleIdNotHex,
+    /// The producer signer could not sign; the capsule is left unchanged.
+    #[error(transparent)]
+    Sign(#[from] crate::cose::SignError),
 }
 
 /// Attach the **inline producer-signature envelope** to a sealed capsule, so
@@ -402,13 +408,17 @@ pub enum EnvelopeError {
 /// capsules do:
 ///   - `capsule["signature"]`: the hex COSE_Sign1 producer envelope over the
 ///     raw 32-byte `capsule_id` digest ([`crate::cose::sign_producer_envelope`]);
-///   - `capsule["key_id"]`: the raw 32-byte Ed25519 public key, hex.
+///   - `capsule["key_id"]`: the envelope's `kid`, hex: the raw 32-byte
+///     Ed25519 public key, or the COSE Key Thumbprint of an ML-DSA key
+///     ([`crate::cose::ProducerSigner::kid`]).
 ///
 /// Both are added after `capsule_id` is computed and are excluded from every
 /// `capsule_id` preimage, so attaching the envelope never changes the id.
-pub fn attach_producer_envelope(
+/// `signing_key` is any [`crate::cose::ProducerSigner`]: an Ed25519
+/// `SigningKey` as before, or a [`crate::mldsa::MlDsaSigningKey`].
+pub fn attach_producer_envelope<S: crate::cose::ProducerSigner + ?Sized>(
     capsule: &mut Value,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &S,
 ) -> Result<(), EnvelopeError> {
     let obj = capsule.as_object_mut().ok_or(EnvelopeError::NotAnObject)?;
     let capsule_id = obj
@@ -417,8 +427,8 @@ pub fn attach_producer_envelope(
         .ok_or(EnvelopeError::MissingCapsuleId)?
         .to_string();
     let digest = hex::decode(&capsule_id).map_err(|_| EnvelopeError::CapsuleIdNotHex)?;
-    let envelope = crate::cose::sign_producer_envelope(&digest, signing_key);
-    let key_id = hex::encode(signing_key.verifying_key().to_bytes());
+    let envelope = crate::cose::sign_producer_envelope_with(&digest, signing_key)?;
+    let key_id = crate::cose::key_id(signing_key);
     obj.insert("signature".into(), json!(hex::encode(&envelope)));
     obj.insert("key_id".into(), json!(key_id));
     Ok(())
@@ -493,16 +503,17 @@ pub struct LocalRecordHeader<'a> {
 /// exchange: `action_type` `fyi`, `effect_mode` `not_applicable`, the
 /// caller's `compute_attestation` blocks (in order) plus a fresh store nonce,
 /// the minute timestamp, optional `references[]` and `chain`. The inline
-/// producer envelope is attached with `signing_key`; the caller writes the
+/// producer envelope is attached with `signing_key`, any
+/// [`crate::cose::ProducerSigner`] (a failed signature is [`SealError::Sign`]); the caller writes the
 /// detached statement. A record that fails Class 1 verification is refused
 /// ([`SealError::Class1`]) and not signed.
-pub fn seal_local_record(
+pub fn seal_local_record<S: crate::cose::ProducerSigner + ?Sized>(
     header: &LocalRecordHeader<'_>,
     action_id: String,
     blocks: Map<String, Value>,
     references: Option<Value>,
     chain: Option<ChainLink>,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &S,
 ) -> Result<Value, SealError> {
     seal_local_record_with_members(
         header,
@@ -519,14 +530,14 @@ pub fn seal_local_record(
 /// example a settlement record's `settlement`). They are added before
 /// `capsule_id` is computed, so they are committed like every other member.
 /// A name that would replace a member this function writes is refused.
-pub fn seal_local_record_with_members(
+pub fn seal_local_record_with_members<S: crate::cose::ProducerSigner + ?Sized>(
     header: &LocalRecordHeader<'_>,
     action_id: String,
     blocks: Map<String, Value>,
     members: Map<String, Value>,
     references: Option<Value>,
     chain: Option<ChainLink>,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &S,
 ) -> Result<Value, SealError> {
     seal_local_record_with_options(
         header,
@@ -568,7 +579,7 @@ pub struct LocalRecordOptions<'a> {
 /// With the default options it seals what that function seals.
 // The arguments are `seal_local_record_with_members`'s, plus the options.
 #[allow(clippy::too_many_arguments)]
-pub fn seal_local_record_with_options(
+pub fn seal_local_record_with_options<S: crate::cose::ProducerSigner + ?Sized>(
     header: &LocalRecordHeader<'_>,
     action_id: String,
     blocks: Map<String, Value>,
@@ -576,7 +587,7 @@ pub fn seal_local_record_with_options(
     references: Option<Value>,
     chain: Option<ChainLink>,
     options: &LocalRecordOptions<'_>,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &S,
 ) -> Result<Value, SealError> {
     if blocks.contains_key(STORE_NONCE_FIELD) {
         return Err(SealError::ReservedExtensionKey(
@@ -657,8 +668,10 @@ pub fn seal_local_record_with_options(
     }
     let mut capsule = Value::Object(sealed);
     check_class1(&capsule)?;
-    attach_producer_envelope(&mut capsule, signing_key)
-        .expect("a sealed record always carries a hex capsule_id");
+    attach_producer_envelope(&mut capsule, signing_key).map_err(|e| match e {
+        EnvelopeError::Sign(e) => SealError::Sign(e),
+        e => unreachable!("a sealed record always carries a hex capsule_id: {e}"),
+    })?;
     Ok(capsule)
 }
 

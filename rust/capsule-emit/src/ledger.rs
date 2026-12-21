@@ -65,8 +65,10 @@
 //! dedup gate) without rescanning. The default indexer covers the two
 //! registered cross-party citation purposes.
 
+use crate::cose::{EnvelopeCheckError, VerifiedEnvelope};
 use crate::jcs::{compute_capsule_id, decode_record};
 use crate::padding::{check_padding_shape, is_padding};
+use agent_action_capsule::cosekey;
 use capsule_evidence_artifact::{
     Artifact, ArtifactError, Record, RecordClass, RetentionState, Store,
 };
@@ -152,6 +154,16 @@ pub enum LedgerError {
     /// envelope, so the line must carry a valid one whose signer `key_id` names.
     #[error("capsule_id {capsule_id}: producer envelope: {detail}")]
     Envelope { capsule_id: String, detail: String },
+    /// An ML-DSA line names its signer only by thumbprint, and no key the
+    /// ledger holds (the record's stored `producer_public_key`, or a key from
+    /// [`Ledger::open_with_keys`] or [`Ledger::open_stores_with_keys`]) is
+    /// that signer's: its signature cannot be checked, so the line is not
+    /// trusted (AAC -07 Key discovery: unresolved).
+    #[error("ledger line {line}: capsule_id {capsule_id}: no key the ledger holds is the ML-DSA signer its key_id names; open the ledger with that public key")]
+    KeyUnresolved { line: usize, capsule_id: String },
+    /// The producer signer could not sign a record the ledger was writing.
+    #[error(transparent)]
+    Sign(#[from] crate::cose::SignError),
 }
 
 /// A recovered/looked-up ledger entry: the sealed capsule plus its raw
@@ -215,7 +227,15 @@ pub struct Ledger {
     indexer: RecordIndexer,
     /// Every line, padding included, in file order.
     lines: Vec<LedgerLine>,
+    /// Public keys that resolve an ML-DSA line's thumbprint `key_id`: they
+    /// let its signature be checked and authorize nothing.
+    producer_keys: Vec<cosekey::Key>,
 }
+
+/// The name of the unbound artifact an ML-DSA record keeps its producer's raw
+/// public key in, in an artifact store (docs/artifact-store.md, "The producer
+/// key artifact").
+pub const PRODUCER_PUBLIC_KEY: &str = "producer_public_key";
 
 /// The name of the unbound artifact that holds a line's signed statement in
 /// an artifact store (store-backed ledgers and
@@ -224,11 +244,16 @@ pub const STATEMENT: &str = "signed-statement";
 
 /// A line's signed statement as the [`STATEMENT`] artifact: present, unbound.
 pub(crate) fn statement_artifact(statement: Vec<u8>) -> Artifact {
+    unbound_artifact(STATEMENT, statement)
+}
+
+/// A present, unbound artifact.
+fn unbound_artifact(name: &str, content: Vec<u8>) -> Artifact {
     Artifact {
-        name: STATEMENT.to_string(),
+        name: name.to_string(),
         binding: String::new(),
-        content_sha256: hex::encode(sha2::Sha256::digest(&statement)),
-        content: Some(statement),
+        content_sha256: hex::encode(sha2::Sha256::digest(&content)),
+        content: Some(content),
         state: RetentionState::Present,
     }
 }
@@ -273,8 +298,17 @@ impl std::fmt::Debug for Stores {
 /// has no ledger line number.
 pub fn record_line(record: &Record) -> Result<Value, LedgerError> {
     let mut parsed = decode_record(&record.capsule)?;
-    let envelope =
-        agent_action_capsule::envelope::verify(&record.capsule_id, &record.producer_envelope);
+    // An ML-DSA line's key_id is its envelope's kid (a thumbprint), which
+    // `to_record` checked before writing; an EdDSA one's is the raw key.
+    let key_id = match crate::cose::protected_alg(&record.producer_envelope) {
+        Some(alg) if crate::cose::is_ml_dsa(alg) => {
+            crate::cose::protected_kid(&record.producer_envelope).unwrap_or_default()
+        }
+        _ => {
+            agent_action_capsule::envelope::verify(&record.capsule_id, &record.producer_envelope)
+                .public_key
+        }
+    };
     let object = parsed
         .as_object_mut()
         .ok_or(LedgerError::MissingCapsuleId { line: 0 })?;
@@ -282,17 +316,22 @@ pub fn record_line(record: &Record) -> Result<Value, LedgerError> {
         "signature".into(),
         Value::String(hex::encode(&record.producer_envelope)),
     );
-    object.insert(
-        "key_id".into(),
-        Value::String(hex::encode(&envelope.public_key)),
-    );
+    object.insert("key_id".into(), Value::String(hex::encode(&key_id)));
     Ok(parsed)
 }
 
+/// A line read back from the artifact store ([`Stores::read`]).
+struct StoredLine {
+    line: Value,
+    statement: Option<Vec<u8>>,
+    producer_key: Option<Vec<u8>>,
+}
+
 impl Stores {
-    /// The record for `capsule_id` as a ledger line and its signed statement,
-    /// `None` when the statement is missing or purged. `line` numbers errors.
-    fn read(&self, line: usize, capsule_id: &str) -> Result<(Value, Option<Vec<u8>>), LedgerError> {
+    /// The record for `capsule_id` as a ledger line, its signed statement
+    /// (`None` when missing or purged) and its stored producer public key
+    /// (an ML-DSA record's; `None` otherwise). `line` numbers errors.
+    fn read(&self, line: usize, capsule_id: &str) -> Result<StoredLine, LedgerError> {
         let record = match self.artifacts.get(capsule_id) {
             Err(ArtifactError::NotFound) => {
                 return Err(LedgerError::MissingRecord {
@@ -306,12 +345,18 @@ impl Stores {
             LedgerError::MissingCapsuleId { .. } => LedgerError::MissingCapsuleId { line },
             e => e,
         })?;
-        let statement = record
-            .artifacts
-            .into_iter()
-            .find(|a| a.name == STATEMENT && a.binding.is_empty())
-            .and_then(|a| a.content);
-        Ok((parsed, statement))
+        let unbound = |name: &str| {
+            record
+                .artifacts
+                .iter()
+                .find(|a| a.name == name && a.binding.is_empty())
+                .and_then(|a| a.content.clone())
+        };
+        Ok(StoredLine {
+            statement: unbound(STATEMENT),
+            producer_key: unbound(PRODUCER_PUBLIC_KEY),
+            line: parsed,
+        })
     }
 
     /// The `capsule_id` at log position `seq`.
@@ -327,10 +372,17 @@ impl Stores {
     }
 
     /// Writes one line: its record, then its log entry (the commit point).
-    /// Returns the entry's `seq`.
-    fn write(&self, capsule_id: &str, line: &Value, statement: &[u8]) -> Result<u64, LedgerError> {
+    /// `signer` is the line's verified producer envelope. Returns the entry's
+    /// `seq`.
+    fn write(
+        &self,
+        capsule_id: &str,
+        line: &Value,
+        statement: &[u8],
+        signer: Option<&VerifiedEnvelope>,
+    ) -> Result<u64, LedgerError> {
         self.artifacts
-            .put(&to_record(capsule_id, line, statement)?)?;
+            .put(&to_record(capsule_id, line, statement, signer)?)?;
         let value = hex::decode(capsule_id).map_err(|_| LedgerError::NoCapsuleId)?;
         let appended = self.log.append(&AppendInput {
             value,
@@ -349,8 +401,16 @@ impl Stores {
 /// `key_id`, the producer envelope those carry, and the signed statement.
 /// Refuses a line without a valid envelope, or whose `key_id` is not exactly
 /// the envelope's signer (lowercase hex), so a record always reads back as the
-/// line it was written from.
-fn to_record(capsule_id: &str, line: &Value, statement: &[u8]) -> Result<Record, LedgerError> {
+/// line it was written from. An ML-DSA line comes with `signer`, its envelope
+/// verified under a key the ledger holds: the record also keeps that key as
+/// the unbound [`PRODUCER_PUBLIC_KEY`] artifact, so a reader resolves the
+/// signature without a key of its own.
+fn to_record(
+    capsule_id: &str,
+    line: &Value,
+    statement: &[u8],
+    signer: Option<&VerifiedEnvelope>,
+) -> Result<Record, LedgerError> {
     let envelope_error = |detail: &str| LedgerError::Envelope {
         capsule_id: capsule_id.to_string(),
         detail: detail.to_string(),
@@ -367,13 +427,23 @@ fn to_record(capsule_id: &str, line: &Value, statement: &[u8]) -> Result<Record,
         ));
     };
     let envelope = hex::decode(&signature).map_err(|_| envelope_error("signature is not hex"))?;
-    let verified = agent_action_capsule::envelope::verify(capsule_id, &envelope);
+    let ml_dsa = signer.filter(|s| crate::cose::is_ml_dsa(s.alg));
+    let candidates: Vec<cosekey::Key> =
+        ml_dsa.map(VerifiedEnvelope::cose_key).into_iter().collect();
+    let verified = crate::cose::verify_envelope_with_keys(capsule_id, &envelope, &candidates);
     if !verified.ok {
         return Err(envelope_error(
             "the envelope does not verify over the capsule_id",
         ));
     }
-    if key_id != hex::encode(&verified.public_key) {
+    // The key_id a read writes back (`record_line`): the raw key for EdDSA,
+    // the envelope's kid for ML-DSA.
+    let named = if crate::cose::is_ml_dsa(verified.alg) {
+        crate::cose::protected_kid(&envelope).unwrap_or_default()
+    } else {
+        verified.public_key.clone()
+    };
+    if key_id != hex::encode(&named) {
         return Err(envelope_error("key_id is not the envelope's signer"));
     }
     // Lowercase hex, as written back on every read.
@@ -385,7 +455,9 @@ fn to_record(capsule_id: &str, line: &Value, statement: &[u8]) -> Result<Record,
         class: RecordClass::CAPSULE,
         capsule: serde_json::to_vec(&Value::Object(object))?,
         producer_envelope: envelope,
-        artifacts: vec![statement_artifact(statement.to_vec())],
+        artifacts: std::iter::once(statement_artifact(statement.to_vec()))
+            .chain(ml_dsa.map(|s| unbound_artifact(PRODUCER_PUBLIC_KEY, s.public_key.clone())))
+            .collect(),
     })
 }
 
@@ -398,10 +470,11 @@ struct Replay {
     index_keys: HashSet<String>,
     lines: Vec<LedgerLine>,
     indexer: RecordIndexer,
+    producer_keys: Vec<cosekey::Key>,
 }
 
 impl Replay {
-    fn new(indexer: RecordIndexer) -> Self {
+    fn new(indexer: RecordIndexer, producer_keys: &[cosekey::Key]) -> Self {
         Self {
             index: HashMap::new(),
             chain_head: None,
@@ -409,18 +482,22 @@ impl Replay {
             index_keys: HashSet::new(),
             lines: Vec::new(),
             indexer,
+            producer_keys: producer_keys.to_vec(),
         }
     }
 
     /// Checks line `line_no` and indexes it at `locator`: its `capsule_id`
     /// recomputes, padding has its shape, a chained record extends the head,
     /// and its signed statement (read by `statement` after those checks)
-    /// matches it.
+    /// matches it. An ML-DSA line's envelope and statement are checked under
+    /// `stored_key` (a store record's [`PRODUCER_PUBLIC_KEY`]) when there is
+    /// one, else under the ledger's keys.
     fn admit(
         &mut self,
         line_no: usize,
         locator: u64,
         parsed: Value,
+        stored_key: Option<&[u8]>,
         statement: impl FnOnce(&str) -> Result<Vec<u8>, LedgerError>,
     ) -> Result<(), LedgerError> {
         let stored_id = parsed
@@ -454,7 +531,16 @@ impl Replay {
         // Existence is not enough: a garbage/swapped statement must not
         // reload clean (see `Ledger::open`).
         let statement_bytes = statement(&stored_id)?;
-        check_statement(line_no, &parsed, &stored_id, &statement_bytes)?;
+        let stored: Vec<cosekey::Key> = stored_key
+            .and_then(crate::cose::ml_dsa_key)
+            .into_iter()
+            .collect();
+        let candidates = if stored_key.is_some() {
+            &stored[..]
+        } else {
+            &self.producer_keys[..]
+        };
+        check_signature(line_no, &parsed, &stored_id, &statement_bytes, candidates)?;
 
         self.report.valid_entries += 1;
         self.lines
@@ -479,6 +565,7 @@ impl Replay {
                 index_keys: self.index_keys,
                 indexer: self.indexer,
                 lines: self.lines,
+                producer_keys: self.producer_keys,
             },
             self.report,
         )
@@ -499,21 +586,90 @@ fn check_capsule_id(line: usize, record: &Value, stored: &str) -> Result<(), Led
     Ok(())
 }
 
-/// Line `line`'s signed statement matches `record` ([`check_statement_matches`]).
-/// Run on every line at open and on every append before it writes.
-fn check_statement(
+/// Line `line`'s producer signature and signed statement match `record`. An
+/// EdDSA line, or one with no envelope, gets [`check_statement_matches`]'s
+/// check, unchanged. An ML-DSA line (padding included) has its envelope
+/// verified over the recomputed `capsule_id` under the candidate whose
+/// thumbprint is its `kid`, with `key_id` exactly that `kid`, and its
+/// statement verified under the same key; it returns that verification. Run
+/// on every line at open and on every append before it writes.
+fn check_signature(
     line: usize,
     record: &Value,
     capsule_id: &str,
     statement: &[u8],
-) -> Result<(), LedgerError> {
-    check_statement_matches(record, capsule_id, statement).map_err(|detail| {
-        LedgerError::StatementInvalid {
+    candidates: &[cosekey::Key],
+) -> Result<Option<VerifiedEnvelope>, LedgerError> {
+    let statement_invalid = |detail: String| LedgerError::StatementInvalid {
+        line,
+        capsule_id: capsule_id.to_string(),
+        detail,
+    };
+    match check_ml_dsa_line(record, capsule_id, statement, candidates) {
+        None => check_ed25519_statement_matches(record, capsule_id, statement)
+            .map(|()| None)
+            .map_err(statement_invalid),
+        Some(Ok(verified)) => Ok(Some(verified)),
+        Some(Err(MlDsaLineError::Unresolved)) => Err(LedgerError::KeyUnresolved {
             line,
             capsule_id: capsule_id.to_string(),
+        }),
+        Some(Err(MlDsaLineError::Envelope(detail))) => Err(LedgerError::Envelope {
+            capsule_id: capsule_id.to_string(),
             detail,
+        }),
+        Some(Err(MlDsaLineError::Statement(detail))) => Err(statement_invalid(detail)),
+    }
+}
+
+/// Why an ML-DSA line did not check ([`check_ml_dsa_line`]).
+enum MlDsaLineError {
+    Unresolved,
+    Envelope(String),
+    Statement(String),
+}
+
+/// The check of an ML-DSA line: `None` when the line's envelope is not
+/// ML-DSA (an EdDSA line, or one with no envelope).
+fn check_ml_dsa_line(
+    record: &Value,
+    capsule_id: &str,
+    statement: &[u8],
+    candidates: &[cosekey::Key],
+) -> Option<Result<VerifiedEnvelope, MlDsaLineError>> {
+    let envelope = record
+        .get("signature")
+        .and_then(Value::as_str)
+        .and_then(|s| hex::decode(s).ok())?;
+    if !crate::cose::protected_alg(&envelope).is_some_and(crate::cose::is_ml_dsa) {
+        return None;
+    }
+    Some((|| {
+        let verified = crate::cose::verify_producer_envelope_with_keys(record, candidates)
+            .map_err(|e| match e {
+                EnvelopeCheckError::Unresolved(_) => MlDsaLineError::Unresolved,
+                EnvelopeCheckError::Invalid(detail) => MlDsaLineError::Envelope(detail),
+            })?;
+        // The key_id a store-backed read writes back is the kid, so a line
+        // whose key_id is the key's other thumbprint would not read back as
+        // written: a ledger holds only kid-equal lines.
+        let kid = crate::cose::protected_kid(&envelope).unwrap_or_default();
+        if verified.key_id != hex::encode(&kid) {
+            return Err(MlDsaLineError::Envelope(
+                "key_id is not the envelope's kid".to_string(),
+            ));
         }
-    })
+        let payload =
+            crate::cose::verify_signed_statement_with_key(statement, &verified.cose_key())
+                .map_err(|e| {
+                    MlDsaLineError::Statement(format!(
+                        "COSE verification against the producer's ML-DSA key failed: {e}"
+                    ))
+                })?
+                .payload;
+        statement_names(&payload, capsule_id).map_err(MlDsaLineError::Statement)?;
+        Ok(verified)
+    })())
 }
 
 /// The error for a missing or purged statement attachment.
@@ -603,7 +759,19 @@ pub fn counterparty_citation_keys(capsule: &Value) -> Vec<String> {
 /// writes), the COSE signature must actually verify against that key, through
 /// the same `cose::verify_signed_statement` path `verify::verify_offline`
 /// gates on. Returns the human-readable failure detail on mismatch.
+///
+/// An ML-DSA capsule's `key_id` is a thumbprint, not a key: it fails here as
+/// unresolved; check it with [`check_statement_matches_with_keys`].
 pub fn check_statement_matches(
+    capsule: &Value,
+    capsule_id: &str,
+    statement: &[u8],
+) -> Result<(), String> {
+    check_statement_matches_with_keys(capsule, capsule_id, statement, &[])
+}
+
+/// [`check_statement_matches`] for a capsule that is not ML-DSA: unchanged.
+fn check_ed25519_statement_matches(
     capsule: &Value,
     capsule_id: &str,
     statement: &[u8],
@@ -624,8 +792,37 @@ pub fn check_statement_matches(
         None => crate::cose::statement_payload(statement)
             .map_err(|e| format!("not a parseable COSE_Sign1: {e}"))?,
     };
+    statement_names(&payload, capsule_id)
+}
+
+/// [`check_statement_matches`] for a capsule of any producer algorithm. An
+/// ML-DSA capsule's envelope is verified under the key in `keys` whose
+/// thumbprint is its `kid` (its `key_id` must be that `kid`), and the
+/// statement under the same key; without that key it fails as unresolved. An
+/// EdDSA capsule, or one with no `key_id`, gets [`check_statement_matches`].
+pub fn check_statement_matches_with_keys(
+    capsule: &Value,
+    capsule_id: &str,
+    statement: &[u8],
+    keys: &[cosekey::Key],
+) -> Result<(), String> {
+    match check_ml_dsa_line(capsule, capsule_id, statement, keys) {
+        None => check_ed25519_statement_matches(capsule, capsule_id, statement),
+        Some(Ok(_)) => Ok(()),
+        Some(Err(MlDsaLineError::Unresolved)) => {
+            Err("no key given is the ML-DSA signer the capsule's key_id names".to_string())
+        }
+        Some(Err(MlDsaLineError::Envelope(detail) | MlDsaLineError::Statement(detail))) => {
+            Err(detail)
+        }
+    }
+}
+
+/// The verified statement `payload` is a capsule whose `capsule_id` is
+/// `capsule_id`.
+fn statement_names(payload: &[u8], capsule_id: &str) -> Result<(), String> {
     let payload_json =
-        decode_record(&payload).map_err(|e| format!("COSE payload is not valid JSON: {e}"))?;
+        decode_record(payload).map_err(|e| format!("COSE payload is not valid JSON: {e}"))?;
     match payload_json.get("capsule_id").and_then(Value::as_str) {
         Some(id) if id == capsule_id => Ok(()),
         other => Err(format!(
@@ -675,6 +872,23 @@ impl Ledger {
         ledger_dir: &Path,
         indexer: RecordIndexer,
     ) -> Result<(Self, RecoveryReport), LedgerError> {
+        Self::open_with_keys(ledger_dir, indexer, &[])
+    }
+
+    /// [`Self::open_with_indexer`] with the public keys that resolve its
+    /// ML-DSA lines. An ML-DSA envelope names its signer only by thumbprint,
+    /// so reopening a ledger that holds ML-DSA lines needs each signer's key
+    /// (an [`crate::cose::ProducerSigner::cose_key`], or
+    /// [`crate::cose::ml_dsa_key`] of a raw key); a line no key resolves is
+    /// [`LedgerError::KeyUnresolved`]. The keys let signatures be checked and
+    /// authorize nothing. They also check ML-DSA lines appended later, and
+    /// [`Self::pad_to_bucket`] adds its signer's key itself. Ed25519 lines need
+    /// none.
+    pub fn open_with_keys(
+        ledger_dir: &Path,
+        indexer: RecordIndexer,
+        producer_keys: &[cosekey::Key],
+    ) -> Result<(Self, RecoveryReport), LedgerError> {
         fs::create_dir_all(ledger_dir)?;
         let statements_dir = ledger_dir.join("signed-statements");
         fs::create_dir_all(&statements_dir)?;
@@ -687,7 +901,7 @@ impl Ledger {
         File::open(&capsules_path)?.read_to_end(&mut raw)?;
 
         let mut offset: u64 = 0;
-        let mut replay = Replay::new(indexer);
+        let mut replay = Replay::new(indexer, producer_keys);
 
         // Split on '\n', keeping track of whether the buffer ends with one.
         // A missing trailing newline on the final chunk means a torn write:
@@ -719,7 +933,7 @@ impl Ledger {
             }
 
             let parsed = decode_record(line.as_bytes())?;
-            replay.admit(line_no, offset, parsed, |stored_id| {
+            replay.admit(line_no, offset, parsed, None, |stored_id| {
                 let stmt_path = statement_path(&statements_dir, stored_id);
                 if !stmt_path.exists() {
                     return Err(LedgerError::MissingStatement {
@@ -759,8 +973,23 @@ impl Ledger {
         artifacts: Arc<dyn Store + Send + Sync>,
         indexer: RecordIndexer,
     ) -> Result<(Self, RecoveryReport), LedgerError> {
+        Self::open_stores_with_keys(log, artifacts, indexer, &[])
+    }
+
+    /// [`Self::open_stores_with_indexer`] with the public keys that resolve
+    /// ML-DSA lines (see [`Self::open_with_keys`]). A store-backed ledger keeps
+    /// each ML-DSA record's key beside it ([`PRODUCER_PUBLIC_KEY`]), so it
+    /// reopens without them; they check ML-DSA lines appended later. The
+    /// artifact store authorizes signers with its own trusted keys, which must
+    /// include every ML-DSA signer too.
+    pub fn open_stores_with_keys(
+        log: Arc<dyn EntryStore + Send + Sync>,
+        artifacts: Arc<dyn Store + Send + Sync>,
+        indexer: RecordIndexer,
+        producer_keys: &[cosekey::Key],
+    ) -> Result<(Self, RecoveryReport), LedgerError> {
         let stores = Stores { log, artifacts };
-        let mut replay = Replay::new(indexer);
+        let mut replay = Replay::new(indexer, producer_keys);
         let mut after = 0u64;
         loop {
             let page = stores.log.scan_entries(after, MAX_SCAN_LIMIT)?;
@@ -771,7 +1000,11 @@ impl Ledger {
                 after = entry.seq;
                 let line_no = entry.seq as usize;
                 let capsule_id = hex::encode(&entry.value);
-                let (parsed, statement) = stores.read(line_no, &capsule_id)?;
+                let StoredLine {
+                    line: parsed,
+                    statement,
+                    producer_key,
+                } = stores.read(line_no, &capsule_id)?;
                 if parsed.get("capsule_id").and_then(Value::as_str) != Some(capsule_id.as_str()) {
                     return Err(LedgerError::CapsuleIdMismatch {
                         line: line_no,
@@ -783,9 +1016,13 @@ impl Ledger {
                         recomputed: capsule_id,
                     });
                 }
-                replay.admit(line_no, entry.seq, parsed, |stored_id| {
-                    statement.ok_or_else(|| statement_missing(line_no, stored_id))
-                })?;
+                replay.admit(
+                    line_no,
+                    entry.seq,
+                    parsed,
+                    producer_key.as_deref(),
+                    |stored_id| statement.ok_or_else(|| statement_missing(line_no, stored_id)),
+                )?;
             }
         }
         Ok(replay.finish(Storage::Stores(stores)))
@@ -902,7 +1139,13 @@ impl Ledger {
         // layout: a refused line must leave the ledger reopenable.
         let line_no = self.entries as usize + 1;
         check_capsule_id(line_no, record, capsule_id)?;
-        check_statement(line_no, record, capsule_id, signed_statement)?;
+        let signer = check_signature(
+            line_no,
+            record,
+            capsule_id,
+            signed_statement,
+            &self.producer_keys,
+        )?;
         let offset = match &mut self.storage {
             Storage::Flat {
                 capsules_path,
@@ -921,7 +1164,9 @@ impl Ledger {
                 append_handle.sync_all()?;
                 offset
             }
-            Storage::Stores(stores) => stores.write(capsule_id, record, signed_statement)?,
+            Storage::Stores(stores) => {
+                stores.write(capsule_id, record, signed_statement, signer.as_ref())?
+            }
         };
         self.entries += 1;
         self.lines.push(LedgerLine::new(capsule_id, offset, record));
@@ -963,25 +1208,40 @@ impl Ledger {
     ///
     /// The caller holds this ledger's writer lock across the call, so no
     /// real record can land between two padding records.
-    pub fn pad_to_bucket(
+    ///
+    /// `signing_key` is any [`crate::cose::ProducerSigner`]; an ML-DSA
+    /// signer's public key joins the keys this ledger resolves ML-DSA lines
+    /// with. A signature that fails is [`LedgerError::Sign`], and the padding
+    /// record it was for is not appended (earlier ones of the same call stay).
+    pub fn pad_to_bucket<S: crate::cose::ProducerSigner + ?Sized>(
         &mut self,
         bucket: u64,
-        signing_key: &ed25519_dalek::SigningKey,
+        signing_key: &S,
         issuer: &str,
     ) -> Result<u64, LedgerError> {
         if bucket == 0 {
             return Ok(self.entries);
         }
+        if crate::cose::is_ml_dsa(signing_key.alg()) {
+            let key = signing_key.cose_key();
+            if !self.producer_keys.contains(&key) {
+                self.producer_keys.push(key);
+            }
+        }
         let missing = (bucket - self.entries % bucket) % bucket;
         for _ in 0..missing {
             let mut record = crate::padding::build_padding_record()?;
-            crate::capsule::attach_producer_envelope(&mut record, signing_key)
-                .expect("build_padding_record always sets a hex capsule_id");
+            crate::capsule::attach_producer_envelope(&mut record, signing_key).map_err(
+                |e| match e {
+                    crate::capsule::EnvelopeError::Sign(e) => LedgerError::Sign(e),
+                    e => unreachable!("build_padding_record always sets a hex capsule_id: {e}"),
+                },
+            )?;
             let capsule_id = record["capsule_id"]
                 .as_str()
                 .expect("build_padding_record always sets capsule_id")
                 .to_string();
-            let statement = crate::cose::build_signed_statement(
+            let statement = crate::cose::build_signed_statement_with(
                 &crate::cose::SignedStatementInput {
                     payload: &crate::capsule::payload_bytes(&record),
                     issuer,
@@ -989,7 +1249,7 @@ impl Ledger {
                     content_type: crate::padding::PADDING_CONTENT_TYPE,
                 },
                 signing_key,
-            );
+            )?;
             self.append_padding(&record, &statement)?;
         }
         Ok(self.entries)
@@ -1012,7 +1272,7 @@ impl Ledger {
             }
             Storage::Stores(stores) => {
                 let capsule_id = stores.capsule_id_at(offset)?;
-                Ok(stores.read(offset as usize, &capsule_id)?.0)
+                Ok(stores.read(offset as usize, &capsule_id)?.line)
             }
         }
     }
@@ -1027,7 +1287,7 @@ impl Ledger {
                 let line = self.line_number(capsule_id);
                 stores
                     .read(line, capsule_id)?
-                    .1
+                    .statement
                     .ok_or_else(|| statement_missing(line, capsule_id))
             }
         }
@@ -1074,10 +1334,11 @@ impl Ledger {
             }
             Storage::Stores(stores) => {
                 let line = offset as usize;
-                let (capsule, statement) = stores.read(line, capsule_id)?;
+                let stored = stores.read(line, capsule_id)?;
                 Ok(Some(LedgerEntry {
-                    capsule,
-                    signed_statement: statement
+                    capsule: stored.line,
+                    signed_statement: stored
+                        .statement
                         .ok_or_else(|| statement_missing(line, capsule_id))?,
                 }))
             }
@@ -1529,7 +1790,7 @@ mod tests {
         )
         .unwrap();
         let id = line["capsule_id"].as_str().unwrap().to_string();
-        let record = to_record(&id, &line, b"").unwrap();
+        let record = to_record(&id, &line, b"", None).unwrap();
         assert_eq!(record_line(&record).unwrap(), line);
         let not_object = Record {
             capsule: b"[1]".to_vec(),

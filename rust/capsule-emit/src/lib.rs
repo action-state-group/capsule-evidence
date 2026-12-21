@@ -42,6 +42,7 @@ pub mod jcs;
 pub mod keys;
 pub mod ledger;
 pub mod legacy_ledger;
+pub mod mldsa;
 pub mod padding;
 pub mod produce;
 pub mod sequence;

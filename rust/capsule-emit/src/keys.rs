@@ -7,6 +7,11 @@
 //! - Rotation is a plain key swap that returns a `RotationRecord`; the caller
 //!   appends it to the ledger as an ordinary capsule, so the transition is
 //!   part of the durable, chained record rather than a side channel.
+//!
+//! These keys are Ed25519, which existing records and node identities use and
+//! which stays verifiable. A new producer key is ML-DSA-65
+//! ([`crate::mldsa::MlDsaSigningKey::generate`], asg-agent-team-ethan#826 rule
+//! (a)); every signing call takes either ([`crate::cose::ProducerSigner`]).
 
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 use ed25519_dalek::pkcs8::{

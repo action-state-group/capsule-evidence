@@ -38,7 +38,8 @@ impl Records {
 }
 
 impl MemoryStore {
-    /// Validates the namespace and trusted Ed25519 public keys.
+    /// Validates the namespace and trusted public keys (raw Ed25519, ML-DSA-65
+    /// or ML-DSA-87).
     pub fn new<K: AsRef<[u8]>>(
         namespace: &str,
         trusted: impl IntoIterator<Item = K>,
