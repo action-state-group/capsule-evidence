@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (go): `capsule-adapt`, the foreign-evidence adapter command, and the vector tests of five Agent Action Capsule packages
+
+`go run ./cmd/capsule-adapt adapt <acp|ucp|x402> [-policy trust-policy.json] [-explain] <file | ->` (and `-declare`) checks a foreign object under the adapter's native method and prints the per-property results as JSON, as `cmd/evidencebook` did in the evidencebook repository, now in the `go/` module next to the adapters in `go/store/adapter`. The binary's exit status is unchanged: 0 when no property fails, 1 when one does, 2 on a usage or input error (`go run` reports 2 as 1). `docs/store/ADAPTERS.md` shows the new command with fixture paths relative to `go/`. The vector tests of `evidenceplan`, `inferencehistory`, `personalhistorybasic`, `personalhistoryoutcome` and `witness` (they check the upstream `agent-action-capsule` packages, not the store) moved in with their testdata to `go/vectors/<package>/` and `go/vectors/testdata/`, keeping their relative `../testdata` paths. ([#537](https://github.com/action-state-group/capsule-evidence/issues/537), [evidencebook#1294](https://github.com/action-state-group/evidencebook/issues/1294))
+
 ## capsulectl 0.1.22 — 2026-12-21
 
 ### Added (capsulectl): `cli.FailureResult`, the `capsule-cli-result/v1` failure object as an exported function for Go surfaces

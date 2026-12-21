@@ -1,0 +1,21 @@
+{
+  "set": "aac-personal-history-basic-v0",
+  "status": "Conformance vectors for the informational Personal-Agent History Profile v0, Basic level, over evidence-interop/0. Every key is a test key derived from a public seed; never use one for anything else.",
+  "provenance": "responder-run",
+  "spec": "spec/personal-agent-history-profile-v0.md",
+  "generator": "python/scripts/generate_personal_history_basic_v0_vectors.py",
+  "responder": {
+    "repository": "https://github.com/action-state-group/evidencebook",
+    "commit": "14049a70ddb19d7010624e740d97b5e62ddad17b",
+    "entry_point": "Book.Respond, driven by producer/main.go from the repository's test/interop/ directory",
+    "run": "responder-run.json",
+    "run_sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
+  },
+  "files": [
+    {
+      "path": "vectors.json",
+      "sha256": "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050",
+      "count": 23
+    }
+  ]
+}
