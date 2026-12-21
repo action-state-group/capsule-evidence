@@ -343,6 +343,7 @@ func Output(c *cobra.Command, value any) error {
 	if _, exists := fields["voice"]; !exists && !byOutcome(c) {
 		fields["voice"] = json.RawMessage(`"silent"`)
 	}
+	markResult(c.OutOrStdout())
 	return encodePlain(c.OutOrStdout(), fields)
 }
 

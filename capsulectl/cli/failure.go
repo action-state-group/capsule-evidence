@@ -122,26 +122,36 @@ func localPolicy(name string) map[string]any {
 // heldStdout holds a command's stdout until it ends, so a failure that has
 // already printed its result object can still carry the failure fields in that
 // one object (a second object would break one-object-per-failure). It holds
-// only a result object: when the first write is not a capsule-cli-result/v1
-// object (a raw bundle, a text report) everything streams straight through.
+// only a result object: when the first write was not marked as one by its
+// producer (markResult: Output and the other result writers), a raw bundle or
+// a text report, everything streams straight through. The producer says so;
+// the bytes are never sniffed, since a raw artifact can embed the marker.
 type heldStdout struct {
 	File *os.File
 	buf  bytes.Buffer
-	// started is set by the first write, which decides through.
+	// result is set by markResult for the next write; started is set by the
+	// first write, which decides through.
+	result  bool
 	started bool
 	through bool
 	// err is the first failure to write to the file.
 	err error
 }
 
-var resultMarker = []byte(`"spec_version":"capsule-cli-result/v1"`)
+// markResult tells a held stdout that the next write is a result object.
+func markResult(w io.Writer) {
+	if h, ok := w.(*heldStdout); ok {
+		h.result = true
+	}
+}
 
 func (h *heldStdout) Write(b []byte) (int, error) {
 	outputWritten.Add(int64(len(b)))
 	if !h.started {
 		h.started = true
-		h.through = !(len(b) > 0 && b[0] == '{' && bytes.Contains(b, resultMarker))
+		h.through = !h.result
 	}
+	h.result = false
 	if h.through {
 		n, err := h.File.Write(b)
 		if err != nil && h.err == nil {

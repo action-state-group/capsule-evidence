@@ -674,6 +674,7 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 		// it passes through byte for byte and a second voice and say are
 		// never added (capsule-cli#679).
 		if _, spoken := result["voice"]; spoken {
+			markResult(out)
 			_, werr := io.WriteString(out, text)
 			return errors.Join(err, werr)
 		}
@@ -681,6 +682,7 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 		if merr != nil {
 			return errors.Join(err, merr)
 		}
+		markResult(out)
 		_, werr := io.WriteString(out, strings.TrimSuffix(trimmed, "}")+","+string(fields[1:])+"\n")
 		return errors.Join(err, werr)
 	}

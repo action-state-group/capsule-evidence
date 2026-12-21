@@ -125,6 +125,7 @@ func TestFailureSchemaRejectsIncompleteObjects(t *testing.T) {
 // that one object, in its own member order and exact numbers.
 func TestFailureFieldsJoinThePrintedResult(t *testing.T) {
 	out, code := runFailing(t, func(c *cobra.Command) error {
+		markResult(c.OutOrStdout())
 		_, err := c.OutOrStdout().Write([]byte(`{"spec_version":"capsule-cli-result/v1","z":12345678901234567890,"a":2,"voice":"unchanged"}` + "\n"))
 		require.NoError(t, err)
 		return ErrPartial
@@ -220,6 +221,7 @@ func TestHostileTextNeverReachesTheFailureFields(t *testing.T) {
 	// Hostile result bytes already printed by the command: the added fields
 	// still come from the class alone.
 	out, _ := runFailing(t, func(c *cobra.Command) error {
+		markResult(c.OutOrStdout())
 		_, err := c.OutOrStdout().Write([]byte(`{"spec_version":"capsule-cli-result/v1","note":` + mustJSON(t, marker) + "}\n"))
 		require.NoError(t, err)
 		return ErrPending
@@ -261,13 +263,15 @@ func TestPluginStdoutIsCounted(t *testing.T) {
 func TestLargeOutput(t *testing.T) {
 	blob := strings.Repeat("a", 3<<20)
 	out, code := runFailing(t, func(c *cobra.Command) error {
+		markResult(c.OutOrStdout())
 		_, err := c.OutOrStdout().Write([]byte(`{"spec_version":"capsule-cli-result/v1","blob":"` + blob + `"}` + "\n"))
 		require.NoError(t, err)
 		return ErrPartial
 	})
 	assert.Equal(t, 3, code)
 	assert.Contains(t, out, `"status":"INSUFFICIENT"`)
-	raw := `{"records":"` + blob + `"}` + "\n"
+	// A raw artifact that embeds the marker is still an artifact.
+	raw := `{"records":"` + blob + `","agent_output":{"spec_version":"capsule-cli-result/v1"}}` + "\n"
 	out, code = runFailing(t, func(c *cobra.Command) error {
 		_, err := c.OutOrStdout().Write([]byte(raw))
 		require.NoError(t, err)
