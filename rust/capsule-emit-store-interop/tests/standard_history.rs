@@ -12,13 +12,13 @@ use capsule_evidence_store::ask::Entry;
 use capsule_evidence_store::derivation::Derivations;
 use capsule_evidence_store::record::EpistemicType;
 use capsule_evidence_store::respond::{
-    respond, CardDerivation, DeriveInput, HeldRecord, RespondOptions, Responder, ResponderPolicy,
-    SharePolicy,
+    respond, CardDerivation, DeriveInput, RespondOptions, Responder, ResponderPolicy, SharePolicy,
 };
 use capsule_evidence_store::staple::{
     check_staple, check_staple_with, staple_standard_history, CardCheckError, CardChecker,
     CardState, CardVerdict, PropertyRow,
 };
+use capsule_evidence_store::substrate::StatedCheckpoint;
 use capsule_evidence_store_interop::{epoch, Clock, MemBook};
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{parse_reply, Binding, Reply};
@@ -92,32 +92,65 @@ fn card_of(kind: &str) -> Vec<u8> {
     cards[kind].as_str().unwrap().as_bytes().to_vec()
 }
 
-/// A host's registration over the fixed card for `kind`. It asserts what the
-/// store hands it: the anchor's wire pin, the profile times of the anchor
-/// and of the first checkpoint, and the servable records the anchor covers
-/// in log order (the vectors' entries, then the book's own `index_root`s).
-fn derivation(kind: &str, pin: String, record_types: Vec<String>) -> Box<CardDerivation> {
+/// A checkpoint time in the profile's form: UTC, any fraction dropped
+/// (profile §5.2), written out here as the oracle for the store's own.
+fn profile_time(timestamp: &str) -> String {
+    match timestamp.split_once('.') {
+        Some((seconds, _)) => format!("{seconds}Z"),
+        None => timestamp.to_string(),
+    }
+}
+
+/// What the store must hand a registered derivation, read from the book
+/// itself: the anchor's wire pin and profile time, the profile time of the
+/// book's first checkpoint, and each covered record's type, `committed_at`
+/// and statement, in log order.
+struct Expect {
+    anchor: String,
+    anchor_time: String,
+    first_time: String,
+    records: Vec<(String, Option<Value>, Option<Value>)>,
+}
+
+fn expect_of(b: &MemBook, anchor: &StatedCheckpoint) -> Expect {
+    let leaves = anchor.checkpoint.leaf_count().unwrap() as usize;
+    Expect {
+        anchor: anchor_digest(anchor),
+        anchor_time: profile_time(&anchor.checkpoint.timestamp),
+        first_time: profile_time(&b.checkpoints()[0].checkpoint.timestamp),
+        records: (0..leaves)
+            .map(|leaf| {
+                let h = b.header_value(leaf);
+                (
+                    h["record_type"].as_str().unwrap().to_owned(),
+                    h.get("committed_at").cloned(),
+                    h.get("statement").cloned(),
+                )
+            })
+            .collect(),
+    }
+}
+
+/// A host's registration over the fixed card for `kind`. It asserts exactly
+/// what the store hands it (`expect`): the anchor's wire pin and time, the
+/// first checkpoint's time, and the covered records in log order, each with
+/// its own type, commit time and statement, and no two the same record.
+fn derivation(kind: &str, expect: Expect) -> Box<CardDerivation> {
     let card = card_of(kind);
     Box::new(move |input: &DeriveInput| {
-        assert_eq!(input.anchor, pin);
-        assert!(
-            input.first_checkpoint_time <= input.anchor_time,
-            "{} after {}",
-            input.first_checkpoint_time,
-            input.anchor_time
-        );
-        assert!(input.first_checkpoint_time.ends_with('Z'));
-        let types: Vec<&str> = input
-            .records
-            .iter()
-            .map(|r: &HeldRecord| r.header["record_type"].as_str().unwrap())
-            .collect();
-        // The book's own entries first, in log order, then the index roots
-        // the book sealed itself.
-        assert!(types.starts_with(&record_types.iter().map(String::as_str).collect::<Vec<_>>()));
-        assert!(types[record_types.len()..]
-            .iter()
-            .all(|t| *t == "index_root"));
+        assert_eq!(input.anchor, expect.anchor);
+        assert_eq!(input.anchor_time, expect.anchor_time);
+        assert_eq!(input.first_checkpoint_time, expect.first_time);
+        assert_eq!(input.records.len(), expect.records.len());
+        let mut digests = std::collections::BTreeSet::new();
+        for (held, (record_type, committed_at, statement)) in
+            input.records.iter().zip(&expect.records)
+        {
+            assert_eq!(held.header["record_type"], *record_type);
+            assert_eq!(held.header.get("committed_at"), committed_at.as_ref());
+            assert_eq!(held.header.get("statement"), statement.as_ref());
+            assert!(digests.insert(held.record.digest.clone()), "a record twice");
+        }
         Ok(card.clone())
     })
 }
@@ -136,16 +169,6 @@ fn responder_with<'a>(
     }
 }
 
-/// The record types of the vectors' entries, in log order.
-fn record_types(v: &Value) -> Vec<String> {
-    v["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["record_type"].as_str().unwrap().to_owned())
-        .collect()
-}
-
 fn specific() -> ResponderPolicy {
     ResponderPolicy {
         refusal_policy: capsule_evidence_store::respond::RefusalPolicy::Specific,
@@ -161,11 +184,11 @@ fn a_registered_derivation_answers_the_reply_octets_byte_for_byte() {
         let signer = b.signer().clone();
         let derivations = Derivations::new();
         let policy = specific();
-        let pin = anchor_digest(&b.cut().unwrap());
+        let anchor = b.cut().unwrap();
+        let pin = anchor_digest(&anchor);
         let host = derivation(
             scenario["holder_kind"].as_str().unwrap(),
-            pin.clone(),
-            record_types(&v),
+            expect_of(&b, &anchor),
         );
         // `no-source` registers nothing: the derivation is unsupported.
         let registered = scenario["source"].as_bool().unwrap();
@@ -201,13 +224,14 @@ fn a_registered_derivation_keeps_the_gate_and_the_octets_check() {
     let policy = specific();
     let mut b = book(&v);
     let signer = b.signer().clone();
-    let pin = anchor_digest(&b.cut().unwrap());
+    let anchor = b.cut().unwrap();
+    let pin = anchor_digest(&anchor);
     let request = format!(
         r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
     );
     let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = reads.clone();
-    let inner = derivation("person", pin.clone(), record_types(&v));
+    let inner = derivation("person", expect_of(&b, &anchor));
     let counting: Box<CardDerivation> = Box::new(move |input| {
         counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         inner(input)
@@ -250,8 +274,8 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
     let v = vectors();
     let mut b = book(&v);
     let signer = b.signer().clone();
-    let pin = anchor_digest(&b.cut().unwrap());
-    let host = derivation("node", pin, record_types(&v));
+    let anchor = b.cut().unwrap();
+    let host = derivation("node", expect_of(&b, &anchor));
     let derivations = Derivations::new();
     let policy = specific();
     let responder = responder_with(&signer, &derivations, &policy, Some(host.as_ref()));
@@ -414,4 +438,45 @@ fn a_registered_derivation_may_use_a_member_name_serde_json_reads_as_a_number() 
         checked.artifact,
         br#"{"$serde_json::private::Number":"1"}"#.to_vec()
     );
+}
+
+#[test]
+fn a_registered_derivation_is_given_the_first_checkpoints_time_apart_from_the_anchors() {
+    let v = vectors();
+    let mut b = book(&v);
+    let signer = b.signer().clone();
+    b.cut().unwrap();
+    b.append_with(
+        &Entry {
+            record_type: "observation".into(),
+            epistemic_type: EpistemicType::ObservedEvent,
+            links: Vec::new(),
+            statement: Value::Null,
+        },
+        |_| {},
+    )
+    .unwrap();
+    let anchor = b.cut().unwrap();
+    let expect = expect_of(&b, &anchor);
+    assert_ne!(expect.first_time, expect.anchor_time);
+    assert!(expect.records.len() > record_count(&v));
+    let host = derivation("person", expect);
+    let derivations = Derivations::new();
+    let policy = specific();
+    let responder = responder_with(&signer, &derivations, &policy, Some(host.as_ref()));
+    let pin = anchor_digest(&anchor);
+    let request = format!(
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+    );
+    // The derivation's assertions run inside the answer.
+    let reply = ask(&mut b, &responder, &request, Some("carol"));
+    assert!(matches!(
+        parse_reply(&reply, Binding::Json).unwrap(),
+        Reply::Envelope(_)
+    ));
+}
+
+/// The number of entries the vectors append.
+fn record_count(v: &Value) -> usize {
+    v["entries"].as_array().unwrap().len()
 }

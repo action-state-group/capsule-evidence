@@ -5,10 +5,13 @@
 //!
 //! A staple is the holder's own evidence request (subject, derivation,
 //! coverage pinned to its newest checkpoint, a fresh nonce) and the signed
-//! envelope the holder's book answers it with. It carries `history_card/1`
-//! over `checkpoints` or `standard_history/1` over `full_history` and
-//! nothing else, so it never carries more than the standard card. Where it
-//! sits, and the witness Receipts beside a card, are the carrier's.
+//! envelope the holder's book answers it with. A book builds a
+//! `history_card/1` or `/2` over `checkpoints`, or `standard_history/1` over
+//! `full_history` (through a registered
+//! [`CardDerivation`](crate::respond::CardDerivation)), and nothing else;
+//! the reader's receiver also reads `standard_history/3` over `full_history`,
+//! which no book builds. Where a staple sits, and the witness Receipts beside
+//! a card, are the carrier's.
 //!
 //! What a `standard_history/1` or `/3` card means is the host's, as in Go and
 //! Python: [`check_staple_with`] hands the card and its token to the host's
@@ -36,8 +39,8 @@ use sha2::{Digest, Sha256};
 pub const DERIVATION_STANDARD_HISTORY: &str = "standard_history/1";
 
 /// The registered token of the shelf card (SH §11), which the host counts
-/// from a shelf's book facts: [`check_staple`] reads a staple of it, and no
-/// book builds one.
+/// from a shelf's book facts: [`check_staple_with`] reads a staple of it
+/// through the host's checker, and no book builds one.
 pub const DERIVATION_STANDARD_HISTORY_3: &str = "standard_history/3";
 
 /// What [`check_staple`] read from a staple that passed.
@@ -141,10 +144,9 @@ pub fn check_staple(
     check_staple_with(request, reply, holder, None)
 }
 
-/// [`check_staple`] with the card's own check made by `checker`, a host's
-/// [`CardChecker`], in place of the built-in members check, for a
-/// `standard_history/1` or `/3` staple (any other derivation is checked as
-/// [`check_staple`] does). Only an [`CardState::Accept`] passes: a refusal,
+/// [`check_staple`] with the card of a `standard_history/1` or `/3` staple
+/// checked by `checker`, a host's [`CardChecker`] (any other derivation is
+/// checked as [`check_staple`] does). Only an [`CardState::Accept`] passes: a refusal,
 /// a card not checked, a checker error and no checker are each a distinct
 /// [`CardCheckError`], never a [`StapleCheck`]. The checker's property rows
 /// come back in [`StapleCheck::properties`]. The checker is handed the
