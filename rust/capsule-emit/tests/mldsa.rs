@@ -1416,6 +1416,15 @@ fn legacy_padding_by_a_rotating_or_failing_signer_leaves_the_ledger_reopenable()
         then: MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[5u8; 32]).unwrap(),
     };
     assert!(store.pad_to_bucket(4, &rotating, ISSUER).is_err());
+    // A signer that reports the trusted key throughout but signs with
+    // another: the ledger refuses the line it would write.
+    let mut mismatched = External::of(ml65());
+    mismatched.inner = MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[5u8; 32]).unwrap();
+    let err = store.pad_to_bucket(4, &mismatched, ISSUER).unwrap_err();
+    assert!(
+        matches!(err, capsule_evidence_artifact::ArtifactError::Invalid(_)),
+        "{err}"
+    );
     // A signer that fails is a storage error, not a damaged ledger.
     let err = store
         .pad_to_bucket(4, &FailingSigner(ml65()), ISSUER)

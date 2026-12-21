@@ -284,7 +284,13 @@ impl LegacyLedger {
         self.with(|state| {
             ledger(state)
                 .pad_to_bucket(bucket, &signer, issuer)
-                .map_err(corrupt)
+                .map_err(|e| match e {
+                    // A padding line the ledger refused to write (its
+                    // signature does not verify under the checked key, say)
+                    // is a bad write, not a damaged ledger.
+                    LedgerError::Io(_) | LedgerError::Sign(_) => corrupt(e),
+                    other => ArtifactError::Invalid(other.to_string()),
+                })
         })
     }
 
