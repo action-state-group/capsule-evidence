@@ -51,10 +51,10 @@ func classifyFailure(err error) failureShape {
 	case errors.Is(err, ErrPartial):
 		return failureShape{status: "INSUFFICIENT"}
 	case errors.Is(err, ErrPending):
-		// Not retryable as the same invocation: the action ran and its record
-		// is saved; only the frozen request is re-published (ErrPending's
-		// text), and rerunning the command would run it twice.
-		return failureShape{status: "UNRESOLVED"}
+		// Retrying the same request is ErrPending's own recovery, except for a
+		// governed action that already ran: rerunning the command would run it
+		// twice, and only `publish --request` finishes it.
+		return failureShape{status: "UNRESOLVED", retryable: !errors.Is(err, errActionRan)}
 	case errors.Is(err, ErrConflict):
 		return failureShape{class: "conflict"}
 	case errors.Is(err, ErrAlarm):
@@ -121,28 +121,26 @@ func localPolicy(name string) map[string]any {
 
 // heldStdout holds a command's stdout until it ends, so a failure that has
 // already printed its result object can still carry the failure fields in that
-// one object (a second object would break one-object-per-failure).
+// one object (a second object would break one-object-per-failure). It holds
+// only a result object: when the first write is not a capsule-cli-result/v1
+// object (a raw bundle, a text report) everything streams straight through.
 type heldStdout struct {
 	File *os.File
 	buf  bytes.Buffer
-	// through is set once the output outgrew heldLimit: it is not a result
-	// object (a raw bundle, a report), so it goes straight to the file.
+	// started is set by the first write, which decides through.
+	started bool
 	through bool
 	// err is the first failure to write to the file.
 	err error
 }
 
-// heldLimit bounds what is held. A result object is small; anything larger is
-// an artifact and streams.
-const heldLimit = 1 << 20
+var resultMarker = []byte(`"spec_version":"capsule-cli-result/v1"`)
 
 func (h *heldStdout) Write(b []byte) (int, error) {
 	outputWritten.Add(int64(len(b)))
-	if !h.through && h.buf.Len()+len(b) > heldLimit {
-		h.through = true
-		if err := h.flush(); err != nil {
-			return 0, err
-		}
+	if !h.started {
+		h.started = true
+		h.through = !(len(b) > 0 && b[0] == '{' && bytes.Contains(b, resultMarker))
 	}
 	if h.through {
 		n, err := h.File.Write(b)

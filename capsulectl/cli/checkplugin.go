@@ -52,6 +52,10 @@ const (
 
 // ErrRefused is a governed action the check did not let run: refused, or a
 // configured check that could not answer. Nothing ran; the answer is sealed.
+// errActionRan marks a pending record whose governed command already ran: the
+// failure fields say a rerun is not a retry (it would run the command twice).
+var errActionRan = errors.New("the governed action already ran")
+
 var ErrRefused = errors.New("refused: the check did not allow this action")
 
 type CheckAction struct {
@@ -683,7 +687,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			// it and nothing runs twice.
 			frozen, _ := json.Marshal(req)
 			fmt.Fprintf(c.ErrOrStderr(), "the action ran but its record is not sealed; finish it with `capsulectl publish --request FILE` on this request:\n%s\n", frozen)
-			return errors.Join(ErrPending, e)
+			return errors.Join(ErrPending, errActionRan, e)
 		}
 		return e
 	}

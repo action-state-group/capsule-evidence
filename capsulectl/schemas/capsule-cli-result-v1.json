@@ -43,7 +43,7 @@
     },
     "retryable": {
       "type": "boolean",
-      "description": "Repeating the same invocation later can succeed."
+      "description": "Running the same command again can succeed. False for a governed action that already ran (exit 4 from record action): finish it with publish --request."
     },
     "retry_after": {
       "type": "string",
@@ -76,44 +76,28 @@
   },
   "$defs": {
     "failure": {
-      "description": "What a failed command's object must satisfy: exactly one of a missing-evidence status or a fault error_class, and the common fields. Used by the failure acceptance test; an object that kept a producer's own status is outside it.",
-      "type": "object",
+      "description": "What a failed command's object must satisfy: the root rules, the common failure fields, and a status or an error_class. A producer's own earlier status (mailbox poll: answered, pending, absent) is allowed as the status.",
+      "allOf": [
+        {
+          "$ref": "#"
+        }
+      ],
       "required": [
-        "spec_version",
         "requirement",
         "reason",
         "retryable",
         "available_actions"
       ],
-      "oneOf": [
+      "anyOf": [
         {
           "required": [
             "status"
-          ],
-          "properties": {
-            "status": {
-              "enum": [
-                "INSUFFICIENT",
-                "UNRESOLVED",
-                "UNKNOWN"
-              ]
-            }
-          },
-          "not": {
-            "required": [
-              "error_class"
-            ]
-          }
+          ]
         },
         {
           "required": [
             "error_class"
-          ],
-          "not": {
-            "required": [
-              "status"
-            ]
-          }
+          ]
         }
       ]
     }
