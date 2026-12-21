@@ -214,3 +214,8 @@ func TestPluginRefusalOffersPluginLsOnlyWithItsNextStep(t *testing.T) {
 	out, _ = runFailing(t, func(*cobra.Command) error { return fixed })
 	assert.Equal(t, []string{}, actionsOf(t, out))
 }
+
+func TestJSONDecodeFallbackOffersHelp(t *testing.T) {
+	out, _ := runFailing(t, func(*cobra.Command) error { return jsonDecodeError("--in", errors.New("decode failed")) })
+	assert.Equal(t, []string{"help"}, actionsOf(t, out))
+}
