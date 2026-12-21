@@ -19,8 +19,9 @@ import (
 // failureShape is the machine-readable class of one failure.
 type failureShape struct {
 	// status is set when the failure is missing evidence rather than a fault:
-	// INSUFFICIENT (part could not be checked), UNRESOLVED (still waiting) or
-	// UNKNOWN (the other side did not answer). SATISFIED is never a failure.
+	// INSUFFICIENT (part could not be checked) or UNRESOLVED (still waiting).
+	// SATISFIED is never a failure; UNKNOWN is reserved for a producer that
+	// can tell the evidence does not exist.
 	status string
 	// class is the error_class when status is empty.
 	class string
@@ -50,7 +51,10 @@ func classifyFailure(err error) failureShape {
 	case errors.Is(err, ErrPartial):
 		return failureShape{status: "INSUFFICIENT"}
 	case errors.Is(err, ErrPending):
-		return failureShape{status: "UNRESOLVED", retryable: true}
+		// Not retryable as the same invocation: the action ran and its record
+		// is saved; only the frozen request is re-published (ErrPending's
+		// text), and rerunning the command would run it twice.
+		return failureShape{status: "UNRESOLVED"}
 	case errors.Is(err, ErrConflict):
 		return failureShape{class: "conflict"}
 	case errors.Is(err, ErrAlarm):
@@ -60,7 +64,8 @@ func classifyFailure(err error) failureShape {
 	case errors.Is(err, ErrRefused):
 		return failureShape{class: "refused"}
 	case errors.Is(err, ErrNoAnswer):
-		return failureShape{status: "UNKNOWN", retryable: true}
+		// A transport or HTTP fault, not evidence that is missing.
+		return failureShape{class: "no_answer", retryable: true}
 	}
 	return failureShape{class: "operation_failed"}
 }
@@ -120,10 +125,32 @@ func localPolicy(name string) map[string]any {
 type heldStdout struct {
 	File *os.File
 	buf  bytes.Buffer
+	// through is set once the output outgrew heldLimit: it is not a result
+	// object (a raw bundle, a report), so it goes straight to the file.
+	through bool
+	// err is the first failure to write to the file.
+	err error
 }
+
+// heldLimit bounds what is held. A result object is small; anything larger is
+// an artifact and streams.
+const heldLimit = 1 << 20
 
 func (h *heldStdout) Write(b []byte) (int, error) {
 	outputWritten.Add(int64(len(b)))
+	if !h.through && h.buf.Len()+len(b) > heldLimit {
+		h.through = true
+		if err := h.flush(); err != nil {
+			return 0, err
+		}
+	}
+	if h.through {
+		n, err := h.File.Write(b)
+		if err != nil && h.err == nil {
+			h.err = err
+		}
+		return n, err
+	}
 	return h.buf.Write(b)
 }
 
@@ -134,6 +161,9 @@ func (h *heldStdout) flush() error {
 	}
 	_, err := h.File.Write(h.buf.Bytes())
 	h.buf.Reset()
+	if err != nil && h.err == nil {
+		h.err = err
+	}
 	return err
 }
 

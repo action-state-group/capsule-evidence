@@ -613,7 +613,10 @@ func runTo(ctx context.Context, root *cobra.Command, name string, stdout *os.Fil
 	root.SetErr(stderr)
 	cmd, err := root.ExecuteContextC(ctx)
 	if err == nil {
-		_ = held.flush()
+		if werr := held.flush(); werr != nil || held.err != nil {
+			fmt.Fprintln(stderr, name+": could not write the result to stdout")
+			return 1
+		}
 		return 0
 	}
 	err = unknownCommandError(root, name, err)
@@ -622,7 +625,9 @@ func runTo(ctx context.Context, root *cobra.Command, name string, stdout *os.Fil
 		if cmd != nil {
 			policyName, _ = cmd.Flags().GetString("profile")
 		}
-		_ = held.mergeFailure(err, localPolicy(policyName))
+		if merr := held.mergeFailure(err, localPolicy(policyName)); merr != nil || held.err != nil {
+			fmt.Fprintln(stderr, name+": could not write the result to stdout")
+		}
 	}
 	return exitTo(out, stderr, cmd, err, name)
 }

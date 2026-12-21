@@ -17,11 +17,12 @@ stdout prints one object with `voice: "error"`, `hold: true`, `say` and the
 reason in `error`, after the usual stderr line and with the same exit status.
 Every failure carries the same additive fields, in that object or, when the
 command already printed a result object, in that one (never a second object):
-`status` (`INSUFFICIENT` for exit 3, `UNRESOLVED` for exit 4, `UNKNOWN` when
-the other side did not answer; missing evidence is a status) or `error_class`
-(`invalid_input`, `not_set_up`, `not_durable`, `conflict`, `alarm`, `paused`,
-`refused`, `operation_failed`), plus `requirement`, `reason` (fixed wording,
-never copied from input), `retryable`, `available_actions` (only from local
+`status` (`INSUFFICIENT` for exit 3, `UNRESOLVED` for exit 4; missing
+evidence is a status; a result that already has its own `status`, such as
+`mailbox poll`'s `answered`, `pending` or `absent`, keeps it) or `error_class`
+(`invalid_input`, `not_set_up`, `not_durable`, `no_answer`, `conflict`,
+`alarm`, `paused`, `refused`, `operation_failed`), plus `requirement`, `reason` (fixed wording,
+never copied from input), `retryable` (true when running the same command again can succeed; an exit 4 is false: finish it with `publish`), `available_actions` (only from local
 config, capabilities or policy; empty when none) and, only when the profile
 pins a local policy, `policy.name`. The schema is
 `capsulectl/schemas/capsule-cli-result-v1.json` and is open: more sibling
