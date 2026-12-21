@@ -93,16 +93,16 @@ func TestEveryCommandFailurePrintsOneValidObject(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			t.Setenv("CAPSULE_PROFILE", "")
-			failed := 0
-			for _, tail := range [][]string{{"--no-such-flag-r41"}, {"--profile", "r41-missing-profile"}} {
+			for i, tail := range [][]string{{"--no-such-flag-r41"}, {"--profile", "r41-missing-profile"}} {
 				code, stdout, stderr := runCapsulectl(t, append(append([]string{}, path...), tail...)...)
-				if code == 0 {
-					continue // this input is not a failure for this command
+				if i == 0 {
+					require.NotZero(t, code, "%s: an unknown flag must fail every command", name)
 				}
-				failed++
+				if code == 0 {
+					continue // a missing profile is not a failure for this command (profile list)
+				}
 				assert.NoError(t, checkOneFailureObject(t, stdout), "%s %v (exit %d, stderr %q)", name, tail, code, stderr)
 			}
-			assert.NotZero(t, failed, "%s: the bogus flag must fail every command", name)
 		})
 	}
 }
