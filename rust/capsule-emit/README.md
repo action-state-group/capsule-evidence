@@ -169,7 +169,8 @@ read only under a key the caller trusts for its log id:
 `CheckpointCadenceConfig::trusted_keys`, or
 `SqlLedger::with_trusted_checkpoint_keys`. The signers given to `load_log` and
 the signer of a cut are trusted for their own log. Every checkpoint keeps the
-draft -01 claims form the AAC interop profiles read.
+draft -01 claims form the AAC interop profiles read. An Ed25519 checkpoint
+still needs no trusted key.
 Evidence Request replies and refusals are Ed25519 by that profile's
 encoding.
 
