@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -34,8 +33,7 @@ type cardVectors struct {
 
 func loadCardVectors(t *testing.T) cardVectors {
 	t.Helper()
-	_, filename, _, _ := runtime.Caller(0)
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(filename), "..", "testdata", "card-registration-v0", "vectors.json"))
+	data, err := os.ReadFile(filepath.Join("..", "testdata", "card-registration-v0", "vectors.json"))
 	require.NoError(t, err)
 	var corpus cardVectors
 	require.NoError(t, json.Unmarshal(data, &corpus))

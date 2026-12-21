@@ -12,8 +12,8 @@ foreign object, or its digest, proves possession of those octets and nothing
 more. A check reaches `PASS` only when the adapter ran the native check and
 the check succeeded.
 
-Adapters live in `adapter/` (the interface) and one package per protocol
-(`adapter/x402`, `adapter/acp`, `adapter/ucp`). They make no network calls. A check that needs one reads a
+Adapters live in `go/store/adapter/` (the interface) and one package per protocol
+(`go/store/adapter/x402`, `go/store/adapter/acp`, `go/store/adapter/ucp`). They make no network calls. A check that needs one reads a
 recording the relying party supplies, and is `NOT_CHECKED` without one.
 
 ## The interface
@@ -37,7 +37,7 @@ type Adapter interface {
   status is one of `PASS`, `FAIL`, `NOT_PRESENT`, `NOT_CHECKED` and
   `INCONCLUSIVE`. A method or detail is plain text: a template such as
   `relying party policy <id>` keeps its `<` and `>` in the JSON.
-- Every adapter reads foreign JSON with one reader, `adapter/internal/ijson`,
+- Every adapter reads foreign JSON with one reader, `go/store/adapter/internal/ijson`,
   as I-JSON (RFC 7493): invalid UTF-8, an escaped lone surrogate, a
   duplicate member name in any object or trailing data makes the input
   unreadable. The same package holds the adapters' one RFC 8785 serializer.
@@ -287,12 +287,14 @@ go run ./cmd/capsule-adapt adapt x402 -declare
 
 Flags come before the file, and `-` reads standard input. The command prints
 `{"adapter": "x402", "properties": [...]}` and exits 0 when no report is
-`FAIL`, 1 when any is, and 2 on a usage or input error. `-explain` adds each
+`FAIL`, 1 when any is, and 2 on a usage or input error. (`go run` reports a
+failing command's status 2 to the shell as 1; build the command with `go build
+./cmd/capsule-adapt` when a script depends on the exit code.) `-explain` adds each
 report's human-readable `explanation` beside the report members.
 
 The fixtures in `go/store/adapter/x402/testdata/` are constructed, not recorded.
 `go/store/adapter/x402/testdata/README.md` lists them and the published development
-keys they are signed with. `go test ./adapter/x402 -run TestFixturesUpToDate
+keys they are signed with. `go test ./store/adapter/x402 -run TestFixturesUpToDate
 -update` regenerates them. The negative fixtures are meant for policy `eoa`,
 under which a changed signature is `FAIL`. Under the default policy the same
 fixture is `INCONCLUSIVE`.
@@ -358,9 +360,9 @@ The input forms are detected from the content:
   after decoding.
 
 The schemas are ACP's own JSON Schema bundles, vendored unchanged in
-`adapter/acp/schema/` with their SHA-256 (see `schema/NOTICE`;
+`go/store/adapter/acp/schema/` with their SHA-256 (see `schema/NOTICE`;
 `TestVendoredSchemaDigests` holds them to acp-v0 §1). ACP publishes the order
-event envelope only in OpenAPI, so `adapter/acp/schema.go` transcribes
+event envelope only in OpenAPI, so `go/store/adapter/acp/schema.go` transcribes
 OAS-WH's `WebhookEvent` and `EventDataOrder`. `EventDataOrder` refers to
 OAS-CHK's `Order`, which at 7fdd78df is JS-CHK's `Order` without three optional
 members: `client_reference_id`, `confirmation.order_notes` and
@@ -804,7 +806,7 @@ go run ./cmd/capsule-adapt adapt ucp -declare
 The exit status is the same as for x402.
 
 The fixtures in `go/store/adapter/ucp/testdata/` are constructed, not recorded.
-`go test ./adapter/ucp -run TestFixturesUpToDate -update` regenerates them,
+`go test ./store/adapter/ucp -run TestFixturesUpToDate -update` regenerates them,
 and without `-update` the test requires them to be byte-identical. They are
 signed with the **ES256 example key of RFC 7515 Appendix A.3**, a key
 published in the RFC as an example (UCP publishes no test key).
@@ -853,7 +855,7 @@ object.
 ### Schema validation
 
 The UCP JSON schemas are copied unchanged from `source/schemas/` at commit
-`cd78fb38` into `adapter/ucp/schema/v2026-08-25/`, with UCP's Apache-2.0
+`cd78fb38` into `go/store/adapter/ucp/schema/v2026-08-25/`, with UCP's Apache-2.0
 LICENSE. Only the transitive `$ref` closure of
 `common/payment_ap2_mandate.json` and `shopping/order.json` is copied (47
 files). Each file is checked against `SHA256SUMS`, whose own digest is pinned

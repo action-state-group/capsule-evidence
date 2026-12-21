@@ -163,7 +163,7 @@ type x402Case struct {
 // corpus: the case whose wrapped objects the claim cites, the lookup the
 // relying party observed, and the statuses that case states.
 func nativeChecker(t *testing.T, vc vectorCase) personalhistoryoutcome.NativeChecker {
-	dir := filepath.Join("..", "testdata", "adapters-x402")
+	dir := filepath.Join("..", "..", "store", "adapter", "x402", "testdata", "aac-vectors")
 	data, err := os.ReadFile(filepath.Join(dir, "cases.json"))
 	require.NoError(t, err)
 	var corpus struct {
