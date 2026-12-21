@@ -1,17 +1,20 @@
 //! Offline verification CLI. No network access: verifies a single capsule +
-//! COSE_Sign1 statement against a public key, optionally checking
+//! COSE_Sign1 statement against a public key (an Ed25519, ML-DSA-65 or
+//! ML-DSA-87 SPKI PEM), optionally checking
 //! chain-parent membership against a local ledger directory.
 //!
 //! Usage:
 //!   verify_capsule <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]
 //!
+//! `pubkey.pem` is an Ed25519, ML-DSA-65 or ML-DSA-87 SPKI public key.
+//!
 //! Prints one JSON line (the same field names as
 //! `tests/scripts/verify_rust_capsule.py`'s output, so the two are
 //! diffable) and exits 0 iff the capsule verifies.
 
-use capsule_evidence::keys::load_verifying_key_pem;
-use capsule_evidence::ledger::Ledger;
-use capsule_evidence::verify::verify_offline;
+use capsule_evidence::keys::{load_public_key_pem, PublicKey};
+use capsule_evidence::ledger::{counterparty_citation_keys, Ledger};
+use capsule_evidence::verify::{verify_offline, verify_offline_with_key};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -21,7 +24,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 4 || args.len() > 5 {
         eprintln!(
-            "usage: {} <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]",
+            "usage: {} <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]\n  pubkey.pem: an Ed25519, ML-DSA-65 or ML-DSA-87 SPKI public key",
             args[0]
         );
         return ExitCode::from(2);
@@ -65,13 +68,13 @@ fn run(
         Ok(v) => v,
         Err(e) => return json!({"ok": false, "error": format!("parse capsule JSON: {e}")}),
     };
-    let verifying_key = match load_verifying_key_pem(&pubkey_pem) {
+    let key = match load_public_key_pem(&pubkey_pem) {
         Ok(k) => k,
         Err(e) => return json!({"ok": false, "error": format!("load pubkey: {e}")}),
     };
 
     let known_ids: Option<HashSet<String>> = match &ledger_dir {
-        Some(dir) => match known_ids(dir) {
+        Some(dir) => match known_ids(dir, &key) {
             Ok(ids) => Some(ids),
             Err(e) => {
                 return json!({"ok": false, "error": format!("open ledger: {e}")});
@@ -80,12 +83,16 @@ fn run(
         None => None,
     };
 
-    let report = verify_offline(
-        &capsule,
-        &statement_bytes,
-        &verifying_key,
-        known_ids.as_ref(),
-    );
+    // An Ed25519 key keeps the Ed25519-only verifier, so its findings stay
+    // as they were; an ML-DSA key goes through the any-algorithm one.
+    let report = match &key {
+        PublicKey::Ed25519(vk) => {
+            verify_offline(&capsule, &statement_bytes, vk, known_ids.as_ref())
+        }
+        PublicKey::MlDsa(k) => {
+            verify_offline_with_key(&capsule, &statement_bytes, k, known_ids.as_ref())
+        }
+    };
 
     json!({
         "ok": report.ok(),
@@ -102,11 +109,17 @@ fn run(
 
 /// The capsule ids of the ledger in `dir`: a SQL ledger (`ledger.db`) read
 /// through the ledger contract, else the flat layout.
-fn known_ids(dir: &std::path::Path) -> Result<HashSet<String>, String> {
+fn known_ids(dir: &std::path::Path, key: &PublicKey) -> Result<HashSet<String>, String> {
     if dir.join("ledger.db").exists() {
         return sql_known_ids(dir);
     }
-    let (ledger, _report) = Ledger::open(dir).map_err(|e| e.to_string())?;
+    // The supplied key also resolves the ledger's own ML-DSA lines.
+    let keys: Vec<_> = match key {
+        PublicKey::MlDsa(k) => vec![k.clone()],
+        PublicKey::Ed25519(_) => Vec::new(),
+    };
+    let (ledger, _report) = Ledger::open_with_keys(dir, counterparty_citation_keys, &keys)
+        .map_err(|e| e.to_string())?;
     Ok(ledger.known_capsule_ids())
 }
 

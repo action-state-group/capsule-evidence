@@ -17,6 +17,7 @@
 //! ([`crate::cose::ProducerSigner`]); `sign_producer_envelope` and
 //! `build_signed_statement` stay Ed25519.
 
+use agent_action_capsule::cosekey;
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 use ed25519_dalek::pkcs8::{
     DecodePrivateKey, DecodePublicKey, EncodePrivateKey, EncodePublicKey, KeypairBytes,
@@ -111,6 +112,78 @@ pub fn load_signing_key_pem(pem: &str) -> anyhow::Result<SigningKey> {
 
 pub fn load_verifying_key_pem(pem: &str) -> anyhow::Result<VerifyingKey> {
     Ok(VerifyingKey::from_public_key_pem(pem)?)
+}
+
+/// ML-DSA-65 and ML-DSA-87 SPKI algorithm OIDs (RFC 9881 section 2) and their
+/// raw public-key lengths.
+const OID_ML_DSA_65: &str = "2.16.840.1.101.3.4.3.18";
+const OID_ML_DSA_87: &str = "2.16.840.1.101.3.4.3.19";
+
+/// A producer public key read from a PEM file: what `verify_capsule` takes.
+pub enum PublicKey {
+    Ed25519(VerifyingKey),
+    /// An ML-DSA-65 or -87 key as the AKP COSE_Key a verifier takes.
+    MlDsa(cosekey::Key),
+}
+
+/// The SPKI PEM of a raw ML-DSA-65 (1952 bytes) or ML-DSA-87 (2592 bytes)
+/// public key, as RFC 9881 section 2 encodes it: the parameter-set OID with
+/// absent parameters. `None` for any other length.
+pub fn ml_dsa_public_key_pem(public_key: &[u8]) -> Option<String> {
+    use ed25519_dalek::pkcs8::spki::der::asn1::BitString;
+    use ed25519_dalek::pkcs8::spki::der::EncodePem;
+    use ed25519_dalek::pkcs8::spki::{AlgorithmIdentifierOwned, SubjectPublicKeyInfoOwned};
+    let oid = match public_key.len() {
+        1952 => OID_ML_DSA_65,
+        2592 => OID_ML_DSA_87,
+        _ => return None,
+    };
+    SubjectPublicKeyInfoOwned {
+        algorithm: AlgorithmIdentifierOwned {
+            oid: oid.parse().ok()?,
+            parameters: None,
+        },
+        subject_public_key: BitString::from_bytes(public_key).ok()?,
+    }
+    .to_pem(LineEnding::LF)
+    .ok()
+}
+
+/// Load a producer public key from an SPKI PEM: Ed25519, or ML-DSA-65 or -87.
+/// An ML-DSA key is accepted only when its OID agrees with its length, its
+/// algorithm parameters are absent and its bit string has no unused bits
+/// (RFC 9881 section 2).
+pub fn load_public_key_pem(pem: &str) -> anyhow::Result<PublicKey> {
+    use ed25519_dalek::pkcs8::spki::der::DecodePem;
+    use ed25519_dalek::pkcs8::spki::SubjectPublicKeyInfoOwned;
+    if let Ok(vk) = load_verifying_key_pem(pem) {
+        return Ok(PublicKey::Ed25519(vk));
+    }
+    let spki = SubjectPublicKeyInfoOwned::from_pem(pem)
+        .map_err(|e| anyhow::anyhow!("not an Ed25519 or ML-DSA SPKI public key: {e}"))?;
+    let expected_oid = match spki.algorithm.oid.to_string().as_str() {
+        OID_ML_DSA_65 => (OID_ML_DSA_65, 1952),
+        OID_ML_DSA_87 => (OID_ML_DSA_87, 2592),
+        other => anyhow::bail!("unsupported public key algorithm {other}"),
+    };
+    if spki.algorithm.parameters.is_some() {
+        anyhow::bail!("an ML-DSA public key's algorithm parameters must be absent");
+    }
+    let raw = spki
+        .subject_public_key
+        .as_bytes()
+        .ok_or_else(|| anyhow::anyhow!("the public key's bit string has unused bits"))?;
+    if raw.len() != expected_oid.1 {
+        anyhow::bail!(
+            "the ML-DSA public key is {} bytes, but {} takes {}",
+            raw.len(),
+            expected_oid.0,
+            expected_oid.1
+        );
+    }
+    crate::cose::ml_dsa_key(raw)
+        .map(PublicKey::MlDsa)
+        .ok_or_else(|| anyhow::anyhow!("unsupported ML-DSA public key length"))
 }
 
 #[cfg(unix)]
