@@ -1364,3 +1364,68 @@ fn the_unsigned_producer_key_fixture_is_refused_here() {
     );
     verify_with(&lines[1], &[], &options).unwrap();
 }
+
+/// A signer that reports `first`'s key once, then `then`'s, and signs with
+/// `then`: as a KMS client that rotates between calls would.
+struct Rotating {
+    calls: std::sync::atomic::AtomicUsize,
+    first: MlDsaSigningKey,
+    then: MlDsaSigningKey,
+}
+
+impl Rotating {
+    fn current(&self) -> &MlDsaSigningKey {
+        if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+            &self.first
+        } else {
+            &self.then
+        }
+    }
+}
+
+impl ProducerSigner for Rotating {
+    fn alg(&self) -> i64 {
+        self.first.alg()
+    }
+    fn kid(&self) -> Vec<u8> {
+        self.current().kid()
+    }
+    fn cose_key(&self) -> cosekey::Key {
+        self.current().cose_key()
+    }
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
+        self.then.sign(message)
+    }
+}
+
+#[test]
+fn legacy_padding_by_a_rotating_or_failing_signer_leaves_the_ledger_reopenable() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = legacy(dir.path(), &legacy_keys());
+    let line = local_record(35, None, &ed_key());
+    store
+        .put(&legacy_record(
+            &line,
+            &statement(&line, &ed_key(), CONTENT_TYPE),
+        ))
+        .unwrap();
+    // Trusted ML-DSA-65 key first, then an untrusted one that signs.
+    let rotating = Rotating {
+        calls: Default::default(),
+        first: ml65(),
+        then: MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[5u8; 32]).unwrap(),
+    };
+    assert!(store.pad_to_bucket(4, &rotating, ISSUER).is_err());
+    // A signer that fails is a storage error, not a damaged ledger.
+    let err = store
+        .pad_to_bucket(4, &FailingSigner(ml65()), ISSUER)
+        .unwrap_err();
+    assert!(
+        matches!(err, capsule_evidence_artifact::ArtifactError::Storage(_)),
+        "{err}"
+    );
+    store.close();
+    legacy(dir.path(), &legacy_keys());
+    let text = std::fs::read_to_string(capsules_path(dir.path())).unwrap();
+    assert_eq!(text.lines().count(), 1);
+}

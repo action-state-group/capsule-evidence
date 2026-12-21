@@ -100,6 +100,8 @@ fn corrupt(error: LedgerError) -> ArtifactError {
         // No trusted key resolves the line's ML-DSA signer, so its signature
         // was not checked: the signer is not configured, which is not damage.
         LedgerError::KeyUnresolved { .. } => ArtifactError::UntrustedSigner,
+        // The signer failed (an HSM offline, say); the ledger is intact.
+        LedgerError::Sign(e) => storage(e),
         other => ArtifactError::Corrupt(other.to_string()),
     }
 }
@@ -265,16 +267,23 @@ impl LegacyLedger {
         signing_key: &S,
         issuer: &str,
     ) -> Result<u64> {
-        if crate::cose::is_ml_dsa(signing_key.alg())
-            && !self.producer_keys.contains(&signing_key.cose_key())
-        {
+        // The key is read once: the ledger signs under the key checked here
+        // and checks each padding line under it, whatever the signer later
+        // reports.
+        let signer = Pinned {
+            alg: signing_key.alg(),
+            kid: signing_key.kid(),
+            key: signing_key.cose_key(),
+            inner: signing_key,
+        };
+        if crate::cose::is_ml_dsa(signer.alg) && !self.producer_keys.contains(&signer.key) {
             return Err(ArtifactError::Invalid(
                 "an ML-DSA padding signer must be a trusted key".into(),
             ));
         }
         self.with(|state| {
             ledger(state)
-                .pad_to_bucket(bucket, signing_key, issuer)
+                .pad_to_bucket(bucket, &signer, issuer)
                 .map_err(corrupt)
         })
     }
@@ -377,6 +386,29 @@ impl LegacyLedger {
             .filter(|kid| !kid.is_empty())
             .ok_or_else(|| ArtifactError::Invalid("envelope: kid".into()))?;
         Ok(Some(kid))
+    }
+}
+
+/// A signer whose algorithm, `kid` and key were read once.
+struct Pinned<'a, S: ?Sized> {
+    alg: i64,
+    kid: Vec<u8>,
+    key: cosekey::Key,
+    inner: &'a S,
+}
+
+impl<S: crate::cose::ProducerSigner + ?Sized> crate::cose::ProducerSigner for Pinned<'_, S> {
+    fn alg(&self) -> i64 {
+        self.alg
+    }
+    fn kid(&self) -> Vec<u8> {
+        self.kid.clone()
+    }
+    fn cose_key(&self) -> cosekey::Key {
+        self.key.clone()
+    }
+    fn sign(&self, message: &[u8]) -> std::result::Result<Vec<u8>, crate::cose::SignError> {
+        self.inner.sign(message)
     }
 }
 
