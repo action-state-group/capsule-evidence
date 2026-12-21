@@ -67,6 +67,28 @@ impl ProducerSigner for SigningKey {
     }
 }
 
+/// A signer behind a reference or a smart pointer signs as itself, so a caller
+/// holding `&Arc<SigningKey>` or `&Box<dyn ProducerSigner>` passes it as is.
+macro_rules! forward_producer_signer {
+    ($($pointer:ty),*) => {$(
+        impl<T: ProducerSigner + ?Sized> ProducerSigner for $pointer {
+            fn alg(&self) -> i64 {
+                (**self).alg()
+            }
+            fn kid(&self) -> Vec<u8> {
+                (**self).kid()
+            }
+            fn cose_key(&self) -> cosekey::Key {
+                (**self).cose_key()
+            }
+            fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
+                (**self).sign(message)
+            }
+        }
+    )*};
+}
+forward_producer_signer!(&T, Box<T>, std::sync::Arc<T>, std::rc::Rc<T>);
+
 /// The `key_id` a capsule signed by `signer` carries: its `kid`, hex.
 pub fn key_id<S: ProducerSigner + ?Sized>(signer: &S) -> String {
     hex::encode(signer.kid())
@@ -307,7 +329,19 @@ pub fn verify_producer_envelope_with_keys(
         .and_then(serde_json::Value::as_str)
         .and_then(|s| hex::decode(s).ok());
     let alg = envelope.as_deref().and_then(protected_alg);
+    let parses = envelope
+        .as_deref()
+        .is_some_and(|e| CoseSign1::from_tagged_slice(e).is_ok());
     let Some(alg) = alg.filter(|alg| is_ml_dsa(*alg)) else {
+        // A COSE_Sign1 whose protected alg is not EdDSA is no Producer
+        // Envelope of a profile algorithm (AAC `envelope_algorithm_mismatch`),
+        // whatever key its signature verifies under. Anything that does not
+        // parse fails in the EdDSA check as it always did.
+        if parses && alg != Some(cosekey::ALG_EDDSA) {
+            return Err(EnvelopeCheckError::Invalid(
+                "envelope alg is not EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)".to_string(),
+            ));
+        }
         let key_id =
             verify_ed25519_producer_envelope(capsule).map_err(EnvelopeCheckError::Invalid)?;
         let public_key = hex::decode(&key_id).expect("a verified key_id is hex");

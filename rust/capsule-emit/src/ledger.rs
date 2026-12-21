@@ -776,6 +776,25 @@ fn check_ed25519_statement_matches(
     capsule_id: &str,
     statement: &[u8],
 ) -> Result<(), String> {
+    // An envelope this function checks under the Ed25519 key_id must say
+    // EdDSA: one that parses but names another algorithm is not a key_id
+    // this crate can read (an ML-DSA one goes to `check_ml_dsa_line`).
+    if let Some(envelope) = capsule
+        .get("signature")
+        .and_then(Value::as_str)
+        .and_then(|s| hex::decode(s).ok())
+        .filter(|e| {
+            use coset::TaggedCborSerializable;
+            coset::CoseSign1::from_tagged_slice(e).is_ok()
+        })
+    {
+        let alg = crate::cose::protected_alg(&envelope);
+        if alg != Some(agent_action_capsule::cosekey::ALG_EDDSA) {
+            return Err(format!(
+                "producer envelope alg {alg:?} is not EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)"
+            ));
+        }
+    }
     let payload = match producer_verifying_key(capsule) {
         Some(Ok(key)) => {
             crate::cose::verify_signed_statement(statement, &key)
@@ -785,12 +804,25 @@ fn check_ed25519_statement_matches(
                 .payload
         }
         Some(Err(detail)) => return Err(detail),
-        // No inline key_id (e.g. a pre-envelope capsule): signature
-        // verification is impossible without a key, but a garbage or
+        // No inline key_id: a pre-envelope capsule, whose statement
+        // signature cannot be verified without a key, but a garbage or
         // swapped statement file is still caught by parsing the COSE and
-        // checking whose capsule its payload names.
-        None => crate::cose::statement_payload(statement)
-            .map_err(|e| format!("not a parseable COSE_Sign1: {e}"))?,
+        // checking whose capsule its payload names. Only a capsule with no
+        // envelope at all is one: an envelope without its key_id, or an
+        // ML-DSA statement (whose key only an envelope names), is refused
+        // rather than read unchecked.
+        None => {
+            if capsule.get("signature").is_some() {
+                return Err("capsule carries a signature but no key_id".to_string());
+            }
+            if crate::cose::protected_alg(statement).is_some_and(crate::cose::is_ml_dsa) {
+                return Err(
+                    "an ML-DSA statement on a capsule with no producer envelope".to_string()
+                );
+            }
+            crate::cose::statement_payload(statement)
+                .map_err(|e| format!("not a parseable COSE_Sign1: {e}"))?
+        }
     };
     statement_names(&payload, capsule_id)
 }

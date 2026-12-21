@@ -273,11 +273,16 @@ fn an_altered_ml_dsa_record_is_invalid() {
 
 #[test]
 fn ed25519_signing_is_unchanged() {
+    // The bytes the crate wrote before ML-DSA signing existed (5b45d619,
+    // the same key and inputs): Ed25519 output must not move.
+    const ENVELOPE: &str = "d284584ca301270378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d6964045820ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22ca0582003030303030303030303030303030303030303030303030303030303030303035840ba1e3023c1f2fb6d152b7d6f388d446a34c8bb5d646f5099ef1abda741efe13bf0e85bcaab00b45523db98dbf87ce35bff4ad3a681e1c07ed5fe9b5abf7a6d04";
+    const STATEMENT: &str = "d2845840a301270378296170706c69636174696f6e2f766e642e6167656e742d616374696f6e2d63617073756c652b6a736f6e0fa2016a6d6c6473612d74657374026173a0427b7d584077a8b75b41b7cf02259362d382104b068325ac90396da0e58633c7ef698d84b620da020d4a2689ab49f6ad4e93cebbb3e6e3df9e7156cf9bc36f705b40b04d00";
     let key = ed_key();
     let digest = [3u8; 32];
+    assert_eq!(hex::encode(sign_producer_envelope(&digest, &key)), ENVELOPE);
     assert_eq!(
-        sign_producer_envelope_with(&digest, &key).unwrap(),
-        sign_producer_envelope(&digest, &key)
+        hex::encode(sign_producer_envelope_with(&digest, &key).unwrap()),
+        ENVELOPE
     );
     let input = SignedStatementInput {
         payload: b"{}",
@@ -285,9 +290,26 @@ fn ed25519_signing_is_unchanged() {
         subject: "s",
         content_type: CONTENT_TYPE,
     };
+    assert_eq!(hex::encode(build_signed_statement(&input, &key)), STATEMENT);
     assert_eq!(
-        build_signed_statement_with(&input, &key).unwrap(),
-        build_signed_statement(&input, &key)
+        hex::encode(build_signed_statement_with(&input, &key).unwrap()),
+        STATEMENT
+    );
+    // A signer behind a pointer signs as itself (callers holding an
+    // `Arc<SigningKey>` or a `Box<dyn ProducerSigner>` pass it as is).
+    let shared = std::sync::Arc::new(ed_key());
+    assert_eq!(
+        hex::encode(sign_producer_envelope_with(&digest, &shared).unwrap()),
+        ENVELOPE
+    );
+    let boxed: Box<dyn ProducerSigner> = Box::new(ed_key());
+    assert_eq!(
+        hex::encode(sign_producer_envelope_with(&digest, &boxed).unwrap()),
+        ENVELOPE
+    );
+    assert_eq!(
+        verify_producer_envelope(&local_record(3, None, &shared)).unwrap(),
+        hex::encode(key.verifying_key().to_bytes())
     );
     let record = local_record(3, None, &key);
     let verified = verify_producer_envelope_with_keys(&record, &[]).unwrap();
@@ -581,6 +603,97 @@ fn append_refuses_an_ml_dsa_line_the_ledger_cannot_check() {
         .unwrap_err();
     assert!(matches!(err, LedgerError::Envelope { .. }), "{err}");
     assert_eq!(ledger.entries(), 0);
+}
+
+/// `record`'s Ed25519 envelope re-signed by `ed_key()` with protected `alg`
+/// set to `alg` (none when `None`): a valid Ed25519 signature over a header
+/// that does not say EdDSA.
+fn ed25519_envelope_saying(record: &Value, alg: Option<coset::iana::Algorithm>) -> Value {
+    use coset::TaggedCborSerializable;
+    use ed25519_dalek::Signer;
+    let key = ed_key();
+    let mut header = coset::HeaderBuilder::new()
+        .content_type("application/agent-action-capsule-id".to_string())
+        .key_id(key.verifying_key().to_bytes().to_vec());
+    if let Some(alg) = alg {
+        header = header.algorithm(alg);
+    }
+    let digest = hex::decode(record["capsule_id"].as_str().unwrap()).unwrap();
+    let envelope = coset::CoseSign1Builder::new()
+        .protected(header.build())
+        .payload(digest)
+        .create_signature(b"", |tbs| Signer::sign(&key, tbs).to_bytes().to_vec())
+        .build()
+        .to_tagged_vec()
+        .unwrap();
+    let mut altered = record.clone();
+    altered["signature"] = json!(hex::encode(envelope));
+    altered
+}
+
+#[test]
+fn an_envelope_not_saying_a_profile_alg_is_invalid() {
+    let record = local_record(40, None, &ed_key());
+    // The re-signing itself is sound: saying EdDSA, it verifies.
+    let eddsa = ed25519_envelope_saying(&record, Some(coset::iana::Algorithm::EdDSA));
+    verify_producer_envelope_with_keys(&eddsa, &[]).unwrap();
+    for alg in [Some(coset::iana::Algorithm::ES256), None] {
+        let altered = ed25519_envelope_saying(&record, alg);
+        assert!(
+            matches!(
+                verify_producer_envelope_with_keys(&altered, &[]),
+                Err(EnvelopeCheckError::Invalid(_))
+            ),
+            "{alg:?}"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let (mut ledger, _) = Ledger::open(dir.path()).unwrap();
+        let err = ledger
+            .append(&altered, &statement(&altered, &ed_key(), CONTENT_TYPE))
+            .unwrap_err();
+        assert!(matches!(err, LedgerError::StatementInvalid { .. }), "{err}");
+    }
+}
+
+#[test]
+fn only_a_record_with_no_envelope_reads_without_a_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut ledger, _) =
+        Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &all_keys()).unwrap();
+    let record = local_record(41, None, &ml65());
+    // An envelope with its key_id stripped: not a pre-envelope record.
+    let mut no_key_id = record.clone();
+    no_key_id.as_object_mut().unwrap().remove("key_id");
+    let err = ledger
+        .append(&no_key_id, &statement(&no_key_id, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::Envelope { .. }), "{err}");
+    // An unparseable envelope with no key_id: refused, not read unchecked.
+    let mut garbage = no_key_id.clone();
+    garbage["signature"] = json!("00");
+    let err = ledger
+        .append(&garbage, &statement(&garbage, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::StatementInvalid { .. }), "{err}");
+    // No envelope at all but an ML-DSA statement: its key is unnamed.
+    let mut bare = no_key_id.clone();
+    bare.as_object_mut().unwrap().remove("signature");
+    let err = ledger
+        .append(&bare, &statement(&bare, &ml65(), CONTENT_TYPE))
+        .unwrap_err();
+    assert!(matches!(err, LedgerError::StatementInvalid { .. }), "{err}");
+    assert!(check_statement_matches_with_keys(
+        &bare,
+        bare["capsule_id"].as_str().unwrap(),
+        &statement(&bare, &ml65(), CONTENT_TYPE),
+        &all_keys()
+    )
+    .is_err());
+    // A pre-envelope record with an Ed25519 statement still reads.
+    ledger
+        .append(&bare, &statement(&bare, &ed_key(), CONTENT_TYPE))
+        .unwrap();
+    assert_eq!(ledger.entries(), 1);
 }
 
 #[test]

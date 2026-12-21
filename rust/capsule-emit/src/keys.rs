@@ -11,7 +11,11 @@
 //! These keys are Ed25519, which existing records and node identities use and
 //! which stays verifiable. A new producer key is ML-DSA-65
 //! ([`crate::mldsa::MlDsaSigningKey::generate`], asg-agent-team-ethan#826 rule
-//! (a)); every signing call takes either ([`crate::cose::ProducerSigner`]).
+//! (a)). `attach_producer_envelope`, `seal_local_record*`, `Ledger::pad_to_bucket`
+//! and the `_with` builders (`sign_producer_envelope_with`,
+//! `build_signed_statement_with`) take either
+//! ([`crate::cose::ProducerSigner`]); `sign_producer_envelope` and
+//! `build_signed_statement` stay Ed25519.
 
 use ed25519_dalek::pkcs8::spki::der::pem::LineEnding;
 use ed25519_dalek::pkcs8::{
