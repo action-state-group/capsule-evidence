@@ -46,6 +46,17 @@ summary's checkpoint statement, `SealedRecord::verify`) are strict: a
 small-order or non-canonical key never verifies. Witness receipts are checked
 by agent-action-capsule and follow its rules.
 
+A checkpoint may also be signed with ML-DSA-65 or ML-DSA-87 (a
+`substrate::Signer` whose `algorithm()` is -49 or -50). Its `kid` is the key's
+SHA-256 COSE Key Thumbprint, not the key, so a stored ML-DSA checkpoint is read
+only under a key the caller trusts for its log: `ShelfConfig`'s
+`trusted_checkpoint_keys`, `served_summary::Coverage`'s `checkpoint_keys`, and
+the `_with_keys` forms of the readers (`derived::verify_set_inclusion_with_keys`,
+`staple::check_staple_with_keys`, `staple::check_history_card_2_with_keys`,
+`substrate::checkpoint_from_statement`). Every checkpoint the store cuts keeps
+the draft -01 claims form the interop profiles read. Producer envelopes and the
+profile's reply envelopes stay Ed25519.
+
 The feature `shelf` adds the shelf (module `shelf`, evidencebook#254): one
 subject key's books in one SQLite file that the Go and Python shelves write too, a book
 that writes and recovers a crash between a record's row and its log entry,

@@ -119,7 +119,10 @@ impl evidence_request::envelope::Signer for EnvelopeSigner<'_> {
     }
 
     fn sign(&self, message: &[u8]) -> Result<[u8; 64], String> {
-        self.0.sign(message).map_err(|e| e.to_string())
+        // The profile's envelope is Ed25519's.
+        let signature = self.0.sign(message).map_err(|e| e.to_string())?;
+        <[u8; 64]>::try_from(signature)
+            .map_err(|_| "the shelf's signer is not an Ed25519 key".into())
     }
 }
 

@@ -2,13 +2,13 @@
 
 // Writes checkpoints.json: the first checkpoint of a three-record log, signed
 // by checkpointed-local-log's Go ML-DSA signer (checkpoint.NewMLDSASigner)
-// with ML-DSA-65 and with ML-DSA-87, for tests/go_mldsa_checkpoint.rs.
+// with ML-DSA-65 and with ML-DSA-87, for capsule-emit-store tests/go_mldsa_checkpoint.rs.
 //
 // Run from the go/ directory of a checkpointed-local-log checkout at the tag
 // named in checkpoints.json ("cll_go"), so the import resolves to that module:
 //
 //	git -C <cll> checkout go/v0.10.0
-//	cd <cll>/go && go run <this repo>/rust/capsule-emit/tests/fixtures/go-mldsa-checkpoint/gen.go > <this repo>/rust/capsule-emit/tests/fixtures/go-mldsa-checkpoint/checkpoints.json
+//	cd <cll>/go && go run <this repo>/rust/capsule-emit-store/tests/fixtures/go-mldsa-checkpoint/gen.go > <this repo>/rust/capsule-emit-store/tests/fixtures/go-mldsa-checkpoint/checkpoints.json
 //
 // The key seed is bytes 0..31, as CLL's own interop driver uses; it is a test
 // key. ML-DSA signatures are hedged, so a rerun writes other signatures over

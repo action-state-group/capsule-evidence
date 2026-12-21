@@ -51,7 +51,7 @@ use capsule_evidence::checkpoint::{
 use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
 use capsule_evidence::ledger::Ledger;
 use capsule_evidence::padding::{padding_record_with_nonce, PADDING_CONTENT_TYPE};
-use cll::checkpoint::checkpoint_to_cose;
+use cll::checkpoint::checkpoint_to_cose_legacy;
 use cll::mmr::{add_leaf, consistency_proof, leaf_hash, peaks, MemoryNodeStore, NodeReader};
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{json, Map, Value};
@@ -326,7 +326,7 @@ fn observe(pad_bucket: u64) -> Value {
         let prev = (cp.prev_size > 0).then(|| peak_hashes(cp.prev_size));
         let consistency =
             (cp.prev_size > 0).then(|| consistency_proof(&mem, cp.prev_size, cp.mmr_size).unwrap());
-        let cose = checkpoint_to_cose(
+        let cose = checkpoint_to_cose_legacy(
             cp,
             &key,
             &peak_hashes(cp.mmr_size),

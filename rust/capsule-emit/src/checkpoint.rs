@@ -430,6 +430,21 @@ pub struct CheckpointCadenceConfig {
     pub trusted_keys: Vec<CheckpointTrustedKey>,
 }
 
+/// Trust `signer`'s key for `log_id`'s checkpoints, once. Only an ML-DSA key
+/// needs it: an Ed25519 statement carries its key as its `kid`.
+fn trust_signer(keys: &mut Vec<CheckpointTrustedKey>, log_id: &str, signer: &dyn CheckpointSigner) {
+    if !matches!(signer.algorithm(), -49 | -50) {
+        return;
+    }
+    let key = CheckpointTrustedKey {
+        log_id: log_id.to_string(),
+        public_key: signer.public_key(),
+    };
+    if !keys.contains(&key) {
+        keys.push(key);
+    }
+}
+
 /// `checkpoint_pad_bucket`'s default.
 pub const DEFAULT_PAD_BUCKET: u64 = 32;
 
@@ -714,8 +729,11 @@ impl CheckpointState {
     /// reader (an Evidence Bundle producer) sees it.
     ///
     /// `signers` is used only here: the one whose key signed the stored
-    /// checkpoint signs its rebuilt JSON record again (deterministic Ed25519,
-    /// so the record is the one first cut). Later cuts sign with the signer
+    /// checkpoint signs its rebuilt JSON record again (under deterministic
+    /// Ed25519 the record is the one first cut; under hedged ML-DSA its
+    /// signature differs and verifies under the same key). An ML-DSA signer's
+    /// key is trusted for this log beside `cfg.trusted_keys`; a stored ML-DSA
+    /// checkpoint verifies only under one of them. Later cuts sign with the signer
     /// passed to each call, as on the flat layout. After a key rotation pass
     /// the archived key too (`keys::rotate` keeps it); when none matches,
     /// loading fails.
@@ -760,7 +778,10 @@ impl CheckpointState {
                 "load_log needs at least one signer".into(),
             ));
         }
-        let log_id = log_id.into();
+        let log_id: String = log_id.into();
+        for signer in signers {
+            trust_signer(&mut cfg.trusted_keys, &log_id, *signer);
+        }
         let mut capsule_ids = Vec::new();
         let mut record_ids = Vec::new();
         loop {
@@ -1296,6 +1317,8 @@ impl CheckpointState {
         _anchor: &AnchorClient,
         register: bool,
     ) -> Result<CheckpointRecord, CheckpointStateError> {
+        // Its own cuts are read back (witness rows, catch-up, registration).
+        trust_signer(&mut self.cfg.trusted_keys, &self.log_id, signer);
         let cut_leaves = self.cut_leaf_count()?;
         let mut prepared = self.substrate.prepare_checkpoint(
             cut_leaves,
@@ -1986,6 +2009,10 @@ fn scrapi_base(ts_url: &str) -> Option<&str> {
 fn client_for(ts_url: &str, trusted: &[LogTrustedKey]) -> Result<WitnessClient, String> {
     let endpoint = |keys: Option<Vec<LogTrustedKey>>| match scrapi_base(ts_url) {
         Some(base) => ScrapiClient::new(base)
+            .map(|client| match keys {
+                Some(keys) => client.with_trusted_keys(keys),
+                None => client,
+            })
             .map(WitnessEndpoint::Scrapi)
             .map_err(|e| e.to_string()),
         None => HttpWitnessClient::new(ts_url)
@@ -4593,6 +4620,7 @@ mod tests {
             receipt: None,
             permanent: false,
             last_error: None,
+            marks: Default::default(),
         };
         let receipt = Receipt {
             bytes: b"stub".to_vec(),
@@ -4934,6 +4962,7 @@ mod tests {
             receipt: None,
             permanent: false,
             last_error: None,
+            marks: Default::default(),
         };
         assert!(witness_from_row(&row).is_none());
         row.receipt = Some(WitnessReceiptState {
@@ -5110,6 +5139,50 @@ mod tests {
     fn sha256_hex(bytes: &[u8]) -> String {
         use sha2::{Digest, Sha256};
         hex::encode(Sha256::digest(bytes))
+    }
+
+    /// An ML-DSA checkpoint no trusted key covers is refused before it is
+    /// sent (`Untrusted`), by either client; with its key trusted for its log
+    /// it is sent through the keyed client (here to no server: a transport
+    /// error). An Ed25519 checkpoint goes through the plain client as before.
+    #[test]
+    fn an_ml_dsa_checkpoint_is_sent_only_under_a_trusted_key() {
+        let ml = crate::mldsa::MlDsaSigningKey::from_seed(-49, &[4u8; 32]).unwrap();
+        let mut mem = cll::mmr::MemoryNodeStore::new();
+        add_leaf(&mut mem, [7u8; 32]).unwrap();
+        let cut = cll::checkpoint::cut_checkpoint_legacy(
+            &mem,
+            1,
+            0,
+            "witness-log",
+            "2026-12-21T00:00:00Z",
+            &ml,
+        )
+        .unwrap();
+        let statement = cut.statement.unwrap();
+        let trusted = [LogTrustedKey {
+            log_id: "witness-log".into(),
+            public_key: ml.public_key().to_vec(),
+        }];
+        let elsewhere = [LogTrustedKey {
+            log_id: "another-log".into(),
+            public_key: ml.public_key().to_vec(),
+        }];
+        for url in ["http://127.0.0.1:1", "scrapi+http://127.0.0.1:1"] {
+            for keys in [&[][..], &elsewhere[..]] {
+                let client = client_for(url, keys).unwrap();
+                assert!(
+                    matches!(client.submit(&statement), Err(SubmitError::Untrusted(_))),
+                    "{url}: sent without its key"
+                );
+            }
+            let client = client_for(url, &trusted).unwrap();
+            assert!(client.keyed.is_some());
+            assert!(
+                matches!(client.submit(&statement), Err(SubmitError::Transport(_))),
+                "{url}: not sent under its trusted key"
+            );
+        }
     }
 
     #[test]
@@ -5327,6 +5400,7 @@ mod tests {
             receipt: None,
             permanent: false,
             last_error: None,
+            marks: Default::default(),
         };
         let receipt = |entry_hash: &str, scheme: &str| Receipt {
             bytes: b"stub".to_vec(),

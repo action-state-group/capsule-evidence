@@ -614,3 +614,92 @@ fn a_path_through_a_missing_directory_is_refused_once_it_resolves() {
         .join("ledger.db")
         .exists());
 }
+
+#[test]
+fn an_ml_dsa_stamp_is_bookkeeping_only_under_a_trusted_key() {
+    use capsule_evidence::checkpoint::CheckpointTrustedKey;
+    use capsule_evidence::mldsa::MlDsaSigningKey;
+    use capsule_evidence::sql_ledger::CheckpointOptions;
+    use cll::checkpoint::CheckpointSigner;
+    use ed25519_dalek::SigningKey;
+
+    let force = CheckpointOptions {
+        force: true,
+        ..CheckpointOptions::default()
+    };
+    let ml = MlDsaSigningKey::from_seed(-49, &[5u8; 32]).unwrap();
+    let ed = SigningKey::from_bytes(&[9u8; 32]);
+    let source_dir = tempfile::tempdir().unwrap();
+    let source = open(source_dir.path());
+    source.append(&entry("a")).unwrap();
+    let cut = source
+        .publish_checkpoint(&ml, "public-log", &force)
+        .unwrap()
+        .unwrap();
+    assert_eq!(cut.key_id, CheckpointSigner::key_id(&ml));
+    let stamp = source.entries(0, 10).unwrap().pop().unwrap().record;
+    let line: serde_json::Value = serde_json::from_slice(&stamp.capsule).unwrap();
+    assert_eq!(line["kind"], "checkpoint_stamp");
+
+    // Whether a ledger holding only the stamp has anything due to publish.
+    let due = |ledger: SqlLedger<SqliteEngine>, record: &Record, signer: &dyn CheckpointSigner| {
+        ledger.append(record).unwrap();
+        ledger
+            .publish_checkpoint(signer, "public-log", &force)
+            .unwrap()
+            .is_some()
+    };
+    let trusted = [CheckpointTrustedKey {
+        log_id: "public-log".into(),
+        public_key: ml.public_key().to_vec(),
+    }];
+
+    // Its own signer reads it back: bookkeeping.
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!due(open(dir.path()), &stamp, &ml));
+    // Another signer, the key trusted: bookkeeping.
+    let dir = tempfile::tempdir().unwrap();
+    assert!(!due(
+        open(dir.path()).with_trusted_checkpoint_keys(&trusted),
+        &stamp,
+        &ed
+    ));
+    // Another signer, no key trusted: an entry like any other.
+    let dir = tempfile::tempdir().unwrap();
+    assert!(due(open(dir.path()), &stamp, &ed));
+    // The key trusted for another log: not covered.
+    let elsewhere = [CheckpointTrustedKey {
+        log_id: "another-log".into(),
+        public_key: ml.public_key().to_vec(),
+    }];
+    let dir = tempfile::tempdir().unwrap();
+    assert!(due(
+        open(dir.path()).with_trusted_checkpoint_keys(&elsewhere),
+        &stamp,
+        &ed
+    ));
+
+    // The JSON record's signature changed (its id recomputed), the COSE
+    // statement intact: the record must verify too, as in the Python ledger.
+    let mut forged: cll::checkpoint::CheckpointRecord =
+        serde_json::from_value(line["checkpoint"].clone()).unwrap();
+    let mut signature = hex::decode(&forged.signature).unwrap();
+    signature[0] ^= 1;
+    forged.signature = hex::encode(signature);
+    let mut forged_line = line.clone();
+    forged_line["checkpoint"] = serde_json::to_value(&forged).unwrap();
+    forged_line["capsule_id"] = forged.entry_digest().into();
+    let forged_record = Record {
+        capsule_id: forged.entry_digest(),
+        class: RecordClass::ENTRY,
+        capsule: serde_json::to_vec(&forged_line).unwrap(),
+        producer_envelope: Vec::new(),
+        artifacts: Vec::new(),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    assert!(due(
+        open(dir.path()).with_trusted_checkpoint_keys(&trusted),
+        &forged_record,
+        &ed
+    ));
+}

@@ -12,7 +12,8 @@ use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
 use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
 use capsule_evidence::ledger::Ledger;
 use cll::checkpoint::{
-    checkpoint_to_cose, encode_checkpoint_claims, verify_checkpoint_cose_offline, CheckpointRecord,
+    checkpoint_to_cose_legacy, encode_checkpoint_claims_v01, verify_checkpoint_cose_offline,
+    CheckpointRecord,
 };
 use cll::mmr::{ConsistencyProof, Hash, MemoryNodeStore, NodeReader};
 use ed25519_dalek::SigningKey;
@@ -48,7 +49,7 @@ fn signed_claims(cose: &[u8]) -> Vec<u8> {
     assert!(result.ok, "statement rejected: {:?}", result.errors);
     let decoded = result.decoded.unwrap();
     let prev_peaks = (decoded.prev_size > 0).then_some(decoded.prev_peak_hashes.as_slice());
-    let claims = encode_checkpoint_claims(
+    let claims = encode_checkpoint_claims_v01(
         &decoded.to_checkpoint_record(),
         &decoded.new_peak_hashes,
         prev_peaks,
@@ -148,7 +149,7 @@ fn the_cross_language_cose_checkpoint_vectors_hold() {
         let new_peaks = peaks(cp.mmr_size);
         let prev_peaks = (cp.prev_size > 0).then(|| peaks(cp.prev_size));
         let claims = hex::decode(vector["claims_hex"].as_str().unwrap()).unwrap();
-        let own = checkpoint_to_cose(
+        let own = checkpoint_to_cose_legacy(
             &cp,
             &signing_key,
             &new_peaks,

@@ -31,7 +31,47 @@ struct Mem {
     ticks: i64,
     headerless: bool,
     typeless: bool,
+    /// Cuts with this ML-DSA key instead of `key("log")`.
+    ml_dsa: Option<MlDsa>,
     _dir: tempfile::TempDir,
+}
+
+/// An ML-DSA checkpoint signer: checkpointed-local-log's, as the store's.
+struct MlDsa(cll::checkpoint::MlDsaSigner);
+
+impl MlDsa {
+    fn new() -> Self {
+        MlDsa(
+            cll::checkpoint::MlDsaSigner::from_seed(
+                cll::checkpoint::MlDsaAlgorithm::MlDsa65,
+                &[3u8; 32],
+            )
+            .unwrap(),
+        )
+    }
+}
+
+impl CheckpointSigner for MlDsa {
+    fn sign(
+        &self,
+        message: &[u8],
+    ) -> Result<Vec<u8>, capsule_evidence_store::substrate::SignError> {
+        cll::checkpoint::CheckpointSigner::sign(&self.0, message)
+            .map(|s| s.0)
+            .map_err(|e| capsule_evidence_store::substrate::SignError(e.to_string()))
+    }
+
+    fn key_id(&self) -> String {
+        cll::checkpoint::CheckpointSigner::key_id(&self.0)
+    }
+
+    fn algorithm(&self) -> i64 {
+        cll::checkpoint::CheckpointSigner::algorithm(&self.0)
+    }
+
+    fn public_key(&self) -> Vec<u8> {
+        cll::checkpoint::CheckpointSigner::public_key(&self.0)
+    }
 }
 
 impl Mem {
@@ -48,6 +88,7 @@ impl Mem {
             ticks: 0,
             headerless: false,
             typeless: false,
+            ml_dsa: None,
             _dir: dir,
         }
     }
@@ -108,9 +149,14 @@ impl Mem {
         self.ticks += 1;
         let leaves = self.substrate.leaf_count().unwrap();
         let ts = self.clock();
+        let ed = key("log");
+        let signer: &dyn CheckpointSigner = match &self.ml_dsa {
+            Some(ml) => ml,
+            None => &ed,
+        };
         let prepared = self
             .substrate
-            .prepare_checkpoint(leaves, LOG_ID, &ts, &key("log") as &dyn CheckpointSigner)
+            .prepare_checkpoint(leaves, LOG_ID, &ts, signer)
             .unwrap();
         self.substrate.commit_checkpoint(prepared).unwrap();
     }
@@ -1570,6 +1616,69 @@ mod history_card_2 {
         };
         assert_eq!(positions(&e.artifact).1, vec![0]);
         check_history_card_2(&e.artifact, &e.anchor.digest).unwrap();
+    }
+
+    /// A book whose checkpoints are signed with ML-DSA-65 answers a
+    /// `history_card/2` that evidence-request's keyed check passes under the
+    /// key trusted for the book's log, and under nothing else: the store cuts
+    /// them in the profile's -01 form.
+    #[test]
+    fn an_ml_dsa_card_passes_evidence_requests_keyed_check() {
+        use capsule_evidence_store::staple::check_history_card_2_with_keys;
+        use capsule_evidence_store::substrate::TrustedCheckpointKey;
+        use evidence_request::cll_material::{
+            check_history_card_2_with_keys as er_check, TrustedKey,
+        };
+
+        let mut b = Mem::new();
+        b.ml_dsa = Some(MlDsa::new());
+        b.add("observation", Some("alice"));
+        b.cut();
+        for _ in 0..3 {
+            b.add("observation", Some("alice"));
+            b.cut();
+        }
+        let Reply::Envelope(e) = ask_card(
+            &mut b,
+            &policy(16, 0),
+            "history_card/2",
+            json!({"checkpoints": null}),
+        ) else {
+            panic!("a refusal")
+        };
+        assert_eq!(positions(&e.artifact).1, vec![0, 1, 2, 3]);
+        let public_key = CheckpointSigner::public_key(b.ml_dsa.as_ref().unwrap());
+        let card: Value = serde_json::from_slice(&e.artifact).unwrap();
+        let trusted = |log_id: &str| {
+            vec![TrustedKey {
+                log_id: log_id.into(),
+                public_key: public_key.clone(),
+            }]
+        };
+        assert_eq!(er_check(&card, &e.anchor.digest, &trusted(LOG_ID)), None);
+        assert_eq!(
+            er_check(&card, &e.anchor.digest, &trusted("another-log")),
+            Some("checkpoint_invalid")
+        );
+        assert_eq!(
+            er_check(&card, &e.anchor.digest, &[]),
+            Some("checkpoint_invalid")
+        );
+
+        let ours = |log_id: &str| {
+            vec![TrustedCheckpointKey {
+                log_id: log_id.into(),
+                public_key: public_key.clone(),
+            }]
+        };
+        check_history_card_2_with_keys(&e.artifact, &e.anchor.digest, &ours(LOG_ID)).unwrap();
+        assert!(check_history_card_2_with_keys(
+            &e.artifact,
+            &e.anchor.digest,
+            &ours("another-log")
+        )
+        .is_err());
+        assert!(check_history_card_2(&e.artifact, &e.anchor.digest).is_err());
     }
 
     #[test]

@@ -14,7 +14,7 @@ use std::time::Duration;
 use crate::substrate::{log_trusted_keys, verify_stored_checkpoint, CheckpointTrustedKey};
 use capsule_evidence_artifact::{ArtifactError, Record, RecordClass, Store};
 use cll::checkpoint::{
-    cut_checkpoint, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
+    cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
     TrustedKey as LogTrustedKey,
 };
 use cll::log::{
@@ -317,7 +317,7 @@ fn stamp_signature_holds(
     let statement_holds = checked.ok && checked.decoded.as_ref().is_some_and(agrees);
     match alg {
         -8 | -19 => statement_holds && checkpoint.verify_signature_offline(),
-        -49 | -50 => statement_holds,
+        -49 | -50 => statement_holds && checkpoint.verify_signature_with_keys(trusted),
         _ => false,
     }
 }
@@ -431,7 +431,7 @@ fn build_checkpoint(
     };
     let size = nodes.size();
     let timestamp = crate::timestamp::utc_now_iso8601();
-    let cut = cut_checkpoint(&nodes, size, prev_size, log_id, &timestamp, signer)
+    let cut = cut_checkpoint_legacy(&nodes, size, prev_size, log_id, &timestamp, signer)
         .map_err(|e| SqlLedgerError::Checkpoint(e.to_string()))?;
     let statement = cut
         .statement
@@ -630,11 +630,12 @@ impl<E: Engine> SqlLedger<E> {
         let mut covering: Option<u64> = None;
         for attempt in 0..=MAX_RETRIES {
             let state = self.engine.log().state()?;
-            let covered = covered_by(&state, &self.trusted)?;
+            let trusted = self.trusting(signer, log_id);
+            let covered = covered_by(&state, &trusted)?;
             if covering.is_some_and(|seq| covered >= seq) {
                 return Ok(None);
             }
-            let scan = self.scan_uncovered(&state, covered)?;
+            let scan = self.scan_uncovered(&state, covered, &trusted)?;
             if covering.is_none() {
                 let Some(last) = scan.pending.last() else {
                     return Ok(None);
@@ -650,7 +651,7 @@ impl<E: Engine> SqlLedger<E> {
                 covering = Some(last.0);
             }
             let (checkpoint, statement, next) =
-                build_checkpoint(signer, log_id, &state, &scan.values, &self.trusted)?;
+                build_checkpoint(signer, log_id, &state, &scan.values, &trusted)?;
             match self.commit_checkpoint(&state, &next, &checkpoint, &statement) {
                 Ok(()) => return Ok(Some(checkpoint)),
                 Err(e) if e.retryable() => {
@@ -664,7 +665,25 @@ impl<E: Engine> SqlLedger<E> {
 
     /// The values not yet in the MMR, and `(seq, appended_at millis)` of the
     /// uncovered entries that are not bookkeeping.
-    fn scan_uncovered(&self, state: &State, covered: u64) -> Result<Scan, SqlLedgerError> {
+    /// The trusted checkpoint keys, with `signer`'s own key for `log_id`
+    /// when it signs with ML-DSA: its own stamps are read back.
+    fn trusting(&self, signer: &dyn CheckpointSigner, log_id: &str) -> Vec<LogTrustedKey> {
+        let mut keys = self.trusted.clone();
+        if matches!(signer.algorithm(), -49 | -50) {
+            keys.push(LogTrustedKey {
+                log_id: log_id.to_string(),
+                public_key: signer.public_key(),
+            });
+        }
+        keys
+    }
+
+    fn scan_uncovered(
+        &self,
+        state: &State,
+        covered: u64,
+        trusted: &[LogTrustedKey],
+    ) -> Result<Scan, SqlLedgerError> {
         let total = self.engine.log().entry_count()?;
         let mut after = covered.min(state.indexed_seq);
         let mut scan = Scan::default();
@@ -697,7 +716,7 @@ impl<E: Engine> SqlLedger<E> {
                             )),
                             other => other.into(),
                         })?;
-                    if !is_bookkeeping(&record, &self.trusted) {
+                    if !is_bookkeeping(&record, trusted) {
                         scan.pending
                             .push((entry.seq, entry.appended_at.unix_millis()));
                     }

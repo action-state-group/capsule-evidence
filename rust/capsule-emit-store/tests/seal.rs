@@ -362,8 +362,10 @@ struct Odd {
 }
 
 impl Signer for Odd {
-    fn sign(&self, message: &[u8]) -> Result<[u8; 64], SignError> {
-        Ok(ed25519_dalek::Signer::sign(&self.key, message).to_bytes())
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
+        Ok(ed25519_dalek::Signer::sign(&self.key, message)
+            .to_bytes()
+            .to_vec())
     }
     fn key_id(&self) -> String {
         self.key_id.clone()

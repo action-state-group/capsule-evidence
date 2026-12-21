@@ -266,7 +266,7 @@ fn check_staple_core(
         history_card_chain(&e.artifact, keys)?;
     }
     if derivation == DERIVATION_HISTORY_CARD_2 {
-        check_history_card_2(&e.artifact, pin)?;
+        check_history_card_2_with_keys(&e.artifact, pin, keys)?;
     }
     Ok(StapleCheck {
         derivation: derivation.to_owned(),
@@ -429,6 +429,18 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
 /// is the first checkpoint's, which the reader judges; which receipts count
 /// is the requester's policy.
 pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleError> {
+    check_history_card_2_with_keys(artifact, anchor, &[])
+}
+
+/// [`check_history_card_2`] for a card whose checkpoints are signed with
+/// ML-DSA-65 or ML-DSA-87: they verify only under one of `keys` trusted for
+/// their log (`evidence_request::cll_material::check_history_card_2_with_keys`).
+/// An Ed25519 card is checked as [`check_history_card_2`] checks it.
+pub fn check_history_card_2_with_keys(
+    artifact: &[u8],
+    anchor: &str,
+    keys: &[TrustedCheckpointKey],
+) -> Result<(), StapleError> {
     let bad = |why: &str| StapleError(format!("the history_card/2 {why}"));
     let card = decode_strict(artifact).map_err(|_| bad("is not a JSON object"))?;
     let Some(members) = card.as_object() else {
@@ -486,17 +498,24 @@ pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleE
             )));
         }
     }
-    let first_key = members["history"][0]["checkpoint"]
+    // An Ed25519 first checkpoint names its key: every checkpoint must be
+    // signed by it. Any other is judged under the caller's trusted keys.
+    let first = members["history"][0]["checkpoint"]
         .as_str()
         .and_then(|h| hex::decode(h).ok())
-        .and_then(|raw| {
-            verify_statement(&raw, &[])
-                .verified
-                .decoded
-                .map(|cp| cp.key_id)
-        })
-        .unwrap_or_default();
-    match evidence_request::cll_material::check_history_card_2(&card, anchor, &[first_key]) {
+        .map(|raw| verify_statement(&raw, &[]).verified);
+    let finding = match first {
+        Some(v) if v.ok || keys.is_empty() => {
+            let first_key = v.decoded.map(|cp| cp.key_id).unwrap_or_default();
+            evidence_request::cll_material::check_history_card_2(&card, anchor, &[first_key])
+        }
+        _ => evidence_request::cll_material::check_history_card_2_with_keys(
+            &card,
+            anchor,
+            &crate::substrate::log_trusted_keys(keys),
+        ),
+    };
+    match finding {
         None => Ok(()),
         Some(finding) => Err(bad(&format!("fails {finding}"))),
     }

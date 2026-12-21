@@ -31,7 +31,7 @@ use cll::checkpoint::{
     CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
 };
 use cll::checkpoint::{
-    cut_checkpoint, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
+    cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
     Signature as CllSignature, SignerError, WitnessRecord,
 };
 use cll::mmr::{
@@ -83,16 +83,33 @@ pub trait Substrate {
 /// Signs checkpoint digests. Implemented for a local Ed25519 key; a remote or
 /// hardware signer implements it too.
 pub trait Signer {
-    /// Sign `digest` (the checkpoint's hex digest, as bytes).
-    fn sign(&self, digest: &[u8]) -> Result<[u8; 64], SignError>;
+    /// Sign `message` (the checkpoint's hex digest, or a COSE statement's
+    /// signing input): 64 bytes for Ed25519, the algorithm's length for
+    /// ML-DSA.
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError>;
 
-    /// The signer's key id: the raw Ed25519 public key, hex.
+    /// The signer's key id, hex: the raw Ed25519 public key, or an ML-DSA
+    /// key's SHA-256 COSE Key Thumbprint (RFC 9679).
     fn key_id(&self) -> String;
+
+    /// The COSE algorithm it signs with: -8 (Ed25519, the default), -19,
+    /// -49 (ML-DSA-65) or -50 (ML-DSA-87).
+    fn algorithm(&self) -> i64 {
+        -8
+    }
+
+    /// The raw public key. The default is the hex-decoded `key_id`, which is
+    /// the key for Ed25519; an ML-DSA signer overrides it.
+    fn public_key(&self) -> Vec<u8> {
+        hex::decode(self.key_id()).unwrap_or_default()
+    }
 }
 
 impl Signer for ed25519_dalek::SigningKey {
-    fn sign(&self, digest: &[u8]) -> Result<[u8; 64], SignError> {
-        Ok(ed25519_dalek::Signer::sign(self, digest).to_bytes())
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
+        Ok(ed25519_dalek::Signer::sign(self, message)
+            .to_bytes()
+            .to_vec())
     }
 
     fn key_id(&self) -> String {
@@ -117,6 +134,14 @@ impl CheckpointSigner for SignerAdapter<'_> {
 
     fn key_id(&self) -> String {
         self.0.key_id()
+    }
+
+    fn algorithm(&self) -> i64 {
+        self.0.algorithm()
+    }
+
+    fn public_key(&self) -> Vec<u8> {
+        self.0.public_key()
     }
 }
 
@@ -670,14 +695,15 @@ impl CllSubstrate {
             }
         };
 
-        // The cut is checkpointed-local-log's (`cut_checkpoint`); the root
-        // at `prev_size` was checked above to be the recorded one, so the
-        // cut's `prev_root` is it. This store keeps the JSON record, so it
+        // The cut is checkpointed-local-log's (`cut_checkpoint_legacy`: the
+        // -01 claims the interop profiles read); the root at `prev_size` was
+        // checked above to be the recorded one, so the cut's `prev_root` is
+        // it. This store keeps the JSON record, so it
         // signs the record's digest, and keeps the COSE statement
         // best-effort (`cadence_seconds` omitted, as the Python reference
         // omits it).
         let adapter = SignerAdapter(signer);
-        let cut = cut_checkpoint(
+        let cut = cut_checkpoint_legacy(
             &self.node_store,
             current_size,
             prev_size,
@@ -857,7 +883,7 @@ mod tests {
         timestamp: &str,
         signer: &dyn Signer,
     ) -> (Checkpoint, Vec<u8>) {
-        use cll::checkpoint::checkpoint_to_cose;
+        use cll::checkpoint::checkpoint_to_cose_legacy;
         let current_size = node_count(leaves);
         let (prev_size, prev_root) = s
             .last_checkpoint
@@ -882,7 +908,7 @@ mod tests {
         let prev_peaks = (prev_size > 0).then(|| s.peak_hashes(prev_size).unwrap());
         let proof = (prev_size > 0)
             .then(|| consistency_proof(&s.node_store, prev_size, current_size).unwrap());
-        let cose = checkpoint_to_cose(
+        let cose = checkpoint_to_cose_legacy(
             &cp,
             &adapter,
             &peaks,
@@ -928,7 +954,7 @@ mod tests {
     fn a_failing_signer_refuses_the_cut() {
         struct Failing;
         impl Signer for Failing {
-            fn sign(&self, _: &[u8]) -> Result<[u8; 64], SignError> {
+            fn sign(&self, _: &[u8]) -> Result<Vec<u8>, SignError> {
                 Err(SignError("no key".into()))
             }
             fn key_id(&self) -> String {

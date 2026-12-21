@@ -212,8 +212,11 @@ impl Log {
         index_config.cadence_entries = u64::MAX;
         index_config.cadence_age = Duration::MAX;
         index_config.witness_ids = Vec::new();
+        // The book's checkpoints keep the -01 claims the interop profiles
+        // and the other implementations' shelves read.
         let runner = CheckpointRunner::new(config, store.clone(), key.clone())
-            .map_err(|e| ShelfError::Log(e.to_string()))?;
+            .map_err(|e| ShelfError::Log(e.to_string()))?
+            .with_legacy_claims();
         let indexer = CheckpointRunner::new(index_config, store.clone(), key.clone())
             .map_err(|e| ShelfError::Log(e.to_string()))?;
         Ok(Self {
