@@ -108,6 +108,52 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) {
 	}
 }
 
+// FailureResult is the capsule-cli-result/v1 failure object for err: what
+// capsulectl prints when a command fails without having printed a result (a
+// command that already printed its own result keeps that object's fields and
+// gains only the R1 ones), for a Go surface that is not the CLI
+// (an MCP tool result, an HTTP error body) to return, so the same failure gives
+// the same object on every surface. The keys are exactly:
+//
+//   - spec_version, always "capsule-cli-result/v1";
+//   - error, the text SafeError gives (omitted when it is empty);
+//   - status (INSUFFICIENT or UNRESOLVED: evidence missing) or error_class (a
+//     fault), never both;
+//   - requirement and reason, from stable codes and the built-in wording, never
+//     from the error text;
+//   - retryable and available_actions.
+//
+// The CLI's narration keys (voice, say, ask, attach, hold, wording) and
+// policy are not part of it. policy.name comes from a capsulectl profile, not
+// from err: a caller with a pinned local policy adds it itself. may_proceed is
+// never set.
+//
+// The class follows the error it is given, as the exit code does: build err
+// from the exported sentinels (ErrInput, ErrConflict, ErrPartial, ErrPending,
+// ErrRefused, ErrNoAnswer, ...), InputError and Hint. An unclassified error is
+// operation_failed and a nil err is a caller bug that gets the same fallback
+// (ExitCode(nil) is success: do not call this on success). Malformed wrappers
+// such as Hint(nil, ...) or Summary(nil) panic when SafeError renders them.
+//
+// Disclosure: error and available_actions are what the CLI prints. error
+// carries the text of a Hint, an InputFileError (a caller-supplied path) and a
+// Summary verbatim, anywhere in the wrapped chain (a Hint also prints its class error's
+// text, so never use a raw upstream or driver error as a hint's class), and a
+// bare raw upstream or driver error is masked; available_actions come from a hint in the chain. A
+// surface that must not show them encodes the original error and then redacts
+// error and filters available_actions in the returned map. It does not swap in
+// another error, which can change the class and retryable (a bare ErrPending
+// for one whose action already ran reads as retryable).
+func FailureResult(err error) map[string]any {
+	out := map[string]any{"spec_version": "capsule-cli-result/v1"}
+	// A plugin's own exit has no core line (SafeError is empty): no error key.
+	if msg := SafeError(err); msg != "" {
+		out["error"] = msg
+	}
+	addFailureFields(out, err, nil)
+	return out
+}
+
 // localPolicy is the `policy` field: present only when the selected profile
 // pins a rules checker or check plugin, named by its executable's base name.
 // The record layer never decides may_proceed, so none is set here.

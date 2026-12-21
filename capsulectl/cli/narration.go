@@ -553,16 +553,14 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 		phase = ErrorPhase(cmd)
 		n = NarrateWith(cmd, build)
 	}
-	out := map[string]any{"spec_version": "capsule-cli-result/v1"}
-	// A plugin's own exit has no core line (SafeError is empty): no error key.
-	if msg := SafeError(err); msg != "" {
-		out["error"] = msg
-	}
+	out := FailureResult(err)
 	var policyName string
 	if cmd != nil {
 		policyName, _ = cmd.Flags().GetString("profile")
 	}
-	addFailureFields(out, err, localPolicy(policyName))
+	if policy := localPolicy(policyName); policy != nil {
+		out["policy"] = policy
+	}
 	return Narrate(out, n)
 }
 
