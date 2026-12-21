@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `standard_history/1` answered by the crate's responder
-//! (evidencebook#328), against the vectors Go writes
-//! (`testdata/standard-history-respond/vectors.json`): the same recipe
-//! (keys, clock, records) gives the same reply octets for each case, and a
-//! staple built from the book is one the staple checker accepts.
+//! `standard_history/1` answered by the crate's responder through a
+//! registered [`CardDerivation`] (evidencebook#328, #1624), against the
+//! vectors Go writes (`testdata/standard-history-respond/vectors.json`): the
+//! same recipe (keys, clock, records) gives the same reply octets for each
+//! case. What the card says is the host's: the cards served here are the
+//! fixed ones of `cards.json` beside the vectors, and the registered
+//! function asserts what the store hands it.
 
 use capsule_evidence_store::answer::anchor_digest;
 use capsule_evidence_store::ask::Entry;
@@ -13,10 +15,6 @@ use capsule_evidence_store::respond::{
     respond, CardDerivation, DeriveInput, HeldRecord, RespondOptions, Responder, ResponderPolicy,
     SharePolicy,
 };
-use capsule_evidence_store::standard_history::{
-    controller_class, derive_card, AsOf, Policy, StandardHistoryError, StandardHistorySource,
-    Window,
-};
 use capsule_evidence_store::staple::{
     check_staple, check_staple_with, staple_standard_history, CardCheckError, CardChecker,
     CardState, CardVerdict, PropertyRow,
@@ -24,7 +22,7 @@ use capsule_evidence_store::staple::{
 use capsule_evidence_store_interop::{epoch, Clock, MemBook};
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{parse_reply, Binding, Reply};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 fn vectors() -> Value {
     serde_json::from_str(include_str!(
@@ -69,36 +67,6 @@ fn book(v: &Value) -> MemBook {
     book
 }
 
-/// The test host of Go's `dealsOf`: one deal per `deal_terms` record, its
-/// statement with the record id as the deal and the commit time as the
-/// agreement.
-fn source(v: &Value, holder_kind: &str) -> StandardHistorySource {
-    let digest = v["policy_digest"].as_str().unwrap().to_string();
-    let months = v["policy_months"].as_u64().unwrap();
-    StandardHistorySource {
-        holder_kind: holder_kind.into(),
-        inputs: Box::new(move |_, records| {
-            let deals = records
-                .iter()
-                .filter(|r| r.header["record_type"] == "deal_terms")
-                .map(|r| {
-                    let mut deal = r.header["statement"].clone();
-                    deal["deal"] = json!(r.record.digest);
-                    deal["agreed_at"] = r.header["committed_at"].clone();
-                    deal
-                })
-                .collect();
-            Ok((
-                Policy {
-                    digest: digest.clone(),
-                    window: Window::Months(months),
-                },
-                deals,
-            ))
-        }),
-    }
-}
-
 fn ask(
     book: &mut MemBook,
     responder: &Responder<'_>,
@@ -114,242 +82,43 @@ fn ask(
         .0
 }
 
-#[test]
-fn the_crate_answers_as_go_does() {
-    let v = vectors();
-    for scenario in v["scenarios"].as_array().unwrap() {
-        let mut b = book(&v);
-        let signer = b.signer().clone();
-        let host = source(&v, scenario["holder_kind"].as_str().unwrap());
-        let derivations = Derivations::new();
-        let policy = ResponderPolicy {
-            refusal_policy: capsule_evidence_store::respond::RefusalPolicy::Specific,
-            ..Default::default()
-        };
-        let responder = Responder {
-            signer: &signer,
-            derivations: &derivations,
-            policy: &policy,
-            standard_history: scenario["source"].as_bool().unwrap().then_some(&host),
-            card_derivation: None,
-        };
-        let pin = anchor_digest(&b.cut().unwrap());
-        assert_eq!(pin, scenario["pin"], "{}", scenario["name"]);
-        for case in scenario["cases"].as_array().unwrap() {
-            let name = format!("{}/{}", scenario["name"], case["name"]);
-            let requester = case["requester"].as_str().filter(|r| !r.is_empty());
-            let reply = ask(
-                &mut b,
-                &responder,
-                case["request"].as_str().unwrap(),
-                requester,
-            );
-            assert_eq!(
-                String::from_utf8(reply.clone()).unwrap(),
-                case["reply"].as_str().unwrap(),
-                "{name}"
-            );
-            match parse_reply(&reply, Binding::Json).unwrap() {
-                Reply::Envelope(e) => {
-                    assert_eq!(case["outcome"], "artifact", "{name}");
-                    assert_eq!(
-                        String::from_utf8(e.artifact).unwrap(),
-                        case["artifact"].as_str().unwrap()
-                    );
-                }
-                Reply::Refusal(r) => assert_eq!(case["outcome"], r["reason"], "{name}"),
-            }
-        }
-    }
+/// The fixed card of `cards.json` for a holder kind (Go's `testCard` reads
+/// the same file): its anchor is the vectors' pin.
+fn card_of(kind: &str) -> Vec<u8> {
+    let cards: Value = serde_json::from_str(include_str!(
+        "../../../go/store/testdata/standard-history-respond/cards.json"
+    ))
+    .unwrap();
+    cards[kind].as_str().unwrap().as_bytes().to_vec()
 }
 
-#[test]
-fn a_stranger_never_reaches_the_hosts_inputs() {
-    let v = vectors();
-    let mut b = book(&v);
-    let signer = b.signer().clone();
-    let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let counted = reads.clone();
-    let inner = source(&v, "person");
-    let host = StandardHistorySource {
-        holder_kind: "person".into(),
-        inputs: Box::new(move |anchor, records| {
-            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            (inner.inputs)(anchor, records)
-        }),
-    };
-    let derivations = Derivations::new();
-    let policy = ResponderPolicy {
-        refusal_policy: capsule_evidence_store::respond::RefusalPolicy::Specific,
-        ..Default::default()
-    };
-    let responder = Responder {
-        signer: &signer,
-        derivations: &derivations,
-        policy: &policy,
-        standard_history: Some(&host),
-        card_derivation: None,
-    };
-    let pin = anchor_digest(&b.cut().unwrap());
-    let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
-    );
-    let refused = ask(&mut b, &responder, &request, None);
-    assert!(matches!(
-        parse_reply(&refused, Binding::Json).unwrap(),
-        Reply::Refusal(r) if r["reason"] == "not_authorized"
-    ));
-    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 0);
-    let answered = ask(&mut b, &responder, &request, Some("mallory"));
-    assert!(matches!(
-        parse_reply(&answered, Binding::Json).unwrap(),
-        Reply::Envelope(_)
-    ));
-    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 1);
-}
-
-#[test]
-fn inputs_that_make_no_standard_card_are_an_error_never_a_card() {
-    let v = vectors();
-    let mut b = book(&v);
-    let signer = b.signer().clone();
-    let host = StandardHistorySource {
-        holder_kind: "person".into(),
-        inputs: Box::new(|_, _| Err(StandardHistoryError("no inputs".into()))),
-    };
-    let derivations = Derivations::new();
-    let policy = ResponderPolicy {
-        refusal_policy: capsule_evidence_store::respond::RefusalPolicy::Specific,
-        ..Default::default()
-    };
-    let responder = Responder {
-        signer: &signer,
-        derivations: &derivations,
-        policy: &policy,
-        standard_history: Some(&host),
-        card_derivation: None,
-    };
-    let pin = anchor_digest(&b.cut().unwrap());
-    let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
-    );
-    let opts = RespondOptions {
-        authenticated_requester: Some("carol"),
-        policy: SharePolicy::default(),
-    };
-    let err = respond(&mut b, &responder, request.as_bytes(), Binding::Json, &opts).unwrap_err();
-    assert!(err.to_string().contains("no inputs"), "{err}");
-}
-
-#[test]
-fn a_responder_with_an_invalid_holder_kind_answers_nothing() {
-    let v = vectors();
-    let mut b = book(&v);
-    let signer = b.signer().clone();
-    let host = source(&v, "agent");
-    let derivations = Derivations::new();
-    let policy = ResponderPolicy {
-        refusal_policy: capsule_evidence_store::respond::RefusalPolicy::Specific,
-        ..Default::default()
-    };
-    let responder = Responder {
-        signer: &signer,
-        derivations: &derivations,
-        policy: &policy,
-        standard_history: Some(&host),
-        card_derivation: None,
-    };
-    let opts = RespondOptions {
-        authenticated_requester: Some("carol"),
-        policy: SharePolicy::default(),
-    };
-    let pin = anchor_digest(&b.cut().unwrap());
-    let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
-    );
-    let err = respond(&mut b, &responder, request.as_bytes(), Binding::Json, &opts).unwrap_err();
-    assert!(err.to_string().contains("neither person nor node"), "{err}");
-    assert!(staple_standard_history(&mut b, &responder).is_err());
-}
-
-#[test]
-fn a_source_needs_a_holder_kind() {
-    let v = vectors();
-    assert!(source(&v, "person").validate().is_ok());
-    assert!(source(&v, "node").validate().is_ok());
-    assert!(source(&v, "agent").validate().is_err());
-    assert!(source(&v, "").validate().is_err());
-}
-
-#[test]
-fn a_staple_of_the_standard_card_passes_the_checker() {
-    let v = vectors();
-    let mut b = book(&v);
-    let signer = b.signer().clone();
-    let host = source(&v, "node");
-    let derivations = Derivations::new();
-    let policy = ResponderPolicy {
-        refusal_policy: capsule_evidence_store::respond::RefusalPolicy::Specific,
-        ..Default::default()
-    };
-    let responder = Responder {
-        signer: &signer,
-        derivations: &derivations,
-        policy: &policy,
-        standard_history: Some(&host),
-        card_derivation: None,
-    };
-    let staple = staple_standard_history(&mut b, &responder).unwrap();
-    let holder = hex::encode(signer.verifying_key().to_bytes());
-    let checked = check_staple(&staple.request, &staple.reply, &holder).unwrap();
-    assert_eq!(checked.derivation, "standard_history/1");
-    let card: Value = serde_json::from_slice(&checked.artifact).unwrap();
-    assert_eq!(card["holder_kind"], "node");
-    assert_eq!(card["controller_class"], "node_declared");
-
-    // A responder with no source refuses its own request.
-    let bare = Responder {
-        standard_history: None,
-        ..responder
-    };
-    let err = staple_standard_history(&mut b, &bare).unwrap_err();
-    assert!(err.to_string().contains("refused its own"), "{err}");
-}
-
-/// The host's side of Go's `dealsOf` as a registered derivation: the same
-/// recipe as [`source`], from plain values only.
-fn derivation(v: &Value, holder_kind: &str) -> Box<CardDerivation> {
-    let digest = v["policy_digest"].as_str().unwrap().to_string();
-    let months = v["policy_months"].as_u64().unwrap();
-    let kind = holder_kind.to_string();
+/// A host's registration over the fixed card for `kind`. It asserts what the
+/// store hands it: the anchor's wire pin, the profile times of the anchor
+/// and of the first checkpoint, and the servable records the anchor covers
+/// in log order (the vectors' entries, then the book's own `index_root`s).
+fn derivation(kind: &str, pin: String, record_types: Vec<String>) -> Box<CardDerivation> {
+    let card = card_of(kind);
     Box::new(move |input: &DeriveInput| {
-        let deals: Vec<Value> = input
+        assert_eq!(input.anchor, pin);
+        assert!(
+            input.first_checkpoint_time <= input.anchor_time,
+            "{} after {}",
+            input.first_checkpoint_time,
+            input.anchor_time
+        );
+        assert!(input.first_checkpoint_time.ends_with('Z'));
+        let types: Vec<&str> = input
             .records
             .iter()
-            .filter(|r: &&HeldRecord| r.header["record_type"] == "deal_terms")
-            .map(|r| {
-                let mut deal = r.header["statement"].clone();
-                deal["deal"] = json!(r.record.digest);
-                deal["agreed_at"] = r.header["committed_at"].clone();
-                deal
-            })
+            .map(|r: &HeldRecord| r.header["record_type"].as_str().unwrap())
             .collect();
-        let as_of = AsOf {
-            anchor: input.anchor.clone(),
-            anchor_time: input.anchor_time.clone(),
-            first_checkpoint_time: input.first_checkpoint_time.clone(),
-        };
-        let policy = Policy {
-            digest: digest.clone(),
-            window: Window::Months(months),
-        };
-        Ok(derive_card(
-            &kind,
-            controller_class(&kind)?,
-            &as_of,
-            &policy,
-            &deals,
-        )?)
+        // The book's own entries first, in log order, then the index roots
+        // the book sealed itself.
+        assert!(types.starts_with(&record_types.iter().map(String::as_str).collect::<Vec<_>>()));
+        assert!(types[record_types.len()..]
+            .iter()
+            .all(|t| *t == "index_root"));
+        Ok(card.clone())
     })
 }
 
@@ -363,9 +132,18 @@ fn responder_with<'a>(
         signer,
         derivations,
         policy,
-        standard_history: None,
         card_derivation,
     }
+}
+
+/// The record types of the vectors' entries, in log order.
+fn record_types(v: &Value) -> Vec<String> {
+    v["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["record_type"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 fn specific() -> ResponderPolicy {
@@ -381,9 +159,15 @@ fn a_registered_derivation_answers_the_reply_octets_byte_for_byte() {
     for scenario in v["scenarios"].as_array().unwrap() {
         let mut b = book(&v);
         let signer = b.signer().clone();
-        let host = derivation(&v, scenario["holder_kind"].as_str().unwrap());
         let derivations = Derivations::new();
         let policy = specific();
+        let pin = anchor_digest(&b.cut().unwrap());
+        let host = derivation(
+            scenario["holder_kind"].as_str().unwrap(),
+            pin.clone(),
+            record_types(&v),
+        );
+        // `no-source` registers nothing: the derivation is unsupported.
         let registered = scenario["source"].as_bool().unwrap();
         let responder = responder_with(
             &signer,
@@ -391,7 +175,6 @@ fn a_registered_derivation_answers_the_reply_octets_byte_for_byte() {
             &policy,
             registered.then_some(host.as_ref()),
         );
-        let pin = anchor_digest(&b.cut().unwrap());
         for case in scenario["cases"].as_array().unwrap() {
             let name = format!("{}/{}", scenario["name"], case["name"]);
             let requester = case["requester"].as_str().filter(|r| !r.is_empty());
@@ -424,7 +207,7 @@ fn a_registered_derivation_keeps_the_gate_and_the_octets_check() {
     );
     let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = reads.clone();
-    let inner = derivation(&v, "person");
+    let inner = derivation("person", pin.clone(), record_types(&v));
     let counting: Box<CardDerivation> = Box::new(move |input| {
         counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         inner(input)
@@ -467,7 +250,8 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
     let v = vectors();
     let mut b = book(&v);
     let signer = b.signer().clone();
-    let host = derivation(&v, "node");
+    let pin = anchor_digest(&b.cut().unwrap());
+    let host = derivation("node", pin, record_types(&v));
     let derivations = Derivations::new();
     let policy = specific();
     let responder = responder_with(&signer, &derivations, &policy, Some(host.as_ref()));
@@ -501,7 +285,6 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
     .unwrap();
     assert_eq!(checked.derivation, "standard_history/1");
     assert_eq!(checked.properties, rows);
-    assert!(checked.card_form_checked);
     {
         let seen = seen.lock().unwrap();
         assert_eq!(seen.len(), 1);
@@ -555,13 +338,19 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
     // The staple's own checks still apply before the checker runs.
     let err = check_staple_with(&staple.request, &staple.reply, "someone-else", None).unwrap_err();
     assert!(matches!(err, CardCheckError::Staple(_)), "{err}");
-    // check_staple is unchanged.
-    let plain = check_staple(&staple.request, &staple.reply, &holder).unwrap();
-    assert!(!plain.card_form_checked && plain.properties.is_empty());
+    // check_staple has no checker, so it never passes the card.
+    assert_eq!(
+        check_staple(&staple.request, &staple.reply, &holder).unwrap_err(),
+        CardCheckError::NoCardChecker
+    );
+    // A responder with no registered derivation refuses its own request.
+    let bare = responder_with(&signer, &derivations, &policy, None);
+    let err = staple_standard_history(&mut b, &bare).unwrap_err();
+    assert!(err.to_string().contains("refused its own"), "{err}");
 }
 
 #[test]
-fn a_registered_derivation_wins_over_a_source_and_reads_a_private_member_name() {
+fn a_registered_derivation_may_use_a_member_name_serde_json_reads_as_a_number() {
     let v = vectors();
     let mut b = book(&v);
     let signer = b.signer().clone();
@@ -571,16 +360,11 @@ fn a_registered_derivation_wins_over_a_source_and_reads_a_private_member_name() 
     let request = format!(
         r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
     );
-    // Both set, with distinguishable cards: the registered one answers, and
-    // a card using the member name serde_json's `arbitrary_precision` reads
+    // A card using the member name serde_json's `arbitrary_precision` reads
     // as a number is still one canonical object.
     let registered: Box<CardDerivation> =
         Box::new(|_| Ok(br#"{"$serde_json::private::Number":"1"}"#.to_vec()));
-    let host = source(&v, "node");
-    let responder = Responder {
-        standard_history: Some(&host),
-        ..responder_with(&signer, &derivations, &policy, Some(registered.as_ref()))
-    };
+    let responder = responder_with(&signer, &derivations, &policy, Some(registered.as_ref()));
     let reply = ask(&mut b, &responder, &request, Some("carol"));
     match parse_reply(&reply, Binding::Json).unwrap() {
         Reply::Envelope(e) => assert_eq!(
@@ -609,9 +393,10 @@ fn a_registered_derivation_wins_over_a_source_and_reads_a_private_member_name() 
     }
     let staple = staple_standard_history(&mut b, &responder).unwrap();
     let holder = hex::encode(signer.verifying_key().to_bytes());
-    let checked = check_staple(&staple.request, &staple.reply, &holder);
-    // Only the registered card is stapled: the members check refuses it.
-    assert!(checked.is_err());
+    assert_eq!(
+        check_staple(&staple.request, &staple.reply, &holder).unwrap_err(),
+        CardCheckError::NoCardChecker
+    );
     let accept: Box<CardChecker> = Box::new(|_, _| {
         Ok(CardVerdict {
             state: CardState::Accept,

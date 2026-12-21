@@ -291,7 +291,6 @@ fn run(
         signer: &signer,
         derivations: &derivations,
         policy,
-        standard_history: None,
         card_derivation: None,
     };
     let opts = RespondOptions {
@@ -796,7 +795,6 @@ fn a_malformed_request_is_refused_signed_and_leaves_no_record() {
             signer: &signer,
             derivations: &derivations,
             policy: &policy,
-            standard_history: None,
             card_derivation: None,
         };
         let (octets, sealed) = respond(
@@ -1161,7 +1159,6 @@ fn an_invalid_share_policy_is_an_error_not_a_refusal() {
         signer: &signer,
         derivations: &derivations,
         policy: &policy,
-        standard_history: None,
         card_derivation: None,
     };
     let bad = SharePolicy {
@@ -1189,7 +1186,6 @@ fn respond_raw(b: &mut Mem, policy: &ResponderPolicy, request: &[u8], who: Optio
         signer: &signer,
         derivations: &derivations,
         policy,
-        standard_history: None,
         card_derivation: None,
     };
     let opts = RespondOptions {
@@ -1282,7 +1278,6 @@ fn a_book_without_headers_is_an_error_not_a_leak() {
         signer: &signer,
         derivations: &derivations,
         policy: &policy,
-        standard_history: None,
         card_derivation: None,
     };
     let request = req(json!({"record": ids[0]}), json!({"expected_pin": b.pin(1)}));
@@ -1308,7 +1303,6 @@ fn an_unreadable_clock_is_an_error() {
         signer: &signer,
         derivations: &derivations,
         policy: &policy,
-        standard_history: None,
         card_derivation: None,
     };
     let opts = RespondOptions {
@@ -1332,7 +1326,6 @@ fn a_header_without_a_record_type_is_an_error_too() {
         signer: &signer,
         derivations: &derivations,
         policy: &policy,
-        standard_history: None,
         card_derivation: None,
     };
     let request = req(json!({"record": ids[0]}), json!({"expected_pin": b.pin(1)}));
@@ -1387,7 +1380,6 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
         signer: &signer,
         derivations: &derivations,
         policy: &policy,
-        standard_history: None,
         card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
@@ -1427,7 +1419,6 @@ fn a_history_card_staple_is_not_counted_by_the_limiter() {
         signer: &signer,
         derivations: &derivations,
         policy: &policy,
-        standard_history: None,
         card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
@@ -1591,7 +1582,6 @@ mod history_card_2 {
             signer: &signer,
             derivations: &derivations,
             policy: &policy,
-            standard_history: None,
             card_derivation: None,
         };
         let holder = hex::encode(signer.verifying_key().to_bytes());
@@ -1704,7 +1694,6 @@ fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
             signer: &signer,
             derivations: &derivations,
             policy: &policy,
-            standard_history: None,
             card_derivation: None,
         };
         let request = serde_json::to_vec(&json!({

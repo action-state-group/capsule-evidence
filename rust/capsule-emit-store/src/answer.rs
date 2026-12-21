@@ -86,8 +86,10 @@ pub const DEFAULT_HISTORY_WINDOW: usize = 16;
 pub const MIN_HISTORY_WINDOW: usize = 1;
 pub const MAX_HISTORY_WINDOW: usize = evidence_request::history_card::MAX_WINDOW as usize;
 
-/// The registered token of the standard card ([`crate::standard_history`]).
-pub const DERIVATION_STANDARD_HISTORY: &str = crate::standard_history::DERIVATION;
+/// The registered token of the standard card (agent-action-capsule
+/// `spec/standard-history-v0.md`): a plain string, since what the card means
+/// is the host's ([`crate::respond::CardDerivation`]).
+pub const DERIVATION_STANDARD_HISTORY: &str = "standard_history/1";
 
 /// The most records (or checkpoints) one answer carries, whatever `limit` a
 /// caller passes: answer a larger subject with a `policy_declined` refusal.

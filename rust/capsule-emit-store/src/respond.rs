@@ -22,8 +22,6 @@ use crate::ask::{profile_time, Book, Entry, Sealed};
 use crate::derivation::{Derivations, Registered};
 use crate::record::{record_types, EpistemicType};
 use crate::request::SubjectKind;
-pub use crate::standard_history::HeldRecord;
-use crate::standard_history::StandardHistorySource;
 use crate::store::{CheckpointedLog, RecordSource};
 use crate::substrate::StatedCheckpoint;
 use ed25519_dalek::SigningKey;
@@ -301,6 +299,15 @@ pub enum RespondError {
     Sign(String),
 }
 
+/// A servable record the anchor covers, as a registered [`CardDerivation`]
+/// reads it: the record and its header's members (`record_type`,
+/// `committed_at`, `statement` and the rest).
+#[derive(Clone, Debug)]
+pub struct HeldRecord {
+    pub record: Record,
+    pub header: serde_json::Map<String, Value>,
+}
+
 /// What a registered [`CardDerivation`] derives a `standard_history/1` card
 /// from, all in plain values so a host needs neither
 /// [`StatedCheckpoint`](crate::substrate::StatedCheckpoint) nor the store's
@@ -331,19 +338,15 @@ pub type CardDerivation =
 /// What a responder is configured with besides the book: who signs, the
 /// registered derivations and the cost policy.
 ///
-/// With `standard_history` set, the responder answers `standard_history/1`
+/// With `card_derivation` set, the responder answers `standard_history/1`
 /// over the `full_history` subject to any authenticated requester, whatever
-/// the share policy's tier (never to a stranger); without it that
-/// derivation is `derivation_unsupported` (Go's `Config.StandardHistory`).
-///
-/// With `card_derivation` set, the responder answers the same token through
-/// the host's function instead, under the same gate; it wins over
-/// `standard_history` when both are set (Go's registered `CardDerivation`).
+/// the share policy's tier (never to a stranger), through the host's
+/// function; without it that derivation is `derivation_unsupported`
+/// (Go's registered `CardDerivation`).
 pub struct Responder<'a> {
     pub signer: &'a SigningKey,
     pub derivations: &'a Derivations,
     pub policy: &'a ResponderPolicy,
-    pub standard_history: Option<&'a StandardHistorySource>,
     pub card_derivation: Option<&'a CardDerivation>,
 }
 
@@ -370,11 +373,6 @@ pub fn respond<B: Book + CheckpointedLog>(
     opts: &RespondOptions<'_>,
 ) -> Result<(Vec<u8>, Option<Sealed>), RespondError> {
     opts.policy.validate()?;
-    if let Some(source) = responder.standard_history {
-        source
-            .validate()
-            .map_err(|e| RespondError::Invalid(e.to_string()))?;
-    }
     let now_text = book.now();
     if parse_utc(&now_text).is_none() {
         return Err(RespondError::Invalid(format!(
@@ -472,8 +470,7 @@ impl Run<'_, '_> {
             relationship,
             share: &self.opts.policy,
             derivations: self.responder.derivations,
-            standard_history: self.responder.standard_history.is_some()
-                || self.responder.card_derivation.is_some(),
+            standard_history: self.responder.card_derivation.is_some(),
             uniform: policy.refusal_policy == RefusalPolicy::Uniform,
         };
         let mut view = View::of(book)?;
@@ -548,12 +545,10 @@ impl Run<'_, '_> {
         };
         let standard_card = if !is_standard_history(&req) {
             None
-        } else if let Some(derive) = self.responder.card_derivation {
-            Some(registered_card(derive, &view, anchor_at, &leaves)?)
         } else {
             self.responder
-                .standard_history
-                .map(|source| standard_card(source, &view, anchor_at, &leaves))
+                .card_derivation
+                .map(|derive| registered_card(derive, &view, anchor_at, &leaves))
                 .transpose()?
         };
         let book: &B = book;
@@ -647,24 +642,6 @@ fn registered_card(
         ));
     }
     Ok(card)
-}
-
-/// The `standard_history/1` card as of the serving anchor, from the host's
-/// inputs over the servable records it covers (Go `standardHistoryCard`).
-fn standard_card(
-    source: &StandardHistorySource,
-    view: &View<'_>,
-    anchor_at: usize,
-    leaves: &[u64],
-) -> Result<Vec<u8>, RespondError> {
-    let held = held_records(view, leaves)?;
-    source
-        .card(
-            &view.checkpoints[anchor_at],
-            &view.checkpoints[0].checkpoint.timestamp,
-            &held,
-        )
-        .map_err(|e| RespondError::Invalid(e.to_string()))
 }
 
 fn is_history_card(req: &Request) -> bool {
