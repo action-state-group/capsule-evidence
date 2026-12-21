@@ -791,7 +791,7 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		// Not started at all (removed, or no longer executable, since
 		// discovery): the operator needs the plugin's name, not the generic
 		// failure line.
-		return errors.Join(Hint(errPluginStopped, fmt.Sprintf("plugin %s could not be started; check it with `capsulectl plugin ls`", info.Name)), errPluginNotStarted, err)
+		return errors.Join(HintActions(errPluginStopped, fmt.Sprintf("plugin %s could not be started; check it with `capsulectl plugin ls`", info.Name), actionPluginLs), errPluginNotStarted, err)
 	}
 	return nil
 }

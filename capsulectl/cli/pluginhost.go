@@ -309,7 +309,7 @@ func refusedPluginError(name string, refused []refusedPlugin) error {
 			if !namesItsFix(r.Reason) {
 				msg += refusalNextStep(name, r.Reason)
 			}
-			return pluginRefusal{InputError(msg)}
+			return pluginRefusal{InputErrorActions(msg, actionPluginLs)}
 		}
 	}
 	return nil

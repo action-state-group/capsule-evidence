@@ -21,7 +21,7 @@ func DecodeJSONPreserveNumbers(label string, raw []byte, v any) error {
 	d.UseNumber()
 	d.DisallowUnknownFields()
 	if e := d.Decode(v); e != nil {
-		return InputError(jsonDecodeReason(label, e))
+		return jsonDecodeError(label, e)
 	}
 	var extra any
 	if d.Decode(&extra) != io.EOF {

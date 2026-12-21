@@ -97,7 +97,7 @@ func selectedProfile(c *cobra.Command) (Profile, error) {
 		name = inheritedProfile()
 	}
 	if name == "" {
-		return Profile{}, InputError(refusedCommand(c) + " needs --profile NAME (see `capsulectl profile list`)")
+		return Profile{}, InputErrorActions(refusedCommand(c)+" needs --profile NAME (see `capsulectl profile list`)", actionProfileList)
 	}
 	p, err := LoadProfile(name)
 	if err != nil {
@@ -140,9 +140,9 @@ func unknownCommandError(root *cobra.Command, name string, err error) error {
 	if e != nil || !commandWord.MatchString(word) {
 		if plugin {
 			// The word is not echoed, but the plugin's verbs are still the answer.
-			return InputError("unknown command" + pluginVerbsHint(root) + "; " + help)
+			return InputErrorActions("unknown command"+pluginVerbsHint(root)+"; "+help, actionHelp)
 		}
-		return InputError("unknown command; " + help)
+		return InputErrorActions("unknown command; "+help, actionHelp)
 	}
 	msg := fmt.Sprintf("unknown command %q", word)
 	if word == "version" {
@@ -154,15 +154,15 @@ func unknownCommandError(root *cobra.Command, name string, err error) error {
 	if plugin {
 		// An installed plugin's own tree: the plugin is here, so say which
 		// verbs it has instead of telling the user to install it.
-		return InputError(msg + pluginVerbsHint(root) + "; " + help)
+		return InputErrorActions(msg+pluginVerbsHint(root)+"; "+help, actionHelp)
 	}
 	if word == "presentation" {
 		// The page renderer's own commands (capsule-cli#719).
 		msg += "; presentation build and list are the presentation plugin's: install it with `capsulectl plugin install ./capsulectl-presentation` (the capsulectl-presentation file of the release that carries this capsulectl)"
-		return InputError(msg + "; " + help)
+		return InputErrorActions(msg+"; "+help, actionHelp)
 	}
 	msg += "; a plugin's verb needs its plugin: `capsulectl plugin ls` lists the installed ones and `capsulectl plugin install ./<plugin file>` installs one"
-	return InputError(msg + "; " + help)
+	return InputErrorActions(msg+"; "+help, actionPluginLs, actionHelp)
 }
 
 // pluginVerbsHint lists the verbs of an installed plugin's own tree, for
@@ -187,13 +187,13 @@ func flagError(c *cobra.Command, err error) error {
 	msg := err.Error()
 	switch {
 	case flagUnknown.MatchString(msg):
-		return InputError(fmt.Sprintf("%s has no flag %s; see --help", refusedCommand(c), flagUnknown.FindStringSubmatch(msg)[1]))
+		return InputErrorActions(fmt.Sprintf("%s has no flag %s; see --help", refusedCommand(c), flagUnknown.FindStringSubmatch(msg)[1]), actionHelp)
 	case flagNoValue.MatchString(msg):
 		return InputError(fmt.Sprintf("flag %s needs a value", flagNoValue.FindStringSubmatch(msg)[1]))
 	case flagBadValue.MatchString(msg):
-		return InputError(fmt.Sprintf("flag %s has a value of the wrong type; see --help for what it takes", flagBadValue.FindStringSubmatch(msg)[1]))
+		return InputErrorActions(fmt.Sprintf("flag %s has a value of the wrong type; see --help for what it takes", flagBadValue.FindStringSubmatch(msg)[1]), actionHelp)
 	default:
-		return InputError(refusedCommand(c) + ": a flag could not be parsed; see --help")
+		return InputErrorActions(refusedCommand(c)+": a flag could not be parsed; see --help", actionHelp)
 	}
 }
 
@@ -271,6 +271,11 @@ func InputError(reason string) error { return Hint(ErrInput, reason) }
 type hintError struct {
 	class   error
 	message string
+	// actions are the local commands the message names, in the words
+	// available_actions carries them. Only a producer that wrote the message
+	// sets them; they are never read back out of message text, which can quote
+	// a caller's input.
+	actions []string
 }
 
 func (h *hintError) Error() string { return h.message }
@@ -279,6 +284,57 @@ func (h *hintError) Unwrap() error { return h.class }
 // hint wraps a non-secret, actionable message under an error class (ErrInput
 // or ErrConflict), which still decides the exit code.
 func Hint(class error, message string) error { return &hintError{class: class, message: message} }
+
+// The local commands a hint can offer in available_actions (R2.1: installed
+// capabilities only; each is a built-in verb of capsulectl).
+const (
+	actionProfileList = "profile list"
+	actionPluginLs    = "plugin ls"
+	actionStoreInit   = "store init"
+	actionHelp        = "help"
+)
+
+// HintActions is Hint for a message that names the local commands in actions,
+// which the failure object then offers in available_actions.
+func HintActions(class error, message string, actions ...string) error {
+	return &hintError{class: class, message: message, actions: actions}
+}
+
+// InputErrorActions is InputError for a reason that names local commands.
+func InputErrorActions(reason string, actions ...string) error {
+	return HintActions(ErrInput, reason, actions...)
+}
+
+// hintActions collects the actions of the hints in err's chain, in order and
+// without repeats.
+func hintActions(err error) []string {
+	var out []string
+	seen := map[string]bool{}
+	var walk func(error)
+	walk = func(e error) {
+		switch x := e.(type) {
+		case nil:
+			return
+		case *hintError:
+			for _, a := range x.actions {
+				if !seen[a] {
+					seen[a] = true
+					out = append(out, a)
+				}
+			}
+		}
+		switch x := e.(type) {
+		case interface{ Unwrap() []error }:
+			for _, c := range x.Unwrap() {
+				walk(c)
+			}
+		case interface{ Unwrap() error }:
+			walk(x.Unwrap())
+		}
+	}
+	walk(err)
+	return out
+}
 
 // refusedCommand names c in a refusal: its path below the root, since the
 // error line already starts with the program's name ("capsulectl: get needs
@@ -311,7 +367,7 @@ func refusedCommand(c *cobra.Command) string {
 
 func NoArgs(c *cobra.Command, args []string) error {
 	if len(args) != 0 {
-		return InputError(fmt.Sprintf("%s takes no positional arguments (got %d); every input is a --flag, see --help", refusedCommand(c), len(args)))
+		return InputErrorActions(fmt.Sprintf("%s takes no positional arguments (got %d); every input is a --flag, see --help", refusedCommand(c), len(args)), actionHelp)
 	}
 	return nil
 }
@@ -921,7 +977,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 					top = top.Parent()
 				}
 				if hidden[top.Name()] && !(os.Getenv(pageLineEnv) != "" && pageLineCommands[top.Name()]) {
-					return InputError(fmt.Sprintf("%s is not a command of %s; run `%s --help` for its commands", top.Name(), root.DisplayName(), root.DisplayName()))
+					return InputErrorActions(fmt.Sprintf("%s is not a command of %s; run `%s --help` for its commands", top.Name(), root.DisplayName(), root.DisplayName()), actionHelp)
 				}
 				return nil
 			}

@@ -568,7 +568,7 @@ const producerKeyFlagUsage = "Ed25519 public key (hex) to declare in the produce
 func bundleLog(c *cobra.Command, p Profile, use, root string) (Profile, error) {
 	if p.HasOwnedStore() {
 		if p.LogOwner() == runningPlugin {
-			return p, InputError("this profile's store is owned by this plugin: build its bundle with the plugin's own flags (see --help)")
+			return p, InputErrorActions("this profile's store is owned by this plugin: build its bundle with the plugin's own flags (see --help)", actionHelp)
 		}
 		return p, InputError("this profile's store is owned by the " + p.LogOwner() + " plugin: its bundles come from that plugin")
 	}
