@@ -37,7 +37,12 @@ let capsule = seal(&input)?; // `capsule["capsule_id"]` is set
 | `verify` | offline verification: the reference verifier's Class 1 checks (`agent_action_capsule::verify`, including the id and chain parent), then the signed statement's signature and its binding to the capsule |
 | `sequence` | per-counterparty sequence numbers and the gap check |
 
-The `verify_capsule` binary verifies one capsule and statement offline.
+The `verify_capsule` binary verifies one capsule and statement offline:
+`verify_capsule <capsule.json> <statement.cose> <pubkey.pem> [ledger_dir]`. The
+public key is an SPKI PEM of an Ed25519, ML-DSA-65 or ML-DSA-87 key
+(`keys::ml_dsa_public_key_pem` writes the ML-DSA form, RFC 9881); the statement's
+algorithm must match it. With a `ledger_dir`, a flat ledger holding that
+producer's ML-DSA lines opens under the same key.
 
 ## Producing Capsules without a ledger (`produce`)
 
