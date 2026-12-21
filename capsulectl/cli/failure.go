@@ -73,8 +73,10 @@ func classifyFailure(err error) failureShape {
 // addFailureFields adds the R1 fields to out. requirement and reason come
 // from stable codes and the built-in wording pack, never from the error text
 // (SafeError can carry a caller's file path or a hint), so no hostile bytes
-// reach them. available_actions come only from local policy; this change
-// configures none, so it is always an empty list. It never sets `error` and
+// reach them. available_actions are the local commands the producer of a hint
+// named in its own message (Hint's actions), never read back out of the text,
+// so a caller's input that quotes a command offers nothing; a failure with no
+// such hint has an empty list. It never sets `error` and
 // never overwrites a field the producer already set.
 func addFailureFields(out map[string]any, err error, policy map[string]any) {
 	shape := classifyFailure(err)
@@ -96,7 +98,11 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) {
 	}
 	set("reason", reason)
 	set("retryable", shape.retryable)
-	set("available_actions", []any{})
+	actions := []any{}
+	for _, a := range hintActions(err) {
+		actions = append(actions, map[string]any{"action": a})
+	}
+	set("available_actions", actions)
 	if policy != nil {
 		set("policy", policy)
 	}

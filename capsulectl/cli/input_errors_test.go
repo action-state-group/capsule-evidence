@@ -119,9 +119,9 @@ func TestNoGenericInputErrors(t *testing.T) {
 							mark(call.Args[0])
 						}
 					}
-				case "inputError", "hint":
+				case "inputError", "hint", "inputErrorActions", "hintActions":
 					reasonArg := call.Args[0]
-					if callee == "hint" {
+					if callee == "hint" || callee == "hintActions" {
 						for _, a := range call.Args {
 							mark(a)
 						}
@@ -186,7 +186,7 @@ func startsWithReason(e ast.Expr) bool {
 		return true
 	}
 	call, ok := e.(*ast.CallExpr)
-	return ok && (exprName(call.Fun) == "inputError" || exprName(call.Fun) == "hint")
+	return ok && (exprName(call.Fun) == "inputError" || exprName(call.Fun) == "hint" || exprName(call.Fun) == "inputErrorActions" || exprName(call.Fun) == "hintActions")
 }
 
 // exprName names an expression the way the checks above spell it. The
@@ -206,6 +206,10 @@ func exprName(e ast.Expr) string {
 		return "inputError"
 	case "Hint":
 		return "hint"
+	case "InputErrorActions":
+		return "inputErrorActions"
+	case "HintActions":
+		return "hintActions"
 	}
 	return name
 }

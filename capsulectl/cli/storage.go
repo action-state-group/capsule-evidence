@@ -321,7 +321,7 @@ type logOpenError struct{ error }
 func (e *logOpenError) Unwrap() error { return e.error }
 
 func notInitialized(missing string) error {
-	return Hint(errStoreNotInitialized, missing+"; check that the profile names the intended store and log, then run `capsulectl store init` with a writable profile for this store")
+	return HintActions(errStoreNotInitialized, missing+"; check that the profile names the intended store and log, then run `capsulectl store init` with a writable profile for this store", actionStoreInit)
 }
 
 // missingTable reports that a sqlite or mysql query named a table the store
@@ -593,7 +593,7 @@ func openTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target, err e
 				return nil, err
 			}
 		} else if _, statErr := os.Stat(dsn); statErr != nil {
-			err = InputError("jsonl storage directory does not exist; run 'store init'")
+			err = InputErrorActions("jsonl storage directory does not exist; run 'store init'", actionStoreInit)
 			return nil, err
 		}
 	}

@@ -119,7 +119,7 @@ func DecodeJSONAs(label string, raw []byte, v any) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if e := d.Decode(v); e != nil {
-		return InputError(jsonDecodeReason(label, e))
+		return jsonDecodeError(label, e)
 	}
 	var extra any
 	if d.Decode(&extra) != io.EOF {
@@ -134,11 +134,27 @@ var jsonUnknownField = regexp.MustCompile(`^json: unknown field "([^"]*)"$`)
 // name, the mistyped field with the type it takes, or where the syntax breaks.
 // It never repeats a value from the input, only field names and positions.
 func jsonDecodeReason(in string, err error) string {
+	reason, _ := jsonDecode(in, err)
+	return reason
+}
+
+// jsonDecodeError is the input error for a JSON decode failure; it offers
+// help only when the reason sends the reader to --help.
+func jsonDecodeError(in string, err error) error {
+	reason, help := jsonDecode(in, err)
+	if help {
+		return InputErrorActions(reason, actionHelp)
+	}
+	return InputError(reason)
+}
+
+// jsonDecode is jsonDecodeReason, and whether the reason names --help.
+func jsonDecode(in string, err error) (string, bool) {
 	var syntax *json.SyntaxError
 	var typed *json.UnmarshalTypeError
 	switch {
 	case errors.As(err, &syntax):
-		return fmt.Sprintf("%s is not valid JSON: the syntax breaks at byte %d", in, syntax.Offset)
+		return fmt.Sprintf("%s is not valid JSON: the syntax breaks at byte %d", in, syntax.Offset), false
 	case errors.As(err, &typed):
 		field := typed.Field
 		if field == "" {
@@ -150,13 +166,13 @@ func jsonDecodeReason(in string, err error) string {
 		if words := strings.Fields(typed.Value); len(words) > 0 {
 			kind = words[0]
 		}
-		return fmt.Sprintf("%s: field %s must be %s, not %s", in, field, jsonTypeName(typed.Type), kind)
+		return fmt.Sprintf("%s: field %s must be %s, not %s", in, field, jsonTypeName(typed.Type), kind), false
 	case jsonUnknownField.MatchString(err.Error()):
-		return fmt.Sprintf("%s has a field this command does not accept: %q (run the command with --help to see the fields it accepts)", in, jsonUnknownField.FindStringSubmatch(err.Error())[1])
+		return fmt.Sprintf("%s has a field this command does not accept: %q (run the command with --help to see the fields it accepts)", in, jsonUnknownField.FindStringSubmatch(err.Error())[1]), true
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return in + " is empty or ends before its JSON value is complete"
+		return in + " is empty or ends before its JSON value is complete", false
 	default:
-		return in + " could not be read as this command's JSON format (see --help)"
+		return in + " could not be read as this command's JSON format (see --help)", true
 	}
 }
 
@@ -225,7 +241,7 @@ func ReadBundleInput(path string) ([]byte, error) { return readInputCapped(path,
 
 func readInputCapped(path string, limit int) ([]byte, error) {
 	if path == "" {
-		return nil, InputError("an input file is required: pass the command's file flag (see --help)")
+		return nil, InputErrorActions("an input file is required: pass the command's file flag (see --help)", actionHelp)
 	}
 	f, e := os.Open(path)
 	if e != nil {

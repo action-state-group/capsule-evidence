@@ -306,8 +306,10 @@ func refusedPluginError(name string, refused []refusedPlugin) error {
 			msg := fmt.Sprintf("the capsulectl-%s plugin at %s is refused: %s", name, terminalSafe(r.Path), terminalSafe(r.Reason))
 			// A reason that ends in "fix: <command>" already names the next step, and the
 			// command is pasted from the end of the line, so nothing follows it.
+			// plugin ls is named only by the next step, not by a reason that
+			// ends in its own fix.
 			if !namesItsFix(r.Reason) {
-				msg += refusalNextStep(name, r.Reason)
+				return pluginRefusal{InputErrorActions(msg+refusalNextStep(name, r.Reason), actionPluginLs)}
 			}
 			return pluginRefusal{InputError(msg)}
 		}
