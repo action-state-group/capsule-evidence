@@ -72,7 +72,10 @@ impl Cadence {
         if tick.checkpoint_size == 0 {
             return Err(ShelfError::NotFound(format!("tick {n} is not finished")));
         }
-        let at = Checkpoint::from_statement(&tick.checkpoint)?;
+        let at = Checkpoint::from_statement_with_keys(
+            &tick.checkpoint,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         let db = self.shelf.shared().db();
         let first: Vec<u8> = db
             .query_row(
@@ -82,7 +85,10 @@ impl Cadence {
             )
             .optional()?
             .ok_or_else(|| ShelfError::Corrupt("the cadence has no finished tick".into()))?;
-        let first = Checkpoint::from_statement(&first)?;
+        let first = Checkpoint::from_statement_with_keys(
+            &first,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         let mut stmt = db.prepare(
             "SELECT j.key, MAX(json_extract(j.value, '$.size')) FROM cadence_ticks AS t, json_each(t.leaves, '$.deals') AS j
              WHERE t.tick <= ? AND t.checkpoint_size > 0
@@ -119,7 +125,10 @@ impl evidence_request::envelope::Signer for EnvelopeSigner<'_> {
     }
 
     fn sign(&self, message: &[u8]) -> Result<[u8; 64], String> {
-        self.0.sign(message).map_err(|e| e.to_string())
+        // The profile's envelope is Ed25519's.
+        let signature = self.0.sign(message).map_err(|e| e.to_string())?;
+        <[u8; 64]>::try_from(signature)
+            .map_err(|_| "the shelf's signer is not an Ed25519 key".into())
     }
 }
 
@@ -169,7 +178,10 @@ impl Cadence {
                     "tick {i} is unfinished before tick {n}"
                 )));
             }
-            chain.push(Checkpoint::from_statement(&tick.checkpoint)?);
+            chain.push(Checkpoint::from_statement_with_keys(
+                &tick.checkpoint,
+                &self.shelf.shared().trusted_checkpoint_keys,
+            )?);
         }
         let anchor = chain.last().expect("n >= 1 and tick n is finished");
         let anchor_digest = hex::encode(Sha256::digest(&anchor.statement));

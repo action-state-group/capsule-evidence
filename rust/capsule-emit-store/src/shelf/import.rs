@@ -154,14 +154,18 @@ impl Cadence {
         // held witnessed tick is never re-checked.
         let verify = |tick: &CadenceTick| -> Result<(), ShelfError> {
             let receipt = tick.receipt.as_ref().expect("checked above");
-            let check =
-                check_witness_receipt(&tick.checkpoint, receipt, self.cfg.witnesses.as_ref())
-                    .map_err(|e| {
-                        ShelfError::Invalid(format!(
-                            "witnessed legacy tick at entry {}: {e}",
-                            tick.entry_seq
-                        ))
-                    })?;
+            let check = check_witness_receipt(
+                &tick.checkpoint,
+                receipt,
+                self.cfg.witnesses.as_ref(),
+                &self.shelf.shared().trusted_checkpoint_keys,
+            )
+            .map_err(|e| {
+                ShelfError::Invalid(format!(
+                    "witnessed legacy tick at entry {}: {e}",
+                    tick.entry_seq
+                ))
+            })?;
             if check.state != WITNESS_VERIFIED {
                 return Err(ShelfError::Invalid(format!(
                     "witnessed legacy tick at entry {}: its receipt is {}: {}",
@@ -289,7 +293,11 @@ impl Cadence {
         tx.commit()?;
         // The witnessed ticks imported keep their receipts in shelf_receipts
         // too (Go `ImportLegacy`).
-        backfill_receipts(&mut db, self.cfg.witnesses.as_ref())?;
+        backfill_receipts(
+            &mut db,
+            self.cfg.witnesses.as_ref(),
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         super::prune::prune_backlog(&mut db, 0);
         Ok(())
     }

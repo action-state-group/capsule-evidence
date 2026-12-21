@@ -31,7 +31,47 @@ struct Mem {
     ticks: i64,
     headerless: bool,
     typeless: bool,
+    /// Cuts with this signer instead of `key("log")`.
+    signer: Option<Box<dyn CheckpointSigner>>,
     _dir: tempfile::TempDir,
+}
+
+/// An ML-DSA checkpoint signer: checkpointed-local-log's, as the store's.
+struct MlDsa(cll::checkpoint::MlDsaSigner);
+
+impl MlDsa {
+    fn new() -> Self {
+        MlDsa(
+            cll::checkpoint::MlDsaSigner::from_seed(
+                cll::checkpoint::MlDsaAlgorithm::MlDsa65,
+                &[3u8; 32],
+            )
+            .unwrap(),
+        )
+    }
+}
+
+impl CheckpointSigner for MlDsa {
+    fn sign(
+        &self,
+        message: &[u8],
+    ) -> Result<Vec<u8>, capsule_evidence_store::substrate::SignError> {
+        cll::checkpoint::CheckpointSigner::sign(&self.0, message)
+            .map(|s| s.0)
+            .map_err(|e| capsule_evidence_store::substrate::SignError(e.to_string()))
+    }
+
+    fn key_id(&self) -> String {
+        cll::checkpoint::CheckpointSigner::key_id(&self.0)
+    }
+
+    fn algorithm(&self) -> i64 {
+        cll::checkpoint::CheckpointSigner::algorithm(&self.0)
+    }
+
+    fn public_key(&self) -> Vec<u8> {
+        cll::checkpoint::CheckpointSigner::public_key(&self.0)
+    }
 }
 
 impl Mem {
@@ -48,6 +88,7 @@ impl Mem {
             ticks: 0,
             headerless: false,
             typeless: false,
+            signer: None,
             _dir: dir,
         }
     }
@@ -108,9 +149,14 @@ impl Mem {
         self.ticks += 1;
         let leaves = self.substrate.leaf_count().unwrap();
         let ts = self.clock();
+        let ed = key("log");
+        let signer: &dyn CheckpointSigner = match &self.signer {
+            Some(s) => s.as_ref(),
+            None => &ed,
+        };
         let prepared = self
             .substrate
-            .prepare_checkpoint(leaves, LOG_ID, &ts, &key("log") as &dyn CheckpointSigner)
+            .prepare_checkpoint(leaves, LOG_ID, &ts, signer)
             .unwrap();
         self.substrate.commit_checkpoint(prepared).unwrap();
     }
@@ -1570,6 +1616,122 @@ mod history_card_2 {
         };
         assert_eq!(positions(&e.artifact).1, vec![0]);
         check_history_card_2(&e.artifact, &e.anchor.digest).unwrap();
+    }
+
+    /// An Ed25519 signer that names its algorithm -19 (CLL -04's "Ed25519").
+    struct Ed19(SigningKey);
+
+    impl CheckpointSigner for Ed19 {
+        fn sign(
+            &self,
+            message: &[u8],
+        ) -> Result<Vec<u8>, capsule_evidence_store::substrate::SignError> {
+            CheckpointSigner::sign(&self.0, message)
+        }
+
+        fn key_id(&self) -> String {
+            CheckpointSigner::key_id(&self.0)
+        }
+
+        fn algorithm(&self) -> i64 {
+            -19
+        }
+    }
+
+    /// A card of -19 checkpoints passes as a -8 one does, pinned to the first
+    /// checkpoint's key with no key given; a card whose later checkpoint
+    /// another key signs does not.
+    #[test]
+    fn an_ed25519_minus_19_card_passes_under_its_first_key() {
+        let mut b = Mem::new();
+        b.signer = Some(Box::new(Ed19(key("log"))));
+        b.add("observation", Some("alice"));
+        b.cut();
+        b.add("observation", Some("alice"));
+        b.cut();
+        let ask_it = |b: &mut Mem| {
+            let Reply::Envelope(e) = ask_card(
+                b,
+                &policy(16, 0),
+                "history_card/2",
+                json!({"checkpoints": null}),
+            ) else {
+                panic!("a refusal")
+            };
+            e
+        };
+        let e = ask_it(&mut b);
+        assert_eq!(positions(&e.artifact).1, vec![0, 1]);
+        check_history_card_2(&e.artifact, &e.anchor.digest).unwrap();
+
+        b.signer = Some(Box::new(Ed19(key("other"))));
+        b.add("observation", Some("alice"));
+        b.cut();
+        let e = ask_it(&mut b);
+        assert!(check_history_card_2(&e.artifact, &e.anchor.digest).is_err());
+    }
+
+    /// A book whose checkpoints are signed with ML-DSA-65 answers a
+    /// `history_card/2` that evidence-request's keyed check passes under the
+    /// key trusted for the book's log, and under nothing else: the store cuts
+    /// them in the profile's -01 form.
+    #[test]
+    fn an_ml_dsa_card_passes_evidence_requests_keyed_check() {
+        use capsule_evidence_store::staple::check_history_card_2_with_keys;
+        use capsule_evidence_store::substrate::TrustedCheckpointKey;
+        use evidence_request::cll_material::{
+            check_history_card_2_with_keys as er_check, TrustedKey,
+        };
+
+        let mut b = Mem::new();
+        b.signer = Some(Box::new(MlDsa::new()));
+        b.add("observation", Some("alice"));
+        b.cut();
+        for _ in 0..3 {
+            b.add("observation", Some("alice"));
+            b.cut();
+        }
+        let Reply::Envelope(e) = ask_card(
+            &mut b,
+            &policy(16, 0),
+            "history_card/2",
+            json!({"checkpoints": null}),
+        ) else {
+            panic!("a refusal")
+        };
+        assert_eq!(positions(&e.artifact).1, vec![0, 1, 2, 3]);
+        let public_key = b.signer.as_ref().unwrap().public_key();
+        let card: Value = serde_json::from_slice(&e.artifact).unwrap();
+        let trusted = |log_id: &str| {
+            vec![TrustedKey {
+                log_id: log_id.into(),
+                public_key: public_key.clone(),
+            }]
+        };
+        assert_eq!(er_check(&card, &e.anchor.digest, &trusted(LOG_ID)), None);
+        assert_eq!(
+            er_check(&card, &e.anchor.digest, &trusted("another-log")),
+            Some("checkpoint_invalid")
+        );
+        assert_eq!(
+            er_check(&card, &e.anchor.digest, &[]),
+            Some("checkpoint_invalid")
+        );
+
+        let ours = |log_id: &str| {
+            vec![TrustedCheckpointKey {
+                log_id: log_id.into(),
+                public_key: public_key.clone(),
+            }]
+        };
+        check_history_card_2_with_keys(&e.artifact, &e.anchor.digest, &ours(LOG_ID)).unwrap();
+        assert!(check_history_card_2_with_keys(
+            &e.artifact,
+            &e.anchor.digest,
+            &ours("another-log")
+        )
+        .is_err());
+        assert!(check_history_card_2(&e.artifact, &e.anchor.digest).is_err());
     }
 
     #[test]

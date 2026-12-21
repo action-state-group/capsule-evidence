@@ -14,6 +14,7 @@ use super::store;
 use super::time::Time;
 use super::tree::{padding_record_id, random_position, TickLeaf, TickLeaves, CADENCE_DEPTH};
 use super::{Shelf, ShelfError, ShelfState};
+use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use agent_action_capsule::witness;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
@@ -158,13 +159,14 @@ pub struct WitnessCheck {
 /// Verify `receipt` for the signed cadence checkpoint `statement` under
 /// `directory` with AAC's verifier (Go `checkWitnessReceipt`); the shelf
 /// keeps no verifier of its own. An error means the statement itself does
-/// not verify.
+/// not verify: an ML-DSA statement verifies only under one of `keys`.
 pub(crate) fn check_witness_receipt(
     statement: &[u8],
     receipt: &WitnessReceipt,
     directory: Option<&Value>,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<WitnessCheck, ShelfError> {
-    verify_witness_receipt(statement, receipt, directory).map(|(check, _)| check)
+    verify_witness_receipt(statement, receipt, directory, keys).map(|(check, _)| check)
 }
 
 /// What a verified receipt gives beside its check (Go `verifiedReceipt`):
@@ -185,10 +187,16 @@ pub(crate) fn verify_witness_receipt(
     statement: &[u8],
     receipt: &WitnessReceipt,
     directory: Option<&Value>,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<(WitnessCheck, VerifiedReceipt), ShelfError> {
-    let verified = cll::checkpoint::verify_checkpoint_cose_offline(statement);
+    // An Ed25519 statement is also checked strictly; an ML-DSA one verified
+    // under a trusted key (`keyed`) has no Ed25519 signature to check.
+    let read = verify_statement(statement, keys);
+    let verified = read.verified;
     let decoded = match verified.decoded {
-        Some(d) if verified.ok && crate::ed25519::statement_verifies(statement) => d,
+        Some(d) if verified.ok && (read.keyed || crate::ed25519::statement_verifies(statement)) => {
+            d
+        }
         _ => {
             return Err(ShelfError::Corrupt(
                 "the cadence checkpoint statement does not verify".into(),
@@ -347,7 +355,8 @@ impl Shelf {
         )?);
         // A witnessed tick whose receipt shelf_receipts lacks gets it now;
         // the cadence is the shelf's only once that is done (Go `Cadence`).
-        backfill_receipts(&mut self.shared().db(), cfg.witnesses.as_ref())?;
+        let keys = self.shared().trusted_checkpoint_keys.clone();
+        backfill_receipts(&mut self.shared().db(), cfg.witnesses.as_ref(), &keys)?;
         state.cadence = Some((cfg.log_id.clone(), log.clone()));
         Ok(Cadence {
             shelf: self.clone(),
@@ -634,9 +643,13 @@ impl Cadence {
                 "tick {n} is not finished, so no witness has seen its root"
             )));
         }
-        let (check, verified) =
-            verify_witness_receipt(&tick.checkpoint, &receipt, self.cfg.witnesses.as_ref())
-                .map_err(|e| ShelfError::Corrupt(format!("tick {n}: {e}")))?;
+        let (check, verified) = verify_witness_receipt(
+            &tick.checkpoint,
+            &receipt,
+            self.cfg.witnesses.as_ref(),
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )
+        .map_err(|e| ShelfError::Corrupt(format!("tick {n}: {e}")))?;
         if check.state == WITNESS_INVALID {
             return Err(ShelfError::Invalid(format!(
                 "tick {n}'s witness receipt is rejected: {}",

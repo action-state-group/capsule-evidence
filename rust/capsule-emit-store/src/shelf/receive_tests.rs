@@ -51,6 +51,7 @@ fn open_shelf(path: &Path, receive: ReceiveConfig) -> Shelf {
         developer: String::new(),
         signer: Arc::new(signer),
         checkpoint_key: key("checkpoint"),
+        trusted_checkpoint_keys: Vec::new(),
         originals: Arc::new(originals),
         now: Some(Arc::new(tick_time)),
         authenticated_indexes: None,

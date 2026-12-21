@@ -29,6 +29,7 @@ use super::log::Checkpoint;
 use super::stamp_proof::StampProof;
 use super::store::write_tx;
 use super::{Shelf, ShelfError, Time};
+use crate::substrate::TrustedCheckpointKey;
 use cll::mmr;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use std::collections::btree_map::Entry;
@@ -838,6 +839,7 @@ fn check_held_proofs(
     p: &PrefixState,
     now: &str,
     changes: &mut ChangeSet,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<(), ShelfError> {
     let proofs: Vec<(u64, Vec<u8>)> = {
         let mut stmt = tx.prepare(
@@ -849,7 +851,7 @@ fn check_held_proofs(
         rows.collect::<Result<_, _>>()?
     };
     for (size, statement) in proofs {
-        let cp = Checkpoint::from_statement(&statement)?;
+        let cp = Checkpoint::from_statement_with_keys(&statement, keys)?;
         if cp.entries > p.counted.len() as u64 {
             continue;
         }
@@ -1290,7 +1292,7 @@ impl Shelf {
             for (k, was) in &before {
                 let prefix = received_prefix(tx, k)?;
                 // Held proofs the prefix now reaches are checked against it.
-                check_held_proofs(tx, k, &prefix, now, changes)?;
+                check_held_proofs(tx, k, &prefix, now, changes, &self.shared().trusted_checkpoint_keys)?;
                 let after = read_log_state(tx, k)?;
                 report(was, &after, changes);
                 if *k == key {

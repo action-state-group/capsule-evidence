@@ -382,7 +382,9 @@ fn producer_envelope(capsule_id: &str, signer: &dyn Signer) -> Result<Vec<u8>, S
     let protected = producer_protected(&public_key);
     let id = hex::decode(capsule_id).expect("a SHA-256 hex digest decodes");
     let to_be_signed = ed25519::to_be_signed(&protected, &id);
-    let signature = signer.sign(&to_be_signed)?;
+    // A producer envelope is Ed25519's: any other signature length is refused.
+    let signature = <[u8; 64]>::try_from(signer.sign(&to_be_signed)?)
+        .map_err(|_| invalid("the producer envelope's signer is not an Ed25519 key"))?;
     if !ed25519::verify(&public_key, &to_be_signed, &signature) {
         return Err(invalid(
             "the signer's signature does not verify under its key id",

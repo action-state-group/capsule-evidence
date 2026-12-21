@@ -24,6 +24,7 @@ use crate::shelf_facts::{
     entry_id, BookFact, Opening, ENTRY_KIND_FORMAT_SWITCH, ENTRY_KIND_STAMP, FACT_KIND_BOOK,
     FACT_KIND_JOURNAL,
 };
+use crate::substrate::TrustedCheckpointKey;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use cll::mmr;
@@ -343,7 +344,10 @@ impl Cadence {
                 "tick {n} is not a finished stamp"
             )));
         }
-        let anchor = Checkpoint::from_statement(&tick.checkpoint)?;
+        let anchor = Checkpoint::from_statement_with_keys(
+            &tick.checkpoint,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         let mut out = Handover {
             v: 1,
             log_id: self.cfg.log_id.clone(),
@@ -457,8 +461,14 @@ impl Cadence {
             }
             if let Some(prev) = last.get(f.log.as_str()) {
                 if f.size > prev.size {
-                    let older = Checkpoint::from_statement(statement_of(prev)?)?;
-                    let newer = Checkpoint::from_statement(statement_of(f)?)?;
+                    let older = Checkpoint::from_statement_with_keys(
+                        statement_of(prev)?,
+                        &self.shelf.shared().trusted_checkpoint_keys,
+                    )?;
+                    let newer = Checkpoint::from_statement_with_keys(
+                        statement_of(f)?,
+                        &self.shelf.shared().trusted_checkpoint_keys,
+                    )?;
                     let log = self.shelf.cadence_log_locked(&mut state, &f.log)?;
                     let proof = log.log().prove_consistency(&older, &newer)?;
                     out.consistency.push(HandoverConsistency {
@@ -539,12 +549,13 @@ fn verify_witnessed_checkpoints(
     anchor: &Checkpoint,
     tree: &mmr::MemoryNodeStore,
     pinned_key: &str,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<(), String> {
     let mut seen: HashSet<&[u8]> = HashSet::new();
     seen.insert(&h.anchor);
     for (i, w) in h.witnessed.iter().enumerate() {
         let i = i + 1;
-        let cp = Checkpoint::from_statement(&w.checkpoint)
+        let cp = Checkpoint::from_statement_with_keys(&w.checkpoint, keys)
             .map_err(|e| format!("witnessed checkpoint {i} does not verify: {e}"))?;
         if cp.key_id != pinned_key || cp.log_id != h.log_id {
             return Err(format!(
@@ -661,10 +672,22 @@ pub fn verify_handover(
     pinned_key: &str,
     witnesses: Option<&Value>,
 ) -> Result<HandoverResult, ShelfError> {
+    verify_handover_with_keys(h, pinned_key, witnesses, &[])
+}
+
+/// [`verify_handover`] for a holder whose checkpoints are signed with
+/// ML-DSA-65 or ML-DSA-87 (`pinned_key` then its key id, the thumbprint):
+/// they verify only under one of `keys` trusted for their log.
+pub fn verify_handover_with_keys(
+    h: &Handover,
+    pinned_key: &str,
+    witnesses: Option<&Value>,
+    keys: &[TrustedCheckpointKey],
+) -> Result<HandoverResult, ShelfError> {
     fn bad<T>(m: String) -> Result<T, ShelfError> {
         Err(ShelfError::Invalid(format!("handover: {m}")))
     }
-    let anchor = match Checkpoint::from_statement(&h.anchor) {
+    let anchor = match Checkpoint::from_statement_with_keys(&h.anchor, keys) {
         Ok(a) => a,
         Err(e) => return bad(format!("the anchor does not verify: {e}")),
     };
@@ -741,7 +764,7 @@ pub fn verify_handover(
     }
     let mut statements: HashMap<String, Checkpoint> = HashMap::new();
     for b in &h.book_checkpoints {
-        let cp = match Checkpoint::from_statement(b) {
+        let cp = match Checkpoint::from_statement_with_keys(b, keys) {
             Ok(cp) => cp,
             Err(e) => return bad(format!("a book checkpoint does not verify: {e}")),
         };
@@ -820,7 +843,7 @@ pub fn verify_handover(
                     None => untied.push(f.book_id.clone()),
                     Some(t) => {
                         if let Err(e) =
-                            verify_tie(t, &f, cp, h, &tree, marker, pinned_key, witnesses)
+                            verify_tie(t, &f, cp, h, &tree, marker, pinned_key, witnesses, keys)
                         {
                             return bad(format!("the tie of {}: {e}", f.book_id));
                         }
@@ -844,7 +867,7 @@ pub fn verify_handover(
     if coverage == 0 {
         return bad("the migration's stamp is not in the handover".into());
     }
-    if let Err(e) = verify_witnessed_checkpoints(h, &anchor, &tree, pinned_key) {
+    if let Err(e) = verify_witnessed_checkpoints(h, &anchor, &tree, pinned_key, keys) {
         return bad(e);
     }
     if let Some(id) = ties.keys().next() {
@@ -856,7 +879,7 @@ pub fn verify_handover(
     // Only a receipt that gives a registration time gives the witnessed
     // level (§2.7).
     let witnessed = h.receipts.iter().any(|r| {
-        verify_witness_receipt(&h.anchor, r, witnesses)
+        verify_witness_receipt(&h.anchor, r, witnesses, keys)
             .is_ok_and(|(c, v)| c.state == WITNESS_VERIFIED && v.registered_at.is_some())
     });
     Ok(HandoverResult {

@@ -114,12 +114,14 @@ the same CLL backend's state, where an Evidence Bundle producer
 other method works as on the flat layout, and the same sealing sequence gives
 the same capsule IDs and checkpoint roots on both.
 
-With these dependencies:
+With these dependencies, where `cll` is the checkpointed-local-log line
+capsule-evidence itself depends on (0.9 for 0.0.19; 0.13 from the release
+that signs checkpoints with ML-DSA):
 
 ```toml
-capsule-evidence = "0.0.17"
-cll = { package = "checkpointed-local-log", version = "0.8.0", features = ["sqlite"] }
-capsule-evidence-artifact = { version = "0.0.5", features = ["sqlite"] }
+capsule-evidence = "0.0.19"
+cll = { package = "checkpointed-local-log", version = "0.9.0", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.7", features = ["sqlite"] }
 rusqlite = "0.40"
 ```
 
@@ -160,11 +162,15 @@ whose ML-DSA signer is none of them makes it `UntrustedSigner`.
 `verify::verify_offline_with_key` checks a statement under a key of any of
 the three algorithms (`verify_offline` keeps its Ed25519 key).
 
-Checkpoints are still signed with Ed25519: the checkpointed-local-log crate
-signs only Ed25519 so far
-([checkpointed-local-log#372](https://github.com/action-state-group/checkpointed-local-log/issues/372)),
-and stored checkpoints are read without candidate keys
-([#1065](https://github.com/action-state-group/capsule-evidence/issues/1065)).
+An `MlDsaSigningKey` also signs checkpoints (`CheckpointSigner`; COSE -49
+or -50, its key id the SHA-256 COSE Key Thumbprint even for a CNSA 2.0 key).
+An ML-DSA checkpoint names its key only by that thumbprint, so a stored one is
+read only under a key the caller trusts for its log id:
+`CheckpointCadenceConfig::trusted_keys`, or
+`SqlLedger::with_trusted_checkpoint_keys`. The signers given to `load_log` and
+the signer of a cut are trusted for their own log. Every checkpoint keeps the
+draft -01 claims form the AAC interop profiles read. An Ed25519 checkpoint
+still needs no trusted key.
 Evidence Request replies and refusals are Ed25519 by that profile's
 encoding.
 

@@ -26,9 +26,12 @@
 //! [`CllSubstrate::commit_checkpoint`] persists it. Checkpoint time is the
 //! caller's: coarsening it is a privacy decision of the store, not of the log.
 
-use cll::checkpoint::verify_checkpoint_cose_offline;
 use cll::checkpoint::{
-    checkpoint_to_cose, try_sign_checkpoint_digest, CheckpointRecord as LogCheckpoint,
+    checkpoint_outcome, verify_checkpoint_cose_offline, verify_checkpoint_cose_with_keys,
+    CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
+};
+use cll::checkpoint::{
+    checkpoint_to_cose_legacy, try_sign_checkpoint_digest, CheckpointRecord as LogCheckpoint,
     CheckpointSigner as LogSigner, Signature as LogSignature, SignerError as LogSignerError,
     WitnessRecord as LogWitness,
 };
@@ -77,27 +80,146 @@ pub(crate) fn record_id_from_hex(s: &str) -> Option<RecordId> {
     hex::decode(s).ok()?.try_into().ok()
 }
 
-/// Signs checkpoint digests. Implemented for a local Ed25519 key; a remote or
-/// hardware signer implements it too. Ed25519 only: CLL -04 says a signer
-/// SHOULD use ML-DSA-65, but the checkpointed-local-log crate these
-/// checkpoints are made with signs only Ed25519 so far
-/// (checkpointed-local-log#372).
+/// Signs checkpoints: the JSON record's digest and the COSE statement's
+/// signing input. Implemented for a local Ed25519 key (COSE -8) and a local
+/// ML-DSA-65 or ML-DSA-87 key ([`crate::mldsa::MlDsaSigningKey`], -49 or
+/// -50); a remote or hardware signer implements it too. CLL -04, "Signature
+/// Algorithms and Key Identifiers".
 pub trait CheckpointSigner {
-    /// Sign `digest` (the checkpoint's hex digest, as bytes).
-    fn sign(&self, digest: &[u8]) -> Result<[u8; 64], CheckpointSignError>;
+    /// Sign `message`: the signature's length is the algorithm's (64 bytes
+    /// for Ed25519).
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, CheckpointSignError>;
 
-    /// The signer's key id: the raw Ed25519 public key, hex.
+    /// The signer's key id, hex: the raw Ed25519 public key, or an ML-DSA
+    /// key's SHA-256 COSE Key Thumbprint (RFC 9679).
     fn key_id(&self) -> String;
+
+    /// The COSE algorithm it signs with: -8 (Ed25519, the default), -19,
+    /// -49 (ML-DSA-65) or -50 (ML-DSA-87).
+    fn algorithm(&self) -> i64 {
+        -8
+    }
+
+    /// The raw public key. The default is the hex-decoded `key_id`, which is
+    /// the key for Ed25519; an ML-DSA signer, whose `key_id` is a thumbprint,
+    /// overrides it.
+    fn public_key(&self) -> Vec<u8> {
+        hex::decode(self.key_id()).unwrap_or_default()
+    }
 }
 
 impl CheckpointSigner for ed25519_dalek::SigningKey {
-    fn sign(&self, digest: &[u8]) -> Result<[u8; 64], CheckpointSignError> {
-        Ok(ed25519_dalek::Signer::sign(self, digest).to_bytes())
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, CheckpointSignError> {
+        Ok(ed25519_dalek::Signer::sign(self, message)
+            .to_bytes()
+            .to_vec())
     }
 
     fn key_id(&self) -> String {
         hex::encode(self.verifying_key().to_bytes())
     }
+}
+
+/// An ML-DSA producer key signs checkpoints too. Its checkpoint key id is
+/// always the SHA-256 thumbprint, the only one a checkpoint's 32-byte `kid`
+/// holds, even for a key whose envelopes use the CNSA 2.0 SHA-384 thumbprint
+/// ([`crate::mldsa::MlDsaSigningKey::with_cnsa2`]).
+impl CheckpointSigner for crate::mldsa::MlDsaSigningKey {
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, CheckpointSignError> {
+        crate::cose::ProducerSigner::sign(self, message).map_err(|e| CheckpointSignError(e.0))
+    }
+
+    fn key_id(&self) -> String {
+        let key = crate::cose::ProducerSigner::cose_key(self);
+        hex::encode(
+            agent_action_capsule::cosekey::thumbprint(
+                &key,
+                agent_action_capsule::cosekey::ThumbprintHash::Sha256,
+            )
+            .expect("an AKP key of its own alg has a thumbprint"),
+        )
+    }
+
+    fn algorithm(&self) -> i64 {
+        crate::cose::ProducerSigner::alg(self)
+    }
+
+    fn public_key(&self) -> Vec<u8> {
+        self.public_key().to_vec()
+    }
+}
+
+/// The same key as checkpointed-local-log's own signer, for the APIs that
+/// take one directly, such as [`crate::sql_ledger::SqlLedger::publish_checkpoint`].
+impl LogSigner for crate::mldsa::MlDsaSigningKey {
+    fn sign(&self, message: &[u8]) -> Result<LogSignature, LogSignerError> {
+        SignerAdapter(self).sign(message)
+    }
+
+    fn key_id(&self) -> String {
+        CheckpointSigner::key_id(self)
+    }
+
+    fn algorithm(&self) -> i64 {
+        CheckpointSigner::algorithm(self)
+    }
+
+    fn public_key(&self) -> Vec<u8> {
+        CheckpointSigner::public_key(self)
+    }
+}
+
+/// A public key the caller trusts to sign one log's checkpoints: Ed25519 (32
+/// bytes), ML-DSA-65 (1952 bytes) or ML-DSA-87 (2592 bytes), told apart by
+/// length. An ML-DSA checkpoint names its key only by RFC 9679 thumbprint (its
+/// `kid`), so it verifies only under such a key; the log matches the `kid` to
+/// each key's thumbprint. An Ed25519 checkpoint carries its key as its `kid`
+/// and is read as before, with or without trusted keys.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckpointTrustedKey {
+    /// The log whose checkpoints the key may sign (the checkpoint's `iss`).
+    pub log_id: String,
+    /// The raw public key.
+    pub public_key: Vec<u8>,
+}
+
+impl CheckpointTrustedKey {
+    fn to_log(&self) -> LogTrustedKey {
+        LogTrustedKey {
+            log_id: self.log_id.clone(),
+            public_key: self.public_key.clone(),
+        }
+    }
+}
+
+/// `keys` as the log's trusted keys.
+pub(crate) fn log_trusted_keys(keys: &[CheckpointTrustedKey]) -> Vec<LogTrustedKey> {
+    keys.iter().map(CheckpointTrustedKey::to_log).collect()
+}
+
+/// Verify a stored checkpoint statement. An Ed25519 statement is checked under
+/// its own `kid`, as it always was (a key list would turn that off); one the
+/// offline verifier cannot cover, an ML-DSA statement, is checked under
+/// `keys`. An ML-DSA statement none of `keys` covers does not verify, and its
+/// errors say so.
+pub(crate) fn verify_stored_checkpoint(
+    cose: &[u8],
+    keys: &[LogTrustedKey],
+) -> CoseCheckpointVerification {
+    let offline = verify_checkpoint_cose_offline(cose);
+    if offline.ok || checkpoint_outcome(cose, None) != CheckpointOutcome::NoCoveringKey {
+        return offline;
+    }
+    let mut keyed = verify_checkpoint_cose_with_keys(cose, keys);
+    if !keyed.ok && checkpoint_outcome(cose, Some(keys)) == CheckpointOutcome::NoCoveringKey {
+        keyed.errors.insert(
+            0,
+            "no trusted checkpoint key covers this ML-DSA checkpoint: configure the public key \
+             of its signer for its log id"
+                .into(),
+        );
+    }
+    keyed
 }
 
 /// Why a [`CheckpointSigner`] could not sign.
@@ -109,15 +231,23 @@ pub struct CheckpointSignError(pub String);
 struct SignerAdapter<'a>(&'a dyn CheckpointSigner);
 
 impl LogSigner for SignerAdapter<'_> {
-    fn sign(&self, digest: &[u8]) -> Result<LogSignature, LogSignerError> {
+    fn sign(&self, message: &[u8]) -> Result<LogSignature, LogSignerError> {
         self.0
-            .sign(digest)
+            .sign(message)
             .map(LogSignature)
             .map_err(|e| LogSignerError::Failed(e.0))
     }
 
     fn key_id(&self) -> String {
         self.0.key_id()
+    }
+
+    fn algorithm(&self) -> i64 {
+        self.0.algorithm()
+    }
+
+    fn public_key(&self) -> Vec<u8> {
+        self.0.public_key()
     }
 }
 
@@ -181,7 +311,8 @@ pub struct CheckpointRecord {
     pub prev_root: String,
     pub key_id: String,
     pub timestamp: String,
-    /// Hex Ed25519 signature over [`CheckpointRecord::digest`].
+    /// Hex signature over [`CheckpointRecord::digest`] by the `key_id` key:
+    /// 64 bytes under Ed25519, the algorithm's length under ML-DSA.
     pub signature: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub witnesses: Vec<CheckpointWitness>,
@@ -204,9 +335,17 @@ impl CheckpointRecord {
         self.to_log().digest()
     }
 
-    /// Verify `signature` from this record alone (key from `key_id`).
+    /// Verify `signature` from this record alone (key from `key_id`): Ed25519
+    /// only, since an ML-DSA `key_id` is a thumbprint, not the key.
     pub fn verify_signature_offline(&self) -> bool {
         self.to_log().verify_signature_offline()
+    }
+
+    /// Verify `signature` under one of `keys` trusted for this record's log
+    /// whose key id is `key_id`: Ed25519, ML-DSA-65 or ML-DSA-87.
+    pub fn verify_signature_with_keys(&self, keys: &[CheckpointTrustedKey]) -> bool {
+        self.to_log()
+            .verify_signature_with_keys(&log_trusted_keys(keys))
     }
 
     fn to_log(&self) -> LogCheckpoint {
@@ -522,8 +661,10 @@ impl CllSubstrate {
     /// signature, `log_id`, size, root and peaks) through the checkpoint's
     /// `indexed_seq`. Entries past the state are folded in memory. The JSON
     /// checkpoint record is rebuilt from the COSE and signed again by the
-    /// signer the checkpoint names; Ed25519 is deterministic, so it is the
-    /// record first cut. Also returns the leaves the state already indexed
+    /// signer the checkpoint names: under Ed25519, which is deterministic, it
+    /// is the record first cut; under ML-DSA, which is hedged, the signature
+    /// differs and verifies under the same key. An ML-DSA checkpoint is read
+    /// under `trusted`. Also returns the leaves the state already indexed
     /// and the witness rows it holds. Every checkpoint committed from now on
     /// gets a witness row (CLL's `WitnessState`) for each of `witness_ids`,
     /// carrying its COSE bytes.
@@ -532,6 +673,7 @@ impl CllSubstrate {
         log_id: &str,
         ids: &[RecordId],
         signers: &[&dyn CheckpointSigner],
+        trusted: &[LogTrustedKey],
         witness_ids: Vec<String>,
     ) -> Result<(Self, u64, Vec<WitnessState>), SubstrateError> {
         let state = backend.load_cll().log_err()?;
@@ -567,7 +709,7 @@ impl CllSubstrate {
         let (last_checkpoint, last_checkpoint_cose) = match &state.checkpoint {
             None => (None, None),
             Some(cp) => {
-                let record = checked_checkpoint(cp, log_id, &rebuilt, signers)?;
+                let record = checked_checkpoint(cp, log_id, &rebuilt, signers, trusted)?;
                 (Some(record), Some(cp.bytes.clone()))
             }
         };
@@ -714,7 +856,7 @@ impl CllSubstrate {
         } else {
             None
         };
-        let (cose, cose_error) = match checkpoint_to_cose(
+        let (cose, cose_error) = match checkpoint_to_cose_legacy(
             &cp,
             &adapter,
             &new_peak_hashes,
@@ -810,6 +952,7 @@ impl CllSubstrate {
                             receipt: None,
                             permanent: false,
                             last_error: None,
+                            marks: Default::default(),
                         })
                         .collect(),
                 };
@@ -853,9 +996,10 @@ fn checked_checkpoint(
     log_id: &str,
     rebuilt: &MemoryNodeStore,
     signers: &[&dyn CheckpointSigner],
+    trusted: &[LogTrustedKey],
 ) -> Result<CheckpointRecord, SubstrateError> {
     let invalid = |detail: String| SubstrateError::StateInvalid(detail);
-    let verified = verify_checkpoint_cose_offline(&cp.bytes);
+    let verified = verify_stored_checkpoint(&cp.bytes, trusted);
     let decoded = match (verified.ok, verified.decoded) {
         (true, Some(decoded)) => decoded,
         _ => {
@@ -898,6 +1042,17 @@ fn checked_checkpoint(
             key_id: record.key_id.clone(),
         })?;
     record.signature = try_sign_checkpoint_digest(&record, &SignerAdapter(*signer)).log_err()?;
+    // A signer that only claims the stored key id does not sign under it.
+    let holds = match signer.algorithm() {
+        -49 | -50 => record.verify_signature_with_keys(trusted),
+        _ => record.verify_signature_offline(),
+    };
+    if !holds {
+        return Err(invalid(format!(
+            "the signer with key id {} does not sign under that key",
+            record.key_id
+        )));
+    }
     Ok(CheckpointRecord::from_log(record))
 }
 
@@ -1080,7 +1235,7 @@ mod tests {
     fn a_failing_signer_cuts_nothing() {
         struct Refuses;
         impl CheckpointSigner for Refuses {
-            fn sign(&self, _: &[u8]) -> Result<[u8; 64], CheckpointSignError> {
+            fn sign(&self, _: &[u8]) -> Result<Vec<u8>, CheckpointSignError> {
                 Err(CheckpointSignError("key unavailable".into()))
             }
             fn key_id(&self) -> String {

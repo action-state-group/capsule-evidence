@@ -23,7 +23,8 @@
 use crate::answer::{citing_half, profile_time};
 use crate::derivation::{decode_strict, decode_syntax_exact};
 use crate::staple::consistency_holds;
-use cll::checkpoint::{verify_checkpoint_cose_offline, DecodedCheckpointCose};
+use crate::substrate::{verify_statement, TrustedCheckpointKey};
+use cll::checkpoint::DecodedCheckpointCose;
 use cll::mmr::{self, InclusionProof};
 use evidence_request::cll_material::{
     encode_consistency_proof, encode_inclusion_proof, KIND_CHECKPOINT, KIND_CONSISTENCY,
@@ -91,13 +92,25 @@ pub fn derived_inputs(
     request: &Request,
     checkpoint_key: &str,
 ) -> Result<DerivedInputs, SetInclusionError> {
+    derived_inputs_with_keys(envelope, request, checkpoint_key, &[])
+}
+
+/// [`derived_inputs`] whose checkpoint may be signed with ML-DSA-65 or
+/// ML-DSA-87, verified under one of `keys`
+/// ([`verify_set_inclusion_with_keys`]).
+pub fn derived_inputs_with_keys(
+    envelope: &Envelope,
+    request: &Request,
+    checkpoint_key: &str,
+    keys: &[TrustedCheckpointKey],
+) -> Result<DerivedInputs, SetInclusionError> {
     let Some(Derivation::Digest(id)) = &envelope.derivation else {
         return bad("the answer is not to a derivation named by the digest of its definition");
     };
     let answer = check_answer(envelope, request)?;
     let proven = !envelope.verification.is_empty();
     if proven {
-        prove(envelope, &answer, checkpoint_key)?;
+        prove(envelope, &answer, checkpoint_key, keys)?;
     }
     let mut records = Vec::with_capacity(answer.rows.len());
     for (i, row) in answer.rows.iter().enumerate() {
@@ -262,8 +275,21 @@ pub fn verify_set_inclusion(
     request: &Request,
     checkpoint_key: &str,
 ) -> Result<SetInclusion, SetInclusionError> {
+    verify_set_inclusion_with_keys(envelope, request, checkpoint_key, &[])
+}
+
+/// [`verify_set_inclusion`] for a checkpoint signed with ML-DSA-65 or
+/// ML-DSA-87, which names its key only by RFC 9679 thumbprint: it verifies
+/// under one of `keys`, and `checkpoint_key` pins that thumbprint (hex). An
+/// Ed25519 checkpoint is checked as by [`verify_set_inclusion`].
+pub fn verify_set_inclusion_with_keys(
+    envelope: &Envelope,
+    request: &Request,
+    checkpoint_key: &str,
+    keys: &[TrustedCheckpointKey],
+) -> Result<SetInclusion, SetInclusionError> {
     let answer = check_answer(envelope, request)?;
-    prove(envelope, &answer, checkpoint_key)
+    prove(envelope, &answer, checkpoint_key, keys)
 }
 
 /// The material of `envelope` against `answer`'s rows ([`verify_set_inclusion`]).
@@ -271,6 +297,7 @@ fn prove(
     envelope: &Envelope,
     answer: &Answer,
     checkpoint_key: &str,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<SetInclusion, SetInclusionError> {
     let (rows, want) = (&answer.rows, answer.want.as_str());
     let (mut checkpoint, mut consistency): (Option<&[u8]>, Option<&[u8]>) = (None, None);
@@ -299,7 +326,7 @@ fn prove(
     if hex::encode(Sha256::digest(checkpoint)) != want {
         return bad("the checkpoint is not the anchor");
     }
-    let cp = read_signed_checkpoint(checkpoint, checkpoint_key)?;
+    let cp = read_signed_checkpoint(checkpoint, checkpoint_key, keys)?;
     check_freshness_committed(envelope, &cp)?;
     for (i, (row, proof)) in rows.iter().zip(&inclusions).enumerate() {
         let (digest, leaf) = row_leaf(row, i)?;
@@ -335,17 +362,21 @@ fn row_leaf(row: &Value, i: usize) -> Result<(String, u64), SetInclusionError> {
 }
 
 /// A checkpoint read from its signed statement: the signature checked
-/// strictly, the key required to be the pinned one.
+/// strictly (an ML-DSA one under `keys`), the key required to be the pinned
+/// one.
 fn read_signed_checkpoint(
     statement: &[u8],
     pinned_key: &str,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<DecodedCheckpointCose, SetInclusionError> {
-    // The strict signature check comes first (#108): the log crate's own
-    // verification is lenient.
-    if !crate::ed25519::statement_verifies(statement) {
+    let read = verify_statement(statement, keys);
+    // The strict signature check comes first for Ed25519 (#108): the log
+    // crate's own verification is lenient. An ML-DSA statement verified under
+    // a trusted key has no Ed25519 signature.
+    if !read.keyed && !crate::ed25519::statement_verifies(statement) {
         return bad("the checkpoint does not verify");
     }
-    let verified = verify_checkpoint_cose_offline(statement);
+    let verified = read.verified;
     let cp = match verified.decoded {
         Some(cp) if verified.ok => cp,
         _ => return bad("the checkpoint does not verify"),

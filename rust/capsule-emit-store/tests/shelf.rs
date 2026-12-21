@@ -56,6 +56,7 @@ struct Opts {
     held_lock: Option<Box<dyn HeldLock>>,
     lock_timeout: Option<Duration>,
     indexes: Option<Indexes>,
+    trusted_checkpoint_keys: Vec<capsule_evidence_store::substrate::TrustedCheckpointKey>,
 }
 
 impl Default for Opts {
@@ -70,6 +71,7 @@ impl Default for Opts {
             },
             lock_timeout: Some(Duration::from_millis(200)),
             indexes: None,
+            trusted_checkpoint_keys: Vec::new(),
         }
     }
 }
@@ -91,6 +93,7 @@ fn open_with(path: &Path, clock: &Clock, opts: Opts) -> Result<Shelf, ShelfError
         developer: String::new(),
         signer: Arc::new(signer),
         checkpoint_key: key("checkpoint"),
+        trusted_checkpoint_keys: opts.trusted_checkpoint_keys,
         originals: Arc::new(originals),
         now: Some(Arc::new(move || *now.0.lock().unwrap())),
         authenticated_indexes: opts.indexes.map(|i| Arc::new(move |_: &str| i) as _),
@@ -835,6 +838,76 @@ fn a_receipt_that_does_not_verify_witnesses_nothing() {
         cadence.witnessed(9, receipt),
         Err(ShelfError::NotFound(_))
     ));
+}
+
+/// A legacy tick whose cadence checkpoint another writer signed with
+/// ML-DSA-65 imports, and the shelf's history reads it under the key trusted
+/// for the cadence log, and under no other.
+#[test]
+fn an_imported_ml_dsa_tick_reads_only_under_its_trusted_key() {
+    use capsule_evidence_store::substrate::TrustedCheckpointKey;
+    use cll::checkpoint::{CheckpointSigner as _, MlDsaAlgorithm, MlDsaSigner};
+
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Clock::new();
+    let source = open(&dir.path().join("source.db"), &clock);
+    let source_cadence = source.cadence(cadence_config(&[])).unwrap();
+    source
+        .host_log("legacy/x", true)
+        .unwrap()
+        .write(|s| -> Result<(), ShelfError> {
+            s.log
+                .append(&cll::log::AppendInput {
+                    value: vec![9; 32],
+                    appended_at: cll::log::Timestamp::from_unix_millis(0),
+                })
+                .map_err(|e| ShelfError::Log(e.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    let mut t1 = tick(&source_cadence, &clock);
+    source.release().unwrap();
+
+    // The same tick, its cadence checkpoint cut and signed with ML-DSA-65.
+    let ml = MlDsaSigner::from_seed(MlDsaAlgorithm::MlDsa65, &[6u8; 32]).unwrap();
+    let mut nodes = cll::mmr::MemoryNodeStore::new();
+    cll::mmr::add_leaf(&mut nodes, [5u8; 32]).unwrap();
+    let cut = cll::checkpoint::cut_checkpoint_legacy(
+        &nodes,
+        1,
+        0,
+        &cadence_config(&[]).log_id,
+        "2026-12-21T00:00:00Z",
+        &ml,
+    )
+    .unwrap();
+    t1.checkpoint = cut.statement.unwrap();
+    t1.checkpoint_size = 1;
+    let legacy = LegacyCadence {
+        logs: vec!["legacy/x".into()],
+        ticks: vec![t1],
+    };
+    let trusted = |log_id: &str| Opts {
+        trusted_checkpoint_keys: vec![TrustedCheckpointKey {
+            log_id: log_id.into(),
+            public_key: ml.public_key(),
+        }],
+        ..Opts::default()
+    };
+
+    let read = |name: &str, opts: Opts| {
+        let shelf = open_with(&dir.path().join(name), &clock, opts).unwrap();
+        let cadence = shelf.cadence(cadence_config(&[])).unwrap();
+        cadence.import_legacy(&legacy).unwrap();
+        cadence.standard_history_anchor(1).map(|a| a.anchor)
+    };
+    let anchor = read("trusted.db", trusted(&cadence_config(&[]).log_id)).unwrap();
+    assert_eq!(
+        anchor,
+        hex::encode(Sha256::digest(&legacy.ticks[0].checkpoint))
+    );
+    assert!(read("untrusted.db", Opts::default()).is_err());
+    assert!(read("elsewhere.db", trusted("another-log")).is_err());
 }
 
 #[test]

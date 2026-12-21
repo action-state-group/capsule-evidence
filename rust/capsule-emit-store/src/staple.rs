@@ -26,6 +26,7 @@ use crate::canonical::jcs;
 use crate::derivation::decode_strict;
 use crate::respond::{respond, RespondOptions, Responder, ResponderPolicy, SharePolicy};
 use crate::store::CheckpointedLog;
+use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use cll::checkpoint::DecodedCheckpointCose;
 use evidence_request::envelope::{parse_reply, Binding, Reply, PROFILE};
 use evidence_request::request::{self, Coverage, Derivation, Subject};
@@ -157,7 +158,21 @@ pub fn check_staple_with(
     holder: &str,
     checker: Option<&CardChecker>,
 ) -> Result<StapleCheck, CardCheckError> {
-    let mut checked = check_staple_core(request, reply, holder)?;
+    check_staple_with_keys(request, reply, holder, checker, &[])
+}
+
+/// [`check_staple_with`] for a card whose checkpoints are signed with
+/// ML-DSA-65 or ML-DSA-87: each verifies under one of `keys` (an Ed25519
+/// checkpoint is checked as before). A `history_card/2` is checked by
+/// [`check_history_card_2_with_keys`].
+pub fn check_staple_with_keys(
+    request: &[u8],
+    reply: &[u8],
+    holder: &str,
+    checker: Option<&CardChecker>,
+    keys: &[TrustedCheckpointKey],
+) -> Result<StapleCheck, CardCheckError> {
+    let mut checked = check_staple_core(request, reply, holder, keys)?;
     if checked.derivation != DERIVATION_STANDARD_HISTORY
         && checked.derivation != DERIVATION_STANDARD_HISTORY_3
     {
@@ -188,6 +203,7 @@ fn check_staple_core(
     request: &[u8],
     reply: &[u8],
     holder: &str,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<StapleCheck, StapleError> {
     let req = match request::parse_json(request) {
         Ok(req) => req,
@@ -246,10 +262,10 @@ fn check_staple_core(
     }
     if derivation == DERIVATION_HISTORY_CARD {
         history_card_form(&e.artifact, pin)?;
-        history_card_chain(&e.artifact)?;
+        history_card_chain(&e.artifact, keys)?;
     }
     if derivation == DERIVATION_HISTORY_CARD_2 {
-        check_history_card_2(&e.artifact, pin)?;
+        check_history_card_2_with_keys(&e.artifact, pin, keys)?;
     }
     Ok(StapleCheck {
         derivation: derivation.to_owned(),
@@ -351,7 +367,7 @@ fn history_card_form(artifact: &[u8], anchor: &str) -> Result<(), StapleError> {
 /// tree-size-2, consistency-paths, right-peaks]`) reaching the next
 /// commitment. The checkpoint key is the reader's to judge, so the first
 /// checkpoint names it. The form is already checked.
-fn history_card_chain(artifact: &[u8]) -> Result<(), StapleError> {
+fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<(), StapleError> {
     let bad = |i: usize, why: &str| {
         StapleError(format!(
             "the stapled history_card/1's checkpoints are not one chain: entry {i} {why}"
@@ -364,11 +380,13 @@ fn history_card_chain(artifact: &[u8]) -> Result<(), StapleError> {
     for (i, entry) in history.iter().enumerate() {
         let statement = hex::decode(entry["checkpoint"].as_str().unwrap_or_default())
             .map_err(|_| bad(i, "is not hex"))?;
-        // The strict signature check comes first (#108).
-        if !crate::ed25519::statement_verifies(&statement) {
+        let read = verify_statement(&statement, keys);
+        // The strict signature check comes first for Ed25519 (#108); an
+        // ML-DSA statement verified under a trusted key has none.
+        if !read.keyed && !crate::ed25519::statement_verifies(&statement) {
             return Err(bad(i, "has a checkpoint that does not verify"));
         }
-        let verified = cll::checkpoint::verify_checkpoint_cose_offline(&statement);
+        let verified = read.verified;
         let cp = match verified.decoded {
             Some(cp) if verified.ok => cp,
             _ => return Err(bad(i, "has a checkpoint that does not verify")),
@@ -410,6 +428,18 @@ fn history_card_chain(artifact: &[u8]) -> Result<(), StapleError> {
 /// is the first checkpoint's, which the reader judges; which receipts count
 /// is the requester's policy.
 pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleError> {
+    check_history_card_2_with_keys(artifact, anchor, &[])
+}
+
+/// [`check_history_card_2`] for a card whose checkpoints are signed with
+/// ML-DSA-65 or ML-DSA-87: they verify only under one of `keys` trusted for
+/// their log (`evidence_request::cll_material::check_history_card_2_with_keys`).
+/// An Ed25519 card is checked as [`check_history_card_2`] checks it.
+pub fn check_history_card_2_with_keys(
+    artifact: &[u8],
+    anchor: &str,
+    keys: &[TrustedCheckpointKey],
+) -> Result<(), StapleError> {
     let bad = |why: &str| StapleError(format!("the history_card/2 {why}"));
     let card = decode_strict(artifact).map_err(|_| bad("is not a JSON object"))?;
     let Some(members) = card.as_object() else {
@@ -467,15 +497,35 @@ pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleE
             )));
         }
     }
-    let first_key = members["history"][0]["checkpoint"]
+    // An Ed25519 first checkpoint names its key: every checkpoint must be
+    // signed by it, as -8 (evidence-request's unkeyed check) or -19 (its keyed
+    // check, under that key alone). Any other first checkpoint is judged under
+    // the caller's trusted keys.
+    let first = members["history"][0]["checkpoint"]
         .as_str()
         .and_then(|h| hex::decode(h).ok())
-        .and_then(|raw| {
-            let verified = cll::checkpoint::verify_checkpoint_cose_offline(&raw);
-            verified.decoded.map(|cp| cp.key_id)
-        })
-        .unwrap_or_default();
-    match evidence_request::cll_material::check_history_card_2(&card, anchor, &[first_key]) {
+        .map(|raw| verify_statement(&raw, &[]).verified);
+    let keyed = |keys: &[cll::checkpoint::TrustedKey]| {
+        evidence_request::cll_material::check_history_card_2_with_keys(&card, anchor, keys)
+    };
+    let finding = match first {
+        Some(v) if v.ok => {
+            let cp = v.decoded.expect("a verified checkpoint decodes");
+            match evidence_request::cll_material::check_history_card_2(
+                &card,
+                anchor,
+                std::slice::from_ref(&cp.key_id),
+            ) {
+                Some("checkpoint_invalid") => keyed(&[cll::checkpoint::TrustedKey {
+                    log_id: cp.log_id,
+                    public_key: hex::decode(&cp.key_id).unwrap_or_default(),
+                }]),
+                finding => finding,
+            }
+        }
+        _ => keyed(&crate::substrate::log_trusted_keys(keys)),
+    };
+    match finding {
         None => Ok(()),
         Some(finding) => Err(bad(&format!("fails {finding}"))),
     }

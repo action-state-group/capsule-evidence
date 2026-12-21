@@ -14,7 +14,7 @@ use super::receive::{
     parse_received_time, received_prefix, HeldRecord, ReceivedRow, PROOF_CONTRADICTED,
     PROOF_RECOMPUTED, PROOF_UNCHECKED,
 };
-use super::stamp_proof::{verify_stamp_proof, StampProof, VerifiedStampProof};
+use super::stamp_proof::{verify_stamp_proof_with_keys, StampProof, VerifiedStampProof};
 use super::time::Time;
 use super::{Shelf, ShelfError};
 
@@ -140,8 +140,9 @@ impl Shelf {
                 inclusion,
                 shelf_checkpoint,
             };
-            let verified = verify_stamp_proof(&proof)
-                .map_err(|e| corrupt("it no longer verifies", e.to_string()))?;
+            let verified =
+                verify_stamp_proof_with_keys(&proof, &self.shared().trusted_checkpoint_keys)
+                    .map_err(|e| corrupt("it no longer verifies", e.to_string()))?;
             let received_at = parse_received_time(&at, "a held stamp proof")?;
             let (mut recomputed, mut contradicted, mut covers) = (false, false, 0);
             match state {

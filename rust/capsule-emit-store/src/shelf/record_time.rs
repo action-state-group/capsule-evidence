@@ -60,6 +60,7 @@ pub(crate) fn keep_receipt(
 pub(crate) fn backfill_receipts(
     db: &mut Connection,
     directory: Option<&Value>,
+    keys: &[crate::substrate::TrustedCheckpointKey],
 ) -> Result<(), ShelfError> {
     let ticks: Vec<(i64, Vec<u8>, String)> = {
         let mut stmt = db.prepare(
@@ -85,7 +86,7 @@ pub(crate) fn backfill_receipts(
         if present > 0 {
             continue;
         }
-        match verify_witness_receipt(statement, &receipt, directory) {
+        match verify_witness_receipt(statement, &receipt, directory, keys) {
             Ok((check, verified)) if check.state == WITNESS_VERIFIED => {
                 keep_receipt(&tx, statement, &receipt, raw, &verified)?;
             }

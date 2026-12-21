@@ -11,10 +11,11 @@
 use std::fmt;
 use std::time::Duration;
 
+use crate::substrate::{log_trusted_keys, verify_stored_checkpoint, CheckpointTrustedKey};
 use capsule_evidence_artifact::{ArtifactError, Record, RecordClass, Store};
 use cll::checkpoint::{
-    checkpoint_outcome, cut_checkpoint, try_sign_checkpoint_digest, verify_checkpoint_cose_offline,
-    CheckpointOutcome, CheckpointRecord, CheckpointSigner,
+    cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
+    TrustedKey as LogTrustedKey,
 };
 use cll::log::{
     AppendInput, AppendOutcome, CheckpointState, Entry, EntryCounter, EntrySource, EntryStore,
@@ -214,9 +215,9 @@ struct Scan {
 /// exactly what a checkpoint record writes, its entry digest is the id, and a
 /// carried statement says the same size and root. Anything else, including an
 /// `entry` that only names the kind, is not bookkeeping and counts toward the
-/// cadence like any entry. (The statement's signature is not checked here, as
-/// an ML-DSA one needs a key this reader is not given.)
-fn is_bookkeeping(record: &Record) -> bool {
+/// cadence like any entry. The statement's signature must hold: an ML-DSA one
+/// only under one of `trusted` (see [`stamp_signature_holds`]).
+fn is_bookkeeping(record: &Record, trusted: &[LogTrustedKey]) -> bool {
     use sha2::{Digest, Sha256};
 
     if record.class != RecordClass::ENTRY {
@@ -268,21 +269,25 @@ fn is_bookkeeping(record: &Record) -> bool {
             {
                 return false;
             }
-            stamp_signature_holds(&checkpoint, value.get("checkpoint_cose"))
+            stamp_signature_holds(&checkpoint, value.get("checkpoint_cose"), trusted)
         }
         _ => false,
     }
 }
 
-/// Whether a stamp's signatures hold as far as this reader can tell. By the
-/// algorithm its COSE statement names (never by a size alone): an Ed25519
-/// statement (`-8`, or the fully specified `-19`) is verified, together with
-/// the record's own signature, and must say the same checkpoint; an ML-DSA one
-/// (`-49`, `-50`) needs a key this reader is not given, so the library
-/// must find it well formed with only the covering key missing (a payload
-/// and claims included), and it must agree where it decodes; any other algorithm is not a stamp. A stamp with
-/// no statement is a JSON checkpoint signed by an Ed25519 key.
-fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json::Value>) -> bool {
+/// Whether a stamp's signatures hold. By the algorithm its COSE statement
+/// names (never by a size alone): an Ed25519 statement (`-8`, or the fully
+/// specified `-19`) is verified under its own `kid`, together with the
+/// record's own signature; an ML-DSA one (`-49`, `-50`) only under one of
+/// `trusted`, the log's trusted checkpoint keys. Either way it must say the
+/// same checkpoint. A statement no trusted key covers, or of any other
+/// algorithm, is not a stamp, so its entry counts towards the cadence. A stamp
+/// with no statement is a JSON checkpoint signed by an Ed25519 key.
+fn stamp_signature_holds(
+    checkpoint: &CheckpointRecord,
+    cose: Option<&serde_json::Value>,
+    trusted: &[LogTrustedKey],
+) -> bool {
     use coset::{iana::EnumI64, CoseSign1, RegisteredLabelWithPrivate, TaggedCborSerializable};
 
     let agrees = |d: &cll::checkpoint::DecodedCheckpointCose| {
@@ -308,84 +313,13 @@ fn stamp_signature_holds(checkpoint: &CheckpointRecord, cose: Option<&serde_json
         Some(RegisteredLabelWithPrivate::PrivateUse(n)) => n,
         _ => return false,
     };
-    let checked = verify_checkpoint_cose_offline(&bytes);
+    let checked = verify_stored_checkpoint(&bytes, trusted);
+    let statement_holds = checked.ok && checked.decoded.as_ref().is_some_and(agrees);
     match alg {
-        -8 | -19 => {
-            checked.ok
-                && checked.decoded.as_ref().is_some_and(agrees)
-                && checkpoint.verify_signature_offline()
-        }
-        -49 | -50 => {
-            // Well formed with a payload whose claims hold, and only the key to check
-            // the signature is missing: the library's own judgement, not a size test.
-            checkpoint_outcome(&bytes, None) == CheckpointOutcome::NoCoveringKey
-                && checked.decoded.as_ref().is_none_or(agrees)
-                && ml_dsa_statement_names(&sign1, checkpoint)
-        }
+        -8 | -19 => statement_holds && checkpoint.verify_signature_offline(),
+        -49 | -50 => statement_holds && checkpoint.verify_signature_with_keys(trusted),
         _ => false,
     }
-}
-
-/// Whether an ML-DSA statement, which the library will not decode without its
-/// key, says exactly the stored checkpoint: every field the record holds is read
-/// from the statement itself and compared (the `kid` and the CWT issuer with
-/// `key_id` and `log_id`; `log_size`, the commitment's root, `prev_size`, the
-/// previous commitment's root and `issued_at` with `mmr_size`, `root`,
-/// `prev_size`, `prev_root` and `timestamp`). A statement that leaves one out,
-/// or says another value, is not this record's.
-fn ml_dsa_statement_names(sign1: &coset::CoseSign1, checkpoint: &CheckpointRecord) -> bool {
-    use coset::cbor::Value;
-    use coset::Label;
-
-    if hex::encode(&sign1.protected.header.key_id) != checkpoint.key_id {
-        return false;
-    }
-    let issuer = sign1
-        .protected
-        .header
-        .rest
-        .iter()
-        .find(|(label, _)| *label == Label::Int(15))
-        .and_then(|(_, claims)| claims.as_map())
-        .and_then(|entries| {
-            entries
-                .iter()
-                .find_map(|(k, v)| match (k.as_integer(), v.as_text()) {
-                    (Some(i), Some(text)) if i128::from(i) == 1 => Some(text.to_string()),
-                    _ => None,
-                })
-        });
-    if issuer.as_deref() != Some(checkpoint.log_id.as_str()) {
-        return false;
-    }
-    let Some(payload) = sign1.payload.as_deref() else {
-        return false;
-    };
-    let Ok(Value::Map(claims)) = coset::cbor::de::from_reader::<Value, _>(payload) else {
-        return false;
-    };
-    let claim = |name: &str| {
-        claims.iter().find_map(|(key, value)| match key {
-            Value::Text(key) if key == name => Some(value),
-            _ => None,
-        })
-    };
-    let size = |name: &str| match claim(name) {
-        Some(Value::Integer(n)) => u64::try_from(*n).ok(),
-        _ => None,
-    };
-    let root_of = |name: &str| match claim(name) {
-        Some(Value::Bytes(bytes)) if bytes.is_empty() => Some(String::new()),
-        Some(Value::Bytes(bytes)) => cll::mmr::decode_commitment_object(bytes)
-            .ok()
-            .map(|peaks| hex::encode(cll::mmr::root_from_peaks(&peaks))),
-        _ => None,
-    };
-    size("log_size") == Some(checkpoint.mmr_size)
-        && size("prev_size") == Some(checkpoint.prev_size)
-        && root_of("commitment").as_deref() == Some(checkpoint.root.as_str())
-        && root_of("prev_commitment").as_deref() == Some(checkpoint.prev_root.as_str())
-        && matches!(claim("issued_at"), Some(Value::Text(t)) if *t == checkpoint.timestamp)
 }
 
 /// A witness record's members with their JSON types, which the checkpoint
@@ -414,11 +348,11 @@ fn is_witness_record(value: &serde_json::Value) -> bool {
 
 /// The entries the stored checkpoint covers, after checking that its signed
 /// statement says the same size and root (the Python ledger's `_covered`).
-fn covered_by(state: &State) -> Result<u64, SqlLedgerError> {
+fn covered_by(state: &State, trusted: &[LogTrustedKey]) -> Result<u64, SqlLedgerError> {
     let Some(stored) = &state.checkpoint else {
         return Ok(0);
     };
-    let checked = verify_checkpoint_cose_offline(&stored.bytes);
+    let checked = verify_stored_checkpoint(&stored.bytes, trusted);
     let corrupt = || {
         SqlLedgerError::Corrupt("the stored checkpoint does not match its signed statement".into())
     };
@@ -453,6 +387,7 @@ fn build_checkpoint(
     log_id: &str,
     state: &State,
     values: &[Vec<u8>],
+    trusted: &[LogTrustedKey],
 ) -> Result<(CheckpointRecord, Vec<u8>, State), SqlLedgerError> {
     let mut nodes = MemoryNodeStore::new();
     let held = state
@@ -468,12 +403,12 @@ fn build_checkpoint(
     // Another public log id (a moved directory) starts a new chain.
     let prev_size = match &state.checkpoint {
         Some(stored) => {
-            let checked = verify_checkpoint_cose_offline(&stored.bytes);
+            let checked = verify_stored_checkpoint(&stored.bytes, trusted);
             match checked.decoded {
                 // Another public log id (a moved directory) starts a new chain.
                 Some(d) if d.log_id != log_id => 0,
-                // A stored checkpoint this reader cannot verify (an ML-DSA one,
-                // whose key it is not given) is never taken for "no chain".
+                // A stored checkpoint this reader cannot verify (an ML-DSA one
+                // no trusted key covers) is never taken for "no chain".
                 Some(_) | None if !checked.ok => {
                     return Err(SqlLedgerError::Checkpoint(
                         "the latest checkpoint does not verify here; not publishing".into(),
@@ -496,7 +431,7 @@ fn build_checkpoint(
     };
     let size = nodes.size();
     let timestamp = crate::timestamp::utc_now_iso8601();
-    let cut = cut_checkpoint(&nodes, size, prev_size, log_id, &timestamp, signer)
+    let cut = cut_checkpoint_legacy(&nodes, size, prev_size, log_id, &timestamp, signer)
         .map_err(|e| SqlLedgerError::Checkpoint(e.to_string()))?;
     let statement = cut
         .statement
@@ -529,6 +464,9 @@ fn build_checkpoint(
 /// A ledger over one [`Engine`].
 pub struct SqlLedger<E: Engine> {
     engine: E,
+    /// The log's trusted checkpoint keys (see
+    /// [`SqlLedger::with_trusted_checkpoint_keys`]).
+    trusted: Vec<LogTrustedKey>,
 }
 
 /// A ledger name: 1 to 64 of `a-z 0-9 . _ -`, starting with a letter or digit.
@@ -558,7 +496,20 @@ impl<E: Engine> SqlLedger<E> {
     /// A ledger over `engine`. Takes no lock and replays nothing: full
     /// verification stays an explicit call.
     pub fn new(engine: E) -> Self {
-        Self { engine }
+        Self {
+            engine,
+            trusted: Vec::new(),
+        }
+    }
+
+    /// Trust `keys` to sign this log's checkpoints. A stored ML-DSA checkpoint
+    /// (one another writer cut, say) verifies only under one of them, so
+    /// without them it is not taken for a stamp and is not built on: CLL -04,
+    /// "Signature Algorithms and Key Identifiers". Ed25519 checkpoints need
+    /// none.
+    pub fn with_trusted_checkpoint_keys(mut self, keys: &[CheckpointTrustedKey]) -> Self {
+        self.trusted = log_trusted_keys(keys);
+        self
     }
 
     /// The engine, for a caller that composes more than the contract.
@@ -679,11 +630,12 @@ impl<E: Engine> SqlLedger<E> {
         let mut covering: Option<u64> = None;
         for attempt in 0..=MAX_RETRIES {
             let state = self.engine.log().state()?;
-            let covered = covered_by(&state)?;
+            let trusted = self.trusting(signer, log_id);
+            let covered = covered_by(&state, &trusted)?;
             if covering.is_some_and(|seq| covered >= seq) {
                 return Ok(None);
             }
-            let scan = self.scan_uncovered(&state, covered)?;
+            let scan = self.scan_uncovered(&state, covered, &trusted)?;
             if covering.is_none() {
                 let Some(last) = scan.pending.last() else {
                     return Ok(None);
@@ -699,7 +651,7 @@ impl<E: Engine> SqlLedger<E> {
                 covering = Some(last.0);
             }
             let (checkpoint, statement, next) =
-                build_checkpoint(signer, log_id, &state, &scan.values)?;
+                build_checkpoint(signer, log_id, &state, &scan.values, &trusted)?;
             match self.commit_checkpoint(&state, &next, &checkpoint, &statement) {
                 Ok(()) => return Ok(Some(checkpoint)),
                 Err(e) if e.retryable() => {
@@ -713,7 +665,25 @@ impl<E: Engine> SqlLedger<E> {
 
     /// The values not yet in the MMR, and `(seq, appended_at millis)` of the
     /// uncovered entries that are not bookkeeping.
-    fn scan_uncovered(&self, state: &State, covered: u64) -> Result<Scan, SqlLedgerError> {
+    /// The trusted checkpoint keys, with `signer`'s own key for `log_id`
+    /// when it signs with ML-DSA: its own stamps are read back.
+    fn trusting(&self, signer: &dyn CheckpointSigner, log_id: &str) -> Vec<LogTrustedKey> {
+        let mut keys = self.trusted.clone();
+        if matches!(signer.algorithm(), -49 | -50) {
+            keys.push(LogTrustedKey {
+                log_id: log_id.to_string(),
+                public_key: signer.public_key(),
+            });
+        }
+        keys
+    }
+
+    fn scan_uncovered(
+        &self,
+        state: &State,
+        covered: u64,
+        trusted: &[LogTrustedKey],
+    ) -> Result<Scan, SqlLedgerError> {
         let total = self.engine.log().entry_count()?;
         let mut after = covered.min(state.indexed_seq);
         let mut scan = Scan::default();
@@ -746,7 +716,7 @@ impl<E: Engine> SqlLedger<E> {
                             )),
                             other => other.into(),
                         })?;
-                    if !is_bookkeeping(&record) {
+                    if !is_bookkeeping(&record, trusted) {
                         scan.pending
                             .push((entry.seq, entry.appended_at.unix_millis()));
                     }
@@ -1155,17 +1125,17 @@ mod coverage_tests {
             .unwrap()
             .unwrap();
         let state = ledger.checkpoint_state().unwrap();
-        assert!(covered_by(&state).is_ok());
+        assert!(covered_by(&state, &[]).is_ok());
         let mut wrong = state.clone();
         wrong.checkpoint.as_mut().unwrap().indexed_seq += 1;
         assert!(matches!(
-            covered_by(&wrong),
+            covered_by(&wrong, &[]),
             Err(SqlLedgerError::Corrupt(_))
         ));
         let mut bad_peak = state;
         bad_peak.checkpoint.as_mut().unwrap().peaks[0][0] ^= 1;
         assert!(matches!(
-            covered_by(&bad_peak),
+            covered_by(&bad_peak, &[]),
             Err(SqlLedgerError::Corrupt(_))
         ));
     }

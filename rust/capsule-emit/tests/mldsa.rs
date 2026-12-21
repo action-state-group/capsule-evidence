@@ -1438,3 +1438,138 @@ fn legacy_padding_by_a_rotating_or_failing_signer_leaves_the_ledger_reopenable()
     let text = std::fs::read_to_string(capsules_path(dir.path())).unwrap();
     assert_eq!(text.lines().count(), 1);
 }
+
+// -- checkpoints signed with ML-DSA ------------------------------------------------
+
+type MemoryLog = Arc<cll::log::memory::MemoryStore>;
+
+fn memory_ledger() -> (MemoryLog, Ledger) {
+    let artifacts: Artifacts = Arc::new(
+        capsule_evidence_artifact::memory::MemoryStore::new(NAMESPACE, trusted()).unwrap(),
+    );
+    artifacts.init().unwrap();
+    let log: MemoryLog = Arc::new(cll::log::memory::MemoryStore::new());
+    let entries: Log = log.clone();
+    let (ledger, _) =
+        Ledger::open_stores_with_keys(entries, artifacts, counterparty_citation_keys, &all_keys())
+            .unwrap();
+    (log, ledger)
+}
+
+fn reload(
+    log: &MemoryLog,
+    signers: &[&dyn capsule_evidence::checkpoint::CheckpointSigner],
+) -> Result<
+    capsule_evidence::checkpoint::CheckpointState,
+    capsule_evidence::checkpoint::CheckpointStateError,
+> {
+    capsule_evidence::checkpoint::CheckpointState::load_log(
+        log.clone(),
+        LOG_ID,
+        capsule_evidence::checkpoint::CheckpointCadenceConfig::default(),
+        signers,
+    )
+    .map(|(state, _)| state)
+}
+
+fn no_anchor() -> capsule_evidence::anchor::AnchorClient {
+    capsule_evidence::anchor::AnchorClient::new("http://127.0.0.1:1")
+}
+
+#[test]
+fn a_log_checkpointed_with_ml_dsa_reopens_and_chains_its_next_cut() {
+    let (log, mut ledger) = memory_ledger();
+    let a = local_record(50, None, &ed_key());
+    append(&mut ledger, &a, &ed_key());
+    // The first cut is Ed25519's, the next ML-DSA-65's and then ML-DSA-87's:
+    // one log, signers rotating, each cut chaining to the one before.
+    let mut state = reload(&log, &[&ed_key()]).unwrap();
+    let first = state.reconnect(&ed_key(), &no_anchor()).unwrap().unwrap();
+
+    let b = local_record(51, Some(a["capsule_id"].as_str().unwrap()), &ml65());
+    append(&mut ledger, &b, &ml65());
+    let mut state = reload(&log, &[&ed_key(), &ml65()]).unwrap();
+    let second = state.reconnect(&ml65(), &no_anchor()).unwrap().unwrap();
+    assert_eq!(second.prev_size, first.mmr_size);
+    assert_eq!(second.prev_root, first.root);
+    assert_eq!(
+        second.key_id,
+        capsule_evidence::checkpoint::CheckpointSigner::key_id(&ml65())
+    );
+    // The JSON record verifies under its key trusted for its log, not offline.
+    let trusted = |log_id: &str| {
+        vec![capsule_evidence::checkpoint::CheckpointTrustedKey {
+            log_id: log_id.into(),
+            public_key: ml65().public_key().to_vec(),
+        }]
+    };
+    assert!(!second.verify_signature_offline());
+    assert!(second.verify_signature_with_keys(&trusted(LOG_ID)));
+    assert!(!second.verify_signature_with_keys(&trusted("another-log")));
+    assert!(first.verify_signature_offline());
+
+    // Reopened, the ML-DSA checkpoint is rebuilt and signed again by its own
+    // key: hedged, so another signature over the same record.
+    let reopened = reload(&log, &[&ml65()]).unwrap();
+    let rebuilt = reopened.last_checkpoint().unwrap();
+    assert_eq!(rebuilt.digest(), second.digest());
+    assert_eq!(rebuilt.key_id, second.key_id);
+
+    let c = local_record(52, Some(b["capsule_id"].as_str().unwrap()), &ml87());
+    append(&mut ledger, &c, &ml87());
+    let mut state = reload(&log, &[&ml65(), &ml87()]).unwrap();
+    let third = state.reconnect(&ml87(), &no_anchor()).unwrap().unwrap();
+    assert_eq!(third.prev_size, second.mmr_size);
+    assert_eq!(third.prev_root, second.root);
+    let reopened = reload(&log, &[&ml87()]).unwrap();
+    assert_eq!(reopened.last_checkpoint().unwrap().digest(), third.digest());
+}
+
+#[test]
+fn an_ml_dsa_checkpoint_does_not_reopen_without_its_signer() {
+    let (log, mut ledger) = memory_ledger();
+    let a = local_record(60, None, &ml65());
+    append(&mut ledger, &a, &ml65());
+    let mut state = reload(&log, &[&ml65()]).unwrap();
+    state.reconnect(&ml65(), &no_anchor()).unwrap().unwrap();
+
+    // Neither an Ed25519 key nor the other parameter set's key signs it, and
+    // only its own signer's key is trusted: the stored statement is refused.
+    let (ed, other) = (ed_key(), ml87());
+    let unrelated: [&dyn capsule_evidence::checkpoint::CheckpointSigner; 2] = [&ed, &other];
+    for signer in unrelated {
+        let err = reload(&log, &[signer])
+            .err()
+            .expect("reopened without its signer");
+        assert!(
+            err.to_string()
+                .contains("no trusted checkpoint key covers this ML-DSA checkpoint"),
+            "{err}"
+        );
+    }
+}
+
+#[test]
+fn a_cnsa2_key_signs_checkpoints_under_its_sha256_thumbprint() {
+    use capsule_evidence::checkpoint::CheckpointSigner;
+    let key = ml87_cnsa();
+    let sha256 = cosekey::thumbprint(
+        &capsule_evidence::cose::ProducerSigner::cose_key(&key),
+        cosekey::ThumbprintHash::Sha256,
+    )
+    .unwrap();
+    // Its envelopes name the SHA-384 thumbprint; a checkpoint's kid is 32 bytes.
+    assert_ne!(capsule_evidence::cose::ProducerSigner::kid(&key), sha256);
+    assert_eq!(CheckpointSigner::key_id(&key), hex::encode(&sha256));
+    assert_eq!(CheckpointSigner::algorithm(&key), -50);
+    assert_eq!(CheckpointSigner::public_key(&key), key.public_key());
+
+    let (log, mut ledger) = memory_ledger();
+    let a = local_record(70, None, &key);
+    append(&mut ledger, &a, &key);
+    let mut state = reload(&log, &[&key]).unwrap();
+    let cut = state.reconnect(&key, &no_anchor()).unwrap().unwrap();
+    assert_eq!(cut.key_id, hex::encode(&sha256));
+    let reopened = reload(&log, &[&key]).unwrap();
+    assert_eq!(reopened.last_checkpoint().unwrap().digest(), cut.digest());
+}
