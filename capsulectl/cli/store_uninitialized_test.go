@@ -64,7 +64,9 @@ func testUninitializedStore(t *testing.T, p Profile, open func() *sql.DB) {
 	// spoken is the error result on stdout, whole.
 	spoken := func(stdout, say, refusal string) {
 		t.Helper()
-		want, err := json.Marshal(map[string]any{"spec_version": "capsule-cli-result/v1", "voice": "error", "hold": true, "say": say, "error": refusal})
+		want, err := json.Marshal(map[string]any{"spec_version": "capsule-cli-result/v1", "voice": "error", "hold": true, "say": say, "error": refusal,
+			"error_class": "not_set_up", "requirement": "not_set_up", "reason": "Record keeping is not set up on this device yet.",
+			"retryable": true, "available_actions": []any{}})
 		require.NoError(t, err)
 		assert.JSONEq(t, string(want), stdout)
 	}

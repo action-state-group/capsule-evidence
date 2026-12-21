@@ -742,7 +742,7 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		fmt.Fprintln(c.ErrOrStderr(), warning)
 	}
 	cmd := launcherCommand(c.Context(), checked, info.path, args...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), stdoutFile(c.OutOrStdout()), c.ErrOrStderr()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), pluginStdout(c.OutOrStdout()), c.ErrOrStderr()
 	// The profile a plugin inherits is only the one this run selected
 	// (profileInArgs): a CAPSULECTL_PROFILE exported in the operator's shell
 	// never reaches it, or the plugin would read it as selected.
@@ -1006,4 +1006,29 @@ func rootWord(args []string) (word string, rest []string, help, version bool) {
 		return "", nil, help, version
 	}
 	return fs.Arg(0), fs.Args()[1:], help, version
+}
+
+// pluginStdout is the stdout a plugin gets. On a terminal a person reads it
+// directly, so the plugin is counted as having spoken; otherwise its bytes
+// are counted, so a plugin that fails without a word gets the core's failure
+// object and one that spoke gets none.
+func pluginStdout(w io.Writer) io.Writer {
+	dst := stdoutFile(w)
+	f, ok := dst.(*os.File)
+	if !ok {
+		return dst
+	}
+	if info, err := f.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+		outputWritten.Add(1)
+		return f
+	}
+	return countingWriter{f}
+}
+
+type countingWriter struct{ w io.Writer }
+
+func (c countingWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	outputWritten.Add(int64(n))
+	return n, err
 }
