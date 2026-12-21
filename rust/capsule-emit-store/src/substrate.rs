@@ -177,7 +177,8 @@ pub struct Checkpoint {
     pub prev_root: String,
     pub key_id: String,
     pub timestamp: String,
-    /// Hex Ed25519 signature over [`Checkpoint::digest`].
+    /// Hex signature over [`Checkpoint::digest`] by the `key_id` key: 64
+    /// bytes under Ed25519, the algorithm's length under ML-DSA.
     pub signature: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub witnesses: Vec<WitnessEntry>,
@@ -202,7 +203,8 @@ impl Checkpoint {
 
     /// Verify `signature` from this record alone (key from `key_id`), with
     /// strict Ed25519: a small-order or non-canonical key never verifies
-    /// (checkpointed-local-log#108).
+    /// (checkpointed-local-log#108). Ed25519 only, since an ML-DSA `key_id`
+    /// is a thumbprint: see [`Checkpoint::verify_signature_with_keys`].
     pub fn verify_signature_offline(&self) -> bool {
         let key: Option<[u8; 32]> = hex::decode(&self.key_id)
             .ok()
@@ -216,6 +218,13 @@ impl Checkpoint {
             }
             _ => false,
         }
+    }
+
+    /// Verify `signature` under one of `keys` trusted for this record's log
+    /// whose key id is `key_id`: Ed25519, ML-DSA-65 or ML-DSA-87.
+    pub fn verify_signature_with_keys(&self, keys: &[TrustedCheckpointKey]) -> bool {
+        self.to_log()
+            .verify_signature_with_keys(&log_trusted_keys(keys))
     }
 
     fn to_log(&self) -> CheckpointRecord {

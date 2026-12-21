@@ -26,7 +26,10 @@ impl Cadence {
     /// checkpoint. Object members are in byte order and each proof's in
     /// Go's struct order, as Go's encoding of the chain writes them.
     pub fn chain(&self, statement: &[u8]) -> Result<Value, ShelfError> {
-        let current = Checkpoint::from_statement(statement)?;
+        let current = Checkpoint::from_statement_with_keys(
+            statement,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         let mut state = self.shelf.lock();
         if state.released {
             return Err(ShelfError::Released);
@@ -38,7 +41,10 @@ impl Cadence {
             ShelfError::Corrupt(format!("witnessed tick {} holds no receipt", tick.n))
         })?;
         let (_, path) = tick.leaves.tree(leaf.index)?;
-        let cadence_checkpoint = Checkpoint::from_statement(&tick.checkpoint)?;
+        let cadence_checkpoint = Checkpoint::from_statement_with_keys(
+            &tick.checkpoint,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         let inclusion = self
             .log
             .prove_inclusion(tick.entry_seq, &cadence_checkpoint)?;
@@ -87,13 +93,16 @@ impl Cadence {
                 tick.n, leaf.log_id
             ))
         })?;
-        let earlier = Checkpoint::from_statement(&earlier_statement)
-            .ok()
-            .filter(|e| {
-                hex::encode(Sha256::digest(&earlier_statement)) == leaf.checkpoint_sha256
-                    && e.log_id == current.log_id
-                    && e.tree_size == leaf.size
-            });
+        let earlier = Checkpoint::from_statement_with_keys(
+            &earlier_statement,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )
+        .ok()
+        .filter(|e| {
+            hex::encode(Sha256::digest(&earlier_statement)) == leaf.checkpoint_sha256
+                && e.log_id == current.log_id
+                && e.tree_size == leaf.size
+        });
         let earlier = earlier.ok_or_else(|| {
             ShelfError::Corrupt(format!(
                 "tick {}'s statement of {} is not its leaf's checkpoint",

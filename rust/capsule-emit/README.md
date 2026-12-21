@@ -114,12 +114,14 @@ the same CLL backend's state, where an Evidence Bundle producer
 other method works as on the flat layout, and the same sealing sequence gives
 the same capsule IDs and checkpoint roots on both.
 
-With these dependencies:
+With these dependencies, where `cll` is the checkpointed-local-log line
+capsule-evidence itself depends on (0.9 for 0.0.19; 0.13 from the release
+that signs checkpoints with ML-DSA):
 
 ```toml
-capsule-evidence = "0.0.17"
-cll = { package = "checkpointed-local-log", version = "0.13.0", features = ["sqlite"] }
-capsule-evidence-artifact = { version = "0.0.5", features = ["sqlite"] }
+capsule-evidence = "0.0.19"
+cll = { package = "checkpointed-local-log", version = "0.9.0", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.7", features = ["sqlite"] }
 rusqlite = "0.40"
 ```
 

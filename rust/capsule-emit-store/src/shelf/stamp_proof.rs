@@ -18,6 +18,7 @@ use super::receive::{
 use super::stamp::bytes_b64;
 use super::{Shelf, ShelfError};
 use crate::shelf_facts::{openings_for, BookFact, Opening, FACT_KIND_BOOK, FACT_KIND_JOURNAL};
+use crate::substrate::TrustedCheckpointKey;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use cll::mmr;
@@ -111,14 +112,23 @@ fn is_digest(s: &str) -> bool {
 /// the shelf checkpoint. What the proof says against the records held is
 /// the store's ([`Shelf::receive`]).
 pub fn verify_stamp_proof(p: &StampProof) -> Result<VerifiedStampProof, ShelfError> {
+    verify_stamp_proof_with_keys(p, &[])
+}
+
+/// [`verify_stamp_proof`] for checkpoints signed with ML-DSA-65 or
+/// ML-DSA-87: they verify only under one of `keys` trusted for their log.
+pub fn verify_stamp_proof_with_keys(
+    p: &StampProof,
+    keys: &[TrustedCheckpointKey],
+) -> Result<VerifiedStampProof, ShelfError> {
     fn bad<T>(m: String) -> Result<T, ShelfError> {
         Err(ShelfError::Invalid(format!("stamp proof: {m}")))
     }
-    let book = match Checkpoint::from_statement(&p.book_checkpoint) {
+    let book = match Checkpoint::from_statement_with_keys(&p.book_checkpoint, keys) {
         Ok(cp) => cp,
         Err(e) => return bad(format!("the book checkpoint: {e}")),
     };
-    let shelf = match Checkpoint::from_statement(&p.shelf_checkpoint) {
+    let shelf = match Checkpoint::from_statement_with_keys(&p.shelf_checkpoint, keys) {
         Ok(cp) => cp,
         Err(e) => return bad(format!("the shelf checkpoint: {e}")),
     };
@@ -228,7 +238,10 @@ impl Cadence {
                 "tick {n} is not a finished stamp"
             )));
         }
-        let anchor = Checkpoint::from_statement(&tick.checkpoint)?;
+        let anchor = Checkpoint::from_statement_with_keys(
+            &tick.checkpoint,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         type Row = (u64, String, Vec<u8>, Option<Vec<u8>>);
         let row: Option<Row> = self
             .shelf
@@ -326,7 +339,7 @@ impl Shelf {
         changes: &mut ChangeSet,
     ) -> Result<ProofOutcome, ShelfError> {
         let mut out = ProofOutcome::default();
-        let v = match verify_stamp_proof(p) {
+        let v = match verify_stamp_proof_with_keys(p, &self.shared().trusted_checkpoint_keys) {
             Ok(v) => v,
             Err(e) => {
                 out.refused = Some(e);
@@ -365,7 +378,7 @@ impl Shelf {
                 rows.collect::<Result<_, _>>()?
             };
             for (_, held) in &same {
-                let cp = Checkpoint::from_statement(held)?;
+                let cp = Checkpoint::from_statement_with_keys(held, &self.shared().trusted_checkpoint_keys)?;
                 if cp.root != v.book_checkpoint.root {
                     // Refused, and the evidence kept: the transaction commits.
                     out.refused = Some(ShelfError::Invalid(format!(

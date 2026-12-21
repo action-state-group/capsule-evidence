@@ -161,11 +161,10 @@ pub fn check_staple_with(
     check_staple_with_keys(request, reply, holder, checker, &[])
 }
 
-/// [`check_staple_with`] for a `history_card/1` whose checkpoints are signed
-/// with ML-DSA-65 or ML-DSA-87: each verifies under one of `keys` (an Ed25519
-/// checkpoint is checked as before). A `history_card/2`'s checkpoints are
-/// evidence-request's to check, which reads Ed25519 only
-/// (agent-action-capsule#1068).
+/// [`check_staple_with`] for a card whose checkpoints are signed with
+/// ML-DSA-65 or ML-DSA-87: each verifies under one of `keys` (an Ed25519
+/// checkpoint is checked as before). A `history_card/2` is checked by
+/// [`check_history_card_2_with_keys`].
 pub fn check_staple_with_keys(
     request: &[u8],
     reply: &[u8],
@@ -499,21 +498,32 @@ pub fn check_history_card_2_with_keys(
         }
     }
     // An Ed25519 first checkpoint names its key: every checkpoint must be
-    // signed by it. Any other is judged under the caller's trusted keys.
+    // signed by it, as -8 (evidence-request's unkeyed check) or -19 (its keyed
+    // check, under that key alone). Any other first checkpoint is judged under
+    // the caller's trusted keys.
     let first = members["history"][0]["checkpoint"]
         .as_str()
         .and_then(|h| hex::decode(h).ok())
         .map(|raw| verify_statement(&raw, &[]).verified);
+    let keyed = |keys: &[cll::checkpoint::TrustedKey]| {
+        evidence_request::cll_material::check_history_card_2_with_keys(&card, anchor, keys)
+    };
     let finding = match first {
-        Some(v) if v.ok || keys.is_empty() => {
-            let first_key = v.decoded.map(|cp| cp.key_id).unwrap_or_default();
-            evidence_request::cll_material::check_history_card_2(&card, anchor, &[first_key])
+        Some(v) if v.ok => {
+            let cp = v.decoded.expect("a verified checkpoint decodes");
+            match evidence_request::cll_material::check_history_card_2(
+                &card,
+                anchor,
+                std::slice::from_ref(&cp.key_id),
+            ) {
+                Some("checkpoint_invalid") => keyed(&[cll::checkpoint::TrustedKey {
+                    log_id: cp.log_id,
+                    public_key: hex::decode(&cp.key_id).unwrap_or_default(),
+                }]),
+                finding => finding,
+            }
         }
-        _ => evidence_request::cll_material::check_history_card_2_with_keys(
-            &card,
-            anchor,
-            &crate::substrate::log_trusted_keys(keys),
-        ),
+        _ => keyed(&crate::substrate::log_trusted_keys(keys)),
     };
     match finding {
         None => Ok(()),

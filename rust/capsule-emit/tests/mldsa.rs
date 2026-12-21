@@ -1496,6 +1496,17 @@ fn a_log_checkpointed_with_ml_dsa_reopens_and_chains_its_next_cut() {
         second.key_id,
         capsule_evidence::checkpoint::CheckpointSigner::key_id(&ml65())
     );
+    // The JSON record verifies under its key trusted for its log, not offline.
+    let trusted = |log_id: &str| {
+        vec![capsule_evidence::checkpoint::CheckpointTrustedKey {
+            log_id: log_id.into(),
+            public_key: ml65().public_key().to_vec(),
+        }]
+    };
+    assert!(!second.verify_signature_offline());
+    assert!(second.verify_signature_with_keys(&trusted(LOG_ID)));
+    assert!(!second.verify_signature_with_keys(&trusted("another-log")));
+    assert!(first.verify_signature_offline());
 
     // Reopened, the ML-DSA checkpoint is rebuilt and signed again by its own
     // key: hedged, so another signature over the same record.

@@ -31,8 +31,8 @@ struct Mem {
     ticks: i64,
     headerless: bool,
     typeless: bool,
-    /// Cuts with this ML-DSA key instead of `key("log")`.
-    ml_dsa: Option<MlDsa>,
+    /// Cuts with this signer instead of `key("log")`.
+    signer: Option<Box<dyn CheckpointSigner>>,
     _dir: tempfile::TempDir,
 }
 
@@ -88,7 +88,7 @@ impl Mem {
             ticks: 0,
             headerless: false,
             typeless: false,
-            ml_dsa: None,
+            signer: None,
             _dir: dir,
         }
     }
@@ -150,8 +150,8 @@ impl Mem {
         let leaves = self.substrate.leaf_count().unwrap();
         let ts = self.clock();
         let ed = key("log");
-        let signer: &dyn CheckpointSigner = match &self.ml_dsa {
-            Some(ml) => ml,
+        let signer: &dyn CheckpointSigner = match &self.signer {
+            Some(s) => s.as_ref(),
             None => &ed,
         };
         let prepared = self
@@ -1618,6 +1618,59 @@ mod history_card_2 {
         check_history_card_2(&e.artifact, &e.anchor.digest).unwrap();
     }
 
+    /// An Ed25519 signer that names its algorithm -19 (CLL -04's "Ed25519").
+    struct Ed19(SigningKey);
+
+    impl CheckpointSigner for Ed19 {
+        fn sign(
+            &self,
+            message: &[u8],
+        ) -> Result<Vec<u8>, capsule_evidence_store::substrate::SignError> {
+            CheckpointSigner::sign(&self.0, message)
+        }
+
+        fn key_id(&self) -> String {
+            CheckpointSigner::key_id(&self.0)
+        }
+
+        fn algorithm(&self) -> i64 {
+            -19
+        }
+    }
+
+    /// A card of -19 checkpoints passes as a -8 one does, pinned to the first
+    /// checkpoint's key with no key given; a card whose later checkpoint
+    /// another key signs does not.
+    #[test]
+    fn an_ed25519_minus_19_card_passes_under_its_first_key() {
+        let mut b = Mem::new();
+        b.signer = Some(Box::new(Ed19(key("log"))));
+        b.add("observation", Some("alice"));
+        b.cut();
+        b.add("observation", Some("alice"));
+        b.cut();
+        let ask_it = |b: &mut Mem| {
+            let Reply::Envelope(e) = ask_card(
+                b,
+                &policy(16, 0),
+                "history_card/2",
+                json!({"checkpoints": null}),
+            ) else {
+                panic!("a refusal")
+            };
+            e
+        };
+        let e = ask_it(&mut b);
+        assert_eq!(positions(&e.artifact).1, vec![0, 1]);
+        check_history_card_2(&e.artifact, &e.anchor.digest).unwrap();
+
+        b.signer = Some(Box::new(Ed19(key("other"))));
+        b.add("observation", Some("alice"));
+        b.cut();
+        let e = ask_it(&mut b);
+        assert!(check_history_card_2(&e.artifact, &e.anchor.digest).is_err());
+    }
+
     /// A book whose checkpoints are signed with ML-DSA-65 answers a
     /// `history_card/2` that evidence-request's keyed check passes under the
     /// key trusted for the book's log, and under nothing else: the store cuts
@@ -1631,7 +1684,7 @@ mod history_card_2 {
         };
 
         let mut b = Mem::new();
-        b.ml_dsa = Some(MlDsa::new());
+        b.signer = Some(Box::new(MlDsa::new()));
         b.add("observation", Some("alice"));
         b.cut();
         for _ in 0..3 {
@@ -1647,7 +1700,7 @@ mod history_card_2 {
             panic!("a refusal")
         };
         assert_eq!(positions(&e.artifact).1, vec![0, 1, 2, 3]);
-        let public_key = CheckpointSigner::public_key(b.ml_dsa.as_ref().unwrap());
+        let public_key = b.signer.as_ref().unwrap().public_key();
         let card: Value = serde_json::from_slice(&e.artifact).unwrap();
         let trusted = |log_id: &str| {
             vec![TrustedKey {

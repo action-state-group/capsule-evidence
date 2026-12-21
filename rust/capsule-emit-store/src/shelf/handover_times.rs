@@ -11,11 +11,12 @@
 //! over, so its records get no time here.
 
 use super::cadence::{verify_witness_receipt, WITNESS_VERIFIED};
-use super::handover::{verify_handover, Handover, HandoverCheckpoint};
+use super::handover::{verify_handover_with_keys, Handover, HandoverCheckpoint};
 use super::log::Checkpoint;
 use super::time::Time;
 use super::ShelfError;
 use crate::shelf_facts::{BookFact, FACT_KIND_BOOK};
+use crate::substrate::TrustedCheckpointKey;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -31,7 +32,7 @@ pub struct HandoverTimes {
     checkpoints: Vec<(u64, HashMap<String, i64>)>,
 }
 
-/// Replay `h` with [`verify_handover`], then read the registration times its
+/// Replay `h` with [`verify_handover`](super::handover::verify_handover), then read the registration times its
 /// receipts give under the reader's directory (Go `VerifyHandoverTimes`): a
 /// receipt that does not verify, or gives no registration time, gives none.
 pub fn verify_handover_times(
@@ -39,7 +40,18 @@ pub fn verify_handover_times(
     pinned_key: &str,
     witnesses: Option<&Value>,
 ) -> Result<HandoverTimes, ShelfError> {
-    verify_handover(h, pinned_key, witnesses)?;
+    verify_handover_times_with_keys(h, pinned_key, witnesses, &[])
+}
+
+/// [`verify_handover_times`] under checkpoint keys trusted per log, as
+/// [`verify_handover_with_keys`].
+pub fn verify_handover_times_with_keys(
+    h: &Handover,
+    pinned_key: &str,
+    witnesses: Option<&Value>,
+    keys: &[TrustedCheckpointKey],
+) -> Result<HandoverTimes, ShelfError> {
+    verify_handover_with_keys(h, pinned_key, witnesses, keys)?;
     let mut out = HandoverTimes::default();
     for d in &h.documents {
         if d.status_opening.is_none() {
@@ -58,10 +70,10 @@ pub fn verify_handover_times(
         receipts: h.receipts.clone(),
     };
     for w in std::iter::once(&anchor).chain(h.witnessed.iter()) {
-        let cp = Checkpoint::from_statement(&w.checkpoint)?;
+        let cp = Checkpoint::from_statement_with_keys(&w.checkpoint, keys)?;
         let mut at: HashMap<String, i64> = HashMap::new();
         for r in &w.receipts {
-            let Ok((check, verified)) = verify_witness_receipt(&w.checkpoint, r, witnesses, &[])
+            let Ok((check, verified)) = verify_witness_receipt(&w.checkpoint, r, witnesses, keys)
             else {
                 continue;
             };

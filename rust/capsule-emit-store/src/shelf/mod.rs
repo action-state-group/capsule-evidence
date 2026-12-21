@@ -85,11 +85,11 @@ pub use cadence::{
 };
 pub use chain::CADENCE_EXTENSION;
 pub use handover::{
-    verify_handover, ConsistencyEvidence, Handover, HandoverCheckpoint, HandoverConsistency,
-    HandoverDocument, HandoverLatest, HandoverResult,
+    verify_handover, verify_handover_with_keys, ConsistencyEvidence, Handover, HandoverCheckpoint,
+    HandoverConsistency, HandoverDocument, HandoverLatest, HandoverResult,
 };
 pub use handover_tie::HandoverTie;
-pub use handover_times::{verify_handover_times, HandoverTimes};
+pub use handover_times::{verify_handover_times, verify_handover_times_with_keys, HandoverTimes};
 pub use held::HeldProof;
 pub use history::StandardHistoryAnchor;
 
@@ -110,7 +110,10 @@ pub use receive::{
 pub use records::{ShelfRecord, ShelfRecords};
 pub use sent::{SealedSent, SentCapsule};
 pub use stamp::{AudienceFact, BatchEntry, BookStatus, StampBatch, StatusInput, StatusValues};
-pub use stamp_proof::{verify_stamp_proof, InclusionEvidence, StampProof, VerifiedStampProof};
+pub use stamp_proof::{
+    verify_stamp_proof, verify_stamp_proof_with_keys, InclusionEvidence, StampProof,
+    VerifiedStampProof,
+};
 pub use store::{StoredRecord, SHELF_VERSION, SHELF_VERSION_FACTS};
 pub use time::Time;
 pub use tree::{

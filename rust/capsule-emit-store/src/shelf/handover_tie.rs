@@ -17,6 +17,7 @@ use super::stamp::bytes_b64;
 use super::tree::{cadence_fold, cadence_leaf, CADENCE_DEPTH};
 use super::{ShelfError, ShelfState};
 use crate::shelf_facts::BookFact;
+use crate::substrate::TrustedCheckpointKey;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use cll::mmr;
@@ -78,7 +79,10 @@ impl Cadence {
         log_id: &str,
         genesis: &[u8],
     ) -> Result<Option<HandoverTie>, ShelfError> {
-        let cp = Checkpoint::from_statement(genesis)?;
+        let cp = Checkpoint::from_statement_with_keys(
+            genesis,
+            &self.shelf.shared().trusted_checkpoint_keys,
+        )?;
         let n: Option<i64> = self
             .shelf
             .shared()
@@ -124,7 +128,10 @@ impl Cadence {
             consistency: None,
         };
         if leaf.size < cp.tree_size {
-            let older = Checkpoint::from_statement(&tie.old_checkpoint)?;
+            let older = Checkpoint::from_statement_with_keys(
+                &tie.old_checkpoint,
+                &self.shelf.shared().trusted_checkpoint_keys,
+            )?;
             let log = self.shelf.cadence_log_locked(state, log_id)?;
             let proof = log.log().prove_consistency(&older, &cp)?;
             tie.consistency = Some(ConsistencyEvidence {
@@ -170,6 +177,7 @@ pub(crate) fn verify_tie(
     marker: u64,
     pinned_key: &str,
     witnesses: Option<&Value>,
+    keys: &[TrustedCheckpointKey],
 ) -> Result<(), String> {
     if t.log_id != f.log_id || t.size > f.size {
         return Err(format!(
@@ -179,7 +187,7 @@ pub(crate) fn verify_tie(
     }
     // The old book checkpoint: the holder's, of the log at the leaf's size,
     // hashing to the leaf's digest, and a prefix of the genesis checkpoint.
-    let old = Checkpoint::from_statement(&t.old_checkpoint)
+    let old = Checkpoint::from_statement_with_keys(&t.old_checkpoint, keys)
         .map_err(|e| format!("the old checkpoint does not verify: {e}"))?;
     if old.key_id != pinned_key
         || old.log_id != t.log_id
@@ -226,7 +234,7 @@ pub(crate) fn verify_tie(
             t.entry_seq
         ));
     }
-    let cadence = Checkpoint::from_statement(&t.cadence_checkpoint)
+    let cadence = Checkpoint::from_statement_with_keys(&t.cadence_checkpoint, keys)
         .map_err(|e| format!("the cadence checkpoint does not verify: {e}"))?;
     if cadence.key_id != pinned_key || cadence.log_id != h.log_id || cadence.entries < t.entry_seq {
         return Err(
@@ -237,7 +245,7 @@ pub(crate) fn verify_tie(
         return Err("the handed-over entries do not recompute the cadence checkpoint".into());
     }
     let verified = t.receipts.iter().any(|r| {
-        verify_witness_receipt(&t.cadence_checkpoint, r, witnesses, &[])
+        verify_witness_receipt(&t.cadence_checkpoint, r, witnesses, keys)
             .is_ok_and(|(check, _)| check.state == WITNESS_VERIFIED)
     });
     if !verified {

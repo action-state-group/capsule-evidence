@@ -311,7 +311,8 @@ pub struct CheckpointRecord {
     pub prev_root: String,
     pub key_id: String,
     pub timestamp: String,
-    /// Hex Ed25519 signature over [`CheckpointRecord::digest`].
+    /// Hex signature over [`CheckpointRecord::digest`] by the `key_id` key:
+    /// 64 bytes under Ed25519, the algorithm's length under ML-DSA.
     pub signature: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub witnesses: Vec<CheckpointWitness>,
@@ -334,9 +335,17 @@ impl CheckpointRecord {
         self.to_log().digest()
     }
 
-    /// Verify `signature` from this record alone (key from `key_id`).
+    /// Verify `signature` from this record alone (key from `key_id`): Ed25519
+    /// only, since an ML-DSA `key_id` is a thumbprint, not the key.
     pub fn verify_signature_offline(&self) -> bool {
         self.to_log().verify_signature_offline()
+    }
+
+    /// Verify `signature` under one of `keys` trusted for this record's log
+    /// whose key id is `key_id`: Ed25519, ML-DSA-65 or ML-DSA-87.
+    pub fn verify_signature_with_keys(&self, keys: &[CheckpointTrustedKey]) -> bool {
+        self.to_log()
+            .verify_signature_with_keys(&log_trusted_keys(keys))
     }
 
     fn to_log(&self) -> LogCheckpoint {
