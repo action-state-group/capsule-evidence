@@ -15,6 +15,12 @@
   public key. `tests/mldsa.rs` writes it (with
   `CAPSULE_EMIT_WRITE_MLDSA_FIXTURE` set) and checks it; Go's
   `go/rust_mldsa_interop_test.go` verifies it.
+- `rust_unsigned_producer_key_record.jsonl`: two artifact store lines this
+  crate encoded: a Rust-sealed capsule as an `unsigned_capsule` record
+  carrying `producer_public_key`, then the same record without it.
+  `tests/mldsa.rs` writes it (with `CAPSULE_EMIT_WRITE_MLDSA_FIXTURE` set) and
+  checks that Rust refuses the first and admits the second; Go's
+  `go/artifact/rust_mldsa_interop_test.go` checks the same (#1063).
 - `python_produced_noncanonical_envelope.hex`: a COSE_Sign1 producer envelope
   from the Python reference whose protected header is in non-canonical label
   order (3, 4, 1). `cross_language_conformance.rs` checks that it verifies as
