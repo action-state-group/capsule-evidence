@@ -29,10 +29,14 @@ plain reason; a responder under the uniform refusal policy maps it. The
 request protocol itself, and checking a received envelope and
 its material, is the `evidence-request` crate's.
 
-`standard_history` derives the `standard_history/1` card and holds the host's
-inputs (`StandardHistorySource`): set on `Responder::standard_history`, `respond`
-answers the card over `full_history` to any authenticated requester, as the Go
-book does; `staple::staple_standard_history` staples it.
+A `standard_history/1` card is the host's: register a `respond::CardDerivation`
+on `Responder::card_derivation` and `respond` answers it over `full_history` to
+any authenticated requester under the store's gate, anchor, envelope and seal,
+as the Go book does; without one the derivation is `derivation_unsupported`.
+`staple::staple_standard_history` staples it. A staple's card is checked by the
+host too: `staple::check_staple_with` hands a `standard_history/1` or `/3` card
+to a `CardChecker`, and `staple::check_staple`, which has none, never passes one
+(`CardCheckError::NoCardChecker`).
 
 `seal` builds a record's header and seals it as the Go book's record
 capsule and Producer Envelope, byte for byte, for a caller's `ask::Book` to

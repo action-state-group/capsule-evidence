@@ -5,7 +5,7 @@ package	kind	symbol	feature	rust	python
 .	func	CheckCardRegistered	card-registration	frozen #618	frozen #619
 .	func	CheckHistoryCard2	standard-history	ported	ported
 .	func	CheckStaple	root-misc	ported	ported
-.	func	CheckStapleWith	root-misc	frozen #1624	ported
+.	func	CheckStapleWith	root-misc	ported	ported
 .	func	DefaultDisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	func	DefaultSharePolicy	request-reply-respond	ported	ported
 .	func	DerivedFillers	root-misc	ported	ported
@@ -124,12 +124,12 @@ package	kind	symbol	feature	rust	python
 .	type	Candidates	indexes	ported	frozen #637
 .	type	CapsuleSealer	originals-and-stores	frozen #640	ported
 .	type	CardCheckError	root-misc	not needed	not needed
-.	type	CardChecker	root-misc	frozen #1624	ported
-.	type	CardDerivation	standard-history	frozen #1624	ported
+.	type	CardChecker	root-misc	ported	ported
+.	type	CardDerivation	standard-history	ported	ported
 .	type	CardRegisteredReport	card-registration	frozen #618	frozen #619
-.	type	CardState	root-misc	frozen #1624	ported
+.	type	CardState	root-misc	ported	ported
 .	type	CardStatementRegistrar	card-registration	frozen #618	frozen #619
-.	type	CardVerdict	root-misc	frozen #1624	ported
+.	type	CardVerdict	root-misc	ported	ported
 .	type	ChainBoundary	window-books	frozen #798	frozen #799
 .	type	ChainDeal	window-books	frozen #844	frozen #845
 .	type	ChainFinding	window-books	frozen #798	frozen #799
@@ -161,7 +161,7 @@ package	kind	symbol	feature	rust	python
 .	type	DealReconcileInput	deal-reconcile	frozen #631	frozen #630
 .	type	DealReconcileResult	deal-reconcile	frozen #631	frozen #630
 .	type	DerivationDefinition	root-misc	ported	frozen #747
-.	type	DeriveInput	standard-history	frozen #1624	ported
+.	type	DeriveInput	standard-history	ported	ported
 .	type	DerivedInputs	derivation-report	ported	frozen #747
 .	type	DerivedRecord	derivation-report	ported	frozen #747
 .	type	DisclosurePack	disclosure-policy	ported	frozen #632
@@ -261,7 +261,7 @@ package	kind	symbol	feature	rust	python
 .	type	PolicyRecordProof	disclosure-policy	ported	frozen #632
 .	type	PolicyStep	disclosure-policy	frozen #633	frozen #632
 .	type	ProofOutcome	shelf	ported	ported
-.	type	PropertyRow	root-misc	frozen #1624	ported
+.	type	PropertyRow	root-misc	ported	ported
 .	type	PushA2AServer	a2a-mcp-carriage	frozen #627	ported
 .	type	PushMCPServer	a2a-mcp-carriage	frozen #627	ported
 .	type	RangeWitness	substrates	frozen #650	frozen #649

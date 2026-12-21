@@ -5,25 +5,20 @@
 //!
 //! A staple is the holder's own evidence request (subject, derivation,
 //! coverage pinned to its newest checkpoint, a fresh nonce) and the signed
-//! envelope the holder's book answers it with. It carries `history_card/1`
-//! over `checkpoints` or `standard_history/1` over `full_history` and
-//! nothing else, so it never carries more than the standard card. Where it
-//! sits, and the witness Receipts beside a card, are the carrier's.
+//! envelope the holder's book answers it with. A book builds a
+//! `history_card/1` or `/2` over `checkpoints`, or `standard_history/1` over
+//! `full_history` (through a registered
+//! [`CardDerivation`](crate::respond::CardDerivation)), and nothing else;
+//! the reader's receiver also reads `standard_history/3` over `full_history`,
+//! which no book builds. Where a staple sits, and the witness Receipts beside
+//! a card, are the carrier's.
 //!
-//! [`check_staple_with`] is the other entry point: for `standard_history/1`
-//! and `/3` the host's [`CardChecker`] replaces the built-in members check
-//! below and decides alone, so it must validate the card it is handed (the
+//! What a `standard_history/1` or `/3` card means is the host's, as in Go and
+//! Python: [`check_staple_with`] hands the card and its token to the host's
+//! [`CardChecker`], which must validate the card it is handed (the
 //! envelope's artifact, which the signed digest binds but whose form nobody
-//! else checks) before it accepts.
-//!
-//! One departure from Go and Python, stated: for `standard_history/1`
-//! [`check_staple`] checks that the card has exactly the standard card's members and names
-//! its derivation, not the rest of the card's form (SH §6 `card_form`),
-//! which has no Rust checker yet. The same holds for `standard_history/3`
-//! (a staple of it is read, none is built): a card with the right members
-//! and a malformed value passes here where Go and Python refuse it; the
-//! result says so (`StapleCheck::card_form_checked` is false). The
-//! card's properties are the reader's verifier in every language.
+//! else checks) before it accepts; only an accept passes. [`check_staple`]
+//! has no checker, so it never passes such a card ([`CardCheckError::NoCardChecker`]).
 
 use crate::answer::{self, DERIVATION_HISTORY_CARD, DERIVATION_HISTORY_CARD_2};
 use crate::ask::Book;
@@ -44,51 +39,9 @@ use sha2::{Digest, Sha256};
 pub const DERIVATION_STANDARD_HISTORY: &str = "standard_history/1";
 
 /// The registered token of the shelf card (SH §11), which the host counts
-/// from a shelf's book facts: [`check_staple`] reads a staple of it, and no
-/// book builds one.
+/// from a shelf's book facts: [`check_staple_with`] reads a staple of it
+/// through the host's checker, and no book builds one.
 pub const DERIVATION_STANDARD_HISTORY_3: &str = "standard_history/3";
-
-/// The standard card's members (SH §4).
-const CARD_MEMBERS: [&str; 14] = [
-    "anchor",
-    "bands",
-    "class_missing",
-    "controller_class",
-    "derivation",
-    "disputes",
-    "happened",
-    "holder_kind",
-    "in_window",
-    "outcomes",
-    "policy",
-    "roles",
-    "since",
-    "window",
-];
-
-/// The `standard_history/3` card's members (SH §11), sorted.
-const CARD_MEMBERS_3: [&str; 20] = [
-    "anchor",
-    "bands",
-    "class_missing",
-    "controller_class",
-    "coverage_start",
-    "derivation",
-    "disputes",
-    "happened",
-    "holder_kind",
-    "in_window",
-    "local_times",
-    "not_counted",
-    "not_honoured",
-    "outcomes",
-    "policy",
-    "remedied",
-    "roles",
-    "since",
-    "unpriced",
-    "window",
-];
 
 /// What [`check_staple`] read from a staple that passed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,14 +54,6 @@ pub struct StapleCheck {
     pub issued_at: String,
     /// The card, in its canonical octets.
     pub artifact: Vec<u8>,
-    /// Whether the card's whole form was checked. From [`check_staple`],
-    /// false for a `standard_history/1` or `/3` card, of which only the
-    /// members and the derivation are checked (the departure in the module
-    /// doc): a card with the right members and a malformed value passes with
-    /// this false, where Go and Python refuse it. True for a
-    /// `history_card/1` or `/2`, and from [`check_staple_with`] for a card
-    /// its checker accepted.
-    pub card_form_checked: bool,
     /// The property rows a [`check_staple_with`] checker accepted the card
     /// with; empty from [`check_staple`].
     pub properties: Vec<PropertyRow>,
@@ -187,18 +132,21 @@ fn refuse<T>(why: impl Into<String>) -> Result<T, StapleError> {
 /// those are the reader's. A `history_card/1` artifact must have the card's
 /// members and nothing else, and end at its anchor; a `history_card/2`
 /// artifact passes [`check_history_card_2`].
+///
+/// A `standard_history/1` or `/3` staple is never passed here, whatever its
+/// card says: with no checker it is [`CardCheckError::NoCardChecker`], after
+/// the staple's own checks. [`check_staple_with`] is the way.
 pub fn check_staple(
     request: &[u8],
     reply: &[u8],
     holder: &str,
-) -> Result<StapleCheck, StapleError> {
-    check_staple_core(request, reply, holder, true)
+) -> Result<StapleCheck, CardCheckError> {
+    check_staple_with(request, reply, holder, None)
 }
 
-/// [`check_staple`] with the card's own check made by `checker`, a host's
-/// [`CardChecker`], in place of the built-in members check, for a
-/// `standard_history/1` or `/3` staple (any other derivation is checked as
-/// [`check_staple`] does). Only an [`CardState::Accept`] passes: a refusal,
+/// [`check_staple`] with the card of a `standard_history/1` or `/3` staple
+/// checked by `checker`, a host's [`CardChecker`] (any other derivation is
+/// checked as [`check_staple`] does). Only an [`CardState::Accept`] passes: a refusal,
 /// a card not checked, a checker error and no checker are each a distinct
 /// [`CardCheckError`], never a [`StapleCheck`]. The checker's property rows
 /// come back in [`StapleCheck::properties`]. The checker is handed the
@@ -209,7 +157,7 @@ pub fn check_staple_with(
     holder: &str,
     checker: Option<&CardChecker>,
 ) -> Result<StapleCheck, CardCheckError> {
-    let mut checked = check_staple_core(request, reply, holder, false)?;
+    let mut checked = check_staple_core(request, reply, holder)?;
     if checked.derivation != DERIVATION_STANDARD_HISTORY
         && checked.derivation != DERIVATION_STANDARD_HISTORY_3
     {
@@ -222,7 +170,6 @@ pub fn check_staple_with(
         .map_err(|e| CardCheckError::CardCheckFailed(e.to_string()))?;
     match verdict.state {
         CardState::Accept => {
-            checked.card_form_checked = true;
             checked.properties = verdict.properties;
             Ok(checked)
         }
@@ -235,13 +182,12 @@ pub fn check_staple_with(
     }
 }
 
-/// `builtin_card_form` is false when a host's checker replaces the
-/// built-in members check of a `standard_history/1` or `/3` card.
+/// The staple's own checks, which leave a `standard_history/1` or `/3`
+/// card's meaning to a host's [`CardChecker`].
 fn check_staple_core(
     request: &[u8],
     reply: &[u8],
     holder: &str,
-    builtin_card_form: bool,
 ) -> Result<StapleCheck, StapleError> {
     let req = match request::parse_json(request) {
         Ok(req) => req,
@@ -305,36 +251,12 @@ fn check_staple_core(
     if derivation == DERIVATION_HISTORY_CARD_2 {
         check_history_card_2(&e.artifact, pin)?;
     }
-    if builtin_card_form
-        && (derivation == DERIVATION_STANDARD_HISTORY
-            || derivation == DERIVATION_STANDARD_HISTORY_3)
-    {
-        let members_of: &[&str] = if derivation == DERIVATION_STANDARD_HISTORY_3 {
-            &CARD_MEMBERS_3
-        } else {
-            &CARD_MEMBERS
-        };
-        let card = match decode_strict(&e.artifact) {
-            Ok(card) => card,
-            Err(_) => return refuse("the stapled card is not JSON"),
-        };
-        let Some(members) = card.as_object() else {
-            return refuse("the stapled card is not an object");
-        };
-        let mut names: Vec<&str> = members.keys().map(String::as_str).collect();
-        names.sort_unstable();
-        if names != members_of || members["derivation"] != derivation {
-            return refuse("the stapled card is not the standard card's members");
-        }
-    }
     Ok(StapleCheck {
         derivation: derivation.to_owned(),
         anchor: pin.clone(),
         nonce: nonce.clone(),
         issued_at: e.issued_at.clone(),
         artifact: e.artifact.clone(),
-        card_form_checked: derivation != DERIVATION_STANDARD_HISTORY
-            && derivation != DERIVATION_STANDARD_HISTORY_3,
         properties: Vec::new(),
     })
 }
@@ -667,10 +589,8 @@ pub fn staple_history_card_2<B: Book + CheckpointedLog>(
 /// Build a `standard_history/1` staple from `book`, as Go's `Book.Staple`
 /// does: the holder asks its own book as its own authenticated requester, so
 /// the answer is sealed as an `evidence_request_answered` record and the
-/// responder needs a registered [`CardDerivation`](crate::respond::CardDerivation)
-/// or a [`StandardHistorySource`](crate::standard_history::StandardHistorySource);
-/// the derivation wins when both are set. A responder with neither refuses
-/// its own request.
+/// responder needs a registered [`CardDerivation`](crate::respond::CardDerivation).
+/// A responder without one refuses its own request.
 pub fn staple_standard_history<B: Book + CheckpointedLog>(
     book: &mut B,
     responder: &Responder<'_>,
@@ -730,7 +650,6 @@ fn staple_of<B: Book + CheckpointedLog>(
         signer: responder.signer,
         derivations: responder.derivations,
         policy: &own,
-        standard_history: responder.standard_history,
         card_derivation: responder.card_derivation,
     };
     let (reply, _) =
@@ -752,14 +671,98 @@ mod tests {
         request: String,
         reply: String,
         pass: bool,
-        /// Go and Python refuse it; Rust passes it, with `card_form_checked`
-        /// false (it checks a standard card's members, not its values).
+        /// Broken only in a standard card's content: the store passes it to
+        /// a checker that accepts, and a checker that refuses refuses it.
         #[serde(default)]
         members_only: bool,
         #[serde(default)]
         nonce: String,
         #[serde(default)]
         anchor: String,
+    }
+
+    /// The vectors broken only in a `standard_history/1` card's content
+    /// (Go's `stapleCardLevelVectors`): what a card says is the host's
+    /// checker's, so the store passes them to a checker that accepts.
+    const CARD_LEVEL: [&str; 1] = ["a card with more than the standard card"];
+
+    /// Go's `standardHistory3CardLevelVectors`.
+    const CARD_LEVEL_3: [&str; 6] = [
+        "a /1 card under a /3 request",
+        "a /3 card under a /1 request, as a reader of /1 only reads it",
+        "a card with more than the /3 card",
+        "a card without its coverage start",
+        "a /3 card with the card's members and a malformed value",
+        "a card that names /1",
+    ];
+
+    fn accept_all() -> Box<CardChecker> {
+        Box::new(|_, _| {
+            Ok(CardVerdict {
+                state: CardState::Accept,
+                properties: Vec::new(),
+            })
+        })
+    }
+
+    fn answer_with(state: CardState) -> Box<CardChecker> {
+        Box::new(move |_, _| {
+            Ok(CardVerdict {
+                state,
+                properties: vec![PropertyRow {
+                    name: "form".into(),
+                    status: "x".into(),
+                }],
+            })
+        })
+    }
+
+    fn read_vectors(path: &str) -> Vec<Vector> {
+        serde_json::from_slice(&std::fs::read(path).expect("vectors")).expect("parse")
+    }
+
+    /// Each vector through the three checkers the store tells apart: none
+    /// (a `standard_history` card never passes), one that accepts (the
+    /// store's own refusals remain, the card's content is the checker's) and
+    /// one that refuses.
+    fn run_standard_vectors(path: &str, token: &str, card_level: &[&str]) {
+        let vectors = read_vectors(path);
+        let (accept, refuse) = (accept_all(), answer_with(CardState::Refuse));
+        let mut passed = 0;
+        for v in vectors {
+            let (req, rep) = (v.request.as_bytes(), v.reply.as_bytes());
+            let got = check_staple_with(req, rep, &v.holder, Some(accept.as_ref()));
+            assert_eq!(
+                got.is_ok(),
+                v.pass || v.members_only || card_level.contains(&v.name.as_str()),
+                "{}: {got:?}",
+                v.name
+            );
+            if let Ok(c) = got {
+                passed += 1;
+                if v.pass {
+                    assert_eq!((c.nonce, c.anchor), (v.nonce, v.anchor), "{}", v.name);
+                    assert_eq!(c.derivation, token, "{}", v.name);
+                }
+                assert!(
+                    matches!(
+                        check_staple(req, rep, &v.holder),
+                        Err(CardCheckError::NoCardChecker)
+                    ),
+                    "{}: passed with no checker",
+                    v.name
+                );
+                assert!(
+                    matches!(
+                        check_staple_with(req, rep, &v.holder, Some(refuse.as_ref())),
+                        Err(CardCheckError::CardRefused { .. })
+                    ),
+                    "{}",
+                    v.name
+                );
+            }
+        }
+        assert!(passed >= 1, "no vector reached the checker");
     }
 
     /// The vectors Go writes (testdata/staple/staples.json).
@@ -769,29 +772,68 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/../../go/store/testdata/staple/staples.json"
         );
-        let vectors: Vec<Vector> =
-            serde_json::from_slice(&std::fs::read(path).expect("vectors")).expect("parse");
+        let vectors = read_vectors(path);
         assert!(vectors.len() >= 2);
+        let accept = accept_all();
         for v in vectors {
-            let got = check_staple(v.request.as_bytes(), v.reply.as_bytes(), &v.holder);
-            assert_eq!(got.is_ok(), v.pass, "{}: {got:?}", v.name);
+            let got = check_staple_with(
+                v.request.as_bytes(),
+                v.reply.as_bytes(),
+                &v.holder,
+                Some(accept.as_ref()),
+            );
+            assert_eq!(
+                got.is_ok(),
+                v.pass || CARD_LEVEL.contains(&v.name.as_str()),
+                "{}: {got:?}",
+                v.name
+            );
             if let Ok(c) = got {
-                let standard = c.derivation == DERIVATION_STANDARD_HISTORY;
-                assert_eq!(c.card_form_checked, !standard, "{}", v.name);
-                assert_eq!((c.nonce, c.anchor), (v.nonce, v.anchor), "{}", v.name);
+                if v.pass {
+                    assert_eq!((c.nonce, c.anchor), (v.nonce, v.anchor), "{}", v.name);
+                }
+                if c.derivation == DERIVATION_STANDARD_HISTORY {
+                    assert!(
+                        matches!(
+                            check_staple(v.request.as_bytes(), v.reply.as_bytes(), &v.holder),
+                            Err(CardCheckError::NoCardChecker)
+                        ),
+                        "{}: passed with no checker",
+                        v.name
+                    );
+                    let refuse = answer_with(CardState::Refuse);
+                    assert!(
+                        matches!(
+                            check_staple_with(
+                                v.request.as_bytes(),
+                                v.reply.as_bytes(),
+                                &v.holder,
+                                Some(refuse.as_ref())
+                            ),
+                            Err(CardCheckError::CardRefused { .. })
+                        ),
+                        "{}",
+                        v.name
+                    );
+                } else {
+                    // A history card needs no checker and is checked by the store.
+                    assert!(
+                        check_staple(v.request.as_bytes(), v.reply.as_bytes(), &v.holder).is_ok()
+                    );
+                }
             }
         }
     }
 
-    /// The `history_card/2` vectors Go writes (testdata/history-card-2).
+    /// The `history_card/2` vectors Go writes (testdata/history-card-2): no
+    /// checker is involved.
     #[test]
     fn agrees_with_the_go_history_card_2_vectors() {
         let dir = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../go/store/testdata/history-card-2"
         );
-        let vectors: Vec<Vector> =
-            serde_json::from_slice(&std::fs::read(format!("{dir}/staples.json")).unwrap()).unwrap();
+        let vectors = read_vectors(&format!("{dir}/staples.json"));
         assert!(vectors.len() >= 10);
         for v in vectors {
             let got = check_staple(v.request.as_bytes(), v.reply.as_bytes(), &v.holder);
@@ -802,52 +844,35 @@ mod tests {
         }
     }
 
-    /// The `standard_history/3` vectors Go writes (testdata/staple-3).
+    /// The `standard_history/3` vectors Go writes (testdata/staple-3),
+    /// among them a signed /3 card whose `window.months` is malformed: the
+    /// store passes it to the host's checker, with no checker it is never
+    /// success, and a checker that does not check it makes it not checked.
     #[test]
     fn agrees_with_the_go_standard_history_3_vectors() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../go/store/testdata/staple-3/staples.json"
         );
-        let vectors: Vec<Vector> =
-            serde_json::from_slice(&std::fs::read(path).expect("vectors")).expect("parse");
-        assert!(vectors.len() >= 6);
-        for v in vectors {
-            let got = check_staple(v.request.as_bytes(), v.reply.as_bytes(), &v.holder);
-            assert_eq!(got.is_ok(), v.pass || v.members_only, "{}: {got:?}", v.name);
-            if let Ok(c) = got {
-                assert_eq!(
-                    (c.derivation.as_str(), c.nonce, c.anchor),
-                    (DERIVATION_STANDARD_HISTORY_3, v.nonce, v.anchor),
-                    "{}",
-                    v.name
-                );
-                // The departure is in the result, never a plain pass.
-                assert!(!c.card_form_checked, "{}", v.name);
-            }
-        }
+        assert!(read_vectors(path).len() >= 6);
+        run_standard_vectors(path, DERIVATION_STANDARD_HISTORY_3, &CARD_LEVEL_3);
     }
 
-    /// `check_staple_with` over the same `/3` vectors: the checker replaces
-    /// the members check, is handed the requested token and the card's
-    /// octets, and decides.
+    /// A checker is handed the requested token and the card's octets, and
+    /// its answer decides: accept passes with its rows, refuse, not checked
+    /// and an error are each their own error, and the malformed /3 card
+    /// reaches the checker (which, answering not checked, leaves it so).
     #[test]
-    fn a_checker_decides_the_standard_history_3_vectors() {
+    fn a_checker_is_handed_the_token_and_the_card() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../go/store/testdata/staple-3/staples.json"
         );
-        let vectors: Vec<Vector> =
-            serde_json::from_slice(&std::fs::read(path).expect("vectors")).expect("parse");
-        let row = PropertyRow {
-            name: "form".into(),
-            status: "pass".into(),
-        };
-        let seen: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+        type Seen = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
+        let seen: Seen = Default::default();
         let log = seen.clone();
-        let accept: Box<CardChecker> = Box::new(move |token, card| {
-            assert!(serde_json::from_slice::<Value>(card).is_ok());
-            log.lock().unwrap().push(token.to_owned());
+        let spy: Box<CardChecker> = Box::new(move |token, card| {
+            log.lock().unwrap().push((token.to_owned(), card.to_vec()));
             Ok(CardVerdict {
                 state: CardState::Accept,
                 properties: vec![PropertyRow {
@@ -856,64 +881,66 @@ mod tests {
                 }],
             })
         });
-        let (mut accepted, mut replaced) = (0, 0);
-        for v in vectors {
-            let plain = check_staple(v.request.as_bytes(), v.reply.as_bytes(), &v.holder);
-            let asked: Value = serde_json::from_str(&v.request).unwrap();
-            let got = check_staple_with(
-                v.request.as_bytes(),
-                v.reply.as_bytes(),
-                &v.holder,
-                Some(accept.as_ref()),
-            );
-            // The staple's own checks stay; the members check is the
-            // checker's now, so it passes whatever the checker accepts.
-            match (&plain, &got) {
-                (Ok(_), Ok(c)) => {
-                    accepted += 1;
-                    assert_eq!(c.properties, vec![row.clone()], "{}", v.name);
-                    assert!(c.card_form_checked, "{}", v.name);
-                }
-                (Err(e), Ok(c)) => {
-                    // A card the built-in members check refuses reached the
-                    // checker, which accepted it.
-                    assert!(e.to_string().contains("members"), "{}: {e}", v.name);
-                    assert_eq!(c.properties, vec![row.clone()], "{}", v.name);
-                    replaced += 1;
-                }
-                (Err(_), Err(CardCheckError::Staple(_))) => {}
-                other => panic!("{}: {other:?}", v.name),
-            }
-            if got.is_ok() {
-                // The checker saw exactly the token the request named.
-                assert_eq!(
-                    seen.lock().unwrap().pop().as_deref(),
-                    asked["derivation"].as_str(),
-                    "{}",
-                    v.name
-                );
-            }
-            let none = check_staple_with(v.request.as_bytes(), v.reply.as_bytes(), &v.holder, None);
-            assert!(
-                matches!(
-                    none,
-                    Err(CardCheckError::NoCardChecker) | Err(CardCheckError::Staple(_))
-                ),
-                "{}: {none:?}",
-                v.name
-            );
+        let not_checked = answer_with(CardState::NotChecked);
+        let failing: Box<CardChecker> = Box::new(|_, _| Err("boom".into()));
+        let vector = |name: &str| {
+            read_vectors(path)
+                .into_iter()
+                .find(|v| v.name == name)
+                .expect(name)
+        };
+        let good = vector("standard_history/3");
+        let (req, rep) = (good.request.as_bytes(), good.reply.as_bytes());
+        let got = check_staple_with(req, rep, &good.holder, Some(spy.as_ref())).unwrap();
+        assert_eq!(got.properties.len(), 1);
+        {
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0].0, DERIVATION_STANDARD_HISTORY_3);
+            assert_eq!(seen[0].1, got.artifact);
         }
-        assert!(accepted >= 1, "no vector passed");
-        assert!(replaced >= 1, "no members-only refusal reached the checker");
-    }
-
-    #[test]
-    fn card_members_are_sorted() {
-        let mut sorted = CARD_MEMBERS;
-        sorted.sort_unstable();
-        assert_eq!(sorted, CARD_MEMBERS);
-        let mut sorted = CARD_MEMBERS_3;
-        sorted.sort_unstable();
-        assert_eq!(sorted, CARD_MEMBERS_3);
+        assert_eq!(
+            check_staple_with(req, rep, &good.holder, Some(not_checked.as_ref())),
+            Err(CardCheckError::CardNotChecked {
+                properties: vec![PropertyRow {
+                    name: "form".into(),
+                    status: "x".into()
+                }]
+            })
+        );
+        assert_eq!(
+            check_staple_with(req, rep, &good.holder, Some(failing.as_ref())),
+            Err(CardCheckError::CardCheckFailed("boom".into()))
+        );
+        // The signed /3 card with a malformed `window.months` is read by the
+        // store (it is the checker's to judge) and never passes alone.
+        let bad = vector("a /3 card with the card's members and a malformed value");
+        let (req, rep) = (bad.request.as_bytes(), bad.reply.as_bytes());
+        assert_eq!(
+            check_staple(req, rep, &bad.holder),
+            Err(CardCheckError::NoCardChecker)
+        );
+        let got = check_staple_with(req, rep, &bad.holder, Some(spy.as_ref())).unwrap();
+        assert!(String::from_utf8_lossy(&got.artifact).contains(r#""months":"12""#));
+        assert_eq!(
+            check_staple_with(req, rep, &bad.holder, Some(not_checked.as_ref())),
+            Err(CardCheckError::CardNotChecked {
+                properties: vec![PropertyRow {
+                    name: "form".into(),
+                    status: "x".into()
+                }]
+            })
+        );
+        // The staple's own refusals come before the checker.
+        let other = vector("another holder");
+        assert!(matches!(
+            check_staple_with(
+                other.request.as_bytes(),
+                other.reply.as_bytes(),
+                &other.holder,
+                Some(accept_all().as_ref())
+            ),
+            Err(CardCheckError::Staple(_))
+        ));
     }
 }

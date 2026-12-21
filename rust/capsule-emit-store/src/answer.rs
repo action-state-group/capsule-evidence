@@ -86,8 +86,10 @@ pub const DEFAULT_HISTORY_WINDOW: usize = 16;
 pub const MIN_HISTORY_WINDOW: usize = 1;
 pub const MAX_HISTORY_WINDOW: usize = evidence_request::history_card::MAX_WINDOW as usize;
 
-/// The registered token of the standard card ([`crate::standard_history`]).
-pub const DERIVATION_STANDARD_HISTORY: &str = crate::standard_history::DERIVATION;
+/// The registered token of the standard card (agent-action-capsule
+/// `spec/standard-history-v0.md`): a plain string, since what the card means
+/// is the host's ([`crate::respond::CardDerivation`]).
+pub const DERIVATION_STANDARD_HISTORY: &str = "standard_history/1";
 
 /// The most records (or checkpoints) one answer carries, whatever `limit` a
 /// caller passes: answer a larger subject with a `policy_declined` refusal.
@@ -167,8 +169,8 @@ pub struct Options<'a> {
     /// [`AnswerError::NotAuthorized`] for anyone else.
     pub requester: Option<&'a str>,
     /// The `standard_history/1` card, in its JCS octets, as the host's
-    /// inputs derived it ([`crate::standard_history`]); the artifact is the
-    /// card alone. Without it that derivation is
+    /// registered [`crate::respond::CardDerivation`] derived it; the artifact
+    /// is the card alone. Without it that derivation is
     /// [`AnswerError::DerivationUnsupported`].
     pub standard_card: Option<&'a [u8]>,
     /// The window a `history_card/2` states, 1 to 64; zero is
