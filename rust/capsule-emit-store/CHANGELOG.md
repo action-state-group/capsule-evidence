@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.0.4 (2026-12-21)
+
+Every pull request merged since 0.0.3 that changed the crate:
+
+- [#1050](https://github.com/action-state-group/capsule-evidence/pull/1050): the `standard_history/1` derivation and the built-in staple card check are removed (evidencebook#1624). Compatibility break: the `standard_history` module and the `Responder::standard_history` field are gone, a responder serves `standard_history/1` only through `Responder::card_derivation`, and `staple::check_staple` returns `CardCheckError::NoCardChecker` for a `standard_history/1` or `/3` card (use `check_staple_with`). `StapleCheck::card_form_checked` is removed, and `HeldRecord` lives in `respond`. The reply and staple vectors are unchanged byte for byte.
+
 ## 0.0.3 (2026-12-20)
 
 Every pull request merged since 0.0.2 that changed the crate:
