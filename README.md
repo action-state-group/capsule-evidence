@@ -1,6 +1,16 @@
 <div align="center">
 
-![Agent Action Capsule mark](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-mark.svg) &nbsp;&nbsp; ![secretary bird](https://raw.githubusercontent.com/action-state-group/capsule-evidence/main/docs/assets/aac-secretary-bird.svg "secretary bird")
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-mark-dark.svg">
+    <img src="docs/assets/aac-mark.svg" alt="Agent Action Capsule mark" width="80">
+  </picture>
+  &nbsp;&nbsp;&nbsp;
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-secretary-bird-dark.svg">
+    <img src="docs/assets/aac-secretary-bird.svg" alt="secretary bird" title="secretary bird" width="88">
+  </picture>
+</p>
 
 # capsule-evidence
 
@@ -17,47 +27,91 @@ Record what your AI agent did, so others can check the record.
 
 </div>
 
+**For AI agents:** [llms.txt](https://agentactioncapsule.org/llms.txt) indexes
+the project's documentation as plain text.
+
 ## Part of Agent Action Capsule
 
 Agent Action Capsule is [proposed to AAIF](https://github.com/aaif/project-proposals/issues/80)
 as one project with four verbs: **RECORD** what an agent did, **ASK** another party for exactly
 the records you need, **VERIFY** them offline without trusting the sender, and **SHOW** them to
-a person.
+a person. Six repositories carry it:
 
-This repository serves **RECORD**, **ASK** and **SHOW**: sealing each action through a hook in the agent's harness, a store library that answers the Evidence Request, and a viewer.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aac-six-repositories-dark.svg">
+    <img src="docs/assets/aac-six-repositories.svg" width="440" alt="Four verbs, six repositories. RECORD seals what an agent did, through a hook in its harness: capsule-evidence. ASK asks the other party for exactly the records it needs: agent-action-capsule, capsule-evidence. VERIFY checks records offline, without trusting the sender: agent-action-capsule, checkpointed-local-log, scitt-cose, scitt-payload-binding, capsule-anchor. SHOW lets a person read the same records: the viewers in capsule-evidence and scitt-cose. Highlighted: capsule-evidence, this repository.">
+  </picture>
+</p>
+
+| Repository | Use it when |
+|---|---|
+| [capsule-evidence](https://github.com/action-state-group/capsule-evidence) (start here; **this repository**) | **RECORD, ASK, SHOW.** You run an agent and want a capsule for each action it takes, sealed through a hook in its harness ([adapters for agent frameworks](https://github.com/action-state-group/capsule-evidence/tree/main/docs/adapters)), or you need to answer another party's request for records. |
+| [agent-action-capsule](https://github.com/action-state-group/agent-action-capsule) | **ASK, VERIFY.** You check capsules someone else made, ask another party for records, or implement the format yourself: verifiers in Python, TypeScript, Go and Rust, and the conformance vectors. |
+| [checkpointed-local-log](https://github.com/action-state-group/checkpointed-local-log) | **VERIFY.** Lower-level plumbing: use it directly only when you build your own log layer. An append-only log whose signed checkpoints witnesses check; capsule-evidence already uses it. |
+| [scitt-cose](https://github.com/action-state-group/scitt-cose) | **VERIFY, SHOW.** Lower-level plumbing: use it directly only when you build your own receipt layer. A transparency log's receipt that a record is included in it, in the SCITT format (RFC 9943), and a viewer for the records. |
+| [scitt-payload-binding](https://github.com/action-state-group/scitt-payload-binding) | **VERIFY.** Lower-level plumbing: use it directly only when you build your own canonicalization layer. A record declares which canonicalization produced its digest, so anyone holding the content can recompute it. |
+| [capsule-anchor](https://github.com/action-state-group/capsule-anchor) | **VERIFY.** You want to run your own Transparency Service that witnesses checkpoints. Optional: anyone can run it, and using it is not required. |
 
 The published packages keep the `capsule-evidence` name: PyPI `capsule-evidence`, npm `@action-state-group/capsule-evidence`, the `capsule-evidence` crate and the Go module `github.com/action-state-group/capsule-evidence/go`.
 
 capsule-evidence records each consequential action your AI agent takes as a **capsule**: a signed, content-addressed record that anyone can check offline, from the bytes alone. `seal()` is the one call you make.
 
+**1. Install**, in a new directory:
+
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install capsule-evidence
 ```
+
+**2. Seal one action**: save this as `seal.py` and run `python seal.py`.
 
 ```python
 from capsule_evidence import seal
 
-result = {"po_id": "PO-7781"}            # whatever your action returned
+# whatever your action returned
+result = {"po_id": "PO-7781"}
 
 capsule = seal(
-    {"vendor": "Frobozz Supply", "total": "1240.19"},   # payload: any JSON-serializable value (quantities are strings, not floats)
+    # payload: any JSON-serializable
+    # value (quantities are strings,
+    # not floats)
+    {"vendor": "Frobozz Supply",
+     "total": "1240.19"},
     action="write_order",
-    operator="acme-co",                  # the accountable tenant
-    developer="po-agent@v1",             # the agent identity + version
+    # the accountable tenant
+    operator="acme-co",
+    # the agent identity + version
+    developer="po-agent@v1",
     agent_output=result,
-    model={"provider": "anthropic", "model_id": "claude-sonnet-4-6"},
-    verdict="executed",                  # executed | denied | blocked
-    effect={"type": "write_order", "status": "dispatched"},
+    model={
+        "provider": "anthropic",
+        "model_id": "claude-sonnet-4-6",
+    },
+    # executed | denied | blocked
+    verdict="executed",
+    effect={"type": "write_order",
+            "status": "dispatched"},
 )
-print(capsule.capsule_id, capsule.signature)   # sealed and signed; witnessed once you name a witness (CAPSULE_WITNESS_URL) and, for a SQL ledger, its key (CAPSULE_WITNESS_DIRECTORY); anchor is a legacy opt-in
+# Sealed and signed; witnessed once you
+# name a witness (CAPSULE_WITNESS_URL)
+# and, for a SQL ledger, its key
+# (CAPSULE_WITNESS_DIRECTORY); anchor
+# is a legacy opt-in.
+print(capsule.capsule_id,
+      capsule.signature)
 ```
 
 Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it with the independent verifier, which checks that each record's `capsule_id` matches its contents; it does not show that the action itself happened.
 
+**3. Look at it, and verify it:**
+
 ```bash
-capsule-evidence ledger view ./capsule-ledger
-agent-action-capsule verify --store ./capsule-ledger
+capsule-evidence ledger view \
+  ./capsule-ledger
+agent-action-capsule verify \
+  --store ./capsule-ledger
 ```
 
 By default nothing leaves your machine until you name a witness (the legacy per-capsule anchor stays off unless you turn it on). Python 3.9 or later; the verifier, `agent-action-capsule`, is installed with it.
