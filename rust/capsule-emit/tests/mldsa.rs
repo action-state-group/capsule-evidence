@@ -919,3 +919,448 @@ fn interop_input() -> CapsuleInput {
         store_nonce: format!("{:064x}", 0x5eed_1061),
     }
 }
+
+// -- produce: SigningIdentity of any algorithm (capsule-evidence#1062) --------
+
+fn produce_input(action_id: &str) -> capsule_evidence::produce::Input {
+    use chrono::TimeZone;
+    capsule_evidence::produce::Input {
+        action_id: action_id.into(),
+        action_type: capsule_evidence::produce::ACTION_TYPE_FYI.into(),
+        operator: "example-org".into(),
+        developer: "example-agent@v1".into(),
+        timestamp: Some(chrono::Utc.with_ymd_and_hms(2026, 12, 21, 0, 0, 0).unwrap()),
+        ..capsule_evidence::produce::Input::default()
+    }
+}
+
+fn produce_seal(
+    identity: capsule_evidence::produce::SigningIdentity,
+) -> capsule_evidence::produce::Sealed {
+    capsule_evidence::produce::seal(capsule_evidence::produce::SealInput {
+        capsule: produce_input("example/produce-mldsa/1"),
+        payload: Some(json!({"request": "test"})),
+        agent_output: None,
+        model: None,
+        runtime: String::new(),
+        members: None,
+        identity,
+    })
+    .unwrap()
+}
+
+#[test]
+fn a_produce_identity_signs_with_each_ml_dsa_profile() {
+    use capsule_evidence::produce::{verify_envelope_with_keys, SigningIdentity};
+    let (generated, key) = SigningIdentity::generate().unwrap();
+    assert_eq!(generated.alg(), cosekey::ALG_MLDSA65);
+    assert_eq!(generated.public_key(), key.public_key());
+    for (identity, alg, kid_len) in [
+        (generated, cosekey::ALG_MLDSA65, 32),
+        (
+            SigningIdentity::from_ml_dsa(ml65()),
+            cosekey::ALG_MLDSA65,
+            32,
+        ),
+        (
+            SigningIdentity::from_ml_dsa(ml87()),
+            cosekey::ALG_MLDSA87,
+            32,
+        ),
+        (
+            SigningIdentity::from_ml_dsa(ml87_cnsa()),
+            cosekey::ALG_MLDSA87,
+            48,
+        ),
+    ] {
+        assert_eq!(identity.alg(), alg);
+        assert_eq!(identity.key_id().len(), kid_len);
+        let public = identity.public_key();
+        let sealed = produce_seal(identity.clone());
+        assert_eq!(protected_kid(&sealed.envelope).unwrap(), identity.key_id());
+        let result =
+            verify_envelope_with_keys(&sealed.capsule_id, &sealed.envelope, &[&public]).unwrap();
+        assert_eq!(result.alg, alg);
+        assert_eq!(result.public_key, public);
+        // Without its key the envelope is unresolved, not a bad signature.
+        let unresolved =
+            verify_envelope_with_keys(&sealed.capsule_id, &sealed.envelope, &[]).unwrap_err();
+        assert!(
+            unresolved.to_string().contains("envelope_key_unresolved"),
+            "{unresolved}"
+        );
+        // Another key resolves nothing either; an Ed25519 key is skipped.
+        let other = if alg == cosekey::ALG_MLDSA87 {
+            ml65().public_key().to_vec()
+        } else {
+            ml87().public_key().to_vec()
+        };
+        let ed = ed_key().verifying_key().to_bytes();
+        assert!(verify_envelope_with_keys(
+            &sealed.capsule_id,
+            &sealed.envelope,
+            &[ed.as_slice(), other.as_slice()]
+        )
+        .is_err());
+    }
+}
+
+#[test]
+fn verify_envelope_with_keys_refuses_a_key_of_no_profile_length() {
+    let sealed = produce_seal(capsule_evidence::produce::SigningIdentity::from_ml_dsa(
+        ml65(),
+    ));
+    let err = capsule_evidence::produce::verify_envelope_with_keys(
+        &sealed.capsule_id,
+        &sealed.envelope,
+        &[&[0u8; 33]],
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("not 33 bytes"), "{err}");
+}
+
+/// A signer of any algorithm from outside the crate, as a KMS client would
+/// be: it advertises `alg`, `kid` and `cose_key` and signs with `inner`.
+struct External {
+    alg: i64,
+    kid: Vec<u8>,
+    key: cosekey::Key,
+    inner: MlDsaSigningKey,
+}
+
+impl External {
+    fn of(inner: MlDsaSigningKey) -> Self {
+        Self {
+            alg: inner.alg(),
+            kid: inner.kid(),
+            key: inner.cose_key(),
+            inner,
+        }
+    }
+}
+
+impl ProducerSigner for External {
+    fn alg(&self) -> i64 {
+        self.alg
+    }
+    fn kid(&self) -> Vec<u8> {
+        self.kid.clone()
+    }
+    fn cose_key(&self) -> cosekey::Key {
+        self.key.clone()
+    }
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, SignError> {
+        self.inner.sign(message)
+    }
+}
+
+#[test]
+fn an_external_ml_dsa_signer_binds_and_signs() {
+    use capsule_evidence::produce::{verify_envelope_with_keys, SigningIdentity};
+    let identity = SigningIdentity::from_signer(Arc::new(External::of(ml65()))).unwrap();
+    let sealed = produce_seal(identity);
+    verify_envelope_with_keys(&sealed.capsule_id, &sealed.envelope, &[ml65().public_key()])
+        .unwrap();
+    // An Ed25519 key as a ProducerSigner binds too, byte for byte the
+    // from_ed25519 identity.
+    let via_signer = SigningIdentity::from_signer(Arc::new(ed_key())).unwrap();
+    assert_eq!(
+        produce_seal(via_signer).envelope,
+        produce_seal(SigningIdentity::from_ed25519(ed_key())).envelope
+    );
+}
+
+#[test]
+fn from_signer_refuses_an_inconsistent_signer() {
+    use capsule_evidence::produce::SigningIdentity;
+    let refused = |signer: External, want: &str| {
+        let err = SigningIdentity::from_signer(Arc::new(signer)).unwrap_err();
+        assert!(err.to_string().contains(want), "{err}");
+    };
+    // An algorithm outside the Producer Envelope set (ES256, -7).
+    let mut signer = External::of(ml65());
+    signer.alg = -7;
+    refused(
+        signer,
+        "must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
+    );
+    // An ML-DSA-65 alg with an ML-DSA-87 key, and with an Ed25519 key.
+    let mut signer = External::of(ml87());
+    signer.alg = cosekey::ALG_MLDSA65;
+    refused(signer, "does not fit COSE algorithm -49");
+    let mut signer = External::of(ml65());
+    signer.key = ed_key().cose_key();
+    refused(signer, "does not fit COSE algorithm -49");
+    // A kid that names another key, and a SHA-384 kid on ML-DSA-65.
+    let mut signer = External::of(ml65());
+    signer.kid = ml87().kid();
+    refused(signer, "kid does not name its public key");
+    let mut signer = External::of(ml65());
+    signer.kid = cosekey::thumbprint(&ml65().cose_key(), cosekey::ThumbprintHash::Sha384).unwrap();
+    refused(signer, "kid does not name its public key");
+}
+
+#[test]
+fn an_external_signer_that_signs_with_another_key_is_refused_when_it_signs() {
+    use capsule_evidence::produce::SigningIdentity;
+    let mut signer = External::of(ml65());
+    signer.inner = MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[9u8; 32]).unwrap();
+    let identity = SigningIdentity::from_signer(Arc::new(signer)).unwrap();
+    let built = capsule_evidence::produce::build(produce_input("example/produce-mldsa/2")).unwrap();
+    let err = capsule_evidence::produce::sign(&built, &identity).unwrap_err();
+    assert!(
+        err.to_string().contains("does not match public key"),
+        "{err}"
+    );
+}
+
+// -- the legacy ledger with ML-DSA lines (capsule-evidence#1062) --------------
+
+fn legacy(dir: &Path, trusted: &[Vec<u8>]) -> capsule_evidence::legacy_ledger::LegacyLedger {
+    let store =
+        capsule_evidence::legacy_ledger::LegacyLedger::new(dir, NAMESPACE, trusted.to_vec())
+            .unwrap();
+    store.init().unwrap();
+    store
+}
+
+/// The artifact record `put` takes for a ledger line and its statement.
+fn legacy_record(line: &Value, statement: &[u8]) -> capsule_evidence_artifact::Record {
+    let mut bare = line.as_object().unwrap().clone();
+    let envelope = bare
+        .remove("signature")
+        .map(|s| hex::decode(s.as_str().unwrap()).unwrap())
+        .unwrap_or_default();
+    bare.remove("key_id");
+    capsule_evidence_artifact::Record {
+        capsule_id: line["capsule_id"].as_str().unwrap().to_string(),
+        class: capsule_evidence_artifact::RecordClass::CAPSULE,
+        capsule: serde_json::to_vec(&Value::Object(bare)).unwrap(),
+        producer_envelope: envelope,
+        artifacts: vec![capsule_evidence_artifact::Artifact {
+            name: capsule_evidence::legacy_ledger::STATEMENT.to_string(),
+            binding: String::new(),
+            content: Some(statement.to_vec()),
+            state: capsule_evidence_artifact::RetentionState::Present,
+            content_sha256: String::new(),
+        }],
+    }
+}
+
+fn legacy_keys() -> Vec<Vec<u8>> {
+    vec![
+        ed_key().verifying_key().to_bytes().to_vec(),
+        ml65().public_key().to_vec(),
+    ]
+}
+
+#[test]
+fn a_legacy_ledger_puts_reads_pads_and_reopens_ml_dsa_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = legacy(dir.path(), &legacy_keys());
+    let a = local_record(30, None, &ed_key());
+    store
+        .put(&legacy_record(&a, &statement(&a, &ed_key(), CONTENT_TYPE)))
+        .unwrap();
+    let b = local_record(31, Some(a["capsule_id"].as_str().unwrap()), &ml65());
+    let b_record = legacy_record(&b, &statement(&b, &ml65(), CONTENT_TYPE));
+    store.put(&b_record).unwrap();
+    // A second put of the same record is idempotent.
+    store.put(&b_record).unwrap();
+    // A padding line signed with ML-DSA, appended directly.
+    let mut padding = capsule_evidence::padding::build_padding_record().unwrap();
+    attach_producer_envelope(&mut padding, &ml65()).unwrap();
+    store
+        .append_padding(&padding, &statement(&padding, &ml65(), CONTENT_TYPE))
+        .unwrap();
+    assert_eq!(store.pad_to_bucket(8, &ml65(), ISSUER).unwrap(), 8);
+    let got = store.get(b["capsule_id"].as_str().unwrap()).unwrap();
+    assert_eq!(got.producer_envelope, b_record.producer_envelope);
+    store.close();
+
+    // Reopened under the same configuration, every line reads.
+    let store = legacy(dir.path(), &legacy_keys());
+    let lines: Vec<Value> = std::fs::read_to_string(capsules_path(dir.path()))
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 8);
+    assert_eq!(lines[1]["key_id"].as_str().unwrap(), key_id(&ml65()));
+    for line in &lines {
+        store.get(line["capsule_id"].as_str().unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn a_legacy_ledger_whose_ml_dsa_signer_is_not_trusted_does_not_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = legacy(dir.path(), &legacy_keys());
+    let line = local_record(32, None, &ml65());
+    store
+        .put(&legacy_record(
+            &line,
+            &statement(&line, &ml65(), CONTENT_TYPE),
+        ))
+        .unwrap();
+    store.close();
+    // Under the Ledger the line is unresolved; the adapter reports the
+    // signer as untrusted, not the ledger as damaged.
+    let ledger = Ledger::open_with_keys(dir.path(), counterparty_citation_keys, &[]);
+    assert!(matches!(ledger, Err(LedgerError::KeyUnresolved { .. })));
+    let other = vec![
+        ed_key().verifying_key().to_bytes().to_vec(),
+        ml87().public_key().to_vec(),
+    ];
+    let store =
+        capsule_evidence::legacy_ledger::LegacyLedger::new(dir.path(), NAMESPACE, other).unwrap();
+    assert!(matches!(
+        store.init(),
+        Err(capsule_evidence_artifact::ArtifactError::UntrustedSigner)
+    ));
+}
+
+#[test]
+fn legacy_padding_with_an_untrusted_ml_dsa_key_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = legacy(dir.path(), &legacy_keys());
+    let line = local_record(33, None, &ed_key());
+    store
+        .put(&legacy_record(
+            &line,
+            &statement(&line, &ed_key(), CONTENT_TYPE),
+        ))
+        .unwrap();
+    let err = store.pad_to_bucket(4, &ml87(), ISSUER).unwrap_err();
+    assert!(
+        matches!(err, capsule_evidence_artifact::ArtifactError::Invalid(_)),
+        "{err}"
+    );
+    store.close();
+    legacy(dir.path(), &legacy_keys());
+    let text = std::fs::read_to_string(capsules_path(dir.path())).unwrap();
+    assert_eq!(text.lines().count(), 1);
+}
+
+#[test]
+fn a_legacy_put_whose_statement_has_another_signer_is_invalid() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys = vec![ml65().public_key().to_vec(), ml87().public_key().to_vec()];
+    let store = legacy(dir.path(), &keys);
+    let line = local_record(34, None, &ml65());
+    let err = store
+        .put(&legacy_record(
+            &line,
+            &statement(&line, &ml87(), CONTENT_TYPE),
+        ))
+        .unwrap_err();
+    assert!(
+        matches!(&err, capsule_evidence_artifact::ArtifactError::Invalid(why) if why.starts_with("signed statement")),
+        "{err}"
+    );
+}
+
+// -- verify_offline under any producer key (capsule-evidence#1062) ------------
+
+#[test]
+fn verify_offline_with_key_checks_each_algorithm() {
+    use capsule_evidence::verify::{verify_offline, verify_offline_with_key};
+    for signer in [&ml65() as &dyn ProducerSigner, &ml87_cnsa(), &ed_key()] {
+        let line = local_record(40, None, signer);
+        let cose = statement(&line, signer, CONTENT_TYPE);
+        let report = verify_offline_with_key(&line, &cose, &signer.cose_key(), None);
+        assert!(report.ok(), "{:?}", report.findings);
+        // Another key of the same algorithm, and a key of another one.
+        let other: cosekey::Key = if signer.alg() == cosekey::ALG_EDDSA {
+            SigningKey::from_bytes(&[1u8; 32]).cose_key()
+        } else if signer.alg() == cosekey::ALG_MLDSA65 {
+            MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &[2u8; 32])
+                .unwrap()
+                .cose_key()
+        } else {
+            MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA87, &[3u8; 32])
+                .unwrap()
+                .cose_key()
+        };
+        let report = verify_offline_with_key(&line, &cose, &other, None);
+        assert!(!report.cose_ok && !report.ok());
+        let mismatched = if signer.alg() == cosekey::ALG_EDDSA {
+            ml65().cose_key()
+        } else {
+            ed_key().cose_key()
+        };
+        let report = verify_offline_with_key(&line, &cose, &mismatched, None);
+        assert!(!report.cose_ok, "{:?}", report.findings);
+    }
+    // The Ed25519 entry point gives the same verdict as before.
+    let line = local_record(41, None, &ed_key());
+    let cose = statement(&line, &ed_key(), CONTENT_TYPE);
+    assert!(verify_offline(&line, &cose, &ed_key().verifying_key(), None).ok());
+}
+
+// -- #1063: Go and Rust refuse producer_public_key on unsigned_capsule ---------
+
+/// The two lines of `tests/fixtures/rust_unsigned_producer_key_record.jsonl`:
+/// a Rust-sealed capsule as an `unsigned_capsule` record carrying
+/// `producer_public_key`, which both languages refuse, then the same record
+/// without it, which both admit.
+fn unsigned_producer_key_lines() -> Vec<capsule_evidence_artifact::Record> {
+    let capsule = seal(&interop_input()).unwrap();
+    let record = |key: bool| capsule_evidence_artifact::Record {
+        capsule_id: capsule["capsule_id"].as_str().unwrap().to_string(),
+        class: capsule_evidence_artifact::RecordClass::UNSIGNED_CAPSULE,
+        capsule: serde_json::to_vec(&capsule).unwrap(),
+        producer_envelope: Vec::new(),
+        artifacts: if key {
+            vec![capsule_evidence_artifact::Artifact {
+                name: "producer_public_key".into(),
+                binding: String::new(),
+                content: Some(
+                    MlDsaSigningKey::from_seed(cosekey::ALG_MLDSA65, &vector_seed("rust/interop"))
+                        .unwrap()
+                        .public_key()
+                        .to_vec(),
+                ),
+                state: capsule_evidence_artifact::RetentionState::Present,
+                content_sha256: String::new(),
+            }]
+        } else {
+            Vec::new()
+        },
+    };
+    vec![record(true), record(false)]
+}
+
+/// Writes the fixture Go's `go/artifact/rust_mldsa_interop_test.go` reads
+/// when `CAPSULE_EMIT_WRITE_MLDSA_FIXTURE` is set; otherwise checks the
+/// committed one is what this crate encodes, and that the Rust store refuses
+/// its first line and admits its second.
+#[test]
+fn the_unsigned_producer_key_fixture_is_refused_here() {
+    use capsule_evidence_artifact::{decode_record, encode_record, verify_with, StoreOptions};
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/rust_unsigned_producer_key_record.jsonl");
+    let records = unsigned_producer_key_lines();
+    let text: String = records.iter().map(|r| encode_record(r) + "\n").collect();
+    if std::env::var_os("CAPSULE_EMIT_WRITE_MLDSA_FIXTURE").is_some() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    let options = StoreOptions {
+        admit: vec![capsule_evidence_artifact::RecordClass::UNSIGNED_CAPSULE],
+        any_signer: true,
+        ..StoreOptions::default()
+    };
+    let lines: Vec<_> = text
+        .lines()
+        .map(|l| decode_record(l.as_bytes()).unwrap())
+        .collect();
+    let refused = verify_with(&lines[0], &[], &options).unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("unsigned_capsule records have no producer_public_key"),
+        "{refused}"
+    );
+    verify_with(&lines[1], &[], &options).unwrap();
+}

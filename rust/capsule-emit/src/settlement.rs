@@ -392,17 +392,19 @@ pub fn counterparty_reference(capsule_id: &str) -> Value {
 }
 
 /// Seal one leg as a local record (`action_type` `fyi`, `effect_mode`
-/// `not_applicable`) with the leg as its top-level `settlement` member.
+/// `not_applicable`) with the leg as its top-level `settlement` member,
+/// signed by any [`ProducerSigner`](crate::cose::ProducerSigner): an Ed25519
+/// `SigningKey` or an ML-DSA key.
 /// `chain` links the sealer's own legs (relation `follows`, or `supersedes`
 /// for a later observation of the same payment); `references` carries
 /// [`counterparty_reference`] citations.
-pub fn seal_leg(
+pub fn seal_leg<S: crate::cose::ProducerSigner + ?Sized>(
     header: &LocalRecordHeader<'_>,
     action_id: String,
     member: Value,
     references: Option<Value>,
     chain: Option<ChainLink>,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &S,
 ) -> Result<Value, SealLegError> {
     seal_leg_with_blocks(
         header,
@@ -419,14 +421,14 @@ pub fn seal_leg(
 /// `model_attestation.compute_attestation`, for a sealer whose legs carry
 /// its own blocks there (as a citation of the agreement the payment is
 /// under). With no blocks it seals what [`seal_leg`] seals.
-pub fn seal_leg_with_blocks(
+pub fn seal_leg_with_blocks<S: crate::cose::ProducerSigner + ?Sized>(
     header: &LocalRecordHeader<'_>,
     action_id: String,
     member: Value,
     blocks: Map<String, Value>,
     references: Option<Value>,
     chain: Option<ChainLink>,
-    signing_key: &ed25519_dalek::SigningKey,
+    signing_key: &S,
 ) -> Result<Value, SealLegError> {
     let codes = structure_failures(&member);
     if !codes.is_empty() {
@@ -640,6 +642,40 @@ mod tests {
         })
         .unwrap();
         assert_eq!(capsule["capsule_id"], json!(id));
+    }
+
+    /// A leg sealed with an ML-DSA-65 key (capsule-evidence#1062) verifies
+    /// under that key and is unresolved without it.
+    #[test]
+    fn a_leg_sealed_with_ml_dsa_verifies_under_its_key() {
+        use crate::cose::{verify_producer_envelope_with_keys, EnvelopeCheckError, ProducerSigner};
+        let key = crate::mldsa::MlDsaSigningKey::from_seed(
+            agent_action_capsule::cosekey::ALG_MLDSA65,
+            &[7u8; 32],
+        )
+        .unwrap();
+        let header = LocalRecordHeader {
+            operator: "op",
+            developer: "dev",
+            provider: "mesh-llm",
+            model_id: "model",
+        };
+        let capsule = seal_leg(
+            &header,
+            "settlement/payee_observed".into(),
+            payee_leg(),
+            None,
+            None,
+            &key,
+        )
+        .unwrap();
+        assert_eq!(capsule["key_id"], json!(crate::cose::key_id(&key)));
+        let verified = verify_producer_envelope_with_keys(&capsule, &[key.cose_key()]).unwrap();
+        assert_eq!(verified.alg, agent_action_capsule::cosekey::ALG_MLDSA65);
+        assert!(matches!(
+            verify_producer_envelope_with_keys(&capsule, &[]),
+            Err(EnvelopeCheckError::Unresolved(_))
+        ));
     }
 
     /// `seal_leg_with_blocks` puts the blocks in `compute_attestation`

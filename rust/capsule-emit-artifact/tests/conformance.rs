@@ -527,3 +527,90 @@ fn content_validity(id: &str, body: &[u8], admit: &StoreOptions) -> &'static str
         _ => "invalid",
     }
 }
+
+/// An `unsigned_capsule` record carrying `producer_public_key` (the name a
+/// ledger keeps an ML-DSA signer's key under) as `basic` with no envelope;
+/// `None` gives the same record without that artifact.
+fn unsigned_with_producer_key(key: Option<&[u8]>) -> Record {
+    let mut record = conformance::vectors().record("basic").unwrap();
+    record.class = RecordClass::UNSIGNED_CAPSULE;
+    record.producer_envelope = Vec::new();
+    if let Some(key) = key {
+        record.artifacts.push(capsule_evidence_artifact::Artifact {
+            name: "producer_public_key".into(),
+            binding: String::new(),
+            content: Some(key.to_vec()),
+            state: capsule_evidence_artifact::RetentionState::Present,
+            content_sha256: String::new(),
+        });
+    }
+    record
+}
+
+/// Every built-in backend that admits `unsigned_capsule` refuses one that
+/// carries `producer_public_key` as invalid, as Go's stores do
+/// (go/artifact/record.go), and admits the same record without it.
+#[test]
+fn unsigned_capsule_with_producer_key_is_invalid_on_every_backend() {
+    let trusted = vec![hex::decode(&conformance::vectors().keys["trusted"]).unwrap()];
+    let options = StoreOptions {
+        admit: vec![RecordClass::UNSIGNED_CAPSULE],
+        ..StoreOptions::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let mut stores: Vec<(&str, Box<dyn Store>)> = vec![
+        (
+            "memory",
+            Box::new(MemoryStore::with_options("conformance", &trusted, options.clone()).unwrap()),
+        ),
+        (
+            "jsonl",
+            Box::new(
+                JsonlStore::with_options(
+                    dir.path().join("artifacts.jsonl"),
+                    "conformance",
+                    &trusted,
+                    options.clone(),
+                )
+                .unwrap(),
+            ),
+        ),
+    ];
+    #[cfg(feature = "sqlite")]
+    {
+        let conn = rusqlite::Connection::open(dir.path().join("artifacts.db")).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        stores.push((
+            "sqlite",
+            Box::new(
+                capsule_evidence_artifact::sqlite::SqliteStore::with_options(
+                    conn,
+                    "conformance",
+                    &trusted,
+                    options.clone(),
+                )
+                .unwrap(),
+            ),
+        ));
+    }
+    let refused = unsigned_with_producer_key(Some(&[7u8; 1952]));
+    let admitted = unsigned_with_producer_key(None);
+    for (backend, store) in &mut stores {
+        store.init().unwrap();
+        match store.put(&refused) {
+            Err(ArtifactError::Invalid(why)) => assert!(
+                why.contains("unsigned_capsule records have no producer_public_key"),
+                "{backend}: {why}"
+            ),
+            other => panic!("{backend}: {other:?}"),
+        }
+        store
+            .put(&admitted)
+            .unwrap_or_else(|e| panic!("{backend}: {e}"));
+        assert_eq!(
+            store.get(&admitted.capsule_id).unwrap().class,
+            RecordClass::UNSIGNED_CAPSULE,
+            "{backend}"
+        );
+    }
+}

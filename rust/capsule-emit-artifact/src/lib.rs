@@ -42,11 +42,11 @@ mod store;
 pub use error::{ArtifactError, Result};
 pub use index::{IndexStore, Page, Query};
 pub use record::{
-    check_class, check_config, check_config_with, decode_record, decode_strict_json, encode_record,
-    is_padding, prepare, prepare_with, purged, storage_checksum, valid_id, valid_name, verify,
-    verify_with, verify_with_keys, Artifact, ArtifactVerification, Record, RecordClass,
-    RetentionState, StoreOptions, AGENT_OUTPUT_DIGEST, DEFAULT_MAX_RECORD_BYTES,
-    EFFECT_REQUEST_DIGEST, EFFECT_RESPONSE_DIGEST, MAX_RECORD_BYTES_CEILING, PADDING_RECORD_TYPE,
-    PAYLOAD_DIGEST,
+    check_class, check_config, check_config_with, check_config_with_keys, decode_record,
+    decode_strict_json, encode_record, is_padding, prepare, prepare_with, purged, storage_checksum,
+    valid_id, valid_name, verify, verify_with, verify_with_keys, Artifact, ArtifactVerification,
+    Record, RecordClass, RetentionState, StoreOptions, AGENT_OUTPUT_DIGEST,
+    DEFAULT_MAX_RECORD_BYTES, EFFECT_REQUEST_DIGEST, EFFECT_RESPONSE_DIGEST,
+    MAX_RECORD_BYTES_CEILING, PADDING_RECORD_TYPE, PAYLOAD_DIGEST,
 };
 pub use store::{Store, TxStore};

@@ -12,7 +12,10 @@
 //! failure (the capsule may simply be verified in isolation, without its
 //! ledger); with a store, a missing parent gates the verdict.
 
-use crate::cose::verify_signed_statement;
+use crate::cose::{
+    verify_signed_statement, verify_signed_statement_with_key, VerifiedStatement, VerifyError,
+};
+use agent_action_capsule::cosekey;
 use agent_action_capsule::verify::{verify, Finding};
 use ed25519_dalek::VerifyingKey;
 use serde_json::Value;
@@ -67,6 +70,39 @@ pub fn verify_offline(
     verifying_key: &VerifyingKey,
     known_capsule_ids: Option<&HashSet<String>>,
 ) -> VerifyReport {
+    report(
+        capsule,
+        verify_signed_statement(signed_statement, verifying_key),
+        known_capsule_ids,
+    )
+}
+
+/// [`verify_offline`] under a key of any producer algorithm: an Ed25519
+/// (OKP) key for an EdDSA (-8) statement, or an ML-DSA-65 (-49) or ML-DSA-87
+/// (-50) AKP key ([`crate::cose::ml_dsa_key`] makes one from raw bytes). The
+/// statement's protected `alg` chooses the check, and a key that does not
+/// fit it fails `cose_ok`
+/// ([`verify_signed_statement_with_key`](crate::cose::verify_signed_statement_with_key)).
+pub fn verify_offline_with_key(
+    capsule: &Value,
+    signed_statement: &[u8],
+    key: &cosekey::Key,
+    known_capsule_ids: Option<&HashSet<String>>,
+) -> VerifyReport {
+    report(
+        capsule,
+        verify_signed_statement_with_key(signed_statement, key),
+        known_capsule_ids,
+    )
+}
+
+/// The report on `capsule` given the result of its statement's signature
+/// check.
+fn report(
+    capsule: &Value,
+    statement: Result<VerifiedStatement, VerifyError>,
+    known_capsule_ids: Option<&HashSet<String>>,
+) -> VerifyReport {
     let mut findings = Vec::new();
 
     // The reference verifier reads a store of bare `capsule_id` strings.
@@ -102,7 +138,7 @@ pub fn verify_offline(
     let mut cose_ok = false;
     let mut payload_matches_capsule = false;
     let mut subject_matches_capsule_id = false;
-    match verify_signed_statement(signed_statement, verifying_key) {
+    match statement {
         Ok(verified) => {
             cose_ok = true;
             match crate::jcs::decode_record(&verified.payload) {

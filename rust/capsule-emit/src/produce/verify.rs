@@ -55,3 +55,37 @@ pub fn verify_envelope(
     }
     Ok(result)
 }
+
+/// [`verify_envelope`] with the raw public keys that resolve an ML-DSA
+/// envelope, which names its key only by thumbprint, as Go's
+/// `VerifyEnvelopeWithKeys`: ML-DSA-65 (1952 bytes) or ML-DSA-87 (2592
+/// bytes) keys, told apart by length. An Ed25519 envelope carries its key, so
+/// a 32-byte Ed25519 key may be listed and is not needed; any other length is
+/// [`ProduceError::Invalid`]. A supplied key only resolves a signature:
+/// whether the signer is authorized is the caller's decision about the
+/// result's public key.
+pub fn verify_envelope_with_keys(
+    capsule_id: &str,
+    data: &[u8],
+    public_keys: &[&[u8]],
+) -> Result<envelope::VerificationResult, ProduceError> {
+    let mut candidates = Vec::with_capacity(public_keys.len());
+    for key in public_keys {
+        if key.len() == 32 {
+            continue;
+        }
+        candidates.push(crate::cose::ml_dsa_key(key).ok_or_else(|| {
+            ProduceError::invalid(format!(
+                "a public key is an Ed25519, ML-DSA-65 or ML-DSA-87 key, not {} bytes",
+                key.len()
+            ))
+        })?);
+    }
+    let result = envelope::verify_with_keys(capsule_id, data, &candidates);
+    if !result.ok {
+        return Err(ProduceError::Envelope(EnvelopeError {
+            findings: result.findings,
+        }));
+    }
+    Ok(result)
+}
