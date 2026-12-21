@@ -1,0 +1,3 @@
+### Fixed (capsule-evidence): `verify --store` says in one line when a SQL ledger is damaged or unreadable
+
+On a SQL ledger with a changed stored record or a database that is not one, `capsule-evidence verify --store` printed a Python traceback. It now prints one line on stderr and exits 1: `verify: <path>: ledger is damaged: <reason>`; `verify: <path>: ledger cannot be read: <reason>` for a database the process cannot open; and `verify: <path>: a record cannot be checked: <reason>` for a purged ML-DSA record whose public key is not at hand (give it with `--public-key-file`). A missing ledger prints the line it did before. ([#1058](https://github.com/action-state-group/capsule-evidence/issues/1058))
