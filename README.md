@@ -248,9 +248,8 @@ The package installs three commands:
 | `capsule-evidence-server` | a companion MCP server (`capsule_evidence/server.py`), run as a Goose extension or by any MCP client, to record, verify and inspect capsules from a session |
 | `capsule-evidence-agentgateway` | the agentgateway adapter's process entry point |
 
-The HTML pages for a ledger (`ledger view --html`) and an evidence file
-(`report`) are in [capsule-viewer](https://github.com/action-state-group/capsule-viewer):
-`python -m capsule_viewer.ledger` and `python -m capsule_viewer.evidence_report`.
+`ledger view` draws the ledger as a table in the terminal
+([`viewer.py`](python/capsule_evidence/viewer.py)). This package does not render HTML pages.
 
 `capsule-evidence <command> --help` gives every flag.
 
