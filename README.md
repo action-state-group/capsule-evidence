@@ -320,6 +320,8 @@ mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl   # ~/.local/bin on y
 
 **Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
 
+`--log store` needs a `capsulectl` release after 0.1.22. Until one is published, build it from a checkout of `main`: `cd capsulectl && go build -o ~/.local/bin/capsulectl ./cmd/capsulectl`.
+
 ```bash
 capsulectl key generate -o signing.seed       # prints public_key: SIGNING_PUBLIC_KEY below
 capsulectl key generate -o checkpoint.seed    # prints public_key: CHECKPOINT_PUBLIC_KEY below
