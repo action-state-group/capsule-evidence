@@ -1,17 +1,15 @@
 //! A History card stapled to the holder's own message (evidencebook#275):
 //! the check a reader runs on a staple it received, as the Go
-//! `CheckStaple` and the Python `check_staple` do, and a `history_card/1` or
-//! `standard_history/1` staple built from a book.
+//! `CheckStaple` and the Python `check_staple` do, and a `history_card/2`
+//! staple built from a book.
 //!
 //! A staple is the holder's own evidence request (subject, derivation,
 //! coverage pinned to its newest checkpoint, a fresh nonce) and the signed
 //! envelope the holder's book answers it with. A book builds a
-//! `history_card/1` or `/2` over `checkpoints`, or `standard_history/1` over
-//! `full_history` (through a registered
-//! [`CardDerivation`](crate::respond::CardDerivation)), and nothing else;
-//! the reader's receiver also reads `standard_history/3` over `full_history`,
-//! which no book builds. Where a staple sits, and the witness Receipts beside
-//! a card, are the carrier's.
+//! `history_card/2` over `checkpoints` and nothing else; the reader also
+//! reads the `history_card/1` (over `checkpoints`), `standard_history/1` and
+//! `/3` (over `full_history`) staples already issued. Where a staple sits, and
+//! the witness Receipts beside a card, are the carrier's.
 //!
 //! What a `standard_history/1` or `/3` card means is the host's, as in Go and
 //! Python: [`check_staple_with`] hands the card and its token to the host's
@@ -617,41 +615,14 @@ pub struct Staple {
     pub reply: Vec<u8>,
 }
 
-/// Build a `history_card/1` staple from `book`, as of its newest checkpoint
+/// Build a `history_card/2` staple from `book`, as of its newest checkpoint
 /// (cut now if the book grew past it), as Go's `Book.Staple` does. A public
-/// card grows no record.
-pub fn staple_history_card<B: Book + CheckpointedLog>(
-    book: &mut B,
-    responder: &Responder<'_>,
-) -> Result<Staple, StapleError> {
-    staple_of(book, responder, DERIVATION_HISTORY_CARD)
-}
-
-/// Build a `history_card/2` staple from `book`, as of its newest checkpoint,
-/// as Go's `Book.Staple` does. A public card grows no record.
+/// card grows no record. It is the only staple built (Steven u539):
+/// [`check_staple`] and [`check_staple_with`] still read the `history_card/1`
+/// and `standard_history/1` ones already issued.
 pub fn staple_history_card_2<B: Book + CheckpointedLog>(
     book: &mut B,
     responder: &Responder<'_>,
-) -> Result<Staple, StapleError> {
-    staple_of(book, responder, DERIVATION_HISTORY_CARD_2)
-}
-
-/// Build a `standard_history/1` staple from `book`, as Go's `Book.Staple`
-/// does: the holder asks its own book as its own authenticated requester, so
-/// the answer is sealed as an `evidence_request_answered` record and the
-/// responder needs a registered [`CardDerivation`](crate::respond::CardDerivation).
-/// A responder without one refuses its own request.
-pub fn staple_standard_history<B: Book + CheckpointedLog>(
-    book: &mut B,
-    responder: &Responder<'_>,
-) -> Result<Staple, StapleError> {
-    staple_of(book, responder, DERIVATION_STANDARD_HISTORY)
-}
-
-fn staple_of<B: Book + CheckpointedLog>(
-    book: &mut B,
-    responder: &Responder<'_>,
-    derivation: &str,
 ) -> Result<Staple, StapleError> {
     let fail = |e: &dyn std::fmt::Display| StapleError(e.to_string());
     let covered = answer::anchors(book)
@@ -667,24 +638,16 @@ fn staple_of<B: Book + CheckpointedLog>(
     };
     let mut nonce = [0u8; 16];
     OsRng.fill_bytes(&mut nonce);
-    let subject = if derivation == DERIVATION_STANDARD_HISTORY {
-        json!({"full_history": null})
-    } else {
-        json!({"checkpoints": null})
-    };
     let request = jcs(&json!({
         "coverage": {"expected_pin": answer::anchor_digest(&newest)},
-        "derivation": derivation,
+        "derivation": DERIVATION_HISTORY_CARD_2,
         "nonce": hex::encode(nonce),
         "profile": PROFILE,
-        "subject": subject,
+        "subject": {"checkpoints": null},
     }))
     .map_err(|e| fail(&e))?;
-    // The holder answers itself; standard_history/1 is answered only to an
-    // authenticated requester.
-    let holder = hex::encode(responder.signer.verifying_key().to_bytes());
     let opts = RespondOptions {
-        authenticated_requester: (derivation == DERIVATION_STANDARD_HISTORY).then_some(&holder),
+        authenticated_requester: None,
         policy: SharePolicy::default(),
     };
     // The holder's own request is not counted by the limiter, which is for
@@ -705,7 +668,9 @@ fn staple_of<B: Book + CheckpointedLog>(
     let (reply, _) =
         respond(book, &responder, &request, Binding::Json, &opts).map_err(|e| fail(&e))?;
     if !matches!(parse_reply(&reply, Binding::Json), Ok(Reply::Envelope(_))) {
-        return refuse(format!("the book refused its own {derivation} request"));
+        return refuse(format!(
+            "the book refused its own {DERIVATION_HISTORY_CARD_2} request"
+        ));
     }
     Ok(Staple { request, reply })
 }

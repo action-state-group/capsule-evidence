@@ -15,8 +15,8 @@ use capsule_evidence_store::respond::{
     respond, CardDerivation, DeriveInput, RespondOptions, Responder, ResponderPolicy, SharePolicy,
 };
 use capsule_evidence_store::staple::{
-    check_staple, check_staple_with, staple_standard_history, CardCheckError, CardChecker,
-    CardState, CardVerdict, PropertyRow,
+    check_staple, check_staple_with, CardCheckError, CardChecker, CardState, CardVerdict,
+    PropertyRow, Staple,
 };
 use capsule_evidence_store::substrate::StatedCheckpoint;
 use capsule_evidence_store_interop::{epoch, Clock, MemBook};
@@ -80,6 +80,22 @@ fn ask(
     respond(book, responder, request.as_bytes(), Binding::Json, &opts)
         .unwrap()
         .0
+}
+
+/// The `standard_history/1` staple no book builds any more, built as the
+/// releases that issued it did (the holder asks its own book as its own
+/// authenticated requester), so that reading it stays tested.
+fn legacy_standard_history_staple(book: &mut MemBook, responder: &Responder<'_>) -> Staple {
+    let pin = anchor_digest(&book.cut().unwrap());
+    let request = format!(
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","nonce":"00112233445566778899aabbccddeeff","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+    );
+    let holder = hex::encode(responder.signer.verifying_key().to_bytes());
+    let reply = ask(book, responder, &request, Some(&holder));
+    Staple {
+        request: request.into_bytes(),
+        reply,
+    }
 }
 
 /// The fixed card of `cards.json` for a holder kind (Go's `testCard` reads
@@ -279,7 +295,7 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
     let derivations = Derivations::new();
     let policy = specific();
     let responder = responder_with(&signer, &derivations, &policy, Some(host.as_ref()));
-    let staple = staple_standard_history(&mut b, &responder).unwrap();
+    let staple = legacy_standard_history_staple(&mut b, &responder);
     let holder = hex::encode(signer.verifying_key().to_bytes());
     let rows = vec![PropertyRow {
         name: "form".into(),
@@ -367,10 +383,13 @@ fn a_staple_through_a_registered_derivation_passes_each_checker_state() {
         check_staple(&staple.request, &staple.reply, &holder).unwrap_err(),
         CardCheckError::NoCardChecker
     );
-    // A responder with no registered derivation refuses its own request.
+    // A responder with no registered derivation refuses the request.
     let bare = responder_with(&signer, &derivations, &policy, None);
-    let err = staple_standard_history(&mut b, &bare).unwrap_err();
-    assert!(err.to_string().contains("refused its own"), "{err}");
+    let reply = legacy_standard_history_staple(&mut b, &bare).reply;
+    assert!(matches!(
+        parse_reply(&reply, Binding::Json).unwrap(),
+        Reply::Refusal(_)
+    ));
 }
 
 #[test]
@@ -415,7 +434,7 @@ fn a_registered_derivation_may_use_a_member_name_serde_json_reads_as_a_number() 
         Reply::Envelope(e) => assert_eq!(e.artifact, deep.into_bytes()),
         Reply::Refusal(r) => panic!("refused: {r}"),
     }
-    let staple = staple_standard_history(&mut b, &responder).unwrap();
+    let staple = legacy_standard_history_staple(&mut b, &responder);
     let holder = hex::encode(signer.verifying_key().to_bytes());
     assert_eq!(
         check_staple(&staple.request, &staple.reply, &holder).unwrap_err(),

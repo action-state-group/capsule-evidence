@@ -3,11 +3,12 @@ as Go's ``Book.Staple`` and ``CheckStaple`` build and check it.
 
 A staple is the holder's own evidence request (subject, derivation,
 coverage pinned to its newest checkpoint, a fresh nonce) and the signed
-envelope its book answers it with. It carries ``history_card/1`` over
-``checkpoints`` or ``standard_history/1`` over ``full_history`` and nothing
-else, so it never carries more than the standard card. Where it sits, and
-the witness Receipts beside a card, are the carrier's; whether to staple is
-the host's setting."""
+envelope its book answers it with. A book builds only ``history_card/2``
+over ``checkpoints``. :func:`check_staple` also reads the ``history_card/1``,
+``standard_history/1`` and ``/3`` staples already issued, so a staple never
+carries more than the standard card. Where it sits, and the witness Receipts
+beside a card, are the carrier's; whether to staple is the host's
+setting."""
 
 from __future__ import annotations
 
@@ -43,14 +44,10 @@ DERIVATION_STANDARD_HISTORY = "standard_history/1"
 #: facts. A book builds none (:func:`staple`); :func:`check_staple` reads one.
 DERIVATION_STANDARD_HISTORY_3 = "standard_history/3"
 
-#: The cap: each derivation a staple may carry and the one subject it is
-#: answered over.
+#: The cap on what :func:`check_staple` reads: each derivation a staple may
+#: carry and the one subject it is answered over.
 _STAPLE_SUBJECTS = {DERIVATION_HISTORY_CARD: "checkpoints", DERIVATION_HISTORY_CARD_2: "checkpoints",
-                    DERIVATION_STANDARD_HISTORY: "full_history"}
-
-#: What :func:`check_staple` reads: the cap and the /3 card, which a book
-#: does not build.
-_CHECKED_STAPLE_SUBJECTS = {**_STAPLE_SUBJECTS, DERIVATION_STANDARD_HISTORY_3: "full_history"}
+                    DERIVATION_STANDARD_HISTORY: "full_history", DERIVATION_STANDARD_HISTORY_3: "full_history"}
 
 __all__ = ["DERIVATION_STANDARD_HISTORY", "DERIVATION_STANDARD_HISTORY_3", "Staple", "StapleCheck", "staple", "check_staple",
            "CARD_ACCEPT", "CARD_REFUSE", "CARD_NOT_CHECKED", "PropertyRow", "CardVerdict", "CardChecker",
@@ -155,24 +152,20 @@ class StapleCheck:
 
 
 def staple(book, derivation: str) -> Staple:
-    """A staple of ``derivation`` from ``book``, as of its newest checkpoint
-    (cut now if it grew). Any derivation but the two the cap allows is
-    :class:`InvalidError`, as is a card the book does not serve."""
+    """A ``history_card/2`` staple from ``book``, as of its newest checkpoint
+    (cut now if it grew). Any other derivation is :class:`InvalidError`: the
+    ``history_card/1`` and ``standard_history/1`` staples are no longer built
+    (:func:`check_staple` still reads them, and the book still answers a
+    request for either), as is a card the book does not serve."""
     from .book import RespondOptions  # book imports request; keep the cycle out of import time
 
-    subject = _STAPLE_SUBJECTS.get(derivation)
-    if subject is None:
-        raise InvalidError(f"a staple carries {DERIVATION_HISTORY_CARD}, {DERIVATION_HISTORY_CARD_2} or "
-                           f"{DERIVATION_STANDARD_HISTORY}, not {derivation!r}")
+    if derivation != DERIVATION_HISTORY_CARD_2:
+        raise InvalidError(f"a book staples {DERIVATION_HISTORY_CARD_2}, not {derivation!r}")
     checkpoint = book.checkpoint()
     request = Message(encode_request(EvidenceRequest(
-        Subject(subject), Coverage(expected_pin=checkpoint.anchor_digest), derivation=derivation,
+        Subject("checkpoints"), Coverage(expected_pin=checkpoint.anchor_digest), derivation=derivation,
         nonce=os.urandom(16).hex(), profile=PROFILE)), MEDIA_TYPE_JSON)
-    # The holder answers itself; standard_history/1 is answered only to an
-    # authenticated requester.
-    options = RespondOptions(authenticated_requester=book.key_id) if derivation == DERIVATION_STANDARD_HISTORY \
-        else RespondOptions()
-    reply, _ = book._respond(request, options, own=True)  # the limiter is for askers
+    reply, _ = book._respond(request, RespondOptions(), own=True)  # the limiter is for askers
     if reply.envelope is None:
         reason = reply.refusal.reason if reply.refusal is not None else ""
         raise InvalidError(f"the book refused its own {derivation} request ({reason})")
@@ -201,7 +194,7 @@ def check_staple(s: Staple, holder: str, checker=None) -> StapleCheck:
     if parsed.reason:
         raise InvalidError(f"a staple's request is malformed: {parsed.why}")
     req = parsed.request
-    if req.derivation not in _CHECKED_STAPLE_SUBJECTS or req.subject.form != _CHECKED_STAPLE_SUBJECTS[req.derivation]:
+    if req.derivation not in _STAPLE_SUBJECTS or req.subject.form != _STAPLE_SUBJECTS[req.derivation]:
         raise InvalidError(f"a staple carries {DERIVATION_HISTORY_CARD} or {DERIVATION_HISTORY_CARD_2} over checkpoints or "
                            f"{DERIVATION_STANDARD_HISTORY} or {DERIVATION_STANDARD_HISTORY_3} "
                            f"over full_history, not {req.derivation!r} over {req.subject.form}")

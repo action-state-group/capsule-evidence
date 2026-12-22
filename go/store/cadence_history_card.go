@@ -12,61 +12,6 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
 
-// HistoryCard is the profile's history_card/1 (ER §8.1) over the cadence
-// log, as a staple the host attaches to its own message (evidencebook#341).
-// Its stream is the cadence log: the card lists the cadence checkpoint of
-// every finished tick from the first through tick n (the newest finished
-// tick when n is 0), each with the consistency proof from the one before,
-// and is as of tick n's checkpoint, the one the witness sees. The shelf's
-// Signer signs the reply. It is the same staple Book.Staple gives a book,
-// so CheckStaple accepts it for holder KeyID(the shelf's Signer), and the
-// card holds no record content. ErrNotFound when the cadence has no such
-// finished tick. ErrOverLimit when the card would list more than
-// DefaultMaxAnswerItems ticks (about 35 days at the default interval), the
-// bound a Book's card has: history_card/1 is linear in checkpoints, so a
-// longer cadence staples its standard_history/1 (StandardHistoryAnchor)
-// instead (evidencebook#354).
-//
-// Deprecated: offer staples carry history_card/2 (Steven u539); use
-// HistoryCard2. HistoryCard stays until every caller has moved (Muse).
-func (c *Cadence) HistoryCard(ctx context.Context, n uint64) (Staple, error) {
-	s := c.shelf
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.released {
-		return Staple{}, ErrReleased
-	}
-	n, err := c.anchorTickLocked(ctx, n)
-	if err != nil {
-		return Staple{}, err
-	}
-	if n > DefaultMaxAnswerItems {
-		return Staple{}, fmt.Errorf("%w: the card would list %d ticks, over %d", ErrOverLimit, n, DefaultMaxAnswerItems)
-	}
-	var chain []Checkpoint
-	for i := uint64(1); i <= n; i++ {
-		cp, err := c.tickCheckpointLocked(ctx, i, n)
-		if err != nil {
-			return Staple{}, err
-		}
-		chain = append(chain, cp)
-	}
-	anchor := chain[len(chain)-1]
-	history, err := historyEntries(ctx, c.log, chain, anchor)
-	if err != nil {
-		return Staple{}, err
-	}
-	subject := Subject{Kind: SubjectCheckpoints}
-	artifact, err := evidencerequest.EncodeJCS(map[string]any{
-		"anchor": anchorDigest(anchor), "evidence_stream": anchor.LogID,
-		"subject": subject.Value(), "derivation": DerivationHistoryCard, "history": history,
-	})
-	if err != nil {
-		return Staple{}, err
-	}
-	return c.signStapleLocked(ctx, subject, DerivationHistoryCard, anchor, artifact)
-}
-
 // anchorTickLocked resolves n, the tick a cadence staple is as of: 0 is the
 // newest finished tick, since an unfinished tick (checkpoint_size 0) has no
 // checkpoint yet. ErrNotFound when the cadence has no finished tick.
@@ -104,7 +49,8 @@ func (c *Cadence) tickCheckpointLocked(ctx context.Context, i, newest uint64) (C
 // HistoryCard2 is the profile's history_card/2 (ER -03 §8.1.2) over the
 // cadence log, as the staple a host attaches to its own message: offer
 // staples always carry it (Steven u539, which replaces the history_card/1
-// staple and its standard_history/1 fallback, evidencebook#354). It lists the
+// staple and its standard_history/1 fallback, evidencebook#354; the cadence
+// builds no other card). It lists the
 // cadence checkpoints of the finished ticks at the sampled positions
 // P(n-1, window), each with the consistency proof from the one listed
 // before, as of tick n's checkpoint (n 0: the newest finished tick). Only the

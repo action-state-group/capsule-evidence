@@ -10,9 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
@@ -30,10 +27,11 @@ import (
 // the anchor against its own min_freshness. Where the staple sits, and the
 // witness Receipts that travel beside a card (SH-4), are the carrier's.
 //
-// A staple never carries more than the standard card: only history_card/1
-// or history_card/2 (over the checkpoints subject) and standard_history/1
-// (over full_history) are stapled, all recipient-free, so the bytes are the ones every
-// requester those cards are answered to gets.
+// A staple never carries more than the standard card. A book builds only
+// history_card/2 staples (over the checkpoints subject; Steven u539).
+// CheckStaple also reads the history_card/1, standard_history/1 and
+// standard_history/3 staples already issued. Every card is recipient-free, so
+// its bytes are the ones every requester it is answered to gets.
 type Staple struct {
 	// Request is the holder's own request, as JSON.
 	Request Message
@@ -41,63 +39,28 @@ type Staple struct {
 	Reply Reply
 }
 
-// stapleSubjects is the cap: each derivation a staple may carry and the
-// one subject it is answered over.
+// stapleSubjects is the cap on what CheckStaple reads: each derivation a
+// staple may carry and the one subject it is answered over.
 var stapleSubjects = map[string]SubjectKind{
-	DerivationHistoryCard:     SubjectCheckpoints,
-	DerivationHistoryCard2:    SubjectCheckpoints,
-	DerivationStandardHistory: SubjectFullHistory,
-}
-
-// checkedStapleSubjects is stapleSubjects and the /3 card, which CheckStaple
-// reads but Staple does not build: a book holds no shelf facts, so the host
-// that counts a /3 card from its shelf builds the staple itself.
-var checkedStapleSubjects = map[string]SubjectKind{
 	DerivationHistoryCard:      SubjectCheckpoints,
 	DerivationHistoryCard2:     SubjectCheckpoints,
 	DerivationStandardHistory:  SubjectFullHistory,
 	DerivationStandardHistory3: SubjectFullHistory,
 }
 
-// Staple builds a staple of derivation, history_card/1, history_card/2 or
-// standard_history/1,
-// as of the book's newest checkpoint (cut now if the book grew). Any other
-// derivation is ErrInvalid: a staple is shown to whoever reads the message
-// it rides on, so it is capped at the standard card. Whether to staple at
-// all is the host's disclosure setting ("attach it when I buy or sell");
-// the book has no default.
+// Staple builds a history_card/2 staple as of the book's newest checkpoint
+// (cut now if the book grew). Any other derivation is ErrInvalid: offer
+// staples carry history_card/2 only (Steven u539), so the history_card/1 and
+// standard_history/1 staples are no longer built (CheckStaple still reads
+// them, and Respond still answers both). Whether to staple at all is the
+// host's disclosure setting ("attach it when I buy or sell"); the book has no
+// default.
 //
-// standard_history/1 needs a registered CardDerivation (Config.CardDerivations). Its answer is sealed as
-// an evidence_request_answered record, as for any authenticated requester
-// (the holder answers itself), so the holder's book records which standard
-// card it attached; history_card/1 is public and grows no record. The
-// book's own request is not counted by its limiter.
-//
-// Offer staples carry history_card/2 only (Steven u539). The history_card/1
-// and standard_history/1 staples stay for callers that have not moved yet
-// (Muse) and are deprecated; their removal is tracked with that move.
+// The card is public, so the staple grows no record, and the book's own
+// request is not counted by its limiter.
 func (b *Book) Staple(ctx context.Context, derivation string) (Staple, error) {
-	return b.StapleForDeal(ctx, derivation, "")
-}
-
-// StapleForDeal is Staple for a staple attached to one deal. For
-// standard_history/1 the sealed evidence_request_answered record carries
-// deal, so the holder can list the deals the standard card left the book
-// for (StandardCardDeals); a deal with no such record had history_card/1
-// only. deal is the host's opaque id (non-empty, at most 256 bytes of
-// printable UTF-8) and is refused for history_card/1, which seals no record.
-func (b *Book) StapleForDeal(ctx context.Context, derivation, deal string) (Staple, error) {
-	if deal != "" {
-		if derivation != DerivationStandardHistory {
-			return Staple{}, fmt.Errorf("%w: only a %s staple records its deal", ErrInvalid, DerivationStandardHistory)
-		}
-		if err := checkDealID(deal); err != nil {
-			return Staple{}, err
-		}
-	}
-	subject, ok := stapleSubjects[derivation]
-	if !ok {
-		return Staple{}, fmt.Errorf("%w: a staple carries %s, %s or %s, not %q", ErrInvalid, DerivationHistoryCard, DerivationHistoryCard2, DerivationStandardHistory, derivation)
+	if derivation != DerivationHistoryCard2 {
+		return Staple{}, fmt.Errorf("%w: a book staples %s, not %q", ErrInvalid, DerivationHistoryCard2, derivation)
 	}
 	checkpoint, err := b.Checkpoint(ctx)
 	if err != nil {
@@ -108,7 +71,7 @@ func (b *Book) StapleForDeal(ctx context.Context, derivation, deal string) (Stap
 		return Staple{}, err
 	}
 	octets, err := EncodeRequest(EvidenceRequest{
-		Subject: Subject{Kind: subject}, Derivation: derivation,
+		Subject: Subject{Kind: SubjectCheckpoints}, Derivation: derivation,
 		Coverage: Coverage{ExpectedPin: anchorDigest(checkpoint)},
 		Nonce:    hex.EncodeToString(nonce), Profile: ProfileID,
 	}, MediaTypeJSON)
@@ -116,15 +79,10 @@ func (b *Book) StapleForDeal(ctx context.Context, derivation, deal string) (Stap
 		return Staple{}, err
 	}
 	request := Message{Octets: octets, MediaType: MediaTypeJSON}
-	// The share policy gates record-naming subjects only; neither card is one.
+	// The share policy gates record-naming subjects only; a card is not one.
 	// No ConductPacks: a card is counts only and carries no record field, so
 	// it names no conduct pack or row (the pack list is a responder option).
-	opts := RespondOptions{Policy: DefaultSharePolicy()}
-	if derivation == DerivationStandardHistory {
-		opts.AuthenticatedRequester = KeyID(b.signer)
-		opts.stapleDeal = deal
-	}
-	reply, _, err := b.respond(ctx, request, opts, true)
+	reply, _, err := b.respond(ctx, request, RespondOptions{Policy: DefaultSharePolicy()}, true)
 	if err != nil {
 		return Staple{}, err
 	}
@@ -138,20 +96,13 @@ func (b *Book) StapleForDeal(ctx context.Context, derivation, deal string) (Stap
 	return Staple{Request: request, Reply: reply}, nil
 }
 
-// checkDealID bounds a deal id the host names: a record member, not a key.
-func checkDealID(deal string) error {
-	if len(deal) > 256 || !utf8.ValidString(deal) || strings.IndexFunc(deal, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
-		return fmt.Errorf("%w: a deal id is at most 256 bytes of printable UTF-8", ErrInvalid)
-	}
-	return nil
-}
-
 // StandardCardDeals lists, in order and without repeats, the deals this
 // book's standard_history/1 staples were attached for: the deals the
-// standard card left the book for through a staple. It reads the book's own
-// evidence_request_answered records and seals nothing. A history_card/1
-// staple leaves no record, so a deal absent from the list had that card only
-// (the default stapled to every deal); the list never guesses a deal's level.
+// standard card left the book for through a staple. No staple records a deal
+// any more, so it reads only the evidence_request_answered records already
+// sealed, and seals nothing. A deal absent from the list had a history card
+// only, or was stapled by a release that records no deal; the list never
+// guesses a deal's level.
 func (b *Book) StandardCardDeals(ctx context.Context) ([]string, error) {
 	records, err := b.Query(ctx, Filter{RecordType: RecordTypeRequestAnswered})
 	if err != nil {
@@ -221,7 +172,7 @@ func checkStaple(s Staple, holder string, check CardChecker) (StapleCheck, error
 	}
 	req := parsed.request
 	var passed []PropertyRow
-	subject, ok := checkedStapleSubjects[req.Derivation]
+	subject, ok := stapleSubjects[req.Derivation]
 	if !ok || req.Subject.Kind != subject {
 		return StapleCheck{}, fmt.Errorf("%w: a staple carries %s or %s over %s, or %s or %s over %s, not %q over %s", ErrInvalid,
 			DerivationHistoryCard, DerivationHistoryCard2, SubjectCheckpoints, DerivationStandardHistory, DerivationStandardHistory3, SubjectFullHistory, req.Derivation, req.Subject.Kind)

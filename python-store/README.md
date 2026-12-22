@@ -65,9 +65,10 @@ authenticated requester when it is opened with
 `derive(input)` returns the card's JCS bytes as of `input.anchor` from the servable
 `input.records`. The host that owns the card's meaning derives and checks it; the store
 keeps the gate, the anchor, the reply envelope and the seal, and checks only that the bytes
-are one JCS object. `eb.staple(book, eb.DERIVATION_STANDARD_HISTORY)` then staples it, and
-`eb.check_staple(staple, holder, checker)` passes a `standard_history/1` or `/3` card only
-when the host's `checker` accepts it. Without a registration the derivation is
+are one JCS object. A requester gets it by asking (`book.respond`). No `standard_history/1`
+staple is built any more (`eb.staple` builds only `history_card/2`);
+`eb.check_staple(staple, holder, checker)` passes an issued `standard_history/1` or `/3`
+one only when the host's `checker` accepts it. Without a registration the derivation is
 `derivation_unsupported`; without a checker such a staple is never accepted.
 
 The records it seals:

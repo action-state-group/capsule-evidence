@@ -10,7 +10,9 @@ import pytest
 
 import capsule_evidence_store as eb
 from capsule_evidence_store.book import profile_time_ns
-from capsule_evidence_store.staple import check_staple, staple
+from capsule_evidence_store.staple import check_staple
+
+from legacy_staple import legacy_staple
 
 from test_standard_history_respond import CARDS, EPISTEMIC, V, _book
 
@@ -150,7 +152,7 @@ def test_a_book_without_a_registration_stays_unsupported() -> None:
 
 def _staple() -> tuple[eb.Book, Any]:
     b = _book("node")
-    return b, staple(b, eb.DERIVATION_STANDARD_HISTORY)
+    return b, legacy_staple(b, eb.DERIVATION_STANDARD_HISTORY)
 
 
 def test_a_checker_that_accepts_passes_with_its_rows_and_cannot_alter_the_card() -> None:

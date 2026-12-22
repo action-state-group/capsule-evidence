@@ -101,7 +101,7 @@ func writeHistoryCard2Vectors(t *testing.T) {
 		vector("history_card/2 over one checkpoint", oneStaple, oneStaple.Reply, KeyID(single.signer), true, oc),
 		vector("another holder", card, card.Reply, KeyID(other.signer), false, cc),
 		vector("a reply to the history_card/1 derivation", card, func() Reply {
-			one, err := book.Staple(ctx, DerivationHistoryCard)
+			one, err := legacyStaple(ctx, book, DerivationHistoryCard)
 			if err != nil {
 				t.Fatal(err)
 			}

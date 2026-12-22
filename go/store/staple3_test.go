@@ -66,7 +66,7 @@ func TestStandardHistory3StapleVectors(t *testing.T) {
 // A Book does not build a /3 staple: it holds no shelf facts.
 func TestStapleBuildsNoStandardHistory3(t *testing.T) {
 	book := standardHistoryBook(t, "person", nil, nil)
-	_, err := book.Staple(context.Background(), DerivationStandardHistory3)
+	_, err := legacyStaple(context.Background(), book, DerivationStandardHistory3)
 	assert.ErrorIs(t, err, ErrInvalid)
 }
 
@@ -109,7 +109,7 @@ func writeStandardHistory3Vectors(t *testing.T) {
 	ctx := context.Background()
 	book := vectorCardBook(t)
 	holder := KeyID(book.signer)
-	base, err := book.Staple(ctx, DerivationStandardHistory)
+	base, err := legacyStaple(ctx, book, DerivationStandardHistory)
 	require.NoError(t, err)
 	got, err := CheckStapleWith(base, holder, acceptAll)
 	require.NoError(t, err)

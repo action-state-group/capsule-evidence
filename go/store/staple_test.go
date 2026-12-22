@@ -16,9 +16,10 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/stretchr/testify/require"
 )
 
-// evidencebook#275: a staple carries history_card/1 or standard_history/1,
+// evidencebook#275: a staple carries a History card,
 // presented by its holder, as of its newest checkpoint, with a fresh nonce,
 // and never more than the standard card.
 
@@ -28,7 +29,7 @@ func TestStapleCarriesTheStandardCardAsOfTheNewestCheckpoint(t *testing.T) {
 	holder := KeyID(book.signer)
 	pin := anchorPin(t, book)
 	before := book.Size()
-	staple, err := book.Staple(ctx, DerivationStandardHistory)
+	staple, err := legacyStaple(ctx, book, DerivationStandardHistory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,7 @@ func TestStapleCarriesTheStandardCardAsOfTheNewestCheckpoint(t *testing.T) {
 		t.Fatal("stapling the standard card left no evidence_request_answered record")
 	}
 	// Each staple has its own nonce.
-	again, err := book.Staple(ctx, DerivationStandardHistory)
+	again, err := legacyStaple(ctx, book, DerivationStandardHistory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func TestStapleCarriesTheHistoryCardWithoutGrowingTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := book.Size()
-	staple, err := book.Staple(ctx, DerivationHistoryCard)
+	staple, err := legacyStaple(ctx, book, DerivationHistoryCard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,17 +93,10 @@ func TestStapleCarriesTheHistoryCardWithoutGrowingTheLog(t *testing.T) {
 func TestStapleIsCappedAtTheStandardCard(t *testing.T) {
 	ctx := context.Background()
 	book := standardHistoryBook(t, "node", nil, nil)
-	for _, derivation := range []string{"", "served_summary/1", "exchange_corroboration/1", "sha256:" + digestBytes([]byte("holder selected"))} {
+	for _, derivation := range []string{"", DerivationHistoryCard, DerivationStandardHistory, DerivationStandardHistory3, "served_summary/1", "exchange_corroboration/1", "sha256:" + digestBytes([]byte("holder selected"))} {
 		if _, err := book.Staple(ctx, derivation); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%q stapled: %v", derivation, err)
 		}
-	}
-}
-
-func TestStapleNeedsTheStandardHistorySource(t *testing.T) {
-	book := standardHistoryBook(t, "", nil, nil)
-	if _, err := book.Staple(context.Background(), DerivationStandardHistory); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("stapled standard_history/1 with no source: %v", err)
 	}
 }
 
@@ -110,12 +104,12 @@ func TestCheckStapleRefusesWhatIsNotTheHoldersStaple(t *testing.T) {
 	ctx := context.Background()
 	book := standardHistoryBook(t, "person", nil, nil)
 	holder := KeyID(book.signer)
-	staple, err := book.Staple(ctx, DerivationStandardHistory)
+	staple, err := legacyStaple(ctx, book, DerivationStandardHistory)
 	if err != nil {
 		t.Fatal(err)
 	}
 	other := standardHistoryBookSeed(t, 33)
-	foreign, err := other.Staple(ctx, DerivationStandardHistory)
+	foreign, err := legacyStaple(ctx, other, DerivationStandardHistory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +263,7 @@ func writeStapleVectors(t *testing.T) {
 	ctx := context.Background()
 	book := vectorCardBook(t)
 	holder := KeyID(book.signer)
-	standard, err := book.Staple(ctx, DerivationStandardHistory)
+	standard, err := legacyStaple(ctx, book, DerivationStandardHistory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +273,7 @@ func writeStapleVectors(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
-	card, err := book.Staple(ctx, DerivationHistoryCard)
+	card, err := legacyStaple(ctx, book, DerivationHistoryCard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,9 +426,9 @@ func TestStapleIsNotCountedByTheLimiter(t *testing.T) {
 	if reply := respondAs(t, book, stranger, ""); reply.Refusal == nil {
 		t.Fatal("the limiter let a second stranger through")
 	}
-	for _, derivation := range []string{DerivationHistoryCard, DerivationStandardHistory, DerivationHistoryCard} {
-		if _, err := book.Staple(ctx, derivation); err != nil {
-			t.Fatalf("%s: %v", derivation, err)
+	for range 3 {
+		if _, err := book.Staple(ctx, DerivationHistoryCard2); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -466,7 +460,19 @@ func duplicateMember(t *testing.T, book *Book, s Staple, holder string) stapleVe
 }
 
 // evidencebook#334: the holder reads which deals the standard card left the
-// book for, from the records its own D1 staples sealed.
+// book for, from the records its D1 staples sealed. Nothing records a deal
+// now; the records already sealed are still read.
+
+// sealAnswered seals an answered-request record with the statement a release
+// that stapled for a deal wrote.
+func sealAnswered(t *testing.T, book *Book, outcome, deal string) {
+	t.Helper()
+	body, err := json.Marshal(AnsweredStatement{RequestDigest: digestBytes([]byte(deal)), SubjectKind: SubjectFullHistory,
+		Outcome: outcome, Relationship: "self", Deal: deal})
+	require.NoError(t, err)
+	_, err = book.appendRecord(context.Background(), body)
+	require.NoError(t, err)
+}
 
 func TestStandardCardDealsListsTheDealsAStapleWasAttachedFor(t *testing.T) {
 	ctx := context.Background()
@@ -475,19 +481,8 @@ func TestStandardCardDealsListsTheDealsAStapleWasAttachedFor(t *testing.T) {
 	if err != nil || len(got) != 0 {
 		t.Fatalf("a book with no staple lists %v, %v", got, err)
 	}
-	holder := KeyID(book.signer)
-	for _, deal := range []string{"deal-b", "deal-a", "deal-b"} {
-		staple, err := book.StapleForDeal(ctx, DerivationStandardHistory, deal)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := CheckStapleWith(staple, holder, acceptAll); err != nil {
-			t.Fatalf("a staple for a deal is still a staple: %v", err)
-		}
-	}
-	// A staple with no deal names no deal.
-	if _, err := book.Staple(ctx, DerivationStandardHistory); err != nil {
-		t.Fatal(err)
+	for _, deal := range []string{"deal-b", "deal-a", "deal-b", ""} {
+		sealAnswered(t, book, OutcomeArtifact, deal)
 	}
 	got, err = book.StandardCardDeals(ctx)
 	if err != nil || !slices.Equal(got, []string{"deal-b", "deal-a"}) {
@@ -495,42 +490,12 @@ func TestStandardCardDealsListsTheDealsAStapleWasAttachedFor(t *testing.T) {
 	}
 }
 
-func TestStapleForDealRefusesWhatItCannotRecord(t *testing.T) {
-	ctx := context.Background()
-	book := standardHistoryBook(t, "person", nil, nil)
-	before := book.Size()
-	for name, c := range map[string]struct{ derivation, deal string }{
-		"history card seals no record": {DerivationHistoryCard, "deal-a"},
-		"control character":            {DerivationStandardHistory, "deal\n1"},
-		"too long":                     {DerivationStandardHistory, strings.Repeat("d", 257)},
-		"invalid UTF-8":                {DerivationStandardHistory, "deal\xff"},
-		"bidi override":                {DerivationStandardHistory, "deal\u202e1"},
-	} {
-		if _, err := book.StapleForDeal(ctx, c.derivation, c.deal); !errors.Is(err, ErrInvalid) {
-			t.Errorf("%s: err %v, want ErrInvalid", name, err)
-		}
-	}
-	if book.Size() != before {
-		t.Fatal("a refused staple grew the log")
-	}
-}
-
-// A refused request still seals its record, with the deal; it must not read
-// as a standard card that left the book.
+// A refused request sealed its record with the deal; it must not read as a
+// standard card that left the book.
 func TestStandardCardDealsSkipsARefusedStaple(t *testing.T) {
-	ctx := context.Background()
 	book := standardHistoryBook(t, "person", nil, nil)
-	request := jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory,
-		Coverage: Coverage{ExpectedPin: strings.Repeat("0", 64)}})
-	reply, record, err := book.respond(ctx, request, RespondOptions{AuthenticatedRequester: KeyID(book.signer), Policy: DefaultSharePolicy(), stapleDeal: "deal-x"}, true)
-	if err != nil || reply.Refusal == nil || record.RecordID == "" {
-		t.Fatalf("reply %+v, record %+v, err %v: want a sealed refusal", reply, record, err)
-	}
-	var st AnsweredStatement
-	if err := json.Unmarshal(record.Header.Statement, &st); err != nil || st.Deal != "deal-x" || st.Outcome != OutcomeRefusal {
-		t.Fatalf("statement %+v, err %v", st, err)
-	}
-	if got, err := book.StandardCardDeals(ctx); err != nil || len(got) != 0 {
+	sealAnswered(t, book, OutcomeRefusal, "deal-x")
+	if got, err := book.StandardCardDeals(context.Background()); err != nil || len(got) != 0 {
 		t.Fatalf("a refused staple lists %v, %v", got, err)
 	}
 }

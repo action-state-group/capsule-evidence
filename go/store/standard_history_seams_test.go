@@ -180,7 +180,7 @@ func TestDoctorChecksARegisteredCardThroughItsCompare(t *testing.T) {
 func TestCheckStapleWithPassesOnlyWhatTheCheckerAccepts(t *testing.T) {
 	book := standardHistoryBook(t, "person", nil, nil)
 	holder := KeyID(book.signer)
-	s, err := book.Staple(context.Background(), DerivationStandardHistory)
+	s, err := legacyStaple(context.Background(), book, DerivationStandardHistory)
 	require.NoError(t, err)
 	rows := []PropertyRow{{Name: "p", Status: "PASS"}}
 
@@ -226,7 +226,7 @@ func TestCheckStapleWithPassesOnlyWhatTheCheckerAccepts(t *testing.T) {
 
 func TestCheckStapleWithStillChecksTheEnvelope(t *testing.T) {
 	book := standardHistoryBook(t, "person", nil, nil)
-	s, err := book.Staple(context.Background(), DerivationStandardHistory)
+	s, err := legacyStaple(context.Background(), book, DerivationStandardHistory)
 	require.NoError(t, err)
 	called := false
 	_, err = CheckStapleWith(s, strings.Repeat("0", 64), func(string, []byte) (CardVerdict, error) {
@@ -335,7 +335,7 @@ func TestDoctorGivesCompareThePolicyInForceAndACopyOfTheCard(t *testing.T) {
 func TestCheckStapleWithHandsAMalformedCardToTheChecker(t *testing.T) {
 	book := standardHistoryBook(t, "person", nil, nil)
 	holder := KeyID(book.signer)
-	base, err := book.Staple(context.Background(), DerivationStandardHistory)
+	base, err := legacyStaple(context.Background(), book, DerivationStandardHistory)
 	require.NoError(t, err)
 	got, err := CheckStapleWith(base, holder, acceptAll)
 	require.NoError(t, err)
@@ -385,7 +385,7 @@ func TestRegisteredDeriveSeesOnlyWhatAnOlderAnchorCovers(t *testing.T) {
 func TestCheckStapleWithHandsTheSignedCardBytesToTheChecker(t *testing.T) {
 	book := standardHistoryBook(t, "person", nil, nil)
 	holder := KeyID(book.signer)
-	s, err := book.Staple(context.Background(), DerivationStandardHistory)
+	s, err := legacyStaple(context.Background(), book, DerivationStandardHistory)
 	require.NoError(t, err)
 	bad := []byte(`{"not":"a card"}`)
 	s.Reply = resigned(t, book, s.Reply, func(e *Envelope) { e.Artifact, e.ArtifactDigest = bad, digestBytes(bad) })

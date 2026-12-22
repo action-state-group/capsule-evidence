@@ -258,9 +258,6 @@ type RespondOptions struct {
 	// shelfRetries marks a shelf's first try, which it can make again in
 	// another window.
 	shelfRetries bool
-	// stapleDeal is the deal a standard_history/1 staple is attached for
-	// (Book.StapleForDeal); the answered record carries it.
-	stapleDeal string
 }
 
 // AnsweredStatement is the body of the record a responder seals for a
@@ -275,10 +272,10 @@ type AnsweredStatement struct {
 	Relationship   string      `json:"relationship"`
 	Anchor         string      `json:"anchor,omitempty"`
 	ArtifactDigest string      `json:"artifact_digest,omitempty"`
-	// Deal is set only on the record of the book's own standard_history/1
-	// staple (Book.StapleForDeal): the deal the card was attached for, as the
-	// host named it. It is how the holder reads which deals the standard card
-	// left the book for (Book.StandardCardDeals).
+	// Deal is only on records already sealed for the book's own
+	// standard_history/1 staple for a deal: the deal the card was attached
+	// for, as the host named it. Nothing sets it now; Book.StandardCardDeals
+	// reads it.
 	Deal string `json:"deal,omitempty"`
 }
 
@@ -702,7 +699,6 @@ func (a *answer) run() (Reply, error) {
 	}
 	a.statement = AnsweredStatement{RequestDigest: a.digest, SubjectKind: statementKind, Relationship: view.relationship(a.opts.AuthenticatedRequester)}
 	a.seal = a.statement.Relationship != RelationshipStranger
-	a.statement.Deal = a.opts.stapleDeal
 	_, isCLL := b.commitments.(cllMaterialSource)
 	g := gate{requester: a.opts.AuthenticatedRequester, relationship: a.statement.Relationship, pack: pack, hostPack: hostPack, derivations: derivations, standardHistory: a.opts.Policy.servesStandardHistory(b.hasStandardHistory()), refusalPolicy: b.responder.RefusalPolicy, cll: isCLL, named: view.named, openPayloads: a.opts.OpenPayloads}
 	d := decide(view, check, g, a.now, a.seal)

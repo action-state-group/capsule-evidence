@@ -12,7 +12,9 @@ from typing import Any
 import pytest
 
 import capsule_evidence_store as eb
-from capsule_evidence_store.staple import check_staple, staple
+from capsule_evidence_store.staple import check_staple
+
+from legacy_staple import legacy_staple
 
 VECTORS = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "standard-history-respond" / "vectors.json"
 V = json.loads(VECTORS.read_text())
@@ -126,9 +128,17 @@ def test_a_host_error_seals_nothing() -> None:
     assert len(b.records()) == before
 
 
-def test_a_python_book_staples_its_standard_card() -> None:
+def test_a_book_that_serves_the_standard_card_staples_none() -> None:
+    b = _book("node")  # it has a card derivation, so only the cap refuses
+    size = b.size()
+    with pytest.raises(eb.InvalidError):
+        eb.staple(b, eb.DERIVATION_STANDARD_HISTORY)
+    assert b.size() == size
+
+
+def test_a_python_books_standard_card_staple_still_checks() -> None:
     b = _book("node")
-    s = staple(b, eb.DERIVATION_STANDARD_HISTORY)
+    s = legacy_staple(b, eb.DERIVATION_STANDARD_HISTORY)
     assert b.records()[-1].header.record_type == "evidence_request_answered"  # sealed, as Go seals it
     # Without a checker a standard_history card never passes; the host's accept does.
     with pytest.raises(eb.CardNotCheckedError):
