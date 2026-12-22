@@ -108,7 +108,8 @@ func notVerified(format string, args ...any) error {
 // Verify checks the signature of a received request with a body: method and
 // targetURI as the signer saw them, the header fields as received and the
 // body bytes. targetURI is the public URI the requester was given, which the
-// server states; it is not rebuilt from the Host field.
+// server states; it is not rebuilt from the Host field. It requires
+// Content-Digest, so a GET signed by Sign does not verify here.
 //
 // Verify reads no clock and keeps no state. Whether Created is inside the
 // caller's window, whether Expires has passed and whether the request is a

@@ -47,6 +47,11 @@ The `verify_capsule` binary's public key file may now be an ML-DSA-65 or ML-DSA-
 
 On a SQL ledger with a changed stored record or a database that is not one, `capsule-evidence verify --store` printed a Python traceback. It now prints one line on stderr and exits 1: `verify: <path>: ledger is damaged: <reason>`; `verify: <path>: ledger cannot be read: <reason>` for a database the process cannot open; and `verify: <path>: a record cannot be checked: <reason>` for a purged ML-DSA record whose public key is not at hand (give it with `--public-key-file`). A missing ledger prints the line it did before. ([#1058](https://github.com/action-state-group/capsule-evidence/issues/1058))
 
+### Removed (python store, rust store): the `history_card/1` and `standard_history/1` staple builders; a book staples only `history_card/2` ([actionstate#692](https://github.com/action-state-group/actionstate/issues/692))
+
+- Python store: `staple` accepts only `history_card/2`. Removed `Cadence.history_card`.
+- Rust store: removed `staple::staple_history_card`, `staple::staple_standard_history` and the shelf's `Cadence::history_card`; `staple::staple_history_card_2` stays.
+
 ## go 0.11.0 — 2026-12-22
 
 ### Removed (go store, python store, rust store): the `history_card/1` and `standard_history/1` staple builders; a book staples only `history_card/2` ([actionstate#692](https://github.com/action-state-group/actionstate/issues/692))
@@ -54,8 +59,6 @@ On a SQL ledger with a changed stored record or a database that is not one, `cap
 Offer staples carry `history_card/2` only. Nothing changes for reading or answering: the staple checkers still pass the `history_card/1`, `standard_history/1` and `/3` staples already issued, and a book still answers an evidence request for `history_card/1` and `standard_history/1`. This is a breaking change for a host that still builds a /1 staple.
 
 - Go store: `Book.Staple` accepts only `history_card/2`; any other derivation is `ErrInvalid`. Removed `Cadence.HistoryCard` (use `Cadence.HistoryCard2`) and `Book.StapleForDeal`: only a `standard_history/1` staple recorded a deal, so it had nothing left to do. `Book.StandardCardDeals` stays and reads the deals already recorded; nothing records a new one.
-- Python store: `staple` accepts only `history_card/2`. Removed `Cadence.history_card`.
-- Rust store: removed `staple::staple_history_card`, `staple::staple_standard_history` and the shelf's `Cadence::history_card`; `staple::staple_history_card_2` stays.
 
 ### Added (go): `httpsig`, the HTTP Message Signature that authenticates an evidence requester
 

@@ -126,3 +126,25 @@ func TestVerifySignedParameters(t *testing.T) {
 		assert.ErrorIs(t, err, ErrNotVerified, name)
 	}
 }
+
+// A repeated Dictionary key means its last value (RFC 8941 §3.2), so the
+// digest checked is the one any other conforming reader takes. Each field here
+// is signed as sent.
+func TestVerifyTakesTheLastRepeatedDigest(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
+	id := hex.EncodeToString(key.Public().(ed25519.PublicKey))
+	body := []byte("x")
+	verify := func(digest string) error {
+		input := bodyComponents + `;keyid="` + id + `";created=10`
+		base := "\"@method\": POST\n\"@target-uri\": " + uri + "\n\"content-digest\": " + digest + "\n\"@signature-params\": " + input
+		h := http.Header{}
+		h.Set("Content-Digest", digest)
+		h.Set("Signature-Input", "sig1="+input)
+		h.Set("Signature", "sig1=:"+base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(base)))+":")
+		_, err := Verify(http.MethodPost, uri, h, body)
+		return err
+	}
+	right, wrong := ContentDigest(body), ContentDigest([]byte("y"))
+	require.NoError(t, verify(wrong+", "+right))
+	require.ErrorIs(t, verify(right+", "+wrong), ErrNotVerified)
+}
