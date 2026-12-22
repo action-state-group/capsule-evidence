@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Answer evidence requests over HTTP with one organisation's capsulectl profile.
+"""Answer evidence requests over HTTP with one organization's capsulectl profile.
 
 This server only moves bytes: it writes each request's head and body to files,
 runs `capsulectl respond` on them and returns what that wrote. capsulectl checks
