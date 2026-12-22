@@ -180,3 +180,41 @@ func TestRespondSignedEmptyPath(t *testing.T) {
 	got, _ := respondSigned(t, r, body, headPath, "https://seller.example", filepath.Join(r.dir, "e.reply"))
 	assert.Equal(t, "request_malformed", got["reason"], "authenticated: the refusal is about the request")
 }
+
+// A retry is given its stored reply though the history can no longer answer a
+// new request.
+func TestRespondSignedRetryWithABrokenHistory(t *testing.T) {
+	r := newStoreRig(t)
+	for _, id := range []string{"one", "two", "three"} {
+		request := filepath.Join(r.dir, id+".json")
+		require.NoError(t, os.WriteFile(request, bytes.ReplaceAll(requestFixture(t), []byte("test-action"), []byte(id)), 0o600))
+		r.run(t, "publish", "--request", request)
+		r.run(t, "cll", "checkpoint", "create")
+	}
+	body, head := signedRequest(t, r, "h", `{"coverage":{"min_freshness":1},"nonce":"h1","profile":"evidence-interop/0","subject":{"checkpoints":null}}`, signedBuyer, time.Now())
+	_, first := respondSigned(t, r, body, head, signedURI, filepath.Join(r.dir, "h.1"))
+	path := filepath.Join(r.p.Connection.Database, "book", "records", "checkpoints.jsonl")
+	held, err := os.ReadFile(path)
+	require.NoError(t, err)
+	lines := bytes.SplitAfter(held, []byte("\n"))
+	require.GreaterOrEqual(t, len(lines), 3)
+	require.NoError(t, os.WriteFile(path, bytes.Join(lines[1:], nil), 0o600))
+
+	_, again := respondSigned(t, r, body, head, signedURI, filepath.Join(r.dir, "h.2"))
+	assert.Equal(t, first, again)
+	other, otherHead := signedRequest(t, r, "h2", `{"coverage":{"min_freshness":1},"nonce":"h2","profile":"evidence-interop/0","subject":{"checkpoints":null}}`, signedBuyer, time.Now())
+	_, err = invoke(t, "", "respond", "--profile", r.p.Name, "--request", other, "--request-head", otherHead, "--target-uri", signedURI, "--output", filepath.Join(r.dir, "h.3"))
+	require.ErrorContains(t, err, "incomplete")
+}
+
+// A request refused for its coverage still holds its nonce.
+func TestRespondSignedRefusedRequestKeepsItsNonce(t *testing.T) {
+	r := newStoreRig(t)
+	r.run(t, "cll", "checkpoint", "create")
+	request := `{"coverage":{},"nonce":"c1","profile":"evidence-interop/0","subject":{"full_history":null}}`
+	body, head := signedRequest(t, r, "c", request, signedBuyer, time.Now())
+	respondSigned(t, r, body, head, signedURI, filepath.Join(r.dir, "c.1"))
+	reused, reusedHead := signedRequest(t, r, "c2", strings.Replace(request, "full_history", "checkpoints", 1), signedBuyer, time.Now())
+	got, _ := respondSigned(t, r, reused, reusedHead, signedURI, filepath.Join(r.dir, "c.2"))
+	assert.Equal(t, "request_unauthenticated", got["reason"])
+}

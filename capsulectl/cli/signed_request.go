@@ -86,10 +86,11 @@ func keepReply(path string, kept storedReply) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	// Each file's modification time is when its reply was stored.
 	for _, entry := range entries {
-		old := filepath.Join(dir, entry.Name())
-		if _, current, err := readStoredReply(old, kept.StoredAt); err == nil && !current {
-			if err = os.Remove(old); err != nil {
+		info, err := entry.Info()
+		if err == nil && kept.StoredAt.Sub(info.ModTime()) >= signedReplyKept {
+			if err = os.Remove(filepath.Join(dir, entry.Name())); err != nil {
 				return err
 			}
 		}
@@ -98,7 +99,10 @@ func keepReply(path string, kept storedReply) error {
 	if err != nil {
 		return err
 	}
-	return AtomicFile(path, raw, false)
+	if err = AtomicFile(path, raw, false); err != nil {
+		return err
+	}
+	return os.Chtimes(path, kept.StoredAt, kept.StoredAt)
 }
 
 // unauthenticatedRefusal is a refusal of traffic that did not authenticate. It is
