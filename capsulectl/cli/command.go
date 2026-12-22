@@ -471,6 +471,8 @@ func SafeError(err error) string {
 		return ErrRefused.Error()
 	case errors.Is(err, ErrNoAnswer):
 		return ErrNoAnswer.Error()
+	case errors.Is(err, ErrAnswerNotVerified):
+		return ErrAnswerNotVerified.Error()
 	default:
 		return "operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)"
 	}
@@ -948,7 +950,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	if discover && !isPluginManagement(root, managing) {
 		addPluginCommands(root, selectPlugins(root, args))
 	}
-	root.AddCommand(coreRespondCommand())
+	root.AddCommand(coreRequestCommand(), coreRespondCommand())
 	replaceCommands(root, extra)
 	grafted := applyGrafts(root)
 	if buildingPlugin != nil {

@@ -88,10 +88,12 @@ func checkIdentity(flag, identity string) error {
 	return nil
 }
 
-// cannotAnswer says why a profile whose log is not a store cannot answer, and
-// how to make one that can.
+// makeStoreProfile is how to make a profile the core can ask and answer with.
+const makeStoreProfile = "Make one: `capsulectl profile create --name NEW --type jsonl --jsonl-path DIR --log-id LOG --log store --operator NAME --signing-key-file KEY --trusted-key PUB --checkpoint-signing-key-file CHECKPOINT-KEY --checkpoint-trusted-key CHECKPOINT-PUB`, then `capsulectl store init --profile NEW`. This makes a new profile. Your existing log stays as it is, and its records aren't copied."
+
+// cannotAnswer says why a profile whose log is not a store cannot answer.
 func cannotAnswer(p Profile) string {
-	return "profile " + p.Name + " cannot answer evidence requests: only a --log store profile keeps every checkpoint a history needs. Make one: `capsulectl profile create --name NEW --type jsonl --jsonl-path DIR --log-id LOG --log store --operator NAME --signing-key-file KEY --trusted-key PUB --checkpoint-signing-key-file CHECKPOINT-KEY --checkpoint-trusted-key CHECKPOINT-PUB`, then `capsulectl store init --profile NEW`. This makes a new profile. Your existing log stays as it is, and its records aren't copied."
+	return "profile " + p.Name + " cannot answer evidence requests: only a --log store profile keeps every checkpoint a history needs. " + makeStoreProfile
 }
 
 // withStore runs fn on the profile's open evidence store.
