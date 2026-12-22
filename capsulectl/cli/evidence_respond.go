@@ -19,7 +19,7 @@ func coreRespondCommand() *cobra.Command {
 func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err error) {
 	switch {
 	case p.LogPlugin() != "":
-		return InputError("profile " + p.Name + " keeps its log in the capsulectl-" + p.LogPlugin() + " plugin: answer with that plugin's respond (`capsulectl " + p.LogPlugin() + " --help`)")
+		return InputErrorActions("profile "+p.Name+" keeps its log in the capsulectl-"+p.LogPlugin()+" plugin: answer with that plugin's respond (`capsulectl "+p.LogPlugin()+" --help`)", actionHelp)
 	case p.LogOwner() != LogStore:
 		return InputError(cannotAnswer(p))
 	}
@@ -39,7 +39,7 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 		}
 	}
 	if err = policy.Validate(); err != nil {
-		return errors.Join(ErrInput, err)
+		return Hint(ErrInput, "--policy: "+err.Error())
 	}
 	return withStore(c.Context(), p, func(s *storeLog) error {
 		if err := s.completeHistory(c.Context()); err != nil {
@@ -48,7 +48,7 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 		reply, record, err := s.book.Respond(c.Context(), evidencestore.Message{Octets: in.Request, MediaType: evidencestore.MediaTypeJSON},
 			evidencestore.RespondOptions{AuthenticatedRequester: in.Requester, Policy: policy})
 		if errors.Is(err, evidencestore.ErrInvalid) {
-			return errors.Join(ErrInput, err)
+			return Hint(ErrInput, "--request: "+err.Error())
 		}
 		if err != nil {
 			return err

@@ -367,7 +367,7 @@ func operatorVisible(s string) bool {
 // has no visible character: empty, whitespace, or only invisible characters
 // such as U+200B. Such a profile is refused when it is created or updated.
 func (p Profile) OperatorMissing() bool {
-	return p.HasPluginLog() && !operatorVisible(p.Operator)
+	return p.Type == "jsonl" && p.LogPlugin() != "" && !operatorVisible(p.Operator)
 }
 
 func (p Profile) validate() error {
@@ -895,7 +895,7 @@ func profileCommands() *cobra.Command {
 			}
 			p.Operator = normalizeOperator(p.Operator)
 			if p.OperatorMissing() {
-				return InputError("--operator is required for a profile whose log is an evidence store or a plugin's: it is written into every record")
+				return InputError("--operator is required for a profile whose log a plugin keeps: the plugin writes it into every record it seals")
 			}
 			// The store is read only when the profile is new or now names another
 			// owner, type or file: an update of anything else (a witness endpoint, say)

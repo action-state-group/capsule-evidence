@@ -249,7 +249,7 @@ func storeCommit(committed evidencestore.Record, err error) (uint64, string, err
 	case committed.RecordID != "":
 		return committed.Seq, storeCommitWarning, nil
 	case errors.Is(err, evidencestore.ErrInvalid) || errors.Is(err, evidencestore.ErrNotFound):
-		return 0, "", errors.Join(ErrInput, err)
+		return 0, "", Hint(ErrInput, "the record was refused: "+err.Error())
 	default:
 		// Stored but not yet committed: the next open commits it, so the
 		// same command can be retried.
@@ -459,7 +459,7 @@ func (s *storeLog) Bundle(ctx context.Context, req LogBundleRequest) ([]byte, er
 	}
 	bundle, err := s.book.Bundle(ctx, request)
 	if errors.Is(err, evidencestore.ErrInvalid) || errors.Is(err, evidencestore.ErrNotFound) {
-		return nil, errors.Join(ErrInput, err)
+		return nil, Hint(ErrInput, "the bundle was refused: "+err.Error())
 	}
 	return bundle.JSON, err
 }
