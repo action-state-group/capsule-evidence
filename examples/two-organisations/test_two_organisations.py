@@ -108,7 +108,7 @@ def test_an_unsigned_ask_gets_a_refusal_and_no_record(orgs):
     a, _ = orgs
     a.run("refused")
     refusal = a.json("refused.json")
-    assert "reason" in refusal and "artifact" not in refusal
+    assert refusal["reason"] in ("request_unauthenticated", "policy_declined") and "artifact" not in refusal
 
 
 def verify_reply(org, reply, signer_key_file, checkpoint_key_file):
