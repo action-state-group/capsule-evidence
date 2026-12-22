@@ -1409,11 +1409,40 @@ fn a_bad_member_wins_over_a_bad_coverage_count() {
     }
 }
 
-/// evidencebook#275: a `history_card/1` staple, built from the book and
-/// passed by the checker a reader runs; it grows no record.
+/// The `history_card/1` staple a book no longer builds, built as the releases
+/// that issued it did, so that reading it stays tested.
+fn legacy_history_card_staple(
+    b: &mut Mem,
+    responder: &Responder<'_>,
+) -> capsule_evidence_store::staple::Staple {
+    static NONCE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let covered = b.stated_checkpoints().unwrap().pop();
+    if covered.and_then(|c| c.checkpoint.leaf_count().ok()) != Some(b.leaf_count().unwrap()) {
+        b.cut();
+    }
+    let newest = b.stated_checkpoints().unwrap().pop().unwrap();
+    // Members in canonical order, as serde_json writes them.
+    let request = serde_json::to_vec(&json!({
+        "coverage": {"expected_pin": capsule_evidence_store::answer::anchor_digest(&newest)},
+        "derivation": "history_card/1",
+        "nonce": format!("{:032x}", NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)),
+        "profile": "evidence-interop/0",
+        "subject": {"checkpoints": null},
+    }))
+    .unwrap();
+    let opts = RespondOptions {
+        authenticated_requester: None,
+        policy: Default::default(),
+    };
+    let (reply, _) = respond(b, responder, &request, Binding::Json, &opts).unwrap();
+    capsule_evidence_store::staple::Staple { request, reply }
+}
+
+/// evidencebook#275: a `history_card/1` staple, the book's own answer, passes
+/// the checker a reader runs; it grows no record.
 #[test]
-fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
-    use capsule_evidence_store::staple::{check_staple, staple_history_card};
+fn an_issued_history_card_staple_still_checks_and_grows_no_record() {
+    use capsule_evidence_store::staple::check_staple;
     let (mut b, _) = book();
     b.add("observation", Some("carol")); // past the last checkpoint: stapling cuts one
     let signer = key("responder");
@@ -1429,9 +1458,9 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
         card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
-    let first = staple_history_card(&mut b, &responder).unwrap();
+    let first = legacy_history_card_staple(&mut b, &responder);
     let len = b.len();
-    let second = staple_history_card(&mut b, &responder).unwrap();
+    let second = legacy_history_card_staple(&mut b, &responder);
     assert_eq!(b.len(), len, "a public card grows no record");
     let (a, c) = (
         check_staple(&first.request, &first.reply, &holder).unwrap(),
@@ -1449,8 +1478,8 @@ fn a_history_card_staple_is_the_books_own_answer_and_grows_no_record() {
 
 /// The holder's own staple is not counted by the caller's limiter.
 #[test]
-fn a_history_card_staple_is_not_counted_by_the_limiter() {
-    use capsule_evidence_store::staple::{check_staple, staple_history_card};
+fn a_history_card_2_staple_is_not_counted_by_the_limiter() {
+    use capsule_evidence_store::staple::{check_staple, staple_history_card_2};
     let (mut b, _) = book();
     let signer = key("responder");
     let derivations = Derivations::new();
@@ -1468,7 +1497,7 @@ fn a_history_card_staple_is_not_counted_by_the_limiter() {
         card_derivation: None,
     };
     let holder = hex::encode(signer.verifying_key().to_bytes());
-    let s = staple_history_card(&mut b, &responder).unwrap();
+    let s = staple_history_card_2(&mut b, &responder).unwrap();
     check_staple(&s.request, &s.reply, &holder).unwrap();
 }
 

@@ -663,81 +663,33 @@ fn tick(cadence: &Cadence, clock: &Clock) -> capsule_evidence_store::shelf::Cade
     result.tick.unwrap()
 }
 
-/// The cadence's History card is a staple `check_staple` accepts: one entry
-/// per finished tick through the anchor tick, linked by consistency proofs.
+/// The `history_card/1` staples a cadence issued (the cadence builds none
+/// now), the file Go and Python read: `check_staple` accepts each, one entry
+/// per finished tick through its anchor, linked by consistency proofs.
 #[test]
-fn the_cadence_history_card_is_a_staple_over_the_ticks() {
+fn issued_cadence_history_cards_still_check() {
     use capsule_evidence_store::staple::check_staple;
-    let dir = tempfile::tempdir().unwrap();
-    let clock = Clock::new();
-    let shelf = open(&file(&dir), &clock);
-    let cadence = shelf.cadence(cadence_config(&[])).unwrap();
-    assert!(matches!(
-        cadence.history_card(0),
-        Err(ShelfError::NotFound(_))
-    ));
-    let book = shelf.open("deal/a").unwrap();
-    book.append(&observation("a", "1")).unwrap();
-    let first = tick(&cadence, &clock);
-    book.append(&observation("a", "2")).unwrap();
-    let second = tick(&cadence, &clock);
-    let third = tick(&cadence, &clock);
-    let holder = EnvelopeSigner::key_id(&key("signer"));
-    for (n, entries, anchor) in [
-        (0, 3, &third),
-        (3, 3, &third),
-        (2, 2, &second),
-        (1, 1, &first),
-    ] {
-        let staple = cadence.history_card(n).unwrap();
-        let got = check_staple(&staple.request, &staple.reply, &holder).unwrap();
+    let issued: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../go/store/testdata/staple/cadence-history-card-1.json"
+    ))
+    .unwrap();
+    let issued = issued.as_array().unwrap();
+    assert_eq!(issued.len(), 3);
+    for v in issued {
+        let text = |name: &str| v[name].as_str().unwrap();
+        let (request, reply) = (text("request").as_bytes(), text("reply").as_bytes());
+        let got = check_staple(request, reply, text("holder")).unwrap();
         assert_eq!(got.derivation, "history_card/1");
-        assert_eq!(got.anchor, hex::encode(Sha256::digest(&anchor.checkpoint)));
+        assert_eq!(got.anchor, text("anchor"));
         let card: serde_json::Value = serde_json::from_slice(&got.artifact).unwrap();
-        assert_eq!(card["evidence_stream"], "cadence/0123456789abcdef");
         let history = card["history"].as_array().unwrap();
-        assert_eq!(history.len(), entries, "tick {n}");
+        assert_eq!(history.len() as u64, v["ticks"].as_u64().unwrap());
         assert!(history[0]["consistency_from_previous"].is_null());
         assert!(history[1..]
             .iter()
             .all(|h| !h["consistency_from_previous"].as_str().unwrap().is_empty()));
+        assert!(check_staple(request, reply, &"00".repeat(32)).is_err());
     }
-    assert!(matches!(
-        cadence.history_card(4),
-        Err(ShelfError::NotFound(_))
-    ));
-    let staple = cadence.history_card(1).unwrap();
-    assert!(check_staple(&staple.request, &staple.reply, &"00".repeat(32)).is_err());
-    // An unfinished newest tick is no anchor; n = 0 takes the newest finished one.
-    let conn = Connection::open(file(&dir)).unwrap();
-    conn.busy_timeout(Duration::from_secs(5)).unwrap();
-    conn.execute(
-        "UPDATE cadence_ticks SET checkpoint_size = 0 WHERE tick = 3",
-        [],
-    )
-    .unwrap();
-    assert!(matches!(
-        cadence.history_card(3),
-        Err(ShelfError::NotFound(_))
-    ));
-    let staple = cadence.history_card(0).unwrap();
-    let got = check_staple(&staple.request, &staple.reply, &holder).unwrap();
-    assert_eq!(got.anchor, hex::encode(Sha256::digest(&second.checkpoint)));
-    // A finished tick after an unfinished one is stored state that cannot arise.
-    conn.execute(
-        "UPDATE cadence_ticks SET checkpoint_size = 0 WHERE tick = 1",
-        [],
-    )
-    .unwrap();
-    conn.execute(
-        "UPDATE cadence_ticks SET checkpoint_size = 7 WHERE tick = 3",
-        [],
-    )
-    .unwrap();
-    assert!(matches!(
-        cadence.history_card(3),
-        Err(ShelfError::Corrupt(_))
-    ));
 }
 
 #[test]
@@ -1300,25 +1252,6 @@ fn a_record_its_caller_sealed_with_its_header_inline_is_read() {
     plant(&file(&other), &twice, &capsule);
     let shelf = open(&file(&other), &clock);
     assert!(matches!(shelf.open("deal/a"), Err(ShelfError::Corrupt(_))));
-}
-
-#[test]
-fn the_cadence_history_card_is_bounded() {
-    use capsule_evidence_store::respond::DEFAULT_MAX_ANSWER_ITEMS;
-    let dir = tempfile::tempdir().unwrap();
-    let clock = Clock::new();
-    let shelf = open(&file(&dir), &clock);
-    let cadence = shelf.cadence(cadence_config(&[])).unwrap();
-    tick(&cadence, &clock);
-    assert!(matches!(
-        cadence.history_card(DEFAULT_MAX_ANSWER_ITEMS as u64 + 1),
-        Err(ShelfError::OverLimit(_))
-    ));
-    // At the cap the check passes; the ticks are not there.
-    assert!(matches!(
-        cadence.history_card(DEFAULT_MAX_ANSWER_ITEMS as u64),
-        Err(ShelfError::NotFound(_))
-    ));
 }
 
 /// append_at appends only as the book's next record, and places a stored
