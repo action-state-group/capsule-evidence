@@ -1,7 +1,7 @@
 # Capsule CLI contract
 
-Compatible implementation: capsule-cli, installed on the execution host as
-`capsulectl` on `PATH`. The CLI is a prerequisite, **not** copied into this
+The implementation is `capsulectl`, from this repository, installed on the
+execution host on `PATH` (the repository README, "Agent skill"). The CLI is a prerequisite, **not** copied into this
 skill; invoke it as `capsulectl`. Requires a configured profile on the
 execution host. No database credentials belong in prompts or skill output.
 
@@ -51,6 +51,9 @@ the profile/get/verify/publish/cll contract as-is; nothing in those sections
 was changed for this skill.
 
 ## Resolve the profile
+
+A profile is the user's to set up (the repository README, "Agent skill"); never
+create one without their yes.
 
 ```sh
 capsulectl profile list
@@ -275,9 +278,45 @@ release) and `capsulectl plugin remove NAME` exist for the user. When a
 command says a plugin is not installed, stop and show the user the exact command it prints; never run `plugin
 install` or `plugin remove` yourself. `bundle --html`, `disclose --html` and
 `presentation build|list` write and read pages in the `presentation` plugin
-(the release's `capsulectl-presentation-<version>-<os>-<arch>` file saved as
+(its binary, downloaded from the plugin's own release and saved as
 `capsulectl-presentation`, then `capsulectl plugin install ./capsulectl-presentation`); without it they
 refuse before writing or recording anything.
+
+## Ask and answer on a store profile
+
+A profile made with `--log store` keeps its own log and needs no plugin. Each
+party is named by its Ed25519 public key, 64 lowercase hex characters.
+
+```sh
+# Record something for the other party, who alone can then ask for it.
+capsulectl publish --profile NAME --request SEAL.json --counterparty THEIR_KEY
+# Sign what the log holds now, before answering about it.
+capsulectl cll checkpoint create --profile NAME
+```
+
+`publish` prints `capsule_id`, the id to ask for, and `sealed_id`, the id of
+the capsule in the request file, which the record cites.
+
+```sh
+# Ask: the file is the request map; the profile and a nonce are added.
+capsulectl request --profile NAME --request ASK.json --responder THEM --output REQUEST
+# Answer a request you received, from the sender you authenticated.
+capsulectl respond --profile NAME --request REQUEST --requester THEIR_KEY --output REPLY
+# Check the answer under the keys you hold for them.
+capsulectl request --profile NAME --for ASK_RECORD_ID --response REPLY \
+  --responder-key THEIR_SIGNING_KEY --responder-checkpoint-key THEIR_CHECKPOINT_KEY
+```
+
+`ASK.json` for one record is
+`{"subject":{"record":"RECORD_ID"},"coverage":{"min_freshness":1}}`, and
+`ASK_RECORD_ID` is the `record_id` the ask printed. `--requester` is the
+identity you authenticated on the channel; without it only public subjects are
+answered. A request has one outcome: an answer under another signing key, or to
+another request, is refused and not recorded; a signed answer that fails a
+check, such as a wrong checkpoint key, is recorded as
+`artifact_verification_failed`, so take both keys from the source you trust
+before checking. A verified record answer prints the record as `capsule`.
+`outcome` `refusal` with a `reason` is a signed no.
 
 ## Disclose
 
@@ -435,8 +474,8 @@ the commitment names, add `--relay-map wss://NAME=ws://HOST:PORT`.
 
 **When you are asked** (also under "Before you send"): `mailbox inbox --mailbox-key FILE --nostr-relay URL
 --out-dir DIR` writes each request to a file. Whatever keeps your log produces
-the signed answer or refusal (a log plugin's `respond`, read from that
-plugin's skill); send it with `mailbox reply --mailbox-key FILE --event
+the signed answer or refusal: on a `--log store` profile `capsulectl respond`
+(below), on a plugin's profile that plugin's `respond`, read from its skill; send it with `mailbox reply --mailbox-key FILE --event
 DIR/ID.event.json --reply ANSWER.json`, behind `record action`.
 
 **Countersignature:** `countersign request --profile NAME --service URL

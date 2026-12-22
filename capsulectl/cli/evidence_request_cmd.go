@@ -23,8 +23,10 @@ type EvidenceRequestInput struct {
 	WindowEnd         time.Time
 	// ResponderSigner and ResponderCheckpoint are set with Response: the
 	// responder's two Ed25519 public keys as lowercase hex, which the caller
-	// obtained independently and pins. A response that does not verify under
-	// them is refused and never recorded, so it cannot foreclose the request.
+	// obtained independently and pins. A response not signed under the signer
+	// key for this request is refused and never recorded, so it cannot
+	// foreclose the request; a signed one that fails a later check is recorded
+	// as failed.
 	ResponderSigner, ResponderCheckpoint string
 	// WitnessDirectory is --witness-directory as given, set only with
 	// Response. The plugin reads it, after its own checks: a deal profile

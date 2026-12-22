@@ -6,7 +6,8 @@ interaction (`draft-mih-agent-evidence-request-00`, profiles
 `evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Import it as
 `capsule_evidence_store`.
 
-```
+```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install capsule-evidence-store
 ```
 

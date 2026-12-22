@@ -145,7 +145,9 @@ func (storeBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore
 	}
 	synced := evidencestore.SyncedFile(artifacts, originals)
 	book, err := evidencestore.Open(ctx, evidencestore.Config{
-		BookID: p.LogID, Operator: p.Operator,
+		// The record names the tool that wrote it, not the store library.
+		Developer: "capsulectl",
+		BookID:    p.LogID, Operator: p.Operator,
 		Store: records, Substrate: substrate, Originals: synced, Signer: signer,
 	})
 	if err != nil {

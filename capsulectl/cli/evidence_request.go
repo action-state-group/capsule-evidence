@@ -35,6 +35,7 @@ func coreRequestCommand() *cobra.Command {
 	// The shared help describes what a plugin's request can also do.
 	cmd.Flags().Lookup("request").Usage = "Evidence request JSON to ask with: the request map of draft-mih-agent-evidence-request-04, a one-member subject such as {\"record\":\"<record id>\"} or {\"full_history\":null}, and coverage with exactly one of expected_pin or min_freshness"
 	cmd.Flags().Lookup("witness-directory").Usage = "With --response: a witness directory (witnesses.json format); the witness receipts an answer carries are counted only under it"
+	cmd.Flags().Lookup("responder-checkpoint-key").Usage = "Required with --response: the responder's checkpoint public key in hex. A signed answer anchored under any other key is recorded as artifact_verification_failed, which is the request's one outcome"
 	return ownerRouted(cmd)
 }
 

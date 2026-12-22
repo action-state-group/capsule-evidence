@@ -17,6 +17,7 @@ You need a copy of `seal_server.py` (from a checkout of this repository, or the
 one file) and the packages it imports:
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
 pip install capsule-evidence fastapi uvicorn
 python /path/to/capsule-evidence/examples/seal-server/seal_server.py
 ```
