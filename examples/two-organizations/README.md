@@ -22,8 +22,8 @@ cd capsule-evidence/examples/two-organizations
 
 ## Install capsulectl
 
-No release has `capsulectl respond`, which step 3 needs, yet. Until one does,
-skip the download below and build `capsulectl` from this clone of `main`, with
+No release can run these steps yet: the profile in step 1 and `capsulectl
+respond` need a newer one. Until it ships, skip the download below and build `capsulectl` from this clone of `main`, with
 Go 1.27 or later:
 
 ```bash
