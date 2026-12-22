@@ -645,7 +645,8 @@ def test_old_name_shims_have_their_own_tag_namespaces() -> None:
     root = Path(__file__).parent.parent
     config = json.loads((root / ".github/releases.json").read_text())
     moved = [name for name in config if "moved" in name]
-    assert sorted(moved) == ["crates/moved-capsule-emit", "crates/moved-capsule-emit-artifact", "python-moved", "ts-moved"]
+    assert sorted(moved) == [
+        "crates/moved-capsule-emit", "crates/moved-capsule-emit-artifact", "python-moved", "python-moved-store", "ts-moved"]
     for name in moved:
         entry = config[name]
         assert (root / entry["manifest"]).is_file() and (root / entry["changelog"]).is_file()
