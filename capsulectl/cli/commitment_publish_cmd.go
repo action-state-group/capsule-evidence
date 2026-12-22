@@ -69,8 +69,8 @@ func commitmentPublishCommand() *cobra.Command {
 			return InputError("--to submits the commitment to the carriers it names, and only the seller's yes lets it: add --yes once the seller has agreed, or leave --to out for a draft")
 		case yes && len(to) == 0:
 			return InputError("--yes says the seller agreed to submit; name the carriers with --to ard, a2a or nostr")
-		case staplePath == "" || out == "":
-			return InputError("--staple and --out are required: the History card to staple, and the directory the draft is written to")
+		case out == "":
+			return InputError("--out is required: the directory the draft is written to")
 		case slices.Contains(to, "ard") && (ardFile == "" || ardEntryPath == "" || in.CommitmentURI == ""):
 			return InputError("--to ard needs --ard-file (the seller's own ard.json), --ard-entry (the seller's listing) and --commitment-uri")
 		case slices.Contains(to, "a2a") && (a2aFile == "" || in.CommitmentURI == ""):
@@ -100,8 +100,17 @@ func commitmentPublishCommand() *cobra.Command {
 			}
 			in.CheckpointKey = hex.EncodeToString(ck.Public().(ed25519.PublicKey))
 		}
-		if in.Staple, err = ReadInput(staplePath); err != nil {
-			return err
+		switch {
+		case staplePath != "":
+			if in.Staple, err = ReadInput(staplePath); err != nil {
+				return err
+			}
+		case p.LogOwner() != LogStore:
+			return InputError("--staple is required: the History card to staple (a --log store profile makes its own)")
+		default:
+			if in.Card, err = ownHistoryCard(c.Context(), p); err != nil {
+				return err
+			}
 		}
 		if mailboxPath != "" {
 			if in.MailboxKey, err = readNostrKey(mailboxPath); err != nil {
@@ -194,7 +203,7 @@ func commitmentPublishCommand() *cobra.Command {
 		return nil
 	}}
 	f := cmd.Flags()
-	f.String("staple", "", "The history card (history_card/1 or history_card/2) to staple: a printed staple, {derivation, staple: {request, reply}}, for history_card/1 or history_card/2 (a file, or - for stdin); the card must be signed by this profile's signing key")
+	f.String("staple", "", "The history card to staple: a printed staple, {derivation, staple: {request, reply}}, of a history_card/1 or history_card/2 (a file, or - for stdin), signed by this profile's signing key. Left out on a --log store profile, which makes its own history_card/1")
 	f.String("out", "", "The directory the draft is written to: <node-id>.json (the commitment, exactly the octets every digest covers), policies/<node-id>.json, and the carrier entries")
 	f.String("community", "", "The card's community, a lowercase token")
 	f.String("node-id", "", "The node's id, 64 lowercase hex (default: the signing key)")

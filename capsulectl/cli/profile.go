@@ -340,7 +340,7 @@ func (p Profile) HasOwnedStore() bool { return p.Type == "sqlite" && p.LogOwner(
 // validLogOwner reports whether name can own a profile's log: LogCLL, or a
 // plugin name that is not a core command.
 func validLogOwner(name string) bool {
-	return name == LogCLL || (pluginNameGrammar.MatchString(name) && !coreCommandNames()[name])
+	return name == LogCLL || name == LogStore || (pluginNameGrammar.MatchString(name) && !coreCommandNames()[name])
 }
 
 // invisibleRune reports whitespace and format characters (Unicode category
@@ -388,6 +388,11 @@ func (p Profile) validate() error {
 		return InputError("log must be cll (the core keeps the log) or the name of the plugin that keeps it (capsulectl-<name>); a core command name is not a plugin")
 	case p.Log != "" && p.Log != LogCLL && !((p.Type == "jsonl" && p.LogID != "") || (p.Type == "sqlite" && p.Namespace != "")):
 		return InputError("only a jsonl profile with a log_id or a sqlite profile with a namespace can name a plugin as its log owner (log: " + p.Log + ")")
+	}
+	if p.Log == LogStore {
+		if e := validateStoreProfile(p); e != nil {
+			return e
+		}
 	}
 	if p.Type == LedgerProfileType {
 		if e := validateLedgerProfile(p); e != nil {
@@ -686,7 +691,7 @@ func profileCommands() *cobra.Command {
 		for flag := range fields {
 			f.String(flag, "", "Profile setting")
 		}
-		f.Lookup("log").Usage = "Who keeps the profile's log: cll (the core's own CLL) or the name of the plugin that keeps it (capsulectl-<name>; jsonl profiles with a log_id only). A jsonl profile with a log_id must say it. Fixed once set"
+		f.Lookup("log").Usage = "Who keeps the profile's log: cll (the core's plain log, which can't answer evidence requests), store (the core's own evidence log, which can), or the name of the plugin that keeps it (capsulectl-<name>). Fixed once set. store needs a jsonl profile with a log_id, and a plugin a jsonl profile with a log_id or a sqlite one; a jsonl profile with a log_id must say it"
 		f.Lookup("countersign-directory").Usage = "Countersigner directory (HTTPS URL or file) used to identify who signed the countersignatures a plugin stores. Unset: those countersignatures show as unchecked and never count. Empty removes it"
 		f.Int("mysql-port", 3306, "MySQL port")
 		f.String("sqlite-path", "", "SQLite database file path (sets connection.database for --type sqlite)")
@@ -883,14 +888,14 @@ func profileCommands() *cobra.Command {
 			// not see the log. A profile saved without one may declare it once,
 			// as may one over a store the older owner marker covers.
 			if p.OwnerUndeclared() {
-				return InputError("--log is required for a jsonl profile with a log_id: cll (the core keeps the log) or the name of the plugin that keeps it")
+				return InputError("--log is required for a jsonl profile with a log_id: cll (the core's plain log), store (the core's evidence log, which can answer evidence requests) or the name of the plugin that keeps it")
 			}
 			if update && before.LogID != "" && before.LogOwner() != p.LogOwner() && !before.OwnerUndeclared() && !storeRecordsOwner(c.Context(), p) && !legacyUnowned(c.Context(), before) {
 				return InputError("a profile's log stays with the owner it was made with (log: " + FirstNonEmpty(before.LogOwner(), LogCLL) + "); make a new profile for the other")
 			}
 			p.Operator = normalizeOperator(p.Operator)
 			if p.OperatorMissing() {
-				return InputError("--operator is required for a profile whose log a plugin keeps: the plugin writes it into every record it seals")
+				return InputError("--operator is required for a profile whose log is an evidence store or a plugin's: it is written into every record")
 			}
 			// The store is read only when the profile is new or now names another
 			// owner, type or file: an update of anything else (a witness endpoint, say)

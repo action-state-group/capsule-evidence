@@ -165,7 +165,7 @@ func EvidenceRespondCommand(run func(c *cobra.Command, p Profile, in EvidenceRes
 		return run(c, p, in)
 	}}
 	cmd.Flags().String("request", "", "The request bytes as received")
-	cmd.Flags().String("requester", "", "The requester's identity as you authenticated it on the channel the request came over; without it only public subjects (checkpoints, history_card/1) are answered. On a deal profile, who the copy is shared with")
+	cmd.Flags().String("requester", "", "The requester's identity as you authenticated it on the channel the request came over; without it only public subjects (checkpoints, history_card/1) are answered")
 	cmd.Flags().String("policy", "", "Share policy JSON (record_at_completion, history_segments, adjudications, witness); default: the documented defaults")
 	cmd.Flags().String("output", "", "Write the signed reply (envelope or refusal) to send back")
 	return cmd

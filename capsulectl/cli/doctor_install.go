@@ -212,7 +212,7 @@ func SkillName(path string) string {
 
 // profilePlugin is the plugin that keeps a profile's log (a deal profile's
 // store, a book), and none for a profile whose log the core keeps.
-func profilePlugin(p Profile) string { return p.LogOwner() }
+func profilePlugin(p Profile) string { return p.LogPlugin() }
 
 // pluginInstallCheck reports the installed plugin: present, and on a release
 // core the same version it declares it is built for. A development core reports the

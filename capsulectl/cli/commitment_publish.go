@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
@@ -51,6 +52,9 @@ var (
 // publishInput is what `commitment publish` read, checked.
 type publishInput struct {
 	Staple []byte
+	// Card, when set, is the history_card/1 reply the profile's own evidence
+	// store made, in place of Staple.
+	Card []byte
 	// Seed is the profile's own signing key: it signs the commitment, and the
 	// card's responder must be its public key.
 	Seed ed25519.PrivateKey
@@ -146,6 +150,29 @@ func cardOf(octets []byte, key string) (derivation, stream string, latest []byte
 	}
 	last := len(chain.Statements) - 1
 	return chain.Derivation, chain.Stream, chain.Statements[last], chain.Parsed[last].KeyID, nil
+}
+
+// card is the history card's reply octets and derivation: the store's own
+// (in.Card), or the printed staple's.
+func (in publishInput) card() ([]byte, string, error) {
+	if in.Card != nil {
+		return in.Card, store.DerivationHistoryCard, nil
+	}
+	return stapledReply(in.Staple)
+}
+
+// ownHistoryCard is the reply octets of the history_card/1 the profile's
+// evidence store answers its own request with.
+func ownHistoryCard(ctx context.Context, p Profile) (card []byte, err error) {
+	err = withStore(ctx, p, func(s *storeLog) error {
+		if err := s.completeHistory(ctx); err != nil {
+			return err
+		}
+		staple, err := s.book.Staple(ctx, store.DerivationHistoryCard)
+		card = staple.Reply.Octets
+		return err
+	})
+	return card, err
 }
 
 // checkPublishInput refuses the members a loop checker would refuse of what
@@ -282,7 +309,7 @@ func disclosureMember(stapled, shareDealHalf string) (map[string]any, error) {
 func buildPublishPlan(in publishInput) (publishPlan, error) {
 	public := in.Seed.Public().(ed25519.PublicKey)
 	keyID := hex.EncodeToString(public)
-	card, cardDerivation, err := stapledReply(in.Staple)
+	card, cardDerivation, err := in.card()
 	if err != nil {
 		return publishPlan{}, err
 	}

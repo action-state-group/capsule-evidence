@@ -583,7 +583,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			if !slices.Contains(RecordKeys, key) {
 				return InputError("--record-key must be one of " + strings.Join(RecordKeys, ", "))
 			}
-			if !p.HasPluginLog() {
+			if p.LogPlugin() == "" {
 				return InputError("--record-key works only on a jsonl profile whose log a plugin keeps; profile " + p.Name + " is not one")
 			}
 			ctx = withRecordKey(ctx, key)
@@ -640,7 +640,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			r, e = t.Artifacts.Get(c.Context(), id)
 		}
 		if errors.Is(e, artifact.ErrNotFound) && p.HasPluginLog() {
-			return Hint(ErrInput, "the artifact store holds no capsule "+id+"; a capsule published on a profile whose log a plugin keeps has its record's id, not the one `seal` gives (publish reports both, as capsule_id and sealed_id, and `cll list` lists the record ids)")
+			return Hint(ErrInput, "the artifact store holds no capsule "+id+"; a capsule published on a profile whose log is an evidence store or a plugin's has its record's id, not the one `seal` gives (publish reports both, as capsule_id and sealed_id, and `cll list` lists the record ids)")
 		}
 		if errors.Is(e, artifact.ErrNotFound) && p.HasOwnedStore() {
 			return Hint(ErrInput, ownedStoreMissHint(p, id))
@@ -755,6 +755,15 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		if p.ReadOnly {
 			return ErrReadOnlyCLL
 		}
+		counterparty, _ := c.Flags().GetString("counterparty")
+		if c.Flags().Changed("counterparty") {
+			if p.LogOwner() != LogStore {
+				return InputError("--counterparty needs a --log store profile: only its records can be asked for")
+			}
+			if e = checkIdentity("--counterparty", counterparty); e != nil {
+				return e
+			}
+		}
 		if done, e := delegateLog(c, p, nil); done {
 			return e
 		}
@@ -779,6 +788,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			return e
 		}
 		defer func() { err = errors.Join(err, t.Close()) }()
+		if s, ok := t.Owned.(*storeLog); ok {
+			s.counterparty = counterparty
+		}
 		result, e := t.Publish(c.Context(), r, private)
 		if result.CapsuleID != "" {
 			if outErr := Output(c, result); outErr != nil {
@@ -788,6 +800,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		return e
 	}}
 	publish.Flags().String("request", "", "capsule-seal-request/v1 JSON file")
+	publish.Flags().String("counterparty", "", "The other party to this record: their identity, exactly as you will pass it to respond --requester once you have authenticated them (their Ed25519 public key, 64 lowercase hex). `respond` gives the record only to them; leave this out and it gives the record to no one. The identity is written into the signed record as plain text and can't be changed later. Needs a --log store profile")
 	root.AddCommand(publish)
 	root.AddCommand(NewRecordCommand())
 	logs := &cobra.Command{Use: "cll", Short: "Append to, list and verify the profile's checkpointed log"}
@@ -818,7 +831,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 				return InputError("--log-id must be lowercase letters, digits and ._:/-, such as deal/deal-0123456789abcdef")
 			}
 			if p.HasPluginLog() {
-				return InputError("--log-id does not apply to a profile whose log the capsulectl-" + p.LogOwner() + " plugin keeps: it has one log")
+				return InputError("--log-id does not apply to a profile whose log " + p.LogOwner() + " keeps: it has one log")
 			}
 			p.LogID = logID
 		}
@@ -935,6 +948,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	if discover && !isPluginManagement(root, managing) {
 		addPluginCommands(root, selectPlugins(root, args))
 	}
+	root.AddCommand(coreRespondCommand())
 	replaceCommands(root, extra)
 	grafted := applyGrafts(root)
 	if buildingPlugin != nil {

@@ -254,7 +254,7 @@ func processPacks() builtinPacks {
 // that is not installed, or whose pack is not one, is an error: its keys
 // cannot be checked.
 func profilePacks(p Profile) (builtinPacks, error) {
-	owner := p.LogOwner()
+	owner := p.LogPlugin()
 	if owner == "" {
 		return builtinPacks{Core: coreWording().Entries}, nil
 	}
