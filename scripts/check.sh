@@ -115,8 +115,44 @@ done
 # container is left and no lane can still start one; otherwise it stays for the
 # reaper.
 run_token= lanes_running=0 ramdisk= ramdisk_dir= ramdisk_dev=
+pids=()
+# stop_lanes: ends the lanes and everything they started, so that none still
+# writes to the RAM disk or starts a container while the run cleans up.
+stop_lanes() {
+  local tree alive pid i
+  # A root counts only while it is still this run's child: an ended lane's PID
+  # may belong to someone else by now.
+  tree=$(ps -ax -o pid= -o ppid= | awk -v roots="$*" -v run="$$" '
+    { child[$2] = child[$2] " " $1; parent[$1] = $2 }
+    END {
+      m = split(roots, c, " "); for (j = 1; j <= m; j++) if (parent[c[j]] == run) q[++n] = c[j]
+      for (i = 1; i <= n; i++) { print q[i]; m = split(child[q[i]], c, " "); for (j = 1; j <= m; j++) q[++n] = c[j] }
+    }')
+  # shellcheck disable=SC2086 # one process id per word
+  kill -TERM $tree 2> /dev/null || true
+  # 10 s to end on TERM, then KILL and 5 s more. A PID once seen ended is never
+  # looked at again: it may be reused.
+  for i in $(seq 1 75); do
+    alive=
+    for pid in $tree; do
+      # A zombie has ended. No `wait` here: it would block on a lane that ignores TERM.
+      case $(ps -o state= -p "$pid" 2> /dev/null) in "" | Z*) ;; *) alive="$alive $pid" ;; esac
+    done
+    [[ -n "$alive" ]] || return 0
+    tree=$alive
+    # shellcheck disable=SC2086
+    if ((i == 50)); then kill -KILL $tree 2> /dev/null || true; fi
+    sleep 0.2
+  done
+  echo "check.sh: a lane did not end:$tree" >&2
+  return 1
+}
 cleanup() {
   local ids
+  trap '' HUP INT TERM # a second signal must not cut the cleanup short
+  if ((lanes_running)) && ((${#pids[@]})) && ! stop_lanes "${pids[@]}"; then
+    ramdisk_dev= # still in use: the next run's reaper ejects it
+  fi
   if [[ -n "$run_token" ]] && ids=$(dk ps -aq --filter "label=capsule-emit-check.run=$run_token" 2> /dev/null); then
     # shellcheck disable=SC2086 # one container id per word
     if [[ -z "$ids" ]] || dk rm -f -v $ids > /dev/null 2>&1; then
@@ -129,6 +165,10 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
+# A signal ends the run through the EXIT trap too.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # export_docker_host: the tests' own Docker clients (testcontainers) read
 # DOCKER_HOST, not the CLI's context, so they get the socket this run resolved
@@ -153,9 +193,9 @@ export_docker_host() {
 # them on a real disk. Without the RAM disk they run on the normal one.
 # It is mounted by this user, not by diskutil under /Volumes, which would ignore
 # file ownership (a store test changes a directory's group), at a short path, for
-# the tests' Unix sockets. A run ejects only its own, on exit. One left by a run
-# killed outright is not touched by later runs: `mount | grep cec-` finds it, and
-# `umount` then `hdiutil detach` of its device (or a restart) frees it.
+# the tests' Unix sockets. A run ejects its own on exit, signals included. One
+# left by a run killed outright (SIGKILL) is ejected by the next run
+# (reap_ramdisks in check-reap.sh).
 ramdisk_start() {
   local dir="/private/tmp/cec-$run_token"
   [[ "$(uname -s)" == Darwin ]] || return 0
@@ -195,6 +235,7 @@ dk info > /dev/null 2>&1 || { echo "check.sh: needs a running Docker daemon" >&2
 # The run's lock comes before any container; every lane inherits it.
 run_lock_take || { echo "check.sh: cannot lock this run" >&2; exit 2; }
 reap_containers || echo "check.sh: could not look for old containers" >&2
+reap_ramdisks || echo "check.sh: an old RAM disk is still attached" >&2
 
 # ---- what to run ------------------------------------------------------------
 
@@ -1329,7 +1370,6 @@ lane_ts() {
 
 snapshot
 
-pids=()
 lanes_running=1
 for spec in "${lanes[@]}"; do
   lane=${spec/:/-}

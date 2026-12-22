@@ -4,6 +4,7 @@
 The resolve tests run the real code (check.sh's functions, its --resolve-main
 entry point and rust.yml's step scripts) against local git repositories.
 """
+import contextlib
 import fcntl
 import json
 import os
@@ -777,6 +778,120 @@ exit 42"""))
         self.assertEqual(labels["capsule-emit-check.endpoint"], self.local)
         self.assertTrue(labels["capsule-emit-check.run"])
         self.assertEqual(list(self.locks.iterdir()), [])
+
+
+class RamDiskCleanupTests(unittest.TestCase):
+    """A run ejects its RAM disk when a signal ends it, and ejects those of runs killed outright."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def test_a_signal_ends_the_run_through_the_cleanup(self):
+        script = CHECK_SH.read_text()
+        traps = "".join(line + "\n" for line in script.splitlines() if line.startswith("trap "))
+        for signum, status in ((signal.SIGHUP, 129), (signal.SIGINT, 130), (signal.SIGTERM, 143)):
+            ejected, ready = self.dir / f"ejected-{status}", self.dir / f"ready-{status}"
+            harness = (f'set -euo pipefail\nrun_token= lanes_running=0 ramdisk_dev=/dev/disk9 tmp="{self.dir}/tmp-{status}"\n'
+                       f'ramdisk_eject() {{ echo ejected > "{ejected}"; }}\n'
+                       f'pids=()\n{_function(script, "stop_lanes")}{_function(script, "cleanup")}{traps}: > "{ready}"\nsleep 30 &\nwait\n')
+            run = subprocess.Popen(["bash", "-c", harness], start_new_session=True)
+            try:
+                deadline = time.monotonic() + 20
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(0.02)
+                run.send_signal(signum)
+                self.assertEqual(run.wait(timeout=20), status)
+                self.assertTrue(ejected.exists(), f"signal {signum} left the RAM disk")
+            finally:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(run.pid, signal.SIGKILL)  # the harness's own sleep
+
+    def test_a_term_to_the_run_alone_stops_its_lanes_before_the_eject(self):
+        self._stop_a_lane("")
+
+    def test_a_lane_that_ignores_term_is_killed(self):
+        self._stop_a_lane("trap \'\' TERM; ")
+
+    def test_a_root_that_is_not_this_runs_child_is_left_alone(self):
+        script = CHECK_SH.read_text()
+        other = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(other.kill)
+        run = subprocess.run(["bash", "-c", f'set -euo pipefail\n{_function(script, "stop_lanes")}stop_lanes {other.pid}\n'],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIsNone(other.poll())
+
+    def test_a_lane_that_will_not_end_keeps_the_disk(self):
+        script = CHECK_SH.read_text()
+        ejected = self.dir / "ejected"
+        harness = (f'set -euo pipefail\nrun_token= lanes_running=1 ramdisk_dev=/dev/disk9 tmp="{self.dir}/tmp" pids=(1)\n'
+                   f'ramdisk_eject() {{ : > "{ejected}"; }}\nstop_lanes() {{ return 1; }}\n'
+                   f'{_function(script, "cleanup")}cleanup\n')
+        run = subprocess.run(["bash", "-c", harness], capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertFalse(ejected.exists())
+
+    def _stop_a_lane(self, first: str):
+        script = CHECK_SH.read_text()
+        traps = "".join(line + "\n" for line in script.splitlines() if line.startswith("trap "))
+        worker, seen = self.dir / "worker", self.dir / "seen"
+        harness = (f'set -euo pipefail\nrun_token= lanes_running=1 ramdisk_dev=/dev/disk9 tmp="{self.dir}/tmp"\n'
+                   f'ramdisk_eject() {{ if kill -0 "$(cat "{worker}")" 2> /dev/null; then echo alive; else echo gone; fi > "{seen}"; }}\n'
+                   f'{_function(script, "stop_lanes")}{_function(script, "cleanup")}{traps}'
+                   # The lane's child holds a file open, two processes below the run.
+                   f'( {first}exec 3> "{self.dir}/held"; sh -c \'echo $$ > "$0"; exec sleep 30\' "{worker}"; : ) &\n'
+                   'pids=("$!")\nwait\n')
+        run = subprocess.Popen(["bash", "-c", harness], start_new_session=True)
+        try:
+            deadline = time.monotonic() + 20
+            while not (worker.exists() and worker.read_text().strip()) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            run.send_signal(signal.SIGTERM)
+            self.assertEqual(run.wait(timeout=30), 143)
+            self.assertEqual(seen.read_text(), "gone\n")
+        finally:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(run.pid, signal.SIGKILL)
+
+    def _reap(self, lsof: str, hold_reap_lock: bool = False):
+        reap = CHECK_SH.with_name("check-reap.sh").read_text()
+        funcs = "".join(_function(reap, name) for name in ("lock_dir", "run_lock_held", "reap_ramdisks"))
+        mounts = "".join(
+            f"/dev/disk{n} on /private/tmp/cec-100-{pid}-7 (hfs, local, nobrowse)\n"
+            for n, pid in ((4, 111), (5, 222), (6, 333), (7, 444), (8, 555))
+        ) + "/dev/disk1 on / (apfs)\n"
+        calls = self.dir / "calls"
+        lock = self.dir / ".cache/capsule-emit-check/locks/100-444-7"
+        lock.parent.mkdir(parents=True)
+        lock.write_text("100-444-7\n")
+        # 222 is alive and 444's lock is held by a worker.
+        harness = (
+            f'set -euo pipefail\nHOME="{self.dir}"\nuname() {{ echo Darwin; }}\n'
+            f"mount() {{ printf '%s' '{mounts}'; }}\n"
+            'kill() { [[ "$2" == 222 ]]; }\n'
+            f'{lsof}\n'
+            f'umount() {{ :; }}\nrmdir() {{ :; }}\nhdiutil() {{ echo "$*" >> "{calls}"; }}\n'
+            f'{funcs}reap_ramdisks\n'
+        )
+        reap_lock = lock.parent / "ramdisk-reap"
+        reap_lock.touch()
+        with open(lock) as held, open(reap_lock) as other:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            if hold_reap_lock:
+                fcntl.flock(other, fcntl.LOCK_EX)
+            run = subprocess.run(["bash", "-c", harness], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        return calls.read_text().splitlines() if calls.exists() else []
+
+    def test_only_the_disks_of_dead_runs_with_no_open_file_are_ejected(self):
+        # 333 has an open file; lsof fails on 555.
+        lsof = ('lsof() { case "$3" in *-333-*) echo open ;; *-555-*) echo "lsof: cannot stat" >&2; return 1 ;; '
+                '*) return 1 ;; esac; }')
+        self.assertEqual(self._reap(lsof), ["detach /dev/disk4"])
+
+    def test_one_reaper_at_a_time(self):
+        self.assertEqual(self._reap("lsof() { return 1; }", hold_reap_lock=True), [])
 
 
 class GoLaneDatabaseTests(unittest.TestCase):
