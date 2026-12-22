@@ -218,3 +218,18 @@ func TestRespondSignedRefusedRequestKeepsItsNonce(t *testing.T) {
 	got, _ := respondSigned(t, r, reused, reusedHead, signedURI, filepath.Join(r.dir, "c.2"))
 	assert.Equal(t, "request_unauthenticated", got["reason"])
 }
+
+// StoredAt decides whether an entry is still kept, not its file time: an
+// expired entry with a fresh file time is replaced.
+func TestKeepReplyReplacesAnExpiredEntryWithAFreshFileTime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "replies", "one.json")
+	start := time.Now()
+	require.NoError(t, keepReply(path, storedReply{RequestDigest: "a", StoredAt: start}))
+	later := start.Add(signedReplyKept + time.Hour)
+	require.NoError(t, os.Chtimes(path, later, later))
+	require.NoError(t, keepReply(path, storedReply{RequestDigest: "b", StoredAt: later}))
+	kept, current, err := readStoredReply(path, later)
+	require.NoError(t, err)
+	assert.True(t, current)
+	assert.Equal(t, "b", kept.RequestDigest)
+}

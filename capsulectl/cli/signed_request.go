@@ -99,7 +99,10 @@ func keepReply(path string, kept storedReply) error {
 	if err != nil {
 		return err
 	}
-	if err = AtomicFile(path, raw, false); err != nil {
+	// The entry at this path may be past its StoredAt, which alone decides
+	// that, while its modification time says otherwise (a restored copy).
+	_, err = os.Stat(path)
+	if err = AtomicFile(path, raw, err == nil); err != nil {
 		return err
 	}
 	return os.Chtimes(path, kept.StoredAt, kept.StoredAt)
