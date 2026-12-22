@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/capsule-evidence/go/httpsig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -326,10 +327,10 @@ func TestHTTPSignedTargetIsTheRequestAsTransmitted(t *testing.T) {
 	}
 	u, err := url.Parse("https://h.example")
 	require.NoError(t, err)
-	assert.Equal(t, "https://h.example/", targetURI(u))
+	assert.Equal(t, "https://h.example/", httpsig.TargetURI(u))
 	u, err = url.Parse("https://user:pw@h.example/p%2Fq?z=1#frag")
 	require.NoError(t, err)
-	assert.Equal(t, "https://h.example/p%2Fq?z=1", targetURI(u), "no fragment and no credentials in the target")
+	assert.Equal(t, "https://h.example/p%2Fq?z=1", httpsig.TargetURI(u), "no fragment and no credentials in the target")
 	_, err = requireHTTPURL("https://h.example/x#frag", "the request URL", false)
 	require.Error(t, err, "a fragment URL is still refused")
 }

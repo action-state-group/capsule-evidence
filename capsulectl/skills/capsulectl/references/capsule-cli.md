@@ -323,6 +323,22 @@ before checking. A verified record answer prints the record as `capsule`; a
 `not_checked` member names checks that answer's form left out, so do not report
 those as proven. `outcome` `refusal` with a `reason` is a signed no.
 
+**A request that arrives over HTTP with a signature** is verified by `respond`
+itself (Evidence Request -04, "Requester Authentication"): save the request
+line and headers to `HEAD` and the body to `BODY`, and state the public URI
+the asker was given.
+
+```sh
+capsulectl respond --profile seller --request BODY --request-head HEAD \
+  --target-uri https://seller.example/evidence-requests --output REPLY
+```
+
+The requester is then the key that signed (`keyid`), and `--requester` is not
+given. The signature and `Content-Digest` are checked every time. A request
+needs a `nonce` and a `created` time within 5 minutes; the same bytes sent
+again within 24 hours get the same reply; anything else is a signed
+`refusal` that discloses nothing.
+
 ## Disclose
 
 ```sh
