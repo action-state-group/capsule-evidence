@@ -122,7 +122,7 @@ func answerSigned(c *cobra.Command, p Profile, in EvidenceRespondInput, head *ht
 	// A reply is kept under the requester and the nonce; a request with no
 	// readable nonce, under its own bytes.
 	name := "nonce\n" + check.Request.Nonce
-	if check.Reason != "" || check.Request.Nonce == "" {
+	if check.Request.Nonce == "" {
 		name = "request\n" + digest
 	}
 	path := replyPath(p, signed.KeyID, name)
