@@ -38,7 +38,13 @@ sudo mv "capsulectl-$VERSION-$PLATFORM" /usr/local/bin/capsulectl
 capsulectl --version
 ```
 
-Answering a request (step 4) needs the release that adds `capsulectl respond`.
+No release has `capsulectl respond`, which step 3 needs, yet. Until one does,
+skip the download above and build `capsulectl` from this clone of `main`, with
+Go 1.27 or later:
+
+```bash
+(cd ../../capsulectl && go build -o capsulectl ./cmd/capsulectl && sudo mv capsulectl /usr/local/bin/)
+```
 
 ## 1. Set up each organization
 
