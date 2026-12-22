@@ -138,7 +138,6 @@ def test_a_reply_that_does_not_check_out_is_refused(orgs, wrong):
         reply = "org-a/changed.json"
     done = verify_reply(a, reply, signer, checkpoint)
     assert done.returncode != 0, done.stdout
-    assert verify_reply(a, "org-a/reply.json", "exchange/org-b.pub", "exchange/org-b.checkpoint.pub").returncode == 0
 
 
 def test_a_different_booking_does_not_match(orgs, tmp_path):

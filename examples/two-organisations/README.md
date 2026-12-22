@@ -132,6 +132,8 @@ cat "$ORG/verified.json"
 The reply is checked against the two keys you got from the other organisation.
 Look at the `outcome`: `artifact` is their record, `refusal` is their signed
 "no". A refusal is a valid reply, so no command fails on it.
+An answer that does not verify fails the command. Ask again (step 4) before you
+retry: one request takes one answer.
 
 ## 6. Show what each holds
 
