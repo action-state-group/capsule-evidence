@@ -7,8 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
-	"time"
+	"net/url"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/capsule-evidence/go/httpsig"
@@ -52,6 +51,13 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 		if head, err = receivedHead(raw); err != nil {
 			return err
 		}
+		// The signer covered the URI as it is transmitted (an empty path is
+		// "/"), so the stated one is read the same way.
+		u, err := url.Parse(targetURI)
+		if err != nil || !u.IsAbs() || u.Host == "" {
+			return InputError("--target-uri is not an absolute http or https URI")
+		}
+		targetURI = httpsig.TargetURI(u)
 	}
 	if in.Requester != "" {
 		if err := checkIdentity("--requester", in.Requester); err != nil {
@@ -72,59 +78,75 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 		return Hint(ErrInput, "--policy: "+err.Error())
 	}
 	return withStore(c.Context(), p, func(s *storeLog) error {
-		if err := s.completeHistory(c.Context()); err != nil {
-			return err
+		// A new answer is composed only over a complete history. A retry is
+		// given its stored reply without one.
+		answer := func(requester string, keep func([]byte, EvidenceRespondResult) error) error {
+			if err := s.completeHistory(c.Context()); err != nil {
+				return err
+			}
+			return answerRequest(c, s, in, requester, policy, keep)
 		}
 		if head == nil {
-			return answerRequest(c, s, in, in.Requester, policy, nil)
+			return answer(in.Requester, nil)
 		}
-		now := time.Now()
-		refuse := func(reason string) error {
-			reply, err := unauthenticatedRefusal(c.Context(), p, in.Request, reason, now)
-			if err != nil {
-				return err
-			}
-			return printReply(c, in.Output, reply.Octets, EvidenceRespondResult{RequestDigest: reply.Refusal.RequestDigest, Outcome: evidencestore.OutcomeRefusal, Reason: reason})
-		}
-		// The signature and digest are checked on every request, a retry too.
-		signed, err := httpsig.Verify(head.Method, targetURI, head.Header, in.Request)
-		if err != nil {
-			return refuse(evidencerequest.ReasonRequestUnauthenticated)
-		}
-		check := evidencerequest.ParseRequest(evidencestore.Message{Octets: in.Request, MediaType: evidencestore.MediaTypeJSON})
-		if check.Reason != "" {
-			// The store refuses a malformed request itself.
-			return answerRequest(c, s, in, signed.KeyID, policy, nil)
-		}
-		if check.Request.Nonce == "" {
-			return refuse(evidencerequest.ReasonRequestMalformed)
-		}
-		path := replyPath(p, signed.KeyID, check.Request.Nonce)
-		kept, found, err := readStoredReply(path, now)
+		return answerSigned(c, p, in, head, targetURI, answer)
+	})
+}
+
+// answerSigned answers a signed request: -04's requester authentication,
+// then its retry rule, then the store.
+func answerSigned(c *cobra.Command, p Profile, in EvidenceRespondInput, head *http.Request, targetURI string, answer func(string, func([]byte, EvidenceRespondResult) error) error) error {
+	now := signedNow()
+	sum := sha256.Sum256(in.Request)
+	digest := hex.EncodeToString(sum[:])
+	// refuse signs a refusal; keep, when set, stores it for a retry.
+	refuse := func(reason string, keep func([]byte, EvidenceRespondResult) error) error {
+		reply, err := unauthenticatedRefusal(c.Context(), p, in.Request, reason, now)
 		if err != nil {
 			return err
 		}
-		if found {
-			sum := sha256.Sum256(in.Request)
-			if kept.RequestDigest != hex.EncodeToString(sum[:]) {
-				return refuse(evidencerequest.ReasonRequestUnauthenticated)
-			}
-			return printReply(c, in.Output, kept.Reply, kept.Result)
-		}
-		if age := now.Sub(signed.Created); age > signedRequestWindow || age < -signedRequestWindow || (!signed.Expires.IsZero() && !now.Before(signed.Expires)) {
-			return refuse(evidencerequest.ReasonRequestUnauthenticated)
-		}
-		return answerRequest(c, s, in, signed.KeyID, policy, func(reply []byte, result EvidenceRespondResult) error {
-			result.Output = ""
-			raw, err := json.Marshal(storedReply{RequestDigest: result.RequestDigest, Reply: reply, Result: result, StoredAt: now})
-			if err != nil {
+		result := EvidenceRespondResult{RequestDigest: reply.Refusal.RequestDigest, Outcome: evidencestore.OutcomeRefusal, Reason: reason}
+		if keep != nil {
+			if err = keep(reply.Octets, result); err != nil {
 				return err
 			}
-			// An entry past its time is replaced.
-			_, err = os.Stat(path)
-			return AtomicFile(path, raw, err == nil)
-		})
-	})
+		}
+		return printReply(c, in.Output, reply.Octets, result)
+	}
+	// The signature and digest are checked on every request, a retry too.
+	signed, err := httpsig.Verify(head.Method, targetURI, head.Header, in.Request)
+	if err != nil {
+		return refuse(evidencerequest.ReasonRequestUnauthenticated, nil)
+	}
+	check := evidencerequest.ParseRequest(evidencestore.Message{Octets: in.Request, MediaType: evidencestore.MediaTypeJSON})
+	// A reply is kept under the requester and the nonce; a request with no
+	// readable nonce, under its own bytes.
+	name := "nonce\n" + check.Request.Nonce
+	if check.Reason != "" || check.Request.Nonce == "" {
+		name = "request\n" + digest
+	}
+	path := replyPath(p, signed.KeyID, name)
+	kept, found, err := readStoredReply(path, now)
+	if err != nil {
+		return err
+	}
+	if found {
+		if kept.RequestDigest != digest {
+			return refuse(evidencerequest.ReasonRequestUnauthenticated, nil)
+		}
+		return printReply(c, in.Output, kept.Reply, kept.Result)
+	}
+	if age := now.Sub(signed.Created); age > signedRequestWindow || age < -signedRequestWindow || (!signed.Expires.IsZero() && !now.Before(signed.Expires)) {
+		return refuse(evidencerequest.ReasonRequestUnauthenticated, nil)
+	}
+	keep := func(reply []byte, result EvidenceRespondResult) error {
+		return keepReply(path, storedReply{RequestDigest: digest, Reply: reply, Result: result, StoredAt: now})
+	}
+	if check.Reason == "" && check.Request.Nonce == "" {
+		return refuse(evidencerequest.ReasonRequestMalformed, keep)
+	}
+	// The store refuses a malformed request itself.
+	return answer(signed.KeyID, keep)
 }
 
 // answerRequest has the store answer the request for requester, keeps the

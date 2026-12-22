@@ -33,6 +33,9 @@ const (
 	signedReplyKept = 24 * time.Hour
 )
 
+// signedNow is the clock a signed request is judged by.
+var signedNow = time.Now
+
 // receivedHead is the request line and header fields as received.
 func receivedHead(raw []byte) (*http.Request, error) {
 	// The blank line that ends a head may be missing from a saved file.
@@ -52,11 +55,11 @@ type storedReply struct {
 	StoredAt      time.Time             `json:"stored_at"`
 }
 
-// replyPath is where the reply to one requester's nonce is kept. The open
+// replyPath is where the reply to one requester's named request is kept. The open
 // store holds its log's writer lock, so one process at a time reads or writes
 // it.
-func replyPath(p Profile, keyID, nonce string) string {
-	sum := sha256.Sum256([]byte(keyID + "\n" + nonce))
+func replyPath(p Profile, keyID, name string) string {
+	sum := sha256.Sum256([]byte(keyID + "\n" + name))
 	return filepath.Join(storeDir(p), "replies", hex.EncodeToString(sum[:])+".json")
 }
 
@@ -73,6 +76,29 @@ func readStoredReply(path string, now time.Time) (storedReply, bool, error) {
 		return storedReply{}, false, err
 	}
 	return kept, now.Sub(kept.StoredAt) < signedReplyKept, nil
+}
+
+// keepReply stores a reply for a retry and removes those past their time, so
+// the directory holds at most the last day's requests.
+func keepReply(path string, kept storedReply) error {
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, entry := range entries {
+		old := filepath.Join(dir, entry.Name())
+		if _, current, err := readStoredReply(old, kept.StoredAt); err == nil && !current {
+			if err = os.Remove(old); err != nil {
+				return err
+			}
+		}
+	}
+	raw, err := json.Marshal(kept)
+	if err != nil {
+		return err
+	}
+	return AtomicFile(path, raw, false)
 }
 
 // unauthenticatedRefusal is a refusal of traffic that did not authenticate. It is

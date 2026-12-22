@@ -134,3 +134,49 @@ func TestRespondSignedRequestFlags(t *testing.T) {
 		assert.NoFileExists(t, out, name)
 	}
 }
+
+// identical bytes get the stored reply for a day, whatever the clock says of
+// their created time and however the log's history stands; after that they are
+// an old request. Expired entries are removed.
+func TestRespondSignedRetryWindow(t *testing.T) {
+	r := newStoreRig(t)
+	start := time.Now()
+	at := start
+	signedNow = func() time.Time { return at }
+	t.Cleanup(func() { signedNow = time.Now })
+	r.run(t, "cll", "checkpoint", "create")
+	// Coverage that cannot be met is refused by the store's own reading.
+	body, head := signedRequest(t, r, "w", `{"coverage":{},"nonce":"w1","profile":"evidence-interop/0","subject":{"full_history":null}}`, signedBuyer, start)
+	out := func(n string) string { return filepath.Join(r.dir, "w."+n) }
+
+	_, first := respondSigned(t, r, body, head, "https://seller.example/evidence-requests", out("1"))
+	at = start.Add(time.Hour)
+	_, later := respondSigned(t, r, body, head, signedURI, out("2"))
+	assert.Equal(t, first, later)
+
+	at = start.Add(signedReplyKept + time.Minute)
+	got, _ := respondSigned(t, r, body, head, signedURI, out("3"))
+	assert.Equal(t, "request_unauthenticated", got["reason"])
+
+	fresh, freshHead := signedRequest(t, r, "x", `{"coverage":{"min_freshness":1},"nonce":"x1","profile":"evidence-interop/0","subject":{"checkpoints":null}}`, signedBuyer, at)
+	respondSigned(t, r, fresh, freshHead, signedURI, out("4"))
+	entries, err := os.ReadDir(filepath.Join(storeDir(r.p), "replies"))
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "the expired entry is removed")
+}
+
+// A target with an empty path is signed as "/", and read the same way.
+func TestRespondSignedEmptyPath(t *testing.T) {
+	r := newStoreRig(t)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://seller.example", strings.NewReader("{}"))
+	require.NoError(t, err)
+	httpsig.Sign(req, []byte("{}"), signedBuyer, time.Now())
+	var head strings.Builder
+	head.WriteString("POST / HTTP/1.1\r\nHost: seller.example\r\n")
+	require.NoError(t, req.Header.Write(&head))
+	body, headPath := filepath.Join(r.dir, "e.body"), filepath.Join(r.dir, "e.head")
+	require.NoError(t, os.WriteFile(body, []byte("{}"), 0o600))
+	require.NoError(t, os.WriteFile(headPath, []byte(head.String()), 0o600))
+	got, _ := respondSigned(t, r, body, headPath, "https://seller.example", filepath.Join(r.dir, "e.reply"))
+	assert.Equal(t, "request_malformed", got["reason"], "authenticated: the refusal is about the request")
+}
