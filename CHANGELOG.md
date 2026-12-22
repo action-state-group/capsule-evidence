@@ -6,10 +6,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Added (release): final notice release of PyPI `capsule-emit-store` under its old name (#538)
-
-`capsule-emit-store` froze at 0.0.3, still described as the old product and requiring the old `capsule-emit`. `python-capsule-emit-store/` (0.0.4) depends on `capsule-evidence-store` and forwards `capsule_emit_store` imports to `capsule_evidence_store` with a `DeprecationWarning`. It releases on the new tag prefix `python-moved-store/v*` through `publish-python-store.yml` (`RELEASING.md`), after the PyPI trusted publisher for `capsule-emit-store` is back.
-
 ### Added (Rust): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, and capsule-emit signs checkpoints with ML-DSA
 
 The Rust crates read a stored checkpoint with the keyless verifier, which accepts only Ed25519: an ML-DSA statement's `kid` is the key's COSE Key Thumbprint (RFC 9679), not the key. Callers now name the keys they trust per log id, and an ML-DSA checkpoint is read only under one of them; an Ed25519 checkpoint is read under its own `kid` as before.
@@ -54,6 +50,12 @@ On a SQL ledger with a changed stored record or a database that is not one, `cap
 ### Added (go): `capsule-adapt`, the foreign-evidence adapter command, and the vector tests of five Agent Action Capsule packages
 
 `go run ./cmd/capsule-adapt adapt <acp|ucp|x402> [-policy trust-policy.json] [-explain] <file | ->` (and `-declare`) checks a foreign object under the adapter's native method and prints the per-property results as JSON, as `cmd/evidencebook` did in the evidencebook repository, now in the `go/` module next to the adapters in `go/store/adapter`. The binary's exit status is unchanged: 0 when no property fails, 1 when one does, 2 on a usage or input error (`go run` reports 2 as 1). `docs/store/ADAPTERS.md` shows the new command with fixture paths relative to `go/`. The vector tests of `evidenceplan`, `inferencehistory`, `personalhistorybasic`, `personalhistoryoutcome` and `witness` (they check the upstream `agent-action-capsule` packages, not the store) moved in with their testdata to `go/vectors/<package>/` and `go/vectors/testdata/`, keeping their relative `../testdata` paths. ([#537](https://github.com/action-state-group/capsule-evidence/issues/537), [evidencebook#1294](https://github.com/action-state-group/evidencebook/issues/1294))
+
+## python-moved-store 0.0.4 — 2026-12-22
+
+### Added (release): final notice release of PyPI `capsule-emit-store` under its old name (#538)
+
+`capsule-emit-store` froze at 0.0.3, still described as the old product and requiring the old `capsule-emit`. `python-capsule-emit-store/` (0.0.4) depends on `capsule-evidence-store` and forwards `capsule_emit_store` imports to `capsule_evidence_store` with a `DeprecationWarning`. It releases on the new tag prefix `python-moved-store/v*` through `publish-python-store.yml` (`RELEASING.md`), after the PyPI trusted publisher for `capsule-emit-store` is back.
 
 ## capsulectl 0.1.22 — 2026-12-21
 
