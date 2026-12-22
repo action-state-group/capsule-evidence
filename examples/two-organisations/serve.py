@@ -19,7 +19,7 @@ from pathlib import Path
 MAX_BODY = 64 * 1024
 
 
-def make_handler(capsulectl, profile):
+def make_handler(capsulectl, profile, uri):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             try:
@@ -38,7 +38,7 @@ def make_handler(capsulectl, profile):
                 body_file.write_bytes(body)
                 done = subprocess.run(
                     [capsulectl, "--profile", profile, "respond", "--request", str(body_file),
-                     "--request-head", str(head_file), "--output", str(reply_file)],
+                     "--request-head", str(head_file), "--target-uri", uri, "--output", str(reply_file)],
                     capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
                 )
                 if not reply_file.exists():
@@ -61,9 +61,12 @@ def main():
     parser.add_argument("--profile", required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--capsulectl", default="capsulectl")
+    parser.add_argument("--uri", help="the address askers are given (default: http://127.0.0.1:PORT/evidence); "
+                        "their signature covers it, so give the public one behind a proxy")
     args = parser.parse_args()
-    server = HTTPServer(("127.0.0.1", args.port), make_handler(args.capsulectl, args.profile))
-    print(f"{args.profile} answers on http://127.0.0.1:{args.port}/evidence (Ctrl-C to stop)", flush=True)
+    uri = args.uri or f"http://127.0.0.1:{args.port}/evidence"
+    server = HTTPServer(("127.0.0.1", args.port), make_handler(args.capsulectl, args.profile, uri))
+    print(f"{args.profile} answers on {uri} (Ctrl-C to stop)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
