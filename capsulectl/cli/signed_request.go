@@ -86,11 +86,16 @@ func keepReply(path string, kept storedReply) error {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	// Each file's modification time is when its reply was stored.
+	// A file's modification time, set to when its reply was stored, picks the
+	// candidates; only StoredAt decides.
 	for _, entry := range entries {
 		info, err := entry.Info()
-		if err == nil && kept.StoredAt.Sub(info.ModTime()) >= signedReplyKept {
-			if err = os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+		if err != nil || kept.StoredAt.Sub(info.ModTime()) < signedReplyKept {
+			continue
+		}
+		old := filepath.Join(dir, entry.Name())
+		if _, current, err := readStoredReply(old, kept.StoredAt); err == nil && !current {
+			if err = os.Remove(old); err != nil {
 				return err
 			}
 		}
