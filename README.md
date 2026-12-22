@@ -312,9 +312,10 @@ The package installs three commands:
 **Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory:
 
 ```bash
+BIN=capsulectl-vX.Y.Z-darwin-arm64   # the file you downloaded
 sha256sum -c --ignore-missing SHA256SUMS   # or: shasum -a 256 -c --ignore-missing SHA256SUMS
-chmod +x capsulectl-vX.Y.Z-darwin-arm64
-mkdir -p ~/.local/bin && mv capsulectl-vX.Y.Z-darwin-arm64 ~/.local/bin/capsulectl   # ~/.local/bin on your PATH
+chmod +x "$BIN"
+mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl   # ~/.local/bin on your PATH
 ```
 
 **Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
