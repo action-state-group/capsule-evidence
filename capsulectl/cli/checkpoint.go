@@ -1267,6 +1267,9 @@ func addCheckpointCommands(logs *cobra.Command) {
 			defer func() { err = errors.Join(err, t.Close()) }()
 			var store cll.WitnessStateStore = t.Log
 			if p.HasPluginLog() {
+				if p.LogOwner() == LogStore {
+					return InputError("a --log store profile does not deliver checkpoints to a witness yet")
+				}
 				store = backendFor(p).WitnessStore(p)
 			}
 			state, e := store.GetWitness(c.Context(), service, size)

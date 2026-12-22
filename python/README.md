@@ -84,7 +84,7 @@ capsule = seal(
 # (CAPSULE_WITNESS_DIRECTORY); anchor
 # is a legacy opt-in.
 print(capsule.capsule_id,
-      capsule.signature)
+      capsule.signature[:64] + "...")
 ```
 
 Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it with the independent verifier, which checks that each record's `capsule_id` matches its contents; it does not show that the action itself happened.
@@ -304,6 +304,35 @@ The package installs three commands:
 ([`viewer.py`](https://github.com/action-state-group/capsule-evidence/blob/main/python/capsule_evidence/viewer.py)). This package does not render HTML pages.
 
 `capsule-evidence <command> --help` gives every flag.
+
+## Agent skill
+
+`capsulectl` is the command-line tool for an agent that records, asks, verifies and shows, and [`capsulectl/skills/capsulectl`](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/capsulectl/SKILL.md) is the skill that teaches it. Take both from the same `capsulectl/vX.Y.Z` tag.
+
+**Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory:
+
+```bash
+BIN=capsulectl-vX.Y.Z-darwin-arm64   # the file you downloaded
+sha256sum -c --ignore-missing SHA256SUMS   # or: shasum -a 256 -c --ignore-missing SHA256SUMS
+chmod +x "$BIN"
+mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl   # ~/.local/bin on your PATH
+```
+
+**Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
+
+`--log store` needs a `capsulectl` release after 0.1.22. Until one is published, build it from a checkout of `main`: `cd capsulectl && go build -o ~/.local/bin/capsulectl ./cmd/capsulectl`.
+
+```bash
+capsulectl key generate -o signing.seed       # prints public_key: SIGNING_PUBLIC_KEY below
+capsulectl key generate -o checkpoint.seed    # prints public_key: CHECKPOINT_PUBLIC_KEY below
+capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
+  --log store --operator "My Org" \
+  --signing-key-file "$PWD/signing.seed" --trusted-key SIGNING_PUBLIC_KEY \
+  --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key CHECKPOINT_PUBLIC_KEY
+capsulectl store init --profile me
+```
+
+The two public keys are what you give another party so that they can check your answers. To record and ask, see the skill's [command reference](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile).
 
 ## Beyond `seal()`: what else the package carries
 

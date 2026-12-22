@@ -42,6 +42,7 @@ func helpSections(t *testing.T, out string) []helpSection {
 }
 
 var coreRootRecord = []string{"emit", "publish", "record", "seal"}
+var coreRootAsk = []string{"request", "respond"}
 var coreRootVerify = []string{"verify"}
 var coreRootShow = []string{"disclose", "get", "permalink"}
 
@@ -73,6 +74,7 @@ func TestRootHelpGroupsByVerbWithoutPlugins(t *testing.T) {
 	sections := helpSections(t, out)
 	assert.Equal(t, []helpSection{
 		{"Record:", coreRootRecord},
+		{"Ask:", coreRootAsk},
 		{"Verify:", coreRootVerify},
 		{"Show:", coreRootShow},
 		{"Expert:", coreRootExpert()},
@@ -93,6 +95,7 @@ func TestRootHelpGroupsDiscoveredPluginsUnderExpert(t *testing.T) {
 	sections := helpSections(t, out)
 	assert.Equal(t, []helpSection{
 		{"Record:", coreRootRecord},
+		{"Ask:", coreRootAsk},
 		{"Verify:", coreRootVerify},
 		{"Show:", coreRootShow},
 		{"Expert:", coreRootExpert("book", "deal", "ledger", "stale")},
@@ -125,6 +128,7 @@ func TestRootHelpGroupsFormerlyNamedPluginsUnderExpert(t *testing.T) {
 	sections := helpSections(t, out)
 	assert.Equal(t, []helpSection{
 		{"Record:", coreRootRecord},
+		{"Ask:", coreRootAsk},
 		{"Verify:", coreRootVerify},
 		{"Show:", coreRootShow},
 		{"Expert:", coreRootExpert(names...)},

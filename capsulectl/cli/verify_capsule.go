@@ -294,7 +294,7 @@ func envelopeKID(capsule map[string]any) string {
 // pair as not checked here and names the command that checks it, never as
 // passed.
 func verifySentPair(c *cobra.Command, p Profile, path string) error {
-	if owner := p.LogOwner(); owner != "" && owner != runningPlugin {
+	if owner := p.LogPlugin(); owner != "" && owner != runningPlugin {
 		return forwardToPluginAs(c, owner, CommandLine(c, nil), p.Name)
 	}
 	if err := Output(c, map[string]string{

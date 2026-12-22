@@ -193,7 +193,8 @@ func TestCapsulectlSkillTeachesOnlyTheFourVerbs(t *testing.T) {
 	assert.Equal(t, map[string]string{
 		"publish": "record", "cll append": "record", "cll checkpoint create": "record",
 		"record action": "record", "record answer": "record",
-		"commitment find": "ask", "mailbox ask": "ask", "mailbox poll": "ask",
+		"commitment find": "ask", "request": "ask", "respond": "ask",
+		"mailbox ask": "ask", "mailbox poll": "ask",
 		"mailbox inbox": "ask", "mailbox reply": "ask", "countersign request": "ask",
 		"verify": "verify", "countersign verify": "verify",
 		"cll list": "show", "get": "show", "bundle": "show", "disclose": "show",

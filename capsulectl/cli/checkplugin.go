@@ -508,7 +508,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 	if p.ReadOnly {
 		return ErrReadOnlyCLL
 	}
-	if p.HasPluginLog() {
+	if p.LogPlugin() != "" {
 		return InputError("record action needs a profile whose log the core keeps; profile " + p.Name + " keeps its log in the capsulectl-" + p.LogOwner() + " plugin")
 	}
 	name, _ := c.Flags().GetString("name")
@@ -575,6 +575,8 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		}
 		result.Decision = checkNoneConfig
 		record["check"] = checkNoneConfig
+	case c.Flags().Changed("approval") && p.LogOwner() == LogStore:
+		return InputError("check-plugin approvals are not available on a --log store profile yet; nothing ran")
 	case c.Flags().Changed("approval"):
 		// A person answered a held ask_human: the plugin is not asked again.
 		path, _ := c.Flags().GetString("approval")
@@ -731,6 +733,9 @@ func newRecordAnswerCommand() *cobra.Command {
 			}
 			if p.ReadOnly {
 				return ErrReadOnlyCLL
+			}
+			if p.LogOwner() == LogStore {
+				return InputError("check-plugin approvals are not available on a --log store profile yet; use --log cll for them")
 			}
 			if p.HasPluginLog() {
 				return InputError("record answer needs a profile whose log the core keeps")

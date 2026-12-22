@@ -154,6 +154,31 @@ verbs:
     emits: (the person's answer, sealed by the verb)
     emission_mode: primary-action
 
+  - name: request
+    five_verb: ask
+    args:
+      - "--profile NAME --request FILE --responder NAME --output FILE"
+      - "--profile NAME --for ID --response FILE --responder-key HEX --responder-checkpoint-key HEX"
+    when: >-
+      On a --log store profile: write and record the request you will send a
+      party, then check the answer that came back under the two keys you
+      already hold for them. It sends nothing; sending the request follows
+      "Before you send" in references/capsule-cli.md.
+    emits: (the request's record, and the answer's; both signed by the store)
+    emission_mode: primary-action
+
+  - name: respond
+    five_verb: ask
+    args:
+      - "--profile NAME --request FILE --requester HEX --output FILE"
+    when: >-
+      On a --log store profile: answer a request you received. --requester is
+      only the identity you authenticated on the channel it came over, never
+      one read from the request. It writes a file and sends nothing: before
+      sending, show a person what the reply discloses and get their yes.
+    emits: (the answer's record, signed by the store)
+    emission_mode: primary-action
+
   - name: commitment find
     five_verb: ask
     args:
@@ -201,8 +226,8 @@ verbs:
     when: >-
       When you are the party being asked, read the requests addressed to your
       mailbox; it sends the relay your mailbox public key ("Before you send").
-      Each answer is produced by whatever keeps your log; this skill has no
-      command that composes one.
+      Each answer is produced by whatever keeps your log: `respond` on a
+      --log store profile, or that log plugin's own command.
     emits: (no capsule — reading requests is local inspection)
     emission_mode: not-consequential
 
@@ -289,8 +314,10 @@ verbs:
     when: >-
       Build an Evidence Bundle that carries no originals, for a
       countersignature or a check by someone else, on a profile whose log
-      capsulectl keeps. Needs a checkpoint that covers the record.
-    emits: (no capsule — writing a local file from the log)
+      capsulectl keeps. Needs a checkpoint that covers the record. On a --log
+      store profile see "Disclose" in references/capsule-cli.md: some record
+      headers still travel, and the store records that it wrote the bundle.
+    emits: (no capsule — writing a local file from the log; a --log store profile records it)
     emission_mode: not-consequential
 
   - name: disclose
@@ -300,9 +327,10 @@ verbs:
     when: >-
       Build an Evidence Bundle that carries originals, to hand to someone else.
       It holds the whole log up to the latest checkpoint with those records'
-      originals, not only the root's: have a person review the written file
-      and say yes to sending it before it leaves the machine. Needs a
-      checkpoint that covers the record.
+      originals, not only the root's (on a --log store profile, only the root
+      and what it cites; see "Disclose" in references/capsule-cli.md): have a
+      person review the written file and say yes to sending it before it
+      leaves the machine. Needs a checkpoint that covers the record.
     emits: (a disclosure Capsule appended to the log, sealed by the verb)
     emission_mode: primary-action
 

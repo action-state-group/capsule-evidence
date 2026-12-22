@@ -40,6 +40,9 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	if p.Type == LedgerProfileType {
 		return verifyLedger(c, p)
 	}
+	if p.LogOwner() == LogStore {
+		return InputError("verify --profile does not read a --log store profile yet; use `bundle` and `verify --bundle`")
+	}
 	if p.HasPluginLog() {
 		return InputError("verify --profile reads a log capsulectl keeps; profile " + p.Name + "'s log is kept by the capsulectl-" + p.LogOwner() + " plugin")
 	}

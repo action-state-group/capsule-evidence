@@ -23,8 +23,10 @@ type EvidenceRequestInput struct {
 	WindowEnd         time.Time
 	// ResponderSigner and ResponderCheckpoint are set with Response: the
 	// responder's two Ed25519 public keys as lowercase hex, which the caller
-	// obtained independently and pins. A response that does not verify under
-	// them is refused and never recorded, so it cannot foreclose the request.
+	// obtained independently and pins. A response not signed under the signer
+	// key for this request is refused and never recorded, so it cannot
+	// foreclose the request; a signed one that fails a later check is recorded
+	// as failed.
 	ResponderSigner, ResponderCheckpoint string
 	// WitnessDirectory is --witness-directory as given, set only with
 	// Response. The plugin reads it, after its own checks: a deal profile
@@ -50,7 +52,7 @@ type EvidenceRequestResult struct {
 // EvidenceRequestCommand is `request`: its flags and the checks on what it
 // reads, then run on the selected profile.
 func EvidenceRequestCommand(run func(c *cobra.Command, p Profile, in EvidenceRequestInput) error) *cobra.Command {
-	cmd := &cobra.Command{Use: "request", Short: "Ask a party for evidence, or record its answer or its absence (each is a signed book record)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "request", Short: "Ask a party for evidence, then record its answer, or that none came (each is a signed record)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
@@ -165,7 +167,7 @@ func EvidenceRespondCommand(run func(c *cobra.Command, p Profile, in EvidenceRes
 		return run(c, p, in)
 	}}
 	cmd.Flags().String("request", "", "The request bytes as received")
-	cmd.Flags().String("requester", "", "The requester's identity as you authenticated it on the channel the request came over; without it only public subjects (checkpoints, history_card/1) are answered. On a deal profile, who the copy is shared with")
+	cmd.Flags().String("requester", "", "The requester's identity as you authenticated it on the channel the request came over; without it only public subjects (checkpoints, history_card/1) are answered")
 	cmd.Flags().String("policy", "", "Share policy JSON (record_at_completion, history_segments, adjudications, witness); default: the documented defaults")
 	cmd.Flags().String("output", "", "Write the signed reply (envelope or refusal) to send back")
 	return cmd

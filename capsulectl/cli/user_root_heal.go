@@ -326,7 +326,7 @@ func forwardCadence(c *cobra.Command, args []string) error {
 	if err != nil {
 		return Hint(ErrInput, err.Error())
 	}
-	owner := p.LogOwner()
+	owner := p.LogPlugin()
 	switch {
 	case p.OwnerUndeclared() || legacyUnowned(c.Context(), p):
 		return InputError("profile " + name + " has no declared log owner: capsulectl profile update --profile " + name + " --log <cll or the plugin that keeps its log>")

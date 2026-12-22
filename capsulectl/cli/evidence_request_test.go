@@ -1,0 +1,103 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestStoreProfileAsksAndChecksTheAnswer(t *testing.T) {
+	r := newStoreRig(t)
+	published := r.run(t, "publish", "--request", r.request, "--counterparty", buyerKey)
+	recordID := published["capsule_id"].(string)
+	responderKey, checkpointKey := r.public, r.public
+	ask := func(name string) (string, string) {
+		request := filepath.Join(r.dir, name+".ask.json")
+		require.NoError(t, os.WriteFile(request, []byte(`{"subject":{"record":"`+recordID+`"},"coverage":{"min_freshness":1}}`), 0o600))
+		sent := filepath.Join(r.dir, name+".request")
+		out, err := invoke(t, "", "request", "--profile", r.p.Name, "--request", request, "--responder", "seller", "--output", sent)
+		require.NoError(t, err, out)
+		return decodeOut(t, out)["record_id"].(string), sent
+	}
+	answer := func(sent, requester string) string {
+		reply := sent + ".reply"
+		out, err := invoke(t, "", "respond", "--profile", r.p.Name, "--request", sent, "--requester", requester, "--output", reply)
+		require.NoError(t, err, out)
+		return reply
+	}
+	check := func(id, reply, signer string) (map[string]any, error) {
+		out, err := invoke(t, "", "request", "--profile", r.p.Name, "--for", id, "--response", reply, "--responder-key", signer, "--responder-checkpoint-key", checkpointKey)
+		if out == "" {
+			return nil, err
+		}
+		return decodeOut(t, out), err
+	}
+
+	first, sent := ask("first")
+	reply := answer(sent, buyerKey)
+	second, secondSent := ask("second")
+
+	_, err := check(first, reply, otherKey)
+	require.ErrorIs(t, err, ErrAnswerNotVerified, "another key")
+	_, err = check(second, reply, responderKey)
+	require.ErrorIs(t, err, ErrAnswerNotVerified, "another request's answer")
+
+	third, thirdSent := ask("third")
+	raw, err := os.ReadFile(answer(thirdSent, buyerKey))
+	require.NoError(t, err)
+	var envelope map[string]any
+	require.NoError(t, json.Unmarshal(raw, &envelope))
+	artifact, ok := envelope["artifact"].(string)
+	require.True(t, ok, string(raw))
+	altered := "A" + artifact[1:]
+	if altered == artifact {
+		altered = "B" + artifact[1:]
+	}
+	envelope["artifact"] = altered
+	changed, err := json.Marshal(envelope)
+	require.NoError(t, err)
+	alteredReply := filepath.Join(r.dir, "altered.reply")
+	require.NoError(t, os.WriteFile(alteredReply, changed, 0o600))
+	_, err = check(third, alteredReply, responderKey)
+	require.ErrorIs(t, err, ErrAnswerNotVerified, "an altered record")
+
+	got, err := check(first, reply, responderKey)
+	require.NoError(t, err)
+	assert.Equal(t, "artifact", got["outcome"])
+	assert.Contains(t, mustJSON(t, got["capsule"]), published["sealed_id"].(string))
+
+	refused, err := check(second, answer(secondSent, otherKey), responderKey)
+	require.NoError(t, err)
+	assert.Equal(t, "refusal", refused["outcome"])
+	assert.Nil(t, refused["capsule"])
+}
+
+func decodeOut(t *testing.T, out string) map[string]any {
+	t.Helper()
+	var result map[string]any
+	require.NoError(t, json.NewDecoder(strings.NewReader(out)).Decode(&result), out)
+	return result
+}
+
+// A request file that names another profile, or carries a member the request
+// would not be sent with, is refused and nothing is written.
+func TestStoreProfileRefusesARequestItWouldSendDifferently(t *testing.T) {
+	r := newStoreRig(t)
+	before := r.records(t)
+	for name, request := range map[string]string{
+		"another profile": `{"profile":"evidence-interop/1","subject":{"full_history":null},"coverage":{"min_freshness":1}}`,
+		"an extension":    `{"audience":"x","subject":{"full_history":null},"coverage":{"min_freshness":1}}`,
+	} {
+		path, sent := filepath.Join(r.dir, "ask.json"), filepath.Join(r.dir, "sent")
+		require.NoError(t, os.WriteFile(path, []byte(request), 0o600))
+		_, err := invoke(t, "", "request", "--profile", r.p.Name, "--request", path, "--responder", "seller", "--output", sent)
+		require.ErrorIs(t, err, ErrInput, name)
+		assert.NoFileExists(t, sent, name)
+	}
+	assert.Equal(t, before, r.records(t))
+}

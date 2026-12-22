@@ -308,9 +308,9 @@ another root.
 
 ## Plugins that keep a profile's log
 
-The core (capsule-cli#236, #428) keeps no evidence book and no deal store, and
-does not depend on an evidence-book library: an implementer needs neither to
-conform. A plugin keeps such a log, built and released from its own
+The core (capsule-cli#236, #428) keeps no deal store. It can keep an evidence
+store of its own (`--log store`, on this module's neutral `go/store`), which an
+implementer does not need in order to conform. A plugin can keep a profile's log instead, built and released from its own
 repository (capsule-cli#326); the evidence book plugin and the deal plugin are
 the ones the company ships. Each release publishes the plugins' binaries,
 `SHA256SUMS` and a build attestation from that repository's workflow. A
