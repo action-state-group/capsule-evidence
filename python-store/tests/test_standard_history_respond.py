@@ -128,6 +128,14 @@ def test_a_host_error_seals_nothing() -> None:
     assert len(b.records()) == before
 
 
+def test_a_book_that_serves_the_standard_card_staples_none() -> None:
+    b = _book("node")  # it has a card derivation, so only the cap refuses
+    size = b.size()
+    with pytest.raises(eb.InvalidError):
+        eb.staple(b, eb.DERIVATION_STANDARD_HISTORY)
+    assert b.size() == size
+
+
 def test_a_python_books_standard_card_staple_still_checks() -> None:
     b = _book("node")
     s = legacy_staple(b, eb.DERIVATION_STANDARD_HISTORY)
