@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Run the README's commands as two organisations and check what they say.
+"""Run the README's commands as two organizations and check what they say.
 
 Every command here is a fenced block of README.md, so the page and the test
 cannot drift apart. `capsulectl` must be on PATH.
@@ -32,7 +32,7 @@ def free_port():
 
 
 def setup_variables(name):
-    """What the README's setup block for this organisation sets."""
+    """What the README's setup block for this organization sets."""
     words = BLOCKS[f"setup-{name}"].split()
     assert words[0] == "export"
     return dict(word.split("=", 1) for word in words[1:])
@@ -44,8 +44,8 @@ def test_the_two_setup_blocks_point_at_each_other():
     assert a["ORG"] == "org-a" and b["ORG"] == "org-b"
 
 
-class Organisation:
-    """One organisation's terminal: the variables of its setup block, on free ports."""
+class Organization:
+    """One organization's terminal: the variables of its setup block, on free ports."""
 
     def __init__(self, work, name, ports):
         peer = ORGS[1 - ORGS.index(name)]
@@ -79,12 +79,12 @@ def wait_for(port):
 
 @pytest.fixture(scope="module")
 def recorded(tmp_path_factory):
-    """Both organisations set up, with the booking recorded."""
-    work = tmp_path_factory.mktemp("two-organisations")
+    """Both organizations set up, with the booking recorded."""
+    work = tmp_path_factory.mktemp("two-organizations")
     for name in ("booking.json", "serve.py", "show.py"):
         shutil.copy(HERE / name, work / name)
     ports = {name: free_port() for name in ORGS}
-    a, b = (Organisation(work, name, ports) for name in ORGS)
+    a, b = (Organization(work, name, ports) for name in ORGS)
     for block in ("keys", "profile", "record"):
         a.run(block)
         b.run(block)
@@ -93,7 +93,7 @@ def recorded(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def orgs(recorded):
-    """Both servers running, and each organisation's ask verified."""
+    """Both servers running, and each organization's ask verified."""
     work, ports, a, b = recorded
     # Temporary, while #1087 is unmerged: remove before this example merges.
     if "--request-head" not in subprocess.run(["capsulectl", "respond", "--help"], capture_output=True, text=True).stdout:

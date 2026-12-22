@@ -24,7 +24,7 @@ entries=(
   agno strands llamaindex litellm openai-agents adk langchain
   msft-agent-framework nemo-guardrails goose
   aauth-capsule-interop nanda-tax-audit a2a-task-evidence five-minute
-  claims-dataset otel-quickstarts otel-collector-quickstart two-organisations
+  claims-dataset otel-quickstarts otel-collector-quickstart two-organizations
 )
 
 
@@ -123,13 +123,13 @@ run() {
       echo "==> examples/otel/run.sh 4"
       PYTHON=$py sh "$repo/examples/otel/run.sh" 4
       ;;
-    two-organisations)
+    two-organizations)
       # The README's commands against the capsulectl of this checkout (needs Go).
       install pytest
       local bin
       bin=$(mktemp -d)
       (cd "$repo/capsulectl" && go build -o "$bin/capsulectl" ./cmd/capsulectl)
-      PATH="$bin:$PATH" suite examples/two-organisations .
+      PATH="$bin:$PATH" suite examples/two-organizations .
       rm -rf "$bin"
       ;;
     *)

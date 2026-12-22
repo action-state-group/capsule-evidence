@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Say whether the other organisation recorded the same booking as you did.
+"""Say whether the other organization recorded the same booking as you did.
 
     python3 show.py VERIFIED.json PUBLISH.json
 

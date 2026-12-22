@@ -1,17 +1,24 @@
-# Two organisations
+# Two organizations
 
 A booking agent (`org-a`) and a venue (`org-b`) agree a booking. Each records it
 with its own key, asks the other for its record of it over plain HTTP, verifies
 the answer and checks that both recorded the same booking. No payment, wallet,
-plugin or shared service: the only tool is `capsulectl`.
+plugin or shared service. `capsulectl` does all the recording, signing and
+checking. Python only runs the small server and reads JSON.
 
-The two organisations are two directories on one machine. In real use each runs
+The two organizations are two directories on one machine. In real use each runs
 on its own host, and what they exchange below by copying files (public keys and
 record ids) goes over a channel they already trust.
 
-You need `capsulectl`, Python 3.9 or later and `curl`. You use three terminals:
-one for each organisation and one for each organisation's server, four if you
-keep both servers running at once.
+You need `capsulectl`, Python 3.9 or later and `git`. You use four terminals:
+one for each organization and one for each organization's server.
+
+## Get the files
+
+```bash
+git clone https://github.com/action-state-group/capsule-evidence
+cd capsule-evidence/examples/two-organizations
+```
 
 ## Install capsulectl
 
@@ -33,9 +40,9 @@ capsulectl --version
 
 Answering a request (step 4) needs the release that adds `capsulectl respond`.
 
-## 1. Set up each organisation
+## 1. Set up each organization
 
-Open one terminal per organisation in this directory. In the first:
+Open one terminal per organization in this directory. In the first:
 
 ```sh setup-org-a
 export ORG=org-a PEER=org-b PORT=8001 PEER_PORT=8002
@@ -48,14 +55,16 @@ export ORG=org-b PEER=org-a PORT=8002 PEER_PORT=8001
 ```
 
 Then run everything below in **both** terminals, one step at a time. Each step
-needs the other organisation to have finished the step before it.
+needs the other organization to have finished the step before it.
 
-`XDG_CONFIG_HOME` keeps this organisation's `capsulectl` profile in its own
+`XDG_CONFIG_HOME` keeps this organization's `capsulectl` profile in its own
 directory, not in yours.
 
-Each organisation makes two keys: one signs its records and its requests, one
+Each organization makes two keys: one signs its records and its requests, one
 signs the checkpoints of its log. It publishes both public keys in `exchange/`,
-which stands for the channel the two organisations already trust.
+which stands for the channel the two organizations already trust. The `.seed`
+files are private keys: they stay in your own directory and never go in
+`exchange/`.
 
 ```sh keys
 export XDG_CONFIG_HOME="$PWD/$ORG/config"
@@ -76,9 +85,9 @@ capsulectl --profile "$ORG" store init
 
 ## 2. Record the booking
 
-Both organisations publish the same booking, [`booking.json`](booking.json).
-`--counterparty` names the other organisation's key: only that key can ask for
-this record.
+Both organizations publish the same booking, [`booking.json`](booking.json).
+`--counterparty` names the other organization's key: only that key can get
+this record from you.
 
 ```sh record
 capsulectl --profile "$ORG" publish --counterparty "$(cat exchange/$PEER.pub)" \
@@ -89,22 +98,34 @@ python3 -c 'import json,sys; print(json.load(sys.stdin)["capsule_id"])' \
 cat "$ORG/publish.json"
 ```
 
-`capsule_id` is your record's id, which you give the other organisation.
-`sealed_id` is the booking's own id: it is the same in both organisations
+`capsule_id` is your record's id, which you give the other organization.
+`sealed_id` is the booking's own id: it is the same in both organizations
 because they published the same booking, and any change to the booking changes it.
 
 ## 3. Start the servers
 
-In a new terminal for each organisation, in this directory, with that
-organisation's `XDG_CONFIG_HOME`:
+Open a new terminal for each organization's server, in this directory. In the
+first:
+
+```bash
+export ORG=org-a PORT=8001
+```
+
+In the second:
+
+```bash
+export ORG=org-b PORT=8002
+```
+
+Then, in both:
 
 ```sh serve
 XDG_CONFIG_HOME="$PWD/$ORG/config" python3 serve.py --profile "$ORG" --port "$PORT"
 ```
 
-(`ORG` and `PORT` as in step 1.) [`serve.py`](serve.py) only moves bytes:
-`capsulectl respond` checks who signed the request, decides what to answer and
-signs the reply.
+[`serve.py`](serve.py) only moves bytes: `capsulectl respond` checks who signed
+the request, decides what to answer and signs the reply. It is a sample for this
+example, not a server to put on the internet.
 
 ## 4. Ask for the other's record
 
@@ -137,7 +158,7 @@ capsulectl --profile "$ORG" request \
 cat "$ORG/verified.json"
 ```
 
-The reply is checked against the two keys you got from the other organisation.
+The reply is checked against the two keys you got from the other organization.
 Look at the `outcome`: `artifact` is their record, `refusal` is their signed
 "no". A refusal is a valid reply, so no command fails on it.
 An answer that does not verify fails the command. Ask again (step 4) before you
@@ -153,10 +174,15 @@ capsulectl --profile "$ORG" get --capsule-id "$(python3 -c 'import json,sys; pri
 The first command says whether their record cites the booking you recorded. The
 second prints your own copy of that booking.
 
+This shows that each organization's key signed a record of the same booking. It
+doesn't show that the booking is true or was kept, or who is behind a key: you
+trust the keys because of how you got them. No outside witness is used here, so
+it doesn't prove when each record was made.
+
 ## An ask that is refused
 
 Anyone who does not sign with the counterparty's key is refused. In one
-organisation's terminal, ask for the same record again without signing:
+organization's terminal, ask for the same record again without signing:
 
 ```sh refused
 rm -f "$ORG/refused.json"
@@ -167,8 +193,9 @@ capsulectl http ask --request "$ORG/unsigned.json" --request-url "http://127.0.0
 cat "$ORG/refused.json"
 ```
 
-The other organisation answers with a signed refusal, not the record.
+The other organization answers with a refusal and the reason, not the record.
 
 ## Cleaning up
 
-Stop the servers with Ctrl-C, then `rm -rf org-a org-b exchange`.
+Stop the servers with Ctrl-C, then `rm -rf org-a org-b exchange`. This also
+deletes the example's keys and records.
