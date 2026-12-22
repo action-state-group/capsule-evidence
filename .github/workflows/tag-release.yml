@@ -33,6 +33,17 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
+      # Before any tag: a tag releases this commit's changelog.d fragments, and
+      # an unfolded one would then fail every branch.
+      - name: A release folds its fragments first
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          released=$(python .github/release.py changed "$BEFORE" "$GITHUB_SHA")
+          if [ -n "$released" ]; then
+            python scripts/check_changelog_fold.py --releasing "$GITHUB_SHA" .
+          fi
       - name: Tag and publish changed versions
         env:
           GH_TOKEN: ${{ github.token }}
@@ -43,9 +54,6 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/released.txt" ]; then
             echo "No package version changed."; exit 0
           fi
-          # Before any tag: a tag releases this commit's changelog.d fragments,
-          # and an unfolded one would then fail every branch.
-          python scripts/check_changelog_fold.py --releasing "$GITHUB_SHA" .
           while read -r package version tag workflow; do
             python .github/release.py check "$package" "$tag" --commit "$GITHUB_SHA"
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
