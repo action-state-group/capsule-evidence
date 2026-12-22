@@ -1,6 +1,6 @@
 # Two organizations
 
-A booking agent (`org-a`) and a venue (`org-b`) agree a booking. Each records it
+A booking agent (`org-a`) and a venue (`org-b`) agree on a booking. Each records it
 with its own key, asks the other for its record of it over plain HTTP, verifies
 the answer and checks that both recorded the same booking. No payment, wallet,
 plugin or shared service. `capsulectl` does all the recording, signing and
@@ -22,6 +22,14 @@ cd capsule-evidence/examples/two-organizations
 
 ## Install capsulectl
 
+No release has `capsulectl respond`, which step 3 needs, yet. Until one does,
+skip the download below and build `capsulectl` from this clone of `main`, with
+Go 1.27 or later:
+
+```bash
+(cd ../../capsulectl && go build -o capsulectl ./cmd/capsulectl && sudo mv capsulectl /usr/local/bin/)
+```
+
 Download the latest `capsulectl/v*` release from the
 [releases page](https://github.com/action-state-group/capsule-evidence/releases)
 for your platform, together with `SHA256SUMS`, then check it and put it on your
@@ -36,14 +44,6 @@ sha256sum --ignore-missing -c SHA256SUMS
 chmod +x "capsulectl-$VERSION-$PLATFORM"
 sudo mv "capsulectl-$VERSION-$PLATFORM" /usr/local/bin/capsulectl
 capsulectl --version
-```
-
-No release has `capsulectl respond`, which step 3 needs, yet. Until one does,
-skip the download above and build `capsulectl` from this clone of `main`, with
-Go 1.27 or later:
-
-```bash
-(cd ../../capsulectl && go build -o capsulectl ./cmd/capsulectl && sudo mv capsulectl /usr/local/bin/)
 ```
 
 ## 1. Set up each organization
@@ -135,6 +135,8 @@ example, not a server to put on the internet.
 
 ## 4. Ask for the other's record
 
+Go back to the two organization terminals.
+
 ```sh ask
 rm -f "$ORG/request.json" "$ORG/reply.json"
 python3 - > "$ORG/ask.json" <<'PY'
@@ -166,9 +168,12 @@ python3 -c 'import json,sys; print("outcome:", json.load(sys.stdin)["outcome"])'
 
 The reply is checked against the two keys you got from the other organization.
 The whole answer is in `$ORG/verified.json`. `outcome: artifact` is their record,
-`outcome: refusal` is their signed "no". A refusal is a valid reply, so no command fails on it.
-An answer that does not verify fails the command. Ask again (step 4) before you
-retry: one request takes one answer.
+`outcome: refusal` is their signed "no". A refusal is a valid reply, so this step doesn't fail. There is then no record to
+compare in step 6.
+
+If the answer doesn't verify, you see an error from `capsulectl` or
+`outcome: artifact_verification_failed`. Don't go on to step 6. Ask again (step 4)
+before you retry: one request takes one answer.
 
 ## 6. Show what each holds
 
