@@ -354,8 +354,8 @@ without originals and records no disclosure.
 **On a `--log store` profile the two differ.** `disclose` carries in full only
 the root and the records it cites; the others travel as records that prove
 membership. Each record it discloses carries its header, which **names the
-counterparty it was published for**, and its originals under
-`.extensions["evidencebook/payloads"]`, unpadded base64url. `--suppress` and
+counterparty it was published for**, and its originals under the
+`.extensions` member whose name ends in `/payloads`, unpadded base64url. `--suppress` and
 `--attach-input-originals` are refused. `bundle` leaves out the originals and
 the headers the store holds beside a record; a record published without a
 counterparty carries its header inside itself, so
@@ -365,8 +365,9 @@ own. Before sending, show the person the file's `records` and both of these:
 ```sh
 jq '.disclosures' BUNDLE.json
 python3 -c 'import base64,json,sys
-for v in json.load(open(sys.argv[1])).get("extensions",{}).get("evidencebook/payloads",{}).values():
-    print(base64.urlsafe_b64decode(v+"==").decode("utf-8","replace"))' BUNDLE.json
+for name, held in json.load(open(sys.argv[1])).get("extensions",{}).items():
+    for v in held.values() if name.endswith("/payloads") else []:
+        print(base64.urlsafe_b64decode(v+"==").decode("utf-8","replace"))' BUNDLE.json
 ```
 
 ## Before you send
