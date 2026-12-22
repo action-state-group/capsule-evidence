@@ -34,10 +34,9 @@ var (
 	// ErrReleased reports a write to a book, or a call on a shelf, after it
 	// was released.
 	ErrReleased = errors.New("evidencebook: released")
-	// ErrOverLimit reports a Cadence.HistoryCard that would list more ticks
-	// than DefaultMaxAnswerItems, or a received record past one of the
-	// store's bounds (ReceiveBounds). A Book's card over its limit is a
-	// refusal (Book.Staple reports ErrInvalid), not this error.
+	// ErrOverLimit reports a received record or offer past one of the store's
+	// bounds (ReceiveBounds). A Book's card over its limit is a refusal in the
+	// request's reply, not this error.
 	ErrOverLimit = errors.New("evidencebook: over the item limit")
 	// ErrRefused reports a received record or stamp proof whose sender may
 	// not push it (Shelf.Receive): nothing of it is stored.

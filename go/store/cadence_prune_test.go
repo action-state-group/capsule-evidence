@@ -315,7 +315,7 @@ func TestAMigratedShelfIsPrunedAndItsHandoverIsUnchanged(t *testing.T) {
 	// Each card carries a fresh nonce, so a card is compared by its request
 	// without the nonce and by the standard history anchor it is built on.
 	card := func() string {
-		s, err := c.HistoryCard(ctx, last.N)
+		s, err := c.HistoryCard2(ctx, last.N, 0)
 		require.NoError(t, err)
 		var request map[string]any
 		require.NoError(t, json.Unmarshal(s.Request.Octets, &request))

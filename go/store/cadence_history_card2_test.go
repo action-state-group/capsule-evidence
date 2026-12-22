@@ -134,19 +134,16 @@ func TestCadenceHistoryCard2SpansTheMove(t *testing.T) {
 }
 
 // HistoryCard2 has no tick cap (u539): asked past DefaultMaxAnswerItems ticks
-// it goes on to read the ticks (ErrNotFound: they are not there) where the
-// /1 card is refused before reading any (ErrOverLimit). Sealing that many
-// ticks to show a passing card would take minutes; the sampled read is
-// covered by TestCadenceHistoryCard2SamplesTheTicks.
+// it goes on to read the ticks (ErrNotFound: they are not there). Sealing
+// that many ticks to show a passing card would take minutes; the sampled read
+// is covered by TestCadenceHistoryCard2SamplesTheTicks.
 func TestCadenceHistoryCard2HasNoTickCap(t *testing.T) {
 	ctx := context.Background()
 	fixture := newShelfFixture(t)
 	shelf := fixture.open(t)
 	c, _ := newCadence(t, shelf)
 	mustTick(t, c, tickTime)
-	_, err := c.HistoryCard(ctx, DefaultMaxAnswerItems+1)
-	require.ErrorIs(t, err, ErrOverLimit)
-	_, err = c.HistoryCard2(ctx, DefaultMaxAnswerItems+1, 0)
+	_, err := c.HistoryCard2(ctx, DefaultMaxAnswerItems+1, 0)
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.NotErrorIs(t, err, ErrOverLimit)
 }
