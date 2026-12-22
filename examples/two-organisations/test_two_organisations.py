@@ -86,7 +86,8 @@ def orgs(recorded):
     if "--request-head" not in subprocess.run(["capsulectl", "respond", "--help"], capture_output=True, text=True).stdout:
         pytest.skip("this capsulectl has no `respond --request-head` yet (#1087): the HTTP steps are NOT RUN")
     servers = [
-        subprocess.Popen(["sh", "-c", "exec " + BLOCKS["serve"].strip().splitlines()[-1]], cwd=work, env=o.env, stdin=subprocess.DEVNULL)
+        # `exec`, so that terminating the process stops the server, not only its shell.
+            subprocess.Popen(["sh", "-c", BLOCKS["serve"].replace("python3 ", "exec python3 ")], cwd=work, env=o.env, stdin=subprocess.DEVNULL)
         for o in (a, b)
     ]
     try:
