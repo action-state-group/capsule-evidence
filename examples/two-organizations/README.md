@@ -163,7 +163,7 @@ capsulectl --profile "$ORG" request \
   --response "$ORG/reply.json" \
   --responder-key "$(cat exchange/$PEER.pub)" \
   --responder-checkpoint-key "$(cat exchange/$PEER.checkpoint.pub)" > "$ORG/verified.json"
-python3 -c 'import json,sys; print("outcome:", json.load(sys.stdin)["outcome"])' < "$ORG/verified.json"
+python3 -c 'import json,sys; print("outcome:", json.load(sys.stdin).get("outcome", "none, see the error above"))' < "$ORG/verified.json"
 ```
 
 The reply is checked against the two keys you got from the other organization.
