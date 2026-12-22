@@ -20,7 +20,9 @@ def main():
         verified = json.load(f)
     with open(sys.argv[2]) as f:
         mine = json.load(f)["sealed_id"]
-    if verified.get("outcome") != "artifact":
+    if "outcome" not in verified:
+        sys.exit("Nothing to compare: there is no verified answer. Fix the error in step 4 or 5 first.")
+    if verified["outcome"] != "artifact":
         sys.exit(f"Nothing to compare: their answer is a {verified.get('outcome')}, not their record.")
     # Their record cites the one booking it holds. Anything else is not this example's record.
     cited = [ref.get("digest") for ref in verified["capsule"].get("references", [])]
