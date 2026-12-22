@@ -43,6 +43,9 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/released.txt" ]; then
             echo "No package version changed."; exit 0
           fi
+          # Before any tag: a tag releases this commit's changelog.d fragments,
+          # and an unfolded one would then fail every branch.
+          python scripts/check_changelog_fold.py --releasing "$GITHUB_SHA" .
           while read -r package version tag workflow; do
             python .github/release.py check "$package" "$tag" --commit "$GITHUB_SHA"
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then

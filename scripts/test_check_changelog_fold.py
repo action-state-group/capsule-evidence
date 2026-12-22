@@ -49,10 +49,10 @@ class FoldCheck(unittest.TestCase):
         if tag:
             git(self.root, "tag", tag)
 
-    def run_check(self) -> tuple[int, str]:
+    def run_check(self, *options: str) -> tuple[int, str]:
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            code = lint.main(["check", str(self.root)])
+            code = lint.main(["check", *options, str(self.root)])
         return code, err.getvalue()
 
     def test_folded_released_fragment_passes(self) -> None:
@@ -76,6 +76,19 @@ class FoldCheck(unittest.TestCase):
         self.fragment("b.md", HEAD_B)
         self.commit()
         self.assertEqual(self.run_check()[0], 0)
+
+    def test_releasing_a_commit_requires_its_fragments(self) -> None:
+        self.fragment("a.md", HEAD_A)
+        self.write_changelog(HEAD_A)
+        self.commit("v1.0.0")
+        self.fragment("b.md", HEAD_B)
+        self.commit()
+        code, err = self.run_check("--releasing", "HEAD")
+        self.assertEqual(code, 1)
+        self.assertIn("changelog.d/b.md", err)
+        self.write_changelog(HEAD_A, HEAD_B)
+        self.commit()
+        self.assertEqual(self.run_check("--releasing", "HEAD")[0], 0)
 
     def test_fragment_deleted_after_release_is_still_checked(self) -> None:
         self.fragment("a.md", HEAD_A)

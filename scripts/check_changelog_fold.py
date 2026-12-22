@@ -15,7 +15,10 @@ are read from the trees of those tags, not from the working tree, so a fragment
 deleted or replaced after its release is still checked, and one added after
 the latest release is not yet required.
 
-Usage: check_changelog_fold.py [REPO_ROOT]    (default: the current directory)
+Usage: check_changelog_fold.py [--releasing COMMIT] [REPO_ROOT]
+(default: the current directory). ``--releasing`` also requires every fragment
+in COMMIT's tree, as if a release tag already contained it: run it before
+tagging COMMIT, since afterwards an unfolded fragment fails every branch.
 
 A shallow clone, or a repository with no release tag, would check nothing and
 pass, so the check refuses both: fetch full history and tags first.
@@ -43,13 +46,14 @@ def git(root: Path, *args: str) -> str:
     return done.stdout
 
 
-def release_fragments(root: Path) -> dict[str, list[str]]:
-    """Map each distinct fragment heading to the paths that carry it in a release tag."""
+def release_fragments(root: Path, releasing: str | None = None) -> dict[str, list[str]]:
+    """Map each distinct fragment heading to the paths that carry it in a release tag,
+    or in the tree of the commit about to be tagged."""
     tags = [t for t in git(root, "tag", "--list").splitlines() if RELEASE_TAG.search(t)]
     if not tags:
         raise SystemExit("check_changelog_fold: no release tag; fetch tags (git fetch --tags)")
     blobs: dict[str, str] = {}
-    for tag in tags:
+    for tag in tags + ([releasing] if releasing else []):
         listing = git(root, "ls-tree", "-rz", tag, "--", FRAGMENT_DIR)
         for line in listing.split("\0"):
             if not line:
@@ -67,11 +71,17 @@ def release_fragments(root: Path) -> dict[str, list[str]]:
 
 
 def main(argv: list[str]) -> int:
-    root = Path(argv[1] if len(argv) > 1 else ".").resolve()
+    args = argv[1:]
+    releasing = None
+    if args[:1] == ["--releasing"]:
+        if len(args) < 2:
+            raise SystemExit("check_changelog_fold: --releasing needs a commit")
+        releasing, args = args[1], args[2:]
+    root = Path(args[0] if args else ".").resolve()
     if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise SystemExit("check_changelog_fold: shallow clone; fetch full history (fetch-depth: 0)")
     lines = set((root / CHANGELOG).read_text(encoding="utf-8").splitlines())
-    missing = {h: p for h, p in release_fragments(root).items() if h not in lines}
+    missing = {h: p for h, p in release_fragments(root, releasing).items() if h not in lines}
     for heading, paths in sorted(missing.items()):
         print(
             f"not in {CHANGELOG}: {heading}\n    fragment: {', '.join(sorted(set(paths)))}", file=sys.stderr
