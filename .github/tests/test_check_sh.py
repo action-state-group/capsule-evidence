@@ -805,7 +805,11 @@ class RamDiskCleanupTests(unittest.TestCase):
             harness = (f'set -euo pipefail\nrun_token= lanes_running=0 ramdisk_dev=/dev/disk9 tmp="{self.dir}/tmp-{status}"\n'
                        f'ramdisk_eject() {{ echo ejected > "{ejected}"; }}\n'
                        f'pids=()\n{_function(script, "stop_lanes")}{_function(script, "cleanup")}{traps}: > "{ready}"\nsleep 30 &\nwait\n')
-            run = subprocess.Popen(["bash", "-c", harness], start_new_session=True)
+            # bash cannot trap a signal ignored when it starts, and a background
+            # lane passes its ignored SIGINT down to the tests.
+            run = subprocess.Popen(["bash", "-c", harness], start_new_session=True,
+                                   preexec_fn=lambda: [signal.signal(s, signal.SIG_DFL)
+                                                       for s in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM)])
             try:
                 deadline = time.monotonic() + 20
                 while not ready.exists() and time.monotonic() < deadline:
