@@ -176,6 +176,8 @@ def test_a_different_booking_does_not_match(orgs):
     a, b = orgs
     exchange = b.work / "exchange" / "org-b.record"
     agreed = exchange.read_text()
+    verified = a.work / "org-a" / "verified.json"
+    agreed_verified = verified.read_text()
     booking = json.loads((b.work / "booking.json").read_text())
     booking["payload"]["people"] -= 1
     (b.work / "other.json").write_text(json.dumps(booking))
@@ -188,7 +190,9 @@ def test_a_different_booking_does_not_match(orgs):
         done = a.run("show", check=False)
         assert done.returncode != 0 and "Not the same booking" in done.stderr
     finally:
+        # The other tests read the agreed booking's answer.
         exchange.write_text(agreed)
+        verified.write_text(agreed_verified)
 
 
 def test_a_third_key_gets_a_refusal_and_no_record(orgs):
@@ -200,6 +204,16 @@ def test_a_third_key_gets_a_refusal_and_no_record(orgs):
              "--signing-key-file org-a/third.seed --allow-private-network --output org-a/third-reply.json")
     refusal = a.json("third-reply.json")
     assert refusal["reason"] == "policy_declined" and "artifact" not in refusal
+
+
+def test_a_record_citing_more_than_one_thing_is_not_compared(orgs, tmp_path):
+    """Their record cites your booking and something else: no booking is named."""
+    a, _ = orgs
+    mine = a.json("publish.json")["sealed_id"]
+    answer = {"outcome": "artifact", "capsule": {"references": [{"digest": mine}, {"digest": "0" * 64}]}}
+    (tmp_path / "verified.json").write_text(json.dumps(answer))
+    done = subprocess.run(["python3", "show.py", str(tmp_path / "verified.json"), "org-a/publish.json"], cwd=a.work, capture_output=True, text=True)
+    assert done.returncode != 0 and "Cannot compare" in done.stderr
 
 
 def test_a_refusal_is_not_compared(orgs, tmp_path):
