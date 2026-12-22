@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import Database from "better-sqlite3";
@@ -25,6 +24,7 @@ import {
 } from "../../src/artifact/jsonl.js";
 import { MemoryArtifactStore } from "../../src/artifact/memory.js";
 import { SqliteArtifactStore } from "../../src/artifact/sqlite.js";
+import { closeAfter, tempDir } from "./temp-dir.js";
 
 const repo = join(import.meta.dirname, "..", "..", "..");
 
@@ -47,8 +47,7 @@ register("memory", {
 });
 
 register("jsonl", {
-  newBacking: () =>
-    join(mkdtempSync(join(tmpdir(), "artifact-jsonl-")), "a.jsonl"),
+  newBacking: () => join(tempDir("artifact-jsonl-"), "a.jsonl"),
   open: (path: string, ns, keys, options) =>
     new JsonlArtifactStore(path, ns, keys, options),
   durable: true,
@@ -58,8 +57,8 @@ register("jsonl", {
 
 register("sqlite", {
   newBacking: () => {
-    const db = new Database(
-      join(mkdtempSync(join(tmpdir(), "artifact-sqlite-")), "a.db"),
+    const db = closeAfter(
+      new Database(join(tempDir("artifact-sqlite-"), "a.db")),
     );
     db.pragma("foreign_keys = ON");
     return db;

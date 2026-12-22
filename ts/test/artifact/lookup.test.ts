@@ -1,5 +1,4 @@
-import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
@@ -21,6 +20,7 @@ import {
 import { MemoryArtifactStore } from "../../src/artifact/memory.js";
 import { SqliteArtifactStore } from "../../src/artifact/sqlite.js";
 import { makeRecord, utf8 } from "./fixture.js";
+import { closeAfter, tempDir } from "./temp-dir.js";
 
 describe("index helpers", () => {
   it("normalizes RFC 3339 date-times to UTC microseconds", () => {
@@ -135,10 +135,7 @@ describe("index row vectors", () => {
 describe("index backends", () => {
   it("jsonl leaves a damaged line out of the index", async () => {
     const { record, trusted } = await makeRecord("jsonl-index");
-    const path = join(
-      mkdtempSync(join(tmpdir(), "artifact-index-")),
-      "a.jsonl",
-    );
+    const path = join(tempDir("artifact-index-"), "a.jsonl");
     writeFileSync(path, `{"capsule_id":"${"ab".repeat(32)}","capsule":1}\n`);
     const store = new JsonlArtifactStore(path, "a", [trusted]);
     await store.put(record);
@@ -152,8 +149,8 @@ describe("index backends", () => {
 
   it("sqlite keeps accepting puts on an older schema and indexes them on initIndex", async () => {
     const { record, trusted } = await makeRecord("sqlite-older");
-    const db = new Database(
-      join(mkdtempSync(join(tmpdir(), "artifact-index-")), "a.db"),
+    const db = closeAfter(
+      new Database(join(tempDir("artifact-index-"), "a.db")),
     );
     db.exec(`CREATE TABLE capsule_store_capsules (namespace TEXT NOT NULL, capsule_id TEXT NOT NULL, capsule_bytes BLOB NOT NULL,
       producer_envelope BLOB NOT NULL, record_sha256 TEXT NOT NULL,
@@ -184,10 +181,7 @@ describe("index backends", () => {
 describe("index robustness", () => {
   it("jsonl retries a failed initIndex from scratch", async () => {
     const { record, trusted } = await makeRecord("jsonl-retry");
-    const path = join(
-      mkdtempSync(join(tmpdir(), "artifact-index-")),
-      "a.jsonl",
-    );
+    const path = join(tempDir("artifact-index-"), "a.jsonl");
     const store = new JsonlArtifactStore(path, "a", [trusted]);
     await store.init();
     await store.put(record);
