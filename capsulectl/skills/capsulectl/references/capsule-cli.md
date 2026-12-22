@@ -358,7 +358,7 @@ counterparty it was published for**, and its originals under
 `.extensions["evidencebook/payloads"]`, unpadded base64url. `--suppress` and
 `--attach-input-originals` are refused. `bundle` leaves out the originals and
 the headers the store holds beside a record; a record published without a
-counterparty, or added with `cll append`, carries its header inside itself, so
+counterparty, carries its header inside itself, so
 that header travels in both. `bundle`, like `disclose`, appends a record of its
 own. Before sending, show the person the file's `records` and both of these:
 
