@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "capsule-emit-store"
+version = "0.0.4"
+description = "Moved: capsule-emit-store is now capsule-evidence-store. This final release forwards imports of capsule_emit_store to capsule_evidence_store."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Action State Group" }]
+keywords = ["evidence", "scitt", "moved"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Development Status :: 7 - Inactive",
+]
+dependencies = ["capsule-evidence-store>=0.0.7"]
+
+[project.urls]
+Homepage = "https://github.com/action-state-group/capsule-evidence"
+Source = "https://github.com/action-state-group/capsule-evidence"
+"New package" = "https://pypi.org/project/capsule-evidence-store/"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["capsule_emit_store*"]

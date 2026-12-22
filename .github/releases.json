@@ -78,5 +78,12 @@
     "workflow": "publish-rust.yml",
     "changelog": "rust-capsule-emit/capsule-emit-artifact/CHANGELOG.md",
     "standalone_lockfile": true
+  },
+  "python-moved-store": {
+    "kind": "python",
+    "manifest": "python-capsule-emit-store/pyproject.toml",
+    "tag_prefix": "python-moved-store/v",
+    "workflow": "publish-python-store.yml",
+    "changelog": "python-capsule-emit-store/CHANGELOG.md"
   }
 }

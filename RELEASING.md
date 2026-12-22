@@ -19,14 +19,16 @@ merging it tags and publishes. The packages are listed in
 | `ts-moved` | `ts-capsule-emit/package.json` and `ts-capsule-emit/package-lock.json` | `ts-moved/v<version>` | `publish-ts.yml` | `npm` (tag rule `ts-moved/v*`) |
 | `crates/moved-capsule-emit` | `rust-capsule-emit/capsule-emit/Cargo.toml` and `rust-capsule-emit/Cargo.lock` | `crates/moved-capsule-emit-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/moved-capsule-emit-artifact` | `rust-capsule-emit/capsule-emit-artifact/Cargo.toml` and `rust-capsule-emit/Cargo.lock` | `crates/moved-capsule-emit-artifact-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+| `python-moved-store` | `python-capsule-emit-store/pyproject.toml` | `python-moved-store/v<version>` | `publish-python-store.yml` | `pypi` (tag rule `python-moved-store/v*`) |
 
-The last four rows are the final notice releases of the old package names (PyPI `capsule-emit`, npm
+The last five rows are the final notice releases of the old package names (PyPI `capsule-emit` and `capsule-emit-store`, npm
 `@action-state-group/capsule-emit`, crates `capsule-emit` and `capsule-emit-artifact`; #538, #1072). Each
 re-exports its renamed successor and says where it moved, so old pins keep working. They release once: do
 not bump them again unless the successor's names change. Their publishers need the settings the table
-names: the `pypi` and `npm` environments accept the `python-moved/v*` and `ts-moved/v*` tags, and crates.io
+names: the `pypi` and `npm` environments accept the `python-moved/v*`, `python-moved-store/v*` and `ts-moved/v*` tags, and crates.io
 lists `publish-rust.yml` and the `crates-io` environment as the trusted publisher of `capsule-emit` and
-`capsule-emit-artifact`. Until those are set the publisher run fails after the tag exists; set them and
+`capsule-emit-artifact`, and PyPI lists `publish-python-store.yml` and the `pypi` environment as the trusted publisher of `capsule-emit-store`. Merging the PR that
+registers a new row tags and dispatches it at once, so that merge waits until those settings are in place. Until those are set the publisher run fails after the tag exists; set them and
 re-run the failed run.
 
 The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
