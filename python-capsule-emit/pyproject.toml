@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "capsule-emit"
+version = "0.22.1"
+description = "Moved: capsule-emit is now capsule-evidence. This final release forwards imports of capsule_emit to capsule_evidence."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Action State Group" }]
+keywords = ["scitt", "agent", "capsule", "moved"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Development Status :: 7 - Inactive",
+]
+dependencies = ["capsule-evidence>=0.25.0"]
+
+[project.optional-dependencies]
+# Each extra of capsule-evidence, forwarded: capsule-emit[mysql] installs capsule-evidence[mysql].
+mysql = ["capsule-evidence[mysql]>=0.25.0"]
+postgres = ["capsule-evidence[postgres]>=0.25.0"]
+langchain = ["capsule-evidence[langchain]>=0.25.0"]
+crewai = ["capsule-evidence[crewai]>=0.25.0"]
+mcp = ["capsule-evidence[mcp]>=0.25.0"]
+agentgateway = ["capsule-evidence[agentgateway]>=0.25.0"]
+hermes = ["capsule-evidence[hermes]>=0.25.0"]
+adk = ["capsule-evidence[adk]>=0.25.0"]
+agno = ["capsule-evidence[agno]>=0.25.0"]
+strands = ["capsule-evidence[strands]>=0.25.0"]
+openai-agents = ["capsule-evidence[openai-agents]>=0.25.0"]
+llamaindex = ["capsule-evidence[llamaindex]>=0.25.0"]
+nemo-guardrails = ["capsule-evidence[nemo-guardrails]>=0.25.0"]
+dapr-agents = ["capsule-evidence[dapr-agents]>=0.25.0"]
+msft-agent-framework = ["capsule-evidence[msft-agent-framework]>=0.25.0"]
+agent-framework = ["capsule-evidence[agent-framework]>=0.25.0"]
+litellm = ["capsule-evidence[litellm]>=0.25.0"]
+inspect-ai = ["capsule-evidence[inspect-ai]>=0.25.0"]
+checkpoint = ["capsule-evidence[checkpoint]>=0.25.0"]
+otel = ["capsule-evidence[otel]>=0.25.0"]
+
+# The old commands, kept so scripts that call them keep working; capsule_emit.cli and the others
+# resolve to the capsule_evidence modules through the forwarding in capsule_emit/__init__.py.
+[project.scripts]
+capsule-emit = "capsule_emit.cli:main"
+capsule-emit-server = "capsule_emit.server:main"
+capsule-emit-agentgateway = "capsule_emit.adapters.agentgateway:main"
+
+[project.urls]
+Homepage = "https://github.com/action-state-group/capsule-evidence"
+Source = "https://github.com/action-state-group/capsule-evidence"
+"New package" = "https://pypi.org/project/capsule-evidence/"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["capsule_emit*"]

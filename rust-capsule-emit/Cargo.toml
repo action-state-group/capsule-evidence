@@ -1,0 +1,6 @@
+# The final notice releases of the old crate names (capsule-emit, capsule-emit-artifact):
+# each re-exports its renamed successor. A workspace of its own, apart from rust/, so the
+# main workspace's crates and lockfile are untouched; published by publish-rust.yml.
+[workspace]
+resolver = "2"
+members = ["capsule-emit", "capsule-emit-artifact"]

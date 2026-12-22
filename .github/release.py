@@ -212,8 +212,12 @@ def bump(repo: Path, entry: dict, kind_bump: str, config: dict | None = None) ->
         path.write_text(text)
     if kind == "cargo":
         name = tomllib.loads(manifest.read_text())["package"]["name"]
+        # A standalone_lockfile belongs to a separate workspace that depends on the
+        # registry release of a crate of this name (the old-name notice crates, #1072):
+        # another crate's bump must not rewrite its registry pins.
         others = {e["lockfile"] for e in (config or {}).values()
-                  if e["kind"] == "cargo" and e.get("lockfile") and e is not entry}
+                  if e["kind"] == "cargo" and e.get("lockfile") and e is not entry
+                  and not e.get("standalone_lockfile")}
         if entry.get("lockfile"):
             if not replace_lock_version(repo / entry["lockfile"], name, current, new):
                 raise ValueError(f"{entry['lockfile']} has no {name} {current} entry")

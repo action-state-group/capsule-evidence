@@ -1,0 +1,92 @@
+{
+  "name": "@action-state-group/capsule-emit",
+  "version": "0.3.3",
+  "license": "Apache-2.0",
+  "description": "Moved: @action-state-group/capsule-emit is now @action-state-group/capsule-evidence. This final release re-exports it.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/action-state-group/capsule-evidence.git",
+    "directory": "ts-capsule-emit"
+  },
+  "homepage": "https://github.com/action-state-group/capsule-evidence/tree/main/ts#readme",
+  "bugs": {
+    "url": "https://github.com/action-state-group/capsule-evidence/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "import": "./lib/index.js"
+    },
+    "./aac": {
+      "types": "./lib/aac.d.ts",
+      "import": "./lib/aac.js"
+    },
+    "./artifact": {
+      "types": "./lib/artifact.d.ts",
+      "import": "./lib/artifact.js"
+    },
+    "./artifact/sqlite": {
+      "types": "./lib/artifact/sqlite.d.ts",
+      "import": "./lib/artifact/sqlite.js"
+    },
+    "./artifact/mysql": {
+      "types": "./lib/artifact/mysql.d.ts",
+      "import": "./lib/artifact/mysql.js"
+    },
+    "./artifact/postgres": {
+      "types": "./lib/artifact/postgres.d.ts",
+      "import": "./lib/artifact/postgres.js"
+    },
+    "./artifact/jsonl": {
+      "types": "./lib/artifact/jsonl.d.ts",
+      "import": "./lib/artifact/jsonl.js"
+    },
+    "./artifact/memory": {
+      "types": "./lib/artifact/memory.d.ts",
+      "import": "./lib/artifact/memory.js"
+    },
+    "./artifact/conformance": {
+      "types": "./lib/artifact/conformance.d.ts",
+      "import": "./lib/artifact/conformance.js"
+    }
+  },
+  "files": [
+    "lib",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@action-state-group/capsule-evidence": "^0.4.0"
+  },
+  "peerDependencies": {
+    "@types/better-sqlite3": ">=7",
+    "@types/pg": ">=8",
+    "better-sqlite3": ">=11",
+    "mysql2": ">=3",
+    "pg": ">=8"
+  },
+  "peerDependenciesMeta": {
+    "@types/better-sqlite3": {
+      "optional": true
+    },
+    "@types/pg": {
+      "optional": true
+    },
+    "better-sqlite3": {
+      "optional": true
+    },
+    "mysql2": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
+  }
+}

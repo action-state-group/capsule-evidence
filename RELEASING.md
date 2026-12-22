@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Releasing
 
-The Python, Python store, TypeScript and Rust packages release the same way. A release is a
+The Python, Python store, TypeScript and Rust packages release the same way (the old-name notice packages in the last four rows below too). A release is a
 merged version bump: you choose the bump, review it as a pull request, and
 merging it tags and publishes. The packages are listed in
 [`.github/releases.json`](.github/releases.json), which
@@ -15,6 +15,19 @@ merging it tags and publishes. The packages are listed in
 | `crates/capsule-emit` | `rust/capsule-emit/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/capsule-emit-artifact` | `rust/capsule-emit-artifact/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-artifact-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
 | `crates/capsule-emit-store` | `rust/capsule-emit-store/Cargo.toml` and `rust/Cargo.lock` | `crates/capsule-emit-store-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+| `python-moved` | `python-capsule-emit/pyproject.toml` | `python-moved/v<version>` | `publish-python.yml` | `pypi` (tag rule `python-moved/v*`) |
+| `ts-moved` | `ts-capsule-emit/package.json` and `ts-capsule-emit/package-lock.json` | `ts-moved/v<version>` | `publish-ts.yml` | `npm` (tag rule `ts-moved/v*`) |
+| `crates/moved-capsule-emit` | `rust-capsule-emit/capsule-emit/Cargo.toml` and `rust-capsule-emit/Cargo.lock` | `crates/moved-capsule-emit-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+| `crates/moved-capsule-emit-artifact` | `rust-capsule-emit/capsule-emit-artifact/Cargo.toml` and `rust-capsule-emit/Cargo.lock` | `crates/moved-capsule-emit-artifact-v<version>` | `publish-rust.yml` | `crates-io` (tag rule `crates/*-v*`) |
+
+The last four rows are the final notice releases of the old package names (PyPI `capsule-emit`, npm
+`@action-state-group/capsule-emit`, crates `capsule-emit` and `capsule-emit-artifact`; #538, #1072). Each
+re-exports its renamed successor and says where it moved, so old pins keep working. They release once: do
+not bump them again unless the successor's names change. Their publishers need the settings the table
+names: the `pypi` and `npm` environments accept the `python-moved/v*` and `ts-moved/v*` tags, and crates.io
+lists `publish-rust.yml` and the `crates-io` environment as the trusted publisher of `capsule-emit` and
+`capsule-emit-artifact`. Until those are set the publisher run fails after the tag exists; set them and
+re-run the failed run.
 
 The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
 

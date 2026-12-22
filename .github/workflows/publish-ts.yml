@@ -9,6 +9,11 @@
 # have no commit here, so an already-published version is refused rather than
 # skipped: every release from this workflow is a new version built from the
 # tagged commit.
+#
+# A ts-moved/v<version> tag publishes ts-capsule-emit/, the final notice
+# release of the old name @action-state-group/capsule-emit (#1072), in the
+# publish-moved job below; the `npm` environment's deployment tag rule must
+# allow ts-moved/v*.
 name: Release · Publish TypeScript
 
 on:
@@ -109,3 +114,61 @@ jobs:
           echo "DIST_TAG=$dist_tag" >> "$GITHUB_ENV"
       - name: Publish
         run: npm publish --tag "$DIST_TAG"
+
+  publish-moved:
+    if: >-
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'ts-moved/v')) ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/ts-moved/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: ts-capsule-emit
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate the final notice release identity and source
+        run: python3 ../.github/release.py --repo .. check ts-moved "$RELEASE_TAG"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Refuse a version that is already published
+        run: |
+          spec="$(node -p "const p = require('./package.json'); p.name + '@' + p.version")"
+          if npm view "$spec" version >published.txt 2>view-error.txt; then
+            echo "::error::$spec is already published; release a new version" >&2
+            exit 1
+          fi
+          grep -q E404 view-error.txt || { cat view-error.txt >&2; exit 1; }
+      - name: The package it re-exports is published at the range it depends on
+        run: |
+          range="$(node -p "require('./package.json').dependencies['@action-state-group/capsule-evidence']")"
+          npm view "@action-state-group/capsule-evidence@$range" version | grep -q .
+      - run: npm ci
+      - name: Packed consumer imports every entry point
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP" >/dev/null
+          consumer="$(mktemp -d)"
+          entries="$(node -p "Object.keys(require('./package.json').exports).join(' ')")"
+          peers="$(node -p "Object.keys(require('./package.json').peerDependencies).filter((n) => !n.startsWith('@types/')).join(' ')")"
+          cd "$consumer"
+          npm init -y >/dev/null
+          # The store entry points load their optional drivers, which a consumer of them installs.
+          # shellcheck disable=SC2086
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/action-state-group-capsule-emit-*.tgz $peers
+          ENTRIES="$entries" node --input-type=module -e '
+            for (const entry of process.env.ENTRIES.split(" ")) {
+              await import("@action-state-group/capsule-emit" + entry.slice(1));
+            }
+          '
+      - name: Publish
+        run: npm publish --tag latest

@@ -14,6 +14,14 @@
 # in this repository. The `crates-io` environment accepts only crates/*-v*
 # tags; merging the release pull request is the approval, as for PyPI and npm.
 #
+# The old crate names get one final notice release each (#1072): the tags
+# crates/moved-capsule-emit-v<version> and
+# crates/moved-capsule-emit-artifact-v<version> publish the crates capsule-emit
+# and capsule-emit-artifact of the separate workspace rust-capsule-emit/, which
+# re-export their renamed successors. crates.io must list this repository,
+# publish-rust.yml and the crates-io environment as the trusted publisher of
+# those two old names.
+#
 # Actions are pinned to full commit SHAs (tag in the trailing comment).
 name: Release · Publish Rust
 
@@ -48,6 +56,7 @@ jobs:
       contents: read
     outputs:
       crate: ${{ steps.tag.outputs.crate }}
+      root: ${{ steps.tag.outputs.root }}
       version: ${{ steps.tag.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,21 +80,29 @@ jobs:
           tagged="${BASH_REMATCH[1]}"; version="${BASH_REMATCH[2]}"
           # The tag prefixes and manifest directories keep the old names
           # (.github/releases.json); the crates are published under the new ones.
+          # root is the cargo workspace the crate lives in.
+          root=rust
           case "$tagged" in
             capsule-emit) crate=capsule-evidence ;;
             capsule-emit-artifact) crate=capsule-evidence-artifact ;;
             capsule-emit-store) crate=capsule-evidence-store ;;
+            moved-capsule-emit) crate=capsule-emit ;;
+            moved-capsule-emit-artifact) crate=capsule-emit-artifact ;;
             *) echo "::error::$tagged is not a crate this workflow publishes"; exit 1 ;;
           esac
+          # The old names' final notice crates live in their own workspace, in a directory of their published name.
+          case "$tagged" in moved-*) root=rust-capsule-emit; tagged="$crate" ;; esac
           git fetch --no-tags origin main
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main"; exit 1
           fi
           echo "crate=$crate" >> "$GITHUB_OUTPUT"
+          echo "root=$root" >> "$GITHUB_OUTPUT"
           echo "dir=$tagged" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: The tag version is the Cargo.toml version, and not yet on crates.io
+        working-directory: ${{ steps.tag.outputs.root }}
         env:
           CRATE: ${{ steps.tag.outputs.crate }}
           VERSION: ${{ steps.tag.outputs.version }}
@@ -104,16 +121,19 @@ jobs:
       # crates.io checks keywords, categories, description, license and
       # repository at upload; `cargo publish --dry-run` does not.
       - name: Crate metadata meets crates.io's publish rules
+        working-directory: ${{ steps.tag.outputs.root }}
         env:
           DIR: ${{ steps.tag.outputs.dir }}
-        run: python3 ../.github/scripts/check_crate_metadata.py "$DIR/Cargo.toml"
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/check_crate_metadata.py" "$DIR/Cargo.toml"
 
       - name: Package contents
+        working-directory: ${{ steps.tag.outputs.root }}
         env:
           CRATE: ${{ steps.tag.outputs.crate }}
         run: cargo package --locked --list -p "$CRATE"
 
       - name: Publish dry run (no upload)
+        working-directory: ${{ steps.tag.outputs.root }}
         env:
           CRATE: ${{ steps.tag.outputs.crate }}
         run: cargo publish --locked --dry-run -p "$CRATE"
@@ -140,6 +160,7 @@ jobs:
         uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
 
       - name: Publish
+        working-directory: ${{ needs.check.outputs.root }}
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           CRATE: ${{ needs.check.outputs.crate }}
