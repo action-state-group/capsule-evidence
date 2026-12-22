@@ -77,7 +77,7 @@ this record.
 ```sh record
 capsulectl --profile "$ORG" publish --counterparty "$(cat exchange/$PEER.pub)" \
   --request booking.json > "$ORG/publish.json"
-capsulectl --profile "$ORG" cll checkpoint create
+capsulectl --profile "$ORG" cll checkpoint create > /dev/null
 python3 -c 'import json,sys; print(json.load(sys.stdin)["capsule_id"])' \
   < "$ORG/publish.json" > "exchange/$ORG.record"
 cat "$ORG/publish.json"
