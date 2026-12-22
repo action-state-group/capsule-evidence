@@ -233,3 +233,15 @@ func TestKeepReplyReplacesAnExpiredEntryWithAFreshFileTime(t *testing.T) {
 	assert.True(t, current)
 	assert.Equal(t, "b", kept.RequestDigest)
 }
+
+// A reply still kept is not removed because its file time is old.
+func TestKeepReplyKeepsACurrentEntryWithAnOldFileTime(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "replies")
+	start := time.Now()
+	current := filepath.Join(dir, "current.json")
+	require.NoError(t, keepReply(current, storedReply{RequestDigest: "a", StoredAt: start}))
+	old := start.Add(-2 * signedReplyKept)
+	require.NoError(t, os.Chtimes(current, old, old))
+	require.NoError(t, keepReply(filepath.Join(dir, "next.json"), storedReply{RequestDigest: "b", StoredAt: start}))
+	assert.FileExists(t, current)
+}
