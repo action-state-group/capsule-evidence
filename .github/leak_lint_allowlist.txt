@@ -38,6 +38,7 @@ assert.NoFileExists(t, filepath.Join(f.dir, "inbox", junk.ID+".request"))
 "mailbox":     {{"Ask:", []string{"ask", "inbox", "poll", "reply"}}, {"Expert:", []string{"key"}}},
 "mailbox inbox": "ask", "mailbox reply": "ask", "countersign request": "ask",
 | ask | `mailbox inbox` | `--mailbox-key FILE --nostr-relay URL --out-dir DIR` | When you are the party being asked, read the requests addressed to your mailbox; it sends the relay your mailbox public key ("Before you send"). Each answer is produced by whatever keeps your log; this skill has no command that composes one. | (no capsule — reading requests is local inspection) | not consequential — no capsule |
+| ask | `mailbox inbox` | `--mailbox-key FILE --nostr-relay URL --out-dir DIR` | When you are the party being asked, read the requests addressed to your mailbox; it sends the relay your mailbox public key ("Before you send"). Each answer is produced by whatever keeps your log: `respond` on a --log store profile, or that log plugin's own command. | (no capsule — reading requests is local inspection) | not consequential — no capsule |
 - **not consequential** — `commitment find`, `mailbox poll`, `mailbox inbox`, `verify`, `countersign verify`, `cll list`, `get`, `bundle`: each runs, and that is the end of it —
 For `mailbox reply`, the working directory is the one `mailbox inbox` wrote:
 | `mailbox inbox` | your mailbox public key | the relay you name |
