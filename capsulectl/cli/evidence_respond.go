@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/capsule-evidence/go/httpsig"
@@ -32,6 +33,10 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 		return InputErrorActions("profile "+p.Name+" keeps its log in the capsulectl-"+p.LogPlugin()+" plugin: answer with that plugin's respond (`capsulectl "+p.LogPlugin()+" --help`)", actionHelp)
 	case p.LogOwner() != LogStore:
 		return InputError(cannotAnswer(p))
+	}
+	// Refused before anything is answered or recorded.
+	if err := outputNotTaken(in.Output); err != nil {
+		return err
 	}
 	headPath, _ := c.Flags().GetString("request-head")
 	targetURI, _ := c.Flags().GetString("target-uri")
@@ -192,6 +197,16 @@ func printReply(c *cobra.Command, output string, reply []byte, result EvidenceRe
 		return errors.Join(err, Output(c, result))
 	}
 	return Output(c, result)
+}
+
+// outputNotTaken refuses an --output that exists, naming it: a reply or a
+// request is never written over another file. A path that cannot be written
+// for another reason is found when it is written, and the bytes are printed.
+func outputNotTaken(path string) error {
+	if _, err := os.Lstat(path); err == nil {
+		return InputError(path + " exists: --output is a new file, never written over another")
+	}
+	return nil
 }
 
 // checkIdentity holds a party's identity to one form wherever it is given:

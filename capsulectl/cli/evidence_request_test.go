@@ -101,3 +101,22 @@ func TestStoreProfileRefusesARequestItWouldSendDifferently(t *testing.T) {
 	}
 	assert.Equal(t, before, r.records(t))
 }
+
+// An --output that exists is refused by name, before anything is recorded.
+func TestStoreProfileRefusesAnExistingOutput(t *testing.T) {
+	r := newStoreRig(t)
+	r.run(t, "cll", "checkpoint", "create")
+	path, taken := filepath.Join(r.dir, "ask.json"), filepath.Join(r.dir, "taken")
+	require.NoError(t, os.WriteFile(path, []byte(`{"subject":{"full_history":null},"coverage":{"min_freshness":1}}`), 0o600))
+	require.NoError(t, os.WriteFile(taken, []byte("x"), 0o600))
+	before := r.records(t)
+	for _, args := range [][]string{
+		{"request", "--request", path, "--responder", "seller"},
+		{"respond", "--request", path},
+	} {
+		_, err := invoke(t, "", append(args, "--profile", r.p.Name, "--output", taken)...)
+		require.ErrorIs(t, err, ErrInput, args[0])
+		assert.Contains(t, SafeError(err), taken, args[0])
+	}
+	assert.Equal(t, before, r.records(t))
+}
