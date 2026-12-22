@@ -168,8 +168,8 @@ python3 -c 'import json,sys; print("outcome:", json.load(sys.stdin)["outcome"])'
 
 The reply is checked against the two keys you got from the other organization.
 The whole answer is in `$ORG/verified.json`. `outcome: artifact` is their record,
-`outcome: refusal` is their signed "no". A refusal is a valid reply, so this step doesn't fail. There is then no record to
-compare in step 6.
+`outcome: refusal` is their signed "no". A refusal is a valid reply, so this step doesn't fail. There is
+then no record to compare in step 6.
 
 If the answer doesn't verify, you see an error from `capsulectl` or
 `outcome: artifact_verification_failed`. Don't go on to step 6. Ask again (step 4)
