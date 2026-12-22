@@ -161,12 +161,12 @@ capsulectl --profile "$ORG" request \
   --response "$ORG/reply.json" \
   --responder-key "$(cat exchange/$PEER.pub)" \
   --responder-checkpoint-key "$(cat exchange/$PEER.checkpoint.pub)" > "$ORG/verified.json"
-cat "$ORG/verified.json"
+python3 -c 'import json,sys; print("outcome:", json.load(sys.stdin)["outcome"])' < "$ORG/verified.json"
 ```
 
 The reply is checked against the two keys you got from the other organization.
-Look at the `outcome`: `artifact` is their record, `refusal` is their signed
-"no". A refusal is a valid reply, so no command fails on it.
+The whole answer is in `$ORG/verified.json`. `outcome: artifact` is their record,
+`outcome: refusal` is their signed "no". A refusal is a valid reply, so no command fails on it.
 An answer that does not verify fails the command. Ask again (step 4) before you
 retry: one request takes one answer.
 
@@ -174,7 +174,8 @@ retry: one request takes one answer.
 
 ```sh show
 python3 show.py "$ORG/verified.json" "$ORG/publish.json"
-capsulectl --profile "$ORG" get --capsule-id "$(python3 -c 'import json,sys; print(json.load(sys.stdin)["sealed_id"])' < "$ORG/publish.json")"
+capsulectl --profile "$ORG" get --capsule-id "$(python3 -c 'import json,sys; print(json.load(sys.stdin)["sealed_id"])' < "$ORG/publish.json")" \
+  | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["artifacts"][0]["content"], indent=2))'
 ```
 
 The first command says whether their record cites the booking you recorded. The
