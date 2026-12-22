@@ -52,7 +52,7 @@ type EvidenceRequestResult struct {
 // EvidenceRequestCommand is `request`: its flags and the checks on what it
 // reads, then run on the selected profile.
 func EvidenceRequestCommand(run func(c *cobra.Command, p Profile, in EvidenceRequestInput) error) *cobra.Command {
-	cmd := &cobra.Command{Use: "request", Short: "Ask a party for evidence, or record its answer or its absence (each is a signed book record)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	cmd := &cobra.Command{Use: "request", Short: "Ask a party for evidence, then record its answer, or that none came (each is a signed record)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e

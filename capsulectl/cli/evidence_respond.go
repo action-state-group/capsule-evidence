@@ -13,7 +13,9 @@ import (
 // (LogStore). A plugin-kept profile's line is run in its plugin, which has its
 // own `respond`.
 func coreRespondCommand() *cobra.Command {
-	return ownerRouted(EvidenceRespondCommand(coreRespond))
+	cmd := EvidenceRespondCommand(coreRespond)
+	cmd.Long = cmd.Short + "\n\nA malformed or unauthenticated request is refused but not recorded, so no record_id is printed."
+	return ownerRouted(cmd)
 }
 
 func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err error) {
