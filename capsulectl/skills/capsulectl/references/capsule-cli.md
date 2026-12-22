@@ -292,7 +292,7 @@ holds a record and the buyer asks for it. Both exchange their signing and
 checkpoint public keys beforehand, by a channel they trust.
 
 ```sh
-# Seller: record something for the buyer, who alone can then ask for it, and
+# Seller: record something for the buyer, who alone can then get it, and
 # sign what the log now holds.
 capsulectl publish --profile seller --request SEAL.json --counterparty BUYER_SIGNING_KEY
 capsulectl cll checkpoint create --profile seller
@@ -499,7 +499,7 @@ the commitment names, add `--relay-map wss://NAME=ws://HOST:PORT`.
 **When you are asked** (also under "Before you send"): `mailbox inbox --mailbox-key FILE --nostr-relay URL
 --out-dir DIR` writes each request to a file. Whatever keeps your log produces
 the signed answer or refusal: on a `--log store` profile `capsulectl respond`
-(below), on a plugin's profile that plugin's `respond`, read from its skill; send it with `mailbox reply --mailbox-key FILE --event
+(above), on a plugin's profile that plugin's `respond`, read from its skill; send it with `mailbox reply --mailbox-key FILE --event
 DIR/ID.event.json --reply ANSWER.json`, behind `record action`.
 
 **Countersignature:** `countersign request --profile NAME --service URL
