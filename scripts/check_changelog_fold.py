@@ -80,7 +80,11 @@ def main(argv: list[str]) -> int:
     root = Path(args[0] if args else ".").resolve()
     if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise SystemExit("check_changelog_fold: shallow clone; fetch full history (fetch-depth: 0)")
-    lines = set((root / CHANGELOG).read_text(encoding="utf-8").splitlines())
+    # The changelog of what is about to be tagged, not of the working tree.
+    changelog = (
+        git(root, "show", f"{releasing}:{CHANGELOG}") if releasing else (root / CHANGELOG).read_text(encoding="utf-8")
+    )
+    lines = set(changelog.splitlines())
     missing = {h: p for h, p in release_fragments(root, releasing).items() if h not in lines}
     for heading, paths in sorted(missing.items()):
         print(

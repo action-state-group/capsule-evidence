@@ -90,6 +90,12 @@ class FoldCheck(unittest.TestCase):
         self.commit()
         self.assertEqual(self.run_check("--releasing", "HEAD")[0], 0)
 
+    def test_releasing_reads_the_changelog_of_that_commit(self) -> None:
+        self.fragment("a.md", HEAD_A)
+        self.commit("v1.0.0")
+        self.write_changelog(HEAD_A)  # folded in the working tree only
+        self.assertEqual(self.run_check("--releasing", "HEAD")[0], 1)
+
     def test_fragment_deleted_after_release_is_still_checked(self) -> None:
         self.fragment("a.md", HEAD_A)
         self.commit("v1.0.0")
