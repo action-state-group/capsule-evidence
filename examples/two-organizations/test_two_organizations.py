@@ -95,9 +95,6 @@ def recorded(tmp_path_factory):
 def orgs(recorded):
     """Both servers running, and each organization's ask verified."""
     work, ports, a, b = recorded
-    # Temporary, while #1087 is unmerged: remove before this example merges.
-    if "--request-head" not in subprocess.run(["capsulectl", "respond", "--help"], capture_output=True, text=True).stdout:
-        pytest.skip("this capsulectl has no `respond --request-head` yet (#1087): the HTTP steps are NOT RUN")
     servers = [
         # `exec`, so that terminating the process stops the server, not only its shell.
             subprocess.Popen(["sh", "-c", BLOCKS["serve"].replace("python3 ", "exec python3 ")], cwd=work, env=o.env, stdin=subprocess.DEVNULL)
