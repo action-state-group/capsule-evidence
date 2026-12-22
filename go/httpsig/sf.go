@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-package ucp
+// Package httpsig is the HTTP Message Signature (RFC 9421) with a SHA-256
+// Content-Digest (RFC 9530) that authenticates the sender of an Evidence
+// Request over HTTP, and the RFC 8941 Structured Field parser it reads
+// headers with.
+package httpsig
 
 import (
 	"encoding/base64"
@@ -15,34 +19,39 @@ import (
 // Token, Byte Sequence and Boolean. Decimals are not used by RFC 9421,
 // RFC 9530 or UCP's headers and are refused.
 
-type sfParam struct {
-	key string
-	val any // int64, string, sfToken, []byte, bool
+// Param is one parameter of an Item or an Inner List.
+type Param struct {
+	Key string
+	Val any // int64, string, Token, []byte, bool
 }
 
-type sfToken string
+// Token is a bare Token, as distinct from a String.
+type Token string
 
-type sfItem struct {
-	val    any
-	params []sfParam
+// Item is a bare item with its parameters.
+type Item struct {
+	Val    any
+	Params []Param
 }
 
-type sfMember struct {
-	key    string
-	item   *sfItem   // set for an Item member
-	inner  []sfItem  // set for an Inner List member
-	params []sfParam // the Inner List's parameters
-	isList bool
+// Member is one member of a Dictionary.
+type Member struct {
+	Key    string
+	Item   *Item   // set for an Item member
+	Inner  []Item  // set for an Inner List member
+	Params []Param // the Inner List's parameters
+	IsList bool
 }
 
-func (m sfMember) param(name string) (any, bool) {
-	ps := m.params
-	if !m.isList && m.item != nil {
-		ps = m.item.params
+// Param is the named parameter of the member's Inner List or Item.
+func (m Member) Param(name string) (any, bool) {
+	ps := m.Params
+	if !m.IsList && m.Item != nil {
+		ps = m.Item.Params
 	}
 	for _, p := range ps {
-		if p.key == name {
-			return p.val, true
+		if p.Key == name {
+			return p.Val, true
 		}
 	}
 	return nil, false
@@ -74,22 +83,22 @@ func (p *sfParser) skipOWS() {
 	}
 }
 
-// parseSFDictionary parses a Dictionary field value (RFC 8941 §4.2.2). A
+// ParseDictionary parses a Dictionary field value (RFC 8941 §4.2.2). A
 // repeated key keeps its last value, as the RFC says, and its first position.
-func parseSFDictionary(s string) ([]sfMember, error) {
+func ParseDictionary(s string) ([]Member, error) {
 	p := &sfParser{s: strings.Trim(s, " ")}
-	var out []sfMember
+	var out []Member
 	for !p.eof() {
 		key, err := p.key()
 		if err != nil {
 			return nil, err
 		}
-		m := sfMember{key: key}
+		m := Member{Key: key}
 		if p.peek() == '=' {
 			p.i++
 			if p.peek() == '(' {
-				m.isList = true
-				if m.inner, m.params, err = p.innerList(); err != nil {
+				m.IsList = true
+				if m.Inner, m.Params, err = p.innerList(); err != nil {
 					return nil, err
 				}
 			} else {
@@ -97,18 +106,18 @@ func parseSFDictionary(s string) ([]sfMember, error) {
 				if err != nil {
 					return nil, err
 				}
-				m.item = &it
+				m.Item = &it
 			}
 		} else {
 			params, err := p.params()
 			if err != nil {
 				return nil, err
 			}
-			m.item = &sfItem{val: true, params: params}
+			m.Item = &Item{Val: true, Params: params}
 		}
 		replaced := false
 		for j := range out {
-			if out[j].key == key {
+			if out[j].Key == key {
 				out[j], replaced = m, true
 			}
 		}
@@ -143,9 +152,9 @@ func (p *sfParser) key() (string, error) {
 	return p.s[start:p.i], nil
 }
 
-func (p *sfParser) innerList() ([]sfItem, []sfParam, error) {
+func (p *sfParser) innerList() ([]Item, []Param, error) {
 	p.i++ // (
-	var items []sfItem
+	var items []Item
 	for !p.eof() {
 		p.skipSP()
 		if p.peek() == ')' {
@@ -165,17 +174,17 @@ func (p *sfParser) innerList() ([]sfItem, []sfParam, error) {
 	return nil, nil, errors.New("unterminated inner list")
 }
 
-func (p *sfParser) item() (sfItem, error) {
+func (p *sfParser) item() (Item, error) {
 	v, err := p.bare()
 	if err != nil {
-		return sfItem{}, err
+		return Item{}, err
 	}
 	params, err := p.params()
-	return sfItem{val: v, params: params}, err
+	return Item{Val: v, Params: params}, err
 }
 
-func (p *sfParser) params() ([]sfParam, error) {
-	var out []sfParam
+func (p *sfParser) params() ([]Param, error) {
+	var out []Param
 	for p.peek() == ';' {
 		p.i++
 		p.skipSP()
@@ -192,12 +201,12 @@ func (p *sfParser) params() ([]sfParam, error) {
 		}
 		replaced := false
 		for j := range out {
-			if out[j].key == k {
-				out[j].val, replaced = v, true
+			if out[j].Key == k {
+				out[j].Val, replaced = v, true
 			}
 		}
 		if !replaced {
-			out = append(out, sfParam{k, v})
+			out = append(out, Param{Key: k, Val: v})
 		}
 	}
 	return out, nil
@@ -278,26 +287,26 @@ func (p *sfParser) bare() (any, error) {
 			}
 			p.i++
 		}
-		return sfToken(p.s[start:p.i]), nil
+		return Token(p.s[start:p.i]), nil
 	}
 	return nil, fmt.Errorf("unexpected %q at %d", c, p.i)
 }
 
-// serializeInnerList writes an Inner List with its parameters (RFC 8941
+// SerializeInnerList writes an Inner List with its parameters (RFC 8941
 // §4.1.1.1), as RFC 9421 §2.3 writes @signature-params.
-func serializeInnerList(items []sfItem, params []sfParam) (string, error) {
+func SerializeInnerList(items []Item, params []Param) (string, error) {
 	var b strings.Builder
 	b.WriteByte('(')
 	for i, it := range items {
 		if i > 0 {
 			b.WriteByte(' ')
 		}
-		s, err := serializeBare(it.val)
+		s, err := SerializeBare(it.Val)
 		if err != nil {
 			return "", err
 		}
 		b.WriteString(s)
-		if err := writeParams(&b, it.params); err != nil {
+		if err := writeParams(&b, it.Params); err != nil {
 			return "", err
 		}
 	}
@@ -306,14 +315,14 @@ func serializeInnerList(items []sfItem, params []sfParam) (string, error) {
 	return b.String(), err
 }
 
-func writeParams(b *strings.Builder, params []sfParam) error {
+func writeParams(b *strings.Builder, params []Param) error {
 	for _, p := range params {
 		b.WriteByte(';')
-		b.WriteString(p.key)
-		if v, ok := p.val.(bool); ok && v {
+		b.WriteString(p.Key)
+		if v, ok := p.Val.(bool); ok && v {
 			continue
 		}
-		s, err := serializeBare(p.val)
+		s, err := SerializeBare(p.Val)
 		if err != nil {
 			return err
 		}
@@ -323,13 +332,14 @@ func writeParams(b *strings.Builder, params []sfParam) error {
 	return nil
 }
 
-func serializeBare(v any) (string, error) {
+// SerializeBare writes one bare item (RFC 8941 §4.1.3.1).
+func SerializeBare(v any) (string, error) {
 	switch t := v.(type) {
 	case int64:
 		return strconv.FormatInt(t, 10), nil
 	case string:
 		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(t) + `"`, nil
-	case sfToken:
+	case Token:
 		return string(t), nil
 	case []byte:
 		return ":" + base64.StdEncoding.EncodeToString(t) + ":", nil

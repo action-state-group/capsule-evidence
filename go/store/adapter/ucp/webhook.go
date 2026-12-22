@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/action-state-group/capsule-evidence/go/httpsig"
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
 	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
@@ -144,9 +145,9 @@ func (h *httpRequest) pathQuery() (path, query string, hasQuery bool, err error)
 // componentValue derives one covered component (RFC 9421 §2.1, §2.2). A
 // component with parameters, or a derived component other than these, is
 // not supported.
-func (h *httpRequest) componentValue(c sfItem) (string, error) {
-	name, _ := c.val.(string)
-	if len(c.params) > 0 {
+func (h *httpRequest) componentValue(c httpsig.Item) (string, error) {
+	name, _ := c.Val.(string)
+	if len(c.Params) > 0 {
 		return "", fmt.Errorf("component %q has parameters, which this verifier does not support", name)
 	}
 	if h.status != "" {
@@ -292,26 +293,26 @@ func checkWebhook(raw []byte, policy adapter.TrustPolicy) []adapter.PropertyResu
 }
 
 // signatureHeaders parses Signature-Input and Signature.
-func signatureHeaders(h *httpRequest) ([]string, map[string]sfMember, map[string]sfMember, error) {
+func signatureHeaders(h *httpRequest) ([]string, map[string]httpsig.Member, map[string]httpsig.Member, error) {
 	if !h.has("signature-input") || !h.has("signature") {
 		return nil, nil, nil, errors.New("the request carries no Signature-Input and Signature")
 	}
-	in, err := parseSFDictionary(h.value("signature-input"))
+	in, err := httpsig.ParseDictionary(h.value("signature-input"))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("malformed Signature-Input: %v", err)
 	}
-	sg, err := parseSFDictionary(h.value("signature"))
+	sg, err := httpsig.ParseDictionary(h.value("signature"))
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("malformed Signature: %v", err)
 	}
-	inputs, sigs := map[string]sfMember{}, map[string]sfMember{}
+	inputs, sigs := map[string]httpsig.Member{}, map[string]httpsig.Member{}
 	var labels []string
 	for _, m := range in {
-		labels = append(labels, m.key)
-		inputs[m.key] = m
+		labels = append(labels, m.Key)
+		inputs[m.Key] = m
 	}
 	for _, m := range sg {
-		sigs[m.key] = m
+		sigs[m.Key] = m
 	}
 	if len(labels) == 0 {
 		return nil, nil, nil, errors.New("malformed Signature-Input: no signature")
@@ -325,15 +326,15 @@ func ucpAgentOrigin(h *httpRequest) (string, error) {
 	if !h.has("ucp-agent") {
 		return "", errNotHeld
 	}
-	d, err := parseSFDictionary(h.value("ucp-agent"))
+	d, err := httpsig.ParseDictionary(h.value("ucp-agent"))
 	if err != nil {
 		return "", fmt.Errorf("UCP-Agent is not an RFC 8941 Dictionary: %v", err)
 	}
 	for _, m := range d {
-		if m.key != "profile" || m.isList {
+		if m.Key != "profile" || m.IsList {
 			continue
 		}
-		s, ok := m.item.val.(string)
+		s, ok := m.Item.Val.(string)
 		if !ok {
 			return "", errors.New("UCP-Agent profile is not a string")
 		}
@@ -359,16 +360,16 @@ func digestRow(h *httpRequest) adapter.PropertyResult {
 		}
 		return row
 	}
-	d, err := parseSFDictionary(h.value("content-digest"))
+	d, err := httpsig.ParseDictionary(h.value("content-digest"))
 	if err != nil {
 		row.Status, row.Detail = adapter.Fail, "Content-Digest is not an RFC 8941 Dictionary: "+err.Error()
 		return row
 	}
 	for _, m := range d {
-		if m.key != "sha-256" || m.isList {
+		if m.Key != "sha-256" || m.IsList {
 			continue
 		}
-		got, ok := m.item.val.([]byte)
+		got, ok := m.Item.Val.([]byte)
 		if !ok {
 			break
 		}
@@ -385,13 +386,13 @@ func digestRow(h *httpRequest) adapter.PropertyResult {
 }
 
 // checkLabel reports rows components..signature for one signature label.
-func checkLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMember, origin string, agentErr error, policy adapter.TrustPolicy) []adapter.PropertyResult {
+func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string]httpsig.Member, origin string, agentErr error, policy adapter.TrustPolicy) []adapter.PropertyResult {
 	var out []adapter.PropertyResult
 	add := func(p string, st adapter.Status, m, d string) {
 		out = append(out, adapter.PropertyResult{Property: p, Status: st, Method: m, Detail: d})
 	}
 	at := "signature " + label + ": "
-	if !in.isList {
+	if !in.IsList {
 		add(PropWebhookComponents, adapter.Fail, methodComponents, at+"Signature-Input member is not an inner list")
 		add(PropWebhookCoverage, adapter.NotChecked, methodCoverage, at+"no covered components")
 		out = append(out, digestRow(h))
@@ -405,8 +406,8 @@ func checkLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMem
 	values := map[string]string{}
 	var unsupported error
 	dup := false
-	for _, c := range in.inner {
-		name, ok := c.val.(string)
+	for _, c := range in.Inner {
+		name, ok := c.Val.(string)
 		if !ok {
 			unsupported = errors.New("a component identifier is not a string")
 			continue
@@ -462,7 +463,7 @@ func checkLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMem
 	out = append(out, digestRow(h))
 
 	// ucp.webhook.key
-	kidV, _ := in.param("keyid")
+	kidV, _ := in.Param("keyid")
 	kid, _ := kidV.(string)
 	var pub crypto.PublicKey
 	var keyRow adapter.PropertyResult
@@ -480,7 +481,7 @@ func checkLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMem
 	out = append(out, keyRow)
 
 	// ucp.webhook.signature
-	tagV, _ := in.param("tag")
+	tagV, _ := in.Param("tag")
 	tag, _ := tagV.(string)
 	algName, hash := "", crypto.Hash(0)
 	switch k := pub.(type) {
@@ -497,8 +498,8 @@ func checkLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMem
 	sm := methodWebhookSignature(algName)
 	sigMember, haveSig := sigs[label]
 	var sigBytes []byte
-	if haveSig && !sigMember.isList {
-		sigBytes, _ = sigMember.item.val.([]byte)
+	if haveSig && !sigMember.IsList {
+		sigBytes, _ = sigMember.Item.Val.([]byte)
 	}
 	switch {
 	case tag != "" && tag != "web-bot-auth":
@@ -516,7 +517,7 @@ func checkLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMem
 	case algName == "":
 		add(PropWebhookSignature, adapter.NotChecked, sm, at+"the key's curve is not one this verifier implements for RFC 9421")
 	default:
-		if a, ok := in.param("alg"); ok && a != algName {
+		if a, ok := in.Param("alg"); ok && a != algName {
 			add(PropWebhookSignature, adapter.Fail, sm, fmt.Sprintf("%salg parameter %v does not match the key (%s)", at, a, algName))
 			break
 		}
@@ -554,11 +555,11 @@ func mustKeySet(policy adapter.TrustPolicy) keySet {
 }
 
 // signatureBase builds the RFC 9421 §2.5 signature base.
-func signatureBase(in sfMember, values map[string]string) (string, error) {
+func signatureBase(in httpsig.Member, values map[string]string) (string, error) {
 	var b strings.Builder
-	for _, c := range in.inner {
-		name := c.val.(string)
-		id, err := serializeBare(name)
+	for _, c := range in.Inner {
+		name := c.Val.(string)
+		id, err := httpsig.SerializeBare(name)
 		if err != nil {
 			return "", err
 		}
@@ -568,7 +569,7 @@ func signatureBase(in sfMember, values map[string]string) (string, error) {
 		}
 		b.WriteString(id + ": " + v + "\n")
 	}
-	params, err := serializeInnerList(in.inner, in.params)
+	params, err := httpsig.SerializeInnerList(in.Inner, in.Params)
 	if err != nil {
 		return "", err
 	}
