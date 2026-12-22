@@ -261,3 +261,18 @@ func digestHex(b []byte) string {
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
+
+// An interrupted append leaves a torn last line in the log journal: `store
+// init` repairs it, as it does for a cll profile.
+func TestStoreInitRepairsATornLog(t *testing.T) {
+	r := newStoreRig(t)
+	journal, err := os.OpenFile(storeLogPath(r.p), os.O_APPEND|os.O_WRONLY, 0)
+	require.NoError(t, err)
+	_, err = journal.WriteString(`{"torn`)
+	require.NoError(t, err)
+	require.NoError(t, journal.Close())
+	_, err = invoke(t, "", "publish", "--profile", r.p.Name, "--request", r.request)
+	require.Error(t, err)
+	r.run(t, "store", "init")
+	assert.Equal(t, "appended", r.run(t, "publish", "--request", r.request)["state"])
+}

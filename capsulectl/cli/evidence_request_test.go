@@ -83,3 +83,21 @@ func decodeOut(t *testing.T, out string) map[string]any {
 	require.NoError(t, json.NewDecoder(strings.NewReader(out)).Decode(&result), out)
 	return result
 }
+
+// A request file that names another profile, or carries a member the request
+// would not be sent with, is refused and nothing is written.
+func TestStoreProfileRefusesARequestItWouldSendDifferently(t *testing.T) {
+	r := newStoreRig(t)
+	before := r.records(t)
+	for name, request := range map[string]string{
+		"another profile": `{"profile":"evidence-interop/1","subject":{"full_history":null},"coverage":{"min_freshness":1}}`,
+		"an extension":    `{"audience":"x","subject":{"full_history":null},"coverage":{"min_freshness":1}}`,
+	} {
+		path, sent := filepath.Join(r.dir, "ask.json"), filepath.Join(r.dir, "sent")
+		require.NoError(t, os.WriteFile(path, []byte(request), 0o600))
+		_, err := invoke(t, "", "request", "--profile", r.p.Name, "--request", path, "--responder", "seller", "--output", sent)
+		require.ErrorIs(t, err, ErrInput, name)
+		assert.NoFileExists(t, sent, name)
+	}
+	assert.Equal(t, before, r.records(t))
+}

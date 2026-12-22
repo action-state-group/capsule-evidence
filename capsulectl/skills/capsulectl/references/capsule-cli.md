@@ -285,38 +285,43 @@ refuse before writing or recording anything.
 ## Ask and answer on a store profile
 
 A profile made with `--log store` keeps its own log and needs no plugin. Each
-party is named by its Ed25519 public key, 64 lowercase hex characters.
+party is named by its Ed25519 public key, 64 lowercase hex characters: the
+`public_key` that `key generate` printed for its signing key. Below, `buyer`
+and `seller` are two parties' profiles, each on its own machine; the seller
+holds a record and the buyer asks for it. Both exchange their signing and
+checkpoint public keys beforehand, by a channel they trust.
 
 ```sh
-# Record something for the other party, who alone can then ask for it.
-capsulectl publish --profile NAME --request SEAL.json --counterparty THEIR_KEY
-# Sign what the log holds now, before answering about it.
-capsulectl cll checkpoint create --profile NAME
+# Seller: record something for the buyer, who alone can then ask for it, and
+# sign what the log now holds.
+capsulectl publish --profile seller --request SEAL.json --counterparty BUYER_SIGNING_KEY
+capsulectl cll checkpoint create --profile seller
 ```
 
-`publish` prints `capsule_id`, the id to ask for, and `sealed_id`, the id of
-the capsule in the request file, which the record cites.
+`publish` prints `capsule_id`, the id to ask for (give it to the buyer), and
+`sealed_id`, the id of the capsule in the request file, which the record cites.
 
 ```sh
-# Ask: the file is the request map; the profile and a nonce are added.
-capsulectl request --profile NAME --request ASK.json --responder THEM --output REQUEST
-# Answer a request you received, from the sender you authenticated.
-capsulectl respond --profile NAME --request REQUEST --requester THEIR_KEY --output REPLY
-# Check the answer under the keys you hold for them.
-capsulectl request --profile NAME --for ASK_RECORD_ID --response REPLY \
-  --responder-key THEIR_SIGNING_KEY --responder-checkpoint-key THEIR_CHECKPOINT_KEY
+# Buyer: write the request, and send the file REQUEST to the seller.
+capsulectl request --profile buyer --request ASK.json --responder seller --output REQUEST
+# Seller: answer it, and send the file REPLY back.
+capsulectl respond --profile seller --request REQUEST --requester BUYER_SIGNING_KEY --output REPLY
+# Buyer: check the answer under the seller's two keys.
+capsulectl request --profile buyer --for ASK_RECORD_ID --response REPLY \
+  --responder-key SELLER_SIGNING_KEY --responder-checkpoint-key SELLER_CHECKPOINT_KEY
 ```
 
 `ASK.json` for one record is
-`{"subject":{"record":"RECORD_ID"},"coverage":{"min_freshness":1}}`, and
+`{"subject":{"record":"CAPSULE_ID"},"coverage":{"min_freshness":1}}`, and
 `ASK_RECORD_ID` is the `record_id` the ask printed. `--requester` is the
-identity you authenticated on the channel; without it only public subjects are
-answered. A request has one outcome: an answer under another signing key, or to
-another request, is refused and not recorded; a signed answer that fails a
-check, such as a wrong checkpoint key, is recorded as
+identity the seller authenticated on the channel; without it only public
+subjects are answered. A request has one outcome: an answer under another
+signing key, or to another request, is refused and not recorded; a signed
+answer that fails a check, such as a wrong checkpoint key, is recorded as
 `artifact_verification_failed`, so take both keys from the source you trust
-before checking. A verified record answer prints the record as `capsule`.
-`outcome` `refusal` with a `reason` is a signed no.
+before checking. A verified record answer prints the record as `capsule`; a
+`not_checked` member names checks that answer's form left out, so do not report
+those as proven. `outcome` `refusal` with a `reason` is a signed no.
 
 ## Disclose
 
@@ -345,6 +350,20 @@ hold or a log kept by a plugin that does not support it yet. It refuses when no 
 checkpoint is part of this step and needs the profile's checkpoint key.
 `bundle --profile NAME --root CAPSULE_ID --out FILE` writes the same bundle
 without originals and records no disclosure.
+
+**On a `--log store` profile the two differ.** `disclose` carries in full only
+the root and the records it cites; the others travel as records that prove
+membership. Each record it discloses carries its header, which **names the
+counterparty it was published for**, and its originals under
+`.extensions["evidencebook/payloads"]`, base64. `--suppress` and
+`--attach-input-originals` are refused. `bundle` leaves headers and originals
+out, and like `disclose` appends a record of its own. Before sending, show the
+person both members:
+
+```sh
+jq '.disclosures' BUNDLE.json
+jq -r '.extensions["evidencebook/payloads"][]?' BUNDLE.json | while read -r p; do printf '%s' "$p" | base64 -d; echo; done
+```
 
 ## Before you send
 

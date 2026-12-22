@@ -92,11 +92,9 @@ func (storeBackend) Init(_ context.Context, p Profile) error {
 	if err := os.MkdirAll(storeDir(p), 0o700); err != nil {
 		return err
 	}
-	if _, err := os.Stat(storeLogPath(p)); errors.Is(err, os.ErrNotExist) {
-		return clljsonl.Init(storeLogPath(p))
-	} else {
-		return err
-	}
+	// Init on an existing journal checks it and repairs a torn final line, the
+	// recovery an interrupted write needs.
+	return clljsonl.Init(storeLogPath(p))
 }
 
 // Open opens the profile's Book. The log journal is opened first: it takes an
@@ -253,9 +251,9 @@ func storeCommit(committed evidencestore.Record, err error) (uint64, string, err
 	case errors.Is(err, evidencestore.ErrInvalid) || errors.Is(err, evidencestore.ErrNotFound):
 		return 0, "", Hint(ErrInput, "the record was refused: "+err.Error())
 	default:
-		// Stored but not yet committed: the next open commits it, so the
-		// same command can be retried.
-		return 0, "", errors.Join(ErrPending, err)
+		// Not reported as durably saved: this can be a write that never
+		// reached the store. Publishing the same request again is safe.
+		return 0, "", err
 	}
 }
 

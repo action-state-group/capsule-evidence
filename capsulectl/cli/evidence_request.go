@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -25,6 +26,9 @@ type coreRequestResult struct {
 	Capsule json.RawMessage `json:"capsule,omitempty"`
 	// Witness is witnessed or unwitnessed, for an artifact that verified.
 	Witness string `json:"witness,omitempty"`
+	// NotChecked names the checks a verified artifact's form left out, such as
+	// anchor_inclusion for a part of a record set.
+	NotChecked []string `json:"not_checked,omitempty"`
 }
 
 // coreRequestCommand is `request` on a profile whose log is an evidence store
@@ -86,7 +90,8 @@ func askEvidence(c *cobra.Command, s *storeLog, in EvidenceRequestInput) error {
 	if err != nil || !ok {
 		return InputError("--request is not one JSON object")
 	}
-	if _, ok = members["profile"]; !ok {
+	_, profileGiven := members["profile"]
+	if !profileGiven {
 		members["profile"] = evidencestore.ProfileID
 	}
 	if _, ok = members["nonce"]; !ok {
@@ -103,6 +108,15 @@ func askEvidence(c *cobra.Command, s *storeLog, in EvidenceRequestInput) error {
 	check := evidencerequest.ParseRequest(evidencestore.Message{Octets: octets, MediaType: evidencestore.MediaTypeJSON})
 	if check.Reason != "" {
 		return InputError("--request is not a well-formed evidence request: " + check.Why)
+	}
+	// The store writes the request from the members it reads: refuse a file it
+	// would send as something else.
+	if profileGiven && check.Request.Profile != evidencestore.ProfileID {
+		return InputError("--request: profile " + check.Request.Profile + " is not the one this command asks under: leave profile out")
+	}
+	written, err := evidencestore.EncodeRequest(check.Request, evidencestore.MediaTypeJSON)
+	if err != nil || !bytes.Equal(written, octets) {
+		return InputError("--request has a member this command cannot send: keep subject, coverage, derivation, deadline, nonce, route and profile")
 	}
 	sent, err := s.book.Request(c.Context(), check.Request, in.Responder)
 	if err != nil {
@@ -133,7 +147,7 @@ func checkAnswer(c *cobra.Command, s *storeLog, in EvidenceRequestInput, witness
 	if err = json.Unmarshal(record.Header.Statement, &st); err != nil {
 		return err
 	}
-	result := coreRequestResult{EvidenceRequestResult: EvidenceRequestResult{RecordID: record.RecordID, RequestDigest: st.RequestDigest, Outcome: st.Outcome, Reason: st.Reason}, Witness: st.Witness}
+	result := coreRequestResult{EvidenceRequestResult: EvidenceRequestResult{RecordID: record.RecordID, RequestDigest: st.RequestDigest, Outcome: st.Outcome, Reason: st.Reason}, Witness: st.Witness, NotChecked: st.NotChecked}
 	if st.Outcome == evidencestore.OutcomeArtifact {
 		parsed, err := evidencestore.ParseReply(reply)
 		if err != nil {
