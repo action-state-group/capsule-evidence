@@ -314,8 +314,10 @@ verbs:
     when: >-
       Build an Evidence Bundle that carries no originals, for a
       countersignature or a check by someone else, on a profile whose log
-      capsulectl keeps. Needs a checkpoint that covers the record.
-    emits: (no capsule — writing a local file from the log)
+      capsulectl keeps. Needs a checkpoint that covers the record. On a --log
+      store profile see "Disclose" in references/capsule-cli.md: some record
+      headers still travel, and the store records that it wrote the bundle.
+    emits: (no capsule — writing a local file from the log; a --log store profile records it)
     emission_mode: not-consequential
 
   - name: disclose
@@ -325,9 +327,10 @@ verbs:
     when: >-
       Build an Evidence Bundle that carries originals, to hand to someone else.
       It holds the whole log up to the latest checkpoint with those records'
-      originals, not only the root's: have a person review the written file
-      and say yes to sending it before it leaves the machine. Needs a
-      checkpoint that covers the record.
+      originals, not only the root's (on a --log store profile, only the root
+      and what it cites; see "Disclose" in references/capsule-cli.md): have a
+      person review the written file and say yes to sending it before it
+      leaves the machine. Needs a checkpoint that covers the record.
     emits: (a disclosure Capsule appended to the log, sealed by the verb)
     emission_mode: primary-action
 

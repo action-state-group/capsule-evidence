@@ -355,14 +355,18 @@ without originals and records no disclosure.
 the root and the records it cites; the others travel as records that prove
 membership. Each record it discloses carries its header, which **names the
 counterparty it was published for**, and its originals under
-`.extensions["evidencebook/payloads"]`, base64. `--suppress` and
-`--attach-input-originals` are refused. `bundle` leaves headers and originals
-out, and like `disclose` appends a record of its own. Before sending, show the
-person both members:
+`.extensions["evidencebook/payloads"]`, unpadded base64url. `--suppress` and
+`--attach-input-originals` are refused. `bundle` leaves out the originals and
+the headers the store holds beside a record; a record published without a
+counterparty, or added with `cll append`, carries its header inside itself, so
+that header travels in both. `bundle`, like `disclose`, appends a record of its
+own. Before sending, show the person the file's `records` and both of these:
 
 ```sh
 jq '.disclosures' BUNDLE.json
-jq -r '.extensions["evidencebook/payloads"][]?' BUNDLE.json | while read -r p; do printf '%s' "$p" | base64 -d; echo; done
+python3 -c 'import base64,json,sys
+for v in json.load(open(sys.argv[1])).get("extensions",{}).get("evidencebook/payloads",{}).values():
+    print(base64.urlsafe_b64decode(v+"==").decode("utf-8","replace"))' BUNDLE.json
 ```
 
 ## Before you send
