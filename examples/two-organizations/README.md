@@ -23,27 +23,11 @@ cd capsule-evidence/examples/two-organizations
 ## Install capsulectl
 
 No release can run these steps yet: the profile in step 1 and `capsulectl
-respond` need a newer one. Until it ships, skip the download below and build `capsulectl` from this clone of `main`, with
-Go 1.27 or later:
+respond` need a newer one. Until it ships, build `capsulectl` from this clone of
+`main`, with Go 1.27 or later:
 
 ```bash
-(cd ../../capsulectl && go build -o capsulectl ./cmd/capsulectl && sudo mv capsulectl /usr/local/bin/)
-```
-
-Download the latest `capsulectl/v*` release from the
-[releases page](https://github.com/action-state-group/capsule-evidence/releases)
-for your platform, together with `SHA256SUMS`, then check it and put it on your
-`PATH`. Replace `VERSION` and the platform with what you downloaded:
-
-`PLATFORM` is `darwin-arm64`, `linux-amd64` or `linux-arm64`. On macOS, use
-`shasum -a 256` in place of `sha256sum`.
-
-```bash
-VERSION=v0.0.0 PLATFORM=darwin-arm64
-sha256sum --ignore-missing -c SHA256SUMS
-chmod +x "capsulectl-$VERSION-$PLATFORM"
-sudo mv "capsulectl-$VERSION-$PLATFORM" /usr/local/bin/capsulectl
-capsulectl --version
+(cd ../../capsulectl && go build -o capsulectl ./cmd/capsulectl && sudo mkdir -p /usr/local/bin && sudo mv capsulectl /usr/local/bin/)
 ```
 
 ## 1. Set up each organization
@@ -171,9 +155,10 @@ The whole answer is in `$ORG/verified.json`. `outcome: artifact` is their record
 `outcome: refusal` is their signed "no". A refusal is a valid reply, so this step doesn't fail. There is
 then no record to compare in step 6.
 
-If the answer doesn't verify, you see an error from `capsulectl` or
-`outcome: artifact_verification_failed`. Don't go on to step 6. Ask again (step 4)
-before you retry: one request takes one answer.
+If the answer doesn't verify, you see an error from `capsulectl`,
+`outcome: artifact_verification_failed` or `outcome: none, see the error above`.
+Don't go on to step 6. To retry, run
+step 4 again: each request gets one answer.
 
 ## 6. Show what each holds
 
@@ -205,7 +190,8 @@ capsulectl http ask --request "$ORG/unsigned.json" --request-url "http://127.0.0
 cat "$ORG/refused.json"
 ```
 
-The other organization answers with a refusal and the reason, not the record.
+The other organization answers with a signed refusal
+(`request_unauthenticated`), not the record.
 
 ## Cleaning up
 
