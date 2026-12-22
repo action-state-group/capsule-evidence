@@ -140,7 +140,7 @@ reap_ramdisks() {
   command -v lsof > /dev/null || return 0
   mkdir -p "$(lock_dir)" || return 1
   (
-    exec 9>> "$(lock_dir)/ramdisk-reap" || exit 1
+    exec 9>> "$(lock_dir)/../ramdisk-reap" || exit 1
     perl -MFcntl=:flock -e 'open(my $f, ">&=", 9) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : 1)' || exit 0
     status=0
     while IFS= read -r line; do

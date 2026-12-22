@@ -127,7 +127,7 @@ stop_lanes() {
     END {
       m = split(roots, c, " "); for (j = 1; j <= m; j++) if (parent[c[j]] == run) q[++n] = c[j]
       for (i = 1; i <= n; i++) { print q[i]; m = split(child[q[i]], c, " "); for (j = 1; j <= m; j++) q[++n] = c[j] }
-    }')
+    }') || return 1 # no process list: what still runs is unknown
   # shellcheck disable=SC2086 # one process id per word
   kill -TERM $tree 2> /dev/null || true
   # 10 s to end on TERM, then KILL and 5 s more. A PID once seen ended is never
@@ -136,7 +136,8 @@ stop_lanes() {
     alive=
     for pid in $tree; do
       # A zombie has ended. No `wait` here: it would block on a lane that ignores TERM.
-      case $(ps -o state= -p "$pid" 2> /dev/null) in "" | Z*) ;; *) alive="$alive $pid" ;; esac
+      kill -0 "$pid" 2> /dev/null || continue
+      case $(ps -o state= -p "$pid" 2> /dev/null) in Z*) ;; *) alive="$alive $pid" ;; esac
     done
     [[ -n "$alive" ]] || return 0
     tree=$alive

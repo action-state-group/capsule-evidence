@@ -41,6 +41,14 @@ class CheckShPythonTests(unittest.TestCase):
             self.assertIn("--managed-python", line, line.strip())
 
 
+def _hide_mounts(bin_dir: Path):
+    """An empty mount table for the scripts under test: they must not see, or
+    eject, the RAM disks of real runs, whose locks their temporary HOME hides."""
+    stub = bin_dir / "mount"
+    stub.write_text('#!/bin/sh\n[ $# -eq 0 ] && exit 0\nexec /sbin/mount "$@"\n')
+    stub.chmod(0o755)
+
+
 def _function(script: str, name: str) -> str:
     """One shell function's definition: a one-line `name() { ...; }`, or from its
     `name() {` line to the first `}` line."""
@@ -477,6 +485,7 @@ class ContainerReapTests(unittest.TestCase):
         colima.chmod(0o755)
         self.local = f"unix://{self.home}/.colima/default/docker.sock"
         self.other = f"unix://{self.home}/.colima/other/docker.sock"
+        _hide_mounts(self.bin)
         fake = self.bin / "docker"
         fake.write_text(f"#!{sys.executable}\n{FAKE_DOCKER}")
         fake.chmod(0o755)
@@ -693,6 +702,7 @@ kill -9 $$
 tmp="{self.dir}/tmp"; mkdir -p "$tmp"
 docker_resolve
 run_lock_take
+pids=()
 {funcs}
 {body}
 """
@@ -832,6 +842,12 @@ class RamDiskCleanupTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertFalse(ejected.exists())
 
+    def test_without_a_process_list_the_lanes_are_not_taken_as_ended(self):
+        script = CHECK_SH.read_text()
+        run = subprocess.run(["bash", "-c", f'set -uo pipefail\nps() {{ return 1; }}\n{_function(script, "stop_lanes")}stop_lanes 123\n'],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(run.returncode, 1, run.stderr)
+
     def _stop_a_lane(self, first: str):
         script = CHECK_SH.read_text()
         traps = "".join(line + "\n" for line in script.splitlines() if line.startswith("trap "))
@@ -874,7 +890,7 @@ class RamDiskCleanupTests(unittest.TestCase):
             f'umount() {{ :; }}\nrmdir() {{ :; }}\nhdiutil() {{ echo "$*" >> "{calls}"; }}\n'
             f'{funcs}reap_ramdisks\n'
         )
-        reap_lock = lock.parent / "ramdisk-reap"
+        reap_lock = lock.parent.parent / "ramdisk-reap"
         reap_lock.touch()
         with open(lock) as held, open(reap_lock) as other:
             fcntl.flock(held, fcntl.LOCK_EX)
@@ -1405,6 +1421,7 @@ class LightRunTests(unittest.TestCase):
         for tool, body in scripts.items():
             (stubs / tool).write_text("#!/bin/sh\n" + body)
             (stubs / tool).chmod(0o755)
+        _hide_mounts(stubs)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DOCKER_", "GIT_"))}
         self.env = {**env, "HOME": str(self.dir), "CALLS": str(self.calls), "GO_CALLS": str(self.go_calls),
                     "LOCAL": self.local, "CAPSULE_EMIT_CHECK_CACHE": str(self.dir / "cache"),
