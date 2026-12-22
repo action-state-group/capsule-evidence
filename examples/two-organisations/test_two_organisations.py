@@ -31,13 +31,26 @@ def free_port():
         return s.getsockname()[1]
 
 
+def setup_variables(name):
+    """What the README's setup block for this organisation sets."""
+    words = BLOCKS[f"setup-{name}"].split()
+    assert words[0] == "export"
+    return dict(word.split("=", 1) for word in words[1:])
+
+
+def test_the_two_setup_blocks_point_at_each_other():
+    a, b = (setup_variables(name) for name in ORGS)
+    assert (a["ORG"], a["PEER"], a["PORT"], a["PEER_PORT"]) == (b["PEER"], b["ORG"], b["PEER_PORT"], b["PORT"])
+    assert a["ORG"] == "org-a" and b["ORG"] == "org-b"
+
+
 class Organisation:
     """One organisation's terminal: the variables of its setup block, on free ports."""
 
     def __init__(self, work, name, ports):
         peer = ORGS[1 - ORGS.index(name)]
         self.work = work
-        self.env = {**os.environ, "ORG": name, "PEER": peer, "PORT": str(ports[name]), "PEER_PORT": str(ports[peer])}
+        self.env = {**os.environ, **setup_variables(name), "PORT": str(ports[name]), "PEER_PORT": str(ports[peer])}
         # The `keys` block exports it; the later blocks run in the same terminal.
         self.env["XDG_CONFIG_HOME"] = str(work / name / "config")
 
@@ -152,9 +165,45 @@ def test_a_reply_that_does_not_check_out_is_refused(orgs, wrong):
     assert done.returncode != 0, done.stdout
 
 
-def test_a_different_booking_does_not_match(orgs, tmp_path):
+def shell(org, command):
+    done = subprocess.run(["sh", "-eu", "-c", command], cwd=org.work, env=org.env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+def test_a_different_booking_does_not_match(orgs):
+    """org-b records a booking for one person fewer; org-a asks for it and compares."""
+    a, b = orgs
+    exchange = b.work / "exchange" / "org-b.record"
+    agreed = exchange.read_text()
+    booking = json.loads((b.work / "booking.json").read_text())
+    booking["payload"]["people"] -= 1
+    (b.work / "other.json").write_text(json.dumps(booking))
+    published = shell(b, 'capsulectl --profile org-b publish --counterparty "$(cat exchange/org-a.pub)" --request other.json')
+    shell(b, "capsulectl --profile org-b cll checkpoint create")
+    try:
+        exchange.write_text(json.loads(published)["capsule_id"])
+        a.run("ask")
+        a.run("verify")
+        done = a.run("show", check=False)
+        assert done.returncode != 0 and "Not the same booking" in done.stderr
+    finally:
+        exchange.write_text(agreed)
+
+
+def test_a_third_key_gets_a_refusal_and_no_record(orgs):
     a, _ = orgs
-    other = {**a.json("publish.json"), "sealed_id": "0" * 64}
-    (tmp_path / "publish.json").write_text(json.dumps(other))
-    done = subprocess.run(["python3", "show.py", "org-a/verified.json", str(tmp_path / "publish.json")], cwd=a.work, capture_output=True, text=True)
-    assert done.returncode != 0 and "Not the same booking" in done.stderr
+    a.run("ask")
+    shell(a, "capsulectl key generate --output org-a/third.seed")
+    shell(a, 'python3 -c \'import json,secrets; r=json.load(open("org-a/ask.json")); r["nonce"]=secrets.token_hex(16); print(json.dumps(r))\' > org-a/third.json')
+    shell(a, 'capsulectl http ask --request org-a/third.json --request-url "http://127.0.0.1:$PEER_PORT/evidence" '
+             "--signing-key-file org-a/third.seed --allow-private-network --output org-a/third-reply.json")
+    refusal = a.json("third-reply.json")
+    assert refusal["reason"] == "policy_declined" and "artifact" not in refusal
+
+
+def test_a_refusal_is_not_compared(orgs, tmp_path):
+    a, _ = orgs
+    (tmp_path / "verified.json").write_text(json.dumps({"outcome": "refusal", "reason": "policy_declined"}))
+    done = subprocess.run(["python3", "show.py", str(tmp_path / "verified.json"), "org-a/publish.json"], cwd=a.work, capture_output=True, text=True)
+    assert done.returncode != 0 and "Nothing to compare" in done.stderr
