@@ -103,6 +103,7 @@ signs the reply.
 ## 4. Ask for the other's record
 
 ```sh ask
+rm -f "$ORG/request.json" "$ORG/reply.json"   # capsulectl never overwrites an answer
 python3 - > "$ORG/ask.json" <<'PY'
 import json, os, secrets
 record = open(f"exchange/{os.environ['PEER']}.record").read().strip()
@@ -151,6 +152,7 @@ Anyone who does not sign with the counterparty's key is refused. In one
 organisation's terminal, ask for the same record again without signing:
 
 ```sh refused
+rm -f "$ORG/refused.json"
 python3 -c 'import json,sys,secrets; r=json.load(sys.stdin); r["nonce"]=secrets.token_hex(16); print(json.dumps(r))' \
   < "$ORG/ask.json" > "$ORG/unsigned.json"
 capsulectl http ask --request "$ORG/unsigned.json" --request-url "http://127.0.0.1:$PEER_PORT/evidence" \
