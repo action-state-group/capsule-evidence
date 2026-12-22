@@ -65,7 +65,8 @@ def wait_for(port):
 
 
 @pytest.fixture(scope="module")
-def orgs(tmp_path_factory):
+def recorded(tmp_path_factory):
+    """Both organisations set up, with the booking recorded."""
     work = tmp_path_factory.mktemp("two-organisations")
     for name in ("booking.json", "serve.py", "show.py"):
         shutil.copy(HERE / name, work / name)
@@ -74,6 +75,16 @@ def orgs(tmp_path_factory):
     for block in ("keys", "profile", "record"):
         a.run(block)
         b.run(block)
+    return work, ports, a, b
+
+
+@pytest.fixture(scope="module")
+def orgs(recorded):
+    """Both servers running, and each organisation's ask verified."""
+    work, ports, a, b = recorded
+    # Temporary, while #1087 is unmerged: remove before this example merges.
+    if "--request-head" not in subprocess.run(["capsulectl", "respond", "--help"], capture_output=True, text=True).stdout:
+        pytest.skip("this capsulectl has no `respond --request-head` yet (#1087): the HTTP steps are NOT RUN")
     servers = [
         subprocess.Popen(["sh", "-c", "exec " + BLOCKS["serve"].strip().splitlines()[-1]], cwd=work, env=o.env, stdin=subprocess.DEVNULL)
         for o in (a, b)
@@ -91,8 +102,8 @@ def orgs(tmp_path_factory):
             server.wait(timeout=10)
 
 
-def test_both_record_the_same_booking(orgs):
-    a, b = orgs
+def test_both_record_the_same_booking(recorded):
+    _, _, a, b = recorded
     assert a.json("publish.json")["sealed_id"] == b.json("publish.json")["sealed_id"]
     assert a.json("publish.json")["capsule_id"] != b.json("publish.json")["capsule_id"]
 
