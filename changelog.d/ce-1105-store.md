@@ -4,4 +4,4 @@
 
 ### Fixed (Go): doctor asks the checkpoint form the node advertises
 
-When a disclosure pack answers `checkpoint_range` to a stranger and not `checkpoints`, `Book.Doctor`'s probe now asks `checkpoint_range` [0, 0] and verifies the range, instead of reporting a mismatch. ([#1115](https://github.com/action-state-group/capsule-evidence/issues/1115))
+When a disclosure pack answers `checkpoint_range` to a stranger and not `checkpoints`, `Book.Doctor`'s probe now asks `checkpoint_range` [0, 0] and verifies the range, instead of reporting the probe off. ([#1115](https://github.com/action-state-group/capsule-evidence/issues/1115))
