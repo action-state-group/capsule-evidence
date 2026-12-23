@@ -29,7 +29,7 @@ use crate::ask::{Book, PROFILE_ID};
 use crate::respond::{preview, respond, RespondOptions, Responder, ResponderPolicy, SharePolicy};
 use crate::staple::{check_history_card_2_with_keys, consistency_holds};
 use crate::store::CheckpointedLog;
-use crate::substrate::{verify_statement, TrustedCheckpointKey};
+use crate::substrate::{verify_statement, SubstrateError, TrustedCheckpointKey};
 
 /// Every record is sealed by the node's own signer.
 pub const SELF_ATTESTED: &str = "self_attested";
@@ -362,12 +362,11 @@ fn controller_binding(signer: &str, binding: Option<&ControllerBinding>) -> Find
 /// of the JCS of the record without `sigs` (Controller Binding v0 §4).
 fn binding_digest(record: &Value, signer: &str) -> Option<String> {
     let fields = record.as_object()?;
+    // Read as Go reads them: every key a string (a null is an empty one).
+    let keys = fields.get("keys")?.as_array()?;
     if fields.get("binding_version")?.as_str()? != "controller-binding/0"
-        || !fields
-            .get("keys")?
-            .as_array()?
-            .iter()
-            .any(|k| k.as_str() == Some(signer))
+        || !keys.iter().all(|k| k.is_string() || k.is_null())
+        || !keys.iter().any(|k| k.as_str() == Some(signer))
     {
         return None;
     }
@@ -379,15 +378,15 @@ fn binding_digest(record: &Value, signer: &str) -> Option<String> {
 
 fn witness(latest: Option<&CheckpointFact>, witnesses: Option<&[Witness]>) -> Finding {
     let unwitnessed = |detail: String| Finding::new(WITNESS, STATE_UNWITNESSED, detail);
-    let Some(latest) = latest else {
-        return unwitnessed("there is no checkpoint to witness".into());
-    };
     let Some(deliveries) = witnesses else {
         return Finding::new(
             WITNESS,
             STATE_NOT_CHECKED,
             "what this node's witnesses returned was not supplied",
         );
+    };
+    let Some(latest) = latest else {
+        return unwitnessed("there is no checkpoint to witness".into());
     };
     if deliveries.is_empty() {
         return unwitnessed("no witness is configured: no checkpoint is delivered to one".into());
@@ -615,6 +614,9 @@ pub enum Outcome {
     NotAReply { why: String },
     /// Nothing came back.
     Unanswered { why: String },
+    /// The node's checkpoints could not be read after the question, so the
+    /// answer could not be checked against them.
+    Unread { why: String },
 }
 
 /// An answer, and the node's checkpoints as read after it came back: one may
@@ -685,6 +687,11 @@ fn compare(facts: &Facts, ask: Ask, answer: Answer) -> Finding {
         Outcome::Unanswered { why } => {
             mismatch(format!("the responder did not answer {asked}: {why}"))
         }
+        Outcome::Unread { why } => Finding::new(
+            check,
+            STATE_NOT_CHECKED,
+            format!("the answer to {asked} is not checked: the checkpoints cannot be read: {why}"),
+        ),
     }
 }
 
@@ -719,10 +726,12 @@ fn nonce() -> String {
     hex::encode(nonce)
 }
 
-fn anchor_digests(log: &dyn CheckpointedLog) -> Vec<String> {
-    log.stated_checkpoints()
-        .map(|cps| cps.iter().map(answer::anchor_digest).collect())
-        .unwrap_or_default()
+fn anchor_digests(log: &dyn CheckpointedLog) -> Result<Vec<String>, SubstrateError> {
+    Ok(log
+        .stated_checkpoints()?
+        .iter()
+        .map(answer::anchor_digest)
+        .collect())
 }
 
 /// Ask `ask` of this crate's own responder, in process, as a stranger, and
@@ -759,7 +768,15 @@ pub fn ask_responder<B: Book + CheckpointedLog>(
         policy: policy.clone(),
     };
     let reply = respond(book, &own, &request, Binding::Json, &opts);
-    let anchors = anchor_digests(book);
+    let anchors = match anchor_digests(book) {
+        Ok(anchors) => anchors,
+        Err(e) => {
+            return Answer {
+                outcome: Outcome::Unread { why: e.to_string() },
+                anchors: Vec::new(),
+            }
+        }
+    };
     let outcome = match reply {
         Err(e) => Outcome::Unanswered { why: e.to_string() },
         Ok((reply, _)) => {
@@ -953,6 +970,14 @@ pub fn probe_standard_history<B: Book + CheckpointedLog>(
             return Some(finding(
                 STATE_NOT_CHECKED,
                 format!("the checkpoints cannot be read: {e}"),
+            ))
+        }
+        Ok(cps) if cps.is_empty() && book.is_empty() => {
+            return Some(finding(
+                STATE_NOT_CHECKED,
+                "standard_history/1 is served, but the book has no record, so there is no \
+                 checkpoint to build the card at and a signed requester is refused"
+                    .into(),
             ))
         }
         Ok(cps) if cps.is_empty() => {

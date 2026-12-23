@@ -24,6 +24,8 @@ struct Mem {
     records: Vec<(Record, Map<String, Value>)>,
     ticks: i64,
     log_key: &'static str,
+    /// How many more reads of the checkpoints succeed; `None` is all.
+    reads: std::cell::Cell<Option<usize>>,
     _dir: tempfile::TempDir,
 }
 
@@ -40,6 +42,7 @@ impl Mem {
             records: Vec::new(),
             ticks: 0,
             log_key: "log",
+            reads: std::cell::Cell::new(None),
             _dir: dir,
         }
     }
@@ -159,6 +162,12 @@ impl CheckpointedLog for Mem {
         self.substrate.leaf_count()
     }
     fn stated_checkpoints(&self) -> Result<Vec<StatedCheckpoint>, SubstrateError> {
+        if let Some(left) = self.reads.get() {
+            let left = left
+                .checked_sub(1)
+                .ok_or_else(|| SubstrateError::Store("unreadable".into()))?;
+            self.reads.set(Some(left));
+        }
         self.substrate.stated_checkpoints()
     }
     fn inclusion_path(&self, i: u64, size: u64) -> Result<Vec<[u8; 32]>, SubstrateError> {
@@ -501,7 +510,7 @@ fn an_older_anchor_is_stale_and_one_cut_during_the_probe_matches() {
     // An answer anchored before the latest checkpoint of the snapshot.
     let found = probe(&facts, &[Ask::Checkpoints], |_| Answer {
         outcome: old.outcome.clone(),
-        anchors: anchor_digests(&book),
+        anchors: anchor_digests(&book).unwrap(),
     });
     assert_eq!(states(&found), [STATE_MISMATCH]);
     assert!(found[0]
@@ -587,6 +596,27 @@ fn a_tampered_card_a_made_up_reason_and_a_dead_transport_are_mismatches() {
 }
 
 #[test]
+fn checkpoints_unreadable_after_the_answer_are_not_checked() {
+    let node = Node::new();
+    let mut unread = 0;
+    for reads in 0..8 {
+        let mut book = Mem::with(2, true);
+        let facts = book.facts();
+        book.reads.set(Some(reads));
+        let found = probe(&facts, &[Ask::Checkpoints], |ask| node.ask(&mut book, ask));
+        assert!(
+            !found[0].detail.contains("there is no checkpoint"),
+            "{reads}"
+        );
+        if found[0].detail.contains("the checkpoints cannot be read") {
+            assert_eq!(found[0].state, STATE_NOT_CHECKED);
+            unread += 1;
+        }
+    }
+    assert!(unread > 0);
+}
+
+#[test]
 fn a_node_that_declines_a_stranger_is_a_mismatch() {
     let mut book = Mem::with(2, true);
     let mut node = Node::new();
@@ -624,6 +654,12 @@ fn a_fact_not_supplied_is_not_checked_and_differs_from_an_empty_one() {
         assert_ne!(of(&found, check).detail, of(&empty, check).detail);
     }
     assert_eq!(of(&empty, WITNESS).state, STATE_UNWITNESSED);
+    // With no checkpoint too, witnesses not supplied are not checked.
+    facts.log = Log::Checkpointed(Vec::new());
+    assert_eq!(
+        of(&findings(&facts).unwrap(), WITNESS).state,
+        STATE_NOT_CHECKED
+    );
     assert_eq!(of(&empty, NOT_CHECKED).state, STATE_NONE);
 }
 
@@ -713,10 +749,13 @@ fn the_standard_card_is_the_one_served_and_building_it_seals_nothing() {
     );
     responder.card_derivation = Some(&card);
 
-    let mut fresh = Mem::with(2, false);
-    let f = probe_standard_history(&mut fresh, &responder, &policy, summary).unwrap();
-    assert_eq!((f.state, &f.card), (STATE_NOT_CHECKED, &None));
-    assert!(fresh.stated_checkpoints().unwrap().is_empty());
+    for (records, says) in [(2, "would issue one"), (0, "no record")] {
+        let mut fresh = Mem::with(records, false);
+        let f = probe_standard_history(&mut fresh, &responder, &policy, summary).unwrap();
+        assert_eq!((f.state, &f.card), (STATE_NOT_CHECKED, &None));
+        assert!(f.detail.contains(says), "{}", f.detail);
+        assert!(fresh.stated_checkpoints().unwrap().is_empty());
+    }
 
     // A record past the checkpoint: a signed ask would still not need a new one.
     book.add("observation");
