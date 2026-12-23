@@ -121,7 +121,7 @@ pub enum OutcomeSeal {
     Sealed(Sealed),
     /// The request already has an outcome: nothing was sealed.
     AlreadyRecorded,
-    /// The outcome is stored but not yet committed. It is not rejected: it
+    /// This call's outcome is stored but not yet committed. It is not rejected: it
     /// keeps its place and the book commits it on its next write.
     Pending(String),
 }
@@ -140,7 +140,7 @@ pub enum AskError {
     Corrupt(String),
     #[error(transparent)]
     Seal(#[from] SealError),
-    /// The outcome is stored and will be committed by the book's next write,
+    /// This call's outcome is stored and will be committed by the book's next write,
     /// so it is not to be recorded again.
     #[error("pending: {0}")]
     Pending(String),

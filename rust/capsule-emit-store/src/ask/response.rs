@@ -12,7 +12,10 @@
 //! never as a grant and never as an absence.
 
 use super::{sealed_outcome, sent_request, AskError, Book, Entry, Sealed, Sent};
-use crate::derivation::{decode_strict, decode_syntax, decode_syntax_exact};
+use crate::bundle::fold_key;
+use crate::derivation::{
+    decode_strict, decode_syntax, decode_syntax_exact, decode_syntax_unsigned,
+};
 use crate::derived::{
     check_consistency, check_freshness_committed, check_inclusion, prove, read_signed_checkpoint,
     record_body_matches, Answer,
@@ -578,14 +581,14 @@ fn bound_header(preimage: &[u8], carried: Option<&[u8]>) -> Result<Value, String
 
 /// The capsule's `agent_input_digest`, its binding members typed as Go's
 /// decoding into `capsuleBinding` types them: each is absent, null or of its
-/// type, under a name matched without regard to case.
+/// type, under a name matched as Go's `encoding/json` folds it (`fold_key`).
 fn input_digest(capsule: &Value) -> Result<String, String> {
     fn members<'a>(of: &'a Value, name: &str) -> Result<Vec<&'a Value>, String> {
         match of {
             Value::Null => Ok(Vec::new()),
             Value::Object(m) => Ok(m
                 .iter()
-                .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+                .filter(|(k, _)| fold_key(k) == fold_key(name))
                 .map(|(_, v)| v)
                 .collect()),
             _ => Err(format!("the capsule's {name} is not held in an object")),
@@ -641,7 +644,8 @@ fn verify_anchor_inclusion(
     // and a registered derivation's proofs when the answer carries them.
     let half_pin = matches!((&req.subject, &req.coverage),
         (Subject::Exchange(half), Coverage::ExpectedPin(pin)) if pin == half);
-    let artifact = match decode_syntax(&e.artifact) {
+    // A row's leaf_index is read only from an unsigned spelling.
+    let artifact = match decode_syntax_unsigned(&e.artifact, false) {
         Ok(artifact) if artifact.is_object() => artifact,
         _ => return anchor_bad("the artifact is not a JSON object"),
     };
@@ -853,6 +857,16 @@ fn verify_checkpoint_chain(e: &Envelope, keys: &ResponderKeys) -> Result<Checked
 fn verify_history_card_2(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
     check_history_card_2_with_keys(&e.artifact, &e.anchor.digest, &keys.trusted)
         .or_else(anchor_bad)?;
+    // The card check reads `-0` as 0; Go takes a position only from an
+    // unsigned spelling. (A window of 0 is out of range however spelled.)
+    let spelled = decode_syntax_unsigned(&e.artifact, false).or_else(anchor_bad)?;
+    let entries = spelled["history"].as_array().map_or(&[][..], Vec::as_slice);
+    if entries
+        .iter()
+        .any(|entry| entry["position"].as_u64().is_none())
+    {
+        return anchor_bad("a position is not an unsigned integer");
+    }
     let card = decode_strict(&e.artifact).or_else(anchor_bad)?;
     let history = card["history"].as_array().map_or(&[][..], Vec::as_slice);
     let mut chain: Vec<Listed> = Vec::with_capacity(history.len());
@@ -885,7 +899,7 @@ fn verify_checkpoint_range(
 ) -> Result<Checked, String> {
     let bad = |why: String| anchor_bad::<()>(format!("the checkpoint range {why}")).unwrap_err();
     // The exact reader: a number read as null would pass for an absent proof.
-    let card = match decode_syntax_exact(&e.artifact) {
+    let card = match decode_syntax_unsigned(&e.artifact, true) {
         Ok(card) if has_exactly(&card, &["history", "consistency_to_anchor"]) => card,
         _ => {
             return Err(bad(
@@ -1027,7 +1041,7 @@ fn cbor_to_json(value: &ciborium::Value) -> Value {
     match value {
         Cbor::Bool(b) => json!(b),
         Cbor::Text(s) => json!(s),
-        Cbor::Integer(n) => u64::try_from(*n).map_or(Value::Null, |n| json!(n)),
+        Cbor::Integer(n) => i64::try_from(*n).map_or(Value::Null, |n| json!(n)),
         Cbor::Array(items) => Value::Array(items.iter().map(cbor_to_json).collect()),
         Cbor::Map(members) => Value::Object(
             members
@@ -1047,10 +1061,9 @@ fn receipt_of(witnessed: &Value) -> Option<Value> {
     }
     // Positions are numbers, or numbers as text, as producers write them.
     for name in ["leaf_index", "tree_size"] {
-        let position = match witnessed.get(name) {
-            None => 0,
-            Some(Value::String(text)) => text.parse::<i64>().ok()?,
-            Some(value) => value.as_i64()?,
+        let position = match witnessed.get(name)? {
+            Value::String(text) => text.parse::<i64>().ok()?,
+            value => value.as_i64()?,
         };
         out.insert(name.into(), json!(position));
     }
@@ -1109,5 +1122,23 @@ fn without_empty_members(value: &Value) -> Value {
         ),
         Value::Array(items) => Value::Array(items.iter().map(without_empty_members).collect()),
         other => other.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Go's `encoding/json` also matches a member under U+017F for `s`.
+    #[test]
+    fn a_binding_member_is_folded_as_go_folds_it() {
+        let capsule = json!({
+            // vocabulary-gate: AAC capsule member
+            "model_attestation": {"compute_attestation": {"agent_input_digest": "first"}},
+            "model_atte\u{17f}tation": {"compute_atte\u{17f}tation": {"agent_input_dige\u{17f}t": "last"}},
+        });
+        assert_eq!(input_digest(&capsule).unwrap(), "last");
+        let typed = json!({"model_atte\u{17f}tation": 5});
+        assert!(input_digest(&typed).is_err());
     }
 }

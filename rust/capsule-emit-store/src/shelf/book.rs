@@ -1098,19 +1098,20 @@ impl AskBook for ShelfBook {
         book_entry.statement = entry.statement.clone();
         book_entry.payloads = original.map(<[u8]>::to_vec).into_iter().collect();
         let mut state = self.0.lock();
-        let appended = self.0.flush_pending(&mut state).and_then(|()| {
-            let recorded = state
-                .records
-                .iter()
-                .any(|r| ask::is_outcome_of(&r.header, request_record_id));
-            if recorded {
-                return Ok(None);
-            }
-            self.0.append_locked(&mut state, &book_entry).map(Some)
-        });
-        match appended {
-            Ok(Some(record)) => Ok(OutcomeSeal::Sealed(sealed_of(record))),
-            Ok(None) => Ok(OutcomeSeal::AlreadyRecorded),
+        // An earlier record that still cannot be committed is not this
+        // call's write, whichever request it is the outcome of.
+        self.0
+            .flush_pending(&mut state)
+            .map_err(|e| SealError(format!("nothing of this outcome was stored: {e}")))?;
+        let recorded = state
+            .records
+            .iter()
+            .any(|r| ask::is_outcome_of(&r.header, request_record_id));
+        if recorded {
+            return Ok(OutcomeSeal::AlreadyRecorded);
+        }
+        match self.0.append_locked(&mut state, &book_entry) {
+            Ok(record) => Ok(OutcomeSeal::Sealed(sealed_of(record))),
             Err(e) => match &state.pending {
                 Some(p) if ask::is_outcome_of(&p.header, request_record_id) => {
                     Ok(OutcomeSeal::Pending(e.to_string()))

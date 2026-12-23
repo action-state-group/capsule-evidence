@@ -1146,11 +1146,9 @@ mod shelf {
         )
         .unwrap();
         let id = &sent.record_id;
-        for _ in 0..2 {
-            let got = record_response(&mut book, id, &reply, Binding::Json, &keys());
-            assert!(matches!(got, Err(AskError::Pending(_))), "{got:?}");
-            assert_eq!(book.size(), 1, "not committed yet");
-        }
+        let got = record_response(&mut book, id, &reply, Binding::Json, &keys());
+        assert!(matches!(got, Err(AskError::Pending(_))), "{got:?}");
+        assert_eq!(book.size(), 1, "not committed yet");
         side.execute_batch("DROP TRIGGER block;").unwrap();
         *fixture.clock.lock().unwrap() = time("2026-10-27T01:00:00Z");
         for got in [
@@ -1161,6 +1159,47 @@ mod shelf {
             assert!(error.contains("already recorded"), "{error}");
         }
         assert_eq!(book.size(), 2, "the stored response, once");
+    }
+
+    #[test]
+    fn an_earlier_pending_outcome_is_not_reported_as_this_calls() {
+        let fixture = fixture();
+        let (mut book, sent, reply) = asked(&fixture, "deal-1");
+        let side = rusqlite::Connection::open(&fixture.path).unwrap();
+        side.busy_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        side.execute_batch(
+            "CREATE TRIGGER block BEFORE INSERT ON cll_entries BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+        )
+        .unwrap();
+        let id = &sent.record_id;
+        let got = record_response(&mut book, id, &reply, Binding::Json, &keys());
+        assert!(matches!(got, Err(AskError::Pending(_))), "{got:?}");
+        // With the failure still there, neither another outcome nor the same
+        // reply again is stored, so neither is called pending.
+        *fixture.clock.lock().unwrap() = time("2026-10-27T01:00:00Z");
+        let request = checkpoints_request(&Holder::new().pin(1));
+        for got in [
+            record_absence(&mut book, id, "2026-10-27T00:30:00Z", ""),
+            record_response(
+                &mut book,
+                id,
+                &refusal(&request, "no_such_subject"),
+                Binding::Json,
+                &keys(),
+            ),
+            record_response(&mut book, id, &reply, Binding::Json, &keys()),
+        ] {
+            let got = got.unwrap_err();
+            assert!(matches!(got, AskError::Seal(_)), "{got:?}");
+            let got = got.to_string();
+            assert!(got.contains("nothing of this outcome was stored"), "{got}");
+        }
+        side.execute_batch("DROP TRIGGER block;").unwrap();
+        let got = record_absence(&mut book, id, "2026-10-27T00:30:00Z", "");
+        let error = got.unwrap_err().to_string();
+        assert!(error.contains("already recorded"), "{error}");
+        assert_eq!(book.size(), 2, "the first response alone");
     }
 
     /// The artifact store's record limit (8 MiB by default) counts the
@@ -1447,5 +1486,114 @@ fn a_record_binds_its_header_as_go_types_the_capsule() {
         (r#","x":1e400"#.to_string(), "the record header"),
     ] {
         assert_failed(&payload_answer(&inline(&more), None, &payload), why);
+    }
+}
+
+/// Go takes a position and a leaf index only from an unsigned
+/// spelling, so `-0` is none of them.
+#[test]
+fn a_negative_zero_is_no_position() {
+    let mut holder = Holder::new();
+    let answers = served(&mut holder, Binding::Json);
+    for (at, member, why) in [
+        (2, "position", "a position is not an unsigned integer"),
+        (3, "position", "is not at position 0"),
+    ] {
+        let (name, request, reply) = &answers[at];
+        let mut e = envelope(reply);
+        let text = String::from_utf8(e.artifact.clone()).unwrap();
+        let mut card: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(card["history"][0][member].take(), json!(0), "{name}");
+        let spelled = format!("\"{member}\":0");
+        assert!(text.contains(&spelled), "{name}: {text}");
+        let negative = format!("\"{member}\":-0");
+        e.artifact = text.replacen(&spelled, &negative, 1).into_bytes();
+        let statement = record(request, &resigned(e), Binding::Json, &keys());
+        assert_failed(&statement, why);
+    }
+}
+
+#[test]
+fn a_negative_zero_is_no_leaf_index() {
+    let v = testdata("derivation/proofs-vectors.json");
+    let seed: [u8; 32] = hex::decode(v["responder_seed"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let signer = SigningKey::from_bytes(&seed);
+    let mut tried = 0;
+    for case in v["cases"].as_array().unwrap() {
+        if case["outcome"] != "artifact" {
+            continue;
+        }
+        let request = case["request"].as_str().unwrap().as_bytes();
+        let mut e = envelope(case["reply"].as_str().unwrap().as_bytes());
+        let text = String::from_utf8(e.artifact.clone()).unwrap();
+        let checkpoint = e
+            .verification
+            .iter()
+            .zip(&e.verification_content)
+            .find(|(entry, _)| entry.kind == "cll-checkpoint");
+        let Some((_, item)) = checkpoint else {
+            continue;
+        };
+        if !text.contains("\"leaf_index\":0") {
+            continue;
+        }
+        let keys = ResponderKeys {
+            signer: hex::encode(signer.verifying_key().to_bytes()),
+            checkpoint: capsule_evidence_store::substrate::checkpoint_from_statement(item, &[])
+                .unwrap()
+                .key_id,
+            ..Default::default()
+        };
+        e.artifact = text
+            .replacen("\"leaf_index\":0", "\"leaf_index\":-0", 1)
+            .into_bytes();
+        e.artifact_digest = sha(&e.artifact);
+        e.sig = hex::encode(signer.sign(&e.signing_body()).to_bytes());
+        let statement = record(request, &e.encode(Binding::Json), Binding::Json, &keys);
+        assert_failed(&statement, "names no leaf");
+        tried += 1;
+    }
+    assert!(tried > 0, "no proven case holds leaf 0");
+}
+
+#[test]
+fn a_receipt_without_a_position_is_not_counted() {
+    let v = testdata("asker-limits/witness.json");
+    let statement = hex::decode(v["statement"].as_str().unwrap()).unwrap();
+    let anchor = sha(&statement);
+    let checkpoint =
+        capsule_evidence_store::substrate::checkpoint_from_statement(&statement, &[]).unwrap();
+    let keys = ResponderKeys {
+        checkpoint: checkpoint.key_id,
+        witnesses: Some(v["directory"].clone()),
+        ..keys()
+    };
+    let request = checkpoints_request(&anchor);
+    let artifact = serde_json::to_vec(&json!({"checkpoints": [hex::encode(&statement)]})).unwrap();
+    let served = resigned(answering(&request, Subject::Checkpoints, &anchor, artifact));
+    let case = v["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["want"] == "witnessed" && c["no_anchor"] != true)
+        .unwrap();
+    for name in ["leaf_index", "tree_size"] {
+        let mut carried = case["carried"].clone();
+        for receipt in carried.as_array_mut().unwrap() {
+            receipt.as_object_mut().unwrap().remove(name);
+        }
+        let mut reply: Value = serde_json::from_slice(&served).unwrap();
+        reply["witness_receipts"] = json!(carried
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| json!({"checkpoint": anchor, "witness": w}))
+            .collect::<Vec<_>>());
+        let reply = serde_json::to_vec(&reply).unwrap();
+        let got = record(&request, &reply, Binding::Json, &keys);
+        assert_eq!(got["witness"], "unwitnessed", "{name}: {got}");
     }
 }

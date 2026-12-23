@@ -201,7 +201,7 @@ fn values_over(data: &[u8], limit: usize) -> bool {
 }
 
 /// Go's `foldKey`: each rune as the least rune of its simple-fold orbit.
-fn fold_key(key: &str) -> String {
+pub(crate) fn fold_key(key: &str) -> String {
     key.chars()
         .map(|c| {
             SIMPLE_FOLD_LEAST
