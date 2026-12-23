@@ -2,11 +2,15 @@ package cli
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -14,6 +18,8 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/spf13/cobra"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 // CheckpointClaim is AAC strict's checkpoint claim (bundle.VerifyCheckpoint):
@@ -529,11 +535,11 @@ func verdictClaim(verdict string) aacbundle.ClaimResult {
 	}
 }
 
-// bundleElementStart is the start tag of the JSON data element a page built by
+// bundleElementType is the type of the JSON data element a page built by
 // capsule-viewer 0.4.0 or later carries its bundle in (capsule-viewer#109):
 // the JSON is data, parsed by a fixed script, so a "__proto__" member stays a
-// member. The emitter escapes every "<" in it, so the first "</script>" ends it.
-const bundleElementStart = `<script type="application/json">`
+// member. A packed page carries it in a packedElementType element instead.
+const bundleElementType = "application/json"
 
 // oldBundleScript is where a page built before capsule-viewer 0.4.0 carried
 // its bundle: a script assigning an object literal to window.__BUNDLE__.
@@ -541,18 +547,38 @@ const oldBundleScript = "window.__BUNDLE__ = "
 
 // receiptBundleJSON returns the Evidence Bundle a self-contained report page
 // (a deal receipt.html) embeds, so the page itself can be handed to
-// `verify --bundle`. It reads the page's one JSON data element and refuses
-// rather than guess: a page with two such elements, or one that has none but
-// carries the old window.__BUNDLE__ script (which this no longer reads), is
-// an error that says which. A file that is not an HTML page is not one of
-// these, and returns (nil, false, nil).
+// `verify --bundle`. The page is parsed as a browser parses it, so a comment
+// or a differently written tag cannot make this read one bundle while the
+// page shows another. It reads the page's one data element, plain or packed,
+// and refuses rather than guess: a page with two such elements, or one that
+// has none but carries the old window.__BUNDLE__ script (which this no longer
+// reads), is an error that says which. A file that is not an HTML page is not
+// one of these, and returns (nil, false, nil).
 func receiptBundleJSON(raw []byte) ([]byte, bool, error) {
-	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("<!")) {
+	// A byte order mark may precede the page, as a browser reads it.
+	if !bytes.HasPrefix(bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\ufeff"))), []byte("<!")) {
 		return nil, false, nil
 	}
-	start := []byte(bundleElementStart)
-	i := bytes.Index(raw, start)
-	if i < 0 {
+	// endMarker, a name the file cannot hold in advance, follows the file, so that a page the parser does not read
+	// to its end is refused: an unclosed element takes the marker into its
+	// text, and markup the parser gives up on leaves it out of the page.
+	var nonce [16]byte
+	_, _ = rand.Read(nonce[:]) // never fails: it crashes the program instead
+	endMarker := "data-capsulectl-page-end-" + hex.EncodeToString(nonce[:])
+	page, err := html.Parse(io.MultiReader(bytes.NewReader(raw), strings.NewReader("<br "+endMarker+">")))
+	if err != nil {
+		return nil, false, InputError("--bundle is a page that cannot be read as HTML")
+	}
+	elements := bundleElements(page)
+	for _, element := range elements {
+		if strings.Contains(scriptText(element), endMarker) {
+			return nil, false, InputError("--bundle is a page whose bundle element is never closed")
+		}
+	}
+	switch {
+	case !hasAttribute(page, endMarker):
+		return nil, false, InputError("--bundle is a page that cannot be read to its end: it is cut short or its markup is broken")
+	case len(elements) == 0:
 		if bytes.Contains(raw, []byte(oldBundleScript)) {
 			return nil, false, InputError("--bundle is a page in the old format, with its bundle in a window.__BUNDLE__ script, " +
 				"written by capsulectl v0.1.0-rc24 or earlier, or capsule-viewer 0.3.0 or earlier; " +
@@ -560,16 +586,66 @@ func receiptBundleJSON(raw []byte) ([]byte, bool, error) {
 				"verify the bundle file the page was made from, or build the page again")
 		}
 		return nil, false, nil
-	}
-	rest := raw[i+len(start):]
-	j := bytes.Index(rest, []byte("</script>"))
-	if j < 0 {
-		return nil, false, InputError("--bundle is a page whose bundle element is never closed")
-	}
-	if bytes.Contains(rest[j:], start) {
+	case len(elements) > 1:
 		return nil, false, InputError("--bundle is a page with more than one bundle element: not guessing which one is the bundle")
 	}
-	return rest[:j], true, nil
+	text := scriptText(elements[0])
+	if strings.EqualFold(scriptType(elements[0]), packedElementType) {
+		inflated, err := inflatePackedBundle(text)
+		return inflated, err == nil, err
+	}
+	return []byte(text), true, nil
+}
+
+// hasAttribute reports whether an element under n has the attribute key.
+func hasAttribute(n *html.Node, key string) bool {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return true
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if hasAttribute(c, key) {
+			return true
+		}
+	}
+	return false
+}
+
+// scriptText is a script element's text, which the parser keeps as raw text.
+func scriptText(n *html.Node) string {
+	var text strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		text.WriteString(c.Data)
+	}
+	return text.String()
+}
+
+// bundleElements are the page's data elements: HTML scripts, outside any
+// template (whose content is not part of the page), of a bundle's two types.
+func bundleElements(n *html.Node) []*html.Node {
+	if n.Type == html.ElementNode && n.DataAtom == atom.Template && n.Namespace == "" {
+		return nil
+	}
+	var found []*html.Node
+	if n.Type == html.ElementNode && n.DataAtom == atom.Script && n.Namespace == "" {
+		if t := scriptType(n); strings.EqualFold(t, bundleElementType) || strings.EqualFold(t, packedElementType) {
+			found = append(found, n)
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		found = append(found, bundleElements(c)...)
+	}
+	return found
+}
+
+func scriptType(n *html.Node) string {
+	for _, a := range n.Attr {
+		if a.Namespace == "" && a.Key == "type" {
+			return a.Val
+		}
+	}
+	return ""
 }
 
 // sameJSONValue is JSON equality with the type kept, as Python's == on the
