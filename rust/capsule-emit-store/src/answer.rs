@@ -409,17 +409,19 @@ pub fn build(
 
     let artifact = match (&request.derivation, &request.subject) {
         (Some(Derivation::Token(t)), _) if t == DERIVATION_HISTORY_CARD => {
+            listed_once(chain)?;
             let mut history = Vec::with_capacity(chain.len());
             for (i, cp) in chain.iter().enumerate() {
                 let consistency = match i.checked_sub(1).map(|p| &chain[p]) {
-                    Some(prev) if prev.checkpoint.mmr_size < cp.checkpoint.mmr_size => {
+                    Some(prev) if extends(prev, cp) => {
                         json!(hex::encode(consistency(
                             log,
                             prev.checkpoint.mmr_size,
                             cp.checkpoint.mmr_size
                         )?))
                     }
-                    _ => Value::Null,
+                    Some(_) => return Err(does_not_extend(i as u64)),
+                    None => Value::Null,
                 };
                 history.push(json!({
                     "checkpoint": hex::encode(&cp.statement),
@@ -494,6 +496,10 @@ pub fn build(
             jcs(head)?
         }
         (None, Subject::Checkpoints) => {
+            if let Some(i) = chain.windows(2).position(|p| !extends(&p[0], &p[1])) {
+                return Err(does_not_extend(i as u64 + 1));
+            }
+            listed_once(chain)?;
             let list = chain
                 .iter()
                 .map(|cp| json!(hex::encode(&cp.statement)))
@@ -513,14 +519,19 @@ pub fn build(
                 .ok()
                 .and_then(|i| chain.get(i))
                 .ok_or(AnswerError::AnchorNotFound)?;
-            let to_anchor = if end.checkpoint.mmr_size < at.checkpoint.mmr_size {
+            let to_anchor = if end.statement == at.statement {
+                Value::Null
+            } else if extends(end, at) {
+                // The anchor goes with the answer, so it counts as listed.
+                let from = usize::try_from(*a).map_err(|_| AnswerError::AnchorNotFound)?;
+                listed_once(chain[from..].iter().take(positions.len()).chain([at]))?;
                 json!(hex::encode(consistency(
                     log,
                     end.checkpoint.mmr_size,
                     at.checkpoint.mmr_size
                 )?))
             } else {
-                Value::Null
+                return Err(does_not_extend(selection.at as u64));
             };
             material.push((KIND_CHECKPOINT.into(), at.statement.clone()));
             jcs(Map::from_iter([
@@ -624,6 +635,60 @@ fn jcs(object: Map<String, Value>) -> Result<Vec<u8>, AnswerError> {
         .map_err(|e| AnswerError::Artifact(e.to_string()))
 }
 
+/// Whether `next` may follow `prev` in a list: the log grew, or `next` is
+/// another checkpoint over the same commitment, which a producer with no new
+/// entries signs to meet its cadence (CLL -02, Required Constraints 1; ER -03
+/// §8.1.2 check 4 refuses only a smaller one). Its signed `prev_size` and
+/// `prev_root` name `prev`. No time is compared: a producer's clock may step
+/// back.
+fn extends(prev: &StatedCheckpoint, next: &StatedCheckpoint) -> bool {
+    let (a, b) = (&prev.checkpoint, &next.checkpoint);
+    a.mmr_size < b.mmr_size
+        || (a.mmr_size == b.mmr_size
+            && a.root == b.root
+            && b.prev_size == a.mmr_size
+            && b.prev_root == a.root
+            && signed_octets(&prev.statement) != signed_octets(&next.statement))
+}
+
+/// What a checkpoint signs, under any algorithm: its COSE_Sign1 protected
+/// header and claims. The unprotected header and the signature can differ
+/// between copies. A statement that is not one is its own octets.
+pub(crate) fn signed_octets(statement: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    use ciborium::Value as Cbor;
+    let members = match ciborium::from_reader(statement) {
+        Ok(Cbor::Tag(18, message)) => message.into_array().ok(),
+        _ => None,
+    };
+    let member = |i: usize| members.as_ref()?.get(i)?.as_bytes().cloned();
+    match (member(0), member(2)) {
+        (Some(protected), Some(claims)) => (protected, claims),
+        _ => (Vec::new(), statement.to_vec()),
+    }
+}
+
+/// A builder never puts one signed checkpoint into an answer twice.
+fn listed_once<'a>(
+    listed: impl IntoIterator<Item = &'a StatedCheckpoint>,
+) -> Result<(), AnswerError> {
+    let mut seen = std::collections::HashSet::new();
+    if listed
+        .into_iter()
+        .all(|cp| seen.insert(signed_octets(&cp.statement)))
+    {
+        return Ok(());
+    }
+    Err(AnswerError::Substrate(SubstrateError::Mmr(
+        "a signed checkpoint does not extend the log a second time".into(),
+    )))
+}
+
+fn does_not_extend(position: u64) -> AnswerError {
+    AnswerError::Substrate(SubstrateError::Mmr(format!(
+        "checkpoint {position} does not extend the checkpoint listed before it"
+    )))
+}
+
 /// The entries of a `history_card/2` (or a `checkpoint_range` answer):
 /// `{position, checkpoint, receipts, consistency_from_previous}` for each
 /// position, each proof from the entry listed before it. This responder
@@ -635,6 +700,7 @@ fn sampled(
 ) -> Result<Vec<Value>, AnswerError> {
     let mut entries = Vec::with_capacity(positions.len());
     let mut before: Option<&StatedCheckpoint> = None;
+    let mut listed = Vec::with_capacity(positions.len());
     for &p in positions {
         let cp = usize::try_from(p)
             .ok()
@@ -642,14 +708,12 @@ fn sampled(
             .ok_or(AnswerError::AnchorNotFound)?;
         let proof = match before {
             None => Value::Null,
-            Some(prev) if prev.checkpoint.mmr_size < cp.checkpoint.mmr_size => json!(hex::encode(
-                consistency(log, prev.checkpoint.mmr_size, cp.checkpoint.mmr_size)?
-            )),
-            Some(_) => {
-                return Err(AnswerError::Substrate(SubstrateError::Mmr(format!(
-                    "checkpoint {p} does not grow the log past the checkpoint listed before it"
-                ))))
-            }
+            Some(prev) if extends(prev, cp) => json!(hex::encode(consistency(
+                log,
+                prev.checkpoint.mmr_size,
+                cp.checkpoint.mmr_size
+            )?)),
+            Some(_) => return Err(does_not_extend(p)),
         };
         entries.push(json!({
             "position": p,
@@ -658,7 +722,9 @@ fn sampled(
             "consistency_from_previous": proof,
         }));
         before = Some(cp);
+        listed.push(cp);
     }
+    listed_once(listed)?;
     Ok(entries)
 }
 

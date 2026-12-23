@@ -68,7 +68,7 @@ from ._limits import (
     witness_standing,
 )
 from ._capsule import capsule_preimage, seal_record
-from ._cll import CLLSubstrate, Checkpoint, read_checkpoint
+from ._cll import CLLSubstrate, Checkpoint, read_checkpoint, signed_octets
 from ._index import default_indexes
 from .subject import (
     CLOSES,
@@ -1682,6 +1682,8 @@ class _Answer:
             # the material a requester checks it against.
             to_anchor = None
             if last != len(chain) - 1:
+                _require_extends(chain[last], anchor, f"the anchor does not extend checkpoint {last}")
+                _require_listed_once([*chain[first:last + 1], anchor])
                 to_anchor = self.log._substrate.consistency_proof(chain[last].tree_size, anchor.tree_size, anchor).hex()
             head = {"history": self._history_card_2(chain, anchor, list(range(first, last + 1))),
                     "consistency_to_anchor": to_anchor}
@@ -1700,6 +1702,9 @@ class _Answer:
                 head["derivation"], head["history"], declared = DERIVATION_HISTORY_CARD, \
                     self._history_card(chain, anchor), _HISTORY_FIELDS
             else:
+                for i, (previous, cp) in enumerate(zip(chain, chain[1:]), 1):
+                    _require_extends(previous, cp, f"checkpoint {i} does not extend the checkpoint listed before it")
+                _require_listed_once(chain)
                 head["checkpoints"], declared = [cp.statement.hex() for cp in chain], _CHECKPOINTS_FIELDS
         elif definition is not None:
             head["derivation"], head["records"] = req.derivation, self._project(leaves, definition)
@@ -1748,10 +1753,12 @@ class _Answer:
     def _history_card(self, chain: list[Checkpoint], anchor: Checkpoint) -> list[dict]:
         """history_card/1 (ER §8.1): each checkpoint from the first to the
         anchor, with the consistency proof from the previous one."""
+        _require_listed_once(chain)
         history = []
         for i, cp in enumerate(chain):
             consistency = None
-            if i > 0 and chain[i - 1].tree_size < cp.tree_size:
+            if i > 0:
+                _require_extends(chain[i - 1], cp, f"checkpoint {i} does not extend checkpoint {i - 1}")
                 consistency = self.log._substrate.consistency_proof(chain[i - 1].tree_size, cp.tree_size, anchor).hex()
             history.append({"checkpoint": cp.statement.hex(), "consistency_from_previous": consistency})
         return history
@@ -1768,11 +1775,11 @@ class _Answer:
             consistency = None
             if i > 0:
                 before = chain[positions[i - 1]]
-                if before.tree_size >= cp.tree_size:
-                    raise CorruptError(f"checkpoint {p} does not grow the log past checkpoint {positions[i - 1]}")
+                _require_extends(before, cp, f"checkpoint {p} does not extend checkpoint {positions[i - 1]}")
                 consistency = self.log._substrate.consistency_proof(before.tree_size, cp.tree_size, anchor).hex()
             history.append({"position": p, "checkpoint": cp.statement.hex(), "receipts": [],
                             "consistency_from_previous": consistency})
+        _require_listed_once([chain[p] for p in positions])
         return history
 
     def _project(self, leaves: Sequence[int], definition: DerivationDefinition) -> list[dict]:
@@ -1830,7 +1837,8 @@ def _checkpoints_through(history: list[Checkpoint], anchor: Checkpoint) -> list[
     for cp in history:
         if cp.entries <= anchor.entries and cp.tree_size <= anchor.tree_size:
             out.append(cp)
-        if cp.id == anchor.id:
+        # Not cp.id: two checkpoints over one commitment share it.
+        if cp.anchor_digest == anchor.anchor_digest:
             break
     return out
 
@@ -2070,6 +2078,7 @@ def _verify_checkpoint_range(req: EvidenceRequest, e: Envelope, checkpoint_key: 
         raise bad("does not hold one entry per position and a consistency_to_anchor")
     previous: Checkpoint | None = None
     raw = b""
+    listed: list[Checkpoint] = []
     for i, entry in enumerate(history):
         if not isinstance(entry, dict) or set(entry) != {"position", "checkpoint", "receipts", "consistency_from_previous"}:
             raise bad(f"entry {i} has members other than a position, checkpoint, receipts and consistency proof")
@@ -2089,13 +2098,14 @@ def _verify_checkpoint_range(req: EvidenceRequest, e: Envelope, checkpoint_key: 
         if (proof is None) != (i == 0) or (i > 0 and strict_hex(proof) is None):
             raise bad(f"entry {i} is not a checkpoint with its consistency proof")
         if previous is not None:
-            if cp.log_id != previous.log_id or cp.tree_size <= previous.tree_size:
+            if cp.log_id != previous.log_id or not _extends(previous, cp):
                 raise bad(f"entry {i} does not extend the log")
             try:
                 verify_cll_consistency(previous.peaks, cp.peaks, strict_hex(proof))
             except (VerificationError, ValueError) as exc:
                 raise InvalidError(f"anchor_inclusion: entry {i}: {exc}") from None
         previous = cp
+        listed.append(cp)
     # consistency_to_anchor binds the answer to the coverage anchor: null when
     # the last entry is the anchor, else a proof to the anchor's checkpoint,
     # which the envelope carries as material.
@@ -2103,6 +2113,7 @@ def _verify_checkpoint_range(req: EvidenceRequest, e: Envelope, checkpoint_key: 
     if proof is None:
         if _digest(raw) != e.anchor_digest:
             raise bad("ends before its anchor and carries no consistency_to_anchor")
+        _refuse_listed_twice(listed)
         _check_freshness_committed(e, previous)
         return raw
     octets = strict_hex(proof) if isinstance(proof, str) else None
@@ -2112,14 +2123,49 @@ def _verify_checkpoint_range(req: EvidenceRequest, e: Envelope, checkpoint_key: 
     if statement is None or _digest(statement) != e.anchor_digest:
         raise bad("carries no anchor checkpoint to check consistency_to_anchor against")
     anchor_cp = _signed_checkpoint(statement, checkpoint_key)
-    if anchor_cp.log_id != previous.log_id or anchor_cp.tree_size <= previous.tree_size:
+    if anchor_cp.log_id != previous.log_id or not _extends(previous, anchor_cp):
         raise bad("does not reach an anchor that extends it")
+    _refuse_listed_twice([*listed, anchor_cp])
     try:
         verify_cll_consistency(previous.peaks, anchor_cp.peaks, octets)
     except (VerificationError, ValueError) as exc:
         raise InvalidError(f"anchor_inclusion: consistency_to_anchor: {exc}") from None
     _check_freshness_committed(e, anchor_cp)
     return statement
+
+
+def _extends(previous: Checkpoint, cp: Checkpoint) -> bool:
+    """Whether ``cp`` may follow ``previous`` in a list: the log grew, or
+    ``cp`` is another checkpoint over the same commitment, which a producer
+    with no new entries signs to meet its cadence (CLL -02, Required
+    Constraints 1; ER -03 §8.1.2 check 4 refuses only a smaller one). The
+    signed ``prev_size`` of such a checkpoint names ``previous``. No time is
+    compared: a producer's clock may step back."""
+    if cp.tree_size > previous.tree_size:
+        return True
+    return (cp.tree_size == previous.tree_size and cp.peaks == previous.peaks
+            and cp.prev_size == previous.tree_size and signed_octets(cp.statement) != signed_octets(previous.statement))
+
+
+def _listed_once(listed: Sequence[Checkpoint]) -> bool:
+    return len({signed_octets(cp.statement) for cp in listed}) == len(listed)
+
+
+def _require_listed_once(listed: Sequence[Checkpoint]) -> None:
+    """A builder never puts one signed checkpoint into an answer twice."""
+    if not _listed_once(listed):
+        raise CorruptError("a signed checkpoint does not extend the log a second time")
+
+
+def _refuse_listed_twice(listed: Sequence[Checkpoint]) -> None:
+    """A reader refuses an answer that lists one signed checkpoint twice."""
+    if not _listed_once(listed):
+        raise InvalidError("anchor_inclusion: a signed checkpoint is listed twice")
+
+
+def _require_extends(previous: Checkpoint, cp: Checkpoint, why: str) -> None:
+    if not _extends(previous, cp):
+        raise CorruptError(why)
 
 
 def _is_uint(v: Any) -> bool:
@@ -2168,8 +2214,8 @@ def _verify_record_inclusion(e: Envelope, checkpoint_key: str) -> bytes:
 
 def _verify_checkpoint_chain(e: Envelope, checkpoint_key: str) -> bytes:
     """A checkpoints or history_card/1 artifact is its own material: every
-    checkpoint signed under the pinned key for one log, sizes strictly
-    growing, each consistency proof a history card carries reaching the next
+    checkpoint signed under the pinned key for one log, each extending the one
+    before it (:func:`_extends`), no signed checkpoint listed twice, each consistency proof a history card carries reaching the next
     commitment and each history entry's signed prev_size and prev_root naming
     the entry before, and the last checkpoint the envelope's anchor, whose
     statement it returns. The freshness the envelope states must be what that
@@ -2186,13 +2232,14 @@ def _verify_checkpoint_chain(e: Envelope, checkpoint_key: str) -> bytes:
     if not pairs:
         raise InvalidError("anchor_inclusion: no checkpoints")
     previous: Checkpoint | None = None
+    listed_checkpoints: list[Checkpoint] = []
     for i, (text, proof) in enumerate(pairs):
         raw = strict_hex(text)
         if raw is None:
             raise InvalidError(f"anchor_inclusion: checkpoint {i} is not hex")
         cp = _signed_checkpoint(raw, checkpoint_key)
         if previous is not None:
-            if cp.log_id != previous.log_id or cp.tree_size <= previous.tree_size:
+            if cp.log_id != previous.log_id or not _extends(previous, cp):
                 raise InvalidError(f"anchor_inclusion: checkpoint {i} does not extend the log")
             if card and (cp.prev_size != previous.tree_size or cp.prev_peaks != previous.peaks):
                 raise InvalidError(
@@ -2210,5 +2257,7 @@ def _verify_checkpoint_chain(e: Envelope, checkpoint_key: str) -> bytes:
         if i == len(pairs) - 1 and _digest(raw) != e.anchor_digest:
             raise InvalidError("anchor_inclusion: the last checkpoint is not the anchor")
         previous = cp
+        listed_checkpoints.append(cp)
+    _refuse_listed_twice(listed_checkpoints)
     _check_freshness_committed(e, previous)
     return raw
