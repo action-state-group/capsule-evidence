@@ -223,3 +223,23 @@ fn another_commitment_or_a_smaller_one_is_not_listed() {
         }
     }
 }
+
+#[test]
+fn a_repeated_statement_is_not_listed_whatever_the_stored_record_says() {
+    let mut log = log();
+    // The second statement again before the anchor, under a later stored
+    // timestamp.
+    let mut again = log.stated[1].clone();
+    again.checkpoint.prev_size = again.checkpoint.mmr_size;
+    again.checkpoint.prev_root = again.checkpoint.root.clone();
+    again.checkpoint.timestamp = "2030-01-01T00:00:00Z".into();
+    log.stated.insert(2, again);
+    for derivation in [None, Some("history_card/1"), Some("history_card/2")] {
+        let (_, envelope) = ask(&log, json!({"checkpoints": null}), derivation);
+        let refusal = envelope.unwrap_err();
+        assert!(
+            refusal.contains("does not extend"),
+            "{derivation:?}: {refusal}"
+        );
+    }
+}

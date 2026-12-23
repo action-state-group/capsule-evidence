@@ -104,7 +104,7 @@ def test_the_shared_vector() -> None:
     assert not _extends(second, second)
 
 
-@pytest.mark.parametrize("derivation", [eb.DERIVATION_HISTORY_CARD, eb.DERIVATION_HISTORY_CARD_2])
+@pytest.mark.parametrize("derivation", [None, eb.DERIVATION_HISTORY_CARD, eb.DERIVATION_HISTORY_CARD_2])
 def test_a_shrinking_checkpoint_is_not_listed(derivation) -> None:
     r = with_an_equal_checkpoint()
     log = r._substrate
@@ -129,3 +129,13 @@ def test_a_checkpoint_of_the_same_size_is_not_listed_again() -> None:
     assert not _extends(two, one)
     # Signed again at the same time as the one before it.
     assert not _extends(one, signed(log, one, one.tree_size, list(one.peaks), at))
+
+
+def test_a_plain_list_does_not_repeat_a_checkpoint() -> None:
+    r = with_an_equal_checkpoint()
+    r._checkpoints.insert(2, r._checkpoints[1])
+    pin = r.checkpoints()[-1].anchor_digest
+    request = eb.Message(eb.encode_request(eb.EvidenceRequest(
+        eb.Subject("checkpoints"), eb.Coverage(expected_pin=pin))))
+    with pytest.raises(eb.CorruptError, match="does not extend"):
+        r.respond(request)

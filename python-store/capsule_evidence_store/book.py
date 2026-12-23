@@ -1701,6 +1701,8 @@ class _Answer:
                 head["derivation"], head["history"], declared = DERIVATION_HISTORY_CARD, \
                     self._history_card(chain, anchor), _HISTORY_FIELDS
             else:
+                for i, (previous, cp) in enumerate(zip(chain, chain[1:]), 1):
+                    _require_extends(previous, cp, f"checkpoint {i} does not extend the checkpoint listed before it")
                 head["checkpoints"], declared = [cp.statement.hex() for cp in chain], _CHECKPOINTS_FIELDS
         elif definition is not None:
             head["derivation"], head["records"] = req.derivation, self._project(leaves, definition)

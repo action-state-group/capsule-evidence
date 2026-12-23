@@ -496,6 +496,9 @@ pub fn build(
             jcs(head)?
         }
         (None, Subject::Checkpoints) => {
+            if let Some(i) = chain.windows(2).position(|p| !extends(&p[0], &p[1])) {
+                return Err(does_not_extend(i as u64 + 1));
+            }
             let list = chain
                 .iter()
                 .map(|cp| json!(hex::encode(&cp.statement)))
@@ -641,7 +644,34 @@ fn extends(prev: &StatedCheckpoint, next: &StatedCheckpoint) -> bool {
             && a.root == b.root
             && b.prev_size == a.mmr_size
             && b.prev_root == a.root
-            && issued_later(&b.timestamp, &a.timestamp))
+            && signed_later(&next.statement, &prev.statement))
+}
+
+/// Whether the statement `next` was issued after `prev`, by the `issued_at`
+/// each one signs: the stored record's timestamp is not signed.
+fn signed_later(next: &[u8], prev: &[u8]) -> bool {
+    matches!(
+        (signed_issued_at(next), signed_issued_at(prev)),
+        (Some(next), Some(prev)) if issued_later(&next, &prev)
+    )
+}
+
+/// The `issued_at` claim of a checkpoint's COSE_Sign1 payload, under any
+/// algorithm; the signature is not checked here.
+fn signed_issued_at(statement: &[u8]) -> Option<String> {
+    use ciborium::Value as Cbor;
+    let Cbor::Tag(18, message) = ciborium::from_reader(statement).ok()? else {
+        return None;
+    };
+    let claims: Cbor =
+        ciborium::from_reader(message.as_array()?.get(2)?.as_bytes()?.as_slice()).ok()?;
+    claims
+        .as_map()?
+        .iter()
+        .find(|(name, _)| name.as_text() == Some("issued_at"))?
+        .1
+        .as_text()
+        .map(str::to_owned)
 }
 
 /// Whether the RFC 3339 time `next` is after `prev`; false if either is not one.
