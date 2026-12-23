@@ -51,6 +51,9 @@ func TestNumberWithFractionOrExponentIsNotSealed(t *testing.T) {
 	fromInt, err := DigestJSON(map[string]any{"x": 1})
 	require.NoError(t, err)
 	assert.Equal(t, fromInt, fromFloat)
+	// Only within the safe integer range.
+	_, err = DigestJSON(map[string]any{"x": float64(1 << 53)})
+	assert.Error(t, err)
 }
 
 func TestNestingPast128LevelsIsRefusedBySealAndVerify(t *testing.T) {

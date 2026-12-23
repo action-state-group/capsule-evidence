@@ -21,7 +21,7 @@ def digest_json(value: Any) -> str:
     """Return the AAC JSON-DIGEST of ``value``: lowercase-hex SHA-256 over
     RFC 8785 JCS. ``value`` is a JSON value built from ``dict`` (string
     keys), ``list``, ``str``, ``int``, ``bool`` and ``None``. A native whole
-    ``float`` digests as the integer; other floats, floats read from JSON
+    ``float`` in the safe integer range digests as the integer; other floats, floats read from JSON
     text, integers outside the interoperable range, lone surrogates and
     excessive depth are rejected with ``ValueError``; other types with
     ``TypeError``."""
