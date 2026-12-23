@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/capsule-evidence/go/httpsig"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -990,7 +991,7 @@ func TestHTTPSignedRequestNeedsTheNonceTheRequestParserReads(t *testing.T) {
 func TestHTTPSignedTargetUsesTheASCIIHostNetHTTPWrites(t *testing.T) {
 	u, err := url.Parse("https://bücher.example:8443/x?q=1")
 	require.NoError(t, err)
-	assert.Equal(t, "https://xn--bcher-kva.example:8443/x?q=1", targetURI(u))
+	assert.Equal(t, "https://xn--bcher-kva.example:8443/x?q=1", httpsig.TargetURI(u))
 	for in, want := range map[string]string{
 		"https://plain.example/x":            "https://plain.example/x",
 		"https://Seller.Example./x":          "https://Seller.Example./x", // an ASCII name keeps its case, as net/http writes it
@@ -1000,7 +1001,7 @@ func TestHTTPSignedTargetUsesTheASCIIHostNetHTTPWrites(t *testing.T) {
 	} {
 		u, err := url.Parse(in)
 		require.NoError(t, err, in)
-		assert.Equal(t, want, targetURI(u), in)
+		assert.Equal(t, want, httpsig.TargetURI(u), in)
 	}
 }
 

@@ -12,6 +12,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 The README now has the "Agent skill" section the skill points at (install, keys, profile), the release notes check only the downloaded files (`sha256sum -c --ignore-missing`), and the command reference no longer names a presentation file the release does not ship.
 
+`respond --request-head HEAD --target-uri URI` verifies a signed HTTP request itself (Evidence Request -04) and takes the signing key as the requester.
+
+capsulectl now requires the go module 0.11.0. The card `commitment publish` makes on a `--log store` profile is `history_card/2`, the only derivation a store staples since that release. Left out, `--derivation` is the stapled card's derivation, on a `--staple` card too (it was `history_card/1`).
+
 ### Added (Rust): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, and capsule-emit signs checkpoints with ML-DSA
 
 The Rust crates read a stored checkpoint with the keyless verifier, which accepts only Ed25519: an ML-DSA statement's `kid` is the key's COSE Key Thumbprint (RFC 9679), not the key. Callers now name the keys they trust per log id, and an ML-DSA checkpoint is read only under one of them; an Ed25519 checkpoint is read under its own `kid` as before.

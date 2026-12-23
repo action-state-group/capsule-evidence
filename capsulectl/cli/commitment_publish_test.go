@@ -429,6 +429,27 @@ func newCard2PublishFixture(t *testing.T) publishFixture {
 	})
 }
 
+// Left out, --derivation is the stapled card's own derivation.
+func TestPublishDerivationFollowsTheStapledCard(t *testing.T) {
+	for derivation, fixture := range map[string]func(*testing.T) publishFixture{
+		"history_card/1": newPublishFixture,
+		"history_card/2": newCard2PublishFixture,
+	} {
+		t.Run(derivation, func(t *testing.T) {
+			f := fixture(t)
+			out, err := f.publish(t)
+			require.NoError(t, err, out)
+			var rep publishReport
+			require.NoError(t, json.Unmarshal([]byte(out), &rep))
+			octets, err := os.ReadFile(filepath.Join(f.dir, "out", rep.NodeID+".json"))
+			require.NoError(t, err)
+			var doc map[string]any
+			require.NoError(t, json.Unmarshal(octets, &doc))
+			assert.Equal(t, []any{derivation}, doc["answers"].(map[string]any)["derivations"])
+		})
+	}
+}
+
 func TestPublishStaplesAHistoryCard2(t *testing.T) {
 	f := newCard2PublishFixture(t)
 	out, err := f.publish(t, "--derivation", "history_card/2")
@@ -460,9 +481,18 @@ func TestPublishStaplesAHistoryCard2(t *testing.T) {
 	assert.Equal(t, "PASS", got.Staples[0].Properties["card_form"], got.raw)
 }
 
-func TestPublishAHistoryCard2NeedsItsDerivationNamed(t *testing.T) {
+func TestPublishRefusesAnEmptyDerivation(t *testing.T) {
+	f := newPublishFixture(t)
+	_, err := f.publish(t, "--derivation=")
+	require.ErrorIs(t, err, ErrInput)
+	_, statErr := os.Stat(filepath.Join(f.dir, "out"))
+	assert.True(t, os.IsNotExist(statErr), "nothing is written")
+}
+
+// A --derivation that is given must still include the stapled card's.
+func TestPublishRefusesADerivationWithoutTheStapledCards(t *testing.T) {
 	f := newCard2PublishFixture(t)
-	_, err := f.publish(t)
+	_, err := f.publish(t, "--derivation", "history_card/1")
 	require.ErrorIs(t, err, ErrInput)
 	assert.Contains(t, err.Error(), "history_card/2")
 	_, statErr := os.Stat(filepath.Join(f.dir, "out"))

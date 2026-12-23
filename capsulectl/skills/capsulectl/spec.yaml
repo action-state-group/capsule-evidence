@@ -171,10 +171,12 @@ verbs:
     five_verb: ask
     args:
       - "--profile NAME --request FILE --requester HEX --output FILE"
+      - "--profile NAME --request FILE --request-head FILE --target-uri URI --output FILE"
     when: >-
       On a --log store profile: answer a request you received. --requester is
       only the identity you authenticated on the channel it came over, never
-      one read from the request. It writes a file and sends nothing: before
+      one read from the request; or give --request-head and the command
+      verifies the signature itself. It writes a file and sends nothing: before
       sending, show a person what the reply discloses and get their yes.
     emits: (the answer's record, signed by the store)
     emission_mode: primary-action

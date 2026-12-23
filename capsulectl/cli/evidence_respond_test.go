@@ -124,6 +124,15 @@ func TestStoreProfileCommitmentNeedsNoStaple(t *testing.T) {
 	out := filepath.Join(r.dir, "commitment")
 	report := r.run(t, "commitment", "publish", "--out", out, "--community", "acme-loop", "--binding", "acme/respond")
 	assert.Equal(t, r.public, report["node_id"])
+	// The store staples only history_card/2, and the node says it answers it.
+	files, ok := report["written"].([]any)
+	require.True(t, ok)
+	written, err := os.ReadFile(files[0].(string))
+	require.NoError(t, err)
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(written, &doc))
+	assert.Equal(t, "history_card/2", doc["history_cards"].([]any)[0].(map[string]any)["derivation"])
+	assert.Equal(t, []any{"history_card/2"}, doc["answers"].(map[string]any)["derivations"])
 }
 
 func TestStoreProfileRefusesAnIncompleteHistory(t *testing.T) {

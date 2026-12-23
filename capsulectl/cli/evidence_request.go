@@ -86,6 +86,10 @@ func askEvidence(c *cobra.Command, s *storeLog, in EvidenceRequestInput) error {
 	if in.Responder == "" || in.Output == "" {
 		return InputError("--request needs --responder and --output")
 	}
+	// Refused before anything is recorded.
+	if err := outputNotTaken(in.Output); err != nil {
+		return err
+	}
 	value, err := evidencerequest.DecodeJSON(in.Request)
 	members, ok := value.(map[string]any)
 	if err != nil || !ok {

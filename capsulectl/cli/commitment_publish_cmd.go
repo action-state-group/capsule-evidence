@@ -49,6 +49,10 @@ func commitmentPublishCommand() *cobra.Command {
 		in.Bindings, _ = f.GetStringSlice("binding")
 		in.Subjects, _ = f.GetStringSlice("subject")
 		in.Derivs, _ = f.GetStringSlice("derivation")
+		// Only a flag left out takes the card's derivation; a given empty list is refused.
+		if f.Changed("derivation") && len(in.Derivs) == 0 {
+			return InputError("--derivation is empty: name the derivations the node answers, or leave it out")
+		}
 		in.PredicateClasses, _ = f.GetStringSlice("predicate-class")
 		in.HumanGated, _ = f.GetBool("human-gated")
 		in.AnswersWithin, _ = f.GetString("answers-within")
@@ -203,14 +207,14 @@ func commitmentPublishCommand() *cobra.Command {
 		return nil
 	}}
 	f := cmd.Flags()
-	f.String("staple", "", "The history card to staple: a printed staple, {derivation, staple: {request, reply}}, of a history_card/1 or history_card/2 (a file, or - for stdin), signed by this profile's signing key. Left out on a --log store profile, which makes its own history_card/1")
+	f.String("staple", "", "The history card to staple: a printed staple, {derivation, staple: {request, reply}}, of a history_card/1 or history_card/2 (a file, or - for stdin), signed by this profile's signing key. Left out on a --log store profile, which makes its own history_card/2")
 	f.String("out", "", "The directory the draft is written to: <node-id>.json (the commitment, exactly the octets every digest covers), policies/<node-id>.json, and the carrier entries")
 	f.String("community", "", "The card's community, a lowercase token")
 	f.String("node-id", "", "The node's id, 64 lowercase hex (default: the signing key)")
 	f.String("endpoint", "", "ask.endpoint, how the node is asked (default: book:<the card's stream>)")
 	f.StringSlice("binding", nil, "ask.bindings: the bindings the node answers on, such as acme/respond (required; repeat for each)")
 	f.StringSlice("subject", []string{"checkpoints"}, "answers.subjects the node answers (repeat for each)")
-	f.StringSlice("derivation", []string{"history_card/1"}, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation, so --derivation history_card/2 with a /2 staple")
+	f.StringSlice("derivation", nil, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation. Left out: the stapled card's derivation, or history_card/2 on a card the profile makes itself")
 	f.StringSlice("predicate-class", []string{"performed:counterparty_half"}, "lcap.predicate_classes, <class>:<name> (repeat for each)")
 	f.Bool("human-gated", true, "Whether a person approves each answer")
 	f.String("answers-within", "PT24H", "How long an asker should wait, an ISO 8601 duration: not shorter than the node's poll interval")
