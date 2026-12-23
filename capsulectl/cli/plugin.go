@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -770,12 +771,25 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 			cmd.Env = append(cmd.Env, "CAPSULECTL_BIN="+self)
 		}
 	}
-	// An interrupt is the plugin's to handle: it is passed on, and the plugin is
-	// killed only if it is still running pluginStopDelay later (#1027). Cancel
-	// answers os.ErrProcessDone so that Wait reports how the plugin ended and
-	// whether its output was passed on, not that the context was cancelled.
+	// An interrupt is the plugin's to handle: it gets the signal the launcher
+	// got, and is killed only if it is still running pluginStopDelay later
+	// (#1027). Cancel answers os.ErrProcessDone so that Wait reports how the
+	// plugin ended and whether its output was passed on, not that the context
+	// was cancelled.
+	stops := make(chan os.Signal, 1)
+	signal.Notify(stops, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(stops)
 	cmd.Cancel = func() error {
-		if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		sig := os.Signal(os.Interrupt)
+		select {
+		case sig = <-stops:
+		case <-time.After(100 * time.Millisecond):
+			// Cancelled by something other than a signal.
+		}
+		if sig == os.Interrupt && terminalInterrupted() {
+			return os.ErrProcessDone
+		}
+		if err := cmd.Process.Signal(sig); err != nil {
 			return cmd.Process.Kill()
 		}
 		return os.ErrProcessDone

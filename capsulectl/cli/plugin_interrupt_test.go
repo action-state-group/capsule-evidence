@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -20,9 +22,15 @@ import (
 // once the script has made $READY, which it does after it set its trap.
 func interrupted(t *testing.T, delay time.Duration, body string) (string, error) {
 	t.Helper()
-	was := pluginStopDelay
-	pluginStopDelay = delay
-	t.Cleanup(func() { pluginStopDelay = was })
+	return interruptedBy(t, delay, false, body)
+}
+
+// interruptedBy is interrupted, told whether a terminal sent the interrupt.
+func interruptedBy(t *testing.T, delay time.Duration, fromTerminal bool, body string) (string, error) {
+	t.Helper()
+	was, terminal := pluginStopDelay, terminalInterrupted
+	pluginStopDelay, terminalInterrupted = delay, func() bool { return fromTerminal }
+	t.Cleanup(func() { pluginStopDelay, terminalInterrupted = was, terminal })
 	ready := filepath.Join(t.TempDir(), "ready")
 	t.Setenv("READY", ready)
 	root := pluginRoot(t)
@@ -69,7 +77,7 @@ func TestAPluginThatIgnoresTheInterruptIsKilled(t *testing.T) {
 }
 
 func TestAnInterruptedPluginWhoseOutputIsHeldOpenIsNotSuccess(t *testing.T) {
-	_, err := interrupted(t, 200*time.Millisecond, "trap 'sleep 5 & exit 0' INT"+serving)
+	_, err := interrupted(t, 2*time.Second, "trap 'sleep 5 & exit 0' INT"+serving)
 	require.Error(t, err)
 	assert.Contains(t, SafeError(err), "its output could not be passed on")
 }
@@ -92,4 +100,36 @@ func TestAnInterruptBeforeThePluginStartsIsNotAStartFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, SafeError(err), "interrupted before deal started")
 	assert.False(t, errors.Is(err, errPluginNotStarted))
+}
+
+// A terminal's Ctrl-C has reached the plugin already, so the launcher sends
+// nothing: this plugin ends on its own, without its trap having run.
+func TestATerminalsInterruptIsNotSentAgain(t *testing.T) {
+	out, err := interruptedBy(t, 10*time.Second, true, "trap 'exit 3' INT\n: > \"$READY\"\nsleep 0.5\necho once\n")
+	require.NoError(t, err)
+	assert.Equal(t, "once\n", out)
+}
+
+func TestAPluginGetsTheSignalTheLauncherGot(t *testing.T) {
+	ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGTERM)
+	defer stop()
+	ready := filepath.Join(t.TempDir(), "ready")
+	t.Setenv("READY", ready)
+	root := pluginRoot(t)
+	path := writeLauncher(t, root, "capsulectl-"+"deal", "#!/bin/sh\ntrap 'echo term; exit 0' TERM\ntrap 'exit 3' INT"+serving, 0o755)
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(ready); err == nil {
+				assert.NoError(t, syscall.Kill(os.Getpid(), syscall.SIGTERM))
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	var out bytes.Buffer
+	c := &cobra.Command{}
+	c.SetContext(ctx)
+	c.SetOut(&out)
+	require.NoError(t, execPlugin(c, pluginInfo{Name: "deal", path: path}, []string{"serve"}))
+	assert.Equal(t, "term\n", out.String())
 }
