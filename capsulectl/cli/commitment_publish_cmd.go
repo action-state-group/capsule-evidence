@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	store "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/spf13/cobra"
 )
 
@@ -112,9 +111,6 @@ func commitmentPublishCommand() *cobra.Command {
 			if in.Card, err = ownHistoryCard(c.Context(), p); err != nil {
 				return err
 			}
-			if !f.Changed("derivation") {
-				in.Derivs = []string{store.DerivationHistoryCard2}
-			}
 		}
 		if mailboxPath != "" {
 			if in.MailboxKey, err = readNostrKey(mailboxPath); err != nil {
@@ -214,7 +210,7 @@ func commitmentPublishCommand() *cobra.Command {
 	f.String("endpoint", "", "ask.endpoint, how the node is asked (default: book:<the card's stream>)")
 	f.StringSlice("binding", nil, "ask.bindings: the bindings the node answers on, such as acme/respond (required; repeat for each)")
 	f.StringSlice("subject", []string{"checkpoints"}, "answers.subjects the node answers (repeat for each)")
-	f.StringSlice("derivation", []string{"history_card/1"}, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation, so --derivation history_card/2 with a /2 staple. A card the profile makes itself sets history_card/2 when this is left out")
+	f.StringSlice("derivation", nil, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation. Left out: the stapled card's derivation, or history_card/2 on a card the profile makes itself")
 	f.StringSlice("predicate-class", []string{"performed:counterparty_half"}, "lcap.predicate_classes, <class>:<name> (repeat for each)")
 	f.Bool("human-gated", true, "Whether a person approves each answer")
 	f.String("answers-within", "PT24H", "How long an asker should wait, an ISO 8601 duration: not shorter than the node's poll interval")

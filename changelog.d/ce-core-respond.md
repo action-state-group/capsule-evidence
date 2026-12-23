@@ -6,4 +6,4 @@ The README now has the "Agent skill" section the skill points at (install, keys,
 
 `respond --request-head HEAD --target-uri URI` verifies a signed HTTP request itself (Evidence Request -04) and takes the signing key as the requester.
 
-capsulectl now requires the go module 0.11.0. The card `commitment publish` makes on a `--log store` profile is `history_card/2`, the only derivation a store staples since that release, and `--derivation` defaults to it there.
+capsulectl now requires the go module 0.11.0. The card `commitment publish` makes on a `--log store` profile is `history_card/2`, the only derivation a store staples since that release. Left out, `--derivation` is the stapled card's derivation, on a `--staple` card too (it was `history_card/1`).

@@ -314,6 +314,9 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 		return publishPlan{}, err
 	}
 	in.stapled = cardDerivation
+	if len(in.Derivs) == 0 {
+		in.Derivs = []string{cardDerivation}
+	}
 	cardOwn, stream, latest, cardCheckpointKey, err := cardOf(card, keyID)
 	if err != nil {
 		return publishPlan{}, err

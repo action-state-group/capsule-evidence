@@ -129,8 +129,10 @@ func TestStoreProfileCommitmentNeedsNoStaple(t *testing.T) {
 	require.True(t, ok)
 	written, err := os.ReadFile(files[0].(string))
 	require.NoError(t, err)
-	assert.Contains(t, string(written), "history_card/2")
-	assert.NotContains(t, string(written), "history_card/1")
+	var doc map[string]any
+	require.NoError(t, json.Unmarshal(written, &doc))
+	assert.Equal(t, "history_card/2", doc["history_cards"].([]any)[0].(map[string]any)["derivation"])
+	assert.Equal(t, []any{"history_card/2"}, doc["answers"].(map[string]any)["derivations"])
 }
 
 func TestStoreProfileRefusesAnIncompleteHistory(t *testing.T) {
