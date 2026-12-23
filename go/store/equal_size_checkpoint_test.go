@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -124,6 +125,10 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	assert.ErrorContains(t, card2Of(a, b1, b1), "checkpoint_not_successor")
 	assert.ErrorContains(t, card2Of(a, b1, b2, later[0], b2), "checkpoint_not_successor", "a repeat further on")
 	assert.NoError(t, card2Of(a, b1, b2, later[0]))
+	// A repeat is found before a later entry's signature.
+	bad := later[1]
+	bad.Statement = append(append([]byte{}, bad.Statement[:len(bad.Statement)-1]...), bad.Statement[len(bad.Statement)-1]^1)
+	assert.ErrorContains(t, card2Of(a, b1, b2, later[0], b2, bad), "checkpoint_not_successor")
 
 	proofs, err := log.cllProver(ctx, b2)
 	require.NoError(t, err)
@@ -156,6 +161,24 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	assert.ErrorContains(t, err, "listed twice")
 	_, err = verifyCheckpointChain(list(a, b1, forked), b2.KeyID)
 	require.Error(t, err)
+
+	// The same signed checkpoint in other octets, under another unprotected
+	// header, is one checkpoint: the card checker refuses that header.
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	require.NoError(t, cbor.Unmarshal(b2.Statement, &tagged))
+	require.NoError(t, cbor.Unmarshal(tagged.Content, &parts))
+	parts[1], err = cbor.Marshal(map[int]int{99: 1})
+	require.NoError(t, err)
+	octets, err := cbor.Marshal(cbor.Tag{Number: tagged.Number, Content: parts})
+	require.NoError(t, err)
+	copied, err := checkpointFromStatement(octets)
+	require.NoError(t, err)
+	require.NotEqual(t, b2.Statement, copied.Statement)
+	assert.True(t, repeatsSigned([]Checkpoint{b2, later[0], copied}))
+	_, err = verifyCheckpointChain(list(a, b1, b2, later[0], copied), b2.KeyID)
+	assert.ErrorContains(t, err, "listed twice")
+	assert.Error(t, card2Of(a, b1, b2, later[0], copied))
 
 	// No builder lists one signed checkpoint twice, adjacent or not.
 	for name, chain := range map[string][]Checkpoint{"adjacent": {a, b1, b1}, "further on": again, "shrunk": {a, b1, shrunk}} {
@@ -317,5 +340,5 @@ func TestSharedHistoryCard2Repeat(t *testing.T) {
 	assert.ErrorContains(t, check(other, func(c map[string]any, _ []any) { c["anchor"] = other }), v.Finding, "anchor")
 	// An earlier check's finding stays.
 	assert.ErrorContains(t, check(v.Anchor, func(c map[string]any, _ []any) { c["window"] = 0 }), "window_out_of_range")
-	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { last(h)["checkpoint"] = "00" }), "checkpoint_invalid")
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { h[1].(map[string]any)["checkpoint"] = "00" }), "checkpoint_invalid")
 }

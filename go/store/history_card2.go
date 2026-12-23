@@ -255,23 +255,34 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 // equal-size one that does not follow the entry before it.
 const findingNotSuccessor = "checkpoint_not_successor"
 
-// successive reports whether no signed checkpoint of card's history is listed
-// twice and each entry advances past the one before it. card has passed the
-// checks of its form and its checkpoints.
-func successive(card map[string]any) bool {
+// repeatsOrSkips reports whether, before the first entry that check 4 refuses
+// for its signature, key or size, an entry of card's history is a signed
+// checkpoint listed earlier or does not advance past the one before it. card
+// has passed checks 1 to 3.
+func repeatsOrSkips(card map[string]any, key string) bool {
 	history, _ := card["history"].([]any)
-	listed := make([]Checkpoint, len(history))
-	for i, item := range history {
+	var listed []Checkpoint
+	for _, item := range history {
 		entry, _ := item.(map[string]any)
 		text, _ := entry["checkpoint"].(string)
 		raw, _ := hex.DecodeString(text)
-		cp, err := checkpointFromStatement(raw)
-		if err != nil || i > 0 && !advances(listed[i-1], cp) {
+		signed, err := evidencerequest.DecodeCLLCheckpoint(raw)
+		if err != nil || hex.EncodeToString(signed.Key) != key || signed.VerifySignature() != nil {
 			return false
 		}
-		listed[i] = cp
+		cp, err := checkpointFromStatement(raw)
+		if err != nil || len(listed) > 0 && cp.TreeSize < listed[len(listed)-1].TreeSize {
+			return false
+		}
+		if len(listed) > 0 && !advances(listed[len(listed)-1], cp) {
+			return true
+		}
+		listed = append(listed, cp)
+		if repeatsSigned(listed) {
+			return true
+		}
 	}
-	return !repeatsSigned(listed)
+	return false
 }
 
 // CheckHistoryCard2 checks a history_card/2 artifact by the seven ordered
@@ -326,11 +337,12 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 	finding := evidencerequest.CheckHistoryCard2(card, anchor, []string{key})
 	// Check 4 also refuses an entry that is not the successor of the ones
 	// before it (agent-action-capsule d876d296749972f776cef42d2cc18812fd171521,
-	// which the pinned release predates), so that finding comes before those of
-	// checks 5 to 7.
+	// which the pinned release predates). It checks entry by entry, so that
+	// finding comes before a later entry's and before those of checks 5 to 7.
 	switch finding {
-	case "", evidencerequest.FindingProofInvalid, evidencerequest.FindingReceiptInvalid, evidencerequest.FindingAnchorMismatch:
-		if !successive(card) {
+	case "", evidencerequest.FindingCheckpointInvalid, evidencerequest.FindingCheckpointShrinks,
+		evidencerequest.FindingProofInvalid, evidencerequest.FindingReceiptInvalid, evidencerequest.FindingAnchorMismatch:
+		if repeatsOrSkips(card, key) {
 			finding = findingNotSuccessor
 		}
 	}
