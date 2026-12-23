@@ -467,6 +467,17 @@ func TestDisclosurePolicyWritesAndReadsTheMember(t *testing.T) {
 	read, err := DisclosurePolicyFromPack(earlier)
 	require.NoError(t, err)
 	assert.Equal(t, "on", read.StandardHistory)
+	// A member listing the next card revision, alone, states the same switch.
+	next := earlier
+	next.Tiers.Identified.Answers = []string{"standard_history/6"}
+	read, err = DisclosurePolicyFromPack(next)
+	require.NoError(t, err)
+	assert.Equal(t, "on", read.StandardHistory)
+	// Written back, it is the settings' member: the card listed is /5.
+	written, err := read.Pack(EarlierDefinitions{StandardHistory: true})
+	require.NoError(t, err)
+	assert.Contains(t, written.Tiers.Identified.Answers, "standard_history/5")
+	assert.NotContains(t, written.Tiers.Identified.Answers, "standard_history/6")
 	m := testPack(t, nil)
 	_, err = DisclosurePolicyFromPack(*m)
 	assert.ErrorIs(t, err, ErrInvalid, "a member without holder settings is not a DisclosurePolicy")

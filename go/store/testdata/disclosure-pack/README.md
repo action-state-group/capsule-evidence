@@ -14,7 +14,7 @@ digests and signatures are computed.
 | `shapes.json` | each earlier `policy` shape, its digest, and what the profile's migration table reads from it (`reads` states only what the table does); the two Service History shapes also carry `service_history_served`, the definitions the book's key serves (a key serves one revision: `/1` serves `service_history/3` and `/4`, `/3` serves `/5` and `/6`), which the earlier member does not say. A shape's `counterparty` is what the table reads, not the full signed tier: a member also lists in `counterparty` the Service History its key serves (profile section 3), which an earlier policy does not say, so the Mesh plugin's shapes test adds those digests itself |
 | `check-cases.json` | `policy_mismatch` cases: what the asker retained, its request, the refusal reason, the evidence it holds (for `policy_declined`, `retained.log_id` and `evidence.checkpoints`; `may_be_unservable` on a record the responder may never serve, which makes its `no_such_subject` NOT_CHECKED; `carriage_authenticated` where the verdict depends on a signed tier, with `included` for a counterparty-only answer refused by `policy_declined` or `not_authorized`), and the expected result |
 
-Three `may_be_unservable` check cases exist only here (evidencebook has 188, this copy 191); `generate.py` keeps them, so a recopy of the other files must keep them too.
+Three `may_be_unservable` check cases and the `standard_history/6` cases exist only here (evidencebook has 188, this copy 198); `generate.py` keeps them, so a recopy of the other files must keep them too.
 
 Here `go/store/disclosure_pack_vectors_test.go` runs all of them, and
 `rust/capsule-emit-store/tests/disclosure_pack_vectors.rs` reads the members,
