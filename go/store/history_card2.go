@@ -195,6 +195,9 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 				return nil, bad(fmt.Sprintf("entry %d does not extend the log", i))
 			}
 			octets, _ := hex.DecodeString(proof)
+			if !equalSizeProofSpans(octets, previous.TreeSize, cp.TreeSize) {
+				return nil, bad(fmt.Sprintf("entry %d's proof is not between the sizes of the two checkpoints", i))
+			}
 			if err := checkCLLConsistency(previous.commitment, cp.commitment, octets); err != nil {
 				return nil, fmt.Errorf("anchor_inclusion: entry %d: %w", i, err)
 			}
@@ -239,6 +242,9 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 		return nil, bad("lists its anchor, which it does not end at")
 	}
 	octets, _ := hex.DecodeString(text)
+	if !equalSizeProofSpans(octets, previous.TreeSize, anchorCp.TreeSize) {
+		return nil, bad("has a consistency_to_anchor that is not between the sizes of the two checkpoints")
+	}
 	if err := checkCLLConsistency(previous.commitment, anchorCp.commitment, octets); err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: consistency_to_anchor: %w", err)
 	}
@@ -298,6 +304,22 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 		return nil, bad("fails " + finding)
 	}
 	history := card["history"].([]any)
+	// The seven checks refuse only a smaller size. An equal one must also be a
+	// step (advances) from the entry before it; an entry repeated further on is
+	// left to the specification (agent-action-capsule#1089).
+	var previous Checkpoint
+	for i, item := range history {
+		text, _ := item.(map[string]any)["checkpoint"].(string)
+		raw, _ := hex.DecodeString(text)
+		cp, err := checkpointFromStatement(raw)
+		if err != nil {
+			return nil, bad(fmt.Sprintf("entry %d's checkpoint does not parse", i))
+		}
+		if i > 0 && !advances(previous, cp) {
+			return nil, bad(fmt.Sprintf("entry %d does not extend the log", i))
+		}
+		previous = cp
+	}
 	last, _ := hex.DecodeString(history[len(history)-1].(map[string]any)["checkpoint"].(string))
 	return last, nil
 }

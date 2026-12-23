@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+
 	"github.com/fxamacker/cbor/v2"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -680,6 +682,24 @@ func repeatsSigned(cps []Checkpoint) bool {
 		seen[string(content)] = true
 	}
 	return false
+}
+
+// equalSizeProofSpans reports whether the consistency proof of a step between
+// two checkpoints of one size declares that size at both ends. The proof check
+// alone verifies under the sizes the proof states, not the checkpoints'. A step
+// that grows the log is left to that check.
+func equalSizeProofSpans(consistency []byte, prev, next uint64) bool {
+	if prev != next {
+		return true
+	}
+	decoded, err := evidencerequest.DecodeCBOR(consistency)
+	parts, ok := decoded.([]any)
+	if err != nil || !ok || len(parts) != 4 {
+		return false
+	}
+	from, ok1 := evidencerequest.UintValue(parts[0])
+	to, ok2 := evidencerequest.UintValue(parts[1])
+	return ok1 && ok2 && from == prev && to == next
 }
 
 // advances reports whether next may follow prev in one log's checkpoint list

@@ -683,6 +683,9 @@ func verifyCheckpointChain(e Envelope, checkpointKey string) ([]byte, error) {
 				if err != nil {
 					return nil, fmt.Errorf("%w: anchor_inclusion: consistency proof %d is not hex", ErrInvalid, i)
 				}
+				if !equalSizeProofSpans(proof, previous.TreeSize, cp.TreeSize) {
+					return nil, fmt.Errorf("%w: anchor_inclusion: consistency proof %d is not between the sizes of the two checkpoints", ErrInvalid, i)
+				}
 				if err := checkCLLConsistency(previous.commitment, cp.commitment, proof); err != nil {
 					return nil, fmt.Errorf("anchor_inclusion: checkpoint %d: %w", i, err)
 				}

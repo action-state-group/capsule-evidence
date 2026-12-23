@@ -102,6 +102,34 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 		"subject": map[string]any{"checkpoints": nil}, "window": 8}, anchor)
 	require.NoError(t, CheckHistoryCard2(card2.Artifact, anchor))
 
+	card2Of := func(cps ...Checkpoint) error {
+		proofs, err := log.cllProver(ctx, b2)
+		require.NoError(t, err)
+		entries := make([]any, len(cps))
+		for i, cp := range cps {
+			var consistency any
+			if i > 0 {
+				proof, err := proofs.consistencyProof(cps[i-1].TreeSize, cp.TreeSize)
+				require.NoError(t, err)
+				consistency = hex.EncodeToString(proof)
+			}
+			entries[i] = map[string]any{"position": i, "checkpoint": hex.EncodeToString(cp.Statement), "receipts": []any{}, "consistency_from_previous": consistency}
+		}
+		last := digestBytes(cps[len(cps)-1].Statement)
+		card := envelope(map[string]any{"anchor": last, "derivation": DerivationHistoryCard2, "evidence_stream": "s", "history": entries,
+			"subject": map[string]any{"checkpoints": nil}, "window": 8}, last)
+		return CheckHistoryCard2(card.Artifact, last)
+	}
+	assert.ErrorContains(t, card2Of(a, b1, b1), "does not extend")
+	assert.NoError(t, card2Of(a, b1, b2, later[0], b2))
+
+	proofs, err := log.cllProver(ctx, b2)
+	require.NoError(t, err)
+	same, err := proofs.consistencyProof(b1.TreeSize, b2.TreeSize)
+	require.NoError(t, err)
+	assert.True(t, equalSizeProofSpans(same, b1.TreeSize, b2.TreeSize))
+	assert.False(t, equalSizeProofSpans(same, a.TreeSize, a.TreeSize))
+	assert.False(t, equalSizeProofSpans([]byte{0xf6}, b1.TreeSize, b2.TreeSize))
 	list := func(cps ...Checkpoint) Envelope {
 		statements := make([]string, len(cps))
 		for i, cp := range cps {
@@ -117,13 +145,18 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	}
 	_, err = verifyCheckpointChain(list(a, b1, b1), b2.KeyID)
 	assert.ErrorContains(t, err, "does not extend")
-	_, err = verifyCheckpointChain(list(a, b1, b2, b1), b2.KeyID)
-	assert.Error(t, err, "a repeat further on")
+	// Every step of this chain advances; only b2 listed again is wrong.
+	again := []Checkpoint{a, b1, b2, later[0], b2}
+	for i := 1; i < len(again); i++ {
+		require.True(t, advances(again[i-1], again[i]), "step %d", i)
+	}
+	_, err = verifyCheckpointChain(list(again...), b2.KeyID)
+	assert.ErrorContains(t, err, "listed twice")
 	_, err = verifyCheckpointChain(list(a, b1, forked), b2.KeyID)
 	require.Error(t, err)
 
 	// No builder lists one signed checkpoint twice, adjacent or not.
-	for name, chain := range map[string][]Checkpoint{"adjacent": {a, b1, b1}, "further on": {a, b1, b2, b1}, "shrunk": {a, b1, shrunk}} {
+	for name, chain := range map[string][]Checkpoint{"adjacent": {a, b1, b1}, "further on": again, "shrunk": {a, b1, shrunk}} {
 		_, err := historyEntries(ctx, log, chain, b2)
 		assert.ErrorIs(t, err, ErrCorrupt, name)
 		positions := make([]uint64, len(chain))
@@ -144,6 +177,26 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, history)
 	assert.NotNil(t, toAnchor)
+
+	// The reader of a range ending before its anchor.
+	chain := []Checkpoint{a, b1, b2, later[0], later[1]}
+	rangeOf := func(anchor Checkpoint) error {
+		listed, _, err := book.checkpointsRange(ctx, chain, later[1], 0, 3)
+		require.NoError(t, err)
+		prover, err := log.cllProver(ctx, later[1])
+		require.NoError(t, err)
+		proof, err := prover.consistencyProof(later[0].TreeSize, anchor.TreeSize)
+		require.NoError(t, err)
+		e := envelope(map[string]any{"history": listed, "consistency_to_anchor": hex.EncodeToString(proof)}, digestBytes(anchor.Statement))
+		e.Verification = []VerificationEntry{{Kind: KindCLLCheckpoint, Digest: digestBytes(anchor.Statement)}}
+		e.VerificationContent = [][]byte{anchor.Statement}
+		_, err = verifyCheckpointRange(EvidenceRequest{Subject: Subject{Kind: SubjectCheckpointRange, Range: [2]uint64{0, 3}}}, e, b2.KeyID)
+		return err
+	}
+	if err := rangeOf(later[1]); err != nil {
+		assert.ErrorContains(t, err, "fresh")
+	}
+	assert.ErrorContains(t, rangeOf(b2), "lists its anchor")
 }
 
 // shelfStore closes its shelf on release, so the next open is not refused.
