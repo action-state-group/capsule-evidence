@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -386,4 +387,14 @@ func TestHistoryCard2RefusesACheckpointItCannotRead(t *testing.T) {
 	require.Error(t, err)
 	_, err = checkHistoryCard2(card, anchor, hex.EncodeToString(public))
 	assert.ErrorContains(t, err, "checkpoint_invalid")
+}
+
+// One set covers a long history: a repeat is found however far back it is.
+func TestRepeatsSignedOverALongHistory(t *testing.T) {
+	cps := make([]Checkpoint, 5000)
+	for i := range cps {
+		cps[i].Statement = []byte(strconv.Itoa(i))
+	}
+	assert.False(t, repeatsSigned(cps))
+	assert.True(t, repeatsSigned(append(cps, cps[0])))
 }

@@ -264,7 +264,8 @@ const findingNotSuccessor = "checkpoint_not_successor"
 // has passed checks 1 to 3.
 func successionFinding(card map[string]any, key string) string {
 	history, _ := card["history"].([]any)
-	var listed []Checkpoint
+	var previous *Checkpoint
+	seen := signedSet{}
 	for _, item := range history {
 		entry, _ := item.(map[string]any)
 		text, _ := entry["checkpoint"].(string)
@@ -277,16 +278,13 @@ func successionFinding(card map[string]any, key string) string {
 		if err != nil {
 			return evidencerequest.FindingCheckpointInvalid
 		}
-		if len(listed) > 0 && cp.TreeSize < listed[len(listed)-1].TreeSize {
+		if previous != nil && cp.TreeSize < previous.TreeSize {
 			return ""
 		}
-		if len(listed) > 0 && !advances(listed[len(listed)-1], cp) {
+		if previous != nil && !advances(*previous, cp) || seen.add(cp) {
 			return findingNotSuccessor
 		}
-		listed = append(listed, cp)
-		if repeatsSigned(listed) {
-			return findingNotSuccessor
-		}
+		previous = &cp
 	}
 	return ""
 }
