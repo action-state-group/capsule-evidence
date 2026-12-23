@@ -17,6 +17,7 @@ on:
       - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
       - "go/**"
+      - "capsulectl/**"
   pull_request:
     paths:
       - "python/**"
@@ -25,6 +26,7 @@ on:
       - ".github/scripts/check_dataset.py"
       - ".github/workflows/examples.yml"
       - "go/**"
+      - "capsulectl/**"
       - "scripts/check.sh"
   schedule:
     - cron: "41 6 * * *"
@@ -47,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart]
+        entry: [agno, strands, llamaindex, litellm, openai-agents, adk, langchain, msft-agent-framework, nemo-guardrails, goose, aauth-capsule-interop, nanda-tax-audit, a2a-task-evidence, five-minute, claims-dataset, otel-quickstarts, otel-collector-quickstart, two-organizations]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -60,6 +62,13 @@ jobs:
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go/otelcollector/go.mod
+          cache: false
+
+      # The two-organizations example builds capsulectl from this checkout.
+      - if: matrix.entry == 'two-organizations'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: capsulectl/go.mod
           cache: false
 
       - name: install and run
