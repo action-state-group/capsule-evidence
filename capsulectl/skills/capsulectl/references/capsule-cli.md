@@ -114,6 +114,24 @@ show them the target `profile show` names, and ask them to confirm it is the
 intended store and log (a mistyped log id gives the same error) and, if it is
 new, to run `capsulectl store init --profile NAME`. Do not run it yourself.
 
+## Check a `--log store` store
+
+A write to a `--log store` profile reads only what it needs: it does not
+re-check old records. To check every record, log position and original:
+
+```sh
+capsulectl store verify --profile NAME
+```
+
+It changes nothing. It exits non-zero and names the first failure. Run it after
+a restore or a disk fault, and whenever a command reports a corrupt store. If it
+says the log does not open because its last line is incomplete, show the
+operator the message: the repair is theirs to run.
+
+The `.index` files and `open-index.db` beside the journals are derived from
+them. The first write after an upgrade builds them by reading the whole store,
+which takes seconds on a large one.
+
 ## Enumerate
 
 ```sh

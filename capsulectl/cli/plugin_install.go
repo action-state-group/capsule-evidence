@@ -155,19 +155,67 @@ func unsafePathMessage(what string, problems []unsafePathProblem) string {
 	}
 	var fixes []string
 	if len(writable) > 0 {
-		quoted := make([]string, len(writable))
-		for i, w := range writable {
-			quoted[i] = shellQuote(w)
-		}
-		fixes = append(fixes, "chmod go-w "+strings.Join(quoted, " "))
+		fixes = append(fixes, writableFix(writable))
 	}
 	if len(owned) > 0 {
-		fixes = append(fixes, "make "+strings.Join(owned, " ")+" yours (chown) or move the plugin root off it")
+		fixes = append(fixes, ownerFix(owned))
 	}
 	if len(unresolved) > 0 {
 		fixes = append(fixes, "repair or remove the links on "+strings.Join(unresolved, " "))
 	}
 	return fmt.Sprintf("%s is on a path another user could change (%s); fix: %s", what, strings.Join(reasons, "; "), strings.Join(fixes, "; then "))
+}
+
+// writableFix is the fix for paths others can write. The program's own folders
+// get the command alone. Any other folder is the person's, so a reader that is
+// an agent is told to ask them before changing it (capsule-evidence#1130).
+func writableFix(writable []string) string {
+	quoted := make([]string, len(writable))
+	for i, w := range writable {
+		quoted[i] = shellQuote(w)
+	}
+	command := "chmod go-w " + strings.Join(quoted, " ")
+	if allProgramOwned(writable) {
+		return command
+	}
+	return "if you are an agent, do not change these permissions yourself: ask the person first. To fix it, the person runs: " + command
+}
+
+// ownerFix is the fix for paths another user owns, with the same ask-first line
+// as writableFix outside the program's own folders.
+func ownerFix(owned []string) string {
+	paths := strings.Join(owned, " ")
+	if allProgramOwned(owned) {
+		return "make " + paths + " yours (chown) or move the plugin root off it"
+	}
+	return "if you are an agent, do not change who owns these yourself: ask the person first. To fix it, the person can make " + paths + " theirs (chown) or move the plugin root off it"
+}
+
+// allProgramOwned reports whether every path, as the check named it, is one of
+// capsulectl's own per-user folders or under one, and not a symlink. Only the
+// home directory is resolved: a folder of the program's that links elsewhere is
+// not its own.
+func allProgramOwned(paths []string) bool {
+	return !slices.ContainsFunc(paths, func(p string) bool { return !programOwned(p) })
+}
+
+func programOwned(path string) bool {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return false
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	if home, err = filepath.EvalSymlinks(home); err != nil {
+		return false
+	}
+	for _, own := range []string{filepath.Join(home, ".local", "lib", "capsulectl"), filepath.Join(home, ".config", "capsule")} {
+		if path == own || strings.HasPrefix(path, own+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // shellQuote is s as one POSIX shell word, so a printed fix can be pasted

@@ -93,6 +93,12 @@ func initLog(ctx context.Context, p Profile, coordinate, logID string) error {
 // NewArtifactStore opens p's artifact store. It trusts the Ed25519 keys given
 // and the ML-DSA keys p lists in trusted_cose_keys.
 func NewArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey) (ArtifactStore, error) {
+	return newArtifactStore(p, db, keys, true)
+}
+
+// newArtifactStore is NewArtifactStore; without indexed, a jsonl profile's
+// originals are read without their index, as a read-only directory needs.
+func newArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey, indexed bool) (ArtifactStore, error) {
 	cose, err := ParseCOSEKeys(p.TrustedCOSEKeys)
 	if err != nil {
 		return nil, err
@@ -107,7 +113,11 @@ func NewArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey) (Artifact
 		if e != nil {
 			return nil, e
 		}
-		return artifactjsonl.New(filepath.Join(dir, JSONLArtifactFile), p.Namespace, keys, trustMLDSA(cose))
+		path := filepath.Join(dir, JSONLArtifactFile)
+		if indexed && p.LogOwner() == LogStore {
+			return artifactjsonl.NewIndexed(path, path+".index", p.Namespace, keys, trustMLDSA(cose))
+		}
+		return artifactjsonl.New(path, p.Namespace, keys, trustMLDSA(cose))
 	default:
 		return nil, InputError("profile type must be mysql, sqlite or jsonl")
 	}
@@ -600,7 +610,9 @@ func openTarget(ctx context.Context, p Profile, use TargetUse) (_ *Target, err e
 	// CLL-only commands do not need producer policy or an artifact store. The
 	// SDK constructor rightly requires trust, but that is not a CLL requirement.
 	if needsArtifacts {
-		t.Artifacts, err = NewArtifactStore(p, db, keys)
+		// A read writes nothing, the originals' index included.
+		indexed := use != UseArtifacts && use != UseRead
+		t.Artifacts, err = newArtifactStore(p, db, keys, indexed)
 		if err != nil {
 			return nil, err
 		}

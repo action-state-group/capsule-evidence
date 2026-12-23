@@ -1290,7 +1290,7 @@ func TestThePrintedFixRunsAsPastedWithASpaceInHome(t *testing.T) {
 	msg := SafeError(err)
 	assert.Contains(t, msg, want, "dispatch prints the same fix")
 
-	fix := msg[strings.Index(msg, "fix: ")+len("fix: "):]
+	fix := msg[strings.Index(msg, "To fix it, the person runs: ")+len("To fix it, the person runs: "):]
 	require.NoError(t, exec.Command("/bin/sh", "-c", fix).Run(), fix)
 	out, err = invoke(t, "", "acme", "again")
 	require.NoError(t, err, out)
@@ -1488,4 +1488,103 @@ func TestAnUnknownVerbThroughTheRealLauncherListsTheVerbs(t *testing.T) {
 		assert.Contains(t, out, "capsulectl presentation commands: build, list;")
 		assert.NotContains(t, out, "plugin install")
 	}
+}
+
+// A refusal for a folder that is not capsulectl's own tells an agent to ask the
+// person first; one for its own folders gives the command alone (#1130).
+func TestWritableRefusalAsksBeforeThePersonsFolders(t *testing.T) {
+	home, root := installHome(t)
+	_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", ""))
+	require.NoError(t, err)
+	const ask = "ask the person first"
+	refusal := func() string {
+		_, err := invoke(t, "", "acme")
+		require.ErrorIs(t, err, ErrInput)
+		return SafeError(err)
+	}
+	writable := func(dir string) (string, func()) {
+		info, err := os.Stat(dir)
+		require.NoError(t, err)
+		require.NoError(t, os.Chmod(dir, info.Mode().Perm()|0o020))
+		real := resolved(t, dir)
+		return "chmod go-w " + shellQuote(real), func() { require.NoError(t, os.Chmod(dir, info.Mode().Perm())) }
+	}
+
+	command, undo := writable(home)
+	msg := refusal()
+	assert.Contains(t, msg, ask)
+	assert.True(t, strings.HasSuffix(msg, "To fix it, the person runs: "+command), "nothing follows the command: %s", msg)
+	undo()
+
+	own := filepath.Dir(root)
+	command, undo = writable(own)
+	msg = refusal()
+	assert.Contains(t, msg, "); fix: "+command)
+	assert.NotContains(t, msg, ask)
+	_, undoHome := writable(home)
+	assert.Contains(t, refusal(), ask, "one folder of the person's is enough")
+	undoHome()
+	undo()
+
+	// A program folder that links elsewhere is not the program's own: the
+	// program root itself, and the folder below it.
+	for _, c := range []struct{ link, writable string }{{own, "."}, {root, ".."}} {
+		elsewhere := filepath.Join(t.TempDir(), "outer", "shared")
+		require.NoError(t, os.MkdirAll(filepath.Dir(elsewhere), 0o755))
+		require.NoError(t, os.Rename(c.link, elsewhere))
+		require.NoError(t, os.Symlink(elsewhere, c.link))
+		command, undo := writable(filepath.Join(elsewhere, c.writable))
+		msg := refusal()
+		assert.Contains(t, msg, ask, c.link)
+		assert.True(t, strings.HasSuffix(msg, command), msg)
+		undo()
+		require.NoError(t, os.Remove(c.link))
+		require.NoError(t, os.Rename(elsewhere, c.link))
+	}
+}
+
+// The program's own folders are its two per-user roots and what is under them,
+// at a path boundary.
+func TestProgramOwnedFolders(t *testing.T) {
+	home, _ := installHome(t)
+	real := resolved(t, home)
+	for path, own := range map[string]bool{
+		".local/lib/capsulectl": true, ".local/lib/capsulectl/plugins/x": true,
+		".config/capsule": true, ".config/capsule/sub": true,
+		".config/capsule-other": false, ".local/lib/capsulectl2": false,
+		".config": false, ".local/lib": false, "": false,
+	} {
+		assert.Equal(t, own, programOwned(filepath.Join(real, path)), "%q", path)
+	}
+}
+
+// Every change of ownership outside the program's own folders asks first; a
+// symlink is never counted as the program's own (#1130).
+func TestOwnershipRefusalAsksBeforeThePersonsFolders(t *testing.T) {
+	home, root := installHome(t)
+	require.NoError(t, os.MkdirAll(root, 0o755))
+	own := filepath.Join(resolved(t, home), ".local", "lib", "capsulectl")
+	outside := filepath.Join(resolved(t, home), ".local")
+	link := filepath.Join(own, "link")
+	require.NoError(t, os.Symlink(outside, link))
+	const askOwner = "do not change who owns these yourself: ask the person first"
+	const askMode = "do not change these permissions yourself: ask the person first"
+	message := func(problems ...unsafePathProblem) string { return unsafePathMessage("r", problems) }
+	owned := func(path string) unsafePathProblem {
+		return unsafePathProblem{path: path, owner: true, err: errNotTrustedOwner}
+	}
+	writable := func(path string) unsafePathProblem { return unsafePathProblem{path: path, err: errWritable} }
+
+	assert.Contains(t, message(owned(outside)), askOwner)
+	assert.Contains(t, message(owned(link)), askOwner, "a symlink")
+	assert.Contains(t, message(owned(own), owned(outside)), askOwner)
+	got := message(owned(own))
+	assert.Contains(t, got, "fix: make "+own+" yours (chown)")
+	assert.NotContains(t, got, "ask the person")
+	got = message(writable(outside), owned(outside))
+	assert.Contains(t, got, askMode)
+	assert.Contains(t, got, askOwner)
+	got = message(writable(own), owned(outside))
+	assert.NotContains(t, got, askMode)
+	assert.Contains(t, got, askOwner)
 }
