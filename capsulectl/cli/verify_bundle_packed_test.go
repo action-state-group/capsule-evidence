@@ -96,7 +96,7 @@ func TestReceiptBundleJSONRefusesABadPackedBlock(t *testing.T) {
 		"trailing data":   {b64(append(bytes.Clone(compressed), 0)), "data after"},
 		"over 64 MiB":     {packBlock(t, over), "inflates to over 64 MiB"},
 		"over in text":    {strings.Repeat("A", 2*maxPackedBundleBytes+1), "MiB of text"},
-		"not UTF-8":       {packBlock(t, []byte("{\"a\":\"\xff\"}")), "not UTF-8"},
+		"not UTF-8":       {packBlock(t, []byte("{\"a\":\"\xff\"}")), "it is not UTF-8, or it starts with a byte order mark"},
 		"byte order mark": {packBlock(t, []byte("\ufeff{}")), "byte order mark"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -157,6 +157,7 @@ func TestReceiptBundleJSONReadsThePageToItsEnd(t *testing.T) {
 		// second element included.
 		"markup the parser gives up on":                 {viewerPage(plain + `<svg><foreignObject><template></template></foreignObject></svg>` + packedElement(block)), "cannot be read to its end"},
 		"the gave-up page carrying a marker of its own": {viewerPage(`<br data-capsulectl-page-end>` + plain + `<svg><foreignObject><template></template></foreignObject></svg>` + packedElement(block)), "cannot be read to its end"},
+		"cut short inside a later script":               {viewerPage(plain) + "<script>window.__BUNDLE__ = ", "cannot be read to its end"},
 		"an unclosed comment":                           {viewerPage(plain) + "<!-- " + packedElement(block), "cannot be read to its end"},
 	} {
 		t.Run(name, func(t *testing.T) {
