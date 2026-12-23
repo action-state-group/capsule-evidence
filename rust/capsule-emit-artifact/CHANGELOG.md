@@ -6,6 +6,14 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.8 — 2026-12-23
+
+Every pull request merged since 0.0.7 that changed the crate:
+
+- [#1064](https://github.com/action-state-group/capsule-evidence/pull/1064), [#1068](https://github.com/action-state-group/capsule-evidence/pull/1068): trusted key lists take raw ML-DSA-65 and ML-DSA-87 keys, with `verify_with_keys` and `check_config_with_keys`; a `producer_public_key` on an `unsigned_capsule` record is `invalid`.
+- [#1071](https://github.com/action-state-group/capsule-evidence/pull/1071): `checkpointed-local-log` 0.13.0 and `agent-action-capsule` 0.22.0.
+- [#1124](https://github.com/action-state-group/capsule-evidence/pull/1124): `decode_strict_json` reads JSON nested 128 levels; it refused the 128th.
+
 ## 0.0.7 — 2026-12-20
 
 Every pull request merged since 0.0.6 that changed the crate:
