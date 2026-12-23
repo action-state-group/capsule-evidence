@@ -320,6 +320,11 @@ check it, and install the downloaded file, such as `capsulectl plugin install
 ./capsulectl-<name>-<version>-<os>-<arch>`. Install names the plugin by its
 handshake, not by the file name.
 
+A plugin that changes a profile holds the profile lock around the read and the
+write: `cli.LockProfiles`, `cli.LoadProfile`, the change, `cli.SaveProfile(p,
+true)`, release. Without it a change made by another run at the same time, a
+removed trusted key included, can be written over.
+
 A plugin is a whole `capsulectl` command tree with its own commands
 added, so the core can hand it a core command it cannot run itself:
 

@@ -709,10 +709,21 @@ func profileCommands() *cobra.Command {
 			f.String(flag+"-file", "", "Owner-protected secret file")
 			f.String(flag+"-env", "", "Explicit secret environment-variable name")
 		}
-		c.RunE = func(c *cobra.Command, _ []string) error {
+		c.RunE = func(c *cobra.Command, _ []string) (err error) {
 			v := viper.New()
 			v.SetConfigType("yaml")
 			var before Profile
+			interactive, _ := c.Flags().GetBool("interactive")
+			if update && !interactive {
+				// Held from the read to the save, so that no change made
+				// meanwhile is written over. An interactive run takes it only
+				// to save: it must not hold it while it asks.
+				release, e := LockProfiles()
+				if e != nil {
+					return e
+				}
+				defer func() { err = errors.Join(err, release()) }()
+			}
 			if update {
 				p, e := selectedProfile(c)
 				if e != nil {
@@ -769,7 +780,6 @@ func profileCommands() *cobra.Command {
 					p.ReadOnly = true
 				}
 			}
-			interactive, _ := c.Flags().GetBool("interactive")
 			if interactive {
 				reader := bufio.NewReader(c.InOrStdin())
 				// Prompt only for fields the selected backend needs; SQLite and
@@ -902,6 +912,16 @@ func profileCommands() *cobra.Command {
 			// opens no database, and the write guard covers the rest.
 			if !update || before.LogOwner() != p.LogOwner() || before.Type != p.Type || before.Connection.Database != p.Connection.Database {
 				if e := checkOwnerAgainstStore(c.Context(), p); e != nil {
+					return e
+				}
+			}
+			if update && interactive {
+				release, e := LockProfiles()
+				if e != nil {
+					return e
+				}
+				defer func() { err = errors.Join(err, release()) }()
+				if e = unchangedProfile(before); e != nil {
 					return e
 				}
 			}
