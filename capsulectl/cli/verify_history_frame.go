@@ -31,6 +31,7 @@ var historyInstances = map[string]historyInstance{
 	standardHistory3:           {},
 	standardHistory4:           {},
 	standardHistory5:           {},
+	standardHistory6:           {},
 	outcomeInstance:            {reader: verifyOutcomeHistory},
 	// A staple is a derivation row, not a History instance (REGISTRY.md and
 	// history-frame-v0 §6): the reader is chosen by the file's own id.
@@ -51,11 +52,12 @@ const (
 	standardHistory3 = "standard_history/3"
 	standardHistory4 = "standard_history/4"
 	standardHistory5 = "standard_history/5"
+	standardHistory6 = "standard_history/6"
 )
 
 // historyCheckerTokens are the card tokens a plugin may declare a checker for:
 // the routed standard-history tokens. standard_history/2 is not routed.
-var historyCheckerTokens = []string{standardHistory1, standardHistory3, standardHistory4, standardHistory5}
+var historyCheckerTokens = []string{standardHistory1, standardHistory3, standardHistory4, standardHistory5, standardHistory6}
 
 // historyInstanceOf reads the instance id of a History file. It is the
 // `history` member, or `profile` for a document that names its instance
@@ -265,7 +267,7 @@ func printedOctets(v json.RawMessage) (string, bool) {
 	return out.String(), true
 }
 
-// verifyStandardHistory evaluates a served standard_history/1, /3, /4 or /5 answer
+// verifyStandardHistory evaluates a served standard_history/1, /3, /4, /5 or /6 answer
 // (derivation is the file's history id): the
 // file holds the request and the reply octets as carried. The card is
 // checked by the checker a plugin declares for its token; a token no plugin
