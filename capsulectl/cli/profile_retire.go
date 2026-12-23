@@ -50,6 +50,13 @@ func profileRetireCommand() *cobra.Command {
 }
 
 func retireProfile(name, moveTo string) (_ map[string]any, err error) {
+	// Held until the old file is removed: a change saved to it after the
+	// read below would be lost with it.
+	releaseProfiles, err := LockProfiles()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, releaseProfiles()) }()
 	p, err := LoadProfile(name) // its errors already say what is wrong
 	if err != nil {
 		return nil, err

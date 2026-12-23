@@ -709,11 +709,18 @@ func profileCommands() *cobra.Command {
 			f.String(flag+"-file", "", "Owner-protected secret file")
 			f.String(flag+"-env", "", "Explicit secret environment-variable name")
 		}
-		c.RunE = func(c *cobra.Command, _ []string) error {
+		c.RunE = func(c *cobra.Command, _ []string) (err error) {
 			v := viper.New()
 			v.SetConfigType("yaml")
 			var before Profile
 			if update {
+				// Held from the read to the save, so that no change made
+				// meanwhile is written over.
+				release, e := LockProfiles()
+				if e != nil {
+					return e
+				}
+				defer func() { err = errors.Join(err, release()) }()
 				p, e := selectedProfile(c)
 				if e != nil {
 					return e
