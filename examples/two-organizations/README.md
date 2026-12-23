@@ -13,21 +13,48 @@ record ids) goes over a channel they already trust.
 You need `capsulectl`, Python 3.9 or later and `git`. You use four terminals:
 one for each organization and one for each organization's server.
 
-## Get the files
-
-```bash
-git clone https://github.com/action-state-group/capsule-evidence
-cd capsule-evidence/examples/two-organizations
-```
-
 ## Install capsulectl
 
-No release can run these steps yet: the profile in step 1 and `capsulectl
-respond` need a newer one. Until it ships, build `capsulectl` from this clone of
-`main`, with Go 1.27 or later:
+You need `capsulectl` 0.1.23 or later. Set `VERSION` to the newest `capsulectl/v*`
+release on the
+[releases page](https://github.com/action-state-group/capsule-evidence/releases)
+and `PLATFORM` to `darwin-arm64`, `linux-amd64` or `linux-arm64`, then download
+the binary and its checksums:
 
 ```bash
-(cd ../../capsulectl && go build -o capsulectl ./cmd/capsulectl && sudo mkdir -p /usr/local/bin && sudo mv capsulectl /usr/local/bin/)
+VERSION=v0.1.23 PLATFORM=darwin-arm64
+URL="https://github.com/action-state-group/capsule-evidence/releases/download/capsulectl/$VERSION"
+curl -fLO "$URL/capsulectl-$VERSION-$PLATFORM" &&
+  curl -fLO "$URL/SHA256SUMS"
+```
+
+Then, in the folder you downloaded them to, check the binary (with `sha256sum`,
+or `shasum` where there is none) and put it on your `PATH`. A failed check stops
+before anything is installed:
+
+```bash
+awk -v f="capsulectl-$VERSION-$PLATFORM" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
+  if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
+  chmod +x "capsulectl-$VERSION-$PLATFORM" &&
+  mkdir -p ~/.local/bin &&
+  mv "capsulectl-$VERSION-$PLATFORM" ~/.local/bin/capsulectl &&
+  ~/.local/bin/capsulectl --version
+```
+
+`~/.local/bin` must be on your `PATH`. Check that `command -v capsulectl` prints
+`~/.local/bin/capsulectl` (written out in full). Another path is another copy,
+earlier on your `PATH`, that would run instead; and this one now runs instead of
+any copy in a later directory, such as `/usr/local/bin`.
+
+If macOS blocks it, run `xattr -d com.apple.quarantine ~/.local/bin/capsulectl`.
+
+## Get the files
+
+Take them from the same release:
+
+```bash
+git clone --branch "capsulectl/$VERSION" https://github.com/action-state-group/capsule-evidence
+cd capsule-evidence/examples/two-organizations
 ```
 
 ## 1. Set up each organization
