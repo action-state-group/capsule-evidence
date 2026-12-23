@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -718,6 +719,10 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 	return plugins, refused
 }
 
+// pluginStopDelay is how long a plugin has to finish after an interrupt, or a
+// child of it to close its output, before it is cut off. Tests shorten it.
+var pluginStopDelay = 10 * time.Second
+
 // pluginBeforeExec runs between dispatch's trust check and its exec (tests).
 var pluginBeforeExec = func() {}
 
@@ -766,9 +771,36 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 			cmd.Env = append(cmd.Env, "CAPSULECTL_BIN="+self)
 		}
 	}
-	// A plugin's stdout is a pipe the core copies (pluginStdout); a background
-	// child that keeps it open must not hold the command forever.
-	cmd.WaitDelay = 5 * time.Second
+	// An interrupt is the plugin's to handle: it gets the signal the launcher
+	// got, and is killed only if it is still running pluginStopDelay later
+	// (#1027). Cancel answers os.ErrProcessDone so that Wait reports how the
+	// plugin ended and whether its output was passed on, not that the context
+	// was cancelled.
+	stops := make(chan os.Signal, 1)
+	signal.Notify(stops, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(stops)
+	cmd.Cancel = func() error {
+		sig := os.Signal(os.Interrupt)
+		select {
+		case sig = <-stops:
+		case <-time.After(100 * time.Millisecond):
+			// Cancelled by something other than a signal.
+		}
+		if sig == os.Interrupt && terminalInterrupted() {
+			// The plugin has it already. One sent to the launcher alone
+			// looks the same, so a plugin still running halfway through the
+			// delay is told then.
+			time.AfterFunc(pluginStopDelay/2, func() { _ = cmd.Process.Signal(sig) })
+			return os.ErrProcessDone
+		}
+		if err := cmd.Process.Signal(sig); err != nil {
+			return cmd.Process.Kill()
+		}
+		return os.ErrProcessDone
+	}
+	// The same delay bounds a background child that keeps the plugin's stdout,
+	// a pipe the core copies (pluginStdout), open after the plugin exited.
+	cmd.WaitDelay = pluginStopDelay
 	err = cmd.Run()
 	if f, ok := stdoutFile(c.OutOrStdout()).(*os.File); ok && cmd.Stdout == io.Writer(f) && cmd.ProcessState != nil {
 		// On a terminal the person read the plugin directly; once it ran, the
@@ -788,6 +820,9 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		if cmd.ProcessState != nil {
 			// It ran, but its output could not be copied.
 			return Hint(errPluginStopped, fmt.Sprintf("%s ran, but its output could not be passed on; check the store before retrying", info.Name))
+		}
+		if errors.Is(err, context.Canceled) {
+			return Hint(errPluginStopped, fmt.Sprintf("interrupted before %s started", info.Name))
 		}
 		// Not started at all (removed, or no longer executable, since
 		// discovery): the operator needs the plugin's name, not the generic

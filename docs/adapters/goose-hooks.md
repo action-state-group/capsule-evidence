@@ -226,6 +226,9 @@ capsulectl get --capsule-id CAPSULE_ID --profile goose
 says: `get` does, with the tool in the payload and `planned`, `confirmed` or `failed` in
 `capsule.effect.status`.
 
+`verify` does not check the stored times, such as the `appended_at` that `cll list` prints:
+one that was altered still passes.
+
 ## Turn it off
 
 Add `"disabledPlugins": ["capsule-hooks"]` to `~/.config/goose/settings.json` and restart
