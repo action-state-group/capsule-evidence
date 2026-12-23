@@ -1542,3 +1542,18 @@ func TestWritableRefusalAsksBeforeThePersonsFolders(t *testing.T) {
 		require.NoError(t, os.Rename(elsewhere, c.link))
 	}
 }
+
+// The program's own folders are its two per-user roots and what is under them,
+// at a path boundary.
+func TestProgramOwnedFolders(t *testing.T) {
+	home, _ := installHome(t)
+	real := resolved(t, home)
+	for path, own := range map[string]bool{
+		".local/lib/capsulectl": true, ".local/lib/capsulectl/plugins/x": true,
+		".config/capsule": true, ".config/capsule/sub": true,
+		".config/capsule-other": false, ".local/lib/capsulectl2": false,
+		".config": false, ".local/lib": false, "": false,
+	} {
+		assert.Equal(t, own, programOwned(filepath.Join(real, path)), "%q", path)
+	}
+}
