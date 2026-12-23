@@ -8,10 +8,10 @@ github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERo
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/action-state-group/agent-action-capsule/go v0.32.0 h1:jN9Hot89kdyMdpND8ugSSwgh96G1MwpfyFi/iMXYh6g=
 github.com/action-state-group/agent-action-capsule/go v0.32.0/go.mod h1:VZS1DEIkXNH8VU1yCb8uC46/Wsm40PHd+w8DWb0ACIE=
-github.com/action-state-group/capsule-evidence/go v0.11.0 h1:0rigdTuNSUMZILTl7K2mk+2hPRqY/GVuhKNgEqrSLfI=
-github.com/action-state-group/capsule-evidence/go v0.11.0/go.mod h1:WwmTjYOQj6mgcM3QqEXuG/MH4r8ON98N7C3+42aRB/k=
-github.com/action-state-group/checkpointed-local-log/go v0.10.0 h1:umsNo2pFJeFy0nSJiU3Iu+kIckTeq1eOXwSHUtx7gq8=
-github.com/action-state-group/checkpointed-local-log/go v0.10.0/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
+github.com/action-state-group/capsule-evidence/go v0.11.1-0.20261223062802-812669e3436f h1:5hVK3tCUuxD7p+W5qDsDxnDyqZkjoJXAHQrWGWqRS1w=
+github.com/action-state-group/capsule-evidence/go v0.11.1-0.20261223062802-812669e3436f/go.mod h1:cqpDByP6WSbOs0JG5302yOjxMKZapUOpTsvBLu4aK1w=
+github.com/action-state-group/checkpointed-local-log/go v0.10.1-0.20261223055008-ec0dfcaff42b h1:QKSvgar2MkA70zKWh1YkOQOmtz4BtiE0hGVLjqXY9uk=
+github.com/action-state-group/checkpointed-local-log/go v0.10.1-0.20261223055008-ec0dfcaff42b/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1 h1:zDnj4h0PTlFz69xIhoGGXYkkkYxPgTv/AfjBxQQLlnE=
 github.com/btcsuite/btcd/btcec/v2 v2.5.1/go.mod h1:jCw+V1Y+1y1AruEuF21h2wkWXiPBlAPE78UJHxwqdDk=
 github.com/btcsuite/btcd/chainhash/v2 v2.0.0 h1:PMLlSloHJuEeB80XG9EjpXWNEKAZAMLl6YHZ6YsEuoA=

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strconv"
@@ -508,13 +509,37 @@ func ExitCode(err error) int {
 // Hint on a class of its own that wraps it.
 var ErrAlarm = errors.New("alarm")
 
+// devVersion is what a build that names no version reports.
+const devVersion = "0.1.0-dev"
+
+func init() {
+	if info, ok := debug.ReadBuildInfo(); ok {
+		CLIVersion = installedVersion(CLIVersion, info)
+	}
+}
+
+// installedVersion is the version of a capsulectl `go install`ed at a release,
+// which has no linker-set one: the module's. A version the linker set stands,
+// and a build from a checkout (it records its VCS revision) or of another
+// module that imports this package keeps set.
+func installedVersion(set string, info *debug.BuildInfo) string {
+	const module = "github.com/action-state-group/capsule-evidence/capsulectl"
+	if set != devVersion || info.Main.Path != module || !strings.HasPrefix(info.Main.Version, "v") {
+		return set
+	}
+	if slices.ContainsFunc(info.Settings, func(s debug.BuildSetting) bool { return s.Key == "vcs.revision" }) {
+		return set
+	}
+	return info.Main.Version
+}
+
 // CLIVersion and CLICommit are reported by both --version and `doctor`, so the
 // two can never silently drift apart. Release builds set them with
 // -ldflags "-X github.com/action-state-group/capsule-evidence/capsulectl/cli.CLIVersion=<tag>
 // -X github.com/action-state-group/capsule-evidence/capsulectl/cli.CLICommit=<sha>"
 // (.github/workflows/capsulectl-release.yml); a plain `go build` reports the defaults.
 var (
-	CLIVersion = "0.1.0-dev"
+	CLIVersion = devVersion
 	CLICommit  = "unknown"
 )
 
@@ -607,6 +632,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	}}
 	init.Flags().String("record-key", "", "Key type that signs the new store's records: "+strings.Join(RecordKeys, " or ")+"; only for a jsonl profile whose log a plugin keeps (default: the plugin's choice)")
 	store.AddCommand(init)
+	store.AddCommand(storeVerifyCommand())
 	root.AddCommand(store)
 	root.AddCommand(sealToFileCommand("seal", "output", "Seal to an explicit private artifact file; no database connection"))
 	// `emit` is the v4 verb name for the same operation `seal` already performs
