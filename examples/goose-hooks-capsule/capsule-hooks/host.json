@@ -1,0 +1,22 @@
+{
+  "spec_version": "capsule-hook-host/v0",
+  "host": "goose",
+  "fields": {
+    "event": "event",
+    "session": "session_id",
+    "call_id": "tool_call_id",
+    "tool": "tool_name",
+    "input": "tool_input",
+    "output": "tool_output",
+    "error": "error"
+  },
+  "events": {
+    "PreToolUse": { "phase": "before" },
+    "PreToolUseResult": { "phase": "denied", "when": { "decision": "deny" } },
+    "PostToolUse": { "phase": "succeeded" },
+    "PostToolUseFailure": { "phase": "failed" },
+    "SessionEnd": { "phase": "session_end" }
+  },
+  "read_only_tools": ["tree", "analyze"],
+  "shell_tools": { "shell": "command" }
+}

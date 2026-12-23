@@ -41,6 +41,7 @@ var helpGroups = []cobra.Group{
 var coreHelpGroup = map[string]string{
 	"publish":   groupRecord,
 	"record":    groupRecord,
+	"hook":      groupRecord,
 	"emit":      groupRecord,
 	"seal":      groupRecord,
 	"request":   groupAsk,
