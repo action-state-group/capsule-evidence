@@ -155,8 +155,9 @@ func TestReceiptBundleJSONReadsThePageToItsEnd(t *testing.T) {
 		"unclosed, ending in part of an end tag": {open + "</scr", "never closed"},
 		// The parser drops everything after a template inside SVG, the
 		// second element included.
-		"markup the parser gives up on": {viewerPage(plain + `<svg><foreignObject><template></template></foreignObject></svg>` + packedElement(block)), "cannot be read to its end"},
-		"an unclosed comment":           {viewerPage(plain) + "<!-- " + packedElement(block), "cannot be read to its end"},
+		"markup the parser gives up on":                 {viewerPage(plain + `<svg><foreignObject><template></template></foreignObject></svg>` + packedElement(block)), "cannot be read to its end"},
+		"the gave-up page carrying a marker of its own": {viewerPage(`<br data-capsulectl-page-end>` + plain + `<svg><foreignObject><template></template></foreignObject></svg>` + packedElement(block)), "cannot be read to its end"},
+		"an unclosed comment":                           {viewerPage(plain) + "<!-- " + packedElement(block), "cannot be read to its end"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, ok, err := receiptBundleJSON([]byte(c.page))
@@ -165,6 +166,12 @@ func TestReceiptBundleJSONReadsThePageToItsEnd(t *testing.T) {
 			assert.ErrorContains(t, err, c.want)
 		})
 	}
+	t.Run("a bundle that says the marker's words is read", func(t *testing.T) {
+		got, ok, err := receiptBundleJSON(bundlePage(`{"a":"data-capsulectl-page-end"}`))
+		require.NoError(t, err)
+		require.True(t, ok)
+		assert.Equal(t, `{"a":"data-capsulectl-page-end"}`, string(got))
+	})
 	t.Run("a closed element whose text the file also ends with is read", func(t *testing.T) {
 		got, ok, err := receiptBundleJSON([]byte("<!doctype html>" + plain + `{"a":1}`))
 		require.NoError(t, err)

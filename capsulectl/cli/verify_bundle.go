@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -557,21 +559,24 @@ func receiptBundleJSON(raw []byte) ([]byte, bool, error) {
 	if !bytes.HasPrefix(bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\ufeff"))), []byte("<!")) {
 		return nil, false, nil
 	}
-	// pageEndMarker follows the file, so that a page the parser does not read
+	// endMarker, a name the file cannot hold in advance, follows the file, so that a page the parser does not read
 	// to its end is refused: an unclosed element takes the marker into its
 	// text, and markup the parser gives up on leaves it out of the page.
-	page, err := html.Parse(io.MultiReader(bytes.NewReader(raw), strings.NewReader("<br "+pageEndMarker+">")))
+	var nonce [16]byte
+	_, _ = rand.Read(nonce[:]) // never fails: it crashes the program instead
+	endMarker := "data-capsulectl-page-end-" + hex.EncodeToString(nonce[:])
+	page, err := html.Parse(io.MultiReader(bytes.NewReader(raw), strings.NewReader("<br "+endMarker+">")))
 	if err != nil {
 		return nil, false, InputError("--bundle is a page that cannot be read as HTML")
 	}
 	elements := bundleElements(page)
 	for _, element := range elements {
-		if strings.Contains(scriptText(element), pageEndMarker) {
+		if strings.Contains(scriptText(element), endMarker) {
 			return nil, false, InputError("--bundle is a page whose bundle element is never closed")
 		}
 	}
 	switch {
-	case !hasPageEndMarker(page):
+	case !hasAttribute(page, endMarker):
 		return nil, false, InputError("--bundle is a page that cannot be read to its end: it is cut short or its markup is broken")
 	case len(elements) == 0:
 		if bytes.Contains(raw, []byte(oldBundleScript)) {
@@ -592,18 +597,15 @@ func receiptBundleJSON(raw []byte) ([]byte, bool, error) {
 	return []byte(text), true, nil
 }
 
-// pageEndMarker is the attribute of the element receiptBundleJSON appends to a
-// page before parsing it.
-const pageEndMarker = "data-capsulectl-page-end"
-
-func hasPageEndMarker(n *html.Node) bool {
+// hasAttribute reports whether an element under n has the attribute key.
+func hasAttribute(n *html.Node, key string) bool {
 	for _, a := range n.Attr {
-		if a.Key == pageEndMarker {
+		if a.Key == key {
 			return true
 		}
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if hasPageEndMarker(c) {
+		if hasAttribute(c, key) {
 			return true
 		}
 	}
