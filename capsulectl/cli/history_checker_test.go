@@ -232,7 +232,9 @@ func TestHistoryCheckerThatFailsLeavesTheCardNotChecked(t *testing.T) {
 // a child keeps the pipes open; the card is not checked.
 func TestHistoryCheckerThatHangsIsKilled(t *testing.T) {
 	old := historyCheckerTimeout
-	historyCheckerTimeout = 300 * time.Millisecond
+	// Long enough for the script to record its child under load: a kill before
+	// that leaves no pid to check.
+	historyCheckerTimeout = 5 * time.Second
 	t.Cleanup(func() { historyCheckerTimeout = old })
 	s := servedCases["standard_history/1"](t)
 	root := builtinRoot(t)
