@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -39,7 +40,7 @@ func LockProfiles() (release func() error, err error) {
 		f, err = lockFile(path, profileLockWait, 50*time.Millisecond)
 	}
 	if errors.Is(err, errLockHeld) {
-		return nil, InputError("another run is changing a profile and still holds " + path + ": try again when it has finished")
+		return nil, InputError(fmt.Sprintf("another run is changing a profile and still held %s after %g seconds: try again when it has finished", path, profileLockWait.Seconds()))
 	}
 	if err != nil {
 		return nil, err

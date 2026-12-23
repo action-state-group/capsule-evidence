@@ -396,18 +396,19 @@ func stageInRoot(r *os.Root, suffix string, mode os.FileMode, write func(io.Writ
 	return name, nil
 }
 
-// finishInstall checks the staged launcher and renames it into place.
-func finishInstall(r *os.Root, root, staged string, allowMismatch bool) (pluginInstallResult, error) {
+// checkCandidate runs every check on a staged launcher, given by its name in
+// the root, and says what installing it would replace.
+func checkCandidate(r *os.Root, root, staged string, allowMismatch bool) (pluginInstallResult, pluginInfo, error) {
 	info, err := readPluginMetadata(filepath.Join(root, staged), "the candidate")
 	if err != nil {
-		return pluginInstallResult{}, InputError("not installed: " + err.Error())
+		return pluginInstallResult{}, pluginInfo{}, InputError("not installed: " + err.Error())
 	}
 	name := info.Name
 	switch {
 	case !pluginNameGrammar.MatchString(name):
-		return pluginInstallResult{}, InputError(fmt.Sprintf("not installed: the plugin names itself %q; a plugin name is a lowercase letter then up to 62 lowercase letters, digits or hyphens", name))
+		return pluginInstallResult{}, pluginInfo{}, InputError(fmt.Sprintf("not installed: the plugin names itself %q; a plugin name is a lowercase letter then up to 62 lowercase letters, digits or hyphens", name))
 	case reservedPluginNames()[name]:
-		return pluginInstallResult{}, InputError(fmt.Sprintf("not installed: %q is a core command, which a plugin can never replace", name))
+		return pluginInstallResult{}, pluginInfo{}, InputError(fmt.Sprintf("not installed: %q is a core command, which a plugin can never replace", name))
 	}
 	checks := []string{"handshake (cli-plugin-metadata)"}
 	result := pluginInstallResult{Name: name, Version: info.Version, Path: filepath.Join(root, pluginLauncherPrefix+name), Checks: checks, VersionCheck: "not applicable (the plugin declares no core_version)"}
@@ -420,22 +421,22 @@ func finishInstall(r *os.Root, root, staged string, allowMismatch bool) (pluginI
 		case allowMismatch:
 			result.VersionCheck = "mismatch allowed: plugin built for " + info.coreVersion() + ", capsulectl " + CLIVersion
 		default:
-			return pluginInstallResult{}, Hint(ErrConflict, fmt.Sprintf("not installed: capsulectl-%s is built for capsulectl %s but this capsulectl is %s; install the matching release, or pass --allow-version-mismatch", name, info.coreVersion(), CLIVersion))
+			return pluginInstallResult{}, pluginInfo{}, Hint(ErrConflict, fmt.Sprintf("not installed: capsulectl-%s is built for capsulectl %s but this capsulectl is %s; install the matching release, or pass --allow-version-mismatch", name, info.coreVersion(), CLIVersion))
 		}
 	}
 	before, _ := otherRoots(root)
 	for _, other := range before {
 		switch state, path := candidateLauncher(other, name); state {
 		case "unsafe":
-			return pluginInstallResult{}, Hint(ErrConflict, "not installed: an unverifiable launcher at "+path+" may shadow this install (it sits on a path another user could change, so it was not run); inspect it, or have its owner remove it")
+			return pluginInstallResult{}, pluginInfo{}, Hint(ErrConflict, "not installed: an unverifiable launcher at "+path+" may shadow this install (it sits on a path another user could change, so it was not run); inspect it, or have its owner remove it")
 		case "accepted":
-			return pluginInstallResult{}, Hint(ErrConflict, "not installed: "+path+" is earlier in the plugin roots and would still be the one that runs; its owner must update or remove it")
+			return pluginInstallResult{}, pluginInfo{}, Hint(ErrConflict, "not installed: "+path+" is earlier in the plugin roots and would still be the one that runs; its owner must update or remove it")
 		}
 	}
 	dest := pluginLauncherPrefix + name
 	if st, err := r.Lstat(dest); err == nil {
 		if !st.Mode().IsRegular() {
-			return pluginInstallResult{}, InputError("not installed: " + result.Path + " exists and is not a regular file; move it away first")
+			return pluginInstallResult{}, pluginInfo{}, InputError("not installed: " + result.Path + " exists and is not a regular file; move it away first")
 		}
 		// The old launcher runs only if the walk's rule still holds for it
 		// (the root has already passed the full-path check).
@@ -447,8 +448,19 @@ func finishInstall(r *os.Root, root, staged string, allowMismatch bool) (pluginI
 			result.ReplacedVersion = "unreadable"
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
+		return pluginInstallResult{}, pluginInfo{}, err
+	}
+	return result, info, nil
+}
+
+// finishInstall checks the staged launcher and renames it into place.
+func finishInstall(r *os.Root, root, staged string, allowMismatch bool) (pluginInstallResult, error) {
+	result, _, err := checkCandidate(r, root, staged, allowMismatch)
+	if err != nil {
 		return pluginInstallResult{}, err
 	}
+	name := result.Name
+	dest := pluginLauncherPrefix + name
 	if err := r.Rename(staged, dest); err != nil {
 		return pluginInstallResult{}, err
 	}
@@ -473,19 +485,45 @@ func syncRootDir(r *os.Root) error {
 
 func pluginInstallCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "install ./PATH",
-		Short: "Install a plugin launcher file (a path containing /) into ~/.local/lib/capsulectl/plugins",
+		Use:   "install ./PATH | install NAME... --release TAG | install --all --release TAG",
+		Short: "Install plugins from a release, or from a launcher file, into ~/.local/lib/capsulectl/plugins",
 		Long: "Install a plugin on the per-user plugin root, ~/.local/lib/capsulectl/plugins.\n\n" +
-			"The operand is a launcher file, a path containing / (./capsulectl-ledger downloaded from its release and checked, or one you built). Install runs its cli-plugin-metadata handshake and installs it under the name it gives.\n\n" +
+			"With --release, the named plugins (or --all the release has for this machine) are downloaded from that release over HTTPS, checked against its pairing.json and SHA256SUMS, and verified against its build attestation from " + releaseSignerRepository + " and " + releaseSignerWorkflow + " for that tag, with no need for gh. Their presentation files are installed with them. Either everything is replaced or nothing is.\n\n" +
+			"Without --release the operand is a launcher file, a path containing / (./capsulectl-ledger downloaded from its release and checked, or one you built). Install runs its cli-plugin-metadata handshake and installs it under the name it gives.\n\n" +
 			"Install never runs through sudo, and refuses a plugin root on a path another user could change. A plugin that declares the capsulectl release it is built for (core_version) must match this capsulectl's release unless --allow-version-mismatch is given. The output lists the checks that ran.",
-		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			allow, _ := c.Flags().GetBool("allow-version-mismatch")
+			release, _ := c.Flags().GetString("release")
+			all, _ := c.Flags().GetBool("all")
+			if release == "" {
+				if all || c.Flags().Changed("signer-repo") || c.Flags().Changed("signer-workflow") {
+					return InputError("--all, --signer-repo and --signer-workflow go with --release")
+				}
+				if len(args) != 1 {
+					return InputError("plugin install takes one launcher file path, or NAME... with --release TAG")
+				}
+			}
+			if c.Flags().Changed("signer-repo") != c.Flags().Changed("signer-workflow") {
+				return InputError("--signer-repo and --signer-workflow are given together: a repository alone does not say who signs")
+			}
 			home, err := requireOwnInstall()
 			if err != nil {
 				return err
 			}
+			if release != "" {
+				req := releaseRequest{tag: release, names: args, all: all, allowMismatch: allow, signer: releaseSigner{releaseSignerRepository, releaseSignerWorkflow}}
+				if c.Flags().Changed("signer-repo") {
+					req.signer.repository, _ = c.Flags().GetString("signer-repo")
+					req.signer.workflow, _ = c.Flags().GetString("signer-workflow")
+				}
+				heal := healInstallPath(home)
+				result, err := installRelease(c.Context(), home, req)
+				if err != nil {
+					return heal.explain(c, err)
+				}
+				return heal.explain(c, Output(c, result))
+			}
 			operand := args[0]
-			allow, _ := c.Flags().GetBool("allow-version-mismatch")
 			if !strings.Contains(operand, "/") {
 				hint := ""
 				if strings.HasPrefix(operand, pluginLauncherPrefix) {
@@ -493,7 +531,7 @@ func pluginInstallCommand() *cobra.Command {
 				} else if pluginNameGrammar.MatchString(operand) {
 					hint = "; to install capsulectl-" + operand + ", give its launcher file from its release, such as ./capsulectl-" + operand
 				}
-				return InputError("plugin install takes a launcher file path containing / (such as ./capsulectl-ledger): a plugin ships from its own release, not capsulectl's" + hint)
+				return InputError("plugin install takes a launcher file path containing / (such as ./capsulectl-ledger), or a name with --release TAG: a plugin ships from its own release, not capsulectl's" + hint)
 			}
 			if st, err := os.Stat(operand); err != nil || !st.Mode().IsRegular() {
 				return InputError(operand + " is not a readable regular file")
@@ -510,6 +548,10 @@ func pluginInstallCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().Bool("allow-version-mismatch", false, "Install a plugin built for another capsulectl release than this one")
+	cmd.Flags().String("release", "", "Download and verify the named plugins from this release tag, such as actionstate/v0.44.0")
+	cmd.Flags().Bool("all", false, "With --release: every plugin the release has for this machine")
+	cmd.Flags().String("signer-repo", "", "With --release and --signer-workflow: accept releases of this repository (OWNER/NAME) instead of "+releaseSignerRepository)
+	cmd.Flags().String("signer-workflow", "", "With --signer-repo: the workflow (.github/workflows/FILE.yml) whose attestations to accept instead of "+releaseSignerWorkflow)
 	return cmd
 }
 
@@ -520,6 +562,11 @@ func installOperand(home, operand string, allow bool) (pluginInstallResult, erro
 	if err != nil {
 		return pluginInstallResult{}, err
 	}
+	unlock, err := lockPluginRoot(root)
+	if err != nil {
+		return pluginInstallResult{}, err
+	}
+	defer unlock()
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return pluginInstallResult{}, err
@@ -564,6 +611,11 @@ func pluginRemoveCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			unlock, err := lockPluginRoot(root)
+			if err != nil {
+				return err
+			}
+			defer unlock()
 			r, err := os.OpenRoot(root)
 			if err != nil {
 				return err
