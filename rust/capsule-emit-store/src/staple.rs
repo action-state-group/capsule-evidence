@@ -438,16 +438,13 @@ pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleE
     check_history_card_2_with_keys(artifact, anchor, &[])
 }
 
-/// The history_card/2 findings ER -05 §8.1.2 reaches before succession.
-const BEFORE_SUCCESSION: [&str; 8] = [
-    "card_malformed",
-    "window_out_of_range",
-    "positions_not_increasing_from_zero",
-    "position_missing",
-    "position_unexpected",
-    "checkpoint_invalid",
-    "first_checkpoint_has_predecessor",
-    "checkpoint_shrinks",
+/// What a history_card/2 check can end in once every entry's checkpoint has
+/// passed succession (ER -05 §8.1.2 checks 5 to 7, or nothing).
+const AFTER_SUCCESSION: [Option<&str>; 4] = [
+    None,
+    Some("proof_invalid"),
+    Some("receipt_invalid"),
+    Some("anchor_mismatch"),
 ];
 
 /// [`check_history_card_2`] for a card whose checkpoints are signed with
@@ -548,7 +545,7 @@ pub fn check_history_card_2_with_keys(
     // reported before a later check's finding. The released checker does not
     // yet look past the previous entry (agent-action-capsule#1090 does).
     let mut listed = std::collections::HashSet::new();
-    let repeated = !finding.is_some_and(|f| BEFORE_SUCCESSION.contains(&f))
+    let repeated = AFTER_SUCCESSION.contains(&finding)
         && members["history"]
             .as_array()
             .map_or(&[][..], Vec::as_slice)

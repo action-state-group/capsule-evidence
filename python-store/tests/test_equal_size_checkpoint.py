@@ -218,3 +218,14 @@ def test_a_history_card_2_reader_refuses_a_repeat_anywhere() -> None:
     for text in (case["card"], json.dumps(card, separators=(",", ":"))):
         with pytest.raises(eb.InvalidError, match=case["finding"]):
             check_history_card_2(text.encode(), case["anchor"])
+
+
+def test_a_history_card_2_reader_reads_no_entry_past_an_early_finding() -> None:
+    # B1, B1, then an entry nothing has verified: the checker stops at the second.
+    case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
+                       / "fixtures" / "history-card-2-repeat.json").read_text())
+    card = json.loads(case["card"])
+    one = card["history"][1]
+    card["history"] = [dict(one, position=0), dict(one, position=1), dict(one, position=2, checkpoint="zz")]
+    with pytest.raises(eb.InvalidError):
+        check_history_card_2(json.dumps(card, separators=(",", ":")).encode(), case["anchor"])
