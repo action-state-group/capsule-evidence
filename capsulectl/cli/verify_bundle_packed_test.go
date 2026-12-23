@@ -145,3 +145,38 @@ func TestReceiptBundleJSONReadsOneDataElementHoweverItIsWritten(t *testing.T) {
 		assert.ErrorContains(t, err, "never closed")
 	})
 }
+
+func TestReceiptBundleJSONReadsThePageToItsEnd(t *testing.T) {
+	block := packBlock(t, []byte(`{"b":2}`))
+	open := `<!doctype html><script type="application/x-aac-bundle-deflate">` + block
+	plain := `<script type="application/json">{"a":1}</script>`
+	for name, c := range map[string]struct{ page, want string }{
+		"unclosed, ending in a carriage return":  {open + "\r", "never closed"},
+		"unclosed, ending in part of an end tag": {open + "</scr", "never closed"},
+		// The parser drops everything after a template inside SVG, the
+		// second element included.
+		"markup the parser gives up on": {viewerPage(plain + `<svg><foreignObject><template></template></foreignObject></svg>` + packedElement(block)), "cannot be read to its end"},
+		"an unclosed comment":           {viewerPage(plain) + "<!-- " + packedElement(block), "cannot be read to its end"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ok, err := receiptBundleJSON([]byte(c.page))
+			assert.False(t, ok)
+			require.ErrorIs(t, err, ErrInput)
+			assert.ErrorContains(t, err, c.want)
+		})
+	}
+	t.Run("a closed element whose text the file also ends with is read", func(t *testing.T) {
+		got, ok, err := receiptBundleJSON([]byte("<!doctype html>" + plain + `{"a":1}`))
+		require.NoError(t, err)
+		require.True(t, ok)
+		assert.Equal(t, `{"a":1}`, string(got))
+	})
+}
+
+func TestVerifyBundleReadsAPageAfterAByteOrderMark(t *testing.T) {
+	for name, elements := range map[string]string{"plain": viewerPlainElements, "packed": viewerPackedElements} {
+		t.Run(name, func(t *testing.T) {
+			requireSameVerification(t, viewerPage(viewerPlainElements), "\ufeff"+viewerPage(elements))
+		})
+	}
+}

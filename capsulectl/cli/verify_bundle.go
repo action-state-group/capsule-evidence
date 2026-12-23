@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -552,15 +553,26 @@ const oldBundleScript = "window.__BUNDLE__ = "
 // reads), is an error that says which. A file that is not an HTML page is not
 // one of these, and returns (nil, false, nil).
 func receiptBundleJSON(raw []byte) ([]byte, bool, error) {
-	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("<!")) {
+	// A byte order mark may precede the page, as a browser reads it.
+	if !bytes.HasPrefix(bytes.TrimSpace(bytes.TrimPrefix(raw, []byte("\ufeff"))), []byte("<!")) {
 		return nil, false, nil
 	}
-	page, err := html.Parse(bytes.NewReader(raw))
+	// pageEndMarker follows the file, so that a page the parser does not read
+	// to its end is refused: an unclosed element takes the marker into its
+	// text, and markup the parser gives up on leaves it out of the page.
+	page, err := html.Parse(io.MultiReader(bytes.NewReader(raw), strings.NewReader("<br "+pageEndMarker+">")))
 	if err != nil {
 		return nil, false, InputError("--bundle is a page that cannot be read as HTML")
 	}
 	elements := bundleElements(page)
+	for _, element := range elements {
+		if strings.Contains(scriptText(element), pageEndMarker) {
+			return nil, false, InputError("--bundle is a page whose bundle element is never closed")
+		}
+	}
 	switch {
+	case !hasPageEndMarker(page):
+		return nil, false, InputError("--bundle is a page that cannot be read to its end: it is cut short or its markup is broken")
 	case len(elements) == 0:
 		if bytes.Contains(raw, []byte(oldBundleScript)) {
 			return nil, false, InputError("--bundle is a page in the old format, with its bundle in a window.__BUNDLE__ script, " +
@@ -572,20 +584,39 @@ func receiptBundleJSON(raw []byte) ([]byte, bool, error) {
 	case len(elements) > 1:
 		return nil, false, InputError("--bundle is a page with more than one bundle element: not guessing which one is the bundle")
 	}
-	var text strings.Builder
-	for c := elements[0].FirstChild; c != nil; c = c.NextSibling {
-		text.WriteString(c.Data)
-	}
-	// The parser closes an unclosed element at the end of the file, so its text
-	// is then the file's tail (with line ends read as the parser reads them).
-	if text.Len() > 0 && bytes.HasSuffix(bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), []byte(text.String())) {
-		return nil, false, InputError("--bundle is a page whose bundle element is never closed")
-	}
+	text := scriptText(elements[0])
 	if strings.EqualFold(scriptType(elements[0]), packedElementType) {
-		inflated, err := inflatePackedBundle(text.String())
+		inflated, err := inflatePackedBundle(text)
 		return inflated, err == nil, err
 	}
-	return []byte(text.String()), true, nil
+	return []byte(text), true, nil
+}
+
+// pageEndMarker is the attribute of the element receiptBundleJSON appends to a
+// page before parsing it.
+const pageEndMarker = "data-capsulectl-page-end"
+
+func hasPageEndMarker(n *html.Node) bool {
+	for _, a := range n.Attr {
+		if a.Key == pageEndMarker {
+			return true
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if hasPageEndMarker(c) {
+			return true
+		}
+	}
+	return false
+}
+
+// scriptText is a script element's text, which the parser keeps as raw text.
+func scriptText(n *html.Node) string {
+	var text strings.Builder
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		text.WriteString(c.Data)
+	}
+	return text.String()
 }
 
 // bundleElements are the page's data elements: HTML scripts, outside any
