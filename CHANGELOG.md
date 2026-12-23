@@ -47,6 +47,82 @@ The `verify_capsule` binary's public key file may now be an ML-DSA-65 or ML-DSA-
 
 On a SQL ledger with a changed stored record or a database that is not one, `capsule-evidence verify --store` printed a Python traceback. It now prints one line on stderr and exits 1: `verify: <path>: ledger is damaged: <reason>`; `verify: <path>: ledger cannot be read: <reason>` for a database the process cannot open; and `verify: <path>: a record cannot be checked: <reason>` for a purged ML-DSA record whose public key is not at hand (give it with `--public-key-file`). A missing ledger prints the line it did before. ([#1058](https://github.com/action-state-group/capsule-evidence/issues/1058))
 
+### Changed (capsulectl): a `--log store` write no longer costs in proportion to the store's size
+
+A `--log store` profile's journals gain derived, deletable indexes, built by the first write after the upgrade by reading the whole store once. A normal write no longer re-checks old records; the new `capsulectl store verify` checks every record, log position and original, changes nothing and names the first failure. ([#1105](https://github.com/action-state-group/capsule-evidence/issues/1105))
+
+### Fixed (capsulectl): `go install ...@vX.Y.Z` reports the version it installed
+
+A capsulectl installed with `go install` reported `0.1.0-dev`, so `plugin install` did not check plugin versions against it. It now reports the module's version; a checkout build is unchanged. ([#1110](https://github.com/action-state-group/capsule-evidence/issues/1110))
+
+### Fixed (capsulectl): a history card refused as `checkpoint_not_successor` is reported under checkpoint consistency
+
+capsulectl's history check had no words for the finding and reported the card's form. ([#1116](https://github.com/action-state-group/capsule-evidence/issues/1116))
+
+### Changed (capsulectl): the refusal for a folder others can write says to ask first
+
+For a folder outside `~/.local/lib/capsulectl` and `~/.config/capsule`, the plugin-discovery refusal now says the person should be asked before its permissions change, and addresses the `chmod` to them; the refusal for a folder another user owns says to ask first too. ([#1130](https://github.com/action-state-group/capsule-evidence/issues/1130))
+
+### Added (capsulectl): `verify --history` checks a `standard_history/6` answer
+
+A served `standard_history/6` answer is checked as a `/5` one is: the core verifies its envelope and hands the card to the checker a plugin declares for `standard_history/6`. Before this, a `/6` answer was `not_evaluable` (exit 1). Now, with no such checker, an answer whose envelope passes is `NOT_ACCEPTED` with the card not checked (exit 3), never accepted; a failed envelope check still exits 1. ([actionstate#2748](https://github.com/action-state-group/actionstate/issues/2748))
+
+### Changed (adapters): the Dapr and Buzz adapters carry capsule-evidence names
+
+The Buzz adapter's distribution is `capsule-evidence-buzz`, imported as `capsule_evidence_buzz`, with the commands `capsule-evidence-buzz-export` and `capsule-evidence-buzz-log`. The Dapr adapter's command is `cmd/capsule-evidence-dapr`. Both were named `capsule-emit-*` before, and no release was made under those names. ([#926](https://github.com/action-state-group/capsule-evidence/issues/926))
+
+### Fixed (store): a listed checkpoint may have the size of the one before it, in Python and Rust
+
+A producer with no new entries meets its cadence with a checkpoint whose `log_size` equals its `prev_size` (CLL -02). History cards and checkpoint ranges now list such a checkpoint, with a consistency proof, and accept it when reading. It must name the checkpoint before it in `prev_size` and commit to the same entries, and be a different signed checkpoint. No time is compared. Builders never list one signed checkpoint twice, and readers of `history_card/1`, checkpoint ranges and plain lists refuse a repeat. A plain checkpoint list is now refused by its builder when a step does not extend the one before it. A smaller one, or one of the same size over other entries, stays refused. ([#1111](https://github.com/action-state-group/capsule-evidence/issues/1111))
+
+### Fixed (store): a shelf keeps each of two checkpoints of one root and size, in Python and Rust
+
+A producer with no new entries signs another checkpoint of the same size (CLL -02). The shelf stored only the first, so after a reload later checkpoints moved to other positions. It now keeps each one whose signed content (protected header and claims) differs; existing shelves are not rewritten. Go does the same. ([#1119](https://github.com/action-state-group/capsule-evidence/issues/1119))
+
+### Fixed (store): the Python and Rust `history_card/2` readers refuse a repeated checkpoint anywhere
+
+A `history_card/2` that listed one signed checkpoint twice, with another between them, was accepted. It is now refused as `checkpoint_not_successor`, as ER -05 §8.1.2 check 4 says. ([#1128](https://github.com/action-state-group/capsule-evidence/issues/1128))
+
+### Fixed: TypeScript refuses a byte order mark, as Go, Python and Rust do
+
+`decodePayload`, `verifyCapsule` and a record's bound content no longer read JSON bytes that start with a byte order mark. The new [JSON reading rules](docs/json-rules.md) page states this and the nesting limit. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
+
+### Changed: Python no longer seals `1.0` read from JSON text
+
+A number that `decode_payload` or `decode_strict_json` read with a fraction or an exponent (`1.0`, `1e0`) is now refused by `digest_json` and `produce.seal`, as Go, Rust and TypeScript refuse it; before, a whole one digested as the integer. A native `1.0` value still digests as `1`, and records already sealed keep verifying. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
+
+### Fixed: the Rust artifact crate reads JSON nested 128 levels
+
+`decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
+
+## go 0.12.0 — 2026-12-23
+
+A write to a JSONL evidence store no longer costs in proportion to the store's size, and the history card readers agree with agent-action-capsule d876d296 on checkpoints of one size and on repeats.
+
+### Added (go/store): indexed journals, so that a write does not cost in proportion to the store's size
+
+`OpenIndexedFileStore`, `OpenCLLIndexed`, `OpenOriginalsFileIndexed` and `artifact/jsonl.NewIndexed` keep a derived, deletable index beside each journal; the journals are unchanged. A book opened on them appends and looks up one record without reading its history, which it loads and checks the first time it answers from it. A normal open no longer re-checks old records; the new `Verify` checks them all and changes nothing. The first open of an existing store builds the indexes by reading it once: about 8 seconds for 17,000 records on a laptop, so it is not a hang. The `capsulectl` release that adopts this follows. ([#1105](https://github.com/action-state-group/capsule-evidence/issues/1105))
+
+### Fixed (Go): doctor asks the checkpoint form the node advertises
+
+When a disclosure pack answers `checkpoint_range` to a stranger and not `checkpoints`, `Book.Doctor`'s probe now asks `checkpoint_range` [0, 0] and verifies the range, instead of reporting the probe off. ([#1115](https://github.com/action-state-group/capsule-evidence/issues/1115))
+
+### Changed (Go): history cards and checkpoint lists take two checkpoints of one size
+
+A producer with no new entries signs another checkpoint of the same size and root (CLL -02, Required Constraints 1). `go/store` builders now list both, the second with the consistency proof from that size to itself, and never list one signed checkpoint twice; readers accept the step when the second names the first's size and root as the ones before it and signs other content, with no time order required. The readers of history_card/1, checkpoint ranges and plain lists refuse one signed checkpoint listed twice. The `history_card/2` reader refuses a repeat only when it directly follows the same checkpoint (agent-action-capsule#1089). ([#1111](https://github.com/action-state-group/capsule-evidence/issues/1111))
+
+### Fixed (Go): a shelf keeps both of two checkpoints of one size
+
+The file, indexed and SQLite stores kept one checkpoint per `root:size`, so the second was lost. They now deduplicate by what the checkpoint signs. A SQLite shelf keeps its schema and rows; a further checkpoint of a `root:size` is filed as `root:size:<sha256 of its signed content>`. ([#1119](https://github.com/action-state-group/capsule-evidence/issues/1119))
+
+### Changed (Go): a history_card/2 that lists one checkpoint twice is refused
+
+`CheckHistoryCard2` and the Go readers that use it report `checkpoint_not_successor` for a signed checkpoint listed twice anywhere in the history, or an equal-size entry that does not follow the one before it, as agent-action-capsule d876d296749972f776cef42d2cc18812fd171521 states check 4. ([#1128](https://github.com/action-state-group/capsule-evidence/issues/1128))
+
+### Added (Go, Rust): a disclosure pack may list standard_history/6
+
+A `disclosure-pack/0` member may list `standard_history/6` in the identified and counterparty tiers, alone or beside `standard_history/5`. Either one, listed in identified, turns the holder's Standard History switch on when the member is read back; a policy check compares the exact token, and the store's own member still lists only `/5`, so no default policy digest changes. `DisclosurePolicyFromPack` recovers settings, not the revision listed: writing them back for a book that answers `/5` lists `/5`. An older store (Go or Rust) refuses a member that lists `/6`, naming the token ([#930](https://github.com/action-state-group/capsule-evidence/issues/930))
+
 ## python-store 0.0.8 and capsule-evidence-store 0.0.5 — 2026-12-22
 
 ### Removed (python store, rust store): the `history_card/1` and `standard_history/1` staple builders; a book staples only `history_card/2` ([actionstate#692](https://github.com/action-state-group/actionstate/issues/692))
