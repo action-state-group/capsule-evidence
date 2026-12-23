@@ -41,16 +41,17 @@ awk -v f="capsulectl-$VERSION-$PLATFORM" '$2 == f { print; n = 1 } END { exit !n
   ~/.local/bin/capsulectl --version
 ```
 
-`~/.local/bin` must be on your `PATH`. Check that `command -v capsulectl` prints
-`~/.local/bin/capsulectl` (written out in full). Another path is another copy,
-earlier on your `PATH`, that would run instead; and this one now runs instead of
-any copy in a later directory, such as `/usr/local/bin`.
+`~/.local/bin` must be on your `PATH`, ahead of any other folder that holds a
+`capsulectl`. Check with `command -v capsulectl`: it should print the full path of
+`~/.local/bin/capsulectl`. If it prints another path, that older copy runs
+instead.
 
-If macOS blocks it, run `xattr -d com.apple.quarantine ~/.local/bin/capsulectl`.
+If you downloaded it in a browser and macOS blocks it, run
+`xattr -d com.apple.quarantine ~/.local/bin/capsulectl`.
 
 ## Get the files
 
-Take them from the same release:
+In the same shell, take them from the same release:
 
 ```bash
 git clone --branch "capsulectl/$VERSION" https://github.com/action-state-group/capsule-evidence
