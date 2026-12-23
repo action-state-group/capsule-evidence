@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -668,20 +669,24 @@ func checkpointKey(cp Checkpoint) string {
 	return cp.ID
 }
 
+// signedSet holds the signed checkpoints listed so far.
+type signedSet map[string]bool
+
+// add lists cp and reports whether it was listed before.
+func (s signedSet) add(cp Checkpoint) bool {
+	content, ok := signedContent(cp.Statement)
+	if !ok {
+		content = cp.Statement
+	}
+	repeated := s[string(content)]
+	s[string(content)] = true
+	return repeated
+}
+
 // repeatsSigned reports whether one signed checkpoint is in cps twice.
 func repeatsSigned(cps []Checkpoint) bool {
-	seen := map[string]bool{}
-	for _, cp := range cps {
-		content, ok := signedContent(cp.Statement)
-		if !ok {
-			content = cp.Statement
-		}
-		if seen[string(content)] {
-			return true
-		}
-		seen[string(content)] = true
-	}
-	return false
+	seen := signedSet{}
+	return slices.ContainsFunc(cps, seen.add)
 }
 
 // equalSizeProofSpans reports whether the consistency proof of a step between
