@@ -6,6 +6,12 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (capsulectl): a profile whose log the core keeps can answer an evidence request, with no plugin
+
+`profile create --log store` keeps the profile's log as an evidence store (`go/store`). On such a profile the new `capsulectl respond` answers a received request with a signed artifact or refusal and records it for an authenticated requester, `publish --counterparty` names the other party to a record so that they can ask for it, `commitment publish` makes its own history card, and `capsulectl request` records an evidence request and, with `--response`, checks the answer against the responder's keys and prints the verified record. `--log cll` profiles are unchanged; `respond` on one is refused with the command that makes a store profile. ([#1087](https://github.com/action-state-group/capsule-evidence/issues/1087))
+
+The README now has the "Agent skill" section the skill points at (install, keys, profile), the release notes check only the downloaded files (`sha256sum -c --ignore-missing`), and the command reference no longer names a presentation file the release does not ship.
+
 ### Added (Rust): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, and capsule-emit signs checkpoints with ML-DSA
 
 The Rust crates read a stored checkpoint with the keyless verifier, which accepts only Ed25519: an ML-DSA statement's `kid` is the key's COSE Key Thumbprint (RFC 9679), not the key. Callers now name the keys they trust per log id, and an ML-DSA checkpoint is read only under one of them; an Ed25519 checkpoint is read under its own `kid` as before.
