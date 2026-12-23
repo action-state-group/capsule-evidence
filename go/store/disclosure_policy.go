@@ -644,7 +644,9 @@ func (p DisclosurePolicy) Pack(defs ...EarlierDefinitions) (DisclosurePack, erro
 // wrote. under_contract reads as "none": a member lists nothing under contract
 // until evidence_obligations exists. The tiers and budgets are the member's
 // and are not part of the result beyond standard_history and the strangers'
-// weekly limit.
+// weekly limit. It recovers settings, not the member's promise: a
+// DisclosurePolicy names no card revision, so writing it back lists
+// standard_history/5 whatever revision m listed. Keep m to keep its promise.
 func DisclosurePolicyFromPack(m DisclosurePack) (DisclosurePolicy, error) {
 	if err := m.Validate(); err != nil {
 		return DisclosurePolicy{}, err
