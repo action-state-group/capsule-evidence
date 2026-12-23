@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -251,6 +252,45 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	return anchorStatement, checkFreshnessCommitted(e, anchorCp.Checkpoint)
 }
 
+// findingNotSuccessor is check 4's finding for a repeated checkpoint, or an
+// equal-size one that does not follow the entry before it.
+const findingNotSuccessor = "checkpoint_not_successor"
+
+// successionFinding is checkpoint_not_successor when an entry of card's history
+// is a signed checkpoint listed earlier or does not advance past the one before
+// it, looking no further than the first entry check 4 refuses for its
+// signature, key or size. It is checkpoint_invalid for an entry this store
+// cannot read, so no entry goes unlooked at, and "" when it finds neither. card
+// has passed checks 1 to 3.
+func successionFinding(card map[string]any, key string) string {
+	history, _ := card["history"].([]any)
+	var listed []Checkpoint
+	for _, item := range history {
+		entry, _ := item.(map[string]any)
+		text, _ := entry["checkpoint"].(string)
+		raw, _ := hex.DecodeString(text)
+		signed, err := evidencerequest.DecodeCLLCheckpoint(raw)
+		if err != nil || hex.EncodeToString(signed.Key) != key || signed.VerifySignature() != nil {
+			return ""
+		}
+		cp, err := checkpointFromStatement(raw)
+		if err != nil {
+			return evidencerequest.FindingCheckpointInvalid
+		}
+		if len(listed) > 0 && cp.TreeSize < listed[len(listed)-1].TreeSize {
+			return ""
+		}
+		if len(listed) > 0 && !advances(listed[len(listed)-1], cp) {
+			return findingNotSuccessor
+		}
+		listed = append(listed, cp)
+		if repeatsSigned(listed) {
+			return findingNotSuccessor
+		}
+	}
+	return ""
+}
+
 // CheckHistoryCard2 checks a history_card/2 artifact by the seven ordered
 // checks of ER -03 §8.1.2 (evidencerequest.CheckHistoryCard2), after the
 // members this profile's artifact has and nothing else. anchor is the digest
@@ -300,26 +340,20 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 			}
 		}
 	}
-	if finding := evidencerequest.CheckHistoryCard2(card, anchor, []string{key}); finding != "" {
+	finding := evidencerequest.CheckHistoryCard2(card, anchor, []string{key})
+	// Check 4 also refuses an entry that is not the successor of the ones
+	// before it (agent-action-capsule d876d296749972f776cef42d2cc18812fd171521,
+	// which the pinned release predates). It checks entry by entry, so that
+	// finding comes before a later entry's and before those of checks 5 to 7.
+	switch finding {
+	case "", evidencerequest.FindingCheckpointInvalid, evidencerequest.FindingCheckpointShrinks,
+		evidencerequest.FindingProofInvalid, evidencerequest.FindingReceiptInvalid, evidencerequest.FindingAnchorMismatch:
+		finding = cmp.Or(successionFinding(card, key), finding)
+	}
+	if finding != "" {
 		return nil, bad("fails " + finding)
 	}
 	history := card["history"].([]any)
-	// The seven checks refuse only a smaller size. An equal one must also be a
-	// step (advances) from the entry before it; an entry repeated further on is
-	// left to the specification (agent-action-capsule#1089).
-	var previous Checkpoint
-	for i, item := range history {
-		text, _ := item.(map[string]any)["checkpoint"].(string)
-		raw, _ := hex.DecodeString(text)
-		cp, err := checkpointFromStatement(raw)
-		if err != nil {
-			return nil, bad(fmt.Sprintf("entry %d's checkpoint does not parse", i))
-		}
-		if i > 0 && !advances(previous, cp) {
-			return nil, bad(fmt.Sprintf("entry %d does not extend the log", i))
-		}
-		previous = cp
-	}
 	last, _ := hex.DecodeString(history[len(history)-1].(map[string]any)["checkpoint"].(string))
 	return last, nil
 }

@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,8 +122,13 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 			"subject": map[string]any{"checkpoints": nil}, "window": 8}, last)
 		return CheckHistoryCard2(card.Artifact, last)
 	}
-	assert.ErrorContains(t, card2Of(a, b1, b1), "does not extend")
-	assert.NoError(t, card2Of(a, b1, b2, later[0], b2))
+	assert.ErrorContains(t, card2Of(a, b1, b1), "checkpoint_not_successor")
+	assert.ErrorContains(t, card2Of(a, b1, b2, later[0], b2), "checkpoint_not_successor", "a repeat further on")
+	assert.NoError(t, card2Of(a, b1, b2, later[0]))
+	// A repeat is found before a later entry's signature.
+	bad := later[1]
+	bad.Statement = append(append([]byte{}, bad.Statement[:len(bad.Statement)-1]...), bad.Statement[len(bad.Statement)-1]^1)
+	assert.ErrorContains(t, card2Of(a, b1, b2, later[0], b2, bad), "checkpoint_not_successor")
 
 	proofs, err := log.cllProver(ctx, b2)
 	require.NoError(t, err)
@@ -154,6 +161,24 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	assert.ErrorContains(t, err, "listed twice")
 	_, err = verifyCheckpointChain(list(a, b1, forked), b2.KeyID)
 	require.Error(t, err)
+
+	// The same signed checkpoint in other octets, under another unprotected
+	// header, is one checkpoint: the card checker refuses that header.
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	require.NoError(t, cbor.Unmarshal(b2.Statement, &tagged))
+	require.NoError(t, cbor.Unmarshal(tagged.Content, &parts))
+	parts[1], err = cbor.Marshal(map[int]int{99: 1})
+	require.NoError(t, err)
+	octets, err := cbor.Marshal(cbor.Tag{Number: tagged.Number, Content: parts})
+	require.NoError(t, err)
+	copied, err := checkpointFromStatement(octets)
+	require.NoError(t, err)
+	require.NotEqual(t, b2.Statement, copied.Statement)
+	assert.True(t, repeatsSigned([]Checkpoint{b2, later[0], copied}))
+	_, err = verifyCheckpointChain(list(a, b1, b2, later[0], copied), b2.KeyID)
+	assert.ErrorContains(t, err, "listed twice")
+	assert.Error(t, card2Of(a, b1, b2, later[0], copied))
 
 	// No builder lists one signed checkpoint twice, adjacent or not.
 	for name, chain := range map[string][]Checkpoint{"adjacent": {a, b1, b1}, "further on": again, "shrunk": {a, b1, shrunk}} {
@@ -283,4 +308,82 @@ func TestSharedShelfEqualCheckpoints(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, v.Rows, got)
+}
+
+// The shared card with one checkpoint listed again further on, and the order
+// of its finding among the card's others.
+func TestSharedHistoryCard2Repeat(t *testing.T) {
+	data, err := os.ReadFile("../../rust/capsule-emit-store/tests/fixtures/history-card-2-repeat.json")
+	require.NoError(t, err)
+	var v struct {
+		Anchor  string `json:"anchor"`
+		Finding string `json:"finding"`
+		Card    string `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	assert.ErrorContains(t, CheckHistoryCard2([]byte(v.Card), v.Anchor), "fails "+v.Finding)
+
+	// check makes card's members what change leaves and returns the finding.
+	check := func(anchor string, change func(card map[string]any, history []any)) error {
+		var card map[string]any
+		require.NoError(t, json.Unmarshal([]byte(v.Card), &card))
+		change(card, card["history"].([]any))
+		octets, err := json.Marshal(card)
+		require.NoError(t, err)
+		return CheckHistoryCard2(octets, anchor)
+	}
+	last := func(history []any) map[string]any { return history[len(history)-1].(map[string]any) }
+	// The repeat comes before what checks 5 to 7 find.
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { last(h)["consistency_from_previous"] = "00" }), v.Finding, "proof")
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { last(h)["receipts"] = []any{map[string]any{}} }), v.Finding, "receipt")
+	other := "sha256:" + strings.Repeat("0", 64)
+	assert.ErrorContains(t, check(other, func(c map[string]any, _ []any) { c["anchor"] = other }), v.Finding, "anchor")
+	// An earlier check's finding stays.
+	assert.ErrorContains(t, check(v.Anchor, func(c map[string]any, _ []any) { c["window"] = 0 }), "window_out_of_range")
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { h[1].(map[string]any)["checkpoint"] = "00" }), "checkpoint_invalid")
+}
+
+// A statement the card checker takes and this store cannot read (its CWT sub is
+// not the log id) refuses the card: it cannot be compared with the others.
+func TestHistoryCard2RefusesACheckpointItCannotRead(t *testing.T) {
+	ctx := context.Background()
+	public, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	log, err := OpenCLL(filepath.Join(t.TempDir(), "log.jsonl"), "eq-log", private)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, log.Release()) })
+	_, err = log.Append(ctx, strings.Repeat("ab", 32), time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	cp, err := log.Checkpoint(ctx, time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	var protected, payload []byte
+	require.NoError(t, cbor.Unmarshal(cp.Statement, &tagged))
+	require.NoError(t, cbor.Unmarshal(tagged.Content, &parts))
+	require.NoError(t, cbor.Unmarshal(parts[0], &protected))
+	require.NoError(t, cbor.Unmarshal(parts[2], &payload))
+	var header map[int]any
+	require.NoError(t, cbor.Unmarshal(protected, &header))
+	claims := header[15].(map[any]any)
+	claims[uint64(2)] = "another-subject"
+	mode, err := cbor.CoreDetEncOptions().EncMode()
+	require.NoError(t, err)
+	protected, err = mode.Marshal(header)
+	require.NoError(t, err)
+	signed, err := mode.Marshal([]any{"Signature1", protected, []byte{}, payload})
+	require.NoError(t, err)
+	statement, err := mode.Marshal(cbor.Tag{Number: coseSign1Tag, Content: []any{protected, map[int]any{}, payload, ed25519.Sign(private, signed)}})
+	require.NoError(t, err)
+
+	anchor := digestBytes(statement)
+	card, err := json.Marshal(map[string]any{"anchor": anchor, "derivation": DerivationHistoryCard2, "evidence_stream": "s", "window": 8,
+		"subject": map[string]any{"checkpoints": nil}, "history": []any{map[string]any{"position": 0, "checkpoint": hex.EncodeToString(statement),
+			"receipts": []any{}, "consistency_from_previous": nil}}})
+	require.NoError(t, err)
+	_, err = checkpointFromStatement(statement)
+	require.Error(t, err)
+	_, err = checkHistoryCard2(card, anchor, hex.EncodeToString(public))
+	assert.ErrorContains(t, err, "checkpoint_invalid")
 }
