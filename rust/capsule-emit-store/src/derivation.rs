@@ -434,6 +434,7 @@ pub(crate) fn decode_strict_to(
         canonical: None,
         keep_numbers: false,
         refuse_lossy: false,
+        signed_zero: false,
         max_nesting,
     };
     reader.space();
@@ -456,7 +457,7 @@ pub(crate) fn decode_strict_to(
 /// number is a float, which no JSON-RPC id may be.
 #[cfg_attr(not(feature = "shelf"), allow(dead_code))] // the shelf's push reads it
 pub(crate) fn decode_syntax(document: &[u8]) -> Result<Value, DerivationError> {
-    decode_numbers_as_written(document, false)
+    decode_numbers_as_written(document, false, false)
 }
 
 /// [`decode_syntax`] for a document whose values are read back as they are
@@ -465,10 +466,25 @@ pub(crate) fn decode_syntax(document: &[u8]) -> Result<Value, DerivationError> {
 /// fraction or an exponent, `1e400` and `1e-400` alike, is refused). A record
 /// header is canonical JSON, which has no such number.
 pub(crate) fn decode_syntax_exact(document: &[u8]) -> Result<Value, DerivationError> {
-    decode_numbers_as_written(document, true)
+    decode_numbers_as_written(document, true, false)
 }
 
-fn decode_numbers_as_written(document: &[u8], exact: bool) -> Result<Value, DerivationError> {
+/// [`decode_syntax`], or with `exact` [`decode_syntax_exact`], for a
+/// document holding counts or positions Go reads only from an unsigned
+/// spelling (`UintValue`): `-0` reads as a float, so it is no unsigned
+/// integer.
+pub(crate) fn decode_syntax_unsigned(
+    document: &[u8],
+    exact: bool,
+) -> Result<Value, DerivationError> {
+    decode_numbers_as_written(document, exact, true)
+}
+
+fn decode_numbers_as_written(
+    document: &[u8],
+    exact: bool,
+    signed_zero: bool,
+) -> Result<Value, DerivationError> {
     let text = std::str::from_utf8(document)
         .map_err(|_| DerivationError::NotJson("JSON text is not valid UTF-8".into()))?;
     let mut reader = Reader {
@@ -477,6 +493,7 @@ fn decode_numbers_as_written(document: &[u8], exact: bool) -> Result<Value, Deri
         canonical: None,
         keep_numbers: true,
         refuse_lossy: exact,
+        signed_zero,
         max_nesting: MAX_NESTING,
     };
     reader.space();
@@ -501,6 +518,8 @@ struct Reader<'a> {
     /// With `keep_numbers`, refuse a number that is not a safe integer (see
     /// [`decode_syntax_exact`]).
     refuse_lossy: bool,
+    /// Keep `-0` apart from `0`.
+    signed_zero: bool,
     /// The deepest a value may be (the document is depth 0).
     max_nesting: usize,
 }
@@ -754,6 +773,9 @@ impl Reader<'_> {
             }
             self.canonical.get_or_insert(reason);
             return Ok(Value::Null);
+        }
+        if self.signed_zero && token == "-0" {
+            return Ok(Value::from(-0.0_f64));
         }
         Ok(Value::from(token.parse::<i64>().expect("a safe integer")))
     }

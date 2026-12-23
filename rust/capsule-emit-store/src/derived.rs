@@ -139,12 +139,12 @@ pub const MAX_ITEMS: usize = crate::answer::MAX_RECORDS as usize;
 
 /// What an answer's envelope and artifact are once the checks that do not
 /// read the verification material have passed.
-struct Answer {
-    anchor: String,
-    rows: Vec<Value>,
+pub(crate) struct Answer {
+    pub(crate) anchor: String,
+    pub(crate) rows: Vec<Value>,
     /// The anchor the proofs are under: the envelope's, or for a request
     /// pinning its own half the artifact's.
-    want: String,
+    pub(crate) want: String,
 }
 
 /// The envelope-level checks of profile §7.3 that precede `anchor_inclusion`
@@ -236,7 +236,7 @@ fn check_anchor_match(envelope: &Envelope, request: &Request) -> Result<(), SetI
 /// capsule as a ledger holds it (carrying that id as `capsule_id`, with the
 /// signature and key id that are no part of it), whose preimage hashes to it
 /// (Go `recordBodyMatches`).
-fn record_body_matches(body: &[u8], digest: &str) -> bool {
+pub(crate) fn record_body_matches(body: &[u8], digest: &str) -> bool {
     if hex::encode(Sha256::digest(body)) == digest {
         return true;
     }
@@ -293,7 +293,7 @@ pub fn verify_set_inclusion_with_keys(
 }
 
 /// The material of `envelope` against `answer`'s rows ([`verify_set_inclusion`]).
-fn prove(
+pub(crate) fn prove(
     envelope: &Envelope,
     answer: &Answer,
     checkpoint_key: &str,
@@ -364,7 +364,7 @@ fn row_leaf(row: &Value, i: usize) -> Result<(String, u64), SetInclusionError> {
 /// A checkpoint read from its signed statement: the signature checked
 /// strictly (an ML-DSA one under `keys`), the key required to be the pinned
 /// one.
-fn read_signed_checkpoint(
+pub(crate) fn read_signed_checkpoint(
     statement: &[u8],
     pinned_key: &str,
     keys: &[TrustedCheckpointKey],
@@ -393,7 +393,7 @@ fn read_signed_checkpoint(
 /// The freshness an envelope states for its anchor must be what the
 /// anchor's signed checkpoint commits, so a responder cannot sign a newer
 /// size or time than its checkpoint holds.
-fn check_freshness_committed(
+pub(crate) fn check_freshness_committed(
     envelope: &Envelope,
     cp: &DecodedCheckpointCose,
 ) -> Result<(), SetInclusionError> {
@@ -418,7 +418,7 @@ fn hash_of(hex_text: &str) -> Option<mmr::Hash> {
 /// Step 12: `digest` is the entry at `leaf` under the checkpoint, by the
 /// proof octets `[node index, path]`. The octets must be the deterministic
 /// encoding of the path for that leaf, which also fixes the index.
-fn check_inclusion(
+pub(crate) fn check_inclusion(
     cp: &DecodedCheckpointCose,
     digest: &str,
     leaf: u64,
@@ -490,7 +490,10 @@ fn check_inclusion(
 /// the consistency proof octets: `[size1, size2, paths, right peaks]` with
 /// exactly the right peaks the paths leave out (Go `VerifyCLLConsistency`),
 /// which reach the checkpoint's commitment.
-fn check_consistency(cp: &DecodedCheckpointCose, octets: &[u8]) -> Result<(), SetInclusionError> {
+pub(crate) fn check_consistency(
+    cp: &DecodedCheckpointCose,
+    octets: &[u8],
+) -> Result<(), SetInclusionError> {
     use ciborium::value::Value as Cbor;
     let malformed = || SetInclusionError("the consistency proof is malformed".into());
     let mut rest = octets;

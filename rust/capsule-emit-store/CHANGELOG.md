@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The `doctor` module: Go's `Book.Doctor` findings from facts the host supplies, and a probe of the node's own responder as a stranger (`checkpoints`, `history_card/2`) that seals nothing and cuts no checkpoint (actionstate#192).
+- `ask::record_response` verifies and records the reply to a request this book recorded, as Go's `Book.RecordResponse` does: the pinned responder keys, the reply limits, the profile's checks and the witness standing, sealed as the same `evidence_response` statement. `ask::Book` gains `seal_with_original`, which keeps the reply's octets; its default refuses, so an existing book records no reply until it implements it. `ShelfBook` implements it. `ask::Book` also gains `seal_outcome`, which `record_response` and `record_absence` seal through so a request gets one outcome; its default checks then seals, and `ShelfBook` does both under its lock. Compatibility break: `ask::AskError` gains `Pending`, for an outcome stored but not yet committed, and both now reread the stored request as `respond` admits one (evidencebook#131). `AskError` and `OutcomeSeal` are now `#[non_exhaustive]`: a match on either needs a wildcard arm.
 
 ## 0.0.5 (2026-12-22)
 
