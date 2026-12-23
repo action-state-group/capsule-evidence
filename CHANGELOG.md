@@ -75,6 +75,16 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 
 `decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
 
+## capsulectl 0.1.25 — 2026-12-23
+
+### Added (capsulectl): `verify --bundle` reads a packed report page
+
+A report page may carry its bundle packed (`<script type="application/x-aac-bundle-deflate">`, base64 of the raw DEFLATE of the bundle JSON). `verify --bundle` now reads it and gives the same verdict and bundle digest as for the unpacked page. A packed block that is damaged, truncated, followed by other data, or inflates to over 64 MiB is refused. The page is now read as a browser reads it: a second bundle element is refused however its tag is written. ([#1144](https://github.com/action-state-group/capsule-evidence/issues/1144))
+
+### Added (capsulectl): `capsulectl hook` records a goose agent's tool calls
+
+`capsulectl hook --host-file FILE --profile NAME` reads one hook message, as the host file describes it, and records it in the profile's log: `planned` before a tool call, `confirmed` or `failed` after it, chained when exactly one open call fits. Arguments and results are recorded as digests, plain reads are skipped, and events whose recording failed are counted in the next record. The goose plugin that runs it, with its host file, is `examples/goose-hooks-capsule/capsule-hooks`; by default a failed recorder never stops a tool call. Guide: `docs/adapters/goose-hooks.md`. ([#771](https://github.com/action-state-group/capsule-evidence/issues/771))
+
 ## capsulectl 0.1.24 — 2026-12-23
 
 capsulectl now requires the go module 0.12.0, so a disclosure pack that lists `standard_history/6` is read.
