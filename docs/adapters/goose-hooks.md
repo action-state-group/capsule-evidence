@@ -14,6 +14,18 @@ It is two pieces:
 - [`capsule-hooks`](../../examples/goose-hooks-capsule/capsule-hooks/), a goose
   plugin that runs it, with a `host.json` that says what goose's messages mean.
 
+**With a provider that runs its own tools, this plugin records nothing, and nothing
+warns you.** Claude Code through `claude-acp` is the one tested: its calls ran and the
+log stayed empty. goose sends no hook event for a tool it did not run itself. To check,
+have the agent run `ls` with its shell tool (a plain read by `tree` or `analyze` is
+skipped on purpose), then see that the log has a new entry:
+
+```bash
+capsulectl cll list --profile goose
+```
+
+If it has none, nothing is being recorded.
+
 **You can turn this off, and it does not see everything.** Anyone who can edit
 goose's settings or the plugin folder can stop the recording. A missing record does
 not show that nothing happened. See [What it does *not* do](#what-it-does-not-do).
@@ -30,11 +42,26 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    | `PreToolUseResult` with a denial | none if the call already has its planned record, which then stands alone; otherwise the planned record. A denial that fits more than one open call, or one an `unresolved` outcome named, writes no record and is not counted as missed |
 
    `confirmed` and `failed` are goose's report of the call. They are not an
-   independent check of what happened. A call you decline in goose's own approval
-   prompt can be reported as failed even though the tool never ran.
+   independent check of what happened.
+
+   **A call you decline in goose's own approval prompt** never runs, and what the log
+   holds depends on your goose version:
+
+   | goose | Records for a declined call |
+   |---|---|
+   | 1.59.2 | none: goose sends no hook event, and nothing is counted as missed |
+   | 1.60.0, 1.60.2 | `planned` only |
+   | 1.61.0, 1.64.0 | `planned`, then `failed`, although the tool never ran |
+
+   This is for a call the recorder records in the ordinary way, not one it skips or leaves to
+   seal itself (see [Which calls are recorded](#which-calls-are-recorded)). These are the
+   versions tried. From 1.60.0 goose runs `PreToolUse` when the model asks
+   for the call, before the prompt; 1.59.2 runs it after you allow the call. A denial by
+   another plugin's hook is a different path: it is the `PreToolUseResult` row above.
 
    **A planned record standing alone does not say why.** The log cannot tell a denied
-   call from one whose outcome was lost or one that is still running. A denial is not
+   call, or on goose 1.60 one you declined, from one whose outcome was lost or one that
+   is still running. A denial is not
    marked, also when the denial is the first this hook hears of the call and it seals
    the planned record then.
 2. **Pairing only when one call fits.** goose sends a `tool_call_id`. An outcome is
@@ -143,14 +170,17 @@ under that. Both are per run, and one call has three.
   does not show an action that was never recorded.
 - **It does not see inside a call.** A shell call is one record, whatever the command goes
   on to do.
-- **It does not see what goose does not send to hooks**: tools run by the model provider,
-  a recipe's final-output tool, and calls goose rejects as malformed or unknown.
+- **It does not see what goose does not send to hooks**: tools run by the model provider
+  (such as `claude-acp`), a recipe's final-output tool, calls goose rejects as malformed or
+  unknown, and on goose 1.59.2 a call you decline in the approval prompt.
 
 ## Add it yourself
 
 You need a `capsulectl` that has the `hook` command, and a goose that sends
-`tool_call_id` and `PreToolUseResult`. This was run with goose v1.64.0 and a scripted model
-([transcript](../../examples/goose-hooks-capsule/TRANSCRIPT.md)).
+`tool_call_id` and `PreToolUseResult`, with a provider whose tools goose runs itself. The
+[transcript](../../examples/goose-hooks-capsule/TRANSCRIPT.md) was run with goose v1.64.0
+and a scripted model. For declines in the approval prompt to be recorded at all, use
+goose 1.60.0 or later.
 
 ```bash
 # 1. A profile with a key and a local store
@@ -189,9 +219,24 @@ another name records every call twice, and then no outcome can be paired.
 ```bash
 capsulectl cll list --profile goose
 capsulectl verify --profile goose
+capsulectl get --capsule-id CAPSULE_ID --profile goose
 ```
+
+`cll list` gives the capsule ids and `verify` checks them. Neither shows what a record
+says: `get` does, with the tool in the payload and `planned`, `confirmed` or `failed` in
+`capsule.effect.status`.
 
 ## Turn it off
 
 Add `"disabledPlugins": ["capsule-hooks"]` to `~/.config/goose/settings.json` and restart
-goose. You can delete the plugin folder after that. Records already in the log stay.
+goose. If you have no such file, create it with exactly this:
+
+```json
+{"disabledPlugins": ["capsule-hooks"]}
+```
+
+You can delete the plugin folder after that. The rest stays: the records, the signing key
+(`~/.capsule/goose.key`), the database (`~/.capsule/goose.db`), the profile and the
+recorder's state (`~/.local/state/capsule/hook/goose`, or under `$XDG_STATE_HOME` if you
+set it). `capsulectl profile retire goose`
+renames the profile and deletes nothing.
