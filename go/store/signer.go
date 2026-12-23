@@ -154,7 +154,7 @@ func envelopeHeader(data []byte) (cose.Algorithm, []byte, error) {
 // chain, and moving a chain to a new key is not supported. A change from one
 // Ed25519 Signer to another is left as it was.
 func (b *Book) recordKeyContinues(ctx context.Context, first Record) error {
-	stored, err := b.store.GetRecord(ctx, first.RecordID)
+	stored, err := b.storedLocked(ctx, first.RecordID)
 	if err != nil {
 		return err
 	}

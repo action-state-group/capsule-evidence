@@ -133,13 +133,11 @@ func (storeBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore
 	} else if err != nil {
 		return nil, err
 	}
-	// The indexes are derived from the journals and may be deleted: they keep
-	// a write from costing in proportion to the store's size.
-	substrate, err := evidencestore.OpenCLLIndexed(storeLogPath(p), storeLogPath(p)+".index", p.LogID, checkpointKey)
+	substrate, err := evidencestore.OpenCLL(storeLogPath(p), p.LogID, checkpointKey)
 	if err != nil {
 		return nil, &logOpenError{err}
 	}
-	records, err := evidencestore.OpenIndexedFileStore(filepath.Join(storeDir(p), "records"))
+	records, err := evidencestore.OpenFileStore(filepath.Join(storeDir(p), "records"))
 	if err != nil {
 		return nil, errors.Join(err, substrate.Release())
 	}

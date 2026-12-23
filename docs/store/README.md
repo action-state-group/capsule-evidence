@@ -32,3 +32,28 @@ removed once a newer tick carrying the same checkpoint holds the verified
 receipt for it. Every tick's checkpoint and receipt, every stamp tick's leaves
 and the receipt and entry tables are kept, so no proof is lost. The rule is
 stated in `go/store/cadence_prune.go`.
+
+## Indexed journals
+
+`OpenIndexedFileStore`, `OpenCLLIndexed` and `OpenOriginalsFileIndexed` read
+and write the same journals as `OpenFileStore`, `OpenCLL` and
+`OpenOriginalsFile`, and keep a derived index beside each, so that opening a
+book, appending to it and reading one record by id do not cost in proportion
+to the store's size. A book opened on them with the default indexes loads its
+whole history the first time it makes something from it (a checkpoint, a
+bundle, a reply, a report), and checks all of it then.
+
+**A normal open does not re-check old records.** It checks that each journal
+still ends where its index does, and checks each record it reads. Damage to a
+record nothing has read is found when something reads it, or by `Verify`.
+
+`Verify(ctx, dir, cfg)` checks every record and log position and changes
+nothing. It fails on the first bad one, naming it, and on a torn final line or
+a stored record the log does not yet hold, which the next write repairs. Run
+it after restoring a store, after a disk fault, and whenever a read reports
+corruption.
+
+The indexes are not authenticated and have the directory's trust. With nothing
+open on the store, they may be deleted: the next open rebuilds them by reading
+everything once, which takes seconds on a store of some tens of thousands of
+records.

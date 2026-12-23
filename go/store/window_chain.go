@@ -84,7 +84,7 @@ func ChainPredecessorFromBook(ctx context.Context, book *Book, receipts func(con
 	closeID := book.log[len(book.log)-1].RecordID
 	book.mu.Unlock()
 	out := &ChainPredecessor{LogID: final.LogID, FinalCheckpoint: bytes.Clone(final.Statement)}
-	if out.Close, err = book.store.GetRecord(ctx, closeID); err != nil {
+	if out.Close, err = book.storedLocked(ctx, closeID); err != nil {
 		return nil, err
 	}
 	if out.CloseProof, err = prover.inclusionProof(final.Entries); err != nil {
@@ -266,7 +266,7 @@ func (s *Shelf) chainWindowLocked(ctx context.Context, row windowRow, opts Windo
 		proof  *[]byte
 		seq    uint64
 	}{{&out.Open, &out.OpenProof, 1}, {&out.Close, &out.CloseProof, final.Entries}} {
-		if *end.record, err = book.store.GetRecord(ctx, log[end.seq-1].RecordID); err != nil {
+		if *end.record, err = book.storedLocked(ctx, log[end.seq-1].RecordID); err != nil {
 			return ChainWindow{}, err
 		}
 		if *end.proof, err = prover.inclusionProof(end.seq); err != nil {
@@ -357,7 +357,7 @@ func chainBoundary(ctx context.Context, book *Book, prover *cllProver, row windo
 		}
 	}
 	for seq := boundary.Entries + 1; seq < final.Entries; seq++ {
-		stored, err := book.store.GetRecord(ctx, log[seq-1].RecordID)
+		stored, err := book.storedLocked(ctx, log[seq-1].RecordID)
 		if err != nil {
 			return nil, err
 		}

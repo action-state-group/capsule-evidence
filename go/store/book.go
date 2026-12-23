@@ -262,7 +262,7 @@ func (b *Book) recover(ctx context.Context) error {
 		}
 		record, err := decodeStored(sr)
 		if err != nil {
-			return err
+			return fmt.Errorf("record %d (%s): %w", sr.Seq, sr.RecordID, err)
 		}
 		if record.Header.BookID != b.id {
 			return fmt.Errorf("%w: record %s belongs to book %q", ErrCorrupt, record.RecordID, record.Header.BookID)
@@ -951,12 +951,6 @@ func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error
 	if _, ok := b.records[recordID]; !ok && b.unloaded == nil {
 		return StoredRecord{}, fmt.Errorf("%w: record %s", ErrNotFound, recordID)
 	}
-	if b.index_ != nil {
-		// Bytes given to another party are checked as they are read.
-		if _, err := b.readRecord(ctx, recordID); err != nil {
-			return StoredRecord{}, err
-		}
-	}
 	sr, err := b.storedLocked(ctx, recordID)
 	if err != nil {
 		return StoredRecord{}, err
@@ -1171,7 +1165,25 @@ func (b *Book) latestLocked(ctx context.Context) (Checkpoint, bool, error) {
 }
 
 func (b *Book) storedLocked(ctx context.Context, recordID string) (StoredRecord, error) {
-	return b.store.GetRecord(ctx, recordID)
+	return verifiedStored(ctx, b.store, recordID)
+}
+
+// verifiedStored reads one record and checks the bytes it returns, as Open
+// checks each: what a book gives another party is what the store holds now,
+// not only what it held when the book loaded.
+func verifiedStored(ctx context.Context, store Store, recordID string) (StoredRecord, error) {
+	stored, err := store.GetRecord(ctx, recordID)
+	if err != nil {
+		return StoredRecord{}, err
+	}
+	record, err := decodeStored(stored)
+	if err != nil {
+		return StoredRecord{}, err
+	}
+	if record.RecordID != recordID {
+		return StoredRecord{}, fmt.Errorf("%w: the store answers %s with record %s", ErrCorrupt, recordID, record.RecordID)
+	}
+	return stored, nil
 }
 
 // refuseOtherClockKind refuses a write (a record or a checkpoint) into a book

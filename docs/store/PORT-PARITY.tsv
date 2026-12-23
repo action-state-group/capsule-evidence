@@ -65,6 +65,7 @@ package	kind	symbol	feature	rust	python
 .	func	SubjectsOfRecord	subject-convention	ported	frozen #1013
 .	func	SuccessorSince	window-books	frozen #798	frozen #799
 .	func	SyncedFile	originals-and-stores	frozen #640	frozen #639
+.	func	Verify	originals-and-stores	frozen #640	frozen #641
 .	func	VerifyBookEvidence	shelf	frozen #875	frozen #876
 .	func	VerifyBundle	evidence-bundle	ported	frozen #635
 .	func	VerifyBundleAnswer	evidence-bundle	frozen #636	frozen #635

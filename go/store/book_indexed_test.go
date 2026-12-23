@@ -5,6 +5,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -67,18 +68,20 @@ func TestExportedBookMethodsLoadTheHistory(t *testing.T) {
 	}
 }
 
-// indexedConfig is f.config over the indexed store and log.
+// indexedConfig is f.config over the indexed store and log. It does not call
+// f.config, whose store reads the whole journal.
 func indexedConfig(t *testing.T, f *bookFixture) Config {
 	t.Helper()
-	cfg := f.config(t)
-	require.NoError(t, cfg.Store.Release())
-	require.NoError(t, cfg.Substrate.Release())
 	records, err := OpenIndexedFileStore(filepath.Join(f.dir, "records"))
 	require.NoError(t, err)
 	substrate, err := OpenCLLIndexed(filepath.Join(f.dir, "cll.jsonl"), filepath.Join(f.dir, "cll.index"), f.id+"-log", seededKey(f.seed+100))
 	require.NoError(t, err)
-	cfg.Store, cfg.Substrate = records, substrate
-	return cfg
+	signer, err := NewEd25519Signer(seededKey(f.seed))
+	require.NoError(t, err)
+	originals, err := OpenOriginalsFileIndexed(context.Background(), filepath.Join(f.dir, "originals.jsonl"), filepath.Join(f.dir, "originals.index"), "book", []ed25519.PublicKey{signer.PublicKey()})
+	require.NoError(t, err)
+	return Config{BookID: f.id, Operator: f.id + "-operator", Store: records, Substrate: substrate, Originals: originals, Signer: signer, Now: f.clock.Now,
+		Responder: ResponderPolicy{RefusalPolicy: RefusalPolicySpecific}}
 }
 
 func openIndexed(t *testing.T, f *bookFixture) *Book {

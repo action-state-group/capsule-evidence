@@ -184,7 +184,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		}
 	case req.Subject.Kind == SubjectRecord:
 		id := view.log[leaves[0]].RecordID
-		stored, err := b.store.GetRecord(ctx, id)
+		stored, err := b.storedLocked(ctx, id)
 		if err != nil {
 			return builtArtifact{}, err
 		}
@@ -208,7 +208,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 		records := make([]any, len(leaves))
 		for i, leaf := range leaves {
 			id := view.log[leaf].RecordID
-			stored, err := b.store.GetRecord(ctx, id)
+			stored, err := b.storedLocked(ctx, id)
 			if err != nil {
 				return builtArtifact{}, err
 			}
@@ -384,7 +384,7 @@ func (b *Book) project(ctx context.Context, view *bookView, leaves []uint64, def
 	records := make([]any, len(leaves))
 	for i, leaf := range leaves {
 		id := view.log[leaf].RecordID
-		stored, err := b.store.GetRecord(ctx, id)
+		stored, err := b.storedLocked(ctx, id)
 		if err != nil {
 			return nil, err
 		}
