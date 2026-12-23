@@ -630,6 +630,9 @@ func (a *answer) run() (Reply, error) {
 	// log is a snapshot, so the scan for the policy holds no lock.
 	policyLog := log
 	if a.policyFrom != nil {
+		if err := a.policyFrom.load(a.ctx); err != nil {
+			return Reply{}, err
+		}
 		a.policyFrom.mu.Lock()
 		policyLog = a.policyFrom.logLocked()
 		a.policyFrom.mu.Unlock()

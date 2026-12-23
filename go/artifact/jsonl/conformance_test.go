@@ -1,8 +1,10 @@
 package jsonl_test
 
 import (
+	"context"
 	"crypto/ed25519"
 	jsonv2 "encoding/json/v2"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -59,4 +61,36 @@ func TestConformanceIndexed(t *testing.T) {
 	}
 	artifacttest.Run(t, h)
 	artifacttest.RunStoredKeys(t, h)
+}
+
+// A write after the whole file was loaded leaves no earlier line out of the
+// index.
+func TestIndexedPutAfterAFullLoad(t *testing.T) {
+	v, err := artifacttest.Load()
+	require.NoError(t, err)
+	var lines []string
+	var ids []string
+	seen := map[string]bool{}
+	for _, line := range v.Lines {
+		record := v.Records[line.Record]
+		if !seen[record.CapsuleID] && len(ids) < 2 {
+			seen[record.CapsuleID] = true
+			lines, ids = append(lines, line.Line+"\n"), append(ids, record.CapsuleID)
+		}
+	}
+	require.Len(t, ids, 2)
+	path := filepath.Join(t.TempDir(), "a.jsonl")
+	require.NoError(t, os.WriteFile(path, []byte(lines[0]), 0o600))
+	open := func() *jsonlstore.Store {
+		s, err := jsonlstore.NewIndexed(path, path+".index", "ns", nil, artifact.AnySigner(), artifact.Admit(artifact.ClassEntry))
+		require.NoError(t, err)
+		return s
+	}
+	s := open()
+	require.NoError(t, s.InitIndex(context.Background(), nil))
+	var second artifact.Record
+	require.NoError(t, jsonv2.Unmarshal([]byte(lines[1]), &second))
+	require.NoError(t, s.Put(context.Background(), second))
+	_, err = open().Get(context.Background(), ids[0])
+	require.NotErrorIs(t, err, artifact.ErrNotFound)
 }

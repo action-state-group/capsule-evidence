@@ -40,8 +40,34 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	if err != nil {
 		return nil, err
 	}
+	if sameFile(path, indexPath) {
+		return nil, fmt.Errorf("%w: the index path is the store's file", artifact.ErrInvalid)
+	}
 	return &Store{path: path, indexPath: indexPath, config: config, index: make(map[string]indexEntry), partial: true}, nil
 }
+
+// sameFile reports whether two paths name one file, or would once created.
+func sameFile(a, b string) bool {
+	resolve := func(path string) string {
+		if absolute, err := filepath.Abs(path); err == nil {
+			path = absolute
+		}
+		if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+			path = filepath.Join(dir, filepath.Base(path))
+		}
+		return path
+	}
+	if resolve(a) == resolve(b) {
+		return true
+	}
+	x, errX := os.Stat(a)
+	y, errY := os.Stat(b)
+	return errX == nil && errY == nil && os.SameFile(x, y)
+}
+
+// Indexed reports whether the store is NewIndexed's, which writes its index
+// when it reads.
+func (s *Store) Indexed() bool { return s.indexPath != "" }
 
 // withIndex runs f in one transaction on the index.
 func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {

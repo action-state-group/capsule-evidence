@@ -100,8 +100,10 @@ type Book struct {
 	store Store
 	// index_ is the store when it can be opened without its history, else
 	// nil; unloaded is set while the history is not loaded (book_indexed.go).
-	index_         *IndexedFileStore
-	unloaded       *unloadedBook
+	index_   *IndexedFileStore
+	unloaded *unloadedBook
+	// stale is set when an admitted record did not reach the saved state.
+	stale          bool
 	commitments    Substrate
 	index          []AuthenticatedIndex
 	operational    OperationalIndex
@@ -349,6 +351,7 @@ func (b *Book) admitLocked(ctx context.Context, record Record) error {
 	if b.unloaded != nil {
 		b.unloaded.size, b.unloaded.last = record.Seq, record
 		if err := errors.Join(b.operational.Add(ctx, record), b.saveAdmitted(ctx, record)); err != nil {
+			b.stale = true
 			return fmt.Errorf("index record %s: %w", record.RecordID, err)
 		}
 		return nil
@@ -722,7 +725,7 @@ func (b *Book) commitEntryLocked(ctx context.Context, entry Entry, originals []a
 	if err := validateHeader(header); err != nil {
 		return Record{}, err
 	}
-	if subjectControl(header.RecordType) {
+	if subjectControl(header.RecordType) || b.stale {
 		if err := b.loadLocked(ctx); err != nil {
 			return Record{}, err
 		}
@@ -931,6 +934,9 @@ func (b *Book) Get(ctx context.Context, recordID string) (Record, error) {
 		if err != nil {
 			return Record{}, err
 		}
+		if record.Seq > b.unloaded.size {
+			return Record{}, fmt.Errorf("%w: record %s", ErrNotFound, recordID)
+		}
 		return record.detached(), nil
 	}
 	record, ok := b.records[recordID]
@@ -952,6 +958,9 @@ func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error
 		return StoredRecord{}, fmt.Errorf("%w: record %s", ErrNotFound, recordID)
 	}
 	sr, err := b.storedLocked(ctx, recordID)
+	if err == nil && b.unloaded != nil && sr.Seq > b.unloaded.size {
+		err = fmt.Errorf("%w: record %s", ErrNotFound, recordID)
+	}
 	if err != nil {
 		return StoredRecord{}, err
 	}

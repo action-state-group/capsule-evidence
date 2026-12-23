@@ -4,8 +4,8 @@ github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyU
 github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRVQjIAlHH07U=
 github.com/action-state-group/agent-action-capsule/go v0.32.0 h1:jN9Hot89kdyMdpND8ugSSwgh96G1MwpfyFi/iMXYh6g=
 github.com/action-state-group/agent-action-capsule/go v0.32.0/go.mod h1:VZS1DEIkXNH8VU1yCb8uC46/Wsm40PHd+w8DWb0ACIE=
-github.com/action-state-group/checkpointed-local-log/go v0.10.0 h1:umsNo2pFJeFy0nSJiU3Iu+kIckTeq1eOXwSHUtx7gq8=
-github.com/action-state-group/checkpointed-local-log/go v0.10.0/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
+github.com/action-state-group/checkpointed-local-log/go v0.10.1-0.20261223042117-cbb6fedd2dc5 h1:cbfov5fJHAngR5KN9GnpqRCWufq1MxeKxZnb2OrrA74=
+github.com/action-state-group/checkpointed-local-log/go v0.10.1-0.20261223042117-cbb6fedd2dc5/go.mod h1:EyxKl2HTyBBFyXiwypVlgbeAZXJlyvTXxmSQbmqtbZk=
 github.com/aws/aws-sdk-go-v2 v1.47.1 h1:uOIZnp4PK3ZhKI0dNrJrhTEsLxbpXHTAJlwoS1pvAtw=
 github.com/aws/aws-sdk-go-v2 v1.47.1/go.mod h1:bttEH6JqnUL8LepvDVfdrds/fZ5bCIxzpe3abyUrhDU=
 github.com/aws/aws-sdk-go-v2/config v1.33.6 h1:MBjkSTLczek/UgiK+EYPIoRTqE7gP8vtW3OFbFo7Nug=

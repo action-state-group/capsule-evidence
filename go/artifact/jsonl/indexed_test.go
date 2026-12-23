@@ -57,3 +57,18 @@ func TestIndexedCoversTheFile(t *testing.T) {
 	_, ok = at(open(), "z")
 	assert.True(t, ok)
 }
+
+func TestIndexedRefusesTheStoreFileAsItsIndex(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.jsonl")
+	require.NoError(t, os.WriteFile(path, []byte("{\"capsule_id\":\"a\"}\n"), 0o600))
+	link := filepath.Join(dir, "link")
+	require.NoError(t, os.Link(path, link))
+	for _, index := range []string{path, filepath.Join(dir, ".", "a.jsonl"), link} {
+		_, err := NewIndexed(path, index, "ns", nil, artifact.AnySigner())
+		require.ErrorIs(t, err, artifact.ErrInvalid)
+	}
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "{\"capsule_id\":\"a\"}\n", string(data))
+}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/checkpointed-local-log/go/store/jsonl"
 )
 
 // Verify makes the check Open makes of a book opened without a derived
@@ -25,27 +26,62 @@ import (
 //
 // When cfg.Originals is set, each original it holds for a record is read, and
 // so checked.
-func Verify(ctx context.Context, dir string, cfg Config) error {
-	records, checkpoints := map[string]StoredRecord{}, []Checkpoint{}
-	if err := readJournal(filepath.Join(dir, "records.jsonl"), func(r StoredRecord) { records[r.RecordID] = r }); err != nil {
+func Verify(ctx context.Context, dir string, cfg Config) (result error) {
+	if isIndexed(cfg.Originals) {
+		return fmt.Errorf("%w: Verify changes nothing: open the originals without an index", ErrInvalid)
+	}
+	if log, ok := cfg.Substrate.(*CLLSubstrate); ok {
+		if _, indexed := log.log.(*jsonl.Indexed); indexed {
+			return fmt.Errorf("%w: Verify changes nothing: open the log without an index", ErrInvalid)
+		}
+	}
+	held := &readOnlyStore{byID: map[string]StoredRecord{}}
+	line := 0
+	err := readJournal(filepath.Join(dir, "records.jsonl"), func(r StoredRecord) error {
+		line++
+		record, err := decodeStored(r)
+		if err != nil {
+			return fmt.Errorf("records.jsonl line %d, record %d (%s): %w", line, r.Seq, r.RecordID, err)
+		}
+		if _, twice := held.byID[record.RecordID]; twice {
+			return fmt.Errorf("%w: records.jsonl line %d stores record %s twice", ErrCorrupt, line, record.RecordID)
+		}
+		held.byID[record.RecordID] = r
+		return nil
+	})
+	if err != nil {
 		return err
 	}
-	if err := readJournal(filepath.Join(dir, "checkpoints.jsonl"), func(c Checkpoint) { checkpoints = append(checkpoints, c) }); err != nil {
+	if err := readJournal(filepath.Join(dir, "checkpoints.jsonl"), func(c Checkpoint) error {
+		held.checkpoints = append(held.checkpoints, c)
+		return nil
+	}); err != nil {
 		return err
 	}
-	held := readOnlyStore{records: sortedRecords(records), checkpoints: checkpoints}
 	cfg.Store, cfg.Substrate = held, readOnlySubstrate{cfg.Substrate}
 	cfg.Operational, cfg.Discovery, cfg.Authenticated = nil, nil, nil
-	// The book is not released: the substrate and originals are the caller's.
-	if _, err := Open(ctx, cfg); err != nil {
+	book, err := Open(ctx, cfg)
+	if err != nil {
 		return err
 	}
+	// Only the index Open made is released: the substrate and originals are
+	// the caller's.
+	defer func() { result = errors.Join(result, book.operational.Release()) }()
 	if cfg.Originals == nil {
 		return nil
 	}
-	for _, record := range held.records {
-		if _, err := cfg.Originals.Get(ctx, record.RecordID); err != nil && !errors.Is(err, artifact.ErrNotFound) {
-			return fmt.Errorf("original of record %d (%s): %w", record.Seq, record.RecordID, err)
+	for _, record := range book.logLocked() {
+		id := record.RecordID
+		if _, err := cfg.Originals.Get(ctx, id); err != nil && !errors.Is(err, artifact.ErrNotFound) {
+			return fmt.Errorf("original of record %d (%s): %w", record.Seq, id, err)
+		}
+		// A payload the book says it holds must be there; one erased or
+		// withheld by a recorded decision need not.
+		for _, digest := range record.Header.PayloadCommitments {
+			var erased *UnavailableError
+			if _, err := book.ResolvePayload(ctx, id, digest); err != nil && !errors.As(err, &erased) {
+				return fmt.Errorf("original of record %d (%s): %w", record.Seq, id, err)
+			}
 		}
 	}
 	return nil
@@ -53,7 +89,7 @@ func Verify(ctx context.Context, dir string, cfg Config) error {
 
 // readJournal reads a journal as openJournal does, refusing a torn final line
 // instead of truncating it.
-func readJournal[T StoredRecord | Checkpoint](path string, apply func(T)) (result error) {
+func readJournal[T StoredRecord | Checkpoint](path string, apply func(T) error) (result error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return err
@@ -75,29 +111,31 @@ func readJournal[T StoredRecord | Checkpoint](path string, apply func(T)) (resul
 		if err := json.Unmarshal(line, &value); err != nil {
 			return fmt.Errorf("%w: %s line %d: %v", ErrCorrupt, filepath.Base(path), n, err)
 		}
-		apply(value)
+		if err := apply(value); err != nil {
+			return err
+		}
 	}
 }
 
 type readOnlyStore struct {
-	records     []StoredRecord
+	byID        map[string]StoredRecord
 	checkpoints []Checkpoint
 }
 
 var errReadOnly = errors.New("the store is open for verification only")
 
-func (s readOnlyStore) PutRecord(context.Context, StoredRecord) error   { return errReadOnly }
-func (s readOnlyStore) PutCheckpoint(context.Context, Checkpoint) error { return errReadOnly }
-func (s readOnlyStore) Records(context.Context) ([]StoredRecord, error) { return s.records, nil }
-func (s readOnlyStore) Checkpoints(context.Context) ([]Checkpoint, error) {
+func (s *readOnlyStore) PutRecord(context.Context, StoredRecord) error   { return errReadOnly }
+func (s *readOnlyStore) PutCheckpoint(context.Context, Checkpoint) error { return errReadOnly }
+func (s *readOnlyStore) Release() error                                  { return nil }
+func (s *readOnlyStore) Records(context.Context) ([]StoredRecord, error) {
+	return sortedRecords(s.byID), nil
+}
+func (s *readOnlyStore) Checkpoints(context.Context) ([]Checkpoint, error) {
 	return s.checkpoints, nil
 }
-func (s readOnlyStore) Release() error { return nil }
-func (s readOnlyStore) GetRecord(_ context.Context, id string) (StoredRecord, error) {
-	for _, r := range s.records {
-		if r.RecordID == id {
-			return r, nil
-		}
+func (s *readOnlyStore) GetRecord(_ context.Context, id string) (StoredRecord, error) {
+	if r, ok := s.byID[id]; ok {
+		return r, nil
 	}
 	return StoredRecord{}, fmt.Errorf("%w: record %s", ErrNotFound, id)
 }

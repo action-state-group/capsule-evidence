@@ -15,7 +15,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"database/sql"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -254,11 +253,11 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
 	s.order = append(s.order, record.CapsuleID)
 	if s.indexPath != "" {
-		// A torn line this write terminated stays unindexed; line is the
-		// whole write, so its last line is the record's.
-		written := line[len(line)-len(data)-1:]
-		if err := s.withIndex(func(tx *sql.Tx) error { return cover(tx, record.CapsuleID, offset, written) }); err != nil {
-			return fmt.Errorf("jsonl index: %w", err)
+		// Scanned from where the index ends, so it never claims to cover a
+		// line it has not indexed.
+		s.caughtUp = false
+		if err := s.catchUp(); err != nil {
+			return err
 		}
 	}
 	return s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)

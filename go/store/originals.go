@@ -93,6 +93,14 @@ func OpenOriginalsFileIndexed(ctx context.Context, path, indexPath, namespace st
 	return SyncedFile(store, path), nil
 }
 
+// Indexed passes on the wrapped store's answer (artifact/jsonl).
+func (s syncedFile) Indexed() bool { return isIndexed(s.ArtifactStore) }
+
+func isIndexed(store ArtifactStore) bool {
+	indexed, ok := store.(interface{ Indexed() bool })
+	return ok && indexed.Indexed()
+}
+
 // SyncedFile makes a file-backed ArtifactStore durable as the book requires:
 // after each successful Put or Purge it syncs the file at path and the
 // directory holding it.

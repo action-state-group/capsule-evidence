@@ -68,6 +68,9 @@ func ChainPredecessorFromBook(ctx context.Context, book *Book, receipts func(con
 	if !book.Closed() {
 		return nil, fmt.Errorf("%w: book %s is not closed into a windowed store", ErrInvalid, book.id)
 	}
+	if err := book.load(ctx); err != nil {
+		return nil, err
+	}
 	final, err := book.finalOfClosed(ctx)
 	if err != nil {
 		return nil, err

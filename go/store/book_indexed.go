@@ -115,6 +115,8 @@ func (b *Book) recoverAll(ctx context.Context) error {
 	b.records, b.log, b.subjects, b.roots = make(map[string]Record), nil, nil, make(map[string]IndexRoot)
 	err := b.recover(ctx)
 	if err == nil {
+		// recover committed every stored record the log did not hold.
+		b.pending, b.stale = nil, false
 		err = b.rebuildIndexes(ctx)
 	}
 	if err == nil && b.index_ != nil {
@@ -160,6 +162,8 @@ func (b *Book) saveState(ctx context.Context) error {
 	return tx.Commit()
 }
 
+var errBehind = errors.New("the saved state is behind the log")
+
 // saveAdmitted adds one committed record to the saved state.
 func (b *Book) saveAdmitted(ctx context.Context, record Record) error {
 	tx, err := b.index_.db.BeginTx(ctx, nil)
@@ -181,8 +185,16 @@ func (b *Book) saveAdmitted(ctx context.Context, record Record) error {
 				}
 			}
 		}
-		_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO book VALUES (1,?,?,?)", b.id, int64(record.Seq), record.RecordID)
-		return err
+		// Only from the record before: a state that missed one stays short of
+		// the journals, and the next open recovers in full.
+		result, err := tx.ExecContext(ctx, "UPDATE book SET size=?,last_id=? WHERE id=1 AND size=?", int64(record.Seq), record.RecordID, int64(record.Seq)-1)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return errors.Join(err, errBehind)
+		}
+		return nil
 	}
 	if err := write(); err != nil {
 		return errors.Join(err, tx.Rollback())
@@ -198,7 +210,7 @@ func (b *Book) subjectsForLocked(ctx context.Context, h Header) ([]subjectOf, er
 		return b.subjects, nil
 	}
 	cited := h.LinksTo(Cites)
-	query := "SELECT root_id,close_id FROM subjects WHERE is_log"
+	query := "SELECT root_id,close_id FROM subjects WHERE is_log=1"
 	args := make([]any, len(cited))
 	if len(cited) > 0 {
 		for i, id := range cited {

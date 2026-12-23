@@ -30,9 +30,11 @@ const openIndexSchema = `
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);
 CREATE TABLE journals (name TEXT PRIMARY KEY, covered INTEGER NOT NULL, last_offset INTEGER NOT NULL, last_digest BLOB NOT NULL);
 CREATE TABLE positions (record_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, offset INTEGER NOT NULL, length INTEGER NOT NULL);
+CREATE INDEX positions_seq ON positions(seq);
 CREATE TABLE checkpoint_ids (id TEXT PRIMARY KEY);
 CREATE TABLE book (id INTEGER PRIMARY KEY CHECK (id = 1), book_id TEXT NOT NULL, size INTEGER NOT NULL, last_id TEXT NOT NULL);
-CREATE TABLE subjects (root_id TEXT PRIMARY KEY, is_log INTEGER NOT NULL, close_id TEXT NOT NULL);`
+CREATE TABLE subjects (root_id TEXT PRIMARY KEY, is_log INTEGER NOT NULL, close_id TEXT NOT NULL);
+CREATE INDEX subjects_log ON subjects(is_log);`
 
 // IndexedFileStore is FileStore opened through a derived index, so that
 // opening it, adding a record and reading one by id do not cost in proportion
@@ -56,6 +58,9 @@ type IndexedFileStore struct {
 	db          *sql.DB
 	end         int64
 	cpEnd       int64
+	// broken is set when a line was written and not indexed: the handle then
+	// refuses everything, and the next open rebuilds the index.
+	broken error
 }
 
 var _ Store = (*IndexedFileStore)(nil)
@@ -254,14 +259,21 @@ func (s *IndexedFileStore) appendIndexed(file *os.File, name string, end *int64,
 	}
 	offset := *end
 	*end += int64(len(line))
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
+	indexLine := func() error {
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(index(tx, offset, len(line)), cover(tx, name, offset, line)); err != nil {
+			return errors.Join(err, tx.Rollback())
+		}
+		return tx.Commit()
 	}
-	if err := errors.Join(index(tx, offset, len(line)), cover(tx, name, offset, line)); err != nil {
-		return errors.Join(err, tx.Rollback())
+	if err := indexLine(); err != nil {
+		s.broken = fmt.Errorf("the open index of %s is behind its journal, reopen the store: %w", name, err)
+		return s.broken
 	}
-	return tx.Commit()
+	return nil
 }
 
 // PutRecord implements Store. A failure to index a written line is returned;
@@ -272,6 +284,9 @@ func (s *IndexedFileStore) PutRecord(ctx context.Context, record StoredRecord) e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.broken != nil {
+		return s.broken
+	}
 	existing, err := s.read(record.RecordID)
 	if err == nil {
 		if existing.Seq != record.Seq || !bytes.Equal(existing.Capsule, record.Capsule) {
@@ -290,6 +305,9 @@ func (s *IndexedFileStore) PutRecord(ctx context.Context, record StoredRecord) e
 
 // read reads one record's line. The line must be the record the index names.
 func (s *IndexedFileStore) read(recordID string) (StoredRecord, error) {
+	if s.broken != nil {
+		return StoredRecord{}, s.broken
+	}
 	var seq uint64
 	var offset int64
 	var length int
@@ -358,6 +376,9 @@ func (s *IndexedFileStore) PutCheckpoint(ctx context.Context, cp Checkpoint) err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.broken != nil {
+		return s.broken
+	}
 	var held string
 	err := s.db.QueryRow("SELECT id FROM checkpoint_ids WHERE id=?", cp.ID).Scan(&held)
 	if err == nil {

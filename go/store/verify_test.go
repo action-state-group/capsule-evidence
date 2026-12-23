@@ -135,3 +135,32 @@ func TestExportRefusesARecordChangedAfterLoad(t *testing.T) {
 	_, err = book.Bundle(ctx, req)
 	require.ErrorIs(t, err, ErrCorrupt)
 }
+
+func TestVerifyRefusesAnIndexedStoreAndAMissingOriginal(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "verify-indexed", 31)
+	book := openIndexed(t, f)
+	record := mustAppend(t, book, observation("s", "a"))
+	require.NoError(t, book.Release())
+
+	cfg := indexedConfig(t, f)
+	dir := filepath.Join(f.dir, "records")
+	require.ErrorIs(t, Verify(ctx, dir, cfg), ErrInvalid)
+	require.NoError(t, cfg.Store.Release())
+	require.NoError(t, cfg.Substrate.Release())
+
+	substrate, err := OpenCLL(filepath.Join(f.dir, "cll.jsonl"), f.id+"-log", seededKey(f.seed+100))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, substrate.Release()) }()
+	cfg.Substrate = substrate
+	require.ErrorIs(t, Verify(ctx, dir, cfg), ErrInvalid)
+
+	// A record the book says it holds, with its original gone.
+	path := filepath.Join(f.dir, "originals.jsonl")
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	cfg.Originals, err = OpenOriginalsFile(ctx, path, "book", cfg.Signer.PublicKey())
+	require.NoError(t, err)
+	err = Verify(ctx, dir, cfg)
+	require.ErrorIs(t, err, ErrCorrupt)
+	assert.Contains(t, err.Error(), record.RecordID)
+}
