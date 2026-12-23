@@ -15,12 +15,13 @@ use capsule_evidence_store::respond::{
 use capsule_evidence_store::store::CheckpointedLog;
 use capsule_evidence_store::substrate::{CllSubstrate, StatedCheckpoint, SubstrateError};
 use ed25519_dalek::{Signer as _, SigningKey};
+use evidence_request::cll_material::encode_inclusion_proof;
 use evidence_request::envelope::{
     parse_reply, AnchorFreshness, Binding, Envelope, Reply, VerificationEntry,
 };
 use evidence_request::refusal::signing_body;
 use evidence_request::registry::Reason;
-use evidence_request::request::Subject;
+use evidence_request::request::{Derivation, Subject};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -911,34 +912,40 @@ fn cbor_carrying(reply: &[u8]) -> Vec<u8> {
     };
     let carried: Value =
         serde_json::from_slice::<Value>(reply).unwrap()["witness_receipts"].clone();
-    let encode = |v: &Cbor| {
+    members.push((Cbor::Text("witness_receipts".into()), cbor_value(&carried)));
+    deterministic(members)
+}
+
+/// A map's octets in deterministic member order.
+fn deterministic(mut members: Vec<(ciborium::Value, ciborium::Value)>) -> Vec<u8> {
+    let encode = |v: &ciborium::Value| {
         let mut out = Vec::new();
         ciborium::into_writer(v, &mut out).unwrap();
         out
     };
-    fn value(v: &Value) -> Cbor {
-        match v {
-            Value::String(s) => Cbor::Text(s.clone()),
-            Value::Number(n) => Cbor::Integer(n.as_u64().unwrap().into()),
-            Value::Array(items) => Cbor::Array(items.iter().map(value).collect()),
-            Value::Object(m) => {
-                let mut members: Vec<(Cbor, Cbor)> = m
-                    .iter()
-                    .map(|(k, v)| (Cbor::Text(k.clone()), value(v)))
-                    .collect();
-                // Deterministic order: shorter keys first, then bytewise.
-                members.sort_by_key(|(k, _)| {
-                    let k = k.as_text().unwrap();
-                    (k.len(), k.to_string())
-                });
-                Cbor::Map(members)
-            }
-            _ => Cbor::Null,
-        }
-    }
-    members.push((Cbor::Text("witness_receipts".into()), value(&carried)));
     members.sort_by_key(|(k, _)| encode(k));
-    encode(&Cbor::Map(members))
+    encode(&ciborium::Value::Map(members))
+}
+
+fn cbor_value(v: &Value) -> ciborium::Value {
+    use ciborium::Value as Cbor;
+    match v {
+        Value::String(s) => Cbor::Text(s.clone()),
+        Value::Number(n) => Cbor::Integer(n.as_u64().unwrap().into()),
+        Value::Array(items) => Cbor::Array(items.iter().map(cbor_value).collect()),
+        Value::Object(_) => {
+            ciborium::from_reader(deterministic(cbor_members(v)).as_slice()).unwrap()
+        }
+        _ => Cbor::Null,
+    }
+}
+
+fn cbor_members(map: &Value) -> Vec<(ciborium::Value, ciborium::Value)> {
+    map.as_object()
+        .unwrap()
+        .iter()
+        .map(|(k, v)| (ciborium::Value::Text(k.clone()), cbor_value(v)))
+        .collect()
 }
 
 #[test]
@@ -1008,51 +1015,185 @@ fn the_shared_record_payload_replies_record_as_go_records_them() {
 }
 
 #[cfg(feature = "shelf")]
-#[test]
-fn a_shelf_book_keeps_the_replys_octets() {
+mod shelf {
+    use super::*;
     use capsule_evidence_artifact::sqlite::SqliteStore;
     use capsule_evidence_artifact::Store as _;
-    use capsule_evidence_store::shelf::{Shelf, ShelfConfig};
-    use std::sync::Arc;
+    use capsule_evidence_store::ask::MAX_REPLY_BYTES;
+    use capsule_evidence_store::shelf::{Shelf, ShelfBook, ShelfConfig, Time};
+    use std::sync::{Arc, Barrier, Mutex};
 
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("shelf.db");
-    let signer = key("signer");
-    let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.busy_timeout(std::time::Duration::from_secs(5))
+    /// A shelf whose clock the test moves.
+    struct Fixture {
+        shelf: Shelf,
+        clock: Arc<Mutex<Time>>,
+        path: PathBuf,
+        _dir: tempfile::TempDir,
+    }
+
+    fn time(at: &str) -> Time {
+        Time::parse(at).unwrap()
+    }
+
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shelf.db");
+        let signer = key("signer");
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        let originals =
+            SqliteStore::new(conn, "test", [signer.verifying_key().to_bytes()]).unwrap();
+        originals.init().unwrap();
+        let clock = Arc::new(Mutex::new(time("2026-10-27T00:00:00Z")));
+        let now = clock.clone();
+        let shelf = Shelf::open_sqlite(ShelfConfig {
+            path: path.clone(),
+            lock_path: None,
+            held_lock: None,
+            lock_timeout: None,
+            random: None,
+            operator: "test-operator".into(),
+            developer: String::new(),
+            signer: Arc::new(signer),
+            checkpoint_key: key("checkpoint"),
+            trusted_checkpoint_keys: Vec::new(),
+            originals: Arc::new(originals),
+            now: Some(Arc::new(move || *now.lock().unwrap())),
+            authenticated_indexes: None,
+            correlation_members: Vec::new(),
+            receive: Default::default(),
+        })
         .unwrap();
-    let originals = SqliteStore::new(conn, "test", [signer.verifying_key().to_bytes()]).unwrap();
-    originals.init().unwrap();
-    let shelf = Shelf::open_sqlite(ShelfConfig {
-        path,
-        lock_path: None,
-        held_lock: None,
-        lock_timeout: None,
-        random: None,
-        operator: "test-operator".into(),
-        developer: String::new(),
-        signer: Arc::new(signer),
-        checkpoint_key: key("checkpoint"),
-        trusted_checkpoint_keys: Vec::new(),
-        originals: Arc::new(originals),
-        now: None,
-        authenticated_indexes: None,
-        correlation_members: Vec::new(),
-        receive: Default::default(),
-    })
-    .unwrap();
-    let mut book = shelf.open("deal-1").unwrap();
-    let mut holder = Holder::new();
-    let request = checkpoints_request(&holder.pin(1));
-    let sent = request_sent(&mut book, &request, "responder").unwrap();
-    let reply = holder.reply(&request, Binding::Json);
-    let sealed =
-        record_response(&mut book, &sent.record_id, &reply, Binding::Json, &keys()).unwrap();
-    assert_eq!(
-        book.resolve_payload(&sealed.record_id, &sha(&reply))
-            .unwrap(),
-        reply
-    );
+        Fixture {
+            shelf,
+            clock,
+            path,
+            _dir: dir,
+        }
+    }
+
+    /// A book holding one sent checkpoints request, and its reply.
+    fn asked(fixture: &Fixture, log: &str) -> (ShelfBook, SentRequest, Vec<u8>) {
+        let mut book = fixture.shelf.open(log).unwrap();
+        let mut holder = Holder::new();
+        let request = checkpoints_request(&holder.pin(1));
+        let sent = request_sent(&mut book, &request, "responder").unwrap();
+        let reply = holder.reply(&request, Binding::Json);
+        (book, sent, reply)
+    }
+
+    #[test]
+    fn a_shelf_book_keeps_the_replys_octets() {
+        let fixture = fixture();
+        let (mut book, sent, reply) = asked(&fixture, "deal-1");
+        let sealed =
+            record_response(&mut book, &sent.record_id, &reply, Binding::Json, &keys()).unwrap();
+        assert_eq!(
+            book.resolve_payload(&sealed.record_id, &sha(&reply))
+                .unwrap(),
+            reply
+        );
+    }
+
+    #[test]
+    fn competing_clones_record_one_outcome() {
+        let fixture = fixture();
+        for round in 0..12 {
+            *fixture.clock.lock().unwrap() = time("2026-10-27T00:00:00Z");
+            let (book, sent, reply) = asked(&fixture, &format!("deal-{round}"));
+            *fixture.clock.lock().unwrap() = time("2026-10-27T01:00:00Z");
+            let start = Barrier::new(8);
+            let recorded = std::thread::scope(|scope| {
+                let racers: Vec<_> = (0..8)
+                    .map(|i| {
+                        let mut book = book.clone();
+                        let (sent, reply, start) = (&sent, &reply, &start);
+                        scope.spawn(move || {
+                            start.wait();
+                            let id = &sent.record_id;
+                            let got = if i % 2 == 0 {
+                                record_response(&mut book, id, reply, Binding::Json, &keys())
+                            } else {
+                                record_absence(&mut book, id, "2026-10-27T00:30:00Z", "")
+                            };
+                            match got {
+                                Ok(_) => 1,
+                                Err(e) => {
+                                    assert!(e.to_string().contains("already recorded"), "{e}");
+                                    0
+                                }
+                            }
+                        })
+                    })
+                    .collect();
+                racers.into_iter().map(|r| r.join().unwrap()).sum::<u64>()
+            });
+            assert_eq!(recorded, 1, "round {round}");
+            assert_eq!(book.size(), 2, "round {round}");
+        }
+    }
+
+    #[test]
+    fn a_failed_log_append_is_pending_and_admits_no_second_outcome() {
+        let fixture = fixture();
+        let (mut book, sent, reply) = asked(&fixture, "deal-1");
+        let side = rusqlite::Connection::open(&fixture.path).unwrap();
+        side.busy_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        side.execute_batch(
+            "CREATE TRIGGER block BEFORE INSERT ON cll_entries BEGIN SELECT RAISE(ABORT, 'blocked'); END;",
+        )
+        .unwrap();
+        let id = &sent.record_id;
+        for _ in 0..2 {
+            let got = record_response(&mut book, id, &reply, Binding::Json, &keys());
+            assert!(matches!(got, Err(AskError::Pending(_))), "{got:?}");
+            assert_eq!(book.size(), 1, "not committed yet");
+        }
+        side.execute_batch("DROP TRIGGER block;").unwrap();
+        *fixture.clock.lock().unwrap() = time("2026-10-27T01:00:00Z");
+        for got in [
+            record_response(&mut book, id, &reply, Binding::Json, &keys()),
+            record_absence(&mut book, id, "2026-10-27T00:30:00Z", ""),
+        ] {
+            let error = got.unwrap_err().to_string();
+            assert!(error.contains("already recorded"), "{error}");
+        }
+        assert_eq!(book.size(), 2, "the stored response, once");
+    }
+
+    /// The artifact store's record limit (8 MiB by default) counts the
+    /// Capsule and its envelope beside the reply.
+    #[test]
+    fn a_reply_over_the_stores_record_limit_records_nothing() {
+        let fixture = fixture();
+        let mut book = fixture.shelf.open("deal-1").unwrap();
+        let request = checkpoints_request(&"0".repeat(64));
+        let sent = request_sent(&mut book, &request, "responder").unwrap();
+        let padded = |size: usize| {
+            let mut reply: Value =
+                serde_json::from_slice(&refusal(&request, "no_such_subject")).unwrap();
+            reply["detail"] = json!("");
+            let bare = serde_json::to_vec(&reply).unwrap().len();
+            reply["detail"] = json!("a".repeat(size - bare));
+            serde_json::to_vec(&reply).unwrap()
+        };
+        let largest = padded(MAX_REPLY_BYTES);
+        let got = record_response(&mut book, &sent.record_id, &largest, Binding::Json, &keys());
+        let error = got.unwrap_err().to_string();
+        assert!(error.contains("record exceeds 8388608 bytes"), "{error}");
+        assert_eq!(book.size(), 1, "the request stays open");
+
+        let under = padded(MAX_REPLY_BYTES - (64 << 10));
+        let sealed =
+            record_response(&mut book, &sent.record_id, &under, Binding::Json, &keys()).unwrap();
+        assert_eq!(
+            book.resolve_payload(&sealed.record_id, &sha(&under))
+                .unwrap(),
+            under
+        );
+    }
 }
 
 /// Go's answers to registered derivations, with and without proofs.
@@ -1110,4 +1251,201 @@ fn the_shared_derivation_answers_are_recorded_under_their_proofs() {
         }
     }
     assert!(proven > 0, "no proven case ({unproven} unproven)");
+}
+
+#[test]
+fn a_refusal_outside_its_wire_form_records_nothing() {
+    let request = checkpoints_request(&"0".repeat(64));
+    let good: Value = serde_json::from_slice(&refusal(&request, "no_such_subject")).unwrap();
+    let upper = good["sig"].as_str().unwrap().to_ascii_uppercase();
+    for (member, value) in [
+        ("sig", json!(upper)),
+        ("detail", json!(5)),
+        ("policy_digest", json!(5)),
+        ("policy_digest", json!("")),
+    ] {
+        let mut reply = good.clone();
+        reply[member] = value;
+        for (binding, octets) in [
+            (Binding::Json, serde_json::to_vec(&reply).unwrap()),
+            (Binding::Cbor, deterministic(cbor_members(&reply))),
+        ] {
+            let (mut book, sent) = sent(&request);
+            let got = record_response(&mut book, &sent.record_id, &octets, binding, &keys());
+            assert!(
+                matches!(got, Err(AskError::Invalid(_))),
+                "{binding:?} {member}: {got:?}"
+            );
+            assert_eq!(book.records.len(), 1, "{binding:?} {member}");
+        }
+    }
+    // Text members that are present and well formed are accepted.
+    let mut reply = good;
+    reply["detail"] = json!("why");
+    let statement = record(
+        &request,
+        &deterministic(cbor_members(&reply)),
+        Binding::Cbor,
+        &keys(),
+    );
+    assert_eq!(statement["outcome"], "refusal");
+}
+
+#[test]
+fn a_stored_request_is_reread_as_it_was_admitted() {
+    let request = checkpoints_request(&"0".repeat(64));
+    for profile in [json!("evidence-interop/9"), json!(5)] {
+        let (mut book, sent) = sent(&request);
+        book.records[0].1.statement["request"]["profile"] = profile.clone();
+        let reply = refusal(&request, "no_such_subject");
+        let got = record_response(&mut book, &sent.record_id, &reply, Binding::Json, &keys());
+        assert!(
+            matches!(got, Err(AskError::Corrupt(_))),
+            "{profile}: {got:?}"
+        );
+        assert_eq!(book.records.len(), 1);
+    }
+}
+
+#[test]
+fn an_empty_optional_member_is_omitted_from_the_statement() {
+    let request = checkpoints_request(&"0".repeat(64));
+    let base = json!({
+        "request_digest": sha(&request), "key_id": public("responder"),
+        "checkpoint_key_id": public("log"),
+    });
+    let statement = record(&request, &refusal(&request, ""), Binding::Json, &keys());
+    let mut want = base.clone();
+    want["outcome"] = json!("refusal_nonconformant");
+    assert_eq!(statement, want);
+
+    let mut e = answering(&request, Subject::Checkpoints, "", b"{}".to_vec());
+    e.artifact_digest = String::new();
+    e.sig = hex::encode(key("responder").sign(&e.signing_body()).to_bytes());
+    let statement = record(&request, &e.encode(Binding::Json), Binding::Json, &keys());
+    let mut want = base;
+    want["outcome"] = json!("artifact_verification_failed");
+    want["failure"] =
+        json!("invalid: artifact_digest: the artifact does not hash to the signed digest");
+    assert_eq!(statement, want);
+}
+
+#[test]
+fn a_number_no_reader_holds_is_never_read_as_an_absent_proof() {
+    let mut holder = Holder::new();
+    let answers = served(&mut holder, Binding::Json);
+    let (_, request, reply) = &answers[3];
+    for member in ["consistency_from_previous", "consistency_to_anchor"] {
+        let mut e = envelope(reply);
+        let artifact = String::from_utf8(e.artifact.clone()).unwrap();
+        let null = format!("\"{member}\":null");
+        assert!(artifact.contains(&null), "{member}: {artifact}");
+        e.artifact = artifact
+            .replacen(&null, &format!("\"{member}\":1e400"), 1)
+            .into_bytes();
+        let statement = record(request, &resigned(e), Binding::Json, &keys());
+        assert_failed(&statement, "history and consistency_to_anchor");
+    }
+}
+
+/// The record header and payload of Go's granted `record_payload/1` reply.
+fn granted_header() -> (Value, Vec<u8>) {
+    let replies = testdata("record_payload/replies.json");
+    let e = envelope(replies[0]["reply"].as_str().unwrap().as_bytes());
+    let header = e
+        .verification
+        .iter()
+        .zip(&e.verification_content)
+        .find(|(entry, _)| entry.kind == "record-header")
+        .map(|(_, item)| serde_json::from_slice(item).unwrap())
+        .unwrap();
+    (header, e.artifact)
+}
+
+/// The statement recorded for a `record_payload/1` answer whose record is
+/// `preimage`, carrying `header` beside it when given.
+fn payload_answer(preimage: &str, header: Option<&Value>, payload: &[u8]) -> Value {
+    let mut holder = Holder::new();
+    let digest: [u8; 32] = Sha256::digest(preimage.as_bytes()).into();
+    let leaf = holder.substrate.append_leaf(&digest).unwrap();
+    holder.cut();
+    let stated = holder.substrate.stated_checkpoints().unwrap();
+    let last = stated.last().unwrap();
+    let path = holder
+        .substrate
+        .inclusion_path(leaf, last.checkpoint.mmr_size)
+        .unwrap();
+    let pin = anchor_digest(last);
+    let request = request_octets(
+        json!({"record": sha(preimage.as_bytes())}),
+        json!({"expected_pin": pin}),
+        "record_payload/1",
+        "evidence-interop/1",
+    );
+    let subject = Subject::Record(sha(preimage.as_bytes()));
+    let mut e = answering(&request, subject, &pin, payload.to_vec());
+    e.profile = "evidence-interop/1".into();
+    e.derivation = Some(Derivation::Token("record_payload/1".into()));
+    let mut items = vec![
+        ("record-preimage", preimage.as_bytes().to_vec()),
+        ("cll-checkpoint", last.statement.clone()),
+        (
+            "cll-inclusion-proof",
+            encode_inclusion_proof(leaf, &path).unwrap(),
+        ),
+    ];
+    if let Some(header) = header {
+        items.push(("record-header", serde_json::to_vec(header).unwrap()));
+    }
+    (e.verification, e.verification_content) = items
+        .into_iter()
+        .map(|(kind, item)| {
+            (
+                VerificationEntry {
+                    kind: kind.into(),
+                    digest: String::new(),
+                },
+                item,
+            )
+        })
+        .unzip();
+    record(&request, &resigned(e), Binding::Json, &keys())
+}
+
+#[test]
+fn a_record_binds_its_header_as_go_types_the_capsule() {
+    let (header, payload) = granted_header();
+    let jcs = evidence_request::jcs::to_string(&header).unwrap();
+    let digest = sha(jcs.as_bytes());
+    let inline = |more: &str| format!(r#"{{"evidence_record_header":{jcs}{more}}}"#);
+    assert_artifact(&payload_answer(&inline(""), None, &payload));
+    let committed = format!(
+        r#"{{"model_attestation":{{"compute_attestation":{{"agent_input_digest":"{digest}"}}}}}}"#
+    );
+    assert_artifact(&payload_answer(&committed, Some(&header), &payload));
+
+    for (more, why) in [
+        (
+            r#","model_attestation":5"#.to_string(),
+            "not held in an object",
+        ),
+        (
+            r#","model_attestation":{"compute_attestation":"x"}"#.to_string(),
+            "not held in an object",
+        ),
+        (
+            r#","model_attestation":{"compute_attestation":{"agent_input_digest":5}}"#.to_string(),
+            "is not text",
+        ),
+        (r#","capsule_id":5"#.to_string(), "is not text"),
+        (
+            format!(
+                r#","Model_Attestation":{{"compute_attestation":{{"agent_input_digest":"{digest}"}}}}"#
+            ),
+            "commits its header twice",
+        ),
+        (r#","x":1e400"#.to_string(), "the record header"),
+    ] {
+        assert_failed(&payload_answer(&inline(&more), None, &payload), why);
+    }
 }

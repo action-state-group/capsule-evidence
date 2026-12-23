@@ -14,7 +14,7 @@ use super::log::{Checkpoint, Log};
 use super::store::{self, StoredRecord};
 use super::time::Time;
 use super::{ShelfError, ShelfShared};
-use crate::ask::{self, Book as AskBook, Entry as AskEntry, SealError, Sealed};
+use crate::ask::{self, Book as AskBook, Entry as AskEntry, OutcomeSeal, SealError, Sealed};
 use crate::canonical;
 use crate::record::{record_types, EpistemicType, Link, LinkType};
 use crate::retention::RetentionState;
@@ -1038,16 +1038,21 @@ impl CheckpointedLog for ShelfBook {
 impl ShelfBook {
     /// Append `entry` and say what was sealed.
     fn sealed(&mut self, entry: &BookEntry) -> Result<Sealed, SealError> {
-        let record = self.append(entry).map_err(|e| SealError(e.to_string()))?;
-        Ok(Sealed {
-            committed_at: record
-                .header
-                .get("committed_at")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            record_id: record.record_id,
-        })
+        self.append(entry)
+            .map(sealed_of)
+            .map_err(|e| SealError(e.to_string()))
+    }
+}
+
+fn sealed_of(record: BookRecord) -> Sealed {
+    Sealed {
+        committed_at: record
+            .header
+            .get("committed_at")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        record_id: record.record_id,
     }
 }
 
@@ -1077,6 +1082,42 @@ impl AskBook for ShelfBook {
         book_entry.statement = entry.statement.clone();
         book_entry.payloads = vec![original.to_vec()];
         self.sealed(&book_entry)
+    }
+
+    /// Checks and appends under the book's lock, which every clone shares. A
+    /// record left pending joins the log first, so an outcome stored by an
+    /// earlier call is seen.
+    fn seal_outcome(
+        &mut self,
+        request_record_id: &str,
+        entry: &ask::Entry,
+        original: Option<&[u8]>,
+    ) -> Result<OutcomeSeal, SealError> {
+        let mut book_entry = BookEntry::new(&entry.record_type, entry.epistemic_type);
+        book_entry.links = entry.links.clone();
+        book_entry.statement = entry.statement.clone();
+        book_entry.payloads = original.map(<[u8]>::to_vec).into_iter().collect();
+        let mut state = self.0.lock();
+        let appended = self.0.flush_pending(&mut state).and_then(|()| {
+            let recorded = state
+                .records
+                .iter()
+                .any(|r| ask::is_outcome_of(&r.header, request_record_id));
+            if recorded {
+                return Ok(None);
+            }
+            self.0.append_locked(&mut state, &book_entry).map(Some)
+        });
+        match appended {
+            Ok(Some(record)) => Ok(OutcomeSeal::Sealed(sealed_of(record))),
+            Ok(None) => Ok(OutcomeSeal::AlreadyRecorded),
+            Err(e) => match &state.pending {
+                Some(p) if ask::is_outcome_of(&p.header, request_record_id) => {
+                    Ok(OutcomeSeal::Pending(e.to_string()))
+                }
+                _ => Err(SealError(e.to_string())),
+            },
+        }
     }
 
     fn checkpoint(&mut self) -> Result<(), SealError> {

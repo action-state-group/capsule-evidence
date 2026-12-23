@@ -11,8 +11,8 @@
 //! responder did sign that fails a check is recorded as received-and-failed,
 //! never as a grant and never as an absence.
 
-use super::{outcome_recorded, sent_request, AskError, Book, Entry, Sealed, Sent};
-use crate::derivation::{decode_strict, decode_syntax};
+use super::{sealed_outcome, sent_request, AskError, Book, Entry, Sealed, Sent};
+use crate::derivation::{decode_strict, decode_syntax, decode_syntax_exact};
 use crate::derived::{
     check_consistency, check_freshness_committed, check_inclusion, prove, read_signed_checkpoint,
     record_body_matches, Answer,
@@ -87,7 +87,9 @@ pub struct ResponderKeys {
 ///
 /// An `Err` records nothing: the reply is not one this request's pinned
 /// responder signed, is over a limit on its unauthenticated octets, an
-/// outcome is already recorded, or the book keeps no originals.
+/// outcome is already recorded, or the book keeps no originals or refuses
+/// these. The exception is [`AskError::Pending`]: the response is stored and
+/// the book's next write commits it.
 pub fn record_response(
     book: &mut dyn Book,
     request_record_id: &str,
@@ -117,24 +119,17 @@ pub fn record_response(
     let carried = carried_receipts(reply, binding, anchor)?;
     let sent = sent_request(book, request_record_id)?;
     let statement = verify_reply(&sent, &parsed, keys, &carried)?;
-    if outcome_recorded(book, request_record_id) {
-        return invalid(format!(
-            "an outcome is already recorded for request {}",
-            sent.digest
-        ));
-    }
-    Ok(book.seal_with_original(
-        &Entry {
-            record_type: record_types::RESPONSE.into(),
-            epistemic_type: EpistemicType::ObservedEvent,
-            links: vec![Link {
-                link_type: LinkType::Cites,
-                target: request_record_id.to_string(),
-            }],
-            statement: Value::Object(statement),
-        },
-        reply,
-    )?)
+    let entry = Entry {
+        record_type: record_types::RESPONSE.into(),
+        epistemic_type: EpistemicType::ObservedEvent,
+        links: vec![Link {
+            link_type: LinkType::Cites,
+            target: request_record_id.to_string(),
+        }],
+        statement: Value::Object(statement),
+    };
+    let seal = book.seal_outcome(request_record_id, &entry, Some(reply))?;
+    sealed_outcome(seal, &sent.digest)
 }
 
 fn invalid<T>(why: impl Into<String>) -> Result<T, AskError> {
@@ -187,6 +182,16 @@ fn verify_reply(
             else {
                 return invalid("refusal lacks a reason, issued_at or signature");
             };
+            // The wire forms Go requires: lowercase hex, and `detail` and
+            // `policy_digest` text when present, the digest never empty.
+            if sig.bytes().any(|b| b.is_ascii_uppercase())
+                || ["detail", "policy_digest"]
+                    .iter()
+                    .any(|name| map.get(*name).is_some_and(|v| !v.is_string()))
+                || text("policy_digest") == Some("")
+            {
+                return invalid("refusal is not in its wire form");
+            }
             let signed =
                 signing_body(map).is_ok_and(|body| signed_by(&keys.signer, body.as_bytes(), sig));
             if !signed {
@@ -204,7 +209,7 @@ fn verify_reply(
                 outcomes::REFUSAL_NONCONFORMING
             };
             statement.insert("outcome".into(), json!(outcome));
-            statement.insert("reason".into(), json!(reason));
+            insert_text(&mut statement, "reason", reason);
         }
         Reply::Envelope(envelope) => {
             if envelope.request_digest != sent.digest || envelope.responder != keys.signer {
@@ -213,8 +218,8 @@ fn verify_reply(
             if !signed_by(&keys.signer, &envelope.signing_body(), &envelope.sig) {
                 return invalid("envelope signature does not verify");
             }
-            statement.insert("artifact_digest".into(), json!(envelope.artifact_digest));
-            statement.insert("anchor".into(), json!(envelope.anchor.digest));
+            insert_text(&mut statement, "artifact_digest", &envelope.artifact_digest);
+            insert_text(&mut statement, "anchor", &envelope.anchor.digest);
             match verify_content(sent, envelope, keys) {
                 Ok(checked) => {
                     statement.insert("outcome".into(), json!(outcomes::ARTIFACT));
@@ -232,6 +237,13 @@ fn verify_reply(
         }
     }
     Ok(statement)
+}
+
+/// A member Go omits when empty.
+fn insert_text(statement: &mut Map<String, Value>, name: &str, value: &str) {
+    if !value.is_empty() {
+        statement.insert(name.into(), json!(value));
+    }
 }
 
 /// What the checks after the signature established.
@@ -535,10 +547,10 @@ fn verify_record_payload(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, 
 /// The one header the preimage binds: the one it carries, or, when it only
 /// commits one, the header carried in the material (Go `boundHeader`).
 fn bound_header(preimage: &[u8], carried: Option<&[u8]>) -> Result<Value, String> {
-    let capsule = decode_syntax(preimage).map_err(|e| e.to_string())?;
+    let capsule = decode_syntax_exact(preimage).map_err(|e| e.to_string())?;
     let jcs = |v: &Value| crate::canonical::jcs(v).map_err(|e| e.to_string());
     let carried = match carried {
-        Some(octets) => Some(decode_syntax(octets).map_err(|e| e.to_string())?),
+        Some(octets) => Some(decode_syntax_exact(octets).map_err(|e| e.to_string())?),
         None => None,
     };
     let inline = capsule.get(crate::bundle::RECORD_HEADER_MEMBER);
@@ -556,15 +568,51 @@ fn bound_header(preimage: &[u8], carried: Option<&[u8]>) -> Result<Value, String
             )
         }
     };
-    let committed = capsule
-        .pointer("/model_attestation/compute_attestation/agent_input_digest") // vocabulary-gate: AAC capsule member
-        .and_then(Value::as_str)
-        == Some(sha256_hex(&jcs(&header)?).as_str());
+    let committed = input_digest(&capsule)? == sha256_hex(&jcs(&header)?);
     match (inline.is_some(), committed) {
         (true, true) => Err("it commits its header twice".into()),
         (false, false) => Err("it does not commit its header".into()),
         _ => Ok(header),
     }
+}
+
+/// The capsule's `agent_input_digest`, its binding members typed as Go's
+/// decoding into `capsuleBinding` types them: each is absent, null or of its
+/// type, under a name matched without regard to case.
+fn input_digest(capsule: &Value) -> Result<String, String> {
+    fn members<'a>(of: &'a Value, name: &str) -> Result<Vec<&'a Value>, String> {
+        match of {
+            Value::Null => Ok(Vec::new()),
+            Value::Object(m) => Ok(m
+                .iter()
+                .filter(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v)
+                .collect()),
+            _ => Err(format!("the capsule's {name} is not held in an object")),
+        }
+    }
+    fn text<'a>(value: &'a Value, name: &str) -> Result<Option<&'a str>, String> {
+        match value {
+            Value::Null => Ok(None),
+            Value::String(s) => Ok(Some(s)),
+            _ => Err(format!("the capsule's {name} is not text")),
+        }
+    }
+    for id in members(capsule, "capsule_id")? {
+        text(id, "capsule_id")?;
+    }
+    let mut digest = String::new();
+    // vocabulary-gate: AAC capsule member
+    for model in members(capsule, "model_attestation")? {
+        for compute in members(model, "compute_attestation")? {
+            for value in members(compute, "agent_input_digest")? {
+                if let Some(found) = text(value, "agent_input_digest")? {
+                    digest = found.to_string();
+                }
+            }
+        }
+    }
+    Ok(digest)
 }
 
 /// The artifact against its anchor by the method its form allows (profile
@@ -836,7 +884,8 @@ fn verify_checkpoint_range(
     keys: &ResponderKeys,
 ) -> Result<Checked, String> {
     let bad = |why: String| anchor_bad::<()>(format!("the checkpoint range {why}")).unwrap_err();
-    let card = match decode_syntax(&e.artifact) {
+    // The exact reader: a number read as null would pass for an absent proof.
+    let card = match decode_syntax_exact(&e.artifact) {
         Ok(card) if has_exactly(&card, &["history", "consistency_to_anchor"]) => card,
         _ => {
             return Err(bad(

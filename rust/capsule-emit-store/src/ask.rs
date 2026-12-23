@@ -83,6 +83,29 @@ pub trait Book: RecordSource {
     ) -> Result<Sealed, SealError> {
         Err(SealError("this book keeps no originals".into()))
     }
+    /// Seal `entry`, the outcome of the request recorded as
+    /// `request_record_id`, only if that request has none: a reply
+    /// (`original` is its octets, sealed by [`Book::seal_with_original`]) or
+    /// an absence (`None`, sealed by [`Book::seal`]).
+    ///
+    /// The default checks and then seals, which is atomic only where
+    /// `&mut self` is exclusive access to the records. A book whose handles
+    /// share state overrides it to check and seal under one lock.
+    fn seal_outcome(
+        &mut self,
+        request_record_id: &str,
+        entry: &Entry,
+        original: Option<&[u8]>,
+    ) -> Result<OutcomeSeal, SealError> {
+        if outcome_recorded(self, request_record_id) {
+            return Ok(OutcomeSeal::AlreadyRecorded);
+        }
+        match original {
+            Some(octets) => self.seal_with_original(entry, octets),
+            None => self.seal(entry),
+        }
+        .map(OutcomeSeal::Sealed)
+    }
     /// Cut a checkpoint over everything committed.
     fn checkpoint(&mut self) -> Result<(), SealError>;
 
@@ -92,7 +115,18 @@ pub trait Book: RecordSource {
     }
 }
 
-/// Why asking or recording an absence failed.
+/// What [`Book::seal_outcome`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OutcomeSeal {
+    Sealed(Sealed),
+    /// The request already has an outcome: nothing was sealed.
+    AlreadyRecorded,
+    /// The outcome is stored but not yet committed. It is not rejected: it
+    /// keeps its place and the book commits it on its next write.
+    Pending(String),
+}
+
+/// Why asking or recording an outcome failed.
 #[derive(Debug, thiserror::Error)]
 pub enum AskError {
     /// The request or the call is not valid: nothing was recorded.
@@ -106,6 +140,21 @@ pub enum AskError {
     Corrupt(String),
     #[error(transparent)]
     Seal(#[from] SealError),
+    /// The outcome is stored and will be committed by the book's next write,
+    /// so it is not to be recorded again.
+    #[error("pending: {0}")]
+    Pending(String),
+}
+
+/// The record a [`Book::seal_outcome`] sealed.
+fn sealed_outcome(seal: OutcomeSeal, request_digest: &str) -> Result<Sealed, AskError> {
+    match seal {
+        OutcomeSeal::Sealed(sealed) => Ok(sealed),
+        OutcomeSeal::AlreadyRecorded => Err(AskError::Invalid(format!(
+            "an outcome is already recorded for request {request_digest}"
+        ))),
+        OutcomeSeal::Pending(why) => Err(AskError::Pending(why)),
+    }
 }
 
 /// A request to send: the six-form subject and coverage as the request
@@ -375,9 +424,11 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
     let bytes = evidence_request::jcs::to_string(request)
         .map_err(|e| AskError::Corrupt(format!("request record {record_id}: {e}")))?
         .into_bytes();
-    let parsed = parse_request(&bytes).map_err(|why| {
+    // The reader a sent request was admitted by, its profile rules included.
+    let parsed = crate::respond::read_sent_request(&bytes).map_err(|reason| {
         AskError::Corrupt(format!(
-            "request record {record_id} holds no well-formed request: {why}"
+            "request record {record_id} holds no well-formed request: {}",
+            reason.token()
         ))
     })?;
     let text = |name: &str| {
@@ -399,31 +450,32 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
     })
 }
 
-/// The requester's own record that neither an envelope nor a refusal arrived
-/// in its waiting window (`recorded_absence`; request draft §4.4, profile
-/// §6.4).
-fn outcome_recorded(book: &dyn Book, request_record_id: &str) -> bool {
+/// Whether a record with `header` is the outcome of the request recorded as
+/// `request_record_id`: a response or a recorded absence citing it.
+pub(crate) fn is_outcome_of(header: &Map<String, Value>, request_record_id: &str) -> bool {
+    let kind = header.get("record_type").and_then(Value::as_str);
+    matches!(
+        kind,
+        Some(crate::record::record_types::RESPONSE)
+            | Some(crate::record::record_types::RECORDED_ABSENCE)
+    ) && header
+        .get("links")
+        .and_then(Value::as_array)
+        .is_some_and(|links| {
+            links.iter().any(|l| {
+                l.get("type").and_then(Value::as_str) == Some(LinkType::Cites.as_str())
+                    && l.get("target").and_then(Value::as_str) == Some(request_record_id)
+            })
+        })
+}
+
+fn outcome_recorded<B: Book + ?Sized>(book: &B, request_record_id: &str) -> bool {
     (0..book.len()).any(|leaf| {
         let Some(record) = book.record_at(leaf) else {
             return false;
         };
-        let Some(header) = book.header_of(&record) else {
-            return false;
-        };
-        let kind = header.get("record_type").and_then(Value::as_str);
-        matches!(
-            kind,
-            Some(crate::record::record_types::RESPONSE)
-                | Some(crate::record::record_types::RECORDED_ABSENCE)
-        ) && header
-            .get("links")
-            .and_then(Value::as_array)
-            .is_some_and(|links| {
-                links.iter().any(|l| {
-                    l.get("type").and_then(Value::as_str) == Some(LinkType::Cites.as_str())
-                        && l.get("target").and_then(Value::as_str) == Some(request_record_id)
-                })
-            })
+        book.header_of(&record)
+            .is_some_and(|header| is_outcome_of(&header, request_record_id))
     })
 }
 
@@ -489,12 +541,6 @@ pub fn record_absence(
         }
         None => route.to_string(),
     };
-    if outcome_recorded(book, request_record_id) {
-        return Err(AskError::Invalid(format!(
-            "an outcome is already recorded for request {}",
-            sent.digest
-        )));
-    }
     let mut statement = Map::new();
     statement.insert(
         "outcome".into(),
@@ -509,7 +555,7 @@ pub fn record_absence(
         json!({"opened": profile_time(&sent.committed_at), "closed": profile_time(window_end)}),
     );
     statement.insert("recorded_at".into(), json!(profile_time(&now)));
-    Ok(book.seal(&Entry {
+    let entry = Entry {
         record_type: crate::record::record_types::RECORDED_ABSENCE.into(),
         epistemic_type: EpistemicType::ObservedEvent,
         links: vec![Link {
@@ -517,7 +563,9 @@ pub fn record_absence(
             target: request_record_id.to_string(),
         }],
         statement: Value::Object(statement),
-    })?)
+    };
+    let seal = book.seal_outcome(request_record_id, &entry, None)?;
+    sealed_outcome(seal, &sent.digest)
 }
 
 /// A time in the profile's form: UTC, any fraction dropped (profile §5.2).
