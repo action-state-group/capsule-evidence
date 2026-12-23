@@ -57,6 +57,10 @@ func Verify(ctx context.Context, dir string, cfg Config) (result error) {
 		return nil
 	})
 	if err != nil {
+		// A log position before the bad line is the first failure.
+		if earlier := held.matchesLog(ctx, cfg.Substrate); earlier != nil {
+			return earlier
+		}
 		return err
 	}
 	if err := readJournal(filepath.Join(dir, "checkpoints.jsonl"), func(c Checkpoint) error {
@@ -89,8 +93,11 @@ func Verify(ctx context.Context, dir string, cfg Config) (result error) {
 // commitments say the book holds: nothing a lifecycle record withheld or
 // deleted.
 func verifyOriginals(ctx context.Context, log []Record, originals ArtifactStore) error {
-	state := map[string]RetentionState{}
+	// A lifecycle record counts only for a record before it, as when read.
+	state, seen := map[string]RetentionState{}, map[string]bool{}
+	var lifecycle []Record
 	for _, record := range log {
+		seen[record.RecordID] = true
 		if record.Header.RecordType != RecordTypeLifecycle {
 			continue
 		}
@@ -98,11 +105,14 @@ func verifyOriginals(ctx context.Context, log []Record, originals ArtifactStore)
 		if err := json.Unmarshal(record.Header.Statement, &statement); err != nil {
 			return fmt.Errorf("%w: lifecycle record %s: %v", ErrCorrupt, record.RecordID, err)
 		}
-		for _, cited := range record.Header.LinksTo(Cites) {
+		earlier := record
+		earlier.Header.Links = slices.DeleteFunc(slices.Clone(record.Header.Links), func(l Link) bool { return !seen[l.Target] })
+		lifecycle = append(lifecycle, earlier)
+		for _, cited := range earlier.Header.LinksTo(Cites) {
 			state[cited] = statement.RetentionState
 		}
 	}
-	_, erased, err := legacyDeletions(log)
+	_, erased, err := legacyDeletions(lifecycle)
 	if err != nil {
 		return err
 	}
@@ -197,6 +207,30 @@ func (s *readOnlyStore) GetRecord(_ context.Context, id string) (StoredRecord, e
 		return r, nil
 	}
 	return StoredRecord{}, fmt.Errorf("%w: record %s", ErrNotFound, id)
+}
+
+// matchesLog compares the log with the records read so far.
+func (s *readOnlyStore) matchesLog(ctx context.Context, log Substrate) error {
+	records := sortedRecords(s.byID)
+	for after := uint64(0); after < uint64(len(records)); {
+		entries, err := log.Entries(ctx, after, 0)
+		if err != nil {
+			return err
+		}
+		if len(entries) == 0 {
+			return nil
+		}
+		for _, entry := range entries {
+			if entry.Seq > uint64(len(records)) {
+				return nil
+			}
+			if records[entry.Seq-1].RecordID != entry.RecordID {
+				return fmt.Errorf("%w: substrate seq %d is not stored record %s", ErrCorrupt, entry.Seq, records[entry.Seq-1].RecordID)
+			}
+			after = entry.Seq
+		}
+	}
+	return nil
 }
 
 // readOnlySubstrate refuses the append with which Open commits a record that

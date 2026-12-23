@@ -75,6 +75,9 @@ func TestIndexedRefusesTheStoreFileAsItsIndex(t *testing.T) {
 
 func TestIndexedRefusesAnIndexWhoseJournalIsTheStore(t *testing.T) {
 	dir := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "link")))
+	_, linked := NewIndexed(filepath.Join(dir, "real-journal"), filepath.Join(dir, "link"), "ns", nil, artifact.AnySigner())
+	require.ErrorIs(t, linked, artifact.ErrInvalid)
 	_, err := NewIndexed(filepath.Join(dir, "data-journal"), filepath.Join(dir, "data"), "ns", nil, artifact.AnySigner())
 	require.ErrorIs(t, err, artifact.ErrInvalid)
 }

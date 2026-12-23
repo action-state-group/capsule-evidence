@@ -45,6 +45,10 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	if slices.ContainsFunc([]string{"", "-journal", "-wal", "-shm"}, func(suffix string) bool { return sameFile(path, indexPath+suffix) }) {
 		return nil, fmt.Errorf("%w: the index path is the store's file", artifact.ErrInvalid)
 	}
+	// SQLite follows a link and names its own files after the target.
+	if info, err := os.Lstat(indexPath); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("%w: the index path is a symbolic link", artifact.ErrInvalid)
+	}
 	return &Store{path: path, indexPath: indexPath, config: config, index: make(map[string]indexEntry), partial: true}, nil
 }
 

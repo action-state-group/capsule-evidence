@@ -106,6 +106,9 @@ func (b *Book) loadLocked(ctx context.Context) error {
 	if b.released {
 		return ErrReleased
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	// Once per book, as Open does for other stores: a request that is
 	// cancelled meanwhile must not leave the next one to read it all again.
 	return b.recoverAll(context.WithoutCancel(ctx))
