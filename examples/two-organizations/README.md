@@ -33,7 +33,7 @@ or `shasum` where there is none) and put it on your `PATH`. A failed check stops
 before anything is installed:
 
 ```bash
-grep "  capsulectl-$VERSION-$PLATFORM\$" SHA256SUMS > capsulectl.sha256 &&
+awk -v f="capsulectl-$VERSION-$PLATFORM" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
   if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
   chmod +x "capsulectl-$VERSION-$PLATFORM" &&
   mkdir -p ~/.local/bin &&

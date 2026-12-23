@@ -313,7 +313,7 @@ The package installs three commands:
 
 ```bash
 BIN=capsulectl-vX.Y.Z-darwin-arm64
-grep "  $BIN\$" SHA256SUMS > capsulectl.sha256 &&
+awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
   if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
   chmod +x "$BIN" &&
   mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
