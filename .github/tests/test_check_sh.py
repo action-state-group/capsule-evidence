@@ -790,6 +790,29 @@ exit 42"""))
         self.assertEqual(list(self.locks.iterdir()), [])
 
 
+class PackagingCoverageTests(unittest.TestCase):
+    def test_rust_package_checks_every_publishable_crate(self):
+        body = _function(CHECK_SH.read_text(), "rust_package")
+        manifests = [m for m in sorted((ROOT / "rust").glob("*/Cargo.toml")) if "\npublish = false" not in m.read_text()]
+        self.assertEqual(len(manifests), 3)
+        for manifest in manifests:
+            name = re.search(r'(?m)^name = "([^"]+)"', manifest.read_text()).group(1)
+            self.assertIn(f"{manifest.parent.name}/Cargo.toml", body)
+            self.assertRegex(body, rf"cargo package --list -p {name}\n")
+            self.assertRegex(body, rf"cargo publish --locked --dry-run -p {name}\n")
+
+    def test_the_metadata_check_does_not_use_the_system_python(self):
+        body = _function(CHECK_SH.read_text(), "rust_package")
+        self.assertIn('"$py/bin/python" ../.github/scripts/check_crate_metadata.py', body)
+        self.assertIn("venv cratemeta 3.12", body)
+
+    def test_release_workflow_paths_start_the_release_tests(self):
+        paths = (ROOT / ".github/workflows/python.yml").read_text().split("\njobs:")[0]
+        for path in (".github/workflows/prepare-release.yml", ".github/workflows/publish-rust.yml",
+                     "rust/capsule-emit-store/CHANGELOG.md"):
+            self.assertIn(f'- "{path}"', paths)
+
+
 class RamDiskCleanupTests(unittest.TestCase):
     """A run ejects its RAM disk when a signal ends it, and ejects those of runs killed outright."""
 
