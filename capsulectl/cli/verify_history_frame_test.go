@@ -131,13 +131,21 @@ func signedAnswerNaming(t *testing.T, key ed25519.PrivateKey, id, derivation str
 // which need not be canonical.
 func signedAnswerCarrying(t *testing.T, key ed25519.PrivateKey, id, derivation string, artifact []byte, anchor string) []byte {
 	t.Helper()
-	request := `{"coverage":{"expected_pin":"` + anchor + `"},"derivation":"` + derivation + `","nonce":"n-1","profile":"evidence-interop/0","subject":{"full_history":null}}`
+	return signedAnswerAbout(t, key, id, derivation, map[string]any{"full_history": nil}, artifact, anchor)
+}
+
+// signedAnswerAbout is signedAnswerCarrying for another subject.
+func signedAnswerAbout(t *testing.T, key ed25519.PrivateKey, id, derivation string, subject map[string]any, artifact []byte, anchor string) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(subject)
+	require.NoError(t, err)
+	request := `{"coverage":{"expected_pin":"` + anchor + `"},"derivation":"` + derivation + `","nonce":"n-1","profile":"evidence-interop/0","subject":` + string(encoded) + `}`
 	requestSum := sha256.Sum256([]byte(request))
 	artifactSum := sha256.Sum256(artifact)
 	pub := key.Public().(ed25519.PublicKey)
 	env := map[string]any{
 		"profile": "evidence-interop/0", "request_digest": hex.EncodeToString(requestSum[:]),
-		"subject": map[string]any{"full_history": nil}, "derivation": derivation,
+		"subject": subject, "derivation": derivation,
 		"anchor": map[string]any{"digest": anchor}, "artifact_digest": hex.EncodeToString(artifactSum[:]),
 		"responder": hex.EncodeToString(pub), "issued_at": "2026-10-15T00:00:15Z",
 	}

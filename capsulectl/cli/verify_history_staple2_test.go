@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -245,6 +247,27 @@ func TestEveryCard2FindingHasAProperty(t *testing.T) {
 	for _, finding := range evidencerequest.HistoryCardFindings {
 		assert.Contains(t, card2Order, card2Property[finding], finding)
 	}
-	// Not in the pinned list.
-	assert.Equal(t, "checkpoint_consistency", card2Property["checkpoint_not_successor"])
+}
+
+// The shared card that lists one checkpoint again further on is refused under
+// checkpoint consistency (capsule-evidence#1128).
+func TestVerifyHistoryRefusesARepeatedCheckpoint(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "rust", "capsule-emit-store", "tests", "fixtures", "history-card-2-repeat.json"))
+	require.NoError(t, err)
+	var v struct {
+		Anchor string `json:"anchor"`
+		Card   string `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	var card struct {
+		Subject map[string]any `json:"subject"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(v.Card), &card))
+	seed := sha256.Sum256([]byte("capsulectl: repeated checkpoint"))
+	key := ed25519.NewKeyFromSeed(seed[:])
+	path := writeHistory(t, signedAnswerAbout(t, key, "history_card/2", "history_card/2", card.Subject, []byte(v.Card), v.Anchor))
+	got := runStaple(t, path, "--counterparty-key", hex.EncodeToString(key.Public().(ed25519.PublicKey)))
+	assert.Equal(t, "NOT_ACCEPTED", got.Verdict, got.raw)
+	assert.Equal(t, "FAIL", got.Staples[0].Properties["checkpoint_consistency"], got.raw)
+	assert.Contains(t, got.raw, "checkpoint_not_successor")
 }
