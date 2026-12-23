@@ -9,6 +9,7 @@ Rust tests too, is ``rust/capsule-emit-store/tests/fixtures/equal-size-checkpoin
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import cbor2
@@ -48,7 +49,7 @@ def with_an_equal_checkpoint():
     b.append(eb.Entry("observation", eb.OBSERVED_EVENT))
     second = b.checkpoint()
     log = b._substrate
-    same = signed(log, second, second.tree_size, list(second.peaks), clock())
+    same = signed(log, second, second.tree_size, list(second.peaks), clock() + timedelta(seconds=1))
     assert same.tree_size == second.tree_size and same.statement != second.statement
     log._latest = same
     b._checkpoints.append(same)
@@ -115,3 +116,16 @@ def test_a_shrinking_checkpoint_is_not_listed(derivation) -> None:
         eb.Subject("checkpoints"), eb.Coverage(expected_pin=pin), derivation=derivation)))
     with pytest.raises(eb.CorruptError, match="does not extend"):
         r.respond(request)
+
+
+def test_a_checkpoint_of_the_same_size_is_not_listed_again() -> None:
+    # B1, B2, B1: each neighbour differs, so only the issue time refuses it.
+    r = with_an_equal_checkpoint()
+    log = r._substrate
+    one = r._checkpoints[-1]
+    at = datetime.fromtimestamp(one.issued_at_ns / 1e9, tz=timezone.utc)
+    two = signed(log, one, one.tree_size, list(one.peaks), at + timedelta(seconds=2))
+    assert _extends(one, two)
+    assert not _extends(two, one)
+    # Signed again at the same time as the one before it.
+    assert not _extends(one, signed(log, one, one.tree_size, list(one.peaks), at))

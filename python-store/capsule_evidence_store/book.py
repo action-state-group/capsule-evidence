@@ -2129,11 +2129,12 @@ def _extends(previous: Checkpoint, cp: Checkpoint) -> bool:
     ``cp`` is another checkpoint over the same commitment, which a producer
     with no new entries signs to meet its cadence (CLL -02, Required
     Constraints 1; ER -03 §8.1.2 check 4 refuses only a smaller one). The
-    signed ``prev_size`` of such a checkpoint names ``previous``."""
+    signed ``prev_size`` of such a checkpoint names ``previous``, and it was
+    issued later, so no checkpoint of that size is listed twice."""
     if cp.tree_size > previous.tree_size:
         return True
     return (cp.tree_size == previous.tree_size and cp.peaks == previous.peaks
-            and cp.statement != previous.statement and cp.prev_size == previous.tree_size)
+            and cp.issued_at_ns > previous.issued_at_ns and cp.prev_size == previous.tree_size)
 
 
 def _require_extends(previous: Checkpoint, cp: Checkpoint, why: str) -> None:

@@ -57,6 +57,7 @@
 //! reference [`CheckpointedLog`].
 
 use crate::derivation::{Derivations, Registered};
+use crate::gojson::rfc3339_instant;
 use crate::store::CheckpointedLog;
 pub use crate::store::{Record, RecordSource};
 use crate::substrate::{StatedCheckpoint, SubstrateError};
@@ -631,7 +632,8 @@ fn jcs(object: Map<String, Value>) -> Result<Vec<u8>, AnswerError> {
 /// another checkpoint over the same commitment, which a producer with no new
 /// entries signs to meet its cadence (CLL -02, Required Constraints 1; ER -03
 /// §8.1.2 check 4 refuses only a smaller one). Its signed `prev_size` and
-/// `prev_root` name `prev`.
+/// `prev_root` name `prev`, and it was issued later, so no checkpoint of that
+/// size is listed twice.
 fn extends(prev: &StatedCheckpoint, next: &StatedCheckpoint) -> bool {
     let (a, b) = (&prev.checkpoint, &next.checkpoint);
     a.mmr_size < b.mmr_size
@@ -639,7 +641,15 @@ fn extends(prev: &StatedCheckpoint, next: &StatedCheckpoint) -> bool {
             && a.root == b.root
             && b.prev_size == a.mmr_size
             && b.prev_root == a.root
-            && prev.statement != next.statement)
+            && issued_later(&b.timestamp, &a.timestamp))
+}
+
+/// Whether the RFC 3339 time `next` is after `prev`; false if either is not one.
+pub(crate) fn issued_later(next: &str, prev: &str) -> bool {
+    matches!(
+        (rfc3339_instant(next), rfc3339_instant(prev)),
+        (Some(next), Some(prev)) if next > prev
+    )
 }
 
 fn does_not_extend(position: u64) -> AnswerError {
