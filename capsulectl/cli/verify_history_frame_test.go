@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -644,6 +645,125 @@ func TestVerifyHistoryServedStandardHistory5(t *testing.T) {
 	assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"], "the declared checker still ran")
 	assert.Equal(t, []any{`the answer's derivation is "standard_history/5", not standard_history/4`}, got["findings"])
 	envelopePasses(got, "a /4 file over a /5 answer")
+}
+
+// A served standard_history/6 answer takes the same path as /5: the card goes
+// to the checker declared for /6, and an answer that was changed or that the
+// checker refuses is NOT_ACCEPTED with the reason. The core reads no card
+// member, so the card is the /5 case relabelled.
+func TestVerifyHistoryServedStandardHistory6(t *testing.T) {
+	const token = "standard_history/6"
+	seed := sha256.Sum256([]byte("capsule-cli verify --history: served standard_history/6 test key"))
+	key := ed25519.NewKeyFromSeed(seed[:])
+	holder := hex.EncodeToString(key.Public().(ed25519.PublicKey))
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "standard-history-v0", "vectors-5.json"))
+	require.NoError(t, err)
+	var file struct {
+		Cases []struct {
+			ID     string `json:"id"`
+			Inputs struct {
+				Card map[string]any `json:"card"`
+			} `json:"inputs"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &file))
+	var card map[string]any
+	for _, tc := range file.Cases {
+		if tc.ID == "shop-purchases-card-only" {
+			card = tc.Inputs.Card
+		}
+	}
+	require.NotNil(t, card)
+	card["derivation"] = token
+	anchor, _ := card["anchor"].(string)
+	require.NotEmpty(t, anchor)
+	cardJSON, err := json.Marshal(card)
+	require.NoError(t, err)
+	good := signedAnswerNaming(t, key, token, token, cardJSON, anchor)
+
+	verify := func(history []byte) (map[string]any, error) {
+		out, err := invoke(t, "", "verify", "--history", writeHistory(t, history), "--holder-key", holder)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+		return got, err
+	}
+	refused := func(history []byte, findings ...string) {
+		t.Helper()
+		got, err := verify(history)
+		assert.ErrorIs(t, err, ErrHistoryNotAccepted)
+		assert.Equal(t, "NOT_ACCEPTED", got["verdict"])
+		for _, f := range findings {
+			assert.Contains(t, got["findings"], f)
+		}
+	}
+	// edit rewrites one carried message of good through change.
+	edit := func(member string, change func(map[string]any)) []byte {
+		var carried map[string]any
+		require.NoError(t, json.Unmarshal(good, &carried))
+		msg := carried[member].(map[string]any)
+		octets := mustDecode(t, []byte(msg["octets_text"].(string))).(map[string]any)
+		change(octets)
+		encoded, err := evidencerequest.EncodeJCS(octets)
+		require.NoError(t, err)
+		msg["octets_text"] = string(encoded)
+		out, err := json.Marshal(carried)
+		require.NoError(t, err)
+		return out
+	}
+
+	got, err := verify(good)
+	verifiesNotChecked(t, got, err, token)
+
+	// A checker declared only up to /5 does not check a /6 card.
+	acceptingChecker(t, "standard_history/5")
+	got, err = verify(good)
+	verifiesNotChecked(t, got, err, token)
+
+	acceptingChecker(t, token)
+	for name, history := range map[string][]byte{"carried": good, "printed staple": printedStaple(t, good)} {
+		got, err = verify(history)
+		require.NoError(t, err, name)
+		assert.Equal(t, "ACCEPTED", got["verdict"], name)
+		assert.Equal(t, token, got["kind"], name)
+		assert.Equal(t, "PASS", got["history_properties"].(map[string]any)["card_form"], name)
+	}
+
+	refused(edit("reply", func(reply map[string]any) {
+		sig := reply["sig"].(string)
+		first := "0"
+		if sig[:1] == first {
+			first = "1"
+		}
+		reply["sig"] = first + sig[1:]
+	}), "envelope_signature FAIL")
+	refused(edit("request", func(request map[string]any) { request["nonce"] = "n-2" }), "request_binding FAIL")
+	refused(edit("reply", func(reply map[string]any) {
+		changed := maps.Clone(card)
+		changed["holder_kind"] = "company-changed"
+		b, err := evidencerequest.EncodeJCS(mustDecode(t, []byte(mustJSON(t, changed))))
+		require.NoError(t, err)
+		reply["artifact"] = base64.RawURLEncoding.EncodeToString(b)
+	}), "artifact_digest FAIL")
+
+	// The answer and the file must name the same token, in both directions.
+	refused(signedAnswerNaming(t, key, token, "standard_history/5", cardJSON, anchor),
+		`the answer's derivation is "standard_history/5", not standard_history/6`)
+	acceptingChecker(t, "standard_history/5")
+	refused(signedAnswerNaming(t, key, "standard_history/5", token, cardJSON, anchor),
+		`the answer's derivation is "standard_history/6", not standard_history/5`)
+
+	root := builtinRoot(t)
+	checkerPlugin(t, root, "cards", declares(token), filepath.Join(t.TempDir(), "seen"), answerWith(checkerAnswer(HistoryCheckRefuse, nil)))
+	refused(good, "the card was refused by its checker")
+
+	// A bad /5 entry disables only /5: the /6 declaration still works.
+	root = builtinRoot(t)
+	checkerPlugin(t, root, "cards", []any{map[string]any{"token": "standard_history/5", "extra": 1}, map[string]any{"token": token}},
+		filepath.Join(t.TempDir(), "seen"), answerWith(checkerAnswer(HistoryCheckAccept, nil)))
+	got, err = verify(good)
+	require.NoError(t, err, got)
+	assert.Equal(t, "ACCEPTED", got["verdict"])
 }
 
 type anchorWitnessedRun struct {

@@ -79,6 +79,9 @@ var servedCases = map[string]func(*testing.T) servedCard{
 	"standard_history/5": func(t *testing.T) servedCard {
 		return servedCardFor(t, "standard_history/5", "vectors-5.json", "shop-purchases-card-only")
 	},
+	"standard_history/6": func(t *testing.T) servedCard {
+		return servedCardFor(t, "standard_history/6", "vectors-5.json", "shop-purchases-card-only")
+	},
 }
 
 // builtinRoot makes a fresh directory the built-in plugin root for the test.
