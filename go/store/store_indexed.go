@@ -24,7 +24,7 @@ import (
 const openIndexName = "open-index.db"
 
 // openIndexVersion is the index's layout: one of another version is rebuilt.
-const openIndexVersion = 2
+const openIndexVersion = 3
 
 const openIndexSchema = `
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);
@@ -228,7 +228,7 @@ func (s *IndexedFileStore) rebuild(path string) (result error) {
 		if err := json.Unmarshal(line, &cp); err != nil {
 			return err
 		}
-		_, err := tx.Exec("INSERT OR IGNORE INTO checkpoint_ids VALUES (?)", cp.ID)
+		_, err := tx.Exec("INSERT OR IGNORE INTO checkpoint_ids VALUES (?)", checkpointKey(cp))
 		return err
 	})
 	if err != nil {
@@ -380,7 +380,7 @@ func (s *IndexedFileStore) PutCheckpoint(ctx context.Context, cp Checkpoint) err
 		return s.broken
 	}
 	var held string
-	err := s.db.QueryRow("SELECT id FROM checkpoint_ids WHERE id=?", cp.ID).Scan(&held)
+	err := s.db.QueryRow("SELECT id FROM checkpoint_ids WHERE id=?", checkpointKey(cp)).Scan(&held)
 	if err == nil {
 		return nil
 	}
@@ -388,7 +388,7 @@ func (s *IndexedFileStore) PutCheckpoint(ctx context.Context, cp Checkpoint) err
 		return err
 	}
 	return s.appendIndexed(s.checkpoints, "checkpoints", &s.cpEnd, cp, func(tx *sql.Tx, _ int64, _ int) error {
-		_, err := tx.Exec("INSERT INTO checkpoint_ids VALUES (?)", cp.ID)
+		_, err := tx.Exec("INSERT INTO checkpoint_ids VALUES (?)", checkpointKey(cp))
 		return err
 	})
 }

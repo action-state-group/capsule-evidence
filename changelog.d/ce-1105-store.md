@@ -5,3 +5,11 @@
 ### Fixed (Go): doctor asks the checkpoint form the node advertises
 
 When a disclosure pack answers `checkpoint_range` to a stranger and not `checkpoints`, `Book.Doctor`'s probe now asks `checkpoint_range` [0, 0] and verifies the range, instead of reporting the probe off. ([#1115](https://github.com/action-state-group/capsule-evidence/issues/1115))
+
+### Changed (Go): history cards and checkpoint lists take two checkpoints of one size
+
+A producer with no new entries signs another checkpoint of the same size and root (CLL -02, Required Constraints 1). `go/store` builders now list both, the second with the consistency proof from that size to itself, and never list one signed checkpoint twice; readers accept the step when the second names the first's size and root as the ones before it and signs other content, with no time order required. The readers of history_card/1, checkpoint ranges and plain lists refuse one signed checkpoint listed twice. ([#1111](https://github.com/action-state-group/capsule-evidence/issues/1111))
+
+### Fixed (Go): a shelf keeps both of two checkpoints of one size
+
+The file, indexed and SQLite stores kept one checkpoint per `root:size`, so the second was lost. They now deduplicate by what the checkpoint signs. A SQLite shelf keeps its schema and rows; a further checkpoint of a `root:size` is filed as `root:size:<sha256 of its signed content>`. ([#1119](https://github.com/action-state-group/capsule-evidence/issues/1119))

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
@@ -49,6 +50,9 @@ func sampledEntries2(ctx context.Context, src cllMaterialSource, positions []uin
 	if len(sampled) != len(positions) {
 		return nil, fmt.Errorf("%w: %d checkpoints for %d positions", ErrInvalid, len(sampled), len(positions))
 	}
+	if repeatsSigned(sampled) {
+		return nil, fmt.Errorf("%w: one signed checkpoint would be listed twice", ErrCorrupt)
+	}
 	var prover *cllProver
 	history := make([]any, len(positions))
 	for i, p := range positions {
@@ -56,7 +60,7 @@ func sampledEntries2(ctx context.Context, src cllMaterialSource, positions []uin
 		var consistency any
 		if i > 0 {
 			before := sampled[i-1]
-			if before.TreeSize >= cp.TreeSize {
+			if !advances(before, cp) {
 				return nil, fmt.Errorf("%w: checkpoint %d does not grow the log past checkpoint %d", ErrCorrupt, p, positions[i-1])
 			}
 			if prover == nil {
@@ -95,6 +99,11 @@ func (b *Book) checkpointsRange(ctx context.Context, chain []Checkpoint, anchor 
 	positions := make([]uint64, 0, last-first+1)
 	for p := first; p <= last; p++ {
 		positions = append(positions, p)
+	}
+	// The anchor travels beside a range that ends before it, so it must not
+	// be one the range lists.
+	if last != uint64(len(chain)-1) && repeatsSigned(append(slices.Clone(chain[first:last+1]), anchor)) {
+		return nil, nil, fmt.Errorf("%w: one signed checkpoint would be listed twice", ErrCorrupt)
 	}
 	src := b.commitments.(cllMaterialSource)
 	if history, err = historyEntries2(ctx, src, chain, anchor, positions); err != nil {
@@ -149,6 +158,7 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	}
 	var previous signedCheckpoint
 	var raw []byte
+	var listed []Checkpoint
 	for i, item := range history {
 		entry, _ := item.(map[string]any)
 		if !keysExactly(entry, "position", "checkpoint", "receipts", "consistency_from_previous") {
@@ -181,7 +191,7 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 			return nil, bad(fmt.Sprintf("entry %d is not a checkpoint with its consistency proof", i))
 		}
 		if i > 0 {
-			if cp.LogID != previous.LogID || cp.TreeSize <= previous.TreeSize {
+			if cp.LogID != previous.LogID || !advances(previous.Checkpoint, cp.Checkpoint) {
 				return nil, bad(fmt.Sprintf("entry %d does not extend the log", i))
 			}
 			octets, _ := hex.DecodeString(proof)
@@ -189,7 +199,11 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 				return nil, fmt.Errorf("anchor_inclusion: entry %d: %w", i, err)
 			}
 		}
+		listed = append(listed, cp.Checkpoint)
 		previous = cp
+	}
+	if repeatsSigned(listed) {
+		return nil, bad("lists one signed checkpoint twice")
 	}
 	// consistency_to_anchor binds the answer to the coverage anchor: null
 	// when the last entry is the anchor, else a proof to the anchor's
@@ -218,8 +232,11 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	if err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: the anchor: %w", err)
 	}
-	if anchorCp.LogID != previous.LogID || anchorCp.TreeSize <= previous.TreeSize {
+	if anchorCp.LogID != previous.LogID || !advances(previous.Checkpoint, anchorCp.Checkpoint) {
 		return nil, bad("does not reach an anchor that extends it")
+	}
+	if repeatsSigned(append(listed, anchorCp.Checkpoint)) {
+		return nil, bad("lists its anchor, which it does not end at")
 	}
 	octets, _ := hex.DecodeString(text)
 	if err := checkCLLConsistency(previous.commitment, anchorCp.commitment, octets); err != nil {

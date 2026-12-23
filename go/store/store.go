@@ -175,7 +175,7 @@ func (s *FileStore) PutCheckpoint(ctx context.Context, cp Checkpoint) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, held := range s.history {
-		if held.ID == cp.ID {
+		if checkpointKey(held) == checkpointKey(cp) {
 			return nil
 		}
 	}

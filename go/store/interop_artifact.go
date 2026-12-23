@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -144,6 +145,9 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 			}
 			head["derivation"], head["history"], declared = DerivationHistoryCard, history, historyFields
 		} else {
+			if repeatsSigned(chain) {
+				return builtArtifact{}, fmt.Errorf("%w: one signed checkpoint would be listed twice", ErrCorrupt)
+			}
 			list := make([]any, len(chain))
 			for i, cp := range chain {
 				list[i] = hex.EncodeToString(cp.Statement)
@@ -239,7 +243,9 @@ func checkpointsThrough(history []Checkpoint, anchor Checkpoint) []Checkpoint {
 		if cp.Entries <= anchor.Entries && cp.TreeSize <= anchor.TreeSize {
 			out = append(out, cp)
 		}
-		if cp.ID == anchor.ID {
+		// Two statements over one state share an ID: the anchor is the
+		// statement itself.
+		if cp.ID == anchor.ID && bytes.Equal(cp.Statement, anchor.Statement) {
 			break
 		}
 	}
@@ -258,11 +264,17 @@ func (b *Book) historyCard(ctx context.Context, chain []Checkpoint, anchor Check
 // historyEntries is the history of a card over chain, whose proofs src
 // builds under anchor.
 func historyEntries(ctx context.Context, src cllMaterialSource, chain []Checkpoint, anchor Checkpoint) ([]any, error) {
+	if repeatsSigned(chain) {
+		return nil, fmt.Errorf("%w: one signed checkpoint would be listed twice", ErrCorrupt)
+	}
 	var prover *cllProver
 	history := make([]any, len(chain))
 	for i, cp := range chain {
 		var consistency any
-		if i > 0 && chain[i-1].TreeSize < cp.TreeSize {
+		if i > 0 {
+			if !advances(chain[i-1], cp) {
+				return nil, fmt.Errorf("%w: checkpoint %d does not grow the log past checkpoint %d", ErrCorrupt, i, i-1)
+			}
 			if prover == nil {
 				var err error
 				if prover, err = src.cllProver(ctx, anchor); err != nil {

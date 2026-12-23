@@ -661,6 +661,7 @@ func verifyCheckpointChain(e Envelope, checkpointKey string) ([]byte, error) {
 	}
 	var previous signedCheckpoint
 	var last []byte
+	var listed []Checkpoint
 	for i, text := range statements {
 		raw, err := hex.DecodeString(text)
 		if err != nil {
@@ -671,7 +672,7 @@ func verifyCheckpointChain(e Envelope, checkpointKey string) ([]byte, error) {
 			return nil, fmt.Errorf("anchor_inclusion: checkpoint %d: %w", i, err)
 		}
 		if i > 0 {
-			if cp.LogID != previous.LogID || cp.TreeSize <= previous.TreeSize {
+			if cp.LogID != previous.LogID || !advances(previous.Checkpoint, cp.Checkpoint) {
 				return nil, fmt.Errorf("%w: anchor_inclusion: checkpoint %d does not extend the log", ErrInvalid, i)
 			}
 			if _, isCard := fields["history"]; isCard && (cp.prevSize != previous.TreeSize || cp.prevRoot != previous.Root) {
@@ -694,6 +695,10 @@ func verifyCheckpointChain(e Envelope, checkpointKey string) ([]byte, error) {
 		}
 		previous = cp
 		last = raw
+		listed = append(listed, cp.Checkpoint)
+	}
+	if repeatsSigned(listed) {
+		return nil, fmt.Errorf("%w: anchor_inclusion: one signed checkpoint is listed twice", ErrInvalid)
 	}
 	if err := checkFreshnessCommitted(e, previous.Checkpoint); err != nil {
 		return nil, err
