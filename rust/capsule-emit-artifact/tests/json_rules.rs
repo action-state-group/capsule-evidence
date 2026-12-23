@@ -15,3 +15,26 @@ fn nesting_past_128_levels_is_refused_and_duplicates_are_found_at_128() {
         .unwrap_err()
         .contains("duplicate"));
 }
+
+#[test]
+fn duplicate_keys_are_compared_decoded_and_per_object() {
+    for twice in [
+        r#"{"a":1,"\u0061":2}"#,
+        r#"{"x":{"a":1},"x":2}"#,
+        r#"[{"a\"b" : 1 , "a\"b":2}]"#,
+    ] {
+        assert!(
+            decode_strict_json(twice.as_bytes())
+                .unwrap_err()
+                .contains("duplicate"),
+            "{twice}"
+        );
+    }
+    for once in [
+        r#"[{"a":1},{"a":2}]"#,
+        r#"{"a":{"a":"a"},"b":["a","a"]}"#,
+        r#"{"a":"{\"a\":1,\"a\":2}","b":"}:","c\\":":"}"#,
+    ] {
+        decode_strict_json(once.as_bytes()).unwrap_or_else(|e| panic!("{once}: {e}"));
+    }
+}
