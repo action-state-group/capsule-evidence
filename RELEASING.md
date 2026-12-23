@@ -117,6 +117,13 @@ The module is `github.com/action-state-group/capsule-evidence/go`. An admin push
 release can only be withdrawn with a `retract` directive in a later version.
 CI on `main` covers the module's tests.
 
+Before the tag, fold into `CHANGELOG.md` every `changelog.d` fragment in the commit being
+tagged that is not there yet. The tag holds the whole tree, so the fold check counts each of
+them as released, including one for another package: list that one under `## Unreleased`.
+No Release · Prepare run does this for Go. Merge the fold, then tag the commit that has it and
+check it first with `python scripts/check_changelog_fold.py` after a local, unpushed tag
+(`git tag go/v<version> <commit>`, then `git tag -d` it if the check fails).
+
 The module used to be `github.com/action-state-group/capsule-emit/go`. Its last
 release is `go/v0.7.1`, which carries a `// Deprecated:` notice naming the new
 path (observed with `GOPROXY=direct`, `GOWORK=off` and an empty module cache:
