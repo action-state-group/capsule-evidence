@@ -327,9 +327,8 @@ fn the_cases_shared_with_go() {
             book.cut();
         }
         let facts = book.facts();
-        let names = |token: &str| case.stranger_answers.iter().any(|a| a == token);
         let asks = [
-            Ask::checkpoints_form(names("checkpoints"), names("checkpoint_range")),
+            Ask::checkpoints_form(&case.stranger_answers),
             Ask::HistoryCard,
         ];
         let node = Node::new();
@@ -855,5 +854,18 @@ fn a_report_serializes_as_gos_does() {
         for name in names.keys() {
             assert!(["check", "state", "detail", "records"].contains(&name.as_str()));
         }
+    }
+}
+
+#[test]
+fn only_checkpoint_range_alone_changes_the_checkpoints_form() {
+    for (answers, form) in [
+        (&[][..], Ask::Checkpoints),
+        (&["history_card/2"][..], Ask::Checkpoints),
+        (&["checkpoints"][..], Ask::Checkpoints),
+        (&["checkpoint_range", "checkpoints"][..], Ask::Checkpoints),
+        (&["checkpoint_range"][..], Ask::CheckpointRange),
+    ] {
+        assert_eq!(Ask::checkpoints_form(answers), form, "{answers:?}");
     }
 }
