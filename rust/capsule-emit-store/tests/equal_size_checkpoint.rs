@@ -317,3 +317,18 @@ fn a_reader_refuses_a_card_that_repeats_a_checkpoint() {
         .to_string();
     assert!(refusal.contains("listed twice"), "{refusal}");
 }
+
+/// The shared case: B1, B2, B1 again. The proof between two checkpoints of
+/// one size links them in either order, so only the whole list shows it.
+#[test]
+fn a_history_card_2_reader_refuses_a_repeat_anywhere() {
+    let case: Value =
+        serde_json::from_str(include_str!("fixtures/history-card-2-repeat.json")).unwrap();
+    let text = |member: &str| case[member].as_str().unwrap();
+    let mut card: Value = serde_json::from_str(text("card")).unwrap();
+    card["history"][2]["consistency_from_previous"] = Value::Null; // a later check's fault too
+    for card in [text("card").to_string(), card.to_string()] {
+        let refusal = check_history_card_2(card.as_bytes(), text("anchor")).expect_err("a repeat");
+        assert!(refusal.to_string().contains(text("finding")), "{refusal}");
+    }
+}

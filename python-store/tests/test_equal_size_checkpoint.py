@@ -206,3 +206,27 @@ def test_a_requester_refuses_a_repeat(monkeypatch, subject, derivation) -> None:
     sent = q.request_sent(request)
     statement = q.record_response(sent.record_id, reply.message, keys_of(r)).header.statement
     assert statement["outcome"] != "artifact", statement
+
+
+def test_a_history_card_2_reader_refuses_a_repeat_anywhere() -> None:
+    """The shared case: B1, B2, B1 again. The proof between two checkpoints of
+    one size links them in either order, so only the whole list shows it."""
+    case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
+                       / "fixtures" / "history-card-2-repeat.json").read_text())
+    card = json.loads(case["card"])
+    card["history"][2]["consistency_from_previous"] = None  # a later check's fault too
+    for text in (case["card"], json.dumps(card, separators=(",", ":"))):
+        with pytest.raises(eb.InvalidError, match=case["finding"]):
+            check_history_card_2(text.encode(), case["anchor"])
+
+
+def test_a_history_card_2_reader_reads_no_entry_past_an_early_finding() -> None:
+    # The first entry twice, then one nothing has verified: a checker that looks
+    # at every earlier entry stops at the second.
+    case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
+                       / "fixtures" / "history-card-2-repeat.json").read_text())
+    card = json.loads(case["card"])
+    one = card["history"][0]
+    card["history"] = [dict(one, position=0), dict(one, position=1), dict(one, position=2, checkpoint="00")]
+    with pytest.raises(eb.InvalidError):
+        check_history_card_2(json.dumps(card, separators=(",", ":")).encode(), case["anchor"])

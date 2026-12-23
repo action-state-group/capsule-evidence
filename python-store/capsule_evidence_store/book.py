@@ -2023,10 +2023,16 @@ def _signed_checkpoint(statement: bytes, pinned: str) -> Checkpoint:
 _LOWER_HEX = re.compile(r"(?:[0-9a-f]{2})+\Z")
 
 
+#: What a history_card/2 check can end in once every entry's checkpoint has
+#: passed succession (ER -05 §8.1.2 checks 5 to 7, or nothing).
+_AFTER_SUCCESSION = frozenset({None, "proof_invalid", "receipt_invalid", "anchor_mismatch"})
+
+
 def check_history_card_2(artifact: bytes, anchor: str, checkpoint_key: str | None = None) -> bytes:
     """A history_card/2 artifact: the card's members and nothing else, then
     the seven ordered checks of ER -03 §8.1.2 (agent-action-capsule's
-    ``check_history_card_2``), as Go's ``CheckHistoryCard2`` runs them.
+    ``check_history_card_2``), as Go's ``CheckHistoryCard2`` runs them, and
+    no signed checkpoint listed twice anywhere (ER -05 §8.1.2 check 4).
     ``anchor`` is the digest the response resolved; ``checkpoint_key`` the key
     every checkpoint must be signed by (None names the first checkpoint's,
     the reader's to judge). Which receipts count is the requester's policy.
@@ -2058,6 +2064,12 @@ def check_history_card_2(artifact: bytes, anchor: str, checkpoint_key: str | Non
         except InvalidError:
             key = ""
     finding = _check_card(card, anchor, [key])
+    # No signed checkpoint is listed twice anywhere: part of check 4, so it is
+    # reported before a later check's finding. The released checker does not yet
+    # look past the previous entry (agent-action-capsule#1090 does).
+    if finding in _AFTER_SUCCESSION \
+            and len({signed_octets(bytes.fromhex(entry["checkpoint"])) for entry in history}) != len(history):
+        finding = "checkpoint_not_successor"
     if finding is not None:
         raise bad(f"fails {finding}")
     return bytes.fromhex(history[-1]["checkpoint"])

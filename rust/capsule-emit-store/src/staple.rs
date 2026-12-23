@@ -438,6 +438,15 @@ pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleE
     check_history_card_2_with_keys(artifact, anchor, &[])
 }
 
+/// What a history_card/2 check can end in once every entry's checkpoint has
+/// passed succession (ER -05 §8.1.2 checks 5 to 7, or nothing).
+const AFTER_SUCCESSION: [Option<&str>; 4] = [
+    None,
+    Some("proof_invalid"),
+    Some("receipt_invalid"),
+    Some("anchor_mismatch"),
+];
+
 /// [`check_history_card_2`] for a card whose checkpoints are signed with
 /// ML-DSA-65 or ML-DSA-87: they verify only under one of `keys` trusted for
 /// their log (`evidence_request::cll_material::check_history_card_2_with_keys`).
@@ -532,10 +541,21 @@ pub fn check_history_card_2_with_keys(
         }
         _ => keyed(&crate::substrate::log_trusted_keys(keys)),
     };
-    match finding {
-        None => Ok(()),
-        Some(finding) => Err(bad(&format!("fails {finding}"))),
+    // No signed checkpoint is listed twice anywhere: part of check 4, so it is
+    // reported before a later check's finding. The released checker does not
+    // yet look past the previous entry (agent-action-capsule#1090 does).
+    let mut listed = std::collections::HashSet::new();
+    let repeated = AFTER_SUCCESSION.contains(&finding)
+        && members["history"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter_map(|e| hex::decode(e["checkpoint"].as_str()?).ok())
+            .any(|statement| !listed.insert(signed_octets(&statement)));
+    if let Some(finding) = repeated.then_some("checkpoint_not_successor").or(finding) {
+        return Err(bad(&format!("fails {finding}")));
     }
+    Ok(())
 }
 
 /// Whether `proof` (consistency-proof octets, deterministic CBOR) shows
