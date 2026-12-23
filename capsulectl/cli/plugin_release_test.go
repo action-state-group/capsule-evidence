@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -471,6 +472,12 @@ func TestVerifyARealRelease(t *testing.T) {
 }
 
 func TestPluginInstallKeepsWhatItCouldNotPutBack(t *testing.T) {
+	for name, cause := range map[string]error{"disk full": errors.New("disk full"), "the kept file is gone": fs.ErrNotExist} {
+		t.Run(name, func(t *testing.T) { keepsWhatItCouldNotPutBack(t, cause) })
+	}
+}
+
+func keepsWhatItCouldNotPutBack(t *testing.T, cause error) {
 	_, root := installHome(t)
 	require.NoError(t, os.MkdirAll(root, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-acme"), plainPlugin("acme", "old"), 0o755))
@@ -479,7 +486,7 @@ func TestPluginInstallKeepsWhatItCouldNotPutBack(t *testing.T) {
 	t.Cleanup(func() { releaseRename = rename })
 	releaseRename = func(r *os.Root, from, to string) error {
 		if to == "capsulectl-deal" || strings.Contains(from, "/.old/") {
-			return errors.New("disk full")
+			return cause
 		}
 		return rename(r, from, to)
 	}

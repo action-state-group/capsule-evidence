@@ -577,11 +577,15 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 			s := done[i]
 			var back error
 			if s.kept == "" {
-				back = r.Remove(s.path)
+				// Already gone is as good as removed; an old file that is
+				// not there to put back is not.
+				if back = r.Remove(s.path); errors.Is(back, fs.ErrNotExist) {
+					back = nil
+				}
 			} else {
 				back = releaseRename(r, s.kept, s.path)
 			}
-			if back != nil && !errors.Is(back, fs.ErrNotExist) {
+			if back != nil {
 				failed = errors.Join(failed, fmt.Errorf("%s could not be put back: %w", filepath.Join(root, s.path), back))
 			}
 		}
