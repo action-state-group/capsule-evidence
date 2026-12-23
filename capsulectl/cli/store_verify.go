@@ -84,7 +84,9 @@ func verifyWholeStore(c *cobra.Command, p Profile) (result error) {
 		Developer: "capsulectl", BookID: p.LogID, Operator: p.Operator,
 		Substrate: substrate, Originals: held, Signer: signer,
 	})
-	if errors.Is(err, evidencestore.ErrCorrupt) || errors.Is(err, artifact.ErrCorrupt) {
+	// These name the first record that fails; any of them is the store's failure.
+	if errors.Is(err, evidencestore.ErrCorrupt) || errors.Is(err, evidencestore.ErrInvalid) ||
+		errors.Is(err, artifact.ErrCorrupt) || errors.Is(err, artifact.ErrInvalid) {
 		return Hint(ErrConflict, "the store failed verification; nothing was changed: "+err.Error())
 	}
 	return err

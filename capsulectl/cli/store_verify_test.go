@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -44,7 +45,7 @@ func TestStoreVerify(t *testing.T) {
 			assert.Contains(t, out, "verified")
 		} else {
 			require.Error(t, err, out)
-			assert.Contains(t, out+err.Error(), want)
+			assert.Contains(t, out+SafeError(err), want)
 		}
 		assert.Equal(t, before, journals(t, database), "verify changes nothing")
 	}
@@ -67,6 +68,9 @@ func TestStoreVerify(t *testing.T) {
 	originals := filepath.Join(database, JSONLArtifactFile)
 	damage(t, originals, "original of record 1", func(s string) string {
 		return strings.Replace(s, `"content":"`, `"content":"AAAA`, 1)
+	})
+	damage(t, originals, "original of record 1", func(s string) string {
+		return regexp.MustCompile(`"content":"[^"]*"`).ReplaceAllString(s, `"content":null`)
 	})
 	damage(t, records, "is torn", func(s string) string { return s + `{"seq":9` })
 	// A torn log says what to run.
