@@ -4,6 +4,12 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.8 — 2026-12-22
+
+### Removed (python-store): the `history_card/1` and `standard_history/1` staple builders ([#1096](https://github.com/action-state-group/capsule-evidence/pull/1096))
+
+Breaking for a host that builds one. `staple` accepts only `history_card/2`, and `Cadence.history_card` is removed: call `staple(book, "history_card/2")` instead. `check_staple` still reads the `history_card/1` and `standard_history/1` staples already issued, and a book still answers a signed request for either.
+
 ## 0.0.7 — 2026-12-18
 
 ### Fixed (python-store): `read_checkpoint` reads the unsigned unprotected header as sent, as checkpointed-local-log Go v0.10.0 does
