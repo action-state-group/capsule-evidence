@@ -2023,6 +2023,13 @@ def _signed_checkpoint(statement: bytes, pinned: str) -> Checkpoint:
 _LOWER_HEX = re.compile(r"(?:[0-9a-f]{2})+\Z")
 
 
+#: The history_card/2 findings ER -05 §8.1.2 reaches before succession.
+_BEFORE_SUCCESSION = frozenset({
+    "card_malformed", "window_out_of_range", "positions_not_increasing_from_zero", "position_missing",
+    "position_unexpected", "checkpoint_invalid", "first_checkpoint_has_predecessor", "checkpoint_shrinks",
+})
+
+
 def check_history_card_2(artifact: bytes, anchor: str, checkpoint_key: str | None = None) -> bytes:
     """A history_card/2 artifact: the card's members and nothing else, then
     the seven ordered checks of ER -03 §8.1.2 (agent-action-capsule's
@@ -2059,12 +2066,14 @@ def check_history_card_2(artifact: bytes, anchor: str, checkpoint_key: str | Non
         except InvalidError:
             key = ""
     finding = _check_card(card, anchor, [key])
+    # No signed checkpoint is listed twice anywhere: part of check 4, so it is
+    # reported before a later check's finding. The released checker does not yet
+    # look past the previous entry (agent-action-capsule#1090 does).
+    if finding not in _BEFORE_SUCCESSION \
+            and len({signed_octets(bytes.fromhex(entry["checkpoint"])) for entry in history}) != len(history):
+        finding = "checkpoint_not_successor"
     if finding is not None:
         raise bad(f"fails {finding}")
-    # The released checker does not yet look past the previous entry
-    # (agent-action-capsule#1090 does).
-    if len({signed_octets(bytes.fromhex(entry["checkpoint"])) for entry in history}) != len(history):
-        raise bad("fails checkpoint_not_successor")
     return bytes.fromhex(history[-1]["checkpoint"])
 
 

@@ -325,7 +325,10 @@ fn a_history_card_2_reader_refuses_a_repeat_anywhere() {
     let case: Value =
         serde_json::from_str(include_str!("fixtures/history-card-2-repeat.json")).unwrap();
     let text = |member: &str| case[member].as_str().unwrap();
-    let refusal =
-        check_history_card_2(text("card").as_bytes(), text("anchor")).expect_err("a repeat");
-    assert!(refusal.to_string().contains(text("finding")), "{refusal}");
+    let mut card: Value = serde_json::from_str(text("card")).unwrap();
+    card["history"][2]["consistency_from_previous"] = Value::Null; // a later check's fault too
+    for card in [text("card").to_string(), card.to_string()] {
+        let refusal = check_history_card_2(card.as_bytes(), text("anchor")).expect_err("a repeat");
+        assert!(refusal.to_string().contains(text("finding")), "{refusal}");
+    }
 }

@@ -438,6 +438,18 @@ pub fn check_history_card_2(artifact: &[u8], anchor: &str) -> Result<(), StapleE
     check_history_card_2_with_keys(artifact, anchor, &[])
 }
 
+/// The history_card/2 findings ER -05 §8.1.2 reaches before succession.
+const BEFORE_SUCCESSION: [&str; 8] = [
+    "card_malformed",
+    "window_out_of_range",
+    "positions_not_increasing_from_zero",
+    "position_missing",
+    "position_unexpected",
+    "checkpoint_invalid",
+    "first_checkpoint_has_predecessor",
+    "checkpoint_shrinks",
+];
+
 /// [`check_history_card_2`] for a card whose checkpoints are signed with
 /// ML-DSA-65 or ML-DSA-87: they verify only under one of `keys` trusted for
 /// their log (`evidence_request::cll_material::check_history_card_2_with_keys`).
@@ -532,21 +544,19 @@ pub fn check_history_card_2_with_keys(
         }
         _ => keyed(&crate::substrate::log_trusted_keys(keys)),
     };
-    if let Some(finding) = finding {
-        return Err(bad(&format!("fails {finding}")));
-    }
-    // No signed checkpoint is listed twice anywhere (ER -05 §8.1.2 check 4);
-    // the released checker does not yet look past the previous entry
-    // (agent-action-capsule#1090 does).
+    // No signed checkpoint is listed twice anywhere: part of check 4, so it is
+    // reported before a later check's finding. The released checker does not
+    // yet look past the previous entry (agent-action-capsule#1090 does).
     let mut listed = std::collections::HashSet::new();
-    for entry in members["history"].as_array().map_or(&[][..], Vec::as_slice) {
-        let statement = entry["checkpoint"]
-            .as_str()
-            .and_then(|h| hex::decode(h).ok())
-            .ok_or_else(|| bad("fails checkpoint_invalid"))?;
-        if !listed.insert(signed_octets(&statement)) {
-            return Err(bad("fails checkpoint_not_successor"));
-        }
+    let repeated = !finding.is_some_and(|f| BEFORE_SUCCESSION.contains(&f))
+        && members["history"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter_map(|e| hex::decode(e["checkpoint"].as_str()?).ok())
+            .any(|statement| !listed.insert(signed_octets(&statement)));
+    if let Some(finding) = repeated.then_some("checkpoint_not_successor").or(finding) {
+        return Err(bad(&format!("fails {finding}")));
     }
     Ok(())
 }

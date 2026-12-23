@@ -213,5 +213,8 @@ def test_a_history_card_2_reader_refuses_a_repeat_anywhere() -> None:
     one size links them in either order, so only the whole list shows it."""
     case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
                        / "fixtures" / "history-card-2-repeat.json").read_text())
-    with pytest.raises(eb.InvalidError, match=case["finding"]):
-        check_history_card_2(case["card"].encode(), case["anchor"])
+    card = json.loads(case["card"])
+    card["history"][2]["consistency_from_previous"] = None  # a later check's fault too
+    for text in (case["card"], json.dumps(card, separators=(",", ":"))):
+        with pytest.raises(eb.InvalidError, match=case["finding"]):
+            check_history_card_2(text.encode(), case["anchor"])
