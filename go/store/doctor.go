@@ -176,11 +176,18 @@ func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding,
 	// never asked to issue one.
 	one := uint64(1)
 	coverage := Coverage{MinFreshness: &Freshness{Size: &one}}
+	// The checkpoints ask is the form the policy advertises to a stranger: a
+	// node whose log is too long for the whole list names checkpoint_range
+	// instead (ER -03 §8.1.3), and is asked for the first checkpoint.
+	checkpoints := Subject{Kind: SubjectCheckpoints}
+	if pack != nil && !pack.answers(RelationshipStranger, string(SubjectCheckpoints)) && pack.answers(RelationshipStranger, string(SubjectCheckpointRange)) {
+		checkpoints = Subject{Kind: SubjectCheckpointRange, Range: [2]uint64{0, 0}}
+	}
 	for _, ask := range []struct {
 		check, token string
 		request      EvidenceRequest
 	}{
-		{DoctorProbeCheckpoints, string(SubjectCheckpoints), EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: coverage}},
+		{DoctorProbeCheckpoints, string(checkpoints.Kind), EvidenceRequest{Subject: checkpoints, Coverage: coverage}},
 		{DoctorProbeHistoryCard, DerivationHistoryCard2, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Derivation: DerivationHistoryCard2, Coverage: coverage}},
 	} {
 		if pack != nil && !pack.answers(RelationshipStranger, ask.token) {
@@ -550,7 +557,7 @@ func witnessed(latest *Checkpoint, deliveries []DoctorWitness) DoctorFinding {
 // It records nothing.
 func (t probeTarget) probe(ctx context.Context, send DoctorTransport, check string, req EvidenceRequest) (DoctorFinding, error) {
 	f := DoctorFinding{Check: check, State: DoctorStateMismatch}
-	asked := "checkpoints"
+	asked := string(req.Subject.Kind)
 	if req.Derivation != "" {
 		asked = req.Derivation
 	}
