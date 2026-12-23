@@ -80,4 +80,6 @@ func TestIndexedRefusesAnIndexWhoseJournalIsTheStore(t *testing.T) {
 	require.ErrorIs(t, linked, artifact.ErrInvalid)
 	_, err := NewIndexed(filepath.Join(dir, "data-journal"), filepath.Join(dir, "data"), "ns", nil, artifact.AnySigner())
 	require.ErrorIs(t, err, artifact.ErrInvalid)
+	_, err = NewIndexed(filepath.Join(dir, "data-journal"), filepath.Join(dir, "data")+"/", "ns", nil, artifact.AnySigner())
+	require.ErrorIs(t, err, artifact.ErrInvalid)
 }

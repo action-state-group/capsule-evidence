@@ -218,7 +218,7 @@ func (s *readOnlyStore) matchesLog(ctx context.Context, log Substrate) error {
 			return err
 		}
 		if len(entries) == 0 {
-			return nil
+			return fmt.Errorf("%w: stored record %s is not in the log", ErrCorrupt, records[after].RecordID)
 		}
 		for _, entry := range entries {
 			if entry.Seq > uint64(len(records)) {

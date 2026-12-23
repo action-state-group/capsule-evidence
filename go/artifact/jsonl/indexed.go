@@ -41,6 +41,10 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	if err != nil {
 		return nil, err
 	}
+	// Checked and opened under one spelling ("x/" is x).
+	if indexPath != "" {
+		indexPath = filepath.Clean(indexPath)
+	}
 	// SQLite creates and deletes files of these names beside its database.
 	if slices.ContainsFunc([]string{"", "-journal", "-wal", "-shm"}, func(suffix string) bool { return sameFile(path, indexPath+suffix) }) {
 		return nil, fmt.Errorf("%w: the index path is the store's file", artifact.ErrInvalid)
