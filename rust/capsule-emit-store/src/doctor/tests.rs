@@ -596,24 +596,32 @@ fn a_tampered_card_a_made_up_reason_and_a_dead_transport_are_mismatches() {
 }
 
 #[test]
-fn checkpoints_unreadable_after_the_answer_are_not_checked() {
+fn an_unreadable_log_is_no_answer_and_unreadable_after_it_is_not_checked() {
     let node = Node::new();
-    let mut unread = 0;
+    // Checkpoints signed by another key than the answers, so a default key
+    // lost to a failed read would show as a mismatch.
+    let mut seen = Vec::new();
     for reads in 0..8 {
         let mut book = Mem::with(2, true);
         let facts = book.facts();
         book.reads.set(Some(reads));
         let found = probe(&facts, &[Ask::Checkpoints], |ask| node.ask(&mut book, ask));
-        assert!(
-            !found[0].detail.contains("there is no checkpoint"),
-            "{reads}"
-        );
-        if found[0].detail.contains("the checkpoints cannot be read") {
-            assert_eq!(found[0].state, STATE_NOT_CHECKED);
-            unread += 1;
+        let f = &found[0];
+        match f.state {
+            STATE_MATCH => {}
+            STATE_NOT_CHECKED => {
+                assert!(f.detail.contains("cannot be read"), "{reads}: {}", f.detail)
+            }
+            _ => assert!(f.detail.contains("did not answer"), "{reads}: {}", f.detail),
         }
+        seen.push(f.state);
     }
-    assert!(unread > 0);
+    assert_eq!(
+        seen[0], STATE_MISMATCH,
+        "respond itself cannot read the log"
+    );
+    assert!(seen.contains(&STATE_NOT_CHECKED), "{seen:?}");
+    assert_eq!(seen.last(), Some(&STATE_MATCH), "{seen:?}");
 }
 
 #[test]

@@ -29,7 +29,7 @@ use crate::ask::{Book, PROFILE_ID};
 use crate::respond::{preview, respond, RespondOptions, Responder, ResponderPolicy, SharePolicy};
 use crate::staple::{check_history_card_2_with_keys, consistency_holds};
 use crate::store::CheckpointedLog;
-use crate::substrate::{verify_statement, SubstrateError, TrustedCheckpointKey};
+use crate::substrate::{verify_statement, StatedCheckpoint, SubstrateError, TrustedCheckpointKey};
 
 /// Every record is sealed by the node's own signer.
 pub const SELF_ATTESTED: &str = "self_attested";
@@ -727,11 +727,11 @@ fn nonce() -> String {
 }
 
 fn anchor_digests(log: &dyn CheckpointedLog) -> Result<Vec<String>, SubstrateError> {
-    Ok(log
-        .stated_checkpoints()?
-        .iter()
-        .map(answer::anchor_digest)
-        .collect())
+    Ok(anchor_digests_of(&log.stated_checkpoints()?))
+}
+
+fn anchor_digests_of(checkpoints: &[StatedCheckpoint]) -> Vec<String> {
+    checkpoints.iter().map(answer::anchor_digest).collect()
 }
 
 /// Ask `ask` of this crate's own responder, in process, as a stranger, and
@@ -767,9 +767,18 @@ pub fn ask_responder<B: Book + CheckpointedLog>(
         authenticated_requester: None,
         policy: policy.clone(),
     };
-    let reply = respond(book, &own, &request, Binding::Json, &opts);
-    let anchors = match anchor_digests(book) {
-        Ok(anchors) => anchors,
+    let (reply, _) = match respond(book, &own, &request, Binding::Json, &opts) {
+        Ok(answered) => answered,
+        Err(e) => {
+            return Answer {
+                outcome: Outcome::Unanswered { why: e.to_string() },
+                anchors: anchor_digests(book).unwrap_or_default(),
+            }
+        }
+    };
+    // One read gives the anchors and the default checkpoint key.
+    let checkpoints = match book.stated_checkpoints() {
+        Ok(checkpoints) => checkpoints,
         Err(e) => {
             return Answer {
                 outcome: Outcome::Unread { why: e.to_string() },
@@ -777,30 +786,27 @@ pub fn ask_responder<B: Book + CheckpointedLog>(
             }
         }
     };
-    let outcome = match reply {
-        Err(e) => Outcome::Unanswered { why: e.to_string() },
-        Ok((reply, _)) => {
-            let signer = keys
-                .signer
-                .unwrap_or_else(|| responder.signer.verifying_key());
-            let checkpoint = keys
-                .checkpoint
-                .clone()
-                .or_else(|| {
-                    let latest = book.stated_checkpoints().ok()?.pop()?;
-                    let read = verify_statement(&latest.statement, &keys.trusted);
-                    read.verified.decoded.map(|cp| cp.key_id)
-                })
-                .unwrap_or_else(|| hex::encode(signer.to_bytes()));
-            let pins = Pins {
-                signer,
-                checkpoint,
-                trusted: &keys.trusted,
-            };
-            verify_reply(ask, &request, &reply, &pins)
-        }
+    let signer = keys
+        .signer
+        .unwrap_or_else(|| responder.signer.verifying_key());
+    let checkpoint = keys
+        .checkpoint
+        .clone()
+        .or_else(|| {
+            let latest = checkpoints.last()?;
+            let read = verify_statement(&latest.statement, &keys.trusted);
+            read.verified.decoded.map(|cp| cp.key_id)
+        })
+        .unwrap_or_else(|| hex::encode(signer.to_bytes()));
+    let pins = Pins {
+        signer,
+        checkpoint,
+        trusted: &keys.trusted,
     };
-    Answer { outcome, anchors }
+    Answer {
+        outcome: verify_reply(ask, &request, &reply, &pins),
+        anchors: anchor_digests_of(&checkpoints),
+    }
 }
 
 struct Pins<'a> {
