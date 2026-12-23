@@ -1290,7 +1290,7 @@ func TestThePrintedFixRunsAsPastedWithASpaceInHome(t *testing.T) {
 	msg := SafeError(err)
 	assert.Contains(t, msg, want, "dispatch prints the same fix")
 
-	fix := msg[strings.Index(msg, "fix: ")+len("fix: "):]
+	fix := msg[strings.Index(msg, "the person runs: ")+len("the person runs: "):]
 	require.NoError(t, exec.Command("/bin/sh", "-c", fix).Run(), fix)
 	out, err = invoke(t, "", "acme", "again")
 	require.NoError(t, err, out)
@@ -1487,5 +1487,58 @@ func TestAnUnknownVerbThroughTheRealLauncherListsTheVerbs(t *testing.T) {
 		assert.Equal(t, 2, ExitCode(err), out)
 		assert.Contains(t, out, "capsulectl presentation commands: build, list;")
 		assert.NotContains(t, out, "plugin install")
+	}
+}
+
+// A refusal for a folder that is not capsulectl's own tells an agent to ask the
+// person first; one for its own folders gives the command alone (#1130).
+func TestWritableRefusalAsksBeforeThePersonsFolders(t *testing.T) {
+	home, root := installHome(t)
+	_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", ""))
+	require.NoError(t, err)
+	const ask = "ask them before running this"
+	refusal := func() string {
+		_, err := invoke(t, "", "acme")
+		require.ErrorIs(t, err, ErrInput)
+		return SafeError(err)
+	}
+	writable := func(dir string) (string, func()) {
+		info, err := os.Stat(dir)
+		require.NoError(t, err)
+		require.NoError(t, os.Chmod(dir, info.Mode().Perm()|0o020))
+		real := resolved(t, dir)
+		return "chmod go-w " + shellQuote(real), func() { require.NoError(t, os.Chmod(dir, info.Mode().Perm())) }
+	}
+
+	command, undo := writable(home)
+	msg := refusal()
+	assert.Contains(t, msg, ask)
+	assert.True(t, strings.HasSuffix(msg, "the person runs: "+command), "nothing follows the command: %s", msg)
+	undo()
+
+	own := filepath.Dir(root)
+	command, undo = writable(own)
+	msg = refusal()
+	assert.Contains(t, msg, "); fix: "+command)
+	assert.NotContains(t, msg, ask)
+	_, undoHome := writable(home)
+	assert.Contains(t, refusal(), ask, "one folder of the person's is enough")
+	undoHome()
+	undo()
+
+	// A program folder that links elsewhere is not the program's own: the
+	// program root itself, and the folder below it.
+	for _, c := range []struct{ link, writable string }{{own, "."}, {root, ".."}} {
+		elsewhere := filepath.Join(t.TempDir(), "outer", "shared")
+		require.NoError(t, os.MkdirAll(filepath.Dir(elsewhere), 0o755))
+		require.NoError(t, os.Rename(c.link, elsewhere))
+		require.NoError(t, os.Symlink(elsewhere, c.link))
+		command, undo := writable(filepath.Join(elsewhere, c.writable))
+		msg := refusal()
+		assert.Contains(t, msg, ask, c.link)
+		assert.True(t, strings.HasSuffix(msg, command), msg)
+		undo()
+		require.NoError(t, os.Remove(c.link))
+		require.NoError(t, os.Rename(elsewhere, c.link))
 	}
 }
