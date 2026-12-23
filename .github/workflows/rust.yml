@@ -78,6 +78,18 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      # A feature of a normal dependency reaches every consumer of the crate,
+      # and `unbounded_depth` lifts serde_json's nesting limit in their parsers.
+      - name: No published crate turns on serde_json/unbounded_depth
+        run: |
+          for crate in capsule-evidence capsule-evidence-artifact capsule-evidence-store; do
+            tree=$(cargo tree --locked -p "$crate" --all-features -e normal,features -i serde_json)
+            if grep -q unbounded_depth <<< "$tree"; then
+              echo "::error::$crate turns on serde_json/unbounded_depth"
+              exit 1
+            fi
+          done
+
       - name: Tests (includes the pinned conformance vectors and the byte-parity fixture)
         run: cargo test --locked
 
