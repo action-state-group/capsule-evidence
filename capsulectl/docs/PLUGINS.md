@@ -283,7 +283,9 @@ fails when the profile's plugin is the one refused.
 
 Any refusal before the rename leaves the destination unchanged and removes
 the temporary file. A killed install can leave a `.install-*` file behind.
-It is inert, and `plugin ls` lists it under `interrupted_installs`.
+It is never run, and `plugin ls` lists it under `interrupted_installs`; a
+`.install-*.d` directory may hold the files a killed release install had
+replaced, under `.old`.
 
 **Install from a release.** `plugin install NAME... --release TAG` (or
 `--all`: every plugin the release has for this machine) needs no `gh`. It
@@ -315,7 +317,9 @@ reads the release over HTTPS from GitHub, with no account or token.
    passed, and a failure puts the old ones back; if one cannot be put back,
    the error says where the previous files are kept. Each file is replaced in
    one step, but a command started meanwhile can see some plugins new and
-   some old. A machine that loses power in the middle is not covered.
+   some old. A run that is killed, or a machine that loses power, in the middle
+   leaves some of each: run the install again. The previous files are then in
+   `.install-*.d/.old` in the plugin root.
 
 `plugin install` and `plugin remove` hold one lock in the plugin root, so two
 runs never change it together.

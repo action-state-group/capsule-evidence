@@ -564,8 +564,8 @@ func (e *notPutBack) Unwrap() error { return e.err }
 // swapStaged renames every staged file over its destination, keeping a link
 // to the old one, and puts them all back if any step fails. Each destination
 // holds the old file or the new one at every moment; a reader can see some new
-// and some old while it runs. A machine that loses power between two renames
-// is not covered.
+// and some old while it runs. A run that is killed or loses power between two
+// renames leaves some of each, with the old files in the stage's .old.
 func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 	for _, p := range files {
 		if err := checkDestination(r, root, p); err != nil {
