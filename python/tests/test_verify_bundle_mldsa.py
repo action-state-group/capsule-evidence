@@ -8,9 +8,9 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from failure_object import text_before
 from test_evidence_file import build_bundle
 
-from failure_object import text_before
 from capsule_evidence.cli import main
 from capsule_evidence.evidence_file import Check, RecordCheck, _named_by_records, check_evidence_file
 from capsule_evidence.keys import cose_keys, load_public_key

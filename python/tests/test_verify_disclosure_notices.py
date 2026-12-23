@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import pytest
 from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM
+from failure_object import text_before
 from test_disclose import (  # noqa: F401 - pytest fixtures
     _clean_witness_state,
     stub_ts,
@@ -15,7 +16,6 @@ from test_disclose import (  # noqa: F401 - pytest fixtures
     valid_disclosure,
 )
 
-from failure_object import text_before
 from capsule_evidence.cli import main
 from capsule_evidence.disclose import verify_disclosure, verify_disclosure_detailed
 from capsule_evidence.record_proof import verify_record_proof, verify_record_proof_detailed

@@ -18,6 +18,7 @@ from ._locator import display
 # The built-in wording's sentences for the two requirement codes used here
 # (capsulectl/cli/assets/wording/capsulectl-en.json, say.error.cause.*).
 _REASONS = {
+    "input": "Something in the request was not right.",
     "partial": "Part of it could not be checked.",
     "other": "Something went wrong on this device.",
 }
@@ -32,7 +33,42 @@ def cannot_open(exc: BaseException) -> bool:
     if isinstance(exc, sqlite3.Error):
         text = str(exc).lower()
         return "unable to open database file" in text or "database is locked" in text
-    return type(exc).__module__.split(".")[0] in _SERVER_DRIVERS and type(exc).__name__ == "OperationalError"
+    if type(exc).__module__.split(".")[0] not in _SERVER_DRIVERS or type(exc).__name__ != "OperationalError":
+        return False
+    return not _refused_login(exc)
+
+
+def _refused_login(exc: BaseException) -> bool:
+    """A server that turned the login down: the same command is turned down
+    again."""
+    if exc.args and exc.args[0] in (1044, 1045):  # MySQL: access denied
+        return True
+    if str(getattr(exc, "sqlstate", None) or "").startswith("28"):
+        return True
+    text = str(exc).lower()
+    return "authentication failed" in text or "access denied" in text
+
+
+def usage() -> dict[str, Any]:
+    """The object for a ``verify`` command line that was not accepted (exit 2)."""
+    return {
+        "spec_version": "capsule-cli-result/v1",
+        "error_class": "invalid_input",
+        "requirement": "input",
+        "reason": _REASONS["input"],
+        "retryable": False,
+        "available_actions": [],
+    }
+
+
+def locked_or_unreachable(exc: BaseException) -> bool:
+    """For a ``SqlLedgerError``: the ledger stayed locked, or could not be
+    opened for a reason :func:`cannot_open` knows."""
+    from .sql_ledger import ContendedError, OpenError
+
+    if isinstance(exc, ContendedError):
+        return True
+    return isinstance(exc, OpenError) and exc.__context__ is not None and cannot_open(exc.__context__)
 
 
 def again(path: str, require_signature: bool, public_key_files: list[str]) -> str | None:

@@ -1271,8 +1271,21 @@ def _bookkeeping_lines(path: str, keys: list[bytes]) -> tuple[list[str], bool]:
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
+    from .sql_ledger import SqlLedgerError
+
     args.outcome = verify_failure.Outcome()
-    code = _run_verify(args)
+    try:
+        code = _run_verify(args)
+    except SqlLedgerError as exc:
+        # ``main`` says it on stderr and exits 1.
+        args.outcome.error = f"capsule-evidence verify: {exc}"
+        if verify_failure.locked_or_unreachable(exc):
+            args.outcome.retryable = True
+            args.outcome.action = verify_failure.again(
+                args.store_path, args.require_signature, args.public_key_files
+            )
+        print(json.dumps(args.outcome.fields(1)))
+        raise
     if code and not args.outcome.merged:
         # Last, after whatever the run already printed.
         print(json.dumps(args.outcome.fields(code)))
@@ -2157,7 +2170,13 @@ def main(argv: list[str] | None = None) -> int:
     from .sql_ledger import SqlLedgerError
 
     parser = _build_parser()
-    args = parser.parse_args(argv)
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:
+        given = sys.argv[1:] if argv is None else argv
+        if exc.code == 2 and list(given[:1]) == ["verify"]:
+            print(json.dumps(verify_failure.usage()))
+        raise
     try:
         return _dispatch(parser, args)
     except SqlLedgerError as exc:  # a message that never holds a database URL

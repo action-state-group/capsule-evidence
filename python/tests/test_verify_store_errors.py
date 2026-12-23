@@ -10,8 +10,8 @@ import sqlite3
 
 import pytest
 from cll.log import CorruptError as LogCorruptError
-
 from failure_object import text_before
+
 from capsule_evidence import cli, seal, signing, sql_ledger_read
 from capsule_evidence.keys import public_key_path
 from capsule_evidence.sql_ledger import SqlLedger

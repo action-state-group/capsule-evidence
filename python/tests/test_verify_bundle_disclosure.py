@@ -6,8 +6,8 @@ from __future__ import annotations
 import json
 
 import pytest
-
 from failure_object import text_before
+
 import capsule_evidence
 from capsule_evidence.cli import main
 

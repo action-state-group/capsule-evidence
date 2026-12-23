@@ -2,12 +2,13 @@
 non-zero (capsule-evidence#1155)."""
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from capsule_evidence import cli, seal, verify_failure
+from capsule_evidence import cli, seal, sql_ledger, verify_failure
 
 SCHEMA = Path(__file__).parents[2] / "capsulectl" / "schemas" / "capsule-cli-result-v1.json"
 
@@ -54,6 +55,7 @@ def test_a_ledger_that_verifies_prints_no_object(ledger, capsys):
     assert "capsule-cli-result" not in out
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
 def test_an_unopenable_ledger_offers_the_same_command(ledger, capsys):
     db = ledger / "ledger.db"
     db.chmod(0)
@@ -139,3 +141,34 @@ def test_a_server_that_cannot_be_reached_is_retryable():
     exc = type("OperationalError", (Exception,), {"__module__": "psycopg.errors"})()
     assert verify_failure.cannot_open(exc)
     assert not verify_failure.cannot_open(sqlite3.DatabaseError("database disk image is malformed"))
+
+
+@pytest.mark.parametrize("args", [["verify"], ["verify", "--store", "a", "--bundle", "b"]])
+def test_a_command_line_that_is_not_accepted(capsys, args):
+    with pytest.raises(SystemExit) as raised:
+        cli.main(args)
+    assert raised.value.code == 2
+    value = failure(capsys.readouterr().out)
+    assert (value["error_class"], value["requirement"], value["retryable"]) == ("invalid_input", "input", False)
+
+
+@pytest.mark.parametrize(
+    ("error", "retryable"),
+    [(sql_ledger.ContendedError("busy"), True), (sql_ledger.OpenError("no ledger in x"), False)],
+)
+def test_a_sql_ledger_error_still_prints_the_object(ledger, capsys, monkeypatch, error, retryable):
+    def refuse(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(cli, "_checkpoint_line", refuse)
+    code, out = run(capsys, "--store", "ledger")
+    assert code == 1
+    value = failure(out)
+    assert value["retryable"] is retryable
+    assert bool(value["available_actions"]) is retryable
+
+
+def test_a_server_that_refused_the_login_is_not_retryable():
+    error = type("OperationalError", (Exception,), {"__module__": "pymysql.err"})
+    assert not verify_failure.cannot_open(error(1045, "Access denied"))
+    assert verify_failure.cannot_open(error(2003, "Can't connect"))

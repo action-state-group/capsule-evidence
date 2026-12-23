@@ -14,10 +14,10 @@ import cbor2
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from failure_object import text_before
 from scitt_cose.cose_sign1 import sign_sign1
 from test_sql_ledger_read import _copy
 
-from failure_object import text_before
 import capsule_evidence
 from capsule_evidence.artifact.record import ENTRY, Record
 from capsule_evidence.cli import main
