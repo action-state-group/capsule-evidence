@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,8 +121,9 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 			"subject": map[string]any{"checkpoints": nil}, "window": 8}, last)
 		return CheckHistoryCard2(card.Artifact, last)
 	}
-	assert.ErrorContains(t, card2Of(a, b1, b1), "does not extend")
-	assert.NoError(t, card2Of(a, b1, b2, later[0], b2))
+	assert.ErrorContains(t, card2Of(a, b1, b1), "checkpoint_not_successor")
+	assert.ErrorContains(t, card2Of(a, b1, b2, later[0], b2), "checkpoint_not_successor", "a repeat further on")
+	assert.NoError(t, card2Of(a, b1, b2, later[0]))
 
 	proofs, err := log.cllProver(ctx, b2)
 	require.NoError(t, err)
@@ -283,4 +285,37 @@ func TestSharedShelfEqualCheckpoints(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, v.Rows, got)
+}
+
+// The shared card with one checkpoint listed again further on, and the order
+// of its finding among the card's others.
+func TestSharedHistoryCard2Repeat(t *testing.T) {
+	data, err := os.ReadFile("../../rust/capsule-emit-store/tests/fixtures/history-card-2-repeat.json")
+	require.NoError(t, err)
+	var v struct {
+		Anchor  string `json:"anchor"`
+		Finding string `json:"finding"`
+		Card    string `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	assert.ErrorContains(t, CheckHistoryCard2([]byte(v.Card), v.Anchor), "fails "+v.Finding)
+
+	// check makes card's members what change leaves and returns the finding.
+	check := func(anchor string, change func(card map[string]any, history []any)) error {
+		var card map[string]any
+		require.NoError(t, json.Unmarshal([]byte(v.Card), &card))
+		change(card, card["history"].([]any))
+		octets, err := json.Marshal(card)
+		require.NoError(t, err)
+		return CheckHistoryCard2(octets, anchor)
+	}
+	last := func(history []any) map[string]any { return history[len(history)-1].(map[string]any) }
+	// The repeat comes before what checks 5 to 7 find.
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { last(h)["consistency_from_previous"] = "00" }), v.Finding, "proof")
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { last(h)["receipts"] = []any{map[string]any{}} }), v.Finding, "receipt")
+	other := "sha256:" + strings.Repeat("0", 64)
+	assert.ErrorContains(t, check(other, func(c map[string]any, _ []any) { c["anchor"] = other }), v.Finding, "anchor")
+	// An earlier check's finding stays.
+	assert.ErrorContains(t, check(v.Anchor, func(c map[string]any, _ []any) { c["window"] = 0 }), "window_out_of_range")
+	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { last(h)["checkpoint"] = "00" }), "checkpoint_invalid")
 }

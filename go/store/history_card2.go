@@ -251,6 +251,29 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	return anchorStatement, checkFreshnessCommitted(e, anchorCp.Checkpoint)
 }
 
+// findingNotSuccessor is check 4's finding for a repeated checkpoint, or an
+// equal-size one that does not follow the entry before it.
+const findingNotSuccessor = "checkpoint_not_successor"
+
+// successive reports whether no signed checkpoint of card's history is listed
+// twice and each entry advances past the one before it. card has passed the
+// checks of its form and its checkpoints.
+func successive(card map[string]any) bool {
+	history, _ := card["history"].([]any)
+	listed := make([]Checkpoint, len(history))
+	for i, item := range history {
+		entry, _ := item.(map[string]any)
+		text, _ := entry["checkpoint"].(string)
+		raw, _ := hex.DecodeString(text)
+		cp, err := checkpointFromStatement(raw)
+		if err != nil || i > 0 && !advances(listed[i-1], cp) {
+			return false
+		}
+		listed[i] = cp
+	}
+	return !repeatsSigned(listed)
+}
+
 // CheckHistoryCard2 checks a history_card/2 artifact by the seven ordered
 // checks of ER -03 §8.1.2 (evidencerequest.CheckHistoryCard2), after the
 // members this profile's artifact has and nothing else. anchor is the digest
@@ -300,26 +323,21 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 			}
 		}
 	}
-	if finding := evidencerequest.CheckHistoryCard2(card, anchor, []string{key}); finding != "" {
+	finding := evidencerequest.CheckHistoryCard2(card, anchor, []string{key})
+	// Check 4 also refuses an entry that is not the successor of the ones
+	// before it (agent-action-capsule d876d296749972f776cef42d2cc18812fd171521,
+	// which the pinned release predates), so that finding comes before those of
+	// checks 5 to 7.
+	switch finding {
+	case "", evidencerequest.FindingProofInvalid, evidencerequest.FindingReceiptInvalid, evidencerequest.FindingAnchorMismatch:
+		if !successive(card) {
+			finding = findingNotSuccessor
+		}
+	}
+	if finding != "" {
 		return nil, bad("fails " + finding)
 	}
 	history := card["history"].([]any)
-	// The seven checks refuse only a smaller size. An equal one must also be a
-	// step (advances) from the entry before it; an entry repeated further on is
-	// left to the specification (agent-action-capsule#1089).
-	var previous Checkpoint
-	for i, item := range history {
-		text, _ := item.(map[string]any)["checkpoint"].(string)
-		raw, _ := hex.DecodeString(text)
-		cp, err := checkpointFromStatement(raw)
-		if err != nil {
-			return nil, bad(fmt.Sprintf("entry %d's checkpoint does not parse", i))
-		}
-		if i > 0 && !advances(previous, cp) {
-			return nil, bad(fmt.Sprintf("entry %d does not extend the log", i))
-		}
-		previous = cp
-	}
 	last, _ := hex.DecodeString(history[len(history)-1].(map[string]any)["checkpoint"].(string))
 	return last, nil
 }
