@@ -49,7 +49,8 @@ def with_an_equal_checkpoint():
     b.append(eb.Entry("observation", eb.OBSERVED_EVENT))
     second = b.checkpoint()
     log = b._substrate
-    same = signed(log, second, second.tree_size, list(second.peaks), clock() + timedelta(seconds=1))
+    # Issued before ``second`` by a clock that stepped back: still listed.
+    same = signed(log, second, second.tree_size, list(second.peaks), clock() - timedelta(seconds=1))
     assert same.tree_size == second.tree_size and same.statement != second.statement
     log._latest = same
     b._checkpoints.append(same)
@@ -97,6 +98,8 @@ def test_the_shared_vector() -> None:
     first, second, same = (_cll.read_checkpoint(bytes.fromhex(c)) for c in VECTOR["checkpoints"])
     assert same.tree_size == second.tree_size and same.statement != second.statement
     assert _extends(first, second) and _extends(second, same)
+    later = [_cll.read_checkpoint(bytes.fromhex(c)) for c in VECTOR["later_equal"]]
+    assert _extends(same, later[0]) and _extends(later[0], same)
     # Another commitment at the same size, and a smaller one.
     assert not _extends(second, _cll.read_checkpoint(bytes.fromhex(VECTOR["forked"])))
     assert not _extends(same, _cll.read_checkpoint(bytes.fromhex(VECTOR["shrunk"])))
@@ -118,17 +121,21 @@ def test_a_shrinking_checkpoint_is_not_listed(derivation) -> None:
         r.respond(request)
 
 
-def test_a_checkpoint_of_the_same_size_is_not_listed_again() -> None:
-    # B1, B2, B1: each neighbour differs, so only the issue time refuses it.
+@pytest.mark.parametrize("derivation", [None, eb.DERIVATION_HISTORY_CARD, eb.DERIVATION_HISTORY_CARD_2])
+def test_a_builder_never_lists_one_signed_checkpoint_twice(derivation) -> None:
+    # B1, B2, B1: each step is a good one, so only the whole list shows the repeat.
     r = with_an_equal_checkpoint()
     log = r._substrate
     one = r._checkpoints[-1]
-    at = datetime.fromtimestamp(one.issued_at_ns / 1e9, tz=timezone.utc)
-    two = signed(log, one, one.tree_size, list(one.peaks), at + timedelta(seconds=2))
-    assert _extends(one, two)
-    assert not _extends(two, one)
-    # Signed again at the same time as the one before it.
-    assert not _extends(one, signed(log, one, one.tree_size, list(one.peaks), at))
+    two = signed(log, one, one.tree_size, list(one.peaks), Clock()())
+    anchor = signed(log, one, one.tree_size, list(one.peaks), Clock()() + timedelta(seconds=9))
+    assert _extends(one, two) and _extends(two, one) and _extends(one, anchor)
+    r._checkpoints += [two, one, anchor]
+    log._latest = anchor
+    request = eb.Message(eb.encode_request(eb.EvidenceRequest(
+        eb.Subject("checkpoints"), eb.Coverage(expected_pin=anchor.anchor_digest), derivation=derivation)))
+    with pytest.raises(eb.CorruptError, match="a second time"):
+        r.respond(request)
 
 
 def test_a_plain_list_does_not_repeat_a_checkpoint() -> None:

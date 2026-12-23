@@ -57,7 +57,6 @@
 //! reference [`CheckpointedLog`].
 
 use crate::derivation::{Derivations, Registered};
-use crate::gojson::rfc3339_instant;
 use crate::store::CheckpointedLog;
 pub use crate::store::{Record, RecordSource};
 use crate::substrate::{StatedCheckpoint, SubstrateError};
@@ -410,6 +409,7 @@ pub fn build(
 
     let artifact = match (&request.derivation, &request.subject) {
         (Some(Derivation::Token(t)), _) if t == DERIVATION_HISTORY_CARD => {
+            listed_once(chain)?;
             let mut history = Vec::with_capacity(chain.len());
             for (i, cp) in chain.iter().enumerate() {
                 let consistency = match i.checked_sub(1).map(|p| &chain[p]) {
@@ -499,6 +499,7 @@ pub fn build(
             if let Some(i) = chain.windows(2).position(|p| !extends(&p[0], &p[1])) {
                 return Err(does_not_extend(i as u64 + 1));
             }
+            listed_once(chain)?;
             let list = chain
                 .iter()
                 .map(|cp| json!(hex::encode(&cp.statement)))
@@ -635,8 +636,8 @@ fn jcs(object: Map<String, Value>) -> Result<Vec<u8>, AnswerError> {
 /// another checkpoint over the same commitment, which a producer with no new
 /// entries signs to meet its cadence (CLL -02, Required Constraints 1; ER -03
 /// §8.1.2 check 4 refuses only a smaller one). Its signed `prev_size` and
-/// `prev_root` name `prev`, and it was issued later, so no checkpoint of that
-/// size is listed twice.
+/// `prev_root` name `prev`. No time is compared: a producer's clock may step
+/// back.
 fn extends(prev: &StatedCheckpoint, next: &StatedCheckpoint) -> bool {
     let (a, b) = (&prev.checkpoint, &next.checkpoint);
     a.mmr_size < b.mmr_size
@@ -644,42 +645,39 @@ fn extends(prev: &StatedCheckpoint, next: &StatedCheckpoint) -> bool {
             && a.root == b.root
             && b.prev_size == a.mmr_size
             && b.prev_root == a.root
-            && signed_later(&next.statement, &prev.statement))
+            && signed_octets(&prev.statement) != signed_octets(&next.statement))
 }
 
-/// Whether the statement `next` was issued after `prev`, by the `issued_at`
-/// each one signs: the stored record's timestamp is not signed.
-fn signed_later(next: &[u8], prev: &[u8]) -> bool {
-    matches!(
-        (signed_issued_at(next), signed_issued_at(prev)),
-        (Some(next), Some(prev)) if issued_later(&next, &prev)
-    )
-}
-
-/// The `issued_at` claim of a checkpoint's COSE_Sign1 payload, under any
-/// algorithm; the signature is not checked here.
-fn signed_issued_at(statement: &[u8]) -> Option<String> {
+/// What a checkpoint signs, under any algorithm: its COSE_Sign1 protected
+/// header and claims. The unprotected header and the signature can differ
+/// between copies. A statement that is not one is its own octets.
+pub(crate) fn signed_octets(statement: &[u8]) -> (Vec<u8>, Vec<u8>) {
     use ciborium::Value as Cbor;
-    let Cbor::Tag(18, message) = ciborium::from_reader(statement).ok()? else {
-        return None;
+    let members = match ciborium::from_reader(statement) {
+        Ok(Cbor::Tag(18, message)) => message.into_array().ok(),
+        _ => None,
     };
-    let claims: Cbor =
-        ciborium::from_reader(message.as_array()?.get(2)?.as_bytes()?.as_slice()).ok()?;
-    claims
-        .as_map()?
-        .iter()
-        .find(|(name, _)| name.as_text() == Some("issued_at"))?
-        .1
-        .as_text()
-        .map(str::to_owned)
+    let member = |i: usize| members.as_ref()?.get(i)?.as_bytes().cloned();
+    match (member(0), member(2)) {
+        (Some(protected), Some(claims)) => (protected, claims),
+        _ => (Vec::new(), statement.to_vec()),
+    }
 }
 
-/// Whether the RFC 3339 time `next` is after `prev`; false if either is not one.
-pub(crate) fn issued_later(next: &str, prev: &str) -> bool {
-    matches!(
-        (rfc3339_instant(next), rfc3339_instant(prev)),
-        (Some(next), Some(prev)) if next > prev
-    )
+/// A builder never puts one signed checkpoint into an answer twice.
+fn listed_once<'a>(
+    listed: impl IntoIterator<Item = &'a StatedCheckpoint>,
+) -> Result<(), AnswerError> {
+    let mut seen = std::collections::HashSet::new();
+    if listed
+        .into_iter()
+        .all(|cp| seen.insert(signed_octets(&cp.statement)))
+    {
+        return Ok(());
+    }
+    Err(AnswerError::Substrate(SubstrateError::Mmr(
+        "a signed checkpoint does not extend the log a second time".into(),
+    )))
 }
 
 fn does_not_extend(position: u64) -> AnswerError {
@@ -699,6 +697,7 @@ fn sampled(
 ) -> Result<Vec<Value>, AnswerError> {
     let mut entries = Vec::with_capacity(positions.len());
     let mut before: Option<&StatedCheckpoint> = None;
+    let mut listed = Vec::with_capacity(positions.len());
     for &p in positions {
         let cp = usize::try_from(p)
             .ok()
@@ -720,7 +719,9 @@ fn sampled(
             "consistency_from_previous": proof,
         }));
         before = Some(cp);
+        listed.push(cp);
     }
+    listed_once(listed)?;
     Ok(entries)
 }
 

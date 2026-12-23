@@ -225,20 +225,25 @@ fn another_commitment_or_a_smaller_one_is_not_listed() {
 }
 
 #[test]
-fn a_repeated_statement_is_not_listed_whatever_the_stored_record_says() {
+fn a_builder_never_lists_one_signed_checkpoint_twice() {
     let mut log = log();
-    // The second statement again before the anchor, under a later stored
-    // timestamp.
-    let mut again = log.stated[1].clone();
-    again.checkpoint.prev_size = again.checkpoint.mmr_size;
-    again.checkpoint.prev_root = again.checkpoint.root.clone();
+    let v = vector();
+    // B1, B2, B1, B3: each step is a good one, so only the whole list shows
+    // the repeat. The stored record's later time changes nothing.
+    let one = log.stated[2].clone();
+    let other = |i: usize| {
+        let mut cp = one.clone();
+        cp.statement = statement(&v["later_equal"][i]);
+        cp
+    };
+    let mut again = one.clone();
     again.checkpoint.timestamp = "2030-01-01T00:00:00Z".into();
-    log.stated.insert(2, again);
+    log.stated.extend([other(0), again, other(1)]);
     for derivation in [None, Some("history_card/1"), Some("history_card/2")] {
         let (_, envelope) = ask(&log, json!({"checkpoints": null}), derivation);
         let refusal = envelope.unwrap_err();
         assert!(
-            refusal.contains("does not extend"),
+            refusal.contains("a second time"),
             "{derivation:?}: {refusal}"
         );
     }

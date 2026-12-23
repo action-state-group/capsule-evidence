@@ -25,6 +25,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
+import cbor2
+
 from agent_action_capsule.history_card import check_history_card_2 as _check_card, positions as history_positions
 from agent_action_capsule.canonical import compute_capsule_id, jcs
 from agent_action_capsule.evidence_request import (
@@ -1703,6 +1705,7 @@ class _Answer:
             else:
                 for i, (previous, cp) in enumerate(zip(chain, chain[1:]), 1):
                     _require_extends(previous, cp, f"checkpoint {i} does not extend the checkpoint listed before it")
+                _require_listed_once(chain)
                 head["checkpoints"], declared = [cp.statement.hex() for cp in chain], _CHECKPOINTS_FIELDS
         elif definition is not None:
             head["derivation"], head["records"] = req.derivation, self._project(leaves, definition)
@@ -1751,6 +1754,7 @@ class _Answer:
     def _history_card(self, chain: list[Checkpoint], anchor: Checkpoint) -> list[dict]:
         """history_card/1 (ER §8.1): each checkpoint from the first to the
         anchor, with the consistency proof from the previous one."""
+        _require_listed_once(chain)
         history = []
         for i, cp in enumerate(chain):
             consistency = None
@@ -1776,6 +1780,7 @@ class _Answer:
                 consistency = self.log._substrate.consistency_proof(before.tree_size, cp.tree_size, anchor).hex()
             history.append({"position": p, "checkpoint": cp.statement.hex(), "receipts": [],
                             "consistency_from_previous": consistency})
+        _require_listed_once([chain[p] for p in positions])
         return history
 
     def _project(self, leaves: Sequence[int], definition: DerivationDefinition) -> list[dict]:
@@ -2131,12 +2136,25 @@ def _extends(previous: Checkpoint, cp: Checkpoint) -> bool:
     ``cp`` is another checkpoint over the same commitment, which a producer
     with no new entries signs to meet its cadence (CLL -02, Required
     Constraints 1; ER -03 §8.1.2 check 4 refuses only a smaller one). The
-    signed ``prev_size`` of such a checkpoint names ``previous``, and it was
-    issued later, so no checkpoint of that size is listed twice."""
+    signed ``prev_size`` of such a checkpoint names ``previous``. No time is
+    compared: a producer's clock may step back."""
     if cp.tree_size > previous.tree_size:
         return True
     return (cp.tree_size == previous.tree_size and cp.peaks == previous.peaks
-            and cp.issued_at_ns > previous.issued_at_ns and cp.prev_size == previous.tree_size)
+            and cp.prev_size == previous.tree_size and _signed_octets(cp) != _signed_octets(previous))
+
+
+def _signed_octets(cp: Checkpoint) -> tuple[bytes, bytes]:
+    """What a checkpoint signs: its protected header and claims. The
+    unprotected header and the signature can differ between copies."""
+    protected, _unprotected, payload, _signature = cbor2.loads(cp.statement).value
+    return protected, payload
+
+
+def _require_listed_once(listed: Sequence[Checkpoint]) -> None:
+    """A builder never puts one signed checkpoint into an answer twice."""
+    if len({_signed_octets(cp) for cp in listed}) != len(listed):
+        raise CorruptError("a signed checkpoint does not extend the log a second time")
 
 
 def _require_extends(previous: Checkpoint, cp: Checkpoint, why: str) -> None:

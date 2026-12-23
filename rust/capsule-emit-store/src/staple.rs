@@ -18,7 +18,7 @@
 //! else checks) before it accepts; only an accept passes. [`check_staple`]
 //! has no checker, so it never passes such a card ([`CardCheckError::NoCardChecker`]).
 
-use crate::answer::issued_later;
+use crate::answer::signed_octets;
 use crate::answer::{self, DERIVATION_HISTORY_CARD, DERIVATION_HISTORY_CARD_2};
 use crate::ask::Book;
 use crate::canonical::jcs;
@@ -375,6 +375,7 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
     let card = decode_strict(artifact).map_err(|_| bad(0, "is unreadable"))?;
     let history = card["history"].as_array().map_or(&[][..], Vec::as_slice);
     let mut previous: Option<DecodedCheckpointCose> = None;
+    let mut signed_before = (Vec::new(), Vec::new());
     let mut key = String::new();
     for (i, entry) in history.iter().enumerate() {
         let statement = hex::decode(entry["checkpoint"].as_str().unwrap_or_default())
@@ -396,12 +397,12 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
             return Err(bad(i, "is signed by another key than the first checkpoint"));
         }
         if let Some(prev) = &previous {
-            // Equal sizes are a producer with no new entries (CLL -02), issued
-            // later, so none is listed twice; the signed prev_size and
-            // prev_root below, and the proof, hold the commitment.
+            // Equal sizes are a producer with no new entries (CLL -02): the
+            // signed prev_size and prev_root below, and the proof, hold the
+            // commitment. No time is compared.
             if cp.log_id != prev.log_id
                 || cp.mmr_size < prev.mmr_size
-                || (cp.mmr_size == prev.mmr_size && !issued_later(&cp.timestamp, &prev.timestamp))
+                || (cp.mmr_size == prev.mmr_size && signed_octets(&statement) == signed_before)
             {
                 return Err(bad(i, "does not extend the log"));
             }
@@ -422,6 +423,7 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
             }
         }
         previous = Some(cp);
+        signed_before = signed_octets(&statement);
     }
     Ok(())
 }
