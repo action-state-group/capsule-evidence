@@ -53,7 +53,9 @@ func TestStoreVerify(t *testing.T) {
 	damage := func(t *testing.T, path, want string, change func(string) string) {
 		data, err := os.ReadFile(path)
 		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(path, []byte(change(string(data))), 0o600))
+		changed := change(string(data))
+		require.NotEqual(t, string(data), changed, "the damage changed "+path)
+		require.NoError(t, os.WriteFile(path, []byte(changed), 0o600))
 		check(t, want)
 		require.NoError(t, os.WriteFile(path, data, 0o600))
 	}
@@ -61,10 +63,35 @@ func TestStoreVerify(t *testing.T) {
 	damage(t, records, "records.jsonl line 1", func(s string) string {
 		return strings.Replace(s, `"own_capsule"`, `"own_capsulx"`, 1)
 	})
+	// A damaged original is named too.
+	originals := filepath.Join(database, JSONLArtifactFile)
+	damage(t, originals, "original of record 1", func(s string) string {
+		return strings.Replace(s, `"content":"`, `"content":"AAAA`, 1)
+	})
 	damage(t, records, "is torn", func(s string) string { return s + `{"seq":9` })
 	// A torn log says what to run.
 	damage(t, filepath.Join(database, "book", "log.jsonl"), "store init --profile seller", func(s string) string { return s + `{"torn` })
 	check(t, "")
+}
+
+func TestStoreVerifyOfAStoreNeverWritten(t *testing.T) {
+	r := newStoreRig(t)
+	out, err := invoke(t, "", "store", "verify", "--profile", r.p.Name)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "verified")
+}
+
+// get reads without the originals' index, so it writes nothing.
+func TestGetWritesNoIndex(t *testing.T) {
+	r := newStoreRig(t)
+	published := r.run(t, "publish", "--request", r.request)
+	database := r.p.Connection.Database
+	index := filepath.Join(database, JSONLArtifactFile+".index")
+	require.NoError(t, os.Remove(index))
+	id, _ := published["capsule_id"].(string)
+	out, err := invoke(t, "", "get", "--profile", r.p.Name, "--capsule-id", id)
+	require.NoError(t, err, out)
+	assert.NoFileExists(t, index)
 }
 
 func TestInstalledVersion(t *testing.T) {

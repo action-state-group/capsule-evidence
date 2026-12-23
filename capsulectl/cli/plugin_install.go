@@ -158,7 +158,7 @@ func unsafePathMessage(what string, problems []unsafePathProblem) string {
 		fixes = append(fixes, writableFix(writable))
 	}
 	if len(owned) > 0 {
-		fixes = append(fixes, "make "+strings.Join(owned, " ")+" yours (chown) or move the plugin root off it")
+		fixes = append(fixes, ownerFix(owned))
 	}
 	if len(unresolved) > 0 {
 		fixes = append(fixes, "repair or remove the links on "+strings.Join(unresolved, " "))
@@ -171,22 +171,38 @@ func unsafePathMessage(what string, problems []unsafePathProblem) string {
 // an agent is told to ask them before changing it (capsule-evidence#1130).
 func writableFix(writable []string) string {
 	quoted := make([]string, len(writable))
-	ask := false
 	for i, w := range writable {
 		quoted[i] = shellQuote(w)
-		ask = ask || !programOwned(w)
 	}
 	command := "chmod go-w " + strings.Join(quoted, " ")
-	if !ask {
+	if allProgramOwned(writable) {
 		return command
 	}
-	return "capsulectl runs no plugin through a folder that other users can write, and these permissions are the person's to change: if you are an agent, ask them before running this. To allow it, the person runs: " + command
+	return "if you are an agent, do not change these permissions yourself: ask the person first. To fix it, the person runs: " + command
 }
 
-// programOwned reports whether path, as the check resolved it, is one of
-// capsulectl's own per-user folders or under one. Only the home directory is
-// resolved: a folder of the program's that links elsewhere is not its own.
+// ownerFix is the fix for paths another user owns, with the same ask-first line
+// as writableFix outside the program's own folders.
+func ownerFix(owned []string) string {
+	paths := strings.Join(owned, " ")
+	if allProgramOwned(owned) {
+		return "make " + paths + " yours (chown) or move the plugin root off it"
+	}
+	return "if you are an agent, do not change who owns these yourself: ask the person first. To fix it, the person can make " + paths + " theirs (chown) or move the plugin root off it"
+}
+
+// allProgramOwned reports whether every path, as the check named it, is one of
+// capsulectl's own per-user folders or under one, and not a symlink. Only the
+// home directory is resolved: a folder of the program's that links elsewhere is
+// not its own.
+func allProgramOwned(paths []string) bool {
+	return !slices.ContainsFunc(paths, func(p string) bool { return !programOwned(p) })
+}
+
 func programOwned(path string) bool {
+	if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return false
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return false

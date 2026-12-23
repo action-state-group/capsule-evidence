@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	artifactjsonl "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
 	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 )
@@ -72,12 +74,30 @@ func verifyWholeStore(c *cobra.Command, p Profile) (result error) {
 			"` drops that line; then verify again. Otherwise restore the file from a backup", actionStoreInit)
 	}
 	defer func() { result = errors.Join(result, substrate.Release()) }()
-	err = evidencestore.Verify(c.Context(), filepath.Join(storeDir(p), "records"), evidencestore.Config{
+	// A store that was initialized and never written has no record journals
+	// yet; with an empty log there is nothing to check.
+	records := filepath.Join(storeDir(p), "records")
+	if unwritten, err := neverWritten(c.Context(), substrate, records); err != nil || unwritten {
+		return err
+	}
+	err = evidencestore.Verify(c.Context(), records, evidencestore.Config{
 		Developer: "capsulectl", BookID: p.LogID, Operator: p.Operator,
 		Substrate: substrate, Originals: held, Signer: signer,
 	})
-	if errors.Is(err, evidencestore.ErrCorrupt) {
+	if errors.Is(err, evidencestore.ErrCorrupt) || errors.Is(err, artifact.ErrCorrupt) {
 		return Hint(ErrConflict, "the store failed verification; nothing was changed: "+err.Error())
 	}
 	return err
+}
+
+func neverWritten(ctx context.Context, log evidencestore.Substrate, records string) (bool, error) {
+	for _, name := range []string{"records.jsonl", "checkpoints.jsonl"} {
+		if _, err := os.Stat(filepath.Join(records, name)); err == nil {
+			return false, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	entries, err := log.Entries(ctx, 0, 0)
+	return len(entries) == 0, err
 }

@@ -1290,7 +1290,7 @@ func TestThePrintedFixRunsAsPastedWithASpaceInHome(t *testing.T) {
 	msg := SafeError(err)
 	assert.Contains(t, msg, want, "dispatch prints the same fix")
 
-	fix := msg[strings.Index(msg, "the person runs: ")+len("the person runs: "):]
+	fix := msg[strings.Index(msg, "To fix it, the person runs: ")+len("To fix it, the person runs: "):]
 	require.NoError(t, exec.Command("/bin/sh", "-c", fix).Run(), fix)
 	out, err = invoke(t, "", "acme", "again")
 	require.NoError(t, err, out)
@@ -1496,7 +1496,7 @@ func TestWritableRefusalAsksBeforeThePersonsFolders(t *testing.T) {
 	home, root := installHome(t)
 	_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", ""))
 	require.NoError(t, err)
-	const ask = "ask them before running this"
+	const ask = "ask the person first"
 	refusal := func() string {
 		_, err := invoke(t, "", "acme")
 		require.ErrorIs(t, err, ErrInput)
@@ -1513,7 +1513,7 @@ func TestWritableRefusalAsksBeforeThePersonsFolders(t *testing.T) {
 	command, undo := writable(home)
 	msg := refusal()
 	assert.Contains(t, msg, ask)
-	assert.True(t, strings.HasSuffix(msg, "the person runs: "+command), "nothing follows the command: %s", msg)
+	assert.True(t, strings.HasSuffix(msg, "To fix it, the person runs: "+command), "nothing follows the command: %s", msg)
 	undo()
 
 	own := filepath.Dir(root)
@@ -1556,4 +1556,35 @@ func TestProgramOwnedFolders(t *testing.T) {
 	} {
 		assert.Equal(t, own, programOwned(filepath.Join(real, path)), "%q", path)
 	}
+}
+
+// Every change of ownership outside the program's own folders asks first; a
+// symlink is never counted as the program's own (#1130).
+func TestOwnershipRefusalAsksBeforeThePersonsFolders(t *testing.T) {
+	home, root := installHome(t)
+	require.NoError(t, os.MkdirAll(root, 0o755))
+	own := filepath.Join(resolved(t, home), ".local", "lib", "capsulectl")
+	outside := filepath.Join(resolved(t, home), ".local")
+	link := filepath.Join(own, "link")
+	require.NoError(t, os.Symlink(outside, link))
+	const askOwner = "do not change who owns these yourself: ask the person first"
+	const askMode = "do not change these permissions yourself: ask the person first"
+	message := func(problems ...unsafePathProblem) string { return unsafePathMessage("r", problems) }
+	owned := func(path string) unsafePathProblem {
+		return unsafePathProblem{path: path, owner: true, err: errNotTrustedOwner}
+	}
+	writable := func(path string) unsafePathProblem { return unsafePathProblem{path: path, err: errWritable} }
+
+	assert.Contains(t, message(owned(outside)), askOwner)
+	assert.Contains(t, message(owned(link)), askOwner, "a symlink")
+	assert.Contains(t, message(owned(own), owned(outside)), askOwner)
+	got := message(owned(own))
+	assert.Contains(t, got, "fix: make "+own+" yours (chown)")
+	assert.NotContains(t, got, "ask the person")
+	got = message(writable(outside), owned(outside))
+	assert.Contains(t, got, askMode)
+	assert.Contains(t, got, askOwner)
+	got = message(writable(own), owned(outside))
+	assert.NotContains(t, got, askMode)
+	assert.Contains(t, got, askOwner)
 }
