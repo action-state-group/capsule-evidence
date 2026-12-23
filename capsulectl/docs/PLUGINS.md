@@ -317,9 +317,9 @@ reads the release over HTTPS from GitHub, with no account or token.
    passed, and a failure puts the old ones back; if one cannot be put back,
    the error says where the previous files are kept. Each file is replaced in
    one step, but a command started meanwhile can see some plugins new and
-   some old. A run that is killed, or a machine that loses power, in the middle
-   leaves some of each: run the install again. The previous files are then in
-   `.install-*.d/.old` in the plugin root.
+   some old. A run that is killed in the middle leaves some of each: run the
+   install again. The files it had replaced are in `.install-*.d/.old` in the
+   plugin root. A machine that loses power in the middle is not covered.
 
 `plugin install` and `plugin remove` hold one lock in the plugin root, so two
 runs never change it together.

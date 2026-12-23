@@ -111,6 +111,13 @@ func TestTheWordComesFromTheListedPackagesOnly(t *testing.T) {
 				break
 			}
 		}
+		for _, name := range p.EmbedFiles {
+			data, err := os.ReadFile(filepath.Join(p.Dir, name))
+			require.NoError(t, err)
+			if americanLicense.Match(data) && !slices.Contains(found, p.ImportPath) {
+				found = append(found, p.ImportPath)
+			}
+		}
 	}
 	slices.Sort(found)
 	assert.Equal(t, outsideLicense, found)
