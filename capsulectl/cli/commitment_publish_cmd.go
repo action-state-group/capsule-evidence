@@ -49,6 +49,10 @@ func commitmentPublishCommand() *cobra.Command {
 		in.Bindings, _ = f.GetStringSlice("binding")
 		in.Subjects, _ = f.GetStringSlice("subject")
 		in.Derivs, _ = f.GetStringSlice("derivation")
+		// Only a flag left out takes the card's derivation; a given empty list is refused.
+		if f.Changed("derivation") && len(in.Derivs) == 0 {
+			return InputError("--derivation is empty: name the derivations the node answers, or leave it out")
+		}
 		in.PredicateClasses, _ = f.GetStringSlice("predicate-class")
 		in.HumanGated, _ = f.GetBool("human-gated")
 		in.AnswersWithin, _ = f.GetString("answers-within")

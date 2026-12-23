@@ -481,6 +481,14 @@ func TestPublishStaplesAHistoryCard2(t *testing.T) {
 	assert.Equal(t, "PASS", got.Staples[0].Properties["card_form"], got.raw)
 }
 
+func TestPublishRefusesAnEmptyDerivation(t *testing.T) {
+	f := newPublishFixture(t)
+	_, err := f.publish(t, "--derivation=")
+	require.ErrorIs(t, err, ErrInput)
+	_, statErr := os.Stat(filepath.Join(f.dir, "out"))
+	assert.True(t, os.IsNotExist(statErr), "nothing is written")
+}
+
 // A --derivation that is given must still include the stapled card's.
 func TestPublishRefusesADerivationWithoutTheStapledCards(t *testing.T) {
 	f := newCard2PublishFixture(t)
