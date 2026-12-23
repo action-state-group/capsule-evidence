@@ -293,12 +293,13 @@ jobs:
       # repository at upload; `cargo publish --dry-run` does not. Copied
       # verbatim from checkpointed-local-log (d576880).
       - name: Crate metadata meets crates.io's publish rules
-        run: python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml
+        run: python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml capsule-emit-store/Cargo.toml
 
       - name: Package contents
         run: |
           cargo package --list -p capsule-evidence
           cargo package --list -p capsule-evidence-artifact
+          cargo package --list -p capsule-evidence-store
 
       - name: Publish dry run, capsule-evidence-artifact (no upload)
         run: cargo publish --locked --dry-run -p capsule-evidence-artifact
@@ -309,6 +310,10 @@ jobs:
       - name: Publish dry run, capsule-evidence (no upload)
         if: env.DEPS_ON_CRATES_IO == 'true'
         run: cargo publish --locked --dry-run -p capsule-evidence
+
+      - name: Publish dry run, capsule-evidence-store (no upload)
+        if: env.DEPS_ON_CRATES_IO == 'true'
+        run: cargo publish --locked --dry-run -p capsule-evidence-store
 
   report-failure:
     # A red run on main or the nightly opens or comments on one ci-red issue
