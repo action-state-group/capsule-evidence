@@ -10,6 +10,15 @@ Capsule, a payload and a record's bound content. The strict decoders and RFC
 JSON text is UTF-8 with no byte order mark. All four refuse text that starts
 with the bytes `EF BB BF`.
 
+## Numbers
+
+A number written with a fraction or an exponent (`1.0`, `1e0`) is not sealed or
+digested from JSON text, in any of the four, even when its value is whole.
+
+A native value is not JSON text: a Go, Rust or Python floating-point `1.0`, and
+any TypeScript number with a whole value, digests as the integer `1`. Python's
+`seal()` of a capsule payload refuses every float.
+
 ## Nesting
 
 Sealing, digesting and verifying accept objects and arrays nested up to 128
