@@ -24,8 +24,8 @@ the binary and its checksums:
 ```bash
 VERSION=v0.1.23 PLATFORM=darwin-arm64
 URL="https://github.com/action-state-group/capsule-evidence/releases/download/capsulectl/$VERSION"
-curl -fLO "$URL/capsulectl-$VERSION-$PLATFORM"
-curl -fLO "$URL/SHA256SUMS"
+curl -fLO "$URL/capsulectl-$VERSION-$PLATFORM" &&
+  curl -fLO "$URL/SHA256SUMS"
 ```
 
 Then, in the folder you downloaded them to, check the binary (with `sha256sum`,
@@ -33,7 +33,8 @@ or `shasum` where there is none) and put it on your `PATH`. A failed check stops
 before anything is installed:
 
 ```bash
-if command -v sha256sum > /dev/null; then sha256sum --ignore-missing -c SHA256SUMS; else shasum -a 256 --ignore-missing -c SHA256SUMS; fi &&
+grep "  capsulectl-$VERSION-$PLATFORM\$" SHA256SUMS > capsulectl.sha256 &&
+  if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
   chmod +x "capsulectl-$VERSION-$PLATFORM" &&
   mkdir -p ~/.local/bin &&
   mv "capsulectl-$VERSION-$PLATFORM" ~/.local/bin/capsulectl &&

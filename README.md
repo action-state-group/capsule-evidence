@@ -309,13 +309,14 @@ The package installs three commands:
 
 `capsulectl` is the command-line tool for an agent that records, asks, verifies and shows, and [`capsulectl/skills/capsulectl`](capsulectl/skills/capsulectl/SKILL.md) is the skill that teaches it. Take both from the same `capsulectl/vX.Y.Z` tag.
 
-**Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory:
+**Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory, set `BIN` to the file you downloaded and check it (with `sha256sum`, or `shasum` where there is none) before installing it into `~/.local/bin`, which must be on your `PATH`:
 
 ```bash
-BIN=capsulectl-vX.Y.Z-darwin-arm64   # the file you downloaded
-if command -v sha256sum > /dev/null; then sha256sum --ignore-missing -c SHA256SUMS; else shasum -a 256 --ignore-missing -c SHA256SUMS; fi &&
+BIN=capsulectl-vX.Y.Z-darwin-arm64
+grep "  $BIN\$" SHA256SUMS > capsulectl.sha256 &&
+  if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
   chmod +x "$BIN" &&
-  mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl   # ~/.local/bin on your PATH
+  mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
 ```
 
 **Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
