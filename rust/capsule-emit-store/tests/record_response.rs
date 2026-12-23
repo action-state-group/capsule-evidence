@@ -1606,6 +1606,12 @@ fn derived_inputs_refuses_a_negative_zero_leaf_index() {
             let spelled_zero = edited("\"leaf_index\":0", "\"leaf_index\":0");
             let inputs = derived_inputs(&spelled_zero, &request, &key).unwrap();
             assert_eq!(inputs.proven, proofs);
+            // A `-0` in a holder's own field is not a leaf index: it reads as 0.
+            let in_field = edited("\"leaf_index\":0", "\"leaf_index\":0,\"held\":-0");
+            let inputs = derived_inputs(&in_field, &request, &key).unwrap();
+            let row = inputs.records.iter().find(|r| r.leaf_index == 0).unwrap();
+            assert_eq!(row.fields["held"], json!(0), "{proofs}");
+            assert!(row.fields["held"].is_u64(), "{proofs}");
             let negative = edited("\"leaf_index\":0", "\"leaf_index\":-0");
             let err = derived_inputs(&negative, &request, &key).unwrap_err();
             assert!(err.0.contains("names no leaf"), "{proofs}: {err}");
