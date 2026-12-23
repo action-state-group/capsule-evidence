@@ -1096,7 +1096,7 @@ class Book:
         when = utc(self._now()) if at is None else utc(at)
         cp = self._substrate.checkpoint(when)
         signed = signed_octets(cp.statement)
-        if not any(signed_octets(held.statement) == signed for held in self._checkpoints):
+        if not any(held.id == cp.id and signed_octets(held.statement) == signed for held in self._checkpoints):
             self._store.put_checkpoint(cp.statement)
             self._checkpoints.append(cp)
         return cp
