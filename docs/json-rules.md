@@ -23,6 +23,10 @@ value, or TypeScript number, within the safe integer range (up to 2^53 - 1 in
 size) digests as that integer (`1.0` as `1`). Python's top-level `seal()` refuses every float; the
 functions of `capsule_evidence.produce` take a whole one.
 
+A record Python sealed earlier from `1.0` text still verifies. To check its
+original content against the digest, write the number as an integer (`1`):
+`digest_json` now refuses the decoded text `1.0`.
+
 ## Nesting
 
 Sealing, digesting and verifying accept objects and arrays nested up to 128
