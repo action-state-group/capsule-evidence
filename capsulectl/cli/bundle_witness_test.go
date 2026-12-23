@@ -227,6 +227,12 @@ func TestVerifyBundleRefusesAWitnessDirectoryItCannotRead(t *testing.T) {
 	_, err := invoke(t, "", "verify", "--bundle", producedBundle(t, nil), "--witness-directory", bad)
 	assert.Equal(t, 2, ExitCode(err))
 	assert.Contains(t, SafeError(err), "no witnesses array")
+
+	// Invalid UTF-8 inside a string is not read as another string.
+	require.NoError(t, os.WriteFile(bad, []byte("{\"witnesses\":[{\"name\":\"w\xff\"}]}"), 0o600))
+	_, err = invoke(t, "", "verify", "--bundle", producedBundle(t, nil), "--witness-directory", bad)
+	assert.Equal(t, 2, ExitCode(err))
+	assert.Contains(t, SafeError(err), "not a witnesses.json file")
 }
 
 // TestVerifyBundleWitnessVerdictsAgreeWithThePythonVerifier: given the same
