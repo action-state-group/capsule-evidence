@@ -69,7 +69,8 @@ func TestWitnessCheckContinuity(t *testing.T) {
 	assert.NotEqual(t, WitnessVerified, check.State)
 	assert.Equal(t, aacwitness.ContinuityNotAsserted, check.Continuity)
 
-	// Through a host the witness checked the host's log, not the holder's.
+	// Through a host the witness registered the host's checkpoint: the receipt
+	// asserts nothing about the holder's log.
 	_, err = h.Tick(ctx, now, false)
 	require.NoError(t, err)
 	req, ok, err := h.Request(ctx, now, false)
