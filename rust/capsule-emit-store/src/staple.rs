@@ -395,7 +395,10 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
             return Err(bad(i, "is signed by another key than the first checkpoint"));
         }
         if let Some(prev) = &previous {
-            if cp.log_id != prev.log_id || cp.mmr_size <= prev.mmr_size {
+            // Equal sizes are a producer with no new entries (CLL -02); the
+            // signed prev_size and prev_root below, and the proof, hold the
+            // commitment to the previous checkpoint's.
+            if cp.log_id != prev.log_id || cp.mmr_size < prev.mmr_size {
                 return Err(bad(i, "does not extend the log"));
             }
             if cp.prev_size != prev.mmr_size || cp.prev_root != prev.root {
