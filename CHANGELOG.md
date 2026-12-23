@@ -47,26 +47,6 @@ The `verify_capsule` binary's public key file may now be an ML-DSA-65 or ML-DSA-
 
 On a SQL ledger with a changed stored record or a database that is not one, `capsule-evidence verify --store` printed a Python traceback. It now prints one line on stderr and exits 1: `verify: <path>: ledger is damaged: <reason>`; `verify: <path>: ledger cannot be read: <reason>` for a database the process cannot open; and `verify: <path>: a record cannot be checked: <reason>` for a purged ML-DSA record whose public key is not at hand (give it with `--public-key-file`). A missing ledger prints the line it did before. ([#1058](https://github.com/action-state-group/capsule-evidence/issues/1058))
 
-### Changed (capsulectl): a `--log store` write no longer costs in proportion to the store's size
-
-A `--log store` profile's journals gain derived, deletable indexes, built by the first write after the upgrade by reading the whole store once. A normal write no longer re-checks old records; the new `capsulectl store verify` checks every record, log position and original, changes nothing and names the first failure. ([#1105](https://github.com/action-state-group/capsule-evidence/issues/1105))
-
-### Fixed (capsulectl): `go install ...@vX.Y.Z` reports the version it installed
-
-A capsulectl installed with `go install` reported `0.1.0-dev`, so `plugin install` did not check plugin versions against it. It now reports the module's version; a checkout build is unchanged. ([#1110](https://github.com/action-state-group/capsule-evidence/issues/1110))
-
-### Fixed (capsulectl): a history card refused as `checkpoint_not_successor` is reported under checkpoint consistency
-
-capsulectl's history check had no words for the finding and reported the card's form. ([#1116](https://github.com/action-state-group/capsule-evidence/issues/1116))
-
-### Changed (capsulectl): the refusal for a folder others can write says to ask first
-
-For a folder outside `~/.local/lib/capsulectl` and `~/.config/capsule`, the plugin-discovery refusal now says the person should be asked before its permissions change, and addresses the `chmod` to them; the refusal for a folder another user owns says to ask first too. ([#1130](https://github.com/action-state-group/capsule-evidence/issues/1130))
-
-### Added (capsulectl): `verify --history` checks a `standard_history/6` answer
-
-A served `standard_history/6` answer is checked as a `/5` one is: the core verifies its envelope and hands the card to the checker a plugin declares for `standard_history/6`. Before this, a `/6` answer was `not_evaluable` (exit 1). Now, with no such checker, an answer whose envelope passes is `NOT_ACCEPTED` with the card not checked (exit 3), never accepted; a failed envelope check still exits 1. ([actionstate#2748](https://github.com/action-state-group/actionstate/issues/2748))
-
 ### Changed (adapters): the Dapr and Buzz adapters carry capsule-evidence names
 
 The Buzz adapter's distribution is `capsule-evidence-buzz`, imported as `capsule_evidence_buzz`, with the commands `capsule-evidence-buzz-export` and `capsule-evidence-buzz-log`. The Dapr adapter's command is `cmd/capsule-evidence-dapr`. Both were named `capsule-emit-*` before, and no release was made under those names. ([#926](https://github.com/action-state-group/capsule-evidence/issues/926))
@@ -94,6 +74,30 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 ### Fixed: the Rust artifact crate reads JSON nested 128 levels
 
 `decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
+
+## capsulectl 0.1.24 — 2026-12-23
+
+capsulectl now requires the go module 0.12.0, so a disclosure pack that lists `standard_history/6` is read.
+
+### Changed (capsulectl): a `--log store` write no longer costs in proportion to the store's size
+
+A `--log store` profile's journals gain derived, deletable indexes, built by the first write after the upgrade by reading the whole store once. A normal write no longer re-checks old records; the new `capsulectl store verify` checks every record, log position and original, changes nothing and names the first failure. ([#1105](https://github.com/action-state-group/capsule-evidence/issues/1105))
+
+### Fixed (capsulectl): `go install ...@vX.Y.Z` reports the version it installed
+
+A capsulectl installed with `go install` reported `0.1.0-dev`, so `plugin install` did not check plugin versions against it. It now reports the module's version; a checkout build is unchanged. ([#1110](https://github.com/action-state-group/capsule-evidence/issues/1110))
+
+### Fixed (capsulectl): a history card refused as `checkpoint_not_successor` is reported under checkpoint consistency
+
+capsulectl's history check had no words for the finding and reported the card's form. ([#1116](https://github.com/action-state-group/capsule-evidence/issues/1116))
+
+### Changed (capsulectl): the refusal for a folder others can write says to ask first
+
+For a folder outside `~/.local/lib/capsulectl` and `~/.config/capsule`, the plugin-discovery refusal now says the person should be asked before its permissions change, and addresses the `chmod` to them; the refusal for a folder another user owns says to ask first too. ([#1130](https://github.com/action-state-group/capsule-evidence/issues/1130))
+
+### Added (capsulectl): `verify --history` checks a `standard_history/6` answer
+
+A served `standard_history/6` answer is checked as a `/5` one is: the core verifies its envelope and hands the card to the checker a plugin declares for `standard_history/6`. Before this, a `/6` answer was `not_evaluable` (exit 1). Now, with no such checker, an answer whose envelope passes is `NOT_ACCEPTED` with the card not checked (exit 3), never accepted; a failed envelope check still exits 1. ([actionstate#2748](https://github.com/action-state-group/actionstate/issues/2748))
 
 ## go 0.12.0 — 2026-12-23
 
