@@ -22,7 +22,7 @@ use crate::answer::signed_octets;
 use crate::answer::{self, DERIVATION_HISTORY_CARD, DERIVATION_HISTORY_CARD_2};
 use crate::ask::Book;
 use crate::canonical::jcs;
-use crate::derivation::decode_strict;
+use crate::derivation::{decode_strict, decode_syntax_unsigned};
 use crate::respond::{respond, RespondOptions, Responder, ResponderPolicy, SharePolicy};
 use crate::store::CheckpointedLog;
 use crate::substrate::{verify_statement, TrustedCheckpointKey};
@@ -512,6 +512,18 @@ pub fn check_history_card_2_with_keys(
                 "entry {i} has members other than a position, checkpoint, receipts and consistency proof"
             )));
         }
+    }
+    // Go takes a position only from an unsigned spelling, so `-0` is none: the
+    // card is malformed.
+    let spelled =
+        decode_syntax_unsigned(artifact, false).map_err(|_| bad("is not a JSON object"))?;
+    if spelled["history"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .any(|entry| entry["position"].as_u64().is_none())
+    {
+        return Err(bad("fails card_malformed"));
     }
     // An Ed25519 first checkpoint names its key: every checkpoint must be
     // signed by it, as -8 (evidence-request's unkeyed check) or -19 (its keyed

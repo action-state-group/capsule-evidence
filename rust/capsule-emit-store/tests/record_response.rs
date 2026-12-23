@@ -9,9 +9,11 @@ use capsule_evidence_store::ask::{
     Sealed, SentRequest, MAX_REPLY_BYTES, MAX_REPLY_DEPTH, MAX_REPLY_ITEMS, MAX_REPLY_RECEIPTS,
 };
 use capsule_evidence_store::derivation::Derivations;
+use capsule_evidence_store::derived::derived_inputs;
 use capsule_evidence_store::respond::{
     respond, RefusalPolicy, RespondOptions, Responder, ResponderPolicy, SharePolicy,
 };
+use capsule_evidence_store::staple::check_history_card_2_with_keys;
 use capsule_evidence_store::store::CheckpointedLog;
 use capsule_evidence_store::substrate::{CllSubstrate, StatedCheckpoint, SubstrateError};
 use ed25519_dalek::{Signer as _, SigningKey};
@@ -21,7 +23,7 @@ use evidence_request::envelope::{
 };
 use evidence_request::refusal::signing_body;
 use evidence_request::registry::Reason;
-use evidence_request::request::{Derivation, Subject};
+use evidence_request::request::{parse_json, Derivation, Subject};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -1496,7 +1498,7 @@ fn a_negative_zero_is_no_position() {
     let mut holder = Holder::new();
     let answers = served(&mut holder, Binding::Json);
     for (at, member, why) in [
-        (2, "position", "a position is not an unsigned integer"),
+        (2, "position", "card_malformed"),
         (3, "position", "is not at position 0"),
     ] {
         let (name, request, reply) = &answers[at];
@@ -1557,6 +1559,79 @@ fn a_negative_zero_is_no_leaf_index() {
         tried += 1;
     }
     assert!(tried > 0, "no proven case holds leaf 0");
+}
+
+#[test]
+fn derived_inputs_refuses_a_negative_zero_leaf_index() {
+    let v = testdata("derivation/proofs-vectors.json");
+    let seed: [u8; 32] = hex::decode(v["responder_seed"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let signer = SigningKey::from_bytes(&seed);
+    let mut tried = 0;
+    for case in v["cases"].as_array().unwrap() {
+        if case["outcome"] != "artifact" {
+            continue;
+        }
+        let request = parse_json(case["request"].as_str().unwrap().as_bytes()).unwrap();
+        let e = envelope(case["reply"].as_str().unwrap().as_bytes());
+        let text = String::from_utf8(e.artifact.clone()).unwrap();
+        let checkpoint = e
+            .verification
+            .iter()
+            .zip(&e.verification_content)
+            .find(|(entry, _)| entry.kind == "cll-checkpoint");
+        let Some((_, item)) = checkpoint else {
+            continue;
+        };
+        if !text.contains("\"leaf_index\":0") {
+            continue;
+        }
+        let key = capsule_evidence_store::substrate::checkpoint_from_statement(item, &[])
+            .unwrap()
+            .key_id;
+        for proofs in [true, false] {
+            let edited = |from: &str, to: &str| {
+                let mut e = e.clone();
+                e.artifact = text.replacen(from, to, 1).into_bytes();
+                e.artifact_digest = sha(&e.artifact);
+                if !proofs {
+                    e.verification.clear();
+                    e.verification_content.clear();
+                }
+                e.sig = hex::encode(signer.sign(&e.signing_body()).to_bytes());
+                e
+            };
+            let spelled_zero = edited("\"leaf_index\":0", "\"leaf_index\":0");
+            let inputs = derived_inputs(&spelled_zero, &request, &key).unwrap();
+            assert_eq!(inputs.proven, proofs);
+            // A `-0` in a holder's own field is not a leaf index: it reads as 0.
+            let in_field = edited("\"leaf_index\":0", "\"leaf_index\":0,\"held\":-0");
+            let inputs = derived_inputs(&in_field, &request, &key).unwrap();
+            let row = inputs.records.iter().find(|r| r.leaf_index == 0).unwrap();
+            assert_eq!(row.fields["held"], json!(0), "{proofs}");
+            assert!(row.fields["held"].is_u64(), "{proofs}");
+            let negative = edited("\"leaf_index\":0", "\"leaf_index\":-0");
+            let err = derived_inputs(&negative, &request, &key).unwrap_err();
+            assert!(err.0.contains("names no leaf"), "{proofs}: {err}");
+        }
+        tried += 1;
+    }
+    assert!(tried > 0, "no proven case holds leaf 0");
+}
+
+#[test]
+fn a_history_card_with_a_negative_zero_position_is_malformed() {
+    let v = testdata("history-card-2/staples.json");
+    let e = envelope(v[0]["reply"].as_str().unwrap().as_bytes());
+    let artifact = String::from_utf8(e.artifact).unwrap();
+    let anchor = v[0]["anchor"].as_str().unwrap();
+    check_history_card_2_with_keys(artifact.as_bytes(), anchor, &[]).unwrap();
+    assert!(artifact.contains("\"position\":0"), "{artifact}");
+    let negative = artifact.replacen("\"position\":0", "\"position\":-0", 1);
+    let err = check_history_card_2_with_keys(negative.as_bytes(), anchor, &[]).unwrap_err();
+    assert!(err.to_string().contains("card_malformed"), "{err}");
 }
 
 #[test]
