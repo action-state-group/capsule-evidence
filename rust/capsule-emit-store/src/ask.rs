@@ -116,6 +116,7 @@ pub trait Book: RecordSource {
 }
 
 /// What [`Book::seal_outcome`] did.
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OutcomeSeal {
     Sealed(Sealed),
@@ -127,6 +128,7 @@ pub enum OutcomeSeal {
 }
 
 /// Why asking or recording an outcome failed.
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum AskError {
     /// The request or the call is not valid: nothing was recorded.
