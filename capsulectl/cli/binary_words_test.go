@@ -7,6 +7,7 @@ import (
 	"go/constant"
 	"go/importer"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"go/types"
 	"io"
@@ -14,6 +15,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -67,6 +70,99 @@ func TestDefaultBinaryCarriesNoCompanyOrLicenceWords(t *testing.T) {
 	}
 }
 
+// outsideLicense is every package outside this module whose own names or
+// strings carry the US spelling, which is why the binary is not searched for
+// it. A package that starts to bring it in fails the test below until it is
+// read and added here.
+var outsideLicense = []string{
+	// The OpenAPI description types and their protoc options, which the
+	// Sigstore log clients are generated from: "license" is a field of them.
+	"github.com/go-openapi/analysis",
+	"github.com/go-openapi/spec",
+	"github.com/grpc-ecosystem/grpc-gateway/v2/protoc-gen-openapiv2/options",
+	// The Sigstore log's protobuf descriptions name their Apache license.
+	"github.com/sigstore/rekor-tiles/v2/pkg/generated/protobuf",
+	// OpenTelemetry's attribute names include license ones.
+	"go.opentelemetry.io/otel/semconv/v1.37.0",
+	"go.opentelemetry.io/otel/semconv/v1.45.0",
+}
+
+// TestTheWordComesFromTheListedPackagesOnly keeps the exception from growing
+// unseen.
+func TestTheWordComesFromTheListedPackagesOnly(t *testing.T) {
+	var found []string
+	for _, p := range listBuild(t) {
+		if p.Module == nil || p.Module.Path == thisModule {
+			continue
+		}
+		for _, name := range p.GoFiles {
+			data, err := os.ReadFile(filepath.Join(p.Dir, name))
+			require.NoError(t, err)
+			if carriesLicense(data) {
+				found = append(found, p.ImportPath)
+				break
+			}
+		}
+	}
+	slices.Sort(found)
+	assert.Equal(t, outsideLicense, found)
+}
+
+// carriesLicense scans a Go file's names and strings, comments left out,
+// joining the string literals that are added together.
+func carriesLicense(source []byte) bool {
+	fset := token.NewFileSet()
+	var scan scanner.Scanner
+	scan.Init(fset.AddFile("", fset.Base(), len(source)), source, nil, 0)
+	joined := ""
+	for {
+		_, tok, text := scan.Scan()
+		switch tok {
+		case token.STRING:
+			value, err := strconv.Unquote(text)
+			if err != nil {
+				value = text
+			}
+			joined += value
+			continue
+		case token.ADD:
+			continue
+		}
+		if americanLicense.MatchString(joined) {
+			return true
+		}
+		joined = ""
+		if tok == token.EOF {
+			return false
+		}
+		if tok == token.IDENT && americanLicense.MatchString(text) {
+			return true
+		}
+	}
+}
+
+const thisModule = "github.com/action-state-group/capsule-evidence/capsulectl"
+
+// listBuild is every package of the default build.
+func listBuild(t *testing.T) []listedPackage {
+	t.Helper()
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go tool not on PATH")
+	}
+	list := exec.Command(goTool, "list", "-export", "-deps", "-json=ImportPath,Dir,Export,GoFiles,EmbedFiles,Module", "../cmd/capsulectl")
+	list.Env = append(os.Environ(), "GOFLAGS=")
+	output, err := list.Output()
+	require.NoError(t, err)
+	var out []listedPackage
+	for decoder := json.NewDecoder(bytes.NewReader(output)); decoder.More(); {
+		var p listedPackage
+		require.NoError(t, decoder.Decode(&p))
+		out = append(out, p)
+	}
+	return out
+}
+
 // listedPackage is what `go list -export -deps -json` says of one package.
 type listedPackage struct {
 	ImportPath, Dir, Export string
@@ -78,21 +174,11 @@ func TestThisModuleWritesNoLicenceWordIntoTheBinary(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lists and type-checks the build")
 	}
-	goTool, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("go tool not on PATH")
-	}
-	list := exec.Command(goTool, "list", "-export", "-deps", "-json=ImportPath,Dir,Export,GoFiles,EmbedFiles,Module", "../cmd/capsulectl")
-	list.Env = append(os.Environ(), "GOFLAGS=")
-	output, err := list.Output()
-	require.NoError(t, err)
 	exports := map[string]string{}
 	var ours []listedPackage
-	for decoder := json.NewDecoder(bytes.NewReader(output)); decoder.More(); {
-		var p listedPackage
-		require.NoError(t, decoder.Decode(&p))
+	for _, p := range listBuild(t) {
 		exports[p.ImportPath] = p.Export
-		if p.Module != nil && p.Module.Path == "github.com/action-state-group/capsule-evidence/capsulectl" {
+		if p.Module != nil && p.Module.Path == thisModule {
 			ours = append(ours, p)
 		}
 	}
@@ -100,15 +186,24 @@ func TestThisModuleWritesNoLicenceWordIntoTheBinary(t *testing.T) {
 	fset := token.NewFileSet()
 	imports := importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) { return os.Open(exports[path]) })
 	for _, p := range ours {
-		for _, value := range constantStrings(t, fset, imports, p) {
-			assert.NotRegexp(t, americanLicense, value, "%s: a constant string", p.ImportPath)
-		}
+		assert.Empty(t, licenseIn(constantStrings(t, fset, imports, p)), "%s: a constant string", p.ImportPath)
 		for _, name := range p.EmbedFiles {
 			data, err := os.ReadFile(filepath.Join(p.Dir, name))
 			require.NoError(t, err)
 			assert.NotRegexp(t, americanLicense, string(data), "%s embeds %s", p.ImportPath, name)
 		}
 	}
+}
+
+// licenseIn is the values that carry the US spelling.
+func licenseIn(values []string) []string {
+	var out []string
+	for _, value := range values {
+		if americanLicense.MatchString(value) {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 // constantStrings is every constant string value in a package, concatenations
@@ -149,5 +244,6 @@ var across = http.MethodGet + "lic" + "ense"
 	fset := token.NewFileSet()
 	got := constantStrings(t, fset, importer.ForCompiler(fset, "source", nil), listedPackage{ImportPath: "a", Dir: dir, GoFiles: []string{"a.go"}})
 	assert.Contains(t, got, "license")
+	assert.NotEmpty(t, licenseIn(got), "a word in a constant of our own fails the check")
 	assert.Contains(t, got, "GETlic", "another package's constant is folded")
 }
