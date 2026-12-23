@@ -21,7 +21,7 @@
 //! is not ported.
 
 use crate::answer::{citing_half, profile_time};
-use crate::derivation::{decode_strict, decode_syntax_exact};
+use crate::derivation::{decode_strict, decode_syntax_exact, decode_syntax_unsigned};
 use crate::staple::consistency_holds;
 use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use cll::checkpoint::DecodedCheckpointCose;
@@ -174,13 +174,23 @@ fn check_answer(envelope: &Envelope, request: &Request) -> Result<Answer, SetInc
     // not a refusal, as Go's artifact reader reads it.
     let artifact = decode_syntax_exact(&envelope.artifact)
         .map_err(|e| SetInclusionError(format!("the artifact is not JSON: {e}")))?;
-    let Some(rows) = artifact.get("records").and_then(Value::as_array).cloned() else {
+    let Some(mut rows) = artifact.get("records").and_then(Value::as_array).cloned() else {
         return bad("the artifact holds no records list");
     };
     if rows.len() > MAX_ITEMS {
         return bad(format!("limit: records: {} over {MAX_ITEMS}", rows.len()));
     }
     let stated = artifact_anchor(&artifact)?;
+    // Go takes a leaf index only from an unsigned spelling, so `-0` names no
+    // leaf. Only that member is taken from the unsigned reading: a `-0` in a
+    // holder's own field stays the 0 it reads as.
+    let spelled = decode_syntax_unsigned(&envelope.artifact, true)
+        .map_err(|e| SetInclusionError(format!("the artifact is not JSON: {e}")))?;
+    for (i, row) in rows.iter_mut().enumerate() {
+        if let Some(leaf) = row.get_mut("leaf_index") {
+            leaf.clone_from(&spelled["records"][i]["leaf_index"]);
+        }
+    }
     let half_pin = matches!((citing_half(&request.subject), &request.coverage),
         (Some(half), Coverage::ExpectedPin(pin)) if pin == half);
     if !half_pin && stated != envelope.anchor.digest {

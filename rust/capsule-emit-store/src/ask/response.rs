@@ -857,16 +857,6 @@ fn verify_checkpoint_chain(e: &Envelope, keys: &ResponderKeys) -> Result<Checked
 fn verify_history_card_2(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
     check_history_card_2_with_keys(&e.artifact, &e.anchor.digest, &keys.trusted)
         .or_else(anchor_bad)?;
-    // The card check reads `-0` as 0; Go takes a position only from an
-    // unsigned spelling. (A window of 0 is out of range however spelled.)
-    let spelled = decode_syntax_unsigned(&e.artifact, false).or_else(anchor_bad)?;
-    let entries = spelled["history"].as_array().map_or(&[][..], Vec::as_slice);
-    if entries
-        .iter()
-        .any(|entry| entry["position"].as_u64().is_none())
-    {
-        return anchor_bad("a position is not an unsigned integer");
-    }
     let card = decode_strict(&e.artifact).or_else(anchor_bad)?;
     let history = card["history"].as_array().map_or(&[][..], Vec::as_slice);
     let mut chain: Vec<Listed> = Vec::with_capacity(history.len());
