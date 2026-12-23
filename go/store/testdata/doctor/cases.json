@@ -723,5 +723,60 @@
         }
       ]
     }
+  ],
+  "probe_cases": [
+    {
+      "name": "the whole list advertised",
+      "checkpoints": 3,
+      "stranger_answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/2"
+      ],
+      "findings": [
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoints is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "only checkpoint_range advertised",
+      "checkpoints": 3,
+      "stranger_answers": [
+        "checkpoint_range",
+        "history_card/2"
+      ],
+      "findings": [
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoint_range is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    }
   ]
 }

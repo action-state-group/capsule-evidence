@@ -331,7 +331,10 @@ fn controller_binding(signer: &str, binding: Option<&ControllerBinding>) -> Find
         .with(digest),
         Some(ControllerBinding::Refused { why }) => finding(
             STATE_UNBOUND,
-            format!("the controller binding this node holds does not count: {why}"),
+            format!(
+                "the controller binding this node holds does not count: {why}; the host \
+                 checked this, doctor did not"
+            ),
         ),
         Some(ControllerBinding::Delivered(records)) => {
             let names: Vec<String> = records
@@ -535,7 +538,10 @@ fn commitment(commitment: Option<&Commitment>) -> Finding {
                 .into(),
         )
         .with(policy_digest),
-        Some(Commitment::Missing { why }) => finding(STATE_MISSING, why.clone()),
+        Some(Commitment::Missing { why }) => finding(
+            STATE_MISSING,
+            format!("{why}; the host checked this, doctor did not"),
+        ),
     }
 }
 
@@ -588,6 +594,16 @@ impl Ask {
         }
     }
 
+    /// The checkpoints question in the form a node advertises to a stranger:
+    /// the whole list, or `checkpoint_range` when that is the one it names.
+    pub fn checkpoints_form(checkpoints: bool, checkpoint_range: bool) -> Ask {
+        if !checkpoints && checkpoint_range {
+            Ask::CheckpointRange
+        } else {
+            Ask::Checkpoints
+        }
+    }
+
     /// The name a finding gives the question.
     pub fn name(self) -> &'static str {
         match self {
@@ -630,7 +646,9 @@ pub struct Answer {
 
 /// Ask each question through `send` and compare its answer with what a
 /// stranger is answered: an artifact anchored at the latest checkpoint of
-/// `facts`, or at one cut since.
+/// `facts`, or at one cut since. What `send` reports as verified is the word of
+/// whoever wrote it: with [`ask_responder`] it is this crate's own check, and
+/// with a host's own transport it is the host's.
 pub fn probe(facts: &Facts, asks: &[Ask], mut send: impl FnMut(Ask) -> Answer) -> Vec<Finding> {
     asks.iter()
         .map(|&ask| compare(facts, ask, send(ask)))

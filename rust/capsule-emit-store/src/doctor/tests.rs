@@ -252,6 +252,16 @@ fn of<'a>(found: &'a [Finding], check: &str) -> &'a Finding {
 #[serde(deny_unknown_fields)]
 struct Cases {
     cases: Vec<Case>,
+    probe_cases: Vec<ProbeCase>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProbeCase {
+    name: String,
+    checkpoints: usize,
+    stranger_answers: Vec<String>,
+    findings: Vec<Expected>,
 }
 
 #[derive(serde::Deserialize)]
@@ -309,7 +319,36 @@ fn the_cases_shared_with_go() {
         "/../../go/store/testdata/doctor/cases.json"
     );
     let file: Cases = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    assert!(!file.cases.is_empty());
+    assert!(!file.cases.is_empty() && !file.probe_cases.is_empty());
+    for case in file.probe_cases {
+        let mut book = Mem::new();
+        for _ in 0..case.checkpoints {
+            book.add("observation");
+            book.cut();
+        }
+        let facts = book.facts();
+        let names = |token: &str| case.stranger_answers.iter().any(|a| a == token);
+        let asks = [
+            Ask::checkpoints_form(names("checkpoints"), names("checkpoint_range")),
+            Ask::HistoryCard,
+        ];
+        let node = Node::new();
+        let anchor = facts.latest().unwrap().anchor.clone();
+        let got: Vec<Expected> = probe(&facts, &asks, |ask| node.ask(&mut book, ask))
+            .iter()
+            .map(|f| Expected {
+                check: f.check.to_string(),
+                state: f.state.to_string(),
+                detail: f.detail.clone(),
+                records: f
+                    .records
+                    .iter()
+                    .map(|r| r.replace(&anchor, "{anchor}"))
+                    .collect(),
+            })
+            .collect();
+        assert_eq!(got, case.findings, "{}", case.name);
+    }
     for case in file.cases {
         let mut book = Mem::with(case.observations, false);
         if case.checkpoint_covers > 0 {
@@ -702,6 +741,13 @@ fn a_binding_and_a_commitment_read_as_the_host_says() {
     assert_eq!(of(&found, CONTROLLER_BINDING).state, STATE_UNBOUND);
     assert!(of(&found, CONTROLLER_BINDING).detail.contains("expired"));
     assert_eq!(of(&found, POLICY_IN_COMMITMENT).state, STATE_MISSING);
+    for check in [CONTROLLER_BINDING, POLICY_IN_COMMITMENT] {
+        let detail = &of(&found, check).detail;
+        assert!(
+            detail.ends_with("; the host checked this, doctor did not"),
+            "{detail}"
+        );
+    }
 }
 
 #[test]

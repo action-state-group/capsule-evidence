@@ -614,15 +614,24 @@ func TestDoctorSharedCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A probe case compares the probe's findings alone: its book answers
+	// under a disclosure pack, whose other rows are Go's only.
+	type probeCase struct {
+		Name            string    `json:"name"`
+		Checkpoints     int       `json:"checkpoints"`
+		StrangerAnswers []string  `json:"stranger_answers"`
+		Findings        []finding `json:"findings"`
+	}
 	var file struct {
-		Cases []scenario `json:"cases"`
+		Cases      []scenario  `json:"cases"`
+		ProbeCases []probeCase `json:"probe_cases"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&file); err != nil {
 		t.Fatal(err)
 	}
-	if len(file.Cases) == 0 {
+	if len(file.Cases) == 0 || len(file.ProbeCases) == 0 {
 		t.Fatal("no cases")
 	}
 	write := os.Getenv("EB_WRITE_DOCTOR_VECTORS") == "1"
@@ -704,6 +713,49 @@ func TestDoctorSharedCases(t *testing.T) {
 			}
 			if write {
 				file.Cases[i].Findings = got
+				return
+			}
+			if !reflect.DeepEqual(got, c.Findings) {
+				t.Errorf("findings differ\n got %+v\nwant %+v", got, c.Findings)
+			}
+		})
+	}
+	for i, c := range file.ProbeCases {
+		t.Run(c.Name, func(t *testing.T) {
+			cfg := newFixture(t, fmt.Sprintf("probe-%d", i), byte(60+i)).config(t)
+			cfg.Responder = ResponderPolicy{Pack: hostPack(t, func(p *DisclosurePack) { p.Tiers.Stranger.Answers = slices.Clone(c.StrangerAnswers) })}
+			book, err := Open(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = book.Release() })
+			var anchor string
+			for n := range c.Checkpoints {
+				mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent, SubjectRef: fmt.Sprintf("deal-%d", n)})
+				cp, err := book.Checkpoint(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				anchor = anchorDigest(cp)
+			}
+			policy := DefaultSharePolicy()
+			findings, err := book.Doctor(ctx, DoctorOptions{Policy: policy, Probe: strangerTransport(book, policy)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []finding{}
+			for _, f := range findings {
+				if f.Check != DoctorProbeCheckpoints && f.Check != DoctorProbeHistoryCard {
+					continue
+				}
+				g := finding{Check: f.Check, State: f.State, Detail: f.Detail}
+				for _, r := range f.Records {
+					g.Records = append(g.Records, strings.ReplaceAll(r, anchor, "{anchor}"))
+				}
+				got = append(got, g)
+			}
+			if write {
+				file.ProbeCases[i].Findings = got
 				return
 			}
 			if !reflect.DeepEqual(got, c.Findings) {

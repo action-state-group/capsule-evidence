@@ -10,6 +10,10 @@ binding records as delivered, `witnesses` the deliveries (`older` names a tree
 size before the latest), `probe` asks the book's own responder, under
 the specific refusal policy, as a stranger.
 
+`probe_cases` hold only the probe's findings, on a book with `checkpoints`
+checkpoints (one record before each) that advertises `stranger_answers` to a
+stranger; the checkpoints ask takes the form those name.
+
 `{signer}`, `{anchor}` (the latest checkpoint), `{binding}` (the digest of the
 delivered record naming the signer) and `{answer N}` (the Nth received answer's
 record id) stand for what differs between books.
@@ -23,6 +27,5 @@ Not in these cases, because only one side has it:
 - Go only: disclosure-pack rows and `off` probe states, `setting_*` rows from a
   disclosure policy record, and the `standard_history/1` compare summary.
 - Rust only, from host facts Go has no input for: a verified or refused
-  controller binding (`bound`), a checked commitment, a fact that was not
-  supplied (`NOT_CHECKED`), and a `checkpoint_range` probe
-  ([capsule-evidence#1115](https://github.com/action-state-group/capsule-evidence/issues/1115)).
+  controller binding (`bound`), a checked commitment, and a fact that was not
+  supplied (`NOT_CHECKED`).
