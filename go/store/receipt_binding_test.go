@@ -37,7 +37,7 @@ func mintReceipt(t *testing.T, statement []byte, witnessKey ed25519.PrivateKey) 
 
 // mintReceiptAt is mintReceipt with the witness's registration time: the iat
 // of the protected CWT claims, omitted when iat is the zero time.
-func mintReceiptAt(t *testing.T, statement []byte, witnessKey ed25519.PrivateKey, iat time.Time) map[string]any {
+func mintReceiptAt(t *testing.T, statement []byte, witnessKey ed25519.PrivateKey, iat time.Time, edit ...func(*cose.Sign1Message)) map[string]any {
 	t.Helper()
 	record, err := checkpoint.ParseRecord(statement)
 	if err != nil {
@@ -60,6 +60,9 @@ func mintReceiptAt(t *testing.T, statement []byte, witnessKey ed25519.PrivateKey
 	}
 	message.Headers.Unprotected[int64(396)] = map[any]any{int64(-1): []any{proof}}
 	message.Payload = leaf[:]
+	for _, e := range edit {
+		e(message)
+	}
 	signer, err := cose.NewSigner(cose.AlgorithmEdDSA, witnessKey)
 	if err != nil {
 		t.Fatal(err)

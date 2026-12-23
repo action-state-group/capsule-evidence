@@ -153,6 +153,14 @@ type WitnessCheck struct {
 	// holder's log entries up to the covered checkpoint, not the covered
 	// checkpoint itself.
 	ViaHost, PrefixOnly bool
+	// Continuity is what a verified receipt asserts about the checkpoint
+	// (cll-continuity; aacwitness.Continuity): checked, first checkpoint, or
+	// nothing. It is ContinuityNotAsserted unless State is WitnessVerified,
+	// and always through a host, where the witness registered the host's
+	// checkpoint and the receipt asserts no continuity for the holder's log. It means
+	// something only from a witness the reader
+	// knows to apply a Consistency Registration Policy.
+	Continuity aacwitness.Continuity
 }
 
 // checkWitnessReceipt verifies receipt for the signed cadence checkpoint
@@ -223,7 +231,11 @@ func verifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aa
 			// A pass always names the directory key it verified under.
 			return WitnessCheck{}, verifiedReceipt{}, fmt.Errorf("a passing receipt named no directory key")
 		}
-		return WitnessCheck{State: WitnessVerified, Reason: reason, ViaHost: viaHost, PrefixOnly: prefixOnly}, v, nil
+		check := WitnessCheck{State: WitnessVerified, Reason: reason, ViaHost: viaHost, PrefixOnly: prefixOnly}
+		if len(results) == 1 && !viaHost {
+			check.Continuity = results[0].Continuity
+		}
+		return check, v, nil
 	case aacwitness.StatusWithheld:
 		return WitnessCheck{State: WitnessNotChecked, Reason: reason}, verifiedReceipt{}, nil
 	}
