@@ -5,3 +5,5 @@
 The README now has the "Agent skill" section the skill points at (install, keys, profile), the release notes check only the downloaded files (`sha256sum -c --ignore-missing`), and the command reference no longer names a presentation file the release does not ship.
 
 `respond --request-head HEAD --target-uri URI` verifies a signed HTTP request itself (Evidence Request -04) and takes the signing key as the requester.
+
+capsulectl now requires the go module 0.11.0. The card `commitment publish` makes on a `--log store` profile is `history_card/2`, the only derivation a store staples since that release, and `--derivation` defaults to it there.

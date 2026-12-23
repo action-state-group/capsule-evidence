@@ -52,7 +52,7 @@ var (
 // publishInput is what `commitment publish` read, checked.
 type publishInput struct {
 	Staple []byte
-	// Card, when set, is the history_card/1 reply the profile's own evidence
+	// Card, when set, is the history_card/2 reply the profile's own evidence
 	// store made, in place of Staple.
 	Card []byte
 	// Seed is the profile's own signing key: it signs the commitment, and the
@@ -156,19 +156,19 @@ func cardOf(octets []byte, key string) (derivation, stream string, latest []byte
 // (in.Card), or the printed staple's.
 func (in publishInput) card() ([]byte, string, error) {
 	if in.Card != nil {
-		return in.Card, store.DerivationHistoryCard, nil
+		return in.Card, store.DerivationHistoryCard2, nil
 	}
 	return stapledReply(in.Staple)
 }
 
-// ownHistoryCard is the reply octets of the history_card/1 the profile's
+// ownHistoryCard is the reply octets of the history_card/2 the profile's
 // evidence store answers its own request with.
 func ownHistoryCard(ctx context.Context, p Profile) (card []byte, err error) {
 	err = withStore(ctx, p, func(s *storeLog) error {
 		if err := s.completeHistory(ctx); err != nil {
 			return err
 		}
-		staple, err := s.book.Staple(ctx, store.DerivationHistoryCard)
+		staple, err := s.book.Staple(ctx, store.DerivationHistoryCard2)
 		card = staple.Reply.Octets
 		return err
 	})
