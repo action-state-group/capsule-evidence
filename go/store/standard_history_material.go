@@ -50,6 +50,9 @@ type StandardHistoryBundleRequest struct {
 // has nothing to hand (ErrNotFound), and a Disclose that lets no record
 // through hands none (ErrInvalid).
 func (b *Book) StandardHistoryBundle(ctx context.Context, at Checkpoint, req StandardHistoryBundleRequest) (Bundle, error) {
+	if err := b.load(ctx); err != nil {
+		return Bundle{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	anchor, include, err := b.handoverLocked(ctx, at, req)

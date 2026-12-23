@@ -307,11 +307,14 @@ func (b *Book) closeStatementLocked(s subjectOf) SubjectCloseStatement {
 // computes, a record citing a field root without carrying its id, and a
 // member sealed after its subject's close. It reads the header as the book
 // is about to commit it.
-func (b *Book) checkSubjectEntryLocked(h Header) error {
+func (b *Book) checkSubjectEntryLocked(ctx context.Context, h Header) error {
 	if b.forgeSubjects {
 		return nil
 	}
-	subjects := b.subjects
+	subjects, err := b.subjectsForLocked(ctx, h)
+	if err != nil {
+		return err
+	}
 	switch h.RecordType {
 	case RecordTypeSubjectRoot:
 		statement, err := readSubjectRoot(h.Statement)
@@ -405,6 +408,9 @@ func (b *Book) SealSubjectRoot(ctx context.Context, statement SubjectRootStateme
 // counts the subject's members and names the last. A member sealed after
 // it is refused, and a subject closes once.
 func (b *Book) CloseSubject(ctx context.Context, root string) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	// A record left pending joins the log first, so the count is the one

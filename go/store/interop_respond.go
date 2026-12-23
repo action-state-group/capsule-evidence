@@ -297,6 +297,9 @@ type AnsweredStatement struct {
 // however many requests arrive at once, never holds Append, Checkpoint or
 // any other writer for longer than that (evidencebook#208).
 func (b *Book) Respond(ctx context.Context, request Message, opts RespondOptions) (Reply, Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Reply{}, Record{}, err
+	}
 	return b.respond(ctx, request, opts, false)
 }
 
@@ -627,6 +630,9 @@ func (a *answer) run() (Reply, error) {
 	// log is a snapshot, so the scan for the policy holds no lock.
 	policyLog := log
 	if a.policyFrom != nil {
+		if err := a.policyFrom.load(a.ctx); err != nil {
+			return Reply{}, err
+		}
 		a.policyFrom.mu.Lock()
 		policyLog = a.policyFrom.logLocked()
 		a.policyFrom.mu.Unlock()

@@ -118,6 +118,9 @@ type CloseInput struct {
 // Close of the same bundle for the same counterparty reuses that held_bundle
 // rather than appending another, and an open window ends before it.
 func (b *Book) Close(ctx context.Context, in CloseInput) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	if in.Counterparty == "" {
 		return Record{}, fmt.Errorf("%w: a Close names its counterparty", ErrInvalid)
 	}

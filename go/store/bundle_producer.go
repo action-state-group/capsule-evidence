@@ -235,7 +235,7 @@ func (s bookProofSource) Leaves(context.Context) ([][]byte, error) {
 }
 
 func (s bookProofSource) Record(ctx context.Context, capsuleID string) (aacbundle.StoredRecord, bool, error) {
-	stored, err := s.store.GetRecord(ctx, capsuleID)
+	stored, err := verifiedStored(ctx, s.store, capsuleID)
 	if errors.Is(err, ErrNotFound) {
 		return aacbundle.StoredRecord{}, false, nil
 	}

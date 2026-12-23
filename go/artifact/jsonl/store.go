@@ -51,6 +51,11 @@ type Store struct {
 	// lookup is the index extension's in-memory index. Its declaration lives
 	// only in this Store: a jsonl file stores records and nothing else.
 	lookup index.Memory
+	// indexPath is NewIndexed's derived index, "" for New. While partial,
+	// index holds only the lines this Store wrote (indexed.go).
+	indexPath string
+	partial   bool
+	caughtUp  bool
 }
 
 // New validates the namespace, trusted keys and options, then opens the file and builds
@@ -177,7 +182,11 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if entry, exists := s.index[record.CapsuleID]; exists {
+	entry, exists, err := s.entryLocked(record.CapsuleID)
+	if err != nil {
+		return err
+	}
+	if exists {
 		existing, err := s.readAt(entry)
 		if err != nil {
 			return err
@@ -243,6 +252,14 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 
 	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
 	s.order = append(s.order, record.CapsuleID)
+	if s.indexPath != "" {
+		// Scanned from where the index ends, so it never claims to cover a
+		// line it has not indexed.
+		s.caughtUp = false
+		if err := s.catchUp(); err != nil {
+			return err
+		}
+	}
 	return s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)
 }
 
@@ -254,6 +271,9 @@ func (s *Store) InitIndex(ctx context.Context, paths []string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.loadLocked(ctx); err != nil {
+		return err
+	}
 	previous := s.lookup
 	fresh, err := s.lookup.Declare(paths)
 	if err != nil || !fresh {
@@ -273,6 +293,9 @@ func (s *Store) Reindex(ctx context.Context, paths []string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.loadLocked(ctx); err != nil {
+		return err
+	}
 	previous := s.lookup
 	s.lookup.Reset(normalized)
 	return s.indexAll(previous)
@@ -315,7 +338,11 @@ func (s *Store) Get(ctx context.Context, id string) (artifact.Record, error) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
 	s.mu.Lock()
-	entry, exists := s.index[id]
+	entry, exists, err := s.entryLocked(id)
+	if err != nil {
+		s.mu.Unlock()
+		return artifact.Record{}, err
+	}
 	if !exists {
 		s.mu.Unlock()
 		return artifact.Record{}, artifact.ErrNotFound
@@ -373,6 +400,9 @@ func (s *Store) Purge(ctx context.Context, id string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.loadLocked(ctx); err != nil {
+		return err
+	}
 	entry, exists := s.index[id]
 	if !exists {
 		return artifact.ErrNotFound
@@ -495,5 +525,13 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	}
 	s.index = newIndex
 	committed = true
+	if s.indexPath != "" {
+		// The rewrite moved lines.
+		if err := s.forgetIndex(); err != nil {
+			return err
+		}
+		s.caughtUp = false
+		return s.catchUp()
+	}
 	return nil
 }

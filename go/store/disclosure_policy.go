@@ -947,6 +947,9 @@ func policyInForce(log []Record) (DisclosurePolicy, bool, error) {
 // DisclosurePolicy returns the policy in force: the one the latest policy
 // record carries. ErrNoPolicy when the book has adopted none.
 func (b *Book) DisclosurePolicy() (DisclosurePolicy, error) {
+	if err := b.load(context.Background()); err != nil {
+		return DisclosurePolicy{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p, ok, err := policyInForce(b.logLocked())
@@ -962,6 +965,9 @@ func (b *Book) DisclosurePolicy() (DisclosurePolicy, error) {
 // AdoptPolicy seals the first policy record: the shipped default for a
 // holder kind. A book that has a policy keeps it.
 func (b *Book) AdoptPolicy(ctx context.Context, holder string) (DisclosurePolicy, Record, error) {
+	if err := b.load(ctx); err != nil {
+		return DisclosurePolicy{}, Record{}, err
+	}
 	p, err := DefaultDisclosurePolicy(holder)
 	if err != nil {
 		return DisclosurePolicy{}, Record{}, err
@@ -988,6 +994,9 @@ func (b *Book) AdoptPolicy(ctx context.Context, holder string) (DisclosurePolicy
 // The whole block is checked before anything is sealed, so a
 // stale round or a refused field seals nothing.
 func (b *Book) ApplyPolicyChange(ctx context.Context, c PolicyChange) (DisclosurePolicy, []Record, error) {
+	if err := b.load(ctx); err != nil {
+		return DisclosurePolicy{}, nil, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p, ok, err := policyInForce(b.logLocked())

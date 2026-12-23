@@ -195,6 +195,9 @@ type SubjectProjection struct {
 // bundle and its disclosure record are built under one lock, so no member
 // or close joins between them.
 func (b *Book) SubjectBundle(ctx context.Context, req SubjectBundleRequest) (SubjectBundle, error) {
+	if err := b.load(ctx); err != nil {
+		return SubjectBundle{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	form := SubjectBundleFull

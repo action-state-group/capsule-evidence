@@ -61,6 +61,9 @@ type DerivedInputs struct {
 // registered token (a history card, say), and an artifact that is not a
 // record set.
 func (b *Book) DerivedInputs(ctx context.Context, responseRecordID string) (DerivedInputs, error) {
+	if err := b.load(ctx); err != nil {
+		return DerivedInputs{}, err
+	}
 	record, err := b.Get(ctx, responseRecordID)
 	if err != nil {
 		return DerivedInputs{}, err
@@ -173,6 +176,9 @@ type Report struct {
 // Result's view title must begin with UnprovenInputsTitle. Calls for one
 // Result seal it once.
 func (b *Book) ReportFromDerivation(ctx context.Context, responseRecordID string, evaluate func(DerivedInputs) (json.RawMessage, error), opts ReportOptions) (Report, error) {
+	if err := b.load(ctx); err != nil {
+		return Report{}, err
+	}
 	inputs, err := b.DerivedInputs(ctx, responseRecordID)
 	if err != nil {
 		return Report{}, err

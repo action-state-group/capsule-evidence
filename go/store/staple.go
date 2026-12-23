@@ -59,6 +59,9 @@ var stapleSubjects = map[string]SubjectKind{
 // The card is public, so the staple grows no record, and the book's own
 // request is not counted by its limiter.
 func (b *Book) Staple(ctx context.Context, derivation string) (Staple, error) {
+	if err := b.load(ctx); err != nil {
+		return Staple{}, err
+	}
 	if derivation != DerivationHistoryCard2 {
 		return Staple{}, fmt.Errorf("%w: a book staples %s, not %q", ErrInvalid, DerivationHistoryCard2, derivation)
 	}
@@ -104,6 +107,9 @@ func (b *Book) Staple(ctx context.Context, derivation string) (Staple, error) {
 // only, or was stapled by a release that records no deal; the list never
 // guesses a deal's level.
 func (b *Book) StandardCardDeals(ctx context.Context) ([]string, error) {
+	if err := b.load(ctx); err != nil {
+		return nil, err
+	}
 	records, err := b.Query(ctx, Filter{RecordType: RecordTypeRequestAnswered})
 	if err != nil {
 		return nil, err

@@ -367,6 +367,9 @@ type KeyRangeAnswer struct {
 // committed and a checkpoint covers — never a live root that has drifted
 // from the last committed one. An empty result is a non-membership proof.
 func (b *Book) ProveKeyRange(ctx context.Context, index, lo, hi string) (KeyRangeAnswer, error) {
+	if err := b.load(ctx); err != nil {
+		return KeyRangeAnswer{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.proveKeyRangeLocked(ctx, index, lo, hi, false)

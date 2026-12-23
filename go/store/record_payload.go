@@ -92,7 +92,7 @@ const (
 func (b *Book) recordPayload(ctx context.Context, view *bookView, leaf uint64, anchor Checkpoint) (builtArtifact, error) {
 	record := view.log[leaf]
 	commitments := record.Header.PayloadCommitments
-	stored, err := b.store.GetRecord(ctx, record.RecordID)
+	stored, err := b.storedLocked(ctx, record.RecordID)
 	if err != nil {
 		return builtArtifact{}, err
 	}

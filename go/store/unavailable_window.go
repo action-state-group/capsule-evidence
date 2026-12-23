@@ -44,6 +44,9 @@ const UnavailableWindowText = "Not answered. The holder says these records are u
 // checked under) as BundleRequest.Witnesses, which carries it in the
 // bundle's checkpoint.witnesses.
 func (b *Book) SealUnavailableWindow(ctx context.Context, start, end time.Time, reasonClass string) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	if !slices.Contains(evidencerequest.UnavailableReasonClasses, reasonClass) {
 		return Record{}, fmt.Errorf("%w: reason_class must be one of %v", ErrInvalid, evidencerequest.UnavailableReasonClasses)
 	}
@@ -210,6 +213,9 @@ func receiptRecord(raw json.RawMessage) (map[string]any, error) {
 // was attacked, flooded or unable to answer. The absence record and any
 // retention commitment it cites are not touched.
 func (b *Book) ShowAbsence(_ context.Context, absenceRecordID, responderKey string, statements []evidencerequest.WindowStatement) (evidencerequest.AbsenceDisplay, error) {
+	if err := b.load(context.Background()); err != nil {
+		return evidencerequest.AbsenceDisplay{}, err
+	}
 	b.mu.Lock()
 	record, ok := b.records[absenceRecordID]
 	b.mu.Unlock()

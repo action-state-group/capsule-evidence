@@ -118,6 +118,9 @@ type MCPServer struct {
 
 // MCP returns the MCP carriage of this book's responder.
 func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
+	if err := b.load(context.Background()); err != nil {
+		return nil, err
+	}
 	if !slices.Contains(opts.Manifest.Bindings, BindingMCP) {
 		return nil, fmt.Errorf("%w: a manifest served over MCP lists the %q binding", ErrInvalid, BindingMCP)
 	}
