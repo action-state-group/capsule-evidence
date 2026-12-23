@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -245,6 +248,73 @@ func TestEveryCard2FindingHasAProperty(t *testing.T) {
 	for _, finding := range evidencerequest.HistoryCardFindings {
 		assert.Contains(t, card2Order, card2Property[finding], finding)
 	}
-	// Not in the pinned list.
-	assert.Equal(t, "checkpoint_consistency", card2Property["checkpoint_not_successor"])
+}
+
+// The shared card that lists one checkpoint again further on is refused under
+// checkpoint consistency (capsule-evidence#1128).
+func TestVerifyHistoryRefusesARepeatedCheckpoint(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "rust", "capsule-emit-store", "tests", "fixtures", "history-card-2-repeat.json"))
+	require.NoError(t, err)
+	var v struct {
+		Anchor string `json:"anchor"`
+		Card   string `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	var card struct {
+		Subject map[string]any `json:"subject"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(v.Card), &card))
+	seed := sha256.Sum256([]byte("capsulectl: repeated checkpoint"))
+	key := ed25519.NewKeyFromSeed(seed[:])
+	path := writeHistory(t, signedAnswerAbout(t, key, "history_card/2", "history_card/2", card.Subject, []byte(v.Card), v.Anchor))
+	got := runStaple(t, path, "--counterparty-key", hex.EncodeToString(key.Public().(ed25519.PublicKey)))
+	assert.Equal(t, "NOT_ACCEPTED", got.Verdict, got.raw)
+	assert.Equal(t, "FAIL", got.Staples[0].Properties["checkpoint_consistency"], got.raw)
+	assert.Contains(t, got.raw, "checkpoint_not_successor")
+}
+
+// The first three entries of the shared card are A, B1 and B2, two checkpoints
+// of one size: that card is taken, and A, B2, B1, whose last entry does not name
+// the one before it, is refused.
+func TestVerifyHistoryCard2EqualSizeCheckpoints(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "rust", "capsule-emit-store", "tests", "fixtures", "history-card-2-repeat.json"))
+	require.NoError(t, err)
+	var v struct {
+		Card string `json:"card"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	seed := sha256.Sum256([]byte("capsulectl: equal-size checkpoints"))
+	key := ed25519.NewKeyFromSeed(seed[:])
+	holder := hex.EncodeToString(key.Public().(ed25519.PublicKey))
+	verify := func(order ...int) stapleOut {
+		card, ok := mustDecode(t, []byte(v.Card)).(map[string]any)
+		require.True(t, ok)
+		history := card["history"].([]any)
+		require.Len(t, history, 4)
+		entries := make([]any, len(order))
+		for i, from := range order {
+			entry := maps.Clone(history[from].(map[string]any))
+			// A proof belongs to the step, and A to B1 and B2 are of one size.
+			entry["position"] = history[i].(map[string]any)["position"]
+			entry["consistency_from_previous"] = history[i].(map[string]any)["consistency_from_previous"]
+			entries[i] = entry
+		}
+		last, err := hex.DecodeString(entries[len(entries)-1].(map[string]any)["checkpoint"].(string))
+		require.NoError(t, err)
+		sum := sha256.Sum256(last)
+		anchor := hex.EncodeToString(sum[:])
+		card["history"], card["anchor"] = entries, anchor
+		artifact, err := evidencerequest.EncodeJCS(card)
+		require.NoError(t, err)
+		subject, _ := card["subject"].(map[string]any)
+		path := writeHistory(t, signedAnswerAbout(t, key, "history_card/2", "history_card/2", subject, artifact, anchor))
+		return runStaple(t, path, "--counterparty-key", holder)
+	}
+
+	taken := verify(0, 1, 2)
+	assert.Equal(t, "PASS", taken.Staples[0].Properties["checkpoint_consistency"], taken.raw)
+
+	refused := verify(0, 2, 1)
+	assert.Equal(t, "NOT_ACCEPTED", refused.Verdict, refused.raw)
+	assert.Contains(t, refused.raw, "history_card/2 checkpoint_not_successor")
 }

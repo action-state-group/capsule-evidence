@@ -6,8 +6,8 @@ github.com/Azure/go-ansiterm v0.0.0-20210617225240-d185dfc1b5a1 h1:UQHMgLO+TxOEl
 github.com/Azure/go-ansiterm v0.0.0-20210617225240-d185dfc1b5a1/go.mod h1:xomTg63KZ2rFqZQzSB4Vz2SUXa1BpHTVz9L5PTmPC4E=
 github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERoyfY=
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
-github.com/action-state-group/agent-action-capsule/go v0.32.0 h1:jN9Hot89kdyMdpND8ugSSwgh96G1MwpfyFi/iMXYh6g=
-github.com/action-state-group/agent-action-capsule/go v0.32.0/go.mod h1:VZS1DEIkXNH8VU1yCb8uC46/Wsm40PHd+w8DWb0ACIE=
+github.com/action-state-group/agent-action-capsule/go v0.33.0 h1:2zwEhsrjOZrnNYJHAAuoeEaDXfHCSu0VbBrXlCkRP8U=
+github.com/action-state-group/agent-action-capsule/go v0.33.0/go.mod h1:VZS1DEIkXNH8VU1yCb8uC46/Wsm40PHd+w8DWb0ACIE=
 github.com/action-state-group/capsule-evidence/go v0.12.0 h1:fEc3br94O/4h2ZSdt7+IZ4VOVFmYndiU2BGCAukq5dA=
 github.com/action-state-group/capsule-evidence/go v0.12.0/go.mod h1:cqpDByP6WSbOs0JG5302yOjxMKZapUOpTsvBLu4aK1w=
 github.com/action-state-group/checkpointed-local-log/go v0.10.1-0.20261223055008-ec0dfcaff42b h1:QKSvgar2MkA70zKWh1YkOQOmtz4BtiE0hGVLjqXY9uk=
