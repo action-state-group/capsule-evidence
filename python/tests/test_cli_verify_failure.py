@@ -172,3 +172,9 @@ def test_a_server_that_refused_the_login_is_not_retryable():
     error = type("OperationalError", (Exception,), {"__module__": "pymysql.err"})
     assert not verify_failure.cannot_open(error(1045, "Access denied"))
     assert verify_failure.cannot_open(error(2003, "Can't connect"))
+
+
+def test_a_subclass_of_the_drivers_operational_error_is_retryable():
+    base = type("OperationalError", (Exception,), {"__module__": "psycopg"})
+    timeout = type("ConnectionTimeout", (base,), {"__module__": "psycopg.errors"})
+    assert verify_failure.cannot_open(timeout("connection timeout expired"))

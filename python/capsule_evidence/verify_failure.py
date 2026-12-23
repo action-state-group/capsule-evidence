@@ -33,7 +33,9 @@ def cannot_open(exc: BaseException) -> bool:
     if isinstance(exc, sqlite3.Error):
         text = str(exc).lower()
         return "unable to open database file" in text or "database is locked" in text
-    if type(exc).__module__.split(".")[0] not in _SERVER_DRIVERS or type(exc).__name__ != "OperationalError":
+    # By any base: psycopg raises subclasses, ConnectionTimeout among them.
+    operational = any(base.__name__ == "OperationalError" for base in type(exc).__mro__)
+    if type(exc).__module__.split(".")[0] not in _SERVER_DRIVERS or not operational:
         return False
     return not _refused_login(exc)
 
