@@ -222,6 +222,9 @@ type bundleWire struct {
 // and returns a portable bundle. It then commits a disclosure record citing
 // every record whose header or payload the bundle disclosed.
 func (b *Book) Bundle(ctx context.Context, req BundleRequest) (Bundle, error) {
+	if err := b.load(ctx); err != nil {
+		return Bundle{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.bundleLocked(ctx, req)

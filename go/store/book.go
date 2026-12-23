@@ -97,7 +97,11 @@ type Book struct {
 	reproduction            bool
 	allowPlacement          bool
 
-	store          Store
+	store Store
+	// index_ is the store when it can be opened without its history, else
+	// nil; unloaded is set while the history is not loaded (book_indexed.go).
+	index_         *IndexedFileStore
+	unloaded       *unloadedBook
 	commitments    Substrate
 	index          []AuthenticatedIndex
 	operational    OperationalIndex
@@ -212,6 +216,9 @@ func Open(ctx context.Context, cfg Config) (*Book, error) {
 	if b.now == nil {
 		b.now = time.Now
 	}
+	if b.index_ = indexedStore(cfg); b.index_ != nil {
+		b.operational = &SQLiteIndex{db: b.index_.db}
+	}
 	if b.operational == nil {
 		operational, err := OpenSQLiteIndex("")
 		if err != nil {
@@ -225,10 +232,16 @@ func Open(ctx context.Context, cfg Config) (*Book, error) {
 	if b.discovery == nil {
 		b.discovery = NewTokenIndex()
 	}
-	if err := b.recover(ctx); err != nil {
-		return nil, err
+	if b.index_ != nil {
+		resumed, err := b.resume(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if resumed {
+			return b, nil
+		}
 	}
-	if err := b.rebuildIndexes(ctx); err != nil {
+	if err := b.recoverAll(ctx); err != nil {
 		return nil, err
 	}
 	return b, nil
@@ -333,11 +346,23 @@ func (b *Book) flushPendingLocked(ctx context.Context) error {
 
 // admitLocked makes a committed record visible: cache, log and indexes.
 func (b *Book) admitLocked(ctx context.Context, record Record) error {
+	if b.unloaded != nil {
+		b.unloaded.size, b.unloaded.last = record.Seq, record
+		if err := errors.Join(b.operational.Add(ctx, record), b.saveAdmitted(ctx, record)); err != nil {
+			return fmt.Errorf("index record %s: %w", record.RecordID, err)
+		}
+		return nil
+	}
 	b.records[record.RecordID] = record
 	b.log = append(b.log, record)
 	b.trackSubjectLocked(record)
 	if err := errors.Join(b.operational.Add(ctx, record), b.discovery.Add(ctx, record), b.addAuthenticated(record)); err != nil {
 		return fmt.Errorf("index record %s: %w", record.RecordID, err)
+	}
+	if b.index_ != nil {
+		if err := b.saveAdmitted(ctx, record); err != nil {
+			return fmt.Errorf("index record %s: %w", record.RecordID, err)
+		}
 	}
 	return nil
 }
@@ -534,7 +559,7 @@ func (b *Book) AppendAt(ctx context.Context, seq uint64, entry Entry) (Record, e
 	if err := b.flushPendingLocked(ctx); err != nil {
 		return Record{}, err
 	}
-	if next := uint64(len(b.log)) + 1; seq != next {
+	if next := b.sizeLocked() + 1; seq != next {
 		return Record{}, fmt.Errorf("%w: record %d is not the book's next, %d", ErrBusy, seq, next)
 	}
 	return b.appendLocked(ctx, entry)
@@ -602,7 +627,7 @@ func (b *Book) commitEntryLocked(ctx context.Context, entry Entry, originals []a
 	// A book closed into a windowed store takes nothing after its close:
 	// the record is its last, which a chain checks (evidencebook#808).
 	// Checked after the flush, so a close left pending counts.
-	if n := len(b.log); n > 0 && b.log[n-1].Header.RecordType == RecordTypeBookClose {
+	if last, ok := b.lastLocked(); ok && last.Header.RecordType == RecordTypeBookClose {
 		return Record{}, fmt.Errorf("%w: book %s is closed: its last record is its book_close, and it continues in a windowed store", ErrBookClosed, b.id)
 	}
 	if entry.RecordType == RecordTypeBookClose && !b.closing {
@@ -635,7 +660,7 @@ func (b *Book) commitEntryLocked(ctx context.Context, entry Entry, originals []a
 			return Record{}, err
 		}
 	}
-	seq := uint64(len(b.log)) + 1
+	seq := b.sizeLocked() + 1
 	committedAt := b.now().UTC().Truncate(time.Microsecond)
 	var placement *Placement
 	if !entry.PlacedAt.IsZero() {
@@ -697,7 +722,12 @@ func (b *Book) commitEntryLocked(ctx context.Context, entry Entry, originals []a
 	if err := validateHeader(header); err != nil {
 		return Record{}, err
 	}
-	if err := b.checkSubjectEntryLocked(header); err != nil {
+	if subjectControl(header.RecordType) {
+		if err := b.loadLocked(ctx); err != nil {
+			return Record{}, err
+		}
+	}
+	if err := b.checkSubjectEntryLocked(ctx, header); err != nil {
 		return Record{}, err
 	}
 	headerBytes, err := canonicalJSON(header)
@@ -771,12 +801,12 @@ func (b *Book) placeLocked(entry Entry, real time.Time, closing bool) (time.Time
 	if placed.After(real) {
 		return time.Time{}, fmt.Errorf("%w: placed time %s is after this book's clock %s: a placement is a past time", ErrInvalid, placed.Format(time.RFC3339Nano), real.Format(time.RFC3339Nano))
 	}
-	if n := len(b.log); n > 0 {
-		last, err := time.Parse(time.RFC3339Nano, b.log[n-1].Header.CommittedAt)
+	if record, ok := b.lastLocked(); ok {
+		last, err := time.Parse(time.RFC3339Nano, record.Header.CommittedAt)
 		if err != nil {
-			return time.Time{}, fmt.Errorf("%w: committed_at of record %d: %v", ErrCorrupt, n, err)
+			return time.Time{}, fmt.Errorf("%w: committed_at of record %d: %v", ErrCorrupt, record.Seq, err)
 		}
-		if b.log[n-1].Header.Placement == nil {
+		if record.Header.Placement == nil {
 			return time.Time{}, fmt.Errorf("%w: the book's last record is committed at the book's clock, so nothing is placed after it", ErrInvalid)
 		}
 		if placed.Before(last) {
@@ -893,9 +923,16 @@ func capsuleMembers(members map[string]json.RawMessage) []emit.Extension {
 }
 
 // Get returns one record by id.
-func (b *Book) Get(_ context.Context, recordID string) (Record, error) {
+func (b *Book) Get(ctx context.Context, recordID string) (Record, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.unloaded != nil {
+		record, err := b.readRecord(ctx, recordID)
+		if err != nil {
+			return Record{}, err
+		}
+		return record.detached(), nil
+	}
 	record, ok := b.records[recordID]
 	if !ok {
 		return Record{}, fmt.Errorf("%w: record %s", ErrNotFound, recordID)
@@ -911,8 +948,14 @@ func (b *Book) Get(_ context.Context, recordID string) (Record, error) {
 func (b *Book) Sealed(ctx context.Context, recordID string) (StoredRecord, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if _, ok := b.records[recordID]; !ok {
+	if _, ok := b.records[recordID]; !ok && b.unloaded == nil {
 		return StoredRecord{}, fmt.Errorf("%w: record %s", ErrNotFound, recordID)
+	}
+	if b.index_ != nil {
+		// Bytes given to another party are checked as they are read.
+		if _, err := b.readRecord(ctx, recordID); err != nil {
+			return StoredRecord{}, err
+		}
 	}
 	sr, err := b.storedLocked(ctx, recordID)
 	if err != nil {
@@ -959,7 +1002,16 @@ func (b *Book) queryLocked(ctx context.Context, filter Filter) ([]Record, error)
 	}
 	out := make([]Record, 0, len(ids))
 	for _, id := range ids {
-		out = append(out, b.records[id].detached())
+		record := b.records[id]
+		if b.unloaded != nil {
+			if record, err = b.readRecord(ctx, id); err != nil {
+				return nil, err
+			}
+			if !filter.matches(record) {
+				return nil, fmt.Errorf("%w: the index answers %s with a record that does not match", ErrCorrupt, id)
+			}
+		}
+		out = append(out, record.detached())
 	}
 	return out, nil
 }
@@ -967,6 +1019,9 @@ func (b *Book) queryLocked(ctx context.Context, filter Filter) ([]Record, error)
 // Discover returns approximate candidates. See Candidates for what that
 // result may and may not be used for.
 func (b *Book) Discover(ctx context.Context, query string, limit int) (Candidates, error) {
+	if err := b.load(ctx); err != nil {
+		return Candidates{}, err
+	}
 	return b.discovery.Search(ctx, query, limit)
 }
 
@@ -975,6 +1030,9 @@ func (b *Book) Discover(ctx context.Context, query string, limit int) (Candidate
 func (b *Book) Rebuild(ctx context.Context) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if err := b.loadLocked(ctx); err != nil {
+		return "", err
+	}
 	if err := b.rebuildIndexes(ctx); err != nil {
 		return "", err
 	}
@@ -995,7 +1053,7 @@ func (b *Book) Info() (string, SubstrateInfo) {
 func (b *Book) Size() uint64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return uint64(len(b.log))
+	return b.sizeLocked()
 }
 
 // Checkpoint commits any changed authenticated-index roots as records, then
@@ -1025,6 +1083,9 @@ func (b *Book) checkpointLocked(ctx context.Context) (Checkpoint, error) {
 func (b *Book) checkpointAtLocked(ctx context.Context, at *time.Time) (Checkpoint, error) {
 	if b.released {
 		return Checkpoint{}, ErrReleased
+	}
+	if err := b.loadLocked(ctx); err != nil {
+		return Checkpoint{}, err
 	}
 	if err := b.flushPendingLocked(ctx); err != nil {
 		return Checkpoint{}, err
@@ -1116,7 +1177,7 @@ func (b *Book) storedLocked(ctx context.Context, recordID string) (StoredRecord,
 // refuseOtherClockKind refuses a write (a record or a checkpoint) into a book
 // of the other clock kind than this Book was opened as.
 func (b *Book) refuseOtherClockKind() error {
-	if n := len(b.log); n > 0 && (b.log[n-1].Header.Reproduction != nil) != b.reproduction {
+	if last, ok := b.lastLocked(); ok && (last.Header.Reproduction != nil) != b.reproduction {
 		return fmt.Errorf("%w: this book's records are %s, so it cannot be written as a %s book", ErrInvalid, markedWord(!b.reproduction), markedWord(b.reproduction))
 	}
 	return nil

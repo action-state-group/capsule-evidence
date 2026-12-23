@@ -136,6 +136,9 @@ func openingFrom(original artifact.Artifact, commitment string) (Opening, error)
 // the artifact store, when the record's retention state allows it. It is
 // checked against the commitment the record's header carries.
 func (b *Book) Opening(ctx context.Context, recordID, field string) (Opening, error) {
+	if err := b.load(ctx); err != nil {
+		return Opening{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	record, ok := b.records[recordID]

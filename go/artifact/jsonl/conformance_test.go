@@ -44,3 +44,19 @@ func TestConformanceLines(t *testing.T) {
 		})
 	}
 }
+
+func TestConformanceIndexed(t *testing.T) {
+	open := func(_ *testing.T, path, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (artifact.Store, error) {
+		return jsonlstore.NewIndexed(path, path+".index", namespace, trusted, opts...)
+	}
+	h := artifacttest.Harness[string]{
+		NewBacking: func(t *testing.T) string { return filepath.Join(t.TempDir(), "artifacts.jsonl") },
+		Open: func(t *testing.T, path, namespace string, trusted []ed25519.PublicKey) (artifact.Store, error) {
+			return open(t, path, namespace, trusted)
+		},
+		OpenWithOptions: open,
+		Capabilities:    artifacttest.Capabilities{Durable: true},
+	}
+	artifacttest.Run(t, h)
+	artifacttest.RunStoredKeys(t, h)
+}

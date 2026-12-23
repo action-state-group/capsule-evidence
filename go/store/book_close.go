@@ -58,6 +58,9 @@ func SuccessorSince(committedAt time.Time) time.Time {
 // the first whole second after the close, so its host waits until then
 // before its first write (Shelf.Current refuses an earlier clock).
 func (b *Book) CloseForWindows(ctx context.Context, base string, period WindowPeriod, grace time.Duration) (*WindowPolicy, error) {
+	if err := b.load(ctx); err != nil {
+		return nil, err
+	}
 	successor := BookSuccessor{Base: base, Period: period, GraceSeconds: int64(grace / time.Second)}
 	if grace%time.Second != 0 {
 		return nil, fmt.Errorf("%w: a grace is whole seconds", ErrInvalid)
@@ -181,6 +184,6 @@ func (b *Book) Closed() bool {
 	// flush that fails again leaves the log as it was, and the next append
 	// retries it (and is refused after a close it commits).
 	_ = b.flushPendingLocked(context.Background())
-	n := len(b.log)
-	return n > 0 && b.log[n-1].Header.RecordType == RecordTypeBookClose
+	last, ok := b.lastLocked()
+	return ok && last.Header.RecordType == RecordTypeBookClose
 }

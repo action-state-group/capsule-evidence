@@ -107,7 +107,11 @@ func NewArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey) (Artifact
 		if e != nil {
 			return nil, e
 		}
-		return artifactjsonl.New(filepath.Join(dir, JSONLArtifactFile), p.Namespace, keys, trustMLDSA(cose))
+		path := filepath.Join(dir, JSONLArtifactFile)
+		if p.LogOwner() == LogStore {
+			return artifactjsonl.NewIndexed(path, path+".index", p.Namespace, keys, trustMLDSA(cose))
+		}
+		return artifactjsonl.New(path, p.Namespace, keys, trustMLDSA(cose))
 	default:
 		return nil, InputError("profile type must be mysql, sqlite or jsonl")
 	}

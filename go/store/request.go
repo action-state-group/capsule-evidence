@@ -63,6 +63,9 @@ func (s SentRequest) Message() Message {
 // used is refused. Recording happens before sending, so "I asked" is
 // committed whatever comes back.
 func (b *Book) Request(ctx context.Context, req EvidenceRequest, responder string) (SentRequest, error) {
+	if err := b.load(ctx); err != nil {
+		return SentRequest{}, err
+	}
 	req.Profile = ProfileID
 	if req.Derivation == DerivationRecordPayload {
 		req.Profile = recordPayloadProfile
@@ -100,6 +103,9 @@ func (b *Book) RequestSent(ctx context.Context, request Message, responder strin
 // nil commitment records none; anything other than a JSON object is
 // refused.
 func (b *Book) RequestSentWithCommitment(ctx context.Context, request Message, responder string, commitment json.RawMessage) (SentRequest, error) {
+	if err := b.load(ctx); err != nil {
+		return SentRequest{}, err
+	}
 	if commitment != nil && !isJSONObject(commitment) {
 		return SentRequest{}, fmt.Errorf("%w: a request's commitment must be a JSON object", ErrInvalid)
 	}
@@ -252,6 +258,9 @@ type ResponderKeys struct {
 // stays open; over one on what the responder signed, the answer is
 // received-and-failed naming the limit.
 func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply Message, keys ResponderKeys) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	if keys.Signer == "" || keys.Checkpoint == "" {
 		return Record{}, fmt.Errorf("%w: pinned responder signer and checkpoint keys are required", ErrInvalid)
 	}
@@ -735,6 +744,9 @@ const MinimumAbsenceWindow = time.Minute
 // recorded, so an outcome is never converted into another. The record's
 // statement is the profile's absence record (AbsenceRecord), in JCS.
 func (b *Book) RecordAbsence(ctx context.Context, requestRecordID string, windowEnd time.Time, route string) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	sent, err := b.sentLocked(requestRecordID)
@@ -785,6 +797,9 @@ func (b *Book) RecordAbsence(ctx context.Context, requestRecordID string, window
 // ReplyOctets returns the reply a response record observed, as received, from
 // the artifact store. It is the response record's one payload.
 func (b *Book) ReplyOctets(ctx context.Context, responseRecordID string) ([]byte, error) {
+	if err := b.load(ctx); err != nil {
+		return nil, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	record, ok := b.records[responseRecordID]

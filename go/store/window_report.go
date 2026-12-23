@@ -44,6 +44,9 @@ type WindowChainStatement struct {
 // range a report covers, with the chain as the record's payload. It refuses
 // a chain with any finding under opts.
 func (b *Book) RecordWindowChain(ctx context.Context, chain WindowChain, opts VerifyChainOptions) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	verified, findings := VerifyWindowChain(chain, opts)
 	if len(findings) > 0 {
 		return Record{}, fmt.Errorf("%w: the window chain does not verify: %s", ErrInvalid, joinFindings(findings))
@@ -169,6 +172,9 @@ func readWindowAnswer(header Header, reply []byte) (windowAnswer, error) {
 // cites nothing but those and the chain record. ReportFromDerivation is the
 // rule for the rest.
 func (b *Book) ReportFromWindows(ctx context.Context, chainRecordID string, responseRecordIDs []string, evaluate func([]WindowInputs) (json.RawMessage, error), opts ReportOptions, chainOpts VerifyChainOptions) (Report, error) {
+	if err := b.load(ctx); err != nil {
+		return Report{}, err
+	}
 	if len(responseRecordIDs) == 0 {
 		return Report{}, fmt.Errorf("%w: a report over windows needs their answers", ErrInvalid)
 	}

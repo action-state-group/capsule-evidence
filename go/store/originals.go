@@ -76,6 +76,23 @@ func OpenOriginalsFileWithOptions(ctx context.Context, path, namespace string, t
 	return SyncedFile(store, path), nil
 }
 
+// OpenOriginalsFileIndexed is OpenOriginalsFileWithOptions through a derived
+// index at indexPath, so that opening the originals and writing one do not
+// cost in proportion to how many are kept (artifact/jsonl.NewIndexed).
+func OpenOriginalsFileIndexed(ctx context.Context, path, indexPath, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (ArtifactStore, error) {
+	store, err := artifactjsonl.NewIndexed(path, indexPath, namespace, trusted, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	if err := store.Init(ctx); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return nil, err
+	}
+	return SyncedFile(store, path), nil
+}
+
 // SyncedFile makes a file-backed ArtifactStore durable as the book requires:
 // after each successful Put or Purge it syncs the file at path and the
 // directory holding it.

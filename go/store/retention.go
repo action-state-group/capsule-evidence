@@ -34,6 +34,9 @@ type LifecycleStatement struct {
 // under a hold, which still blocks its deletion. A record that commits no
 // payload and no field has no retention state and is refused.
 func (b *Book) Retention(_ context.Context, recordID string) (RetentionState, error) {
+	if err := b.load(context.Background()); err != nil {
+		return "", err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	state, _, _, err := b.retentionLocked(recordID)
@@ -133,6 +136,9 @@ func heldBy(log []Record, record Record, now time.Time) bool {
 // originals, are untouched. Asking for DELETED again on a deleted record
 // retries a failed purge and returns the existing lifecycle record.
 func (b *Book) SetRetention(ctx context.Context, recordID string, state RetentionState, reason string) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.released {
@@ -211,6 +217,9 @@ func (e *UnavailableError) Unwrap() error { return ErrUnavailable }
 // ResolvePayload returns one payload of one record, read from the artifact
 // store, when the record's retention state allows it.
 func (b *Book) ResolvePayload(ctx context.Context, recordID, digest string) ([]byte, error) {
+	if err := b.load(ctx); err != nil {
+		return nil, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.resolveLocked(ctx, recordID, digest)

@@ -4,6 +4,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -106,7 +107,7 @@ func (r *admissionRun) step(note, expect string, h Header) Record {
 	raw, err := canonicalJSON(h)
 	require.NoError(r.t, err)
 	record := Record{RecordID: r.id(), Seq: h.Seq, Header: h}
-	err = r.book.checkSubjectEntryLocked(h)
+	err = r.book.checkSubjectEntryLocked(context.Background(), h)
 	if expect == "ok" {
 		require.NoError(r.t, err, "%s: %s", r.c.Name, note)
 		r.book.log = append(r.book.log, record)
@@ -339,7 +340,7 @@ func TestSubjectAdmissionVectors(t *testing.T) {
 		for _, s := range c.Steps {
 			var h Header
 			require.NoError(t, json.Unmarshal(s.Header, &h))
-			err := book.checkSubjectEntryLocked(h)
+			err := book.checkSubjectEntryLocked(context.Background(), h)
 			if s.Expect != "ok" {
 				require.ErrorIs(t, err, ErrInvalid, "%s: %s", c.Name, s.Note)
 				require.True(t, strings.Contains(err.Error(), subjectRefusals[s.Expect]), "%s: %s: %v", c.Name, s.Note, err)

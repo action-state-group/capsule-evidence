@@ -29,10 +29,13 @@ package	kind	symbol	feature	rust	python
 .	func	NewWindowLimiter	request-reply-respond	ported	ported
 .	func	Open	originals-and-stores	ported	ported
 .	func	OpenCLL	substrates	ported	frozen #649
+.	func	OpenCLLIndexed	originals-and-stores	frozen #640	frozen #641
 .	func	OpenCLLSQLite	substrates	frozen #650	ported
 .	func	OpenFileStore	originals-and-stores	frozen #640	ported
 .	func	OpenHalf	reconcile-halves	frozen #644	frozen #643
+.	func	OpenIndexedFileStore	originals-and-stores	frozen #640	frozen #641
 .	func	OpenOriginalsFile	originals-and-stores	frozen #640	frozen #639
+.	func	OpenOriginalsFileIndexed	originals-and-stores	frozen #640	frozen #641
 .	func	OpenOriginalsFileWithOptions	originals-and-stores	frozen #640	frozen #639
 .	func	OpenSQLiteIndex	indexes	frozen #638	frozen #637
 .	func	OpenSQLiteShelf	shelf	ported	ported
@@ -219,6 +222,7 @@ package	kind	symbol	feature	rust	python
 .	type	HostTickResult	shelf	frozen #1085	frozen #1085
 .	type	InclusionEvidence	substrates	ported	ported
 .	type	IndexRoot	indexes	ported	frozen #637
+.	type	IndexedFileStore	originals-and-stores	frozen #640	frozen #641
 .	type	IntervalEvidence	substrates	frozen #650	frozen #649
 .	type	JournalReader	window-books	frozen #844	frozen #845
 .	type	JournalStatus	shelf	frozen #646	frozen #645

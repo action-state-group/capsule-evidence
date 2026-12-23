@@ -27,6 +27,9 @@ type retentionCommitment struct {
 // subject the book no longer answers is refused retention_expired, never
 // no_such_subject (ER §4.2 item 2).
 func (b *Book) CommitRetention(ctx context.Context, subject Subject, until time.Time) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	if !subject.Valid() || (subject.Kind != SubjectRecord && subject.Kind != SubjectExchange && subject.Kind != SubjectRange) {
 		return Record{}, fmt.Errorf("%w: a retention commitment names a record, an exchange or a range", ErrInvalid)
 	}

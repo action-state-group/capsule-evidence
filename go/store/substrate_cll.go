@@ -64,6 +64,25 @@ func OpenCLL(path, logID string, checkpointKey ed25519.PrivateKey) (*CLLSubstrat
 	return newCLLSubstrate(log, logID, checkpointKey)
 }
 
+// OpenCLLIndexed is OpenCLL through the index at indexPath, so that opening
+// the journal and appending to it do not cost in proportion to its length
+// (jsonl.OpenIndexed). The journal is OpenCLL's, unchanged.
+func OpenCLLIndexed(path, indexPath, logID string, checkpointKey ed25519.PrivateKey) (*CLLSubstrate, error) {
+	if err := cll.ValidateIdentifier(logID); err != nil {
+		return nil, fmt.Errorf("%w: log id: %v", ErrInvalid, err)
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		if err := jsonl.Init(path); err != nil {
+			return nil, fmt.Errorf("init CLL journal: %w", err)
+		}
+	}
+	log, err := jsonl.OpenIndexed(path, indexPath)
+	if err != nil {
+		return nil, fmt.Errorf("open CLL journal: %w", err)
+	}
+	return newCLLSubstrate(log, logID, checkpointKey)
+}
+
 // OpenCLLSQLite opens (initializing if absent) the CLL log logID in the
 // SQLite file at path. One file holds many logs, one per log id, as a
 // profile's per-deal logs are held today (capsule-cli deal.db).
@@ -226,6 +245,9 @@ func (s *CLLSubstrate) Append(ctx context.Context, recordID string, at time.Time
 }
 
 func (s *CLLSubstrate) Size(ctx context.Context) (uint64, error) {
+	if counter, ok := s.log.(cll.EntryCounter); ok {
+		return counter.EntryCount(ctx)
+	}
 	var size uint64
 	for {
 		entries, err := s.log.ScanEntries(ctx, size, cll.MaxScanLimit)
@@ -289,7 +311,23 @@ func (s *CLLSubstrate) Checkpoint(ctx context.Context, now time.Time) (Checkpoin
 	return s.Latest(ctx)
 }
 
+// checkpointReader is a log that reads its last checkpoint without loading its
+// state (jsonl.Indexed).
+type checkpointReader interface {
+	LatestCheckpoint(context.Context) (*cll.CheckpointState, error)
+}
+
 func (s *CLLSubstrate) Latest(ctx context.Context) (Checkpoint, error) {
+	if reader, ok := s.log.(checkpointReader); ok {
+		checkpoint, err := reader.LatestCheckpoint(ctx)
+		if err != nil {
+			return Checkpoint{}, err
+		}
+		if checkpoint == nil {
+			return Checkpoint{}, fmt.Errorf("%w: no checkpoint yet", ErrNotFound)
+		}
+		return checkpointFromStatement(checkpoint.Bytes)
+	}
 	state, err := s.log.LoadCLL(ctx)
 	if err != nil {
 		return Checkpoint{}, err

@@ -297,6 +297,9 @@ type AnsweredStatement struct {
 // however many requests arrive at once, never holds Append, Checkpoint or
 // any other writer for longer than that (evidencebook#208).
 func (b *Book) Respond(ctx context.Context, request Message, opts RespondOptions) (Reply, Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Reply{}, Record{}, err
+	}
 	return b.respond(ctx, request, opts, false)
 }
 

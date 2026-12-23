@@ -372,6 +372,9 @@ func inWindow(seq, from, to uint64) bool {
 // Reconcile compares this book's halves in its window with the halves a peer
 // disclosed in a verified bundle.
 func (b *Book) Reconcile(ctx context.Context, in ReconcileInput) (Reconciliation, error) {
+	if err := b.load(ctx); err != nil {
+		return Reconciliation{}, err
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.reconcileLocked(ctx, in)

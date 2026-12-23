@@ -23,6 +23,9 @@ import (
 // does a look-up whose commit of a pending record failed only to index it.
 // The returned record is the caller's own copy.
 func (b *Book) SealResultOnce(ctx context.Context, result json.RawMessage, subject string, links []Link) (Record, error) {
+	if err := b.load(ctx); err != nil {
+		return Record{}, err
+	}
 	canonical, err := canonicalStatement(result)
 	if err != nil {
 		return Record{}, err
@@ -123,6 +126,9 @@ func (b *Book) SealResult(ctx context.Context, statement json.RawMessage, subjec
 
 // CheckpointCovers reports whether the book's latest checkpoint covers seq.
 func (b *Book) CheckpointCovers(ctx context.Context, seq uint64) (bool, error) {
+	if err := b.load(ctx); err != nil {
+		return false, err
+	}
 	checkpoints, err := b.Checkpoints(ctx)
 	if err != nil || len(checkpoints) == 0 {
 		return false, err

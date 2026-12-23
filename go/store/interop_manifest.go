@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
@@ -41,6 +42,9 @@ type ManifestOptions struct {
 // A2A carriages also apply their own SharePolicy, which a held policy
 // overrides, as in Respond.
 func (b *Book) Manifest(opts ManifestOptions) ([]byte, error) {
+	if err := b.load(context.Background()); err != nil {
+		return nil, err
+	}
 	standard, err := b.listsStandardHistory(SharePolicy{})
 	if err != nil {
 		return nil, err

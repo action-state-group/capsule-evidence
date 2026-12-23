@@ -156,12 +156,16 @@ func (s *FileStore) GetRecord(_ context.Context, recordID string) (StoredRecord,
 func (s *FileStore) Records(context.Context) ([]StoredRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]StoredRecord, 0, len(s.byID))
-	for _, record := range s.byID {
+	return sortedRecords(s.byID), nil
+}
+
+func sortedRecords(byID map[string]StoredRecord) []StoredRecord {
+	out := make([]StoredRecord, 0, len(byID))
+	for _, record := range byID {
 		out = append(out, record)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
-	return out, nil
+	return out
 }
 
 func (s *FileStore) PutCheckpoint(ctx context.Context, cp Checkpoint) error {

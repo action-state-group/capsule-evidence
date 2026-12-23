@@ -130,6 +130,9 @@ const (
 // is computed from the policy, not asked over the wire: Respond seals a
 // record for every authenticated requester.
 func (b *Book) Doctor(ctx context.Context, opts DoctorOptions) ([]DoctorFinding, error) {
+	if err := b.load(ctx); err != nil {
+		return nil, err
+	}
 	b.mu.Lock()
 	// A book that holds a disclosure policy answers under it: the record,
 	// not a separate file, is what each setting sends.
