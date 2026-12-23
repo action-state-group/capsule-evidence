@@ -48,8 +48,8 @@ still ends where its index does, and checks each record it reads. Damage to a
 record nothing has read is found when something reads it, or by `Verify`.
 
 `Verify(ctx, dir, cfg)` checks every record and log position and changes
-nothing. It fails on the first bad one, naming it, and on a torn final line or
-a stored record the log does not yet hold, which the next write repairs. Run
+nothing. It fails on the first bad one, naming it, and on a torn final line in
+the records, checkpoints or log, or a stored record the log does not yet hold. Run
 it after restoring a store, after a disk fault, and whenever a read reports
 corruption.
 
