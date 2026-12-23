@@ -313,9 +313,9 @@ The package installs three commands:
 
 ```bash
 BIN=capsulectl-vX.Y.Z-darwin-arm64   # the file you downloaded
-sha256sum -c --ignore-missing SHA256SUMS   # or: shasum -a 256 -c --ignore-missing SHA256SUMS
-chmod +x "$BIN"
-mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl   # ~/.local/bin on your PATH
+if command -v sha256sum > /dev/null; then sha256sum --ignore-missing -c SHA256SUMS; else shasum -a 256 --ignore-missing -c SHA256SUMS; fi &&
+  chmod +x "$BIN" &&
+  mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl   # ~/.local/bin on your PATH
 ```
 
 **Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
