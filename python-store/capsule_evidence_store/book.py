@@ -1095,7 +1095,8 @@ class Book:
             self._roots[root["index"]] = root
         when = utc(self._now()) if at is None else utc(at)
         cp = self._substrate.checkpoint(when)
-        if not any(held.id == cp.id for held in self._checkpoints):
+        signed = signed_octets(cp.statement)
+        if not any(signed_octets(held.statement) == signed for held in self._checkpoints):
             self._store.put_checkpoint(cp.statement)
             self._checkpoints.append(cp)
         return cp

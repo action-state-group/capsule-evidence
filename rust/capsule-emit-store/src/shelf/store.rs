@@ -447,18 +447,19 @@ pub(crate) fn put_checkpoint(
     checkpoint_id: &str,
     encoded: &[u8],
 ) -> Result<(), ShelfError> {
+    let signed = stored_signed_octets(encoded)?;
+    let mut hash = Sha256::new();
+    hash.update(&signed.0);
+    hash.update(&signed.1);
+    let suffixed = format!("{checkpoint_id}:{}", hex::encode(hash.finalize()));
     let tx = write_tx(conn)?;
     let held: Vec<Vec<u8>> = tx
         .prepare(
             "SELECT checkpoint FROM book_checkpoints WHERE book_id = ? \
-             AND (checkpoint_id = ? OR checkpoint_id LIKE ?)",
+             AND checkpoint_id IN (?, ?)",
         )?
-        .query_map(
-            params![book_id, checkpoint_id, format!("{checkpoint_id}:%")],
-            |r| r.get(0),
-        )?
+        .query_map(params![book_id, checkpoint_id, suffixed], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
-    let signed = stored_signed_octets(encoded)?;
     for row in &held {
         if stored_signed_octets(row)? == signed {
             return Ok(());
@@ -467,10 +468,7 @@ pub(crate) fn put_checkpoint(
     let column = if held.is_empty() {
         checkpoint_id.to_owned()
     } else {
-        let mut hash = Sha256::new();
-        hash.update(&signed.0);
-        hash.update(&signed.1);
-        format!("{checkpoint_id}:{}", hex::encode(hash.finalize()))
+        suffixed
     };
     let n: i64 = tx.query_row(
         "SELECT COALESCE(MAX(n), 0) + 1 FROM book_checkpoints WHERE book_id = ?",
@@ -509,6 +507,12 @@ mod tests {
         .unwrap();
         let mut conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(SCHEMA).unwrap();
+        for put in case["puts"].as_array().unwrap() {
+            let statement = hex::decode(put.as_str().unwrap()).unwrap();
+            let cp = Checkpoint::from_statement(&statement).unwrap();
+            put_checkpoint(&mut conn, "book", &cp.id, &cp.to_json()).unwrap();
+        }
+        // Each put again, the suffixed one included, adds no row.
         for put in case["puts"].as_array().unwrap() {
             let statement = hex::decode(put.as_str().unwrap()).unwrap();
             let cp = Checkpoint::from_statement(&statement).unwrap();

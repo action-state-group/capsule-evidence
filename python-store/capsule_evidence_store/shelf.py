@@ -601,13 +601,13 @@ class SqliteStore:
         that column."""
         cp = read_checkpoint(statement)
         signed = signed_octets(statement)
+        suffixed = f"{cp.id}:{hashlib.sha256(b''.join(signed)).hexdigest()}"
         with self._shelf._tx() as db:
             held = db.execute("SELECT checkpoint FROM book_checkpoints WHERE book_id = ? "
-                              "AND (checkpoint_id = ? OR checkpoint_id LIKE ?)",
-                              (self._book_id, cp.id, cp.id + ":%")).fetchall()
+                              "AND checkpoint_id IN (?, ?)", (self._book_id, cp.id, suffixed)).fetchall()
             if any(signed_octets(self._statement(encoded)) == signed for (encoded,) in held):
                 return
-            column = f"{cp.id}:{hashlib.sha256(b''.join(signed)).hexdigest()}" if held else cp.id
+            column = suffixed if held else cp.id
             n = db.execute("SELECT COALESCE(MAX(n), 0) + 1 FROM book_checkpoints WHERE book_id = ?",
                            (self._book_id,)).fetchone()[0]
             db.execute("INSERT INTO book_checkpoints (book_id, n, checkpoint_id, checkpoint) VALUES (?, ?, ?, ?)",

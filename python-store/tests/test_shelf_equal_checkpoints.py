@@ -53,3 +53,21 @@ def test_a_reopened_book_lists_both_and_rewrites_no_row(tmp_path) -> None:
         assert rows(shelf)[:len(before)] == before
     with open_shelf(path) as shelf:
         assert [c.statement for c in shelf.open("deal/a").checkpoints()] == [first.statement, second.statement]
+
+
+def test_a_book_keeps_a_second_checkpoint_of_one_size(tmp_path, monkeypatch) -> None:
+    """Through ``Book.checkpoint``, with a log that signs again while unchanged."""
+    path = str(tmp_path / "shelf.db")
+    with open_shelf(path) as shelf:
+        a = shelf.open("deal/a")
+        a.append(Entry("observation", OBSERVED_EVENT))
+        first = a.checkpoint()
+        assert a.checkpoint().statement == first.statement  # the log's last one again
+        log = SimpleNamespace(log_id="deal/a", _key=script.CHECKPOINT_KEY)
+        second = signed(log, first, first.tree_size, list(first.peaks), AT)
+        monkeypatch.setattr(a._substrate, "checkpoint", lambda now: second)
+        a.checkpoint()
+        a.checkpoint()
+        assert [c.statement for c in a.checkpoints()] == [first.statement, second.statement]
+    with open_shelf(path) as shelf:
+        assert [c.statement for c in shelf.open("deal/a").checkpoints()] == [first.statement, second.statement]
