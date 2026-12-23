@@ -140,7 +140,8 @@ rewrite an entry and recompute every later hash, and the rewritten chain still
 checks out. `capsule_evidence_buzz.export_manifest` signs a small manifest over an
 export of that chain with a key that never lives in the database. A later
 export of the same range that was rewritten keeps its links but no longer
-matches the signed final hash.
+matches the signed final hash. Both commands below come with the package;
+install it from this folder with `python -m pip install -e '.[dev]'`.
 
 ```
 capsule-evidence-buzz-export sign --export entries.jsonl --community-id <uuid> \

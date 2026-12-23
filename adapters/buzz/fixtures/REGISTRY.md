@@ -3,7 +3,7 @@
 These fixtures are the contract between the two language implementations in this
 repository: **Python is the reference**, and the **Go** parity harness
 (`parity/go/`) asserts byte-for-byte-equal results against the same files. Go
-was chosen to match the sibling adapter `capsule-evidence-dapr`, which is a Go repo.
+was chosen to match the sibling Go adapter [`capsule-evidence-dapr`](../../dapr/).
 
 ## Layout
 
