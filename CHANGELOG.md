@@ -47,6 +47,23 @@ The `verify_capsule` binary's public key file may now be an ML-DSA-65 or ML-DSA-
 
 On a SQL ledger with a changed stored record or a database that is not one, `capsule-evidence verify --store` printed a Python traceback. It now prints one line on stderr and exits 1: `verify: <path>: ledger is damaged: <reason>`; `verify: <path>: ledger cannot be read: <reason>` for a database the process cannot open; and `verify: <path>: a record cannot be checked: <reason>` for a purged ML-DSA record whose public key is not at hand (give it with `--public-key-file`). A missing ledger prints the line it did before. ([#1058](https://github.com/action-state-group/capsule-evidence/issues/1058))
 
+### Removed (python store, rust store): the `history_card/1` and `standard_history/1` staple builders; a book staples only `history_card/2` ([actionstate#692](https://github.com/action-state-group/actionstate/issues/692))
+
+- Python store: `staple` accepts only `history_card/2`. Removed `Cadence.history_card`.
+- Rust store: removed `staple::staple_history_card`, `staple::staple_standard_history` and the shelf's `Cadence::history_card`; `staple::staple_history_card_2` stays.
+
+## go 0.11.0 — 2026-12-22
+
+### Removed (go store, python store, rust store): the `history_card/1` and `standard_history/1` staple builders; a book staples only `history_card/2` ([actionstate#692](https://github.com/action-state-group/actionstate/issues/692))
+
+Offer staples carry `history_card/2` only. Nothing changes for reading or answering: the staple checkers still pass the `history_card/1`, `standard_history/1` and `/3` staples already issued, and a book still answers an evidence request for `history_card/1` and `standard_history/1`. This is a breaking change for a host that still builds a /1 staple.
+
+- Go store: `Book.Staple` accepts only `history_card/2`; any other derivation is `ErrInvalid`. Removed `Cadence.HistoryCard` (use `Cadence.HistoryCard2`) and `Book.StapleForDeal`: only a `standard_history/1` staple recorded a deal, so it had nothing left to do. `Book.StandardCardDeals` stays and reads the deals already recorded; nothing records a new one.
+
+### Added (go): `httpsig`, the HTTP Message Signature that authenticates an evidence requester
+
+`github.com/action-state-group/capsule-evidence/go/httpsig` signs and verifies a request under Evidence Request -04's requester authentication (RFC 9421 label `sig1`, Ed25519, `@method`, `@target-uri` and a SHA-256 `Content-Digest`), with the Structured Field parser the UCP adapter already used, now exported from here. `Verify` checks the signature and the digest; the time window and replay are the caller's. ([#1087](https://github.com/action-state-group/capsule-evidence/issues/1087))
+
 ### Added (go): `capsule-adapt`, the foreign-evidence adapter command, and the vector tests of five Agent Action Capsule packages
 
 `go run ./cmd/capsule-adapt adapt <acp|ucp|x402> [-policy trust-policy.json] [-explain] <file | ->` (and `-declare`) checks a foreign object under the adapter's native method and prints the per-property results as JSON, as `cmd/evidencebook` did in the evidencebook repository, now in the `go/` module next to the adapters in `go/store/adapter`. The binary's exit status is unchanged: 0 when no property fails, 1 when one does, 2 on a usage or input error (`go run` reports 2 as 1). `docs/store/ADAPTERS.md` shows the new command with fixture paths relative to `go/`. The vector tests of `evidenceplan`, `inferencehistory`, `personalhistorybasic`, `personalhistoryoutcome` and `witness` (they check the upstream `agent-action-capsule` packages, not the store) moved in with their testdata to `go/vectors/<package>/` and `go/vectors/testdata/`, keeping their relative `../testdata` paths. ([#537](https://github.com/action-state-group/capsule-evidence/issues/537), [evidencebook#1294](https://github.com/action-state-group/evidencebook/issues/1294))

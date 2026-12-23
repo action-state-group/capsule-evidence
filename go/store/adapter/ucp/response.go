@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/action-state-group/capsule-evidence/go/httpsig"
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
 	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
@@ -83,12 +84,12 @@ func responseSignature(h *httpRequest, object string, policy adapter.TrustPolicy
 	return first
 }
 
-func responseLabel(h *httpRequest, label string, in sfMember, sigs map[string]sfMember, object string, policy adapter.TrustPolicy) adapter.PropertyResult {
+func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string]httpsig.Member, object string, policy adapter.TrustPolicy) adapter.PropertyResult {
 	at := "signature " + label + ": "
-	if !in.isList {
+	if !in.IsList {
 		return responseSignatureResult(object, adapter.Fail, "RFC 9421 over the response", at+"Signature-Input member is not an inner list")
 	}
-	covered, _ := serializeInnerList(in.inner, nil)
+	covered, _ := httpsig.SerializeInnerList(in.Inner, nil)
 	res := func(st adapter.Status, alg, explanation string) adapter.PropertyResult {
 		if alg == "" {
 			alg = "<alg>"
@@ -100,8 +101,8 @@ func responseLabel(h *httpRequest, label string, in sfMember, sigs map[string]sf
 	values := map[string]string{}
 	var unsupported error
 	dup := false
-	for _, c := range in.inner {
-		name, ok := c.val.(string)
+	for _, c := range in.Inner {
+		name, ok := c.Val.(string)
 		if !ok {
 			unsupported = errors.New("a component identifier is not a string")
 			continue
@@ -123,8 +124,8 @@ func responseLabel(h *httpRequest, label string, in sfMember, sigs map[string]sf
 	}
 	sm, ok := sigs[label]
 	var sig []byte
-	if ok && !sm.isList {
-		sig, _ = sm.item.val.([]byte)
+	if ok && !sm.IsList {
+		sig, _ = sm.Item.Val.([]byte)
 	}
 	if sig == nil {
 		return res(adapter.NotPresent, "", "no Signature byte sequence for this label")
@@ -138,7 +139,7 @@ func responseLabel(h *httpRequest, label string, in sfMember, sigs map[string]sf
 			return res(adapter.Fail, "", "signature_invalid: "+c+" is not covered")
 		}
 	}
-	if tagV, _ := in.param("tag"); tagV != nil && tagV != "web-bot-auth" {
+	if tagV, _ := in.Param("tag"); tagV != nil && tagV != "web-bot-auth" {
 		return res(adapter.NotChecked, "", "the tag is not one UCP defines or accepts")
 	}
 	if unsupported != nil {
@@ -147,7 +148,7 @@ func responseLabel(h *httpRequest, label string, in sfMember, sigs map[string]sf
 	if dup {
 		return res(adapter.Fail, "", "a component is covered twice (RFC 9421 §2.5)")
 	}
-	kidV, _ := in.param("keyid")
+	kidV, _ := in.Param("keyid")
 	kid, _ := kidV.(string)
 	if kid == "" {
 		return res(adapter.Fail, "", "Signature-Input has no keyid")
@@ -178,7 +179,7 @@ func responseLabel(h *httpRequest, label string, in sfMember, sigs map[string]sf
 	if d := digestRow(h); d.Status != adapter.Pass {
 		return res(adapter.Fail, alg, d.Detail)
 	}
-	if a, ok := in.param("alg"); ok && a != alg {
+	if a, ok := in.Param("alg"); ok && a != alg {
 		return res(adapter.Fail, alg, "the alg parameter does not match the key")
 	}
 	base, err := signatureBase(in, values)

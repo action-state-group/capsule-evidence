@@ -100,20 +100,3 @@ func TestWebhookMutations(t *testing.T) {
 		})
 	}
 }
-
-func TestSFRoundTrip(t *testing.T) {
-	in := `("@method" "@authority" "content-digest");created=1760702400;keyid="k\"1";tag="web-bot-auth";x;y=tok;z=?0`
-	d, err := parseSFDictionary("sig1=" + in)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := serializeInnerList(d[0].inner, d[0].params)
-	if err != nil || out != in {
-		t.Fatalf("%q %v", out, err)
-	}
-	for _, bad := range []string{`a=(`, `a=1.5`, `A=1`, `a=:!!:`, `a="x`, `a=1,`, `a=1 b=2`} {
-		if _, err := parseSFDictionary(bad); err == nil {
-			t.Errorf("%q accepted", bad)
-		}
-	}
-}
