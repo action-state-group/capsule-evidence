@@ -97,7 +97,7 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 
 ## go 0.12.0 — 2026-12-23
 
-A write to a JSONL evidence store no longer costs in proportion to the store's size, and the history card readers agree with agent-action-capsule d876d296 on checkpoints of one size and on repeats.
+A write to an indexed JSONL evidence store no longer costs in proportion to the store's size, and the history card readers agree with agent-action-capsule d876d296 on checkpoints of one size and on repeats.
 
 ### Added (go/store): indexed journals, so that a write does not cost in proportion to the store's size
 
@@ -109,7 +109,7 @@ When a disclosure pack answers `checkpoint_range` to a stranger and not `checkpo
 
 ### Changed (Go): history cards and checkpoint lists take two checkpoints of one size
 
-A producer with no new entries signs another checkpoint of the same size and root (CLL -02, Required Constraints 1). `go/store` builders now list both, the second with the consistency proof from that size to itself, and never list one signed checkpoint twice; readers accept the step when the second names the first's size and root as the ones before it and signs other content, with no time order required. The readers of history_card/1, checkpoint ranges and plain lists refuse one signed checkpoint listed twice. The `history_card/2` reader refuses a repeat only when it directly follows the same checkpoint (agent-action-capsule#1089). ([#1111](https://github.com/action-state-group/capsule-evidence/issues/1111))
+A producer with no new entries signs another checkpoint of the same size and root (CLL -02, Required Constraints 1). `go/store` builders now list both, the second with the consistency proof from that size to itself, and never list one signed checkpoint twice; readers accept the step when the second names the first's size and root as the ones before it and signs other content, with no time order required. The readers of history_card/1, checkpoint ranges and plain lists refuse one signed checkpoint listed twice. ([#1111](https://github.com/action-state-group/capsule-evidence/issues/1111))
 
 ### Fixed (Go): a shelf keeps both of two checkpoints of one size
 
