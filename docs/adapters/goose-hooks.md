@@ -16,8 +16,9 @@ It is two pieces:
 
 **With a provider that runs its own tools, this plugin records nothing, and nothing
 warns you.** Claude Code through `claude-acp` is the one tested: its calls ran and the
-log stayed empty. goose sends no hook event for a tool it did not run itself. After the
-first tool call, check that the log has a new entry:
+log stayed empty. goose sends no hook event for a tool it did not run itself. To check,
+have the agent run `ls` with its shell tool (a plain read by `tree` or `analyze` is
+skipped on purpose), then see that the log has a new entry:
 
 ```bash
 capsulectl cll list --profile goose
@@ -52,7 +53,9 @@ not show that nothing happened. See [What it does *not* do](#what-it-does-not-do
    | 1.60.0, 1.60.2 | `planned` only |
    | 1.61.0, 1.64.0 | `planned`, then `failed`, although the tool never ran |
 
-   These are the versions tried. From 1.60.0 goose runs `PreToolUse` when the model asks
+   This is for a call the recorder records in the ordinary way, not one it skips or leaves to
+   seal itself (see [Which calls are recorded](#which-calls-are-recorded)). These are the
+   versions tried. From 1.60.0 goose runs `PreToolUse` when the model asks
    for the call, before the prompt; 1.59.2 runs it after you allow the call. A denial by
    another plugin's hook is a different path: it is the `PreToolUseResult` row above.
 
@@ -234,5 +237,6 @@ goose. If you have no such file, create it with exactly this:
 
 You can delete the plugin folder after that. The rest stays: the records, the signing key
 (`~/.capsule/goose.key`), the database (`~/.capsule/goose.db`), the profile and the
-recorder's state (`~/.local/state/capsule/hook/goose`). `capsulectl profile retire goose`
+recorder's state (`~/.local/state/capsule/hook/goose`, or under `$XDG_STATE_HOME` if you
+set it). `capsulectl profile retire goose`
 renames the profile and deletes nothing.
