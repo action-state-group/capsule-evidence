@@ -157,7 +157,8 @@ type WitnessCheck struct {
 	// (cll-continuity; aacwitness.Continuity): checked, first checkpoint, or
 	// nothing. It is ContinuityNotAsserted unless State is WitnessVerified,
 	// and always through a host, where the witness registered the host's
-	// checkpoint and the receipt asserts no continuity for the holder's log. It means something only from a witness the reader
+	// checkpoint and the receipt asserts no continuity for the holder's log. It means
+	// something only from a witness the reader
 	// knows to apply a Consistency Registration Policy.
 	Continuity aacwitness.Continuity
 }
