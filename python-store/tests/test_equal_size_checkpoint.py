@@ -183,7 +183,7 @@ def test_a_range_is_not_anchored_at_a_copy_of_one_of_its_checkpoints() -> None:
 @pytest.mark.parametrize("subject,derivation", [
     (eb.Subject("checkpoints"), None),
     (eb.Subject("checkpoints"), eb.DERIVATION_HISTORY_CARD),
-    (eb.Subject("checkpoint_range", (0, 4)), None),
+    (eb.Subject("checkpoint_range", (0, 5)), None),  # ends at the anchor
     # Ends before the anchor, which repeats an entry.
     (eb.Subject("checkpoint_range", (0, 3)), None),
 ])
