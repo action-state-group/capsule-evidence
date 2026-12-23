@@ -120,9 +120,15 @@ CI on `main` covers the module's tests.
 Before the tag, fold into `CHANGELOG.md` every `changelog.d` fragment in the commit being
 tagged that is not there yet. The tag holds the whole tree, so the fold check counts each of
 them as released, including one for another package: list that one under `## Unreleased`.
-No Release · Prepare run does this for Go. Merge the fold, then tag the commit that has it and
-check it first with `python scripts/check_changelog_fold.py` after a local, unpushed tag
-(`git tag go/v<version> <commit>`, then `git tag -d` it if the check fails).
+No Release · Prepare run does this for Go. Merge the fold first. Then, in a clean checkout of
+the commit to be tagged (the check reads `CHANGELOG.md` from the working tree), make the tag
+locally and run the check; push the tag only if it passes, and `git tag -d` it if not:
+
+```bash
+git checkout --detach <commit>
+git tag go/v<version>
+python scripts/check_changelog_fold.py
+```
 
 The module used to be `github.com/action-state-group/capsule-emit/go`. Its last
 release is `go/v0.7.1`, which carries a `// Deprecated:` notice naming the new
