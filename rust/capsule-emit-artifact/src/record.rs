@@ -7,8 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -240,68 +239,57 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }
 
-/// Rejects duplicate object keys at any depth; serde_json and the AAC decoder
-/// both keep the last duplicate, while the Go and TypeScript decoders reject.
-struct NoDuplicates;
-
-impl<'de> DeserializeSeed<'de> for NoDuplicates {
-    type Value = ();
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> std::result::Result<(), D::Error> {
-        d.deserialize_any(self)
-    }
-}
-
-impl<'de> Visitor<'de> for NoDuplicates {
-    type Value = ();
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("JSON")
-    }
-    fn visit_bool<E>(self, _: bool) -> std::result::Result<(), E> {
-        Ok(())
-    }
-    fn visit_i64<E>(self, _: i64) -> std::result::Result<(), E> {
-        Ok(())
-    }
-    fn visit_u64<E>(self, _: u64) -> std::result::Result<(), E> {
-        Ok(())
-    }
-    fn visit_f64<E>(self, _: f64) -> std::result::Result<(), E> {
-        Ok(())
-    }
-    fn visit_str<E>(self, _: &str) -> std::result::Result<(), E> {
-        Ok(())
-    }
-    fn visit_unit<E>(self) -> std::result::Result<(), E> {
-        Ok(())
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<(), A::Error> {
-        while seq.next_element_seed(NoDuplicates)?.is_some() {}
-        Ok(())
-    }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<(), A::Error> {
-        let mut seen = HashSet::new();
-        while let Some(key) = map.next_key::<String>()? {
-            if !seen.insert(key) {
-                return Err(de::Error::custom("duplicate object key"));
+/// Reports whether any object in `data`, well-formed JSON, repeats a key;
+/// serde_json and the AAC decoder both keep the last duplicate, while the Go and
+/// TypeScript decoders reject. It walks the text with its own stack, so depth
+/// needs no serde_json feature (`unbounded_depth` would reach every consumer).
+fn has_duplicate_key(data: &[u8]) -> std::result::Result<bool, String> {
+    // One entry per open container: an object's keys so far, or None.
+    let mut open: Vec<Option<HashSet<String>>> = Vec::new();
+    let mut at = 0;
+    while at < data.len() {
+        match data[at] {
+            b'{' => open.push(Some(HashSet::new())),
+            b'[' => open.push(None),
+            b'}' | b']' => {
+                open.pop();
             }
-            map.next_value_seed(NoDuplicates)?;
+            b'"' => {
+                let start = at;
+                at += 1;
+                while data[at] != b'"' {
+                    at += if data[at] == b'\\' { 2 } else { 1 };
+                }
+                // Only a key is followed by a colon.
+                let next = data[at + 1..].iter().find(|b| !b.is_ascii_whitespace());
+                if next == Some(&b':') {
+                    // Compared as decoded, so an escape hides no repeat.
+                    let key: String =
+                        serde_json::from_slice(&data[start..=at]).map_err(|e| e.to_string())?;
+                    if let Some(Some(keys)) = open.last_mut() {
+                        if !keys.insert(key) {
+                            return Ok(true);
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
-        Ok(())
+        at += 1;
     }
+    Ok(false)
 }
 
 /// Decodes strict JSON: UTF-8, no duplicate keys, no trailing data, as the Go
 /// and TypeScript decoders require. Numbers keep their source text.
 pub fn decode_strict_json(data: &[u8]) -> std::result::Result<Value, String> {
-    // First, the decoder that bounds nesting at 128 levels; so the duplicate
-    // check needs no limit of its own (serde_json's stops one level short).
+    // First, the decoder that bounds nesting at 128 levels and accepts only
+    // well-formed JSON, which the duplicate check relies on.
     let value =
         agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())?;
-    let mut deserializer = serde_json::Deserializer::from_slice(data);
-    deserializer.disable_recursion_limit();
-    NoDuplicates
-        .deserialize(&mut deserializer)
-        .map_err(|e| e.to_string())?;
+    if has_duplicate_key(data)? {
+        return Err("duplicate object key".into());
+    }
     Ok(value)
 }
 
