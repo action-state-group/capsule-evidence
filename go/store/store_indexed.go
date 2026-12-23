@@ -24,7 +24,7 @@ import (
 const openIndexName = "open-index.db"
 
 // openIndexVersion is the index's layout: one of another version is rebuilt.
-const openIndexVersion = 1
+const openIndexVersion = 2
 
 const openIndexSchema = `
 CREATE TABLE meta (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);

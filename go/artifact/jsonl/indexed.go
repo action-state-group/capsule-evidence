@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	_ "modernc.org/sqlite" // the derived index
@@ -40,7 +41,8 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	if err != nil {
 		return nil, err
 	}
-	if sameFile(path, indexPath) {
+	// SQLite creates and deletes files of these names beside its database.
+	if slices.ContainsFunc([]string{"", "-journal", "-wal", "-shm"}, func(suffix string) bool { return sameFile(path, indexPath+suffix) }) {
 		return nil, fmt.Errorf("%w: the index path is the store's file", artifact.ErrInvalid)
 	}
 	return &Store{path: path, indexPath: indexPath, config: config, index: make(map[string]indexEntry), partial: true}, nil

@@ -72,3 +72,9 @@ func TestIndexedRefusesTheStoreFileAsItsIndex(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "{\"capsule_id\":\"a\"}\n", string(data))
 }
+
+func TestIndexedRefusesAnIndexWhoseJournalIsTheStore(t *testing.T) {
+	dir := t.TempDir()
+	_, err := NewIndexed(filepath.Join(dir, "data-journal"), filepath.Join(dir, "data"), "ns", nil, artifact.AnySigner())
+	require.ErrorIs(t, err, artifact.ErrInvalid)
+}

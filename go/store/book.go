@@ -350,7 +350,12 @@ func (b *Book) flushPendingLocked(ctx context.Context) error {
 func (b *Book) admitLocked(ctx context.Context, record Record) error {
 	if b.unloaded != nil {
 		b.unloaded.size, b.unloaded.last = record.Seq, record
-		if err := errors.Join(b.operational.Add(ctx, record), b.saveAdmitted(ctx, record)); err != nil {
+		err := b.operational.Add(ctx, record)
+		if err == nil {
+			// Only an indexed record moves the saved state on.
+			err = b.saveAdmitted(ctx, record)
+		}
+		if err != nil {
 			b.stale = true
 			return fmt.Errorf("index record %s: %w", record.RecordID, err)
 		}
@@ -360,12 +365,15 @@ func (b *Book) admitLocked(ctx context.Context, record Record) error {
 	b.log = append(b.log, record)
 	b.trackSubjectLocked(record)
 	if err := errors.Join(b.operational.Add(ctx, record), b.discovery.Add(ctx, record), b.addAuthenticated(record)); err != nil {
+		b.stale = true
 		return fmt.Errorf("index record %s: %w", record.RecordID, err)
 	}
 	if b.index_ != nil {
-		if err := b.saveAdmitted(ctx, record); err != nil {
+		if err := b.saveLoaded(ctx, record); err != nil {
+			b.stale = true
 			return fmt.Errorf("index record %s: %w", record.RecordID, err)
 		}
+		b.stale = false
 	}
 	return nil
 }

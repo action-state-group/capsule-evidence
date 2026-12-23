@@ -106,7 +106,9 @@ func (b *Book) loadLocked(ctx context.Context) error {
 	if b.released {
 		return ErrReleased
 	}
-	return b.recoverAll(ctx)
+	// Once per book, as Open does for other stores: a request that is
+	// cancelled meanwhile must not leave the next one to read it all again.
+	return b.recoverAll(context.WithoutCancel(ctx))
 }
 
 // recoverAll is Open's recovery: every record checked and every index rebuilt.
@@ -116,7 +118,6 @@ func (b *Book) recoverAll(ctx context.Context) error {
 	err := b.recover(ctx)
 	if err == nil {
 		// recover committed every stored record the log did not hold.
-		b.pending, b.stale = nil, false
 		err = b.rebuildIndexes(ctx)
 	}
 	if err == nil && b.index_ != nil {
@@ -126,7 +127,9 @@ func (b *Book) recoverAll(ctx context.Context) error {
 		b.records, b.log, b.subjects = nil, nil, nil
 		return err
 	}
-	b.unloaded = nil
+	// pending stays until here: after a failure the flush admits it, which
+	// keeps an unloaded book's count.
+	b.unloaded, b.pending, b.stale = nil, nil, false
 	return nil
 }
 
@@ -160,6 +163,18 @@ func (b *Book) saveState(ctx context.Context) error {
 		return errors.Join(err, tx.Rollback())
 	}
 	return tx.Commit()
+}
+
+// saveLoaded saves a loaded book's state after record, repairing what an
+// earlier failure left behind.
+func (b *Book) saveLoaded(ctx context.Context, record Record) error {
+	if !b.stale {
+		return b.saveAdmitted(ctx, record)
+	}
+	if err := b.operational.Rebuild(ctx, b.source()); err != nil {
+		return err
+	}
+	return b.saveState(ctx)
 }
 
 var errBehind = errors.New("the saved state is behind the log")

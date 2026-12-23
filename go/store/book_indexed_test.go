@@ -371,3 +371,24 @@ func TestIndexedBookKeepsACloseThatWasNotSaved(t *testing.T) {
 	_, err = book.Append(ctx, observation("s", "late"))
 	require.ErrorIs(t, err, ErrInvalid)
 }
+
+// A failed save is repaired by the next write of a loaded book.
+func TestIndexedLoadedBookRepairsAFailedSave(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "indexed-repair", 33)
+	book := openIndexed(t, f)
+	mustAppend(t, book, observation("s", "a"))
+	require.NoError(t, book.load(ctx))
+	_, err := book.index_.db.ExecContext(ctx, "CREATE TRIGGER t BEFORE UPDATE ON book BEGIN SELECT RAISE(ABORT,'full'); END")
+	require.NoError(t, err)
+	_, err = book.Append(ctx, observation("s", "b"))
+	require.Error(t, err)
+	mustAppend(t, book, observation("s", "c"))
+	require.NoError(t, book.Release())
+
+	book = openIndexed(t, f)
+	require.NotNil(t, book.unloaded)
+	found, err := book.Query(ctx, Filter{SubjectRef: "s"})
+	require.NoError(t, err)
+	assert.Len(t, found, 3)
+}

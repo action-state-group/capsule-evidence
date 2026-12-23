@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -43,6 +44,12 @@ func Verify(ctx context.Context, dir string, cfg Config) (result error) {
 		if err != nil {
 			return fmt.Errorf("records.jsonl line %d, record %d (%s): %w", line, r.Seq, r.RecordID, err)
 		}
+		if r.Seq != uint64(line) || record.Header.BookID != cfg.BookID {
+			return fmt.Errorf("%w: records.jsonl line %d holds record %s of book %q at seq %d", ErrCorrupt, line, record.RecordID, record.Header.BookID, r.Seq)
+		}
+		if err := refuseLegacySubjectRoot(record); err != nil {
+			return err
+		}
 		if _, twice := held.byID[record.RecordID]; twice {
 			return fmt.Errorf("%w: records.jsonl line %d stores record %s twice", ErrCorrupt, line, record.RecordID)
 		}
@@ -59,28 +66,80 @@ func Verify(ctx context.Context, dir string, cfg Config) (result error) {
 		return err
 	}
 	cfg.Store, cfg.Substrate = held, readOnlySubstrate{cfg.Substrate}
-	cfg.Operational, cfg.Discovery, cfg.Authenticated = nil, nil, nil
+	cfg.Discovery, cfg.Authenticated = nil, nil
+	operational, err := OpenSQLiteIndex("")
+	if err != nil {
+		return err
+	}
+	// Only the index made here is released: the substrate and originals are
+	// the caller's.
+	defer func() { result = errors.Join(result, operational.Release()) }()
+	cfg.Operational = operational
 	book, err := Open(ctx, cfg)
 	if err != nil {
 		return err
 	}
-	// Only the index Open made is released: the substrate and originals are
-	// the caller's.
-	defer func() { result = errors.Join(result, book.operational.Release()) }()
 	if cfg.Originals == nil {
 		return nil
 	}
-	for _, record := range book.logLocked() {
-		id := record.RecordID
-		if _, err := cfg.Originals.Get(ctx, id); err != nil && !errors.Is(err, artifact.ErrNotFound) {
-			return fmt.Errorf("original of record %d (%s): %w", record.Seq, id, err)
+	return verifyOriginals(ctx, book.logLocked(), cfg.Originals)
+}
+
+// verifyOriginals reads each record's original and requires what the record's
+// commitments say the book holds: nothing a lifecycle record withheld or
+// deleted.
+func verifyOriginals(ctx context.Context, log []Record, originals ArtifactStore) error {
+	state := map[string]RetentionState{}
+	for _, record := range log {
+		if record.Header.RecordType != RecordTypeLifecycle {
+			continue
 		}
-		// A payload the book says it holds must be there; one erased or
-		// withheld by a recorded decision need not.
-		for _, digest := range record.Header.PayloadCommitments {
-			var erased *UnavailableError
-			if _, err := book.ResolvePayload(ctx, id, digest); err != nil && !errors.As(err, &erased) {
-				return fmt.Errorf("original of record %d (%s): %w", record.Seq, id, err)
+		var statement LifecycleStatement
+		if err := json.Unmarshal(record.Header.Statement, &statement); err != nil {
+			return fmt.Errorf("%w: lifecycle record %s: %v", ErrCorrupt, record.RecordID, err)
+		}
+		for _, cited := range record.Header.LinksTo(Cites) {
+			state[cited] = statement.RetentionState
+		}
+	}
+	_, erased, err := legacyDeletions(log)
+	if err != nil {
+		return err
+	}
+	for _, record := range log {
+		h := record.Header
+		held, err := originals.Get(ctx, record.RecordID)
+		absent := errors.Is(err, artifact.ErrNotFound)
+		if err != nil && !absent {
+			return fmt.Errorf("original of record %d (%s): %w", record.Seq, record.RecordID, err)
+		}
+		current, changed := state[record.RecordID]
+		if !changed {
+			current = h.RetentionState
+		}
+		if current == Withheld || current == Deleted || len(h.PayloadCommitments)+len(h.FieldCommitments) == 0 {
+			continue
+		}
+		missing := func(what string) error {
+			return fmt.Errorf("%w: record %d (%s) is %s but the artifact store does not hold %s", ErrCorrupt, record.Seq, record.RecordID, current, what)
+		}
+		if absent {
+			return missing("its originals")
+		}
+		for _, digest := range h.PayloadCommitments {
+			if _, _, present := originalBytes(held, digest); !present && !erased[record.RecordID][digest] {
+				return missing("payload " + digest)
+			}
+		}
+		for field, commitment := range h.FieldCommitments {
+			i := slices.IndexFunc(held.Artifacts, func(a artifact.Artifact) bool {
+				return a.Name == openingPrefix+field && a.State == artifact.Present
+			})
+			if i < 0 {
+				return missing("the opening of field " + field)
+			}
+			if _, err := openingFrom(held.Artifacts[i], commitment); err != nil {
+				return fmt.Errorf("record %d (%s): %w", record.Seq, record.RecordID, err)
 			}
 		}
 	}
