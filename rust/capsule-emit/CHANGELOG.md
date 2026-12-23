@@ -20,7 +20,7 @@ Every pull request merged since 0.0.19 that changed the crate:
 Also breaking in this release:
 
 - `SealError` and `EnvelopeError` gain `Sign`, `VerifyError` gains `KeyMismatch`, and `LedgerError` gains `KeyUnresolved` and `Sign`: an exhaustive match on any of them needs new arms.
-- A file ledger holding ML-DSA lines is reopened with `Ledger::open_with_keys` (or `open_stores_with_keys`) and each signer's public key; `open` returns `LedgerError::KeyUnresolved`. Keep the public key when you sign with ML-DSA. Ed25519 lines need none.
+- A file ledger holding ML-DSA lines is reopened with `Ledger::open_with_keys` and each signer's public key; `open` returns `LedgerError::KeyUnresolved`. Keep the public key when you sign with ML-DSA. Ed25519 lines need none.
 
 ## 0.0.19 — 2026-12-20
 
