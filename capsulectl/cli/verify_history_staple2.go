@@ -74,6 +74,8 @@ var card2Property = map[string]string{
 	evidencerequest.FindingCheckpointShrinks:  "checkpoint_consistency",
 	evidencerequest.FindingProofInvalid:       "checkpoint_consistency",
 	evidencerequest.FindingAnchorMismatch:     "checkpoint_anchor",
+	// Newer agent-action-capsule finding, not a constant in the pinned version.
+	"checkpoint_not_successor": "checkpoint_consistency",
 }
 
 // card2Checks is IP v1 §6.2.1 for a history_card/2: the chain, positions,
