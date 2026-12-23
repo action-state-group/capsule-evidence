@@ -18,6 +18,7 @@ interlock (``go/store/interop/shelf``) checks. CLL's tables are CLL's
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import sqlite3
@@ -38,7 +39,7 @@ from cll.checkpoint.runner import CheckpointRunner
 from cll.log import MAX_SCAN_LIMIT, AppendInput, CllError, INSERTED, validate_identifier
 from cll.log import sqlite as cllsqlite
 
-from ._cll import CLLSubstrate, Checkpoint, read_checkpoint
+from ._cll import CLLSubstrate, Checkpoint, read_checkpoint, signed_octets
 from ._gojson import Ordered, go_json
 from ._random import RandomSource, Reader
 from ._time import parse_ns, utc
@@ -592,27 +593,37 @@ class SqliteStore:
         return out
 
     def put_checkpoint(self, statement: bytes) -> None:
+        """Keep ``statement`` once: the same signed content (protected header
+        and claims) again, under any unprotected header or signature, is no new
+        checkpoint. A second one of the same root and size, which a producer
+        with no new entries signs (CLL -02), is kept under ``checkpoint_id``
+        ``<root>:<size>:<SHA-256 of what it signs>``; only this check reads
+        that column."""
         cp = read_checkpoint(statement)
+        signed = signed_octets(statement)
         with self._shelf._tx() as db:
-            if db.execute("SELECT COUNT(*) FROM book_checkpoints WHERE book_id = ? AND checkpoint_id = ?",
-                          (self._book_id, cp.id)).fetchone()[0]:
+            held = db.execute("SELECT checkpoint FROM book_checkpoints WHERE book_id = ? "
+                              "AND (checkpoint_id = ? OR checkpoint_id LIKE ?)",
+                              (self._book_id, cp.id, cp.id + ":%")).fetchall()
+            if any(signed_octets(self._statement(encoded)) == signed for (encoded,) in held):
                 return
+            column = f"{cp.id}:{hashlib.sha256(b''.join(signed)).hexdigest()}" if held else cp.id
             n = db.execute("SELECT COALESCE(MAX(n), 0) + 1 FROM book_checkpoints WHERE book_id = ?",
                            (self._book_id,)).fetchone()[0]
             db.execute("INSERT INTO book_checkpoints (book_id, n, checkpoint_id, checkpoint) VALUES (?, ?, ?, ?)",
-                       (self._book_id, n, cp.id, _checkpoint_json(cp)))
+                       (self._book_id, n, column, _checkpoint_json(cp)))
 
     def checkpoints(self) -> list[bytes]:
         with self._shelf._read() as db:
             rows = db.execute("SELECT checkpoint FROM book_checkpoints WHERE book_id = ? ORDER BY n",
                               (self._book_id,)).fetchall()
-        out = []
-        for (encoded,) in rows:
-            try:
-                out.append(base64.b64decode(json.loads(bytes(encoded))["statement"], validate=True))
-            except (ValueError, KeyError, TypeError) as exc:
-                raise CorruptError(f"a stored checkpoint of {self._book_id}: {exc}") from None
-        return out
+        return [self._statement(encoded) for (encoded,) in rows]
+
+    def _statement(self, encoded: bytes) -> bytes:
+        try:
+            return base64.b64decode(json.loads(bytes(encoded))["statement"], validate=True)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise CorruptError(f"a stored checkpoint of {self._book_id}: {exc}") from None
 
     def close(self) -> None:
         """Nothing to release: the shelf owns the file."""
