@@ -388,6 +388,15 @@ def read_checkpoint(statement: bytes) -> Checkpoint:
         raise InvalidError(f"checkpoint statement: {exc}") from None
 
 
+def signed_octets(statement: bytes) -> tuple[bytes, bytes]:
+    """What a checkpoint :func:`read_checkpoint` accepted signs: its protected
+    header and claims, read as it reads them. The unprotected header and the
+    signature can differ between copies."""
+    message, _ = _decode(statement, "the statement")
+    protected, _unprotected, payload, _signature = message.value
+    return protected, payload
+
+
 class _Nodes:
     def __init__(self) -> None:
         self.hashes: list[bytes] = []

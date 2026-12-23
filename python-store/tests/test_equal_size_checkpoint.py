@@ -146,3 +146,34 @@ def test_a_plain_list_does_not_repeat_a_checkpoint() -> None:
         eb.Subject("checkpoints"), eb.Coverage(expected_pin=pin))))
     with pytest.raises(eb.CorruptError, match="does not extend"):
         r.respond(request)
+
+
+def relabelled(cp) -> "eb.Checkpoint":
+    """The same signed checkpoint under another unprotected header, holding a
+    tag a plain CBOR decoder cannot build (a date past year 9999)."""
+    message = cbor2.loads(cp.statement)
+    protected, unprotected, payload, signature = message.value
+    tagged = {**unprotected, 99: cbor2.CBORTag(1, 253402300800)}
+    return _cll.read_checkpoint(cbor2.dumps(cbor2.CBORTag(18, [protected, tagged, payload, signature])))
+
+
+def test_the_unprotected_header_is_not_part_of_what_is_signed() -> None:
+    r = with_an_equal_checkpoint()
+    one = r._checkpoints[-1]
+    copy = relabelled(one)
+    assert copy.statement != one.statement
+    assert _cll.signed_octets(copy.statement) == _cll.signed_octets(one.statement)
+
+
+def test_a_range_is_not_anchored_at_a_copy_of_one_of_its_checkpoints() -> None:
+    r = with_an_equal_checkpoint()
+    log = r._substrate
+    one = r._checkpoints[-1]
+    two = signed(log, one, one.tree_size, list(one.peaks), Clock()())
+    copy = relabelled(one)
+    r._checkpoints += [two, copy]
+    log._latest = copy
+    request = eb.Message(eb.encode_request(eb.EvidenceRequest(
+        eb.Subject("checkpoint_range", (0, 3)), eb.Coverage(expected_pin=copy.anchor_digest))))
+    with pytest.raises(eb.CorruptError, match="a second time"):
+        r.respond(request)

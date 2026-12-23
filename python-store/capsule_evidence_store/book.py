@@ -25,8 +25,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
-import cbor2
-
 from agent_action_capsule.history_card import check_history_card_2 as _check_card, positions as history_positions
 from agent_action_capsule.canonical import compute_capsule_id, jcs
 from agent_action_capsule.evidence_request import (
@@ -70,7 +68,7 @@ from ._limits import (
     witness_standing,
 )
 from ._capsule import capsule_preimage, seal_record
-from ._cll import CLLSubstrate, Checkpoint, read_checkpoint
+from ._cll import CLLSubstrate, Checkpoint, read_checkpoint, signed_octets
 from ._index import default_indexes
 from .subject import (
     CLOSES,
@@ -1685,6 +1683,7 @@ class _Answer:
             to_anchor = None
             if last != len(chain) - 1:
                 _require_extends(chain[last], anchor, f"the anchor does not extend checkpoint {last}")
+                _require_listed_once([*chain[first:last + 1], anchor])
                 to_anchor = self.log._substrate.consistency_proof(chain[last].tree_size, anchor.tree_size, anchor).hex()
             head = {"history": self._history_card_2(chain, anchor, list(range(first, last + 1))),
                     "consistency_to_anchor": to_anchor}
@@ -2141,19 +2140,12 @@ def _extends(previous: Checkpoint, cp: Checkpoint) -> bool:
     if cp.tree_size > previous.tree_size:
         return True
     return (cp.tree_size == previous.tree_size and cp.peaks == previous.peaks
-            and cp.prev_size == previous.tree_size and _signed_octets(cp) != _signed_octets(previous))
-
-
-def _signed_octets(cp: Checkpoint) -> tuple[bytes, bytes]:
-    """What a checkpoint signs: its protected header and claims. The
-    unprotected header and the signature can differ between copies."""
-    protected, _unprotected, payload, _signature = cbor2.loads(cp.statement).value
-    return protected, payload
+            and cp.prev_size == previous.tree_size and signed_octets(cp.statement) != signed_octets(previous.statement))
 
 
 def _require_listed_once(listed: Sequence[Checkpoint]) -> None:
     """A builder never puts one signed checkpoint into an answer twice."""
-    if len({_signed_octets(cp) for cp in listed}) != len(listed):
+    if len({signed_octets(cp.statement) for cp in listed}) != len(listed):
         raise CorruptError("a signed checkpoint does not extend the log a second time")
 
 

@@ -522,6 +522,9 @@ pub fn build(
             let to_anchor = if end.statement == at.statement {
                 Value::Null
             } else if extends(end, at) {
+                // The anchor goes with the answer, so it counts as listed.
+                let from = usize::try_from(*a).map_err(|_| AnswerError::AnchorNotFound)?;
+                listed_once(chain[from..].iter().take(positions.len()).chain([at]))?;
                 json!(hex::encode(consistency(
                     log,
                     end.checkpoint.mmr_size,

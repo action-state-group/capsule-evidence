@@ -248,3 +248,27 @@ fn a_builder_never_lists_one_signed_checkpoint_twice() {
         );
     }
 }
+
+#[test]
+fn a_range_is_not_anchored_at_a_copy_of_one_of_its_checkpoints() {
+    use ciborium::Value as Cbor;
+    let mut log = log();
+    let v = vector();
+    let one = log.stated[2].clone();
+    let mut two = one.clone();
+    two.statement = statement(&v["later_equal"][0]);
+    // ``one`` again, with another unprotected header.
+    let mut copy = one.clone();
+    let Cbor::Tag(18, mut message) = ciborium::from_reader(one.statement.as_slice()).unwrap()
+    else {
+        panic!("not a COSE_Sign1");
+    };
+    message.as_array_mut().unwrap()[1] = Cbor::Map(vec![(Cbor::from(99), Cbor::from(1))]);
+    copy.statement.clear();
+    ciborium::into_writer(&Cbor::Tag(18, message), &mut copy.statement).unwrap();
+    assert_ne!(copy.statement, one.statement);
+    log.stated.extend([two, copy]);
+    let (_, envelope) = ask(&log, json!({"checkpoint_range": [0, 3]}), None);
+    let refusal = envelope.unwrap_err();
+    assert!(refusal.contains("a second time"), "{refusal}");
+}
