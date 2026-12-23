@@ -6,16 +6,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Added (capsulectl): a profile whose log the core keeps can answer an evidence request, with no plugin
-
-`profile create --log store` keeps the profile's log as an evidence store (`go/store`). On such a profile the new `capsulectl respond` answers a received request with a signed artifact or refusal and records it for an authenticated requester, `publish --counterparty` names the other party to a record so that they can ask for it, `commitment publish` makes its own history card, and `capsulectl request` records an evidence request and, with `--response`, checks the answer against the responder's keys and prints the verified record. `--log cll` profiles are unchanged; `respond` on one is refused with the command that makes a store profile. ([#1087](https://github.com/action-state-group/capsule-evidence/issues/1087))
-
-The README now has the "Agent skill" section the skill points at (install, keys, profile), the release notes check only the downloaded files (`sha256sum -c --ignore-missing`), and the command reference no longer names a presentation file the release does not ship.
-
-`respond --request-head HEAD --target-uri URI` verifies a signed HTTP request itself (Evidence Request -04) and takes the signing key as the requester.
-
-capsulectl now requires the go module 0.11.0. The card `commitment publish` makes on a `--log store` profile is `history_card/2`, the only derivation a store staples since that release. Left out, `--derivation` is the stapled card's derivation, on a `--staple` card too (it was `history_card/1`).
-
 ### Added (Rust): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, and capsule-emit signs checkpoints with ML-DSA
 
 The Rust crates read a stored checkpoint with the keyless verifier, which accepts only Ed25519: an ML-DSA statement's `kid` is the key's COSE Key Thumbprint (RFC 9679), not the key. Callers now name the keys they trust per log id, and an ML-DSA checkpoint is read only under one of them; an Ed25519 checkpoint is read under its own `kid` as before.
@@ -63,6 +53,24 @@ On a SQL ledger with a changed stored record or a database that is not one, `cap
 
 - Python store: `staple` accepts only `history_card/2`. Removed `Cadence.history_card`.
 - Rust store: removed `staple::staple_history_card`, `staple::staple_standard_history` and the shelf's `Cadence::history_card`; `staple::staple_history_card_2` stays.
+
+## capsulectl 0.1.23 — 2026-12-22
+
+On a `--log store` profile, the core answers an evidence request with no plugin, including a signed HTTP request. No stored data needs migrating, and `--log cll` profiles work as before. Two things to note when upgrading. A plugin built against this release gets the go module 0.11.0, which removes the `history_card/1` and `standard_history/1` staple builders (see `go 0.11.0` below). And `commitment publish` without `--derivation` now takes the stapled card's derivation, so a `history_card/2` staple no longer needs the flag.
+
+### Added (capsulectl): a profile whose log the core keeps can answer an evidence request, with no plugin
+
+`profile create --log store` keeps the profile's log as an evidence store (`go/store`). On such a profile the new `capsulectl respond` answers a received request with a signed artifact or refusal and records it for an authenticated requester, `publish --counterparty` names the other party to a record so that they can ask for it, `commitment publish` makes its own history card, and `capsulectl request` records an evidence request and, with `--response`, checks the answer against the responder's keys and prints the verified record. `--log cll` profiles are unchanged; `respond` on one is refused with the command that makes a store profile. ([#1087](https://github.com/action-state-group/capsule-evidence/issues/1087))
+
+The README now has the "Agent skill" section the skill points at (install, keys, profile), the release notes check only the downloaded files (`sha256sum -c --ignore-missing`), and the command reference no longer names a presentation file the release does not ship.
+
+`respond --request-head HEAD --target-uri URI` verifies a signed HTTP request itself (Evidence Request -04) and takes the signing key as the requester.
+
+capsulectl now requires the go module 0.11.0. The card `commitment publish` makes on a `--log store` profile is `history_card/2`, the only derivation a store staples since that release. Left out, `--derivation` is the stapled card's derivation, on a `--staple` card too (it was `history_card/1`).
+
+### Added (examples): two organizations record, ask, verify and show with capsulectl alone
+
+`examples/two-organizations/` runs a booking between two organizations, each with its own keys: each records it, asks the other for its record over HTTP, verifies the answer and checks that both recorded the same booking. No payment, wallet or plugin. It moves here from [cross-org-agents-hello-world](https://github.com/action-state-group/cross-org-agents-hello-world) without its x402 hops. ([#1017](https://github.com/action-state-group/capsule-evidence/issues/1017))
 
 ## go 0.11.0 — 2026-12-22
 
