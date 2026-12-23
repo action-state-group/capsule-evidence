@@ -35,6 +35,10 @@ var forbiddenWords = regexp.MustCompile(`(?i)action state plugin|actionstate plu
 // the word.
 var americanLicense = regexp.MustCompile(`(?i)license`)
 
+// noticeText is the running text of a third-party licence notice. The core
+// binary holds none: the notices a page carries are the presentation plugin's.
+var noticeText = regexp.MustCompile(`(?i)Apache License, Version 2|Licensed under the Apache License|Permission is hereby granted|Redistribution and use in source and binary forms|GNU (Lesser |Affero )?General Public License|Mozilla Public License`)
+
 // dependencyRegistryLine is the one allowed "Action State" match, because this
 // repository does not own it: the AAC Go library embeds the registry document,
 // and its preamble names the registry's interim change controller. Any other
@@ -67,6 +71,10 @@ func TestDefaultBinaryCarriesNoCompanyOrLicenceWords(t *testing.T) {
 			start, end := max(0, match[0]-60), min(len(binary), match[1]+60)
 			t.Errorf("default build carries %q in %q", binary[match[0]:match[1]], binary[start:end])
 		}
+	}
+	for _, match := range noticeText.FindAllIndex(binary, -1) {
+		start, end := max(0, match[0]-60), min(len(binary), match[1]+60)
+		t.Errorf("default build carries licence notice text: %q", binary[start:end])
 	}
 }
 
