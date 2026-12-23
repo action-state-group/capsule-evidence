@@ -57,6 +57,8 @@ The `verify_capsule` binary's public key file may now be an ML-DSA-65 or ML-DSA-
 
 On a SQL ledger with a changed stored record or a database that is not one, `capsule-evidence verify --store` printed a Python traceback. It now prints one line on stderr and exits 1: `verify: <path>: ledger is damaged: <reason>`; `verify: <path>: ledger cannot be read: <reason>` for a database the process cannot open; and `verify: <path>: a record cannot be checked: <reason>` for a purged ML-DSA record whose public key is not at hand (give it with `--public-key-file`). A missing ledger prints the line it did before. ([#1058](https://github.com/action-state-group/capsule-evidence/issues/1058))
 
+## python-store 0.0.8 and capsule-evidence-store 0.0.5 — 2026-12-22
+
 ### Removed (python store, rust store): the `history_card/1` and `standard_history/1` staple builders; a book staples only `history_card/2` ([actionstate#692](https://github.com/action-state-group/actionstate/issues/692))
 
 - Python store: `staple` accepts only `history_card/2`. Removed `Cadence.history_card`.

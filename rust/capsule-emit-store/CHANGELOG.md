@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.0.5 (2026-12-22)
+
+Every pull request merged since 0.0.4 that changed the crate:
+
+- [#1096](https://github.com/action-state-group/capsule-evidence/pull/1096): **removed** (breaking) `staple::staple_history_card`, `staple::staple_standard_history` and the shelf's `Cadence::history_card`, the `history_card/1` and `standard_history/1` staple builders (actionstate#692). Staple with `staple::staple_history_card_2`. `check_staple` still reads the staples already issued, and `respond` still answers a signed request for either.
+- [#1071](https://github.com/action-state-group/capsule-evidence/pull/1071): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, on checkpointed-local-log 0.13.0. Compatibility breaks: `ShelfConfig.trusted_checkpoint_keys` and `Coverage.checkpoint_keys` are new fields, and `substrate::Signer::sign` returns `Vec<u8>`.
+
 ## 0.0.4 (2026-12-21)
 
 Every pull request merged since 0.0.3 that changed the crate:
