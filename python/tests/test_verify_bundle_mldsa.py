@@ -8,6 +8,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from failure_object import text_before
 from test_evidence_file import build_bundle
 
 from capsule_evidence.cli import main
@@ -22,7 +23,7 @@ SUPPLIED = "signature verifies against the key you supplied"
 
 def _verify(capsys, *extra):
     code = main(["verify", "--bundle", BUNDLE, "--require-signature", *extra])
-    return code, capsys.readouterr().out
+    return code, text_before(code, capsys.readouterr().out)
 
 
 def _key_id():

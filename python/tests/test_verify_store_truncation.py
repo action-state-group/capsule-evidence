@@ -14,6 +14,7 @@ import cbor2
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from failure_object import text_before
 from scitt_cose.cose_sign1 import sign_sign1
 from test_sql_ledger_read import _copy
 
@@ -88,7 +89,7 @@ def _kinds(ledger):
 
 def _verify(ledger, capsys):
     code = main(["verify", "--store", str(ledger)])
-    return code, capsys.readouterr().out
+    return code, text_before(code, capsys.readouterr().out)
 
 
 def _bundle(ledger, tmp_path, capsys):

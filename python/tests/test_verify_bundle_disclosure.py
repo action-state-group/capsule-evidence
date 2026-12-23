@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from failure_object import text_before
 
 import capsule_evidence
 from capsule_evidence.cli import main
@@ -30,7 +31,7 @@ def disclosure_file(tmp_path, monkeypatch):
 def _verify(path, capsys, *extra):
     capsys.readouterr()
     code = main(["verify", "--bundle", str(path), *extra])
-    return code, capsys.readouterr().out
+    return code, text_before(code, capsys.readouterr().out)
 
 
 def _edit(path, change):

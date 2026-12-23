@@ -21,6 +21,7 @@ from cll.checkpoint import (  # noqa: E402
     peaks,
     root_from_peaks,
 )
+from failure_object import text_before
 
 from capsule_evidence import (  # noqa: E402
     LocalKeypairSigner,
@@ -223,7 +224,7 @@ def test_cli_verify_bundle_exit_codes_and_json(tmp_path, capsys):
     unanchored = tmp_path / "unanchored.json"
     unanchored.write_text(json.dumps(build_bundle(tmp_path, cose=False)))
     assert main(["verify", "--bundle", str(unanchored)]) == 2
-    out = capsys.readouterr().out
+    out = text_before(2, capsys.readouterr().out)
     assert out.rstrip().endswith("INCOMPLETE") and "no signed checkpoint" in out
 
     bad = json.loads(good.read_text())
@@ -231,7 +232,7 @@ def test_cli_verify_bundle_exit_codes_and_json(tmp_path, capsys):
     bad_path = tmp_path / "bad.json"
     bad_path.write_text(json.dumps(bad))
     assert main(["verify", "--bundle", str(bad_path)]) == 1
-    assert capsys.readouterr().out.rstrip().endswith("INVALID")
+    assert text_before(1, capsys.readouterr().out).rstrip().endswith("INVALID")
 
     not_json = tmp_path / "x.json"
     not_json.write_text("{")

@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import pytest
 from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM
+from failure_object import text_before
 from test_disclose import (  # noqa: F401 - pytest fixtures
     _clean_witness_state,
     stub_ts,
@@ -97,7 +98,7 @@ def _verify(path, capsys, *extra):
         code = main(["verify", "--bundle", str(path), *extra])
     except SystemExit as exc:
         code = exc.code
-    return code, capsys.readouterr().out
+    return code, text_before(code, capsys.readouterr().out)
 
 
 def test_the_cli_prints_every_failure_before_any_notice(valid_disclosure, tmp_path, capsys):  # noqa: F811
