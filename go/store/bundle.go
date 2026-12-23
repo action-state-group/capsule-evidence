@@ -656,7 +656,7 @@ func (b *Book) anchorLocked(ctx context.Context, at *Checkpoint) (Checkpoint, er
 		return Checkpoint{}, err
 	}
 	for _, cp := range history {
-		if cp.ID == at.ID && cp.LogID == at.LogID {
+		if cp.ID == at.ID && cp.LogID == at.LogID && (len(at.Statement) == 0 || bytes.Equal(cp.Statement, at.Statement)) {
 			return cp, nil
 		}
 	}

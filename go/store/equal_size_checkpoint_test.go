@@ -1,0 +1,286 @@
+package store
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The shared vector: a log whose third checkpoint has the second's size and
+// root; later holds two more of that size and root.
+func equalSizeVector(t *testing.T) (ids []string, stated, later []Checkpoint, forked, shrunk Checkpoint) {
+	t.Helper()
+	data, err := os.ReadFile("../../rust/capsule-emit-store/tests/fixtures/equal-size-checkpoint.json")
+	require.NoError(t, err)
+	var v struct {
+		RecordIDs   []string `json:"record_ids"`
+		Checkpoints []string `json:"checkpoints"`
+		Later       []string `json:"later_equal"`
+		Forked      string   `json:"forked"`
+		Shrunk      string   `json:"shrunk"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	read := func(text string) Checkpoint {
+		raw, err := hex.DecodeString(text)
+		require.NoError(t, err)
+		cp, err := checkpointFromStatement(raw)
+		require.NoError(t, err)
+		return cp
+	}
+	for _, text := range v.Checkpoints {
+		stated = append(stated, read(text))
+	}
+	for _, text := range v.Later {
+		later = append(later, read(text))
+	}
+	require.Len(t, stated, 3)
+	require.Len(t, later, 2)
+	require.Equal(t, stated[1].ID, stated[2].ID)
+	return v.RecordIDs, stated, later, read(v.Forked), read(v.Shrunk)
+}
+
+// vectorLog is a log over the vector's records, checkpointed so it proves up
+// to the vector's size.
+func vectorLog(t *testing.T, ids []string) *CLLSubstrate {
+	t.Helper()
+	ctx := context.Background()
+	_, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	log, err := OpenCLL(filepath.Join(t.TempDir(), "log.jsonl"), "eq-log", key)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, log.Release()) })
+	at := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	for _, id := range ids {
+		_, err := log.Append(ctx, id, at)
+		require.NoError(t, err)
+	}
+	_, err = log.Checkpoint(ctx, at)
+	require.NoError(t, err)
+	return log
+}
+
+func TestEqualSizeCheckpointVector(t *testing.T) {
+	ctx := context.Background()
+	ids, stated, later, forked, shrunk := equalSizeVector(t)
+	log := vectorLog(t, ids)
+	a, b1, b2 := stated[0], stated[1], stated[2]
+	anchor := digestBytes(b2.Statement)
+
+	assert.True(t, advances(a, b1))
+	assert.True(t, advances(b1, b2), "no time order is required")
+	for name, step := range map[string][2]Checkpoint{
+		"repeated": {b2, b2}, "another root": {b1, forked}, "shrunk": {b1, shrunk},
+		"another predecessor": {{TreeSize: b2.TreeSize, Root: a.Root}, b2},
+	} {
+		assert.False(t, advances(step[0], step[1]), name)
+	}
+
+	entries, err := historyEntries(ctx, log, stated, b2)
+	require.NoError(t, err)
+	sampled, err := historyEntries2(ctx, log, stated, b2, []uint64{0, 1, 2})
+	require.NoError(t, err)
+	envelope := func(card map[string]any, anchor string) Envelope {
+		octets, err := json.Marshal(card)
+		require.NoError(t, err)
+		var e Envelope
+		e.Artifact, e.Anchor.Digest = octets, anchor
+		return e
+	}
+	full := envelope(map[string]any{"anchor": anchor, "derivation": DerivationHistoryCard, "evidence_stream": "s", "history": entries,
+		"subject": map[string]any{"checkpoints": nil}}, anchor)
+	require.NoError(t, historyCardForm(full.Artifact, anchor))
+	require.NoError(t, historyCardChain(full))
+	card2 := envelope(map[string]any{"anchor": anchor, "derivation": DerivationHistoryCard2, "evidence_stream": "s", "history": sampled,
+		"subject": map[string]any{"checkpoints": nil}, "window": 8}, anchor)
+	require.NoError(t, CheckHistoryCard2(card2.Artifact, anchor))
+
+	card2Of := func(cps ...Checkpoint) error {
+		proofs, err := log.cllProver(ctx, b2)
+		require.NoError(t, err)
+		entries := make([]any, len(cps))
+		for i, cp := range cps {
+			var consistency any
+			if i > 0 {
+				proof, err := proofs.consistencyProof(cps[i-1].TreeSize, cp.TreeSize)
+				require.NoError(t, err)
+				consistency = hex.EncodeToString(proof)
+			}
+			entries[i] = map[string]any{"position": i, "checkpoint": hex.EncodeToString(cp.Statement), "receipts": []any{}, "consistency_from_previous": consistency}
+		}
+		last := digestBytes(cps[len(cps)-1].Statement)
+		card := envelope(map[string]any{"anchor": last, "derivation": DerivationHistoryCard2, "evidence_stream": "s", "history": entries,
+			"subject": map[string]any{"checkpoints": nil}, "window": 8}, last)
+		return CheckHistoryCard2(card.Artifact, last)
+	}
+	assert.ErrorContains(t, card2Of(a, b1, b1), "does not extend")
+	assert.NoError(t, card2Of(a, b1, b2, later[0], b2))
+
+	proofs, err := log.cllProver(ctx, b2)
+	require.NoError(t, err)
+	same, err := proofs.consistencyProof(b1.TreeSize, b2.TreeSize)
+	require.NoError(t, err)
+	assert.True(t, equalSizeProofSpans(same, b1.TreeSize, b2.TreeSize))
+	assert.False(t, equalSizeProofSpans(same, a.TreeSize, a.TreeSize))
+	assert.False(t, equalSizeProofSpans([]byte{0xf6}, b1.TreeSize, b2.TreeSize))
+	list := func(cps ...Checkpoint) Envelope {
+		statements := make([]string, len(cps))
+		for i, cp := range cps {
+			statements[i] = hex.EncodeToString(cp.Statement)
+		}
+		return envelope(map[string]any{"checkpoints": statements}, digestBytes(cps[len(cps)-1].Statement))
+	}
+	// A list states no freshness here, so it passes every step and stops
+	// there.
+	_, err = verifyCheckpointChain(list(a, b1, b2), b2.KeyID)
+	if err != nil {
+		assert.ErrorContains(t, err, "fresh")
+	}
+	_, err = verifyCheckpointChain(list(a, b1, b1), b2.KeyID)
+	assert.ErrorContains(t, err, "does not extend")
+	// Every step of this chain advances; only b2 listed again is wrong.
+	again := []Checkpoint{a, b1, b2, later[0], b2}
+	for i := 1; i < len(again); i++ {
+		require.True(t, advances(again[i-1], again[i]), "step %d", i)
+	}
+	_, err = verifyCheckpointChain(list(again...), b2.KeyID)
+	assert.ErrorContains(t, err, "listed twice")
+	_, err = verifyCheckpointChain(list(a, b1, forked), b2.KeyID)
+	require.Error(t, err)
+
+	// No builder lists one signed checkpoint twice, adjacent or not.
+	for name, chain := range map[string][]Checkpoint{"adjacent": {a, b1, b1}, "further on": again, "shrunk": {a, b1, shrunk}} {
+		_, err := historyEntries(ctx, log, chain, b2)
+		assert.ErrorIs(t, err, ErrCorrupt, name)
+		positions := make([]uint64, len(chain))
+		for i := range positions {
+			positions[i] = uint64(i)
+		}
+		_, err = historyEntries2(ctx, log, chain, b2, positions)
+		assert.ErrorIs(t, err, ErrCorrupt, name)
+	}
+	_, err = historyEntries(ctx, log, []Checkpoint{a, b1, later[0], later[1]}, later[1])
+	assert.NoError(t, err, "distinct statements over one state are all listed")
+
+	// A range, its anchor travelling beside it.
+	book := &Book{commitments: log}
+	_, _, err = book.checkpointsRange(ctx, []Checkpoint{a, b1, b2, b1}, b1, 1, 2)
+	assert.ErrorIs(t, err, ErrCorrupt, "the range lists its anchor")
+	history, toAnchor, err := book.checkpointsRange(ctx, stated, b2, 0, 1)
+	require.NoError(t, err)
+	assert.NotNil(t, history)
+	assert.NotNil(t, toAnchor)
+
+	// The reader of a range ending before its anchor.
+	chain := []Checkpoint{a, b1, b2, later[0], later[1]}
+	rangeOf := func(anchor Checkpoint) error {
+		listed, _, err := book.checkpointsRange(ctx, chain, later[1], 0, 3)
+		require.NoError(t, err)
+		prover, err := log.cllProver(ctx, later[1])
+		require.NoError(t, err)
+		proof, err := prover.consistencyProof(later[0].TreeSize, anchor.TreeSize)
+		require.NoError(t, err)
+		e := envelope(map[string]any{"history": listed, "consistency_to_anchor": hex.EncodeToString(proof)}, digestBytes(anchor.Statement))
+		e.Verification = []VerificationEntry{{Kind: KindCLLCheckpoint, Digest: digestBytes(anchor.Statement)}}
+		e.VerificationContent = [][]byte{anchor.Statement}
+		_, err = verifyCheckpointRange(EvidenceRequest{Subject: Subject{Kind: SubjectCheckpointRange, Range: [2]uint64{0, 3}}}, e, b2.KeyID)
+		return err
+	}
+	if err := rangeOf(later[1]); err != nil {
+		assert.ErrorContains(t, err, "fresh")
+	}
+	assert.ErrorContains(t, rangeOf(b2), "lists its anchor")
+}
+
+// shelfStore closes its shelf on release, so the next open is not refused.
+type shelfStore struct {
+	*sqliteStore
+	shelf *Shelf
+}
+
+func (s shelfStore) Release() error { return s.shelf.Release() }
+
+// Both statements over one state are kept and listed, and a repeated one is
+// not.
+func TestStoresKeepEqualSizeStatements(t *testing.T) {
+	ctx := context.Background()
+	_, stated, _, _, _ := equalSizeVector(t)
+	fixture := newShelfFixture(t)
+	for name, open := range map[string]func(string) (Store, error){
+		"file":    func(dir string) (Store, error) { return OpenFileStore(dir) },
+		"indexed": func(dir string) (Store, error) { return OpenIndexedFileStore(dir) },
+		"sqlite": func(dir string) (Store, error) {
+			shelf, err := OpenSQLiteShelf(ctx, fixture.cfg)
+			if err != nil {
+				return nil, err
+			}
+			return shelfStore{&sqliteStore{db: shelf.db, bookID: "eq"}, shelf}, nil
+		},
+	} {
+		dir := t.TempDir()
+		for range 2 {
+			// The second open rebuilds the derived index.
+			if err := os.Remove(filepath.Join(dir, openIndexName)); err != nil {
+				require.ErrorIs(t, err, os.ErrNotExist)
+			}
+			held, err := open(dir)
+			require.NoError(t, err, name)
+			for _, cp := range stated {
+				require.NoError(t, held.PutCheckpoint(ctx, cp), name)
+				require.NoError(t, held.PutCheckpoint(ctx, cp), name)
+			}
+			got, err := held.Checkpoints(ctx)
+			require.NoError(t, err, name)
+			require.Len(t, got, 3, name)
+			assert.Equal(t, stated[2].Statement, got[2].Statement, name)
+			assert.Equal(t, got[:2], checkpointsThrough(got, got[1]), name)
+			assert.Equal(t, got, checkpointsThrough(got, got[2]), name)
+			require.NoError(t, held.Release(), name)
+		}
+	}
+}
+
+// The shelf every implementation shares: the same rows from the same puts.
+func TestSharedShelfEqualCheckpoints(t *testing.T) {
+	ctx := context.Background()
+	data, err := os.ReadFile("../../rust/capsule-emit-store/tests/fixtures/shelf-equal-checkpoints.json")
+	require.NoError(t, err)
+	var v struct {
+		Puts []string `json:"puts"`
+		Rows [][]any  `json:"rows"`
+	}
+	require.NoError(t, json.Unmarshal(data, &v))
+	shelf := newShelfFixture(t).open(t)
+	held := &sqliteStore{db: shelf.db, bookID: "shared"}
+	for range 2 {
+		for _, text := range v.Puts {
+			raw, err := hex.DecodeString(text)
+			require.NoError(t, err)
+			cp, err := checkpointFromStatement(raw)
+			require.NoError(t, err)
+			require.NoError(t, held.PutCheckpoint(ctx, cp))
+		}
+	}
+	rows, err := shelf.db.Query(`SELECT n, checkpoint_id, checkpoint FROM book_checkpoints WHERE book_id = 'shared' ORDER BY n`)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, rows.Close()) }()
+	var got [][]any
+	for rows.Next() {
+		var n float64
+		var id string
+		var body []byte
+		require.NoError(t, rows.Scan(&n, &id, &body))
+		var cp Checkpoint
+		require.NoError(t, json.Unmarshal(body, &cp))
+		got = append(got, []any{n, id, hex.EncodeToString(cp.Statement)})
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, v.Rows, got)
+}

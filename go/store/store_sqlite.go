@@ -446,18 +446,33 @@ func (s *sqliteStore) PutCheckpoint(ctx context.Context, cp Checkpoint) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var held int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM book_checkpoints WHERE book_id = ? AND checkpoint_id = ?`, s.bookID, cp.ID).Scan(&held); err != nil {
-		return err
-	}
-	if held > 0 {
-		return nil
+	// The first checkpoint of a root:size is filed under its ID; a further
+	// one over the same state that signs other content is filed under its key.
+	// The same rows are written by every implementation that shares a shelf.
+	column, key := cp.ID, checkpointKey(cp)
+	for {
+		var held []byte
+		err := tx.QueryRowContext(ctx, `SELECT checkpoint FROM book_checkpoints WHERE book_id = ? AND checkpoint_id = ?`, s.bookID, column).Scan(&held)
+		if errors.Is(err, sql.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		var was Checkpoint
+		if err := json.Unmarshal(held, &was); err != nil {
+			return err
+		}
+		if column == key || checkpointKey(was) == key {
+			return nil
+		}
+		column = key
 	}
 	var n int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(n), 0) + 1 FROM book_checkpoints WHERE book_id = ?`, s.bookID).Scan(&n); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO book_checkpoints (book_id, n, checkpoint_id, checkpoint) VALUES (?, ?, ?, ?)`, s.bookID, n, cp.ID, encoded); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO book_checkpoints (book_id, n, checkpoint_id, checkpoint) VALUES (?, ?, ?, ?)`, s.bookID, n, column, encoded); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -238,3 +238,13 @@ func TestFindReadsACard2Staple(t *testing.T) {
 	require.Len(t, notes, 1)
 	assert.Contains(t, notes[0], "not checked")
 }
+
+// Every finding of the card check has words, so a dependency bump that adds one
+// fails here.
+func TestEveryCard2FindingHasAProperty(t *testing.T) {
+	for _, finding := range evidencerequest.HistoryCardFindings {
+		assert.Contains(t, card2Order, card2Property[finding], finding)
+	}
+	// Not in the pinned list.
+	assert.Equal(t, "checkpoint_consistency", card2Property["checkpoint_not_successor"])
+}

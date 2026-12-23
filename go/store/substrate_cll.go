@@ -15,8 +15,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+
+	"github.com/fxamacker/cbor/v2"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -620,7 +625,7 @@ func VerifyCheckpoints(checkpoints []Checkpoint, consistency []ConsistencyEviden
 			if parsed.LogID != signed[0].LogID {
 				return Checkpoint{}, fmt.Errorf("%w: checkpoint %d names log %s, not %s", ErrInvalid, i, parsed.LogID, signed[0].LogID)
 			}
-			if parsed.TreeSize <= signed[i-1].TreeSize {
+			if !advances(signed[i-1], parsed) {
 				return Checkpoint{}, fmt.Errorf("%w: checkpoint %d does not grow the log", ErrInvalid, i)
 			}
 			if err := verifyCLLConsistency(signed[i-1], parsed, consistency[i-1]); err != nil {
@@ -629,7 +634,88 @@ func VerifyCheckpoints(checkpoints []Checkpoint, consistency []ConsistencyEviden
 		}
 		signed[i] = parsed
 	}
+	if repeatsSigned(signed) {
+		return Checkpoint{}, fmt.Errorf("%w: one signed checkpoint is listed twice", ErrInvalid)
+	}
 	return signed[len(signed)-1], nil
+}
+
+// signedContent is what a checkpoint statement's signature covers: its
+// protected header and payload, the bytes of each. The signature and the
+// unprotected header are not part of it, so one signed checkpoint stays one
+// under a re-signature or an added receipt.
+func signedContent(statement []byte) ([]byte, bool) {
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	var protected, payload []byte
+	if cbor.Unmarshal(statement, &tagged) != nil || tagged.Number != coseSign1Tag ||
+		cbor.Unmarshal(tagged.Content, &parts) != nil || len(parts) != 4 ||
+		cbor.Unmarshal(parts[0], &protected) != nil || cbor.Unmarshal(parts[2], &payload) != nil {
+		return nil, false
+	}
+	return append(protected, payload...), true
+}
+
+// checkpointKey names one signed checkpoint. Two CLL checkpoints over one
+// state share an ID (root:size) and differ in what they signed; a substrate
+// that signs no CLL statement is named by its ID alone.
+func checkpointKey(cp Checkpoint) string {
+	if cp.Kind == SubstrateKindCLL {
+		if content, ok := signedContent(cp.Statement); ok {
+			return cp.ID + ":" + strings.TrimPrefix(digestBytes(content), "sha256:")
+		}
+	}
+	return cp.ID
+}
+
+// repeatsSigned reports whether one signed checkpoint is in cps twice.
+func repeatsSigned(cps []Checkpoint) bool {
+	seen := map[string]bool{}
+	for _, cp := range cps {
+		content, ok := signedContent(cp.Statement)
+		if !ok {
+			content = cp.Statement
+		}
+		if seen[string(content)] {
+			return true
+		}
+		seen[string(content)] = true
+	}
+	return false
+}
+
+// equalSizeProofSpans reports whether the consistency proof of a step between
+// two checkpoints of one size declares that size at both ends. The proof check
+// alone verifies under the sizes the proof states, not the checkpoints'. A step
+// that grows the log is left to that check.
+func equalSizeProofSpans(consistency []byte, prev, next uint64) bool {
+	if prev != next {
+		return true
+	}
+	decoded, err := evidencerequest.DecodeCBOR(consistency)
+	parts, ok := decoded.([]any)
+	if err != nil || !ok || len(parts) != 4 {
+		return false
+	}
+	from, ok1 := evidencerequest.UintValue(parts[0])
+	to, ok2 := evidencerequest.UintValue(parts[1])
+	return ok1 && ok2 && from == prev && to == next
+}
+
+// advances reports whether next may follow prev in one log's checkpoint list
+// (CLL -02, Required Constraints 1). The log never shrinks. A statement of the
+// same size commits to the same root, names prev's size and root as the ones
+// before it and signs other content than prev, as a producer with no new
+// entries does to meet its cadence. No time order is required of it. Both
+// checkpoints come from their signed statements, and the caller checks the
+// consistency proof.
+func advances(prev, next Checkpoint) bool {
+	if next.TreeSize != prev.TreeSize {
+		return next.TreeSize > prev.TreeSize
+	}
+	record, err := checkpoint.ParseRecord(next.Statement)
+	return err == nil && next.Root == prev.Root && record.PrevSize == prev.TreeSize && record.PrevRoot == prev.Root &&
+		!repeatsSigned([]Checkpoint{prev, next})
 }
 
 func sameCheckpoint(signed, listed Checkpoint) bool {
