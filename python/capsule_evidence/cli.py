@@ -74,6 +74,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import verify_failure
 from ._locator import display as _shown
 
 
@@ -921,7 +922,8 @@ def _cmd_verify_disclosure(args: argparse.Namespace, data: bytes) -> int:
         errors = [f"not a readable disclosure: {type(err).__name__}: {err}"]
     verdict = "INVALID" if errors else "VALID"
     if args.as_json:
-        print(json.dumps({"kind": "disclosure", "verdict": verdict, "errors": errors, "notices": notices}, indent=2))
+        result = {"kind": "disclosure", "verdict": verdict, "errors": errors, "notices": notices}
+        print(json.dumps(args.outcome.merge(result, _VERDICT_EXIT[verdict]), indent=2))
         return _VERDICT_EXIT[verdict]
     if errors:
         for error in errors:
@@ -995,7 +997,7 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         bundle, require_signature=args.require_signature, witness_directory=directory, keys=keys
     )
     if args.as_json:
-        print(json.dumps(check.to_dict(), indent=2))
+        print(json.dumps(args.outcome.merge(check.to_dict(), _VERDICT_EXIT[check.verdict]), indent=2))
         return _VERDICT_EXIT[check.verdict]
     if not check.kind_ok:
         print(f"verify: {args.bundle_path} — not an evidence-bundle/v2 file or a disclosure")
@@ -1269,6 +1271,15 @@ def _bookkeeping_lines(path: str, keys: list[bytes]) -> tuple[list[str], bool]:
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
+    args.outcome = verify_failure.Outcome()
+    code = _run_verify(args)
+    if code and not args.outcome.merged:
+        # Last, after whatever the run already printed.
+        print(json.dumps(args.outcome.fields(code)))
+    return code
+
+
+def _run_verify(args: argparse.Namespace) -> int:
     if args.bundle_path:
         return _cmd_verify_bundle(args)
     from ._record_class import apart_summary, listed, mark_of
@@ -1296,6 +1307,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         if failure is None:
             raise
         print(failure, file=sys.stderr)
+        args.outcome.error = failure
+        if verify_failure.cannot_open(exc):
+            args.outcome.retryable = True
+            args.outcome.action = verify_failure.again(path, args.require_signature, args.public_key_files)
         return 1
     checked = [position for position in found if position.record is not None]
     summary = apart_summary(found)

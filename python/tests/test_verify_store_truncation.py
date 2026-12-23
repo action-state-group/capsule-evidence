@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from scitt_cose.cose_sign1 import sign_sign1
 from test_sql_ledger_read import _copy
 
+from failure_object import text_before
 import capsule_evidence
 from capsule_evidence.artifact.record import ENTRY, Record
 from capsule_evidence.cli import main
@@ -88,7 +89,7 @@ def _kinds(ledger):
 
 def _verify(ledger, capsys):
     code = main(["verify", "--store", str(ledger)])
-    return code, capsys.readouterr().out
+    return code, text_before(code, capsys.readouterr().out)
 
 
 def _bundle(ledger, tmp_path, capsys):

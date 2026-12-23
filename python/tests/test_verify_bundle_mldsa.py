@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from test_evidence_file import build_bundle
 
+from failure_object import text_before
 from capsule_evidence.cli import main
 from capsule_evidence.evidence_file import Check, RecordCheck, _named_by_records, check_evidence_file
 from capsule_evidence.keys import cose_keys, load_public_key
@@ -22,7 +23,7 @@ SUPPLIED = "signature verifies against the key you supplied"
 
 def _verify(capsys, *extra):
     code = main(["verify", "--bundle", BUNDLE, "--require-signature", *extra])
-    return code, capsys.readouterr().out
+    return code, text_before(code, capsys.readouterr().out)
 
 
 def _key_id():
