@@ -3,6 +3,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -255,11 +256,13 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 // equal-size one that does not follow the entry before it.
 const findingNotSuccessor = "checkpoint_not_successor"
 
-// repeatsOrSkips reports whether, before the first entry that check 4 refuses
-// for its signature, key or size, an entry of card's history is a signed
-// checkpoint listed earlier or does not advance past the one before it. card
+// successionFinding is checkpoint_not_successor when an entry of card's history
+// is a signed checkpoint listed earlier or does not advance past the one before
+// it, looking no further than the first entry check 4 refuses for its
+// signature, key or size. It is checkpoint_invalid for an entry this store
+// cannot read, so no entry goes unlooked at, and "" when it finds neither. card
 // has passed checks 1 to 3.
-func repeatsOrSkips(card map[string]any, key string) bool {
+func successionFinding(card map[string]any, key string) string {
 	history, _ := card["history"].([]any)
 	var listed []Checkpoint
 	for _, item := range history {
@@ -268,21 +271,24 @@ func repeatsOrSkips(card map[string]any, key string) bool {
 		raw, _ := hex.DecodeString(text)
 		signed, err := evidencerequest.DecodeCLLCheckpoint(raw)
 		if err != nil || hex.EncodeToString(signed.Key) != key || signed.VerifySignature() != nil {
-			return false
+			return ""
 		}
 		cp, err := checkpointFromStatement(raw)
-		if err != nil || len(listed) > 0 && cp.TreeSize < listed[len(listed)-1].TreeSize {
-			return false
+		if err != nil {
+			return evidencerequest.FindingCheckpointInvalid
+		}
+		if len(listed) > 0 && cp.TreeSize < listed[len(listed)-1].TreeSize {
+			return ""
 		}
 		if len(listed) > 0 && !advances(listed[len(listed)-1], cp) {
-			return true
+			return findingNotSuccessor
 		}
 		listed = append(listed, cp)
 		if repeatsSigned(listed) {
-			return true
+			return findingNotSuccessor
 		}
 	}
-	return false
+	return ""
 }
 
 // CheckHistoryCard2 checks a history_card/2 artifact by the seven ordered
@@ -342,9 +348,7 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 	switch finding {
 	case "", evidencerequest.FindingCheckpointInvalid, evidencerequest.FindingCheckpointShrinks,
 		evidencerequest.FindingProofInvalid, evidencerequest.FindingReceiptInvalid, evidencerequest.FindingAnchorMismatch:
-		if repeatsOrSkips(card, key) {
-			finding = findingNotSuccessor
-		}
+		finding = cmp.Or(successionFinding(card, key), finding)
 	}
 	if finding != "" {
 		return nil, bad("fails " + finding)

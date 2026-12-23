@@ -342,3 +342,48 @@ func TestSharedHistoryCard2Repeat(t *testing.T) {
 	assert.ErrorContains(t, check(v.Anchor, func(c map[string]any, _ []any) { c["window"] = 0 }), "window_out_of_range")
 	assert.ErrorContains(t, check(v.Anchor, func(_ map[string]any, h []any) { h[1].(map[string]any)["checkpoint"] = "00" }), "checkpoint_invalid")
 }
+
+// A statement the card checker takes and this store cannot read (its CWT sub is
+// not the log id) refuses the card: it cannot be compared with the others.
+func TestHistoryCard2RefusesACheckpointItCannotRead(t *testing.T) {
+	ctx := context.Background()
+	public, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	log, err := OpenCLL(filepath.Join(t.TempDir(), "log.jsonl"), "eq-log", private)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, log.Release()) })
+	_, err = log.Append(ctx, strings.Repeat("ab", 32), time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	cp, err := log.Checkpoint(ctx, time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	var protected, payload []byte
+	require.NoError(t, cbor.Unmarshal(cp.Statement, &tagged))
+	require.NoError(t, cbor.Unmarshal(tagged.Content, &parts))
+	require.NoError(t, cbor.Unmarshal(parts[0], &protected))
+	require.NoError(t, cbor.Unmarshal(parts[2], &payload))
+	var header map[int]any
+	require.NoError(t, cbor.Unmarshal(protected, &header))
+	claims := header[15].(map[any]any)
+	claims[uint64(2)] = "another-subject"
+	mode, err := cbor.CoreDetEncOptions().EncMode()
+	require.NoError(t, err)
+	protected, err = mode.Marshal(header)
+	require.NoError(t, err)
+	signed, err := mode.Marshal([]any{"Signature1", protected, []byte{}, payload})
+	require.NoError(t, err)
+	statement, err := mode.Marshal(cbor.Tag{Number: coseSign1Tag, Content: []any{protected, map[int]any{}, payload, ed25519.Sign(private, signed)}})
+	require.NoError(t, err)
+
+	anchor := digestBytes(statement)
+	card, err := json.Marshal(map[string]any{"anchor": anchor, "derivation": DerivationHistoryCard2, "evidence_stream": "s", "window": 8,
+		"subject": map[string]any{"checkpoints": nil}, "history": []any{map[string]any{"position": 0, "checkpoint": hex.EncodeToString(statement),
+			"receipts": []any{}, "consistency_from_previous": nil}}})
+	require.NoError(t, err)
+	_, err = checkpointFromStatement(statement)
+	require.Error(t, err)
+	_, err = checkHistoryCard2(card, anchor, hex.EncodeToString(public))
+	assert.ErrorContains(t, err, "checkpoint_invalid")
+}
