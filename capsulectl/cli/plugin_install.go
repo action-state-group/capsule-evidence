@@ -495,6 +495,9 @@ func pluginInstallCommand() *cobra.Command {
 			allow, _ := c.Flags().GetBool("allow-version-mismatch")
 			release, _ := c.Flags().GetString("release")
 			all, _ := c.Flags().GetBool("all")
+			if release == "" && c.Flags().Changed("release") {
+				return InputError("--release needs a release tag such as actionstate/v0.44.0")
+			}
 			if release == "" {
 				if all || c.Flags().Changed("signer-repo") || c.Flags().Changed("signer-workflow") {
 					return InputError("--all, --signer-repo and --signer-workflow go with --release")

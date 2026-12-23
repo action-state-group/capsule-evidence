@@ -301,16 +301,19 @@ reads the release over HTTPS from GitHub, with no account or token.
    commit must be the one `pairing.json` names and the one the tag points at
    now. Each file must also match `pairing.json` and `SHA256SUMS`. There is
    no checksum-only fallback.
-3. **The core release.** A release built for another capsulectl is refused
-   before any plugin is downloaded, unless `--allow-version-mismatch`.
+3. **The core release.** On a release capsulectl, a release built for
+   another one is refused before any plugin is downloaded, unless
+   `--allow-version-mismatch`. A development capsulectl does not check it.
 4. **What is installed.** The named plugins, then from the release's
    archives the presentation files their handshakes name, and nothing else.
    An archive entry that is a link, or would land outside the folder, refuses
    the install. A file a plugin names and no archive has is listed as
    `missing_presentation_files`: the plugin's commands work without it.
 5. **All or nothing.** Every file replaces the old one only after everything
-   passed, and a failure puts the old ones back. A machine that loses power
-   in the middle of that is not covered.
+   passed, and a failure puts the old ones back; if one cannot be put back,
+   the error says where the previous files are kept. Each file is replaced in
+   one step, but a command started meanwhile can see some plugins new and
+   some old. A machine that loses power in the middle is not covered.
 
 `plugin install` and `plugin remove` hold one lock in the plugin root, so two
 runs never change it together.

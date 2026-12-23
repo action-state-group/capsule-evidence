@@ -327,14 +327,17 @@ func TestPluginInstallPutsEverythingBackWhenARenameFails(t *testing.T) {
 	standardRelease(t).serve()
 	rename := releaseRename
 	t.Cleanup(func() { releaseRename = rename })
+	failed := 0
 	releaseRename = func(r *os.Root, from, to string) error {
 		if to == "capsulectl-deal" {
+			failed++
 			return errors.New("disk full")
 		}
 		return rename(r, from, to)
 	}
 	_, err := installFrom(t, "--all")
-	require.Error(t, err)
+	require.ErrorContains(t, err, "disk full")
+	assert.Equal(t, 1, failed)
 	got, err := os.ReadFile(filepath.Join(root, "capsulectl-acme"))
 	require.NoError(t, err)
 	assert.Equal(t, plainPlugin("acme", "old"), got)
@@ -382,6 +385,7 @@ func TestPluginInstallReleaseCommandLine(t *testing.T) {
 	installHome(t)
 	for _, args := range [][]string{
 		{"plugin", "install", "--all"},
+		{"plugin", "install", "--release=", "./x"},
 		{"plugin", "install", "--signer-repo", "a/b", "./x"},
 		{"plugin", "install", "--release", testTag},
 		{"plugin", "install", "--release", testTag, "--all", "acme"},
@@ -464,4 +468,27 @@ func TestVerifyARealRelease(t *testing.T) {
 		_, err = verifyBundle(trusted, read("pairing.json.sigstore.json"), sum[:], wrong)
 		assert.Error(t, err, wrong)
 	}
+}
+
+func TestPluginInstallKeepsWhatItCouldNotPutBack(t *testing.T) {
+	_, root := installHome(t)
+	require.NoError(t, os.MkdirAll(root, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-acme"), plainPlugin("acme", "old"), 0o755))
+	standardRelease(t).serve()
+	rename := releaseRename
+	t.Cleanup(func() { releaseRename = rename })
+	releaseRename = func(r *os.Root, from, to string) error {
+		if to == "capsulectl-deal" || strings.Contains(from, "/.old/") {
+			return errors.New("disk full")
+		}
+		return rename(r, from, to)
+	}
+	_, err := installFrom(t, "--all")
+	require.ErrorContains(t, err, "could not be put back are in")
+	kept, err := filepath.Glob(filepath.Join(root, pluginInstallPrefix+"*", ".old", "capsulectl-acme"))
+	require.NoError(t, err)
+	require.Len(t, kept, 1)
+	got, err := os.ReadFile(kept[0])
+	require.NoError(t, err)
+	assert.Equal(t, plainPlugin("acme", "old"), got)
 }

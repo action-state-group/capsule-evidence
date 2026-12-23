@@ -341,7 +341,12 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 	if err := r.Mkdir(stage, 0o700); err != nil {
 		return result, err
 	}
-	defer func() { _ = r.RemoveAll(stage) }()
+	keepStage := false
+	defer func() {
+		if !keepStage {
+			_ = r.RemoveAll(stage)
+		}
+	}()
 
 	// declared is every presentation file a staged plugin names, by path.
 	declared := map[string]string{}
@@ -402,7 +407,10 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 		}
 	}
 	// Files first, so that a launcher is never in place before what it names.
-	return result, swapStaged(r, root, stage, append(slices.Clone(result.Files), launchers...))
+	err = swapStaged(r, root, stage, append(slices.Clone(result.Files), launchers...))
+	var lost *notPutBack
+	keepStage = errors.As(err, &lost)
+	return result, err
 }
 
 // plainPath reports whether p is a relative slash path that stays where it
@@ -531,9 +539,24 @@ func checkDestination(r *os.Root, root, p string) error {
 	return nil
 }
 
-// swapStaged renames every staged file over its destination, keeping the old
-// one aside, and puts them all back if any step fails. A machine that loses
-// power between two renames is not covered.
+// notPutBack is a failed swap whose old files could not all be restored;
+// they stay in the staging directory, which is then kept.
+type notPutBack struct {
+	kept string
+	err  error
+}
+
+func (e *notPutBack) Error() string {
+	return fmt.Sprintf("%v; the previous files that could not be put back are in %s", e.err, e.kept)
+}
+
+func (e *notPutBack) Unwrap() error { return e.err }
+
+// swapStaged renames every staged file over its destination, keeping a link
+// to the old one, and puts them all back if any step fails. Each destination
+// holds the old file or the new one at every moment; a reader can see some new
+// and some old while it runs. A machine that loses power between two renames
+// is not covered.
 func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 	for _, p := range files {
 		if err := checkDestination(r, root, p); err != nil {
@@ -549,6 +572,7 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 		if err == nil {
 			return
 		}
+		var failed error
 		for i := len(done) - 1; i >= 0; i-- {
 			s := done[i]
 			var back error
@@ -558,8 +582,11 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 				back = releaseRename(r, s.kept, s.path)
 			}
 			if back != nil && !errors.Is(back, fs.ErrNotExist) {
-				err = errors.Join(err, fmt.Errorf("%s could not be put back: %w", filepath.Join(root, s.path), back))
+				failed = errors.Join(failed, fmt.Errorf("%s could not be put back: %w", filepath.Join(root, s.path), back))
 			}
+		}
+		if failed != nil {
+			err = &notPutBack{kept: filepath.Join(root, old), err: errors.Join(err, failed)}
 		}
 	}()
 	dirs := map[string]bool{".": true}
@@ -573,16 +600,16 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 			if err := r.MkdirAll(path.Dir(kept), 0o700); err != nil {
 				return err
 			}
-			if err := releaseRename(r, p, kept); err != nil {
+			if err := r.Link(p, kept); err != nil {
 				return err
 			}
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		done = append(done, step{p, kept})
 		if err := releaseRename(r, stage+"/"+p, p); err != nil {
 			return err
 		}
+		done = append(done, step{p, kept})
 		dirs[path.Dir(p)] = true
 	}
 	for dir := range dirs {
