@@ -32,11 +32,11 @@ func checkHostPack(p DisclosurePack) error {
 		return fmt.Errorf("%w: disclosure pack: max_request_bytes %d is over the %d this responder can hold to", ErrInvalid, p.MaxRequestBytes, maxHostRequestBytes)
 	}
 	// A member lists only what its book answers (§3). This responder computes
-	// no standard_history/5 and executes no definition a digest names.
+	// no standard_history/5 or /6 and executes no definition a digest names.
 	var cannot []string
 	for _, tier := range []PackTier{p.Tiers.Stranger, p.Tiers.Identified, p.Tiers.Counterparty} {
 		for _, a := range tier.Answers {
-			if (isDigest(a) || a == answerStandardHistoryCard) && !slices.Contains(cannot, a) {
+			if (isDigest(a) || isCardAnswer(a)) && !slices.Contains(cannot, a) {
 				cannot = append(cannot, a)
 			}
 		}

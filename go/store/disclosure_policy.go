@@ -210,11 +210,15 @@ const (
 	PackBaseline = "disclosure-baseline@1"
 
 	answerStandardHistoryCard = "standard_history/5"
-	answerRecord              = "record"
-	answerExchange            = "exchange"
-	answerCorrelation         = "correlation"
-	answerDealHalf            = "deal_half"
-	answerAdjudication        = "adjudication"
+	// answerStandardHistoryCard6 is the card's next revision. A member may
+	// list it beside /5 or alone; each token promises only itself, and this
+	// store's own member lists /5.
+	answerStandardHistoryCard6 = "standard_history/6"
+	answerRecord               = "record"
+	answerExchange             = "exchange"
+	answerCorrelation          = "correlation"
+	answerDealHalf             = "deal_half"
+	answerAdjudication         = "adjudication"
 )
 
 // baselinePrivate are disclosure-baseline@1's classes, which every member
@@ -657,7 +661,7 @@ func DisclosurePolicyFromPack(m DisclosurePack) (DisclosurePolicy, error) {
 		StandardHistory: "off", UnderContract: "none", Never: slices.Clone(NeverList)}
 	// A member written before settings carried the switch states it by
 	// listing the card.
-	if s.StandardHistory == "on" || slices.Contains(m.Tiers.Identified.Answers, answerStandardHistoryCard) {
+	if s.StandardHistory == "on" || slices.ContainsFunc(m.Tiers.Identified.Answers, isCardAnswer) {
 		p.StandardHistory = "on"
 	}
 	if b := m.Tiers.Stranger.Budget; b.Asks != nil {
@@ -667,6 +671,13 @@ func DisclosurePolicyFromPack(m DisclosurePack) (DisclosurePolicy, error) {
 		p.UnsignedAsksPerWeek = int(*b.Asks)
 	}
 	return p, p.Validate()
+}
+
+// isCardAnswer reports whether token is a Standard History card a member may
+// list. Listing either turns the card on; an authorization or a policy check
+// still compares the exact token.
+func isCardAnswer(token string) bool {
+	return token == answerStandardHistoryCard || token == answerStandardHistoryCard6
 }
 
 // answers reports whether tier, or a tier below it, lists token.

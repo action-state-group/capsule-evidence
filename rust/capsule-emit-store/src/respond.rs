@@ -365,6 +365,12 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// `evidence_request_answered` record is sealed and returned; otherwise the
 /// returned record is `None`. Malformed and unauthenticated traffic never
 /// grows the log and never forces a checkpoint (FR-37).
+///
+/// Every record in the book can be served, to the askers the share policy
+/// allows, except this responder's own `evidence_request_answered` and
+/// disclosure records. There is no host hook to withhold any other record, so
+/// a host whose book holds records that must never leave it must not expose
+/// this function.
 pub fn respond<B: Book + CheckpointedLog>(
     book: &mut B,
     responder: &Responder<'_>,

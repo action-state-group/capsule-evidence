@@ -71,6 +71,7 @@ func TestOpenRefusesAMemberItCannotEnforce(t *testing.T) {
 			p.Tiers.Identified.Answers = []string{corroboration, serviceHistory}
 		}, []string{corroboration, serviceHistory}},
 		"standard_history/5":               {func(p *DisclosurePack) { p.Tiers.Identified.Answers = []string{"standard_history/5"} }, []string{"standard_history/5"}},
+		"standard_history/6":               {func(p *DisclosurePack) { p.Tiers.Identified.Answers = []string{"standard_history/6"} }, []string{"standard_history/6"}},
 		"a private class it does not know": {func(p *DisclosurePack) { p.Private = append(p.Private, "shoe_size") }, []string{"shoe_size"}},
 		"a judged row": {func(p *DisclosurePack) {
 			p.Judged = []JudgedRow{{ID: "r", Pack: "p", Version: "1", Digest: strings.Repeat("ab", 32)}}

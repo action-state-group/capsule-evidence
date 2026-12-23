@@ -125,6 +125,11 @@ VALID = [
     valid("unlimited stranger budget without shared", edit(PERSON, put("tiers", "stranger", "budget", budget()))),
     valid("a node that answers its settlement count", edit(NODE, put("tiers", "identified", "answers",
                                                                      [CORROBORATION, SETTLEMENT]))),
+    valid("lists standard_history/6 only", edit(PERSON, put("tiers", "identified", "answers",
+                                                            ["standard_history/6"]))),
+    valid("lists both card revisions", edit(PERSON, lambda m: (
+        m["tiers"]["identified"]["answers"].append("standard_history/6"),
+        m["tiers"]["counterparty"]["answers"].append("standard_history/6")))),
 ]
 
 
@@ -183,6 +188,12 @@ REFUSED = [
             lambda m: m["tiers"]["stranger"]["answers"].append(SETTLEMENT)),
     refused("the settlement count under contract", "tiers/under_contract/answers",
             put("tiers", "under_contract", {"answers": [SETTLEMENT], "budget": budget()})),
+    refused("standard_history/6 for strangers", "tiers/stranger/answers",
+            lambda m: m["tiers"]["stranger"]["answers"].append("standard_history/6")),
+    refused("standard_history/6 under contract", "tiers/under_contract/answers",
+            put("tiers", "under_contract", {"answers": ["standard_history/6"], "budget": budget()})),
+    refused("standard_history/7 is not registered", "tiers/identified/answers",
+            lambda m: m["tiers"]["identified"]["answers"].append("standard_history/7")),
 ]
 
 
@@ -738,6 +749,22 @@ CHECKS += [
     case("policy_declined of the settlement count, pinned", SETTLES, pinned(COUNT), "policy_declined",
          "NOT_CHECKED", authenticated=True, carriage_authenticated=True, **HELD),
 ]
+
+
+# The two card revisions are separate promises: a member that lists one is not held to the other
+# (capsule-evidence#930). Each is answered over full_history only.
+CARDS = {v: request("full_history", derivation=f"standard_history/{v}", v1=True) for v in ["5", "6"]}
+for listed in [["5"], ["6"], ["5", "6"]]:
+    kept = of_log(retained(edit(PERSON, put("tiers", "identified", "answers",
+                                            [f"standard_history/{v}" for v in listed]))))
+    for asked, req in CARDS.items():
+        CHECKS.append(case(f"a member listing card /{' and /'.join(listed)}, asked /{asked}", kept, req,
+                           "derivation_unsupported", "MISMATCH" if asked in listed else "MATCH",
+                           authenticated=True))
+CHECKS.append(case("standard_history/6 over checkpoints: does not apply",
+                   of_log(retained(edit(PERSON, put("tiers", "identified", "answers", ["standard_history/6"])))),
+                   over("checkpoints", "standard_history/6"), "derivation_unsupported", "MATCH",
+                   **COUNTERPARTY_OF))
 
 
 def write(name, doc):

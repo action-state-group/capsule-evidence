@@ -122,7 +122,8 @@
                       "checkpoint_range",
                       "history_card/1",
                       "history_card/2",
-                      "standard_history/5"
+                      "standard_history/5",
+                      "standard_history/6"
                     ]
                   },
                   {
@@ -158,6 +159,7 @@
                       "history_card/1",
                       "history_card/2",
                       "standard_history/5",
+                      "standard_history/6",
                       "record",
                       "exchange",
                       "correlation",

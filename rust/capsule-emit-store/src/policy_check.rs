@@ -50,20 +50,22 @@ const STRANGER_ANSWERS: [&str; 4] = [
     "history_card/2",
 ];
 /// What the identified tier may list besides a derivation's digest.
-const IDENTIFIED_ANSWERS: [&str; 5] = [
+const IDENTIFIED_ANSWERS: [&str; 6] = [
     "checkpoints",
     "checkpoint_range",
     "history_card/1",
     "history_card/2",
     "standard_history/5",
+    "standard_history/6",
 ];
 /// What the counterparty tier may list besides a derivation's digest.
-const COUNTERPARTY_ANSWERS: [&str; 10] = [
+const COUNTERPARTY_ANSWERS: [&str; 11] = [
     "checkpoints",
     "checkpoint_range",
     "history_card/1",
     "history_card/2",
     "standard_history/5",
+    "standard_history/6",
     "record",
     "exchange", // vocabulary-gate: request-draft wire token
     "correlation",
