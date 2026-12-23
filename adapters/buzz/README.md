@@ -1,4 +1,4 @@
-# capsule-emit-buzz
+# capsule-evidence-buzz
 
 Buzz-side **event → EvidenceRecord** adapter and parity fixtures.
 Apache-2.0.
@@ -137,15 +137,16 @@ the only Buzz-derived material is a test vector.
 Buzz keeps a per-community, append-only hash chain of audit entries. The chain
 is tamper-evident but keyless: someone with write access to its database can
 rewrite an entry and recompute every later hash, and the rewritten chain still
-checks out. `capsule_emit_buzz.export_manifest` signs a small manifest over an
+checks out. `capsule_evidence_buzz.export_manifest` signs a small manifest over an
 export of that chain with a key that never lives in the database. A later
 export of the same range that was rewritten keeps its links but no longer
-matches the signed final hash.
+matches the signed final hash. Both commands below come with the package;
+install it from this folder with `python -m pip install -e '.[dev]'`.
 
 ```
-capsule-emit-buzz-export sign --export entries.jsonl --community-id <uuid> \
+capsule-evidence-buzz-export sign --export entries.jsonl --community-id <uuid> \
     --key-file signing-key.hex --out manifest.json
-capsule-emit-buzz-export verify --manifest manifest.json --export entries.jsonl \
+capsule-evidence-buzz-export verify --manifest manifest.json --export entries.jsonl \
     --expect-key <the operator's public key, hex>
 ```
 
@@ -187,7 +188,7 @@ recompute every hash. This adds four things:
    the earlier final hash at the same `seq`, or starts right after it and links
    to it. So the second export exposes a rewrite of the range the first one
    covered.
-3. **A log of manifests, with proofs.** `capsule-emit-buzz-log append` adds
+3. **A log of manifests, with proofs.** `capsule-evidence-buzz-log append` adds
    each signed manifest to an append-only log and signs a checkpoint. The
    receipt proves the manifest is in the log (inclusion). The second receipt
    also proves the log extends the first one (consistency), so an earlier
@@ -202,7 +203,7 @@ recompute every hash. This adds four things:
 See it caught, offline:
 
 ```
-python -m capsule_emit_buzz.rewrite_demo
+python -m capsule_evidence_buzz.rewrite_demo
 ```
 
 The demo keeps a keyless hash chain in SQLite. It exports three entries,
@@ -215,9 +216,9 @@ stand-ins written for it, not Buzz's schema or hash.
 rewrite passes.
 
 ```
-capsule-emit-buzz-log append --manifest m2.json --log manifests.jsonl \
+capsule-evidence-buzz-log append --manifest m2.json --log manifests.jsonl \
     --log-key log-key.pem --out r2.json            # add --witness URL to opt in
-capsule-emit-buzz-log verify --receipt r2.json --manifest m2.json \
+capsule-evidence-buzz-log verify --receipt r2.json --manifest m2.json \
     --expect-log-key <the log's public key, hex> --earlier r1.json
 ```
 

@@ -40,7 +40,7 @@ class BuzzEvent:
     Attributes:
         event_bytes: The event's JSON exactly as received. It must verify as a
             signed NIP-01 event, or construction raises
-            :class:`~capsule_emit_buzz.nip01.NostrEventError`.
+            :class:`~capsule_evidence_buzz.nip01.NostrEventError`.
         relay_hint: Optional relay URL where events signed by this key are
             commonly found. Strictly informational; never load-bearing for
             identity, verification, or authority.

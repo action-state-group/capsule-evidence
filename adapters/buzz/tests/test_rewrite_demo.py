@@ -4,7 +4,7 @@ database-level rewrite of a keyless audit chain, with every later hash
 recomputed, passes a keyless check and is caught by the signed manifest."""
 from __future__ import annotations
 
-from capsule_emit_buzz import rewrite_demo
+from capsule_evidence_buzz import rewrite_demo
 
 
 def test_a_recomputed_database_rewrite_passes_the_keyless_check_and_is_caught():

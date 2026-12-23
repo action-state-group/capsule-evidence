@@ -201,7 +201,7 @@ emitter = DaprAgentsCapsuleEmitter(
 
 | Adapter | When | Trigger |
 |---|---|---|
-| capsule-emit-dapr (Go) | After the run | Extracted from signed Dapr Workflow history |
+| capsule-evidence-dapr (Go) | After the run | Extracted from signed Dapr Workflow history |
 | **This adapter** | During the run | Hooked at each tool call and HITL gate |
 
 The Go adapter produces post-hoc execution records from the signed history.

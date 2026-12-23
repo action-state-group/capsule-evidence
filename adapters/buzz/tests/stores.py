@@ -6,7 +6,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from capsule_emit_buzz.adapter import BuzzConnector
+from capsule_evidence_buzz.adapter import BuzzConnector
 from cll.log import jsonl as cll_jsonl
 from cll.log.memory import MemoryStore
 
@@ -14,7 +14,7 @@ from capsule_evidence.artifact.jsonl import JsonlArtifactStore
 from capsule_evidence.artifact.memory import MemoryArtifactStore
 from capsule_evidence.produce import new_ed25519_signing_identity
 
-NAMESPACE = "capsule-emit-buzz-tests"
+NAMESPACE = "capsule-evidence-buzz-tests"
 
 
 def connector(directory: Path | None = None):

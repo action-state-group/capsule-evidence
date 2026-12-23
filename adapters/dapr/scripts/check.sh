@@ -20,5 +20,5 @@ go vet ./...
 go test -race ./...
 
 # The committed example fixtures must still verify and export.
-go run ./cmd/capsule-emit-dapr -dir examples/happy-path >/dev/null
-go run ./cmd/capsule-emit-dapr -dir examples/cert-rotation >/dev/null
+go run ./cmd/capsule-evidence-dapr -dir examples/happy-path >/dev/null
+go run ./cmd/capsule-evidence-dapr -dir examples/cert-rotation >/dev/null

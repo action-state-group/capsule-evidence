@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Demo: a database-level rewrite of a keyless audit chain, caught by a
-signed export manifest. Offline; run ``python -m capsule_emit_buzz.rewrite_demo``.
+signed export manifest. Offline; run ``python -m capsule_evidence_buzz.rewrite_demo``.
 
 The table and the entry hash here are a stand-in written for this demo. They
 are **not** Buzz's schema or Buzz's hash, and no Buzz code is used. The point

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from capsule_emit_buzz.nip01 import compute_event_id
+from capsule_evidence_buzz.nip01 import compute_event_id
 from coincurve import PrivateKey
 
 KEY = PrivateKey((3).to_bytes(32, "big"))

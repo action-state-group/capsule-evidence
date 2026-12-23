@@ -5,8 +5,8 @@ event owns (event_id, pubkey, the optional relay_hint), and silent on content.
 Runs without capsule-evidence installed."""
 from __future__ import annotations
 
-from capsule_emit_buzz.event import BuzzEvent
-from capsule_emit_buzz.record import record_subject, record_to_event
+from capsule_evidence_buzz.event import BuzzEvent
+from capsule_evidence_buzz.record import record_subject, record_to_event
 from nostr_helpers import PUBKEY, signed
 
 

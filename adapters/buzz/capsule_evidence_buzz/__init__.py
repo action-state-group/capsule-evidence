@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""capsule-emit-buzz — Buzz-side event -> EvidenceRecord adapter and fixtures.
+"""capsule-evidence-buzz — Buzz-side event -> EvidenceRecord adapter and fixtures.
 
 Apache-2.0. This package consumes capsule-evidence's public
 ``ConnectorPort`` contract and adds nothing to the neutral substrate: the
@@ -10,7 +10,7 @@ here.
 
 Public surface:
 
-    from capsule_emit_buzz import (
+    from capsule_evidence_buzz import (
         BuzzEvent,
         BuzzConnector,
         EvidenceRecordSubject,

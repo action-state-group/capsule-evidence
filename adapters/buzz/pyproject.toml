@@ -4,7 +4,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "capsule-emit-buzz"
+name = "capsule-evidence-buzz"
 version = "0.0.1"
 description = "Buzz-side event -> EvidenceRecord adapter and parity fixtures. Consumes capsule-evidence's public ConnectorPort."
 readme = "README.md"
@@ -33,8 +33,8 @@ dependencies = [
 ]
 
 [project.scripts]
-capsule-emit-buzz-export = "capsule_emit_buzz.export_manifest:main"
-capsule-emit-buzz-log = "capsule_emit_buzz.manifest_log:main"
+capsule-evidence-buzz-export = "capsule_evidence_buzz.export_manifest:main"
+capsule-evidence-buzz-log = "capsule_evidence_buzz.manifest_log:main"
 
 [project.optional-dependencies]
 dev = [
@@ -45,7 +45,7 @@ dev = [
 Homepage = "https://github.com/action-state-group/capsule-evidence/tree/main/adapters/buzz"
 
 [tool.setuptools]
-packages = ["capsule_emit_buzz"]
+packages = ["capsule_evidence_buzz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

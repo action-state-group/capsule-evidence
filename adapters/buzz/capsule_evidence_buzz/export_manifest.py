@@ -300,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     import os
     import sys
 
-    parser = argparse.ArgumentParser(prog="capsule-emit-buzz-export", description=main.__doc__)
+    parser = argparse.ArgumentParser(prog="capsule-evidence-buzz-export", description=main.__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     s = sub.add_parser("sign", help="write a signed manifest for an export")
     s.add_argument("--export", required=True, help="the export: one JSON entry per line")

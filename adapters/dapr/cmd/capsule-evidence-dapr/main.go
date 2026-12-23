@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Command capsule-emit-dapr reads a directory of state-store-shaped fixture
+// Command capsule-evidence-dapr reads a directory of state-store-shaped fixture
 // files (see README for the exact file naming/format) representing one
 // signed Dapr 1.18 workflow history, verifies the signature chain, projects
 // it into an Agent Action Capsule, and prints the capsule as JSON on

@@ -3,7 +3,7 @@
 
 This adapter records capsules at two distinct seam points in a Dapr Agents
 workflow — the *live* decision layer, not the post-hoc execution record that
-the capsule-emit-dapr Go adapter produces from signed workflow history.
+the capsule-evidence-dapr Go adapter produces from signed workflow history.
 
     from capsule_evidence.adapters.dapr_agents import DaprAgentsCapsuleEmitter
 
@@ -29,7 +29,7 @@ the capsule-emit-dapr Go adapter produces from signed workflow history.
     )
 
 ─── Layer distinction ────────────────────────────────────────────────────────
-capsule-emit-dapr (Go) = post-hoc execution records extracted from signed
+capsule-evidence-dapr (Go) = post-hoc execution records extracted from signed
   Dapr Workflow history after the run completes.
 THIS adapter = per-action records captured LIVE at each decision point as the
   workflow executes — tool calls and HITL approval gates.

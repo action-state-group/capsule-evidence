@@ -7,8 +7,8 @@ from __future__ import annotations
 import json
 
 import pytest
-from capsule_emit_buzz.event import BuzzEvent
-from capsule_emit_buzz.nip01 import NostrEventError
+from capsule_evidence_buzz.event import BuzzEvent
+from capsule_evidence_buzz.nip01 import NostrEventError
 from nostr_helpers import PUBKEY, edited, signed
 from stores import committed, connector
 
