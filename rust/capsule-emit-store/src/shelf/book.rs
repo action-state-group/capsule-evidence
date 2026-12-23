@@ -1035,6 +1035,22 @@ impl CheckpointedLog for ShelfBook {
     }
 }
 
+impl ShelfBook {
+    /// Append `entry` and say what was sealed.
+    fn sealed(&mut self, entry: &BookEntry) -> Result<Sealed, SealError> {
+        let record = self.append(entry).map_err(|e| SealError(e.to_string()))?;
+        Ok(Sealed {
+            committed_at: record
+                .header
+                .get("committed_at")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            record_id: record.record_id,
+        })
+    }
+}
+
 impl AskBook for ShelfBook {
     fn len(&self) -> u64 {
         self.size()
@@ -1048,18 +1064,19 @@ impl AskBook for ShelfBook {
         let mut book_entry = BookEntry::new(&entry.record_type, entry.epistemic_type);
         book_entry.links = entry.links.clone();
         book_entry.statement = entry.statement.clone();
-        let record = self
-            .append(&book_entry)
-            .map_err(|e| SealError(e.to_string()))?;
-        Ok(Sealed {
-            committed_at: record
-                .header
-                .get("committed_at")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string(),
-            record_id: record.record_id,
-        })
+        self.sealed(&book_entry)
+    }
+
+    fn seal_with_original(
+        &mut self,
+        entry: &ask::Entry,
+        original: &[u8],
+    ) -> Result<Sealed, SealError> {
+        let mut book_entry = BookEntry::new(&entry.record_type, entry.epistemic_type);
+        book_entry.links = entry.links.clone();
+        book_entry.statement = entry.statement.clone();
+        book_entry.payloads = vec![original.to_vec()];
+        self.sealed(&book_entry)
     }
 
     fn checkpoint(&mut self) -> Result<(), SealError> {

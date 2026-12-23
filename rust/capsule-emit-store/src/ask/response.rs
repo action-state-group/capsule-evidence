@@ -1,0 +1,1064 @@
+//! Recording the reply that came back for a request this book recorded (Go
+//! `Book.RecordResponse`, `request.go`, with `request_limits.go`): the checks
+//! of profile §7.2, the requester's limits and the witness standing, sealed
+//! as the same `evidence_response` statement a Go book seals.
+//!
+//! I-D section: *Answering a Request*.
+//!
+//! A reply that is not signed under the pinned signer key for this request's
+//! digest is refused and never recorded: an unauthenticated message can
+//! neither become an outcome nor foreclose the real one. A reply the
+//! responder did sign that fails a check is recorded as received-and-failed,
+//! never as a grant and never as an absence.
+
+use super::{outcome_recorded, sent_request, AskError, Book, Entry, Sealed, Sent};
+use crate::derivation::{decode_strict, decode_syntax};
+use crate::derived::{
+    check_consistency, check_freshness_committed, check_inclusion, prove, read_signed_checkpoint,
+    record_body_matches, Answer,
+};
+use crate::record::{record_types, EpistemicType, Link, LinkType};
+use crate::staple::{check_history_card_2_with_keys, consistency_holds};
+use crate::substrate::{verify_statement, TrustedCheckpointKey};
+use agent_action_capsule::witness;
+use cll::checkpoint::DecodedCheckpointCose;
+use ed25519_dalek::{Signature, VerifyingKey};
+use evidence_request::cll_material::{KIND_CHECKPOINT, KIND_CONSISTENCY, KIND_INCLUSION};
+use evidence_request::envelope::{
+    is_profile_time, parse_reply, refusal_reasons, AnchorFreshness, Binding, Envelope, Reply,
+};
+use evidence_request::refusal::signing_body;
+use evidence_request::request::{Coverage, Derivation, Freshness, Request, Subject};
+use evidence_request::time::parse_utc;
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+
+/// A reply's octets may not be longer than this (Go `MaxReplyBytes`).
+pub const MAX_REPLY_BYTES: usize = 8 << 20;
+/// A JSON reply or artifact may not nest arrays and objects deeper than this
+/// (Go `MaxReplyDepth`).
+pub const MAX_REPLY_DEPTH: usize = 32;
+/// Each list an answer carries may not be longer than this (Go
+/// `MaxReplyItems`).
+pub const MAX_REPLY_ITEMS: usize = crate::respond::DEFAULT_MAX_ANSWER_ITEMS;
+/// A reply may not carry more witness receipts than this (Go
+/// `MaxReplyReceipts`).
+pub const MAX_REPLY_RECEIPTS: usize = 64;
+
+/// The outcomes a response record states.
+pub mod outcomes {
+    /// A verified artifact.
+    pub const ARTIFACT: &str = "artifact";
+    /// A conforming refusal.
+    pub const REFUSAL: &str = "refusal";
+    /// A signed artifact that failed a check: received and failed.
+    pub const ARTIFACT_FAILED: &str = "artifact_verification_failed";
+    /// A signed refusal whose reason the request's profile does not register.
+    pub const REFUSAL_NONCONFORMING: &str = "refusal_nonconformant";
+}
+
+const RECORD_PAYLOAD_DERIVATION: &str = "record_payload/1";
+const HISTORY_CARD: &str = "history_card/1";
+const HISTORY_CARD_2: &str = "history_card/2";
+const KIND_PREIMAGE: &str = "record-preimage";
+const KIND_HEADER: &str = "record-header";
+const WITNESS_RECEIPTS: &str = "witness_receipts";
+
+/// The responder's keys as the requester obtained them, independently of any
+/// reply.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResponderKeys {
+    /// Signs refusals and envelopes: an Ed25519 key, 64 lowercase hex.
+    pub signer: String,
+    /// Signs the checkpoints an artifact is anchored to (hex).
+    pub checkpoint: String,
+    /// Keys an ML-DSA-65 or ML-DSA-87 checkpoint verifies under; empty for
+    /// Ed25519 checkpoints.
+    pub trusted: Vec<TrustedCheckpointKey>,
+    /// The requester's witness directory (the form
+    /// [`agent_action_capsule::witness`] reads): the witnesses whose receipts
+    /// it counts.
+    pub witnesses: Option<Value>,
+}
+
+/// Verify the reply that came back for the request recorded as
+/// `request_record_id` and record it, keeping the reply's octets as the
+/// record's original ([`Book::seal_with_original`]).
+///
+/// An `Err` records nothing: the reply is not one this request's pinned
+/// responder signed, is over a limit on its unauthenticated octets, an
+/// outcome is already recorded, or the book keeps no originals.
+pub fn record_response(
+    book: &mut dyn Book,
+    request_record_id: &str,
+    reply: &[u8],
+    binding: Binding,
+    keys: &ResponderKeys,
+) -> Result<Sealed, AskError> {
+    if keys.signer.is_empty() || keys.checkpoint.is_empty() {
+        return invalid("pinned responder signer and checkpoint keys are required");
+    }
+    // The limits on unauthenticated octets come before any decoding.
+    if reply.len() > MAX_REPLY_BYTES {
+        return invalid(format!(
+            "limit: reply bytes: {} over {MAX_REPLY_BYTES}",
+            reply.len()
+        ));
+    }
+    if binding == Binding::Json && depth_over(reply, MAX_REPLY_DEPTH) {
+        return invalid(format!("limit: reply depth: over {MAX_REPLY_DEPTH}"));
+    }
+    let parsed =
+        parse_reply(reply, binding).map_err(|e| AskError::Invalid(format!("reply: {e}")))?;
+    let anchor = match &parsed {
+        Reply::Envelope(e) => e.anchor.digest.as_str(),
+        Reply::Refusal(_) => "",
+    };
+    let carried = carried_receipts(reply, binding, anchor)?;
+    let sent = sent_request(book, request_record_id)?;
+    let statement = verify_reply(&sent, &parsed, keys, &carried)?;
+    if outcome_recorded(book, request_record_id) {
+        return invalid(format!(
+            "an outcome is already recorded for request {}",
+            sent.digest
+        ));
+    }
+    Ok(book.seal_with_original(
+        &Entry {
+            record_type: record_types::RESPONSE.into(),
+            epistemic_type: EpistemicType::ObservedEvent,
+            links: vec![Link {
+                link_type: LinkType::Cites,
+                target: request_record_id.to_string(),
+            }],
+            statement: Value::Object(statement),
+        },
+        reply,
+    )?)
+}
+
+fn invalid<T>(why: impl Into<String>) -> Result<T, AskError> {
+    Err(AskError::Invalid(why.into()))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn signed_by(key: &str, body: &[u8], sig: &str) -> bool {
+    let key = hex::decode(key)
+        .ok()
+        .and_then(|b| <[u8; 32]>::try_from(b).ok())
+        .and_then(|b| VerifyingKey::from_bytes(&b).ok());
+    let sig = hex::decode(sig)
+        .ok()
+        .and_then(|b| <[u8; 64]>::try_from(b).ok());
+    match (key, sig) {
+        (Some(key), Some(sig)) => key
+            .verify_strict(body, &Signature::from_bytes(&sig))
+            .is_ok(),
+        _ => false,
+    }
+}
+
+/// The response statement for `parsed`, or the reason nothing may be
+/// recorded.
+fn verify_reply(
+    sent: &Sent,
+    parsed: &Reply,
+    keys: &ResponderKeys,
+    carried: &[Value],
+) -> Result<Map<String, Value>, AskError> {
+    let mut statement = Map::new();
+    statement.insert("request_digest".into(), json!(sent.digest));
+    statement.insert("key_id".into(), json!(keys.signer));
+    statement.insert("checkpoint_key_id".into(), json!(keys.checkpoint));
+    match parsed {
+        Reply::Refusal(value) => {
+            let map = value.as_object();
+            let text = |name: &str| map.and_then(|m| m.get(name)).and_then(Value::as_str);
+            if text("request_digest") != Some(sent.digest.as_str())
+                || text("key_id") != Some(keys.signer.as_str())
+            {
+                return invalid("refusal is not for this request under the pinned responder key");
+            }
+            let (Some(map), Some(reason), Some(issued_at), Some(sig)) =
+                (map, text("reason"), text("issued_at"), text("sig"))
+            else {
+                return invalid("refusal lacks a reason, issued_at or signature");
+            };
+            let signed =
+                signing_body(map).is_ok_and(|body| signed_by(&keys.signer, body.as_bytes(), sig));
+            if !signed {
+                return invalid("refusal signature does not verify");
+            }
+            // A refusal names no profile: its reason conforms under the one
+            // the request asked for.
+            let conforming = refusal_reasons(&sent.profile)
+                .iter()
+                .any(|r| r.token() == reason)
+                && is_profile_time(issued_at);
+            let outcome = if conforming {
+                outcomes::REFUSAL
+            } else {
+                outcomes::REFUSAL_NONCONFORMING
+            };
+            statement.insert("outcome".into(), json!(outcome));
+            statement.insert("reason".into(), json!(reason));
+        }
+        Reply::Envelope(envelope) => {
+            if envelope.request_digest != sent.digest || envelope.responder != keys.signer {
+                return invalid("envelope is not for this request under the pinned responder key");
+            }
+            if !signed_by(&keys.signer, &envelope.signing_body(), &envelope.sig) {
+                return invalid("envelope signature does not verify");
+            }
+            statement.insert("artifact_digest".into(), json!(envelope.artifact_digest));
+            statement.insert("anchor".into(), json!(envelope.anchor.digest));
+            match verify_content(sent, envelope, keys) {
+                Ok(checked) => {
+                    statement.insert("outcome".into(), json!(outcomes::ARTIFACT));
+                    if !checked.not_checked.is_empty() {
+                        statement.insert("not_checked".into(), json!(checked.not_checked));
+                    }
+                    let standing = witness_standing(checked.statement.as_deref(), carried, keys);
+                    statement.insert("witness".into(), json!(standing));
+                }
+                Err(why) => {
+                    statement.insert("outcome".into(), json!(outcomes::ARTIFACT_FAILED));
+                    statement.insert("failure".into(), json!(format!("invalid: {why}")));
+                }
+            }
+        }
+    }
+    Ok(statement)
+}
+
+/// What the checks after the signature established.
+#[derive(Default)]
+struct Checked {
+    /// The properties this requester could not check.
+    not_checked: Vec<&'static str>,
+    /// The anchor's signed checkpoint statement, when the material carried
+    /// and verified it.
+    statement: Option<Vec<u8>>,
+}
+
+impl Checked {
+    fn anchored(statement: &[u8]) -> Self {
+        Self {
+            not_checked: Vec::new(),
+            statement: Some(statement.to_vec()),
+        }
+    }
+}
+
+fn anchor_bad<T>(why: impl std::fmt::Display) -> Result<T, String> {
+    Err(format!("anchor_inclusion: {why}"))
+}
+
+/// The checks of profile §7.3 that follow the envelope signature, in order;
+/// the error names the first that failed.
+fn verify_content(sent: &Sent, e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
+    let req = &sent.request;
+    if e.profile != sent.profile {
+        return Err(format!(
+            "profile_version: requested {}, got {}",
+            sent.profile, e.profile
+        ));
+    }
+    if !is_profile_time(&e.issued_at) {
+        return Err(format!("issued_at_form: {:?}", e.issued_at));
+    }
+    if e.subject != req.subject || e.derivation != req.derivation {
+        return Err(
+            "subject_binding: the envelope answers a different subject or derivation".into(),
+        );
+    }
+    if sha256_hex(&e.artifact) != e.artifact_digest {
+        return Err("artifact_digest: the artifact does not hash to the signed digest".into());
+    }
+    // The artifact is now what the responder signed, so a limit it exceeds
+    // is the responder's, checked before any proof.
+    check_limits(req, e)?;
+    if e.verification.len() != e.verification_content.len() {
+        return Err(format!(
+            "verification_binding: {} entries, {} items",
+            e.verification.len(),
+            e.verification_content.len()
+        ));
+    }
+    for (i, (entry, item)) in e
+        .verification
+        .iter()
+        .zip(&e.verification_content)
+        .enumerate()
+    {
+        if sha256_hex(item) != entry.digest {
+            return Err(format!("verification_binding: item {i}"));
+        }
+    }
+    check_anchor_match(req, e)?;
+    if matches!(req.subject, Subject::Record(_)) && derivation(req) == RECORD_PAYLOAD_DERIVATION {
+        if sent.profile != evidence_request::envelope::PROFILE_V1 {
+            return Err(format!(
+                "profile_version: {RECORD_PAYLOAD_DERIVATION} is registered under {}, not {}",
+                evidence_request::envelope::PROFILE_V1,
+                sent.profile
+            ));
+        }
+        return verify_record_payload(e, keys);
+    }
+    verify_anchor_inclusion(req, e, keys)
+}
+
+fn derivation(req: &Request) -> &str {
+    match &req.derivation {
+        Some(Derivation::Token(t) | Derivation::Digest(t)) => t,
+        None => "",
+    }
+}
+
+fn check_anchor_match(req: &Request, e: &Envelope) -> Result<(), String> {
+    let fresh = &e.anchor.freshness;
+    let met = match &req.coverage {
+        Coverage::ExpectedPin(pin) if e.anchor.digest != *pin => {
+            return Err("anchor_match: the anchor is not the pinned one".into());
+        }
+        Coverage::ExpectedPin(_) => true,
+        Coverage::MinFreshness(Freshness::Size(floor)) => {
+            matches!(fresh, Some(AnchorFreshness::Size(n)) if n >= floor)
+        }
+        Coverage::MinFreshness(Freshness::Time(floor)) => matches!(
+            fresh,
+            Some(AnchorFreshness::Time(t))
+                if is_profile_time(t) && parse_utc(t).is_some_and(|t| t >= *floor)
+        ),
+    };
+    if met {
+        Ok(())
+    } else {
+        Err("anchor_match: the anchor does not state a size or time meeting the floor".into())
+    }
+}
+
+/// The limits on what the responder signed. A bare record's artifact and a
+/// `record_payload/1` payload are hashed and never decoded.
+fn check_limits(req: &Request, e: &Envelope) -> Result<(), String> {
+    let n = e.verification.len();
+    if n > MAX_REPLY_ITEMS {
+        return Err(format!("limit: verification: {n} over {MAX_REPLY_ITEMS}"));
+    }
+    if matches!(req.subject, Subject::Record(_))
+        && matches!(derivation(req), "" | RECORD_PAYLOAD_DERIVATION)
+    {
+        return Ok(());
+    }
+    if depth_over(&e.artifact, MAX_REPLY_DEPTH) {
+        return Err(format!("limit: artifact depth: over {MAX_REPLY_DEPTH}"));
+    }
+    // Not JSON: the content checks report it.
+    let Ok(artifact) = decode_syntax(&e.artifact) else {
+        return Ok(());
+    };
+    for list in ["checkpoints", "history", "records"] {
+        let n = artifact
+            .get(list)
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        if n > MAX_REPLY_ITEMS {
+            return Err(format!("limit: {list}: {n} over {MAX_REPLY_ITEMS}"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether JSON text nests arrays and objects deeper than `limit`, scanned
+/// without decoding; it stops at the first bracket past the limit.
+fn depth_over(data: &[u8], limit: usize) -> bool {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for &c in data {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if c == b'\\' {
+                escaped = true;
+            } else if c == b'"' {
+                in_string = false;
+            }
+        } else if c == b'"' {
+            in_string = true;
+        } else if c == b'[' || c == b'{' {
+            depth += 1;
+            if depth > limit {
+                return true;
+            }
+        } else if c == b']' || c == b'}' {
+            depth = depth.saturating_sub(1);
+        }
+    }
+    false
+}
+
+/// The pinned checkpoint key's signed checkpoint in `statement`.
+fn pinned(statement: &[u8], keys: &ResponderKeys) -> Result<DecodedCheckpointCose, String> {
+    read_signed_checkpoint(statement, &keys.checkpoint, &keys.trusted).map_err(|e| e.to_string())
+}
+
+fn freshness_committed(e: &Envelope, cp: &DecodedCheckpointCose) -> Result<(), String> {
+    check_freshness_committed(e, cp).map_err(|e| e.to_string())
+}
+
+/// The verification items by kind, each at most once and each in `kinds`.
+fn items_by_kind<'a>(
+    e: &'a Envelope,
+    kinds: &[&str],
+) -> Result<std::collections::BTreeMap<&'a str, &'a [u8]>, String> {
+    let mut items = std::collections::BTreeMap::new();
+    for (entry, item) in e.verification.iter().zip(&e.verification_content) {
+        if !kinds.contains(&entry.kind.as_str()) {
+            return anchor_bad(format!(
+                "kind {:?} is not one this requester implements",
+                entry.kind
+            ));
+        }
+        if items.insert(entry.kind.as_str(), item.as_slice()).is_some() {
+            return anchor_bad(format!("kind {} appears more than once", entry.kind));
+        }
+    }
+    Ok(items)
+}
+
+/// The zero-based leaf whose MMR node index an inclusion proof states.
+fn proof_leaf(proof: &[u8]) -> Option<u64> {
+    use ciborium::value::Value as Cbor;
+    let Ok(Cbor::Array(parts)) = ciborium::from_reader::<Cbor, _>(proof) else {
+        return None;
+    };
+    let Some(Cbor::Integer(index)) = parts.first() else {
+        return None;
+    };
+    let index = u64::try_from(*index).ok().filter(|i| *i < 1 << 53)?;
+    // Leaf n is node 2n - popcount(n), which grows with n.
+    let (mut low, mut high) = (0u64, index + 1);
+    while low < high {
+        let mid = low + (high - low) / 2;
+        if 2 * mid - u64::from(mid.count_ones()) < index {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    (2 * low - u64::from(low.count_ones()) == index).then_some(low)
+}
+
+/// Steps 12 and 13 of §6.2.1: `entry` (a digest) is under the checkpoint,
+/// and its commitment extends the earlier one when a proof of that is given.
+fn check_entry(
+    cp: &DecodedCheckpointCose,
+    entry: &str,
+    inclusion: &[u8],
+    consistency: Option<&[u8]>,
+) -> Result<(), String> {
+    let Some(leaf) = proof_leaf(inclusion) else {
+        return anchor_bad("the inclusion proof is not [index, path]");
+    };
+    if let Err(why) = check_inclusion(cp, entry, leaf, inclusion) {
+        return anchor_bad(why);
+    }
+    let Some(consistency) = consistency else {
+        return Ok(());
+    };
+    if cp.prev_size == 0 {
+        return anchor_bad("the checkpoint extends no earlier commitment");
+    }
+    check_consistency(cp, consistency).map_err(|e| e.to_string())
+}
+
+/// The `record_payload/1` procedure, for a requester holding no record
+/// header of its own (Go `verifyRecordPayload`).
+fn verify_record_payload(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
+    let items = items_by_kind(
+        e,
+        &[
+            KIND_PREIMAGE,
+            KIND_HEADER,
+            KIND_CHECKPOINT,
+            KIND_INCLUSION,
+            KIND_CONSISTENCY,
+        ],
+    )?;
+    let (Some(preimage), Some(checkpoint), Some(inclusion)) = (
+        items.get(KIND_PREIMAGE),
+        items.get(KIND_CHECKPOINT),
+        items.get(KIND_INCLUSION),
+    ) else {
+        return anchor_bad("the preimage, the checkpoint or the inclusion proof is not present");
+    };
+    if sha256_hex(checkpoint) != e.anchor.digest {
+        return anchor_bad("the checkpoint is not the anchor");
+    }
+    let cp = pinned(checkpoint, keys)?;
+    freshness_committed(e, &cp)?;
+    let Subject::Record(subject) = &e.subject else {
+        return anchor_bad("the subject is not a record");
+    };
+    if sha256_hex(preimage) != *subject {
+        return anchor_bad("the preimage is not the subject record");
+    }
+    check_entry(
+        &cp,
+        subject,
+        inclusion,
+        items.get(KIND_CONSISTENCY).copied(),
+    )?;
+    let header = bound_header(preimage, items.get(KIND_HEADER).copied())
+        .or_else(|why| anchor_bad(format!("the record header: {why}")))?;
+    let header = crate::bundle::strict_header(&header)
+        .or_else(|why| anchor_bad(format!("the record header: {why}")))?;
+    let commitments = header
+        .get("payload_commitments")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let [commitment] = commitments else {
+        return anchor_bad(format!(
+            "the record header names {} payloads, not one",
+            commitments.len()
+        ));
+    };
+    if commitment.as_str() != Some(sha256_hex(&e.artifact).as_str()) {
+        return anchor_bad("the payload is not the one the record commits");
+    }
+    Ok(Checked::anchored(checkpoint))
+}
+
+/// The one header the preimage binds: the one it carries, or, when it only
+/// commits one, the header carried in the material (Go `boundHeader`).
+fn bound_header(preimage: &[u8], carried: Option<&[u8]>) -> Result<Value, String> {
+    let capsule = decode_syntax(preimage).map_err(|e| e.to_string())?;
+    let jcs = |v: &Value| crate::canonical::jcs(v).map_err(|e| e.to_string());
+    let carried = match carried {
+        Some(octets) => Some(decode_syntax(octets).map_err(|e| e.to_string())?),
+        None => None,
+    };
+    let inline = capsule.get(crate::bundle::RECORD_HEADER_MEMBER);
+    let header = match (inline, carried) {
+        (Some(inline), Some(carried)) if jcs(inline)? != jcs(&carried)? => {
+            return Err(
+                "the material carries a header other than the one the record carries".into(),
+            )
+        }
+        (Some(inline), _) => inline.clone(),
+        (None, Some(carried)) => carried,
+        (None, None) => {
+            return Err(
+                "the record only commits its header and the material does not carry it".into(),
+            )
+        }
+    };
+    let committed = capsule
+        .pointer("/model_attestation/compute_attestation/agent_input_digest") // vocabulary-gate: AAC capsule member
+        .and_then(Value::as_str)
+        == Some(sha256_hex(&jcs(&header)?).as_str());
+    match (inline.is_some(), committed) {
+        (true, true) => Err("it commits its header twice".into()),
+        (false, false) => Err("it does not commit its header".into()),
+        _ => Ok(header),
+    }
+}
+
+/// The artifact against its anchor by the method its form allows (profile
+/// §6.2 point 4, §6.2.1).
+fn verify_anchor_inclusion(
+    req: &Request,
+    e: &Envelope,
+    keys: &ResponderKeys,
+) -> Result<Checked, String> {
+    let kind = derivation(req);
+    match &req.subject {
+        Subject::Record(_) if kind.is_empty() => return verify_record_inclusion(e, keys),
+        Subject::CheckpointRange(a, b) if kind.is_empty() => {
+            return verify_checkpoint_range(*a, *b, e, keys)
+        }
+        _ => {}
+    }
+    if kind == HISTORY_CARD_2 {
+        return verify_history_card_2(e, keys);
+    }
+    if req.subject == Subject::Checkpoints || kind == HISTORY_CARD {
+        return verify_checkpoint_chain(e, keys);
+    }
+    // Record sets and registered derivations: the profile defines no material
+    // kind for them (P-13). Their bodies and their anchor member are checked,
+    // and a registered derivation's proofs when the answer carries them.
+    let half_pin = matches!((&req.subject, &req.coverage),
+        (Subject::Exchange(half), Coverage::ExpectedPin(pin)) if pin == half);
+    let artifact = match decode_syntax(&e.artifact) {
+        Ok(artifact) if artifact.is_object() => artifact,
+        _ => return anchor_bad("the artifact is not a JSON object"),
+    };
+    let stated = artifact
+        .get("anchor")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if !half_pin && stated != e.anchor.digest {
+        return anchor_bad("the artifact names another anchor");
+    }
+    let records = artifact.get("records").and_then(Value::as_array);
+    if !kind.is_empty() && !e.verification.is_empty() && records.is_none() {
+        return anchor_bad("the artifact holds no records list");
+    }
+    let rows = records.map_or(&[][..], Vec::as_slice);
+    for (i, row) in rows.iter().enumerate() {
+        let Some(body) = row.get("body") else {
+            continue;
+        };
+        let digest = row
+            .get("digest")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let matches = body
+            .as_str()
+            .and_then(|text| hex::decode(text).ok())
+            .is_some_and(|raw| record_body_matches(&raw, digest));
+        if !matches {
+            return anchor_bad(format!("record {i} does not hash to its digest"));
+        }
+    }
+    if !kind.is_empty() && !e.verification.is_empty() {
+        let want = if half_pin { stated } else { &e.anchor.digest };
+        let answer = Answer {
+            anchor: stated.to_string(),
+            rows: rows.to_vec(),
+            want: want.to_string(),
+        };
+        let proven =
+            prove(e, &answer, &keys.checkpoint, &keys.trusted).map_err(|e| e.to_string())?;
+        return Ok(Checked::anchored(&proven.statement));
+    }
+    Ok(Checked {
+        not_checked: vec!["anchor_inclusion"],
+        statement: None,
+    })
+}
+
+fn verify_record_inclusion(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
+    let items = items_by_kind(e, &[KIND_CHECKPOINT, KIND_INCLUSION, KIND_CONSISTENCY])?;
+    let (Some(checkpoint), Some(inclusion)) =
+        (items.get(KIND_CHECKPOINT), items.get(KIND_INCLUSION))
+    else {
+        return anchor_bad("the checkpoint or the inclusion proof is not present");
+    };
+    if !matches!(&e.subject, Subject::Record(d) if *d == e.artifact_digest) {
+        return anchor_bad("the record is not named by its artifact digest");
+    }
+    if sha256_hex(checkpoint) != e.anchor.digest {
+        return anchor_bad("the checkpoint is not the anchor");
+    }
+    let cp = pinned(checkpoint, keys)?;
+    freshness_committed(e, &cp)?;
+    check_entry(
+        &cp,
+        &e.artifact_digest,
+        inclusion,
+        items.get(KIND_CONSISTENCY).copied(),
+    )?;
+    Ok(Checked::anchored(checkpoint))
+}
+
+/// A signed checkpoint as a list holds it.
+struct Listed {
+    cp: DecodedCheckpointCose,
+    statement: Vec<u8>,
+}
+
+/// Whether `next` may follow `prev` in one log's list (CLL -02, Required
+/// Constraints 1): the log grew, or `next` signs other content over the same
+/// commitment and names `prev` as the one before it.
+fn advances(prev: &Listed, next: &Listed) -> bool {
+    let (a, b) = (&prev.cp, &next.cp);
+    if a.mmr_size != b.mmr_size {
+        return a.mmr_size < b.mmr_size;
+    }
+    a.root == b.root
+        && b.prev_size == a.mmr_size
+        && b.prev_root == a.root
+        && crate::answer::signed_octets(&prev.statement)
+            != crate::answer::signed_octets(&next.statement)
+}
+
+fn repeats_signed<'a>(listed: impl IntoIterator<Item = &'a Listed>) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    !listed
+        .into_iter()
+        .all(|l| seen.insert(crate::answer::signed_octets(&l.statement)))
+}
+
+fn lower_hex(value: Option<&Value>) -> Option<Vec<u8>> {
+    let text = value?.as_str()?;
+    if text.bytes().any(|b| b.is_ascii_uppercase()) {
+        return None;
+    }
+    hex::decode(text).ok()
+}
+
+fn has_exactly(value: &Value, names: &[&str]) -> bool {
+    value
+        .as_object()
+        .is_some_and(|m| m.len() == names.len() && names.iter().all(|n| m.contains_key(*n)))
+}
+
+fn listed(statement: Vec<u8>, keys: &ResponderKeys, at: usize) -> Result<Listed, String> {
+    let cp = pinned(&statement, keys).or_else(|why| anchor_bad(format!("entry {at}: {why}")))?;
+    Ok(Listed { cp, statement })
+}
+
+/// `previous` extends to `next`, by the consistency proof octets.
+fn step(previous: &Listed, next: &Listed, proof: &[u8], at: &str) -> Result<(), String> {
+    if !consistency_holds(&previous.cp, &next.cp, proof) {
+        return anchor_bad(format!(
+            "{at} has a consistency proof that does not join the two checkpoints"
+        ));
+    }
+    Ok(())
+}
+
+/// A `checkpoints` or `history_card/1` artifact, its own verification
+/// material (ER §4.1).
+fn verify_checkpoint_chain(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
+    let artifact = match decode_syntax(&e.artifact) {
+        Ok(artifact) if artifact.is_object() => artifact,
+        _ => return anchor_bad("the artifact is not a JSON object"),
+    };
+    let is_card = artifact.get("history").is_some();
+    let list = |name: &str| {
+        artifact
+            .get(name)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    };
+    let entries: Vec<(&Value, Option<&str>)> =
+        match artifact.get("history").and_then(Value::as_array) {
+            Some(history) => history
+                .iter()
+                .map(|entry| {
+                    (
+                        &entry["checkpoint"],
+                        entry
+                            .get("consistency_from_previous")
+                            .and_then(Value::as_str),
+                    )
+                })
+                .collect(),
+            None => list("checkpoints").iter().map(|c| (c, None)).collect(),
+        };
+    if entries.is_empty() {
+        return anchor_bad("no checkpoints");
+    }
+    let mut chain: Vec<Listed> = Vec::with_capacity(entries.len());
+    for (i, (statement, proof)) in entries.iter().enumerate() {
+        let Some(raw) = statement.as_str().and_then(|h| hex::decode(h).ok()) else {
+            return anchor_bad(format!("checkpoint {i} is not hex"));
+        };
+        let next = listed(raw, keys, i)?;
+        if let Some(previous) = chain.last() {
+            if next.cp.log_id != previous.cp.log_id || !advances(previous, &next) {
+                return anchor_bad(format!("checkpoint {i} does not extend the log"));
+            }
+            if is_card
+                && (next.cp.prev_size != previous.cp.mmr_size
+                    || next.cp.prev_root != previous.cp.root)
+            {
+                return anchor_bad(format!(
+                    "checkpoint {i}'s signed prev_size and prev_root are not checkpoint {}'s",
+                    i - 1
+                ));
+            }
+            match proof.filter(|p| !p.is_empty()) {
+                Some(proof) => {
+                    let Ok(octets) = hex::decode(proof) else {
+                        return anchor_bad(format!("consistency proof {i} is not hex"));
+                    };
+                    step(previous, &next, &octets, &format!("checkpoint {i}"))?;
+                }
+                None if is_card => {
+                    return anchor_bad(format!("history entry {i} has no consistency proof"))
+                }
+                None => {}
+            }
+        }
+        chain.push(next);
+    }
+    let last = &chain[chain.len() - 1];
+    if sha256_hex(&last.statement) != e.anchor.digest {
+        return anchor_bad("the last checkpoint is not the anchor");
+    }
+    if repeats_signed(&chain) {
+        return anchor_bad("one signed checkpoint is listed twice");
+    }
+    freshness_committed(e, &last.cp)?;
+    Ok(Checked::anchored(&last.statement))
+}
+
+/// A `history_card/2` artifact (ER -03 §8.1.2), every checkpoint under the
+/// pinned key.
+fn verify_history_card_2(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
+    check_history_card_2_with_keys(&e.artifact, &e.anchor.digest, &keys.trusted)
+        .or_else(anchor_bad)?;
+    let card = decode_strict(&e.artifact).or_else(anchor_bad)?;
+    let history = card["history"].as_array().map_or(&[][..], Vec::as_slice);
+    let mut chain: Vec<Listed> = Vec::with_capacity(history.len());
+    for (i, entry) in history.iter().enumerate() {
+        let Some(raw) = entry["checkpoint"]
+            .as_str()
+            .and_then(|h| hex::decode(h).ok())
+        else {
+            return anchor_bad(format!("entry {i}'s checkpoint does not parse"));
+        };
+        let next = listed(raw, keys, i)?;
+        if chain.last().is_some_and(|p| !advances(p, &next)) {
+            return anchor_bad(format!("entry {i} does not extend the log"));
+        }
+        chain.push(next);
+    }
+    let Some(last) = chain.last() else {
+        return anchor_bad("no checkpoints");
+    };
+    freshness_committed(e, &last.cp)?;
+    Ok(Checked::anchored(&last.statement))
+}
+
+/// The artifact of a checkpoints subject with a range (ER -03 §8.1.3).
+fn verify_checkpoint_range(
+    first: u64,
+    last: u64,
+    e: &Envelope,
+    keys: &ResponderKeys,
+) -> Result<Checked, String> {
+    let bad = |why: String| anchor_bad::<()>(format!("the checkpoint range {why}")).unwrap_err();
+    let card = match decode_syntax(&e.artifact) {
+        Ok(card) if has_exactly(&card, &["history", "consistency_to_anchor"]) => card,
+        _ => {
+            return Err(bad(
+                "is not a map with the members history and consistency_to_anchor".into(),
+            ))
+        }
+    };
+    let history = card["history"].as_array().map_or(&[][..], Vec::as_slice);
+    if last.checked_sub(first).and_then(|n| n.checked_add(1)) != Some(history.len() as u64) {
+        return Err(bad("does not hold one entry per position".into()));
+    }
+    let mut chain: Vec<Listed> = Vec::with_capacity(history.len());
+    for (i, entry) in history.iter().enumerate() {
+        if !has_exactly(
+            entry,
+            &[
+                "position",
+                "checkpoint",
+                "receipts",
+                "consistency_from_previous",
+            ],
+        ) {
+            return Err(bad(format!(
+                "entry {i} has members other than a position, checkpoint, receipts and consistency proof"
+            )));
+        }
+        let position = first + i as u64;
+        if entry["position"].as_u64() != Some(position) {
+            return Err(bad(format!("entry {i} is not at position {position}")));
+        }
+        // A receipt in a range cannot be judged here, so it fails closed.
+        match entry["receipts"].as_array() {
+            Some(receipts) if receipts.is_empty() => {}
+            Some(_) => {
+                return Err(bad(format!(
+                    "entry {i} lists receipts, which this requester cannot check in a range"
+                )))
+            }
+            None => return Err(bad(format!("entry {i}'s receipts are not a list"))),
+        }
+        let Some(raw) = lower_hex(entry.get("checkpoint")) else {
+            return Err(bad(format!("entry {i}'s checkpoint is not hex")));
+        };
+        let next = listed(raw, keys, i)?;
+        let proof = lower_hex(entry.get("consistency_from_previous"));
+        match (chain.last(), proof) {
+            (None, _) if entry["consistency_from_previous"].is_null() => {}
+            (Some(previous), Some(proof)) => {
+                if next.cp.log_id != previous.cp.log_id || !advances(previous, &next) {
+                    return Err(bad(format!("entry {i} does not extend the log")));
+                }
+                step(previous, &next, &proof, &format!("entry {i}"))?;
+            }
+            _ => {
+                return Err(bad(format!(
+                    "entry {i} is not a checkpoint with its consistency proof"
+                )))
+            }
+        }
+        chain.push(next);
+    }
+    if repeats_signed(&chain) {
+        return Err(bad("lists one signed checkpoint twice".into()));
+    }
+    let Some(end) = chain.last() else {
+        return Err(bad("holds no entry".into()));
+    };
+    let to_anchor = &card["consistency_to_anchor"];
+    if to_anchor.is_null() {
+        if sha256_hex(&end.statement) != e.anchor.digest {
+            return Err(bad(
+                "ends before its anchor and carries no consistency_to_anchor".into(),
+            ));
+        }
+        freshness_committed(e, &end.cp)?;
+        return Ok(Checked::anchored(&end.statement));
+    }
+    let Some(proof) = lower_hex(Some(to_anchor)) else {
+        return Err(bad("has a consistency_to_anchor that is not hex".into()));
+    };
+    let anchor = e
+        .verification
+        .iter()
+        .zip(&e.verification_content)
+        .filter(|(entry, _)| entry.kind == KIND_CHECKPOINT)
+        .map(|(_, item)| item)
+        .next_back()
+        .filter(|item| sha256_hex(item) == e.anchor.digest);
+    let Some(anchor) = anchor else {
+        return Err(bad(
+            "carries no anchor checkpoint to check consistency_to_anchor against".into(),
+        ));
+    };
+    let anchor = listed(anchor.clone(), keys, chain.len())?;
+    if anchor.cp.log_id != end.cp.log_id || !advances(end, &anchor) {
+        return Err(bad("does not reach an anchor that extends it".into()));
+    }
+    if repeats_signed(chain.iter().chain([&anchor])) {
+        return Err(bad("lists its anchor, which it does not end at".into()));
+    }
+    step(end, &anchor, &proof, "consistency_to_anchor")?;
+    freshness_committed(e, &anchor.cp)?;
+    Ok(Checked::anchored(&anchor.statement))
+}
+
+/// The reply's `witness_receipts` entries for `anchor`. Nothing signs them,
+/// so anything malformed is skipped; only their number is refused.
+fn carried_receipts(reply: &[u8], binding: Binding, anchor: &str) -> Result<Vec<Value>, AskError> {
+    let root = match binding {
+        Binding::Json => decode_syntax(reply).ok(),
+        Binding::Cbor => ciborium::from_reader::<ciborium::Value, _>(reply)
+            .ok()
+            .map(|v| cbor_to_json(&v)),
+    };
+    let Some(list) = root
+        .as_ref()
+        .and_then(|r| r.get(WITNESS_RECEIPTS))
+        .and_then(Value::as_array)
+    else {
+        return Ok(Vec::new());
+    };
+    if list.len() > MAX_REPLY_RECEIPTS {
+        return invalid(format!(
+            "limit: witness receipts: {} over {MAX_REPLY_RECEIPTS}",
+            list.len()
+        ));
+    }
+    Ok(list
+        .iter()
+        .filter(|item| item.get("checkpoint").and_then(Value::as_str) == Some(anchor))
+        .filter_map(|item| receipt_of(item.get("witness")?))
+        .collect())
+}
+
+/// A CBOR value's JSON members; a byte string is no text, so it reads as
+/// null.
+fn cbor_to_json(value: &ciborium::Value) -> Value {
+    use ciborium::Value as Cbor;
+    match value {
+        Cbor::Bool(b) => json!(b),
+        Cbor::Text(s) => json!(s),
+        Cbor::Integer(n) => u64::try_from(*n).map_or(Value::Null, |n| json!(n)),
+        Cbor::Array(items) => Value::Array(items.iter().map(cbor_to_json).collect()),
+        Cbor::Map(members) => Value::Object(
+            members
+                .iter()
+                .filter_map(|(k, v)| Some((k.as_text()?.to_string(), cbor_to_json(v))))
+                .collect(),
+        ),
+        _ => Value::Null,
+    }
+}
+
+/// One `checkpoint.witnesses` entry, rebuilt from its exact member names.
+fn receipt_of(witnessed: &Value) -> Option<Value> {
+    let mut out = Map::new();
+    for name in ["ts_url", "entry_hash", "receipt_b64"] {
+        out.insert(name.into(), json!(witnessed.get(name)?.as_str()?));
+    }
+    // Positions are numbers, or numbers as text, as producers write them.
+    for name in ["leaf_index", "tree_size"] {
+        let position = match witnessed.get(name) {
+            None => 0,
+            Some(Value::String(text)) => text.parse::<i64>().ok()?,
+            Some(value) => value.as_i64()?,
+        };
+        out.insert(name.into(), json!(position));
+    }
+    Some(Value::Object(out))
+}
+
+/// `witnessed` when a carried receipt covers the anchor's signed checkpoint
+/// statement under a CLL witness in the requester's directory.
+fn witness_standing(
+    statement: Option<&[u8]>,
+    carried: &[Value],
+    keys: &ResponderKeys,
+) -> &'static str {
+    const UNWITNESSED: &str = "unwitnessed";
+    let Some(statement) = statement else {
+        return UNWITNESSED;
+    };
+    let Some(decoded) = verify_statement(statement, &keys.trusted).verified.decoded else {
+        return UNWITNESSED;
+    };
+    let cll: Vec<Value> = carried
+        .iter()
+        .filter(|w| {
+            w["ts_url"]
+                .as_str()
+                .is_some_and(|url| witness::binding_of(url) == "cll")
+        })
+        .cloned()
+        .collect();
+    if cll.is_empty() {
+        return UNWITNESSED;
+    }
+    let directory = keys.witnesses.as_ref().map(without_empty_members);
+    let report = witness::verify_witness_receipts(
+        Some(&Value::Array(cll)),
+        Some(&witness::SignedCheckpoint::from(&decoded)),
+        Some(statement),
+        directory.as_ref(),
+    );
+    if report.receipts.iter().any(|r| r.status == "pass") {
+        "witnessed"
+    } else {
+        UNWITNESSED
+    }
+}
+
+/// The directory without the members Go writes empty (`binding: ""`,
+/// `public_keys: null`), which mean the same as absent.
+fn without_empty_members(value: &Value) -> Value {
+    match value {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(_, v)| !v.is_null() && v.as_str() != Some(""))
+                .map(|(k, v)| (k.clone(), without_empty_members(v)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(without_empty_members).collect()),
+        other => other.clone(),
+    }
+}

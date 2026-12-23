@@ -172,10 +172,10 @@ package	kind	symbol	feature	rust	python
 .	type	DisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	type	DisclosureStatement	evidence-bundle	ported	frozen #635
 .	type	DiscoveryIndex	indexes	ported	frozen #637
-.	type	DoctorFinding	doctor	frozen #192	frozen #634
-.	type	DoctorOptions	doctor	frozen #192	frozen #634
-.	type	DoctorTransport	doctor	frozen #192	frozen #634
-.	type	DoctorWitness	doctor	frozen #192	frozen #634
+.	type	DoctorFinding	doctor	ported	frozen #634
+.	type	DoctorOptions	doctor	ported	frozen #634
+.	type	DoctorTransport	doctor	ported	frozen #634
+.	type	DoctorWitness	doctor	ported	frozen #634
 .	type	EarlierDefinitions	disclosure-policy	frozen #633	frozen #632
 .	type	EarlierReading	disclosure-policy	frozen #633	frozen #632
 .	type	Ed25519Signer	originals-and-stores	frozen #640	ported
@@ -296,7 +296,7 @@ package	kind	symbol	feature	rust	python
 .	type	RequestLimiter	request-reply-respond	ported	ported
 .	type	RequestStatement	request-reply-respond	frozen #131	frozen #131
 .	type	RespondOptions	request-reply-respond	ported	ported
-.	type	ResponderKeys	request-reply-respond	frozen #131	ported
+.	type	ResponderKeys	request-reply-respond	ported	ported
 .	type	ResponderPolicy	request-reply-respond	ported	ported
 .	type	ResponseStatement	request-reply-respond	frozen #131	frozen #131
 .	type	ResultAggregate	deal-reconcile	frozen #631	frozen #630

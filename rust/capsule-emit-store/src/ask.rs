@@ -12,6 +12,13 @@
 //! entries this module builds, with the position and commit time it assigns,
 //! exactly as it seals every other record.
 
+mod response;
+
+pub use response::{
+    outcomes, record_response, ResponderKeys, MAX_REPLY_BYTES, MAX_REPLY_DEPTH, MAX_REPLY_ITEMS,
+    MAX_REPLY_RECEIPTS,
+};
+
 use crate::record::{EpistemicType, Link, LinkType};
 use crate::store::RecordSource;
 use evidence_request::time::parse_utc;
@@ -65,6 +72,17 @@ pub trait Book: RecordSource {
     fn now(&self) -> String;
     /// Seal `entry` as the next record and commit it.
     fn seal(&mut self, entry: &Entry) -> Result<Sealed, SealError>;
+    /// Seal `entry` as [`Book::seal`] does, keeping `original`'s octets,
+    /// exactly as given, as the record's one original. [`record_response`]
+    /// seals a reply through it. A book that keeps no originals refuses, as
+    /// this default does, so a reply is never recorded without its octets.
+    fn seal_with_original(
+        &mut self,
+        _entry: &Entry,
+        _original: &[u8],
+    ) -> Result<Sealed, SealError> {
+        Err(SealError("this book keeps no originals".into()))
+    }
     /// Cut a checkpoint over everything committed.
     fn checkpoint(&mut self) -> Result<(), SealError>;
 
@@ -328,6 +346,9 @@ struct Sent {
     deadline: Option<String>,
     route: Option<String>,
     nonce: Option<String>,
+    request: evidence_request::request::Request,
+    /// The profile the request asked for.
+    profile: String,
 }
 
 fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
@@ -354,7 +375,7 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
     let bytes = evidence_request::jcs::to_string(request)
         .map_err(|e| AskError::Corrupt(format!("request record {record_id}: {e}")))?
         .into_bytes();
-    parse_request(&bytes).map_err(|why| {
+    let parsed = parse_request(&bytes).map_err(|why| {
         AskError::Corrupt(format!(
             "request record {record_id} holds no well-formed request: {why}"
         ))
@@ -371,6 +392,10 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
         deadline: text("deadline"),
         route: text("route"),
         nonce: text("nonce"),
+        request: parsed,
+        profile: text("profile")
+            .filter(|p| !p.is_empty())
+            .unwrap_or_else(|| PROFILE_ID.to_string()),
     })
 }
 
