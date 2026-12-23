@@ -20,9 +20,11 @@ MAX_JSON_DEPTH = 1000
 def digest_json(value: Any) -> str:
     """Return the AAC JSON-DIGEST of ``value``: lowercase-hex SHA-256 over
     RFC 8785 JCS. ``value`` is a JSON value built from ``dict`` (string
-    keys), ``list``, ``str``, ``int``, ``bool`` and ``None``. Floats, integers
-    outside the interoperable range, lone surrogates and excessive depth are
-    rejected with ``ValueError``; other types with ``TypeError``."""
+    keys), ``list``, ``str``, ``int``, ``bool`` and ``None``. A native whole
+    ``float`` in the safe integer range digests as the integer; other floats, floats read from JSON
+    text, integers outside the interoperable range, lone surrogates and
+    excessive depth are rejected with ``ValueError``; other types with
+    ``TypeError``."""
     check_json_value(value, "$")
     return canonical(json_digest, integral_floats(value))
 
@@ -31,10 +33,11 @@ def integral_floats(value: Any) -> Any:
     """Copy ``value`` with each finite whole-number ``float`` as an ``int``
     (``-0.0`` as ``0``), as Go's digest does by marshaling the value before
     canonicalizing: ``1.0`` digests as ``1``. Other floats are kept, so the
-    canonicalizer still rejects them. Iterative, so depth costs no recursion."""
+    canonicalizer still rejects them, and so is a float read from JSON text
+    (:func:`decode_strict_json`). Iterative, so depth costs no recursion."""
 
     def convert(item: Any) -> Any:
-        if isinstance(item, float) and item == item and item not in (float("inf"), float("-inf")) and item.is_integer():
+        if isinstance(item, float) and not isinstance(item, _WrittenFloat) and item == item and item not in (float("inf"), float("-inf")) and item.is_integer():
             return int(item)
         if isinstance(item, dict):
             return {}
@@ -113,6 +116,11 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"non-standard JSON constant {name}")
 
 
+class _WrittenFloat(float):
+    """A number the JSON text wrote with a fraction or an exponent. It reads
+    as a float, and no digest takes it, not even a whole one (``1.0``)."""
+
+
 def decode_strict_json(data: Any) -> Any:
     """Decode UTF-8 JSON text, rejecting invalid UTF-8, duplicate object
     names, NaN/Infinity, trailing data and excessive depth."""
@@ -130,6 +138,7 @@ def decode_strict_json(data: Any) -> Any:
             text,
             object_pairs_hook=_reject_duplicates,
             parse_constant=_reject_constant,
+            parse_float=_WrittenFloat,
         )
     except RecursionError:
         raise ValueError(f"JSON exceeds maximum depth of {MAX_JSON_DEPTH}") from None
