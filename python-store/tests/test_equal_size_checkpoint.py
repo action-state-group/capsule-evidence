@@ -17,6 +17,7 @@ import pytest
 
 import capsule_evidence_store as eb
 from capsule_evidence_store import _cll
+from capsule_evidence_store import book as book_module
 from capsule_evidence_store.book import _extends, check_history_card_2
 from capsule_evidence_store.signer import sign1
 
@@ -177,3 +178,31 @@ def test_a_range_is_not_anchored_at_a_copy_of_one_of_its_checkpoints() -> None:
         eb.Subject("checkpoint_range", (0, 3)), eb.Coverage(expected_pin=copy.anchor_digest))))
     with pytest.raises(eb.CorruptError, match="a second time"):
         r.respond(request)
+
+
+@pytest.mark.parametrize("subject,derivation", [
+    (eb.Subject("checkpoints"), None),
+    (eb.Subject("checkpoints"), eb.DERIVATION_HISTORY_CARD),
+    (eb.Subject("checkpoint_range", (0, 4)), None),
+    # Ends before the anchor, which repeats an entry.
+    (eb.Subject("checkpoint_range", (0, 3)), None),
+])
+def test_a_requester_refuses_a_repeat(monkeypatch, subject, derivation) -> None:
+    r = with_an_equal_checkpoint()
+    log = r._substrate
+    one = r._checkpoints[-1]
+    two = signed(log, one, one.tree_size, list(one.peaks), Clock()())
+    anchor = relabelled(one) if subject.content == (0, 3) else signed(
+        log, one, one.tree_size, list(one.peaks), Clock()() + timedelta(seconds=9))
+    r._checkpoints += [two, anchor] if subject.content == (0, 3) else [two, one, anchor]
+    log._latest = anchor
+    request = eb.Message(eb.encode_request(eb.EvidenceRequest(
+        subject, eb.Coverage(expected_pin=anchor.anchor_digest), derivation=derivation)))
+    # A responder that does not check what it lists.
+    monkeypatch.setattr(book_module, "_require_listed_once", lambda listed: None)
+    reply, _ = r.respond(request)
+    assert reply.envelope is not None, reply.refusal
+    q = book(Clock(), "requester")
+    sent = q.request_sent(request)
+    statement = q.record_response(sent.record_id, reply.message, keys_of(r)).header.statement
+    assert statement["outcome"] != "artifact", statement

@@ -12,7 +12,9 @@ use capsule_evidence_store::substrate::{
     Checkpoint, CllSubstrate, StatedCheckpoint, SubstrateError,
 };
 use ed25519_dalek::SigningKey;
-use evidence_request::envelope::{Binding, Envelope, Signer as EnvelopeSigner};
+use evidence_request::envelope::{
+    sign, Binding, Envelope, EnvelopeParts, Signer as EnvelopeSigner,
+};
 use evidence_request::registry::SubjectForm;
 use evidence_request::request::{parse_json, Derivation};
 use evidence_request::resolve::{self, resolve, Resolution, Responder};
@@ -271,4 +273,47 @@ fn a_range_is_not_anchored_at_a_copy_of_one_of_its_checkpoints() {
     let (_, envelope) = ask(&log, json!({"checkpoint_range": [0, 3]}), None);
     let refusal = envelope.unwrap_err();
     assert!(refusal.contains("a second time"), "{refusal}");
+}
+
+#[test]
+fn a_reader_refuses_a_card_that_repeats_a_checkpoint() {
+    let mut log = log();
+    let v = vector();
+    let mut two = log.stated[2].clone();
+    two.statement = statement(&v["later_equal"][0]);
+    let mut anchor = log.stated[2].clone();
+    anchor.statement = statement(&v["later_equal"][1]);
+    log.stated.extend([two, anchor]);
+    let (request, envelope) = ask(&log, json!({"checkpoints": null}), Some("history_card/1"));
+    let envelope = envelope.unwrap();
+    check_staple(
+        &request,
+        &envelope.encode(Binding::Json),
+        &envelope.responder,
+    )
+    .unwrap();
+
+    // The responder signs the same card with the third checkpoint listed
+    // again, under the proof the equal step carries.
+    let mut card = artifact(&envelope);
+    let history = card["history"].as_array_mut().unwrap();
+    let again = history[2].clone();
+    history.insert(4, again);
+    let padded = sign(
+        &request,
+        EnvelopeParts {
+            subject: envelope.subject.clone(),
+            derivation: envelope.derivation.clone(),
+            anchor: envelope.anchor.clone(),
+            artifact: serde_json::to_vec(&card).unwrap(),
+            verification: Vec::new(),
+            issued_at: envelope.issued_at.clone(),
+        },
+        &key(),
+    )
+    .unwrap();
+    let refusal = check_staple(&request, &padded.encode(Binding::Json), &padded.responder)
+        .unwrap_err()
+        .to_string();
+    assert!(refusal.contains("listed twice"), "{refusal}");
 }

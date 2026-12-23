@@ -375,7 +375,8 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
     let card = decode_strict(artifact).map_err(|_| bad(0, "is unreadable"))?;
     let history = card["history"].as_array().map_or(&[][..], Vec::as_slice);
     let mut previous: Option<DecodedCheckpointCose> = None;
-    let mut signed_before = (Vec::new(), Vec::new());
+    // Every signed checkpoint listed so far: none is listed twice.
+    let mut listed = std::collections::HashSet::new();
     let mut key = String::new();
     for (i, entry) in history.iter().enumerate() {
         let statement = hex::decode(entry["checkpoint"].as_str().unwrap_or_default())
@@ -400,10 +401,7 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
             // Equal sizes are a producer with no new entries (CLL -02): the
             // signed prev_size and prev_root below, and the proof, hold the
             // commitment. No time is compared.
-            if cp.log_id != prev.log_id
-                || cp.mmr_size < prev.mmr_size
-                || (cp.mmr_size == prev.mmr_size && signed_octets(&statement) == signed_before)
-            {
+            if cp.log_id != prev.log_id || cp.mmr_size < prev.mmr_size {
                 return Err(bad(i, "does not extend the log"));
             }
             if cp.prev_size != prev.mmr_size || cp.prev_root != prev.root {
@@ -422,8 +420,10 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
                 return Err(bad(i, "has a consistency proof that does not verify"));
             }
         }
+        if !listed.insert(signed_octets(&statement)) {
+            return Err(bad(i, "does not extend the log: it is listed twice"));
+        }
         previous = Some(cp);
-        signed_before = signed_octets(&statement);
     }
     Ok(())
 }
