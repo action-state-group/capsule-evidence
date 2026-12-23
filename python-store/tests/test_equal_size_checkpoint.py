@@ -206,3 +206,12 @@ def test_a_requester_refuses_a_repeat(monkeypatch, subject, derivation) -> None:
     sent = q.request_sent(request)
     statement = q.record_response(sent.record_id, reply.message, keys_of(r)).header.statement
     assert statement["outcome"] != "artifact", statement
+
+
+def test_a_history_card_2_reader_refuses_a_repeat_anywhere() -> None:
+    """The shared case: B1, B2, B1 again. The proof between two checkpoints of
+    one size links them in either order, so only the whole list shows it."""
+    case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
+                       / "fixtures" / "history-card-2-repeat.json").read_text())
+    with pytest.raises(eb.InvalidError, match=case["finding"]):
+        check_history_card_2(case["card"].encode(), case["anchor"])

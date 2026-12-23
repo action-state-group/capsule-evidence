@@ -2026,7 +2026,8 @@ _LOWER_HEX = re.compile(r"(?:[0-9a-f]{2})+\Z")
 def check_history_card_2(artifact: bytes, anchor: str, checkpoint_key: str | None = None) -> bytes:
     """A history_card/2 artifact: the card's members and nothing else, then
     the seven ordered checks of ER -03 §8.1.2 (agent-action-capsule's
-    ``check_history_card_2``), as Go's ``CheckHistoryCard2`` runs them.
+    ``check_history_card_2``), as Go's ``CheckHistoryCard2`` runs them, and
+    no signed checkpoint listed twice anywhere (ER -05 §8.1.2 check 4).
     ``anchor`` is the digest the response resolved; ``checkpoint_key`` the key
     every checkpoint must be signed by (None names the first checkpoint's,
     the reader's to judge). Which receipts count is the requester's policy.
@@ -2060,6 +2061,10 @@ def check_history_card_2(artifact: bytes, anchor: str, checkpoint_key: str | Non
     finding = _check_card(card, anchor, [key])
     if finding is not None:
         raise bad(f"fails {finding}")
+    # The released checker does not yet look past the previous entry
+    # (agent-action-capsule#1090 does).
+    if len({signed_octets(bytes.fromhex(entry["checkpoint"])) for entry in history}) != len(history):
+        raise bad("fails checkpoint_not_successor")
     return bytes.fromhex(history[-1]["checkpoint"])
 
 

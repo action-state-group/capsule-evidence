@@ -532,10 +532,23 @@ pub fn check_history_card_2_with_keys(
         }
         _ => keyed(&crate::substrate::log_trusted_keys(keys)),
     };
-    match finding {
-        None => Ok(()),
-        Some(finding) => Err(bad(&format!("fails {finding}"))),
+    if let Some(finding) = finding {
+        return Err(bad(&format!("fails {finding}")));
     }
+    // No signed checkpoint is listed twice anywhere (ER -05 §8.1.2 check 4);
+    // the released checker does not yet look past the previous entry
+    // (agent-action-capsule#1090 does).
+    let mut listed = std::collections::HashSet::new();
+    for entry in members["history"].as_array().map_or(&[][..], Vec::as_slice) {
+        let statement = entry["checkpoint"]
+            .as_str()
+            .and_then(|h| hex::decode(h).ok())
+            .ok_or_else(|| bad("fails checkpoint_invalid"))?;
+        if !listed.insert(signed_octets(&statement)) {
+            return Err(bad("fails checkpoint_not_successor"));
+        }
+    }
+    Ok(())
 }
 
 /// Whether `proof` (consistency-proof octets, deterministic CBOR) shows
