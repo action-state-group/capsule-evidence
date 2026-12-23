@@ -222,6 +222,6 @@ func testArtifactLeftovers(t *testing.T, p Profile, db *sql.DB, init, suppressed
 func TestStoreInitHelpClaimsNoProfileWrite(t *testing.T) {
 	out, err := invoke(t, "", "store", "init", "--help")
 	require.NoError(t, err)
-	assert.Contains(t, out, "Create the store's artifact tables and CLL log; writes nothing to the profile, except that with --record-key ml-dsa-65 the log's plugin may add the new record key to trusted_cose_keys")
+	assert.Contains(t, out, "Create the store's artifact tables and CLL log. Writes nothing to the profile, except that with --record-key ml-dsa-65 the log's plugin may add the new record key to trusted_cose_keys")
 	assert.NotContains(t, out, "store_id")
 }
