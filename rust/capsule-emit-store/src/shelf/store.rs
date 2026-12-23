@@ -2,7 +2,10 @@
 //! `store_sqlite.go`, column for column; evidencebook#254 §2.2).
 
 use super::ShelfError;
+use crate::answer::signed_octets;
+use base64::engine::{general_purpose::STANDARD, Engine as _};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use sha2::{Digest, Sha256};
 
 /// The shelf's tables, exactly Go's `sqliteStoreSchema`. `shelf_entries`
 /// (every entry document after the format switch, by its position in the
@@ -422,23 +425,51 @@ pub(crate) fn records(conn: &Connection, book_id: &str) -> Result<Vec<StoredReco
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// What the statement of a stored checkpoint (its JSON) signs.
+fn stored_signed_octets(encoded: &[u8]) -> Result<(Vec<u8>, Vec<u8>), ShelfError> {
+    serde_json::from_slice::<serde_json::Value>(encoded)
+        .ok()
+        .and_then(|v| STANDARD.decode(v["statement"].as_str()?).ok())
+        .map(|statement| signed_octets(&statement))
+        .ok_or_else(|| ShelfError::Corrupt("a stored checkpoint holds no statement".into()))
+}
+
 /// Keep `checkpoint` (its JSON, Go's `Checkpoint` encoding) as `book_id`'s
-/// next checkpoint, unless it already holds one with this id.
+/// next checkpoint, unless it already holds one signing the same content
+/// (protected header and claims; not the unprotected header or signature). A
+/// second one of the same root and size, which a producer with no new entries
+/// signs (CLL -02), is kept under `checkpoint_id`
+/// `<root>:<size>:<SHA-256 of what it signs>`; only this check reads that
+/// column.
 pub(crate) fn put_checkpoint(
     conn: &mut Connection,
     book_id: &str,
     checkpoint_id: &str,
     encoded: &[u8],
 ) -> Result<(), ShelfError> {
+    let signed = stored_signed_octets(encoded)?;
+    let mut hash = Sha256::new();
+    hash.update(&signed.0);
+    hash.update(&signed.1);
+    let suffixed = format!("{checkpoint_id}:{}", hex::encode(hash.finalize()));
     let tx = write_tx(conn)?;
-    let held: i64 = tx.query_row(
-        "SELECT COUNT(*) FROM book_checkpoints WHERE book_id = ? AND checkpoint_id = ?",
-        params![book_id, checkpoint_id],
-        |r| r.get(0),
-    )?;
-    if held > 0 {
-        return Ok(());
+    let held: Vec<Vec<u8>> = tx
+        .prepare(
+            "SELECT checkpoint FROM book_checkpoints WHERE book_id = ? \
+             AND checkpoint_id IN (?, ?)",
+        )?
+        .query_map(params![book_id, checkpoint_id, suffixed], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    for row in &held {
+        if stored_signed_octets(row)? == signed {
+            return Ok(());
+        }
     }
+    let column = if held.is_empty() {
+        checkpoint_id.to_owned()
+    } else {
+        suffixed
+    };
     let n: i64 = tx.query_row(
         "SELECT COALESCE(MAX(n), 0) + 1 FROM book_checkpoints WHERE book_id = ?",
         [book_id],
@@ -446,7 +477,7 @@ pub(crate) fn put_checkpoint(
     )?;
     tx.execute(
         "INSERT INTO book_checkpoints (book_id, n, checkpoint_id, checkpoint) VALUES (?, ?, ?, ?)",
-        params![book_id, n, checkpoint_id, encoded],
+        params![book_id, n, column, encoded],
     )?;
     tx.commit()?;
     Ok(())
@@ -458,4 +489,49 @@ pub(crate) fn checkpoints(conn: &Connection, book_id: &str) -> Result<Vec<Vec<u8
         conn.prepare("SELECT checkpoint FROM book_checkpoints WHERE book_id = ? ORDER BY n")?;
     let rows = stmt.query_map([book_id], |r| r.get(0))?;
     Ok(rows.collect::<Result<_, _>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shelf::log::Checkpoint;
+
+    /// The shared case: B1, B2 of the same root and size, B1 again under
+    /// another unprotected header, then a larger one. The rows are written by
+    /// hand; the Python tests read the same file.
+    #[test]
+    fn equal_size_checkpoints_are_each_kept_once() {
+        let case: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/shelf-equal-checkpoints.json"
+        ))
+        .unwrap();
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        for put in case["puts"].as_array().unwrap() {
+            let statement = hex::decode(put.as_str().unwrap()).unwrap();
+            let cp = Checkpoint::from_statement(&statement).unwrap();
+            put_checkpoint(&mut conn, "book", &cp.id, &cp.to_json()).unwrap();
+        }
+        // Each put again, the suffixed one included, adds no row.
+        for put in case["puts"].as_array().unwrap() {
+            let statement = hex::decode(put.as_str().unwrap()).unwrap();
+            let cp = Checkpoint::from_statement(&statement).unwrap();
+            put_checkpoint(&mut conn, "book", &cp.id, &cp.to_json()).unwrap();
+        }
+        let rows: Vec<(i64, String, Vec<u8>)> = conn
+            .prepare("SELECT n, checkpoint_id, checkpoint FROM book_checkpoints ORDER BY n")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let got: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|(n, id, encoded)| {
+                let statement = Checkpoint::from_json(encoded).unwrap().statement;
+                serde_json::json!([n, id, hex::encode(statement)])
+            })
+            .collect();
+        assert_eq!(serde_json::Value::Array(got), case["rows"]);
+    }
 }
