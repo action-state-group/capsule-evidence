@@ -119,7 +119,7 @@ reviewer approves it. Nothing is built or published before that.
    set -e
    V=vX.Y.Z; R=action-state-group/capsule-evidence; COMMIT="<the full commit recorded in step 1>"
    gh release download "capsulectl/$V" --repo "$R"
-   sha256sum -c SHA256SUMS
+   sha256sum -c SHA256SUMS            # macOS: shasum -a 256 -c SHA256SUMS
    for f in capsulectl-"$V"-*-*; do
      gh attestation verify "$f" --bundle "capsulectl-$V.sigstore.json" --repo "$R" \
        --signer-workflow "$R/.github/workflows/capsulectl-release.yml" \

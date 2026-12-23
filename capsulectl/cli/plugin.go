@@ -718,6 +718,10 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 	return plugins, refused
 }
 
+// pluginStopDelay is how long a plugin has to finish after an interrupt, or a
+// child of it to close its output, before it is cut off. Tests shorten it.
+var pluginStopDelay = 10 * time.Second
+
 // pluginBeforeExec runs between dispatch's trust check and its exec (tests).
 var pluginBeforeExec = func() {}
 
@@ -766,9 +770,19 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 			cmd.Env = append(cmd.Env, "CAPSULECTL_BIN="+self)
 		}
 	}
-	// A plugin's stdout is a pipe the core copies (pluginStdout); a background
-	// child that keeps it open must not hold the command forever.
-	cmd.WaitDelay = 5 * time.Second
+	// An interrupt is the plugin's to handle: it is passed on, and the plugin is
+	// killed only if it is still running pluginStopDelay later (#1027). Cancel
+	// answers os.ErrProcessDone so that Wait reports how the plugin ended and
+	// whether its output was passed on, not that the context was cancelled.
+	cmd.Cancel = func() error {
+		if err := cmd.Process.Signal(os.Interrupt); err != nil {
+			return cmd.Process.Kill()
+		}
+		return os.ErrProcessDone
+	}
+	// The same delay bounds a background child that keeps the plugin's stdout,
+	// a pipe the core copies (pluginStdout), open after the plugin exited.
+	cmd.WaitDelay = pluginStopDelay
 	err = cmd.Run()
 	if f, ok := stdoutFile(c.OutOrStdout()).(*os.File); ok && cmd.Stdout == io.Writer(f) && cmd.ProcessState != nil {
 		// On a terminal the person read the plugin directly; once it ran, the
@@ -788,6 +802,9 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		if cmd.ProcessState != nil {
 			// It ran, but its output could not be copied.
 			return Hint(errPluginStopped, fmt.Sprintf("%s ran, but its output could not be passed on; check the store before retrying", info.Name))
+		}
+		if errors.Is(err, context.Canceled) {
+			return Hint(errPluginStopped, fmt.Sprintf("interrupted before %s started", info.Name))
 		}
 		// Not started at all (removed, or no longer executable, since
 		// discovery): the operator needs the plugin's name, not the generic
