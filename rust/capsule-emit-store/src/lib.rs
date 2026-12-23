@@ -46,6 +46,7 @@
 //! | (the subject convention v0, evidencebook#116: `subject_root`, `subject_close`, membership, the subject bundle's verifier) | [`subject`] |
 //! | Privacy Considerations: What a Checkpoint Reveals | [`padding`] |
 //! | (record identity: JCS and JSON-DIGEST) | [`canonical`] |
+//! | (what a node would emit, and its responder checked against what it advertises) | [`doctor`] |
 //!
 //! The x-deal-v0 and x-deal-v1 deal record profiles are not Evidence Layer
 //! semantics and are not in this crate: they live outside this crate
@@ -64,6 +65,7 @@ pub mod card_registration;
 pub mod derivation;
 pub mod derived;
 pub mod disclosure;
+pub mod doctor;
 mod ed25519;
 mod gojson;
 mod gojson_fold;

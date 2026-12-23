@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The `doctor` module: Go's `Book.Doctor` findings from facts the host supplies, and a probe of the node's own responder as a stranger (`checkpoints`, `history_card/2`) that seals nothing and cuts no checkpoint (actionstate#192).
+
 ## 0.0.5 (2026-12-22)
 
 Every pull request merged since 0.0.4 that changed the crate:
