@@ -95,3 +95,20 @@ func TestAProfileUpdateGivesUpOnAHeldLock(t *testing.T) {
 	assert.ErrorIs(t, err, ErrInput)
 	assert.Contains(t, SafeError(err), "another run is changing a profile")
 }
+
+func TestAnInteractiveUpdateDoesNotSaveOverAChangeMadeWhileItAsked(t *testing.T) {
+	p := lockedProfile(t)
+	err := whileLocked(t, func() {
+		p.Operator = "first"
+		require.NoError(t, SaveProfile(p, true))
+	}, func() error {
+		_, err := invoke(t, "\n\n\n\n", "profile", "update", "--profile", "locked", "--namespace", "second", "--interactive")
+		return err
+	})
+	require.Error(t, err)
+	assert.Contains(t, SafeError(err), "was changed by another run")
+	got, err := LoadProfile("locked")
+	require.NoError(t, err)
+	assert.Equal(t, "first", got.Operator)
+	assert.Equal(t, "capsule", got.Namespace)
+}

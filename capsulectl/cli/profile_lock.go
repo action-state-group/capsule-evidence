@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // profileLockWait is how long a writer waits for another one. Tests shorten
@@ -42,4 +45,25 @@ func LockProfiles() (release func() error, err error) {
 		return nil, err
 	}
 	return f.Close, nil
+}
+
+// unchangedProfile refuses to save over a profile that is no longer the one
+// this run read, for a run that did not hold the lock while it read.
+func unchangedProfile(read Profile) error {
+	now, err := LoadProfile(read.Name)
+	if err != nil {
+		return err
+	}
+	a, err := yaml.Marshal(read)
+	if err != nil {
+		return err
+	}
+	b, err := yaml.Marshal(now)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(a, b) {
+		return InputError("profile " + read.Name + " was changed by another run while this one asked its questions: nothing was saved; run it again")
+	}
+	return nil
 }
