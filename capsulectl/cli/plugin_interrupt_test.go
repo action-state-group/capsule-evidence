@@ -102,8 +102,8 @@ func TestAnInterruptBeforeThePluginStartsIsNotAStartFailure(t *testing.T) {
 	assert.False(t, errors.Is(err, errPluginNotStarted))
 }
 
-// A terminal's Ctrl-C has reached the plugin already, so the launcher sends
-// nothing: this plugin ends on its own, without its trap having run.
+// A terminal's Ctrl-C has reached the plugin already, so the launcher does not
+// send it at once: this plugin ends on its own, without its trap having run.
 func TestATerminalsInterruptIsNotSentAgain(t *testing.T) {
 	out, err := interruptedBy(t, 10*time.Second, true, "trap 'exit 3' INT\n: > \"$READY\"\nsleep 0.5\necho once\n")
 	require.NoError(t, err)
@@ -132,4 +132,10 @@ func TestAPluginGetsTheSignalTheLauncherGot(t *testing.T) {
 	c.SetOut(&out)
 	require.NoError(t, execPlugin(c, pluginInfo{Name: "deal", path: path}, []string{"serve"}))
 	assert.Equal(t, "term\n", out.String())
+}
+
+func TestAnInterruptTheTerminalPathMissedIsSentLater(t *testing.T) {
+	_, err := interruptedBy(t, 2*time.Second, true, "trap 'exit 3' INT"+serving)
+	require.Error(t, err)
+	assert.Equal(t, 3, ExitCode(err))
 }

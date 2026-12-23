@@ -787,6 +787,10 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 			// Cancelled by something other than a signal.
 		}
 		if sig == os.Interrupt && terminalInterrupted() {
+			// The plugin has it already. One sent to the launcher alone
+			// looks the same, so a plugin still running halfway through the
+			// delay is told then.
+			time.AfterFunc(pluginStopDelay/2, func() { _ = cmd.Process.Signal(sig) })
 			return os.ErrProcessDone
 		}
 		if err := cmd.Process.Signal(sig); err != nil {
