@@ -887,14 +887,18 @@ rust_conformance() {
 
 # rust.yml package.
 rust_package() {
+  local py
+  py=$(venv cratemeta 3.12) # tomllib: the system python3 may predate it
   cd "$repo/rust"
-  python3 ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml
+  "$py/bin/python" ../.github/scripts/check_crate_metadata.py capsule-emit/Cargo.toml capsule-emit-artifact/Cargo.toml capsule-emit-store/Cargo.toml
   cargo package --list -p capsule-evidence
   cargo package --list -p capsule-evidence-artifact
+  cargo package --list -p capsule-evidence-store
   cargo publish --locked --dry-run -p capsule-evidence-artifact
   # As in rust.yml: only when every workspace dependency is on crates.io.
   if grep -q '^  DEPS_ON_CRATES_IO: "true"' ../.github/workflows/rust.yml; then
     cargo publish --locked --dry-run -p capsule-evidence
+    cargo publish --locked --dry-run -p capsule-evidence-store
   fi
 }
 
