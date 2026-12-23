@@ -3,7 +3,7 @@
 is an effect; agent-job progress is an observation."""
 from __future__ import annotations
 
-from capsule_emit_buzz.event import BUZZ_EFFECT_KINDS, BuzzEvent
+from capsule_evidence_buzz.event import BUZZ_EFFECT_KINDS, BuzzEvent
 from nostr_helpers import signed
 from stores import connector
 

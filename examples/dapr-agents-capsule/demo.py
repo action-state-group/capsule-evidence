@@ -6,7 +6,7 @@ Shows the full chain with real anchor inclusion evidence:
 
   Capsule 1 — fyi (execution record)
     Produced by @emitter.tool() as the agent calls a tool.
-    Analogous to what the capsule-emit-dapr Go adapter produces from signed
+    Analogous to what the capsule-evidence-dapr Go adapter produces from signed
     Dapr Workflow history — an observation of what the agent executed.
 
   Capsule 2 — decide (HITL denial)

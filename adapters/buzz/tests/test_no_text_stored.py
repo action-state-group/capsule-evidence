@@ -7,7 +7,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from capsule_emit_buzz import BuzzEvent
+from capsule_evidence_buzz import BuzzEvent
 from nostr_helpers import signed
 from stores import connector
 

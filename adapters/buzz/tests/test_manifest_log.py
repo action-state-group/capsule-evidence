@@ -13,14 +13,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from capsule_emit_buzz.export_manifest import (
+from capsule_evidence_buzz.export_manifest import (
     ExportError,
     sign_manifest,
     signing_key_from_hex,
     unsigned_manifest,
     verify_extends,
 )
-from capsule_emit_buzz.manifest_log import (
+from capsule_evidence_buzz.manifest_log import (
     LogReceipt,
     ManifestLog,
     main,

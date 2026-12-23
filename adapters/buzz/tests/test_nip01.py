@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 
 import pytest
-from capsule_emit_buzz.event import BuzzEvent
-from capsule_emit_buzz.nip01 import NostrEventError, serialize_for_id, verify_event
+from capsule_evidence_buzz.event import BuzzEvent
+from capsule_evidence_buzz.nip01 import NostrEventError, serialize_for_id, verify_event
 from nostr_helpers import OTHER_KEY, edited, signed
 
 VECTORS = json.loads(

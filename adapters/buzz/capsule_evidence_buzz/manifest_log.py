@@ -320,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
     import sys
 
-    parser = argparse.ArgumentParser(prog="capsule-emit-buzz-log", description=main.__doc__)
+    parser = argparse.ArgumentParser(prog="capsule-evidence-buzz-log", description=main.__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     a = sub.add_parser("append", help="log a signed manifest and write its receipt")
     a.add_argument("--manifest", required=True)

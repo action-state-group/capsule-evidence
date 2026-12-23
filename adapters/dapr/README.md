@@ -1,4 +1,4 @@
-# capsule-emit-dapr
+# capsule-evidence-dapr
 
 A Go adapter that turns a **Dapr 1.18 signed workflow history** into an
 **Agent Action Capsule (AAC)** in format 4 (`draft-mih-scitt-agent-action-capsule-05`),
@@ -16,7 +16,7 @@ then projects it into a well-formed, verifier-passing Capsule.
 
 ```
 go test ./...
-go run ./cmd/capsule-emit-dapr -dir examples/happy-path
+go run ./cmd/capsule-evidence-dapr -dir examples/happy-path
 ```
 
 No Dapr cluster, no adjacent checkout, and no configuration required — the
@@ -55,7 +55,7 @@ Specifically:
   genuinely deterministic for our purposes) as a stand-in. See "Judgment
   calls" below.
 - **No cert-chain-to-root validation is wired into the CLI.** `daprhistory.VerifyOptions.TrustRoots`
-  exists and `VerifyChain` will use it if supplied, but `cmd/capsule-emit-dapr`
+  exists and `VerifyChain` will use it if supplied, but `cmd/capsule-evidence-dapr`
   never populates it, so by default only the signature math is checked, not
   that certs chain to a Sentry CA bundle.
 - **Batch boundaries, the definition of "the previous signature's digest,"
@@ -103,7 +103,7 @@ If you are a Dapr/Diagrid maintainer reading this: please treat every
    `-anchor-timeout` bounds one attempt, and
    no retry starts after the window (or after the caller's own context
    deadline); a `Retry-After` longer than the time left ends the call at once.
-4. **`cmd/capsule-emit-dapr/`** — a CLI: `-dir <fixture-dir>` reads a directory
+4. **`cmd/capsule-evidence-dapr/`** — a CLI: `-dir <fixture-dir>` reads a directory
    of state-store-shaped fixture files (one JSON file per state-store key —
    see "Fixture file format" below), verifies the chain, and prints the
    resulting capsule as JSON on stdout. `-anchor` optionally attempts
@@ -301,10 +301,10 @@ go test ./...
 go run ./cmd/gen-example-fixtures
 
 # Export a capsule from a fixture directory:
-go run ./cmd/capsule-emit-dapr -dir examples/happy-path
+go run ./cmd/capsule-evidence-dapr -dir examples/happy-path
 
 # ...with an operator override and an anchor attempt:
-go run ./cmd/capsule-emit-dapr -dir examples/happy-path -operator my-tenant -anchor
+go run ./cmd/capsule-evidence-dapr -dir examples/happy-path -operator my-tenant -anchor
 ```
 
 `examples/happy-path/` is a single-signer, single-batch history ending in

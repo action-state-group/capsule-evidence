@@ -18,7 +18,7 @@ agent runs, and this one to read a signed Dapr Workflow history afterwards.
 | | |
 |---|---|
 | Folder | [`adapters/dapr/`](../../adapters/dapr/) (its own Go module, `github.com/action-state-group/capsule-evidence/adapters/dapr`) |
-| Entry point | `go run ./cmd/capsule-emit-dapr -dir <fixture-dir>` prints the capsule as JSON (the command keeps the name it carried as a standalone repository; no release has been made from the folder) |
+| Entry point | `go run ./cmd/capsule-evidence-dapr -dir <fixture-dir>` prints the capsule as JSON (no release has been made from the folder) |
 | Packages | `daprhistory` (verify the chain), `aacexport` (map to a capsule), `anchor` (optional anchoring) |
 | Check | `adapters/dapr/scripts/check.sh`: gofmt, `go mod tidy` clean, `go vet`, `go test -race`, the two example runs |
 | CI | `.github/workflows/adapter-dapr.yml`, only when the folder changes |
@@ -28,7 +28,7 @@ Try it without a Dapr cluster; the fixtures and their keys are generated in the 
 ```bash
 cd adapters/dapr
 go test ./...
-go run ./cmd/capsule-emit-dapr -dir examples/happy-path
+go run ./cmd/capsule-evidence-dapr -dir examples/happy-path
 ```
 
 The folder's [README](../../adapters/dapr/README.md) holds the field mapping and the

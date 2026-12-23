@@ -13,7 +13,7 @@ reason code and writes nothing.
 
 | | |
 |---|---|
-| Folder | [`adapters/buzz/`](../../adapters/buzz/) (Python package `capsule-emit-buzz`, the name it carried as a standalone repository; no release has been made from the folder) |
+| Folder | [`adapters/buzz/`](../../adapters/buzz/) (Python package `capsule-evidence-buzz`, import `capsule_evidence_buzz`; no release has been made from the folder) |
 | Class | `BuzzConnector` |
 | Classification | effect or observation, by event kind. The effect kinds (30078 and 30079) are placeholders, not the kinds Buzz uses for moderation, so don't rely on this for real Buzz events yet. It does not affect what `capture()` writes |
 | Check | `adapters/buzz/scripts/check.sh`: the Python tests, the same connector tests against this checkout's `python/` package, and the Go parity harness over `fixtures/REGISTRY.md` |
