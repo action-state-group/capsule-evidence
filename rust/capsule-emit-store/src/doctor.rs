@@ -596,8 +596,10 @@ impl Ask {
 
     /// The checkpoints question in the form a node advertises to a stranger:
     /// the whole list, or `checkpoint_range` when that is the one it names.
-    pub fn checkpoints_form(checkpoints: bool, checkpoint_range: bool) -> Ask {
-        if !checkpoints && checkpoint_range {
+    /// `stranger_answers` are the tokens the node's policy answers a stranger.
+    pub fn checkpoints_form<S: AsRef<str>>(stranger_answers: &[S]) -> Ask {
+        let names = |token| stranger_answers.iter().any(|a| a.as_ref() == token);
+        if !names("checkpoints") && names("checkpoint_range") {
             Ask::CheckpointRange
         } else {
             Ask::Checkpoints

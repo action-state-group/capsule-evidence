@@ -327,9 +327,8 @@ fn the_cases_shared_with_go() {
             book.cut();
         }
         let facts = book.facts();
-        let names = |token: &str| case.stranger_answers.iter().any(|a| a == token);
         let asks = [
-            Ask::checkpoints_form(names("checkpoints"), names("checkpoint_range")),
+            Ask::checkpoints_form(&case.stranger_answers),
             Ask::HistoryCard,
         ];
         let node = Node::new();
