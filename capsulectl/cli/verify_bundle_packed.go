@@ -48,7 +48,7 @@ func inflatePackedBundle(text string) ([]byte, error) {
 	case source.Len() != 0:
 		return refuse("has data after its compressed stream")
 	case !utf8.Valid(inflated) || bytes.HasPrefix(inflated, []byte("\ufeff")):
-		return refuse("is damaged: it is not UTF-8 without a byte order mark")
+		return refuse("is damaged: it is not UTF-8, or it starts with a byte order mark")
 	}
 	return inflated, nil
 }
