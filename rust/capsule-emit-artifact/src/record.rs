@@ -293,11 +293,16 @@ impl<'de> Visitor<'de> for NoDuplicates {
 /// Decodes strict JSON: UTF-8, no duplicate keys, no trailing data, as the Go
 /// and TypeScript decoders require. Numbers keep their source text.
 pub fn decode_strict_json(data: &[u8]) -> std::result::Result<Value, String> {
+    // First, the decoder that bounds nesting at 128 levels; so the duplicate
+    // check needs no limit of its own (serde_json's stops one level short).
+    let value =
+        agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())?;
     let mut deserializer = serde_json::Deserializer::from_slice(data);
+    deserializer.disable_recursion_limit();
     NoDuplicates
         .deserialize(&mut deserializer)
         .map_err(|e| e.to_string())?;
-    agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())
+    Ok(value)
 }
 
 fn digest_at(capsule: &Value, binding: &str) -> Result<String> {
