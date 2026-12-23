@@ -599,7 +599,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root.AddCommand(bundleCommands()...)
 	root.AddCommand(countersignCommands())
 	store := &cobra.Command{Use: "store", Short: "Initialize the profile's artifact and CLL store"}
-	init := &cobra.Command{Use: "init", Short: "Create the store's artifact tables and CLL log; writes nothing to the profile", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
+	init := &cobra.Command{Use: "init", Short: "Create the store's artifact tables and CLL log. Writes nothing to the profile, except that with --record-key ml-dsa-65 the log's plugin may add the new record key to trusted_cose_keys", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, e := Selected(c)
 		if e != nil {
 			return e

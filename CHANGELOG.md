@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (go/store): `WitnessCheck.Continuity`
+
+What a verified receipt asserts about the checkpoint (`cll-continuity`): checked, first checkpoint, or nothing. It is nothing for a receipt that does not verify, for one without the signed label, and through a host, where the witness never checked the holder's log. No verdict changes. It reads the assertion only; whether the witness applies a Consistency Registration Policy stays with the caller. Needs agent-action-capsule `go/witness` at ceeb4412453b.
+
 ### Added (Rust): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, and capsule-emit signs checkpoints with ML-DSA
 
 The Rust crates read a stored checkpoint with the keyless verifier, which accepts only Ed25519: an ML-DSA statement's `kid` is the key's COSE Key Thumbprint (RFC 9679), not the key. Callers now name the keys they trust per log id, and an ML-DSA checkpoint is read only under one of them; an Ed25519 checkpoint is read under its own `kid` as before.
