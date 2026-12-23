@@ -7,6 +7,21 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.20 — 2026-12-23
+
+Every pull request merged since 0.0.19 that changed the crate:
+
+- [#1064](https://github.com/action-state-group/capsule-evidence/pull/1064), [#1068](https://github.com/action-state-group/capsule-evidence/pull/1068): ML-DSA-65 and ML-DSA-87 producer signing and verification. **Breaking:** `SigningIdentity::public_key()` returns `Vec<u8>`.
+- [#1071](https://github.com/action-state-group/capsule-evidence/pull/1071): ML-DSA checkpoint signing (`MlDsaSigningKey` is a `CheckpointSigner`), and stored ML-DSA checkpoints are read under keys the caller trusts; `checkpointed-local-log` 0.13.0, `agent-action-capsule` 0.22.0. **Breaking:** `CheckpointSigner::sign` returns `Vec<u8>`, and `CheckpointCadenceConfig` gains `trusted_keys`.
+- [#1069](https://github.com/action-state-group/capsule-evidence/pull/1069): the `verify_capsule` binary takes ML-DSA-65 and ML-DSA-87 public keys.
+- [#1124](https://github.com/action-state-group/capsule-evidence/pull/1124): tests pin the shared JSON reading rules.
+- [#1143](https://github.com/action-state-group/capsule-evidence/pull/1143): requires `capsule-evidence-artifact` 0.0.8.
+
+Also breaking in this release:
+
+- `SealError` and `EnvelopeError` gain `Sign`, `VerifyError` gains `KeyMismatch`, and `LedgerError` gains `KeyUnresolved` and `Sign`: an exhaustive match on any of them needs new arms.
+- A file ledger holding ML-DSA lines is reopened with `Ledger::open_with_keys` and each signer's public key; `open` returns `LedgerError::KeyUnresolved`. Keep the public key when you sign with ML-DSA. Ed25519 lines need none.
+
 ## 0.0.19 — 2026-12-20
 
 Every pull request merged since 0.0.18 that changed the crate:

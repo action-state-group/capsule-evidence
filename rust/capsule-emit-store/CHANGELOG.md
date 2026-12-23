@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+## 0.0.6 (2026-12-23)
+
 - Fixed: `derived::derived_inputs` and `staple::check_history_card_2` (and their `_with_keys` forms) refuse a `-0` leaf index or position, as Go does ([#1134](https://github.com/action-state-group/capsule-evidence/issues/1134)).
 - A disclosure pack member may list `standard_history/6` for the identified and counterparty tiers, alone or beside `/5`; a policy check compares the exact token. An older store refuses a member that lists it, naming the token
-- The `doctor` module: Go's `Book.Doctor` findings from facts the host supplies, and a probe of the node's own responder as a stranger (`checkpoints`, `history_card/2`) that seals nothing and cuts no checkpoint (actionstate#192).
+- The `doctor` module: Go's `Book.Doctor` findings from facts the host supplies, and a probe of the node's own responder as a stranger (`checkpoints`, `history_card/2`, and `standard_history/1` for a signed requester) that seals nothing and cuts no checkpoint (actionstate#192).
 - `ask::record_response` verifies and records the reply to a request this book recorded, as Go's `Book.RecordResponse` does: the pinned responder keys, the reply limits, the profile's checks and the witness standing, sealed as the same `evidence_response` statement. `ask::Book` gains `seal_with_original`, which keeps the reply's octets; its default refuses, so an existing book records no reply until it implements it. `ShelfBook` implements it. `ask::Book` also gains `seal_outcome`, which `record_response` and `record_absence` seal through so a request gets one outcome; its default checks then seals, and `ShelfBook` does both under its lock. Compatibility break: `ask::AskError` gains `Pending`, for an outcome stored but not yet committed, and both now reread the stored request as `respond` admits one (evidencebook#131). `AskError` and `OutcomeSeal` are now `#[non_exhaustive]`: a match on either needs a wildcard arm.
+- A shelf keeps each of two checkpoints of one root and size, and lists a checkpoint of the same size as the one before it ([#1123](https://github.com/action-state-group/capsule-evidence/pull/1123), [#1127](https://github.com/action-state-group/capsule-evidence/pull/1127)).
+- `history_card/2` readers refuse a repeated checkpoint anywhere in the card ([#1129](https://github.com/action-state-group/capsule-evidence/pull/1129)).
+- Note for a host that cuts the shelf's own checkpoints: use `checkpointed-local-log`'s `cut_checkpoint_legacy` and `checkpoint_to_cose_legacy`. The 0.13 defaults concatenate the peaks, which the history card readers refuse as `checkpoint_invalid`.
 
 ## 0.0.5 (2026-12-22)
 
