@@ -83,3 +83,17 @@ func TestIndexedRefusesAnIndexWhoseJournalIsTheStore(t *testing.T) {
 	_, err = NewIndexed(filepath.Join(dir, "data-journal"), filepath.Join(dir, "data")+"/", "ns", nil, artifact.AnySigner())
 	require.ErrorIs(t, err, artifact.ErrInvalid)
 }
+
+// "link/.." is the parent of the link's target, not of the link.
+func TestIndexedResolvesAnIndexPathThroughALink(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "x", "sub"), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(dir, "x", "sub"), filepath.Join(dir, "link")))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cache"), []byte("unrelated"), 0o600))
+	s, err := NewIndexed(filepath.Join(dir, "absent"), filepath.Join(dir, "link")+"/../cache", "ns", nil, artifact.AnySigner())
+	require.NoError(t, err)
+	require.NoError(t, s.catchUp())
+	data, err := os.ReadFile(filepath.Join(dir, "cache"))
+	require.NoError(t, err)
+	assert.Equal(t, "unrelated", string(data))
+}

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	_ "modernc.org/sqlite" // the derived index
@@ -41,10 +42,8 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	if err != nil {
 		return nil, err
 	}
-	// Checked and opened under one spelling ("x/" is x).
-	if indexPath != "" {
-		indexPath = filepath.Clean(indexPath)
-	}
+	// Checked and opened under one spelling.
+	indexPath = resolvePath(indexPath)
 	// SQLite creates and deletes files of these names beside its database.
 	if slices.ContainsFunc([]string{"", "-journal", "-wal", "-shm"}, func(suffix string) bool { return sameFile(path, indexPath+suffix) }) {
 		return nil, fmt.Errorf("%w: the index path is the store's file", artifact.ErrInvalid)
@@ -56,18 +55,25 @@ func NewIndexed(path, indexPath, namespace string, trusted []ed25519.PublicKey, 
 	return &Store{path: path, indexPath: indexPath, config: config, index: make(map[string]indexEntry), partial: true}, nil
 }
 
+// resolvePath is path as the file system reads it: absolute, with the links of
+// its directory followed and no trailing separator. ".." is not removed by
+// name, which would leave a linked directory the wrong way.
+func resolvePath(path string) string {
+	if !filepath.IsAbs(path) {
+		if wd, err := os.Getwd(); err == nil {
+			path = wd + string(os.PathSeparator) + path
+		}
+	}
+	dir, name := filepath.Split(strings.TrimRight(path, string(os.PathSeparator)))
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return filepath.Join(resolved, name)
+	}
+	return path
+}
+
 // sameFile reports whether two paths name one file, or would once created.
 func sameFile(a, b string) bool {
-	resolve := func(path string) string {
-		if absolute, err := filepath.Abs(path); err == nil {
-			path = absolute
-		}
-		if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
-			path = filepath.Join(dir, filepath.Base(path))
-		}
-		return path
-	}
-	if resolve(a) == resolve(b) {
+	if resolvePath(a) == resolvePath(b) {
 		return true
 	}
 	x, errX := os.Stat(a)
@@ -81,10 +87,7 @@ func (s *Store) Indexed() bool { return s.indexPath != "" }
 
 // withIndex runs f in one transaction on the index.
 func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
-	absolute, err := filepath.Abs(s.indexPath)
-	if err != nil {
-		return err
-	}
+	absolute := s.indexPath
 	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
