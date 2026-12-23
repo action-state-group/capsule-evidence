@@ -83,7 +83,13 @@ type releaseResult struct {
 	// MissingFiles are presentation files a plugin names and the release
 	// does not ship; the plugin's commands work without them.
 	MissingFiles []string `json:"missing_presentation_files,omitempty"`
+	// MissingNote says how to write a missing file, where a plugin can.
+	MissingNote string `json:"missing_presentation_note,omitempty"`
 }
+
+// actionstate releases up to 0.44.0 ship no archive with the actionstate
+// plugin's page module; its own command writes it.
+const actionstateModuleNote = "this release does not ship the actionstate page module; write it with: capsulectl actionstate presentation install"
 
 // releaseDownloads is everything a release install needs, verified, and
 // nothing written yet.
@@ -404,6 +410,9 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 			result.Files = append(result.Files, p)
 		} else {
 			result.MissingFiles = append(result.MissingFiles, p)
+			if strings.HasPrefix(p, pluginLauncherPrefix+"actionstate.d/") {
+				result.MissingNote = actionstateModuleNote
+			}
 		}
 	}
 	// Files first, so that a launcher is never in place before what it names.

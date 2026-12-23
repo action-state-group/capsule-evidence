@@ -499,3 +499,13 @@ func keepsWhatItCouldNotPutBack(t *testing.T, cause error) {
 	require.NoError(t, err)
 	assert.Equal(t, plainPlugin("acme", "old"), got)
 }
+
+func TestPluginInstallSaysHowToWriteTheActionstateModule(t *testing.T) {
+	installHome(t)
+	f := newFakeRelease(t)
+	f.plugins["actionstate"] = modulePlugin(t, "actionstate", "capsulectl-actionstate.d", testScript, testStyle)
+	f.serve()
+	r, err := installFrom(t, "actionstate")
+	require.NoError(t, err)
+	assert.Contains(t, r.MissingNote, "capsulectl actionstate presentation install")
+}

@@ -308,7 +308,9 @@ reads the release over HTTPS from GitHub, with no account or token.
    archives the presentation files their handshakes name, and nothing else.
    An archive entry that is a link, or would land outside the folder, refuses
    the install. A file a plugin names and no archive has is listed as
-   `missing_presentation_files`: the plugin's commands work without it.
+   `missing_presentation_files`: the plugin's commands work without it. For
+   the actionstate plugin, on releases up to 0.44.0, the output also names the
+   command that writes it, `capsulectl actionstate presentation install`.
 5. **All or nothing.** Every file replaces the old one only after everything
    passed, and a failure puts the old ones back; if one cannot be put back,
    the error says where the previous files are kept. Each file is replaced in
