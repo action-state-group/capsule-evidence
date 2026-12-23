@@ -41,6 +41,19 @@ jobs:
       - name: Every released fragment is folded into CHANGELOG.md
         run: python scripts/check_changelog_fold.py .
 
+      # A pull request that changes a package version is a release: its own
+      # fragments must be folded before it merges, or Release · Tag refuses it.
+      - name: A release folds its fragments first
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          released=$(python .github/release.py changed "$BASE" HEAD)
+          if [ -n "$released" ]; then
+            python scripts/check_changelog_fold.py --releasing HEAD .
+          fi
+
   report-failure:
     # A red nightly opens or comments on one ci-red issue
     # (asg-agent-team-ethan#409). A dispatch or a cancelled run is not reported.

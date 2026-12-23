@@ -520,13 +520,20 @@ def test_release_notes_cli_prints_nothing_and_fails_on_error(repo: Path) -> None
 def workflow_step() -> str:
     """The shell of the workflow's tag step, read without a YAML parser."""
     lines = (REPO_ROOT / ".github/workflows/tag-release.yml").read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if line.strip() == "run: |") + 1
+    named = lines.index("      - name: Tag and publish changed versions")
+    start = next(i for i in range(named, len(lines)) if lines[i].strip() == "run: |") + 1
     body = []
     for line in lines[start:]:
         if line.strip() and not line.startswith(" " * 10):
             break
         body.append(line[10:])
     return "\n".join(body) + "\n"
+
+
+def test_the_fold_check_runs_before_the_tag_step():
+    workflow = (REPO_ROOT / ".github/workflows/tag-release.yml").read_text()
+    check = workflow.index('check_changelog_fold.py --releasing "$GITHUB_SHA"')
+    assert check < workflow.index("- name: Tag and publish changed versions")
 
 
 def run_release_step(tmp_path: Path, changelog_present: bool, uncommitted_only: bool = False) -> tuple[subprocess.CompletedProcess, list[str]]:

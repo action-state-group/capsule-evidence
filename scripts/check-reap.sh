@@ -123,6 +123,48 @@ pid_evidence() {
   fi
 }
 
+# run_lock_held TOKEN: a run, or a worker that outlived it, still holds its lock.
+run_lock_held() {
+  local lock
+  lock="$(lock_dir)/$1"
+  [[ -f "$lock" ]] || return 1
+  ! perl -MFcntl=:flock -e 'open(my $f, "<", $ARGV[0]) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : 1)' "$lock"
+}
+
+# reap_ramdisks: ejects the RAM disks of runs that were killed outright (macOS,
+# /private/tmp/cec-<run token>). One goes only when its run's PID is gone, nobody
+# holds its lock and lsof says it has no open file. One reaper at a time: a
+# detached device number is soon another run's.
+reap_ramdisks() {
+  [[ "$(uname -s)" == Darwin ]] || return 0
+  command -v lsof > /dev/null || return 0
+  mkdir -p "$(lock_dir)" || return 1
+  (
+    exec 9>> "$(lock_dir)/../ramdisk-reap" || exit 1
+    perl -MFcntl=:flock -e 'open(my $f, ">&=", 9) or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : 1)' || exit 0
+    status=0
+    while IFS= read -r line; do
+      [[ "$line" =~ ^(/dev/disk[0-9]+)\ on\ (/private/tmp/cec-[0-9]+-([0-9]+)-[0-9]+)\  ]] || continue
+      dev=${BASH_REMATCH[1]} dir=${BASH_REMATCH[2]} pid=${BASH_REMATCH[3]}
+      kill -0 "$pid" 2> /dev/null && continue
+      run_lock_held "${dir#/private/tmp/cec-}" && continue
+      # lsof exits 1 and says nothing only when it found no open file; anything
+      # else (an open file, a warning, an error) keeps the disk.
+      rc=0
+      said=$(lsof +f -- "$dir" 2>&1 < /dev/null) || rc=$?
+      ((rc == 1)) && [[ -z "$said" ]] || continue
+      if umount -f "$dir" 2> /dev/null && hdiutil detach "$dev" > /dev/null 2>&1; then
+        rmdir "$dir" 2> /dev/null || true
+        echo "check-reap: ejected the RAM disk $dir: its run is gone"
+      else
+        echo "check-reap: could not eject the RAM disk $dir ($dev)"
+        status=1
+      fi
+    done <<< "$(mount)"
+    exit "$status"
+  )
+}
+
 reap_containers() {
   local rows sep=$'\x1f' me id name created token host endpoint ino lock rc pid said
   local gone=() keep=" " status=0 format label
@@ -179,5 +221,6 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   (($# == 0)) || { echo "usage: scripts/check-reap.sh" >&2; exit 2; }
   docker_resolve || { echo "check-reap: cannot resolve the Docker endpoint" >&2; exit 2; }
   echo "check-reap: $docker_endpoint"
+  reap_ramdisks || true
   reap_containers
 fi

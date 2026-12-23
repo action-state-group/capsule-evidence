@@ -1,6 +1,5 @@
 // A put whose last-byte read comes back short (the file shrank under the
 // store) fails as corrupt instead of appending at a stale offset.
-import * as os from "node:os";
 import * as path from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
@@ -23,13 +22,11 @@ vi.mock("node:fs", async (importOriginal) => {
 const fs = await import("node:fs");
 const { JsonlArtifactStore } = await import("../../src/artifact/jsonl.js");
 const { makeRecord } = await import("./fixture.js");
+const { tempDir } = await import("./temp-dir.js");
 
 describe("JsonlArtifactStore short read", () => {
   it("fails as corrupt and writes nothing", async () => {
-    const filePath = path.join(
-      fs.mkdtempSync(path.join(os.tmpdir(), "artifact-short-")),
-      "a.jsonl",
-    );
+    const filePath = path.join(tempDir("artifact-short-"), "a.jsonl");
     const { record, trusted } = await makeRecord("short-read");
     const { record: second, trusted: secondKey } =
       await makeRecord("short-read-2");

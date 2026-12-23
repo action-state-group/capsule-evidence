@@ -1,7 +1,6 @@
 // Record classes, the construction options and migrate() on the backends that
 // need no server; mysql.test.ts covers MySQL.
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import Database from "better-sqlite3";
@@ -44,15 +43,16 @@ import {
   sizedEntry,
   TRUSTED,
 } from "./classes-fixture.js";
+import { closeAfter, tempDir } from "./temp-dir.js";
 
 const EMPTY = new Uint8Array();
 
 function path(name: string): string {
-  return join(mkdtempSync(join(tmpdir(), "artifact-classes-")), name);
+  return join(tempDir("artifact-classes-"), name);
 }
 
 function database(file = ":memory:"): Database.Database {
-  const db = new Database(file);
+  const db = closeAfter(new Database(file));
   db.pragma("foreign_keys = ON");
   return db;
 }

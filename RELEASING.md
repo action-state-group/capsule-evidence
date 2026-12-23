@@ -44,7 +44,9 @@ The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
    (the fragment stays in the tree): `python scripts/check_changelog_fold.py` fails on a
    released fragment whose first line (its `###` heading) is not a line of `CHANGELOG.md`.
    `scripts/check.sh` and the Changelog fold workflow (on pull requests, `main` and nightly)
-   run it, so a gap that a release leaves fails the next pull request.
+   run it. A pull request that changes a package version fails there while any
+   fragment in it is unfolded, and Release · Tag refuses to tag such a commit
+   (`check_changelog_fold.py --releasing`).
 2. **Review.** Open the pull request from the link in the run summary. Open it
    yourself: a pull request opened by the workflow would not start CI. Add the
    CHANGELOG entry on the same branch if it is not in yet (the package's own
@@ -89,6 +91,9 @@ If a publish fails after the tag exists:
 - **Release · Tag failed before dispatching** (no publisher run exists): re-run
   the Release · Tag run. It accepts a tag and GitHub Release it already created on
   the same commit and dispatches the publisher again.
+- **Release · Tag refused an unfolded fragment:** no release was created, and a
+  re-run reads the same commit. Fold the fragment on `main`, then release the
+  package again as a new version.
 - **Release · Tag failed on a `changelog` path** (missing from
   `.github/releases.json`, or not a file at the release commit): no release was
   created, and a re-run reads the same commit and fails again. Fix the entry on
