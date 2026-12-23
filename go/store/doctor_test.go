@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
 
@@ -575,5 +579,200 @@ func TestDoctorProbeCatchesABrokenHistoryCard2(t *testing.T) {
 	f := findingOf(t, findings, DoctorProbeHistoryCard)
 	if f.State != DoctorStateMismatch || !strings.Contains(f.Detail, "history_card/2 fails verification") || !strings.Contains(f.Detail, "position_missing") {
 		t.Fatalf("probe of a broken card = %+v, want a card-check mismatch", f)
+	}
+}
+
+// The cases the Rust doctor gives the same findings for
+// (testdata/doctor/README.md).
+func TestDoctorSharedCases(t *testing.T) {
+	type delivery struct {
+		Witness string `json:"witness"`
+		Older   bool   `json:"older"`
+		Receipt bool   `json:"receipt"`
+	}
+	type finding struct {
+		Check   string   `json:"check"`
+		State   string   `json:"state"`
+		Detail  string   `json:"detail"`
+		Records []string `json:"records,omitempty"`
+	}
+	type scenario struct {
+		Name         string `json:"name"`
+		Observations int    `json:"observations"`
+		// CheckpointCovers is how many records the checkpoint covers, which
+		// includes any a checkpoint commits itself; zero is no checkpoint.
+		CheckpointCovers uint64       `json:"checkpoint_covers,omitempty"`
+		Unchecked        [][]string   `json:"unchecked,omitempty"`
+		Policy           *SharePolicy `json:"policy,omitempty"`
+		Bindings         []string     `json:"bindings,omitempty"`
+		Witnesses        []delivery   `json:"witnesses,omitempty"`
+		Probe            bool         `json:"probe,omitempty"`
+		Findings         []finding    `json:"findings"`
+	}
+	const path = "testdata/doctor/cases.json"
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A probe case compares the probe's findings alone: its book answers
+	// under a disclosure pack, whose other rows are Go's only.
+	type probeCase struct {
+		Name            string    `json:"name"`
+		Checkpoints     int       `json:"checkpoints"`
+		StrangerAnswers []string  `json:"stranger_answers"`
+		Findings        []finding `json:"findings"`
+	}
+	var file struct {
+		Cases      []scenario  `json:"cases"`
+		ProbeCases []probeCase `json:"probe_cases"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&file); err != nil {
+		t.Fatal(err)
+	}
+	if len(file.Cases) == 0 || len(file.ProbeCases) == 0 {
+		t.Fatal("no cases")
+	}
+	write := os.Getenv("EB_WRITE_DOCTOR_VECTORS") == "1"
+	ctx := context.Background()
+	for i, c := range file.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			book := newFixture(t, fmt.Sprintf("shared-%d", i), byte(20+i)).open(t)
+			for n := range c.Observations {
+				mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent, SubjectRef: fmt.Sprintf("deal-%d", n)})
+			}
+			signer := KeyID(book.signer)
+			names := []string{signer, "{signer}"}
+			var opts DoctorOptions
+			if c.CheckpointCovers > 0 {
+				if _, err := book.Checkpoint(ctx); err != nil {
+					t.Fatal(err)
+				}
+				cps, err := book.Checkpoints(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				latest := cps[len(cps)-1]
+				if latest.Entries != c.CheckpointCovers {
+					t.Fatalf("the checkpoint covers %d records, the case says %d", latest.Entries, c.CheckpointCovers)
+				}
+				names = append(names, anchorDigest(latest), "{anchor}")
+				for _, w := range c.Witnesses {
+					size := latest.TreeSize
+					if w.Older {
+						size--
+					}
+					opts.Witnesses = append(opts.Witnesses, DoctorWitness{Witness: w.Witness, TreeSize: size, Receipt: w.Receipt})
+				}
+			}
+			for n, properties := range c.Unchecked {
+				statement, err := json.Marshal(ResponseStatement{RequestDigest: strings.Repeat("a", 64), Outcome: OutcomeArtifact, NotChecked: properties})
+				if err != nil {
+					t.Fatal(err)
+				}
+				record := mustAppend(t, book, Entry{RecordType: RecordTypeResponse, EpistemicType: ObservedEvent, Statement: statement})
+				names = append(names, record.RecordID, fmt.Sprintf("{answer %d}", n+1))
+			}
+			opts.Policy = DefaultSharePolicy()
+			if c.Policy != nil {
+				opts.Policy = *c.Policy
+			}
+			for _, b := range c.Bindings {
+				text := strings.ReplaceAll(b, "{signer}", signer)
+				opts.ControllerBindings = append(opts.ControllerBindings, json.RawMessage(text))
+				if !strings.Contains(b, "{signer}") {
+					continue
+				}
+				var fields map[string]any
+				if err := json.Unmarshal([]byte(text), &fields); err != nil {
+					t.Fatal(err)
+				}
+				delete(fields, "sigs")
+				body, err := canonical.JCS(fields)
+				if err != nil {
+					t.Fatal(err)
+				}
+				names = append(names, digestBytes(body), "{binding}")
+			}
+			if c.Probe {
+				opts.Probe = strangerTransport(book, opts.Policy)
+			}
+			findings, err := book.Doctor(ctx, opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			replace := strings.NewReplacer(names...)
+			got := []finding{}
+			for _, f := range findings {
+				g := finding{Check: f.Check, State: f.State, Detail: replace.Replace(f.Detail)}
+				for _, r := range f.Records {
+					g.Records = append(g.Records, replace.Replace(r))
+				}
+				got = append(got, g)
+			}
+			if write {
+				file.Cases[i].Findings = got
+				return
+			}
+			if !reflect.DeepEqual(got, c.Findings) {
+				t.Errorf("findings differ\n got %+v\nwant %+v", got, c.Findings)
+			}
+		})
+	}
+	for i, c := range file.ProbeCases {
+		t.Run(c.Name, func(t *testing.T) {
+			cfg := newFixture(t, fmt.Sprintf("probe-%d", i), byte(60+i)).config(t)
+			cfg.Responder = ResponderPolicy{Pack: hostPack(t, func(p *DisclosurePack) { p.Tiers.Stranger.Answers = slices.Clone(c.StrangerAnswers) })}
+			book, err := Open(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = book.Release() })
+			var anchor string
+			for n := range c.Checkpoints {
+				mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent, SubjectRef: fmt.Sprintf("deal-%d", n)})
+				cp, err := book.Checkpoint(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				anchor = anchorDigest(cp)
+			}
+			policy := DefaultSharePolicy()
+			findings, err := book.Doctor(ctx, DoctorOptions{Policy: policy, Probe: strangerTransport(book, policy)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := []finding{}
+			for _, f := range findings {
+				if f.Check != DoctorProbeCheckpoints && f.Check != DoctorProbeHistoryCard {
+					continue
+				}
+				g := finding{Check: f.Check, State: f.State, Detail: f.Detail}
+				for _, r := range f.Records {
+					g.Records = append(g.Records, strings.ReplaceAll(r, anchor, "{anchor}"))
+				}
+				got = append(got, g)
+			}
+			if write {
+				file.ProbeCases[i].Findings = got
+				return
+			}
+			if !reflect.DeepEqual(got, c.Findings) {
+				t.Errorf("findings differ\n got %+v\nwant %+v", got, c.Findings)
+			}
+		})
+	}
+	if write {
+		var out bytes.Buffer
+		encoder := json.NewEncoder(&out)
+		encoder.SetEscapeHTML(false)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(file); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, out.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

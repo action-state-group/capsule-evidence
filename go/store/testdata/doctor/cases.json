@@ -1,0 +1,782 @@
+{
+  "cases": [
+    {
+      "name": "healthy",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "probe": true,
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness is configured: no checkpoint is delivered to one"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        },
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoints is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "sharing off",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "policy": {
+        "record_at_completion": "off",
+        "history_segments": "off",
+        "adjudications": "off"
+      },
+      "probe": true,
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness is configured: no checkpoint is delivered to one"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "off",
+          "detail": "record_at_completion=off, history_segments=off, adjudications=off"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused (history_segments=off)"
+        },
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoints is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "narrowed peers with a witness setting",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "policy": {
+        "record_at_completion": "off",
+        "history_segments": "peers",
+        "adjudications": "off",
+        "witness": "w.example"
+      },
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness is configured: no checkpoint is delivered to one"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=off, history_segments=peers, adjudications=off, witness=w.example; history_segments=peers was narrowed to counterparties: record bodies go only to the counterparty of every record a subject names; set history_segments to counterparties so the published policy says what is answered"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        }
+      ]
+    },
+    {
+      "name": "no checkpoint",
+      "observations": 1,
+      "probe": true,
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 1 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "missing",
+          "detail": "the book has no checkpoint, so a stranger's checkpoints, history_card/1 and history_card/2 requests are refused: a stranger's request never issues one"
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "there is no checkpoint to witness"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "refusals only: checkpoints, history_card/1 and history_card/2 are public, but there is no checkpoint to answer with; every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        },
+        {
+          "check": "probe_checkpoints",
+          "state": "NOT_CHECKED",
+          "detail": "checkpoints is refused coverage_unsatisfiable: there is no checkpoint to verify against"
+        },
+        {
+          "check": "probe_history_card",
+          "state": "NOT_CHECKED",
+          "detail": "history_card/2 is refused coverage_unsatisfiable: there is no checkpoint to verify against"
+        }
+      ]
+    },
+    {
+      "name": "empty book",
+      "observations": 0,
+      "probe": true,
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 0 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "missing",
+          "detail": "the book has no checkpoint, so a stranger's checkpoints, history_card/1 and history_card/2 requests are refused: a stranger's request never issues one"
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "there is no checkpoint to witness"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "refusals only: checkpoints, history_card/1 and history_card/2 are public, but there is no checkpoint to answer with; every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        },
+        {
+          "check": "probe_checkpoints",
+          "state": "NOT_CHECKED",
+          "detail": "checkpoints is refused coverage_unsatisfiable: there is no checkpoint to verify against"
+        },
+        {
+          "check": "probe_history_card",
+          "state": "NOT_CHECKED",
+          "detail": "history_card/2 is refused coverage_unsatisfiable: there is no checkpoint to verify against"
+        }
+      ]
+    },
+    {
+      "name": "binding delivered and receipt held",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "bindings": [
+        "{\"binding_version\":\"controller-binding/0\",\"keys\":[\"aa\",\"bb\"]}",
+        "{\"binding_version\":\"controller-binding/0\",\"claim\":\"same_controller_asserted\",\"keys\":[\"{signer}\",\"ff\"],\"nonce\":\"n\",\"sigs\":[]}"
+      ],
+      "witnesses": [
+        {
+          "witness": "w1",
+          "older": false,
+          "receipt": true
+        }
+      ],
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "NOT_CHECKED",
+          "detail": "1 controller binding records name the signing key; their signatures are not checked, so the key is not shown bound",
+          "records": [
+            "{binding}"
+          ]
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "witnessed",
+          "detail": "a receipt is held for the latest checkpoint (tree size 7) from w1; doctor does not re-verify it"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        }
+      ]
+    },
+    {
+      "name": "unrelated binding and stale receipt",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "bindings": [
+        "{\"binding_version\":\"controller-binding/0\",\"keys\":[\"aa\",\"bb\"]}"
+      ],
+      "witnesses": [
+        {
+          "witness": "w1",
+          "older": true,
+          "receipt": true
+        }
+      ],
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness receipt is held for the latest checkpoint (tree size 7)"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        }
+      ]
+    },
+    {
+      "name": "delivery with no receipt",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "witnesses": [
+        {
+          "witness": "w1",
+          "older": false,
+          "receipt": false
+        }
+      ],
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness receipt is held for the latest checkpoint (tree size 7)"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        }
+      ]
+    },
+    {
+      "name": "unchecked answers past the checkpoint",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "unchecked": [
+        [
+          "anchor_inclusion"
+        ],
+        [
+          "witness",
+          "anchor_inclusion"
+        ]
+      ],
+      "probe": true,
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 6 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers 4 of 6 records; the rest are under no checkpoint yet",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness is configured: no checkpoint is delivered to one"
+        },
+        {
+          "check": "not_checked",
+          "state": "NOT_CHECKED",
+          "detail": "2 received answers carry properties this node could not check: anchor_inclusion, witness",
+          "records": [
+            "{answer 1}",
+            "{answer 2}"
+          ]
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        },
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoints is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a binding whose keys are not all strings",
+      "observations": 2,
+      "checkpoint_covers": 4,
+      "bindings": [
+        "{\"binding_version\":\"controller-binding/0\",\"keys\":[\"{signer}\",true]}"
+      ],
+      "findings": [
+        {
+          "check": "self_attested",
+          "state": "self_attested",
+          "detail": "each of the 4 records is sealed by this book's own signer and by no other party; its content is this node's own statement"
+        },
+        {
+          "check": "controller_binding",
+          "state": "unbound",
+          "detail": "no controller binding record names the signing key {signer}"
+        },
+        {
+          "check": "checkpoint",
+          "state": "present",
+          "detail": "the latest checkpoint covers all 4 records",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "witness",
+          "state": "unwitnessed",
+          "detail": "no witness is configured: no checkpoint is delivered to one"
+        },
+        {
+          "check": "not_checked",
+          "state": "none",
+          "detail": "no received answer in this book carries an unchecked property"
+        },
+        {
+          "check": "unsupported",
+          "state": "unsupported",
+          "detail": "range and full_history are answered to no one except through a recipient-specific derivation; every derivation other than history_card/1 and history_card/2 is refused derivation_unsupported"
+        },
+        {
+          "check": "sharing",
+          "state": "on",
+          "detail": "record_at_completion=counterparty, history_segments=counterparties, adjudications=deliver_to_subjects"
+        },
+        {
+          "check": "policy_in_commitment",
+          "state": "NOT_CHECKED",
+          "detail": "this book publishes no commitment document, so whether the policy digest is in one is not checked"
+        },
+        {
+          "check": "stranger_view",
+          "state": "answered",
+          "detail": "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every other subject is refused not_authorized"
+        },
+        {
+          "check": "identified_view",
+          "state": "answered",
+          "detail": "what a stranger receives; record, exchange and correlation subjects are refused until a record names it as counterparty, and then it receives those records"
+        }
+      ]
+    }
+  ],
+  "probe_cases": [
+    {
+      "name": "the whole list advertised",
+      "checkpoints": 3,
+      "stranger_answers": [
+        "checkpoints",
+        "checkpoint_range",
+        "history_card/2"
+      ],
+      "findings": [
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoints is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "only checkpoint_range advertised",
+      "checkpoints": 3,
+      "stranger_answers": [
+        "checkpoint_range",
+        "history_card/2"
+      ],
+      "findings": [
+        {
+          "check": "probe_checkpoints",
+          "state": "match",
+          "detail": "checkpoint_range is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        },
+        {
+          "check": "probe_history_card",
+          "state": "match",
+          "detail": "history_card/2 is answered with an artifact that verifies, anchored at the latest checkpoint, as the advertised policy says",
+          "records": [
+            "{anchor}"
+          ]
+        }
+      ]
+    }
+  ]
+}

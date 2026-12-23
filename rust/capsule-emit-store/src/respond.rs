@@ -372,6 +372,31 @@ pub fn respond<B: Book + CheckpointedLog>(
     binding: Binding,
     opts: &RespondOptions<'_>,
 ) -> Result<(Vec<u8>, Option<Sealed>), RespondError> {
+    answer_one(book, responder, octets, binding, opts, false)
+}
+
+/// The reply [`respond`] would make, with no record sealed and no checkpoint
+/// issued, whoever asks. It stays private to the crate: only doctor's probe
+/// (`doctor::probe_standard_history`) reads it, and nothing is sent, so a host
+/// cannot answer a requester off the record with it.
+pub(crate) fn preview<B: Book + CheckpointedLog>(
+    book: &mut B,
+    responder: &Responder<'_>,
+    octets: &[u8],
+    binding: Binding,
+    opts: &RespondOptions<'_>,
+) -> Result<Vec<u8>, RespondError> {
+    answer_one(book, responder, octets, binding, opts, true).map(|(reply, _)| reply)
+}
+
+fn answer_one<B: Book + CheckpointedLog>(
+    book: &mut B,
+    responder: &Responder<'_>,
+    octets: &[u8],
+    binding: Binding,
+    opts: &RespondOptions<'_>,
+    preview: bool,
+) -> Result<(Vec<u8>, Option<Sealed>), RespondError> {
     opts.policy.validate()?;
     let now_text = book.now();
     if parse_utc(&now_text).is_none() {
@@ -388,6 +413,7 @@ pub fn respond<B: Book + CheckpointedLog>(
         digest: sha256_hex(octets),
         statement: AnsweredStatement::default(),
         seal: false,
+        preview,
     };
     let reply = run.run(book)?;
     if !run.seal {
@@ -413,6 +439,7 @@ struct Run<'a, 'b> {
     digest: String,
     statement: AnsweredStatement,
     seal: bool,
+    preview: bool,
 }
 
 impl Run<'_, '_> {
@@ -464,7 +491,7 @@ impl Run<'_, '_> {
             relationship: relationship.as_str().into(),
             ..Default::default()
         };
-        self.seal = relationship != Relationship::Stranger;
+        self.seal = !self.preview && relationship != Relationship::Stranger;
         let gate = Gate {
             requester,
             relationship,
