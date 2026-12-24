@@ -14,4 +14,4 @@ Requests recorded under an earlier profile still load, so their outcomes can be 
 
 ### Changed (go): `judged_from` is a known citation purpose
 
-The Go module requires agent-action-capsule `go/v0.35.0` and checkpointed-local-log `go/v0.12.0`. With them the emitter knows the registered `citation_purpose` value `judged_from` and no longer reports it as unregistered.
+The Go module requires agent-action-capsule `go/v0.35.0` and checkpointed-local-log `go/v0.13.0`. With them the emitter knows the registered `citation_purpose` value `judged_from` and no longer reports it as unregistered.

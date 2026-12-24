@@ -4,6 +4,8 @@ members = ["capsule-emit", "capsule-emit-artifact", "capsule-emit-store", "capsu
 
 # evidence-interop/3 and the log format it reads are on main and not released
 # yet. The crates' own requirements stay; a release raises them and drops this.
+# That release needs checkpointed-local-log 0.14.1 or later: it marks a log in the
+# new format, so that an earlier version refuses it (checkpointed-local-log#401).
 [patch.crates-io]
 agent-action-capsule = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
 evidence-request = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
