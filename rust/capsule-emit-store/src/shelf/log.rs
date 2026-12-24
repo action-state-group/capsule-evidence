@@ -212,7 +212,7 @@ impl Log {
         // A log with no indexed entry has signed nothing, so it starts in the
         // new format; any other keeps its own, leaf and claims.
         let format = stored_format(&store)?.unwrap_or(LogFormat::New);
-        config.leaf_format = format.leaves();
+        config.leaf_format = Some(format.leaves());
         let mut index_config = config.clone();
         index_config.cadence_entries = u64::MAX;
         index_config.cadence_age = Duration::MAX;
