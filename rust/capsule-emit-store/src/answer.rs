@@ -240,6 +240,7 @@ pub fn answer(
     signer: &dyn Signer,
     issued_at: &str,
 ) -> Result<Envelope, AnswerError> {
+    refuse_older(log)?;
     let selection = select(log, records, request, anchor, limit)?;
     build(
         log,
@@ -359,6 +360,14 @@ pub fn select(
     })
 }
 
+/// No answer is made from a log in the older format.
+fn refuse_older(log: &dyn CheckpointedLog) -> Result<(), AnswerError> {
+    match log.log_format()? {
+        crate::LogFormat::Older => Err(AnswerError::OlderLog),
+        crate::LogFormat::New => Ok(()),
+    }
+}
+
 /// Build and sign the envelope for a [`select`]ed answer to `request`
 /// (received as `request_bytes`), resolved to `anchor`. Every record is read
 /// again and checked against its committed entry
@@ -377,9 +386,7 @@ pub fn build(
     signer: &dyn Signer,
     issued_at: &str,
 ) -> Result<Envelope, AnswerError> {
-    if log.log_format()? == crate::LogFormat::Older {
-        return Err(AnswerError::OlderLog);
-    }
+    refuse_older(log)?;
     let checkpoints = log.stated_checkpoints()?;
     let at = checkpoints
         .get(selection.at)

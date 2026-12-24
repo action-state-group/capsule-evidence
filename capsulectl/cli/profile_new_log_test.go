@@ -181,6 +181,22 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 	refuse("jsonl profile", "--new-log", "another-log")
 }
 
+// A directory another profile names is not taken, though its store was never
+// created.
+func TestRetireLeavesAnotherProfilesDirectory(t *testing.T) {
+	retireOn(t, "2026-12-24")
+	p, _ := jsonlWithARecord(t)
+	other := p
+	other.Name, other.LogID, other.Connection.Database = "other", "other-log", p.Connection.Database+"-2"
+	require.NoError(t, SaveProfile(other, false))
+	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	require.NoError(t, err)
+	next, err := LoadProfile(p.Name)
+	require.NoError(t, err)
+	assert.Equal(t, p.Connection.Database+"-3", next.Connection.Database)
+	assert.NoDirExists(t, other.Connection.Database)
+}
+
 // A retired profile's log id is not free either.
 func TestRetireRefusesARetiredLogsID(t *testing.T) {
 	retireOn(t, "2026-12-24")

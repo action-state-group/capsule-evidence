@@ -615,10 +615,10 @@ fn every_answer_form_is_byte_for_byte_the_kept_answer() {
 }
 
 /// No envelope is signed over an older log, by the entry points a host can
-/// call without `respond` either.
+/// call without `respond` either, whether or not the log holds the record.
 #[test]
 fn an_older_log_is_not_answered_from() {
-    let b = book_in(LogFormat::Older, 3, &[3], &[]);
+    let mut b = book_in(LogFormat::Older, 3, &[3], &[]);
     let (bytes, req) = request(
         json!({"record": b.records[1].digest}),
         pin(&b, 0),
@@ -627,17 +627,22 @@ fn an_older_log_is_not_answered_from() {
     let Resolution::Artifact(anchor) = resolve(&req, &b) else {
         panic!("expected an artifact");
     };
-    let refused = answer(
-        &b.substrate,
-        &b,
-        &req,
-        &bytes,
-        &anchor,
-        MAX_RECORDS,
-        &key("responder") as &dyn EnvelopeSigner,
-        ISSUED_AT,
-    )
-    .unwrap_err();
-    assert!(matches!(refused, AnswerError::OlderLog), "{refused:?}");
-    assert_eq!(refused.to_string(), OLDER_LOG_DETAIL);
+    for held in [true, false] {
+        if !held {
+            b.records.remove(1);
+        }
+        let refused = answer(
+            &b.substrate,
+            &b,
+            &req,
+            &bytes,
+            &anchor,
+            MAX_RECORDS,
+            &key("responder") as &dyn EnvelopeSigner,
+            ISSUED_AT,
+        )
+        .unwrap_err();
+        assert!(matches!(refused, AnswerError::OlderLog), "{refused:?}");
+        assert_eq!(refused.to_string(), OLDER_LOG_DETAIL);
+    }
 }

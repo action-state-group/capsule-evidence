@@ -116,6 +116,8 @@ func newLogProfile(p Profile, newLog string) (Profile, error) {
 	if err != nil {
 		return p, err
 	}
+	// A directory is taken once a profile names it, before its store exists.
+	taken := map[string]bool{}
 	for _, file := range files {
 		name, isProfile := strings.CutSuffix(file.Name(), ".yaml")
 		if !isProfile {
@@ -130,11 +132,15 @@ func newLogProfile(p Profile, newLog string) (Profile, error) {
 		if other.LogID == newLog {
 			return p, InputError("--new-log " + newLog + " is the log id of profile " + name + ": give the new log an id of its own")
 		}
+		taken[filepath.Clean(other.Connection.Database)] = true
 	}
 	p.LogID = newLog
 	data := filepath.Clean(p.Connection.Database)
 	for n := 2; n < 100; n++ {
 		candidate := fmt.Sprintf("%s-%d", data, n)
+		if taken[candidate] {
+			continue
+		}
 		if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) {
 			p.Connection.Database = candidate
 			return p, p.validate()
@@ -142,7 +148,7 @@ func newLogProfile(p Profile, newLog string) (Profile, error) {
 			return p, err
 		}
 	}
-	return p, InputError("the data directories " + data + "-2 to -99 all exist")
+	return p, InputError("the data directories " + data + "-2 to -99 all exist or belong to a profile")
 }
 
 // retireProfile returns the command's result and, when a plugin keeps the new
