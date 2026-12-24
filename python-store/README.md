@@ -2,9 +2,13 @@
 
 
 An evidence book over a Checkpointed Local Log, and the evidence request
-interaction (`draft-mih-agent-evidence-request-00`, profiles
-`evidence-interop/0` and `evidence-interop/1`) on both sides of it, in Python. Import it as
-`capsule_evidence_store`.
+interaction (`draft-mih-agent-evidence-request`, profile `evidence-interop/3`) on both
+sides of it, in Python. Import it as `capsule_evidence_store`.
+
+A log keeps the format it was started in. A book whose log was started by version 0.0.8 or
+earlier of this package stays readable and can be written to, and refuses every evidence
+request: `evidence-interop/3` needs the newer log format. To answer again, start a new log: a
+`Book` with a new `log_id` on a new store. Keep the old store for its records.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate

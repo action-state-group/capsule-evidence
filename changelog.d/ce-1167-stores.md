@@ -1,0 +1,9 @@
+### Changed (go/store, python-store, rust/capsule-evidence-store): Evidence Requests are answered under `evidence-interop/3`; a book on an older log refuses them
+
+The stores ask, answer and verify under `evidence-interop/3` alone (agent-action-capsule#1023). Its checkpoint and inclusion proof are those of `draft-mih-scitt-checkpointed-local-log-04`, and the answer carries no consistency proof.
+
+**An existing book stops answering.** A log keeps the format it was started in, so a book whose log was started before this release refuses every Evidence Request until its owner starts a new log. The refusal's `detail` says why and what to do: "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) and the old log stays readable". Without capsulectl, open a book with a new log id on a new store. The old log can still be read, verified and written to.
+
+**Update the verifiers first.** Whoever checks a book's answers and files must update before that book starts a new log: an earlier verifier reports a file from a new log as changed after it was locked.
+
+Requests recorded under an earlier profile still load, so their outcomes can be recorded and their nonces stay used. In Go, `ErrOlderLog` is returned for a manifest or a history card on an older log, and `ProfileIDv1` and `KindCLLConsistencyProof` are gone. In Python `PROFILE_V1` and `KIND_CLL_CONSISTENCY_PROOF` are gone and `refusal_conforming` takes no profile. In Rust `PROFILE_V1` and `Refusal::reason_is_registered_under` are gone, and `LogFormat` and `OLDER_LOG_DETAIL` are new. ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167))

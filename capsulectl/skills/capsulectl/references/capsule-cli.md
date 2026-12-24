@@ -357,6 +357,20 @@ needs a `nonce` and a `created` time within 5 minutes; the same bytes sent
 again within 24 hours get the same reply; anything else is a signed
 `refusal` that discloses nothing.
 
+**A profile on an older log answers no request.** `respond` then prints a
+refusal whose `detail` says "its log uses the older log format". The log stays
+readable. To answer again, start a new log. First have everyone who checks
+this profile's files update capsulectl, because an older one reports a file from
+a new log as changed after it was locked. Starting a new log is the owner's
+decision, so ask before you run it:
+
+```sh
+capsulectl profile retire seller --new-log NEW_LOG_ID
+```
+
+`seller` continues on the new, empty log under the same keys. The old log keeps
+its records under the retired name, which the command prints as `now`.
+
 ## Disclose
 
 ```sh
