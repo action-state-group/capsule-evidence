@@ -214,7 +214,12 @@ func literalType(fset *token.FileSet, e ast.Expr) string {
 		// [...]T takes its length from the elements, which the type alone hides.
 		if a, ok := v.Type.(*ast.ArrayType); ok {
 			if _, ellipsis := a.Len.(*ast.Ellipsis); ellipsis {
-				return fmt.Sprintf("[%d elements]%s", len(v.Elts), render(fset, a.Elt))
+				for _, el := range v.Elts {
+					if _, keyed := el.(*ast.KeyValueExpr); keyed {
+						return "" // the length is not the number of elements
+					}
+				}
+				return fmt.Sprintf("[%d]%s", len(v.Elts), render(fset, a.Elt))
 			}
 		}
 		if v.Type != nil {

@@ -816,8 +816,11 @@ class GuardScriptTests(unittest.TestCase):
     def test_writing_out_the_type_of_a_variable_is_not_a_change(self):
         self.append("m/lib.go", '\nvar Names = []string{"a"}\n\nvar Word = "w"\n\nvar Opt = &Options{}\n')
         self.commit()
+        self.append("m/lib.go", '\nvar Two = [...]string{"a", "b"}\n')
+        self.commit()
         lib = (self.repo / "m/lib.go").read_text()
-        for old, new in (("Names =", "Names []string ="), ("Word =", "Word string ="), ("Opt =", "Opt *Options =")):
+        for old, new in (("Names =", "Names []string ="), ("Word =", "Word string ="), ("Opt =", "Opt *Options ="),
+                         ("Two =", "Two [2]string =")):
             lib = lib.replace(old, new)
         self.write("m/lib.go", lib)
         self.assert_clean()
