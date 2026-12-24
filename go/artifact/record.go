@@ -62,8 +62,10 @@ var (
 	ErrDigestMismatch = errors.New("original does not match capsule digest")
 	// ErrUntrustedSigner reports a record whose Producer Envelope signer is not in the trusted key set.
 	ErrUntrustedSigner = errors.New("producer signer is not trusted")
-	// ErrCorrupt reports a supplied or stored checksum mismatch, or stored data that
-	// fails to parse or fails integrity verification.
+	// ErrCorrupt reports a supplied or stored checksum mismatch or unreadable or
+	// malformed stored record data. Capsule, Producer Envelope, and bound-original
+	// verification failures on stored records return ErrInvalid, ErrUntrustedSigner,
+	// or ErrDigestMismatch instead.
 	ErrCorrupt = errors.New("stored record integrity failure")
 	// ErrUnsupported reports a record class not admitted by the configuration, or an
 	// operation that a store does not support.

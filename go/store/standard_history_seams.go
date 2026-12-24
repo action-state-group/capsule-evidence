@@ -167,7 +167,9 @@ type CardCheckError struct {
 // Error returns the underlying check failure message.
 func (e *CardCheckError) Error() string { return e.Err.Error() }
 
-// Unwrap returns the underlying card check error.
+// Unwrap returns Err. When the checker fails, Err wraps ErrCardCheckFailed and
+// includes the checker's own error as text only (%v), so errors.Is and errors.As
+// cannot match the checker's error.
 func (e *CardCheckError) Unwrap() error { return e.Err }
 
 // applyChecker turns a checker's answer for a stapled card into success or a

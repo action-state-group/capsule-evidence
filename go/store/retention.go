@@ -208,7 +208,7 @@ type UnavailableError struct {
 	State    RetentionState
 }
 
-// Error formats the payload digest, record ID, and retention state.
+// Error formats the payload digest or field commitment, record ID, and retention state.
 func (e *UnavailableError) Error() string {
 	return fmt.Sprintf("payload %s of record %s is %s", e.Digest, e.RecordID, e.State)
 }
