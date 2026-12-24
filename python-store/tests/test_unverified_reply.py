@@ -78,6 +78,10 @@ def test_which_refused_replies_are_noted(clock, responder, case):
     assert q.size() == size + case["noted"]
     if case["noted"]:
         assert ("reply_digest" in last(q).header.statement) == case["digest"]
+    else:
+        clock.at += timedelta(minutes=10)
+        closure = q.record_absence(sent.record_id, clock.at)
+        assert closure.header.record_type == eb.RECORD_TYPE_ABSENCE
 
 
 def test_a_local_error_leaves_no_note(clock, responder):

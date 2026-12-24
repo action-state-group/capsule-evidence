@@ -271,10 +271,10 @@ type UnverifiedReplyStatement struct {
 // SenderUnknown is UnverifiedReplyStatement.Sender.
 const SenderUnknown = "unknown"
 
-// transportCondition reports whether a reply within the carrier limits is, read
-// strictly, an object with neither member that makes it an envelope or a
-// refusal. Every other refused reply is noted, undecodable ones too.
-func transportCondition(reply Message) bool {
+// claimsAnAnswer reports whether a reply within the carrier limits decodes
+// cleanly to an object carrying a member that makes it an envelope or a
+// refusal. A refused reply that does not is a transport condition.
+func claimsAnAnswer(reply Message) bool {
 	var fields map[string]any
 	switch reply.MediaType {
 	case MediaTypeJSON:
@@ -284,25 +284,58 @@ func transportCondition(reply Message) bool {
 		}
 		fields, _ = root.(map[string]any)
 	case MediaTypeCBOR:
-		// A map of text keys that encodes back to the same octets: no
-		// repeated key, nothing trailing, the deterministic form.
-		if cbor.Unmarshal(reply.Octets, &fields) != nil {
+		// Core deterministic encoding of the items a reply is made of: the
+		// same octets back, so no repeated key and nothing trailing.
+		var root any
+		if cbor.Unmarshal(reply.Octets, &root) != nil || !replyItem(root) {
 			return false
 		}
 		mode, err := cbor.CoreDetEncOptions().EncMode()
 		if err != nil {
 			return false
 		}
-		if again, err := mode.Marshal(fields); err != nil || !bytes.Equal(again, reply.Octets) {
+		if again, err := mode.Marshal(root); err != nil || !bytes.Equal(again, reply.Octets) {
 			return false
 		}
-	}
-	if fields == nil {
-		return false
+		items, ok := root.(map[any]any)
+		if !ok {
+			return false
+		}
+		fields = map[string]any{}
+		for key, value := range items {
+			fields[key.(string)] = value // replyItem: every key is a text
+		}
 	}
 	_, envelope := fields["artifact_digest"]
 	_, refusal := fields["reason"]
-	return !envelope && !refusal
+	return envelope || refusal
+}
+
+// replyItem reports whether a decoded CBOR item is null, a boolean, a text or
+// byte string, an unsigned integer up to 2^53 - 1, or an array or text-keyed
+// map of them.
+func replyItem(item any) bool {
+	switch v := item.(type) {
+	case nil, bool, string, []byte:
+		return true
+	case uint64:
+		return v <= evidencerequest.MaxSafeInteger
+	case []any:
+		for _, each := range v {
+			if !replyItem(each) {
+				return false
+			}
+		}
+		return true
+	case map[any]any:
+		for key, value := range v {
+			if _, ok := key.(string); !ok || !replyItem(value) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // noteUnverifiedLocked writes the request's one note, and nothing for a
@@ -368,7 +401,7 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 	}
 	parsed, err := ParseReply(reply)
 	if err != nil {
-		if !transportCondition(reply) {
+		if claimsAnAnswer(reply) {
 			err = b.noteUnverified(ctx, requestRecordID, digestBytes(reply.Octets), err)
 		}
 		return Record{}, err

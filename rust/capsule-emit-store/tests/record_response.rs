@@ -1860,6 +1860,15 @@ fn which_refused_replies_are_noted() {
             "{}",
             text("name")
         );
+        if !noted {
+            record_absence(&mut book, &sent.record_id, "2026-10-27T00:10:00Z", "").unwrap();
+            assert_eq!(
+                book.records.last().unwrap().1.record_type,
+                "recorded_absence",
+                "{}",
+                text("name")
+            );
+        }
         if noted {
             let digest = book.records[1].1.statement.get("reply_digest");
             assert_eq!(

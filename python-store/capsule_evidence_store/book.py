@@ -1247,8 +1247,8 @@ class Book:
         recorded as ``request_record_id``, keeping its octets as the
         record's payload. A reply not signed under the pinned signer key for
         this request's digest is refused and is not an outcome: over a limit,
-        or anything but a cleanly decoded object with neither ``artifact_digest`` nor
-        ``reason``, it is noted
+        or decoding cleanly to an object with ``artifact_digest`` or ``reason``,
+        it is noted
         once on the open request (``unverified_reply``). A genuinely signed
         reply that fails a check of profile §7.2 is recorded as received and
         failed, never as a grant and never as an absence. The requester's
@@ -1269,7 +1269,7 @@ class Book:
         try:
             parsed = parse_reply(reply)
         except InvalidError as why:
-            if reply.media_type in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR) and not _transport_condition(reply):
+            if reply.media_type in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR) and _claims_an_answer(reply):
                 raise self._note_unverified(request_record_id, digest, why) from None
             raise
         carried = carried_receipts(_decoded(reply), parsed.envelope.anchor_digest if parsed.envelope else "")
@@ -1954,11 +1954,9 @@ def _decoded_or_none(reply: Message) -> Any:
     try:
         if reply.media_type == MEDIA_TYPE_CBOR:
             value = cbor2.loads(reply.octets)
-            # The same octets back: no repeated key, nothing trailing, the
-            # deterministic form. Text keys only.
-            if isinstance(value, dict) and not all(isinstance(k, str) for k in value):
-                return None
-            return value if cbor2.dumps(value, canonical=True) == reply.octets else None
+            # Core deterministic encoding of the items a reply is made of: the
+            # same octets back, so no repeated key and nothing trailing.
+            return value if _reply_item(value) and cbor2.dumps(value, canonical=True) == reply.octets else None
         if reply.media_type != MEDIA_TYPE_JSON or json_depth_over(reply.octets, MAX_REPLY_DEPTH):
             return None
         # Numbers stay text, as Go keeps them.
@@ -1981,11 +1979,24 @@ def _not_json(token: str) -> None:
     raise ValueError(f"{token} is not JSON")
 
 
-def _transport_condition(reply: Message) -> bool:
-    """Whether the reply is, read strictly, an object with neither member that
-    makes it an envelope or a refusal. Every other refused reply is noted."""
+def _reply_item(item: Any) -> bool:
+    """Whether a decoded CBOR item is null, a boolean, a text or byte string, an
+    unsigned integer up to 2^53 - 1, or an array or text-keyed map of them."""
+    if item is None or isinstance(item, (bool, str, bytes)):
+        return True
+    if isinstance(item, int):
+        return 0 <= item < 1 << 53
+    if isinstance(item, list):
+        return all(map(_reply_item, item))
+    return isinstance(item, dict) and all(isinstance(k, str) and _reply_item(v) for k, v in item.items())
+
+
+def _claims_an_answer(reply: Message) -> bool:
+    """Whether the reply decodes cleanly to an object carrying a member that
+    makes it an envelope or a refusal. A refused reply that does not is a
+    transport condition."""
     value = _decoded_or_none(reply)
-    return isinstance(value, dict) and "artifact_digest" not in value and "reason" not in value
+    return isinstance(value, dict) and ("artifact_digest" in value or "reason" in value)
 
 
 def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list[dict]) -> dict:

@@ -105,10 +105,11 @@ pub struct ResponderKeys {
 /// An `Err` records no outcome: the reply is not one this request's pinned
 /// responder signed, is over a limit on its unauthenticated octets, an
 /// outcome is already recorded, or the book keeps no originals or refuses
-/// these. A reply over such a limit, and every other refused reply but a
-/// cleanly decoded object with neither `artifact_digest` nor `reason`, is
-/// noted once on an open request (`unverified_reply`). The exception is
-/// [`AskError::Pending`]: the response is stored and
+/// these. A reply over such a limit, or one that decodes cleanly to an object
+/// carrying `artifact_digest` or `reason` and does not verify, is noted once
+/// on an open request (`unverified_reply`); any other refused reply is a
+/// transport condition. The exception is [`AskError::Pending`]: the response
+/// is stored and
 /// the book's next write commits it.
 pub fn record_response(
     book: &mut dyn Book,
@@ -140,7 +141,7 @@ pub fn record_response(
         Ok(parsed) => parsed,
         Err(e) => {
             let why = AskError::Invalid(format!("reply: {e}"));
-            return Err(if !transport_condition(reply, binding) {
+            return Err(if claims_an_answer(reply, binding) {
                 noted(book, request_record_id, Some(&digest), why)
             } else {
                 why
@@ -204,42 +205,76 @@ fn noted(
     }
 }
 
-/// Whether a reply within the carrier limits is, read strictly, an object
-/// with neither member that makes it an envelope or a refusal. Every other
-/// refused reply is noted, undecodable ones too.
-fn transport_condition(reply: &[u8], binding: Binding) -> bool {
-    let neither = |name: &str| name != "artifact_digest" && name != "reason";
+/// Whether a reply within the carrier limits decodes cleanly to an object
+/// carrying a member that makes it an envelope or a refusal. A refused reply
+/// that does not is a transport condition.
+fn claims_an_answer(reply: &[u8], binding: Binding) -> bool {
+    let claims = |name: &str| name == "artifact_digest" || name == "reason";
     match binding {
         Binding::Json => decode_syntax(reply).ok().is_some_and(|root| {
             root.as_object()
-                .is_some_and(|fields| fields.keys().all(|name| neither(name)))
+                .is_some_and(|fields| fields.keys().any(|name| claims(name)))
         }),
         Binding::Cbor => {
-            clean_cbor_names(reply).is_some_and(|names| names.iter().all(|name| neither(name)))
+            clean_cbor_names(reply).is_some_and(|names| names.iter().any(|name| claims(name)))
         }
     }
 }
 
-/// The member names of a CBOR map of text keys that encodes back to the same
-/// octets (no repeated key, nothing trailing, the deterministic form), or
-/// `None`.
+/// The member names of a CBOR map in core deterministic encoding of the items
+/// a reply is made of (the same octets back: no repeated key, nothing
+/// trailing), or `None`.
 fn clean_cbor_names(reply: &[u8]) -> Option<Vec<String>> {
-    let ciborium::Value::Map(mut members) = ciborium::from_reader(reply).ok()? else {
-        return None;
-    };
-    let mut names = members
-        .iter()
-        .map(|(key, _)| key.as_text().map(str::to_string))
-        .collect::<Option<Vec<_>>>()?;
-    names.sort();
-    names.dedup();
-    if names.len() != members.len() {
+    let item = canonical_item(ciborium::from_reader(reply).ok()?)?;
+    let mut again = Vec::new();
+    ciborium::into_writer(&item, &mut again).ok()?;
+    if again != reply {
         return None;
     }
-    members.sort_by_key(|(key, _)| key.as_text().map(|k| (k.len(), k.to_string())));
-    let mut again = Vec::new();
-    ciborium::into_writer(&ciborium::Value::Map(members), &mut again).ok()?;
-    (again == reply).then_some(names)
+    let ciborium::Value::Map(members) = item else {
+        return None;
+    };
+    members
+        .into_iter()
+        .map(|(key, _)| key.into_text().ok())
+        .collect()
+}
+
+/// `item` with every map in deterministic key order, or `None` when it holds
+/// anything but null, a boolean, a text or byte string, an unsigned integer up
+/// to 2^53 - 1, or an array or text-keyed map of them, or repeats a key.
+fn canonical_item(item: ciborium::Value) -> Option<ciborium::Value> {
+    use ciborium::Value as Item;
+    Some(match item {
+        Item::Null | Item::Bool(_) | Item::Text(_) | Item::Bytes(_) => item,
+        Item::Integer(n) => {
+            u64::try_from(n).ok().filter(|n| *n < 1 << 53)?;
+            item
+        }
+        Item::Array(items) => Item::Array(
+            items
+                .into_iter()
+                .map(canonical_item)
+                .collect::<Option<_>>()?,
+        ),
+        Item::Map(members) => {
+            let mut members = members
+                .into_iter()
+                .map(|(key, value)| Some((key.into_text().ok()?, canonical_item(value)?)))
+                .collect::<Option<Vec<_>>>()?;
+            members.sort_by(|a, b| (a.0.len(), &a.0).cmp(&(b.0.len(), &b.0)));
+            if members.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+                return None;
+            }
+            Item::Map(
+                members
+                    .into_iter()
+                    .map(|(key, value)| (Item::Text(key), value))
+                    .collect(),
+            )
+        }
+        _ => return None,
+    })
 }
 
 fn decoded_reply(reply: &[u8], binding: Binding) -> Option<Value> {
