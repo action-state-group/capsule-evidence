@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/x402"
 )
 
 type output struct {
@@ -248,4 +250,55 @@ func TestAdaptUCP(t *testing.T) {
 func adapterFixtures(t *testing.T, name string) string {
 	t.Helper()
 	return filepath.Join("..", "..", "store", "adapter", name, "testdata")
+}
+
+func TestRunDeclaresTheNamedAdapter(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"adapt", "x402", "-declare"}, nil, &out, &errOut); code != 0 {
+		t.Fatalf("-declare: exit %d (%s)", code, errOut.String())
+	}
+	want, err := json.Marshal(x402.Adapter{}.NativeObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got bytes.Buffer
+	if err := json.Compact(&got, out.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	var a, b any
+	if err := json.Unmarshal(got.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(want, &b); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("-declare printed %s, want %s", got.String(), want)
+	}
+}
+
+// Each refusal is given otherwise valid arguments, so it can only come from the
+// one thing wrong with them.
+func TestRunRefusesBadArguments(t *testing.T) {
+	td := adapterFixtures(t, "x402")
+	input := filepath.Join(td, "payment-payload.json")
+	policy := filepath.Join(td, "trust-policy.json")
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	for name, c := range map[string]struct {
+		args   []string
+		reason string
+	}{
+		"-declare with a file": {[]string{"adapt", "x402", "-declare", input}, "usage"},
+		"unknown flag":         {[]string{"adapt", "x402", "-nope", input}, "-nope"},
+		"no file":              {[]string{"adapt", "x402", "-policy", policy}, "usage"},
+		"two files":            {[]string{"adapt", "x402", input, input}, "usage"},
+		"missing policy file":  {[]string{"adapt", "x402", "-policy", missing, input}, "missing.json"},
+		"missing input file":   {[]string{"adapt", "x402", "-policy", policy, missing}, "missing.json"},
+	} {
+		var out, errOut bytes.Buffer
+		code := run(c.args, nil, &out, &errOut)
+		if code != 2 || out.Len() != 0 || !strings.Contains(strings.ToLower(errOut.String()), c.reason) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want exit 2 and an error naming %q", name, code, out.String(), errOut.String(), c.reason)
+		}
+	}
 }

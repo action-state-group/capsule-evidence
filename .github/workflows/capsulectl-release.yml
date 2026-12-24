@@ -89,6 +89,19 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Vet
         run: go vet ./...
+      - name: Check the toolchain is the one go.mod names
+        # setup-go installs the toolchain line's version. A release built with
+        # another one stops here.
+        run: |
+          set -euo pipefail
+          want=$(sed -n 's/^toolchain //p' go.mod)
+          have=$(go env GOVERSION)
+          echo "go.mod names ${want:-nothing}; running $have"
+          test -n "$want" && test "$have" = "$want"
+      - name: Scan for reachable vulnerabilities
+        # A release does not ship with a known vulnerability its code can
+        # reach: raise the toolchain line or the dependency first.
+        run: scripts/govulncheck.sh
       - name: Build release binaries
         env:
           COMMIT: ${{ github.sha }}

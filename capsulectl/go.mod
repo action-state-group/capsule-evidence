@@ -2,6 +2,8 @@ module github.com/action-state-group/capsule-evidence/capsulectl
 
 go 1.27.3
 
+toolchain go1.27.5
+
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.33.0
 	github.com/action-state-group/capsule-evidence/go v0.12.0

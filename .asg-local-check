@@ -31,6 +31,8 @@
 #   release, tag and publish      prepare-release.yml, tag-release.yml, publish-*.yml,
 #                                 capsulectl-release.yml: run on main or by hand only
 #   scheduled reports             every report-failure job: opens an issue on a red main
+#   vulnerability scan            vulncheck.yml: toolchain, scan: the scan reads the
+#                                 vulnerability database, which changes with no commit here
 # go/testdata programs (producer-cll) compile only in the interop lane, which a
 # change under go/testdata/ now selects.
 scripts/check.sh

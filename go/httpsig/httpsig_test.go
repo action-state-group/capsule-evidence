@@ -148,3 +148,29 @@ func TestVerifyTakesTheLastRepeatedDigest(t *testing.T) {
 	require.NoError(t, verify(wrong+", "+right))
 	require.ErrorIs(t, verify(right+", "+wrong), ErrNotVerified)
 }
+
+// A field a conforming signer never writes is refused, whatever else holds.
+func TestVerifyRefusesMalformedFields(t *testing.T) {
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
+	body := []byte(`{"nonce":"n"}`)
+	short := "sig1=:" + base64.StdEncoding.EncodeToString([]byte("short")) + ":"
+	for name, c := range map[string]struct{ header, value, reason string }{
+		"signature of another length": {"Signature", short, "Ed25519 signature"},
+		"signature not bytes":         {"Signature", `sig1="text"`, "Ed25519 signature"},
+		"digest not a dictionary":     {"Content-Digest", `"unterminated`, "not a Dictionary"},
+		"digest by another algorithm": {"Content-Digest", "sha-512=:AAAA:", "no sha-256"},
+	} {
+		req := signed(t, key, body, time.Unix(1_700_000_000, 0))
+		req.Header.Set(c.header, c.value)
+		_, err := Verify(http.MethodPost, uri, req.Header, body)
+		require.ErrorIs(t, err, ErrNotVerified, name)
+		assert.Contains(t, err.Error(), c.reason, name)
+	}
+	for name, extra := range map[string]string{"a field it does not sign": ` "date"`, "a component twice": ` "@method"`} {
+		req := signed(t, key, body, time.Unix(1_700_000_000, 0))
+		req.Header.Set("Signature-Input", strings.Replace(req.Header.Get("Signature-Input"), `"@method"`, `"@method"`+extra, 1))
+		_, err := Verify(http.MethodPost, uri, req.Header, body)
+		require.ErrorIs(t, err, ErrNotVerified, name)
+		assert.Contains(t, err.Error(), "each once", name)
+	}
+}
