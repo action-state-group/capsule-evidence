@@ -77,6 +77,14 @@ var requiredChecks = []rowKey{
 func Judge(raw []byte, policy adapter.TrustPolicy) Judgement {
 	j := Judgement{Covers: covers, CheckedAt: policy.Now, Reasons: []string{}}
 	var failed, open []string
+	if _, ok := policy.Recorded[RecordedMandate]; ok {
+		// Not judged, so the adapter does not see it either: a malformed one
+		// must not make the checkout read as not valid.
+		open = append(open, "a mandate was supplied, and this check does not judge one")
+		policy.Recorded = maps.Clone(policy.Recorded)
+		delete(policy.Recorded, RecordedMandate)
+	}
+
 	// Anything but one JSON object is refused here: the adapter also reads
 	// HTTP messages, whose body would skip the status and expiry checks below.
 	v, err := ijson.Parse(raw)
@@ -102,9 +110,6 @@ func Judge(raw []byte, policy adapter.TrustPolicy) Judgement {
 			open = append(open, `the response's ucp.status is not "success": the seller reports that the operation failed`)
 		}
 		j.expiry(co, &failed, &open)
-	}
-	if _, ok := policy.Recorded[RecordedMandate]; ok {
-		open = append(open, "a mandate was supplied, and this check does not judge one")
 	}
 
 	reported := map[rowKey]bool{}

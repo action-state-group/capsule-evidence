@@ -80,6 +80,10 @@ func TestJudge(t *testing.T) {
 				delete(w.profile, "keys")
 				p.KeySets[KeySetName], p.KeySets[KeyProfile] = rawJSON(t, w.profile), rawJSON(t, w.profile)
 			}},
+		{name: "a malformed mandate", want: Unknown, reason: "a mandate was supplied",
+			change: func(t testing.TB, _ *elWorld, _ map[string]any, p *adapter.TrustPolicy) {
+				p.Recorded[RecordedMandate] = rawJSON(t, "not a mandate")
+			}},
 		{name: "a failed operation", want: Unknown, reason: "ucp.status",
 			change: func(t testing.TB, w *elWorld, co map[string]any, p *adapter.TrustPolicy) {
 				co["ucp"].(map[string]any)["status"] = "error"
