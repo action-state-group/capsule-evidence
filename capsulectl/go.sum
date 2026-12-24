@@ -42,8 +42,8 @@ github.com/ProtonMail/go-crypto v1.5.2 h1:cucYnvqcY7UOXVD//mSyjeaPY0SSN3v5cDkYPx
 github.com/ProtonMail/go-crypto v1.5.2/go.mod h1:/RaSu30DaKO4RY+XdV/ACcCcZkGr7AhUIduq5sjzzCo=
 github.com/action-state-group/agent-action-capsule/go v0.35.0 h1:e3JquDX6wjBZShrqYfWtcMyivYSwjqS7JgBHz7mBEZE=
 github.com/action-state-group/agent-action-capsule/go v0.35.0/go.mod h1:SmSr0jCCd3GCpEsFD2w2YXqXve29W+b1kSVCGlZrhtw=
-github.com/action-state-group/capsule-evidence/go v0.13.1-0.20261224155623-9ecc40db31f6 h1:VIEcIN9UFDqzj2XMD45+Y2wXHEfwxeYYwZF4dso+dww=
-github.com/action-state-group/capsule-evidence/go v0.13.1-0.20261224155623-9ecc40db31f6/go.mod h1:36mympUksvZJGYEaZLUPRt9PFT69684JgVzjODlCrI4=
+github.com/action-state-group/capsule-evidence/go v0.13.1-0.20261224164247-4bf8413df030 h1:R1Vn/tTWKvXWZ9zH8ROWSe4bALF51aT9PkHFB5mNeFQ=
+github.com/action-state-group/capsule-evidence/go v0.13.1-0.20261224164247-4bf8413df030/go.mod h1:36mympUksvZJGYEaZLUPRt9PFT69684JgVzjODlCrI4=
 github.com/action-state-group/checkpointed-local-log/go v0.12.0 h1:L2P5+IXy6mYC2IdMLDorqaRRpcJYY+pLstNF3eclPaM=
 github.com/action-state-group/checkpointed-local-log/go v0.12.0/go.mod h1:QWSpDrDluGE7+PPbQTeW9wF75An5OYJevmkOT3We4Dw=
 github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 h1:DklsrG3dyBCFEj5IhUbnKptjxatkF07cF2ak3yi77so=
