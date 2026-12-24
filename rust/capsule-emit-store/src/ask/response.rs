@@ -214,8 +214,11 @@ fn claims_an_answer(reply: &[u8], binding: Binding) -> bool {
     // Python stores.
     let claims = |name: &str| name == "artifact_digest" || name == "reason";
     match binding {
-        Binding::Json => serde_json::from_slice::<HashMap<String, IgnoredAny>>(reply)
-            .is_ok_and(|fields| fields.keys().any(|name| claims(name))),
+        // Text first: a skipped value's bytes are not checked.
+        Binding::Json => std::str::from_utf8(reply)
+            .ok()
+            .and_then(|text| serde_json::from_str::<HashMap<String, IgnoredAny>>(text).ok())
+            .is_some_and(|fields| fields.keys().any(|name| claims(name))),
         Binding::Cbor => decoded_reply(reply, binding).is_some_and(|root| {
             root.get("artifact_digest").is_some() || root.get("reason").is_some()
         }),

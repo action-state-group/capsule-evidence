@@ -1832,26 +1832,42 @@ fn a_reply_with_neither_member_is_not_noted() {
     assert!(note.statement.get("reply_digest").is_none());
 }
 
-/// What a reply claims to be is read from its member names, as the Go and
-/// Python stores read it.
+/// Which refused replies are noted: the table every store's test reads.
 #[test]
-fn which_malformed_replies_are_noted() {
+fn which_refused_replies_are_noted() {
     let request = checkpoints_request(&"a".repeat(64));
-    let huge = format!(r#"{{"reason":{}}}"#, "9".repeat(4301));
-    for (binding, octets, noted) in [
-        (Binding::Json, &br#"{"reason":1,"reason":2}"#[..], true),
-        (Binding::Json, huge.as_bytes(), true),
-        (
-            Binding::Cbor,
-            &b"\xa2\x66reason\x01\x66reason\x02"[..],
-            true,
-        ),
-        (Binding::Json, &br#"{"reason":NaN}"#[..], false),
-        (Binding::Json, &br#"["reason"]"#[..], false),
-    ] {
+    let vectors = testdata("unverified-reply.json");
+    let cases = vectors["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let text = |name: &str| case[name].as_str().unwrap_or_default();
+        let mut octets = hex::decode(text("hex")).unwrap();
+        octets.extend_from_slice(text("prefix").as_bytes());
+        let count = case["count"].as_u64().unwrap_or(0) as usize;
+        octets.extend_from_slice(text("repeat").repeat(count).as_bytes());
+        octets.extend_from_slice(text("suffix").as_bytes());
+        let binding = if text("binding") == "cbor" {
+            Binding::Cbor
+        } else {
+            Binding::Json
+        };
         let (mut book, sent) = sent(&request);
-        record_response(&mut book, &sent.record_id, octets, binding, &keys()).unwrap_err();
-        let shown = String::from_utf8_lossy(octets);
-        assert_eq!(book.records.len(), 1 + usize::from(noted), "{shown}");
+        record_response(&mut book, &sent.record_id, &octets, binding, &keys()).unwrap_err();
+        let noted = case["noted"].as_bool().unwrap();
+        assert_eq!(
+            book.records.len(),
+            1 + usize::from(noted),
+            "{}",
+            text("name")
+        );
+        if noted {
+            let digest = book.records[1].1.statement.get("reply_digest");
+            assert_eq!(
+                digest.is_some(),
+                case["digest"].as_bool().unwrap(),
+                "{}",
+                text("name")
+            );
+        }
     }
 }

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -60,25 +61,23 @@ def test_a_noted_request_never_closes_as_absent(clock, responder):
             act()
 
 
-@pytest.mark.parametrize("octets,noted,digested", [
-    (b" " * (eb.MAX_REPLY_BYTES + 1), True, False),
-    (b"[" * (eb.MAX_REPLY_DEPTH + 1), True, False),
-    (b'{"artifact_digest":"x","reason":"y"}', True, True),
-    (b'{"reason":1}', True, True),
-    (b'{"reason":1,"reason":2}', True, True),
-    (b'{"reason":' + b"9" * 4301 + b"}", True, True),
-    (b'{"reason":NaN}', False, False),
-    (b'{"status":"busy"}', False, False),
-    (b"<html>", False, False),
-])
-def test_which_refused_replies_are_noted(clock, responder, octets, noted, digested):
+# The table every store's test reads.
+VECTORS = Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "unverified-reply.json"
+CASES = json.loads(VECTORS.read_text(encoding="utf-8"))["cases"]
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+def test_which_refused_replies_are_noted(clock, responder, case):
+    octets = bytes.fromhex(case.get("hex", "")) + (
+        case.get("prefix", "") + case.get("repeat", "") * case.get("count", 0) + case.get("suffix", "")).encode()
+    media = eb.MEDIA_TYPE_CBOR if case["binding"] == "cbor" else eb.MEDIA_TYPE_JSON
     q, r, sent, _ = asked(clock, responder)
     size = q.size()
     with pytest.raises(eb.InvalidError):
-        q.record_response(sent.record_id, eb.Message(octets), keys_of(r))
-    assert q.size() == size + noted
-    if noted:
-        assert ("reply_digest" in last(q).header.statement) == digested
+        q.record_response(sent.record_id, eb.Message(octets, media), keys_of(r))
+    assert q.size() == size + case["noted"]
+    if case["noted"]:
+        assert ("reply_digest" in last(q).header.statement) == case["digest"]
 
 
 def test_a_local_error_leaves_no_note(clock, responder):
@@ -113,12 +112,3 @@ def test_truncated_cbor_is_invalid(clock, responder):
     q, r, sent, _ = asked(clock, responder)
     with pytest.raises(eb.InvalidError):
         q.record_response(sent.record_id, eb.Message(b"\xa2\x61a", eb.MEDIA_TYPE_CBOR), keys_of(r))
-
-
-def test_a_repeated_member_in_cbor_is_noted(clock, responder):
-    q, r, sent, _ = asked(clock, responder)
-    size = q.size()
-    with pytest.raises(eb.InvalidError):
-        q.record_response(sent.record_id, eb.Message(b"\xa2\x66reason\x01\x66reason\x02", eb.MEDIA_TYPE_CBOR),
-                          keys_of(r))
-    assert q.size() == size + 1

@@ -1,9 +1,11 @@
 package store
 
 import (
-	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -114,31 +116,32 @@ func TestANotedRequestNeverClosesAsAbsent(t *testing.T) {
 
 // Which replies are noted.
 func TestWhichRefusedRepliesAreNoted(t *testing.T) {
-	over := Message{Octets: bytes.Repeat([]byte(" "), MaxReplyBytes+1), MediaType: MediaTypeJSON}
-	deep := jsonReply(strings.Repeat("[", MaxReplyDepth+1) + strings.Repeat("]", MaxReplyDepth+1))
-	for name, tc := range map[string]struct {
-		message  Message
-		noted    bool
-		noDigest bool
-	}{
-		"over the byte limit, neither member": {over, true, true},
-		"over the depth limit":                {deep, true, true},
-		"both members":                        {jsonReply(`{"artifact_digest":"x","reason":"y"}`), true, false},
-		"a reason that is not a text":         {jsonReply(`{"reason":7}`), true, false},
-		"an envelope for no request":          {jsonReply(`{"artifact_digest":"x"}`), true, false},
-		"a repeated member":                   {jsonReply(`{"reason":1,"reason":2}`), true, false},
-		"a number too long to convert":        {jsonReply(`{"reason":` + strings.Repeat("9", 4301) + `}`), true, false},
-		"a repeated member in CBOR":           {Message{Octets: []byte("\xa2\x66reason\x01\x66reason\x02"), MediaType: MediaTypeCBOR}, true, false},
-		"a number that is not JSON":           {jsonReply(`{"reason":NaN}`), false, false},
-		"neither member":                      {jsonReply(`{"status":"busy"}`), false, false},
-		"not JSON":                            {jsonReply(`<html>502</html>`), false, false},
-	} {
-		t.Run(name, func(t *testing.T) {
+	// The table every store's test reads.
+	raw, err := os.ReadFile(filepath.Join("testdata", "unverified-reply.json"))
+	require.NoError(t, err)
+	var vectors struct {
+		Cases []struct {
+			Name, Kind, Binding, Hex, Prefix, Repeat, Suffix string
+			Count                                            int
+			Noted, Digest                                    bool
+		}
+	}
+	require.NoError(t, json.Unmarshal(raw, &vectors))
+	require.NotEmpty(t, vectors.Cases)
+	for _, tc := range vectors.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			octets, err := hex.DecodeString(tc.Hex)
+			require.NoError(t, err)
+			octets = append(octets, tc.Prefix+strings.Repeat(tc.Repeat, tc.Count)+tc.Suffix...)
+			message := Message{Octets: octets, MediaType: MediaTypeJSON}
+			if tc.Binding == "cbor" {
+				message.MediaType = MediaTypeCBOR
+			}
 			c := newUnverifiedCase(t)
-			_, err := c.record(t, tc.message, 1)
+			_, err = c.record(t, message, 1)
 			require.Error(t, err)
 			notes := c.notes(t)
-			if !tc.noted {
+			if !tc.Noted {
 				require.Empty(t, notes)
 				closed, err := c.timeOut(t)
 				require.NoError(t, err)
@@ -146,17 +149,17 @@ func TestWhichRefusedRepliesAreNoted(t *testing.T) {
 				return
 			}
 			require.Len(t, notes, 1)
-			if tc.noDigest {
-				assert.Empty(t, notes[0].ReplyDigest)
+			if tc.Digest {
+				assert.Equal(t, digestBytes(message.Octets), notes[0].ReplyDigest)
 			} else {
-				assert.Equal(t, digestBytes(tc.message.Octets), notes[0].ReplyDigest)
+				assert.Empty(t, notes[0].ReplyDigest)
 			}
 		})
 	}
 
 	// A local error notes nothing.
 	c := newUnverifiedCase(t)
-	_, err := c.requester.RecordResponse(context.Background(), c.sent.RecordID, jsonReply(`{"reason":"x"}`), ResponderKeys{})
+	_, err = c.requester.RecordResponse(context.Background(), c.sent.RecordID, jsonReply(`{"reason":"x"}`), ResponderKeys{})
 	require.Error(t, err)
 	_, err = c.requester.RecordResponse(context.Background(), "unknown", jsonReply(`{"reason":"x"}`), responderKeys(c.responder, 1))
 	require.Error(t, err)
