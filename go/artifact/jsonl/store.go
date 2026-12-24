@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sync"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -56,6 +57,12 @@ type Store struct {
 	indexPath string
 	partial   bool
 	caughtUp  bool
+	// dirSynced reports whether parentDir(s.path) has been synced since the
+	// store was opened or since the last Purge rename.
+	dirSynced bool
+	// syncFile and syncDir are unexported seams for tests; nil uses (*os.File).Sync.
+	syncFile func(*os.File) error
+	syncDir  func(string) error
 }
 
 // New validates the namespace, trusted keys and options, then opens the file and builds
@@ -150,19 +157,83 @@ func readRawLine(r *bufio.Reader) ([]byte, error) {
 // Namespace returns the explicit storage scope.
 func (s *Store) Namespace() string { return s.config.Namespace() }
 
-// Init creates an empty file at s.path if it does not yet exist.
-// Calling Init on an existing file is a no-op.
+func (s *Store) doSyncFile(f *os.File) error {
+	if s.syncFile != nil {
+		return s.syncFile(f)
+	}
+	return f.Sync()
+}
+
+func (s *Store) doSyncDir(dir string) error {
+	if s.syncDir != nil {
+		return s.syncDir(dir)
+	}
+	return syncDir(dir)
+}
+
+func (s *Store) ensureDirSynced() error {
+	if s.dirSynced {
+		return nil
+	}
+	if err := s.doSyncDir(parentDir(s.path)); err != nil {
+		return err
+	}
+	s.dirSynced = true
+	return nil
+}
+
+func parentDir(path string) string {
+	return filepath.Dir(resolvePath(path))
+}
+
+func openForSync(path string) (*os.File, error) {
+	if runtime.GOOS == "windows" {
+		// Win32 FlushFileBuffers requires write access.
+		return os.OpenFile(path, os.O_RDWR, 0o644)
+	}
+	// Read-only outside Windows so confirming an already-held record succeeds
+	// on a read-only file.
+	return os.Open(path)
+}
+
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		// Windows cannot open a directory handle for FlushFileBuffers.
+		return nil
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+// Init creates an empty file at s.path if it does not yet exist, syncing the
+// newly created file on creation and syncing the resolved parent directory on
+// every call. Existing file contents are untouched.
 func (s *Store) Init(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f, err := os.OpenFile(s.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil
+		if !errors.Is(err, os.ErrExist) {
+			return err
 		}
-		return err
+	} else {
+		if err := s.doSyncFile(f); err != nil {
+			closeErr := f.Close()
+			_ = os.Remove(s.path)
+			return errors.Join(err, closeErr)
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(s.path)
+			return err
+		}
 	}
-	return f.Close()
+	// Always sync the directory on Init, even for an existing file, because an
+	// earlier run's directory sync may have failed.
+	s.dirSynced = false
+	return s.ensureDirSynced()
 }
 
 // Put persists an immutable record. Config.Prepare admits it,
@@ -212,7 +283,19 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 				return artifact.ErrPurged
 			}
 		}
-		return nil
+		// Sync the file (and directory if not yet synced by this Store) before
+		// returning so even a retry after an unsynced write or failed rollback
+		// is durable on return.
+		f, err := openForSync(s.path)
+		if err != nil {
+			return err
+		}
+		syncErr := s.doSyncFile(f)
+		closeErr := f.Close()
+		if syncErr != nil || closeErr != nil {
+			return errors.Join(syncErr, closeErr)
+		}
+		return s.ensureDirSynced()
 	}
 
 	data, err := jsonv2.Marshal(record)
@@ -224,12 +307,18 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = f.Close()
+		}
+	}()
 
-	offset, err := f.Seek(0, io.SeekEnd)
+	origOffset, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
 	}
+	offset := origOffset
 
 	// Terminate a torn last line first, so the new record starts its own line
 	// instead of merging into the damaged one and vanishing on the next open.
@@ -244,23 +333,44 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 			offset++
 		}
 	}
-	// Write data + newline as a single call to avoid a partial line on error.
+	// Write data + newline as a single call to avoid a partial line on error,
+	// then sync the file before returning so the appended line is durable.
 	line = append(append(line, data...), '\n')
 	if _, err := f.Write(line); err != nil {
-		return err
+		if truncErr := f.Truncate(origOffset); truncErr != nil {
+			return errors.Join(err, truncErr)
+		}
+		return errors.Join(err, s.doSyncFile(f))
 	}
+	if err := s.doSyncFile(f); err != nil {
+		if truncErr := f.Truncate(origOffset); truncErr != nil {
+			// The complete line remains on disk; index it (including lookup) so
+			// a retry or conflicting Put compares against disk and Find sees it
+			// after a successful retry.
+			s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+			s.order = append(s.order, record.CapsuleID)
+			if s.indexPath != "" {
+				s.caughtUp = false
+			}
+			return errors.Join(err, truncErr, s.lookup.Add(record.CapsuleID, record.Capsule, record.Class))
+		}
+		return errors.Join(err, s.doSyncFile(f))
+	}
+	closed = true
+	closeErr := f.Close()
+	dirErr := s.ensureDirSynced()
 
 	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
 	s.order = append(s.order, record.CapsuleID)
+	var catchUpErr error
 	if s.indexPath != "" {
 		// Scanned from where the index ends, so it never claims to cover a
 		// line it has not indexed.
 		s.caughtUp = false
-		if err := s.catchUp(); err != nil {
-			return err
-		}
+		catchUpErr = s.catchUp()
 	}
-	return s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)
+	lookupErr := s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)
+	return errors.Join(closeErr, dirErr, catchUpErr, lookupErr)
 }
 
 // InitIndex creates the file as Init does, then declares paths for this Store
@@ -433,9 +543,14 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	srcClosed := false
+	defer func() {
+		if !srcClosed {
+			_ = src.Close()
+		}
+	}()
 
-	dir := filepath.Dir(s.path)
+	dir := parentDir(s.path)
 	tmp, err := os.CreateTemp(dir, ".jsonl-rewrite-*")
 	if err != nil {
 		return err
@@ -517,7 +632,15 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	if err = w.Flush(); err != nil {
 		return err
 	}
+	if err = s.doSyncFile(tmp); err != nil {
+		return err
+	}
 	if err = tmp.Close(); err != nil {
+		return err
+	}
+	// Close src before os.Rename so Windows does not refuse replacing an open file.
+	srcClosed = true
+	if err = src.Close(); err != nil {
 		return err
 	}
 	if err = os.Rename(tmpPath, s.path); err != nil {
@@ -525,13 +648,17 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	}
 	s.index = newIndex
 	committed = true
+	s.dirSynced = false
+	dirErr := s.ensureDirSynced()
 	if s.indexPath != "" {
 		// The rewrite moved lines.
 		if err := s.forgetIndex(); err != nil {
-			return err
+			return errors.Join(dirErr, err)
 		}
 		s.caughtUp = false
-		return s.catchUp()
+		if err := s.catchUp(); err != nil {
+			return errors.Join(dirErr, err)
+		}
 	}
-	return nil
+	return dirErr
 }
