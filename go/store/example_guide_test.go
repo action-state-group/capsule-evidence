@@ -375,3 +375,43 @@ func ExampleBook_Respond() {
 	// history for "bob": policy_declined
 	// history for "": policy_declined
 }
+
+// Append one record to a book in a temporary directory, cut a checkpoint, build
+// a portable Evidence Bundle, and verify it with VerifyBundle.
+func ExampleBook_Bundle() {
+	ctx := context.Background()
+	dir, err := os.MkdirTemp("", "evidencebook-bundle")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	alice := openNode(ctx, dir, "alice", 1)
+	defer alice.book.Release()
+
+	rec, err := alice.book.Append(ctx, store.Entry{
+		RecordType:    "observation",
+		EpistemicType: store.ObservedEvent,
+		SubjectRef:    "order-17",
+		Payloads:      [][]byte{[]byte(`{"status":"approved"}`)},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	at, err := alice.book.Checkpoint(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	bundle, err := alice.book.Bundle(ctx, store.BundleRequest{Root: rec.RecordID, At: &at})
+	if err != nil {
+		log.Fatal(err)
+	}
+	verified, err := store.VerifyBundle(bundle.JSON)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("digest matches:", verified.Digest == bundle.Digest)
+	fmt.Println("records:", len(verified.Records), "fully verified:", verified.FullyVerified() == nil)
+	// Output:
+	// digest matches: true
+	// records: 3 fully verified: true
+}
