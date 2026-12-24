@@ -42,12 +42,14 @@ jobs:
       CLL_TS_ROOT: ${{ github.workspace }}/checkpointed-local-log/ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Internal runs float: each sibling is taken at its default branch head
-      # (no ref), and the resolved SHA is printed below.
-      - name: Check out the AAC corpus at its default branch head
+      # Internal runs float: a sibling is taken at its default branch head (no
+      # ref), AAC aside while it is held, and the resolved SHA is printed below.
+      - name: Check out the AAC corpus at the held commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
+          # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
+          ref: c3ca1bfb080f40abf6c17818cf3ba0006b12b2db
           path: agent-action-capsule
       - name: Check out CLL at its default branch head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
