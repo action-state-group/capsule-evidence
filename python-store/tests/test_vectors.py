@@ -13,7 +13,7 @@ from agent_action_capsule.evidence_request import verify_refusal_offline
 
 from capsule_evidence_store import _decide
 from capsule_evidence_store._time import parse_ns
-from capsule_evidence_store.request import MEDIA_TYPE_CBOR, MEDIA_TYPE_JSON, Message, parse_reply, read_request, \
+from capsule_evidence_store.request import MEDIA_TYPE_CBOR, MEDIA_TYPE_JSON, Message, parse_reply, read_recorded_request, \
     refusal_conforming
 from capsule_evidence_store.errors import InvalidError
 
@@ -47,7 +47,7 @@ def test_request_vectors(case):
     for message, digest in bindings:
         if digest:
             assert hashlib.sha256(message.octets).hexdigest() == digest
-        got = read_request(message)
+        got = read_recorded_request(message)
         if case["expect"]["well_formed"]:
             assert got.reason == "", f"{message.media_type}: refused {got.reason} ({got.why})"
         else:
@@ -125,7 +125,7 @@ def test_resolution_vectors():
             skipped += 1
             continue
         uniform = overrides.get("uniform_policy_declined", state["uniform_policy_declined"])
-        check = read_request(Message(case["request_json"].encode("utf-8"), MEDIA_TYPE_JSON))
+        check = read_recorded_request(Message(case["request_json"].encode("utf-8"), MEDIA_TYPE_JSON))
         if check.reason:
             got = check.reason
         else:

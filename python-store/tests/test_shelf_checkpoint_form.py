@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The shelf's runner writes -01 checkpoints and no other runner is changed by it (#977)."""
+"""The runner of a shelf log in the older format writes -01 checkpoints and no other runner is changed by it (#977)."""
 from __future__ import annotations
 
 import hashlib
@@ -29,7 +29,7 @@ def _record(key_id: str) -> CheckpointRecord:
                             prev_root="", key_id=key_id, timestamp="2026-12-18T00:00:00Z", signature="")
 
 
-def test_the_shelf_runner_signer_gets_the_01_commitment_and_another_signer_the_default(monkeypatch):
+def test_only_a_log_in_the_older_format_gets_the_01_commitment():
     seen = {}
 
     class Capture(shelf._RunnerSigner):
@@ -37,7 +37,11 @@ def test_the_shelf_runner_signer_gets_the_01_commitment_and_another_signer_the_d
             seen["shelf"] = cbor2.loads(payload)
             return b"statement"
 
-    mine = Capture(Ed25519Signer(hashlib.sha256(b"key").digest()))
+    key = Ed25519Signer(hashlib.sha256(b"key").digest())
+    new = Capture(key, older_format=False)
+    cll_runner.checkpoint_to_cose(_record(new.key_id), new, [PEAK])
+    assert seen["shelf"]["commitment"] == PEAK
+    mine = Capture(key, older_format=True)
     cll_runner.checkpoint_to_cose(_record(mine.key_id), mine, [PEAK])
     other = _Recorder()
     cll_runner.checkpoint_to_cose(_record("k"), other, [PEAK])

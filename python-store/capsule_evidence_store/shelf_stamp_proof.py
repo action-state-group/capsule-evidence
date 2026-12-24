@@ -21,7 +21,7 @@ from typing import Any
 from cll.checkpoint import core
 
 from . import shelf_facts
-from ._cll import Checkpoint, read_checkpoint
+from ._cll import LOG_FORMATS, Checkpoint, read_checkpoint
 from ._gojson import Ordered
 from .errors import CorruptError, InvalidError, NotFoundError
 from .shelf_handover import _NO_VALUE, _hex32, _list, _no_constant, _opening_from, _opening_value, _str, _uint, _unb64, \
@@ -177,7 +177,8 @@ def verify_stamp_proof(p: StampProof) -> VerifiedStampProof:
         raise bad("the inclusion proof is not hex digests")
     proof = core.InclusionProof(v, kind, size, leaf_index, *(tuple(values) for values in lists))
     entry = hashlib.sha256(p.fact).digest()
-    if not core.verify_inclusion(bytes.fromhex(shelf.root), shelf.tree_size, seq - 1, entry, proof):
+    if not any(core.verify_inclusion(bytes.fromhex(shelf.root), shelf.tree_size, seq - 1, entry, proof,
+                                     leaf_format=log_format) for log_format in LOG_FORMATS):
         raise bad("the fact's entry is not included under the shelf checkpoint")
     return VerifiedStampProof(f, book, shelf, book.key_id)
 

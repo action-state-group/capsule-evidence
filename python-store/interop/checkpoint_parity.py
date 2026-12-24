@@ -135,26 +135,17 @@ def sign(protected: bytes, payload: bytes, *, unprotected=None, tag: int | None 
 
 
 def base_book(form_04: bool = False):
-    """Two checkpoints of one log, in the form the store writes (-01: the commitment a CBOR
-    array of peaks, the consistency proof a map), or with ``form_04`` in the -04 form
-    checkpointed-local-log 0.18 writes by default (the peaks concatenated)."""
-    real = _cll.encode_checkpoint_claims
-    if form_04:
-        _cll.encode_checkpoint_claims = lambda *a, **k: cose_wire.encode_checkpoint_claims(*a, **{**k, "legacy": False})
-    try:
-        return _base_book()
-    finally:
-        _cll.encode_checkpoint_claims = real
-
-
-def _base_book():
+    """Two checkpoints of one log in the older format (-01: the commitment a CBOR array of
+    peaks, the consistency proof a map), or with ``form_04`` in the new one (the peaks
+    concatenated)."""
     clock = [datetime(2026, 10, 12, tzinfo=timezone.utc)]
 
     def now():
         clock[0] += timedelta(seconds=1)
         return clock[0]
 
-    book = eb.Book("parity", "parity-operator", signer=LOG_KEY, log_id="parity-log", log_key=LOG_KEY, now=now)
+    book = eb.Book("parity", "parity-operator", signer=LOG_KEY, now=now, substrate=_cll.CLLSubstrate(
+        "parity-log", LOG_KEY, _cll.LOG_FORMAT_NEW if form_04 else _cll.LOG_FORMAT_OLDER))
     book.append(eb.Entry("observation", eb.OBSERVED_EVENT))
     first = book.checkpoint()
     book.append(eb.Entry("observation", eb.OBSERVED_EVENT))
@@ -193,6 +184,12 @@ def mutations_04(label: str, cp) -> dict[str, bytes]:
         out[f"{label}-claims-04-{name}"] = sign(cbor2.dumps(prot), canonical(changed))
 
     case("commitment-one-byte-short", dict(claims, commitment=claims["commitment"][:-1]))
+    if claims["prev_commitment"]:
+        proof = claims["consistency_proof"]
+        case("consistency-proof-missing", {k: v for k, v in claims.items() if k != "consistency_proof"})
+        case("consistency-proof-of-another-commitment", dict(claims, consistency_proof=proof[:-1] + bytes([proof[-1] ^ 1])))
+    else:
+        case("first-with-consistency-proof", dict(claims, consistency_proof=b"\x84\x00\x01\x80\x80"))
     case("commitment-extra-peak", dict(claims, commitment=claims["commitment"] + b"\x00" * 32))
     if claims["prev_commitment"]:
         old = cbor2.dumps([claims["prev_commitment"][i:i + 32] for i in range(0, len(claims["prev_commitment"]), 32)])

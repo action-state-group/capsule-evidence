@@ -20,12 +20,13 @@ from datetime import datetime
 
 import io
 import struct
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import cbor2
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from agent_action_capsule.evidence_request import encode_cll_consistency_proof, encode_cll_inclusion_proof
+from agent_action_capsule.interop_profile.cll import consistency_failure
 from cll.checkpoint import core
 from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE, encode_checkpoint_claims
 from cll.checkpoint.emit import CheckpointRecord
@@ -36,6 +37,11 @@ from .errors import CorruptError, InvalidError, NotCoveredError
 from .signer import Signer, key_id, sign1
 
 SUBSTRATE_KIND_CLL = "cll"
+#: The two formats of a log. One log has one, from its first entry on (profile P-75): the older
+#: leaf with the -01 checkpoint claims, or the CLL -04 leaf with the -04 claims.
+LOG_FORMAT_OLDER = core.LEAF_FORMAT_CLL02
+LOG_FORMAT_NEW = core.LEAF_FORMAT_MMR01
+LOG_FORMATS = core.LEAF_FORMATS
 _COSE_ALG_EDDSA = -8
 _COSE_ALG_ED25519 = -19  # RFC 9864, the fully specified identifier; -03 §4.1: a verifier MUST verify it
 _COSE_SIGN1_TAG = 18
@@ -341,12 +347,21 @@ def _read(statement: bytes) -> Checkpoint:
         # checkpointed-local-log 0.18 (-04) forbids mixing the two forms in one statement.
         if prev_form != form:
             raise _Refused(f"the commitment is in the {form} form and the previous commitment in the {prev_form} form")
-    # The consistency relation at equal sizes is equality. At a greater size
-    # it is checked with the proof conveyed beside the checkpoint (profile
-    # §6.2.1 cll-consistency-proof), never with a consistency_proof claim:
-    # -01 defines none, so the claim is ignored.
+    # The consistency relation at equal sizes is equality.
     if prev_size == log_size and prev_peaks != peaks:
         raise _Refused("equal sizes carry different commitments")
+    # At a greater size a -04 checkpoint proves it with its own consistency_proof claim
+    # (-04 §4.4 steps 6 to 8). -01 defines no such claim, so there it is ignored.
+    if form == "-04":
+        if 0 < prev_size < log_size:
+            proof = claims.get("consistency_proof")
+            if not isinstance(proof, bytes):
+                raise _Refused("consistency_proof is absent or is not a byte string")
+            failure = consistency_failure(prev_peaks, peaks, proof, (prev_size, log_size))
+            if failure:
+                raise _Refused(f"consistency_proof: {failure}")
+        elif "consistency_proof" in claims:
+            raise _Refused("consistency_proof is present where the log did not grow from an earlier checkpoint")
     issued = parse_rfc3339_ns(issued_at)
     if issued is None:
         raise _Refused(f"issued_at {issued_at!r} is not an RFC 3339 date-time")
@@ -397,6 +412,23 @@ def signed_octets(statement: bytes) -> tuple[bytes, bytes]:
     return protected, payload
 
 
+def _log_format(value: str) -> str:
+    if value not in LOG_FORMATS:
+        raise InvalidError(f"unknown log format {value!r}")
+    return value
+
+
+def format_of(first: Checkpoint, record_ids: Sequence[str]) -> str:
+    """The format of the log whose first stored checkpoint is ``first`` and
+    whose entries are ``record_ids``: the one under which they give its peaks."""
+    if first.entries <= len(record_ids):
+        for log_format in LOG_FORMATS:
+            nodes = tree_of(log_format, [bytes.fromhex(r) for r in record_ids[:first.entries]])
+            if [nodes.node(p) for p in core.peaks(first.tree_size)] == list(first.peaks):
+                return log_format
+    raise CorruptError(f"stored checkpoint {first.id} does not match the log in any known format")
+
+
 class _Nodes:
     def __init__(self) -> None:
         self.hashes: list[bytes] = []
@@ -411,19 +443,53 @@ class _Nodes:
         self.hashes.extend(hashes)
 
 
+def tree_of(log_format: str, entries: Sequence[bytes]) -> _Nodes:
+    """The MMR of a log in ``log_format`` over ``entries``."""
+    nodes = _Nodes()
+    for entry in entries:
+        core.add_leaf(nodes, core.leaf_for(log_format, nodes.size(), entry))
+    return nodes
+
+
+def tree_with_root(cp: Checkpoint, entries: Sequence[bytes]) -> _Nodes | None:
+    """The MMR over ``entries`` in the format under which it has ``cp``'s root
+    at ``cp``'s size, or None when it has it under neither. The two leaves
+    hash inputs of different lengths, so one log cannot pass as the other's."""
+    for log_format in LOG_FORMATS:
+        nodes = tree_of(log_format, entries)
+        if cp.tree_size <= nodes.size() and \
+                core.root_from_peaks([nodes.node(p) for p in core.peaks(cp.tree_size)]).hex() == cp.root:
+            return nodes
+    return None
+
+
 class CLLSubstrate:
     """A Checkpointed Local Log named ``log_id`` whose checkpoints
-    ``checkpoint_key`` signs; it may differ from the book's signer."""
+    ``checkpoint_key`` signs; it may differ from the book's signer.
+    ``log_format`` is the format a log with no entry yet starts in."""
 
-    def __init__(self, log_id: str, checkpoint_key: Signer):
+    def __init__(self, log_id: str, checkpoint_key: Signer, log_format: str = LOG_FORMAT_NEW):
         if not validate_identifier(log_id):
             raise InvalidError(f"log id {log_id!r} is not a CLL identifier")
         self.log_id = log_id
         self._key = checkpoint_key
+        self._format = _log_format(log_format)
         self._nodes = _Nodes()
         self._leaf_sizes: list[int] = []  # the MMR size after each leaf
         self._ids: list[str] = []
         self._latest: Checkpoint | None = None
+
+    @property
+    def log_format(self) -> str:
+        """The format of this log, one of :data:`LOG_FORMATS`."""
+        return self._format
+
+    def continue_in(self, log_format: str) -> None:
+        """Take the format a stored log was started in, before its entries are
+        appended again. A log that holds entries keeps its own."""
+        if self._ids and log_format != self._format:
+            raise CorruptError(f"log {self.log_id} is in the format {self._format}, not {log_format}")
+        self._format = _log_format(log_format)
 
     @property
     def size(self) -> int:
@@ -449,7 +515,7 @@ class CLLSubstrate:
             raise InvalidError(f"record id {record_id!r} is not hex") from None
         if len(value) != 32 or value.hex() != record_id:
             raise InvalidError(f"record id {record_id!r} is not 64 lowercase hex characters")
-        core.add_leaf(self._nodes, core.leaf_hash(value))
+        core.add_leaf(self._nodes, core.leaf_for(self._format, self._nodes.size(), value))
         self._leaf_sizes.append(self._nodes.size())
         self._ids.append(record_id)
 
@@ -484,14 +550,12 @@ class CLLSubstrate:
             prev_size=prev.tree_size if prev else 0, prev_root=prev.root if prev else "", key_id=key_id(self._key),
             timestamp=rfc3339_nano(truncate_ms(now)), signature="",
         )
-        # The -01 claim form (legacy=True): agent-action-capsule's evidence-request checks read only
-        # that form, and a book's checkpoints are handed to them (history_card/2). The default -04
-        # form of checkpointed-local-log 0.18 would fail their checkpoint_invalid check.
+        # A log keeps the claim form it was started with: -01 in the older format, -04 in the new one.
         claims = encode_checkpoint_claims(
             record, peaks,
             prev_peak_hashes=list(prev.peaks) if prev else None,
             consistency_proof=core.consistency_proof(self._nodes, prev.tree_size, size) if prev else None,
-            legacy=True,
+            legacy=self._format == LOG_FORMAT_OLDER,
         )
         protected = {1: _COSE_ALG_EDDSA, 3: CLL_CHECKPOINT_CONTENT_TYPE, 4: self._key.public_key(),
                      15: {1: self.log_id, 2: self.log_id}}

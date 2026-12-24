@@ -39,6 +39,15 @@ class Store(Protocol):
 
     def checkpoints(self) -> list[bytes]: ...
 
+    def put_log_format(self, log_format: str) -> None:
+        """Keep the format of the book's log. Called once, before the first record is stored."""
+        ...
+
+    def log_format(self) -> str | None:
+        """The kept format, or None when none was ever kept: the log is then in the
+        older format, the only one before stores kept it."""
+        ...
+
     def close(self) -> None: ...
 
 
@@ -48,6 +57,15 @@ class MemoryStore:
     def __init__(self) -> None:
         self._records: dict[str, StoredRecord] = {}
         self._checkpoints: list[bytes] = []
+        self._log_format: str | None = None
+
+    def put_log_format(self, log_format: str) -> None:
+        if self._log_format not in (None, log_format):
+            raise CorruptError(f"the log is kept as {self._log_format}, not {log_format}")
+        self._log_format = log_format
+
+    def log_format(self) -> str | None:
+        return self._log_format
 
     def put_record(self, record: StoredRecord) -> None:
         existing = self._records.get(record.record_id)
@@ -77,7 +95,7 @@ def _b64(data: bytes) -> str:
 
 class FileStore(MemoryStore):
     """Two append-only JSONL journals in ``directory``: ``records.jsonl`` and
-    ``checkpoints.jsonl``, readable only by their owner. A torn final line left
+    ``checkpoints.jsonl``, and the log's format in ``log.json``, readable only by their owner. A torn final line left
     by a crash is truncated; a malformed complete line is corruption. The
     journals are this package's own format, not Go's ``FileStore``'s: a
     record line also carries its payloads, and a checkpoint line only its
@@ -88,8 +106,45 @@ class FileStore(MemoryStore):
         self._broken = False
         root = Path(directory)
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._format_path = root / "log.json"
+        self._log_format = self._load_format()
         self._record_file = self._open(root / "records.jsonl", self._load_record)
         self._checkpoint_file = self._open(root / "checkpoints.jsonl", self._load_checkpoint)
+
+    def _load_format(self) -> str | None:
+        try:
+            raw = self._format_path.read_bytes()
+        except FileNotFoundError:
+            return None
+        try:
+            value = json.loads(raw)["log_format"]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise CorruptError(f"{self._format_path.name}: {exc}") from None
+        if not isinstance(value, str):
+            raise CorruptError(f"{self._format_path.name}: log_format is not a text")
+        return value
+
+    def put_log_format(self, log_format: str) -> None:
+        kept = self._log_format
+        super().put_log_format(log_format)
+        if kept is not None:
+            return
+        # Whole or absent after a crash: written beside, then renamed over.
+        partial = self._format_path.with_name(self._format_path.name + ".partial")
+        try:
+            with os.fdopen(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as file:
+                file.write(json.dumps({"log_format": log_format}).encode("utf-8") + b"\n")
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(partial, self._format_path)
+            directory = os.open(self._format_path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        except BaseException:
+            self._log_format = None
+            raise
 
     def _load_record(self, line: dict) -> None:
         MemoryStore.put_record(self, StoredRecord(

@@ -34,7 +34,7 @@ def signed(log, prev, size: int, peaks: list[bytes], at) -> "eb.Checkpoint":
         timestamp=_cll.rfc3339_nano(_cll.truncate_ms(at)), signature="")
     claims = _cll.encode_checkpoint_claims(
         record, peaks, prev_peak_hashes=list(prev.peaks),
-        consistency_proof=None, legacy=True)
+        consistency_proof=None, legacy=getattr(log, "log_format", _cll.LOG_FORMAT_NEW) == _cll.LOG_FORMAT_OLDER)
     protected = {1: _cll._COSE_ALG_EDDSA, 3: _cll.CLL_CHECKPOINT_CONTENT_TYPE, 4: log._key.public_key(),
                  15: {1: log.log_id, 2: log.log_id}}
     return _cll.read_checkpoint(sign1(log._key, protected, cbor2.dumps(claims, canonical=True)))
