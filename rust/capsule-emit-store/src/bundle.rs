@@ -353,7 +353,9 @@ pub(crate) fn strict_header(raw: &Value) -> Result<Map<String, Value>, String> {
 /// keys that differ only by case, and one any verifier claim fails; a claim
 /// that is "withheld" or "unverified" is reported in `claims` and
 /// `findings`, and [`VerifiedBundle::fully_verified`] says whether
-/// everything passed.
+/// those claims passed. It does not require signed records: an unsigned or
+/// unresolved one is named in `findings` as `producer_signature_unclaimed`
+/// or `producer_signature_unchecked`.
 ///
 /// A bundle in which a record's producer signature fails is refused, by the
 /// strict verifier's record signature check (a record that is unsigned, or

@@ -753,7 +753,9 @@ type VerifiedBundle struct {
 	Findings   []string
 	// Claims is each of the three verifier claims' status ("pass",
 	// "withheld", "unverified", ...). VerifyBundle refuses only "fail";
-	// FullyVerified reports whether everything passed.
+	// FullyVerified reports whether all three passed. Record signatures are
+	// not one of them: an unsigned or unresolved record is named in Findings
+	// as producer_signature_unclaimed or producer_signature_unchecked.
 	Claims BundleClaims
 }
 
@@ -765,7 +767,8 @@ type BundleClaims struct {
 }
 
 // FullyVerified returns nil only when all three claims passed and every
-// record's capsule verified. VerifyBundle accepts a bundle whose claims are
+// record's capsule verified. It does not require signed records: read
+// Findings for that. VerifyBundle accepts a bundle whose claims are
 // "withheld" or "unverified" (nothing in it is false); a caller that treats
 // the bundle as proof of what it answers must also require this.
 func (v VerifiedBundle) FullyVerified() error {

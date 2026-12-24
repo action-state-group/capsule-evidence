@@ -3,7 +3,6 @@ package store
 import (
 	"encoding/json"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -46,6 +45,8 @@ func TestVerifyBundleNamesUnsignedAndUncheckedRecords(t *testing.T) {
 	require.NoError(t, err)
 	var tree map[string]any
 	require.NoError(t, json.Unmarshal(data, &tree))
+	signed, err := VerifyBundle(data)
+	require.NoError(t, err)
 	record := tree["records"].([]any)[0].(map[string]any)
 	id := record["capsule_id"].(string)
 	delete(record, "signature")
@@ -54,13 +55,30 @@ func TestVerifyBundleNamesUnsignedAndUncheckedRecords(t *testing.T) {
 	require.NoError(t, err)
 	verified, err := VerifyBundle(unsigned)
 	require.NoError(t, err)
-	assert.Contains(t, verified.Findings, "producer_signature_unclaimed:"+id)
+	assert.Equal(t, append(signed.Findings, "producer_signature_unclaimed:"+id), verified.Findings)
 	require.NoError(t, verified.FullyVerified())
 
-	mldsa, _, _ := mldsaDefaultBundle(t)
+	// One unchecked finding a record, in record order; none under the key.
+	mldsa, _, public := mldsaDefaultBundle(t)
 	verified, err = VerifyBundle(mldsa)
 	require.NoError(t, err)
-	assert.True(t, slices.ContainsFunc(verified.Findings, func(f string) bool {
-		return strings.HasPrefix(f, "producer_signature_unchecked:")
-	}), "%v", verified.Findings)
+	want := []string{}
+	for _, record := range verified.Records {
+		want = append(want, "producer_signature_unchecked:"+record.RecordID)
+	}
+	require.NotEmpty(t, want)
+	assert.Equal(t, want, signatureFindings(verified))
+	verified, err = VerifyBundleWithKeys(mldsa, public)
+	require.NoError(t, err)
+	assert.Empty(t, signatureFindings(verified))
+}
+
+func signatureFindings(verified VerifiedBundle) []string {
+	var out []string
+	for _, finding := range verified.Findings {
+		if strings.HasPrefix(finding, "producer_signature_") {
+			out = append(out, finding)
+		}
+	}
+	return out
 }

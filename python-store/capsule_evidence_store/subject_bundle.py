@@ -219,7 +219,8 @@ class VerifiedBundle:
 
     def fully_verified(self) -> None:
         """Raise unless all three claims passed and every record's capsule
-        verified (Go ``FullyVerified``)."""
+        verified (Go ``FullyVerified``). It does not require signed records:
+        ``findings`` names an unsigned or unresolved one."""
         for name, key in (("graph closure", "graph_closure"), ("interval coverage", "interval_coverage"),
                           ("per-record membership", "per_record_membership")):
             if self.claims.get(key) != "pass":
