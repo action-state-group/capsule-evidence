@@ -369,7 +369,8 @@ capsulectl verify --bundle BUNDLE.json
 log up to the latest checkpoint, **with the originals of the root and the records
 it cites** (to `--closure-depth`, default 2), and appends a Capsule recording the
 disclosure. Every other record travels as a record that proves membership,
-without originals, and `payloads_mode` then reads `selected`. (Only `agent_input` and `agent_output` originals that are still
+without originals, and `payloads_mode` reads `selected` when that leaves out an
+`agent_input` or `agent_output` that `--suppress` does not already withhold. (Only `agent_input` and `agent_output` originals that are still
 held are carried, and never those of earlier disclosure records.) Writing the
 file sends nothing. Before it leaves the machine, have the person review the
 file itself, and get their yes to sending it; list what it opens with:

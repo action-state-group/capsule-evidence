@@ -148,7 +148,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 		return nil, InputError("--payloads none cannot be combined with disclosure")
 	}
 	if options.Payloads == "all" && len(options.Withhold) != 0 {
-		return nil, InputError("--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected")
+		return nil, errWithholdWithAll()
 	}
 	if options.ProducerKey != nil && len(options.ProducerKey) != ed25519.PublicKeySize {
 		return nil, InputError("producer key must be a 32-byte Ed25519 public key")
@@ -196,6 +196,10 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	return bundle, nil
 }
 
+func errWithholdWithAll() error {
+	return InputError("--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected")
+}
+
 // citationClosure is the root and the records it cites to the bundle's
 // closure depth, by AAC's own walk: a producer-selected build carries exactly
 // those records.
@@ -235,6 +239,10 @@ func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte
 			return "", nil, fmt.Errorf("checkpointed record %s is unavailable: %w", ids[i], err)
 		}
 		records[ids[i]] = record
+	}
+	if payloads == "all" && len(options.Withhold) != 0 {
+		// A plugin reaches this function without AssembleBundle's refusal.
+		return "", nil, errWithholdWithAll()
 	}
 	requested := payloads
 	// A disclosure capsule's input says what was disclosed to someone. A

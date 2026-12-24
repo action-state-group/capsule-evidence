@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
@@ -57,6 +58,22 @@ func TestDiscloseCarriesOnlyTheCitationClosure(t *testing.T) {
 			})
 		}
 	}
+
+	// With both members suppressed, what is left out beyond the closure is
+	// nothing the claim covers.
+	both, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: first, ClosureDepth: 2, Payloads: "all", WithDisclosure: true, Suppress: map[string]bool{"agent_input": true, "agent_output": true}})
+	require.NoError(t, err)
+	assert.Equal(t, "all", both["completeness"].(map[string]interface{})["payloads_mode"])
+
+	// A plugin's Disclosures call gets no "all" claim beside a withheld record.
+	var leaves [][]byte
+	for _, record := range records {
+		value, err := hex.DecodeString(record.CapsuleID)
+		require.NoError(t, err)
+		leaves = append(leaves, value)
+	}
+	_, _, err = Disclosures(t.Context(), store, leaves, "all", BundleOptions{Withhold: map[string]bool{first: true}})
+	require.ErrorIs(t, err, ErrInput)
 
 	// --suppress still withholds a member type inside the closure.
 	bundle, err := AssembleBundle(t.Context(), store, log, profile.LogID, BundleOptions{Root: second, ClosureDepth: 2, Payloads: "selected", WithDisclosure: true, Suppress: map[string]bool{"agent_input": true}})
