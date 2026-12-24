@@ -24,8 +24,9 @@ var baseMembers = map[string]bool{
 }
 
 // computeMemberNamePattern admits dotted names such as
-// `org.agentactioncapsule.otel` and `ext.otel.span_time`.
-var computeMemberNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`)
+// `org.agentactioncapsule.otel` and `ext.otel.span_time`, with a hyphen only
+// between characters of a segment, as in `x-judgment-v1`.
+var computeMemberNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(-[a-z0-9_]+)*(\.[a-z][a-z0-9_]*(-[a-z0-9_]+)*)*$`)
 
 // baseComputeMembers are the compute_attestation members this library writes
 // itself. A ComputeAttestation member may not use them.
@@ -38,7 +39,7 @@ var baseComputeMembers = map[string]bool{
 // compute_attestation built so far and returns its decoded value.
 func computeMemberValue(member Extension, compute map[string]any) (any, error) {
 	if !computeMemberNamePattern.MatchString(member.Name) {
-		return nil, fmt.Errorf("compute member name %q must be dot-separated lowercase segments of letters, digits and underscores", member.Name)
+		return nil, fmt.Errorf("compute member name %q must be dot-separated lowercase segments of letters, digits and underscores, with single hyphens between them", member.Name)
 	}
 	if baseComputeMembers[member.Name] {
 		return nil, fmt.Errorf("compute member %q is a base compute_attestation member", member.Name)
