@@ -150,20 +150,23 @@ func TestHealUserRootHealsEveryWritableDirectoryAtOnce(t *testing.T) {
 
 func TestHealUserRootOwnership(t *testing.T) {
 	home, _, _ := dealHome(t, "")
-
-	// A root-owned directory under a non-root process is refused.
 	require.NoError(t, os.Chmod(home, 0o775))
 	seam(t, &healOwner, func(*unix.Stat_t) int { return 0 })
-	h := healUserRoot(home)
-	assert.Equal(t, "refused", h.State)
-	assert.Contains(t, h.Error, "not owned by this process's user")
-	assert.Contains(t, h.Error, "chmod go-w", "the refusal keeps the walk's fix")
-	assert.Equal(t, uint32(0o775), modeOf(t, home))
+
+	// A root-owned directory under a non-root process is refused. A root
+	// process owns it, so only the case below applies to it.
+	if os.Geteuid() != 0 {
+		h := healUserRoot(home)
+		assert.Equal(t, "refused", h.State)
+		assert.Contains(t, h.Error, "not owned by this process's user")
+		assert.Contains(t, h.Error, "chmod go-w", "the refusal keeps the walk's fix")
+		assert.Equal(t, uint32(0o775), modeOf(t, home))
+	}
 
 	// Root-owned under a root process (the Muse case) heals.
 	gid := os.Getgid()
 	seam(t, &healProcess, func() (int, int, []int) { return 0, gid, nil })
-	h = healUserRoot(home)
+	h := healUserRoot(home)
 	require.Equal(t, "healed", h.State, h.Error)
 	assert.Equal(t, uint32(0o755), modeOf(t, home))
 }
@@ -175,6 +178,9 @@ func TestHomeDepthForRoot(t *testing.T) {
 }
 
 func TestHealUserRootRefusesASharedHome(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+	}
 	home, _, _ := dealHome(t, "")
 	require.NoError(t, unix.Chmod(home, 0o1775))
 	h := healUserRoot(home)
@@ -249,6 +255,9 @@ func TestHealUserRootJudgesWhatItOpens(t *testing.T) {
 	}
 	for name, swap := range cases {
 		t.Run(name, func(t *testing.T) {
+			if os.Geteuid() == 0 && strings.Contains(name, "setgid") {
+				t.Skip("root bypasses the non-root setgid group check")
+			}
 			home, _, _ := dealHome(t, "")
 			lib := filepath.Join(home, ".local", "lib")
 			require.NoError(t, os.Chmod(lib, 0o775))
@@ -270,6 +279,9 @@ func TestHealUserRootJudgesWhatItOpens(t *testing.T) {
 }
 
 func TestHealUserRootKeepsSetgid(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses the non-root setgid group check")
+	}
 	home, _, _ := dealHome(t, "")
 	chmodOwnGroup(t, home, 0o2770)
 	// The directory's group is not one this non-root process is in.

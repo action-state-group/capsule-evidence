@@ -279,7 +279,24 @@ func bundleAssessment(value map[string]interface{}, env *assessEnv) (verdict, pa
 const (
 	CheckedAgainstChecks = "aac-strict"
 	CheckedAgainstDraft  = "draft-mih-zhang-agent-disclosure-bundle-03"
+	// LeafFormatDraft is named instead for a bundle that states the leaf format
+	// of its log or of the parent log, which the earlier drafts do not define.
+	LeafFormatDraft = "draft-mih-zhang-agent-disclosure-bundle-05"
 )
+
+func checkedAgainstDraft(bundle map[string]interface{}) string {
+	certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
+	if _, stated := certificate["leaf"]; stated {
+		return LeafFormatDraft
+	}
+	extensions, _ := bundle["extensions"].(map[string]interface{})
+	witness, _ := extensions["parent-log-witness/v1"].(map[string]interface{})
+	parent, _ := witness["parent"].(map[string]interface{})
+	if _, stated := parent["leaf"]; stated {
+		return LeafFormatDraft
+	}
+	return CheckedAgainstDraft
+}
 
 // bundleOptions are the AAC verifier options verify --bundle uses, before the
 // caller's keys (assessEnv.options).
@@ -443,7 +460,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	}
 	report := map[string]any{
 		"verdict":               verdict,
-		"checked_against":       map[string]string{"checks": CheckedAgainstChecks, "bundle_draft": CheckedAgainstDraft},
+		"checked_against":       map[string]string{"checks": CheckedAgainstChecks, "bundle_draft": checkedAgainstDraft(value)},
 		"bundle_digest":         digest,
 		"record_identity":       records,
 		"graph_closure":         claim(result.GraphClosure),
