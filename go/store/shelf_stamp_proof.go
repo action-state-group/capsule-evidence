@@ -117,7 +117,7 @@ func VerifyStampProof(p StampProof) (VerifiedStampProof, error) {
 	}
 	entry := sha256.Sum256(p.Fact)
 	proof := mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: witness, PeaksLeft: left, PeaksRight: right}
-	if !mmr.VerifyInclusion(root, shelf.TreeSize, p.Inclusion.Seq-1, entry[:], proof) {
+	if !verifyInclusionAnyFormat(root, shelf.TreeSize, p.Inclusion.Seq-1, entry[:], proof) {
 		return bad("the fact's entry is not included under the shelf checkpoint")
 	}
 	return VerifiedStampProof{Fact: f, BookCheckpoint: book, ShelfCheckpoint: shelf, KeyID: book.KeyID}, nil
