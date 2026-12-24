@@ -835,7 +835,7 @@ func TestCommitmentFindCancelledWaitingForThePinLock(t *testing.T) {
 	left, err := os.ReadDir(pins)
 	require.NoError(t, err)
 	for _, f := range left {
-		assert.NotContains(t, f.Name(), ".json", "no pin is written")
+		assert.False(t, strings.HasSuffix(f.Name(), ".json"), "a pin was written: %s", f.Name())
 	}
 }
 
@@ -911,7 +911,7 @@ func TestCommitmentFindCancelledReportsNoVerdict(t *testing.T) {
 				left, err := os.ReadDir(pins)
 				require.NoError(t, err)
 				for _, f := range left {
-					assert.NotContains(t, f.Name(), ".json", "no pin is written")
+					assert.False(t, strings.HasSuffix(f.Name(), ".json"), "a pin was written: %s", f.Name())
 				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("commitment find did not end when its context was cancelled")
