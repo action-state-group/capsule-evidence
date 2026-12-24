@@ -492,13 +492,16 @@ func TestStoresKeepAnUnreadableStatementUnderAHeldID(t *testing.T) {
 	} {
 		held, err := open(t.TempDir())
 		require.NoError(t, err, name)
-		for _, cp := range []Checkpoint{stated[0], bad, bad, stated[0]} {
+		empty := stated[0]
+		empty.Statement = nil
+		for _, cp := range []Checkpoint{stated[0], bad, bad, stated[0], empty, empty} {
 			require.NoError(t, held.PutCheckpoint(ctx, cp), name)
 		}
 		got, err := held.Checkpoints(ctx)
 		require.NoError(t, err, name)
-		require.Len(t, got, 2, name)
+		require.Len(t, got, 3, name)
 		assert.Equal(t, bad.Statement, got[1].Statement, name)
+		assert.Empty(t, got[2].Statement, name)
 		require.NoError(t, held.Release(), name)
 	}
 }

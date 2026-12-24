@@ -684,9 +684,7 @@ func checkpointKey(cp Checkpoint) string {
 		if content, ok := signedContent(cp.Statement); ok {
 			return cp.ID + ":" + strings.TrimPrefix(digestBytes(content), "sha256:")
 		}
-		if len(cp.Statement) > 0 {
-			return cp.ID + ":raw:" + strings.TrimPrefix(digestBytes(cp.Statement), "sha256:")
-		}
+		return cp.ID + ":raw:" + strings.TrimPrefix(digestBytes(cp.Statement), "sha256:")
 	}
 	return cp.ID
 }
