@@ -8,6 +8,7 @@ import { makeRecord, utf8 } from "./fixture.js";
 // What was synced, "file" or "dir", and the kind to fail once.
 const sync = vi.hoisted(() => ({
   calls: [] as string[],
+  directories: new Set<number>(),
   fail: undefined as string | undefined,
   failTruncate: false,
 }));
@@ -17,7 +18,9 @@ vi.mock("node:fs", async (importOriginal) => {
   return {
     ...real,
     fsyncSync: (fd: number): void => {
-      const kind = real.fstatSync(fd).isDirectory() ? "dir" : "file";
+      const stats = real.fstatSync(fd);
+      const kind = stats.isDirectory() ? "dir" : "file";
+      if (kind === "dir") sync.directories.add(stats.ino);
       sync.calls.push(kind);
       if (sync.fail === kind) {
         sync.fail = undefined;
@@ -310,9 +313,19 @@ describe("JsonlArtifactStore", () => {
       const s = new JsonlArtifactStore(`${root}/link/../a.jsonl`, "test", [
         trusted,
       ]);
+      sync.directories.clear();
       await s.init();
       await s.put(record);
-      await s.purge(record.capsuleId);
+      // link/.. read as root would now put the rewrite where it cannot be.
+      fs.chmodSync(root, 0o555);
+      try {
+        await s.purge(record.capsuleId);
+      } finally {
+        fs.chmodSync(root, 0o755);
+      }
+      expect([...sync.directories]).toEqual([
+        fs.statSync(path.join(root, "real")).ino,
+      ]);
       expect(fs.readdirSync(path.join(root, "real")).sort()).toEqual([
         "a.jsonl",
         "sub",

@@ -155,14 +155,29 @@ def test_a_held_record_in_a_read_only_file_is_confirmed(tmp_path, synced):
     store.put(record)
 
 
-def test_purge_and_the_sync_follow_a_symlink_before_dot_dot(tmp_path, synced):
+def test_purge_and_the_sync_follow_a_symlink_before_dot_dot(tmp_path, monkeypatch):
     (tmp_path / "real" / "sub").mkdir(parents=True)
     os.symlink(tmp_path / "real" / "sub", tmp_path / "link")
     record = conformance._record(VECTORS, "basic")
     path = os.path.join(tmp_path, "link", "..", "a.jsonl")  # real/a.jsonl
     store = jsonl.JsonlArtifactStore(path, "ns", [TRUSTED])
+    directories = []
+    real_fsync = jsonl._fsync
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            directories.append(os.fstat(fd).st_ino)
+        real_fsync(fd)
+
+    monkeypatch.setattr(jsonl, "_fsync", fsync)
     store.init()
     store.put(record)
-    store.purge(record.capsule_id)
+    # link/.. read as tmp_path would now put the rewrite where it cannot be.
+    os.chmod(tmp_path, 0o555)
+    try:
+        store.purge(record.capsule_id)
+    finally:
+        os.chmod(tmp_path, 0o755)
+    assert set(directories) == {os.stat(tmp_path / "real").st_ino}
     assert sorted(os.listdir(tmp_path / "real")) == ["a.jsonl", "sub"]
     assert sorted(os.listdir(tmp_path)) == ["link", "real"]
