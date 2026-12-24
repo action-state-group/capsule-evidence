@@ -376,6 +376,10 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 	if err != nil {
 		return Record{}, err
 	}
+	// An outcome left pending counts.
+	if err := b.flushPendingLocked(ctx); err != nil {
+		return Record{}, err
+	}
 	if b.outcomeRecordedLocked(requestRecordID) {
 		return Record{}, fmt.Errorf("%w: an outcome is already recorded for request %s", ErrInvalid, sent.digest)
 	}

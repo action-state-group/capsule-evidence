@@ -182,3 +182,28 @@ func TestAPendingNoteStillKeepsTheRequestFromClosingAsAbsent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, RecordTypeReplyUnverifiedClose, closure.Header.RecordType)
 }
+
+// A closing record left pending is committed before a later reply looks for an
+// outcome, so a request never gets two.
+func TestAReplyAfterAPendingCloseIsRefused(t *testing.T) {
+	ctx := context.Background()
+	responder, records := linkedBookOf(t, "requester")
+	f := newFixture(t, "requester", 33)
+	cfg := f.config(t)
+	flaky := &flakySubstrate{Substrate: cfg.Substrate}
+	cfg.Substrate = flaky
+	requester, err := Open(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = requester.Release() })
+	sent, err := requester.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: records[2].RecordID}, Coverage: fresh()}, "book-a")
+	require.NoError(t, err)
+	c := unverifiedCase{f: f, responder: responder, requester: requester, sent: sent}
+	_, err = c.record(t, jsonReply(`{"reason":"no_records"}`), 1)
+	require.Error(t, err)
+
+	flaky.failures = 1
+	_, err = c.timeOut(t)
+	require.Error(t, err)
+	_, err = c.record(t, c.reply(t).Message, 1)
+	require.ErrorContains(t, err, "already recorded")
+}
