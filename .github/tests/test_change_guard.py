@@ -813,6 +813,32 @@ class GuardScriptTests(unittest.TestCase):
         self.write("m/nested/go.mod", "module example.test/nested\n\ngo 1.21\n")
         self.assert_fails_on("fewer Test functions than at the base (0 < 1)")
 
+    def test_writing_out_the_type_of_a_variable_is_not_a_change(self):
+        self.append("m/lib.go", '\nvar Names = []string{"a"}\n\nvar Word = "w"\n\nvar Opt = &Options{}\n')
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        for old, new in (("Names =", "Names []string ="), ("Word =", "Word string ="), ("Opt =", "Opt *Options =")):
+            lib = lib.replace(old, new)
+        self.write("m/lib.go", lib)
+        self.assert_clean()
+
+    def test_renaming_a_private_wire_struct_is_not_a_change(self):
+        self.append("m/lib.go", '\ntype wire struct {\n\tID string `json:"id"`\n}\n\nvar _ = wire{}\n')
+        self.commit()
+        self.write("m/lib.go", (self.repo / "m/lib.go").read_text().replace("type wire ", "type row ").replace("wire{}", "row{}"))
+        self.assert_clean()
+
+    def test_an_untracked_go_file_with_an_odd_name_is_still_read(self):
+        self.write('m/a"b\\c=d.go', "package m\n\nvar _ = 1 //nolint:unused\n")
+        self.assert_fails_on("lint suppression added")
+
+    def test_removing_a_setup_hook_removes_no_test(self):
+        self.append("m/lib_test.go", "\nfunc TestMain(m *testing.M) { m.Run() }\n")
+        self.commit()
+        lib = (self.repo / "m/lib_test.go").read_text().replace("\nfunc TestMain(m *testing.M) { m.Run() }\n", "")
+        self.write("m/lib_test.go", lib)
+        self.assert_clean()
+
     def test_a_base_it_cannot_find_is_an_error_not_a_pass(self):
         p = subprocess.run(
             [BASH, str(GUARD_SH), str(self.repo), str(self.rules), "0" * 40],

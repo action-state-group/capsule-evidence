@@ -126,8 +126,10 @@ done < "$tmp/changed"
     !hunk && /^\+\+\+ / { f = substr($0, 7); next }
     /^@@ / { hunk = 1; next }
     hunk && /^\+/ { print f "\t" substr($0, 2) }'
-  git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard -- '*.go' | while IFS= read -r f; do
-    awk -v f="$f" '{ print f "\t" $0 }' "$repo/$f"
+  git -C "$repo" ls-files -z --others --exclude-standard -- '*.go' | while IFS= read -r -d '' f; do
+    # The file is read on stdin and its name passed through the environment: awk
+    # reads neither a backslash nor a "=" in either as anything but the name.
+    name=${f//$'\n'/?} awk '{ print ENVIRON["name"] "\t" $0 }' < "$repo/$f"
   done
 } > "$tmp/added"
 while IFS="$(printf '\t')" read -r f line; do
@@ -144,7 +146,7 @@ count_tests() {
   local root=$1
   find "$root" -mindepth 1 \( -type d \( -name testdata -o -name vendor -o -name '.*' -o -name '_*' -o -exec test -f '{}/go.mod' \; \) -prune \) -o \
     -type f -name '*_test.go' ! -name '_*' ! -name '.*' -exec cat '{}' + |
-    { grep -cE '^func Test[A-Za-z0-9_]*\(' || true; }
+    { grep -cE '^func Test[A-Za-z0-9_]*\(([A-Za-z0-9_]+ )?\*testing\.T\)' || true; }
 }
 mkdir "$tmp/base"
 while IFS= read -r dir; do

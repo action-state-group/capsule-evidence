@@ -180,7 +180,12 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 							if i < len(s.Values) {
 								v = s.Values[i]
 							}
-							sig = fmt.Sprintf("inferred %d %s", min(i, len(s.Names)-len(s.Values)), inferred(fset, v))
+							if t := literalType(fset, v); t != "" && len(s.Values) == len(s.Names) {
+								// The type as it would be written: adding it changes nothing.
+								sig = t
+							} else {
+								sig = fmt.Sprintf("inferred %d %s", min(i, len(s.Names)-len(s.Values)), inferred(fset, v))
+							}
 						}
 						add(kind, n.Name, strings.TrimSpace(sig))
 					}
@@ -189,6 +194,40 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 		}
 	}
 	collectWire(fset, f, add)
+}
+
+// literalType is the type of a value that says its own type, or "".
+func literalType(fset *token.FileSet, e ast.Expr) string {
+	switch v := e.(type) {
+	case *ast.BasicLit:
+		switch v.Kind {
+		case token.STRING:
+			return "string"
+		case token.INT:
+			return "int"
+		case token.FLOAT:
+			return "float64"
+		case token.CHAR:
+			return "rune"
+		}
+	case *ast.CompositeLit:
+		// [...]T takes its length from the elements, which the type alone hides.
+		if a, ok := v.Type.(*ast.ArrayType); ok {
+			if _, ellipsis := a.Len.(*ast.Ellipsis); ellipsis {
+				return fmt.Sprintf("[%d elements]%s", len(v.Elts), render(fset, a.Elt))
+			}
+		}
+		if v.Type != nil {
+			return render(fset, v.Type)
+		}
+	case *ast.UnaryExpr:
+		if c, ok := v.X.(*ast.CompositeLit); ok && v.Op == token.AND && c.Type != nil {
+			return "*" + render(fset, c.Type)
+		}
+	case *ast.ParenExpr:
+		return literalType(fset, v.X)
+	}
+	return ""
 }
 
 // inferred is what an expression says about the type of a variable declared
@@ -241,7 +280,7 @@ func collectWire(fset *token.FileSet, f *ast.File, add func(kind, name, sig stri
 				switch d.Name.Name {
 				case "MarshalJSON", "MarshalCBOR", "MarshalText", "MarshalBinary":
 					if d.Body != nil {
-						add("wire", name, render(fset, d.Body))
+						add("wire", publicName(name), render(fset, d.Body))
 					}
 				}
 			}
@@ -261,12 +300,23 @@ func collectWire(fset *token.FileSet, f *ast.File, add func(kind, name, sig stri
 				name = t.Name.Name
 			case *ast.StructType:
 				if wireTagged(t) {
-					add("wire", name, render(fset, wireStruct(t)))
+					add("wire", publicName(name), render(fset, wireStruct(t)))
 				}
 			}
 			return true
 		})
 	}
+}
+
+// publicName is name when a caller can see it, else "": renaming a private
+// declaration changes nothing on the wire.
+func publicName(name string) string {
+	for _, part := range strings.Split(name, ".") {
+		if !ast.IsExported(part) {
+			return ""
+		}
+	}
+	return name
 }
 
 func wireTagged(st *ast.StructType) bool {
