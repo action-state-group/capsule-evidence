@@ -25,7 +25,7 @@ classifiers = [
 # shelf's artifact store is capsule-evidence's. Nothing here reimplements them.
 dependencies = [
     "agent-action-capsule>=0.25.0,<0.26",
-    "checkpointed-local-log>=0.18.0,<0.19",
+    "checkpointed-local-log>=0.18.0,<0.20",
     "capsule-evidence>=0.25.0,<0.26",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
