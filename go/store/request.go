@@ -12,8 +12,10 @@ import (
 	"fmt"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/fxamacker/cbor/v2"
 )
 
 // RequestStatement is the body of the record a requester seals before it
@@ -272,15 +274,27 @@ const SenderUnknown = "unknown"
 
 // claimsAnAnswer reports whether a reply within the carrier limits carries the
 // member that makes it an envelope or a refusal. A reply with neither is a
-// transport condition, not an answer.
+// transport condition, not an answer. Only the member names are read, so a
+// reply malformed beyond its syntax (a repeated member, a huge number) still
+// claims one, as in the Rust and Python stores.
 func claimsAnAnswer(reply Message) bool {
-	root, err := evidencerequest.Decode(reply)
-	if err != nil {
-		return false
+	var envelope, refusal bool
+	switch reply.MediaType {
+	case MediaTypeJSON:
+		var fields map[string]json.RawMessage
+		if !utf8.Valid(reply.Octets) || json.Unmarshal(reply.Octets, &fields) != nil {
+			return false
+		}
+		_, envelope = fields["artifact_digest"]
+		_, refusal = fields["reason"]
+	case MediaTypeCBOR:
+		var fields map[any]cbor.RawMessage
+		if cbor.NewDecoder(bytes.NewReader(reply.Octets)).Decode(&fields) != nil {
+			return false
+		}
+		_, envelope = fields["artifact_digest"]
+		_, refusal = fields["reason"]
 	}
-	fields, _ := root.(map[string]any)
-	_, envelope := fields["artifact_digest"]
-	_, refusal := fields["reason"]
 	return envelope || refusal
 }
 

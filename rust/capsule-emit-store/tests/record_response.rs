@@ -1831,3 +1831,27 @@ fn a_reply_with_neither_member_is_not_noted() {
     assert_eq!(note.record_type, "unverified_reply");
     assert!(note.statement.get("reply_digest").is_none());
 }
+
+/// What a reply claims to be is read from its member names, as the Go and
+/// Python stores read it.
+#[test]
+fn which_malformed_replies_are_noted() {
+    let request = checkpoints_request(&"a".repeat(64));
+    let huge = format!(r#"{{"reason":{}}}"#, "9".repeat(4301));
+    for (binding, octets, noted) in [
+        (Binding::Json, &br#"{"reason":1,"reason":2}"#[..], true),
+        (Binding::Json, huge.as_bytes(), true),
+        (
+            Binding::Cbor,
+            &b"\xa2\x66reason\x01\x66reason\x02"[..],
+            true,
+        ),
+        (Binding::Json, &br#"{"reason":NaN}"#[..], false),
+        (Binding::Json, &br#"["reason"]"#[..], false),
+    ] {
+        let (mut book, sent) = sent(&request);
+        record_response(&mut book, &sent.record_id, octets, binding, &keys()).unwrap_err();
+        let shown = String::from_utf8_lossy(octets);
+        assert_eq!(book.records.len(), 1 + usize::from(noted), "{shown}");
+    }
+}

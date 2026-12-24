@@ -1949,16 +1949,22 @@ def _mentions_any(document: bytes, strings: set[str]) -> bool:
 
 
 def _decoded_or_none(reply: Message) -> Any:
-    """The reply's decoded members, or None where it does not decode or is in
-    neither carriage."""
-    if reply.media_type not in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR):
-        return None
-    if reply.media_type == MEDIA_TYPE_JSON and json_depth_over(reply.octets, MAX_REPLY_DEPTH):
-        return None
+    """The reply's members as far as its syntax goes, or None where it does not
+    decode or is in neither carriage: enough to tell what it claims to be. A
+    repeated member or a huge number still decodes, as in the Go and Rust
+    stores."""
     try:
-        return _decoded(reply)
-    except (ValueError, RecursionError, cbor2.CBORDecodeError):
+        if reply.media_type == MEDIA_TYPE_CBOR:
+            return cbor2.loads(reply.octets)
+        if reply.media_type != MEDIA_TYPE_JSON or json_depth_over(reply.octets, MAX_REPLY_DEPTH):
+            return None
+        return json.loads(reply.octets.decode("utf-8"), parse_int=str, parse_float=str, parse_constant=_not_json)
+    except (ValueError, TypeError, RecursionError, cbor2.CBORDecodeError):
         return None
+
+
+def _not_json(token: str) -> None:
+    raise ValueError(f"{token} is not JSON")
 
 
 def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list[dict]) -> dict:

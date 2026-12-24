@@ -126,6 +126,10 @@ func TestWhichRefusedRepliesAreNoted(t *testing.T) {
 		"both members":                        {jsonReply(`{"artifact_digest":"x","reason":"y"}`), true, false},
 		"a reason that is not a text":         {jsonReply(`{"reason":7}`), true, false},
 		"an envelope for no request":          {jsonReply(`{"artifact_digest":"x"}`), true, false},
+		"a repeated member":                   {jsonReply(`{"reason":1,"reason":2}`), true, false},
+		"a number too long to convert":        {jsonReply(`{"reason":` + strings.Repeat("9", 4301) + `}`), true, false},
+		"a repeated member in CBOR":           {Message{Octets: []byte("\xa2\x66reason\x01\x66reason\x02"), MediaType: MediaTypeCBOR}, true, false},
+		"a number that is not JSON":           {jsonReply(`{"reason":NaN}`), false, false},
 		"neither member":                      {jsonReply(`{"status":"busy"}`), false, false},
 		"not JSON":                            {jsonReply(`<html>502</html>`), false, false},
 	} {

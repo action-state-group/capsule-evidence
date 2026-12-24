@@ -38,8 +38,10 @@ use evidence_request::refusal::check_for_profile;
 use evidence_request::registry::Reason;
 use evidence_request::request::{Coverage, Derivation, Freshness, Request, Subject};
 use evidence_request::time::parse_utc;
+use serde::de::IgnoredAny;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 
 /// A reply's octets may not be longer than this (Go `MaxReplyBytes`).
 pub const MAX_REPLY_BYTES: usize = 8 << 20;
@@ -207,8 +209,17 @@ fn noted(
 /// it an envelope or a refusal. A reply with neither is a transport
 /// condition, not an answer.
 fn claims_an_answer(reply: &[u8], binding: Binding) -> bool {
-    decoded_reply(reply, binding)
-        .is_some_and(|root| root.get("artifact_digest").is_some() || root.get("reason").is_some())
+    // Only the member names are read, so a reply malformed beyond its syntax
+    // (a repeated member, a huge number) still claims one, as in the Go and
+    // Python stores.
+    let claims = |name: &str| name == "artifact_digest" || name == "reason";
+    match binding {
+        Binding::Json => serde_json::from_slice::<HashMap<String, IgnoredAny>>(reply)
+            .is_ok_and(|fields| fields.keys().any(|name| claims(name))),
+        Binding::Cbor => decoded_reply(reply, binding).is_some_and(|root| {
+            root.get("artifact_digest").is_some() || root.get("reason").is_some()
+        }),
+    }
 }
 
 fn decoded_reply(reply: &[u8], binding: Binding) -> Option<Value> {

@@ -65,6 +65,9 @@ def test_a_noted_request_never_closes_as_absent(clock, responder):
     (b"[" * (eb.MAX_REPLY_DEPTH + 1), True, False),
     (b'{"artifact_digest":"x","reason":"y"}', True, True),
     (b'{"reason":1}', True, True),
+    (b'{"reason":1,"reason":2}', True, True),
+    (b'{"reason":' + b"9" * 4301 + b"}", True, True),
+    (b'{"reason":NaN}', False, False),
     (b'{"status":"busy"}', False, False),
     (b"<html>", False, False),
 ])
@@ -110,3 +113,12 @@ def test_truncated_cbor_is_invalid(clock, responder):
     q, r, sent, _ = asked(clock, responder)
     with pytest.raises(eb.InvalidError):
         q.record_response(sent.record_id, eb.Message(b"\xa2\x61a", eb.MEDIA_TYPE_CBOR), keys_of(r))
+
+
+def test_a_repeated_member_in_cbor_is_noted(clock, responder):
+    q, r, sent, _ = asked(clock, responder)
+    size = q.size()
+    with pytest.raises(eb.InvalidError):
+        q.record_response(sent.record_id, eb.Message(b"\xa2\x66reason\x01\x66reason\x02", eb.MEDIA_TYPE_CBOR),
+                          keys_of(r))
+    assert q.size() == size + 1
