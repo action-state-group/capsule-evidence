@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -266,12 +267,10 @@ func literalType(fset *token.FileSet, e ast.Expr) string {
 		// [...]T takes its length from the elements, which the type alone hides.
 		if a, ok := v.Type.(*ast.ArrayType); ok {
 			if _, ellipsis := a.Len.(*ast.Ellipsis); ellipsis {
-				for _, el := range v.Elts {
-					if _, keyed := el.(*ast.KeyValueExpr); keyed {
-						return "" // the length is not the number of elements
-					}
+				if n, ok := arrayLen(v.Elts); ok {
+					return fmt.Sprintf("[%d]%s", n, render(fset, a.Elt))
 				}
-				return fmt.Sprintf("[%d]%s", len(v.Elts), render(fset, a.Elt))
+				return "" // a key that is not a number literal
 			}
 		}
 		if v.Type != nil {
@@ -285,6 +284,42 @@ func literalType(fset *token.FileSet, e ast.Expr) string {
 		return literalType(fset, v.X)
 	}
 	return ""
+}
+
+// arrayLen is the length of [...]T{elts}: one past the highest index, an element
+// with no key following the one before it.
+func arrayLen(elts []ast.Expr) (int64, bool) {
+	var next, length int64
+	for _, el := range elts {
+		if kv, keyed := el.(*ast.KeyValueExpr); keyed {
+			lit, ok := kv.Key.(*ast.BasicLit)
+			if !ok || lit.Kind != token.INT {
+				return 0, false
+			}
+			n, err := strconv.ParseInt(lit.Value, 0, 64)
+			if err != nil {
+				return 0, false
+			}
+			next = n
+		}
+		next++
+		length = max(length, next)
+	}
+	return length, true
+}
+
+// argumentTyped says whether a call's result can take its type from an argument:
+// a generic of this package, or one of slices and maps. errors.New cannot.
+func argumentTyped(fun ast.Expr, decls map[string]decl) bool {
+	switch f := fun.(type) {
+	case *ast.Ident:
+		t, ok := decls[f.Name].typ.(*ast.FuncType)
+		return ok && t.TypeParams != nil
+	case *ast.SelectorExpr:
+		pkg, ok := f.X.(*ast.Ident)
+		return ok && (pkg.Name == "slices" || pkg.Name == "maps")
+	}
+	return false
 }
 
 // inferred is what an expression says about the type of a variable declared
@@ -309,7 +344,7 @@ func inferred(fset *token.FileSet, e ast.Expr, decls map[string]decl, depth int)
 		// An argument's type can be the result's (a clone, a generic).
 		args := []string{}
 		for _, a := range v.Args {
-			if id, ok := a.(*ast.Ident); ok {
+			if id, ok := a.(*ast.Ident); ok && argumentTyped(v.Fun, decls) {
 				if _, known := decls[id.Name]; known {
 					args = append(args, inferred(fset, id, decls, depth+1))
 				}

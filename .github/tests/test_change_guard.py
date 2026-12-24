@@ -862,11 +862,11 @@ class GuardScriptTests(unittest.TestCase):
     def test_writing_out_the_type_of_a_variable_is_not_a_change(self):
         self.append("m/lib.go", '\nvar Names = []string{"a"}\n\nvar Word = "w"\n\nvar Opt = &Options{}\n')
         self.commit()
-        self.append("m/lib.go", '\nvar Two = [...]string{"a", "b"}\n')
+        self.append("m/lib.go", '\nvar Two = [...]string{"a", "b"}\n\nvar Keyed = [...]string{2: "x", "y", 0: "z"}\n')
         self.commit()
         lib = (self.repo / "m/lib.go").read_text()
         for old, new in (("Names =", "Names []string ="), ("Word =", "Word string ="), ("Opt =", "Opt *Options ="),
-                         ("Two =", "Two [2]string =")):
+                         ("Two =", "Two [2]string ="), ("Keyed =", "Keyed [4]string =")):
             lib = lib.replace(old, new)
         self.write("m/lib.go", lib)
         self.assert_clean()
@@ -902,6 +902,12 @@ class GuardScriptTests(unittest.TestCase):
                 self.write("m/lib.go", lib.replace(old, new))
                 self.assert_fails_on("exported identifiers removed or changed")
 
+    def test_moving_a_message_into_a_constant_is_not_a_change(self):
+        self.write("m/err.go", 'package m\n\nimport "errors"\n\nvar ErrNo = errors.New("no")\n')
+        self.commit()
+        self.write("m/err.go", 'package m\n\nimport "errors"\n\nconst msg = "no"\n\nvar ErrNo = errors.New(msg)\n')
+        self.assert_clean()
+
     def test_wire_shapes_of_commands_internal_packages_and_decoders_are_compared(self):
         shape = 'type out struct {\n\tN int `json:"n"`\n}\n'
         self.write("m/cmd/c/main.go", "package main\n\n" + shape + "\nfunc main() {}\n")
@@ -917,6 +923,8 @@ class GuardScriptTests(unittest.TestCase):
 
     def test_a_build_constraint_put_on_an_existing_file_fails_and_on_a_new_one_does_not(self):
         self.write("m/new_test.go", "//go:build linux\n\npackage m\n")
+        self.assert_clean()
+        self.write("m/lib_test.go", LIB_TEST + "\nvar fixture = `\n//go:build ignore\n`\n")
         self.assert_clean()
         self.write("m/lib_test.go", "//go:build ignore\n\n" + LIB_TEST)
         self.assert_fails_on("build constraint changed in m/lib_test.go")

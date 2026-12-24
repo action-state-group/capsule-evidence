@@ -141,13 +141,15 @@ done < <(grep -E "$(printf '\t')(.*[^A-Za-z0-9_])?[tb]\.Skip(f|Now)?\(" "$tmp/ad
 
 # A build constraint added to or taken from a file that was there can leave its
 # tests out of the run, or its exports out of the build, with the text unchanged.
-while IFS= read -r f; do
-  say_fail "build constraint changed in $f"
-done < <(git -C "$repo" -c core.quotePath=false diff -U0 --no-renames --diff-filter=M --text --no-ext-diff --no-textconv "$mb" -- '*.go' | awk '
-  /^diff --git / { hunk = 0; next }
-  !hunk && /^\+\+\+ / { f = substr($0, 7); next }
-  /^@@ / { hunk = 1; next }
-  hunk && /^[+-]\/\/(go:build| \+build)/ { print f }' | sort -u)
+# Only the lines before the package clause constrain the build: the same text in
+# a raw string further down is data.
+constraints() { awk '/^package[ \t]/ { exit } /^\/\/(go:build| \+build)/ { sub(/\r$/, ""); print }'; }
+while IFS= read -r -d '' f; do
+  [ -f "$repo/$f" ] || continue
+  if [ "$(git -C "$repo" show "$mb:$f" | constraints)" != "$(constraints < "$repo/$f")" ]; then
+    say_fail "build constraint changed in ${f//$'\n'/?}"
+  fi
+done < <(git -C "$repo" diff -z --name-only --no-renames --diff-filter=M --no-ext-diff "$mb" -- '*.go')
 
 # ---- modules ----------------------------------------------------------------
 # The Test functions `go test ./...` would run in the module at $1: none under
