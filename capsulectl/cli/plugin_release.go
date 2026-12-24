@@ -120,6 +120,19 @@ func releaseRefused(format string, args ...any) error {
 	return Hint(ErrRefused, "not installed: "+fmt.Sprintf(format, args...))
 }
 
+// Refusals for something that is not there. The first three have their own
+// plain-language sentence.
+var (
+	errNoPluginsUnderTag  = errors.New("no plugins under the release tag")
+	errNoSuchPlugin       = errors.New("no such plugin in the release")
+	errNoPluginsForDevice = errors.New("no plugins in the release for this device")
+	errNoSuchAsset        = errors.New("no such file in the release")
+)
+
+func releaseMissing(cause error, format string, args ...any) error {
+	return Hint(fmt.Errorf("%w: %w", ErrRefused, cause), "not installed: "+fmt.Sprintf(format, args...))
+}
+
 // fetchRelease reads one URL, at most limit bytes.
 func fetchRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -133,7 +146,7 @@ func fetchRelease(ctx context.Context, url string, limit int64) ([]byte, error) 
 	defer response.Body.Close()
 	switch {
 	case response.StatusCode == http.StatusNotFound:
-		return nil, releaseRefused("the release has no %s", url)
+		return nil, releaseMissing(errNoSuchAsset, "the release has no %s", url)
 	case response.StatusCode != http.StatusOK:
 		return nil, Hint(ErrNoAnswer, fmt.Sprintf("not installed: %s answered %d", url, response.StatusCode))
 	}
@@ -192,6 +205,11 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 	}
 
 	pairingJSON, err := fetchRelease(ctx, base+"pairing.json", 1<<20)
+	// pairing.json is the first file read: without it the tag has nothing to
+	// install, whether or not a release exists under it.
+	if errors.Is(err, errNoSuchAsset) {
+		return got, releaseMissing(errNoPluginsUnderTag, "the release has no %s", base+"pairing.json")
+	}
 	if err != nil {
 		return got, err
 	}
@@ -271,12 +289,12 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 	sort.Strings(got.names)
 	got.names = slices.Compact(got.names)
 	if len(got.names) == 0 {
-		return got, releaseRefused("%s has no plugin for %s-%s", req.tag, runtime.GOOS, runtime.GOARCH)
+		return got, releaseMissing(errNoPluginsForDevice, "%s has no plugin for %s-%s", req.tag, runtime.GOOS, runtime.GOARCH)
 	}
 	// Every name is checked before the first download.
 	for _, name := range got.names {
 		if _, ok := company[pluginLauncherPrefix+name+suffix]; !ok {
-			return got, releaseRefused("%s has no plugin %s for %s-%s", req.tag, name, runtime.GOOS, runtime.GOARCH)
+			return got, releaseMissing(errNoSuchPlugin, "%s has no plugin %s for %s-%s", req.tag, name, runtime.GOOS, runtime.GOARCH)
 		}
 	}
 	got.plugins, got.archives = map[string][]byte{}, map[string][]byte{}

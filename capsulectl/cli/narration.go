@@ -571,6 +571,12 @@ func errorCause(err error) string {
 	case errors.As(err, &refusal):
 		return "plugin_refused"
 	// Before ErrInput: the publisher checks join both (cli/storage.go).
+	case errors.Is(err, errNoPluginsUnderTag):
+		return "no_plugins_under_tag"
+	case errors.Is(err, errNoSuchPlugin):
+		return "no_such_plugin"
+	case errors.Is(err, errNoPluginsForDevice):
+		return "no_plugins_for_device"
 	case errors.Is(err, errOwnKeyUntrusted):
 		return "own_key_untrusted"
 	case errors.Is(err, artifact.ErrUntrustedSigner):

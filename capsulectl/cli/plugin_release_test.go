@@ -260,8 +260,14 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 		change func(*testing.T, *fakeRelease)
 		args   []string
 		want   string
+		// reason is the plain-language sentence, where the refusal has its own.
+		reason string
 	}{
-		"unknown plugin": {args: []string{"deal", "nope"}, want: "has no plugin nope"},
+		"unknown plugin": {args: []string{"deal", "nope"}, want: "has no plugin nope", reason: "That release has no such plugin for this device."},
+		"unknown release": {change: func(_ *testing.T, f *fakeRelease) { f.missing = []string{"pairing.json"} }, want: "the release has no",
+			reason: "There are no plugins to install under that release tag."},
+		"nothing for this device": {change: func(_ *testing.T, f *fakeRelease) { f.plugins = map[string][]byte{} }, want: "has no plugin for",
+			reason: "That release has no plugins for this device."},
 		"other workflow": {change: func(_ *testing.T, f *fakeRelease) {
 			f.identity = strings.Replace(f.identity, "release.yml", "ci.yml", 1)
 		}, want: "not attested"},
@@ -296,6 +302,12 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 			_, err := installFrom(t, args...)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), c.want)
+			reason := c.reason
+			if reason == "" {
+				reason = "Something went wrong on this device."
+			}
+			assert.Equal(t, reason, FailureResult(err)["reason"])
+			assert.Equal(t, 8, ExitCode(err))
 			// Nothing changed: acme is as it was, and deal is not there.
 			kept, err := os.ReadFile(filepath.Join(root, "capsulectl-acme"))
 			require.NoError(t, err)
