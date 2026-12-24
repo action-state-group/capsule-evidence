@@ -121,7 +121,7 @@ func FuzzReadRequest(f *testing.F) {
 		if !check.request.Subject.Valid() {
 			t.Fatalf("readRequest accepted invalid subject %+v", check.request.Subject)
 		}
-		if !slices.Contains(answeredProfiles, check.request.Profile) {
+		if check.request.Profile != ProfileID {
 			t.Fatalf("readRequest accepted unanswered profile %q", check.request.Profile)
 		}
 		enc, err := EncodeRequest(check.request, mt)
