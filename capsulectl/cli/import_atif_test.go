@@ -122,7 +122,7 @@ func (r *atifRig) publish(payload map[string]any, status emit.EffectStatus) stri
 }
 
 func livePayload(session, call, tool, args, phase string) map[string]any {
-	return map[string]any{"kind": "hook-tool-call/v0", "host": "some-host", "phase": phase, "session_id": session, "call_id": call, "tool": tool, "input_digest": jsonValueDigest(json.RawMessage(args))}
+	return map[string]any{"kind": "hook-tool-call/v0", "host": "some-host", "phase": phase, "session_id": session, "call_id": call, "tool": tool, "input_digest": hookDigest(json.RawMessage(args))}
 }
 
 const (
@@ -769,7 +769,7 @@ func TestImportATIFStoresNoContent(t *testing.T) {
 			assert.NotContains(t, string(a.Content), secret, a.Name)
 		}
 	}
-	assert.Equal(t, jsonValueDigest(json.RawMessage(`{"command":"`+secret+`"}`)), recs[0].payload["input_digest"])
+	assert.Equal(t, hookDigest(json.RawMessage(`{"command":"`+secret+`"}`)), recs[0].payload["input_digest"])
 	assert.Equal(t, "unnamed_tool", recs[1].effect("type"))
 	assert.NotEmpty(t, recs[2].payload["action_id_digest"])
 }
@@ -1002,20 +1002,6 @@ func TestImportATIFNeedsAWritableCoreLog(t *testing.T) {
 	_, err = r.try(atifFixture("session"))
 	assert.ErrorIs(t, err, ErrReadOnlyCLL)
 	assert.Empty(t, r.records())
-}
-
-// The digests must stay equal to the ones live recorders seal, or no action is
-// ever matched: these values are from the hook recorder of #771.
-func TestJSONValueDigestAgreesWithLiveRecorders(t *testing.T) {
-	vectors := map[string]string{
-		`{"command":"touch a"}`:       "jcs-sha256:2b508fc38d49e59b97c7b7429391f1aff5ef172322035583f86e317185ac9d99",
-		`{"b":1,"a":[true,null,1.5]}`: "jcs-sha256:a81c024fbe8cd52027207736093cdfd7d3b7c49ff1047c284b2129206a6544e9",
-		`"call one"`:                  "jcs-sha256:87da9ba5b9d0f24b0784488623785da761df741e7c95b23e668097f93704d373",
-		`{"n":90071992547409931}`:     "sha256:a4f0b253fb32f468cdb94acb9540dee5e68e2420880803f0e86b59fcacbd4fb9",
-	}
-	for raw, want := range vectors {
-		assert.Equal(t, want, jsonValueDigest(json.RawMessage(raw)), raw)
-	}
 }
 
 // Review of #1103, P1 #1: two sessions can repeat every other id.

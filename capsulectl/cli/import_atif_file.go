@@ -690,7 +690,7 @@ func (r *atifReader) action(a *atifAction, t *atifTrajectory, stepTimes []atifTi
 		return err
 	}
 	if args != nil {
-		a.InputDigest = jsonValueDigest(o["arguments"])
+		a.InputDigest = hookDigest(o["arguments"])
 	}
 	canonical, err := r.child(o, "canonical")
 	if err != nil {
@@ -763,13 +763,13 @@ func (r *atifReader) outcome(a *atifAction, o, canonical atifObject) error {
 		a.OutputAltered = a.OutputAltered || p.has("modified_fields")
 	}
 	if o.has("output") {
-		a.OutputDigest = jsonValueDigest(o["output"])
+		a.OutputDigest = hookDigest(o["output"])
 		for _, m := range atifPrintedID.FindAllSubmatch(o["output"], -1) {
 			a.PrintedIDs = append(a.PrintedIDs, string(m[1]))
 		}
 	}
 	if failure != nil {
-		a.ErrorDigest = jsonValueDigest(o["error"])
+		a.ErrorDigest = hookDigest(o["error"])
 	}
 
 	failed := failure != nil || (errored != nil && *errored) || ranBadly

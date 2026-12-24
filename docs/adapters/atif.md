@@ -166,12 +166,11 @@ capsulectl verify --profile runs                              # the log and its 
 capsulectl import atif --check --file run.atif.jsonl --profile runs   # the file
 ```
 
-`--check` writes nothing. It fails when one byte of the file has changed since the import, or
-when a record citing the file does not match what the file says of that action: the payload,
-the effect and the time. It also fails when no record cites the
-file because everything in it was skipped or already recorded; the message names both
-causes. `actions_without_record` counts the actions in the file that no record citing it
-covers, and `payloads_purged` the records whose payload is gone. For those the payload is
-compared by the digest the record signs (`agent_input_digest`), with the effect and the
-time. `--check` does not check signatures; `verify` does. Keep the file: the log holds its
-digest, not its content.
+`--check` writes nothing. It fails when one byte of the file has changed since the import,
+or when a record citing the file does not match what the file says of that action: the
+payload, by the digest the record signs (`agent_input_digest`), the effect and the time. It
+also fails when no record cites the file because everything in it was skipped or already
+recorded; the message names both causes. `actions_without_record` counts the actions in the
+file that no record citing it covers, and `payloads_purged` the records whose payload is
+gone; the signed digest still covers them. `--check` does not check signatures; `verify`
+does. Keep the file: the log holds its digest, not its content.

@@ -681,9 +681,8 @@ func (imp *atifImport) request(a atifAction, importedAt time.Time) (Request, err
 
 // atifClaim is what a record of an action says that the file says too.
 type atifClaim struct {
-	payload, assertedAt string
-	inputDigest         string    // the digest of the payload the record signs
-	effect              [4]string // type, status, attestation, response digest
+	inputDigest, assertedAt string    // inputDigest: of the payload, as the record signs it
+	effect                  [4]string // type, status, attestation, response digest
 }
 
 // checkATIF compares a file with the records in the log that cite it.
@@ -710,7 +709,7 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		if err != nil {
 			return err
 		}
-		want[atifActionID(doc, a)] = atifClaim{payload: jsonValueDigest(req.Payload), assertedAt: a.AssertedAt, inputDigest: inputDigest,
+		want[atifActionID(doc, a)] = atifClaim{inputDigest: inputDigest, assertedAt: a.AssertedAt,
 			effect: [4]string{e.Type, string(e.Status), string(e.EffectAttestation), e.ResponseDigest}}
 	}
 	report := atifCheckReport{FileSHA256: doc.SHA256}
@@ -743,12 +742,9 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		signed.inputDigest, _ = compute["agent_input_digest"].(string)
 		expected, known := want[actionID]
 		seen[actionID] = true
+		// The signed digest stands for the payload, also once it is purged.
 		if payload == nil && payloadPurged(rec) {
-			// The record still signs the payload's digest, compared below.
 			report.PayloadsPurged++
-			signed.payload = expected.payload
-		} else if b, err := json.Marshal(payload); err == nil {
-			signed.payload = jsonValueDigest(b)
 		}
 		if !known || signed != expected {
 			differ = id
@@ -775,23 +771,5 @@ func payloadPurged(rec artifact.Record) bool {
 
 func textDigest(s string) string {
 	b, _ := json.Marshal(s)
-	return jsonValueDigest(b)
-}
-
-// jsonValueDigest is the digest a record carries for a JSON value it does not
-// hold: the AAC JSON-DIGEST, as the live recorders use for tool arguments, or,
-// for a value that has none (an integer over 2^53), the SHA-256 of its bytes.
-// The prefix says which.
-func jsonValueDigest(raw json.RawMessage) string {
-	d := json.NewDecoder(strings.NewReader(string(raw)))
-	d.UseNumber()
-	var v any
-	if d.Decode(&v) == nil && checkNoDuplicateMembers(json.NewDecoder(strings.NewReader(string(raw)))) == nil {
-		if canonical, err := emit.CanonicalizeForDigest(v); err == nil {
-			if digest, err := emit.DigestJSON(canonical); err == nil {
-				return "jcs-sha256:" + digest
-			}
-		}
-	}
-	return "sha256:" + checkSHA256Hex(raw)
+	return hookDigest(b)
 }
