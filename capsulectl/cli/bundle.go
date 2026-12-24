@@ -54,6 +54,8 @@ type BundleOptions struct {
 	// refused. Pass the profile's trusted_cose_keys: trust comes from the
 	// profile's lists, never from a key a record or a bundle carries.
 	CandidateKeys []cosekey.Key
+	// cited is the records whose originals a disclosure may carry; nil is all.
+	cited map[string]bool
 }
 
 // producerKeyExtensionKind is the Evidence Bundle extension the AAC viewer
@@ -146,7 +148,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 		return nil, InputError("--payloads none cannot be combined with disclosure")
 	}
 	if options.Payloads == "all" && len(options.Withhold) != 0 {
-		return nil, InputError("--payloads all discloses every record, so it cannot withhold any: a shared copy uses --payloads selected")
+		return nil, errWithholdWithAll()
 	}
 	if options.ProducerKey != nil && len(options.ProducerKey) != ed25519.PublicKeySize {
 		return nil, InputError("producer key must be a 32-byte Ed25519 public key")
@@ -163,6 +165,9 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	}
 	var overlay map[string]map[string]interface{}
 	if options.WithDisclosure {
+		if options.cited, err = citationClosure(ctx, source, options); err != nil {
+			return nil, err
+		}
 		if payloads, overlay, err = disclosures(ctx, artifacts, leaves, payloads, options); err != nil {
 			return nil, err
 		}
@@ -191,9 +196,36 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	return bundle, nil
 }
 
-// disclosures is the overlay a disclosing bundle carries, read from the
-// artifact store for every record on the log (the bundle carries them all),
-// and the payloads mode it can honestly claim.
+func errWithholdWithAll() error {
+	return InputError("--payloads all discloses the root and everything it cites, so it cannot withhold any: a shared copy uses --payloads selected")
+}
+
+// citationClosure is the root and the records it cites to the bundle's
+// closure depth, by AAC's own walk: a producer-selected build carries exactly
+// those records.
+func citationClosure(ctx context.Context, source aacbundle.ProofSource, options BundleOptions) (map[string]bool, error) {
+	depth := options.ClosureDepth
+	selected, err := aacbundle.BuildEvidenceBundle(ctx, source, aacbundle.BuildOptions{
+		Root: options.Root, NoRange: true, ClosureDepth: &depth, CandidateKeys: options.CandidateKeys,
+	})
+	if err != nil {
+		return nil, err
+	}
+	records, _ := selected["records"].([]interface{})
+	ids := make(map[string]bool, len(records))
+	for _, r := range records {
+		record, _ := r.(map[string]interface{})
+		id, _ := record["capsule_id"].(string)
+		ids[id] = true
+	}
+	return ids, nil
+}
+
+// disclosures is the overlay a disclosing bundle carries: the retained
+// originals of the records in options.cited (AssembleBundle sets the root's
+// citationClosure; nil is every leaf, as a plugin's Disclosures call asks).
+// Every other record travels as digests only. It also returns the payloads
+// mode the bundle can honestly claim.
 func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte, payloads string, options BundleOptions) (string, map[string]map[string]interface{}, error) {
 	ids := make([]string, len(leaves))
 	records := make(map[string]map[string]interface{}, len(leaves))
@@ -208,6 +240,11 @@ func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte
 		}
 		records[ids[i]] = record
 	}
+	if payloads == "all" && len(options.Withhold) != 0 {
+		// A plugin reaches this function without AssembleBundle's refusal.
+		return "", nil, errWithholdWithAll()
+	}
+	requested := payloads
 	// A disclosure capsule's input says what was disclosed to someone. A
 	// later bundle proves its place in the log but withholds its input, so a
 	// copy made for one party never shows what was disclosed to another; the
@@ -227,15 +264,32 @@ func disclosures(ctx context.Context, artifacts BundleArtifacts, leaves [][]byte
 			}
 		}
 	}
-	overlay, err := DisclosureOverlay(ctx, artifacts, ids, options.Suppress, withhold)
+	// "all" is a claim about every record the bundle carries, so one outside
+	// the closure with a member left out makes it "selected".
+	var closureIDs []string
+	for _, id := range ids {
+		if options.cited == nil || options.cited[id] {
+			closureIDs = append(closureIDs, id)
+			continue
+		}
+		for _, member := range committedEligibleMembers(records[id]) {
+			if !options.Suppress[member] {
+				payloads = "selected"
+			}
+		}
+	}
+	overlay, err := DisclosureOverlay(ctx, artifacts, closureIDs, options.Suppress, withhold)
 	if err != nil {
 		return "", nil, err
 	}
-	// payloads=all is a claim to disclose EVERY committed eligible member that
-	// is not suppressed. If any such member's original is not retained it would
-	// verify as WITHHELD, making "all" a false claim -- refuse rather than emit it.
-	if payloads == "all" {
-		for _, id := range ids {
+	// --payloads all asks for EVERY committed eligible member of the closure
+	// that is not suppressed. If any such member's original is not retained it
+	// would verify as WITHHELD -- refuse rather than emit it.
+	if requested == "all" {
+		for _, id := range closureIDs {
+			if withhold[id] {
+				continue
+			}
 			members, _ := overlay[id].(map[string]interface{})
 			for _, member := range committedEligibleMembers(records[id]) {
 				if options.Suppress[member] {
@@ -621,7 +675,7 @@ func withholdPayloadSet(c *cobra.Command, payloads string) (map[string]bool, err
 		set[id] = true
 	}
 	if payloads != "selected" {
-		return nil, InputError("--withhold-payload leaves records out of the bundle, so it needs --payloads selected (disclose defaults to all, which carries every record)")
+		return nil, InputError("--withhold-payload leaves records out of the bundle, so it needs --payloads selected (disclose defaults to all, which carries the root and everything it cites)")
 	}
 	return set, nil
 }
