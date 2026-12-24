@@ -97,7 +97,7 @@ What a verified receipt asserts about the checkpoint (`cll-continuity`): checked
 
 ### Fixed (go, capsulectl): CI and the `capsulectl` release build use Go 1.27.5 and `golang.org/x/net` 0.64.0, and CI scans for reachable vulnerabilities
 
-Each `go.mod` that a workflow takes its Go version from now has a `toolchain go1.27.5` line, so CI and the `capsulectl` release build use that release of Go and its standard-library security fixes. Before, the workflows took the `go` line's version, 1.27.0. The `go` line is unchanged: a consumer of the Go module still needs Go 1.27.0 or later. `golang.org/x/net` moves to 0.64.0 in the Go module and in `capsulectl`, with the `golang.org/x` modules it requires. A new workflow runs `govulncheck` over the Go module, `capsulectl` and the Collector component on pull requests, on `main` and nightly. It fails when a known vulnerability is reachable, or when the `go.mod` files name different toolchains.
+Each `go.mod` that a workflow takes its Go version from now has a `toolchain go1.27.5` line, so CI and the `capsulectl` release build use that release of Go and its standard-library security fixes. Before, the workflows took the `go` line's version: 1.27.0 for the Go module and 1.27.3 for `capsulectl`. The `go` line is unchanged: a consumer of the Go module still needs Go 1.27.0 or later. `golang.org/x/net` moves to 0.64.0 in the Go module and in `capsulectl`, with the `golang.org/x` modules it requires. A new workflow runs `govulncheck` over the Go module, `capsulectl` and the Collector component on pull requests, on `main` and nightly. It fails when a known vulnerability is reachable, or when the `go.mod` files name different toolchains.
 
 ## capsulectl 0.1.26 — 2026-12-23
 
