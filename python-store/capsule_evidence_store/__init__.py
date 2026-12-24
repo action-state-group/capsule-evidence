@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """capsule_evidence_store: an evidence book over a Checkpointed Local Log, and the
-evidence request interaction (draft-mih-agent-evidence-request-00, profiles
-evidence-interop/0 and evidence-interop/1) on both sides of it.
+evidence request interaction (draft-mih-agent-evidence-request, profile
+evidence-interop/3) on both sides of it.
 
 This is the Python implementation of the same semantics as the Go module
 ``github.com/action-state-group/evidencebook``: for the same calls it seals

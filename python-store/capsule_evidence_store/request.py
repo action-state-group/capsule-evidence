@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Evidence requests and replies on the wire (draft-mih-agent-evidence-request-00,
-profiles evidence-interop/0 and evidence-interop/1).
+"""Evidence requests and replies on the wire (draft-mih-agent-evidence-request,
+profile evidence-interop/3).
 
 The request map, the reply envelope and the signed refusal are
 agent-action-capsule's ``evidence_request`` types. This module adds what Go's
