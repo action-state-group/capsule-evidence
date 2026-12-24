@@ -22,6 +22,7 @@ const HeaderVersion = 1
 // upgraded by anything attached to the record later.
 type EpistemicType string
 
+// EpistemicType values for Header.EpistemicType and Entry.EpistemicType.
 const (
 	ObservedEvent       EpistemicType = "observed_event"
 	SystemOfRecordFact  EpistemicType = "system_of_record_fact"
@@ -55,6 +56,7 @@ func (t EpistemicType) Valid() bool {
 // process; the draft leaves that to the reader, so admission is not validation.
 type LinkType string
 
+// LinkType values for Link.Type.
 const (
 	Cites        LinkType = "cites"
 	Adjudicates  LinkType = "adjudicates"
@@ -86,6 +88,8 @@ func (t LinkType) Valid() bool {
 // (Evidence Layer §6.1).
 type RetentionState string
 
+// RetentionState values for LifecycleStatement.RetentionState, Header.RetentionState,
+// WithheldItem.RetentionState, UnavailableError.State, and Book.Retention.
 const (
 	Available RetentionState = "AVAILABLE"
 	Partial   RetentionState = "PARTIAL"

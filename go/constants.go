@@ -26,6 +26,7 @@ var AcceptedSpecVersions = []string{
 // ActionType states whether the Capsule is informational or records a decision.
 type ActionType string
 
+// ActionType values for the top-level action_type field.
 const (
 	ActionTypeFYI    ActionType = "fyi"
 	ActionTypeDecide ActionType = "decide"
@@ -35,6 +36,7 @@ const (
 // these constants are the values seeded by AAC format 4.
 type Decision string
 
+// Decision values for the disposition.decision field.
 const (
 	DecisionAccept     Decision = "accept"
 	DecisionReject     Decision = "reject"
@@ -46,6 +48,7 @@ const (
 // AAC defines this as a closed enumeration.
 type Approver string
 
+// Approver values for the disposition.approver field.
 const (
 	ApproverHuman        Approver = "human"
 	ApproverPolicy       Approver = "policy"
@@ -55,6 +58,7 @@ const (
 // VerdictClass classifies the terminal or open verdict. The registry is extensible.
 type VerdictClass string
 
+// VerdictClass values for the disposition.verdict_class field.
 const (
 	VerdictExecuted       VerdictClass = "executed"
 	VerdictBlocked        VerdictClass = "blocked"
@@ -74,6 +78,7 @@ const (
 // EffectStatus states how far an external effect progressed.
 type EffectStatus string
 
+// EffectStatus values for the effect.status field.
 const (
 	EffectPlanned    EffectStatus = "planned"
 	EffectDispatched EffectStatus = "dispatched"
@@ -85,6 +90,7 @@ const (
 // IrreversibilityClass orders effects by consequence. The registry is extensible.
 type IrreversibilityClass string
 
+// IrreversibilityClass values for the effect.irreversibility_class field.
 const (
 	IrreversibilityTwoWay              IrreversibilityClass = "two_way"
 	IrreversibilityOneWayRecoverable   IrreversibilityClass = "one_way_recoverable"
@@ -95,6 +101,7 @@ const (
 // EffectAttestation states who vouches for execution. The registry is extensible.
 type EffectAttestation string
 
+// EffectAttestation values for the effect.effect_attestation field.
 const (
 	AttestationGateExecuted   EffectAttestation = "gate_executed"
 	AttestationRuntimeClaimed EffectAttestation = "runtime_claimed"
@@ -103,10 +110,13 @@ const (
 // ChainRelation states how a Capsule relates to its parent. The registry is extensible.
 type ChainRelation string
 
+// ChainRelation values for the chain.relation field.
 const (
 	// ChainConfirms links a later Capsule confirming its parent.
-	ChainConfirms   ChainRelation = "confirms"
+	ChainConfirms ChainRelation = "confirms"
+	// ChainSupersedes links a Capsule that supersedes its parent.
 	ChainSupersedes ChainRelation = "supersedes"
+	// ChainEpochOpens links a Capsule that opens a new epoch (requires Input.EpochID).
 	ChainEpochOpens ChainRelation = "epoch_opens"
 	// ChainDuplicates links a backfilled Capsule to the contemporaneous twin
 	// it duplicates (draft -05 §5.3(bis)); verifiers count the pair once,
@@ -123,6 +133,8 @@ type AttestationMode string
 // LedgerMode is the custody tier derived from chain and receipt evidence.
 type LedgerMode string
 
+// Derived assurance values for the assurance.effect_mode,
+// assurance.attestation_mode, and assurance.ledger_mode fields.
 const (
 	EffectModeNotApplicable         EffectMode      = "not_applicable"
 	EffectModeDispatchedUnconfirmed EffectMode      = "dispatched_unconfirmed"
@@ -137,6 +149,7 @@ const (
 // Domain describes the epistemic role of the recorded action. The registry is extensible.
 type Domain string
 
+// Domain values for the top-level domain field.
 const (
 	DomainAction    Domain = "action"
 	DomainMemory    Domain = "memory"
@@ -146,6 +159,7 @@ const (
 // Provenance identifies the producer tier. The registry is extensible.
 type Provenance string
 
+// Provenance values for the top-level provenance field.
 const (
 	ProvenanceGate      Provenance = "gate"
 	ProvenanceRuntime   Provenance = "runtime"
@@ -157,6 +171,7 @@ const (
 // enumeration, unlike the registry-backed value types above.
 type ProvenanceModeValue string
 
+// ProvenanceModeValue values for the provenance_mode.mode field.
 const (
 	ProvenanceModeContemporaneous ProvenanceModeValue = "contemporaneous"
 	ProvenanceModeBackfilled      ProvenanceModeValue = "backfilled"
@@ -166,6 +181,7 @@ const (
 // (draft -05 §5.3(bis)). A closed enumeration.
 type TimeRung string
 
+// TimeRung values for the provenance_mode.time_rung field.
 const (
 	TimeRungSelfAttested TimeRung = "self_attested"
 	TimeRungWitnessed    TimeRung = "witnessed"

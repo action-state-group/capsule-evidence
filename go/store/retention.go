@@ -208,10 +208,12 @@ type UnavailableError struct {
 	State    RetentionState
 }
 
+// Error formats the payload digest, record ID, and retention state.
 func (e *UnavailableError) Error() string {
 	return fmt.Sprintf("payload %s of record %s is %s", e.Digest, e.RecordID, e.State)
 }
 
+// Unwrap returns ErrUnavailable.
 func (e *UnavailableError) Unwrap() error { return ErrUnavailable }
 
 // ResolvePayload returns one payload of one record, read from the artifact

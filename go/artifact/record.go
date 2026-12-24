@@ -27,6 +27,7 @@ import (
 // model_attestation.compute_attestation.agent_input_digest (emit-go/model.go).
 type DigestField string
 
+// DigestField values for Artifact.Binding.
 const (
 	PayloadDigest        DigestField = "model_attestation.compute_attestation.agent_input_digest"
 	AgentOutputDigest    DigestField = "model_attestation.compute_attestation.agent_output_digest"
@@ -38,6 +39,7 @@ const (
 // cannot be resurrected by retrying Put. NeverRetained must be explicit.
 type RetentionState string
 
+// RetentionState values for Artifact.State and ArtifactVerification.State.
 const (
 	Present       RetentionState = "present"
 	Purged        RetentionState = "purged"
@@ -45,14 +47,27 @@ const (
 )
 
 var (
-	ErrInvalid         = errors.New("invalid artifact record")
-	ErrConflict        = errors.New("immutable record conflict")
-	ErrNotFound        = errors.New("capsule not found")
-	ErrPurged          = errors.New("originals were purged")
-	ErrDigestMismatch  = errors.New("original does not match capsule digest")
+	// ErrInvalid reports malformed configuration, arguments, IDs, or record structure,
+	// exceeded record limits, or a record that fails Capsule or Producer Envelope verification.
+	ErrInvalid = errors.New("invalid artifact record")
+	// ErrConflict reports a write or index declaration that disagrees with an already stored record or declaration.
+	ErrConflict = errors.New("immutable record conflict")
+	// ErrNotFound reports that no record with the requested capsule ID exists in the store.
+	ErrNotFound = errors.New("capsule not found")
+	// ErrPurged reports a Put retry for a record whose originals were already purged,
+	// or an attempt to prepare or write an artifact already in Purged state.
+	ErrPurged = errors.New("originals were purged")
+	// ErrDigestMismatch reports a bound original whose bytes cannot be digested or
+	// whose digest does not match the committed Capsule digest.
+	ErrDigestMismatch = errors.New("original does not match capsule digest")
+	// ErrUntrustedSigner reports a record whose Producer Envelope signer is not in the trusted key set.
 	ErrUntrustedSigner = errors.New("producer signer is not trusted")
-	ErrCorrupt         = errors.New("stored record integrity failure")
-	ErrUnsupported     = errors.New("operation not supported by this store")
+	// ErrCorrupt reports a supplied or stored checksum mismatch, or stored data that
+	// fails to parse or fails integrity verification.
+	ErrCorrupt = errors.New("stored record integrity failure")
+	// ErrUnsupported reports a record class not admitted by the configuration, or an
+	// operation that a store does not support.
+	ErrUnsupported = errors.New("operation not supported by this store")
 	// ErrKeyUnresolvable reports an ML-DSA record whose signature cannot be
 	// checked because no key held or supplied is the one it names: with
 	// ResolveStoredKeys, the stored producer_public_key was purged (or never

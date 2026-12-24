@@ -164,7 +164,10 @@ type CardCheckError struct {
 	Properties []PropertyRow
 }
 
+// Error returns the underlying check failure message.
 func (e *CardCheckError) Error() string { return e.Err.Error() }
+
+// Unwrap returns the underlying card check error.
 func (e *CardCheckError) Unwrap() error { return e.Err }
 
 // applyChecker turns a checker's answer for a stapled card into success or a
