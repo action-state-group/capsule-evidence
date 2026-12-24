@@ -320,6 +320,8 @@ awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulec
   mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
 ```
 
+**Add released plugins** (`capsulectl` 0.1.26 or later). `capsulectl plugin install NAME --release actionstate/vX.Y.Z` (or `--all`) downloads them from that release, checks each against its Sigstore build attestation without `gh`, and installs them; see [Installing plugins](capsulectl/docs/PLUGINS.md#installing-plugins).
+
 **Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
 
 `--log store` needs `capsulectl` 0.1.23 or later.
