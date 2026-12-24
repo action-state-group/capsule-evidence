@@ -159,12 +159,8 @@ func (f *fakeRelease) serve() {
 		delete(files, name)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/repos/"+releaseSignerRepository+"/git/ref/tags/"+testTag {
-			fmt.Fprintf(w, `{"object":{"type":"tag","sha":"aa"}}`)
-			return
-		}
-		if r.URL.Path == "/repos/"+releaseSignerRepository+"/git/tags/aa" {
-			fmt.Fprintf(w, `{"object":{"type":"commit","sha":%q}}`, f.tagAt)
+		if r.URL.Path == "/"+releaseSignerRepository+".git/info/refs" {
+			_, _ = w.Write(advertisement(testTagObject+" refs/tags/"+testTag, f.tagAt+" refs/tags/"+testTag+"^{}"))
 			return
 		}
 		data, ok := files[strings.TrimPrefix(r.URL.Path, "/"+releaseSignerRepository+"/releases/download/"+testTag+"/")]
@@ -174,8 +170,8 @@ func (f *fakeRelease) serve() {
 		}
 		_, _ = w.Write(data)
 	}))
-	download, api, attest := releaseDownloadHost, releaseAPIHost, releaseAttestation
-	releaseDownloadHost, releaseAPIHost = server.URL, server.URL
+	download, attest := releaseDownloadHost, releaseAttestation
+	releaseDownloadHost = server.URL
 	releaseAttestation = func(bundleJSON, digest []byte, identity string) (string, error) {
 		var a fakeAttestation
 		if err := json.Unmarshal(bundleJSON, &a); err != nil {
@@ -188,8 +184,89 @@ func (f *fakeRelease) serve() {
 	}
 	t.Cleanup(func() {
 		server.Close()
-		releaseDownloadHost, releaseAPIHost, releaseAttestation = download, api, attest
+		releaseDownloadHost, releaseAttestation = download, attest
 	})
+}
+
+const testTagObject = "3333333333333333333333333333333333333333"
+
+// advertisement is the answer to info/refs for a repository with these refs.
+func advertisement(refs ...string) []byte {
+	var b strings.Builder
+	pkt := func(line string) { fmt.Fprintf(&b, "%04x%s\n", len(line)+5, line) }
+	pkt("# service=git-upload-pack")
+	b.WriteString("0000")
+	pkt(testCommit + " HEAD\x00multi_ack symref=HEAD:refs/heads/main")
+	for _, ref := range refs {
+		pkt(ref)
+	}
+	b.WriteString("0000")
+	return []byte(b.String())
+}
+
+// The commit a release's assets must be attested for is the tag's, as
+// strongly as when the API was asked: peeled, from the download host, and no
+// answer for a tag that is not there.
+func TestTagCommit(t *testing.T) {
+	assert.Equal(t, "https://github.com", releaseDownloadHost, "the tag is read over TLS from the host of the assets")
+	const commit = "4444444444444444444444444444444444444444"
+	full := advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/"+testTag+"^{}")
+	var home string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/back" {
+			http.Redirect(w, r, home+"/back", http.StatusFound)
+			return
+		}
+		_, _ = w.Write(full)
+	}))
+	t.Cleanup(elsewhere.Close)
+	for name, c := range map[string]struct {
+		body     []byte
+		redirect string
+		status   int
+		want     string
+		refused  string
+	}{
+		"annotated tag":     {body: full, want: commit},
+		"lightweight tag":   {body: advertisement(commit + " refs/tags/" + testTag), want: commit},
+		"missing tag":       {body: advertisement(commit + " refs/tags/" + testTag + "0"), refused: "lists no tag"},
+		"no repository":     {status: http.StatusNotFound, refused: "has no"},
+		"cut after the tag": {body: full[:bytes.Index(full, []byte(commit+" refs"))-4], refused: "not a complete list"},
+		"not refs":          {body: []byte("<html>"), refused: "not a complete list"},
+		"another host":      {redirect: elsewhere.URL, refused: "redirected away"},
+		"away and back":     {redirect: elsewhere.URL + "/back", refused: "redirected away"},
+		"peeled alone":      {body: advertisement(commit + " refs/tags/" + testTag + "^{}"), refused: "not a complete list"},
+		"peeled elsewhere":  {body: advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/x", commit+" refs/tags/"+testTag+"^{}"), refused: "not a complete list"},
+		"flush first":       {body: append([]byte("0000"), full[34:]...), refused: "not a complete list"},
+		"space after ^{}":   {body: advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/"+testTag+"^{} "), refused: "not a complete list"},
+		"NUL in a name":     {body: advertisement(commit + " refs/tags/" + testTag + "\x00x"), refused: "not a complete list"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/back":
+					_, _ = w.Write(full)
+				case c.redirect != "":
+					http.Redirect(w, r, c.redirect, http.StatusMovedPermanently)
+				case c.status != 0:
+					w.WriteHeader(c.status)
+				default:
+					_, _ = w.Write(c.body)
+				}
+			}))
+			old := releaseDownloadHost
+			releaseDownloadHost, home = server.URL, server.URL
+			t.Cleanup(func() { releaseDownloadHost = old; server.Close() })
+			got, err := tagCommit(t.Context(), releaseSignerRepository, testTag)
+			if c.refused != "" {
+				require.ErrorContains(t, err, c.refused)
+				assert.Empty(t, got)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, c.want, got)
+		})
+	}
 }
 
 var (
@@ -273,7 +350,7 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 		}, want: "not attested"},
 		"other tag":      {change: func(_ *testing.T, f *fakeRelease) { f.identity = strings.Replace(f.identity, "v1.2.0", "v1.1.0", 1) }, want: "not attested"},
 		"other commit":   {change: func(_ *testing.T, f *fakeRelease) { f.commit = "2222" }, want: "names commit"},
-		"moved tag":      {change: func(_ *testing.T, f *fakeRelease) { f.tagAt = "3333" }, want: "points at 3333 now"},
+		"moved tag":      {change: func(_ *testing.T, f *fakeRelease) { f.tagAt = testTagObject }, want: "points at " + testTagObject + " now"},
 		"altered plugin": {change: func(_ *testing.T, f *fakeRelease) { f.tamper[assetName("deal")] = plainPlugin("deal", "") }, want: "checksum"},
 		"unattested":     {change: func(_ *testing.T, f *fakeRelease) { f.unattested = []string{"deal-view-v1.2.0.tar.gz"} }, want: "not attested"},
 		"no bundle":      {change: func(_ *testing.T, f *fakeRelease) { f.missing = []string{"capsulectl-deal-v1.2.0.sigstore.json"} }, want: "the release has no"},

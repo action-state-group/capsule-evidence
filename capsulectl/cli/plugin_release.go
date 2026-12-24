@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,7 +32,6 @@ import (
 // Where a release is read from. Tests replace these; nothing else does.
 var (
 	releaseDownloadHost = "https://github.com"
-	releaseAPIHost      = "https://api.github.com"
 	releaseClient       = &http.Client{Timeout: 10 * time.Minute}
 	releaseRename       = (*os.Root).Rename
 )
@@ -126,6 +126,7 @@ var (
 	errNoPluginsUnderTag  = errors.New("no plugins under the release tag")
 	errNoSuchPlugin       = errors.New("no such plugin in the release")
 	errNoPluginsForDevice = errors.New("no plugins in the release for this device")
+	errRedirectedAway     = errors.New("redirected to another host")
 	errNoSuchAsset        = errors.New("no such file in the release")
 )
 
@@ -135,11 +136,29 @@ func releaseMissing(cause error, format string, args ...any) error {
 
 // fetchRelease reads one URL, at most limit bytes.
 func fetchRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
+	return fetchReleaseFrom(ctx, url, limit, "")
+}
+
+// fetchReleaseFrom is fetchRelease, following no redirect away from host, when
+// one is given: every hop keeps its scheme and name.
+func fetchReleaseFrom(ctx context.Context, url string, limit int64, host string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	response, err := releaseClient.Do(request)
+	client := *releaseClient
+	if host != "" {
+		client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if next.URL.Scheme+"://"+next.URL.Host != host || len(via) >= 10 {
+				return errRedirectedAway
+			}
+			return nil
+		}
+	}
+	response, err := client.Do(request)
+	if errors.Is(err, errRedirectedAway) {
+		return nil, releaseRefused("%s redirected away from %s", url, host)
+	}
 	if err != nil {
 		return nil, Hint(ErrNoAnswer, "not installed: "+url+" could not be read")
 	}
@@ -161,29 +180,91 @@ func fetchRelease(ctx context.Context, url string, limit int64) ([]byte, error) 
 }
 
 // tagCommit is the commit the tag points at now, so that a whole earlier set
-// of assets under a moved tag is not taken for this release.
+// of assets under a moved tag is not taken for this release. It is read from
+// the ref advertisement git itself fetches, on the host the assets come from:
+// api.github.com allows an address only 60 unsigned requests an hour.
 func tagCommit(ctx context.Context, repository, tag string) (string, error) {
-	var ref struct {
-		Object struct {
-			Type string `json:"type"`
-			SHA  string `json:"sha"`
-		} `json:"object"`
+	url := releaseDownloadHost + "/" + repository + ".git/info/refs?service=git-upload-pack"
+	data, err := fetchReleaseFrom(ctx, url, 64<<20, releaseDownloadHost)
+	if err != nil {
+		return "", err
 	}
-	url := releaseAPIHost + "/repos/" + repository + "/git/ref/tags/" + tag
-	for range 3 {
-		data, err := fetchRelease(ctx, url, 1<<20)
+	refs, ok := advertisedRefs(data)
+	if !ok {
+		return "", releaseRefused("%s is not a complete list of refs", url)
+	}
+	// An annotated tag is listed twice: the tag object, and, as ^{}, the
+	// commit it leads to. A lightweight tag is its commit.
+	commit, ok := refs["refs/tags/"+tag+"^{}"]
+	if !ok {
+		commit, ok = refs["refs/tags/"+tag]
+	}
+	if !ok {
+		return "", releaseMissing(errNoSuchAsset, "%s lists no tag %s", url, tag)
+	}
+	return commit, nil
+}
+
+// advertisedRefs reads a smart-HTTP ref advertisement: pkt-lines of a service
+// line, a flush, the refs and a last flush. A list cut short is not read, as it
+// could end between a tag and the commit it leads to.
+func advertisedRefs(data []byte) (map[string]string, bool) {
+	refs := map[string]string{}
+	flushes, previous := 0, ""
+	for first := true; len(data) > 0; first = false {
+		if len(data) < 4 {
+			return nil, false
+		}
+		n, err := strconv.ParseUint(string(data[:4]), 16, 16)
 		if err != nil {
-			return "", err
+			return nil, false
 		}
-		if err := json.Unmarshal(data, &ref); err != nil {
-			return "", releaseRefused("%s is not a tag reference", url)
+		if n == 0 {
+			if first {
+				return nil, false
+			}
+			flushes++
+			data = data[4:]
+			continue
 		}
-		if ref.Object.Type == "commit" {
-			return ref.Object.SHA, nil
+		if n < 4 || int(n) > len(data) {
+			return nil, false
 		}
-		url = releaseAPIHost + "/repos/" + repository + "/git/tags/" + ref.Object.SHA
+		line := strings.TrimSuffix(string(data[4:n]), "\n")
+		data = data[n:]
+		if first {
+			if line != "# service=git-upload-pack" {
+				return nil, false
+			}
+			continue
+		}
+		if len(refs) == 0 {
+			line, _, _ = strings.Cut(line, "\x00") // the first ref carries capabilities
+		}
+		id, name, ok := strings.Cut(line, " ")
+		if !ok || flushes != 1 || !isObjectID(id) {
+			return nil, false
+		}
+		if _, seen := refs[name]; seen || !isRefName(strings.TrimSuffix(name, "^{}")) {
+			return nil, false
+		}
+		// What a tag leads to is listed directly under the tag.
+		if tag, peeled := strings.CutSuffix(name, "^{}"); peeled && tag != previous {
+			return nil, false
+		}
+		refs[name], previous = id, name
 	}
-	return "", releaseRefused("the tag %s does not lead to a commit", tag)
+	return refs, flushes == 2
+}
+
+// isRefName refuses the characters git allows in no ref name.
+func isRefName(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) })
+}
+
+func isObjectID(s string) bool {
+	_, err := hex.DecodeString(s)
+	return err == nil && (len(s) == 40 || len(s) == 64) && s == strings.ToLower(s)
 }
 
 // downloadRelease reads and verifies everything the request needs. It writes
