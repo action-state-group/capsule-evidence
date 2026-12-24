@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -58,7 +59,11 @@ func commitmentCommands() *cobra.Command {
 				return InputError("--nostr-relay is a wss:// URL")
 			}
 		}
-		rep, err := runFind(in)
+		ctx := c.Context()
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		rep, err := runFind(ctx, in)
 		if err != nil {
 			return err
 		}

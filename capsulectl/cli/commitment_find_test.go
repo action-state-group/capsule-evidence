@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/x509"
@@ -732,7 +733,7 @@ func TestFindDoesNotReachPrivateHosts(t *testing.T) {
 	t.Cleanup(srv.Close)
 	// The shipped client, not a test client: it refuses a loopback address,
 	// and never follows a redirect.
-	_, err := fetchHTTPS(http.MethodGet, srv.URL, nil)
+	_, err := fetchHTTPS(t.Context(), http.MethodGet, srv.URL, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not a public address")
 	assert.NoError(t, publicOnly("tcp", "8.8.8.8:443", nil))
@@ -752,9 +753,126 @@ func TestFindDoesNotFollowARedirect(t *testing.T) {
 	old := commitmentClient
 	commitmentClient = &http.Client{Transport: redirect.Client().Transport, CheckRedirect: old.CheckRedirect}
 	t.Cleanup(func() { commitmentClient = old })
-	_, err := fetchHTTPS(http.MethodGet, redirect.URL, nil)
+	_, err := fetchHTTPS(t.Context(), http.MethodGet, redirect.URL, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "302")
+}
+
+func TestFetchHTTPSCancelsWithContext(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	old := commitmentClient
+	commitmentClient = &http.Client{
+		Transport:     srv.Client().Transport,
+		CheckRedirect: old.CheckRedirect,
+		Timeout:       old.Timeout,
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	errCh := make(chan error, 1)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_, err := fetchHTTPS(ctx, http.MethodGet, srv.URL, nil)
+		errCh <- err
+	}()
+
+	t.Cleanup(func() {
+		cancel()
+		close(release)
+		srv.Close()
+		wg.Wait()
+		commitmentClient = old
+	})
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server never received request")
+	}
+	cancel()
+
+	select {
+	case err := <-errCh:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("fetchHTTPS did not end when context was cancelled")
+	}
+}
+
+func TestCommitmentFindCancelsHTTPSRequestWithContext(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	oldClient := commitmentClient
+	oldAllowPrivate := allowPrivateAddresses
+	commitmentClient = &http.Client{
+		Transport:     srv.Client().Transport,
+		CheckRedirect: oldClient.CheckRedirect,
+		Timeout:       oldClient.Timeout,
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cmd := newCommand(false, nil)
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"commitment", "find", "--directory", srv.URL, "--no-pin"})
+
+	var wg sync.WaitGroup
+	done := make(chan error, 1)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		done <- cmd.ExecuteContext(ctx)
+	}()
+
+	t.Cleanup(func() {
+		cancel()
+		close(release)
+		srv.Close()
+		wg.Wait()
+		commitmentClient = oldClient
+		allowPrivateAddresses = oldAllowPrivate
+	})
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server never received request")
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, ErrHistoryNotAccepted)
+		var rep findReport
+		require.NoError(t, json.Unmarshal(stdout.Bytes(), &rep), stdout.String())
+		require.Len(t, rep.Carriers, 1)
+		assert.Contains(t, rep.Carriers[0].Error, context.Canceled.Error())
+	case <-time.After(5 * time.Second):
+		t.Fatal("commitment find did not end when its context was cancelled")
+	}
 }
 
 func TestPinLockSerializesRuns(t *testing.T) {
@@ -842,13 +960,13 @@ func TestResolveNaddrChecksTheEventAgainstTheAddress(t *testing.T) {
 	relay := relayServing(t, stranger)
 	allowPrivateAddresses = true
 	t.Cleanup(func() { allowPrivateAddresses = false })
-	_, _, err = resolvePointer(commitmentPointer{Carrier: "directory", URI: addr(relay)}, 0)
+	_, _, err = resolvePointer(t.Context(), commitmentPointer{Carrier: "directory", URI: addr(relay)}, 0)
 	require.Error(t, err, "an event by another author is not the one the address names")
 	assert.Contains(t, err.Error(), "no relay has the event")
 
 	genuine := signedEvent(t, mine, nostrAnnounceKind, tags, content)
 	relay = relayServing(t, stranger, genuine)
-	got, _, err := resolvePointer(commitmentPointer{Carrier: "directory", URI: addr(relay)}, 0)
+	got, _, err := resolvePointer(t.Context(), commitmentPointer{Carrier: "directory", URI: addr(relay)}, 0)
 	require.NoError(t, err)
 	assert.Equal(t, octets, got)
 }
@@ -940,7 +1058,7 @@ func TestAnnouncedAttributionIsStickyThroughGather(t *testing.T) {
 	t.Cleanup(func() { allowPrivateAddresses = false })
 	for name, order := range map[string][]nostrEvent{"announced first": {announced, relayed}, "relayed first": {relayed, announced}} {
 		t.Run(name, func(t *testing.T) {
-			docs, _, _ := gather(findInput{Relays: []string{relayServing(t, order...)}, NodeID: node})
+			docs, _, _ := gather(t.Context(), findInput{Relays: []string{relayServing(t, order...)}, NodeID: node})
 			require.Len(t, docs, 1)
 			assert.Equal(t, "announced", docs[0].Attribution)
 		})
@@ -957,7 +1075,7 @@ func TestTruncationIsReportedWhateverTheFilterLeaves(t *testing.T) {
 	}
 	allowPrivateAddresses = true
 	t.Cleanup(func() { allowPrivateAddresses = false })
-	rep, err := runFind(findInput{Relays: []string{relayServing(t, flood...)}, NodeID: node, NodeKey: gooseNodeKey, AllowPrivate: true})
+	rep, err := runFind(t.Context(), findInput{Relays: []string{relayServing(t, flood...)}, NodeID: node, NodeKey: gooseNodeKey, AllowPrivate: true})
 	require.NoError(t, err)
 	assert.Equal(t, "NOT_VERIFIED", rep.Verdict)
 	assert.Contains(t, rep.Reasons, "carrier_truncated")
@@ -978,7 +1096,7 @@ func TestABadFormEventOnTheNaddrPathIsANamedFailure(t *testing.T) {
 	payload := append(tlv(0, []byte(node)), tlv(1, []byte(relay))...)
 	payload = append(payload, tlv(2, authorBytes)...)
 	payload = append(payload, tlv(3, []byte{0, 0, byte(nostrAnnounceKind >> 8), byte(nostrAnnounceKind & 0xff)})...)
-	_, fails, err := resolvePointer(commitmentPointer{Carrier: "directory", URI: "nostr:" + bech32Encode("naddr", payload)}, 0)
+	_, fails, err := resolvePointer(t.Context(), commitmentPointer{Carrier: "directory", URI: "nostr:" + bech32Encode("naddr", payload)}, 0)
 	require.Error(t, err)
 	require.NotEmpty(t, fails)
 	assert.Equal(t, checkNostrEvent, fails[0].Check)
