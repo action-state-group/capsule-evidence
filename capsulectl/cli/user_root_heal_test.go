@@ -149,6 +149,9 @@ func TestHealUserRootHealsEveryWritableDirectoryAtOnce(t *testing.T) {
 }
 
 func TestHealUserRootOwnership(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root process owns uid 0 directories")
+	}
 	home, _, _ := dealHome(t, "")
 
 	// A root-owned directory under a non-root process is refused.
@@ -175,6 +178,9 @@ func TestHomeDepthForRoot(t *testing.T) {
 }
 
 func TestHealUserRootRefusesASharedHome(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+	}
 	home, _, _ := dealHome(t, "")
 	require.NoError(t, unix.Chmod(home, 0o1775))
 	h := healUserRoot(home)
@@ -249,6 +255,9 @@ func TestHealUserRootJudgesWhatItOpens(t *testing.T) {
 	}
 	for name, swap := range cases {
 		t.Run(name, func(t *testing.T) {
+			if os.Geteuid() == 0 && strings.Contains(name, "setgid") {
+				t.Skip("root bypasses the non-root setgid group check")
+			}
 			home, _, _ := dealHome(t, "")
 			lib := filepath.Join(home, ".local", "lib")
 			require.NoError(t, os.Chmod(lib, 0o775))
@@ -270,6 +279,9 @@ func TestHealUserRootJudgesWhatItOpens(t *testing.T) {
 }
 
 func TestHealUserRootKeepsSetgid(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses the non-root setgid group check")
+	}
 	home, _, _ := dealHome(t, "")
 	chmodOwnGroup(t, home, 0o2770)
 	// The directory's group is not one this non-root process is in.

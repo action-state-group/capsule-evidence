@@ -212,6 +212,9 @@ func TestPluginManagementSkipsDiscovery(t *testing.T) {
 }
 
 func TestPluginInstallRefusesAnUnsafePath(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+	}
 	// A sticky ~/.local is shared on purpose: install neither heals nor
 	// uses it (capsule-cli#354 heals only what #339 heals).
 	home, root := installHome(t)
@@ -370,6 +373,9 @@ func resolved(t *testing.T, path string) string {
 
 func TestPluginInstallRefusesWhatTheHealRefuses(t *testing.T) {
 	t.Run("sticky home", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+		}
 		home, root := installHome(t)
 		require.NoError(t, unix.Chmod(home, 0o1775))
 		_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", ""))
@@ -1034,6 +1040,9 @@ func TestPluginRemoveEdgeCases(t *testing.T) {
 }
 
 func TestPluginInstallListsEveryUnsafeComponent(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+	}
 	home, _ := installHome(t)
 	local := filepath.Join(home, ".local")
 	require.NoError(t, os.MkdirAll(filepath.Join(local, "lib"), 0o755))
