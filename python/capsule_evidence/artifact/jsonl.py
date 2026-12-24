@@ -84,7 +84,9 @@ def _sync_path(path: str) -> None:
 
 def _sync_directory_of(path: str) -> None:
     if os.name != "nt":  # Windows opens no directory to sync
-        _sync_path(os.path.dirname(os.path.abspath(path)))
+        # Not normalized: dropping "link/.." would name another directory than
+        # the one the system opens the file in.
+        _sync_path(os.path.dirname(path) or ".")
 
 
 def _peek_id(line: bytes) -> str | None:

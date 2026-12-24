@@ -260,8 +260,14 @@ describe("JsonlArtifactStore", () => {
     "syncs the rewrite, then the directory, on purge",
     async () => {
       const { record, trusted } = await makeRecord();
-      const s = await store(trusted);
+      const second = await makeRecord("second-action");
+      const s = new JsonlArtifactStore(filePath, "test", [
+        trusted,
+        second.trusted,
+      ]);
+      await s.init();
       await s.put(record);
+      await s.put(second.record);
       const before = fs.readFileSync(filePath);
       sync.fail = "file";
       await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
@@ -270,8 +276,9 @@ describe("JsonlArtifactStore", () => {
       sync.fail = "dir";
       await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
       expect(sync.calls).toEqual(["file", "dir"]);
-      // The rename happened: reads use the new offsets.
-      await s.get(record.capsuleId);
+      // The line shrank: the record after it reads at its new offset.
+      const read = await s.get(second.record.capsuleId);
+      expect(read.capsuleId).toBe(second.record.capsuleId);
       await s.purge(record.capsuleId);
     },
   );

@@ -263,7 +263,9 @@ function syncPath(target: string, flags: string): void {
 
 function syncDirectoryOf(filePath: string): void {
   if (process.platform !== "win32")
-    syncPath(path.dirname(path.resolve(filePath)), "r");
+    // Not resolved: dropping "link/.." would name another directory than the
+    // one the system opens the file in.
+    syncPath(path.dirname(filePath), "r");
 }
 
 // ---- Store ------------------------------------------------------------------
