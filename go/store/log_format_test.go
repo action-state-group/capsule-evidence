@@ -95,7 +95,7 @@ func TestABookOnAnOlderLog(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, views)
-	_, err = book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}})
+	_, err = book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}, RequestURL: testRequestURL})
 	require.ErrorIs(t, err, ErrOlderLog)
 	_, err = book.Staple(ctx, DerivationHistoryCard2)
 	require.ErrorIs(t, err, ErrOlderLog)

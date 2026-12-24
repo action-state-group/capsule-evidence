@@ -155,7 +155,7 @@ func TestZeroValueRefusalPolicyIsUniform(t *testing.T) {
 		pin := anchorPin(t, book)
 		req := jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: digestBytes([]byte("never"))}, Coverage: Coverage{ExpectedPin: pin}})
 		mustRefusal(t, respondAs(t, book, req, "peer-1"), c.want)
-		manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}})
+		manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}, RequestURL: testRequestURL})
 		if err != nil {
 			t.Fatal(err)
 		}
