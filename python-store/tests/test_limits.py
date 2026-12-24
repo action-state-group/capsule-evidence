@@ -182,12 +182,12 @@ def test_a_reply_over_an_octet_limit_is_refused_and_the_request_stays_open(clock
         "depth": eb.Message(prefix + deep + b"}", eb.MEDIA_TYPE_JSON),
         "receipts": with_member(forged, eb.WITNESS_RECEIPTS_MEMBER, [{}] * (eb.MAX_REPLY_RECEIPTS + 1)),
     }
+    size = q.size()
     for name, message in hostile.items():
-        size = q.size()
         data = Scanned(message.octets)
         with pytest.raises(eb.InvalidError, match="limit: "):
             q.record_response(sent.record_id, eb.Message(data, message.media_type), keys_of(r))
-        assert q.size() == size, name
+        assert q.size() == size + 1, name  # one note, no outcome
         if name == "bytes":
             assert data.reads() == [], name  # refused on its length, unread
         elif name == "depth":  # read up to the nest's bracket past the limit
@@ -276,7 +276,7 @@ def test_a_refusal_over_the_receipt_limit_is_refused_unrecorded(clock, responder
     with pytest.raises(eb.InvalidError, match="limit: witness receipts"):
         q.record_response(sent.record_id, with_member(reply.message, eb.WITNESS_RECEIPTS_MEMBER,
                                                       [{}] * (eb.MAX_REPLY_RECEIPTS + 1)), keys_of(r))
-    assert q.size() == size
+    assert q.size() == size + 1  # one note, no outcome
     q.record_response(sent.record_id, reply.message, keys_of(r))
 
 

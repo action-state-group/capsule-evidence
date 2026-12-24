@@ -30,6 +30,8 @@ __all__ = [
     "RECORD_TYPE_REQUEST_ANSWERED",
     "RECORD_TYPE_RESPONSE",
     "RECORD_TYPE_ABSENCE",
+    "RECORD_TYPE_UNVERIFIED_REPLY",
+    "RECORD_TYPE_REPLY_UNVERIFIED_CLOSE",
     "RECORD_TYPE_INDEX_ROOT",
     "RECORD_TYPE_DISCLOSURE",
     "RECORD_TYPE_RETENTION_COMMITMENT",
@@ -74,6 +76,12 @@ RECORD_TYPE_REQUEST = "evidence_request"
 RECORD_TYPE_REQUEST_ANSWERED = "evidence_request_answered"
 RECORD_TYPE_RESPONSE = "evidence_response"
 RECORD_TYPE_ABSENCE = "recorded_absence"
+#: A note that a reply to a request arrived and did not verify; the request
+#: stays open.
+RECORD_TYPE_UNVERIFIED_REPLY = "unverified_reply"
+#: Closes a noted request whose waiting window ran out: a reply arrived but
+#: failed verification. Never an absence.
+RECORD_TYPE_REPLY_UNVERIFIED_CLOSE = "reply_failed_verification"
 RECORD_TYPE_INDEX_ROOT = "index_root"
 RECORD_TYPE_DISCLOSURE = "disclosure"
 RECORD_TYPE_RETENTION_COMMITMENT = "retention_commitment"

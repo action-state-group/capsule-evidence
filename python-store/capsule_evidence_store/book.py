@@ -67,6 +67,7 @@ from ._limits import (
     WitnessRow,
     carried_receipts,
     check_envelope_limits,
+    json_depth_over,
     check_reply_octets,
     witness_standing,
 )
@@ -85,7 +86,7 @@ from .subject import (
     correlations_of,
 )
 from ._time import from_nanos, nanos, parse_ns, profile_time, profile_time_ns, rfc3339_nano, utc
-from .errors import BusyError, CorruptError, InvalidError, NotFoundError, ReleasedError, UnavailableError
+from .errors import BookError, BusyError, CorruptError, InvalidError, NotFoundError, ReleasedError, UnavailableError
 from .record import (
     AVAILABLE,
     CITES,
@@ -95,6 +96,8 @@ from .record import (
     OBSERVED_EVENT,
     PRODUCER_CLAIM,
     RECORD_TYPE_ABSENCE,
+    RECORD_TYPE_REPLY_UNVERIFIED_CLOSE,
+    RECORD_TYPE_UNVERIFIED_REPLY,
     RECORD_TYPE_DISCLOSURE,
     RECORD_TYPE_INDEX_ROOT,
     RECORD_TYPE_REQUEST,
@@ -1202,17 +1205,47 @@ class Book:
         return _Sent(record, octets, _digest(octets), check.request, floor_time or 0)
 
     def _outcome_recorded(self, request_record_id: str) -> bool:
+        return self._cited_by(request_record_id, (RECORD_TYPE_RESPONSE, RECORD_TYPE_ABSENCE,
+                                                  RECORD_TYPE_REPLY_UNVERIFIED_CLOSE))
+
+    def _reply_noted(self, request_record_id: str) -> bool:
+        return self._cited_by(request_record_id, (RECORD_TYPE_UNVERIFIED_REPLY,))
+
+    def _cited_by(self, record_id: str, record_types: tuple[str, ...]) -> bool:
         return any(
-            self._records[i].header.record_type in (RECORD_TYPE_RESPONSE, RECORD_TYPE_ABSENCE)
-            and request_record_id in self._records[i].header.links_to(CITES)
+            self._records[i].header.record_type in record_types
+            and record_id in self._records[i].header.links_to(CITES)
             for i in self._order
         )
+
+    def _note_unverified(self, request_record_id: str, reply_digest: str, why: InvalidError) -> InvalidError:
+        """Write the request's one note that a reply did not verify (nothing
+        for a request this book did not record or that has its outcome), and
+        return ``why``, or the note's own failure with it. The sender is
+        unknown: nothing the reply says about itself is taken."""
+        try:
+            with self._lock:
+                sent = self._sent(request_record_id)
+                if self._outcome_recorded(request_record_id) or self._reply_noted(request_record_id):
+                    return why
+                statement = {"request_digest": sent.digest, "sender": "unknown"}
+                if reply_digest:
+                    statement["reply_digest"] = reply_digest
+                self._append(Entry(RECORD_TYPE_UNVERIFIED_REPLY, OBSERVED_EVENT,
+                                   links=(Link(CITES, request_record_id),), statement=statement))
+        except NotFoundError:
+            return why
+        except BookError as err:
+            return InvalidError(f"{why}; and noting it failed: {err}")
+        return why
 
     def record_response(self, request_record_id: str, reply: Message, keys: ResponderKeys) -> Record:
         """Verify and record the reply that came back for the request
         recorded as ``request_record_id``, keeping its octets as the
         record's payload. A reply not signed under the pinned signer key for
-        this request's digest is refused and not recorded; a genuinely signed
+        this request's digest is refused and is not an outcome: over a limit,
+        or claiming an answer (``artifact_digest`` or ``reason``), it is noted
+        once on the open request (``unverified_reply``). A genuinely signed
         reply that fails a check of profile §7.2 is recorded as received and
         failed, never as a grant and never as an absence. The requester's
         limits (:data:`MAX_REPLY_BYTES` and the rest) apply first: over one
@@ -1221,13 +1254,33 @@ class Book:
         answer is received and failed, naming the limit."""
         if not keys.signer or not keys.checkpoint:
             raise InvalidError("pinned responder signer and checkpoint keys are required")
-        check_reply_octets(reply.octets, reply.media_type == MEDIA_TYPE_JSON)
-        parsed = parse_reply(reply)
-        # The carrier's size is refused on any reply, a refusal too.
+        # The limits come before any parsing, the carrier's on any reply, a
+        # refusal too; over one, the reply is noted without its digest.
+        try:
+            check_reply_octets(reply.octets, reply.media_type == MEDIA_TYPE_JSON)
+            carried_receipts(_decoded_or_none(reply), "")
+        except InvalidError as why:
+            raise self._note_unverified(request_record_id, "", why) from None
+        digest = _digest(reply.octets)
+        try:
+            parsed = parse_reply(reply)
+        except InvalidError as why:
+            decoded = _decoded_or_none(reply)
+            if isinstance(decoded, dict) and ("artifact_digest" in decoded or "reason" in decoded):
+                raise self._note_unverified(request_record_id, digest, why) from None
+            raise
         carried = carried_receipts(_decoded(reply), parsed.envelope.anchor_digest if parsed.envelope else "")
         with self._lock:
             sent = self._sent(request_record_id)
-            statement = _verify_reply(sent, parsed, keys, carried)
+            try:
+                statement = _verify_reply(sent, parsed, keys, carried)
+            except InvalidError as why:
+                unverified = why
+            else:
+                unverified = None
+        if unverified is not None:
+            raise self._note_unverified(request_record_id, digest, unverified) from None
+        with self._lock:
             if self._outcome_recorded(request_record_id):
                 raise InvalidError(f"an outcome is already recorded for request {sent.digest}")
             return self._append(Entry(RECORD_TYPE_RESPONSE, OBSERVED_EVENT, links=(Link(CITES, request_record_id),),
@@ -1239,7 +1292,9 @@ class Book:
         the request is pending (the window not closed, shorter than
         :data:`MINIMUM_ABSENCE_WINDOW`, or closing before the request's own
         deadline) and once any outcome is recorded. A route the request named
-        wins; another route is refused."""
+        wins; another route is refused. A request with a noted unverified
+        reply is never recorded as absent: the record written is a
+        ``reply_failed_verification``, with the same members."""
         window_end = utc(window_end)
         with self._lock:
             sent = self._sent(request_record_id)
@@ -1263,14 +1318,16 @@ class Book:
                 route = sent.request.route
             if self._outcome_recorded(request_record_id):
                 raise InvalidError(f"an outcome is already recorded for request {sent.digest}")
+            kind = (RECORD_TYPE_REPLY_UNVERIFIED_CLOSE if self._reply_noted(request_record_id)
+                    else RECORD_TYPE_ABSENCE)
             absence: dict[str, Any] = {
-                "outcome": RECORD_TYPE_ABSENCE, "request_digest": sent.digest,
+                "outcome": kind, "request_digest": sent.digest,
                 "window": {"opened": profile_time(from_nanos(asked)), "closed": profile_time(window_end)},
                 "recorded_at": profile_time(now),
             }
             if route:
                 absence["route"] = route
-            return self._append(Entry(RECORD_TYPE_ABSENCE, OBSERVED_EVENT, links=(Link(CITES, request_record_id),),
+            return self._append(Entry(kind, OBSERVED_EVENT, links=(Link(CITES, request_record_id),),
                                       statement=absence))
 
     def reply_octets(self, response_record_id: str) -> bytes:
@@ -1883,6 +1940,19 @@ def _mentions_any(document: bytes, strings: set[str]) -> bool:
 
 
 # --- receiving --------------------------------------------------------------------
+
+
+def _decoded_or_none(reply: Message) -> Any:
+    """The reply's decoded members, or None where it does not decode or is in
+    neither carriage."""
+    if reply.media_type not in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR):
+        return None
+    if reply.media_type == MEDIA_TYPE_JSON and json_depth_over(reply.octets, MAX_REPLY_DEPTH):
+        return None
+    try:
+        return _decoded(reply)
+    except (ValueError, RecursionError):
+        return None
 
 
 def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list[dict]) -> dict:
