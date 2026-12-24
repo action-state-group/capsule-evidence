@@ -102,9 +102,22 @@ pub trait Book: RecordSource {
         }
         match original {
             Some(octets) => self.seal_with_original(entry, octets),
+            None if reply_noted(self, request_record_id) => self.seal(&noted_closure(entry)),
             None => self.seal(entry),
         }
         .map(OutcomeSeal::Sealed)
+    }
+    /// Seal `entry`, the note that a reply to the request recorded as
+    /// `request_record_id` did not verify, only if that request has neither
+    /// a note nor an outcome.
+    ///
+    /// The default checks and then seals, as [`Book::seal_outcome`]'s does; a
+    /// book whose handles share state overrides both.
+    fn seal_note(&mut self, request_record_id: &str, entry: &Entry) -> Result<(), SealError> {
+        if outcome_recorded(self, request_record_id) || reply_noted(self, request_record_id) {
+            return Ok(());
+        }
+        self.seal(entry).map(drop)
     }
     /// Cut a checkpoint over everything committed.
     fn checkpoint(&mut self) -> Result<(), SealError>;
@@ -453,14 +466,47 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
 }
 
 /// Whether a record with `header` is the outcome of the request recorded as
-/// `request_record_id`: a response or a recorded absence citing it.
+/// `request_record_id`: a response, a recorded absence or the closing of a
+/// noted request, citing it.
 pub(crate) fn is_outcome_of(header: &Map<String, Value>, request_record_id: &str) -> bool {
     let kind = header.get("record_type").and_then(Value::as_str);
     matches!(
         kind,
         Some(crate::record::record_types::RESPONSE)
             | Some(crate::record::record_types::RECORDED_ABSENCE)
-    ) && header
+            | Some(crate::record::record_types::REPLY_FAILED_VERIFICATION)
+    ) && cites(header, request_record_id)
+}
+
+/// Whether a record with `header` notes an unverified reply to the request
+/// recorded as `request_record_id`.
+pub(crate) fn is_note_of(header: &Map<String, Value>, request_record_id: &str) -> bool {
+    header.get("record_type").and_then(Value::as_str)
+        == Some(crate::record::record_types::UNVERIFIED_REPLY)
+        && cites(header, request_record_id)
+}
+
+/// The record a noted request closes with in place of the absence `entry`.
+pub(crate) fn noted_closure(entry: &Entry) -> Entry {
+    let kind = crate::record::record_types::REPLY_FAILED_VERIFICATION;
+    let mut closure = entry.clone();
+    closure.record_type = kind.into();
+    if let Some(outcome) = closure.statement.get_mut("outcome") {
+        *outcome = json!(kind);
+    }
+    closure
+}
+
+fn reply_noted<B: Book + ?Sized>(book: &B, request_record_id: &str) -> bool {
+    (0..book.len()).any(|leaf| {
+        book.record_at(leaf)
+            .and_then(|record| book.header_of(&record))
+            .is_some_and(|header| is_note_of(&header, request_record_id))
+    })
+}
+
+fn cites(header: &Map<String, Value>, request_record_id: &str) -> bool {
+    header
         .get("links")
         .and_then(Value::as_array)
         .is_some_and(|links| {
@@ -489,6 +535,9 @@ fn outcome_recorded<B: Book + ?Sized>(book: &B, request_record_id: &str) -> bool
 /// It refuses while the request is still pending (window not closed, or
 /// closing before the request's own deadline) and once any reply has been
 /// recorded, so an outcome is never converted into another.
+///
+/// A request with a noted unverified reply is never recorded as absent: the
+/// record sealed is a `reply_failed_verification`, with the same members.
 pub fn record_absence(
     book: &mut dyn Book,
     request_record_id: &str,

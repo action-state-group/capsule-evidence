@@ -391,13 +391,22 @@ fn record(request: &[u8], reply: &[u8], binding: Binding, keys: &ResponderKeys) 
     entry.statement.clone()
 }
 
+/// Nothing beyond the request but its one note that a reply did not verify.
+fn assert_noted_at_most(book: &Requester, what: &str) {
+    assert!(book.records.len() <= 2, "{what}: {}", book.records.len());
+    for (_, entry, original) in &book.records[1..] {
+        assert_eq!(entry.record_type, "unverified_reply", "{what}");
+        assert!(original.is_none(), "{what}: a note keeps no octets");
+    }
+}
+
 /// Recording `reply` is refused with `why` and records nothing.
 fn refused(request: &[u8], reply: &[u8], keys: &ResponderKeys, why: &str) {
     let (mut book, sent) = sent(request);
     let got = record_response(&mut book, &sent.record_id, reply, Binding::Json, keys);
     let error = got.expect_err("the reply must be refused").to_string();
     assert!(error.contains(why), "{error} does not say {why}");
-    assert_eq!(book.records.len(), 1, "a refused reply records nothing");
+    assert_noted_at_most(&book, "a refused reply");
 }
 
 fn envelope(reply: &[u8]) -> Envelope {
@@ -943,7 +952,7 @@ fn the_shared_limit_vectors_hold() {
         match c["error"].as_str() {
             Some(want) => {
                 assert!(error.contains(want), "{}: {error}", c["name"]);
-                assert_eq!(book.records.len(), 1, "{}", c["name"]);
+                assert_noted_at_most(&book, &c["name"].to_string());
             }
             None => assert!(!error.contains("limit:"), "{}: {error}", c["name"]),
         }
@@ -1407,7 +1416,7 @@ fn a_refusal_outside_its_wire_form_records_nothing() {
                 matches!(got, Err(AskError::Invalid(_))),
                 "{binding:?} {member}: {got:?}"
             );
-            assert_eq!(book.records.len(), 1, "{binding:?} {member}");
+            assert_noted_at_most(&book, &format!("{binding:?} {member}"));
         }
     }
     // Text members that are present and well formed are accepted.
@@ -1771,4 +1780,54 @@ fn a_receipt_without_a_position_is_not_counted() {
         let got = record(&request, &reply, Binding::Json, &keys);
         assert_eq!(got["witness"], "unwitnessed", "{name}: {got}");
     }
+}
+
+/// An unverified reply is noted once; a noted request that times out closes as
+/// `reply_failed_verification`, never as absent, and takes nothing after it.
+#[test]
+fn a_noted_request_never_closes_as_absent() {
+    let request = checkpoints_request(&"a".repeat(64));
+    let (mut book, sent) = sent(&request);
+    for reply in [
+        &br#"{"reason":"no_records"}"#[..],
+        &br#"{"artifact_digest":"x"}"#[..],
+        &br#"{"status":"busy"}"#[..],
+    ] {
+        record_response(&mut book, &sent.record_id, reply, Binding::Json, &keys()).unwrap_err();
+    }
+    assert_eq!(book.records.len(), 2);
+    let note = &book.records[1].1;
+    assert_eq!(note.record_type, "unverified_reply");
+    assert_eq!(note.statement["sender"], "unknown");
+    assert_eq!(note.statement["request_digest"], json!(sent.digest));
+
+    // The fake's records are all committed at 00:00.
+    let end = "2026-10-27T00:10:00Z";
+    record_absence(&mut book, &sent.record_id, end, "").unwrap();
+    let closure = &book.records.last().unwrap().1;
+    assert_eq!(closure.record_type, "reply_failed_verification");
+    assert_eq!(closure.statement["outcome"], "reply_failed_verification");
+    let again = record_absence(&mut book, &sent.record_id, end, "").unwrap_err();
+    assert!(again.to_string().contains("already recorded"), "{again}");
+}
+
+/// A reply with neither member leaves no note, so the timeout is an absence.
+#[test]
+fn a_reply_with_neither_member_is_not_noted() {
+    let request = checkpoints_request(&"a".repeat(64));
+    let (mut book, sent) = sent(&request);
+    record_response(
+        &mut book,
+        &sent.record_id,
+        b"<html>",
+        Binding::Json,
+        &keys(),
+    )
+    .unwrap_err();
+    assert_eq!(book.records.len(), 1);
+    let huge = vec![b' '; capsule_evidence_store::ask::MAX_REPLY_BYTES + 1];
+    record_response(&mut book, &sent.record_id, &huge, Binding::Json, &keys()).unwrap_err();
+    let note = &book.records[1].1;
+    assert_eq!(note.record_type, "unverified_reply");
+    assert!(note.statement.get("reply_digest").is_none());
 }

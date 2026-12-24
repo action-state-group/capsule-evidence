@@ -6,8 +6,9 @@
 //! I-D section: *Answering a Request*.
 //!
 //! A reply that is not signed under the pinned signer key for this request's
-//! digest is refused and never recorded: an unauthenticated message can
-//! neither become an outcome nor foreclose the real one. A reply the
+//! digest is refused and is not an outcome: an unauthenticated message can
+//! neither become one nor foreclose the real one. It is noted beside the
+//! request, which stays open. A reply the
 //! responder did sign that fails a check is recorded as received-and-failed,
 //! never as a grant and never as an absence.
 
@@ -101,10 +102,12 @@ pub struct ResponderKeys {
 /// `request_record_id` and record it, keeping the reply's octets as the
 /// record's original ([`Book::seal_with_original`]).
 ///
-/// An `Err` records nothing: the reply is not one this request's pinned
+/// An `Err` records no outcome: the reply is not one this request's pinned
 /// responder signed, is over a limit on its unauthenticated octets, an
 /// outcome is already recorded, or the book keeps no originals or refuses
-/// these. The exception is [`AskError::Pending`]: the response is stored and
+/// these. A reply over such a limit, or one claiming an answer
+/// (`artifact_digest` or `reason`) that does not verify, is noted once on an
+/// open request (`unverified_reply`). The exception is [`AskError::Pending`]: the response is stored and
 /// the book's next write commits it.
 pub fn record_response(
     book: &mut dyn Book,
@@ -116,25 +119,43 @@ pub fn record_response(
     if keys.signer.is_empty() || keys.checkpoint.is_empty() {
         return invalid("pinned responder signer and checkpoint keys are required");
     }
-    // The limits on unauthenticated octets come before any decoding.
-    if reply.len() > MAX_REPLY_BYTES {
-        return invalid(format!(
+    // The limits on unauthenticated octets come before any decoding; over
+    // one, the reply is noted without being read.
+    let over = if reply.len() > MAX_REPLY_BYTES {
+        invalid(format!(
             "limit: reply bytes: {} over {MAX_REPLY_BYTES}",
             reply.len()
-        ));
+        ))
+    } else if binding == Binding::Json && depth_over(reply, MAX_REPLY_DEPTH) {
+        invalid(format!("limit: reply depth: over {MAX_REPLY_DEPTH}"))
+    } else {
+        carried_receipts(reply, binding, "").map(drop)
+    };
+    if let Err(why) = over {
+        return Err(noted(book, request_record_id, None, why));
     }
-    if binding == Binding::Json && depth_over(reply, MAX_REPLY_DEPTH) {
-        return invalid(format!("limit: reply depth: over {MAX_REPLY_DEPTH}"));
-    }
-    let parsed =
-        parse_reply(reply, binding).map_err(|e| AskError::Invalid(format!("reply: {e}")))?;
+    let digest = sha256_hex(reply);
+    let parsed = match parse_reply(reply, binding) {
+        Ok(parsed) => parsed,
+        Err(e) => {
+            let why = AskError::Invalid(format!("reply: {e}"));
+            return Err(if claims_an_answer(reply, binding) {
+                noted(book, request_record_id, Some(&digest), why)
+            } else {
+                why
+            });
+        }
+    };
     let anchor = match &parsed {
         Reply::Envelope(e) => e.anchor.digest.as_str(),
         Reply::Refusal(_) => "",
     };
     let carried = carried_receipts(reply, binding, anchor)?;
     let sent = sent_request(book, request_record_id)?;
-    let statement = verify_reply(&sent, &parsed, keys, &carried)?;
+    let statement = match verify_reply(&sent, &parsed, keys, &carried) {
+        Ok(statement) => statement,
+        Err(why) => return Err(noted(book, request_record_id, Some(&digest), why)),
+    };
     let entry = Entry {
         record_type: record_types::RESPONSE.into(),
         epistemic_type: EpistemicType::ObservedEvent,
@@ -146,6 +167,57 @@ pub fn record_response(
     };
     let seal = book.seal_outcome(request_record_id, &entry, Some(reply))?;
     sealed_outcome(seal, &sent.digest)
+}
+
+/// Write the request's one note that a reply did not verify (nothing for a
+/// request this book did not record), and return `why`, the reason the reply
+/// was refused, or the note's own failure with it. The sender is unknown:
+/// nothing the reply says about itself is taken.
+fn noted(
+    book: &mut dyn Book,
+    request_record_id: &str,
+    reply_digest: Option<&str>,
+    why: AskError,
+) -> AskError {
+    let Ok(sent) = sent_request(book, request_record_id) else {
+        return why;
+    };
+    let mut statement = Map::new();
+    statement.insert("request_digest".into(), json!(sent.digest));
+    if let Some(digest) = reply_digest {
+        statement.insert("reply_digest".into(), json!(digest));
+    }
+    statement.insert("sender".into(), json!("unknown"));
+    let entry = Entry {
+        record_type: record_types::UNVERIFIED_REPLY.into(),
+        epistemic_type: EpistemicType::ObservedEvent,
+        links: vec![Link {
+            link_type: LinkType::Cites,
+            target: request_record_id.to_string(),
+        }],
+        statement: Value::Object(statement),
+    };
+    match book.seal_note(request_record_id, &entry) {
+        Ok(()) => why,
+        Err(e) => AskError::Invalid(format!("{why}; and noting it failed: {e}")),
+    }
+}
+
+/// Whether a reply within the carrier limits carries the member that makes
+/// it an envelope or a refusal. A reply with neither is a transport
+/// condition, not an answer.
+fn claims_an_answer(reply: &[u8], binding: Binding) -> bool {
+    decoded_reply(reply, binding)
+        .is_some_and(|root| root.get("artifact_digest").is_some() || root.get("reason").is_some())
+}
+
+fn decoded_reply(reply: &[u8], binding: Binding) -> Option<Value> {
+    match binding {
+        Binding::Json => decode_syntax(reply).ok(),
+        Binding::Cbor => ciborium::from_reader::<ciborium::Value, _>(reply)
+            .ok()
+            .map(|v| cbor_to_json(&v)),
+    }
 }
 
 fn invalid<T>(why: impl Into<String>) -> Result<T, AskError> {
@@ -1012,12 +1084,7 @@ fn verify_checkpoint_range(
 /// The reply's `witness_receipts` entries for `anchor`. Nothing signs them,
 /// so anything malformed is skipped; only their number is refused.
 fn carried_receipts(reply: &[u8], binding: Binding, anchor: &str) -> Result<Vec<Value>, AskError> {
-    let root = match binding {
-        Binding::Json => decode_syntax(reply).ok(),
-        Binding::Cbor => ciborium::from_reader::<ciborium::Value, _>(reply)
-            .ok()
-            .map(|v| cbor_to_json(&v)),
-    };
+    let root = decoded_reply(reply, binding);
     let Some(list) = root
         .as_ref()
         .and_then(|r| r.get(WITNESS_RECEIPTS))
