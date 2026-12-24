@@ -2,39 +2,27 @@
 
 These vectors exercise the Basic level of `spec/personal-agent-history-profile-v0.md`
 (`personal_history_basic/1`), an informational host profile written against
-`spec/interop-profile-v0.md` (`evidence-interop/0`, cited as IP). They publish the acceptance run
+`spec/interop-profile-v3.md` (`evidence-interop/3`, cited as IP). They publish the acceptance run
 of its §6.4 (open point PA-11). Every case cites the sections its expected values come from.
 
 ## Derivation
 
 **The positive run comes from an IP responder.** `responder-run.json` holds every request and
-reply of the run as the octets carried. The responder is evidencebook's `Book.Respond`, unmodified,
-from <https://github.com/action-state-group/evidencebook> at commit
-`14049a70ddb19d7010624e740d97b5e62ddad17b`. `producer/main.go` drives it. It seeds a holder stream
-of four deals, registers the Basic level definition for one recipient, and asks for each deal as
-that recipient. It uses a fixed clock and test keys, so every run gives the same bytes. To
-reproduce the file, set up that repository as its `docs/THIRD-PARTY-VERIFIER.md` §2 describes,
-then run:
+reply of the run as the octets carried. The responder is `Book.Respond` of `go/store` in
+<https://github.com/action-state-group/capsule-evidence>, unmodified, at the last commit there that
+changed `go/vectors/testdata/personal-history-basic-v0/responder-run.json`, that repository's copy
+of the file. `producer/main.go` drives it. It seeds a holder stream of four deals, registers the
+Basic level definition for one recipient, and asks for each deal as that recipient. It uses a fixed
+clock and test keys, so every run gives the same bytes. To reproduce the file, from a clone at that
+commit:
 
 ```bash
-git checkout 14049a70ddb19d7010624e740d97b5e62ddad17b
-mkdir -p test/interop/personal-history
-cp <this directory>/producer/main.go test/interop/personal-history/main.go
-go run ./test/interop/personal-history > responder-run.json
+mkdir -p go/personal-history
+cp <this directory>/producer/main.go go/personal-history/main.go
+(cd go && go run ./personal-history) > responder-run.json
 ```
 
 The output's SHA-256 is `run_sha256` in `manifest.json`.
-
-**Regenerated for the sealer's time marker (evidencebook#1336).** The responder's book now seals
-the signed Capsule member `evidence_time_marker` (`{"rule":1}`) on every record, so every record id,
-checkpoint and signature in the run changed. The previous `run_sha256`,
-`8cbf6272ab8f42c534e45e0b1f90358cbb88b5e3cf0263bf79bd92d53d606684` (evidencebook
-`b2605f7f243c295d21a6ef1376f09bf4fbe5b87e`), is gone; the current one is in `manifest.json`. The
-Basic level, the cases and their expected statuses are unchanged; only the octets they quote moved.
-
-That page's own test responder (`test/interop/answer`) seeds seven `observation` records and
-registers no derivation, so it refuses a Basic level request. `producer/main.go` calls the same
-`Respond` over a book seeded for this profile.
 
 **Everything else is written by
 `python/scripts/generate_personal_history_basic_v0_vectors.py`**, except this README and
@@ -71,7 +59,7 @@ alone:
 | Pin | Where |
 |---|---|
 | Trust roots | `pins.trust_policy`: the holder key as the accepted responder key (and the second holder key in `mutant-second-trusted-key`), the holder stream's two checkpoint log keys (`iss`, `sub`, `kid`) |
-| Verification policy | `pins.verification_policy`: offline, `evidence-interop/0`, the three CLL kinds |
+| Verification policy | `pins.verification_policy`: offline, `evidence-interop/3`, its two CLL kinds |
 | Contract version | `pins.contract_ref` and `pins.contract_digest`. The document is `contract.document`: one requirement, `r-deal-steps`, for which a Basic level answer is the only evidence (§6.1). Its shape is that of the IP corpus contract. The Evidence Contract v0 schema it names (`contract.schema`) is not in this repository, so the contract is not validated against it here |
 | Evaluation time | `pins.evaluation_time` |
 | Inputs | `inputs`: §8.2's one-file History (`history`, `definition`, `exchanges`), holding the requests the recipient itself made and the replies it received (`mode` `asked`, §8.1). Requests and replies are JSON octets, given as text |

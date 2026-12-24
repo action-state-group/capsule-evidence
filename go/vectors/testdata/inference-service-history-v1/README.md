@@ -7,8 +7,8 @@ its published cells is the number of those cells or that number times (`floor` �
 each of them, so it is withheld `complementary`, even when it is under the floor too. A cell is
 listed only for a value the period counted.
 
-They are built on the Standard History of `vectors/inference-service-history-v0-interop-v1/`
-(`evidence-interop/1`): the same node stream, card, period policy (floor 5) and envelopes, with the
+They are built on the Standard History of `vectors/inference-service-history-v0/`
+(`evidence-interop/3`): the same node stream, card, period policy (floor 5) and envelopes, with the
 definitions `service_history_example/1` and `service_history_verdicts_example/1` naming
 `inference-service-history/1`, and 2 October's cells replaced by the table each case is about. A
 count carries no records (§4.2), so a table need not match the card's log sizes. The `/0` sets are
@@ -34,7 +34,7 @@ Two cases add the verdict counts member of `vectors/inference-service-history-ve
 - The residuals §12 names: a withheld cell and its `complementary` partner bounded by the smallest
   published cell, and a floor of 2.
 - The envelope, the card, the Detailed level and the other History properties:
-  `vectors/inference-service-history-v0-interop-v1/`.
+  `vectors/inference-service-history-v0/`.
 - Go does not read the verdict counts member; its test lists the two verdict cases by id.
 
 ## Derivation

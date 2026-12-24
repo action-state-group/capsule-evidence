@@ -1,6 +1,6 @@
 # Inference-Service History: the base cases under `inference-service-history/2`
 
-Every case of `vectors/inference-service-history-v0-interop-v1/` (`evidence-interop/1`), with the
+Every case of `vectors/inference-service-history-v0/` (`evidence-interop/3`), with the
 definitions `service_history_example/2` and `service_history_detail_example/2` naming
 `inference-service-history/2` (ISH §9.6). These are the Standard and Detailed levels, the
 envelopes, the card, refusals, pairs (`period_fixed`), and the negatives for alignment, anchor,

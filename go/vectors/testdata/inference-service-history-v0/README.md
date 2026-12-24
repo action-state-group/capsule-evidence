@@ -1,7 +1,7 @@
 # Inference-Service History v0: conformance vectors
 
 These vectors exercise `spec/inference-service-history-profile-v0.md` (cited as the profile) over
-`spec/interop-profile-v0.md` (`evidence-interop/0`, cited as IP). They cover:
+`spec/interop-profile-v3.md` (`evidence-interop/3`, cited as IP). They cover:
 
 - a served-only Standard History, with requested exchanges counted in no cell;
 - the period rules: overlapping, duplicated, open and short periods, a first, a middle and a last

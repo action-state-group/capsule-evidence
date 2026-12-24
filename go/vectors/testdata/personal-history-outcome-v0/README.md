@@ -2,7 +2,7 @@
 
 These vectors exercise `spec/personal-agent-history-outcome-v0.md` (`personal_history_outcome/1`),
 the level above the Basic level of `spec/personal-agent-history-profile-v0.md`. They are written
-against `spec/interop-profile-v0.md` (`evidence-interop/0`, cited as IP). Every case cites the
+against `spec/interop-profile-v3.md` (`evidence-interop/3`, cited as IP). Every case cites the
 sections its expected values come from. The level's §12 lists the cases.
 
 ## Derivation
@@ -64,7 +64,7 @@ alone:
 |---|---|
 | trust policy | `pins.trust_policy`: the holder key as the only responder key; the other party's key and the judge's key as foreign keys |
 | roles | `pins.outcome_roles`: which keys the policy accepts as the other party's and as a judge's (the level's §5.2) |
-| verification policy | `pins.verification_policy`: offline, `evidence-interop/0`, the three CLL kinds |
+| verification policy | `pins.verification_policy`: offline, `evidence-interop/3`, its two CLL kinds |
 | contract | `pins.contract_ref` and `pins.contract_digest`: the IP requirement every envelope maps |
 | outcome requirements | `pins.outcome_requirements`: `r-completed`, `r-delivered`, `r-paid`, in the form the level's §12 fixes for these vectors |
 | evaluation time | `pins.evaluation_time` |
