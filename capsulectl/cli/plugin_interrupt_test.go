@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"os/signal"
@@ -138,4 +139,22 @@ func TestAnInterruptTheTerminalPathMissedIsSentLater(t *testing.T) {
 	_, err := interruptedBy(t, 2*time.Second, true, "trap 'exit 3' INT"+serving)
 	require.Error(t, err)
 	assert.Equal(t, 3, ExitCode(err))
+}
+
+// The kernel writes a pid_t over the first four bytes of the int that
+// IoctlGetInt reads into, which on a 64-bit big-endian machine is its high half.
+func TestPidFromInt(t *testing.T) {
+	const pid = 0x01020304
+	for name, tc := range map[string]struct {
+		value int64
+		size  int
+		order binary.ByteOrder
+	}{
+		"64-bit little-endian": {pid, 64, binary.LittleEndian},
+		"64-bit big-endian":    {pid << 32, 64, binary.BigEndian},
+		"32-bit little-endian": {pid, 32, binary.LittleEndian},
+		"32-bit big-endian":    {pid, 32, binary.BigEndian},
+	} {
+		assert.Equal(t, pid, pidFromInt(tc.value, tc.size, tc.order), name)
+	}
 }

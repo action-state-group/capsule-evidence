@@ -25,14 +25,18 @@ var terminalInterrupted = func() bool {
 	if err != nil {
 		return false
 	}
-	// TIOCGPGRP writes a 32-bit pid_t into the first four bytes of
-	// IoctlGetInt's zero-initialized int.
-	if bits.UintSize == 64 {
-		var probe [2]byte
-		binary.NativeEndian.PutUint16(probe[:], 1)
-		if probe[1] == 1 && uint32(group) == 0 {
-			group = int(int32(uint64(group) >> 32))
-		}
+	return pidFromInt(int64(group), bits.UintSize, binary.NativeEndian) == syscall.Getpgrp()
+}
+
+// pidFromInt is the 32-bit pid_t in the first four bytes of value's memory,
+// an int of size bits in byte order order: TIOCGPGRP writes it there, in
+// IoctlGetInt's zero-initialized int.
+func pidFromInt(value int64, size int, order binary.ByteOrder) int {
+	var memory [8]byte
+	if size == 64 {
+		order.PutUint64(memory[:], uint64(value))
+	} else {
+		order.PutUint32(memory[:], uint32(value))
 	}
-	return group == syscall.Getpgrp()
+	return int(int32(order.Uint32(memory[:4])))
 }
