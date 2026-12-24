@@ -35,8 +35,13 @@ import (
 //
 // Put and Purge must be durable when they return: the book stores a record
 // only after its originals' Put returns, so a record that survives a crash
-// has originals that survived it too. OpenOriginalsFile's store syncs its
-// file; a host supplying its own store makes the same guarantee.
+// has originals that survived it too. OpenOriginalsFile's store syncs the
+// file on Put and Purge and syncs the parent directory on Init, Purge, and
+// any Put whose directory entry is not yet synced, except on Windows where
+// directory sync is skipped because FlushFileBuffers cannot flush a read-only
+// directory handle (so a power loss on Windows can still undo a newly created
+// file or a purge's rename); a host supplying its own store makes the same
+// guarantee.
 type ArtifactStore interface {
 	Put(ctx context.Context, record artifact.Record) error
 	Get(ctx context.Context, id string) (artifact.Record, error)
@@ -47,8 +52,12 @@ type ArtifactStore interface {
 // OpenOriginalsFile opens, creating it when absent, the reference
 // ArtifactStore: capsule-evidence's JSONL artifact store at path, under
 // namespace, trusting the given keys (the book's signer key among them). It
-// suits a single writer, as the book is. The file is kept owner-only, and
-// every Put and Purge is synced to stable storage before it returns.
+// suits a single writer, as the book is. The file is kept owner-only; Init
+// syncs the parent directory, and Put and Purge sync the file (and the parent
+// directory when the directory entry is not yet synced or after a rename)
+// before returning, except on Windows where directory sync is skipped because
+// FlushFileBuffers cannot flush a read-only directory handle (so a power loss
+// on Windows can still undo a newly created file or a purge's rename).
 func OpenOriginalsFile(ctx context.Context, path, namespace string, trusted ...ed25519.PublicKey) (ArtifactStore, error) {
 	return OpenOriginalsFileWithOptions(ctx, path, namespace, trusted)
 }

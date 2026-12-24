@@ -87,12 +87,15 @@ func sameFile(a, b string) bool {
 // when it reads.
 func (s *Store) Indexed() bool { return s.indexPath != "" }
 
-// withIndex runs f in one transaction on the index. The index is derived data:
-// s.path is already synced before catchUp or forgetIndex runs, and coveredBy
-// checks the file size and the SHA-256 of the last covered line against s.path
-// (rebuilding when the index is missing, the file shrank or rewrote that tail,
-// or SQLite reports an error; Get still verifies every read record fail-closed),
-// so the index does not require its own file or directory sync.
+// withIndex runs f in one transaction on the index. The index is derived data
+// rebuilt from s.path: Put and Purge sync s.path before updating or replacing
+// the index (on a reopened store, catchUp runs on the first lookup before any
+// sync of s.path). During catchUp, coveredBy checks the file size and the
+// SHA-256 of the last covered line against s.path, rebuilding when the index
+// is missing, the file shrank or rewrote that tail, or scanNew fails (a SQLite
+// error from entryLocked's lookup query is returned as-is, with no rebuild).
+// Get still verifies every read record fail-closed, so the index does not
+// require its own file or directory sync.
 func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
 	absolute := s.indexPath
 	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)
