@@ -837,6 +837,9 @@ func (b *Book) checkCallerSealed(seal CapsuleSealer, header Header, headerBytes 
 	if err != nil {
 		return emit.Result{}, fmt.Errorf("seal record: %w", err)
 	}
+	if err := canonical.CheckJSONText(sealed.Payload); err != nil {
+		return emit.Result{}, fmt.Errorf("%w: the sealed capsule: %v", ErrInvalid, err)
+	}
 	if err := checkCapsuleCommitsHeader(sealed.CapsuleID, sealed.Payload, headerBytes); err != nil {
 		return emit.Result{}, fmt.Errorf("%w: the sealed capsule is not this record: %v", ErrInvalid, err)
 	}

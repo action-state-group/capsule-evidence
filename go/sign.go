@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
+
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	upstreamenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/fxamacker/cbor/v2"
@@ -96,6 +98,9 @@ func Sign(built BuiltPayload, identity SigningIdentity) ([]byte, error) {
 	}
 	if !hexDigestPattern.MatchString(built.CapsuleID) {
 		return nil, fmt.Errorf("Capsule ID must be 64 lowercase hexadecimal characters")
+	}
+	if err := canonical.CheckJSONText(built.JSON); err != nil {
+		return nil, fmt.Errorf("built Capsule: %w", err)
 	}
 	verified, err := VerifyCapsule(built.JSON)
 	if err != nil || verified.CapsuleID == nil || *verified.CapsuleID != built.CapsuleID {

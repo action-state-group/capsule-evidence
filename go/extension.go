@@ -70,6 +70,11 @@ func memberValue(kind string, member Extension, path string) (any, error) {
 	if len(member.Value) == 0 {
 		return nil, fmt.Errorf("%s %q has no value", kind, member.Name)
 	}
+	// The reader below would replace a lone surrogate escape with U+FFFD,
+	// sealing two different inputs to the same bytes.
+	if err := canonical.CheckJSONText(member.Value); err != nil {
+		return nil, fmt.Errorf("%s %q: %w", kind, member.Name, err)
+	}
 	value, err := decodeStrictJSON(member.Value)
 	if err != nil {
 		return nil, fmt.Errorf("%s %q: %w", kind, member.Name, err)

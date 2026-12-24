@@ -1,0 +1,3 @@
+### Fixed (go): `Build`, `Sign` and the stores' writes refuse a lone surrogate escape
+
+`Build`, `Sign`, `BuildComposition`, the artifact stores' `Put` and `Book.AppendCapsule` read a lone UTF-16 surrogate escape such as `"\ud800"` as U+FFFD, so two different inputs sealed to the same bytes. They now refuse it. Reading is unchanged: a store or book that already holds one still opens. Bundle extensions, witness receipts and window reports are not yet covered (#1185). ([#989](https://github.com/action-state-group/capsule-evidence/issues/989), [#1185](https://github.com/action-state-group/capsule-evidence/issues/1185))

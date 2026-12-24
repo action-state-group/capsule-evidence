@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
+
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	emit "github.com/action-state-group/capsule-evidence/go"
 )
@@ -390,6 +392,13 @@ func prepare(record Record, maxRecordBytes int) (Record, error) {
 	record.Capsule = append([]byte{}, record.Capsule...)
 	record.ProducerEnvelope = append([]byte{}, record.ProducerEnvelope...)
 	record.Artifacts = append([]Artifact(nil), record.Artifacts...)
+	// Only what is being stored is checked: a reader would replace a lone
+	// surrogate escape with U+FFFD. An entry's bytes are opaque.
+	if record.Class != ClassEntry {
+		if err := canonical.CheckJSONText(record.Capsule); err != nil {
+			return Record{}, fmt.Errorf("%w: capsule: %v", ErrInvalid, err)
+		}
+	}
 	size := len(record.Capsule) + len(record.ProducerEnvelope)
 	if len(record.Artifacts) > 64 || len(record.ProducerEnvelope) > 65535 {
 		return Record{}, fmt.Errorf("%w: record limits", ErrInvalid)
