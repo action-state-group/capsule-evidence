@@ -78,7 +78,7 @@ func coreRequest(c *cobra.Command, p Profile, in EvidenceRequestInput) error {
 		if err = json.Unmarshal(record.Header.Statement, &st); err != nil {
 			return err
 		}
-		return Output(c, EvidenceRequestResult{RecordID: record.RecordID, RequestDigest: st.RequestDigest, Outcome: st.Outcome})
+		return Output(c, EvidenceRequestResult{RecordID: record.RecordID, RequestDigest: st.RequestDigest, Outcome: evidencestore.RecordTypeAbsence})
 	})
 }
 
