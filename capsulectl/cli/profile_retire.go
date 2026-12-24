@@ -67,8 +67,8 @@ func profileRetireCommand() *cobra.Command {
 			}
 			if pluginLog != nil {
 				if err = initPluginLog(c, *pluginLog); err != nil {
-					return fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but the new log's store was not created; run `capsulectl store init --profile %s`: %w",
-						args[0], result["now"], args[0], newLog, args[0], err)
+					return HintActions(errRetireUnfinished, fmt.Sprintf("profile %s was retired as %s and named the new log %s, but that log's store was not created: %s",
+						args[0], result["now"], newLog, err), actionStoreInit, actionProfileList)
 				}
 			}
 			return Output(c, result)
@@ -83,21 +83,21 @@ func profileRetireCommand() *cobra.Command {
 // plugin reads the profile by its name, so this runs once NAME is the new
 // profile; until it succeeds every command on NAME asks for `store init`. The
 // profile lock is free by then, so another run may have changed NAME before the
-// plugin read it: NAME must still be p afterwards.
+// plugin read it: NAME must still be p afterwards. The error says what to run.
 func initPluginLog(c *cobra.Command, p Profile) error {
 	// The plugin's own result is not this command's.
 	out := c.OutOrStdout()
 	c.SetOut(&bytes.Buffer{})
 	defer c.SetOut(out)
-	if err := ForwardToPlugin(c, p.LogOwner(), []string{"store", "init", "--profile=" + p.Name}); err != nil {
-		return err
-	}
+	failed := ForwardToPlugin(c, p.LogOwner(), []string{"store", "init", "--profile=" + p.Name})
 	now, err := LoadProfile(p.Name)
-	if err != nil {
-		return err
-	}
-	if now.LogID != p.LogID || now.Connection.Database != p.Connection.Database {
-		return Hint(ErrConflict, "another run changed profile "+p.Name+" meanwhile: it now names log "+now.LogID+", so find the profile that names "+p.LogID+" with `capsulectl profile list` and run `store init` on that one")
+	switch {
+	case err != nil:
+		return errors.New("profile " + p.Name + " cannot be read any more; find the profile that names " + p.LogID + " with `capsulectl profile list` and run `capsulectl store init` on that one")
+	case now.LogID != p.LogID || now.Connection.Database != p.Connection.Database:
+		return errors.New("another run changed profile " + p.Name + " meanwhile: it now names log " + now.LogID + ", so find the profile that names " + p.LogID + " with `capsulectl profile list` and run `capsulectl store init` on that one")
+	case failed != nil:
+		return errors.New("the capsulectl-" + p.LogOwner() + " plugin failed; run `capsulectl store init --profile " + p.Name + "`")
 	}
 	return nil
 }
@@ -145,13 +145,22 @@ func newLogProfile(p Profile, newLog string) (Profile, error) {
 		if other.LogID == newLog {
 			return p, InputError("--new-log " + newLog + " is the log id of profile " + name + ": give the new log an id of its own")
 		}
-		taken[filepath.Clean(other.Connection.Database)] = true
+		if other.Type != "jsonl" && other.Type != "sqlite" || other.Connection.Database == "" {
+			continue
+		}
+		path, _, _, err := canonicalPath(other.Connection.Database)
+		if err != nil {
+			return p, InputError("the data directory of profile " + name + " cannot be resolved, so the new log could be given the same one; repair or remove that profile first")
+		}
+		taken[path] = true
 	}
 	p.LogID = newLog
 	data := filepath.Clean(p.Connection.Database)
 	for n := 2; n < 100; n++ {
 		candidate := fmt.Sprintf("%s-%d", data, n)
-		if taken[candidate] {
+		if path, _, _, err := canonicalPath(candidate); err != nil {
+			return p, err
+		} else if taken[path] {
 			continue
 		}
 		if _, err := os.Lstat(candidate); errors.Is(err, os.ErrNotExist) {
@@ -218,7 +227,7 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 		if next.HasPluginLog() && backendFor(next) == nil {
 			pluginLog = &next
 		} else if err = createStore(c.Context(), next); err != nil {
-			return nil, nil, fmt.Errorf("the new log's store could not be created at %s; profile %s is unchanged: %w", next.Connection.Database, name, err)
+			return nil, nil, Hint(errNewLogStore, fmt.Sprintf("the new log's store could not be created at %s; profile %s is unchanged, so remove that directory if it exists and try again", next.Connection.Database, name))
 		}
 	}
 	p.Name = retired
@@ -263,8 +272,8 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 	}
 	if err = last(); err != nil {
 		if replaced := (errReplaced{}); errors.As(err, &replaced) {
-			return nil, nil, fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but that change may not survive a power loss; check both with `capsulectl profile list`: %w",
-				name, retired, name, newLog, replaced.error)
+			return nil, nil, HintActions(errRetireUnfinished, fmt.Sprintf("profile %s was retired as %s and %s now names the new log %s, but that change may not survive a power loss; check both with `capsulectl profile list`",
+				name, retired, name, newLog), actionProfileList)
 		}
 		if moveTo != "" {
 			if back := retireRename(moveTo, data); back != nil {
@@ -288,6 +297,14 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 	}
 	return result, pluginLog, nil
 }
+
+// The retire's own failure classes: an error that is no Hint is printed
+// without its text (SafeError).
+var (
+	errNewLogStore = errors.New("new log not started")
+	// NAME already names the new log, so the same command must not run again.
+	errRetireUnfinished = errors.New("profile retired, not finished")
+)
 
 // errReplaced is a failure to save a profile after the file was replaced.
 type errReplaced struct{ error }

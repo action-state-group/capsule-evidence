@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -103,7 +105,11 @@ func TestRetireWithANewLogFailingAtTheReplacement(t *testing.T) {
 		}
 		_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
 		retireReplace = previous
-		require.ErrorIs(t, err, syscall.EIO)
+		if replaced {
+			require.ErrorIs(t, err, errRetireUnfinished)
+		} else {
+			require.ErrorIs(t, err, syscall.EIO)
+		}
 		retired := p.Name + "-retired-20261224"
 		now, loadErr := LoadProfile(p.Name)
 		require.NoError(t, loadErr)
@@ -112,7 +118,7 @@ func TestRetireWithANewLogFailingAtTheReplacement(t *testing.T) {
 			assert.Equal(t, p, now)
 			continue
 		}
-		assert.ErrorContains(t, err, "was retired as "+retired)
+		assert.Contains(t, SafeError(err), "was retired as "+retired)
 		assert.Equal(t, "another-log", now.LogID)
 		old, loadErr := LoadProfile(retired)
 		require.NoError(t, loadErr)
@@ -143,7 +149,7 @@ func TestRetireCreatesTheNewStoreFirst(t *testing.T) {
 	before := profileNames(t)
 	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", "third-log")
 	require.Error(t, err)
-	assert.ErrorContains(t, err, "profile "+p.Name+" is unchanged")
+	assert.Contains(t, SafeError(err), "profile "+p.Name+" is unchanged")
 	assert.ElementsMatch(t, before, profileNames(t))
 }
 
@@ -185,7 +191,13 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 // another run changed NAME before that, the command says so: the store the
 // plugin made is not this run's.
 func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
-	for _, changed := range []bool{false, true} {
+	const change, fail = "change", "fail"
+	for want, does := range map[string][]string{
+		"": nil,
+		"it now names log third-log, so find the profile that names another-log": {change},
+		"run `capsulectl store init --profile test`":                             {fail},
+		"names log third-log, so find the profile":                               {change, fail},
+	} {
 		retireOn(t, "2026-12-24")
 		p, _ := jsonlWithARecord(t)
 		p.Log, p.Operator = "keeper", "test-operator"
@@ -195,21 +207,25 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 		ran := filepath.Join(t.TempDir(), "ran")
 		script := "#!/bin/sh\nif [ \"$1\" = cli-plugin-metadata ]; then echo '{\"name\":\"keeper\",\"vendor\":\"t\",\"version\":\"1\",\"plugin_api\":\"cli-plugin/v1\",\"subcommands\":[\"store\"]}'; exit 0; fi\n" +
 			"echo \"$*\" > '" + ran + "'\n"
-		if changed {
+		if slices.Contains(does, change) {
 			script += "umask 077; sed 's/another-log/third-log/' '" + path + "' > '" + path + ".tmp' && mv '" + path + ".tmp' '" + path + "'\n"
+		}
+		if slices.Contains(does, fail) {
+			script += "exit 5\n"
 		}
 		writeLauncher(t, pluginRoot(t), "capsulectl-keeper", script, 0o755)
 		out, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
 		args, readErr := os.ReadFile(ran)
 		require.NoError(t, readErr, "%v", err)
 		assert.Equal(t, "store init --profile="+p.Name+"\n", string(args))
-		if !changed {
+		if want == "" {
 			require.NoError(t, err, out)
 			continue
 		}
-		require.ErrorIs(t, err, ErrConflict)
-		assert.ErrorContains(t, err, "it now names log third-log")
-		assert.ErrorContains(t, err, "find the profile that names another-log")
+		require.ErrorIs(t, err, errRetireUnfinished)
+		// What the person reads, not only what the error holds.
+		assert.Contains(t, SafeError(err), "was retired as "+p.Name+"-retired-20261224")
+		assert.Contains(t, SafeError(err), strings.ReplaceAll(want, "profile test`", "profile "+p.Name+"`"))
 	}
 }
 
@@ -219,7 +235,9 @@ func TestRetireLeavesAnotherProfilesDirectory(t *testing.T) {
 	retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
 	other := p
-	other.Name, other.LogID, other.Connection.Database = "other", "other-log", p.Connection.Database+"-2"
+	// Named relative to the working directory, which resolves to the same place.
+	t.Chdir(filepath.Dir(p.Connection.Database))
+	other.Name, other.LogID, other.Connection.Database = "other", "other-log", filepath.Base(p.Connection.Database)+"-2"
 	require.NoError(t, SaveProfile(other, false))
 	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
 	require.NoError(t, err)
