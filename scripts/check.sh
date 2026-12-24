@@ -36,9 +36,8 @@
 # interlock MySQL started with its lane, and the TypeScript tests' own MySQL and
 # Postgres containers, one Node version at a time), Go, rustup, uv (Python
 # 3.9 and 3.12), git, curl and network access. It fetches Node 22 and 24, the
-# agent-action-capsule commits the other workflows pin, the default branch
-# heads of agent-action-capsule and checkpointed-local-log that
-# producer-interop.yml takes, and the main of scitt-cose and capsule-anchor
+# agent-action-capsule commits the workflows pin, the default branch
+# head of checkpointed-local-log that producer-interop.yml takes, and the main of scitt-cose and capsule-anchor
 # that rust.yml's conformance job takes (resolved once per run; the commits
 # used are in the summary),
 # into $CAPSULE_EMIT_CHECK_CACHE (default ~/.cache/capsule-emit-check); Node comes
