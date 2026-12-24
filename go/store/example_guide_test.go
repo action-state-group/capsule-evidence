@@ -377,7 +377,10 @@ func ExampleBook_Respond() {
 }
 
 // Append one record to a book in a temporary directory, cut a checkpoint, build
-// a portable Evidence Bundle, and verify it with VerifyBundle.
+// a portable Evidence Bundle, and verify it against the holder's pinned keys
+// with VerifyBundleAnswer (a relying party obtains those keys out of band).
+// Checkpoint also commits two index_root records (for the default record_id and
+// subject authenticated indexes), so the verified interval carries 3 records.
 func ExampleBook_Bundle() {
 	ctx := context.Background()
 	dir, err := os.MkdirTemp("", "evidencebook-bundle")
@@ -405,13 +408,13 @@ func ExampleBook_Bundle() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	verified, err := store.VerifyBundle(bundle.JSON)
+	verified, err := store.VerifyBundleAnswer(bundle.JSON, alice.keys)
 	if err != nil {
 		log.Fatal(err)
 	}
 	fmt.Println("digest matches:", verified.Digest == bundle.Digest)
-	fmt.Println("records:", len(verified.Records), "fully verified:", verified.FullyVerified() == nil)
+	fmt.Println("records:", len(verified.Records), "anchor matches:", verified.AnchorKeyID == alice.keys.Checkpoint)
 	// Output:
 	// digest matches: true
-	// records: 3 fully verified: true
+	// records: 3 anchor matches: true
 }

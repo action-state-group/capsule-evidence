@@ -15,6 +15,7 @@ import (
 )
 
 func ExampleSign() {
+	// Fixed key for reproducible example output only; never use a constant seed for real signing.
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{3}, ed25519.SeedSize))
 	created := time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 	body := []byte(`{"subject":{"kind":"full_history"}}`)
@@ -24,6 +25,8 @@ func ExampleSign() {
 		log.Fatal(err)
 	}
 	httpsig.Sign(req, body, key, created)
+	// Verify checks neither time window (Created/Expires), replay, nor signer
+	// authorization; callers enforce those separately.
 	sig, err := httpsig.Verify(req.Method, target, req.Header, body)
 	if err != nil {
 		log.Fatal(err)

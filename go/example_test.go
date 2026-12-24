@@ -16,6 +16,7 @@ import (
 )
 
 func ExampleSeal() {
+	// Fixed key for reproducible example output only; never use a constant seed for real signing.
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, ed25519.SeedSize))
 	id, err := emit.NewEd25519SigningIdentity(key)
 	if err != nil {
@@ -43,14 +44,15 @@ func ExampleSeal() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("capsule id:", res.CapsuleID[:16])
+	fmt.Println("capsule id prefix:", res.CapsuleID[:16])
 	fmt.Println("envelope present:", len(res.Envelope) > 0)
 	// Output:
-	// capsule id: 6f865b0d2a8656e3
+	// capsule id prefix: 6f865b0d2a8656e3
 	// envelope present: true
 }
 
 func ExampleVerifyCapsule() {
+	// Fixed key for reproducible example output only; never use a constant seed for real signing.
 	key, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), bytes.Repeat([]byte{2}, 32))
 	if err != nil {
 		log.Fatal(err)
@@ -61,11 +63,9 @@ func ExampleVerifyCapsule() {
 	}
 	res, err := emit.Seal(emit.SealInput{
 		Capsule: emit.Input{
-			ActionID:   "verify/1",
-			ActionType: emit.ActionTypeFYI,
-			Operator:   "example-org",
-			Developer:  "example-agent@1.0.0",
-			Timestamp:  time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC),
+			ActionID: "verify/1", ActionType: emit.ActionTypeFYI,
+			Operator: "example-org", Developer: "example-agent@1.0.0",
+			Timestamp: time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC),
 		},
 		Payload:  map[string]any{"order": "order-17", "amount_minor": 1250},
 		Identity: id,
@@ -77,15 +77,18 @@ func ExampleVerifyCapsule() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	env, err := emit.VerifyEnvelopeWithKeys(*c1.CapsuleID, res.Envelope, id.PublicKey())
+	// Passing a key only resolves a signature; authorize env.PublicKey against a trusted key.
+	trustedKey := id.PublicKey() // obtained from a trusted source in real code
+	env, err := emit.VerifyEnvelopeWithKeys(*c1.CapsuleID, res.Envelope, trustedKey)
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("class 1 ok:", c1.OK)
-	fmt.Println("envelope ok:", env.OK, "signer matches:", bytes.Equal(env.PublicKey, id.PublicKey()))
+	if !bytes.Equal(env.PublicKey, trustedKey) {
+		log.Fatal("unexpected signer")
+	}
+	fmt.Println("class 1 ok:", c1.OK, "envelope ok:", env.OK)
 	// Output:
-	// class 1 ok: true
-	// envelope ok: true signer matches: true
+	// class 1 ok: true envelope ok: true
 }
 
 func ExampleDigestJSON() {
@@ -156,10 +159,10 @@ func ExampleBuildComposition() {
 		log.Fatal(err)
 	}
 	fmt.Println("class 1 ok:", c1.OK)
-	fmt.Println("composed id:", composed.CapsuleID[:16])
+	fmt.Println("composed id prefix:", composed.CapsuleID[:16])
 	// Output:
 	// class 1 ok: true
-	// composed id: 5b1820c88f35458d
+	// composed id prefix: 5b1820c88f35458d
 }
 
 func ExampleReceived() {
@@ -179,8 +182,8 @@ func ExampleReceived() {
 		log.Fatal(err)
 	}
 	fmt.Println("class 1 ok:", c1.OK)
-	fmt.Println("capsule id:", built.CapsuleID[:16])
+	fmt.Println("capsule id prefix:", built.CapsuleID[:16])
 	// Output:
 	// class 1 ok: true
-	// capsule id: 6e2d70f967929b7b
+	// capsule id prefix: 6e2d70f967929b7b
 }
