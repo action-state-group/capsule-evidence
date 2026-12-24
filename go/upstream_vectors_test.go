@@ -66,7 +66,7 @@ func TestFrozenProducerEnvelopeVectors(t *testing.T) {
 	require.NoError(t, err)
 	var manifest vectorManifest
 	require.NoError(t, json.Unmarshal(manifestData, &manifest))
-	require.Len(t, manifest.Cases, 49) // the corpus at the pinned commit; a bump updates this
+	require.Len(t, manifest.Cases, 50) // the corpus at the pinned commit; a bump updates this
 
 	for _, vector := range manifest.Cases {
 		caseRoot := filepath.Join(root, vector.Name)
