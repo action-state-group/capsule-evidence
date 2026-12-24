@@ -343,11 +343,34 @@ const (
 // checkpoint carries.
 var cllClaims = map[string]bool{"kind": true, "log_size": true, "prev_size": true, "issued_at": true, "cadence": true, "commitment": true, "prev_commitment": true}
 
+// maxCOSEBytes matches the checker library's receipt octet limit so
+// strictCBOR never rejects a valid receipt on the CBOR decoder's lower default
+// array/map element caps and lets receiptPublicFailure fail open.
+const maxCOSEBytes = 10 << 20
+
+// strictCBOR rejects duplicate map keys and indefinite-length items when
+// reading COSE_Sign1 structures, matching the checkpoint and receipt decoders.
+var strictCBOR = func() cbor.DecMode {
+	mode, err := cbor.DecOptions{
+		DupMapKey:        cbor.DupMapKeyEnforcedAPF,
+		IndefLength:      cbor.IndefLengthForbidden,
+		MaxArrayElements: maxCOSEBytes,
+		MaxMapPairs:      maxCOSEBytes,
+	}.DecMode()
+	if err != nil {
+		panic(err)
+	}
+	return mode
+}()
+
 // coseSign1 splits a tagged COSE_Sign1 into its protected header map and
 // payload map (the payload only when payload is non-nil).
 func coseProtected(octets []byte) (protected map[any]any, payload map[any]any, err error) {
+	if len(octets) > maxCOSEBytes {
+		return nil, nil, fmt.Errorf("COSE_Sign1 exceeds %d octets", maxCOSEBytes)
+	}
 	var tag cbor.Tag
-	if err := cbor.Unmarshal(octets, &tag); err != nil || tag.Number != 18 {
+	if err := strictCBOR.Unmarshal(octets, &tag); err != nil || tag.Number != 18 {
 		return nil, nil, fmt.Errorf("not a COSE_Sign1")
 	}
 	parts, ok := tag.Content.([]any)
@@ -358,11 +381,23 @@ func coseProtected(octets []byte) (protected map[any]any, payload map[any]any, e
 	if !ok {
 		return nil, nil, fmt.Errorf("the protected header is not a byte string")
 	}
-	if err := cbor.Unmarshal(pb, &protected); err != nil {
+	if _, ok := parts[1].(map[any]any); !ok {
+		return nil, nil, fmt.Errorf("the unprotected header is not a map")
+	}
+	if _, ok := parts[3].([]byte); !ok {
+		return nil, nil, fmt.Errorf("the signature is not a byte string")
+	}
+	if err := strictCBOR.Unmarshal(pb, &protected); err != nil || protected == nil {
 		return nil, nil, fmt.Errorf("the protected header is not a map")
 	}
-	if body, ok := parts[2].([]byte); ok {
-		_ = cbor.Unmarshal(body, &payload)
+	if parts[2] != nil {
+		body, ok := parts[2].([]byte)
+		if !ok {
+			return nil, nil, fmt.Errorf("the payload is not a byte string or null")
+		}
+		if err := strictCBOR.Unmarshal(body, &payload); err != nil || payload == nil {
+			return nil, nil, fmt.Errorf("the payload is not a map")
+		}
 	}
 	return protected, payload, nil
 }

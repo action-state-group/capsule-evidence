@@ -398,3 +398,110 @@ func TestRepeatsSignedOverALongHistory(t *testing.T) {
 	assert.False(t, repeatsSigned(cps))
 	assert.True(t, repeatsSigned(append(cps, cps[0])))
 }
+
+func TestSignedContentRejectsNonStrictCBOR(t *testing.T) {
+	_, stated, _, _, _ := equalSizeVector(t)
+	valid := stated[2].Statement
+	got, ok := signedContent(valid)
+	require.True(t, ok)
+	require.NotEmpty(t, got)
+
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	require.NoError(t, cbor.Unmarshal(valid, &tagged))
+	require.NoError(t, cbor.Unmarshal(tagged.Content, &parts))
+	require.Len(t, parts, 4)
+
+	bstr := func(b []byte) []byte {
+		require.Less(t, len(b), 24)
+		return append([]byte{byte(0x40 | len(b))}, b...)
+	}
+	wrap := func(arrayHead byte, p0, p1, p2, p3 []byte, trailer ...byte) []byte {
+		out := []byte{0xd2, arrayHead}
+		out = append(out, p0...)
+		out = append(out, p1...)
+		out = append(out, p2...)
+		out = append(out, p3...)
+		out = append(out, trailer...)
+		return out
+	}
+
+	dupUnprot := []byte{0xa2, 0x01, 0x01, 0x01, 0x02}
+	dupProt := bstr([]byte{0xa2, 0x01, 0x27, 0x01, 0x27})
+	dupPayload := bstr([]byte{0xa2, 0x61, 'a', 0x01, 0x61, 'a', 0x02})
+	indefProt := bstr([]byte{0xbf, 0x01, 0x27, 0xff})
+	indefPayload := bstr([]byte{0xbf, 0x61, 'a', 0x01, 0xff})
+
+	// Positive regression test: a valid checkpoint carrying an opaque built-in
+	// tag in its unprotected header (accepted by checkpoint.ParseRecord /
+	// checkpoint.EntryStatement) keeps the same signedContent and is still
+	// detected as a repeat by repeatsSigned.
+	// {99: tag(0, "opaque")} -> a1 18 63 c0 66 "opaque".
+	opaqueTagUnprot := append([]byte{0xa1, 0x18, 0x63, 0xc0, 0x66}, []byte("opaque")...)
+	withOpaqueTag := wrap(0x84, parts[0], opaqueTagUnprot, parts[2], parts[3])
+	parsedOpaque, err := checkpointFromStatement(withOpaqueTag)
+	require.NoError(t, err)
+	opaqueContent, ok := signedContent(withOpaqueTag)
+	require.True(t, ok)
+	assert.Equal(t, got, opaqueContent)
+	assert.True(t, repeatsSigned([]Checkpoint{stated[2], parsedOpaque}))
+
+	for name, stmt := range map[string][]byte{
+		"duplicate key in unprotected header": wrap(0x84, parts[0], dupUnprot, parts[2], parts[3]),
+		"duplicate key in protected header":   wrap(0x84, dupProt, parts[1], parts[2], parts[3]),
+		"duplicate key in payload":            wrap(0x84, parts[0], parts[1], dupPayload, parts[3]),
+		"indefinite-length outer array":       wrap(0x9f, parts[0], parts[1], parts[2], parts[3], 0xff),
+		"indefinite-length unprotected map":   wrap(0x84, parts[0], []byte{0xbf, 0xff}, parts[2], parts[3]),
+		"indefinite-length protected map":     wrap(0x84, indefProt, parts[1], parts[2], parts[3]),
+		"indefinite-length payload map":       wrap(0x84, parts[0], parts[1], indefPayload, parts[3]),
+		"null protected header map":           wrap(0x84, bstr([]byte{0xf6}), parts[1], parts[2], parts[3]),
+		"null payload map":                    wrap(0x84, parts[0], parts[1], bstr([]byte{0xf6}), parts[3]),
+		"null unprotected header":             wrap(0x84, parts[0], []byte{0xf6}, parts[2], parts[3]),
+	} {
+		t.Run(name, func(t *testing.T) {
+			content, ok := signedContent(stmt)
+			assert.False(t, ok)
+			assert.Nil(t, content)
+		})
+	}
+}
+
+// unreadable is cp with a statement the strict decoder refuses.
+func unreadable(cp Checkpoint) Checkpoint {
+	cp.Statement = append(append([]byte(nil), cp.Statement...), 0x00)
+	return cp
+}
+
+func TestStoresKeepAnUnreadableStatementUnderAHeldID(t *testing.T) {
+	ctx := context.Background()
+	_, stated, _, _, _ := equalSizeVector(t)
+	fixture := newShelfFixture(t)
+	bad := unreadable(stated[0])
+	_, ok := signedContent(bad.Statement)
+	require.False(t, ok)
+	for name, open := range map[string]func(string) (Store, error){
+		"file":    func(dir string) (Store, error) { return OpenFileStore(dir) },
+		"indexed": func(dir string) (Store, error) { return OpenIndexedFileStore(dir) },
+		"sqlite": func(string) (Store, error) {
+			shelf, err := OpenSQLiteShelf(ctx, fixture.cfg)
+			if err != nil {
+				return nil, err
+			}
+			return shelfStore{&sqliteStore{db: shelf.db, bookID: "unreadable"}, shelf}, nil
+		},
+	} {
+		held, err := open(t.TempDir())
+		require.NoError(t, err, name)
+		empty := stated[0]
+		empty.Statement = nil
+		for _, cp := range []Checkpoint{stated[0], bad, bad, stated[0], empty, empty} {
+			require.NoError(t, held.PutCheckpoint(ctx, cp), name)
+		}
+		got, err := held.Checkpoints(ctx)
+		require.NoError(t, err, name)
+		require.Len(t, got, 3, name)
+		assert.Equal(t, bad.Statement, got[1].Statement, name)
+		assert.Empty(t, got[2].Statement, name)
+		require.NoError(t, held.Release(), name)
+	}
+}
