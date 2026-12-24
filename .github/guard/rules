@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Rules for .github/guard/guard.sh on pull requests from harden/ branches: work
+# that hardens the Go code and promises to change no wire format, no pinned
+# vector and no exported API. They are stricter than what other work needs. A
+# feature may add a vector set or change an API; a hardening change may not.
+#
+# module DIR                a Go module whose go.mod, exported API and tests are compared
+# noexport PKGDIR TABLE     a package that takes no new exported func, type or var unless TABLE changes too
+# sealed REGEX              no change of any kind, additions included
+# frozen REGEX              existing files may not change or go; new files may be added
+# allow-add REGEX           additions allowed even inside a sealed or frozen path
+# guarded REGEX             allowed, and listed for a reviewer
+module go
+module capsulectl
+module go/otelcollector
+module adapters/dapr
+noexport go/store docs/store/PORT-PARITY.tsv
+sealed ^test-vectors/
+sealed ^commitment-conformance-vectors/
+sealed ^go/testdata/
+sealed ^go/store/testdata/
+sealed ^go/vectors/testdata/
+sealed ^capsulectl/cli/testdata/
+sealed (^|/)SHA256SUMS$
+sealed ^docs/schemas/
+sealed (^|/)schema\.sql$
+sealed ^witnesses\.json$
+sealed ^release-set(\.pin|-pins\.json)$
+sealed ^(LICENSE|NOTICE)$
+sealed ^\.github/dco-imported-history\.txt$
+sealed ^(python|python-store|python-capsule-emit|python-capsule-emit-store|ts|ts-capsule-emit|rust|rust-capsule-emit)/
+frozen (^|/)testdata/
+allow-add (^|/)testdata/fuzz/
+guarded ^\.github/
+guarded ^scripts/
+guarded ^go/scripts/
+guarded ^capsulectl/scripts/
+guarded (^|/)go\.(mod|sum)$
+guarded ^docs/store/PORT-PARITY\.(tsv|md)$
+guarded ^(README|AGENTS|CLAUDE|CONTRIBUTING|GOVERNANCE|SECURITY|RELEASING|MAINTAINERS|CHANGELOG|ADOPT)\.md$
+guarded ^go/CLAUDE\.md$
+guarded ^capsulectl/skills/
