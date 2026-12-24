@@ -890,11 +890,28 @@ func TestCapsuleCLIReferenceExplainsACllReceiptAtAnchorWitnessed(t *testing.T) {
 	doc := strings.Join(strings.Fields(string(raw)), " ")
 	for _, want := range []string{
 		"A Receipt from a cll-binding witness does not witness a History anchor",
-		`interop profile v2 §6.2.2 "The entry"`,
+		`interop profile v3 §6.2.2 "The entry"`,
 		"A `scrapi+https://` witness's Receipt over the anchor passes when the policy lists that witness's key",
 		"With several Receipts, one that passes is enough",
 		"`x-standard-history-anchor-witness/v0` extension of a plugin that writes History cards, checked by that plugin's own `reader_witnesses` check",
 	} {
 		assert.Contains(t, doc, want)
 	}
+}
+
+// The request the mailbox guide has a person send as it is names the profile
+// this capsulectl answers and checks: without it every responder refuses it.
+func TestCapsuleCLIReferenceAsksUnderTheProfileItAnswers(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "skills", "capsulectl", "references", "capsule-cli.md"))
+	require.NoError(t, err)
+	var sent []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, `{"coverage":`) {
+			sent = append(sent, line)
+		}
+	}
+	require.Len(t, sent, 1)
+	var request map[string]any
+	require.NoError(t, json.Unmarshal([]byte(sent[0]), &request))
+	assert.Equal(t, evidencerequest.ProfileID, request["profile"])
 }

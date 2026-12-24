@@ -174,7 +174,7 @@ kind is refused (exit 2). Take every key from the party by another channel,
 never from the file being checked.
 `verify --history` with `--receipt` and `--anchor-witness-policy` reports
 `anchor_witnessed`. A Receipt from a cll-binding witness does not witness a
-History anchor (interop profile v2 §6.2.2 "The entry"), so it never passes.
+History anchor (interop profile v3 §6.2.2 "The entry"), so it never passes.
 Checked against that witness's key it is a `FAIL`, whose reason says a
 cll-binding witness may have registered a different leaf; a wrong key and a bad
 signature fail the same way. A `scrapi+https://` witness's Receipt over the
@@ -496,7 +496,7 @@ there and run every step below there.
    and tell the person.
 
    ```
-   {"coverage":{"min_freshness":1},"deadline":"DEADLINE","derivation":"DERIVATION","nonce":"FRESH_NONCE","subject":{"SUBJECT":null}}
+   {"coverage":{"min_freshness":1},"deadline":"DEADLINE","derivation":"DERIVATION","nonce":"FRESH_NONCE","profile":"evidence-interop/3","subject":{"SUBJECT":null}}
    ```
 
 3. Send it, after "Before you send" above. For a relay on a private network,
