@@ -77,9 +77,9 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 		return Staple{}, err
 	}
 	// The card is an answer under the profile, over the cadence's own log.
-	if format, err := c.log.logFormat(ctx); err != nil {
+	if older, err := c.OnOlderLog(ctx); err != nil {
 		return Staple{}, err
-	} else if format == logFormatOlder {
+	} else if older {
 		return Staple{}, fmt.Errorf("%w; here it is the cadence log %s, which its host starts anew with another log id and path", ErrOlderLog, c.cfg.LogID)
 	}
 	// Tick i (from 1) is position i-1 of the cadence's checkpoint stream.

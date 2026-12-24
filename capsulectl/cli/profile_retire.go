@@ -114,6 +114,8 @@ var findNewLogActions = []string{actionProfileList, actionProfileShow, actionSto
 // the old one.
 func newLogProfile(p Profile, newLog string) (Profile, error) {
 	switch {
+	case p.HasOwnedStore():
+		return p, InputErrorActions("the capsulectl-"+p.LogOwner()+" plugin writes profile "+p.Name+"'s store and starts its logs itself: run `capsulectl profile retire "+p.Name+"`, then make "+p.Name+" again with that plugin in a new directory under the same keys (`capsulectl "+p.LogOwner()+" --help`)", actionHelp)
 	case p.Type != "jsonl" || p.LogID == "":
 		return p, InputError("--new-log starts a new log for a jsonl profile with a log_id; retire this one without it and create the new profile with `capsulectl profile create`")
 	case p.OwnerUndeclared():

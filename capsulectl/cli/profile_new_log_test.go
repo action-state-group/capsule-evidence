@@ -185,6 +185,14 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 	sqlite.Type, sqlite.Log = "sqlite", ""
 	require.NoError(t, SaveProfile(sqlite, true))
 	refuse("jsonl profile", "--new-log", "another-log")
+
+	// A store its plugin writes: the message names the steps that do start a
+	// new log, not `profile create`, which cannot make such a profile.
+	owned := sqlite
+	owned.Namespace, owned.Log = "ns", "ledger"
+	require.NoError(t, SaveProfile(owned, true))
+	refuse("run `capsulectl profile retire "+p.Name+"`, then make "+p.Name+" again with that plugin", "--new-log", "another-log")
+	refuse("`capsulectl ledger --help`", "--new-log", "another-log")
 }
 
 // A plugin that keeps the log creates its store last, reading NAME. When

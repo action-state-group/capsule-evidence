@@ -82,6 +82,14 @@ func (b *Book) onOlderLog(ctx context.Context) (bool, error) {
 	return format == logFormatOlder, err
 }
 
+// OnOlderLog reports whether the cadence log is in the older format. No card
+// is made as of such a log under the profile (ErrOlderLog); its host starts a
+// new cadence log with another log id.
+func (c *Cadence) OnOlderLog(ctx context.Context) (bool, error) {
+	format, err := c.log.logFormat(ctx)
+	return format == logFormatOlder, err
+}
+
 // treeWithRoot is the MMR over entries in the format under which it has root
 // at size, or nil when it has it under neither. The two leaves hash inputs
 // of different lengths, so one log cannot pass as the other's.
