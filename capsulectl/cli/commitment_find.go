@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -50,11 +51,11 @@ const checkTruncated = "carrier_truncated"
 const commitmentSkew = 5 * time.Minute
 
 // fetchHTTPS reads one https: document, bounded.
-func fetchHTTPS(method, uri string, body []byte) ([]byte, error) {
+func fetchHTTPS(ctx context.Context, method, uri string, body []byte) ([]byte, error) {
 	if !strings.HasPrefix(uri, "https://") {
 		return nil, fmt.Errorf("%s is not an https: URI", uri)
 	}
-	req, err := http.NewRequest(method, uri, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, uri, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +144,7 @@ type findReport struct {
 
 // resolvePointer reads a pointer's octets: the event's content, or the URI,
 // or the announce event an naddr names.
-func resolvePointer(p commitmentPointer, depth int) ([]byte, []carrierFailure, error) {
+func resolvePointer(ctx context.Context, p commitmentPointer, depth int) ([]byte, []carrierFailure, error) {
 	if len(p.Inline) > 0 {
 		return p.Inline, nil, nil
 	}
@@ -177,10 +178,10 @@ func resolvePointer(p commitmentPointer, depth int) ([]byte, []carrierFailure, e
 			bad = append(bad, carrierFailure{"nostr", checkNostrEvent, reason})
 			return nil, bad, fmt.Errorf("%s: %s", checkNostrEvent, reason)
 		}
-		octets, more, err := resolvePointer(q, depth+1)
+		octets, more, err := resolvePointer(ctx, q, depth+1)
 		return octets, append(bad, more...), err
 	}
-	octets, err := fetchHTTPS(http.MethodGet, p.URI, nil)
+	octets, err := fetchHTTPS(ctx, http.MethodGet, p.URI, nil)
 	return octets, nil, err
 }
 
@@ -239,7 +240,7 @@ func collectEvents(relays []string, filter map[string]any) ([]nostrEvent, []carr
 
 // gather reads every reference and returns the distinct commitments they
 // lead to, each with the carriers that held it.
-func gather(in findInput) ([]*commitmentDoc, []carrierRead, []carrierFailure) {
+func gather(ctx context.Context, in findInput) ([]*commitmentDoc, []carrierRead, []carrierFailure) {
 	var reads []carrierRead
 	var failures []carrierFailure
 	byDigest := map[string]*commitmentDoc{}
@@ -277,7 +278,7 @@ func gather(in findInput) ([]*commitmentDoc, []carrierRead, []carrierFailure) {
 					continue
 				}
 			}
-			octets, bad, err := resolvePointer(p, 0)
+			octets, bad, err := resolvePointer(ctx, p, 0)
 			for _, f := range bad {
 				r.Truncated = r.Truncated || f.Check == checkTruncated
 			}
@@ -292,7 +293,7 @@ func gather(in findInput) ([]*commitmentDoc, []carrierRead, []carrierFailure) {
 		reads = append(reads, r)
 	}
 	for _, uri := range in.Directories {
-		doc, err := fetchHTTPS(http.MethodGet, uri, nil)
+		doc, err := fetchHTTPS(ctx, http.MethodGet, uri, nil)
 		if err != nil {
 			reads = append(reads, carrierRead{Reference: uri, Carrier: "directory", Error: err.Error()})
 			continue
@@ -301,7 +302,7 @@ func gather(in findInput) ([]*commitmentDoc, []carrierRead, []carrierFailure) {
 		follow(uri, "directory", pointers, fails)
 	}
 	for _, uri := range in.Cards {
-		doc, err := fetchHTTPS(http.MethodGet, uri, nil)
+		doc, err := fetchHTTPS(ctx, http.MethodGet, uri, nil)
 		if err != nil {
 			reads = append(reads, carrierRead{Reference: uri, Carrier: "a2a", Error: err.Error()})
 			continue
@@ -368,10 +369,13 @@ const (
 	verdictNotThisNode = "NOT_DESCRIBING"
 )
 
-func runFind(in findInput) (findReport, error) {
+func runFind(ctx context.Context, in findInput) (findReport, error) {
 	now := Clock()
 	allowPrivateAddresses = in.AllowPrivate
-	docs, reads, failures := gather(in)
+	docs, reads, failures := gather(ctx, in)
+	if err := findCancelled(ctx); err != nil {
+		return findReport{}, err
+	}
 	rep := findReport{Carriers: reads, Failures: failures, NotRun: []string{
 		"nothing a carrier says is believed: a digest that is not the octets marks a stale pointer and changes nothing else (ECC §6 V1)",
 		"finding a commitment confers no trust; the stapled cards go to your admission pack as history (ECC §6 V5, V6)",
@@ -395,11 +399,14 @@ func runFind(in findInput) (findReport, error) {
 		groups[n] = append(groups[n], d)
 	}
 	for _, n := range order {
-		nv, err := judgeNode(in, now, groups[n])
+		nv, err := judgeNode(ctx, in, now, groups[n])
 		if err != nil {
 			return rep, err
 		}
 		rep.Nodes = append(rep.Nodes, nv)
+	}
+	if err := findCancelled(ctx); err != nil {
+		return findReport{}, err
 	}
 	// The verdict is about the node the asker holds a key for. A stranger's
 	// valid commitment under another key for the same node id describes
@@ -441,6 +448,15 @@ func runFind(in findInput) (findReport, error) {
 	return rep, nil
 }
 
+// findCancelled is the error of a run whose context ended: a fetch it cut off
+// says nothing about the carrier or the node, so such a run reports no verdict.
+func findCancelled(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("commitment find was interrupted: %w", err)
+	}
+	return nil
+}
+
 // stapleFailures names what failed in a commitment's staples.
 func stapleFailures(rows []cardRow) map[string]string {
 	out := map[string]string{}
@@ -461,7 +477,7 @@ func stapleFailures(rows []cardRow) map[string]string {
 }
 
 // judgeNode applies V4 to V6 to one node's commitments.
-func judgeNode(in findInput, now time.Time, docs []*commitmentDoc) (nodeVerdict, error) {
+func judgeNode(ctx context.Context, in findInput, now time.Time, docs []*commitmentDoc) (nodeVerdict, error) {
 	nv := nodeVerdict{NodeID: docs[0].NodeID, KeyID: docs[0].KeyID, Reasons: []string{}, Findings: []string{}, KeyBinding: map[string]string{}}
 	// V5: the key is the asker's, never the carrier's. A commitment under
 	// another key does not describe the node, whatever its status: a stranger's
@@ -546,7 +562,11 @@ func judgeNode(in findInput, now time.Time, docs []*commitmentDoc) (nodeVerdict,
 	label := deriveWitness(cardRows, current.KeyID, in)
 	nv.Witness = label
 	if bound {
-		nv.Live = liveCheck(in, current, chains, fail, &nv)
+		nv.Live = liveCheck(ctx, in, current, chains, fail, &nv)
+		// Before the pins below: an interrupted run writes none.
+		if err := findCancelled(ctx); err != nil {
+			return nv, err
+		}
 	} else {
 		nv.Live = "NOT_CHECKED: the key is not bound, so the endpoint the commitment names is not contacted"
 	}
@@ -574,6 +594,10 @@ func judgeNode(in findInput, now time.Time, docs []*commitmentDoc) (nodeVerdict,
 	default:
 		nv.Verdict = verdictVerified
 		if pins != nil {
+			// Again: waiting for the pin lock does not end with the context.
+			if err := findCancelled(ctx); err != nil {
+				return nv, err
+			}
 			if err := pins.save(); err != nil {
 				return nv, err
 			}
@@ -716,7 +740,7 @@ func cardDerivationToAsk(d *commitmentDoc, chains []cardChain) (string, bool) {
 // does not answer, or answers with a refusal or another form, leaves only the
 // stapled chains checked (NOT_CHECKED), which is what the report says. The
 // result is a status followed by its reason.
-func liveCheck(in findInput, d *commitmentDoc, chains []cardChain, fail func(reason, finding string), nv *nodeVerdict) string {
+func liveCheck(ctx context.Context, in findInput, d *commitmentDoc, chains []cardChain, fail func(reason, finding string), nv *nodeVerdict) string {
 	ask, _ := d.doc["ask"].(map[string]any)
 	endpoint, _ := ask["endpoint"].(string)
 	bindings, _ := ask["bindings"].([]any)
@@ -755,7 +779,7 @@ func liveCheck(in findInput, d *commitmentDoc, chains []cardChain, fail func(rea
 		fail("live_answer", "cannot form the request: "+err.Error())
 		return "FAIL: cannot form the request"
 	}
-	reply, err := fetchHTTPS(http.MethodPost, endpoint, octets)
+	reply, err := fetchHTTPS(ctx, http.MethodPost, endpoint, octets)
 	if err != nil {
 		return "NOT_CHECKED: the node did not answer (" + err.Error() + "); only the stapled chains were checked"
 	}
