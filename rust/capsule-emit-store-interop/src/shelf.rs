@@ -10,14 +10,17 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use capsule_evidence_artifact::sqlite::SqliteStore as ArtifactSqlite;
 use capsule_evidence_artifact::Store as _;
+use capsule_evidence_store::ask::{self, ResponderKeys};
 use capsule_evidence_store::record::EpistemicType;
 use capsule_evidence_store::shelf::{
     BookEntry, Cadence, CadenceConfig, Handover, LegacyCadence, SeededStream, Shelf, ShelfConfig,
     ShelfError, Time, WitnessReceipt, WITNESS_VERIFIED,
 };
+use capsule_evidence_store::store::RecordSource as _;
 use ciborium::Value as Cbor;
 use cll::log::EntryStore as _;
 use ed25519_dalek::{Signer as _, SigningKey};
+use evidence_request::envelope::Binding;
 use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -356,6 +359,70 @@ pub fn write(dir: &Path) -> Result<(), Error> {
 }
 
 /// Run the continuer phase on `dir/shelf.db`.
+// The unverified-reply phase (Go shelfscript.NoteUnverified and CloseNoted).
+const ASKS_BOOK: &str = "asks";
+const ASKS_STREAM: &str = "evidencebook shelf vectors/unverified";
+const JUNK_REPLY: &[u8] = br#"{"reason":"no_records"}"#;
+
+/// Start a shelf in `dir`, record a sent request and a reply that does not
+/// verify, and return the request's record id.
+pub fn note_unverified(dir: &Path) -> Result<String, Error> {
+    std::fs::create_dir_all(dir)?;
+    let env = open(&file(dir), ASKS_STREAM, start(), None)?;
+    let mut book = env.shelf.open(ASKS_BOOK)?;
+    let octets = format!(
+        r#"{{"coverage":{{"expected_pin":"{}"}},"nonce":"unverified-reply","profile":"evidence-interop/3","subject":{{"checkpoints":null}}}}"#,
+        "a".repeat(64)
+    );
+    let sent = ask::request_sent(&mut book, octets.as_bytes(), "responder")?;
+    // Keys no reply was signed with.
+    let keys = ResponderKeys {
+        signer: "ab".repeat(32),
+        checkpoint: "ab".repeat(32),
+        ..ResponderKeys::default()
+    };
+    let got = ask::record_response(&mut book, &sent.record_id, JUNK_REPLY, Binding::Json, &keys);
+    if !matches!(got, Err(ask::AskError::Invalid(_))) {
+        return Err("the unverified reply was not refused".into());
+    }
+    drop(book);
+    env.release()?;
+    Ok(sent.record_id)
+}
+
+/// Time out the noted request: it closes as `reply_failed_verification`,
+/// once.
+pub fn close_noted(dir: &Path, request_id: &str) -> Result<(), Error> {
+    // start() plus one hour.
+    let end = "2026-10-31T13:00:00Z";
+    let env = open(
+        &file(dir),
+        ASKS_STREAM,
+        Time::parse(end).ok_or("end")?,
+        None,
+    )?;
+    let mut book = env.shelf.open(ASKS_BOOK)?;
+    let sealed = ask::record_absence(&mut book, request_id, end, "")?;
+    let kind = book
+        .record_by_digest(&sealed.record_id)
+        .and_then(|record| book.header_of(&record))
+        .and_then(|header| {
+            header
+                .get("record_type")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        });
+    if kind.as_deref() != Some("reply_failed_verification") {
+        return Err(format!("the noted request closed as {kind:?}").into());
+    }
+    if ask::record_absence(&mut book, request_id, end, "").is_ok() {
+        return Err("a second close was not refused".into());
+    }
+    drop(book);
+    env.release()?;
+    Ok(())
+}
+
 pub fn continue_(dir: &Path) -> Result<(), Error> {
     run(&file(dir), script()["continue_phase"].as_array().unwrap())
 }

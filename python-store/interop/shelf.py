@@ -51,7 +51,8 @@ from capsule_evidence.artifact.sqlite import SqliteArtifactStore
 from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
 from cll.log import AppendInput
 
-from capsule_evidence_store import CITES, Correlation, Entry, Link, OBSERVED_EVENT
+from capsule_evidence_store import (CITES, MEDIA_TYPE_JSON, RECORD_TYPE_REPLY_UNVERIFIED_CLOSE, Correlation, Entry, Link,
+                                    Message, OBSERVED_EVENT, ResponderKeys)
 from capsule_evidence_store._gojson import go_json_indent
 from capsule_evidence_store._random import deterministic_stream
 from capsule_evidence_store.cadence import (CadenceConfig, CadenceTick, LegacyCadence, TickLeaves, WitnessReceipt,
@@ -452,6 +453,46 @@ def run_subject(path: str, steps: list[dict]) -> list[str | None]:
     return out
 
 
+# The unverified-reply phase (Go shelfscript.NoteUnverified and CloseNoted).
+ASKS_BOOK, ASKS_STREAM = "asks", "evidencebook shelf vectors/unverified"
+ASK_OCTETS = (b'{"coverage":{"expected_pin":"' + b"a" * 64 + b'"},"nonce":"unverified-reply",'
+              b'"profile":"evidence-interop/3","subject":{"checkpoints":null}}')
+JUNK_REPLY = b'{"reason":"no_records"}'
+# Keys no reply was signed with.
+JUNK_KEYS = ResponderKeys("ab" * 32, "ab" * 32)
+
+
+def note_unverified(path: str) -> str:
+    env = Env(path, ASKS_STREAM, START)
+    try:
+        book = env.shelf.open(ASKS_BOOK)
+        sent = book.request_sent(Message(ASK_OCTETS, MEDIA_TYPE_JSON), "responder")
+        try:
+            book.record_response(sent.record_id, Message(JUNK_REPLY, MEDIA_TYPE_JSON), JUNK_KEYS)
+        except InvalidError:
+            return sent.record_id
+        raise RuntimeError("the unverified reply was not refused")
+    finally:
+        env.release()
+
+
+def close_noted(path: str, request_id: str) -> None:
+    end = START + timedelta(hours=1)
+    env = Env(path, ASKS_STREAM, end)
+    try:
+        book = env.shelf.open(ASKS_BOOK)
+        record = book.record_absence(request_id, end)
+        if record.header.record_type != RECORD_TYPE_REPLY_UNVERIFIED_CLOSE:
+            raise RuntimeError(f"the noted request closed as {record.header.record_type}")
+        try:
+            book.record_absence(request_id, end)
+        except InvalidError:
+            return
+        raise RuntimeError("a second close was not refused")
+    finally:
+        env.release()
+
+
 def verify_handover_file(path: str) -> bytes:
     """Replay the handover in ``path`` under the script's checkpoint key and
     witness directory; its result in the dump's encoding."""
@@ -582,7 +623,7 @@ def prune_import(path: str) -> None:
 
 def main(args: list[str]) -> int:
     if len(args) < 2:
-        print("usage: shelf.py write|continue|migrate|recover|prune-writes|prune-import|prune-state|dump|handover|record-time|subject|hold|try DIR [ARG]\n"
+        print("usage: shelf.py write|continue|migrate|recover|prune-writes|prune-import|prune-state|dump|handover|record-time|subject|note-unverified|close-noted|hold|try DIR [ARG]\n"
               "       shelf.py verify-handover FILE", file=sys.stderr)
         return 1
     command, directory = args[0], args[1]
@@ -592,6 +633,11 @@ def main(args: list[str]) -> int:
         if os.path.exists(path):
             raise RuntimeError(f"{path} exists")
         run(path, SCRIPT["write_phase"])
+    elif command == "note-unverified":
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        print(note_unverified(path))
+    elif command == "close-noted":
+        close_noted(path, args[2])
     elif command == "continue":
         run(path, SCRIPT["continue_phase"])
     elif command == "migrate":
