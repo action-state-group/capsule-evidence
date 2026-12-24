@@ -86,3 +86,27 @@ def test_a_local_error_leaves_no_note(clock, responder):
     with pytest.raises(eb.NotFoundError):
         q.record_response("d" * 64, forged(reply), keys_of(r))
     assert q.size() == size
+
+
+def test_a_pending_note_still_keeps_the_request_from_closing_as_absent(clock, responder, monkeypatch):
+    q, r, sent, reply = asked(clock, responder)
+    commit, fail = q._commit, [True]
+
+    def once(record):
+        if fail:
+            fail.pop()
+            raise OSError("disk")
+        commit(record)
+
+    monkeypatch.setattr(q, "_commit", once)
+    with pytest.raises(eb.InvalidError):
+        q.record_response(sent.record_id, forged(reply), keys_of(r))
+    clock.at += timedelta(hours=1)
+    closure = q.record_absence(sent.record_id, clock.at)
+    assert closure.header.record_type == eb.RECORD_TYPE_REPLY_UNVERIFIED_CLOSE
+
+
+def test_truncated_cbor_is_invalid(clock, responder):
+    q, r, sent, _ = asked(clock, responder)
+    with pytest.raises(eb.InvalidError):
+        q.record_response(sent.record_id, eb.Message(b"\xa2\x61a", eb.MEDIA_TYPE_CBOR), keys_of(r))

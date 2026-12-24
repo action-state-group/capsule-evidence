@@ -158,3 +158,27 @@ func TestWhichRefusedRepliesAreNoted(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, c.notes(t))
 }
+
+// A note left pending by a substrate failure is committed before the timeout
+// chooses its record, so the request never closes as absent.
+func TestAPendingNoteStillKeepsTheRequestFromClosingAsAbsent(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "requester", 32)
+	cfg := f.config(t)
+	flaky := &flakySubstrate{Substrate: cfg.Substrate}
+	cfg.Substrate = flaky
+	requester, err := Open(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = requester.Release() })
+	sent, err := requester.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: strings.Repeat("a", 64)}, Coverage: fresh()}, "book-a")
+	require.NoError(t, err)
+	c := unverifiedCase{f: f, requester: requester, sent: sent}
+	keys := ResponderKeys{Signer: strings.Repeat("ab", 32), Checkpoint: strings.Repeat("ab", 32)}
+
+	flaky.failures = 1
+	_, err = requester.RecordResponse(ctx, sent.RecordID, jsonReply(`{"reason":"no_records"}`), keys)
+	require.Error(t, err)
+	closure, err := c.timeOut(t)
+	require.NoError(t, err)
+	assert.Equal(t, RecordTypeReplyUnverifiedClose, closure.Header.RecordType)
+}

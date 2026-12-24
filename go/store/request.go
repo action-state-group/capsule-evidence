@@ -289,7 +289,14 @@ func claimsAnAnswer(reply Message) bool {
 // the reason the reply was refused, with the note's own failure if any.
 func (b *Book) noteUnverifiedLocked(ctx context.Context, requestRecordID, replyDigest string, cause error) error {
 	sent, err := b.sentLocked(requestRecordID)
-	if err != nil || b.outcomeRecordedLocked(requestRecordID) || b.replyNotedLocked(requestRecordID) {
+	if err != nil {
+		return cause
+	}
+	// A record left pending counts, a note or an outcome.
+	if err := b.flushPendingLocked(ctx); err != nil {
+		return errors.Join(cause, err)
+	}
+	if b.outcomeRecordedLocked(requestRecordID) || b.replyNotedLocked(requestRecordID) {
 		return cause
 	}
 	body, err := canonicalJSON(UnverifiedReplyStatement{RequestDigest: sent.digest, ReplyDigest: replyDigest, Sender: SenderUnknown})
@@ -868,6 +875,10 @@ func (b *Book) RecordAbsence(ctx context.Context, requestRecordID string, window
 			return Record{}, fmt.Errorf("%w: the request named route %q, not %q", ErrInvalid, committed, route)
 		}
 		route = committed
+	}
+	// A pending note decides which record closes the request.
+	if err := b.flushPendingLocked(ctx); err != nil {
+		return Record{}, err
 	}
 	if b.outcomeRecordedLocked(requestRecordID) {
 		return Record{}, fmt.Errorf("%w: an outcome is already recorded for request %s", ErrInvalid, sent.digest)

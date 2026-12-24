@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Protocol
 
 from agent_action_capsule.history_card import check_history_card_2 as _check_card, positions as history_positions
+import cbor2
 from agent_action_capsule.canonical import compute_capsule_id, jcs
 from agent_action_capsule.evidence_request import (
     DERIVATION_HISTORY_CARD,
@@ -1226,6 +1227,8 @@ class Book:
         try:
             with self._lock:
                 sent = self._sent(request_record_id)
+                # A record left pending counts, a note or an outcome.
+                self._flush_pending()
                 if self._outcome_recorded(request_record_id) or self._reply_noted(request_record_id):
                     return why
                 statement = {"request_digest": sent.digest, "sender": "unknown"}
@@ -1281,6 +1284,7 @@ class Book:
         if unverified is not None:
             raise self._note_unverified(request_record_id, digest, unverified) from None
         with self._lock:
+            self._flush_pending()
             if self._outcome_recorded(request_record_id):
                 raise InvalidError(f"an outcome is already recorded for request {sent.digest}")
             return self._append(Entry(RECORD_TYPE_RESPONSE, OBSERVED_EVENT, links=(Link(CITES, request_record_id),),
@@ -1316,6 +1320,8 @@ class Book:
                 if route and route != sent.request.route:
                     raise InvalidError(f"the request named route {sent.request.route!r}, not {route!r}")
                 route = sent.request.route
+            # A pending note decides which record closes the request.
+            self._flush_pending()
             if self._outcome_recorded(request_record_id):
                 raise InvalidError(f"an outcome is already recorded for request {sent.digest}")
             kind = (RECORD_TYPE_REPLY_UNVERIFIED_CLOSE if self._reply_noted(request_record_id)
@@ -1951,7 +1957,7 @@ def _decoded_or_none(reply: Message) -> Any:
         return None
     try:
         return _decoded(reply)
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError, cbor2.CBORDecodeError):
         return None
 
 
