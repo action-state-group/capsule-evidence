@@ -382,9 +382,14 @@ capsulectl verify --bundle BUNDLE.json
 ```
 
 `disclose` writes an Evidence Bundle rooted on CAPSULE_ID that holds the whole
-log up to the latest checkpoint, **with the originals of every record in it**,
-not only the root and what it cites, and appends a Capsule recording the
-disclosure. (Only `agent_input` and `agent_output` originals that are still
+log up to the latest checkpoint, **with the originals of the root and the records
+it cites** (to `--closure-depth`, default 2), and appends a Capsule recording the
+disclosure. Every other record travels as a record that proves membership,
+without originals, and `payloads_mode` reads `selected` when that leaves out an
+`agent_input` or `agent_output` that `--suppress` does not already withhold. Every
+other record still shows its action name, operator, developer and time. A cited
+record's originals are carried only when the reference's `DigestAlg` is `SHA-256`,
+spelled exactly so. (Only `agent_input` and `agent_output` originals that are still
 held are carried, and never those of earlier disclosure records.) Writing the
 file sends nothing. Before it leaves the machine, have the person review the
 file itself, and get their yes to sending it; list what it opens with:

@@ -23,6 +23,8 @@ classifiers = [
 # are agent-action-capsule's; the MMR, its proofs, the checkpoint claims map,
 # the SQLite log and the checkpoint runner are checkpointed-local-log's; a
 # shelf's artifact store is capsule-evidence's. Nothing here reimplements them.
+# A release that starts logs in the newer format must require
+# checkpointed-local-log 0.19.1, the first that marks them (checkpointed-local-log#401).
 dependencies = [
     "agent-action-capsule>=0.25.0,<0.26",
     "checkpointed-local-log>=0.18.0,<0.20",

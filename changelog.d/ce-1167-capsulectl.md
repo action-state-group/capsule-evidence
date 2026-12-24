@@ -4,7 +4,9 @@ capsulectl asks, answers and verifies under `evidence-interop/3` alone. **A prof
 
 **Update capsulectl and the actionstate plugins together.** A plugin keeps its own logs, so an older plugin goes on as before and answers no `evidence-interop/3` request; it also refuses to make a page from a file of a new log, and calls the file changed. A log the core keeps itself (`--log cll`) stays in the older format, which every released version reads, and its pages stay right. Update a plugin before you start a new log with it: an older one starts it in the older format.
 
-**Update the verifiers first.** Whoever checks your files must update capsulectl before you start a new log: an earlier capsulectl reports a file from a new log as changed after it was locked.
+**Update the verifiers first.** Whoever checks your files needs capsulectl v0.1.27 or later before you start a new log. v0.1.26 and earlier report a file from a new log as changed after it was locked, even when nobody changed it.
+
+**Keep using this version for a new log.** An earlier capsulectl or plugin refuses to sign a checkpoint over a new log and changes nothing that is signed; this holds from the log's first checkpoint on, so sign one with this version (`cll checkpoint create`) before anything earlier touches the log. The earlier one says only `operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)`. Entries it added stay pending until this version's next checkpoint. Your existing profiles keep their older logs, which every version reads and writes.
 
 `capsulectl profile retire NAME --new-log LOG_ID` retires the profile and continues NAME on a new, empty log under the same keys. The old log stays readable under the retired name. It refuses a log id already used and a read-only profile, and does not go with `--move-data`. A store that a plugin writes itself (a deal profile) is started anew with that plugin; the refusal names the steps. The new store is created before anything else changes. When a plugin keeps the log, the plugin creates it last; if that fails, the error names the `store init` command that finishes the job.
 

@@ -89,14 +89,7 @@ fn a_flipped_record_signature_is_refused() {
     let (data, _, public) = fixture();
     verify_bundle_with_keys(&data, std::slice::from_ref(&public)).unwrap();
 
-    let mut tree: Value = serde_json::from_slice(&data).unwrap();
-    let record = &mut tree["records"][0];
-    let mut signature = record["signature"].as_str().unwrap().to_string();
-    let last = if signature.ends_with('0') { '1' } else { '0' };
-    signature.pop();
-    signature.push(last);
-    record["signature"] = Value::String(signature);
-    let err = verify_bundle_with_keys(&serde_json::to_vec(&tree).unwrap(), &[public]).unwrap_err();
+    let err = verify_bundle_with_keys(&flip_record_signature(&data), &[public]).unwrap_err();
     assert!(err.0.contains("record signatures"), "{}", err.0);
 }
 
@@ -121,7 +114,7 @@ fn a_key_does_not_turn_a_refusal_into_success() {
 }
 
 /// The keyed call errs wherever the plain call errs: keys add authentication
-/// and a stricter record signature check, and never make a refusal succeed.
+/// and resolve more record signatures, and never make a refusal succeed.
 #[test]
 fn the_keyed_call_errs_where_the_plain_call_errs() {
     let (mldsa, _, public) = fixture();
@@ -224,4 +217,79 @@ fn a_bundle_with_no_checkpoint_cose_is_not_fully_verified() {
             verified.claims.interval_coverage
         );
     }
+}
+
+/// Changes the last hex digit of the first record's producer signature.
+fn flip_record_signature(data: &[u8]) -> Vec<u8> {
+    let mut tree: Value = serde_json::from_slice(data).unwrap();
+    let record = &mut tree["records"][0];
+    let mut signature = record["signature"].as_str().unwrap().to_string();
+    let last = if signature.ends_with('0') { '1' } else { '0' };
+    signature.pop();
+    signature.push(last);
+    record["signature"] = Value::String(signature);
+    serde_json::to_vec(&tree).unwrap()
+}
+
+#[test]
+fn the_plain_call_refuses_a_failed_record_signature() {
+    // An Ed25519 record carries its key, so the plain call judges it.
+    let data = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../go/store/testdata/derived-report/bundle.json"),
+    )
+    .unwrap();
+    verify_bundle(&data).unwrap();
+    let err = verify_bundle(&flip_record_signature(&data)).unwrap_err();
+    assert!(err.0.contains("record signatures"), "{}", err.0);
+    assert!(err.0.contains("producer_signature_invalid"), "{}", err.0);
+}
+
+#[test]
+fn the_plain_call_does_not_judge_an_unresolved_record_signature() {
+    let (data, _, public) = fixture();
+    let flipped = flip_record_signature(&data);
+    verify_bundle(&flipped).unwrap();
+    let err = verify_bundle_with_keys(&flipped, &[public]).unwrap_err();
+    assert!(err.0.contains("record signatures"), "{}", err.0);
+}
+
+#[test]
+fn unsigned_and_unchecked_records_are_named_in_findings() {
+    let data = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../go/store/testdata/derived-report/bundle.json"),
+    )
+    .unwrap();
+    let signed = verify_bundle(&data).unwrap();
+    let mut tree: Value = serde_json::from_slice(&data).unwrap();
+    let record = tree["records"][0].as_object_mut().unwrap();
+    record.remove("signature");
+    record.remove("key_id");
+    let id = record["capsule_id"].as_str().unwrap().to_string();
+    let verified = verify_bundle(&serde_json::to_vec(&tree).unwrap()).unwrap();
+    let mut want = signed.findings.clone();
+    want.push(format!("producer_signature_unclaimed:{id}"));
+    assert_eq!(verified.findings, want);
+    verified.fully_verified().unwrap();
+
+    // One unchecked finding a record, in record order; none under the key.
+    let (mldsa, _, public) = fixture();
+    let signature_findings = |v: &capsule_evidence_store::bundle::VerifiedBundle| {
+        v.findings
+            .iter()
+            .filter(|f| f.starts_with("producer_signature_"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let verified = verify_bundle(&mldsa).unwrap();
+    let want: Vec<String> = verified
+        .records
+        .iter()
+        .map(|r| format!("producer_signature_unchecked:{}", r.record_id))
+        .collect();
+    assert!(!want.is_empty());
+    assert_eq!(signature_findings(&verified), want);
+    let verified = verify_bundle_with_keys(&mldsa, &[public]).unwrap();
+    assert!(signature_findings(&verified).is_empty());
 }

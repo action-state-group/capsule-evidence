@@ -4,7 +4,13 @@ members = ["capsule-emit", "capsule-emit-artifact", "capsule-emit-store", "capsu
 
 # evidence-interop/3 and the log format it reads are on main and not released
 # yet. The crates' own requirements stay; a release raises them and drops this.
+# That release needs checkpointed-local-log 0.14.1 or later: it marks a log in the
+# new format, so that an earlier version refuses it (checkpointed-local-log#401).
+# The checkpointed-local-log commit below is its main at 07888749, which has the mark,
+# with the crate numbered 0.13.1: the agent-action-capsule crates still ask for 0.13
+# (agent-action-capsule#1140). Its branch, pin/ce-1183-crate-0.13.1, is never deleted or
+# force-pushed while this names it. The published crate replaces it: #1219.
 [patch.crates-io]
 agent-action-capsule = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
 evidence-request = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
-checkpointed-local-log = { git = "https://github.com/action-state-group/checkpointed-local-log.git", rev = "8d598b883b6711c662a5f6b1d26c31188d434be4" }
+checkpointed-local-log = { git = "https://github.com/action-state-group/checkpointed-local-log.git", rev = "d2a3d5de92d66243b315df5584223d5fb23f65be" }

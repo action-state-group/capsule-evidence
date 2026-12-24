@@ -352,8 +352,8 @@ dependencies = [
 
 [[package]]
 name = "checkpointed-local-log"
-version = "0.13.0"
-source = "git+https://github.com/action-state-group/checkpointed-local-log.git?rev=8d598b883b6711c662a5f6b1d26c31188d434be4#8d598b883b6711c662a5f6b1d26c31188d434be4"
+version = "0.13.1"
+source = "git+https://github.com/action-state-group/checkpointed-local-log.git?rev=d2a3d5de92d66243b315df5584223d5fb23f65be#d2a3d5de92d66243b315df5584223d5fb23f65be"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",

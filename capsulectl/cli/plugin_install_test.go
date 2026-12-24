@@ -219,24 +219,31 @@ func TestPluginInstallRefusesAnUnsafePath(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(local, "lib"), 0o755))
 	require.NoError(t, unix.Chmod(local, 0o1775))
 	marker := filepath.Join(t.TempDir(), "ran")
-	_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", marker))
-	require.ErrorIs(t, err, ErrInput)
-	assert.Contains(t, SafeError(err), "group-writable")
-	assert.Contains(t, SafeError(err), "chmod go-w")
-	assert.Equal(t, uint32(0o1775), modeOf(t, local), "install changed nothing")
-	_, statErr := os.Stat(marker)
-	assert.ErrorIs(t, statErr, os.ErrNotExist, "nothing ran on an unsafe path")
-	_, statErr = os.Stat(root)
-	assert.ErrorIs(t, statErr, os.ErrNotExist, "nothing was created")
+	// As root a sticky directory root owns is trusted (checkTrustedComponent),
+	// so the two refusals are a non-root run's; the recovery below runs as both.
+	refuses := os.Geteuid() != 0
+	if refuses {
+		_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", marker))
+		require.ErrorIs(t, err, ErrInput)
+		assert.Contains(t, SafeError(err), "group-writable")
+		assert.Contains(t, SafeError(err), "chmod go-w")
+		assert.Equal(t, uint32(0o1775), modeOf(t, local), "install changed nothing")
+		_, statErr := os.Stat(marker)
+		assert.ErrorIs(t, statErr, os.ErrNotExist, "nothing ran on an unsafe path")
+		_, statErr = os.Stat(root)
+		assert.ErrorIs(t, statErr, os.ErrNotExist, "nothing was created")
+	}
 
 	// Dispatch refuses a plugin placed by hand under the same ~/.local
 	// (capsule-cli#270).
 	require.NoError(t, os.MkdirAll(root, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-acme"), []byte(launcherScript("acme", "1", marker)), 0o755))
-	_, err = invoke(t, "", "acme", "x")
-	require.Error(t, err)
-	_, statErr = os.Stat(marker)
-	assert.ErrorIs(t, statErr, os.ErrNotExist, "dispatch ran nothing on an unsafe path")
+	if refuses {
+		_, err := invoke(t, "", "acme", "x")
+		require.Error(t, err)
+		_, statErr := os.Stat(marker)
+		assert.ErrorIs(t, statErr, os.ErrNotExist, "dispatch ran nothing on an unsafe path")
+	}
 
 	// After the printed fix, dispatch runs it and install succeeds.
 	require.NoError(t, os.Chmod(local, 0o755))
@@ -370,6 +377,9 @@ func resolved(t *testing.T, path string) string {
 
 func TestPluginInstallRefusesWhatTheHealRefuses(t *testing.T) {
 	t.Run("sticky home", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+		}
 		home, root := installHome(t)
 		require.NoError(t, unix.Chmod(home, 0o1775))
 		_, err := invoke(t, "", "plugin", "install", launcherFile(t, "acme", "1", ""))
@@ -1034,6 +1044,9 @@ func TestPluginRemoveEdgeCases(t *testing.T) {
 }
 
 func TestPluginInstallListsEveryUnsafeComponent(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root-owned sticky directories are accepted by checkTrustedComponent")
+	}
 	home, _ := installHome(t)
 	local := filepath.Join(home, ".local")
 	require.NoError(t, os.MkdirAll(filepath.Join(local, "lib"), 0o755))

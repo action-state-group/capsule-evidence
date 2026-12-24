@@ -219,7 +219,8 @@ class VerifiedBundle:
 
     def fully_verified(self) -> None:
         """Raise unless all three claims passed and every record's capsule
-        verified (Go ``FullyVerified``)."""
+        verified (Go ``FullyVerified``). It does not require signed records:
+        ``findings`` names an unsigned or unresolved one."""
         for name, key in (("graph closure", "graph_closure"), ("interval coverage", "interval_coverage"),
                           ("per-record membership", "per_record_membership")):
             if self.claims.get(key) != "pass":
@@ -297,7 +298,8 @@ def read_bundle(data: bytes) -> VerifiedBundle:
     """Check a bundle with agent-action-capsule's neutral Evidence Bundle
     verifier and read the evidence-layer content out of what verified (Go
     ``VerifyBundle``). It never trusts the producer's own verification
-    member. Raises :class:`InvalidError` on a refusal."""
+    member. Raises :class:`InvalidError` on a refusal, a failed record
+    signature included."""
     if len(data) > MAX_BUNDLE_BYTES:
         raise InvalidError(f"limit: bundle bytes: {len(data)} over {MAX_BUNDLE_BYTES}")
     if json_depth_over(data, MAX_REPLY_DEPTH):
@@ -316,6 +318,12 @@ def read_bundle(data: bytes) -> VerifiedBundle:
     if len(_items(_get(tree.get("checkpoint"), "witnesses"))) > MAX_REPLY_RECEIPTS:
         raise InvalidError(f"limit: witness receipts: over {MAX_REPLY_RECEIPTS}")
     result = verify_bundle(tree)
+    # A record whose producer signature fails is refused (Go ``VerifyBundle``);
+    # an unsigned or unresolved one is not judged. Only this claim is taken from
+    # the strict run, whose proof claims read differently.
+    signatures = verify_bundle(tree, strict=True).signatures
+    if signatures is not None and signatures.status == "fail":
+        raise InvalidError(f"bundle record signatures: {list(signatures.findings)}")
     out = VerifiedBundle(claims={"graph_closure": result.graph_closure.status,
                                  "interval_coverage": result.interval_coverage.status,
                                  "per_record_membership": result.per_record_membership.status})
@@ -325,6 +333,8 @@ def read_bundle(data: bytes) -> VerifiedBundle:
         if claim.status == "fail":
             raise InvalidError(f"bundle verification failed: {list(claim.findings)}")
         out.findings.extend(claim.findings)
+    # An unsigned or unresolved record is accepted and named here.
+    out.findings.extend(signatures.findings)
     certificate, checkpoint = tree.get("completeness_certificate"), tree.get("checkpoint")
     if isinstance(certificate, dict) and isinstance(checkpoint, dict):
         log_id = certificate.get("log_id")

@@ -39,7 +39,7 @@ fn started(path: &Path, format: LogFormat, cut: bool) {
     }
     let mut config = RunnerConfig::new(LOG_ID);
     config.cadence_entries = 1;
-    config.leaf_format = format.leaves();
+    config.leaf_format = Some(format.leaves());
     let mut runner = CheckpointRunner::new(config, store, key()).unwrap();
     if format == LogFormat::Older {
         runner = runner.with_legacy_claims();

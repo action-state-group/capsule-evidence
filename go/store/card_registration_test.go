@@ -193,6 +193,81 @@ func TestAttachCardReceiptRefuses(t *testing.T) {
 	})
 }
 
+func TestAttachCardReceiptRejectsNonStrictCBOR(t *testing.T) {
+	v := loadCardRegistrationVectors(t)
+	c := v.find(t, "pass-eddsa-time")
+	card := mustHex(t, c.Card)
+	policy := v.policy(t, c)
+	receipts, bare := splitReceipts(t, mustHex(t, c.Statements[0]))
+
+	var tagged cbor.RawTag
+	var parts []cbor.RawMessage
+	require.NoError(t, cbor.Unmarshal(bare, &tagged))
+	require.NoError(t, cbor.Unmarshal(tagged.Content, &parts))
+	require.Len(t, parts, 4)
+
+	wrap := func(arrayHead byte, unprot []byte, trailer ...byte) []byte {
+		out := []byte{0xd2, arrayHead}
+		out = append(out, parts[0]...)
+		out = append(out, unprot...)
+		out = append(out, parts[2]...)
+		out = append(out, parts[3]...)
+		out = append(out, trailer...)
+		return out
+	}
+
+	// Positive control: wrap with a valid empty unprotected map succeeds.
+	attached, err := AttachCardReceipt(card, c.Holder, c.Anchor, wrap(0x84, []byte{0xa0}), receipts[0], policy)
+	require.NoError(t, err)
+	assert.NotEmpty(t, attached)
+
+	// Duplicate map key 394 (0x018a): {394: [], 394: []}.
+	dupEmpty := []byte{0xa2, 0x19, 0x01, 0x8a, 0x80, 0x19, 0x01, 0x8a, 0x80}
+	// Duplicate map key 394 where an existing receipt would be overwritten by last-key-wins.
+	oneReceiptArr, err := cardCBOR.Marshal([][]byte{receipts[0]})
+	require.NoError(t, err)
+	dupOverwrite := append([]byte{0xa2, 0x19, 0x01, 0x8a}, oneReceiptArr...)
+	dupOverwrite = append(dupOverwrite, 0x19, 0x01, 0x8a, 0x80)
+	// Duplicate map key inside the protected header: {1: -8, 1: -8}.
+	dupProtStmt := []byte{0xd2, 0x84, 0x45, 0xa2, 0x01, 0x27, 0x01, 0x27, 0xa0}
+	dupProtStmt = append(dupProtStmt, parts[2]...)
+	dupProtStmt = append(dupProtStmt, parts[3]...)
+	// Integer array substituted for the payload byte string (would be silently
+	// converted to []byte by struct decoding).
+	var payloadBytes []byte
+	require.NoError(t, cbor.Unmarshal(parts[2], &payloadBytes))
+	intArrayPayload, err := cardCBOR.Marshal(func() []uint64 {
+		out := make([]uint64, len(payloadBytes))
+		for i, b := range payloadBytes {
+			out[i] = uint64(b)
+		}
+		return out
+	}())
+	require.NoError(t, err)
+	intArrayStmt := []byte{0xd2, 0x84}
+	intArrayStmt = append(intArrayStmt, parts[0]...)
+	intArrayStmt = append(intArrayStmt, 0xa0)
+	intArrayStmt = append(intArrayStmt, intArrayPayload...)
+	intArrayStmt = append(intArrayStmt, parts[3]...)
+
+	for name, stmt := range map[string][]byte{
+		"duplicate key in unprotected header":           wrap(0x84, dupEmpty),
+		"duplicate key hiding existing receipt":         wrap(0x84, dupOverwrite),
+		"duplicate key in protected header":             dupProtStmt,
+		"indefinite-length outer array":                 wrap(0x9f, []byte{0xa0}, 0xff),
+		"indefinite-length unprotected map":             wrap(0x84, []byte{0xbf, 0xff}),
+		"null unprotected header instead of a CBOR map": wrap(0x84, []byte{0xf6}),
+		"null receipts header value":                    wrap(0x84, []byte{0xa1, 0x19, 0x01, 0x8a, 0xf6}),
+		"empty receipts array":                          wrap(0x84, []byte{0xa1, 0x19, 0x01, 0x8a, 0x80}),
+		"integer array instead of payload byte string":  intArrayStmt,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := AttachCardReceipt(card, c.Holder, c.Anchor, stmt, receipts[0], policy)
+			require.ErrorIs(t, err, ErrInvalid)
+		})
+	}
+}
+
 type stubRegistrar struct {
 	receipt []byte
 	err     error

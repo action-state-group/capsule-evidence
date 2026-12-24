@@ -1,10 +1,43 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JsonlArtifactStore } from "../../src/artifact/jsonl.js";
 import type { Record } from "../../src/artifact/index.js";
 import { makeRecord, utf8 } from "./fixture.js";
+// What was synced, "file" or "dir", and the kind to fail once.
+const sync = vi.hoisted(() => ({
+  calls: [] as string[],
+  directories: new Set<number>(),
+  fail: undefined as string | undefined,
+  failTruncate: false,
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...real,
+    fsyncSync: (fd: number): void => {
+      const stats = real.fstatSync(fd);
+      const kind = stats.isDirectory() ? "dir" : "file";
+      if (kind === "dir") sync.directories.add(stats.ino);
+      sync.calls.push(kind);
+      if (sync.fail === kind) {
+        sync.fail = undefined;
+        throw new Error("sync failed");
+      }
+      real.fsyncSync(fd);
+    },
+    ftruncateSync: (fd: number, length?: number): void => {
+      if (sync.failTruncate) {
+        sync.failTruncate = false;
+        throw new Error("cannot truncate");
+      }
+      real.ftruncateSync(fd, length);
+    },
+  };
+});
+
 describe("JsonlArtifactStore", () => {
   let filePath: string;
   beforeEach(() => {
@@ -166,4 +199,139 @@ describe("JsonlArtifactStore", () => {
         .equals(Buffer.concat([Buffer.from("\n"), tail, Buffer.from([0xff])])),
     ).toBe(true);
   });
+
+  // put and purge are durable on return (#384).
+  const lines = (): number =>
+    fs.readFileSync(filePath, "utf8").split("\n").length - 1;
+
+  it.skipIf(process.platform === "win32")(
+    "syncs the directory on init, the file new or not",
+    async () => {
+      const s = new JsonlArtifactStore(filePath, "test", [
+        utf8("k".repeat(32)),
+      ]);
+      sync.calls.length = 0;
+      sync.fail = "dir";
+      await expect(s.init()).rejects.toThrow("sync failed");
+      await s.init();
+      expect(sync.calls).toEqual(["dir", "dir"]);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "syncs the file on put, also for a record it holds",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      sync.calls.length = 0;
+      await s.put(record);
+      await s.put(record);
+      expect(sync.calls).toEqual(["file", "file"]);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "leaves nothing after a put whose sync fails, and takes a retry",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      sync.fail = "file";
+      await expect(s.put(record)).rejects.toThrow("sync failed");
+      expect(lines()).toBe(0);
+      await s.put(record);
+      expect(lines()).toBe(1);
+      expect((await s.get(record.capsuleId)).capsuleId).toBe(record.capsuleId);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "indexes a line it cannot take back",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      sync.fail = "file";
+      sync.failTruncate = true;
+      await expect(s.put(record)).rejects.toThrow("sync failed");
+      const other = { ...record, artifacts: [] };
+      await expect(s.put(other)).rejects.toMatchObject({ code: "conflict" });
+      await s.put(record);
+      expect(lines()).toBe(1);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "syncs the rewrite, then the directory, on purge",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const second = await makeRecord("second-action");
+      const s = new JsonlArtifactStore(filePath, "test", [
+        trusted,
+        second.trusted,
+      ]);
+      await s.init();
+      await s.put(record);
+      await s.put(second.record);
+      const before = fs.readFileSync(filePath);
+      sync.fail = "file";
+      await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
+      expect(fs.readFileSync(filePath)).toEqual(before);
+      sync.calls.length = 0;
+      sync.fail = "dir";
+      await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
+      expect(sync.calls).toEqual(["file", "dir"]);
+      // The line shrank: the record after it reads at its new offset.
+      const read = await s.get(second.record.capsuleId);
+      expect(read.capsuleId).toBe(second.record.capsuleId);
+      await s.purge(record.capsuleId);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "syncs the directory on a put after its sync failed",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = new JsonlArtifactStore(filePath, "test", [trusted]);
+      sync.fail = "dir";
+      await expect(s.init()).rejects.toThrow("sync failed");
+      sync.calls.length = 0;
+      await s.put(record);
+      await s.put(record);
+      expect(sync.calls).toEqual(["file", "dir", "file"]);
+      fs.chmodSync(filePath, 0o444);
+      await s.put(record);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "purges through a symlink followed by ..",
+    async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "capsule-link-"));
+      fs.mkdirSync(path.join(root, "real", "sub"), { recursive: true });
+      fs.symlinkSync(path.join(root, "real", "sub"), path.join(root, "link"));
+      const { record, trusted } = await makeRecord();
+      // Not path.join, which would drop "link/..": this is real/a.jsonl.
+      const s = new JsonlArtifactStore(`${root}/link/../a.jsonl`, "test", [
+        trusted,
+      ]);
+      sync.directories.clear();
+      await s.init();
+      await s.put(record);
+      // link/.. read as root would now put the rewrite where it cannot be.
+      fs.chmodSync(root, 0o555);
+      try {
+        await s.purge(record.capsuleId);
+      } finally {
+        fs.chmodSync(root, 0o755);
+      }
+      expect([...sync.directories]).toEqual([
+        fs.statSync(path.join(root, "real")).ino,
+      ]);
+      expect(fs.readdirSync(path.join(root, "real")).sort()).toEqual([
+        "a.jsonl",
+        "sub",
+      ]);
+      expect(fs.readdirSync(root).sort()).toEqual(["link", "real"]);
+      fs.rmSync(root, { recursive: true });
+    },
+  );
 });
