@@ -1014,7 +1014,7 @@ fn a_book_on_an_older_log_answers_nothing_and_says_why() {
     b.cut();
     let before = (b.len(), b.checkpoints());
     let policy = ResponderPolicy::default();
-    let why = "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) and the old log stays readable";
+    let why = "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new, empty log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`), and the old log stays readable";
     for profile in ["", "evidence-interop/1", PROFILE_ID] {
         for subject in [json!({"checkpoints": null}), json!({"record": id})] {
             for (binding, octets) in [

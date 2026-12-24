@@ -21,7 +21,7 @@ pub enum LogFormat {
 
 /// Why a book on a log in the older format refuses a request: Go's
 /// `olderLogDetail`, word for word.
-pub const OLDER_LOG_DETAIL: &str = "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) and the old log stays readable";
+pub const OLDER_LOG_DETAIL: &str = "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new, empty log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`), and the old log stays readable";
 
 /// Every format, the one new logs have first.
 const FORMATS: [LogFormat; 2] = [LogFormat::New, LogFormat::Older];

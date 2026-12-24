@@ -202,7 +202,7 @@ KIND_CLL_CHECKPOINT = "cll-checkpoint"
 KIND_CLL_INCLUSION_PROOF = "cll-inclusion-proof"
 #: Why a book over a log in the older format refuses a request (profile P-75).
 OLDER_LOG_DETAIL = (f"this book cannot answer {PROFILE}: its log uses the older log format. "
-                    "Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) "
+                    "Its owner can start a new, empty log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`), "
                     "and the old log stays readable")
 
 # The record header members a projection may declare.

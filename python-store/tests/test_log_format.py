@@ -142,7 +142,7 @@ def test_only_a_book_on_a_new_log_answers(tmp_path):
         reply = ask(older, record, **coverage)
         assert reply.refusal.reason == "request_malformed"
         detail = eb.parse_reply(reply.message).detail
-        assert "older log format" in detail and "a new log" in detail
+        assert "older log format" in detail and "a new, empty log" in detail
 
 
 def test_a_shelf_log_with_a_stored_record_and_no_leaf_starts_in_the_new_format(tmp_path):
@@ -232,7 +232,7 @@ def test_a_history_answer_over_an_older_log_fails(log_format, derivation):
 def test_a_book_on_an_older_log_says_why_it_attaches_no_card():
     older = open_book(MemoryStore(), LOG_FORMAT_OLDER)
     grow(older)
-    with pytest.raises(eb.InvalidError, match="older log format.*start a new log"):
+    with pytest.raises(eb.InvalidError, match="older log format.*start a new, empty log"):
         eb.staple(older, eb.DERIVATION_HISTORY_CARD_2)
 
 
