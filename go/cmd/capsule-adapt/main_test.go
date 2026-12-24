@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -250,24 +251,53 @@ func adapterFixtures(t *testing.T, name string) string {
 	return filepath.Join("..", "..", "store", "adapter", name, "testdata")
 }
 
-func TestRunDeclaresAndRefusesBadArguments(t *testing.T) {
+func TestRunDeclaresTheNamedAdapter(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := run([]string{"adapt", "x402", "-declare"}, nil, &out, &errOut); code != 0 || !json.Valid(out.Bytes()) {
-		t.Fatalf("-declare: exit %d, output %q (%s)", code, out.String(), errOut.String())
+	if code := run([]string{"adapt", "x402", "-declare"}, nil, &out, &errOut); code != 0 {
+		t.Fatalf("-declare: exit %d (%s)", code, errOut.String())
 	}
+	want, err := json.Marshal(adapters["x402"].NativeObject())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got bytes.Buffer
+	if err := json.Compact(&got, out.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	var a, b any
+	if err := json.Unmarshal(got.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(want, &b); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("-declare printed %s, want %s", got.String(), want)
+	}
+}
+
+// Each refusal is given otherwise valid arguments, so it can only come from the
+// one thing wrong with them.
+func TestRunRefusesBadArguments(t *testing.T) {
+	td := adapterFixtures(t, "x402")
+	input := filepath.Join(td, "payment-payload.json")
+	policy := filepath.Join(td, "trust-policy.json")
 	missing := filepath.Join(t.TempDir(), "missing.json")
-	for name, args := range map[string][]string{
-		"-declare with a file": {"adapt", "x402", "-declare", "extra"},
-		"unknown flag":         {"adapt", "x402", "-nope", "file"},
-		"no file":              {"adapt", "x402"},
-		"two files":            {"adapt", "x402", "a", "b"},
-		"missing policy file":  {"adapt", "x402", "-policy", missing, "file"},
-		"missing input file":   {"adapt", "x402", missing},
+	for name, c := range map[string]struct {
+		args   []string
+		reason string
+	}{
+		"-declare with a file": {[]string{"adapt", "x402", "-declare", input}, "usage"},
+		"unknown flag":         {[]string{"adapt", "x402", "-nope", input}, "-nope"},
+		"no file":              {[]string{"adapt", "x402", "-policy", policy}, "usage"},
+		"two files":            {[]string{"adapt", "x402", input, input}, "usage"},
+		"missing policy file":  {[]string{"adapt", "x402", "-policy", missing, input}, "missing.json"},
+		"missing input file":   {[]string{"adapt", "x402", "-policy", policy, missing}, "missing.json"},
 	} {
-		out.Reset()
-		errOut.Reset()
-		if code := run(args, nil, &out, &errOut); code != 2 || out.Len() != 0 || errOut.Len() == 0 {
-			t.Errorf("%s: exit %d, stdout %q, stderr %q; want exit 2 and only an error", name, code, out.String(), errOut.String())
+		var out, errOut bytes.Buffer
+		code := run(c.args, nil, &out, &errOut)
+		if code != 2 || out.Len() != 0 || !strings.Contains(strings.ToLower(errOut.String()), c.reason) {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want exit 2 and an error naming %q", name, code, out.String(), errOut.String(), c.reason)
 		}
 	}
 }
