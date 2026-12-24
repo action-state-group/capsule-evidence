@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
+	"github.com/action-state-group/capsule-evidence/go/store/adapter/x402"
 )
 
 type output struct {
@@ -256,7 +257,7 @@ func TestRunDeclaresTheNamedAdapter(t *testing.T) {
 	if code := run([]string{"adapt", "x402", "-declare"}, nil, &out, &errOut); code != 0 {
 		t.Fatalf("-declare: exit %d (%s)", code, errOut.String())
 	}
-	want, err := json.Marshal(adapters["x402"].NativeObject())
+	want, err := json.Marshal(x402.Adapter{}.NativeObject())
 	if err != nil {
 		t.Fatal(err)
 	}
