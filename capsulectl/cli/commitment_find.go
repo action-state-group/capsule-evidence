@@ -373,6 +373,9 @@ func runFind(ctx context.Context, in findInput) (findReport, error) {
 	now := Clock()
 	allowPrivateAddresses = in.AllowPrivate
 	docs, reads, failures := gather(ctx, in)
+	if err := findCancelled(ctx); err != nil {
+		return findReport{}, err
+	}
 	rep := findReport{Carriers: reads, Failures: failures, NotRun: []string{
 		"nothing a carrier says is believed: a digest that is not the octets marks a stale pointer and changes nothing else (ECC §6 V1)",
 		"finding a commitment confers no trust; the stapled cards go to your admission pack as history (ECC §6 V5, V6)",
@@ -440,6 +443,15 @@ func runFind(ctx context.Context, in findInput) (findReport, error) {
 		rep.NotRun = append(rep.NotRun, "a refused commitment or a malformed carrier entry is listed above and is not read")
 	}
 	return rep, nil
+}
+
+// findCancelled is the error of a run whose context ended: a fetch it cut off
+// says nothing about the carrier or the node, so such a run reports no verdict.
+func findCancelled(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("commitment find was interrupted: %w", err)
+	}
+	return nil
 }
 
 // stapleFailures names what failed in a commitment's staples.
@@ -548,6 +560,10 @@ func judgeNode(ctx context.Context, in findInput, now time.Time, docs []*commitm
 	nv.Witness = label
 	if bound {
 		nv.Live = liveCheck(ctx, in, current, chains, fail, &nv)
+		// Before the pins below: an interrupted run writes none.
+		if err := findCancelled(ctx); err != nil {
+			return nv, err
+		}
 	} else {
 		nv.Live = "NOT_CHECKED: the key is not bound, so the endpoint the commitment names is not contacted"
 	}

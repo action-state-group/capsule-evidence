@@ -811,67 +811,84 @@ func TestFetchHTTPSCancelsWithContext(t *testing.T) {
 	}
 }
 
-func TestCommitmentFindCancelsHTTPSRequestWithContext(t *testing.T) {
-	started := make(chan struct{}, 1)
-	release := make(chan struct{})
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case started <- struct{}{}:
-		default:
-		}
-		select {
-		case <-r.Context().Done():
-		case <-release:
-		}
-	}))
-	oldClient := commitmentClient
-	oldAllowPrivate := allowPrivateAddresses
-	commitmentClient = &http.Client{
-		Transport:     srv.Client().Transport,
-		CheckRedirect: oldClient.CheckRedirect,
-		Timeout:       oldClient.Timeout,
-	}
+// A cancelled run reports no verdict and writes no pin, though the rest of
+// what it was given would have verified.
+func TestCommitmentFindCancelledReportsNoVerdict(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	nodeKey := hex.EncodeToString(key.Public().(ed25519.PublicKey))
+	for name, inFlight := range map[string]string{"a carrier": "/directory", "the live check": "/evidence"} {
+		t.Run(name, func(t *testing.T) {
+			started := make(chan struct{}, 1)
+			release := make(chan struct{})
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				// The body is read first: only then does the server see the
+				// client go away.
+				_, _ = io.Copy(io.Discard, r.Body)
+				select {
+				case started <- struct{}{}:
+				default:
+				}
+				select {
+				case <-r.Context().Done():
+				case <-release:
+				}
+			}))
+			oldClient, oldAllowPrivate := commitmentClient, allowPrivateAddresses
+			commitmentClient = srv.Client()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	cmd := newCommand(false, nil)
-	var stdout, stderr bytes.Buffer
-	cmd.SetOut(&stdout)
-	cmd.SetErr(&stderr)
-	cmd.SetArgs([]string{"commitment", "find", "--directory", srv.URL, "--no-pin"})
+			octets := resignWith(t, key, func(doc map[string]any) {
+				doc["ask"] = map[string]any{"bindings": []any{"http"}, "endpoint": srv.URL + "/evidence"}
+			})
+			path := filepath.Join(t.TempDir(), "c.json")
+			require.NoError(t, os.WriteFile(path, octets, 0o600))
+			pins := t.TempDir()
+			args := []string{"commitment", "find", "--file", path, "--node-key", nodeKey, "--pin-dir", pins}
+			if inFlight == "/directory" {
+				args = append(args, "--directory", srv.URL+inFlight)
+			}
 
-	var wg sync.WaitGroup
-	done := make(chan error, 1)
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		done <- cmd.ExecuteContext(ctx)
-	}()
+			ctx, cancel := context.WithCancel(t.Context())
+			cmd := newCommand(false, nil)
+			var stdout, stderr bytes.Buffer
+			cmd.SetOut(&stdout)
+			cmd.SetErr(&stderr)
+			cmd.SetArgs(args)
+			var wg sync.WaitGroup
+			done := make(chan error, 1)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				done <- cmd.ExecuteContext(ctx)
+			}()
+			t.Cleanup(func() {
+				cancel()
+				close(release)
+				srv.Close()
+				wg.Wait()
+				commitmentClient, allowPrivateAddresses = oldClient, oldAllowPrivate
+			})
 
-	t.Cleanup(func() {
-		cancel()
-		close(release)
-		srv.Close()
-		wg.Wait()
-		commitmentClient = oldClient
-		allowPrivateAddresses = oldAllowPrivate
-	})
+			select {
+			case <-started:
+			case <-time.After(5 * time.Second):
+				t.Fatal("server never received request")
+			}
+			cancel()
 
-	select {
-	case <-started:
-	case <-time.After(5 * time.Second):
-		t.Fatal("server never received request")
-	}
-	cancel()
-
-	select {
-	case err := <-done:
-		require.ErrorIs(t, err, ErrHistoryNotAccepted)
-		var rep findReport
-		require.NoError(t, json.Unmarshal(stdout.Bytes(), &rep), stdout.String())
-		require.Len(t, rep.Carriers, 1)
-		assert.Contains(t, rep.Carriers[0].Error, context.Canceled.Error())
-	case <-time.After(5 * time.Second):
-		t.Fatal("commitment find did not end when its context was cancelled")
+			select {
+			case err := <-done:
+				require.ErrorIs(t, err, context.Canceled)
+				assert.NotContains(t, stdout.String(), "verdict")
+				left, err := os.ReadDir(pins)
+				require.NoError(t, err)
+				for _, f := range left {
+					assert.NotContains(t, f.Name(), ".json", "no pin is written")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("commitment find did not end when its context was cancelled")
+			}
+		})
 	}
 }
 
