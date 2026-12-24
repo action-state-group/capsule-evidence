@@ -6,6 +6,34 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (Go, Rust, Python store): the plain bundle check refuses a failed record signature
+
+`VerifyBundle` (Go) and `verify_bundle` (Rust), and the Python store's `read_bundle`, now refuse a bundle in which a record's producer signature fails, as `VerifyBundleWithKeys` and `verify_bundle_with_keys` do. Before, they read such a bundle and could report it fully verified. This is a stricter contract for every caller of the plain call, those built on it included (bundle answers, held, subject and foreign bundles, window reports, standard history, bundle comparison). An unsigned record, or one whose key the bundle does not carry (ML-DSA without caller keys), is still not judged. ([#862](https://github.com/action-state-group/capsule-evidence/issues/862))
+
+### Changed: the store's bundle check names unsigned and unchecked records
+
+`VerifyBundle` (Go), `verify_bundle` (Rust) and `read_bundle` (Python store) accept a record with no signature, or one whose key nothing resolves, and reported nothing. `findings` now holds `producer_signature_unclaimed:<capsule_id>` or `producer_signature_unchecked:<capsule_id>` for each. The verdict does not change. ([#1209](https://github.com/action-state-group/capsule-evidence/issues/1209))
+
+### Fixed (go): hand-parsed COSE structures reject duplicate CBOR map keys and indefinite lengths
+
+`AttachCardReceipt`, checkpoint statement deduplication in `go/store`, and proof-file COSE inspection in `go/store/proofs` previously decoded COSE_Sign1 envelopes with the default CBOR decoder, which accepted duplicate map keys and indefinite-length items. Checkpoint statement extraction now validates the unprotected header through `checkpoint.EntryStatement`, and all three paths decode with strict CBOR modes (`DupMapKeyEnforcedAPF` and `IndefLengthForbidden`) matching the checker and log libraries. A checkpoint whose statement cannot be read this way is stored under its own octets, not dropped as a repeat of the one held under its ID.
+
+### Fixed (go): `Build`, `Sign` and the stores' writes refuse a lone surrogate escape
+
+`Build`, `Sign`, `BuildComposition`, the artifact stores' `Put` and `Book.AppendCapsule` read a lone UTF-16 surrogate escape such as `"\ud800"` as U+FFFD, so two different inputs sealed to the same bytes. They now refuse it. Reading is unchanged: a store or book that already holds one still opens. Bundle extensions, witness receipts and window reports are not yet covered (#1185). ([#989](https://github.com/action-state-group/capsule-evidence/issues/989), [#1185](https://github.com/action-state-group/capsule-evidence/issues/1185))
+
+### Fixed (go): a compute_attestation member name may hold a hyphen
+
+`Build` refused `x-judgment-v1`. A hyphen is now allowed between characters of a name's segment; a leading, trailing or doubled one is still refused, and top-level extension names are unchanged. ([#1188](https://github.com/action-state-group/capsule-evidence/issues/1188))
+
+### Fixed: the JSONL artifact store's `put` and `purge` are durable on return (Python, Rust, TypeScript)
+
+`put` syncs the file before it returns, also when it already holds the record, and the file's directory if this store has not yet done so; `init` syncs the directory; `purge` syncs the rewritten file before the atomic rename and the directory after it. On macOS the sync is `F_FULLFSYNC`; where the filesystem lacks it, Python falls back to `fsync` and Rust returns the error, and Node falls back on any error. Windows has no directory sync: there a power loss can still undo a new file or a purge's rename. A failed sync is raised to the caller. A `put` whose file sync fails takes its line back; if that fails too, the line is kept and a retry is compared against it. There is no option: a caller that synced the file itself can stop doing so, except on Windows. (#384; the Go half is separate.)
+
+### Fixed (Collector): the release-set check runs again (#1177)
+
+`go/otelcollector` builds against the released `capsule-evidence/go` v0.11.0 and `agent-action-capsule/go` v0.32.0, the versions release set 10 names, in place of a `replace` line that pointed at this checkout. While that line was there, `scripts/check-release-set.sh` exited before comparing anything; the script no longer has that exit.
+
 ### Added (CI): a change guard for pull requests from `harden/` branches
 
 A pull request from a `harden/` branch promises to change no wire format, no pinned vector and no exported API. The new Change guard workflow runs the default branch's copy of `.github/guard/guard.sh` on it and fails on a change to a pinned vector or to existing test data, a removed test, an added lint suppression, a changed `go.mod` line or a removed or changed exported Go identifier or wire shape. A guarded pull request against another branch fails. It lists changes to workflows, scripts and module files for review. A pull request with nothing found may merge; one with items for review needs an approval of its head commit; one with a failure needs a maintainer's. The job also waits for every other check on the commit, and a review starts it again. `.github/guard/README.md` describes it. Other pull requests pass without running it, unless their head commit is also a guarded one's.
@@ -86,6 +114,48 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 ### Fixed: the Rust artifact crate reads JSON nested 128 levels
 
 `decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
+
+## capsulectl 0.1.27 — 2026-12-24
+
+**Update capsulectl on every machine that checks files you receive, before anyone sends you one from a newer log.** v0.1.26 and earlier wrongly report such a file as changed after it was locked.
+
+**`disclose` and `permalink` hand over less than before.** A script that expects the originals of every record in the log now finds those of the root and the records it cites only. A record counts as cited when it is the `chain` parent, or when `References` names it as an `agent-action-capsule` with `DigestAlg` spelled exactly `SHA-256`; what a cited record cites counts too, to `--closure-depth`. A record reachable only through references spelled `sha256` now goes out without its originals, so change the spelling before you update.
+
+Installing plugins of actionstate 0.45.0 on this version needs `--allow-version-mismatch`; plugins already installed keep running, with a warning.
+
+### Added (capsulectl): `verify --bundle` reads files from logs in the newer format
+
+**Update capsulectl on every machine that checks files you receive, before anyone sends you one from a newer log.** A later capsulectl will start logs in a newer format (`mmr-profile-01`). This version checks files from those logs, and files whose parent log uses that format.
+
+**What an older version says is wrong.** capsulectl v0.1.26 and earlier report such a file as `INVALID`, "This file was changed after it was locked", even when nobody changed it. If you see that, update capsulectl and check the file again before you conclude anything about it. If this version or a later one still says it, the file does not match what was locked.
+
+**What stays the same.** Logs this version starts are in the older format, so older versions can still check files from them. `cll verify --proof` checks proofs from older logs only. Evidence Requests are asked and answered under `evidence-interop/0` to `/2`.
+
+**Do not write to a newer log with this version.** If a later capsulectl started a log, keep using that later version for it.
+
+For a file that uses the newer format, `checked_against.bundle_draft` names `draft-mih-zhang-agent-disclosure-bundle-05`, the draft that defines it. ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167))
+
+### Changed (capsulectl): `disclose` and `permalink` carry originals for the root and what it cites only
+
+They carried the `agent_input`/`agent_output` originals of every record in the checkpointed log, so showing one record handed over unrelated ones. Now `disclosures` holds the root and the records in its citation closure (to `--closure-depth`); every other record still proves its place in the log, without originals, and `completeness.payloads_mode` reads `selected` when that leaves a member out. `--payloads all` needs the originals of the closure only. A `--log store` profile already did this. ([#1079](https://github.com/action-state-group/capsule-evidence/issues/1079))
+
+### Added (capsulectl): `capsulectl import atif` records the actions in a finished ATIF v2 file
+
+`capsulectl import atif --file FILE.atif.jsonl --profile NAME` seals one record in the profile's log for each action in a finished run's file that changes something. Every record says it was made from a harness log after the run, not observed live, and cites the file by SHA-256 with the action's `trajectory_id` and `action_id`. Outcomes are read from the file, and a missing result is never recorded as success. Plain reads are skipped and counted, arguments and output are recorded as digests, and importing a file again adds nothing. `--check` compares a file with the records that cite it. Events files, ATIF v1, other major versions and damaged files are refused with no record written. Guide: `docs/adapters/atif.md`. ([#1024](https://github.com/action-state-group/capsule-evidence/issues/1024))
+
+### Fixed (capsulectl): `plugin install --release` no longer needs GitHub's API
+
+The commit a release tag points at is now read from the repository's git refs on github.com, the host the release files come from. api.github.com allows an address 60 unsigned requests an hour, so an install from a shared address could stop with `answered 403`. An annotated tag still resolves to its commit, and a tag that is not listed still refuses the install.
+
+### Fixed (capsulectl): `commitment find` cancels in-flight HTTPS requests with the command context
+
+`commitment find` previously built its HTTPS carrier and live-check requests with `http.NewRequest`, ignoring the caller's context. It now builds them with `http.NewRequestWithContext` using the command's context while preserving the client's 20 s timeout, public-address dial check, and no-redirect policy.
+
+A cancelled run now reports no verdict, and pins no node it had not finished judging: a fetch it cut off says nothing about the carrier or the node.
+
+### Fixed: the vulnerability scan uses the toolchain go.mod names
+
+`capsulectl/scripts/govulncheck.sh` now sets `GOTOOLCHAIN` to the `toolchain` line of the module it scans and fails when a different Go runs. Before, a newer Go installed on the machine scanned its own standard library instead of the one a release is built with.
 
 ## go 0.13.0 — 2026-12-24
 
