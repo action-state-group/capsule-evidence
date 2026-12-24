@@ -56,6 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           python3 .github/change_guard.py rerun --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" \
-            --workflow change-guard.yml
+            --workflow change-guard.yml --branch "$HEAD_REF"

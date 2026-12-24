@@ -26,7 +26,9 @@ sealed ^docs/schemas/
 sealed ^go/store/schemas/
 sealed ^capsulectl/schemas/
 sealed ^go/artifact/artifacttest/vectors\.json$
-sealed ^adapters/buzz/(tests/vectors|fixtures/nip01-vectors)/
+sealed ^adapters/buzz/(tests/vectors|fixtures)/
+sealed (^|/)go\.work(\.sum)?$
+sealed ^(go|capsulectl|adapters/dapr)/(.*/)?vendor/
 sealed ^go/store/adapter/(acp|ucp)/schema/
 sealed (^|/)\.gitattributes$
 sealed (^|/)schema\.sql$

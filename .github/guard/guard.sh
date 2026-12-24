@@ -139,6 +139,16 @@ while IFS="$(printf '\t')" read -r f line; do
   say_review "skip added in $f: $(printf '%s' "$line" | cut -c1-120)"
 done < <(grep -E "$(printf '\t')(.*[^A-Za-z0-9_])?[tb]\.Skip(f|Now)?\(" "$tmp/added" || true)
 
+# A build constraint added to or taken from a file that was there can leave its
+# tests out of the run, or its exports out of the build, with the text unchanged.
+while IFS= read -r f; do
+  say_fail "build constraint changed in $f"
+done < <(git -C "$repo" -c core.quotePath=false diff -U0 --no-renames --diff-filter=M --text --no-ext-diff --no-textconv "$mb" -- '*.go' | awk '
+  /^diff --git / { hunk = 0; next }
+  !hunk && /^\+\+\+ / { f = substr($0, 7); next }
+  /^@@ / { hunk = 1; next }
+  hunk && /^[+-]\/\/(go:build| \+build)/ { print f }' | sort -u)
+
 # ---- modules ----------------------------------------------------------------
 # The Test functions `go test ./...` would run in the module at $1: none under
 # testdata, vendor, a name starting with "." or "_", or a nested module.

@@ -7,7 +7,8 @@ refactors and fixes. The change guard holds a pull request to that promise.
 It applies to a pull request whose branch name starts with `harden/`, and to
 any pull request by an author listed in the repository variable
 `CHANGE_GUARD_AUTHORS` (logins separated by commas, no spaces). Every other
-pull request skips it. A feature may add a vector set or change an API; these
+pull request passes without running it, unless its head commit is also the
+head of a guarded one. A feature may add a vector set or change an API; these
 rules are not for it.
 
 ## What it checks
@@ -18,11 +19,12 @@ prints one line per finding.
 It fails on:
 
 - any change to a sealed path: the pinned vector sets, the schemas, the
-  licence files, the other languages' trees, a `.gitattributes`;
+  licence files, the other languages' trees, a `.gitattributes`, a `go.work`,
+  vendored code;
 - a change to, or the deletion of, an existing file under a `testdata`
   directory (a new file may be added);
 - a deleted `_test.go` file, or fewer `Test` functions in a module than before;
-- an added lint suppression;
+- an added lint suppression, or a build constraint changed in an existing file;
 - a `go.mod` whose `go` line, `toolchain` line, direct requirements or `replace`
   lines changed, or whose requirement moved from a tagged version to a
   pseudo-version;
@@ -52,6 +54,9 @@ does not build or run them.
 | nothing | nothing more |
 | lines for review only | one approval of its head commit from a reviewer other than its author |
 | a failure | an approval of its head commit from a maintainer listed in `MAINTAINERS.md` |
+
+Neither an author listed in `CHANGE_GUARD_AUTHORS` nor the author of the head
+commit can give that approval.
 
 A reviewer is a maintainer, a member of the organization that owns the
 repository, or a collaborator on it. An approval of an earlier commit does not

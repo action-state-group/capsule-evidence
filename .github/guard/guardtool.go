@@ -8,8 +8,8 @@
 //	                     directive, the requirements and the replacements
 //
 // The API listing is syntactic. It reads every non-test file whatever its build
-// tags, skips package main, and skips directories named internal, testdata or
-// vendor and nested modules. A struct is listed with its exported fields and
+// tags and skips directories named testdata or vendor and nested modules; package
+// main and internal packages give their wire shapes only. A struct is listed with its exported fields and
 // their tags, an interface with all its methods, a method with its kind of
 // receiver, a constant with the expression that sets it (and its iota), and a
 // variable with its type or what its value says of it. "wire" lines list tagged
@@ -29,6 +29,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -67,7 +68,7 @@ func apiSurface(root string) ([]string, error) {
 		}
 		if path != root {
 			n := d.Name()
-			if n == "testdata" || n == "internal" || n == "vendor" || strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_") {
+			if n == "testdata" || n == "vendor" || strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_") {
 				return filepath.SkipDir
 			}
 			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
@@ -83,20 +84,29 @@ func apiSurface(root string) ([]string, error) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
+		internal := strings.Contains("/"+rel+"/", "/internal/")
+		fset := token.NewFileSet()
+		var files []*ast.File
 		for _, e := range entries {
 			name := e.Name()
 			if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 				continue
 			}
-			fset := token.NewFileSet()
 			f, err := parser.ParseFile(fset, filepath.Join(path, name), nil, parser.SkipObjectResolution)
 			if err != nil {
 				return fmt.Errorf("parse %s: %w", filepath.Join(path, name), err)
 			}
-			if f.Name.Name == "main" {
+			files = append(files, f)
+		}
+		decls := packageDecls(files)
+		for _, f := range files {
+			// A command or an internal package has no API for callers, but what
+			// it writes and reads is on the wire all the same.
+			if f.Name.Name == "main" || internal {
+				collectWire(fset, f, adder(rel, &out))
 				continue
 			}
-			collect(fset, rel, f, &out)
+			collect(fset, rel, f, decls, &out)
 		}
 		return nil
 	})
@@ -115,10 +125,52 @@ func apiSurface(root string) ([]string, error) {
 	return uniq, nil
 }
 
-func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
-	add := func(kind, name, sig string) {
+func adder(pkg string, out *[]string) func(kind, name, sig string) {
+	return func(kind, name, sig string) {
 		*out = append(*out, strings.Join([]string{pkg, kind, name, sig}, "\t"))
 	}
+}
+
+// decl is what a package-level name is declared as: a function's signature, or
+// a variable's written type, or else the value it takes its type from.
+type decl struct {
+	typ   ast.Node
+	value ast.Expr
+}
+
+func packageDecls(files []*ast.File) map[string]decl {
+	decls := map[string]decl{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			switch d := d.(type) {
+			case *ast.FuncDecl:
+				if d.Recv == nil {
+					decls[d.Name.Name] = decl{typ: d.Type}
+				}
+			case *ast.GenDecl:
+				for _, spec := range d.Specs {
+					s, ok := spec.(*ast.ValueSpec)
+					if !ok {
+						continue
+					}
+					for i, n := range s.Names {
+						x := decl{}
+						if s.Type != nil {
+							x.typ = s.Type
+						} else if len(s.Values) > 0 {
+							x.value = s.Values[min(i, len(s.Values)-1)]
+						}
+						decls[n.Name] = x
+					}
+				}
+			}
+		}
+	}
+	return decls
+}
+
+func collect(fset *token.FileSet, pkg string, f *ast.File, decls map[string]decl, out *[]string) {
+	add := adder(pkg, out)
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
@@ -131,7 +183,7 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 					continue
 				}
 				sig := render(fset, d.Type)
-				if _, ptr := d.Recv.List[0].Type.(*ast.StarExpr); ptr {
+				if _, ptr := ast.Unparen(d.Recv.List[0].Type).(*ast.StarExpr); ptr {
 					sig = "pointer receiver: " + sig
 				}
 				add("method", base+"."+d.Name.Name, sig)
@@ -184,7 +236,7 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 								// The type as it would be written: adding it changes nothing.
 								sig = t
 							} else {
-								sig = fmt.Sprintf("inferred %d %s", min(i, len(s.Names)-len(s.Values)), inferred(fset, v))
+								sig = fmt.Sprintf("inferred %d %s", min(i, len(s.Names)-len(s.Values)), inferred(fset, v, decls, 0))
 							}
 						}
 						add(kind, n.Name, strings.TrimSpace(sig))
@@ -236,9 +288,10 @@ func literalType(fset *token.FileSet, e ast.Expr) string {
 }
 
 // inferred is what an expression says about the type of a variable declared
-// without one: a literal's kind, a composite's type, a called function. A value
+// without one: a literal's kind, a composite's type, a called function. A name
+// declared in the same package is followed to its signature or type. A value
 // changed inside the same shape (an error's text) is not a change of the API.
-func inferred(fset *token.FileSet, e ast.Expr) string {
+func inferred(fset *token.FileSet, e ast.Expr, decls map[string]decl, depth int) string {
 	switch v := e.(type) {
 	case *ast.BasicLit:
 		return v.Kind.String()
@@ -248,13 +301,35 @@ func inferred(fset *token.FileSet, e ast.Expr) string {
 		}
 		return render(fset, v.Type)
 	case *ast.UnaryExpr:
-		return v.Op.String() + inferred(fset, v.X)
+		return v.Op.String() + inferred(fset, v.X, decls, depth)
 	case *ast.CallExpr:
-		return render(fset, v.Fun) + "()"
+		if id, ok := v.Fun.(*ast.Ident); ok && (id.Name == "make" || id.Name == "new") && len(v.Args) > 0 {
+			return id.Name + "(" + render(fset, v.Args[0]) + ")"
+		}
+		// An argument's type can be the result's (a clone, a generic).
+		args := []string{}
+		for _, a := range v.Args {
+			if id, ok := a.(*ast.Ident); ok {
+				if _, known := decls[id.Name]; known {
+					args = append(args, inferred(fset, id, decls, depth+1))
+				}
+			}
+		}
+		return inferred(fset, v.Fun, decls, depth) + "(" + strings.Join(args, ", ") + ")"
 	case *ast.FuncLit:
 		return render(fset, v.Type)
 	case *ast.ParenExpr:
-		return inferred(fset, v.X)
+		return inferred(fset, v.X, decls, depth)
+	case *ast.Ident:
+		// The name is left out when it is followed: renaming it changes nothing.
+		if d, ok := decls[v.Name]; ok && depth < 8 {
+			if d.typ != nil {
+				return render(fset, d.typ)
+			}
+			if d.value != nil {
+				return inferred(fset, d.value, decls, depth+1)
+			}
+		}
 	}
 	return render(fset, e)
 }
@@ -283,7 +358,8 @@ func collectWire(fset *token.FileSet, f *ast.File, add func(kind, name, sig stri
 			if d.Recv != nil && len(d.Recv.List) > 0 {
 				name = baseName(d.Recv.List[0].Type) + "." + name
 				switch d.Name.Name {
-				case "MarshalJSON", "MarshalCBOR", "MarshalText", "MarshalBinary":
+				case "MarshalJSON", "MarshalCBOR", "MarshalText", "MarshalBinary",
+					"UnmarshalJSON", "UnmarshalCBOR", "UnmarshalText", "UnmarshalBinary":
 					if d.Body != nil {
 						add("wire", publicName(name), render(fset, d.Body))
 					}
@@ -429,7 +505,23 @@ func render(fset *token.FileSet, node any) string {
 	if err := (&printer.Config{Mode: printer.RawFormat}).Fprint(&buf, fset, node); err != nil {
 		return "<unprintable: " + err.Error() + ">"
 	}
-	return strings.Join(strings.Fields(buf.String()), " ")
+	return oneLine(buf.String())
+}
+
+var spaceOrLiteral = regexp.MustCompile("\"(?:\\\\.|[^\"\\\\\n])*\"|'(?:\\\\.|[^'\\\\\n])*'|`[^`]*`|\\s+")
+
+// oneLine puts printed code on one line, keeping the space inside a literal:
+// "a  b" and "a b" are two values.
+func oneLine(s string) string {
+	return strings.TrimSpace(spaceOrLiteral.ReplaceAllStringFunc(s, func(m string) string {
+		switch m[0] {
+		case '"', '\'':
+			return m
+		case '`':
+			return strings.NewReplacer("\n", `\n`, "\t", `\t`, "\r", `\r`).Replace(m)
+		}
+		return " "
+	}))
 }
 
 type modVersion struct{ Path, Version string }

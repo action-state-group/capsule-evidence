@@ -172,6 +172,12 @@ class VerdictTests(unittest.TestCase):
         ]
         self.assertFalse(self.verdict(review_items=["x"], reviews=reviews))
 
+    def test_an_excluded_login_does_not_approve_but_still_blocks(self):
+        args = (["x"], [], [review("maint", "APPROVED")], "builder", HEAD, MAINTAINERS, {"maint"})
+        self.assertFalse(cg.verdict(*args)[0])
+        blocked = ([], [], [review("maint", "CHANGES_REQUESTED")], "builder", HEAD, MAINTAINERS, {"maint"})
+        self.assertFalse(cg.verdict(*blocked)[0])
+
     def test_a_request_for_changes_blocks_even_a_clean_pull_request(self):
         self.assertFalse(self.verdict(reviews=[review("someone", "CHANGES_REQUESTED")]))
         reviews = [review("maint", "APPROVED"), review("someone", "CHANGES_REQUESTED")]
@@ -528,6 +534,8 @@ class SealedPathsTests(unittest.TestCase):
             "go/artifact/artifacttest/vectors.json", "adapters/buzz/tests/vectors/a.json",
             "adapters/buzz/fixtures/nip01-vectors/a.json", "go/store/adapter/acp/schema/schema.delegate_payment.json",
             "go/store/adapter/ucp/schema/v2026-08-25/a.json", ".gitattributes", "go/.gitattributes",
+            "adapters/buzz/fixtures/events/a.json", "go.work", "go/go.work.sum", "go/vendor/modules.txt",
+            "capsulectl/vendor/a/a.go",
         ):
             with self.subTest(path=path):
                 self.assertTrue(any(re.search(pattern, path) for pattern in sealed))
@@ -551,6 +559,44 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", text)
         self.assertNotIn("ref: ${{ github.event.pull_request.base.ref }}", text)
         self.assertIn("github.event.pull_request.base.ref == github.event.repository.default_branch", text)
+
+
+class AppliesStepTests(unittest.TestCase):
+    """The workflow's first step, run as written, against a gh that lists the commit's pull requests."""
+
+    def step(self, ref, pulls, author="someone", authors="bot"):
+        lines = (ROOT / ".github/workflows/change-guard.yml").read_text(encoding="utf-8").split("\n")
+        start = lines.index("      - name: Whether the guard applies")
+        start = lines.index("        run: |", start) + 1
+        script = []
+        for line in lines[start:]:
+            if line and not line.startswith("          "):
+                break
+            script.append(line[10:])
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "pulls.json").write_text(json.dumps(pulls), encoding="utf-8")
+        (tmp / "gh").write_text(f"#!{BASH}\ncat '{tmp}/pulls.json'\n", encoding="utf-8")
+        (tmp / "gh").chmod(0o755)
+        env = dict(os.environ, PATH=f"{tmp}{os.pathsep}{os.environ['PATH']}", GITHUB_OUTPUT=str(tmp / "out"),
+                   GITHUB_REPOSITORY="o/r", HEAD_REF=ref, HEAD_SHA=HEAD, AUTHOR=author, AUTHORS=authors)
+        p = subprocess.run([BASH, "-c", "\n".join(script)], env=env, capture_output=True, text=True)
+        out = (tmp / "out").read_text() if (tmp / "out").exists() else ""
+        return p.returncode, out.strip()
+
+    def pull(self, ref, author="someone", state="open", sha=HEAD):
+        return {"number": 7, "state": state, "head": {"ref": ref, "sha": sha}, "user": {"login": author}}
+
+    @unittest.skipUnless(BASH and shutil.which("jq"), "needs bash and jq")
+    def test_who_is_guarded_and_who_shares_a_commit_with_one(self):
+        self.assertEqual(self.step("harden/x", []), (0, "guarded=true"))
+        self.assertEqual(self.step("Harden/x", []), (0, "guarded=true"))
+        self.assertEqual(self.step("x", [], author="Bot"), (0, "guarded=true"))
+        self.assertEqual(self.step("x", [self.pull("x"), self.pull("harden/y", state="closed"),
+                                         self.pull("harden/z", sha=OLD)]), (0, "guarded=false"))
+        for other in (self.pull("harden/y"), self.pull("y", author="bot")):
+            with self.subTest(other=other):
+                self.assertEqual(self.step("x", [self.pull("x"), other]), (1, ""))
 
 
 RULES = """\
@@ -841,6 +887,48 @@ class GuardScriptTests(unittest.TestCase):
         lib = (self.repo / "m/lib_test.go").read_text().replace("\nfunc TestMain(m *testing.M) { m.Run() }\n", "")
         self.write("m/lib_test.go", lib)
         self.assert_clean()
+
+    def test_a_variable_that_takes_its_type_from_the_package_follows_it(self):
+        self.append("m/lib.go", '\nvar table = []string{"a"}\n\nfunc build() int { return 1 }\n'
+                    "\nvar Roots = table\n\nvar Built = build()\n\nvar Copy = clone(table)\n"
+                    "\nvar Made = make(map[string]int)\n\nfunc clone[T any](v T) T { return v }\n")
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        self.write("m/lib.go", lib.replace("table", "rows"))
+        self.assert_clean()
+        for old, new in (('[]string{"a"}', "[]int{1}"), ("func build() int", "func build() int64"),
+                         ("make(map[string]int)", "make(map[string]bool)")):
+            with self.subTest(old=old):
+                self.write("m/lib.go", lib.replace(old, new))
+                self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_wire_shapes_of_commands_internal_packages_and_decoders_are_compared(self):
+        shape = 'type out struct {\n\tN int `json:"n"`\n}\n'
+        self.write("m/cmd/c/main.go", "package main\n\n" + shape + "\nfunc main() {}\n")
+        self.write("m/internal/i/i.go", "package i\n\n" + shape)
+        self.append("m/lib.go", '\nfunc (o *Options) UnmarshalJSON(b []byte) error { _ = "name"; return nil }\n')
+        self.commit()
+        for name, old, new in (("m/cmd/c/main.go", 'json:"n"', 'json:"m"'), ("m/internal/i/i.go", 'json:"n"', 'json:"m"'),
+                               ("m/lib.go", '_ = "name"', '_ = "label"')):
+            with self.subTest(name=name):
+                self.git("checkout", "--", ".")
+                self.write(name, (self.repo / name).read_text().replace(old, new))
+                self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_a_build_constraint_put_on_an_existing_file_fails_and_on_a_new_one_does_not(self):
+        self.write("m/new_test.go", "//go:build linux\n\npackage m\n")
+        self.assert_clean()
+        self.write("m/lib_test.go", "//go:build ignore\n\n" + LIB_TEST)
+        self.assert_fails_on("build constraint changed in m/lib_test.go")
+
+    def test_space_inside_a_literal_and_a_parenthesised_receiver_are_seen(self):
+        self.append("m/lib.go", '\nconst Sep = "a  b"\n\nfunc (o Options) Label() string { return "" }\n')
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        for old, new in (('"a  b"', '"a b"'), ("(o Options)", "(o (*Options))")):
+            with self.subTest(old=old):
+                self.write("m/lib.go", lib.replace(old, new))
+                self.assert_fails_on("exported identifiers removed or changed")
 
     def test_a_base_it_cannot_find_is_an_error_not_a_pass(self):
         p = subprocess.run(

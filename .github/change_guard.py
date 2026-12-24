@@ -105,6 +105,7 @@ def verdict(
     author: str,
     head_sha: str,
     maintainers: set[str],
+    excluded: set[str] = frozenset(),
 ) -> tuple[bool, str]:
     """Whether the pull request may merge, and the reason in one sentence."""
     author = author.lower()
@@ -115,6 +116,8 @@ def verdict(
         # contributor, so a maintainer counts by the handle alone.
         reviewer = login in maintainers or review.get("author_association") in REVIEWER_ASSOCIATIONS
         if login == author or not reviewer:
+            continue
+        if login in excluded and review.get("state") == "APPROVED":
             continue
         if review.get("state") == "CHANGES_REQUESTED":
             blockers.add(login)
@@ -266,6 +269,7 @@ def rerun_newest(
     gh=_gh,
     clock=time.monotonic,
     sleep=time.sleep,
+    branch: str | None = None,
 ) -> str:
     """Start the newest pull_request run of the workflow for the commit again.
 
@@ -276,6 +280,7 @@ def rerun_newest(
     listed = gh(
         ["run", "list", "--repo", repo, "--workflow", workflow, "--event", "pull_request", "--commit", sha,
          "--limit", "50", "--json", "databaseId,status,createdAt"]
+        + (["--branch", branch] if branch else [])
     )
     runs = json.loads(listed or "[]")
     if not runs:
@@ -320,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--author", required=True)
     v.add_argument("--head-sha", required=True)
     v.add_argument("--maintainers", type=Path, required=True)
+    v.add_argument("--exclude", default="", help="logins, comma separated, whose approval does not count")
     w = commands.add_parser("wait")
     w.add_argument("--repo", required=True)
     w.add_argument("--sha", required=True)
@@ -331,6 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--repo", required=True)
     r.add_argument("--sha", required=True)
     r.add_argument("--workflow", required=True)
+    r.add_argument("--branch")
     args = parser.parse_args(argv)
 
     if args.command == "verdict":
@@ -345,13 +352,14 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as error:
             print(f"change-guard: {error}", file=sys.stderr)
             return 2
-        allowed, reason = verdict(failures, review_items, reviews, args.author, args.head_sha, maintainers)
+        allowed, reason = verdict(failures, review_items, reviews, args.author, args.head_sha, maintainers,
+                                  {login for login in args.exclude.lower().split(",") if login})
         print(_summary(failures, review_items, allowed, reason))
         return 0 if allowed else 1
 
     if args.command == "rerun":
         try:
-            print(rerun_newest(args.repo, args.workflow, args.sha))
+            print(rerun_newest(args.repo, args.workflow, args.sha, branch=args.branch))
         except (OSError, subprocess.CalledProcessError, ValueError, KeyError, RuntimeError) as error:
             detail = (getattr(error, "stderr", "") or "").strip()
             print(f"change-guard: could not start the run again: {error} {detail}".rstrip(), file=sys.stderr)
