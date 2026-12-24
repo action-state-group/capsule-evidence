@@ -465,3 +465,40 @@ func TestSignedContentRejectsNonStrictCBOR(t *testing.T) {
 		})
 	}
 }
+
+// unreadable is cp with a statement the strict decoder refuses.
+func unreadable(cp Checkpoint) Checkpoint {
+	cp.Statement = append(append([]byte(nil), cp.Statement...), 0x00)
+	return cp
+}
+
+func TestStoresKeepAnUnreadableStatementUnderAHeldID(t *testing.T) {
+	ctx := context.Background()
+	_, stated, _, _, _ := equalSizeVector(t)
+	fixture := newShelfFixture(t)
+	bad := unreadable(stated[0])
+	_, ok := signedContent(bad.Statement)
+	require.False(t, ok)
+	for name, open := range map[string]func(string) (Store, error){
+		"file":    func(dir string) (Store, error) { return OpenFileStore(dir) },
+		"indexed": func(dir string) (Store, error) { return OpenIndexedFileStore(dir) },
+		"sqlite": func(string) (Store, error) {
+			shelf, err := OpenSQLiteShelf(ctx, fixture.cfg)
+			if err != nil {
+				return nil, err
+			}
+			return shelfStore{&sqliteStore{db: shelf.db, bookID: "unreadable"}, shelf}, nil
+		},
+	} {
+		held, err := open(t.TempDir())
+		require.NoError(t, err, name)
+		for _, cp := range []Checkpoint{stated[0], bad, bad, stated[0]} {
+			require.NoError(t, held.PutCheckpoint(ctx, cp), name)
+		}
+		got, err := held.Checkpoints(ctx)
+		require.NoError(t, err, name)
+		require.Len(t, got, 2, name)
+		assert.Equal(t, bad.Statement, got[1].Statement, name)
+		require.NoError(t, held.Release(), name)
+	}
+}

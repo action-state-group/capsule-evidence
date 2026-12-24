@@ -676,11 +676,16 @@ func signedContent(statement []byte) ([]byte, bool) {
 
 // checkpointKey names one signed checkpoint. Two CLL checkpoints over one
 // state share an ID (root:size) and differ in what they signed; a substrate
-// that signs no CLL statement is named by its ID alone.
+// that signs no CLL statement is named by its ID alone. A CLL statement that
+// cannot be read is named by its own octets, as in signedSet, so a store keeps
+// it instead of taking it for the checkpoint already held under the ID.
 func checkpointKey(cp Checkpoint) string {
 	if cp.Kind == SubstrateKindCLL {
 		if content, ok := signedContent(cp.Statement); ok {
 			return cp.ID + ":" + strings.TrimPrefix(digestBytes(content), "sha256:")
+		}
+		if len(cp.Statement) > 0 {
+			return cp.ID + ":raw:" + strings.TrimPrefix(digestBytes(cp.Statement), "sha256:")
 		}
 	}
 	return cp.ID
