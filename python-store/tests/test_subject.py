@@ -679,6 +679,24 @@ def test_an_index_root_statement_is_read_by_exact_names(statement, ok):
             _read_index_root(r)
 
 
+def test_an_unsigned_record_is_named_in_findings():
+    bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())
+    signed = read_bundle(json.dumps(bundle).encode())
+    record = bundle["records"][0]
+    del record["signature"], record["key_id"]
+    verified = read_bundle(json.dumps(bundle).encode())
+    assert verified.findings == [*signed.findings, f"producer_signature_unclaimed:{record['capsule_id']}"]
+    verified.fully_verified()
+
+
+def test_unchecked_records_are_named_in_findings_in_record_order():
+    # ML-DSA records name their key by thumbprint, so with no key none is judged.
+    verified = read_bundle((VECTORS.parent / "mldsa_default_bundle.json").read_bytes())
+    want = [f"producer_signature_unchecked:{r.record_id}" for r in verified.records]
+    assert want
+    assert [f for f in verified.findings if f.startswith("producer_signature_")] == want
+
+
 def test_a_failed_record_signature_is_refused():
     # An Ed25519 record carries its key, so the plain check judges it.
     bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())

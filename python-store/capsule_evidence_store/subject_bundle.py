@@ -219,7 +219,8 @@ class VerifiedBundle:
 
     def fully_verified(self) -> None:
         """Raise unless all three claims passed and every record's capsule
-        verified (Go ``FullyVerified``)."""
+        verified (Go ``FullyVerified``). It does not require signed records:
+        ``findings`` names an unsigned or unresolved one."""
         for name, key in (("graph closure", "graph_closure"), ("interval coverage", "interval_coverage"),
                           ("per-record membership", "per_record_membership")):
             if self.claims.get(key) != "pass":
@@ -332,6 +333,8 @@ def read_bundle(data: bytes) -> VerifiedBundle:
         if claim.status == "fail":
             raise InvalidError(f"bundle verification failed: {list(claim.findings)}")
         out.findings.extend(claim.findings)
+    # An unsigned or unresolved record is accepted and named here.
+    out.findings.extend(signatures.findings)
     certificate, checkpoint = tree.get("completeness_certificate"), tree.get("checkpoint")
     if isinstance(certificate, dict) and isinstance(checkpoint, dict):
         log_id = certificate.get("log_id")
