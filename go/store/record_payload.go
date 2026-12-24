@@ -218,7 +218,7 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: subject digest", ErrInvalid)
 	}
-	if err := evidencerequest.VerifyCLLInclusion(cp.commitment, entry, items[KindCLLInclusionProof]); err != nil {
+	if err := checkAnswerInclusion(cp, entry, items[KindCLLInclusionProof]); err != nil {
 		return nil, nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
 	header, err := boundHeader(preimage, items[KindRecordHeader])

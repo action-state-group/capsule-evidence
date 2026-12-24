@@ -40,7 +40,8 @@ type ManifestOptions struct {
 // answers. standard_history/1 is listed only when the book serves it and the
 // disclosure policy it holds, if any, does not switch it off. The MCP and
 // A2A carriages also apply their own SharePolicy, which a held policy
-// overrides, as in Respond.
+// overrides, as in Respond. A book on a log in the older format lists no
+// profile, since it answers under none.
 func (b *Book) Manifest(opts ManifestOptions) ([]byte, error) {
 	if err := b.load(context.Background()); err != nil {
 		return nil, err
@@ -128,8 +129,15 @@ func (b *Book) manifest(opts ManifestOptions, standard bool) ([]byte, error) {
 	if standard {
 		derivations = append(derivations, DerivationStandardHistory)
 	}
+	// A book on a log in the older format answers under no profile (P-75).
+	profiles := []any{ProfileID}
+	if older, err := b.onOlderLog(context.Background()); err != nil {
+		return nil, err
+	} else if older {
+		profiles = []any{}
+	}
 	manifest := map[string]any{
-		"profiles":       []any{ProfileID},
+		"profiles":       profiles,
 		"drafts":         []any{RequestDraft, RequestDraft01, RequestDraft02, RequestDraft03},
 		"subject_forms":  forms,
 		"derivations":    derivations,

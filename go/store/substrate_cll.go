@@ -249,27 +249,36 @@ func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.Pr
 		return nil, errors.Join(fmt.Errorf("%w: checkpoint key: %v", ErrInvalid, err), log.Close())
 	}
 	substrate := &CLLSubstrate{logID: logID, log: log}
-	signer := &formatSigner{ed25519Signer, substrate.logFormat}
-	config := checkpoint.DefaultRunnerConfig(logID)
-	config.LeafFormat = logFormatNew
+	if err := substrate.run(ed25519Signer, logFormatNew, witnessIDs); err != nil {
+		return nil, errors.Join(err, log.Close())
+	}
+	return substrate, nil
+}
+
+// run makes the substrate's runners, which start a log with no entry in
+// format and continue any other in its own.
+func (s *CLLSubstrate) run(key *checkpoint.Ed25519Signer, format mmr.LeafFormat, witnessIDs []string) error {
+	signer := &formatSigner{key, s.logFormat}
+	config := checkpoint.DefaultRunnerConfig(s.logID)
+	config.LeafFormat = format
 	// The book, not the runner, decides when to checkpoint: any pending entry
 	// is due the moment the book asks.
 	config.Cadence = checkpoint.Config{CadenceEntries: 1, CadenceAge: time.Hour}
 	config.WitnessIDs = witnessIDs
 	config.ScanLimit = cll.MaxScanLimit
-	runner, err := checkpoint.NewRunner(config, log, signer)
+	runner, err := checkpoint.NewRunner(config, s.log, signer)
 	if err != nil {
-		return nil, errors.Join(err, log.Close())
+		return err
 	}
 	indexConfig := config
 	indexConfig.Cadence = checkpoint.Config{CadenceEntries: math.MaxUint64, CadenceAge: time.Duration(math.MaxInt64)}
 	indexConfig.WitnessIDs = nil
-	indexer, err := checkpoint.NewRunner(indexConfig, log, signer)
+	indexer, err := checkpoint.NewRunner(indexConfig, s.log, signer)
 	if err != nil {
-		return nil, errors.Join(err, log.Close())
+		return err
 	}
-	substrate.runner, substrate.indexer = runner, indexer
-	return substrate, nil
+	s.runner, s.indexer = runner, indexer
+	return nil
 }
 
 func (s *CLLSubstrate) Info() SubstrateInfo {

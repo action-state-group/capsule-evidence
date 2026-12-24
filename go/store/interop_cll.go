@@ -174,11 +174,29 @@ func readAnswerCheckpoint(statement []byte, pinnedKey string) (signedCheckpoint,
 	return cp, nil
 }
 
+// checkAnswerInclusion checks inclusion proof octets for entry under cp, a
+// checkpoint in the form of CLL -04: the path reaches a peak of its
+// commitment from a leaf below its log_size (profile §6.2.1 step 13). The
+// library's check is given no size.
+func checkAnswerInclusion(cp signedCheckpoint, entry, proof []byte) error {
+	if err := evidencerequest.VerifyCLLInclusion(cp.commitment, entry, proof); err != nil {
+		return err
+	}
+	decoded, err := evidencerequest.DecodeCBOR(proof)
+	if err != nil {
+		return fmt.Errorf("%w: inclusion proof: %v", ErrInvalid, err)
+	}
+	if index, ok := evidencerequest.UintValue(decoded.([]any)[0]); !ok || index >= cp.TreeSize {
+		return fmt.Errorf("%w: inclusion index is not below the checkpoint's log_size", ErrInvalid)
+	}
+	return nil
+}
+
 // checkIncluded checks inclusion proof octets for entry under cp, whose log
 // may be in either format: a window chain is over the holder's own log, not
 // an answer under the profile.
 func checkIncluded(cp signedCheckpoint, entry, proof []byte) error {
-	err := evidencerequest.VerifyCLLInclusion(cp.commitment, entry, proof)
+	err := checkAnswerInclusion(cp, entry, proof)
 	if err == nil {
 		return nil
 	}

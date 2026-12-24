@@ -563,7 +563,7 @@ func verifySetInclusion(e Envelope, records []any, anchor, checkpointKey string)
 		if err := checkProofLeaf(inclusions[i], leaf); err != nil {
 			return nil, fmt.Errorf("%w: anchor_inclusion: record %d: %v", ErrInvalid, i, err)
 		}
-		if err := evidencerequest.VerifyCLLInclusion(cp.commitment, raw, inclusions[i]); err != nil {
+		if err := checkAnswerInclusion(cp, raw, inclusions[i]); err != nil {
 			return nil, fmt.Errorf("anchor_inclusion: record %d: %w", i, err)
 		}
 	}
@@ -628,7 +628,7 @@ func verifyRecordInclusion(e Envelope, checkpointKey string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: anchor_inclusion: artifact digest", ErrInvalid)
 	}
-	if err := evidencerequest.VerifyCLLInclusion(cp.commitment, entry, items[KindCLLInclusionProof]); err != nil {
+	if err := checkAnswerInclusion(cp, entry, items[KindCLLInclusionProof]); err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
 	return items[KindCLLCheckpoint], nil
