@@ -144,7 +144,7 @@ impl LogKeyPolicy for LogKey {
         // CLL -02: sub is the log id; the pre-02 form is <log id>#<log size>.
         let sub_ok = sub == LOG_ID || sub.starts_with(&format!("{LOG_ID}#"));
         if iss == LOG_ID && sub_ok && kid == self.0.to_bytes() {
-            KeyDecision::Accept(self.0)
+            KeyDecision::Accept(self.0.to_bytes().to_vec())
         } else {
             KeyDecision::Reject
         }
@@ -152,7 +152,7 @@ impl LogKeyPolicy for LogKey {
 }
 
 fn request(subject: Value, coverage: Value, extra: Value) -> (Vec<u8>, Request) {
-    let mut map = json!({"subject": subject, "coverage": coverage});
+    let mut map = json!({"subject": subject, "coverage": coverage, "profile": evidence_request::envelope::PROFILE});
     if let Value::Object(e) = extra {
         for (k, v) in e {
             map[k] = v;
@@ -211,7 +211,7 @@ fn leaves(env: &Envelope) -> Vec<u64> {
 fn a_record_is_its_own_octets_and_its_material_passes() {
     let b = book();
     let policy = LogKey(key("log").verifying_key());
-    for (anchor, leaf, kinds) in [(0usize, 1usize, 2usize), (1, 3, 3), (2, 9, 3), (2, 0, 3)] {
+    for (anchor, leaf) in [(0usize, 1usize), (1, 3), (2, 9), (2, 0)] {
         let (bytes, req) = request(
             json!({"record": b.records[leaf].digest}),
             pin(&b, anchor),
@@ -222,8 +222,8 @@ fn a_record_is_its_own_octets_and_its_material_passes() {
         assert_eq!(env.artifact_digest, b.records[leaf].digest);
         assert_eq!(
             env.verification.len(),
-            kinds,
-            "a checkpoint that extends another adds consistency"
+            2,
+            "the checkpoint, which carries its own consistency proof, and the inclusion proof"
         );
         let r = check_anchor_inclusion(&env, &policy);
         assert_eq!(
@@ -500,18 +500,14 @@ fn limits_count_only_records_under_the_anchor() {
 
 /// Every answer form but the citing-records one (its subject member is a
 /// wire token the vocabulary gate cannot exempt inside a JSON fixture; the
-/// verifying tests above cover it), byte for byte as the crate built it before the store
-/// traits (evidencebook main 6558c39, crate 0.0.5): the envelope's JSON
-/// binding. `EVIDENCEBOOK_WRITE_ANSWER_FIXTURE=1` rewrites the fixture
-/// (only ever from that commit, or from the commit that moves the Checkpointed
-/// Local Log line, whose checkpoint encoding is inside every envelope: the
-/// move to checkpointed-local-log 0.6 changed each envelope's anchor digest,
-/// request digest, signature and embedded checkpoint, and the artifact bytes and
-/// digest wherever the artifact carries that anchor or checkpoint); the fixture's
-/// SHA-256 is pinned so a rewrite anywhere else fails here.
+/// verifying tests above cover it), byte for byte as the fixture keeps it: the
+/// envelope's JSON binding under `evidence-interop/3`, over a log with the leaf
+/// and checkpoint claims of CLL -04. `EVIDENCEBOOK_WRITE_ANSWER_FIXTURE=1`
+/// rewrites the fixture, only ever with a change of the profile or of the log
+/// format; its SHA-256 is pinned so a rewrite anywhere else fails here.
 #[test]
-fn every_answer_form_is_byte_for_byte_the_pre_store_trait_answer() {
-    const FIXTURE_SHA256: &str = "446267c12a0cfa754a76085b9e56ce805f2368dad2bbd467bcb5cf90e154cdd9";
+fn every_answer_form_is_byte_for_byte_the_kept_answer() {
+    const FIXTURE_SHA256: &str = "c648c74e054b6d249a13b75fdb2d89129591528cda437dc73d89b5ddc10c7bb7";
     let b = book();
     let cases: Vec<(&str, Value, Value, Value)> = vec![
         (
@@ -583,8 +579,7 @@ fn every_answer_form_is_byte_for_byte_the_pre_store_trait_answer() {
         let wire: Value = serde_json::from_slice(&env.encode(Binding::Json)).unwrap();
         got.insert(name.to_string(), wire);
     }
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/answer_envelopes_6558c39.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/answer_envelopes.json");
     if std::env::var_os("EVIDENCEBOOK_WRITE_ANSWER_FIXTURE").is_some() {
         std::fs::write(
             &path,

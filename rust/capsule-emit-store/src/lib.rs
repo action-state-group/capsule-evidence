@@ -70,6 +70,7 @@ mod ed25519;
 mod gojson;
 mod gojson_fold;
 pub mod index;
+mod log_format;
 pub mod padding;
 pub mod policy_check;
 pub mod received;
@@ -89,3 +90,5 @@ pub mod subject;
 pub mod subject_bundle;
 pub mod substrate;
 pub mod time_marker;
+
+pub use log_format::{LogFormat, OLDER_LOG_DETAIL};

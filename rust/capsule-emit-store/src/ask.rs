@@ -26,8 +26,8 @@ use rand_core::{OsRng, RngCore};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-/// The profile identifier a request carries (`evidence-interop/0`).
-pub const PROFILE_ID: &str = "evidence-interop/0";
+/// The profile identifier a request carries (`evidence-interop/3`).
+pub const PROFILE_ID: &str = evidence_request::envelope::PROFILE;
 
 /// The shortest waiting window an absence may claim, measured from when the
 /// request was recorded (Go `MinimumAbsenceWindow`).
@@ -319,13 +319,16 @@ fn record_request(
         {
             continue;
         }
-        if let Ok(prior) = sent_request(book, &record.digest) {
-            if prior.nonce.as_deref() == Some(nonce) {
-                return Err(AskError::Invalid(format!(
-                    "nonce already used by request {}",
-                    record.digest
-                )));
-            }
+        // Read as recorded: a request in a form no longer read still used its
+        // nonce.
+        let used = header
+            .get("statement")
+            .and_then(|statement| statement.get("request")?.get("nonce")?.as_str());
+        if used == Some(nonce) {
+            return Err(AskError::Invalid(format!(
+                "nonce already used by request {}",
+                record.digest
+            )));
         }
     }
 
@@ -396,9 +399,8 @@ struct Sent {
     committed_at: String,
     deadline: Option<String>,
     route: Option<String>,
-    nonce: Option<String>,
     request: evidence_request::request::Request,
-    /// The profile the request asked for.
+    /// The profile the request asked for; empty when it named none.
     profile: String,
 }
 
@@ -426,8 +428,9 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
     let bytes = evidence_request::jcs::to_string(request)
         .map_err(|e| AskError::Corrupt(format!("request record {record_id}: {e}")))?
         .into_bytes();
-    // The reader a sent request was admitted by, its profile rules included.
-    let parsed = crate::respond::read_sent_request(&bytes).map_err(|reason| {
+    // Whatever profile it names: one sent under an earlier profile stays
+    // readable, so its outcome can still be recorded.
+    let parsed = crate::respond::read_recorded_request(&bytes).map_err(|reason| {
         AskError::Corrupt(format!(
             "request record {record_id} holds no well-formed request: {}",
             reason.token()
@@ -444,11 +447,8 @@ fn sent_request(book: &dyn Book, record_id: &str) -> Result<Sent, AskError> {
         committed_at,
         deadline: text("deadline"),
         route: text("route"),
-        nonce: text("nonce"),
         request: parsed,
-        profile: text("profile")
-            .filter(|p| !p.is_empty())
-            .unwrap_or_else(|| PROFILE_ID.to_string()),
+        profile: text("profile").unwrap_or_default(),
     })
 }
 

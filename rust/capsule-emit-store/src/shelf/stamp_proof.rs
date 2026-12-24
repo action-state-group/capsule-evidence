@@ -193,7 +193,13 @@ pub fn verify_stamp_proof_with_keys(
         peaks_left: wire.peaks_left,
         peaks_right: wire.peaks_right,
     };
-    if !mmr::verify_inclusion(&root, shelf.tree_size, p.inclusion.seq - 1, &entry, &proof) {
+    if !crate::log_format::verify_inclusion_any_format(
+        &root,
+        shelf.tree_size,
+        p.inclusion.seq - 1,
+        &entry,
+        &proof,
+    ) {
         return bad("the fact's entry is not included under the shelf checkpoint".into());
     }
     let key_id = book.key_id.clone();

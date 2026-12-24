@@ -663,12 +663,12 @@ fn tick(cadence: &Cadence, clock: &Clock) -> capsule_evidence_store::shelf::Cade
     result.tick.unwrap()
 }
 
-/// The `history_card/1` staples a cadence issued (the cadence builds none
-/// now), the file Go and Python read: `check_staple` accepts each, one entry
-/// per finished tick through its anchor, linked by consistency proofs.
+/// `history_card/1` staples a cadence issued under `evidence-interop/0` (it
+/// builds none now), the file Go and Python read. They are neither malformed
+/// nor refused: this version has no check for them, and says so.
 #[test]
-fn issued_cadence_history_cards_still_check() {
-    use capsule_evidence_store::staple::check_staple;
+fn a_staple_of_an_earlier_profile_is_not_checked() {
+    use capsule_evidence_store::staple::{check_staple, CardCheckError};
     let issued: serde_json::Value = serde_json::from_str(include_str!(
         "../../../go/store/testdata/staple/cadence-history-card-1.json"
     ))
@@ -678,17 +678,14 @@ fn issued_cadence_history_cards_still_check() {
     for v in issued {
         let text = |name: &str| v[name].as_str().unwrap();
         let (request, reply) = (text("request").as_bytes(), text("reply").as_bytes());
-        let got = check_staple(request, reply, text("holder")).unwrap();
-        assert_eq!(got.derivation, "history_card/1");
-        assert_eq!(got.anchor, text("anchor"));
-        let card: serde_json::Value = serde_json::from_slice(&got.artifact).unwrap();
-        let history = card["history"].as_array().unwrap();
-        assert_eq!(history.len() as u64, v["ticks"].as_u64().unwrap());
-        assert!(history[0]["consistency_from_previous"].is_null());
-        assert!(history[1..]
-            .iter()
-            .all(|h| !h["consistency_from_previous"].as_str().unwrap().is_empty()));
-        assert!(check_staple(request, reply, &"00".repeat(32)).is_err());
+        let err = check_staple(request, reply, text("holder")).unwrap_err();
+        assert!(matches!(&err, CardCheckError::EarlierProfile(p) if p == "evidence-interop/0"));
+        assert!(
+            err.to_string().contains(
+                "issued under evidence-interop/0 and this version checks evidence-interop/3 only"
+            ),
+            "{err}"
+        );
     }
 }
 
@@ -990,6 +987,7 @@ fn the_answer_path_runs_on_a_shelf_book_unchanged() {
     let bytes = serde_json::to_vec(&json!({
         "subject": {"record": record.record_id},
         "coverage": {"expected_pin": digest},
+        "profile": "evidence-interop/3",
     }))
     .unwrap();
     let request = parse_json(&bytes).unwrap();

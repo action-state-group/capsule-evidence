@@ -706,24 +706,18 @@ pub fn verify_handover_with_keys(
             anchor.entries
         ));
     }
-    let mut tree = mmr::MemoryNodeStore::new();
+    let mut values = Vec::with_capacity(h.entries.len());
     for (i, id) in h.entries.iter().enumerate() {
-        let value = match decode_record_id(id) {
-            Ok(v) => v,
+        match decode_record_id(id) {
+            Ok(v) => values.push(v),
             Err(e) => return bad(format!("entry {}: {e}", i + 1)),
-        };
-        mmr::add_leaf(&mut tree, mmr::leaf_hash(&value))
-            .map_err(|e| ShelfError::Invalid(format!("handover: {e}")))?;
+        }
     }
-    let Some(root) = root_at(&tree, anchor.tree_size) else {
-        return bad(format!(
-            "the entries do not reach the anchor's size {}",
-            anchor.tree_size
-        ));
-    };
-    if root != anchor.root {
+    let tree = crate::log_format::tree_with_root(&values, anchor.tree_size, &anchor.root)
+        .map_err(|e| ShelfError::Invalid(format!("handover: {e}")))?;
+    let Some(tree) = tree else {
         return bad("the entries do not recompute the anchor's root".into());
-    }
+    };
     // Every entry after the marker has its document.
     let mut docs: BTreeMap<u64, &HandoverDocument> = BTreeMap::new();
     for d in &h.documents {

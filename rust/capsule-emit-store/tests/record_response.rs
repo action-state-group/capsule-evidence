@@ -16,6 +16,7 @@ use capsule_evidence_store::respond::{
 use capsule_evidence_store::staple::check_history_card_2_with_keys;
 use capsule_evidence_store::store::CheckpointedLog;
 use capsule_evidence_store::substrate::{CllSubstrate, StatedCheckpoint, SubstrateError};
+use capsule_evidence_store::LogFormat;
 use ed25519_dalek::{Signer as _, SigningKey};
 use evidence_request::cll_material::encode_inclusion_proof;
 use evidence_request::envelope::{
@@ -166,12 +167,20 @@ struct Holder {
     substrate: CllSubstrate,
     records: Vec<(Record, Map<String, Value>)>,
     ticks: u64,
+    /// The format the book says its log has, when not the log's own: a
+    /// responder that answers although its log is older.
+    says: Option<LogFormat>,
     _dir: tempfile::TempDir,
 }
 
 impl Holder {
     fn new() -> Self {
+        Holder::on(LogFormat::New)
+    }
+
+    fn on(format: LogFormat) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("nodes.format"), format.as_str()).unwrap();
         let (substrate, _) = CllSubstrate::open(
             &dir.path().join("nodes"),
             &dir.path().join("checkpoints.jsonl"),
@@ -181,6 +190,7 @@ impl Holder {
             substrate,
             records: Vec::new(),
             ticks: 0,
+            says: None,
             _dir: dir,
         };
         for pair in ["alice", "bob"] {
@@ -297,6 +307,13 @@ impl RecordSource for Holder {
 }
 
 impl CheckpointedLog for Holder {
+    fn log_format(
+        &self,
+    ) -> Result<capsule_evidence_store::LogFormat, capsule_evidence_store::substrate::SubstrateError>
+    {
+        self.says
+            .map_or_else(|| CheckpointedLog::log_format(&self.substrate), Ok)
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         self.substrate.leaf_count()
     }
@@ -351,7 +368,7 @@ fn checkpoints_request(pin: &str) -> Vec<u8> {
         json!({"checkpoints": null}),
         json!({"expected_pin": pin}),
         "",
-        "evidence-interop/0",
+        "evidence-interop/3",
     )
 }
 
@@ -458,7 +475,7 @@ fn served(holder: &mut Holder, binding: Binding) -> Vec<(&'static str, Vec<u8>, 
     ]
     .into_iter()
     .map(|(name, subject, derivation)| {
-        let request = request_octets(subject, pin.clone(), derivation, "evidence-interop/0");
+        let request = request_octets(subject, pin.clone(), derivation, "evidence-interop/3");
         let reply = holder.reply(&request, binding);
         (name, request, reply)
     })
@@ -504,7 +521,7 @@ fn a_record_set_answer_says_its_inclusion_was_not_checked() {
         json!({"range": [0, 1]}),
         json!({"expected_pin": pin}),
         "",
-        "evidence-interop/0",
+        "evidence-interop/3",
     );
     let set = |anchor: &str, body: &[u8]| {
         let artifact = serde_json::to_vec(&json!({
@@ -555,7 +572,7 @@ fn a_reply_not_signed_for_this_request_under_the_pinned_key_records_nothing() {
             json!({"record": "0".repeat(64)}),
             json!({"expected_pin": holder.pin(1)}),
             "",
-            "evidence-interop/0",
+            "evidence-interop/3",
         ),
         Binding::Json,
     );
@@ -728,7 +745,7 @@ fn a_time_floor_is_met_only_by_a_time_the_checkpoint_commits() {
         json!({"checkpoints": null}),
         json!({"min_freshness": "2026-10-27T00:00:01Z"}),
         "",
-        "evidence-interop/0",
+        "evidence-interop/3",
     );
     let reply = holder.reply(&request, Binding::Json);
     assert_artifact(&record(&request, &reply, Binding::Json, &keys()));
@@ -758,27 +775,98 @@ fn refusal(request: &[u8], reason: &str) -> Vec<u8> {
     serde_json::to_vec(&map).unwrap()
 }
 
+/// Under the profile a refusal's signature covers a policy_digest it carries
+/// (profile §6.3), so one added, dropped or replaced after signing fails.
 #[test]
-fn a_refusal_conforms_only_under_the_profile_its_request_asked_for() {
-    for (profile, reason, outcome) in [
-        ("evidence-interop/0", "no_such_subject", "refusal"),
-        ("evidence-interop/1", "no_such_subject", "refusal"),
-        (
-            "evidence-interop/0",
-            Reason::ALL[8].token(),
-            "refusal_nonconformant",
-        ),
-        ("evidence-interop/1", Reason::ALL[8].token(), "refusal"),
-        ("evidence-interop/1", "because", "refusal_nonconformant"),
+fn a_refusals_policy_digest_is_signed() {
+    let request = checkpoints_request(&"0".repeat(64));
+    let (digest, other) = (Some("a".repeat(64)), Some("b".repeat(64)));
+    for (signed, carried, ok) in [
+        (&None, &None, true),
+        (&digest, &digest, true),
+        (&None, &digest, false),
+        (&digest, &None, false),
+        (&digest, &other, false),
+    ] {
+        let mut map = json!({
+            "request_digest": sha(&request), "reason": "policy_declined",
+            "issued_at": "2026-10-27T00:00:00Z", "key_id": public("responder"),
+        });
+        let mut body = json!({"request_digest": map["request_digest"], "reason": map["reason"],
+            "issued_at": map["issued_at"]});
+        if let Some(digest) = signed {
+            body["policy_digest"] = json!(digest);
+        }
+        if let Some(digest) = carried {
+            map["policy_digest"] = json!(digest);
+        }
+        let body = evidence_request::jcs::to_string(&body).unwrap();
+        map["sig"] = json!(hex::encode(
+            key("responder").sign(body.as_bytes()).to_bytes()
+        ));
+        let reply = serde_json::to_vec(&map).unwrap();
+        if ok {
+            let statement = record(&request, &reply, Binding::Json, &keys());
+            assert_eq!(statement["outcome"], "refusal", "{statement}");
+        } else {
+            refused(&request, &reply, &keys(), "signature");
+        }
+    }
+}
+
+/// Answers over an older log are signed, chained and proven, and fail: the
+/// profile has no form for that log's checkpoints or leaves.
+#[test]
+fn an_answer_over_an_older_log_fails() {
+    for format in [LogFormat::New, LogFormat::Older] {
+        let mut holder = Holder::on(format);
+        holder.says = Some(LogFormat::New);
+        let record_id = holder.records[0].0.digest.clone();
+        for (subject, derivation) in [
+            (json!({"checkpoints": null}), ""),
+            (json!({"checkpoints": null}), "history_card/1"),
+            (json!({"checkpoints": null}), "history_card/2"),
+            (json!({"record": record_id}), ""),
+        ] {
+            let request = request_octets(
+                subject,
+                json!({"expected_pin": holder.pin(1)}),
+                derivation,
+                "evidence-interop/3",
+            );
+            let reply = holder.reply(&request, Binding::Json);
+            let statement = record(&request, &reply, Binding::Json, &keys());
+            if format == LogFormat::New {
+                assert_artifact(&statement);
+                continue;
+            }
+            assert_eq!(statement["outcome"], "artifact_verification_failed");
+            let failure = statement["failure"].as_str().unwrap();
+            assert!(
+                ["CLL -04", "checkpoint_invalid", "anchor_inclusion"]
+                    .iter()
+                    .any(|why| failure.contains(why)),
+                "{derivation}: {failure}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_refusal_conforms_only_with_a_registered_reason() {
+    for (reason, outcome) in [
+        ("no_such_subject", "refusal"),
+        (Reason::ALL[8].token(), "refusal"),
+        ("because", "refusal_nonconformant"),
     ] {
         let request = request_octets(
             json!({"checkpoints": null}),
             json!({"expected_pin": "0".repeat(64)}),
             "",
-            profile,
+            "evidence-interop/3",
         );
         let statement = record(&request, &refusal(&request, reason), Binding::Json, &keys());
-        assert_eq!(statement["outcome"], outcome, "{profile} {reason}");
+        assert_eq!(statement["outcome"], outcome, "{reason}");
         assert_eq!(statement["reason"], reason);
         assert!(statement.get("anchor").is_none() && statement.get("witness").is_none());
     }
@@ -898,7 +986,7 @@ fn a_bare_record_artifact_is_not_decoded_for_limits() {
         json!({"record": sha(&deep)}),
         json!({"expected_pin": "0".repeat(64)}),
         "",
-        "evidence-interop/0",
+        "evidence-interop/3",
     );
     let e = answering(&request, Subject::Record(sha(&deep)), &"0".repeat(64), deep);
     let statement = record(&request, &resigned(e), Binding::Json, &keys());
@@ -1333,19 +1421,14 @@ fn a_refusal_outside_its_wire_form_records_nothing() {
 }
 
 #[test]
-fn a_stored_request_is_reread_as_it_was_admitted() {
+fn a_stored_request_that_is_not_well_formed_is_corrupt() {
     let request = checkpoints_request(&"0".repeat(64));
-    for profile in [json!("evidence-interop/9"), json!(5)] {
-        let (mut book, sent) = sent(&request);
-        book.records[0].1.statement["request"]["profile"] = profile.clone();
-        let reply = refusal(&request, "no_such_subject");
-        let got = record_response(&mut book, &sent.record_id, &reply, Binding::Json, &keys());
-        assert!(
-            matches!(got, Err(AskError::Corrupt(_))),
-            "{profile}: {got:?}"
-        );
-        assert_eq!(book.records.len(), 1);
-    }
+    let (mut book, sent) = sent(&request);
+    book.records[0].1.statement["request"]["profile"] = json!(5);
+    let reply = refusal(&request, "no_such_subject");
+    let got = record_response(&mut book, &sent.record_id, &reply, Binding::Json, &keys());
+    assert!(matches!(got, Err(AskError::Corrupt(_))), "{got:?}");
+    assert_eq!(book.records.len(), 1);
 }
 
 #[test]
@@ -1421,11 +1504,10 @@ fn payload_answer(preimage: &str, header: Option<&Value>, payload: &[u8]) -> Val
         json!({"record": sha(preimage.as_bytes())}),
         json!({"expected_pin": pin}),
         "record_payload/1",
-        "evidence-interop/1",
+        "evidence-interop/3",
     );
     let subject = Subject::Record(sha(preimage.as_bytes()));
     let mut e = answering(&request, subject, &pin, payload.to_vec());
-    e.profile = "evidence-interop/1".into();
     e.derivation = Some(Derivation::Token("record_payload/1".into()));
     let mut items = vec![
         ("record-preimage", preimage.as_bytes().to_vec()),
@@ -1465,6 +1547,11 @@ fn a_record_binds_its_header_as_go_types_the_capsule() {
     );
     assert_artifact(&payload_answer(&committed, Some(&header), &payload));
 
+    // One header, in one place: also beside an inline one it equals.
+    assert_failed(
+        &payload_answer(&inline(""), Some(&header), &payload),
+        "the material carries a header beside the one the record carries",
+    );
     for (more, why) in [
         (
             r#","model_attestation":5"#.to_string(),

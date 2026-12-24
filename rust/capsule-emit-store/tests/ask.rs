@@ -4,10 +4,11 @@
 
 use capsule_evidence_store::answer::{Record, RecordSource};
 use capsule_evidence_store::ask::{
-    record_absence, request, request_sent, request_sent_with_commitment, AskError, AskedRequest,
-    Book, Entry, SealError, Sealed,
+    record_absence, record_response, request, request_sent, request_sent_with_commitment, AskError,
+    AskedRequest, Book, Entry, ResponderKeys, SealError, Sealed,
 };
 use capsule_evidence_store::record::{EpistemicType, Link, LinkType};
+use evidence_request::envelope::Binding;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -87,6 +88,9 @@ impl Book for Mem {
             committed_at: self.clock.clone(),
         })
     }
+    fn seal_with_original(&mut self, entry: &Entry, _: &[u8]) -> Result<Sealed, SealError> {
+        self.seal(entry)
+    }
     fn checkpoint(&mut self) -> Result<(), SealError> {
         Ok(())
     }
@@ -114,7 +118,7 @@ fn asking_seals_the_request_before_it_is_sent() {
     assert_eq!(
         String::from_utf8(sent.bytes.clone()).unwrap(),
         format!(
-            r#"{{"coverage":{{"expected_pin":"{}"}},"nonce":"n-1","profile":"evidence-interop/0","subject":{{"record":"{}"}}}}"#,
+            r#"{{"coverage":{{"expected_pin":"{}"}},"nonce":"n-1","profile":"evidence-interop/3","subject":{{"record":"{}"}}}}"#,
             digest("pin"),
             digest("r")
         )
@@ -243,13 +247,14 @@ fn jcs_of(value: &Value) -> Vec<u8> {
         .into_bytes()
 }
 
-/// The capsules plugin's sealed requests from live-16 07-ask
-/// (`testdata/live16-ask/README.md`) carry members the request draft does
-/// not define (audience, requester_id, requester_auth). Recorded as sent,
-/// each keeps every member and has the digest stevenmih-1 signed its reply
-/// over (Go `TestRequestSentLive16`).
+/// A book holds requests it sent under `evidence-interop/0` or `/1`
+/// (`testdata/live16-ask/README.md`). It sends no new one, but still reads
+/// those: the nonce is never used again, and the outcome can be recorded. The
+/// reply is checked under no other profile's rules, so it is recorded as an
+/// answer not to rely on, with what was not checked named (Go
+/// `TestRecordedRequestOfAnEarlierProfileLoads`).
 #[test]
-fn live16_requests_are_recorded_as_sent() {
+fn a_recorded_request_of_an_earlier_profile_loads() {
     let mut book = Mem::at("2026-10-31T12:00:00Z");
     for (name, profile) in [
         ("checkpoints", "evidence-interop/0"),
@@ -261,37 +266,79 @@ fn live16_requests_are_recorded_as_sent() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("../../go/store/testdata/live16-ask/{name}.json"));
         let fixture: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(fixture["request"]["profile"], profile, "{name}");
         let octets = jcs_of(&fixture["request"]);
-        let text = String::from_utf8(octets.clone()).unwrap();
-        for member in ["\"audience\":", "\"requester_auth\":", "\"requester_id\":"] {
-            assert!(text.contains(member), "{name}: no {member}");
-        }
-        assert!(
-            text.contains(&format!("\"profile\":\"{profile}\"")),
-            "{name}"
-        );
-        let sent = request_sent(&mut book, &octets, "stevenmih-1").unwrap();
-        assert_eq!(sent.bytes, octets, "{name}");
-        assert_eq!(
-            sent.digest,
-            fixture["reply"]["request_digest"].as_str().unwrap(),
-            "{name}"
-        );
+        let new = request_sent(&mut book, &octets, "stevenmih-1");
+        assert!(matches!(new, Err(AskError::Invalid(_))), "{name}: {new:?}");
+
+        let recorded = book
+            .seal(&Entry {
+                record_type: "evidence_request".into(),
+                epistemic_type: EpistemicType::ObservedEvent,
+                links: Vec::new(),
+                statement: json!({"request": fixture["request"], "responder_ref": "stevenmih-1",
+                    "composed_elsewhere": true}),
+            })
+            .unwrap();
+        let nonce = fixture["request"]["nonce"].as_str().unwrap();
+        let again = request(&mut book, &ask(nonce), "x").unwrap_err();
+        assert!(again.to_string().contains("nonce already used"), "{again}");
+
+        let reply = serde_json::to_vec(&fixture["reply"]).unwrap();
+        let keys = ResponderKeys {
+            signer: fixture["reply"]["responder"].as_str().unwrap().into(),
+            checkpoint: "0".repeat(64),
+            ..Default::default()
+        };
+        record_response(&mut book, &recorded.record_id, &reply, Binding::Json, &keys).unwrap();
         let (_, entry, _) = book.records.last().unwrap();
-        assert_eq!(entry.record_type, "evidence_request");
-        assert_eq!(entry.statement["request"], fixture["request"]);
-        assert_eq!(entry.statement["responder_ref"], "stevenmih-1");
-        assert_eq!(entry.statement["composed_elsewhere"], true);
+        assert_eq!(entry.statement["outcome"], "artifact_verification_failed");
+        let failure = entry.statement["failure"].as_str().unwrap();
+        assert!(failure.contains("is not implemented"), "{name}: {failure}");
+        assert_eq!(entry.statement["not_checked"].as_array().unwrap().len(), 7);
     }
+}
+
+/// A recorded request in a form no longer read still used its nonce.
+#[test]
+fn a_recorded_request_no_longer_read_keeps_its_nonce() {
+    let mut book = Mem::at("2026-10-31T12:00:00Z");
+    book.seal(&Entry {
+        record_type: "evidence_request".into(),
+        epistemic_type: EpistemicType::ObservedEvent,
+        links: Vec::new(),
+        statement: json!({"request": {"coverage": {"min_freshness": 1}, "nonce": "used",
+            "profile": "evidence-interop/1", "subject": {"checkpoints": [1, 2]}}}),
+    })
+    .unwrap();
+    let again = request(&mut book, &ask("used"), "x").unwrap_err();
+    assert!(again.to_string().contains("nonce already used"), "{again}");
+}
+
+/// A nonce is read by its exact member name, whatever an extension member
+/// spells almost like it holds.
+#[test]
+fn a_recorded_nonce_is_read_by_its_exact_name() {
+    let mut book = Mem::at("2026-10-31T12:00:00Z");
+    book.seal(&Entry {
+        record_type: "evidence_request".into(),
+        epistemic_type: EpistemicType::ObservedEvent,
+        links: Vec::new(),
+        statement: json!({"request": {"Nonce": 1, "coverage": {"min_freshness": 1},
+            "nonce": "used", "profile": "evidence-interop/3", "subject": {"checkpoints": null}}}),
+    })
+    .unwrap();
+    let again = request(&mut book, &ask("used"), "x").unwrap_err();
+    assert!(again.to_string().contains("nonce already used"), "{again}");
 }
 
 #[test]
 fn only_a_well_formed_request_in_jcs_is_recorded_as_sent() {
     let mut book = Mem::at("2026-10-31T12:00:00Z");
-    let ok = r#"{"audience":"a","coverage":{"min_freshness":1},"nonce":"n1","subject":{"checkpoints":null}}"#;
+    let ok = r#"{"audience":"a","coverage":{"min_freshness":1},"nonce":"n1","profile":"evidence-interop/3","subject":{"checkpoints":null}}"#;
     let pin = "ab".repeat(32);
     let two_coverages = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}","min_freshness":1}},"subject":{{"checkpoints":null}}}}"#
+        r#"{{"coverage":{{"expected_pin":"{pin}","min_freshness":1}},"profile":"evidence-interop/3","subject":{{"checkpoints":null}}}}"#
     );
     for (name, octets) in [
         (
@@ -300,13 +347,21 @@ fn only_a_well_formed_request_in_jcs_is_recorded_as_sent() {
         ),
         (
             "whitespace",
-            r#"{"coverage": {"min_freshness":1},"subject":{"checkpoints":null}}"#,
+            r#"{"coverage": {"min_freshness":1},"profile":"evidence-interop/3","subject":{"checkpoints":null}}"#,
         ),
         ("no subject", r#"{"coverage":{"min_freshness":1}}"#),
         ("two coverages", two_coverages.as_str()),
         (
             "unknown profile",
             r#"{"coverage":{"min_freshness":1},"profile":"evidence-interop/9","subject":{"checkpoints":null}}"#,
+        ),
+        (
+            "earlier profile",
+            r#"{"coverage":{"min_freshness":1},"profile":"evidence-interop/1","subject":{"checkpoints":null}}"#,
+        ),
+        (
+            "no profile",
+            r#"{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}}"#,
         ),
         ("not JSON", r#"{"subject":"#),
     ] {
@@ -315,14 +370,14 @@ fn only_a_well_formed_request_in_jcs_is_recorded_as_sent() {
     }
     assert!(book.records.is_empty(), "a refused request is not recorded");
     request_sent(&mut book, ok.as_bytes(), "responder").unwrap();
-    let reused = r#"{"coverage":{"min_freshness":2},"nonce":"n1","subject":{"checkpoints":null}}"#;
+    let reused = r#"{"coverage":{"min_freshness":2},"nonce":"n1","profile":"evidence-interop/3","subject":{"checkpoints":null}}"#;
     let err = request_sent(&mut book, reused.as_bytes(), "responder").unwrap_err();
     assert!(matches!(err, AskError::Invalid(m) if m.contains("nonce already used")));
     // request refuses a nonce request_sent used, too.
     let err = request(&mut book, &ask("n1"), "responder").unwrap_err();
     assert!(matches!(err, AskError::Invalid(m) if m.contains("nonce already used")));
     // A request without a nonce is recorded as sent, every time.
-    let no_nonce = r#"{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}}"#;
+    let no_nonce = r#"{"coverage":{"min_freshness":1},"profile":"evidence-interop/3","subject":{"checkpoints":null}}"#;
     for _ in 0..2 {
         request_sent(&mut book, no_nonce.as_bytes(), "responder").unwrap();
     }
@@ -336,7 +391,7 @@ fn only_a_well_formed_request_in_jcs_is_recorded_as_sent() {
 #[test]
 fn a_sent_request_keeps_the_commitment_held_for_its_responder() {
     let mut book = Mem::at("2026-10-31T12:00:00Z");
-    let octets = br#"{"coverage":{"min_freshness":1},"nonce":"c1","subject":{"checkpoints":null}}"#;
+    let octets = br#"{"coverage":{"min_freshness":1},"nonce":"c1","profile":"evidence-interop/3","subject":{"checkpoints":null}}"#;
     let commitment =
         json!({"digest": "ab".repeat(32), "policy": {"stranger_safe": ["checkpoints"]}});
     let Value::Object(held) = commitment.clone() else {
@@ -351,7 +406,7 @@ fn a_sent_request_keeps_the_commitment_held_for_its_responder() {
     book.clock = "2026-10-31T12:10:00Z".into();
     record_absence(&mut book, &sent.record_id, "2026-10-31T12:05:00Z", "").unwrap();
 
-    let plain = br#"{"coverage":{"min_freshness":1},"nonce":"c2","subject":{"checkpoints":null}}"#;
+    let plain = br#"{"coverage":{"min_freshness":1},"nonce":"c2","profile":"evidence-interop/3","subject":{"checkpoints":null}}"#;
     request_sent(&mut book, plain, "responder").unwrap();
     let (_, entry, _) = book.records.last().unwrap();
     assert!(entry.statement.get("commitment").is_none());

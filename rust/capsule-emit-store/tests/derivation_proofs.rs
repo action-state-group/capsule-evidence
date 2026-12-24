@@ -16,7 +16,9 @@ use capsule_evidence_store::request::SubjectKind;
 use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts};
 use capsule_evidence_store::substrate::{Checkpoint, StatedCheckpoint, SubstrateError};
 use cll::checkpoint::verify_checkpoint_cose_offline;
-use cll::mmr::{add_leaf, consistency_proof, inclusion_proof, leaf_hash, MemoryNodeStore};
+use cll::mmr::{
+    add_leaf, consistency_proof, inclusion_proof, LeafFormat, MemoryNodeStore, NodeReader,
+};
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{parse_reply, Binding, Reply, Signer as EnvelopeSigner};
 use evidence_request::registry::{Reason, SubjectForm};
@@ -110,6 +112,12 @@ fn hashes(list: &[String]) -> Vec<[u8; 32]> {
 }
 
 impl CheckpointedLog for Store {
+    fn log_format(
+        &self,
+    ) -> Result<capsule_evidence_store::LogFormat, capsule_evidence_store::substrate::SubstrateError>
+    {
+        Ok(capsule_evidence_store::LogFormat::New)
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         Ok(self.records.len() as u64)
     }
@@ -221,7 +229,8 @@ fn store(v: &Vectors) -> Store {
         .iter()
         .map(|r| {
             let id: [u8; 32] = hex::decode(&r.digest).unwrap().try_into().unwrap();
-            add_leaf(&mut nodes, leaf_hash(&id)).unwrap();
+            let leaf = LeafFormat::Mmr01.leaf(nodes.size(), &id).unwrap();
+            add_leaf(&mut nodes, leaf).unwrap();
             let record = Record {
                 leaf_index: r.leaf_index,
                 digest: r.digest.clone(),

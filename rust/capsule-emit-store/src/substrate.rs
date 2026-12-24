@@ -25,18 +25,19 @@
 //! [`CllSubstrate::commit_checkpoint`] persists it. Checkpoint time is the
 //! caller's: coarsening it is a privacy decision of the store, not of the log.
 
+use crate::log_format::{self, LogFormat};
 use crate::store::{CheckpointedLog, ConsistencyParts};
 use cll::checkpoint::{
     checkpoint_outcome, verify_checkpoint_cose_offline, verify_checkpoint_cose_with_keys,
     CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
 };
 use cll::checkpoint::{
-    cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
-    Signature as CllSignature, SignerError, WitnessRecord,
+    cut_checkpoint, cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord,
+    CheckpointSigner, Signature as CllSignature, SignerError, WitnessRecord,
 };
 use cll::mmr::{
-    add_leaf, consistency_proof, inclusion_proof, leaf_count as mmr_leaf_count, leaf_hash,
-    leaf_index_to_pos, node_count, peaks, root_from_peaks, Hash, InclusionProof, NodeReader,
+    consistency_proof, inclusion_proof, leaf_count as mmr_leaf_count, leaf_index_to_pos,
+    node_count, peaks, root_from_peaks, Hash, InclusionProof, NodeReader,
 };
 use cll::node_store::FileNodeStore;
 use cll::store::{append_checkpoint, read_checkpoints, read_last_checkpoint, CheckpointLine};
@@ -336,7 +337,8 @@ impl InclusionEvidence {
 }
 
 /// Check `proof` places `record_id` at `leaf_index` under a checkpoint of
-/// `size` with root `root`. Offline; needs nothing from the store.
+/// `size` with root `root`, in a log of either format. Offline; needs nothing
+/// from the store.
 pub fn verify_inclusion(
     root: &RecordId,
     size: u64,
@@ -344,7 +346,7 @@ pub fn verify_inclusion(
     record_id: &RecordId,
     proof: &InclusionEvidence,
 ) -> bool {
-    cll::mmr::verify_inclusion(root, size, leaf_index, record_id, &proof.to_log())
+    log_format::verify_inclusion_any_format(root, size, leaf_index, record_id, &proof.to_log())
 }
 
 /// What opening the durable node store found: its node count, and how many
@@ -574,8 +576,15 @@ pub struct StatedCheckpoint {
 
 /// The reference substrate: a Checkpointed Local Log with a durable MMR node
 /// store and a JSON-lines checkpoint file.
+///
+/// A log keeps the [`LogFormat`] it was started in, kept beside the node store
+/// in `<node store>.format`.
 pub struct CllSubstrate {
     node_store: FileNodeStore,
+    node_store_path: PathBuf,
+    format: LogFormat,
+    /// Whether the format file exists.
+    format_kept: bool,
     checkpoints_path: PathBuf,
     last_checkpoint: Option<Checkpoint>,
     last_checkpoint_cose: Option<Vec<u8>>,
@@ -597,9 +606,34 @@ impl CllSubstrate {
         let last_checkpoint_cose = last_line
             .and_then(|l| l.checkpoint_cose_hex)
             .and_then(|hex_str| hex::decode(hex_str).ok());
+        let shown = match (&last_checkpoint, &last_checkpoint_cose) {
+            (None, _) => None,
+            (Some(_), Some(cose)) => Some(LogFormat::of_statement(cose).ok_or_else(|| {
+                SubstrateError::Store("the last checkpoint's statement cannot be read".into())
+            })?),
+            // A checkpoint whose statement could not be built says nothing.
+            (Some(_), None) => None,
+        };
+        let kept = log_format::kept(node_store_path)?;
+        let format = match (kept, shown) {
+            (Some(kept), Some(shown)) if kept != shown => {
+                return Err(SubstrateError::Store(format!(
+                    "the log is kept as {}, and its last checkpoint is {}",
+                    kept.as_str(),
+                    shown.as_str()
+                )))
+            }
+            (Some(format), _) | (None, Some(format)) => format,
+            // A log with no kept format was written before formats were kept.
+            (None, None) if node_store.size() > 0 || last_checkpoint.is_some() => LogFormat::Older,
+            (None, None) => LogFormat::New,
+        };
         Ok((
             Self {
                 node_store,
+                node_store_path: node_store_path.to_path_buf(),
+                format,
+                format_kept: kept.is_some(),
                 checkpoints_path: checkpoints_path.to_path_buf(),
                 last_checkpoint,
                 last_checkpoint_cose,
@@ -616,10 +650,23 @@ impl CllSubstrate {
         mmr_leaf_count(self.node_store.size()).log_err()
     }
 
+    /// The log's format.
+    pub fn format(&self) -> LogFormat {
+        self.format
+    }
+
     /// Commit `record_id` as the next leaf; returns its leaf index.
     pub fn append_leaf(&mut self, record_id: &RecordId) -> Result<u64, SubstrateError> {
         let index = self.leaf_count()?;
-        add_leaf(&mut self.node_store, leaf_hash(record_id)).log_err()?;
+        if !self.format_kept {
+            // Before the leaf: a crash between the two must not leave a leaf
+            // whose format is not known.
+            log_format::keep(&self.node_store_path, self.format)?;
+            self.format_kept = true;
+        }
+        self.format
+            .append(&mut self.node_store, record_id)
+            .log_err()?;
         Ok(index)
     }
 
@@ -627,10 +674,9 @@ impl CllSubstrate {
     /// to detect a record file rewritten under an existing node store: the
     /// substrate must never checkpoint over superseded leaves.
     pub fn check_leaf(&self, leaf_index: u64, record_id: &RecordId) -> Result<(), SubstrateError> {
-        let expected_leaf = leaf_hash(record_id);
-        let stored_leaf = self
-            .node_store
-            .node(leaf_index_to_pos(leaf_index).log_err()?);
+        let pos = leaf_index_to_pos(leaf_index).log_err()?;
+        let expected_leaf = self.format.leaves().leaf(pos, record_id).log_err()?;
+        let stored_leaf = self.node_store.node(pos);
         if stored_leaf != expected_leaf {
             return Err(SubstrateError::LeafMismatch {
                 leaf_index,
@@ -704,15 +750,19 @@ impl CllSubstrate {
             }
         };
 
-        // The cut is checkpointed-local-log's (`cut_checkpoint_legacy`: the
-        // -01 claims the interop profiles read); the root at `prev_size` was
+        // The cut is checkpointed-local-log's, with the claims of the log's
+        // format; the root at `prev_size` was
         // checked above to be the recorded one, so the cut's `prev_root` is
         // it. This store keeps the JSON record, so it
         // signs the record's digest, and keeps the COSE statement
         // best-effort (`cadence_seconds` omitted, as the Python reference
         // omits it).
         let adapter = SignerAdapter(signer);
-        let cut = cut_checkpoint_legacy(
+        let cut_checkpoint = match self.format {
+            LogFormat::Older => cut_checkpoint_legacy,
+            LogFormat::New => cut_checkpoint,
+        };
+        let cut = cut_checkpoint(
             &self.node_store,
             current_size,
             prev_size,
@@ -814,6 +864,10 @@ impl CllSubstrate {
 /// The reference store's commitment side: its checkpoint file and node store,
 /// read in place.
 impl CheckpointedLog for CllSubstrate {
+    fn log_format(&self) -> Result<LogFormat, SubstrateError> {
+        Ok(self.format)
+    }
+
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         CllSubstrate::leaf_count(self)
     }
@@ -930,14 +984,15 @@ mod tests {
     }
 
     /// Same input, same bytes (Sherlock2's condition on the shared cut): the
-    /// shared cut gives this store the checkpoint and COSE statement its own
-    /// build gave, for a first checkpoint, one extending it, and a one-leaf
+    /// shared cut gives a log in the older format the checkpoint and COSE statement
+    /// this store's own build gave, for a first checkpoint, one extending it, and a one-leaf
     /// extension.
     #[test]
     fn the_shared_cut_gives_the_bytes_the_old_cut_gave() {
         let dir = tempfile::tempdir().unwrap();
         let key = SigningKey::from_bytes(&[9u8; 32]);
         let ts = "2026-11-25T08:00:00Z";
+        crate::log_format::keep(&dir.path().join("mmr_nodes.dat"), LogFormat::Older).unwrap();
         let mut s = open(dir.path());
         let mut appended = 0u8;
         for leaves in [1u64, 4, 5] {
@@ -954,6 +1009,75 @@ mod tests {
                 "{leaves}"
             );
             s.commit_checkpoint(prepared).unwrap();
+        }
+    }
+
+    /// One log has one format, set when it starts: a stored log is continued in
+    /// its own, whether the format was kept beside it, only its checkpoint
+    /// shows it, or neither (a log from before formats were kept is older).
+    #[test]
+    fn a_stored_log_is_continued_in_its_own_format() {
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        for format in [LogFormat::Older, LogFormat::New] {
+            for forget in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let nodes = dir.path().join("mmr_nodes.dat");
+                crate::log_format::keep(&nodes, format).unwrap();
+                let mut s = open(dir.path());
+                s.append(&id(0)).unwrap();
+                cut(&mut s, 1, &key).unwrap();
+                drop(s);
+                if forget {
+                    std::fs::remove_file(dir.path().join("mmr_nodes.dat.format")).unwrap();
+                }
+                let mut s = open(dir.path());
+                assert_eq!(s.format(), format);
+                s.append(&id(1)).unwrap();
+                cut(&mut s, 2, &key).unwrap();
+                assert_eq!(
+                    LogFormat::of_statement(s.last_checkpoint_cose().unwrap()),
+                    Some(format)
+                );
+                s.check_leaf(1, &id(1)).unwrap();
+                assert_eq!(crate::log_format::kept(&nodes).unwrap(), Some(format));
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        crate::log_format::keep(&dir.path().join("mmr_nodes.dat"), LogFormat::Older).unwrap();
+        open(dir.path()).append(&id(0)).unwrap();
+        std::fs::remove_file(dir.path().join("mmr_nodes.dat.format")).unwrap();
+        assert_eq!(open(dir.path()).format(), LogFormat::Older);
+    }
+
+    /// A new log keeps its format before its first leaf, and a kept format
+    /// that cannot be read or that the checkpoints contradict is an error.
+    #[test]
+    fn a_kept_format_is_checked() {
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        let dir = tempfile::tempdir().unwrap();
+        let kept = dir.path().join("mmr_nodes.dat.format");
+        let mut s = open(dir.path());
+        assert_eq!(s.format(), LogFormat::New);
+        assert!(!kept.exists(), "opening writes nothing");
+        s.append(&id(0)).unwrap();
+        assert!(kept.exists());
+        assert_eq!(
+            open(dir.path()).format(),
+            LogFormat::New,
+            "no checkpoint yet"
+        );
+        cut(&mut s, 1, &key).unwrap();
+        drop(s);
+        for wrong in ["", "other", LogFormat::Older.as_str()] {
+            std::fs::write(&kept, wrong).unwrap();
+            assert!(
+                CllSubstrate::open(
+                    &dir.path().join("mmr_nodes.dat"),
+                    &dir.path().join("checkpoints.jsonl")
+                )
+                .is_err(),
+                "{wrong:?}"
+            );
         }
     }
 

@@ -1,8 +1,6 @@
 //! Building the artifact response to an evidence request over the book's
 //! Checkpointed Local Log, in the interop profile's form
-//! (`evidence-interop/0`, agent-action-capsule `spec/interop-profile-v0.md`
-//! §6.2 and §6.2.1, and `evidence-interop/1`, whose envelope is the same and
-//! names the profile the request asked for).
+//! (`evidence-interop/3`, agent-action-capsule `spec/interop-profile-v3.md`).
 //!
 //! I-D section: *Answering a Request*. The request protocol itself (parsing,
 //! resolution, refusals, the envelope and its verification) is the
@@ -16,8 +14,7 @@
 //!
 //! - `record`, no derivation: the record's own octets, whose SHA-256 is the
 //!   record id, so the envelope's material proves it (profile §6.2.1): the
-//!   anchor checkpoint statement, the record's inclusion proof, and, when the
-//!   checkpoint extends an earlier one, the consistency proof;
+//!   anchor checkpoint statement and the record's inclusion proof;
 //! - `full_history`, `range`, `correlation`, citing records: RFC 8785 of
 //!   `{anchor, evidence_stream, records, subject}`, each record
 //!   `{body, digest, leaf_index}` with `body` the record octets in hex;
@@ -61,8 +58,7 @@ use crate::store::CheckpointedLog;
 pub use crate::store::{Record, RecordSource};
 use crate::substrate::{StatedCheckpoint, SubstrateError};
 use evidence_request::cll_material::{
-    encode_consistency_proof, encode_inclusion_proof, KIND_CHECKPOINT, KIND_CONSISTENCY,
-    KIND_INCLUSION,
+    encode_consistency_proof, encode_inclusion_proof, KIND_CHECKPOINT, KIND_INCLUSION,
 };
 use evidence_request::envelope::{
     sign_with_profile, Anchor, AnchorFreshness, Envelope, EnvelopeParts, Signer,
@@ -92,7 +88,7 @@ pub const MAX_HISTORY_WINDOW: usize = evidence_request::history_card::MAX_WINDOW
 pub const DERIVATION_STANDARD_HISTORY: &str = "standard_history/1";
 
 /// The most records (or checkpoints) one answer carries, whatever `limit` a
-/// caller passes: answer a larger subject with a `policy_declined` refusal.
+/// caller passes: answer a larger subject with a `capacity_exceeded` refusal.
 pub const MAX_RECORDS: u64 = 10_000;
 
 /// Why no envelope was built. Each is answered with a refusal, not an
@@ -123,7 +119,7 @@ pub enum AnswerError {
     #[error("the derivation is prepared for another recipient")]
     NotAuthorized,
     /// The subject covers more records (or checkpoints) than the limit.
-    /// Answer with a `policy_declined` refusal.
+    /// Answer with a `capacity_exceeded` refusal.
     #[error("the answer would carry more than the limit of records or checkpoints")]
     OverLimit,
     /// The responder's `history_card/2` window is outside 1 to 64.
@@ -466,10 +462,10 @@ pub fn build(
             if registered.authorizes(options.requester) == Some(false) {
                 return Err(AnswerError::NotAuthorized);
             }
-            // The checkpoint, a proof per record and a consistency proof are
-            // verification entries, which a requester caps at the number it
-            // caps the records: refuse here what it would record as failed.
-            if registered.proofs() && selection.records.len() as u64 + 2 > MAX_RECORDS {
+            // The checkpoint and a proof per record are verification entries,
+            // which a requester caps at the number it caps the records: refuse
+            // here what it would record as failed.
+            if registered.proofs() && selection.records.len() as u64 + 1 > MAX_RECORDS {
                 return Err(AnswerError::OverLimit);
             }
             let proofs = registered.proofs();
@@ -479,7 +475,6 @@ pub fn build(
                 selection,
                 at,
                 options.prove_beyond_profile || proofs,
-                proofs,
                 &mut material,
             )?;
             head.insert("derivation".into(), json!(registered.id()));
@@ -550,12 +545,6 @@ pub fn build(
             let path = log.inclusion_path(record.leaf_index, at.checkpoint.mmr_size)?;
             material.push((KIND_CHECKPOINT.into(), at.statement.clone()));
             material.push((KIND_INCLUSION.into(), inclusion(record.leaf_index, &path)?));
-            if at.checkpoint.prev_size > 0 {
-                material.push((
-                    KIND_CONSISTENCY.into(),
-                    consistency(log, at.checkpoint.prev_size, at.checkpoint.mmr_size)?,
-                ));
-            }
             record.body
         }
         (None, _) => {
@@ -565,7 +554,6 @@ pub fn build(
                 selection,
                 at,
                 options.prove_beyond_profile,
-                false,
                 &mut material,
             )?;
             head.insert("records".into(), records_value(&set));
@@ -582,20 +570,13 @@ pub fn build(
         ))),
         Coverage::ExpectedPin(_) => None,
     };
-    // The envelope names the profile the request asked for (profile §3.3);
-    // `sign_with_profile` refuses one evidence-request does not implement.
-    let profile = match crate::respond::requested_profile(request_bytes) {
-        Some(profile) => profile,
-        None => evidence_request::envelope::PROFILE.to_string(),
-    };
-    // evidence-request 0.6.0 signs for `evidence-interop/2` too; the book does
-    // not answer it, so it is refused here as `sign_with_profile` refused any
-    // profile the library did not implement.
-    if !crate::respond::ANSWERED_PROFILES.contains(&profile.as_str()) {
-        return Err(AnswerError::Sign(
+    // The envelope names the profile the request asked for (profile §3.3):
+    // the one the book answers under, and no other.
+    let profile = crate::respond::requested_profile(request_bytes)
+        .filter(|profile| profile == evidence_request::envelope::PROFILE)
+        .ok_or(AnswerError::Sign(
             evidence_request::envelope::SignError::Profile,
-        ));
-    }
+        ))?;
     Ok(sign_with_profile(
         &profile,
         request_bytes,
@@ -747,16 +728,15 @@ fn inclusion(leaf_index: u64, path: &[[u8; 32]]) -> Result<Vec<u8>, AnswerError>
 
 /// The selected records of a record set or a registered derivation, each
 /// checked against its committed entry, and beyond the profile, when `prove`,
-/// their material: the anchor checkpoint, one inclusion proof per record in
-/// the artifact's order and, when `with_consistency` and the checkpoint
-/// extends an earlier one, the proof that it does (Go `cllSetMaterial`).
+/// their material: the anchor checkpoint, which carries its own consistency
+/// proof, and one inclusion proof per record in the artifact's order (Go
+/// `cllSetMaterial`).
 fn record_set(
     log: &dyn CheckpointedLog,
     records: &dyn RecordSource,
     selection: &Selection,
     at: &StatedCheckpoint,
     prove: bool,
-    with_consistency: bool,
     material: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<Vec<Record>, AnswerError> {
     if selection.records.is_empty() {
@@ -772,12 +752,6 @@ fn record_set(
         for r in &set {
             let path = log.inclusion_path(r.leaf_index, at.checkpoint.mmr_size)?;
             material.push((KIND_INCLUSION.into(), inclusion(r.leaf_index, &path)?));
-        }
-        if with_consistency && at.checkpoint.prev_size > 0 {
-            material.push((
-                KIND_CONSISTENCY.into(),
-                consistency(log, at.checkpoint.prev_size, at.checkpoint.mmr_size)?,
-            ));
         }
     }
     Ok(set)

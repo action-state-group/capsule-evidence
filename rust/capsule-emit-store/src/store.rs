@@ -30,6 +30,7 @@
 //!
 //! [`CllSubstrate`]: crate::substrate::CllSubstrate
 
+use crate::log_format::LogFormat;
 use crate::substrate::{StatedCheckpoint, SubstrateError};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -93,6 +94,11 @@ pub type ConsistencyParts = (Vec<[u8; 32]>, Vec<Vec<[u8; 32]>>, Vec<[u8; 32]>);
 
 /// The commitment side of a store: its checkpoints and the proofs under them.
 pub trait CheckpointedLog {
+    /// The log's format, which it has from its first entry on;
+    /// [`LogFormat::New`] for a log with none. Only a log in the new format is
+    /// answered from (profile P-75).
+    fn log_format(&self) -> Result<LogFormat, SubstrateError>;
+
     /// Leaves committed so far, checkpointed or not.
     fn leaf_count(&self) -> Result<u64, SubstrateError>;
 

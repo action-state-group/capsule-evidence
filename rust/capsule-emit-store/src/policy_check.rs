@@ -18,9 +18,9 @@ use crate::answer::{DERIVATION_HISTORY_CARD, DERIVATION_HISTORY_CARD_2};
 use crate::canonical::jcs;
 use crate::derivation::decode_strict_to;
 use crate::gojson::name_matches;
-use crate::respond::PROFILE_V1;
+use crate::respond::PROFILE_ID;
 use evidence_request::registry::Reason;
-use evidence_request::request::{parse_json, Coverage, Derivation, Subject};
+use evidence_request::request::{Coverage, Derivation, Subject};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
@@ -876,7 +876,7 @@ fn read_request(raw: &[u8]) -> Option<CheckedRequest> {
         String::new()
     };
     let derivation = text(object.get("derivation"))?;
-    let v1 = text(object.get("profile"))? == PROFILE_V1;
+    let v1 = separates_limits(&text(object.get("profile"))?);
     Some(CheckedRequest {
         subject: kind.clone(),
         derivation,
@@ -884,6 +884,14 @@ fn read_request(raw: &[u8]) -> Option<CheckedRequest> {
         v1,
         size: canonical(&Value::Object(object.clone()))?.len(),
     })
+}
+
+/// Whether a refusal under `profile` states a limit as `capacity_exceeded`, so
+/// that `policy_declined` is a statement about policy: the profile the book
+/// answers, and `evidence-interop/1`, under which refusals an asker still
+/// holds were made.
+fn separates_limits(profile: &str) -> bool {
+    profile == PROFILE_ID || profile == "evidence-interop/1"
 }
 
 /// The `NOT_CHECKED` of a `policy_declined` that something other than policy
@@ -1063,7 +1071,7 @@ fn only_policy_declines(
     request: &[u8],
     evidence: &PolicyEvidence,
 ) -> bool {
-    let Ok(request) = parse_json(request) else {
+    let Ok(request) = crate::respond::read_recorded_request(request) else {
         return false;
     };
     let Coverage::ExpectedPin(pin) = &request.coverage else {

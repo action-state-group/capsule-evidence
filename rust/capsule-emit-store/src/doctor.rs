@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 
 use crate::answer::{self, DERIVATION_HISTORY_CARD_2, DERIVATION_STANDARD_HISTORY};
 use crate::ask::{Book, PROFILE_ID};
+use crate::log_format::{LogFormat, OLDER_LOG_DETAIL};
 use crate::respond::{preview, respond, RespondOptions, Responder, ResponderPolicy, SharePolicy};
 use crate::staple::{check_history_card_2_with_keys, consistency_holds};
 use crate::store::CheckpointedLog;
@@ -204,6 +205,9 @@ pub struct Facts {
     /// How many records the book holds.
     pub records: usize,
     pub log: Log,
+    /// The log's format ([`CheckpointedLog::log_format`]): on an older log
+    /// every request is refused.
+    pub log_format: LogFormat,
     /// `None` is not supplied; empty is delivered to no witness.
     pub witnesses: Option<Vec<Witness>>,
     /// `None` is not supplied; `Delivered` with none is holding none.
@@ -299,11 +303,19 @@ pub fn findings(facts: &Facts) -> Result<Vec<Finding>, DoctorError> {
         "checkpoints, history_card/1 and history_card/2 (commitments only, no record); every \
          other subject is refused not_authorized"
     };
-    out.push(Finding::new(STRANGER_VIEW, STATE_ANSWERED, stranger));
+    let older = anchored && facts.log_format == LogFormat::Older;
+    let refused = || format!("refusals only: {OLDER_LOG_DETAIL}");
+    out.push(Finding::new(
+        STRANGER_VIEW,
+        STATE_ANSWERED,
+        if older { refused() } else { stranger.into() },
+    ));
     out.push(Finding::new(
         IDENTIFIED_VIEW,
         STATE_ANSWERED,
-        if anchored {
+        if older {
+            refused()
+        } else if anchored {
             identified_view(facts)
         } else {
             "refusals only: this book serves no anchors, so every request is refused".into()
@@ -991,6 +1003,23 @@ pub fn probe_standard_history<B: Book + CheckpointedLog>(
 ) -> Option<Finding> {
     responder.card_derivation?;
     let finding = |state, detail: String| Finding::new(PROBE_STANDARD_HISTORY, state, detail);
+    match book.log_format() {
+        Err(e) => {
+            return Some(finding(
+                STATE_NOT_CHECKED,
+                format!("the log's format cannot be read: {e}"),
+            ))
+        }
+        Ok(LogFormat::Older) => {
+            return Some(finding(
+                STATE_NOT_CHECKED,
+                format!(
+                    "standard_history/1 is served, but every request is refused: {OLDER_LOG_DETAIL}"
+                ),
+            ))
+        }
+        Ok(LogFormat::New) => {}
+    }
     match book.stated_checkpoints() {
         Err(e) => {
             return Some(finding(

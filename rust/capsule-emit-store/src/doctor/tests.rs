@@ -31,7 +31,12 @@ struct Mem {
 
 impl Mem {
     fn new() -> Self {
+        Mem::on(crate::LogFormat::New)
+    }
+
+    fn on(format: crate::LogFormat) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        crate::log_format::keep(&dir.path().join("nodes"), format).unwrap();
         let (substrate, _) = CllSubstrate::open(
             &dir.path().join("nodes"),
             &dir.path().join("checkpoints.jsonl"),
@@ -119,6 +124,7 @@ impl Mem {
             signer: hex::encode(key("book").verifying_key().to_bytes()),
             records: self.records.len(),
             log: Log::Checkpointed(cps),
+            log_format: self.substrate.format(),
             witnesses: Some(Vec::new()),
             controller_binding: Some(ControllerBinding::Delivered(Vec::new())),
             unchecked: Some(Vec::new()),
@@ -158,6 +164,9 @@ impl RecordSource for Mem {
 }
 
 impl CheckpointedLog for Mem {
+    fn log_format(&self) -> Result<crate::LogFormat, crate::substrate::SubstrateError> {
+        CheckpointedLog::log_format(&self.substrate)
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         self.substrate.leaf_count()
     }
@@ -578,7 +587,7 @@ fn a_tampered_card_a_made_up_reason_and_a_dead_transport_are_mismatches() {
         trusted: &[],
     };
     // A card signed correctly by the responder, with its history emptied.
-    let request = br#"{"coverage":{"min_freshness":1},"derivation":"history_card/2","profile":"evidence-interop/0","subject":{"checkpoints":null}}"#;
+    let request = br#"{"coverage":{"min_freshness":1},"derivation":"history_card/2","profile":"evidence-interop/3","subject":{"checkpoints":null}}"#;
     let (reply, _) = respond(
         &mut book,
         &node.responder(),
@@ -672,10 +681,31 @@ fn a_node_that_declines_a_stranger_is_a_mismatch() {
     let found = probe(&facts, &BOTH, |ask| node.ask(&mut book, ask));
     assert_eq!(states(&found), [STATE_MISMATCH, STATE_MISMATCH]);
     assert!(
-        found[0].detail.contains("refused policy_declined"),
+        found[0].detail.contains("refused capacity_exceeded"),
         "{}",
         found[0].detail
     );
+}
+
+/// A book on an older log answers nobody, and its report says so rather than
+/// that a stranger gets its checkpoints.
+#[test]
+fn a_book_on_an_older_log_answers_refusals_only() {
+    let mut book = Mem::on(crate::LogFormat::Older);
+    book.add("observation");
+    book.cut();
+    let found = findings(&book.facts()).unwrap();
+    let views: Vec<_> = found
+        .iter()
+        .filter(|f| [STRANGER_VIEW, IDENTIFIED_VIEW].contains(&f.check.as_ref()))
+        .collect();
+    assert_eq!(views.len(), 2);
+    for view in views {
+        assert_eq!(
+            view.detail,
+            format!("refusals only: {}", crate::log_format::OLDER_LOG_DETAIL)
+        );
+    }
 }
 
 // --- Facts a host did not supply, or knows more of -----------------------
@@ -823,7 +853,7 @@ fn the_standard_card_is_the_one_served_and_building_it_seals_nothing() {
         json!({"counted": 2})
     );
 
-    let request = br#"{"coverage":{"min_freshness":1},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{"full_history":null}}"#;
+    let request = br#"{"coverage":{"min_freshness":1},"derivation":"standard_history/1","profile":"evidence-interop/3","subject":{"full_history":null}}"#;
     let opts = RespondOptions {
         authenticated_requester: Some("carol"),
         policy: policy.clone(),

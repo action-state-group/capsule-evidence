@@ -111,6 +111,12 @@ struct Store {
 }
 
 impl CheckpointedLog for Store {
+    fn log_format(
+        &self,
+    ) -> Result<capsule_evidence_store::LogFormat, capsule_evidence_store::substrate::SubstrateError>
+    {
+        Ok(capsule_evidence_store::LogFormat::New)
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         self.checkpoint.checkpoint.leaf_count()
     }

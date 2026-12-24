@@ -16,9 +16,11 @@ use capsule_evidence_store::store::{CheckpointedLog, ConsistencyParts, Record, R
 use capsule_evidence_store::substrate::{
     CllSubstrate, Signer as CheckpointSigner, StatedCheckpoint, SubstrateError,
 };
-use cll::mmr::{add_leaf, consistency_proof, inclusion_proof, leaf_hash, MemoryNodeStore};
+use cll::mmr::{
+    add_leaf, consistency_proof, inclusion_proof, LeafFormat, MemoryNodeStore, NodeReader,
+};
 use ed25519_dalek::SigningKey;
-use evidence_request::cll_material::{KIND_CHECKPOINT, KIND_CONSISTENCY, KIND_INCLUSION};
+use evidence_request::cll_material::{KIND_CHECKPOINT, KIND_INCLUSION};
 use evidence_request::envelope::Signer as EnvelopeSigner;
 use evidence_request::request::{parse_json, Request, Subject};
 use evidence_request::resolve::{self, ResolvedAnchor};
@@ -87,6 +89,12 @@ fn hashes(list: &[String]) -> Vec<[u8; 32]> {
 }
 
 impl CheckpointedLog for Foreign {
+    fn log_format(
+        &self,
+    ) -> Result<capsule_evidence_store::LogFormat, capsule_evidence_store::substrate::SubstrateError>
+    {
+        Ok(capsule_evidence_store::LogFormat::New)
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         Ok(self.records.borrow().len() as u64)
     }
@@ -136,7 +144,8 @@ fn foreign_with(body_of: impl Fn(u64) -> u64, citing: &[u64]) -> Foreign {
         let digest = entry(&body);
         let id: [u8; 32] = hex::decode(&digest).unwrap().try_into().unwrap();
         s.append_leaf(&id).unwrap();
-        add_leaf(&mut nodes, leaf_hash(&id)).unwrap();
+        let leaf = LeafFormat::Mmr01.leaf(nodes.size(), &id).unwrap();
+        add_leaf(&mut nodes, leaf).unwrap();
         records.push(Record {
             leaf_index: i,
             digest,
@@ -162,7 +171,7 @@ fn foreign_with(body_of: impl Fn(u64) -> u64, citing: &[u64]) -> Foreign {
 }
 
 fn request(subject: Value, coverage: Value) -> (Vec<u8>, Request) {
-    let bytes = serde_json::to_vec(&json!({"subject": subject, "coverage": coverage})).unwrap();
+    let bytes = serde_json::to_vec(&json!({"subject": subject, "coverage": coverage, "profile": evidence_request::envelope::PROFILE})).unwrap();
     let parsed = parse_json(&bytes).unwrap();
     (bytes, parsed)
 }
@@ -209,10 +218,7 @@ fn a_record_named_by_its_committed_entry_is_served_from_the_callers_index() {
     let env = go(&f, json!({"record": digest}), &at, Options::default()).unwrap();
     assert_eq!(env.artifact, f.records.borrow()[3].body);
     assert_ne!(env.artifact_digest, digest, "the entry is not the SHA-256");
-    assert_eq!(
-        kinds(&env),
-        [KIND_CHECKPOINT, KIND_INCLUSION, KIND_CONSISTENCY]
-    );
+    assert_eq!(kinds(&env), [KIND_CHECKPOINT, KIND_INCLUSION]);
     env.verify_for(
         &key("responder").verifying_key(),
         &request(
@@ -245,11 +251,8 @@ fn a_record_whose_octets_do_not_recompute_its_entry_is_never_served() {
     ));
 }
 
-/// The envelope names the profile the request asked for (profile §3.3): a
-/// request with none is `evidence-interop/0`, one naming
-/// `evidence-interop/1` is signed under /1 with the same artifact (ER §5),
-/// and one naming a profile evidence-request does not implement is not
-/// signed.
+/// An envelope names the one profile the book answers under; a request for
+/// another, or none, is not signed.
 #[test]
 fn the_envelope_is_signed_under_the_profile_the_request_names() {
     let f = foreign();
@@ -275,21 +278,15 @@ fn the_envelope_is_signed_under_the_profile_the_request_names() {
             ISSUED_AT,
         )
     };
-    let v0 = under(None).unwrap();
-    assert_eq!(v0.profile, evidence_request::envelope::PROFILE);
-    let v1 = under(Some(evidence_request::envelope::PROFILE_V1)).unwrap();
-    assert_eq!(v1.profile, evidence_request::envelope::PROFILE_V1);
-    assert_eq!(v1.artifact, v0.artifact);
-    assert!(v1.verify().is_ok());
-    assert!(matches!(
-        under(Some("evidence-interop/9")),
-        Err(AnswerError::Sign(_))
-    ));
-    // evidence-request signs for /2, which the book does not answer.
-    assert!(matches!(
-        under(Some("evidence-interop/2")),
-        Err(AnswerError::Sign(_))
-    ));
+    let answered = under(Some(evidence_request::envelope::PROFILE)).unwrap();
+    assert_eq!(answered.profile, evidence_request::envelope::PROFILE);
+    assert!(answered.verify().is_ok());
+    for other in [None, Some("evidence-interop/1"), Some("evidence-interop/9")] {
+        assert!(
+            matches!(under(other), Err(AnswerError::Sign(_))),
+            "{other:?}"
+        );
+    }
 }
 
 #[test]
@@ -346,8 +343,7 @@ fn beyond_the_profile_a_registered_derivation_carries_its_records_material() {
     let cases = [(json!({"range": [1, 3]}), &at, 3), (json!({"exchange": half()}), &half_pin, 2)]; // vocabulary-gate: request-draft wire token
     for (subject, anchor, n) in cases {
         let ask = |derived: bool, prove: bool| {
-            let mut wire =
-                json!({"subject": subject, "coverage": {"expected_pin": anchor.digest()}});
+            let mut wire = json!({"subject": subject, "coverage": {"expected_pin": anchor.digest()}, "profile": evidence_request::envelope::PROFILE});
             if derived {
                 wire["derivation"] = json!(id);
             }
@@ -737,7 +733,7 @@ mod set_proofs {
         subject: Value,
         anchor: &ResolvedAnchor,
     ) -> Answer {
-        let wire = json!({"subject": subject, "derivation": id,
+        let wire = json!({"subject": subject, "derivation": id, "profile": PROFILE,
             "coverage": {"expected_pin": anchor.digest()}});
         let bytes = serde_json::to_vec(&wire).unwrap();
         let req = parse_json(&bytes).unwrap();
@@ -813,7 +809,7 @@ mod set_proofs {
         assert_eq!(registered.authorizes(None), Some(false));
 
         // Under the first checkpoint there is no earlier one: a checkpoint and a
-        // proof per record; under the second, its consistency proof last.
+        // proof per record, and under the second the same.
         for (checkpoint, range, want_kinds) in [
             (
                 0,
@@ -830,7 +826,6 @@ mod set_proofs {
                     KIND_INCLUSION,
                     KIND_INCLUSION,
                     KIND_INCLUSION,
-                    KIND_CONSISTENCY,
                 ],
             ),
         ] {
@@ -918,15 +913,11 @@ mod set_proofs {
         no_records.as_object_mut().unwrap().remove("records");
         assert!(check(&no_records, mat.clone()).contains("no records list"));
         // The material.
-        let mut flipped = mat.clone();
-        let last = flipped.len() - 1;
-        assert_eq!(flipped[last].0, KIND_CONSISTENCY);
-        let n = flipped[last].1.len();
-        flipped[last].1[n - 1] ^= 1;
-        assert!(
-            check(&art, flipped).contains("consistency"),
-            "tampered consistency"
-        );
+        // The checkpoint carries its own consistency proof, so one beside it
+        // is a kind this profile does not have.
+        let mut beside = mat.clone();
+        beside.push(("cll-consistency-proof".into(), vec![1]));
+        assert!(check(&art, beside).contains("not one this requester implements"));
         let mut twice = mat.clone();
         twice.push(mat[0].clone());
         assert!(check(&art, twice).contains("more than one checkpoint"));
@@ -1096,8 +1087,7 @@ mod set_proofs {
         }
     }
 
-    /// Go reads a proof that need not be deterministic, and checks a
-    /// consistency proof's right peaks exactly.
+    /// Go reads a proof that need not be deterministic.
     #[test]
     fn a_proof_is_read_as_go_reads_it() {
         use ciborium::value::Value as Cbor;
@@ -1128,27 +1118,6 @@ mod set_proofs {
         let mut other = mat.clone();
         other[1].1 = mat[2].1.clone();
         assert!(verdict(other).unwrap_err().0.contains("record 0"));
-        // Right peaks that are not the ones the paths leave out.
-        let last = mat.len() - 1;
-        assert_eq!(mat[last].0, KIND_CONSISTENCY);
-        let Cbor::Array(mut parts) = decode(&mat[last].1) else {
-            panic!("not an array")
-        };
-        let Cbor::Array(right) = parts[3].clone() else {
-            panic!("not a list")
-        };
-        for changed in [
-            Vec::new(),
-            [right.clone(), vec![Cbor::Bytes(vec![7; 32])]].concat(),
-        ] {
-            parts[3] = Cbor::Array(changed);
-            let mut octets = Vec::new();
-            ciborium::into_writer(&Cbor::Array(parts.clone()), &mut octets).unwrap();
-            let mut tampered = mat.clone();
-            tampered[last].1 = octets;
-            let err = verdict(tampered).unwrap_err();
-            assert!(err.0.contains("consistency"), "{err}");
-        }
     }
 
     #[test]
@@ -1156,12 +1125,12 @@ mod set_proofs {
         let f = foreign();
         let (derivations, id) = pack(true, &["seq"], vec![SubjectKind::Range]);
         let at = pinned(&f, 1);
-        let wire = json!({"subject": {"range": [0, 3]}, "derivation": id,
+        let wire = json!({"subject": {"range": [0, 3]}, "derivation": id, "profile": PROFILE,
             "coverage": {"expected_pin": at.digest()}});
         let bytes = serde_json::to_vec(&wire).unwrap();
         let req = parse_json(&bytes).unwrap();
         let mut selection = select(&f, &f, &req, &at, 100).unwrap();
-        selection.records = (0..capsule_evidence_store::answer::MAX_RECORDS - 1).collect();
+        selection.records = (0..capsule_evidence_store::answer::MAX_RECORDS).collect();
         let err = build(
             &f,
             &f,

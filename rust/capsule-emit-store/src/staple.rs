@@ -23,6 +23,7 @@ use crate::answer::{self, DERIVATION_HISTORY_CARD, DERIVATION_HISTORY_CARD_2};
 use crate::ask::Book;
 use crate::canonical::jcs;
 use crate::derivation::{decode_strict, decode_syntax_unsigned};
+use crate::log_format::{LogFormat, OLDER_LOG_DETAIL};
 use crate::respond::{respond, RespondOptions, Responder, ResponderPolicy, SharePolicy};
 use crate::store::CheckpointedLog;
 use crate::substrate::{verify_statement, TrustedCheckpointKey};
@@ -112,6 +113,9 @@ pub enum CardCheckError {
     CardCheckFailed(String),
     #[error("staple: the stapled card is not checked: no checker")]
     NoCardChecker,
+    /// The staple was issued under a profile this version has no check for.
+    #[error("staple: the stapled card is not checked: it was issued under {0} and this version checks {PROFILE} only; its holder can issue a new one")]
+    EarlierProfile(String),
 }
 
 /// Why a staple is refused.
@@ -171,6 +175,13 @@ pub fn check_staple_with_keys(
     checker: Option<&CardChecker>,
     keys: &[TrustedCheckpointKey],
 ) -> Result<StapleCheck, CardCheckError> {
+    // A staple issued under an earlier profile is not malformed: this version
+    // has no check for it.
+    if crate::respond::read_recorded_request(request).is_ok() {
+        if let Some(asked) = crate::respond::requested_profile(request).filter(|p| p != PROFILE) {
+            return Err(CardCheckError::EarlierProfile(asked));
+        }
+    }
     let mut checked = check_staple_core(request, reply, holder, keys)?;
     if checked.derivation != DERIVATION_STANDARD_HISTORY
         && checked.derivation != DERIVATION_STANDARD_HISTORY_3
@@ -208,6 +219,9 @@ fn check_staple_core(
         Ok(req) => req,
         Err(e) => return refuse(format!("the request is malformed: {e}")),
     };
+    if crate::respond::requested_profile(request).as_deref() != Some(PROFILE) {
+        return refuse(format!("the request does not name {PROFILE}"));
+    }
     let derivation = match &req.derivation {
         Some(Derivation::Token(t)) => t.as_str(),
         _ => "",
@@ -250,13 +264,8 @@ fn check_staple_core(
     if &e.anchor.digest != pin {
         return refuse("the envelope is as of another anchor");
     }
-    // `verify` leaves the profile to its caller (profile §3.3 step 5); a
-    // request naming none is answered as `evidence-interop/0`.
-    let asked = decode_strict(request)
-        .ok()
-        .and_then(|v| v.get("profile").and_then(Value::as_str).map(str::to_owned))
-        .unwrap_or_else(|| PROFILE.to_owned());
-    if e.profile != asked {
+    // `verify` leaves the profile to its caller (profile §3.3 step 5).
+    if e.profile != PROFILE {
         return refuse("the envelope names another profile");
     }
     if derivation == DERIVATION_HISTORY_CARD {
@@ -392,6 +401,9 @@ fn history_card_chain(artifact: &[u8], keys: &[TrustedCheckpointKey]) -> Result<
             Some(cp) if verified.ok => cp,
             _ => return Err(bad(i, "has a checkpoint that does not verify")),
         };
+        if !crate::derived::in_answer_form(&statement) {
+            return Err(bad(i, "has a checkpoint not in the form of CLL -04"));
+        }
         if i == 0 {
             key = cp.key_id.clone();
         } else if cp.key_id != key {
@@ -666,6 +678,11 @@ pub fn staple_history_card_2<B: Book + CheckpointedLog>(
     responder: &Responder<'_>,
 ) -> Result<Staple, StapleError> {
     let fail = |e: &dyn std::fmt::Display| StapleError(e.to_string());
+    if book.log_format().map_err(|e| fail(&e))? == LogFormat::Older {
+        return refuse(format!(
+            "no {DERIVATION_HISTORY_CARD_2} to attach: {OLDER_LOG_DETAIL}"
+        ));
+    }
     let covered = answer::anchors(book)
         .map_err(|e| fail(&e))?
         .last()

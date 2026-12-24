@@ -903,34 +903,25 @@ pub(super) fn root_recomputes(
     digests: &[String],
 ) -> Result<(bool, Vec<u8>), ShelfError> {
     let encoded = serde_json::to_vec(digests).map_err(|e| ShelfError::Corrupt(e.to_string()))?;
-    let mut tree = mmr::MemoryNodeStore::new();
-    for d in digests {
-        let value: mmr::Hash = hex::decode(d)
-            .ok()
-            .and_then(|b| b.try_into().ok())
-            .ok_or_else(|| ShelfError::Corrupt(format!("a held record's digest {d:?}")))?;
-        mmr::add_leaf(&mut tree, mmr::leaf_hash(&value))
-            .map_err(|e| ShelfError::Corrupt(e.to_string()))?;
+    let values = digests
+        .iter()
+        .map(|d| {
+            hex::decode(d)
+                .ok()
+                .and_then(|b| b.try_into().ok())
+                .ok_or_else(|| ShelfError::Corrupt(format!("a held record's digest {d:?}")))
+        })
+        .collect::<Result<Vec<mmr::Hash>, _>>()?;
+    if cp.entries > values.len() as u64 {
+        return Err(ShelfError::Corrupt(format!(
+            "{} records do not reach a checkpoint of size {}",
+            values.len(),
+            cp.tree_size
+        )));
     }
-    let peaks = if cp.tree_size == 0 {
-        Vec::new()
-    } else {
-        if cp.tree_size > mmr::NodeReader::size(&tree) {
-            return Err(ShelfError::Corrupt(format!(
-                "invalid historical MMR size {}",
-                cp.tree_size
-            )));
-        }
-        mmr::peaks(cp.tree_size)
-            .map_err(|e| ShelfError::Corrupt(e.to_string()))?
-            .into_iter()
-            .map(|p| mmr::NodeReader::node(&tree, p))
-            .collect()
-    };
-    Ok((
-        hex::encode(mmr::root_from_peaks(&peaks)) == cp.root,
-        encoded,
-    ))
+    let tree = crate::log_format::tree_with_root(&values, cp.tree_size, &cp.root)
+        .map_err(|e| ShelfError::Corrupt(e.to_string()))?;
+    Ok((tree.is_some(), encoded))
 }
 
 fn tombstoned(conn: &Connection, digest: &str) -> Result<bool, ShelfError> {
