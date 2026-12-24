@@ -245,7 +245,7 @@ func advertisedRefs(data []byte) (map[string]string, bool) {
 		if !ok || flushes != 1 || !isObjectID(id) {
 			return nil, false
 		}
-		if _, seen := refs[name]; seen || strings.Contains(name, "\x00") {
+		if _, seen := refs[name]; seen || !isRefName(strings.TrimSuffix(name, "^{}")) {
 			return nil, false
 		}
 		// What a tag leads to is listed directly under the tag.
@@ -255,6 +255,11 @@ func advertisedRefs(data []byte) (map[string]string, bool) {
 		refs[name], previous = id, name
 	}
 	return refs, flushes == 2
+}
+
+// isRefName refuses the characters git allows in no ref name.
+func isRefName(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) })
 }
 
 func isObjectID(s string) bool {

@@ -238,6 +238,7 @@ func TestTagCommit(t *testing.T) {
 		"peeled alone":      {body: advertisement(commit + " refs/tags/" + testTag + "^{}"), refused: "not a complete list"},
 		"peeled elsewhere":  {body: advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/x", commit+" refs/tags/"+testTag+"^{}"), refused: "not a complete list"},
 		"flush first":       {body: append([]byte("0000"), full[34:]...), refused: "not a complete list"},
+		"space after ^{}":   {body: advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/"+testTag+"^{} "), refused: "not a complete list"},
 		"NUL in a name":     {body: advertisement(commit + " refs/tags/" + testTag + "\x00x"), refused: "not a complete list"},
 	} {
 		t.Run(name, func(t *testing.T) {
