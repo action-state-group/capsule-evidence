@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"unicode/utf8"
 
@@ -142,8 +143,12 @@ func FuzzDecodeStrictJSON(f *testing.F) {
 				}
 			}
 			if canon, err := CanonicalizeForDigest(decoded); err == nil {
-				if _, err := CanonicalizeForDigest(canon); err != nil {
+				again, err := CanonicalizeForDigest(canon)
+				if err != nil {
 					t.Fatalf("CanonicalizeForDigest not idempotent: %v", err)
+				}
+				if !reflect.DeepEqual(canon, again) {
+					t.Fatalf("CanonicalizeForDigest not idempotent: %#v then %#v", canon, again)
 				}
 			}
 		}

@@ -14,16 +14,23 @@ func validProofStatus(s Status) bool {
 
 func FuzzProofsCheck(f *testing.F) {
 	v := verifier(f)
-	f.Add([]byte(`{}`))
-	f.Add([]byte(`{"type":"record-proofs/1","record":{"type":"agent-action-capsule","digest_alg":"SHA-256","digest":"` + dealID + `"},"stamps":[],"countersignatures":[]}`))
-	f.Add(vec(f, "proofs/deal-7f3a1c.proofs.json"))
-	f.Add(vec(f, "proofs/deal-7f3a1c-evt_2.proofs.json"))
+	evtID := capsuleID(f, "capsules/deal-7f3a1c-evt_2.json")
+	f.Add([]byte(`{}`), false)
+	f.Add([]byte(`{"type":"record-proofs/1","record":{"type":"agent-action-capsule","digest_alg":"SHA-256","digest":"`+dealID+`"},"stamps":[],"countersignatures":[]}`), false)
+	f.Add(vec(f, "proofs/deal-7f3a1c.proofs.json"), false)
+	f.Add(vec(f, "proofs/deal-7f3a1c-evt_2.proofs.json"), true)
 
-	f.Fuzz(func(t *testing.T, data []byte) {
+	f.Fuzz(func(t *testing.T, data []byte, evt bool) {
 		if len(data) > 1<<17 {
 			return
 		}
-		r := v.Check(Fetched(data), dealID)
+		// Each file is about one record: asked for another, it is refused
+		// before any entry is read.
+		id := dealID
+		if evt {
+			id = evtID
+		}
+		r := v.Check(Fetched(data), id)
 		switch r.Outcome {
 		case NotUsable:
 			if r.Reason == "" {
@@ -70,12 +77,12 @@ func FuzzProofsCheck(f *testing.F) {
 			t.Fatalf("Fetched source returned unexpected outcome %q", r.Outcome)
 		}
 
-		if b, err := Continue(data, dealID); err == nil {
+		if b, err := Continue(data, id); err == nil {
 			out, err := b.Marshal()
 			if err != nil {
 				t.Fatalf("Builder.Marshal failed after Continue succeeded: %v", err)
 			}
-			r2 := v.Check(Fetched(out), dealID)
+			r2 := v.Check(Fetched(out), id)
 			if r2.Outcome != r.Outcome || len(r2.Stamps) != len(r.Stamps) || len(r2.Countersignatures) != len(r.Countersignatures) {
 				t.Fatalf("Continue/Marshal changed Check result: %+v vs %+v", r, r2)
 			}
