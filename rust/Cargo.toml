@@ -8,7 +8,8 @@ members = ["capsule-emit", "capsule-emit-artifact", "capsule-emit-store", "capsu
 # new format, so that an earlier version refuses it (checkpointed-local-log#401).
 # The checkpointed-local-log commit below is its main at 07888749, which has the mark,
 # with the crate numbered 0.13.1: the agent-action-capsule crates still ask for 0.13
-# (agent-action-capsule#1140). It is on the branch claude/rust-0.13-with-the-leaf-mark.
+# (agent-action-capsule#1140). Its branch, pin/ce-1183-crate-0.13.1, is never deleted or
+# force-pushed while this names it. The published crate replaces it: #1219.
 [patch.crates-io]
 agent-action-capsule = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
 evidence-request = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
