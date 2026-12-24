@@ -4,6 +4,7 @@ package emit_test
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -117,21 +118,38 @@ func BenchmarkVerifyCapsule(b *testing.B) {
 	}
 }
 
+// An Ed25519 envelope carries its key, so only the ML-DSA case resolves a
+// supplied one.
 func BenchmarkVerifyEnvelopeWithKeys(b *testing.B) {
-	priv := benchEd25519Key(1)
-	identity, err := emit.NewEd25519SigningIdentity(priv)
+	ed := benchEd25519Key(1)
+	edIdentity, err := emit.NewEd25519SigningIdentity(ed)
 	if err != nil {
 		b.Fatal(err)
 	}
-	res, err := emit.Seal(benchSealInput(identity, benchPayload(0)))
+	pq, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), benchEd25519Key(1).Seed())
 	if err != nil {
 		b.Fatal(err)
 	}
-	pub := priv.Public().(ed25519.PublicKey)
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := emit.VerifyEnvelopeWithKeys(res.CapsuleID, res.Envelope, pub); err != nil {
+	pqIdentity, err := emit.NewMLDSA65SigningIdentity(pq)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, c := range []struct {
+		name     string
+		identity emit.SigningIdentity
+	}{{"alg=ed25519", edIdentity}, {"alg=ml-dsa-65", pqIdentity}} {
+		res, err := emit.Seal(benchSealInput(c.identity, benchPayload(0)))
+		if err != nil {
 			b.Fatal(err)
 		}
+		pub := c.identity.PublicKey()
+		b.Run(c.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := emit.VerifyEnvelopeWithKeys(res.CapsuleID, res.Envelope, pub); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

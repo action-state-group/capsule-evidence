@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -202,22 +203,17 @@ func BenchmarkVerifyBundle(b *testing.B) {
 	}
 }
 
+// Each iteration asks, answers and verifies over a fresh copy of the same two
+// books: all three append records, so reusing the books would make a
+// book=10 run measure a book that grows with b.N.
 func BenchmarkAskAnswerVerify(b *testing.B) {
 	raw := requestCaseByID("pos-derivation-history-card").RequestJSON
 	for _, size := range []int{10, 1000} {
 		b.Run(fmt.Sprintf("book=%d", size), func(b *testing.B) {
 			ctx := context.Background()
-			dir := b.TempDir()
-			alice := benchOpenNode(b, ctx, filepath.Join(dir, "alice"), "alice", 1, false)
-			bob := benchOpenNode(b, ctx, filepath.Join(dir, "bob"), "bob", 2, false)
-			defer func() {
-				if err := alice.book.Release(); err != nil {
-					b.Fatal(err)
-				}
-				if err := bob.book.Release(); err != nil {
-					b.Fatal(err)
-				}
-			}()
+			template := b.TempDir()
+			alice := benchOpenNode(b, ctx, filepath.Join(template, "alice"), "alice", 1, false)
+			bob := benchOpenNode(b, ctx, filepath.Join(template, "bob"), "bob", 2, false)
 			for i := range size {
 				if _, err := alice.book.Append(ctx, benchEntry(i)); err != nil {
 					b.Fatal(err)
@@ -226,13 +222,29 @@ func BenchmarkAskAnswerVerify(b *testing.B) {
 			if _, err := alice.book.Checkpoint(ctx); err != nil {
 				b.Fatal(err)
 			}
+			for _, n := range []node{alice, bob} {
+				if err := n.book.Release(); err != nil {
+					b.Fatal(err)
+				}
+			}
 			policy := store.DefaultSharePolicy()
 			one := uint64(1)
+			work := filepath.Join(b.TempDir(), "books")
 			var tAsk, tAnswer, tVerify time.Duration
-			var lastReceived store.Record
 			i := 0
 			b.ReportAllocs()
 			for b.Loop() {
+				b.StopTimer()
+				if err := os.RemoveAll(work); err != nil {
+					b.Fatal(err)
+				}
+				if err := os.CopyFS(work, os.DirFS(template)); err != nil {
+					b.Fatal(err)
+				}
+				alice := benchOpenNode(b, ctx, filepath.Join(work, "alice"), "alice", 1, false)
+				bob := benchOpenNode(b, ctx, filepath.Join(work, "bob"), "bob", 2, false)
+				b.StartTimer()
+
 				t0 := time.Now()
 				parsed := evidencerequest.ParseRequest(store.Message{Octets: []byte(raw), MediaType: store.MediaTypeJSON})
 				if parsed.Reason != "" {
@@ -240,7 +252,7 @@ func BenchmarkAskAnswerVerify(b *testing.B) {
 				}
 				req := parsed.Request
 				req.Coverage = store.Coverage{MinFreshness: &store.Freshness{Size: &one}}
-				req.Nonce = fmt.Sprintf("%032x", i+1)
+				req.Nonce = fmt.Sprintf("%032x", 1)
 				sent, err := bob.book.Request(ctx, req, "alice")
 				if err != nil {
 					b.Fatal(err)
@@ -259,18 +271,25 @@ func BenchmarkAskAnswerVerify(b *testing.B) {
 					b.Fatal(err)
 				}
 				t3 := time.Now()
+
+				b.StopTimer()
+				var outcome store.ResponseStatement
+				if err := json.Unmarshal(received.Header.Statement, &outcome); err != nil {
+					b.Fatal(err)
+				}
+				if outcome.Outcome != store.OutcomeArtifact {
+					b.Fatalf("iteration %d: expected outcome %q, got %q (%s)", i, store.OutcomeArtifact, outcome.Outcome, outcome.Failure)
+				}
+				for _, n := range []node{alice, bob} {
+					if err := n.book.Release(); err != nil {
+						b.Fatal(err)
+					}
+				}
 				tAsk += t1.Sub(t0)
 				tAnswer += t2.Sub(t1)
 				tVerify += t3.Sub(t2)
-				lastReceived = received
 				i++
-			}
-			var outcome store.ResponseStatement
-			if err := json.Unmarshal(lastReceived.Header.Statement, &outcome); err != nil {
-				b.Fatal(err)
-			}
-			if outcome.Outcome != store.OutcomeArtifact {
-				b.Fatalf("expected outcome %q, got %q (%s)", store.OutcomeArtifact, outcome.Outcome, outcome.Failure)
+				b.StartTimer()
 			}
 			b.ReportMetric(float64(tAsk)/float64(time.Microsecond)/float64(i), "ask-us/op")
 			b.ReportMetric(float64(tAnswer)/float64(time.Microsecond)/float64(i), "answer-us/op")
