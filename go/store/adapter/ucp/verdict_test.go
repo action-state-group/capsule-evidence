@@ -3,7 +3,7 @@
 package ucp
 
 import (
-	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -33,12 +33,15 @@ func judgePolicy(t testing.TB, w *elWorld) adapter.TrustPolicy {
 
 func reasonsOf(j Judgement) string { return strings.Join(j.Reasons, "\n") }
 
-// resign signs a changed checkout again with the test key, which p then holds
-// as the seller's.
-func resign(t testing.TB, co map[string]any, p *adapter.TrustPolicy) {
+// resign signs a changed checkout again with the test key, which the seller's
+// profile in p then lists too.
+func resign(t testing.TB, w *elWorld, co map[string]any, p *adapter.TrustPolicy) {
 	delete(co, "ap2")
 	co["ap2"] = map[string]any{"merchant_authorization": signCheckout(t, co, testHeader)}
-	p.KeySets[KeySetName] = json.RawMessage(testJWKSet())
+	profile := copyJSON(t, w.profile).(map[string]any)
+	set := parseJSON(t, []byte(testJWKSet())).(map[string]any)
+	profile["keys"] = append(profile["keys"].([]any), set["keys"].([]any)...)
+	p.KeySets[KeyProfile] = rawJSON(t, profile)
 }
 
 func TestJudge(t *testing.T) {
@@ -77,6 +80,17 @@ func TestJudge(t *testing.T) {
 				delete(w.profile, "keys")
 				p.KeySets[KeySetName], p.KeySets[KeyProfile] = rawJSON(t, w.profile), rawJSON(t, w.profile)
 			}},
+		{name: "a failed operation", want: Unknown, reason: "ucp.status",
+			change: func(t testing.TB, w *elWorld, co map[string]any, p *adapter.TrustPolicy) {
+				co["ucp"].(map[string]any)["status"] = "error"
+				resign(t, w, co, p)
+			}},
+		{name: "another key set for the checkout", want: NotValid, reason: PropMAKey,
+			change: func(t testing.TB, w *elWorld, _ map[string]any, p *adapter.TrustPolicy) {
+				// The merchant key that signed stays in KeySetName only.
+				w.profile["keys"] = slices.DeleteFunc(w.profile["keys"].([]any), func(k any) bool { return k.(map[string]any)["kty"] == "EC" })
+				p.KeySets[KeyProfile] = rawJSON(t, w.profile)
+			}},
 		{name: "nothing supplied", want: Unknown, reason: PropELProfile,
 			change: func(_ testing.TB, _ *elWorld, _ map[string]any, p *adapter.TrustPolicy) {
 				*p = adapter.TrustPolicy{Now: judgedAt}
@@ -89,11 +103,11 @@ func TestJudge(t *testing.T) {
 				delete(co["ucp"].(map[string]any)["capabilities"].(map[string]any), "dev.ucp.common.payment.ap2_mandate")
 			}},
 		{name: "no evidence link", want: Unknown, reason: PropELMember,
-			change: func(t testing.TB, _ *elWorld, co map[string]any, p *adapter.TrustPolicy) {
+			change: func(t testing.TB, w *elWorld, co map[string]any, p *adapter.TrustPolicy) {
 				delete(co, ExtensionMember)
-				resign(t, co, p)
+				resign(t, w, co, p)
 			}},
-		{name: "a supplied mandate that cannot be checked", want: Unknown, reason: PropELMandateSig,
+		{name: "a supplied mandate", want: Unknown, reason: "a mandate was supplied",
 			change: func(t testing.TB, _ *elWorld, _ map[string]any, p *adapter.TrustPolicy) {
 				p.Recorded[RecordedMandate] = rawJSON(t, newWorld(t).mandate)
 			}},
@@ -142,6 +156,8 @@ func TestJudgeExpiry(t *testing.T) {
 		{name: "none stated", now: judgedAt, want: Valid},
 		{name: "expired", expires: "2026-12-20T11:59:59Z", now: judgedAt, want: NotValid, reason: "expired"},
 		{name: "expiring now", expires: "2026-12-20T12:00:00Z", now: judgedAt, want: NotValid, reason: "expired"},
+		{name: "an offset that is no offset", expires: "2026-12-20T12:00:00-24:00", now: judgedAt, want: Unknown, reason: "expires_at"},
+		{name: "another such offset", expires: "2026-12-20T12:00:00-00:60", now: judgedAt, want: Unknown, reason: "expires_at"},
 		{name: "no clock", expires: "2026-12-20T12:00:01Z", want: Unknown, reason: "expires_at"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,7 +168,7 @@ func TestJudgeExpiry(t *testing.T) {
 			}
 			p := w.policy(t, true)
 			p.Now = tc.now
-			resign(t, co, &p)
+			resign(t, w, co, &p)
 			got := Judge(rawJSON(t, co), p)
 			assert.Equal(t, tc.want, got.Verdict, "%v", got.Reasons)
 			assert.Equal(t, tc.expires, got.ExpiresAt)
@@ -167,6 +183,16 @@ func TestJudgeInputThatIsNotACheckout(t *testing.T) {
 		assert.NotEqual(t, Valid, got.Verdict, "%q", raw)
 		require.NotEmpty(t, got.Reasons, "%q", raw)
 	}
+}
+
+// An HTTP response around a checkout is not the checkout: its body would skip
+// the status and expiry checks.
+func TestJudgeHTTPResponse(t *testing.T) {
+	w := beforePayment(t)
+	raw := append([]byte("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"), rawJSON(t, w.presented)...)
+	got := Judge(raw, judgePolicy(t, w))
+	assert.Equal(t, Unknown, got.Verdict)
+	assert.Empty(t, got.Properties)
 }
 
 // Every check the verdict requires is one the adapter reports for the good
