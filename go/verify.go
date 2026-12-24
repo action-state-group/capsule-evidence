@@ -65,7 +65,7 @@ var seededRegistries = map[string]map[string]bool{
 		string(ChainConfirms), string(ChainSupersedes), string(ChainEpochOpens), string(ChainDuplicates), "follows",
 	),
 	"citation_purpose": registrySet(
-		"acted_on", "responds_to", "ran_under", "corroborates_source_time", "counterparty_half", "counterparty_inclusion",
+		"acted_on", "responds_to", "ran_under", "corroborates_source_time", "counterparty_half", "counterparty_inclusion", "judged_from",
 		"checkpoint_equivocation",
 	),
 }

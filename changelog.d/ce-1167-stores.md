@@ -9,3 +9,7 @@ The stores ask, answer and verify under `evidence-interop/3` alone (agent-action
 A cadence log started with this release is in the newer format too, so its chain (`Cadence.Chain`) names the leaf format in `cadence.leaf` (`parent.leaf` in a `parent-log-witness/v1` extension). A chain on an older cadence log has no such member, as before.
 
 Requests recorded under an earlier profile still load, so their outcomes can be recorded and their nonces stay used. In Go, `ErrOlderLog` is returned for a manifest or a history card on an older log, and `ProfileIDv1` and `KindCLLConsistencyProof` are gone. In Python `PROFILE_V1` and `KIND_CLL_CONSISTENCY_PROOF` are gone and `refusal_conforming` takes no profile. In Rust `PROFILE_V1` and `Refusal::reason_is_registered_under` are gone, `LogFormat` and `OLDER_LOG_DETAIL` are new, and `answer::answer` and `answer::build` return `AnswerError::OlderLog` on an older log. ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167))
+
+### Changed (go): `judged_from` is a known citation purpose
+
+The Go module requires agent-action-capsule `go/v0.35.0` and checkpointed-local-log `go/v0.12.0`. With them the emitter knows the registered `citation_purpose` value `judged_from` and no longer reports it as unregistered.
