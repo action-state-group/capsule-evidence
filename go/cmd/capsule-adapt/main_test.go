@@ -249,3 +249,25 @@ func adapterFixtures(t *testing.T, name string) string {
 	t.Helper()
 	return filepath.Join("..", "..", "store", "adapter", name, "testdata")
 }
+
+func TestRunDeclaresAndRefusesBadArguments(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := run([]string{"adapt", "x402", "-declare"}, nil, &out, &errOut); code != 0 || !json.Valid(out.Bytes()) {
+		t.Fatalf("-declare: exit %d, output %q (%s)", code, out.String(), errOut.String())
+	}
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	for name, args := range map[string][]string{
+		"-declare with a file": {"adapt", "x402", "-declare", "extra"},
+		"unknown flag":         {"adapt", "x402", "-nope", "file"},
+		"no file":              {"adapt", "x402"},
+		"two files":            {"adapt", "x402", "a", "b"},
+		"missing policy file":  {"adapt", "x402", "-policy", missing, "file"},
+		"missing input file":   {"adapt", "x402", missing},
+	} {
+		out.Reset()
+		errOut.Reset()
+		if code := run(args, nil, &out, &errOut); code != 2 || out.Len() != 0 || errOut.Len() == 0 {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q; want exit 2 and only an error", name, code, out.String(), errOut.String())
+		}
+	}
+}
