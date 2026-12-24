@@ -176,7 +176,7 @@ func mutate(t *testing.T, data []byte, edit func(tree map[string]any)) []byte {
 }
 
 // The keyed call errs wherever the plain call errs: keys add authentication
-// and a stricter record signature check, and never make a refusal succeed.
+// and resolve more record signatures, and never make a refusal succeed.
 func TestVerifyBundleWithKeysErrsWhereVerifyBundleErrs(t *testing.T) {
 	mldsa, _, public := mldsaDefaultBundle(t)
 	ed, err := os.ReadFile("testdata/derived-report/bundle.json")

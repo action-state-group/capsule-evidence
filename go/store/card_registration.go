@@ -78,6 +78,20 @@ var cardCBOR = func() cbor.EncMode {
 	return mode
 }()
 
+// strictCBOR rejects duplicate map keys and indefinite-length items when
+// decoding COSE_Sign1 structures in this package, matching the checker and
+// log libraries.
+var strictCBOR = func() cbor.DecMode {
+	mode, err := cbor.DecOptions{
+		DupMapKey:   cbor.DupMapKeyEnforcedAPF,
+		IndefLength: cbor.IndefLengthForbidden,
+	}.DecMode()
+	if err != nil {
+		panic(err)
+	}
+	return mode
+}()
+
 func encodeCardStatement(s coseSign1) ([]byte, error) {
 	return cardCBOR.Marshal(cbor.RawTag{Number: coseSign1Tag, Content: mustMarshal(s)})
 }
@@ -144,23 +158,46 @@ func AttachCardReceipt(card []byte, holder, anchor string, statement, receipt []
 	if len(statement) > cardStatementMaxLen {
 		return nil, fmt.Errorf("%w: the card statement is over %d octets", ErrInvalid, cardStatementMaxLen)
 	}
-	var tagged cbor.RawTag
-	if err := cbor.Unmarshal(statement, &tagged); err != nil || tagged.Number != coseSign1Tag {
+	var tag cbor.Tag
+	if len(statement) == 0 || statement[0] != 0xd2 || strictCBOR.Unmarshal(statement, &tag) != nil || tag.Number != coseSign1Tag {
 		return nil, fmt.Errorf("%w: not a card statement (tag 18 around a COSE_Sign1)", ErrInvalid)
 	}
-	var parsed coseSign1
-	if err := cbor.Unmarshal(tagged.Content, &parsed); err != nil {
-		return nil, fmt.Errorf("%w: not a card statement: %v", ErrInvalid, err)
+	parts, ok := tag.Content.([]any)
+	if !ok || len(parts) != 4 {
+		return nil, fmt.Errorf("%w: not a card statement: not a 4-element COSE_Sign1", ErrInvalid)
 	}
-	for label := range parsed.Unprotected {
-		if label != coseLabelReceipts {
+	protected, ok0 := parts[0].([]byte)
+	unprotected, ok1 := parts[1].(map[any]any)
+	payload, ok2 := parts[2].([]byte)
+	signature, ok3 := parts[3].([]byte)
+	if !ok0 || !ok1 || !ok2 || !ok3 {
+		return nil, fmt.Errorf("%w: not a card statement: COSE_Sign1 member has the wrong type", ErrInvalid)
+	}
+	var existing [][]byte
+	for label, val := range unprotected {
+		if label != uint64(coseLabelReceipts) {
 			return nil, fmt.Errorf("%w: the card statement has an unprotected label besides receipts", ErrInvalid)
 		}
+		items, ok := val.([]any)
+		if !ok || len(items) == 0 {
+			return nil, fmt.Errorf("%w: the card statement receipts header is not a non-empty array", ErrInvalid)
+		}
+		if len(items) >= maxCardReceipts {
+			return nil, fmt.Errorf("%w: a card statement holds at most %d Receipts", ErrInvalid, maxCardReceipts)
+		}
+		existing = make([][]byte, len(items))
+		for i, item := range items {
+			if item == nil {
+				continue
+			}
+			b, ok := item.([]byte)
+			if !ok {
+				return nil, fmt.Errorf("%w: a receipt in the card statement is not a byte string", ErrInvalid)
+			}
+			existing[i] = b
+		}
 	}
-	if len(parsed.Unprotected[coseLabelReceipts]) >= maxCardReceipts {
-		return nil, fmt.Errorf("%w: a card statement holds at most %d Receipts", ErrInvalid, maxCardReceipts)
-	}
-	existing := parsed.Unprotected[coseLabelReceipts]
+	parsed := coseSign1{Protected: protected, Payload: payload, Signature: signature}
 	// The new Receipt is checked alone: card_registered passes when any one
 	// Receipt does, so checking the whole statement would let a Receipt that
 	// passes hide one that does not.

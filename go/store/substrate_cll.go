@@ -704,25 +704,45 @@ func VerifyCheckpoints(checkpoints []Checkpoint, consistency []ConsistencyEviden
 // unprotected header are not part of it, so one signed checkpoint stays one
 // under a re-signature or an added receipt.
 func signedContent(statement []byte) ([]byte, bool) {
-	var tagged cbor.RawTag
-	var parts []cbor.RawMessage
-	var protected, payload []byte
-	if cbor.Unmarshal(statement, &tagged) != nil || tagged.Number != coseSign1Tag ||
-		cbor.Unmarshal(tagged.Content, &parts) != nil || len(parts) != 4 ||
-		cbor.Unmarshal(parts[0], &protected) != nil || cbor.Unmarshal(parts[2], &payload) != nil {
+	entry, err := checkpoint.EntryStatement(statement)
+	if err != nil {
 		return nil, false
 	}
-	return append(protected, payload...), true
+	var tag cbor.Tag
+	if strictCBOR.Unmarshal(entry, &tag) != nil || tag.Number != coseSign1Tag {
+		return nil, false
+	}
+	parts, ok := tag.Content.([]any)
+	if !ok || len(parts) != 4 {
+		return nil, false
+	}
+	protected, ok0 := parts[0].([]byte)
+	_, ok1 := parts[1].(map[any]any)
+	payload, ok2 := parts[2].([]byte)
+	_, ok3 := parts[3].([]byte)
+	if !ok0 || !ok1 || !ok2 || !ok3 {
+		return nil, false
+	}
+	var protectedMap map[any]any
+	var payloadMap map[any]cbor.RawMessage
+	if strictCBOR.Unmarshal(protected, &protectedMap) != nil || protectedMap == nil ||
+		strictCBOR.Unmarshal(payload, &payloadMap) != nil || payloadMap == nil {
+		return nil, false
+	}
+	return slices.Concat(protected, payload), true
 }
 
 // checkpointKey names one signed checkpoint. Two CLL checkpoints over one
 // state share an ID (root:size) and differ in what they signed; a substrate
-// that signs no CLL statement is named by its ID alone.
+// that signs no CLL statement is named by its ID alone. A CLL statement that
+// cannot be read is named by its own octets, as in signedSet, so a store keeps
+// it instead of taking it for the checkpoint already held under the ID.
 func checkpointKey(cp Checkpoint) string {
 	if cp.Kind == SubstrateKindCLL {
 		if content, ok := signedContent(cp.Statement); ok {
 			return cp.ID + ":" + strings.TrimPrefix(digestBytes(content), "sha256:")
 		}
+		return cp.ID + ":raw:" + strings.TrimPrefix(digestBytes(cp.Statement), "sha256:")
 	}
 	return cp.ID
 }

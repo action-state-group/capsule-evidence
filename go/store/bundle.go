@@ -753,7 +753,9 @@ type VerifiedBundle struct {
 	Findings   []string
 	// Claims is each of the three verifier claims' status ("pass",
 	// "withheld", "unverified", ...). VerifyBundle refuses only "fail";
-	// FullyVerified reports whether everything passed.
+	// FullyVerified reports whether all three passed. Record signatures are
+	// not one of them: an unsigned or unresolved record is named in Findings
+	// as producer_signature_unclaimed or producer_signature_unchecked.
 	Claims BundleClaims
 }
 
@@ -765,7 +767,8 @@ type BundleClaims struct {
 }
 
 // FullyVerified returns nil only when all three claims passed and every
-// record's capsule verified. VerifyBundle accepts a bundle whose claims are
+// record's capsule verified. It does not require signed records: read
+// Findings for that. VerifyBundle accepts a bundle whose claims are
 // "withheld" or "unverified" (nothing in it is false); a caller that treats
 // the bundle as proof of what it answers must also require this.
 func (v VerifiedBundle) FullyVerified() error {
@@ -829,6 +832,10 @@ func VerifyBundleAnswer(data []byte, keys ResponderKeys) (VerifiedBundle, error)
 // and then reads the evidence-layer content out of what verified. It never
 // trusts the producer's own verification member.
 //
+// A bundle in which a record's producer signature fails is refused, by the
+// strict verifier's record signature check (a record that is unsigned, or
+// whose key the bundle does not carry, is not judged).
+//
 // Everything is read from the one decoded tree the verifier checked, by
 // exact key, so the verifier and this reader can never see different
 // members: a second copy of a member under a case-variant key ("Disclosures",
@@ -851,9 +858,8 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 // names none (one with no checkpoint) takes the keys as candidates for its
 // composed members only. A key the caller supplies resolves a signature; it
 // does not say whose key it is.
-// Unlike VerifyBundle it also runs the strict verifier's record signature check:
-// a record whose producer signature fails is refused (a record the keys cannot
-// resolve is not judged). A producer-selected bundle leaves its interval
+// The keys also let the record signature check VerifyBundle runs judge the
+// records they resolve. A producer-selected bundle leaves its interval
 // coverage "withheld", so its anchor is not reported authenticated. With no key
 // given it is VerifyBundle.
 func VerifyBundleWithKeys(data []byte, publicKeys ...[]byte) (VerifiedBundle, error) {
@@ -944,14 +950,14 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 		CheckpointKeys: keys.checkpoints,
 	}
 	result := aacbundle.VerifyBundleWithOptions(decoded, options)
-	if len(publicKeys) > 0 {
-		// A caller that gives keys wants the signatures judged: a record whose
-		// producer signature fails (under the keys given, or the key it
-		// carries) is refused, not read beside a passing checkpoint. A record
-		// the keys cannot resolve stays withheld, as in the strict verifier.
-		if claim := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures"); claim != nil && claim.Status == "fail" {
-			return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, claim.Findings)
-		}
+	// A record whose producer signature fails (under the keys given, or the key
+	// it carries) is refused, not read beside a passing checkpoint. A record
+	// nothing resolves stays withheld. Only this claim is taken from the strict
+	// verifier, whose proof claims read differently.
+	// An unsigned or unresolved record is accepted and named in Findings.
+	signatures := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures")
+	if signatures != nil && signatures.Status == "fail" {
+		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, signatures.Findings)
 	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),
@@ -971,6 +977,9 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 			return out, fmt.Errorf("%w: bundle verification failed: %v", ErrInvalid, claim.Findings)
 		}
 		out.Findings = append(out.Findings, claim.Findings...)
+	}
+	if signatures != nil {
+		out.Findings = append(out.Findings, signatures.Findings...)
 	}
 	certificate, checkpointMember := tree.get("completeness_certificate"), tree.get("checkpoint")
 	if certificate.isObject() && checkpointMember.isObject() {

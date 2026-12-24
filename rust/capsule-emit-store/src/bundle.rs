@@ -353,7 +353,13 @@ pub(crate) fn strict_header(raw: &Value) -> Result<Map<String, Value>, String> {
 /// keys that differ only by case, and one any verifier claim fails; a claim
 /// that is "withheld" or "unverified" is reported in `claims` and
 /// `findings`, and [`VerifiedBundle::fully_verified`] says whether
-/// everything passed.
+/// those claims passed. It does not require signed records: an unsigned or
+/// unresolved one is named in `findings` as `producer_signature_unclaimed`
+/// or `producer_signature_unchecked`.
+///
+/// A bundle in which a record's producer signature fails is refused, by the
+/// strict verifier's record signature check (a record that is unsigned, or
+/// whose key the bundle does not carry, is not judged).
 pub fn verify_bundle(data: &[u8]) -> Result<VerifiedBundle, BundleError> {
     verify_bundle_under(data, &[])
 }
@@ -417,9 +423,8 @@ fn bundle_keys(log_id: &str, public_keys: &[Vec<u8>]) -> Result<BundleKeys, Bund
 /// runs the log); a bundle that
 /// names none (one with no checkpoint) takes the keys as candidates for its
 /// composed members only. A key the caller supplies resolves a signature; it
-/// does not say whose key it is. Unlike [`verify_bundle`] it also runs the
-/// strict verifier's record signature check: a record whose producer signature
-/// fails is refused (a record the keys cannot resolve is not judged). A
+/// does not say whose key it is. The keys also let the record signature check
+/// [`verify_bundle`] runs judge the records they resolve. A
 /// producer-selected bundle leaves its interval coverage "withheld", so its
 /// anchor is not reported authenticated. With no key given it is
 /// [`verify_bundle`].
@@ -484,28 +489,27 @@ fn verify_bundle_under(
         .and_then(Value::as_str)
         .unwrap_or("");
     let keys = bundle_keys(log_id, public_keys)?;
-    if !public_keys.is_empty() {
-        // A caller that gives keys wants the signatures judged: a record whose
-        // producer signature fails is refused, not read beside a passing
-        // checkpoint. A record the keys cannot resolve stays withheld, as in the
-        // strict verifier.
-        let strict = match &keys.checkpoints {
-            None => aacbundle::verify_bundle_strict_with_keys(
-                &decoded,
-                &aacbundle::StrictOptions::default(),
-                &keys.producers,
-            ),
-            Some(trusted) => aacbundle::verify_bundle_strict_with_checkpoint_keys(
-                &decoded,
-                &aacbundle::StrictOptions::default(),
-                &keys.producers,
-                trusted,
-            ),
-        };
-        if let Some(claim) = strict.claim("signatures") {
-            if claim.status == "fail" {
-                return invalid(format!("bundle record signatures: {:?}", claim.findings));
-            }
+    // A record whose producer signature fails (under the keys given, or the key
+    // it carries) is refused, not read beside a passing checkpoint. A record
+    // nothing resolves stays withheld, as in the strict verifier.
+    let strict = match &keys.checkpoints {
+        None => aacbundle::verify_bundle_strict_with_keys(
+            &decoded,
+            &aacbundle::StrictOptions::default(),
+            &keys.producers,
+        ),
+        Some(trusted) => aacbundle::verify_bundle_strict_with_checkpoint_keys(
+            &decoded,
+            &aacbundle::StrictOptions::default(),
+            &keys.producers,
+            trusted,
+        ),
+    };
+    // An unsigned or unresolved record is accepted and named in `findings`.
+    let signatures = strict.claim("signatures");
+    if let Some(claim) = signatures {
+        if claim.status == "fail" {
+            return invalid(format!("bundle record signatures: {:?}", claim.findings));
         }
     }
     let result = match &keys.checkpoints {
@@ -535,6 +539,9 @@ fn verify_bundle_under(
         if claim.status == "fail" {
             return invalid(format!("bundle verification failed: {:?}", claim.findings));
         }
+        out.findings.extend(claim.findings.iter().cloned());
+    }
+    if let Some(claim) = signatures {
         out.findings.extend(claim.findings.iter().cloned());
     }
     let certificate = tree

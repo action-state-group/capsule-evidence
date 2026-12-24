@@ -409,6 +409,9 @@ func TestVerifyBundleRefusesAMemberThatDisagreesWithAShownHeader(t *testing.T) {
 		}
 		require.NotNil(t, capsule)
 		delete(capsule, "capsule_id")
+		// The producer signed the old id; the edited record is unsigned.
+		delete(capsule, "signature")
+		delete(capsule, "key_id")
 		if member == nil {
 			delete(capsule, TimeMarkerMember)
 		} else {

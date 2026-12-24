@@ -770,3 +770,95 @@ func TestMerchantKeyIsTheProfilesRecordKey(t *testing.T) {
 	}
 	t.Fatal("no records-2026 key in the business profile")
 }
+
+func TestCOSEProtectedRejectsNonStrictCBOR(t *testing.T) {
+	f := vectorFile(t, "proofs/deal-7f3a1c-evt_2.proofs.json")
+	cp := unb64(t, f.Stamps[0].Checkpoint)
+	rcpt := unb64(t, f.Stamps[0].Receipts[0])
+
+	hdr, pl, err := coseProtected(cp)
+	require.NoError(t, err)
+	assert.NotEmpty(t, hdr)
+	assert.NotEmpty(t, pl)
+	hdr, pl, err = coseProtected(rcpt)
+	require.NoError(t, err)
+	assert.NotEmpty(t, hdr)
+	assert.Nil(t, pl)
+
+	// Minimal valid protected map {1: -8} -> a1 01 27.
+	validProt := []byte{0xa1, 0x01, 0x27}
+	// Minimal valid payload map {"a": 1} -> a1 61 61 01.
+	validPayload := []byte{0xa1, 0x61, 'a', 0x01}
+	// Duplicate map keys: {1: -8, 1: -8} -> a2 01 27 01 27.
+	dupProt := []byte{0xa2, 0x01, 0x27, 0x01, 0x27}
+	// Duplicate map keys: {"a": 1, "a": 2} -> a2 61 61 01 61 61 02.
+	dupPayload := []byte{0xa2, 0x61, 'a', 0x01, 0x61, 'a', 0x02}
+	// Duplicate map keys in unprotected header: {1: 1, 1: 2} -> a2 01 01 01 02.
+	dupUnprot := []byte{0xa2, 0x01, 0x01, 0x01, 0x02}
+	// Indefinite-length protected map: {_ 1: -8} -> bf 01 27 ff.
+	indefProt := []byte{0xbf, 0x01, 0x27, 0xff}
+	// Indefinite-length payload map: {_ "a": 1} -> bf 61 61 01 ff.
+	indefPayload := []byte{0xbf, 0x61, 'a', 0x01, 0xff}
+
+	bstr := func(b []byte) []byte {
+		require.Less(t, len(b), 24)
+		return append([]byte{byte(0x40 | len(b))}, b...)
+	}
+	wrap := func(prot, unprot, payload []byte) []byte {
+		out := []byte{0xd2, 0x84}
+		out = append(out, bstr(prot)...)
+		out = append(out, unprot...)
+		if payload == nil {
+			out = append(out, 0xf6)
+		} else {
+			out = append(out, bstr(payload)...)
+		}
+		out = append(out, 0x40)
+		return out
+	}
+
+	// Positive controls proving the helper produces valid COSE_Sign1 envelopes.
+	hdr, pl, err = coseProtected(wrap(validProt, []byte{0xa0}, validPayload))
+	require.NoError(t, err)
+	assert.Equal(t, int64(-8), hdr[uint64(1)])
+	assert.Equal(t, uint64(1), pl["a"])
+	hdr, pl, err = coseProtected(wrap(validProt, []byte{0xa0}, nil))
+	require.NoError(t, err)
+	assert.Equal(t, int64(-8), hdr[uint64(1)])
+	assert.Nil(t, pl)
+
+	indefArray := []byte{0xd2, 0x9f}
+	indefArray = append(indefArray, bstr(validProt)...)
+	indefArray = append(indefArray, 0xa0, 0xf6, 0x40, 0xff)
+
+	for name, raw := range map[string][]byte{
+		"duplicate key in protected header":   wrap(dupProt, []byte{0xa0}, validPayload),
+		"duplicate key in payload":            wrap(validProt, []byte{0xa0}, dupPayload),
+		"duplicate key in unprotected header": wrap(validProt, dupUnprot, validPayload),
+		"indefinite-length protected map":     wrap(indefProt, []byte{0xa0}, validPayload),
+		"indefinite-length payload map":       wrap(validProt, []byte{0xa0}, indefPayload),
+		"indefinite-length outer array":       indefArray,
+		"null protected header map":           wrap([]byte{0xf6}, []byte{0xa0}, validPayload),
+		"null payload map":                    wrap(validProt, []byte{0xa0}, []byte{0xf6}),
+		"null unprotected header":             wrap(validProt, []byte{0xf6}, validPayload),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := coseProtected(raw)
+			assert.Error(t, err)
+		})
+	}
+
+	// A receipt carrying a forbidden private-use protected label with more than
+	// the CBOR decoder's default 131,072 array elements must still be decoded and
+	// refused by receiptPublicFailure rather than failing open.
+	t.Run("large private-use protected header does not fail open", func(t *testing.T) {
+		big := make([]uint64, 131073)
+		em, err := cbor.CoreDetEncOptions().EncMode()
+		require.NoError(t, err)
+		pb, err := em.Marshal(map[int64]any{1: -8, 395: 1, -65537: big})
+		require.NoError(t, err)
+		raw, err := em.Marshal(cbor.Tag{Number: 18, Content: []any{pb, map[int64]any{}, nil, make([]byte, 64)}})
+		require.NoError(t, err)
+		assert.Contains(t, receiptPublicFailure(raw), "protected label outside")
+	})
+}

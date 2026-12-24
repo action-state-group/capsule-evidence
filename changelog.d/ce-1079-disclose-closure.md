@@ -1,0 +1,3 @@
+### Changed (capsulectl): `disclose` and `permalink` carry originals for the root and what it cites only
+
+They carried the `agent_input`/`agent_output` originals of every record in the checkpointed log, so showing one record handed over unrelated ones. Now `disclosures` holds the root and the records in its citation closure (to `--closure-depth`); every other record still proves its place in the log, without originals, and `completeness.payloads_mode` reads `selected` when that leaves a member out. `--payloads all` needs the originals of the closure only. A `--log store` profile already did this. ([#1079](https://github.com/action-state-group/capsule-evidence/issues/1079))
