@@ -15,6 +15,7 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/registries"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
 // producerKeyKind is the extension that declares a bundle's producer key.
@@ -224,6 +225,12 @@ type bookProofSource struct {
 
 func (s bookProofSource) Checkpoint(context.Context) ([]byte, error) {
 	return append([]byte(nil), s.snapshot.at.Statement...), nil
+}
+
+// LeafFormat has the producer name the log's leaf in the certificate (Bundle
+// -05).
+func (s bookProofSource) LeafFormat(context.Context) (mmr.LeafFormat, error) {
+	return s.snapshot.logFormat()
 }
 
 func (s bookProofSource) Leaves(context.Context) ([][]byte, error) {

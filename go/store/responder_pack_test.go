@@ -360,7 +360,7 @@ func TestTheHostMembersRequestLimitHoldsOnEveryCarriage(t *testing.T) {
 	anchorPin(t, book)
 	at := func(size int) Message {
 		req := cardAsk
-		req.Coverage, req.Profile = fresh(), ProfileIDv1
+		req.Coverage, req.Profile = fresh(), ProfileID
 		message := requestIn(t, req, MediaTypeJSON)
 		require.Less(t, len(message.Octets), size)
 		// Trailing space is JSON, and counts toward the size.

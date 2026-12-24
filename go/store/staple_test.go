@@ -347,7 +347,7 @@ func writeStapleVectors(t *testing.T) {
 		vector("a history card entry with more than a checkpoint", card.Request, widened(t, book, card.Reply, func(c map[string]any) {
 			c["history"].([]any)[0].(map[string]any)["record"] = "a record body"
 		}), holder, false, cc),
-		vector("an envelope under another profile", standard.Request, resigned(t, book, standard.Reply, func(e *Envelope) { e.Profile = ProfileIDv1 }), holder, false, sc),
+		vector("an envelope under another profile", standard.Request, resigned(t, book, standard.Reply, func(e *Envelope) { e.Profile = "evidence-interop/1" }), holder, false, sc),
 	}
 	out, err := json.MarshalIndent(vectors, "", "  ")
 	if err != nil {

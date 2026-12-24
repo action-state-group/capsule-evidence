@@ -173,7 +173,7 @@ func verifyInclusionJSON(cp Checkpoint, index uint64, value []byte, proof json.R
 	if !ok1 || !ok2 || !ok3 || err != nil {
 		return false
 	}
-	return mmr.VerifyInclusion(root, cp.TreeSize, index, value, mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: w, PeaksLeft: l, PeaksRight: r})
+	return verifyInclusionAnyFormat(root, cp.TreeSize, index, value, mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: w, PeaksLeft: l, PeaksRight: r})
 }
 
 // UnmarshalJSON reads a host chain strictly (HLW §3): exactly the declared

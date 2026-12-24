@@ -49,6 +49,9 @@ type CLLSubstrate struct {
 	// treeLoads counts MMR restores, so a test can see that one bundle
 	// restores the tree once.
 	treeLoads int
+	// format is the log's format once it has an indexed entry (logFormat).
+	formatMu sync.Mutex
+	format   mmr.LeafFormat
 }
 
 // OpenCLL opens (initializing if absent) a CLL journal at path. checkpointKey
@@ -185,19 +188,51 @@ func cllLogAbsentIn(db *sql.DB, logID string) (bool, error) {
 	return true, nil
 }
 
-// legacyCheckpointSigner signs every checkpoint in the draft -01 claim form (each
-// commitment a CBOR array of peaks, the consistency proof a map), which checkpointed-local-log
-// 0.10 offers "for a consumer that reads only -01, such as the AAC interop profiles v0 to v2".
-// agent-action-capsule's evidencerequest reads only that form, and a book's checkpoints are
-// handed to it (history_card/2); the default -04 form would fail its checkpoint_invalid check.
-type legacyCheckpointSigner struct{ *checkpoint.Ed25519Signer }
-
-func (s *legacyCheckpointSigner) SignCheckpoint(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof) ([]byte, error) {
-	return s.Ed25519Signer.SignCheckpointLegacy(ctx, payload, newPeaks, prevPeaks, proof)
+// formatSigner signs a checkpoint in the claim form of its log's format: the
+// draft -01 form (each commitment a CBOR array of peaks, the consistency
+// proof a map) for a log in the older format, the -04 form for one in the
+// new. The format is read once, when the log first signs, so that opening a
+// log does not load it.
+type formatSigner struct {
+	*checkpoint.Ed25519Signer
+	format func(context.Context) (mmr.LeafFormat, error)
 }
 
-func (s *legacyCheckpointSigner) SignCheckpointWithCadence(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof, cadence uint64) ([]byte, error) {
-	return s.Ed25519Signer.SignCheckpointLegacyWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
+func (s *formatSigner) SignCheckpoint(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof) ([]byte, error) {
+	format, err := s.format(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if format == logFormatOlder {
+		return s.Ed25519Signer.SignCheckpointLegacy(ctx, payload, newPeaks, prevPeaks, proof)
+	}
+	return s.Ed25519Signer.SignCheckpoint(ctx, payload, newPeaks, prevPeaks, proof)
+}
+
+func (s *formatSigner) SignCheckpointWithCadence(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof, cadence uint64) ([]byte, error) {
+	format, err := s.format(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if format == logFormatOlder {
+		return s.Ed25519Signer.SignCheckpointLegacyWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
+	}
+	return s.Ed25519Signer.SignCheckpointWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
+}
+
+// logFormat is the format of the substrate's log. It is kept once the log
+// has an indexed entry, from which it never changes.
+func (s *CLLSubstrate) logFormat(ctx context.Context) (mmr.LeafFormat, error) {
+	s.formatMu.Lock()
+	defer s.formatMu.Unlock()
+	if s.format != "" {
+		return s.format, nil
+	}
+	format, indexed, err := formatOfLog(ctx, s.log)
+	if err == nil && indexed {
+		s.format = format
+	}
+	return format, err
 }
 
 // newCLLSubstrate wraps an open CLL backend, which it then owns.
@@ -213,8 +248,10 @@ func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.Pr
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: checkpoint key: %v", ErrInvalid, err), log.Close())
 	}
-	signer := &legacyCheckpointSigner{ed25519Signer}
+	substrate := &CLLSubstrate{logID: logID, log: log}
+	signer := &formatSigner{ed25519Signer, substrate.logFormat}
 	config := checkpoint.DefaultRunnerConfig(logID)
+	config.LeafFormat = logFormatNew
 	// The book, not the runner, decides when to checkpoint: any pending entry
 	// is due the moment the book asks.
 	config.Cadence = checkpoint.Config{CadenceEntries: 1, CadenceAge: time.Hour}
@@ -231,7 +268,8 @@ func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.Pr
 	if err != nil {
 		return nil, errors.Join(err, log.Close())
 	}
-	return &CLLSubstrate{logID: logID, log: log, runner: runner, indexer: indexer}, nil
+	substrate.runner, substrate.indexer = runner, indexer
+	return substrate, nil
 }
 
 func (s *CLLSubstrate) Info() SubstrateInfo {

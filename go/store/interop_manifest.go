@@ -129,7 +129,7 @@ func (b *Book) manifest(opts ManifestOptions, standard bool) ([]byte, error) {
 		derivations = append(derivations, DerivationStandardHistory)
 	}
 	manifest := map[string]any{
-		"profiles":       []any{ProfileID, ProfileIDv1},
+		"profiles":       []any{ProfileID},
 		"drafts":         []any{RequestDraft, RequestDraft01, RequestDraft02, RequestDraft03},
 		"subject_forms":  forms,
 		"derivations":    derivations,

@@ -382,7 +382,7 @@ func recordInAnsweringLog(kept RetainedPolicy, e PolicyEvidence) bool {
 func onlyPolicyDeclines(kept RetainedPolicy, request json.RawMessage, read checkedRequest, e PolicyEvidence) bool {
 	check := evidencerequest.ParseRequest(evidencerequest.Message{MediaType: evidencerequest.MediaTypeJSON, Octets: request})
 	pin, subject := check.Request.Coverage.ExpectedPin, check.Request.Subject.Kind
-	if check.Reason != "" || check.Request.Profile != evidencerequest.ProfileIDv1 || pin == "" || kept.LogID == "" ||
+	if check.Reason != "" || !separatesLimits(check.Request.Profile) || pin == "" || kept.LogID == "" ||
 		subject != read.subject || check.Request.Derivation != read.derivation {
 		return false
 	}
@@ -429,6 +429,14 @@ func provenTier(e PolicyEvidence, kind SubjectKind) (string, bool) {
 	return RelationshipIdentified, false
 }
 
+// separatesLimits reports whether a refusal under profile states a limit as
+// capacity_exceeded, so that policy_declined is a statement about policy: the
+// profile the book answers, and evidence-interop/1, under which refusals an
+// asker still holds were made.
+func separatesLimits(profile string) bool {
+	return profile == ProfileID || profile == "evidence-interop/1"
+}
+
 func readCheckedRequest(raw json.RawMessage) (checkedRequest, bool) {
 	var r struct {
 		Subject    map[string]json.RawMessage `json:"subject"`
@@ -438,7 +446,7 @@ func readCheckedRequest(raw json.RawMessage) (checkedRequest, bool) {
 	if json.Unmarshal(raw, &r) != nil || len(r.Subject) != 1 {
 		return checkedRequest{}, false
 	}
-	req := checkedRequest{derivation: r.Derivation, v1: r.Profile == evidencerequest.ProfileIDv1}
+	req := checkedRequest{derivation: r.Derivation, v1: separatesLimits(r.Profile)}
 	for k, v := range r.Subject {
 		req.subject = SubjectKind(k)
 		if req.subject == SubjectRecord && json.Unmarshal(v, &req.record) != nil {

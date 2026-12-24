@@ -64,23 +64,15 @@ func (l *countingLimiter) Allow(string, time.Time) bool {
 
 // FR-37: rate limits, request size and answer size are the responder's cost
 // policy, refused before any work; a deadline the responder cannot meet is
-// answered deadline_unmet. A limit is refused for the profile the request
-// asks for (limitReason): capacity_exceeded under evidence-interop/1, under
-// either refusal policy (ER -02 §11), and policy_declined under /0, which
-// registers no such token.
+// answered deadline_unmet. A limit is refused capacity_exceeded under either
+// refusal policy (ER -02 §11).
 func TestResponderCostPolicy(t *testing.T) {
-	for i, c := range []struct {
-		policy, profile, want string
-	}{
-		{RefusalPolicySpecific, ProfileID, ReasonPolicyDeclined},
-		{RefusalPolicySpecific, ProfileIDv1, evidencerequest.ReasonCapacityExceeded},
-		{RefusalPolicyUniform, ProfileID, ReasonPolicyDeclined},
-		{RefusalPolicyUniform, ProfileIDv1, evidencerequest.ReasonCapacityExceeded},
-	} {
+	const want = evidencerequest.ReasonCapacityExceeded
+	for i, policy := range []string{RefusalPolicySpecific, RefusalPolicyUniform} {
 		f := newFixture(t, "book-c", byte(4+i))
 		cfg := f.config(t)
 		limiter := &countingLimiter{allowed: 2}
-		cfg.Responder = ResponderPolicy{RefusalPolicy: c.policy, Limiter: limiter, MaxRequestBytes: 400, MaxAnswerItems: 2}
+		cfg.Responder = ResponderPolicy{RefusalPolicy: policy, Limiter: limiter, MaxRequestBytes: 400, MaxAnswerItems: 2}
 		book, err := Open(context.Background(), cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -91,11 +83,11 @@ func TestResponderCostPolicy(t *testing.T) {
 			mustAppend(t, book, named("peer-1", Entry{RecordType: "exchange", EpistemicType: ObservedEvent, Links: []Link{{Type: Cites, Target: half}}}))
 		}
 		pin := anchorPin(t, book)
-		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectExchange, Digest: half}, Coverage: Coverage{ExpectedPin: pin}, Profile: c.profile}), "peer-1"), c.want)
-		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Coverage: Coverage{ExpectedPin: pin}, Route: strings.Repeat("r", 400), Profile: c.profile}), "peer-1"), c.want)
+		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectExchange, Digest: half}, Coverage: Coverage{ExpectedPin: pin}}), "peer-1"), want)
+		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Coverage: Coverage{ExpectedPin: pin}, Route: strings.Repeat("r", 400)}), "peer-1"), want)
 		limiter.allowed = 0
 		before := book.Size()
-		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: Coverage{ExpectedPin: pin}, Profile: c.profile}), ""), c.want)
+		mustRefusal(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: Coverage{ExpectedPin: pin}}), ""), want)
 		if book.Size() != before {
 			t.Fatal("a declined anonymous request grew the log")
 		}

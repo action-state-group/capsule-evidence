@@ -157,23 +157,14 @@ func missingKey(leaves [][]byte, records []ForeignRecord, candidateKeys []coseke
 // what CLLSubstrate.proofSnapshot gives for a log the caller does not hold
 // as a substrate (a held log, ForeignBundle).
 func snapshotOfLeaves(at Checkpoint, leaves [][]byte) (*proofSnapshot, error) {
-	tree, err := mmr.New(nil)
+	tree, err := treeWithRoot(leaves, at.TreeSize, at.Root)
 	if err != nil {
 		return nil, err
 	}
-	for _, leaf := range leaves {
-		if _, err := tree.Append(leaf); err != nil {
-			return nil, err
-		}
+	if uint64(len(leaves)) != at.Entries {
+		return nil, fmt.Errorf("%w: %d leaves for a checkpoint of %d entries", ErrInvalid, len(leaves), at.Entries)
 	}
-	if tree.Size() != at.TreeSize {
-		return nil, fmt.Errorf("%w: the leaves make a tree of size %d, the checkpoint's is %d", ErrInvalid, tree.Size(), at.TreeSize)
-	}
-	peaks, err := tree.PeakHashesAt(at.TreeSize)
-	if err != nil {
-		return nil, err
-	}
-	if hex.EncodeToString(mmr.RootFromPeaks(peaks)) != at.Root {
+	if tree == nil {
 		return nil, fmt.Errorf("%w: the records do not recompute the checkpoint's root", ErrInvalid)
 	}
 	return &proofSnapshot{at: at, tree: tree, leaves: leaves}, nil
@@ -188,6 +179,12 @@ type foreignProofSource struct {
 
 func (s foreignProofSource) Checkpoint(ctx context.Context) ([]byte, error) {
 	return bookProofSource{snapshot: s.snapshot}.Checkpoint(ctx)
+}
+
+// LeafFormat has the producer name the log's leaf in the certificate (Bundle
+// -05).
+func (s foreignProofSource) LeafFormat(context.Context) (mmr.LeafFormat, error) {
+	return s.snapshot.logFormat()
 }
 
 func (s foreignProofSource) Leaves(ctx context.Context) ([][]byte, error) {

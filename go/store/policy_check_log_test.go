@@ -48,7 +48,7 @@ func refusalCheck(t *testing.T, pack *DisclosurePack, request Message, reply Rep
 }
 
 func pinnedCardAsk(t *testing.T, pin string) Message {
-	return requestIn(t, EvidenceRequest{Profile: ProfileIDv1, Subject: Subject{Kind: SubjectCheckpoints},
+	return requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectCheckpoints},
 		Derivation: DerivationHistoryCard2, Coverage: Coverage{ExpectedPin: pin}}, MediaTypeJSON)
 }
 

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
 
 // The request-draft conformance vectors, vendored byte for byte from
@@ -76,8 +78,8 @@ func loadCases[T any](t *testing.T, name string) []T {
 	return corpus.Cases
 }
 
-// TestRequestVectors runs every request.json case through the responder's
-// request reader, in both bindings: each must be well formed, or refused
+// TestRequestVectors runs every request.json case, which are the request
+// draft's and so name no profile, through the reader the book's is built on, in both bindings: each must be well formed, or refused
 // with exactly the stated reason. The digest of the octets fed is the
 // stated digest (the digest is over the octets as received).
 func TestRequestVectors(t *testing.T) {
@@ -100,7 +102,7 @@ func TestRequestVectors(t *testing.T) {
 				if digests[i] != "" && digestBytes(m.Octets) != digests[i] {
 					t.Fatalf("%s: digest of the octets is not the stated digest", m.MediaType)
 				}
-				got := readRequest(m)
+				got := checkedOf(evidencerequest.ParseRequest(m))
 				if c.Expect.WellFormed && got.reason != "" {
 					t.Fatalf("%s: refused %s (%s), want well formed", m.MediaType, got.reason, got.why)
 				}

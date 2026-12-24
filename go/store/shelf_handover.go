@@ -320,24 +320,17 @@ func VerifyHandover(h Handover, pinnedKey string, witnesses aacwitness.Directory
 	if uint64(len(h.Entries)) != anchor.Entries {
 		return bad("%d entries for an anchor of %d", len(h.Entries), anchor.Entries)
 	}
-	tree, err := mmr.New(nil)
+	values := make([][]byte, len(h.Entries))
+	for i, id := range h.Entries {
+		if values[i], err = decodeRecordID(id); err != nil {
+			return bad("entry %d: %v", i+1, err)
+		}
+	}
+	tree, err := treeWithRoot(values, anchor.TreeSize, anchor.Root)
 	if err != nil {
 		return HandoverResult{}, err
 	}
-	for i, id := range h.Entries {
-		value, err := decodeRecordID(id)
-		if err != nil {
-			return bad("entry %d: %v", i+1, err)
-		}
-		if _, err := tree.Append(value); err != nil {
-			return HandoverResult{}, err
-		}
-	}
-	peaks, err := tree.PeakHashesAt(anchor.TreeSize)
-	if err != nil {
-		return bad("the entries do not reach the anchor's size: %v", err)
-	}
-	if hex.EncodeToString(mmr.RootFromPeaks(peaks)) != anchor.Root {
+	if tree == nil {
 		return bad("the entries do not recompute the anchor's root")
 	}
 	// Every entry after the marker has its document.

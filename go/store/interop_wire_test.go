@@ -69,21 +69,24 @@ func duplicateFirstKey(m []byte) []byte {
 }
 
 // The record artifact and its CLL material check out under the profile's
-// procedure, including the consistency proof once the anchor extends an
-// earlier checkpoint, and fail when any proof octet changes.
+// procedure, the consistency proof inside an anchor that extends an earlier
+// checkpoint included, and fail when any proof octet changes.
 func TestRecordMaterialProvesTheArtifact(t *testing.T) {
 	book, records := linkedBookOf(t, "peer-1")
 	anchorPin(t, book)
 	mustAppend(t, book, observation("later", "z"))
 	pin := anchorPin(t, book)
 	e := mustEnvelope(t, respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectRecord, Digest: records[2].RecordID}, Coverage: Coverage{ExpectedPin: pin}}), "peer-1"))
-	if len(e.Verification) != 3 || e.Verification[2].Kind != KindCLLConsistencyProof {
-		t.Fatalf("an anchor extending an earlier checkpoint carries its consistency proof: %+v", e.Verification)
+	if len(e.Verification) != 2 {
+		t.Fatalf("a record answer carries its checkpoint and its inclusion proof: %+v", e.Verification)
+	}
+	if cp, err := readAnswerCheckpoint(e.VerificationContent[0], checkpointKeyID(1)); err != nil || cp.prevSize == 0 {
+		t.Fatalf("the anchor does not extend an earlier checkpoint: %+v, %v", cp, err)
 	}
 	if _, err := verifyRecordInclusion(e, checkpointKeyID(1)); err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i < 3; i++ {
+	for i := range 2 {
 		tampered := e
 		tampered.VerificationContent = slices.Clone(e.VerificationContent)
 		item := slices.Clone(e.VerificationContent[i])

@@ -51,7 +51,7 @@ type builtArtifact struct {
 	// policy_declined.
 	declined bool
 	// overLimit: the answer would carry more items than the cost policy
-	// allows; it is refused for a limit (limitReason).
+	// allows; it is refused capacity_exceeded.
 	overLimit bool
 	// payloadRefusal: a record_payload/1 answer is refused (payloadClosed,
 	// payloadNoAnswer, payloadNotHeld; payloadReason).
