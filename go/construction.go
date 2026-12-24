@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 )
 
 const (
@@ -111,6 +113,9 @@ func BuildComposition(input Input, members ...SlotMember) (BuiltPayload, error) 
 		member := slotted.member
 		if !hexDigestPattern.MatchString(member.capsuleID) {
 			return BuiltPayload{}, fmt.Errorf("composition %s member has malformed Capsule ID", slotted.slot)
+		}
+		if err := canonical.CheckJSONText(member.json); err != nil {
+			return BuiltPayload{}, fmt.Errorf("composition %s member: %w", slotted.slot, err)
 		}
 		verified, err := VerifyCapsule(member.json)
 		if err != nil || verified.CapsuleID == nil || *verified.CapsuleID != member.capsuleID {
