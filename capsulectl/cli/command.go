@@ -290,6 +290,7 @@ func Hint(class error, message string) error { return &hintError{class: class, m
 // capabilities only; each is a built-in verb of capsulectl).
 const (
 	actionProfileList = "profile list"
+	actionProfileShow = "profile show"
 	actionPluginLs    = "plugin ls"
 	actionStoreInit   = "store init"
 	actionHelp        = "help"

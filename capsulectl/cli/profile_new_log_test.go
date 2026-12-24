@@ -191,18 +191,19 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 // another run changed NAME before that, the command says so: the store the
 // plugin made is not this run's.
 func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
-	const change, fail, unsynced = "change", "fail", "unsynced"
-	find := "Find the profile that names another-log with `capsulectl profile list` and run `capsulectl store init` on that one"
+	const change, fail, unsynced, unreadable = "change", "fail", "unsynced", "unreadable"
+	find := "which one has log_id another-log and the data directory "
 	for name, tc := range map[string]struct {
-		want    string
-		actions []string
-		does    []string
+		want, find string
+		actions    []string
+		does       []string
 	}{
 		"ok":                 {},
-		"changed":            {find, []string{actionProfileList, actionStoreInit}, []string{change}},
-		"failed":             {"run `capsulectl store init --profile test`", []string{actionStoreInit}, []string{fail}},
-		"changed and failed": {find, []string{actionProfileList, actionStoreInit}, []string{change, fail}},
-		"not synced":         {find, []string{actionProfileList, actionStoreInit}, []string{unsynced}},
+		"changed":            {"was changed meanwhile, so it is not certain", find, findNewLogActions, []string{change}},
+		"failed":             {"run `capsulectl store init --profile test`", "", []string{actionStoreInit}, []string{fail}},
+		"changed and failed": {"was changed meanwhile, so it is not certain", find, findNewLogActions, []string{change, fail}},
+		"unreadable":         {"could not be read again, so it is not certain", find, findNewLogActions, []string{unreadable}},
+		"not synced":         {"store was not created either", find, findNewLogActions, []string{unsynced}},
 	} {
 		does := tc.does
 		retireOn(t, "2026-12-24")
@@ -216,6 +217,9 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 			"echo \"$*\" > '" + ran + "'\n"
 		if slices.Contains(does, change) {
 			script += "umask 077; sed 's/another-log/third-log/' '" + path + "' > '" + path + ".tmp' && mv '" + path + ".tmp' '" + path + "'\n"
+		}
+		if slices.Contains(does, unreadable) {
+			script += "chmod 644 '" + path + "'\n"
 		}
 		if slices.Contains(does, fail) {
 			script += "exit 5\n"
@@ -240,6 +244,7 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 		// What the person reads, not only what the error holds.
 		assert.Contains(t, SafeError(err), "was retired as "+p.Name+"-retired-20261224")
 		assert.Contains(t, SafeError(err), tc.want, name)
+		assert.Contains(t, SafeError(err), tc.find, name)
 		assert.Equal(t, tc.actions, hintActions(err), name)
 	}
 }

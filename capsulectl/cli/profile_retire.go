@@ -89,21 +89,26 @@ func initPluginLog(c *cobra.Command, p Profile, retired string) error {
 	c.SetOut(&bytes.Buffer{})
 	defer c.SetOut(out)
 	failed := ForwardToPlugin(c, p.LogOwner(), []string{"store", "init", "--profile=" + p.Name})
-	done := "profile " + p.Name + " was retired as " + retired + " and named the new log " + p.LogID + ", but that log's store was not created: "
+	text := "profile " + p.Name + " was retired as " + retired + " and named the new log " + p.LogID + ", but "
 	now, err := LoadProfile(p.Name)
-	if err != nil || now.LogID != p.LogID || now.Connection.Database != p.Connection.Database {
-		return HintActions(errRetireUnfinished, done+"profile "+p.Name+" no longer names it. "+findNewLog(p), actionProfileList, actionStoreInit)
-	}
-	if failed != nil {
-		return HintActions(errRetireUnfinished, done+"the capsulectl-"+p.LogOwner()+" plugin failed; run `capsulectl store init --profile "+p.Name+"`", actionStoreInit)
+	switch {
+	case err != nil:
+		return HintActions(errRetireUnfinished, text+"profile "+p.Name+" could not be read again, so it is not certain that log's store was created. "+findNewLog(p), findNewLogActions...)
+	case now.LogID != p.LogID || now.Connection.Database != p.Connection.Database:
+		return HintActions(errRetireUnfinished, text+"profile "+p.Name+" was changed meanwhile, so it is not certain that log's store was created. "+findNewLog(p), findNewLogActions...)
+	case failed != nil:
+		return HintActions(errRetireUnfinished, text+"the capsulectl-"+p.LogOwner()+" plugin failed to create that log's store; run `capsulectl store init --profile "+p.Name+"`", actionStoreInit)
 	}
 	return nil
 }
 
 // findNewLog tells how to finish when NAME may not be the new log's profile.
+// `profile list` gives only names, so the profile is confirmed by its settings.
 func findNewLog(p Profile) string {
-	return "Find the profile that names " + p.LogID + " with `capsulectl profile list` and run `capsulectl store init` on that one"
+	return "See the names with `capsulectl profile list`, confirm with `capsulectl profile show NAME` which one has log_id " + p.LogID + " and the data directory " + p.Connection.Database + ", and run `capsulectl store init --profile NAME` on that one"
 }
+
+var findNewLogActions = []string{actionProfileList, actionProfileShow, actionStoreInit}
 
 // newLogProfile is p with a new log: its id, and a free data directory beside
 // the old one.
@@ -290,9 +295,9 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 		if replaced := (errReplaced{}); errors.As(err, &replaced) {
 			text := fmt.Sprintf("profile %s was retired as %s and %s now names the new log %s, but that change may not survive a power loss. ", name, retired, name, newLog)
 			if pluginLog != nil {
-				return nil, nil, HintActions(errRetireUnfinished, text+"That log's store was not created either. "+findNewLog(next), actionProfileList, actionStoreInit)
+				return nil, nil, HintActions(errRetireUnfinished, text+"That log's store was not created either. "+findNewLog(next), findNewLogActions...)
 			}
-			return nil, nil, HintActions(errRetireUnfinished, text+"Check both with `capsulectl profile list`", actionProfileList)
+			return nil, nil, HintActions(errRetireUnfinished, text+"Check each with `capsulectl profile show NAME`", actionProfileShow)
 		}
 		if moveTo != "" {
 			if back := retireRename(moveTo, data); back != nil {
