@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
 
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
@@ -25,16 +26,21 @@ var logFormats = []mmr.LeafFormat{logFormatNew, logFormatOlder}
 // olderLogDetail is why a book on a log in the older format refuses a request.
 const olderLogDetail = "this book's log uses the older log format, which " + ProfileID + " does not support; a book on a new log answers it"
 
+// ErrOlderLog is returned for what only a log in the newer format has: a
+// manifest, or a history card made under the profile. The log, its records
+// and its checkpoints stay usable.
+var ErrOlderLog = errors.New(olderLogDetail)
+
 // formatOfLog is the format of the log in store, read from its first leaf as
 // CLL's runner reads it, and whether the log has an indexed entry. A log
-// with none has signed nothing, so a runner starts it in logFormatNew.
-func formatOfLog(ctx context.Context, store cll.Backend) (format mmr.LeafFormat, indexed bool, err error) {
+// with none has signed nothing, so its runner starts it in start.
+func formatOfLog(ctx context.Context, store cll.Backend, start mmr.LeafFormat) (format mmr.LeafFormat, indexed bool, err error) {
 	state, err := store.LoadCLL(ctx)
 	if err != nil {
 		return "", false, err
 	}
 	if len(state.Nodes) == 0 {
-		return logFormatNew, false, nil
+		return start, false, nil
 	}
 	entries, err := store.ScanEntries(ctx, 0, 1)
 	if err != nil {

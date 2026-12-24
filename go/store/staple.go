@@ -65,6 +65,11 @@ func (b *Book) Staple(ctx context.Context, derivation string) (Staple, error) {
 	if derivation != DerivationHistoryCard2 {
 		return Staple{}, fmt.Errorf("%w: a book staples %s, not %q", ErrInvalid, DerivationHistoryCard2, derivation)
 	}
+	if older, err := b.onOlderLog(ctx); err != nil {
+		return Staple{}, err
+	} else if older {
+		return Staple{}, fmt.Errorf("%w: no %s to attach", ErrOlderLog, derivation)
+	}
 	checkpoint, err := b.Checkpoint(ctx)
 	if err != nil {
 		return Staple{}, err

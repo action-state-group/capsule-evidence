@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -132,7 +133,7 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	}
 	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
 	// Built once here to refuse bad options; each call builds it again.
-	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil {
+	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
 		return nil, err
 	}
 	version := opts.ServerVersion
@@ -213,7 +214,11 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			map[string]any{"supported": []any{MCPProtocolVersion}, "requested": version})
 	}
 	if method == "tools/list" {
-		return s.result(id, map[string]any{"tools": mcpTools, "ttlMs": mcpListTTL, "cacheScope": "public"})
+		tools := mcpTools
+		if _, err := s.book.carriageManifest(s.manifest, s.policy); errors.Is(err, ErrOlderLog) {
+			tools = []any{} // the book answers under no profile (P-75)
+		}
+		return s.result(id, map[string]any{"tools": tools, "ttlMs": mcpListTTL, "cacheScope": "public"})
 	}
 	name, _ := params["name"].(string)
 	arguments := map[string]any{}
@@ -230,6 +235,9 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			return mcpError(id, mcpInvalidParams, "evidence_manifest takes no arguments", nil)
 		}
 		manifest, err := s.book.carriageManifest(s.manifest, s.policy)
+		if errors.Is(err, ErrOlderLog) {
+			return mcpError(id, mcpInvalidParams, "no evidence_manifest: "+olderLogDetail, nil)
+		}
 		if err != nil {
 			return mcpError(id, mcpInternalError, "internal error", nil)
 		}

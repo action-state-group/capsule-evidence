@@ -12,6 +12,7 @@ import pytest
 
 import capsule_evidence_store as eb
 from agent_action_capsule import evidence_request as er
+from agent_action_capsule.canonical import jcs
 from capsule_evidence_store import shelf
 from capsule_evidence_store._cll import LOG_FORMAT_NEW, LOG_FORMAT_OLDER, CLLSubstrate, format_of, read_checkpoint
 from capsule_evidence_store.signer import Ed25519Signer, EvidenceSigner
@@ -208,3 +209,46 @@ def test_a_record_payload_answer_is_checked_against_the_record(payload, outcome,
     statement = exchanged(LOG_FORMAT_NEW, answer, derivation=er.DERIVATION_RECORD_PAYLOAD)
     assert statement["outcome"] == (eb.OUTCOME_ARTIFACT_FAILED if short else outcome), statement
     assert "not_checked" not in statement
+
+
+@pytest.mark.parametrize("derivation", [None, eb.DERIVATION_HISTORY_CARD, eb.DERIVATION_HISTORY_CARD_2])
+@pytest.mark.parametrize("log_format", FORMATS)
+def test_a_history_answer_over_an_older_log_fails(log_format, derivation):
+    """Its checkpoints are signed and chained, and in the older claim form."""
+    responder, requester = open_book(MemoryStore(), log_format), open_book(MemoryStore())
+    grow(responder)
+    sent = requester.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1), derivation=derivation))
+    responder._substrate._format = LOG_FORMAT_NEW  # a responder that answers although its log is older
+    reply = responder.respond(eb.Message(sent.octets), eb.RespondOptions())[0]
+    statement = requester.record_response(sent.record_id, reply.message, eb.ResponderKeys(
+        responder.key_id, responder.checkpoints()[-1].key_id)).header.statement
+    if log_format == LOG_FORMAT_NEW:
+        assert statement["outcome"] == eb.OUTCOME_ARTIFACT, statement
+    else:
+        assert statement["outcome"] == eb.OUTCOME_ARTIFACT_FAILED and any(
+            why in statement["failure"] for why in ("not in the form of CLL -04", "fails checkpoint_invalid")), statement
+
+
+def test_a_book_on_an_older_log_says_why_it_attaches_no_card():
+    older = open_book(MemoryStore(), LOG_FORMAT_OLDER)
+    grow(older)
+    with pytest.raises(eb.InvalidError, match="older log format.*a book on a new log"):
+        eb.staple(older, eb.DERIVATION_HISTORY_CARD_2)
+
+
+@pytest.mark.parametrize("signed,carried,ok", [
+    (None, None, True), ("a" * 64, "a" * 64, True), (None, "a" * 64, False), ("a" * 64, None, False), ("a" * 64, "b" * 64, False)])
+def test_a_refusals_policy_digest_is_signed(signed, carried, ok):
+    """Under the profile the signature covers a policy_digest the refusal carries (profile §6.3)."""
+    book = open_book(MemoryStore())
+    sent = book.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1)))
+    refusal = {"request_digest": hashlib.sha256(sent.octets).hexdigest(), "reason": "policy_declined",
+               "issued_at": "2026-12-23T00:00:00Z", "key_id": KEY.public_key().hex()}
+    body = {k: refusal[k] for k in ("request_digest", "reason", "issued_at")} | ({"policy_digest": signed} if signed else {})
+    refusal |= {"sig": KEY.sign(jcs(body)).hex()} | ({"policy_digest": carried} if carried else {})
+    message, keys = eb.Message(jcs(refusal), eb.MEDIA_TYPE_JSON), eb.ResponderKeys(refusal["key_id"], refusal["key_id"])
+    if ok:
+        assert book.record_response(sent.record_id, message, keys).header.statement["outcome"] == eb.OUTCOME_REFUSAL
+    else:
+        with pytest.raises(eb.InvalidError, match="signature"):
+            book.record_response(sent.record_id, message, keys)

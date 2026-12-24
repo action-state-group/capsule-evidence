@@ -49,7 +49,9 @@ type CLLSubstrate struct {
 	// treeLoads counts MMR restores, so a test can see that one bundle
 	// restores the tree once.
 	treeLoads int
-	// format is the log's format once it has an indexed entry (logFormat).
+	// start is the format a log with no entry is started in; format is the
+	// log's own once it has an indexed entry (logFormat).
+	start    mmr.LeafFormat
 	formatMu sync.Mutex
 	format   mmr.LeafFormat
 }
@@ -228,7 +230,7 @@ func (s *CLLSubstrate) logFormat(ctx context.Context) (mmr.LeafFormat, error) {
 	if s.format != "" {
 		return s.format, nil
 	}
-	format, indexed, err := formatOfLog(ctx, s.log)
+	format, indexed, err := formatOfLog(ctx, s.log, s.start)
 	if err == nil && indexed {
 		s.format = format
 	}
@@ -258,6 +260,7 @@ func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.Pr
 // run makes the substrate's runners, which start a log with no entry in
 // format and continue any other in its own.
 func (s *CLLSubstrate) run(key *checkpoint.Ed25519Signer, format mmr.LeafFormat, witnessIDs []string) error {
+	s.start = format
 	signer := &formatSigner{key, s.logFormat}
 	config := checkpoint.DefaultRunnerConfig(s.logID)
 	config.LeafFormat = format

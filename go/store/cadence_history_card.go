@@ -76,6 +76,12 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 	if err != nil {
 		return Staple{}, err
 	}
+	// The card is an answer under the profile, over the cadence's own log.
+	if format, err := c.log.logFormat(ctx); err != nil {
+		return Staple{}, err
+	} else if format == logFormatOlder {
+		return Staple{}, fmt.Errorf("the cadence log %s: %w", c.cfg.LogID, ErrOlderLog)
+	}
 	// Tick i (from 1) is position i-1 of the cadence's checkpoint stream.
 	positions := evidencerequest.HistoryPositions(n-1, uint64(window))
 	sampled := make([]Checkpoint, len(positions))

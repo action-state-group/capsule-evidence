@@ -182,7 +182,7 @@ func payloadReason(refusal int, view *bookView, req EvidenceRequest, g gate, now
 // signature, request and anchor_match: the checkpoint is the anchor, signed
 // by the pinned checkpoint key; the preimage is the subject and is included
 // under it; the preimage binds exactly one header, carried inline or, when
-// it only commits it, in the material; that header is the one the requester
+// it only commits it, in the material, and never both; that header is the one the requester
 // holds, when it holds one (canonical bytes); it names exactly one payload;
 // and the artifact is that payload. It returns the anchor's checkpoint
 // statement.
@@ -243,8 +243,9 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 
 // boundHeader is the one header the preimage binds, in canonical bytes:
 // the one it carries, or, when it only commits one, the header carried in
-// the material, which must be the one committed. A carried header that is
-// not the preimage's own is refused.
+// the material, which must be the one committed. A header carried in the
+// material beside one the preimage carries is refused, even when they are the
+// same (profile §6.2.3).
 func boundHeader(preimage, carried []byte) ([]byte, error) {
 	inlined, inline, err := inlineHeader(preimage)
 	if err != nil {
@@ -259,10 +260,7 @@ func boundHeader(preimage, carried []byte) ([]byte, error) {
 			return nil, err
 		}
 	} else if carried != nil {
-		other, err := canonicalJSON(json.RawMessage(carried))
-		if err != nil || !bytes.Equal(other, inlined) {
-			return nil, errors.New("the material carries a header other than the one the record carries")
-		}
+		return nil, errors.New("the material carries a header beside the one the record carries")
 	}
 	return header, capsuleBindsHeader(preimage, header)
 }

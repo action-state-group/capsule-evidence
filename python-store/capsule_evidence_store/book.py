@@ -1897,7 +1897,8 @@ def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list
         r = parsed.refusal
         if r.request_digest != sent.digest or r.key_id != keys.signer:
             raise InvalidError("refusal is not for this request under the pinned responder key")
-        if not verify_refusal_offline(r):
+        # Which members the signature covers follows from the profile asked for (profile §6.3).
+        if not verify_refusal_offline(r, profile=sent.request.profile or None):
             raise InvalidError("refusal signature does not verify")
         statement["outcome"] = OUTCOME_REFUSAL if refusal_conforming(r) else OUTCOME_REFUSAL_NONCONFORMING
         if r.reason:
@@ -2039,12 +2040,16 @@ def _json_object(octets: bytes) -> dict:
 
 
 def _signed_checkpoint(statement: bytes, pinned: str) -> Checkpoint:
+    """The checkpoint an answer carries: signed under the pinned key and in
+    the -04 claim form, the only one the profile has (§6.2.1 step 7)."""
     try:
         cp = read_checkpoint(statement)
     except InvalidError as exc:
         raise InvalidError(f"anchor_inclusion: {exc}") from None
     if not pinned or cp.key_id != pinned:
         raise InvalidError(f"anchor_inclusion: checkpoint is signed by {cp.key_id}, not the pinned key")
+    if cp.form != "-04":
+        raise InvalidError("anchor_inclusion: the checkpoint is not in the form of CLL -04")
     return cp
 
 

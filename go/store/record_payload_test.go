@@ -339,6 +339,12 @@ func TestACallerSealedRecordsPayload(t *testing.T) {
 	notChecked, _, err := verifyRecordPayload(*parsed.Envelope, pb.keys.Checkpoint, nil)
 	require.NoError(t, err)
 	assert.Empty(t, notChecked)
+	// Carrying the same header beside it is refused (profile §6.2.3).
+	twice := *parsed.Envelope
+	twice.Verification = append(slices.Clone(twice.Verification), VerificationEntry{Kind: KindRecordHeader, Digest: digestBytes(pb.headerOf(t, sealed))})
+	twice.VerificationContent = append(slices.Clone(twice.VerificationContent), pb.headerOf(t, sealed))
+	_, _, err = verifyRecordPayload(twice, pb.keys.Checkpoint, nil)
+	assert.ErrorContains(t, err, "beside the one the record carries")
 
 	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, identified.RecordID, MediaTypeJSON), pb.open("", sealed.RecordID, identified.RecordID)), ReasonNotAuthorized)
 }

@@ -135,6 +135,19 @@ func isJSONObject(raw json.RawMessage) bool {
 	return err == nil && object
 }
 
+// recordedNonce is the nonce of the request in a request record's statement,
+// or "". It is read by its exact member name: a struct would also take, or
+// fail on, an extension member named in another case.
+func recordedNonce(statement json.RawMessage) string {
+	var members, request map[string]json.RawMessage
+	var nonce string
+	if json.Unmarshal(statement, &members) != nil || json.Unmarshal(members["request"], &request) != nil ||
+		json.Unmarshal(request["nonce"], &nonce) != nil {
+		return ""
+	}
+	return nonce
+}
+
 // recordRequest commits statement, whose request octets are as transmitted,
 // refusing a nonce this book already used.
 func (b *Book) recordRequest(ctx context.Context, statement RequestStatement, nonce string) (SentRequest, error) {
@@ -160,12 +173,7 @@ func (b *Book) recordRequest(ctx context.Context, statement RequestStatement, no
 		}
 		// Read as recorded: a request in a form no longer read still used its
 		// nonce.
-		var prior struct {
-			Request struct {
-				Nonce string `json:"nonce"`
-			} `json:"request"`
-		}
-		if err := json.Unmarshal(r.Header.Statement, &prior); err == nil && prior.Request.Nonce == nonce {
+		if recordedNonce(r.Header.Statement) == nonce {
 			return SentRequest{}, fmt.Errorf("%w: nonce already used by request %s", ErrInvalid, id)
 		}
 	}
@@ -322,7 +330,9 @@ func verifyReply(sent sentRequest, parsed Reply, keys ResponderKeys, carried []j
 		if r.RequestDigest != sent.digest || r.KeyID != keys.Signer {
 			return ResponseStatement{}, fmt.Errorf("%w: refusal is not for this request under the pinned responder key", ErrInvalid)
 		}
-		if err := r.Verify(); err != nil {
+		// Which members the signature covers follows from the profile asked for
+		// (profile §6.3).
+		if err := r.VerifyUnder(sent.request.Profile); err != nil {
 			return ResponseStatement{}, err
 		}
 		statement.Outcome, statement.Reason = OutcomeRefusal, r.Reason

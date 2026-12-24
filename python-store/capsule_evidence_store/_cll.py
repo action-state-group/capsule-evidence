@@ -66,6 +66,8 @@ class Checkpoint:
     peaks: tuple[bytes, ...] = field(default=(), repr=False)
     prev_peaks: tuple[bytes, ...] = field(default=(), repr=False)
     kind: str = SUBSTRATE_KIND_CLL
+    #: The claim form of its commitments, "-01" or "-04".
+    form: str = ""
 
     def covers(self, seq: int) -> bool:
         return 1 <= seq <= self.entries
@@ -374,7 +376,7 @@ def _read(statement: bytes) -> Checkpoint:
     return Checkpoint(
         log_id=cwt[1], id=f"{root.hex()}:{log_size}", entries=_leaf_count(log_size), root=root.hex(),
         tree_size=log_size, key_id=kid.hex(), issued_at_ns=issued, statement=bytes(statement), prev_size=prev_size,
-        peaks=tuple(peaks), prev_peaks=tuple(prev_peaks),
+        peaks=tuple(peaks), prev_peaks=tuple(prev_peaks), form=form,
     )
 
 

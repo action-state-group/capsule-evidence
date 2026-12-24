@@ -40,8 +40,9 @@ type ManifestOptions struct {
 // answers. standard_history/1 is listed only when the book serves it and the
 // disclosure policy it holds, if any, does not switch it off. The MCP and
 // A2A carriages also apply their own SharePolicy, which a held policy
-// overrides, as in Respond. A book on a log in the older format lists no
-// profile, since it answers under none.
+// overrides, as in Respond. A book on a log in the older format answers under
+// no profile, and a manifest lists at least one (§11.4.2), so it has none:
+// ErrOlderLog.
 func (b *Book) Manifest(opts ManifestOptions) ([]byte, error) {
 	if err := b.load(context.Background()); err != nil {
 		return nil, err
@@ -73,7 +74,8 @@ func (b *Book) listsStandardHistory(share SharePolicy) (bool, error) {
 }
 
 // carriageManifest is the manifest a carriage that answers with share serves
-// now.
+// now. On a log in the older format it is ErrOlderLog: a carriage then
+// advertises nothing and still carries the book's signed refusals.
 func (b *Book) carriageManifest(opts ManifestOptions, share SharePolicy) ([]byte, error) {
 	standard, err := b.listsStandardHistory(share)
 	if err != nil {
@@ -129,15 +131,13 @@ func (b *Book) manifest(opts ManifestOptions, standard bool) ([]byte, error) {
 	if standard {
 		derivations = append(derivations, DerivationStandardHistory)
 	}
-	// A book on a log in the older format answers under no profile (P-75).
-	profiles := []any{ProfileID}
 	if older, err := b.onOlderLog(context.Background()); err != nil {
 		return nil, err
 	} else if older {
-		profiles = []any{}
+		return nil, ErrOlderLog
 	}
 	manifest := map[string]any{
-		"profiles":       profiles,
+		"profiles":       []any{ProfileID},
 		"drafts":         []any{RequestDraft, RequestDraft01, RequestDraft02, RequestDraft03},
 		"subject_forms":  forms,
 		"derivations":    derivations,

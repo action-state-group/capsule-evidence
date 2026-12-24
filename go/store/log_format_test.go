@@ -46,14 +46,16 @@ func (f *bookFixture) openIn(t *testing.T, format mmr.LeafFormat) *Book {
 // One log has one format, set when it starts (profile P-75). A book on a log
 // in the older one keeps working, checkpoints and Bundles included, and says
 // that it answers no request under the profile: neither as a request that is
-// malformed for another reason nor by listing the profile.
+// malformed for another reason, nor by a manifest or a card.
 func TestABookOnAnOlderLog(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "older", 61)
 	first := f.openIn(t, logFormatOlder)
 	mustAppend(t, first, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
-	_, err := first.Checkpoint(ctx)
+	cp, err := first.Checkpoint(ctx)
 	require.NoError(t, err)
+	_, err = evidencerequest.DecodeCLLCheckpoint(cp.Statement)
+	require.Error(t, err, "the claims are in the older form from the first checkpoint on")
 	require.NoError(t, first.Release())
 
 	book := f.open(t) // as this version opens any book
@@ -83,18 +85,106 @@ func TestABookOnAnOlderLog(t *testing.T) {
 			assert.NotContains(t, refusal.Detail, "names no profile")
 		}
 	}
-	assert.Empty(t, manifestProfiles(t, book))
-
-	assert.Equal(t, []string{ProfileID}, manifestProfiles(t, newFixture(t, "new", 62).open(t)))
+	findings, err := book.Doctor(ctx, DoctorOptions{Policy: DefaultSharePolicy()})
+	require.NoError(t, err)
+	views := 0
+	for _, finding := range findings {
+		if finding.Check == DoctorStrangerView || finding.Check == DoctorIdentifiedView {
+			views++
+			assert.Equal(t, "refusals only: "+olderLogDetail, finding.Detail)
+		}
+	}
+	assert.Equal(t, 2, views)
+	_, err = book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}})
+	require.ErrorIs(t, err, ErrOlderLog)
+	_, err = book.Staple(ctx, DerivationHistoryCard2)
+	require.ErrorIs(t, err, ErrOlderLog)
 }
 
-func manifestProfiles(t *testing.T, book *Book) []string {
-	t.Helper()
-	data, err := book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}})
+// A carriage of a book on an older log advertises nothing, and still carries
+// the refusal that says why.
+func TestCarriagesOfABookOnAnOlderLog(t *testing.T) {
+	book := newFixture(t, "older", 63).openIn(t, logFormatOlder)
+	mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
+	_, err := book.Checkpoint(context.Background())
 	require.NoError(t, err)
-	var manifest struct {
-		Profiles []string `json:"profiles"`
+	request := Message{Octets: []byte(`{"coverage":{"min_freshness":1},"profile":"` + ProfileID + `","subject":{"checkpoints":null}}`), MediaType: MediaTypeJSON}
+
+	server := mcpServer(t, book, DefaultSharePolicy())
+	listed := mcpCall(t, server, "tools/list", map[string]any{"_meta": mcpMeta}, "")
+	assert.Equal(t, []any{}, listed["result"].(map[string]any)["tools"])
+	called := mcpCall(t, server, "tools/call", map[string]any{"name": MCPToolManifest, "_meta": mcpMeta}, "")
+	assert.Contains(t, called["error"].(map[string]any)["message"], olderLogDetail)
+	assert.Contains(t, mustRefusal(t, mcpReply(t, server, request, ""), ReasonRequestMalformed).Detail, olderLogDetail)
+
+	agent, err := book.A2A(A2AOptions{Manifest: ManifestOptions{Bindings: a2aBindings}, Policy: DefaultSharePolicy(), Name: "n", URL: "https://example.test/a2a"})
+	require.NoError(t, err)
+	var card struct {
+		Capabilities struct {
+			Extensions []any `json:"extensions"`
+		} `json:"capabilities"`
 	}
-	require.NoError(t, json.Unmarshal(data, &manifest))
-	return manifest.Profiles
+	require.NoError(t, json.Unmarshal(agent.AgentCard(), &card))
+	assert.Equal(t, []any{}, card.Capabilities.Extensions)
+	assert.Contains(t, mustRefusal(t, a2aReply(t, agent, request, ""), ReasonRequestMalformed).Detail, olderLogDetail)
+}
+
+// A cadence card is an answer under the profile, so a cadence whose log is
+// older makes none.
+func TestACadenceOnAnOlderLogMakesNoCard(t *testing.T) {
+	ctx := context.Background()
+	fixture := newShelfFixture(t)
+	shelf := fixture.open(t)
+	c, _ := newCadence(t, shelf)
+	key, err := checkpoint.NewEd25519Signer(fixture.cfg.CheckpointKey)
+	require.NoError(t, err)
+	require.NoError(t, c.log.run(key, logFormatOlder, nil))
+	book := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, book, observation("a", "one"))
+	mustTick(t, c, tickTime)
+	_, err = c.HistoryCard2(ctx, 0, 0)
+	require.ErrorIs(t, err, ErrOlderLog)
+	require.ErrorContains(t, err, "the cadence log")
+}
+
+// Under the profile a refusal's signature covers a policy_digest it carries
+// (profile §6.3), so one added, dropped or replaced after signing fails.
+func TestARefusalsPolicyDigestIsSigned(t *testing.T) {
+	ctx := context.Background()
+	responder, asker := newFixture(t, "responder", 64).open(t), newFixture(t, "asker", 65).open(t)
+	keys := ResponderKeys{Signer: KeyID(responder.signer), Checkpoint: KeyID(responder.signer)}
+	digest, other := digestBytes([]byte("policy")), digestBytes([]byte("another"))
+	for name, tc := range map[string]struct {
+		signed, sent string
+		ok           bool
+	}{"none": {"", "", true}, "signed": {digest, digest, true}, "added": {"", digest, false}, "dropped": {digest, "", false}, "replaced": {digest, other, false}} {
+		t.Run(name, func(t *testing.T) {
+			sent, err := asker.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: fresh()}, "x")
+			require.NoError(t, err)
+			refusal, err := Refusal{RequestDigest: sent.Digest, Reason: ReasonPolicyDeclined, IssuedAt: "2026-12-23T00:00:00Z",
+				KeyID: keys.Signer, PolicyDigest: tc.signed}.SignUnder(ctx, responder.signer, ProfileID)
+			require.NoError(t, err)
+			refusal.PolicyDigest = tc.sent
+			reply, err := evidencerequest.EncodeReply(MediaTypeJSON, nil, &refusal)
+			require.NoError(t, err)
+			_, err = asker.RecordResponse(ctx, sent.RecordID, reply.Message, keys)
+			if tc.ok {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrInvalid)
+			}
+		})
+	}
+}
+
+// A nonce is read by its exact member name, whatever an extension member
+// spells almost like it holds.
+func TestARecordedNonceIsReadByItsExactName(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "asker", 66).open(t)
+	sent := []byte(`{"Nonce":1,"coverage":{"min_freshness":1},"nonce":"used","profile":"` + ProfileID + `","subject":{"checkpoints":null}}`)
+	_, err := book.recordRequest(ctx, RequestStatement{Request: sent}, "used")
+	require.NoError(t, err)
+	_, err = book.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: fresh(), Nonce: "used"}, "x")
+	require.ErrorContains(t, err, "nonce already used")
 }

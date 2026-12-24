@@ -20,8 +20,8 @@ from dataclasses import dataclass
 
 from agent_action_capsule.evidence_request import VerificationError
 
-from ._cll import read_checkpoint
-from .book import _verify_checkpoint_chain, check_history_card_2
+from ._cll import LOG_FORMAT_OLDER, read_checkpoint
+from .book import OLDER_LOG_DETAIL, _verify_checkpoint_chain, check_history_card_2
 from .errors import BookError, InvalidError
 from .request import (
     DERIVATION_HISTORY_CARD,
@@ -162,6 +162,8 @@ def staple(book, derivation: str) -> Staple:
 
     if derivation != DERIVATION_HISTORY_CARD_2:
         raise InvalidError(f"a book staples {DERIVATION_HISTORY_CARD_2}, not {derivation!r}")
+    if book._substrate.log_format == LOG_FORMAT_OLDER:
+        raise InvalidError(f"no {derivation} to attach: {OLDER_LOG_DETAIL}")
     checkpoint = book.checkpoint()
     request = Message(encode_request(EvidenceRequest(
         Subject("checkpoints"), Coverage(expected_pin=checkpoint.anchor_digest), derivation=derivation,
