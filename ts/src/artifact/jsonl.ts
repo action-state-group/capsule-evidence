@@ -10,7 +10,10 @@
 // put and purge are durable on return, and a failed sync is thrown: put syncs
 // the file, also when it already holds the record; init syncs the directory of
 // the file; purge syncs the rewritten file before the rename and the directory
-// after it (not on Windows, which opens no directory). The index is in memory.
+// after it; put also syncs the directory if this store has not yet done so.
+// Node's sync is F_FULLFSYNC on macOS, falling back to fsync. Windows opens no
+// directory to sync, so there a power loss can still undo a new file or a
+// purge's rename. The index is in memory.
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -278,6 +281,8 @@ export class JsonlArtifactStore implements IndexStore {
   // The index extension's declaration lives only in this store: a JSONL file
   // stores records and nothing else.
   private lookup = new MemoryIndex();
+  // Whether the file's directory entry is known to be on the device.
+  private directorySynced = false;
 
   public constructor(
     private readonly filePath: string,
@@ -295,7 +300,14 @@ export class JsonlArtifactStore implements IndexStore {
       fs.writeFileSync(this.filePath, "");
     }
     // Also for a file already there: an earlier sync may have failed.
+    this.directorySynced = false;
+    this.syncDirectory();
+  }
+
+  private syncDirectory(): void {
+    if (this.directorySynced) return;
     syncDirectoryOf(this.filePath);
+    this.directorySynced = true;
   }
 
   /** Persists an immutable record atomically, accepting byte-identical retries. */
@@ -320,7 +332,10 @@ export class JsonlArtifactStore implements IndexStore {
         if (a.state === "purged")
           throw new ArtifactError("purged", "originals were purged");
       // Held is not yet synced: an earlier put may have failed to.
-      syncPath(this.filePath, "r+");
+      // Read only, so a read-only file still confirms it; Windows syncs only a
+      // handle open for writing.
+      syncPath(this.filePath, process.platform === "win32" ? "r+" : "r");
+      this.syncDirectory();
       return; // byte-identical retry with no purged artifacts
     }
 
@@ -372,6 +387,7 @@ export class JsonlArtifactStore implements IndexStore {
       fs.closeSync(fd);
     }
     added();
+    this.syncDirectory();
   }
 
   /**
@@ -517,7 +533,8 @@ export class JsonlArtifactStore implements IndexStore {
 
       fs.renameSync(tmpPath, this.filePath);
       this.index = newIndex;
-      syncDirectoryOf(this.filePath);
+      this.directorySynced = false;
+      this.syncDirectory();
     } catch (error) {
       try {
         fs.unlinkSync(tmpPath);

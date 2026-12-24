@@ -201,59 +201,94 @@ describe("JsonlArtifactStore", () => {
   const lines = (): number =>
     fs.readFileSync(filePath, "utf8").split("\n").length - 1;
 
-  it("syncs the directory on init, the file new or not", async () => {
-    const s = new JsonlArtifactStore(filePath, "test", [utf8("k".repeat(32))]);
-    sync.calls.length = 0;
-    sync.fail = "dir";
-    await expect(s.init()).rejects.toThrow("sync failed");
-    await s.init();
-    expect(sync.calls).toEqual(["dir", "dir"]);
-  });
+  it.skipIf(process.platform === "win32")(
+    "syncs the directory on init, the file new or not",
+    async () => {
+      const s = new JsonlArtifactStore(filePath, "test", [
+        utf8("k".repeat(32)),
+      ]);
+      sync.calls.length = 0;
+      sync.fail = "dir";
+      await expect(s.init()).rejects.toThrow("sync failed");
+      await s.init();
+      expect(sync.calls).toEqual(["dir", "dir"]);
+    },
+  );
 
-  it("syncs the file on put, also for a record it holds", async () => {
-    const { record, trusted } = await makeRecord();
-    const s = await store(trusted);
-    sync.calls.length = 0;
-    await s.put(record);
-    await s.put(record);
-    expect(sync.calls).toEqual(["file", "file"]);
-  });
+  it.skipIf(process.platform === "win32")(
+    "syncs the file on put, also for a record it holds",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      sync.calls.length = 0;
+      await s.put(record);
+      await s.put(record);
+      expect(sync.calls).toEqual(["file", "file"]);
+    },
+  );
 
-  it("leaves nothing after a put whose sync fails, and takes a retry", async () => {
-    const { record, trusted } = await makeRecord();
-    const s = await store(trusted);
-    sync.fail = "file";
-    await expect(s.put(record)).rejects.toThrow("sync failed");
-    expect(lines()).toBe(0);
-    await s.put(record);
-    expect(lines()).toBe(1);
-    expect((await s.get(record.capsuleId)).capsuleId).toBe(record.capsuleId);
-  });
+  it.skipIf(process.platform === "win32")(
+    "leaves nothing after a put whose sync fails, and takes a retry",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      sync.fail = "file";
+      await expect(s.put(record)).rejects.toThrow("sync failed");
+      expect(lines()).toBe(0);
+      await s.put(record);
+      expect(lines()).toBe(1);
+      expect((await s.get(record.capsuleId)).capsuleId).toBe(record.capsuleId);
+    },
+  );
 
-  it("indexes a line it cannot take back", async () => {
-    const { record, trusted } = await makeRecord();
-    const s = await store(trusted);
-    sync.fail = "file";
-    sync.failTruncate = true;
-    await expect(s.put(record)).rejects.toThrow("sync failed");
-    await s.put(record);
-    expect(lines()).toBe(1);
-  });
+  it.skipIf(process.platform === "win32")(
+    "indexes a line it cannot take back",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      sync.fail = "file";
+      sync.failTruncate = true;
+      await expect(s.put(record)).rejects.toThrow("sync failed");
+      const other = { ...record, artifacts: [] };
+      await expect(s.put(other)).rejects.toMatchObject({ code: "conflict" });
+      await s.put(record);
+      expect(lines()).toBe(1);
+    },
+  );
 
-  it("syncs the rewrite, then the directory, on purge", async () => {
-    const { record, trusted } = await makeRecord();
-    const s = await store(trusted);
-    await s.put(record);
-    const before = fs.readFileSync(filePath);
-    sync.fail = "file";
-    await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
-    expect(fs.readFileSync(filePath)).toEqual(before);
-    sync.calls.length = 0;
-    sync.fail = "dir";
-    await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
-    expect(sync.calls).toEqual(["file", "dir"]);
-    // The rename happened: reads use the new offsets.
-    await s.get(record.capsuleId);
-    await s.purge(record.capsuleId);
-  });
+  it.skipIf(process.platform === "win32")(
+    "syncs the rewrite, then the directory, on purge",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = await store(trusted);
+      await s.put(record);
+      const before = fs.readFileSync(filePath);
+      sync.fail = "file";
+      await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
+      expect(fs.readFileSync(filePath)).toEqual(before);
+      sync.calls.length = 0;
+      sync.fail = "dir";
+      await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
+      expect(sync.calls).toEqual(["file", "dir"]);
+      // The rename happened: reads use the new offsets.
+      await s.get(record.capsuleId);
+      await s.purge(record.capsuleId);
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "syncs the directory on a put after its sync failed",
+    async () => {
+      const { record, trusted } = await makeRecord();
+      const s = new JsonlArtifactStore(filePath, "test", [trusted]);
+      sync.fail = "dir";
+      await expect(s.init()).rejects.toThrow("sync failed");
+      sync.calls.length = 0;
+      await s.put(record);
+      await s.put(record);
+      expect(sync.calls).toEqual(["file", "dir", "file"]);
+      fs.chmodSync(filePath, 0o444);
+      await s.put(record);
+    },
+  );
 });

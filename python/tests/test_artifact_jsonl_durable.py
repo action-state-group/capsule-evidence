@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """put and purge of the JSONL artifact store are durable on return (#384)."""
 
+import dataclasses
 import os
 import stat
 
 import pytest
 
 from capsule_evidence.artifact import conformance, jsonl
+from capsule_evidence.artifact.record import ConflictError
 
 VECTORS = conformance.load_vectors()
 TRUSTED = bytes.fromhex(VECTORS["keys"]["trusted"])
+pytestmark = pytest.mark.skipif(os.name == "nt", reason="Windows syncs no directory")
 
 
 @pytest.fixture
@@ -30,8 +33,8 @@ def synced(monkeypatch):
     return state
 
 
-def open_store(tmp_path):
-    record = conformance._record(VECTORS, "empty")
+def open_store(tmp_path, name="basic"):
+    record = conformance._record(VECTORS, name)
     store = jsonl.JsonlArtifactStore(tmp_path / "a.jsonl", "ns", [TRUSTED])
     return store, record
 
@@ -85,6 +88,8 @@ def test_a_record_that_cannot_be_taken_back_is_still_compared_and_synced(tmp_pat
     with pytest.raises(OSError, match="sync failed"):
         store.put(record)
     synced["calls"].clear()
+    with pytest.raises(ConflictError):
+        store.put(dataclasses.replace(record, artifacts=type(record.artifacts)()))
     store.put(record)
     assert synced["calls"] == ["file"]
     assert len(lines(tmp_path)) == 1
@@ -117,10 +122,34 @@ def test_a_purge_whose_rewrite_sync_fails_changes_nothing(tmp_path, synced):
 
 def test_a_purge_whose_directory_sync_fails_still_reads_the_new_file(tmp_path, synced):
     store, record = open_store(tmp_path)
+    after = conformance._record(VECTORS, "empty")
     store.init()
     store.put(record)
+    store.put(after)
     synced["fail"] = "dir"
     with pytest.raises(OSError, match="sync failed"):
         store.purge(record.capsule_id)
-    assert store.get(record.capsule_id).capsule_id == record.capsule_id
-    store.purge(record.capsule_id)
+    # The line shrank: the record after it reads at its new offset.
+    assert store.get(after.capsule_id).capsule_id == after.capsule_id
+    synced["calls"].clear()
+    store.put(after)
+    assert synced["calls"] == ["file", "dir"]
+
+
+def test_a_put_after_a_failed_directory_sync_syncs_the_directory(tmp_path, synced):
+    store, record = open_store(tmp_path)
+    synced["fail"] = "dir"
+    with pytest.raises(OSError, match="sync failed"):
+        store.init()
+    synced["calls"].clear()
+    store.put(record)
+    store.put(record)
+    assert synced["calls"] == ["file", "dir", "file"]
+
+
+def test_a_held_record_in_a_read_only_file_is_confirmed(tmp_path, synced):
+    store, record = open_store(tmp_path)
+    store.init()
+    store.put(record)
+    os.chmod(tmp_path / "a.jsonl", 0o444)
+    store.put(record)

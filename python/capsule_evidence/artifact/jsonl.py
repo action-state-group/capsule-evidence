@@ -10,8 +10,10 @@ temporary file and an atomic rename. Single writer: no multi-process locking.
 ``put`` and ``purge`` are durable on return, and a failed sync is raised. Put
 syncs the file, also when it already holds the record; ``init`` syncs the
 directory of the file; purge syncs the rewritten file before the rename and the
-directory after it. On macOS the sync is ``F_FULLFSYNC``. Windows has no
-directory sync. The index is in memory only.
+directory after it; put also syncs the directory if this store has not yet done
+so. On macOS the sync is ``F_FULLFSYNC``, or ``fsync`` on a filesystem without
+it. Windows has no directory sync, so there a power loss can still undo a new
+file or a purge's rename. The index is in memory only.
 
 It implements the index extension
 (:class:`capsule_evidence.artifact.index.IndexStore`), keeping the declaration and
@@ -21,6 +23,7 @@ declares again.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -63,13 +66,16 @@ def _fsync(fd: int) -> None:
         try:
             fcntl.fcntl(fd, full)
             return
-        except OSError:
-            pass  # a filesystem without it: fsync is what it has
+        except OSError as exc:
+            if exc.errno not in (errno.EINVAL, errno.ENOTSUP, errno.ENOTTY):
+                raise
     os.fsync(fd)
 
 
-def _sync_path(path: str, flags: int) -> None:
-    fd = os.open(path, flags)
+def _sync_path(path: str) -> None:
+    # Read only, so a held record in a read-only file can still be confirmed;
+    # Windows syncs only a handle open for writing.
+    fd = os.open(path, os.O_RDWR if os.name == "nt" else os.O_RDONLY)
     try:
         _fsync(fd)
     finally:
@@ -78,7 +84,7 @@ def _sync_path(path: str, flags: int) -> None:
 
 def _sync_directory_of(path: str) -> None:
     if os.name != "nt":  # Windows opens no directory to sync
-        _sync_path(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+        _sync_path(os.path.dirname(os.path.abspath(path)))
 
 
 def _peek_id(line: bytes) -> str | None:
@@ -111,6 +117,8 @@ class JsonlArtifactStore:
         self._namespace = namespace
         self._path = os.fspath(path)
         self._lock = threading.Lock()
+        # Whether the file's directory entry is known to be on the device.
+        self._directory_synced = False
         self._index: dict = {}
         # Capsule IDs by first appearance in the file, which is admission
         # order; purge rewrites lines in place and keeps it.
@@ -153,7 +161,13 @@ class JsonlArtifactStore:
             except FileExistsError:
                 pass
             # Also for a file already there: an earlier sync may have failed.
+            self._directory_synced = False
+            self._sync_directory()
+
+    def _sync_directory(self) -> None:
+        if not self._directory_synced:
             _sync_directory_of(self._path)
+            self._directory_synced = True
 
     def _read_at(self, span: _Span) -> Record:
         offset, length = span
@@ -185,7 +199,8 @@ class JsonlArtifactStore:
                 if has_purged(existing):
                     raise PurgedError("originals were purged")
                 # Held is not yet synced: an earlier put may have failed to.
-                _sync_path(self._path, os.O_RDWR)
+                _sync_path(self._path)
+                self._sync_directory()
                 return
             line = encode_record(prepared).encode("utf-8")
             # O_APPEND without O_CREAT: an uninitialized store fails instead of
@@ -219,6 +234,7 @@ class JsonlArtifactStore:
             finally:
                 os.close(fd)
             self._indexed(prepared, (size + len(prefix), len(line)))
+            self._sync_directory()
 
     def _indexed(self, prepared: Record, span: _Span) -> None:
         self._index[prepared.capsule_id] = span
@@ -319,7 +335,8 @@ class JsonlArtifactStore:
             os.replace(tmp, self._path)
             committed = True
             self._index = index
-            _sync_directory_of(self._path)
+            self._directory_synced = False
+            self._sync_directory()
         finally:
             if not committed:
                 try:

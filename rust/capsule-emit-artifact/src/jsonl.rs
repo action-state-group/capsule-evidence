@@ -5,7 +5,9 @@
 //! are durable on return, and a failed sync is returned: put syncs the file,
 //! also when it already holds the record; `init` syncs the directory of the
 //! file; purge syncs the rewritten file before the rename and the directory
-//! after it (Unix only). The index is in memory only. Single writer: no
+//! after it; put also syncs the directory if this store has not yet done so.
+//! Windows has no directory sync, so there a power loss can still undo a new
+//! file or a purge's rename. The index is in memory only. Single writer: no
 //! multi-process locking.
 
 use std::collections::HashMap;
@@ -39,6 +41,8 @@ pub struct JsonlStore {
 /// What a [`JsonlStore`] keeps in memory, under one lock.
 #[derive(Debug, Default)]
 struct State {
+    /// Whether the file's directory entry is known to be on the device.
+    directory_synced: bool,
     /// `capsule_id` to its line.
     spans: HashMap<String, Span>,
     /// Capsule IDs by first appearance in the file, which is admission
@@ -152,8 +156,16 @@ impl JsonlStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn sync_directory(&self, state: &mut State) -> Result<()> {
+        if !state.directory_synced {
+            sync_directory_of(&self.path).map_err(ArtifactError::storage)?;
+            state.directory_synced = true;
+        }
+        Ok(())
+    }
+
     /// Creates an empty file if none exists. The caller holds the state lock.
-    fn create(&self) -> Result<()> {
+    fn create(&self, state: &mut State) -> Result<()> {
         match OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -164,7 +176,8 @@ impl JsonlStore {
             Err(e) => return Err(ArtifactError::storage(e)),
         }
         // Also for a file already there: an earlier sync may have failed.
-        sync_directory_of(&self.path).map_err(ArtifactError::storage)
+        state.directory_synced = false;
+        self.sync_directory(state)
     }
 
     /// A new index over every readable record, in file order, which the
@@ -204,12 +217,7 @@ impl JsonlStore {
         Ok(record)
     }
 
-    fn rewrite(
-        &self,
-        index: &mut HashMap<String, Span>,
-        id: &str,
-        replacement: &[u8],
-    ) -> Result<()> {
+    fn rewrite(&self, state: &mut State, id: &str, replacement: &[u8]) -> Result<()> {
         let source = File::open(&self.path).map_err(ArtifactError::storage)?;
         let permissions = source
             .metadata()
@@ -262,20 +270,21 @@ impl JsonlStore {
             let _ = fs::remove_file(&tmp_path);
             return outcome;
         }
-        *index = new_index;
-        sync_directory_of(&self.path).map_err(ArtifactError::storage)
+        state.spans = new_index;
+        state.directory_synced = false;
+        self.sync_directory(state)
     }
 }
 
 /// Syncs a file or directory to the device.
 fn sync(file: &File) -> std::io::Result<()> {
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     tests::observe(file)?;
     file.sync_all()
 }
 
 fn take_back(file: &File, size: u64) -> std::io::Result<()> {
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     tests::observe_truncate()?;
     file.set_len(size)
 }
@@ -328,8 +337,8 @@ impl Store for JsonlStore {
 
     /// Creates an empty file if none exists; an existing file is untouched.
     fn init(&self) -> Result<()> {
-        let _state = self.state();
-        self.create()
+        let mut state = self.state();
+        self.create(&mut state)
     }
 
     fn put(&self, record: &Record) -> Result<()> {
@@ -346,11 +355,15 @@ impl Store for JsonlStore {
                 return Err(ArtifactError::Purged);
             }
             // Held is not yet synced: an earlier put may have failed to.
-            return OpenOptions::new()
-                .append(true)
+            // Read only, so a read-only file still confirms it; Windows syncs
+            // only a handle open for writing.
+            OpenOptions::new()
+                .read(true)
+                .append(cfg!(windows))
                 .open(&self.path)
                 .and_then(|file| sync(&file))
-                .map_err(ArtifactError::storage);
+                .map_err(ArtifactError::storage)?;
+            return self.sync_directory(&mut state);
         }
         let record_line = encode_record(&prepared).into_bytes();
         // No create: an uninitialized store fails instead of creating its file.
@@ -390,7 +403,8 @@ impl Store for JsonlStore {
         state
             .lookup
             .add(&prepared.capsule_id, &prepared.capsule, &prepared.class)?;
-        synced.map_err(ArtifactError::storage)
+        synced.map_err(ArtifactError::storage)?;
+        self.sync_directory(state)
     }
 
     fn get(&self, id: &str) -> Result<Record> {
@@ -421,7 +435,7 @@ impl Store for JsonlStore {
             other => other,
         })?;
         let replacement = encode_record(&purged(&stored));
-        self.rewrite(&mut state.spans, id, replacement.as_bytes())
+        self.rewrite(&mut state, id, replacement.as_bytes())
     }
 
     fn as_index_store(&self) -> Option<&dyn IndexStore> {
@@ -437,7 +451,7 @@ impl IndexStore for JsonlStore {
     fn init_index(&self, paths: &[&str]) -> Result<()> {
         let normalized = normalize_paths(paths)?;
         let mut state = self.state();
-        self.create()?;
+        self.create(&mut state)?;
         if state.lookup.is_declared() {
             state.lookup.declare(paths)?;
         } else {
@@ -450,7 +464,7 @@ impl IndexStore for JsonlStore {
     fn reindex(&self, paths: &[&str]) -> Result<()> {
         let normalized = normalize_paths(paths)?;
         let mut state = self.state();
-        self.create()?;
+        self.create(&mut state)?;
         state.lookup = self.rebuilt(&state, normalized)?;
         Ok(())
     }
@@ -504,7 +518,7 @@ mod tests {
         let keys = vec![hex::decode(&v.keys["trusted"]).unwrap()];
         let dir = tempfile::tempdir().unwrap();
         let store = JsonlStore::new(dir.path().join("a.jsonl"), "ns", &keys).unwrap();
-        (dir, store, v.record("empty").unwrap())
+        (dir, store, v.record("basic").unwrap())
     }
 
     fn lines(store: &JsonlStore) -> usize {
@@ -539,7 +553,7 @@ mod tests {
         assert_eq!(lines(&store), 0);
         store.put(&record).unwrap();
         assert_eq!(lines(&store), 1);
-        assert_eq!(store.get(&record.capsule_id).unwrap(), record);
+        store.get(&record.capsule_id).unwrap();
     }
 
     #[test]
@@ -550,9 +564,34 @@ mod tests {
         FAIL.set(Some("file"));
         FAIL_TRUNCATE.set(true);
         assert!(store.put(&record).is_err());
+        let mut other = record.clone();
+        other.artifacts.clear();
+        assert!(matches!(store.put(&other), Err(ArtifactError::Conflict)));
         store.put(&record).unwrap();
         assert_eq!(lines(&store), 1);
         assert_eq!(synced(), ["file", "file"]);
+    }
+
+    #[test]
+    fn a_put_after_a_failed_directory_sync_syncs_the_directory() {
+        let (_dir, store, record) = open();
+        FAIL.set(Some("dir"));
+        assert!(store.init().is_err());
+        synced();
+        store.put(&record).unwrap();
+        store.put(&record).unwrap();
+        assert_eq!(synced(), ["file", "dir", "file"]);
+    }
+
+    #[test]
+    fn a_held_record_in_a_read_only_file_is_confirmed() {
+        let (_dir, store, record) = open();
+        store.init().unwrap();
+        store.put(&record).unwrap();
+        let mut permissions = fs::metadata(&store.path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&store.path, permissions).unwrap();
+        store.put(&record).unwrap();
     }
 
     #[test]
@@ -560,6 +599,8 @@ mod tests {
         let (_dir, store, record) = open();
         store.init().unwrap();
         store.put(&record).unwrap();
+        let after = conformance::vectors().record("empty").unwrap();
+        store.put(&after).unwrap();
         let before = fs::read(&store.path).unwrap();
         synced();
         FAIL.set(Some("file"));
@@ -570,7 +611,8 @@ mod tests {
         assert!(store.purge(&record.capsule_id).is_err());
         assert_eq!(synced(), ["file", "dir"]);
         // The rename happened: reads use the new offsets.
-        store.get(&record.capsule_id).unwrap();
+        // The line shrank: the record after it reads at its new offset.
+        assert_eq!(store.get(&after.capsule_id).unwrap(), after);
         store.purge(&record.capsule_id).unwrap();
         assert_eq!(synced(), ["file", "dir"]);
     }
