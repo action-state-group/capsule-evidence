@@ -515,6 +515,7 @@ def test_the_chain_is_all_then_part(fx):
         chain = c.chain(statement)
         assert chain["extent"] == "all" and chain["index"] == tick.leaves.deals["deal/a"].index
         assert set(chain) == {"state", "extent", "checkpoint_at", "log_id", "size", "salt", "index", "path", "cadence"}
+        assert chain["cadence"]["leaf"] == "mmr-profile-01"  # a verifier reads a chain without it as an older log's
         a.append(obs("2"))
         later = c.chain(a.checkpoint().statement)
         assert later["extent"] == "part" and set(later["earlier"]) == {"checkpoint", "consistency_proof"}

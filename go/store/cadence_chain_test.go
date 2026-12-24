@@ -14,6 +14,9 @@ import (
 	"os"
 	"reflect"
 	"testing"
+
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
 // Chain gives capsule-cli's cadenceChain members: the leaf folds to the
@@ -70,6 +73,51 @@ func TestAChainIsCapsuleCLIsCadenceChain(t *testing.T) {
 	}
 }
 
+// chainLeaf is the leaf format a chain's cadence names, read as a verifier
+// reads it: none is the older one.
+func chainLeaf(cadence map[string]any) mmr.LeafFormat {
+	if leaf, ok := cadence["leaf"].(string); ok {
+		return mmr.LeafFormat(leaf)
+	}
+	return logFormatOlder
+}
+
+func mustHexes(t *testing.T, values []string) [][]byte {
+	t.Helper()
+	out := make([][]byte, len(values))
+	for i, v := range values {
+		out[i] = mustHex(t, v)
+	}
+	return out
+}
+
+// A chain on an older cadence log names no leaf, as before.
+func TestAChainOnAnOlderCadenceLogNamesNoLeaf(t *testing.T) {
+	ctx := context.Background()
+	fixture := newShelfFixture(t)
+	shelf := fixture.open(t)
+	c, _ := newCadence(t, shelf)
+	key, err := checkpoint.NewEd25519Signer(fixture.cfg.CheckpointKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.log.run(key, logFormatOlder, nil); err != nil {
+		t.Fatal(err)
+	}
+	mustAppend(t, mustOpenBook(t, shelf, "deal/a"), observation("s", "1"))
+	tick := mustTick(t, c, tickTime)
+	mustWitness(t, c, tick.N)
+	statement, _ := base64.RawURLEncoding.DecodeString(tick.Leaves.Deals["deal/a"].Statement)
+	chain, err := c.Chain(ctx, statement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkChain(t, chain, statement, tick)
+	if leaf, named := chain["cadence"].(map[string]any)["leaf"]; named {
+		t.Fatalf("the chain names leaf %v", leaf)
+	}
+}
+
 // checkChain re-derives what a verifier checks before the receipt: the
 // leaf from the (earlier) statement, its fold to the tick's root, and that
 // root as the cadence entry.
@@ -97,6 +145,20 @@ func checkChain(t *testing.T, chain map[string]any, statement []byte, tick Caden
 	var proof MMRInclusion
 	if err := json.Unmarshal(inner["inclusion_proof"].(json.RawMessage), &proof); err != nil || proof.LeafIndex != tick.EntrySeq-1 || proof.Size != tick.CheckpointSize {
 		t.Fatalf("inclusion proof %+v %v", proof, err)
+	}
+	// The entry is included under the leaf the chain names, and no other.
+	cadence, err := checkpointFromStatement(tick.Checkpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, cadenceRoot := chainLeaf(inner), mustHex(t, cadence.Root)
+	var inclusion mmr.InclusionProof
+	inclusion.V, inclusion.Kind, inclusion.Size, inclusion.LeafIndex = proof.V, proof.Kind, proof.Size, proof.LeafIndex
+	inclusion.Witness, inclusion.PeaksLeft, inclusion.PeaksRight = mustHexes(t, proof.Witness), mustHexes(t, proof.PeaksLeft), mustHexes(t, proof.PeaksRight)
+	for _, format := range logFormats {
+		if ok := mmr.VerifyInclusionWithLeafFormat(format, cadenceRoot, cadence.TreeSize, proof.LeafIndex, root, inclusion); ok != (format == named) {
+			t.Fatalf("the chain names leaf %s; under %s included = %v", named, format, ok)
+		}
 	}
 }
 
@@ -275,6 +337,13 @@ func TestTheChainKeepsTheShapeCapsuleCLIVerified(t *testing.T) {
 		if err := json.Unmarshal(encoded, &now); err != nil {
 			t.Fatal(err)
 		}
+		// The vector's cadence log is older; a chain on a newer one names its
+		// leaf (checkChain) and changes nothing else.
+		cadence := now.(map[string]any)["cadence"].(map[string]any)
+		if cadence["leaf"] != string(logFormatNew) {
+			t.Fatalf("%s: leaf %v", name, cadence["leaf"])
+		}
+		delete(cadence, "leaf")
 		want := shape(verified[name].Bundle.Extensions[CadenceExtension])
 		if got := shape(now); !reflect.DeepEqual(got, want) {
 			gotJSON, _ := json.Marshal(got)

@@ -18,8 +18,9 @@ import (
 const CadenceExtension = "x-cadence-witness/v0"
 
 // Chain is the witnessed cadence chain for a log's checkpoint (its COSE
-// statement): capsule-cli's cadenceChain, member for member, so its released
-// verifier (deal_cadence_verify.go) checks it unchanged.
+// statement): capsule-cli's cadenceChain, member for member, with "leaf"
+// beside them when the cadence log is not on the older format. A verifier
+// that does not read "leaf" fails such a chain.
 //
 //   - "all": a witnessed tick carries this very checkpoint;
 //   - "part": the newest witnessed tick carrying an earlier checkpoint of
@@ -27,8 +28,9 @@ const CadenceExtension = "x-cadence-witness/v0"
 //     one ("earlier").
 //
 // The leaf's salt, position and the tick's path; the cadence log's
-// checkpoint, the tick's entry index and its inclusion proof; and the
-// witness receipt the host reported. A profile adds its own members (a
+// checkpoint, the tick's entry index and its inclusion proof, and "leaf",
+// that log's leaf format, unless it is the older one; and the witness
+// receipt the host reported. A profile adds its own members (a
 // deal's "steps_witnessed" and "steps"). ErrNotFound when no witnessed tick
 // carries the log up to this checkpoint: the host then says "pending" or
 // "scheduled" from its own witness state.
@@ -71,19 +73,28 @@ func (c *Cadence) Chain(ctx context.Context, statement []byte) (map[string]any, 
 	for i := range path {
 		hexPath[i] = hex.EncodeToString(path[i])
 	}
+	cadence := map[string]any{
+		"log_id": c.cfg.LogID, "entry_index": tick.EntrySeq - 1,
+		"checkpoint":      map[string]any{"cose": base64.RawURLEncoding.EncodeToString(tick.Checkpoint)},
+		"inclusion_proof": json.RawMessage(inclusion.Proof),
+		"witnesses": []any{map[string]any{
+			"ts_url": tick.Receipt.TSURL, "entry_hash": tick.Receipt.EntryHash,
+			"receipt_b64": base64.StdEncoding.EncodeToString(tick.Receipt.Receipt),
+			"leaf_index":  tick.Receipt.LeafIndex, "tree_size": tick.Receipt.TreeSize,
+		}},
+	}
+	// A verifier reads a chain that names no leaf as one on the older format.
+	format, err := c.log.logFormat(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if format != logFormatOlder {
+		cadence["leaf"] = string(format)
+	}
 	out := map[string]any{
 		"state": "witnessed", "extent": extent, "checkpoint_at": tick.At.UTC().Format(time.RFC3339),
 		"log_id": leaf.LogID, "size": leaf.Size, "salt": leaf.Salt, "index": leaf.Index, "path": hexPath,
-		"cadence": map[string]any{
-			"log_id": c.cfg.LogID, "entry_index": tick.EntrySeq - 1,
-			"checkpoint":      map[string]any{"cose": base64.RawURLEncoding.EncodeToString(tick.Checkpoint)},
-			"inclusion_proof": json.RawMessage(inclusion.Proof),
-			"witnesses": []any{map[string]any{
-				"ts_url": tick.Receipt.TSURL, "entry_hash": tick.Receipt.EntryHash,
-				"receipt_b64": base64.StdEncoding.EncodeToString(tick.Receipt.Receipt),
-				"leaf_index":  tick.Receipt.LeafIndex, "tree_size": tick.Receipt.TreeSize,
-			}},
-		},
+		"cadence": cadence,
 	}
 	if extent == "all" {
 		return out, nil
