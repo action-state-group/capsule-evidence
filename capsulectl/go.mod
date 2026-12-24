@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/action-state-group/agent-action-capsule/go v0.33.1-0.20261224042334-8e4a5d13d3a7
-	github.com/action-state-group/capsule-evidence/go v0.12.0
+	github.com/action-state-group/capsule-evidence/go v0.12.1-0.20261224060754-112e5aa6c2ca
 	github.com/action-state-group/checkpointed-local-log/go v0.11.1-0.20261224033646-e84e41b5784e
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.9.1
@@ -117,7 +117,3 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.58.0 // indirect
 )
-
-// evidence-interop/3 changes capsulectl and the Go store together, so this module builds against the
-// checkout. The next pull request replaces this line with a requirement on the merged commit.
-replace github.com/action-state-group/capsule-evidence/go => ../go
