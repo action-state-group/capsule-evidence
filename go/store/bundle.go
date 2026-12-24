@@ -29,6 +29,7 @@ import (
 // PayloadsMode is the disclosure record's payloads claim.
 type PayloadsMode string
 
+// PayloadsMode values for BundleRequest.Payloads and DisclosureStatement.Payloads.
 const (
 	PayloadsAll      PayloadsMode = "all"
 	PayloadsSelected PayloadsMode = "selected"

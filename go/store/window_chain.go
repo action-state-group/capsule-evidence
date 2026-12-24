@@ -425,6 +425,7 @@ type ChainFinding struct {
 	Text   string `json:"text"`
 }
 
+// String returns the finding's human-readable Text.
 func (f ChainFinding) String() string { return f.Text }
 
 // VerifyWindowChain checks a window chain with nothing but itself and the
