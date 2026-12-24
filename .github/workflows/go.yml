@@ -172,12 +172,62 @@ jobs:
       - name: Race test
         run: go test -race ./...
 
+  fuzz:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: go
+    timeout-minutes: 15
+    env:
+      AAC_REPO: ${{ github.workspace }}/agent-action-capsule
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the agent-action-capsule corpus at the held commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: action-state-group/agent-action-capsule
+          # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
+          ref: c3ca1bfb080f40abf6c17818cf3ba0006b12b2db
+          path: agent-action-capsule
+      - name: Print the resolved agent-action-capsule SHA
+        run: |
+          sha=$(git -C "$AAC_REPO" rev-parse HEAD)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "agent-action-capsule did not resolve to a commit" >&2; exit 1; }
+          echo "action-state-group/agent-action-capsule resolved to $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+          cache: true
+      - name: Bounded fuzz (20s per target)
+        run: |
+          set -euo pipefail
+          pkgs=$(go list ./...)
+          ran=0
+          while IFS= read -r pkg; do
+            [[ -n "$pkg" ]] || continue
+            targets=$(go test -run '^$' -list '^Fuzz' "$pkg" | awk '/^Fuzz/')
+            while IFS= read -r target; do
+              [[ -n "$target" ]] || continue
+              echo "==> fuzz $pkg $target (20s)"
+              go test -run '^$' -fuzz "^${target}$" -fuzztime 20s "$pkg"
+              ran=$((ran + 1))
+            done <<< "$targets"
+          done <<< "$pkgs"
+          if ((ran == 0)); then
+            echo "no fuzz targets found" >&2
+            exit 1
+          fi
+          echo "fuzzed $ran targets"
+
   report-failure:
     # A red run on main opens or comments on one ci-red issue
     # (asg-agent-team-ethan#409). A cancelled run is not reported.
     name: report a red main run
     if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [quality, test, race]
+    needs: [quality, test, race, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
