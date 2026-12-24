@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -89,6 +90,11 @@ func olderProfileText(older string) string {
 	return "made under " + older + ", an older version this capsulectl cannot check; it reads " + evidencerequest.ProfileID + ". Nothing in it was checked"
 }
 
+// ErrOlderProfile is the ErrInput of a History, a stapled card or a commitment
+// made under a superseded profile. A plugin that rewords ErrInput keeps this
+// one's message: the file is a History, only of an older version.
+var ErrOlderProfile = fmt.Errorf("%w: made under an older profile", ErrInput)
+
 func errOlderProfile(older string) error {
-	return InputError("--history was " + olderProfileText(older) + ". Ask the agent for a new one")
+	return Hint(ErrOlderProfile, "--history was "+olderProfileText(older)+". Ask the agent for a new one")
 }

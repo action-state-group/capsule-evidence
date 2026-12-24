@@ -47,7 +47,11 @@ func TestVerifyHistoryNamesAnOlderProfile(t *testing.T) {
 	require.NoError(t, err)
 	_, err = StapleVerdict(raw, nil, nil)
 	require.ErrorIs(t, err, ErrInput)
+	require.ErrorIs(t, err, ErrOlderProfile)
 	assert.ErrorContains(t, err, "an older version")
+	_, err = StapleVerdict([]byte(`{}`), nil, nil)
+	require.ErrorIs(t, err, ErrInput)
+	require.NotErrorIs(t, err, ErrOlderProfile, "a file that is no History is not an older one")
 }
 
 // An older reply to a current request answers another question than the one
