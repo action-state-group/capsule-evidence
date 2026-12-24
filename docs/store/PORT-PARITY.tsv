@@ -351,6 +351,7 @@ package	kind	symbol	feature	rust	python
 .	type	TimeMarker	time-marker	ported	ported
 .	type	TokenIndex	indexes	frozen #638	frozen #637
 .	type	UnavailableError	originals-and-stores	frozen #640	ported
+.	type	UnverifiedReplyStatement	request-reply-respond	ported	ported
 .	type	VerificationEntry	request-reply-respond	frozen #131	frozen #131
 .	type	VerifiedBundle	evidence-bundle	ported	frozen #635
 .	type	VerifiedStampProof	shelf	ported	ported

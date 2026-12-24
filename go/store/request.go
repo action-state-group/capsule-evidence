@@ -257,12 +257,67 @@ type ResponderKeys struct {
 	Witnesses []WitnessRow
 }
 
+// UnverifiedReplyStatement is the body of the note RecordResponse writes for
+// a reply that does not verify. The sender is unknown: nothing the reply says
+// about itself is taken. ReplyDigest is the SHA-256 of the octets received,
+// absent for a reply over a carrier limit, which is not read.
+type UnverifiedReplyStatement struct {
+	RequestDigest string `json:"request_digest"`
+	ReplyDigest   string `json:"reply_digest,omitempty"`
+	Sender        string `json:"sender"`
+}
+
+// SenderUnknown is UnverifiedReplyStatement.Sender.
+const SenderUnknown = "unknown"
+
+// claimsAnAnswer reports whether a reply within the carrier limits carries the
+// member that makes it an envelope or a refusal. A reply with neither is a
+// transport condition, not an answer.
+func claimsAnAnswer(reply Message) bool {
+	root, err := evidencerequest.Decode(reply)
+	if err != nil {
+		return false
+	}
+	fields, _ := root.(map[string]any)
+	_, envelope := fields["artifact_digest"]
+	_, refusal := fields["reason"]
+	return envelope || refusal
+}
+
+// noteUnverifiedLocked writes the request's one note, and nothing for a
+// request this book did not record or one already closed. It returns cause,
+// the reason the reply was refused, with the note's own failure if any.
+func (b *Book) noteUnverifiedLocked(ctx context.Context, requestRecordID, replyDigest string, cause error) error {
+	sent, err := b.sentLocked(requestRecordID)
+	if err != nil || b.outcomeRecordedLocked(requestRecordID) || b.replyNotedLocked(requestRecordID) {
+		return cause
+	}
+	body, err := canonicalJSON(UnverifiedReplyStatement{RequestDigest: sent.digest, ReplyDigest: replyDigest, Sender: SenderUnknown})
+	if err == nil {
+		_, err = b.appendLocked(ctx, Entry{RecordType: RecordTypeUnverifiedReply, EpistemicType: ObservedEvent, Links: []Link{{Type: Cites, Target: requestRecordID}}, Statement: body})
+	}
+	return errors.Join(cause, err)
+}
+
+func (b *Book) noteUnverified(ctx context.Context, requestRecordID, replyDigest string, cause error) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.noteUnverifiedLocked(ctx, requestRecordID, replyDigest, cause)
+}
+
+func (b *Book) replyNotedLocked(requestRecordID string) bool {
+	return slices.ContainsFunc(b.log, func(r Record) bool {
+		return r.Header.RecordType == RecordTypeUnverifiedReply && slices.Contains(r.Header.LinksTo(Cites), requestRecordID)
+	})
+}
+
 // RecordResponse verifies and records the reply that came back for the
 // request recorded as requestRecordID, keeping the reply's octets as the
 // response record's payload (ReplyOctets reads them back). Both responder keys are required. A
 // reply that is not signed under the pinned signer key for this request's
-// digest is refused and is not recorded: an unauthenticated message can
-// neither become an outcome nor foreclose the real one. A reply genuinely
+// digest is refused and is not an outcome: an unauthenticated message can
+// neither become one nor foreclose the real one. It is noted beside the
+// request (RecordTypeUnverifiedReply), which stays open. A reply genuinely
 // signed by the responder that fails a check of profile §7.2 is recorded as
 // received-and-failed, never as a grant and never as an absence. The
 // requester's limits (MaxReplyBytes and the rest) apply first: over one on
@@ -276,11 +331,18 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 	if keys.Signer == "" || keys.Checkpoint == "" {
 		return Record{}, fmt.Errorf("%w: pinned responder signer and checkpoint keys are required", ErrInvalid)
 	}
+	// Over a carrier limit, the reply is noted without being read.
 	if err := checkReplyOctets(reply); err != nil {
-		return Record{}, err
+		return Record{}, b.noteUnverified(ctx, requestRecordID, "", err)
+	}
+	if _, err := carriedReceipts(reply, ""); err != nil {
+		return Record{}, b.noteUnverified(ctx, requestRecordID, "", err)
 	}
 	parsed, err := ParseReply(reply)
 	if err != nil {
+		if claimsAnAnswer(reply) {
+			err = b.noteUnverified(ctx, requestRecordID, digestBytes(reply.Octets), err)
+		}
 		return Record{}, err
 	}
 	// The carrier's size is refused on any reply, a refusal too: nothing
@@ -301,7 +363,7 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 	}
 	statement, err := verifyReply(sent, parsed, keys, carried)
 	if err != nil {
-		return Record{}, err
+		return Record{}, b.noteUnverifiedLocked(ctx, requestRecordID, digestBytes(reply.Octets), err)
 	}
 	body, err := json.Marshal(statement)
 	if err != nil {
@@ -728,7 +790,7 @@ func verifyCheckpointChain(e Envelope, checkpointKey string) ([]byte, error) {
 func (b *Book) outcomeRecordedLocked(requestRecordID string) bool {
 	for _, r := range b.log {
 		h := r.Header
-		if (h.RecordType == RecordTypeResponse || h.RecordType == RecordTypeAbsence) && slices.Contains(h.LinksTo(Cites), requestRecordID) {
+		if (h.RecordType == RecordTypeResponse || h.RecordType == RecordTypeAbsence || h.RecordType == RecordTypeReplyUnverifiedClose) && slices.Contains(h.LinksTo(Cites), requestRecordID) {
 			return true
 		}
 	}
@@ -767,6 +829,10 @@ const MinimumAbsenceWindow = time.Minute
 // closing before the request's own deadline) and once any reply has been
 // recorded, so an outcome is never converted into another. The record's
 // statement is the profile's absence record (AbsenceRecord), in JCS.
+//
+// A request with a noted unverified reply is never recorded as absent: the
+// record written is a RecordTypeReplyUnverifiedClose, with the same members
+// and that token as its outcome. Read the returned record's type.
 func (b *Book) RecordAbsence(ctx context.Context, requestRecordID string, windowEnd time.Time, route string) (Record, error) {
 	if err := b.load(ctx); err != nil {
 		return Record{}, err
@@ -806,8 +872,12 @@ func (b *Book) RecordAbsence(ctx context.Context, requestRecordID string, window
 	if b.outcomeRecordedLocked(requestRecordID) {
 		return Record{}, fmt.Errorf("%w: an outcome is already recorded for request %s", ErrInvalid, sent.digest)
 	}
+	kind := RecordTypeAbsence
+	if b.replyNotedLocked(requestRecordID) {
+		kind = RecordTypeReplyUnverifiedClose
+	}
 	record := AbsenceRecord{
-		Outcome: RecordTypeAbsence, RequestDigest: sent.digest, Route: route,
+		Outcome: kind, RequestDigest: sent.digest, Route: route,
 		Window:     AbsenceWindow{Opened: evidencerequest.ProfileTime(asked), Closed: evidencerequest.ProfileTime(windowEnd)},
 		RecordedAt: evidencerequest.ProfileTime(now),
 	}
@@ -815,7 +885,7 @@ func (b *Book) RecordAbsence(ctx context.Context, requestRecordID string, window
 	if err != nil {
 		return Record{}, err
 	}
-	return b.appendLocked(ctx, Entry{RecordType: RecordTypeAbsence, EpistemicType: ObservedEvent, Links: []Link{{Type: Cites, Target: requestRecordID}}, Statement: body})
+	return b.appendLocked(ctx, Entry{RecordType: kind, EpistemicType: ObservedEvent, Links: []Link{{Type: Cites, Target: requestRecordID}}, Statement: body})
 }
 
 // ReplyOctets returns the reply a response record observed, as received, from
