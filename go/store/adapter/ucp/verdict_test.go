@@ -82,7 +82,7 @@ func TestJudge(t *testing.T) {
 			}},
 		{name: "a malformed mandate", want: Unknown, reason: "a mandate was supplied",
 			change: func(t testing.TB, _ *elWorld, _ map[string]any, p *adapter.TrustPolicy) {
-				p.Recorded[RecordedMandate] = rawJSON(t, "not a mandate")
+				p.Recorded[RecordedMandate] = rawJSON(t, "a.!.b")
 			}},
 		{name: "a failed operation", want: Unknown, reason: "ucp.status",
 			change: func(t testing.TB, w *elWorld, co map[string]any, p *adapter.TrustPolicy) {
