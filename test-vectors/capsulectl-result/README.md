@@ -11,7 +11,8 @@ A sealed Evidence Result capsule and the two records it cites, as `capsulectl` w
 
 Provenance: `capsulectl` built from action-state-group/capsule-cli at commit
 `ff86686bebc2f87eb2ad648a05b98473f1e3a5e0` (v0.1.0-rc37 plus two commits), run with a throwaway
-Ed25519 key (the key is not kept), the profile and commands of its README ("Result page" flow):
+Ed25519 key (the key is not kept), the profile and commands of its README ("Result page" flow).
+The commands below are that old build's; a current `capsulectl` refuses its request shape:
 
 ```
 capsulectl key generate --output seed
@@ -23,5 +24,13 @@ capsulectl publish --profile rep --request day-N-req.json      # day-1, day-2: {
 capsulectl get --profile rep --capsule-id <id> --raw --output day-N.record.json
 capsulectl result build --profile rep --result result-input.json --capsule-out result.record.json
 ```
+
+A current `capsulectl publish --request` takes a `capsule-seal-request/v1` file instead, for example:
+
+```json
+{"spec_version":"capsule-seal-request/v1","capsule":{"ActionID":"day-1","ActionType":"fyi","Operator":"Example Operator","Developer":"Example Operator","Timestamp":"2026-11-29T12:00:00Z"},"payload":{"report":"day one"}}
+```
+
+Records sealed that way have other identifiers than the ones pinned here.
 
 The records are byte-for-byte as `capsulectl` wrote them. `SHA256SUMS` pins them.
