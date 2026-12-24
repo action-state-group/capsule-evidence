@@ -1,0 +1,3 @@
+### Added (capsulectl): install released plugins by name
+
+`capsulectl plugin install NAME... --release TAG` (or `--all`) downloads plugins from their release, verifies each against its Sigstore build attestation without `gh`, installs their presentation files, and replaces everything or nothing. The Sigstore verifier makes capsulectl about 8.8 MB larger. `plugin install` and `plugin remove` now take a lock on the plugin folder. A profile lock that stays held is now reported with how long the run waited. ([#1157](https://github.com/action-state-group/capsule-evidence/issues/1157), [#1077](https://github.com/action-state-group/capsule-evidence/issues/1077))

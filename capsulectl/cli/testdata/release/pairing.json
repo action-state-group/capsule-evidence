@@ -1,0 +1,292 @@
+{
+  "schema": "actionstate-pairing/1",
+  "company_version": "0.44.0",
+  "tag": "actionstate/v0.44.0",
+  "commit": "d5815737a00335329fed7be814c4e44bbcd720f6",
+  "signer": {
+    "repository": "action-state-group/actionstate",
+    "workflow": ".github/workflows/release.yml"
+  },
+  "core": {
+    "version": "v0.1.22",
+    "release_tag": "capsulectl/v0.1.22",
+    "repository": "action-state-group/capsule-evidence",
+    "signer": {
+      "repository": "action-state-group/capsule-evidence",
+      "workflow": ".github/workflows/capsulectl-release.yml"
+    },
+    "bundle": "capsulectl-v0.1.22.sigstore.json"
+  },
+  "assets": [
+    {
+      "name": "capsulectl-book-v0.44.0-linux-amd64",
+      "sha256": "2c8a1ce917a304bb88a340a90799e558212b8561366fc07bc198599186160e5d",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-book-v0.44.0-linux-arm64",
+      "sha256": "77730e5f82ac907c14a52b88a6f17fb92acffc64a5618aa3dba8ec5107341127",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-book-v0.44.0-darwin-arm64",
+      "sha256": "9f5a89c3cc2809e4b7599d0f450a9e77f9b6d1270ce51d59a645e73659129f35",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-deal-v0.44.0-linux-amd64",
+      "sha256": "a5b737ad99eba81d36ca6f84c481e65cbece3309f9a5c8f82711349c776e60db",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-deal-v0.44.0-linux-arm64",
+      "sha256": "a170ec3483d150fa188398098831373062da9c53760e93a871db1f052d2db38b",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-deal-v0.44.0-darwin-arm64",
+      "sha256": "4a973a766f6f6b2bea1ef6c870a6d41d66ca10bf71bbe75d1de2d237ab0aca6d",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-actionstate-v0.44.0-linux-amd64",
+      "sha256": "5001d2cd06c38e9389795ebf760565fdbc0fa8990568ee60540a54d40a1d948e",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-actionstate-v0.44.0-linux-arm64",
+      "sha256": "510cc1347f556b791b185c1b7190f41c3d19d3373c9b65e727ea995bc5df9f99",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-actionstate-v0.44.0-darwin-arm64",
+      "sha256": "4f3035f288b037cbaa3456c94526abc86f70b4fa1f342eac79347a4b66557c84",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-contract-v0.44.0-linux-amd64",
+      "sha256": "10bd32db2589c1f60147a05279c97a0f2720584e9edda22877e6c588272e5566",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-contract-v0.44.0-linux-arm64",
+      "sha256": "a8f1792b329ca04a7b2937d8951417c6be507e60f55d00b1da6513b7f4dad744",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-contract-v0.44.0-darwin-arm64",
+      "sha256": "9f687277dbadd5e30eac895facac47a43e24d4c0b5270405480f9f4c399442aa",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-discover-v0.44.0-linux-amd64",
+      "sha256": "2142cf5ca1c247561919d608075ca62a9df485e55bde00f16ccd451d4b9d4b2d",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-discover-v0.44.0-linux-arm64",
+      "sha256": "e5376ace731e6857c7d5913f914783b284c041a02ba7b495fb391a3709d9b992",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-discover-v0.44.0-darwin-arm64",
+      "sha256": "a31bfd4a5ce770767b8e1db355e2aa43c098152ffe35177a3d6344cfd390ebc2",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-map-v0.44.0-linux-amd64",
+      "sha256": "19e281bf443fd27ebfaa623c608b82326ea6babb12aea28c4ffd8ae94bae340c",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-map-v0.44.0-linux-arm64",
+      "sha256": "094bfc0531b6e3c940a1cd12f0542f8f604bd6e1f0f20f06672a9dfccc735766",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-map-v0.44.0-darwin-arm64",
+      "sha256": "3e42000f24c64a2a30e0117771fa60257e0e03ef21288a3307d0ddde859b27a2",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-settlement-v0.44.0-linux-amd64",
+      "sha256": "2b15a6b5cdc666c78e665f37b2ed570fd22b5bfd3fa4032763964d1e0cc61068",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-settlement-v0.44.0-linux-arm64",
+      "sha256": "f2170e25f41c5d5e4cf22a7fe3799908aed9fdf827d4609045653cc9a2dfd8f4",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-settlement-v0.44.0-darwin-arm64",
+      "sha256": "71d99f693c6c3ab72da9206d96f8f09695189f004145035cd468f718ef20d00e",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-judge-v0.44.0-linux-amd64",
+      "sha256": "91af97606ef0b47d5569e42fd1a3dc69c26cba6c5b53715065b73d82ce667d16",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-judge-v0.44.0-linux-arm64",
+      "sha256": "379e78ecf7f6e2749c12b3dea336c43a38a5cf597a6125cd1f9f3f2716d93a85",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-judge-v0.44.0-darwin-arm64",
+      "sha256": "b7374bad326c80d96d01be2de0010d0e7a79f193b3d1c9acd9a1329332dc4b33",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-calibration-v0.44.0-linux-amd64",
+      "sha256": "d5942ae1d3c399fa49707782dfdac782351a9a1cd7cd57d11131e73f4f0e48be",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-calibration-v0.44.0-linux-arm64",
+      "sha256": "9e180296dbb5a6dcfdc928539d4bd7ac2eec4eaafc4d587e7ebdd69a2a6cf9cf",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-calibration-v0.44.0-darwin-arm64",
+      "sha256": "fea173f2e2ddafbbb556bc41afd30bd64078310302af3c1824ea047d56e5c508",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-presentation-v0.44.0-linux-amd64",
+      "sha256": "31df1f543c60036514a87863047e95b2de58a346e041979111a347964347c57a",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-presentation-v0.44.0-linux-arm64",
+      "sha256": "bf517a274138e1261e70d0abc9b98c53915bb7e27246668bc21590262c63d5b5",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-presentation-v0.44.0-darwin-arm64",
+      "sha256": "c38779d7a2873ae89badd7f584106fd48760785ef32d2f45ad6a8405fb888dc9",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-result-v0.44.0-linux-amd64",
+      "sha256": "852480fac3acea9fad29d2a0950e0dcb656601a09bdad573eca86f4d09a5155b",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-result-v0.44.0-linux-arm64",
+      "sha256": "84f42b9d9aa319aeb9b2349c2a2bc1087fafd53421c230fc8ebe68a006899228",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-result-v0.44.0-darwin-arm64",
+      "sha256": "ea3def10d408c7d6cc7bcb7a8f66e53a1814e57e7b1035add2a6154e87af6408",
+      "origin": "company"
+    },
+    {
+      "name": "capsule-engine-v0.44.0-linux-amd64",
+      "sha256": "83d1c921500e88353c70a1fc5cdddd7d5c0d192c75851231077995341d161713",
+      "origin": "company"
+    },
+    {
+      "name": "capsule-engine-v0.44.0-linux-arm64",
+      "sha256": "d40820ba73eb7cc8f7fdd29b394d3d95457e8d55f83f50779ab9d6417a4a1db5",
+      "origin": "company"
+    },
+    {
+      "name": "capsule-engine-v0.44.0-darwin-arm64",
+      "sha256": "4d7cd1487a47bcce222e252a4b317a81b1c93d07621031852a2025e72b574e94",
+      "origin": "company"
+    },
+    {
+      "name": "standard-history-v0.44.0.tar.gz",
+      "sha256": "44cf6e8c46e0864b1d2bac8fdbbc44b526bc0a4c0f243f33747ce975cd834243",
+      "origin": "company"
+    },
+    {
+      "name": "deal-skill-v0.44.0.tar.gz",
+      "sha256": "38a4533992359d5c727b60c6cc65c9da236047d2935fee2c3f67c36fc177a8b2",
+      "origin": "company"
+    },
+    {
+      "name": "deal-view-v0.44.0.tar.gz",
+      "sha256": "61fcb43a4683a7eafffba3a1278291087de24c5df51daf6541cd51c13de8c4d8",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-book-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-deal-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-actionstate-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-contract-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-discover-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-map-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-settlement-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-judge-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-calibration-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-presentation-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-result-v0.44.0.sigstore.json",
+      "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09",
+      "origin": "company"
+    },
+    {
+      "name": "capsulectl-v0.1.22-linux-amd64",
+      "sha256": "96141b1762a2cd4d49d41fa3d1c439ff93760d79037e0f5d8b1507558a5f7921",
+      "origin": "core"
+    },
+    {
+      "name": "capsulectl-v0.1.22-linux-arm64",
+      "sha256": "57c49d460a28e957578fa7b8479854c75daa3667772f8a029cea9d3ed7041c85",
+      "origin": "core"
+    },
+    {
+      "name": "capsulectl-v0.1.22-darwin-arm64",
+      "sha256": "f39c84219072223048e1394092ed82c7b55f51b8133288724f3bf312b9ac7cd2",
+      "origin": "core"
+    },
+    {
+      "name": "capsulectl-v0.1.22.sigstore.json",
+      "sha256": "cf5927789c29f9ec8ed8e943876b92b04b42e67664619f048d2001fa799cc42c",
+      "origin": "core"
+    }
+  ]
+}

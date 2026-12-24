@@ -197,6 +197,8 @@ any repeated flag.
 ## Installing plugins
 
 ```
+capsulectl plugin install deal book --release actionstate/v0.44.0
+capsulectl plugin install --all --release actionstate/v0.44.0
 capsulectl plugin install ./capsulectl-x    # a launcher file (an operand containing /)
 capsulectl plugin remove NAME
 ```
@@ -281,11 +283,49 @@ fails when the profile's plugin is the one refused.
 
 Any refusal before the rename leaves the destination unchanged and removes
 the temporary file. A killed install can leave a `.install-*` file behind.
-It is inert, and `plugin ls` lists it under `interrupted_installs`.
+It is never run, and `plugin ls` lists it under `interrupted_installs`; a
+`.install-*.d` directory may hold the files a killed release install had
+replaced, under `.old`.
 
-**No install by name.** A plugin ships from its own release, which the
-core's messages do not name: `plugin install NAME` refuses, and says to
-install the plugin file from its release with the file form.
+**Install from a release.** `plugin install NAME... --release TAG` (or
+`--all`: every plugin the release has for this machine) needs no `gh`. It
+reads the release over HTTPS from GitHub, with no account or token.
+
+1. **Who signed.** One publisher is accepted: repository
+   `action-state-group/actionstate`, workflow `.github/workflows/release.yml`,
+   for exactly the tag asked for. `--signer-repo` and `--signer-workflow`,
+   only together, name another; nothing downloaded can. The output gives the
+   identity as `accepted_identity`.
+2. **What is checked.** `pairing.json`, every plugin and every archive must
+   be covered by a Sigstore build attestation from that identity, with a
+   transparency log entry, verified against the trusted root from Sigstore's
+   own repository (cached under the user cache directory). The attested
+   commit must be the one `pairing.json` names and the one the tag points at
+   now. Each file must also match `pairing.json` and `SHA256SUMS`. There is
+   no checksum-only fallback.
+3. **The core release.** On a release capsulectl, a release built for
+   another one is refused before any plugin is downloaded, unless
+   `--allow-version-mismatch`. A development capsulectl does not check it.
+4. **What is installed.** The named plugins, then from the release's
+   archives the presentation files their handshakes name, and nothing else.
+   An archive entry that is a link, or would land outside the folder, refuses
+   the install. A file a plugin names and no archive has is listed as
+   `missing_presentation_files`: the plugin's commands work without it. For
+   the actionstate plugin, on releases up to 0.44.0, the output also names the
+   command that writes it, `capsulectl actionstate presentation install`.
+5. **All or nothing.** Every file replaces the old one only after everything
+   passed, and a failure puts the old ones back; if one cannot be put back,
+   the error says where the previous files are kept. Each file is replaced in
+   one step, but a command started meanwhile can see some plugins new and
+   some old. A run that is killed in the middle leaves some of each: run the
+   install again. The files it had replaced are in `.install-*.d/.old` in the
+   plugin root. A machine that loses power in the middle is not covered.
+
+`plugin install` and `plugin remove` hold one lock in the plugin root, so two
+runs never change it together.
+
+**No install by name alone.** Without `--release`, `plugin install NAME`
+refuses: a plugin ships from its own release, not capsulectl's.
 
 **Remove** deletes `capsulectl-NAME` from the per-user root if it is a
 regular file. It leaves a `capsulectl-NAME.d/` presentation directory in
