@@ -1,7 +1,11 @@
 //! JSONL store: one file per namespace, one record per line, byte-compatible
 //! with the Go, TypeScript and Python JSONL stores in either direction. The
 //! namespace is not stored per line. `put` appends one line; `purge` rewrites
-//! the file through a temporary file and an atomic rename. Single writer: no
+//! the file through a temporary file and an atomic rename. `put` and `purge`
+//! are durable on return, and a failed sync is returned: put syncs the file,
+//! also when it already holds the record; `init` syncs the directory of the
+//! file; purge syncs the rewritten file before the rename and the directory
+//! after it (Unix only). The index is in memory only. Single writer: no
 //! multi-process locking.
 
 use std::collections::HashMap;
@@ -155,10 +159,12 @@ impl JsonlStore {
             .create_new(true)
             .open(&self.path)
         {
-            Ok(_) => Ok(()),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
-            Err(e) => Err(ArtifactError::storage(e)),
+            Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(ArtifactError::storage(e)),
         }
+        // Also for a file already there: an earlier sync may have failed.
+        sync_directory_of(&self.path).map_err(ArtifactError::storage)
     }
 
     /// A new index over every readable record, in file order, which the
@@ -243,7 +249,7 @@ impl JsonlStore {
                 }
             })?;
             let file = out.into_inner().map_err(|e| e.into_error())?;
-            file.sync_all()
+            sync(&file)
         })();
         let outcome = match result {
             Err(e) => Err(ArtifactError::storage(e)),
@@ -257,8 +263,33 @@ impl JsonlStore {
             return outcome;
         }
         *index = new_index;
-        Ok(())
+        sync_directory_of(&self.path).map_err(ArtifactError::storage)
     }
+}
+
+/// Syncs a file or directory to the device.
+fn sync(file: &File) -> std::io::Result<()> {
+    #[cfg(test)]
+    tests::observe(file)?;
+    file.sync_all()
+}
+
+fn take_back(file: &File, size: u64) -> std::io::Result<()> {
+    #[cfg(test)]
+    tests::observe_truncate()?;
+    file.set_len(size)
+}
+
+/// Syncs the directory `path` is in. Only Unix opens a directory to sync it.
+fn sync_directory_of(path: &Path) -> std::io::Result<()> {
+    if !cfg!(unix) {
+        return Ok(());
+    }
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    sync(&File::open(dir)?)
 }
 
 /// Creates a new, uniquely named file in `dir`.
@@ -314,7 +345,12 @@ impl Store for JsonlStore {
             if has_purged(&existing) {
                 return Err(ArtifactError::Purged);
             }
-            return Ok(());
+            // Held is not yet synced: an earlier put may have failed to.
+            return OpenOptions::new()
+                .append(true)
+                .open(&self.path)
+                .and_then(|file| sync(&file))
+                .map_err(ArtifactError::storage);
         }
         let record_line = encode_record(&prepared).into_bytes();
         // No create: an uninitialized store fails instead of creating its file.
@@ -340,6 +376,12 @@ impl Store for JsonlStore {
         line.extend_from_slice(&record_line);
         line.push(b'\n');
         file.write_all(&line).map_err(ArtifactError::storage)?;
+        let synced = sync(&file);
+        // A line whose sync failed is taken back, so a retry writes it afresh.
+        // If it stays, it is indexed: a retry must compare against it.
+        if synced.is_err() && take_back(&file, size).is_ok() {
+            return synced.map_err(ArtifactError::storage);
+        }
         let state = &mut *state;
         state
             .spans
@@ -347,7 +389,8 @@ impl Store for JsonlStore {
         state.order.push(prepared.capsule_id.clone());
         state
             .lookup
-            .add(&prepared.capsule_id, &prepared.capsule, &prepared.class)
+            .add(&prepared.capsule_id, &prepared.capsule, &prepared.class)?;
+        synced.map_err(ArtifactError::storage)
     }
 
     fn get(&self, id: &str) -> Result<Record> {
@@ -414,5 +457,121 @@ impl IndexStore for JsonlStore {
 
     fn find(&self, query: &Query) -> Result<Page> {
         self.state().lookup.find(query)
+    }
+}
+
+/// put and purge are durable on return (#384).
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::conformance;
+    use std::cell::{Cell, RefCell};
+
+    thread_local! {
+        /// What was synced, "file" or "dir", and the kind to fail once.
+        static SYNCS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+        static FAIL: Cell<Option<&'static str>> = const { Cell::new(None) };
+        static FAIL_TRUNCATE: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn observe(file: &File) -> std::io::Result<()> {
+        let kind = if file.metadata()?.is_dir() {
+            "dir"
+        } else {
+            "file"
+        };
+        SYNCS.with(|s| s.borrow_mut().push(kind));
+        if FAIL.get() == Some(kind) {
+            FAIL.set(None);
+            return Err(std::io::Error::other("sync failed"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn observe_truncate() -> std::io::Result<()> {
+        if FAIL_TRUNCATE.replace(false) {
+            return Err(std::io::Error::other("cannot truncate"));
+        }
+        Ok(())
+    }
+
+    fn synced() -> Vec<&'static str> {
+        SYNCS.with(|s| s.take())
+    }
+
+    fn open() -> (tempfile::TempDir, JsonlStore, Record) {
+        let v = conformance::vectors();
+        let keys = vec![hex::decode(&v.keys["trusted"]).unwrap()];
+        let dir = tempfile::tempdir().unwrap();
+        let store = JsonlStore::new(dir.path().join("a.jsonl"), "ns", &keys).unwrap();
+        (dir, store, v.record("empty").unwrap())
+    }
+
+    fn lines(store: &JsonlStore) -> usize {
+        fs::read_to_string(&store.path).unwrap().lines().count()
+    }
+
+    #[test]
+    fn init_syncs_the_directory_new_file_or_not() {
+        let (_dir, store, _) = open();
+        FAIL.set(Some("dir"));
+        assert!(store.init().is_err());
+        store.init().unwrap();
+        assert_eq!(synced(), ["dir", "dir"]);
+    }
+
+    #[test]
+    fn put_syncs_the_file_also_for_a_record_it_holds() {
+        let (_dir, store, record) = open();
+        store.init().unwrap();
+        synced();
+        store.put(&record).unwrap();
+        store.put(&record).unwrap();
+        assert_eq!(synced(), ["file", "file"]);
+    }
+
+    #[test]
+    fn a_put_whose_sync_fails_leaves_nothing_and_can_be_retried() {
+        let (_dir, store, record) = open();
+        store.init().unwrap();
+        FAIL.set(Some("file"));
+        assert!(store.put(&record).is_err());
+        assert_eq!(lines(&store), 0);
+        store.put(&record).unwrap();
+        assert_eq!(lines(&store), 1);
+        assert_eq!(store.get(&record.capsule_id).unwrap(), record);
+    }
+
+    #[test]
+    fn a_line_that_cannot_be_taken_back_is_indexed() {
+        let (_dir, store, record) = open();
+        store.init().unwrap();
+        synced();
+        FAIL.set(Some("file"));
+        FAIL_TRUNCATE.set(true);
+        assert!(store.put(&record).is_err());
+        store.put(&record).unwrap();
+        assert_eq!(lines(&store), 1);
+        assert_eq!(synced(), ["file", "file"]);
+    }
+
+    #[test]
+    fn purge_syncs_the_rewrite_then_the_directory() {
+        let (_dir, store, record) = open();
+        store.init().unwrap();
+        store.put(&record).unwrap();
+        let before = fs::read(&store.path).unwrap();
+        synced();
+        FAIL.set(Some("file"));
+        assert!(store.purge(&record.capsule_id).is_err());
+        assert_eq!(fs::read(&store.path).unwrap(), before);
+        synced();
+        FAIL.set(Some("dir"));
+        assert!(store.purge(&record.capsule_id).is_err());
+        assert_eq!(synced(), ["file", "dir"]);
+        // The rename happened: reads use the new offsets.
+        store.get(&record.capsule_id).unwrap();
+        store.purge(&record.capsule_id).unwrap();
+        assert_eq!(synced(), ["file", "dir"]);
     }
 }

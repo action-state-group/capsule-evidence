@@ -1,10 +1,40 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JsonlArtifactStore } from "../../src/artifact/jsonl.js";
 import type { Record } from "../../src/artifact/index.js";
 import { makeRecord, utf8 } from "./fixture.js";
+// What was synced, "file" or "dir", and the kind to fail once.
+const sync = vi.hoisted(() => ({
+  calls: [] as string[],
+  fail: undefined as string | undefined,
+  failTruncate: false,
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...real,
+    fsyncSync: (fd: number): void => {
+      const kind = real.fstatSync(fd).isDirectory() ? "dir" : "file";
+      sync.calls.push(kind);
+      if (sync.fail === kind) {
+        sync.fail = undefined;
+        throw new Error("sync failed");
+      }
+      real.fsyncSync(fd);
+    },
+    ftruncateSync: (fd: number, length?: number): void => {
+      if (sync.failTruncate) {
+        sync.failTruncate = false;
+        throw new Error("cannot truncate");
+      }
+      real.ftruncateSync(fd, length);
+    },
+  };
+});
+
 describe("JsonlArtifactStore", () => {
   let filePath: string;
   beforeEach(() => {
@@ -165,5 +195,65 @@ describe("JsonlArtifactStore", () => {
         .subarray(after.length - tail.length - 2)
         .equals(Buffer.concat([Buffer.from("\n"), tail, Buffer.from([0xff])])),
     ).toBe(true);
+  });
+
+  // put and purge are durable on return (#384).
+  const lines = (): number =>
+    fs.readFileSync(filePath, "utf8").split("\n").length - 1;
+
+  it("syncs the directory on init, the file new or not", async () => {
+    const s = new JsonlArtifactStore(filePath, "test", [utf8("k".repeat(32))]);
+    sync.calls.length = 0;
+    sync.fail = "dir";
+    await expect(s.init()).rejects.toThrow("sync failed");
+    await s.init();
+    expect(sync.calls).toEqual(["dir", "dir"]);
+  });
+
+  it("syncs the file on put, also for a record it holds", async () => {
+    const { record, trusted } = await makeRecord();
+    const s = await store(trusted);
+    sync.calls.length = 0;
+    await s.put(record);
+    await s.put(record);
+    expect(sync.calls).toEqual(["file", "file"]);
+  });
+
+  it("leaves nothing after a put whose sync fails, and takes a retry", async () => {
+    const { record, trusted } = await makeRecord();
+    const s = await store(trusted);
+    sync.fail = "file";
+    await expect(s.put(record)).rejects.toThrow("sync failed");
+    expect(lines()).toBe(0);
+    await s.put(record);
+    expect(lines()).toBe(1);
+    expect((await s.get(record.capsuleId)).capsuleId).toBe(record.capsuleId);
+  });
+
+  it("indexes a line it cannot take back", async () => {
+    const { record, trusted } = await makeRecord();
+    const s = await store(trusted);
+    sync.fail = "file";
+    sync.failTruncate = true;
+    await expect(s.put(record)).rejects.toThrow("sync failed");
+    await s.put(record);
+    expect(lines()).toBe(1);
+  });
+
+  it("syncs the rewrite, then the directory, on purge", async () => {
+    const { record, trusted } = await makeRecord();
+    const s = await store(trusted);
+    await s.put(record);
+    const before = fs.readFileSync(filePath);
+    sync.fail = "file";
+    await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
+    expect(fs.readFileSync(filePath)).toEqual(before);
+    sync.calls.length = 0;
+    sync.fail = "dir";
+    await expect(s.purge(record.capsuleId)).rejects.toThrow("sync failed");
+    expect(sync.calls).toEqual(["file", "dir"]);
+    // The rename happened: reads use the new offsets.
+    await s.get(record.capsuleId);
+    await s.purge(record.capsuleId);
   });
 });

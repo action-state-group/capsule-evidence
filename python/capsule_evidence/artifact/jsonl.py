@@ -7,6 +7,12 @@ TypeScript ``./artifact/jsonl`` stores in either direction (see
 not stored per line. Put appends one line; purge rewrites the file through a
 temporary file and an atomic rename. Single writer: no multi-process locking.
 
+``put`` and ``purge`` are durable on return, and a failed sync is raised. Put
+syncs the file, also when it already holds the record; ``init`` syncs the
+directory of the file; purge syncs the rewritten file before the rename and the
+directory after it. On macOS the sync is ``F_FULLFSYNC``. Windows has no
+directory sync. The index is in memory only.
+
 It implements the index extension
 (:class:`capsule_evidence.artifact.index.IndexStore`), keeping the declaration and
 the index in the open store only: a store opened again has none until it
@@ -21,6 +27,11 @@ import stat
 import tempfile
 import threading
 from collections.abc import Iterable, Mapping
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None  # type: ignore[assignment]
 
 from .index import DEFAULT_FIND_LIMIT, MemoryIndex, Page, normalize_paths
 from .record import (
@@ -43,6 +54,31 @@ from .record import (
 __all__ = ["JsonlArtifactStore", "decode_record", "encode_record"]
 
 _Span = tuple[int, int]  # (offset, length) of a line, excluding its "\n"
+
+
+def _fsync(fd: int) -> None:
+    """Syncs fd to the device: on macOS fsync alone stops at the drive's cache."""
+    full = getattr(fcntl, "F_FULLFSYNC", None) if fcntl else None
+    if full is not None:
+        try:
+            fcntl.fcntl(fd, full)
+            return
+        except OSError:
+            pass  # a filesystem without it: fsync is what it has
+    os.fsync(fd)
+
+
+def _sync_path(path: str, flags: int) -> None:
+    fd = os.open(path, flags)
+    try:
+        _fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _sync_directory_of(path: str) -> None:
+    if os.name != "nt":  # Windows opens no directory to sync
+        _sync_path(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
 
 
 def _peek_id(line: bytes) -> str | None:
@@ -113,10 +149,11 @@ class JsonlArtifactStore:
         """Creates an empty file if none exists; an existing file is untouched."""
         with self._lock:
             try:
-                fd = os.open(self._path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+                os.close(os.open(self._path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
             except FileExistsError:
-                return
-            os.close(fd)
+                pass
+            # Also for a file already there: an earlier sync may have failed.
+            _sync_directory_of(self._path)
 
     def _read_at(self, span: _Span) -> Record:
         offset, length = span
@@ -147,6 +184,8 @@ class JsonlArtifactStore:
                     raise ConflictError("immutable record conflict")
                 if has_purged(existing):
                     raise PurgedError("originals were purged")
+                # Held is not yet synced: an earlier put may have failed to.
+                _sync_path(self._path, os.O_RDWR)
                 return
             line = encode_record(prepared).encode("utf-8")
             # O_APPEND without O_CREAT: an uninitialized store fails instead of
@@ -167,11 +206,24 @@ class JsonlArtifactStore:
                     if written <= 0:
                         raise OSError("short write appending to the JSONL store")
                     pending = pending[written:]
+                try:
+                    _fsync(fd)
+                except BaseException:
+                    # Take the line back, so a retry writes it afresh. If it
+                    # stays, index it: a retry must compare against it.
+                    try:
+                        os.ftruncate(fd, size)
+                    except OSError:
+                        self._indexed(prepared, (size + len(prefix), len(line)))
+                    raise
             finally:
                 os.close(fd)
-            self._index[prepared.capsule_id] = (size + len(prefix), len(line))
-            self._order.append(prepared.capsule_id)
-            self._lookup.add(prepared.capsule_id, prepared.capsule, prepared.record_class)
+            self._indexed(prepared, (size + len(prefix), len(line)))
+
+    def _indexed(self, prepared: Record, span: _Span) -> None:
+        self._index[prepared.capsule_id] = span
+        self._order.append(prepared.capsule_id)
+        self._lookup.add(prepared.capsule_id, prepared.capsule, prepared.record_class)
 
     def init_index(self, paths: Iterable[str]) -> None:
         """Creates the file as :meth:`init` does, then declares paths for this
@@ -261,12 +313,13 @@ class JsonlArtifactStore:
                         index[line_id] = (position, len(line))
                     position += len(line) + 1
                 out.flush()
-                os.fsync(out.fileno())
+                _fsync(out.fileno())
             if not found:
                 raise CorruptError("target line vanished during rewrite")
             os.replace(tmp, self._path)
             committed = True
             self._index = index
+            _sync_directory_of(self._path)
         finally:
             if not committed:
                 try:

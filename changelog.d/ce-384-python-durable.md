@@ -1,0 +1,3 @@
+### Fixed: the JSONL artifact store's `put` and `purge` are durable on return (Python, Rust, TypeScript)
+
+`put` syncs the file before it returns, also when it already holds the record; `init` syncs the directory of the file; `purge` syncs the rewritten file before the atomic rename and the directory after it (the directory is not synced on Windows). On macOS the sync is `F_FULLFSYNC`. A failed sync is raised to the caller. A `put` whose sync fails leaves nothing in the file, so it can be retried. There is no option: a caller that synced the file itself can stop doing so. (#384; the Go half is separate.)

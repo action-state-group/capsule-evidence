@@ -6,6 +6,11 @@
 // an empty artifacts array as [] (not null). This makes files portable to the
 // Go JSONL store in either direction. Records are immutable except via explicit
 // purge. Assumes a single writer.
+//
+// put and purge are durable on return, and a failed sync is thrown: put syncs
+// the file, also when it already holds the record; init syncs the directory of
+// the file; purge syncs the rewritten file before the rename and the directory
+// after it (not on Windows, which opens no directory). The index is in memory.
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -244,6 +249,20 @@ function readSpan(filePath: string, span: LineSpan): string {
   }
 }
 
+function syncPath(target: string, flags: string): void {
+  const fd = fs.openSync(target, flags);
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function syncDirectoryOf(filePath: string): void {
+  if (process.platform !== "win32")
+    syncPath(path.dirname(path.resolve(filePath)), "r");
+}
+
 // ---- Store ------------------------------------------------------------------
 
 /**
@@ -275,6 +294,8 @@ export class JsonlArtifactStore implements IndexStore {
     if (!fs.existsSync(this.filePath)) {
       fs.writeFileSync(this.filePath, "");
     }
+    // Also for a file already there: an earlier sync may have failed.
+    syncDirectoryOf(this.filePath);
   }
 
   /** Persists an immutable record atomically, accepting byte-identical retries. */
@@ -298,6 +319,8 @@ export class JsonlArtifactStore implements IndexStore {
       for (const a of stored.artifacts)
         if (a.state === "purged")
           throw new ArtifactError("purged", "originals were purged");
+      // Held is not yet synced: an earlier put may have failed to.
+      syncPath(this.filePath, "r+");
       return; // byte-identical retry with no purged artifacts
     }
 
@@ -324,9 +347,31 @@ export class JsonlArtifactStore implements IndexStore {
         offset += 1;
       }
     }
-    fs.appendFileSync(this.filePath, Buffer.concat([prefix, lineBuf]));
-    this.index.set(prepared.capsuleId, { offset, length: lineBuf.length });
-    this.lookup.add(prepared.capsuleId, prepared.capsule, prepared.class);
+    const sizeBefore = offset - prefix.length;
+    const added = (): void => {
+      this.index.set(prepared.capsuleId, { offset, length: lineBuf.length });
+      this.lookup.add(prepared.capsuleId, prepared.capsule, prepared.class);
+    };
+    const fd = fs.openSync(this.filePath, "a");
+    try {
+      // writeFileSync, unlike writeSync, never writes only a part.
+      fs.writeFileSync(fd, Buffer.concat([prefix, lineBuf]));
+      try {
+        fs.fsyncSync(fd);
+      } catch (error) {
+        // Take the line back, so a retry writes it afresh. If it stays, index
+        // it: a retry must compare against it.
+        try {
+          fs.ftruncateSync(fd, sizeBefore);
+        } catch {
+          added();
+        }
+        throw error;
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    added();
   }
 
   /**
@@ -465,12 +510,14 @@ export class JsonlArtifactStore implements IndexStore {
           fs.writeFileSync(outFd, outBuf);
           writeOffset += outBuf.length;
         }
+        fs.fsyncSync(outFd);
       } finally {
         fs.closeSync(outFd);
       }
 
       fs.renameSync(tmpPath, this.filePath);
       this.index = newIndex;
+      syncDirectoryOf(this.filePath);
     } catch (error) {
       try {
         fs.unlinkSync(tmpPath);
