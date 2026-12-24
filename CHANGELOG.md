@@ -81,7 +81,7 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 
 ## capsulectl 0.1.26 — 2026-12-23
 
-**Security.** `capsulectl http ask --origin` in v0.1.25 and earlier could be made to use many seconds of CPU by a server that answers with a specially made address. This version is built with the fixed libraries (GO-2026-7051). If you ask servers you do not know, upgrade.
+**Security.** In v0.1.25 and earlier, a server could make `capsulectl http ask --origin` or `capsulectl commitment find` use many seconds of CPU by answering with a specially made address. This version is built with the fixed libraries (GO-2026-7051). Upgrade if you use either command with servers you do not control.
 
 capsulectl is built with Go 1.27.5 and golang.org/x/net 0.64.0, which carry security fixes the 0.1.25 build lacks, and each release is scanned for reachable vulnerabilities before it is built. Building it with `go install` needs Go 1.27.3 or later. ([#1169](https://github.com/action-state-group/capsule-evidence/pull/1169))
 
