@@ -28,6 +28,12 @@ type ManifestOptions struct {
 	// fetched, or empty. It must not be an enumerable index open to
 	// unauthenticated callers (profile §11.4.3).
 	Retention string
+	// RecordPayload lists record_payload/1: the host opens the payload of some
+	// record (RespondOptions.OpenPayloads), which the book learns only per
+	// request. It says that the question can be asked, never of which record,
+	// and a host with several carriages sets it alike for all (§11.4.2: one
+	// manifest wherever it is served).
+	RecordPayload bool
 }
 
 // Manifest returns the responder's manifest (ER §10, profile §11.4.2): a
@@ -38,7 +44,8 @@ type ManifestOptions struct {
 // discovery index (Discover) is never part of it. With a host member
 // (ResponderPolicy.Pack), the history cards listed are those the member
 // answers. standard_history/1 is listed only when the book serves it and the
-// disclosure policy it holds, if any, does not switch it off. The MCP and
+// disclosure policy it holds, if any, does not switch it off, and
+// record_payload/1 only when the host says it opens payloads. The MCP and
 // A2A carriages also apply their own SharePolicy, which a held policy
 // overrides, as in Respond. A book on a log in the older format answers under
 // no profile, and a manifest lists at least one (§11.4.2), so it has none:
@@ -127,6 +134,9 @@ func (b *Book) manifest(opts ManifestOptions, standard bool) ([]byte, error) {
 				derivations = append(derivations, card)
 			}
 		}
+	}
+	if opts.RecordPayload {
+		derivations = append(derivations, DerivationRecordPayload)
 	}
 	if standard {
 		derivations = append(derivations, DerivationStandardHistory)

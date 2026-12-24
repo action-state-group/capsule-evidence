@@ -232,7 +232,7 @@ def test_a_history_answer_over_an_older_log_fails(log_format, derivation):
 def test_a_book_on_an_older_log_says_why_it_attaches_no_card():
     older = open_book(MemoryStore(), LOG_FORMAT_OLDER)
     grow(older)
-    with pytest.raises(eb.InvalidError, match="older log format.*a book on a new log"):
+    with pytest.raises(eb.InvalidError, match="older log format.*start a new log"):
         eb.staple(older, eb.DERIVATION_HISTORY_CARD_2)
 
 

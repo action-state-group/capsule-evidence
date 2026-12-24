@@ -80,7 +80,7 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 	if format, err := c.log.logFormat(ctx); err != nil {
 		return Staple{}, err
 	} else if format == logFormatOlder {
-		return Staple{}, fmt.Errorf("the cadence log %s: %w", c.cfg.LogID, ErrOlderLog)
+		return Staple{}, fmt.Errorf("%w; here it is the cadence log %s, which its host starts anew with another log id and path", ErrOlderLog, c.cfg.LogID)
 	}
 	// Tick i (from 1) is position i-1 of the cadence's checkpoint stream.
 	positions := evidencerequest.HistoryPositions(n-1, uint64(window))

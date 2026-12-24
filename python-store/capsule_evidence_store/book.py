@@ -201,8 +201,9 @@ REFUSAL_POLICY_UNIFORM = "uniform"
 KIND_CLL_CHECKPOINT = "cll-checkpoint"
 KIND_CLL_INCLUSION_PROOF = "cll-inclusion-proof"
 #: Why a book over a log in the older format refuses a request (profile P-75).
-OLDER_LOG_DETAIL = (f"this book's log uses the older log format, which {PROFILE} does not support; "
-                    "a book on a new log answers it")
+OLDER_LOG_DETAIL = (f"this book cannot answer {PROFILE}: its log uses the older log format. "
+                    "Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) "
+                    "and the old log stays readable")
 
 # The record header members a projection may declare.
 _HEADER_FIELDS = ("book_id", "committed_at", "correlation", "counterparty_ref", "epistemic_type", "event_time_claim",

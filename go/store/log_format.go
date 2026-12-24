@@ -24,7 +24,8 @@ const (
 var logFormats = []mmr.LeafFormat{logFormatNew, logFormatOlder}
 
 // olderLogDetail is why a book on a log in the older format refuses a request.
-const olderLogDetail = "this book's log uses the older log format, which " + ProfileID + " does not support; a book on a new log answers it"
+const olderLogDetail = "this book cannot answer " + ProfileID + ": its log uses the older log format. " +
+	"Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) and the old log stays readable"
 
 // ErrOlderLog is returned for what only a log in the newer format has: a
 // manifest, or a history card made under the profile. The log, its records

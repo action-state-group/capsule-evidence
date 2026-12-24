@@ -5,6 +5,7 @@ package store
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +35,25 @@ func TestManifestIsHistoryFree(t *testing.T) {
 		if _, err := book.Manifest(ManifestOptions{Bindings: bad}); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("bindings %v accepted", bad)
 		}
+	}
+}
+
+// record_payload/1 is listed when the host says it opens payloads, in sorted
+// place, and never on the book's own account.
+func TestManifestListsRecordPayloadForAHostThatOpensOne(t *testing.T) {
+	book := newFixture(t, "book-m", 6).open(t)
+	for listed, want := range map[bool]string{
+		false: `"derivations":["history_card/1","history_card/2"]`,
+		true:  `"derivations":["history_card/1","history_card/2","record_payload/1"]`,
+	} {
+		manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}, RecordPayload: listed})
+		if err != nil || !strings.Contains(string(manifest), want) {
+			t.Fatalf("RecordPayload %v: got %s (%v), want %s", listed, manifest, err, want)
+		}
+	}
+	// With standard_history/1 too, the array stays in code-point order.
+	both, err := book.manifest(ManifestOptions{Bindings: []string{BindingHTTP}, RecordPayload: true}, true)
+	if err != nil || !strings.Contains(string(both), `"record_payload/1","standard_history/1"]`) {
+		t.Fatalf("got %s (%v)", both, err)
 	}
 }

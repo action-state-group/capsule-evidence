@@ -73,7 +73,7 @@ func TestABookOnAnOlderLog(t *testing.T) {
 	require.NoError(t, verified.FullyVerified())
 	assert.NotContains(t, string(bundle.JSON), `"leaf"`)
 
-	const why = "this book's log uses the older log format"
+	const why = "this book cannot answer evidence-interop/3: its log uses the older log format"
 	for member, unnamed := range map[string]bool{"": true, `"profile":"evidence-interop/1",`: false, `"profile":"` + ProfileID + `",`: false} {
 		octets := []byte(`{"coverage":{"min_freshness":1},` + member + `"subject":{"checkpoints":null}}`)
 		refusal := mustRefusal(t, respondAs(t, book, Message{Octets: octets, MediaType: MediaTypeJSON}, ""), ReasonRequestMalformed)
