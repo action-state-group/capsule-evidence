@@ -129,6 +129,26 @@ func TestCarriagesOfABookOnAnOlderLog(t *testing.T) {
 	assert.Contains(t, mustRefusal(t, a2aReply(t, agent, request, ""), ReasonRequestMalformed).Detail, olderLogDetail)
 }
 
+// A cadence log is read as older only when it is: not one that has no entry
+// yet, whose first entry will be in the newer format, nor one that has.
+func TestANewCadenceLogIsNotOlder(t *testing.T) {
+	ctx := context.Background()
+	fixture := newShelfFixture(t)
+	shelf := fixture.open(t)
+	c, _ := newCadence(t, shelf)
+	empty, err := c.OnOlderLog(ctx)
+	require.NoError(t, err)
+	require.False(t, empty)
+	book := mustOpenBook(t, shelf, "deal/a")
+	mustAppend(t, book, observation("a", "one"))
+	mustTick(t, c, tickTime)
+	older, err := c.OnOlderLog(ctx)
+	require.NoError(t, err)
+	require.False(t, older)
+	_, err = c.HistoryCard2(ctx, 0, 0)
+	require.NoError(t, err)
+}
+
 // A cadence card is an answer under the profile, so a cadence whose log is
 // older makes none.
 func TestACadenceOnAnOlderLogMakesNoCard(t *testing.T) {
