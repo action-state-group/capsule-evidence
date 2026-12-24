@@ -128,6 +128,9 @@ type stapleChecked struct {
 // the report the verb prints and the outcome it exits with. Its input
 // errors name `verify --history`'s flags.
 func checkStaple(raw []byte, in stapleInput) (stapleChecked, error) {
+	if older := olderProfileIn(raw); older != "" {
+		return stapleChecked{}, errOlderProfile(older)
+	}
 	r, derivations, err := stapleChecks(raw, in)
 	if err != nil {
 		return stapleChecked{}, err

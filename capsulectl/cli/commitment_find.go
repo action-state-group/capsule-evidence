@@ -512,6 +512,13 @@ func judgeNode(in findInput, now time.Time, docs []*commitmentDoc) (nodeVerdict,
 	} else {
 		nv.KeyBinding["node_key"] = statusNotChecked
 	}
+	if older := olderProfileIn(current.octets); older != "" {
+		fail("older_version", "the agent's stapled card was "+olderProfileText(older)+". The agent has to publish a new commitment")
+		nv.Live = "NOT_CHECKED: the stapled card is of an older version, so the endpoint the commitment names is not contacted"
+		nv.Witness = witnessView{Label: "not checked", Reason: "the stapled card is of an older version"}
+		nv.Verdict = verdictNotVerified
+		return nv, nil
+	}
 	counterparty := ""
 	if bound {
 		counterparty = current.KeyID
@@ -748,7 +755,7 @@ func liveCheck(in findInput, d *commitmentDoc, chains []cardChain, fail func(rea
 		Coverage:   evidencerequest.Coverage{MinFreshness: &evidencerequest.Freshness{Size: &floor}},
 		Derivation: derivation,
 		Nonce:      hex.EncodeToString(nonce[:]),
-		Profile:    evidencerequest.ProfileIDv1,
+		Profile:    evidencerequest.ProfileID,
 	}
 	octets, err := evidencerequest.EncodeRequest(req, evidencerequest.MediaTypeJSON)
 	if err != nil {

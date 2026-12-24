@@ -51,7 +51,7 @@ func TestRespondVerifiesASignedRequest(t *testing.T) {
 	r.run(t, "cll", "checkpoint", "create")
 	recordID := published["capsule_id"].(string)
 	request := func(nonce string) string {
-		return `{"coverage":{"min_freshness":1},"nonce":"` + nonce + `","profile":"evidence-interop/0","subject":{"record":"` + recordID + `"}}`
+		return `{"coverage":{"min_freshness":1},"nonce":"` + nonce + `","profile":"evidence-interop/3","subject":{"record":"` + recordID + `"}}`
 	}
 	now := time.Now()
 	body, head := signedRequest(t, r, "ok", request("n1"), signedBuyer, now)
@@ -146,7 +146,7 @@ func TestRespondSignedRetryWindow(t *testing.T) {
 	t.Cleanup(func() { signedNow = time.Now })
 	r.run(t, "cll", "checkpoint", "create")
 	// Coverage that cannot be met is refused by the store's own reading.
-	body, head := signedRequest(t, r, "w", `{"coverage":{},"nonce":"w1","profile":"evidence-interop/0","subject":{"full_history":null}}`, signedBuyer, start)
+	body, head := signedRequest(t, r, "w", `{"coverage":{},"nonce":"w1","profile":"evidence-interop/3","subject":{"full_history":null}}`, signedBuyer, start)
 	out := func(n string) string { return filepath.Join(r.dir, "w."+n) }
 
 	_, first := respondSigned(t, r, body, head, "https://seller.example/evidence-requests", out("1"))
@@ -158,7 +158,7 @@ func TestRespondSignedRetryWindow(t *testing.T) {
 	got, _ := respondSigned(t, r, body, head, signedURI, out("3"))
 	assert.Equal(t, "request_unauthenticated", got["reason"])
 
-	fresh, freshHead := signedRequest(t, r, "x", `{"coverage":{"min_freshness":1},"nonce":"x1","profile":"evidence-interop/0","subject":{"checkpoints":null}}`, signedBuyer, at)
+	fresh, freshHead := signedRequest(t, r, "x", `{"coverage":{"min_freshness":1},"nonce":"x1","profile":"evidence-interop/3","subject":{"checkpoints":null}}`, signedBuyer, at)
 	respondSigned(t, r, fresh, freshHead, signedURI, out("4"))
 	entries, err := os.ReadDir(filepath.Join(storeDir(r.p), "replies"))
 	require.NoError(t, err)
@@ -191,7 +191,7 @@ func TestRespondSignedRetryWithABrokenHistory(t *testing.T) {
 		r.run(t, "publish", "--request", request)
 		r.run(t, "cll", "checkpoint", "create")
 	}
-	body, head := signedRequest(t, r, "h", `{"coverage":{"min_freshness":1},"nonce":"h1","profile":"evidence-interop/0","subject":{"checkpoints":null}}`, signedBuyer, time.Now())
+	body, head := signedRequest(t, r, "h", `{"coverage":{"min_freshness":1},"nonce":"h1","profile":"evidence-interop/3","subject":{"checkpoints":null}}`, signedBuyer, time.Now())
 	_, first := respondSigned(t, r, body, head, signedURI, filepath.Join(r.dir, "h.1"))
 	path := filepath.Join(r.p.Connection.Database, "book", "records", "checkpoints.jsonl")
 	held, err := os.ReadFile(path)
@@ -202,7 +202,7 @@ func TestRespondSignedRetryWithABrokenHistory(t *testing.T) {
 
 	_, again := respondSigned(t, r, body, head, signedURI, filepath.Join(r.dir, "h.2"))
 	assert.Equal(t, first, again)
-	other, otherHead := signedRequest(t, r, "h2", `{"coverage":{"min_freshness":1},"nonce":"h2","profile":"evidence-interop/0","subject":{"checkpoints":null}}`, signedBuyer, time.Now())
+	other, otherHead := signedRequest(t, r, "h2", `{"coverage":{"min_freshness":1},"nonce":"h2","profile":"evidence-interop/3","subject":{"checkpoints":null}}`, signedBuyer, time.Now())
 	_, err = invoke(t, "", "respond", "--profile", r.p.Name, "--request", other, "--request-head", otherHead, "--target-uri", signedURI, "--output", filepath.Join(r.dir, "h.3"))
 	require.ErrorContains(t, err, "incomplete")
 }
@@ -211,7 +211,7 @@ func TestRespondSignedRetryWithABrokenHistory(t *testing.T) {
 func TestRespondSignedRefusedRequestKeepsItsNonce(t *testing.T) {
 	r := newStoreRig(t)
 	r.run(t, "cll", "checkpoint", "create")
-	request := `{"coverage":{},"nonce":"c1","profile":"evidence-interop/0","subject":{"full_history":null}}`
+	request := `{"coverage":{},"nonce":"c1","profile":"evidence-interop/3","subject":{"full_history":null}}`
 	body, head := signedRequest(t, r, "c", request, signedBuyer, time.Now())
 	respondSigned(t, r, body, head, signedURI, filepath.Join(r.dir, "c.1"))
 	reused, reusedHead := signedRequest(t, r, "c2", strings.Replace(request, "full_history", "checkpoints", 1), signedBuyer, time.Now())

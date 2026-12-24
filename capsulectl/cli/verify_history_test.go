@@ -21,7 +21,7 @@ import (
 // testdata/personal-history-basic-v0/vectors.json to agent-action-capsule
 // vectors/personal-history-basic-v0/vectors.json at 2cf9037 (its SHA256SUMS
 // records this digest). The copy is byte for byte.
-const personalHistoryVectorsSHA256 = "f1f0e1b95c7dd32f2ddc584d4c55bc9a643a58f550a941651bfd5d3e4c59a4b9"
+const personalHistoryVectorsSHA256 = "f1157efd096f7e1261a937c17dfb2dfbe786f7463947bcb6b53f257a4a3b4c3e"
 
 type historyVectorCase struct {
 	ID   string `json:"id"`
@@ -57,7 +57,7 @@ type historyVectorMessage struct {
 	OctetsText string `json:"octets_text"`
 }
 
-// historyVectors is V's 13 History cases (refused-other-requester is a lone
+// historyVectors is V's 22 History cases (refused-other-requester is a lone
 // refusal, not a History file; agent-action-capsule's own tests check it).
 func historyVectors(t *testing.T) []historyVectorCase {
 	t.Helper()
@@ -75,7 +75,7 @@ func historyVectors(t *testing.T) []historyVectorCase {
 			out = append(out, c)
 		}
 	}
-	require.Len(t, out, 13)
+	require.Len(t, out, 22)
 	return out
 }
 

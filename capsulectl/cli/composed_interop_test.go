@@ -139,7 +139,7 @@ func TestVerifyBundleComposedInteropEnvelopeFailures(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			container := interopComposition(t, evidencerequest.ProfileIDv1, c.edit)
+			container := interopComposition(t, evidencerequest.ProfileID, c.edit)
 			if c.edit == nil {
 				resignWithAnchor(t, container, strings.Repeat("e", 64))
 			}

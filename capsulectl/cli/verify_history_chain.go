@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -11,9 +13,9 @@ import (
 	"github.com/veraison/go-cose"
 )
 
-// statementPeaks is the peak list a CLL checkpoint statement commits to:
-// the deterministic CBOR array of 32-octet peaks in its `commitment` claim
-// (IP v1 §6.2.1 step 7; CLL §3.1).
+// statementPeaks is the peak list a CLL checkpoint statement commits to in
+// its `commitment` claim: the 32-octet peaks one after another (CLL -04), or
+// the deterministic CBOR array of them that an older log writes.
 func statementPeaks(statement []byte) ([][]byte, error) {
 	var message cose.Sign1Message
 	if err := message.UnmarshalCBOR(statement); err != nil {
@@ -26,14 +28,17 @@ func statementPeaks(statement []byte) ([][]byte, error) {
 		return nil, err
 	}
 	var peaks [][]byte
-	if err := cbor.Unmarshal(claims.Commitment, &peaks); err != nil || len(peaks) == 0 {
+	if cbor.Unmarshal(claims.Commitment, &peaks) == nil && len(peaks) > 0 {
+		return peaks, nil
+	}
+	if len(claims.Commitment) == 0 || len(claims.Commitment)%sha256.Size != 0 {
 		return nil, fmt.Errorf("the commitment is not a list of peaks")
 	}
-	return peaks, nil
+	return slices.Collect(slices.Chunk(claims.Commitment, sha256.Size)), nil
 }
 
 // chainFailure is why checkpoint next does not extend previous, or "" when
-// it does (IP v1 §6.2.1 step 13; MMR §7.1, §7.1.1): same log, the signed
+// it does (IP v3 §6.2.1; MMR §7.1, §7.1.1): same log, the signed
 // prev_size and prev_root name the previous checkpoint, and the entry's
 // consistency proof (the MMR consistency-proof array, deterministic CBOR)
 // shows the previous peaks extend to the next ones. Both checkpoints have

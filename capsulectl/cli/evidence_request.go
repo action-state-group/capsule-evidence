@@ -162,6 +162,15 @@ func checkAnswer(c *cobra.Command, s *storeLog, in EvidenceRequestInput, witness
 			result.Capsule = e.Artifact
 		}
 	}
+	if st.Outcome == evidencestore.OutcomeRefusal {
+		parsed, err := evidencestore.ParseReply(reply)
+		if err != nil {
+			return err
+		}
+		if parsed.Refusal != nil {
+			result.Detail = parsed.Refusal.Detail
+		}
+	}
 	if err = Output(c, result); err != nil {
 		return err
 	}

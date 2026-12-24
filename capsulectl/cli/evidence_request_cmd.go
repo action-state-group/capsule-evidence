@@ -47,6 +47,8 @@ type EvidenceRequestResult struct {
 	Output        string          `json:"output,omitempty"`
 	Outcome       string          `json:"outcome,omitempty"`
 	Reason        string          `json:"reason,omitempty"`
+	// Detail is what the responder's signed refusal says beside its reason.
+	Detail string `json:"detail,omitempty"`
 }
 
 // EvidenceRequestCommand is `request`: its flags and the checks on what it
@@ -141,8 +143,10 @@ type EvidenceRespondResult struct {
 	RequestDigest string `json:"request_digest"`
 	Outcome       string `json:"outcome"`
 	Reason        string `json:"reason,omitempty"`
-	Relationship  string `json:"relationship,omitempty"`
-	Output        string `json:"output"`
+	// Detail is the unrecorded refusal's own text.
+	Detail       string `json:"detail,omitempty"`
+	Relationship string `json:"relationship,omitempty"`
+	Output       string `json:"output"`
 }
 
 // EvidenceRespondCommand is `respond`: its flags and the checks on what it

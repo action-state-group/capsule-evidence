@@ -131,7 +131,7 @@ func newCarrierServer(t *testing.T, octets []byte, digest string) *carrierServer
 	})
 	mux.HandleFunc("/card.json", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": map[string]any{"extensions": []any{
-			map[string]any{"uri": a2aEvidenceRequestExtension, "required": false, "params": map[string]any{"profiles": []string{"evidence-interop/1"}}},
+			map[string]any{"uri": a2aEvidenceRequestExtension, "required": false, "params": map[string]any{"profiles": []string{"evidence-interop/3"}}},
 			map[string]any{"uri": a2aCommitmentExtension, "required": false, "params": map[string]any{"commitment_uri": cs.URL + "/commitment.json", "commitment_digest": "sha256:" + digest}},
 		}}})
 	})
@@ -602,7 +602,7 @@ func nodeStub(t *testing.T, key ed25519.PrivateKey, mutate func(card map[string]
 		}
 		requestSum, artifactSum := sha256.Sum256(request), sha256.Sum256(artifact)
 		env := map[string]any{
-			"profile": evidencerequest.ProfileIDv1, "request_digest": hex.EncodeToString(requestSum[:]),
+			"profile": evidencerequest.ProfileID, "request_digest": hex.EncodeToString(requestSum[:]),
 			"subject": req.Subject, "derivation": "history_card/1",
 			"anchor":          map[string]any{"digest": fresh["anchor"], "freshness": req.Coverage.MinFreshness},
 			"artifact_digest": hex.EncodeToString(artifactSum[:]),

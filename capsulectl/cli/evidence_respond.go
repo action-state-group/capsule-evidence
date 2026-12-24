@@ -176,6 +176,7 @@ func answerRequest(c *cobra.Command, s *storeLog, in EvidenceRespondInput, reque
 	case reply.Refusal != nil:
 		// Malformed or unauthenticated traffic is refused unrecorded.
 		result.RequestDigest, result.Outcome, result.Reason = reply.Refusal.RequestDigest, evidencestore.OutcomeRefusal, reply.Refusal.Reason
+		result.Detail = reply.Refusal.Detail
 	case reply.Envelope != nil:
 		result.RequestDigest, result.Outcome = reply.Envelope.RequestDigest, evidencestore.OutcomeArtifact
 	}

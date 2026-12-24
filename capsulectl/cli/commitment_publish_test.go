@@ -196,7 +196,7 @@ func TestPublishSubmitsToARDAndA2AAfterTheYes(t *testing.T) {
 	ard := filepath.Join(f.dir, "ard.json")
 	require.NoError(t, os.WriteFile(ard, []byte(`{"entries":[{"identifier":"urn:air:other.example:print:x"}]}`), 0o600))
 	card := filepath.Join(f.dir, "card.json")
-	require.NoError(t, os.WriteFile(card, []byte(`{"name":"seller","capabilities":{"extensions":[{"uri":"`+a2aEvidenceRequestExtension+`","params":{"profiles":["evidence-interop/1"]}}]}}`), 0o600))
+	require.NoError(t, os.WriteFile(card, []byte(`{"name":"seller","capabilities":{"extensions":[{"uri":"`+a2aEvidenceRequestExtension+`","params":{"profiles":["evidence-interop/3"]}}]}}`), 0o600))
 	listing := filepath.Join(f.dir, "listing.json")
 	require.NoError(t, os.WriteFile(listing, []byte(`{"identifier":"urn:air:seller.example:print:badges","displayName":"Seller","type":"application/json","url":"https://seller.example/badges","x-offer":{"price":1}}`), 0o600))
 	out, err := f.publish(t, "--yes", "--to", "ard", "--to", "a2a", "--ard-file", ard, "--ard-entry", listing, "--a2a-card", card, "--commitment-uri", "https://seller.example/c.json")
