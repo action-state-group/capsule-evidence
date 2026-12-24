@@ -79,6 +79,34 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 
 `decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
 
+## capsulectl 0.1.26 — 2026-12-23
+
+**Security.** In v0.1.25 and earlier, a server could make `capsulectl http ask --origin` or `capsulectl commitment find` use many seconds of CPU by answering with a specially made address. This version is built with the fixed libraries (GO-2026-7051). Upgrade if you use either command with servers you do not control.
+
+capsulectl is built with Go 1.27.5 and golang.org/x/net 0.64.0, which carry security fixes the 0.1.25 build lacks, and each release is scanned for reachable vulnerabilities before it is built. Building it with `go install` needs Go 1.27.3 or later. ([#1169](https://github.com/action-state-group/capsule-evidence/pull/1169))
+
+Installing plugins of actionstate 0.44.0 on this version needs `--allow-version-mismatch`; plugins already installed keep running, with a warning. actionstate 0.45.0 will be built for it.
+
+### Added (capsulectl): install released plugins by name
+
+`capsulectl plugin install NAME... --release TAG` (or `--all`) downloads plugins from their release, verifies each against its Sigstore build attestation without `gh`, and installs them with their presentation files. Nothing is replaced until every download has passed, and a failure puts the old files back, or, where one cannot be put back, says where the previous files are kept; a run killed during the install can leave old and new files mixed, so run it again. A presentation file a plugin names and the release does not ship is listed as `missing_presentation_files` (with `missing_presentation_note` where the plugin can write it). `--signer-repo` with `--signer-workflow` accepts releases of another repository's workflow. The Sigstore verifier makes capsulectl about 8.8 MB larger. `plugin install` and `plugin remove` now take a lock on the plugin folder. A profile lock that stays held is now reported with how long the run waited. ([#1157](https://github.com/action-state-group/capsule-evidence/issues/1157), [#1077](https://github.com/action-state-group/capsule-evidence/issues/1077))
+
+### Changed (capsulectl): a wrong release tag or plugin name is said in plain words
+
+When nothing can be installed because of the tag or the name, `plugin install --release` says which: `There are no plugins to install under that release tag.` (`requirement` `no_plugins_under_tag`), `That release has no such plugin for this device.` (`no_such_plugin`) or, with `--all`, `That release has no plugins for this device.` (`no_plugins_for_device`). ([#1157](https://github.com/action-state-group/capsule-evidence/issues/1157))
+
+### Fixed (capsulectl): two runs changing a profile no longer lose a change
+
+`profile update` and `profile retire` now take one lock over the profiles directory, so a change made by another run at the same time, a removed trusted key included, is not written over. A run that waits more than 5 seconds for it is refused. `profile update --interactive` does not hold it while it asks: it refuses to save if the profile changed meanwhile. Plugins that change a profile take the same lock (`cli.LockProfiles`). ([#1154](https://github.com/action-state-group/capsule-evidence/issues/1154))
+
+### Fixed (capsulectl): Ctrl-C lets a running plugin finish
+
+An interrupted plugin is no longer killed at once. It gets the interrupt or terminate signal (a terminal's Ctrl-C reaches it directly, and the launcher sends it again only if the plugin still runs 5 seconds later) and is killed if it is still running 10 seconds after the launcher was interrupted. A plugin that then exits 0 with its output passed on is a success, and a command interrupted before its plugin started no longer says the plugin could not be started. ([#1027](https://github.com/action-state-group/capsule-evidence/issues/1027))
+
+### Changed (capsulectl): `store init --help` names the one profile write
+
+The help said `store init` writes nothing to the profile. With `--record-key ml-dsa-65` the plugin that keeps the log may add the new record key to the profile's `trusted_cose_keys`; the help now says so.
+
 ## capsulectl 0.1.25 — 2026-12-23
 
 ### Added (capsulectl): `verify --bundle` reads a packed report page
