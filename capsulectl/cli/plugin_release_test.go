@@ -265,7 +265,9 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 	}{
 		"unknown plugin": {args: []string{"deal", "nope"}, want: "has no plugin nope", reason: "That release has no such plugin for this device."},
 		"unknown release": {change: func(_ *testing.T, f *fakeRelease) { f.missing = []string{"pairing.json"} }, want: "the release has no",
-			reason: "That release does not exist."},
+			reason: "There are no plugins to install under that release tag."},
+		"nothing for this device": {change: func(_ *testing.T, f *fakeRelease) { f.plugins = map[string][]byte{} }, want: "has no plugin for",
+			reason: "That release has no plugins for this device."},
 		"other workflow": {change: func(_ *testing.T, f *fakeRelease) {
 			f.identity = strings.Replace(f.identity, "release.yml", "ci.yml", 1)
 		}, want: "not attested"},

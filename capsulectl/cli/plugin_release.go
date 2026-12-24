@@ -120,12 +120,13 @@ func releaseRefused(format string, args ...any) error {
 	return Hint(ErrRefused, "not installed: "+fmt.Sprintf(format, args...))
 }
 
-// The two refusals a person causes by naming something that is not there. Each
-// is a refusal with its own plain-language sentence.
+// Refusals for something that is not there. The first three have their own
+// plain-language sentence.
 var (
-	errNoSuchRelease = errors.New("no such release")
-	errNoSuchPlugin  = errors.New("no such plugin in the release")
-	errNoSuchAsset   = errors.New("no such file in the release")
+	errNoPluginsUnderTag  = errors.New("no plugins under the release tag")
+	errNoSuchPlugin       = errors.New("no such plugin in the release")
+	errNoPluginsForDevice = errors.New("no plugins in the release for this device")
+	errNoSuchAsset        = errors.New("no such file in the release")
 )
 
 func releaseMissing(cause error, format string, args ...any) error {
@@ -204,9 +205,10 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 	}
 
 	pairingJSON, err := fetchRelease(ctx, base+"pairing.json", 1<<20)
-	// pairing.json is the first file read, so its absence is the release's.
+	// pairing.json is the first file read: without it the tag has nothing to
+	// install, whether or not a release exists under it.
 	if errors.Is(err, errNoSuchAsset) {
-		return got, releaseMissing(errNoSuchRelease, "the release has no %s", base+"pairing.json")
+		return got, releaseMissing(errNoPluginsUnderTag, "the release has no %s", base+"pairing.json")
 	}
 	if err != nil {
 		return got, err
@@ -287,7 +289,7 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 	sort.Strings(got.names)
 	got.names = slices.Compact(got.names)
 	if len(got.names) == 0 {
-		return got, releaseRefused("%s has no plugin for %s-%s", req.tag, runtime.GOOS, runtime.GOARCH)
+		return got, releaseMissing(errNoPluginsForDevice, "%s has no plugin for %s-%s", req.tag, runtime.GOOS, runtime.GOARCH)
 	}
 	// Every name is checked before the first download.
 	for _, name := range got.names {
