@@ -40,7 +40,7 @@ It lists for review:
 
 - every change under `.github/`, `scripts/`, a `go.mod` or `go.sum`, the
   top-level guides and the agent skill;
-- every added `t.Skip`;
+- every added `t.Skip`, and every new Go file with a build constraint;
 - every requirement whose version changed;
 - every exported identifier that was added.
 

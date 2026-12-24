@@ -896,6 +896,8 @@ class GuardScriptTests(unittest.TestCase):
         lib = (self.repo / "m/lib.go").read_text()
         self.write("m/lib.go", lib.replace("table", "rows"))
         self.assert_clean()
+        self.write("m/lib.go", lib.replace("func build() int", "func build(n ...int) int"))
+        self.assert_clean()
         for old, new in (('[]string{"a"}', "[]int{1}"), ("func build() int", "func build() int64"),
                          ("make(map[string]int)", "make(map[string]bool)")):
             with self.subTest(old=old):
@@ -921,9 +923,15 @@ class GuardScriptTests(unittest.TestCase):
                 self.write(name, (self.repo / name).read_text().replace(old, new))
                 self.assert_fails_on("exported identifiers removed or changed")
 
-    def test_a_build_constraint_put_on_an_existing_file_fails_and_on_a_new_one_does_not(self):
+    def test_a_build_constraint_put_on_an_existing_file_fails_and_on_a_new_one_is_listed(self):
         self.write("m/new_test.go", "//go:build linux\n\npackage m\n")
-        self.assert_clean()
+        for staged in (False, True):
+            with self.subTest(staged=staged):
+                if staged:
+                    self.git("add", "-A")
+                self.assertEqual(self.guard(), ([], ["new file with a build constraint: m/new_test.go"]))
+        self.git("reset", "-q")
+        (self.repo / "m/new_test.go").unlink()
         self.write("m/lib_test.go", LIB_TEST + "\nvar fixture = `\n//go:build ignore\n`\n")
         self.assert_clean()
         self.write("m/lib_test.go", "//go:build ignore\n\n" + LIB_TEST)

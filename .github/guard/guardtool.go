@@ -322,6 +322,23 @@ func argumentTyped(fun ast.Expr, decls map[string]decl) bool {
 	return false
 }
 
+// callee is what a call's result type depends on in the function called: the
+// results of a function of this package, not its parameters.
+func callee(fset *token.FileSet, fun ast.Expr, decls map[string]decl, depth int) string {
+	if id, ok := fun.(*ast.Ident); ok {
+		if t, ok := decls[id.Name].typ.(*ast.FuncType); ok && t.Results != nil {
+			results := []string{}
+			for _, r := range t.Results.List {
+				for range max(1, len(r.Names)) {
+					results = append(results, render(fset, r.Type))
+				}
+			}
+			return "result " + strings.Join(results, ", ")
+		}
+	}
+	return inferred(fset, fun, decls, depth)
+}
+
 // inferred is what an expression says about the type of a variable declared
 // without one: a literal's kind, a composite's type, a called function. A name
 // declared in the same package is followed to its signature or type. A value
@@ -350,7 +367,7 @@ func inferred(fset *token.FileSet, e ast.Expr, decls map[string]decl, depth int)
 				}
 			}
 		}
-		return inferred(fset, v.Fun, decls, depth) + "(" + strings.Join(args, ", ") + ")"
+		return callee(fset, v.Fun, decls, depth) + "(" + strings.Join(args, ", ") + ")"
 	case *ast.FuncLit:
 		return render(fset, v.Type)
 	case *ast.ParenExpr:

@@ -5,8 +5,9 @@
 #
 # It applies to a pull request from a harden/ branch, and to any pull request by
 # an author named in the repository variable CHANGE_GUARD_AUTHORS (logins
-# separated by commas, no spaces). Every other pull request skips the job, and a
-# required check counts a skipped job as passed.
+# separated by commas, no spaces). Every other pull request runs only the job's first step and
+# passes, unless its head commit is also the head of a guarded one. The job is
+# never skipped: a skipped one would count as passed for the whole commit.
 #
 # The job passes when the guard finds nothing, or when its findings have the
 # approval they need, and every other check on the commit has passed. So the one

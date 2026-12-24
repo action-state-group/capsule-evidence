@@ -151,6 +151,19 @@ while IFS= read -r -d '' f; do
   fi
 done < <(git -C "$repo" diff -z --name-only --no-renames --diff-filter=M --no-ext-diff "$mb" -- '*.go')
 
+# A new file may be for one platform; moved tests or exports in it can also be
+# left out of every run.
+{
+  git -C "$repo" diff -z --name-only --no-renames --diff-filter=A --no-ext-diff "$mb" -- '*.go'
+  git -C "$repo" ls-files -z --others --exclude-standard -- '*.go'
+} > "$tmp/newgo.z"
+while IFS= read -r -d '' f; do
+  [ -f "$repo/$f" ] || continue
+  if [ -n "$(constraints < "$repo/$f")" ]; then
+    say_review "new file with a build constraint: ${f//$'\n'/?}"
+  fi
+done < "$tmp/newgo.z"
+
 # ---- modules ----------------------------------------------------------------
 # The Test functions `go test ./...` would run in the module at $1: none under
 # testdata, vendor, a name starting with "." or "_", or a nested module.
