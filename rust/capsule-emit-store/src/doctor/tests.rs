@@ -36,7 +36,9 @@ impl Mem {
 
     fn on(format: crate::LogFormat) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        crate::log_format::keep(&dir.path().join("nodes"), format).unwrap();
+        if format == crate::LogFormat::Older {
+            std::fs::File::create(dir.path().join("nodes")).unwrap();
+        }
         let (substrate, _) = CllSubstrate::open(
             &dir.path().join("nodes"),
             &dir.path().join("checkpoints.jsonl"),

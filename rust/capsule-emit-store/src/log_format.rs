@@ -32,10 +32,6 @@ impl LogFormat {
         self.leaves().as_str()
     }
 
-    pub(crate) fn parse(name: &str) -> Option<Self> {
-        FORMATS.into_iter().find(|f| f.as_str() == name)
-    }
-
     pub(crate) fn leaves(self) -> LeafFormat {
         match self {
             LogFormat::Older => LeafFormat::Cll02,
@@ -130,53 +126,46 @@ pub(crate) fn verify_inclusion_any_format(
     })
 }
 
-/// The name of a node store's format file, `<node store>.format`, holding the
-/// format's name.
-fn format_path(node_store: &std::path::Path) -> std::path::PathBuf {
-    let mut name = node_store.as_os_str().to_owned();
-    name.push(".format");
-    name.into()
-}
-
-/// The format kept beside `node_store`, `None` when none ever was.
-pub(crate) fn kept(node_store: &std::path::Path) -> Result<Option<LogFormat>, SubstrateError> {
-    let path = format_path(node_store);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => LogFormat::parse(text.trim_end()).map(Some).ok_or_else(|| {
-            SubstrateError::NodeStore(format!(
-                "{} names no log format this version knows",
-                path.display()
-            ))
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(SubstrateError::NodeStore(format!(
-            "{}: {e}",
-            path.display()
-        ))),
-    }
-}
-
-/// Keep `format` beside `node_store`. After a crash the file is whole or
-/// absent: it is written beside and renamed.
-pub(crate) fn keep(node_store: &std::path::Path, format: LogFormat) -> Result<(), SubstrateError> {
-    use std::io::Write as _;
-    let path = format_path(node_store);
-    let mut partial = path.clone().into_os_string();
-    partial.push(".partial");
-    let written = (|| {
-        let mut file = std::fs::File::create(&partial)?;
-        writeln!(file, "{}", format.as_str())?;
-        file.sync_all()?;
-        std::fs::rename(&partial, &path)?;
-        // The rename is durable once the directory is. A bare file name is in
-        // the current one.
-        if !cfg!(unix) {
-            return Ok(());
+/// The file with the nodes of the log at `path`, and the log's format, which
+/// where the file is tells. An older log's file is `path` itself. A new log's
+/// is `nodes` in a directory at `path`: a version that knows only the older
+/// format opens `path` as a file, so it refuses the log instead of appending
+/// older leaves to it.
+///
+/// `stored` is the format of the log's last checkpoint, if it has one. With
+/// nothing at `path`, the log starts in it, or in the new format.
+pub(crate) fn node_file(
+    path: &std::path::Path,
+    stored: Option<LogFormat>,
+) -> Result<(std::path::PathBuf, LogFormat), SubstrateError> {
+    let located = (|| {
+        let format = match std::fs::metadata(path) {
+            Ok(at) if at.is_dir() => LogFormat::New,
+            Ok(_) => LogFormat::Older,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => stored.unwrap_or(LogFormat::New),
+            Err(e) => return Err(e),
+        };
+        if format == LogFormat::Older {
+            return Ok((path.to_path_buf(), format));
         }
-        let dir = path.parent().filter(|p| !p.as_os_str().is_empty());
-        std::fs::File::open(dir.unwrap_or(std::path::Path::new(".")))?.sync_all()
+        let nodes = path.join("nodes");
+        if !nodes.exists() {
+            if path.exists() && std::fs::read_dir(path)?.next().is_some() {
+                return Err(std::io::Error::other("a directory that holds no log"));
+            }
+            std::fs::create_dir_all(path)?;
+            std::fs::File::create(&nodes)?;
+            // The two names are durable once their directories are. A bare
+            // name is in the current one.
+            if cfg!(unix) {
+                let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
+                std::fs::File::open(path)?.sync_all()?;
+                std::fs::File::open(parent.unwrap_or(std::path::Path::new(".")))?.sync_all()?;
+            }
+        }
+        Ok((nodes, format))
     })();
-    written
+    located
         .map_err(|e: std::io::Error| SubstrateError::NodeStore(format!("{}: {e}", path.display())))
 }
 
@@ -184,17 +173,23 @@ pub(crate) fn keep(node_store: &std::path::Path, format: LogFormat) -> Result<()
 mod tests {
     use super::*;
 
-    /// A node store named by a bare file name keeps its format in the current
-    /// directory, whose entry is synced as any other directory's is.
+    /// A log named by a bare name is kept in the current directory, whose entry
+    /// is synced as any other directory's is.
     #[test]
-    fn a_bare_file_names_format_is_kept() {
+    fn a_bare_name_is_in_the_current_directory() {
         let name = format!("log-format-test-{}", std::process::id());
         let path = std::path::Path::new(&name);
-        assert_eq!(kept(path).unwrap(), None);
-        let wrote = keep(path, LogFormat::New);
-        let read = kept(path);
-        let _ = std::fs::remove_file(format_path(path));
-        wrote.unwrap();
-        assert_eq!(read.unwrap(), Some(LogFormat::New));
+        let made = node_file(path, None);
+        let again = node_file(path, None);
+        let _ = std::fs::remove_dir_all(path);
+        assert_eq!(made.unwrap(), (path.join("nodes"), LogFormat::New));
+        assert_eq!(again.unwrap(), (path.join("nodes"), LogFormat::New));
+    }
+
+    #[test]
+    fn a_directory_that_holds_no_log_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("other"), "").unwrap();
+        assert!(node_file(dir.path(), None).is_err());
     }
 }

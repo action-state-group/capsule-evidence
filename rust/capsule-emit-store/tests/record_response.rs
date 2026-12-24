@@ -180,7 +180,9 @@ impl Holder {
 
     fn on(format: LogFormat) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("nodes.format"), format.as_str()).unwrap();
+        if format == LogFormat::Older {
+            std::fs::File::create(dir.path().join("nodes")).unwrap();
+        }
         let (substrate, _) = CllSubstrate::open(
             &dir.path().join("nodes"),
             &dir.path().join("checkpoints.jsonl"),
