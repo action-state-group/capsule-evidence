@@ -6,9 +6,17 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Added (go/store): `WitnessCheck.Continuity`
+### Added (CI): a change guard for pull requests from `harden/` branches
 
-What a verified receipt asserts about the checkpoint (`cll-continuity`): checked, first checkpoint, or nothing. It is nothing for a receipt that does not verify, for one without the signed label, and through a host, where the witness never checked the holder's log. No verdict changes. It reads the assertion only; whether the witness applies a Consistency Registration Policy stays with the caller. Needs agent-action-capsule `go/witness` at ceeb4412453b.
+A pull request from a `harden/` branch promises to change no wire format, no pinned vector and no exported API. The new Change guard workflow runs the default branch's copy of `.github/guard/guard.sh` on it and fails on a change to a pinned vector or to existing test data, a removed test, an added lint suppression, a changed `go.mod` line or a removed or changed exported Go identifier or wire shape. A guarded pull request against another branch fails. It lists changes to workflows, scripts and module files for review. A pull request with nothing found may merge; one with items for review needs an approval of its head commit; one with a failure needs a maintainer's. The job also waits for every other check on the commit, and a review starts it again. `.github/guard/README.md` describes it. Other pull requests pass without running it, unless their head commit is also a guarded one's.
+
+### Added: `verify` says what failed in a form an agent can read
+
+When `capsule-evidence verify` exits non-zero it now prints one `capsule-cli-result/v1` failure object on stdout, as `capsulectl` does: the last line, or, with `--json`, added to the JSON it already prints. Exit codes and the text are unchanged. It is `retryable`, naming the same command, only for a ledger that cannot be opened or is locked. A script that expected an empty stdout on failure now finds the object there. ([#1155](https://github.com/action-state-group/capsule-evidence/issues/1155))
+
+### Changed (python, python-store): `checkpointed-local-log` 0.19 is allowed
+
+`capsule-evidence` and `capsule-evidence-store` require `checkpointed-local-log>=0.18.0,<0.20` (was `<0.19`), so they install beside 0.19. No code changed.
 
 ### Added (Rust): stored ML-DSA-65 and ML-DSA-87 checkpoints read under trusted keys, and capsule-emit signs checkpoints with ML-DSA
 
@@ -78,6 +86,18 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 ### Fixed: the Rust artifact crate reads JSON nested 128 levels
 
 `decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
+
+## go 0.13.0 — 2026-12-24
+
+A witness check says what the receipt asserts about continuity, and the module builds with Go 1.27.5 and `golang.org/x/net` 0.64.0.
+
+### Added (go/store): `WitnessCheck.Continuity`
+
+What a verified receipt asserts about the checkpoint (`cll-continuity`): checked, first checkpoint, or nothing. It is nothing for a receipt that does not verify, for one without the signed label, and through a host, where the witness never checked the holder's log. No verdict changes. It reads the assertion only; whether the witness applies a Consistency Registration Policy stays with the caller. Needs agent-action-capsule `go/witness` at ceeb4412453b.
+
+### Fixed (go, capsulectl): CI and the `capsulectl` release build use Go 1.27.5 and `golang.org/x/net` 0.64.0, and CI scans for reachable vulnerabilities
+
+Each `go.mod` that a workflow takes its Go version from now has a `toolchain go1.27.5` line, so CI and the `capsulectl` release build use that release of Go and its standard-library security fixes. Before, the workflows took the `go` line's version, 1.27.0. The `go` line is unchanged: a consumer of the Go module still needs Go 1.27.0 or later. `golang.org/x/net` moves to 0.64.0 in the Go module and in `capsulectl`, with the `golang.org/x` modules it requires. A new workflow runs `govulncheck` over the Go module, `capsulectl` and the Collector component on pull requests, on `main` and nightly. It fails when a known vulnerability is reachable, or when the `go.mod` files name different toolchains.
 
 ## capsulectl 0.1.26 — 2026-12-23
 
