@@ -45,8 +45,8 @@ OTEL_BLOCK_KEY = "org.agentactioncapsule.otel"
 
 def build(source: Path, out: Path) -> tuple[Path, Path]:
     """Build the Collector and the records verifier from the capsule-evidence
-    checkout. The module builds only from a checkout: its go.mod replaces the
-    producer module with the directory above it."""
+    checkout. The producer module is the released version go.mod requires, not
+    the checkout's go/ directory."""
     module = source / "go" / "otelcollector"
     binaries = []
     for name in ("otelcol-capsule", "capsule-verify-records"):

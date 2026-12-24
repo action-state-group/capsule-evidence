@@ -4,9 +4,18 @@
     "pattern": "^release_set=(\\d+)$",
     "digest_pattern": "^manifest_sha256=([0-9a-f]{64})$"
   },
+  "vendored": {
+    "allowed_copies": [
+      {
+        "path": "capsulectl/cli/testdata/release/capsulectl-book-v0.44.0.sigstore.json",
+        "source_commit": "d5815737a00335329fed7be814c4e44bbcd720f6",
+        "sha256": "d1b3167b6712298b7b204f065dea773167547251fc32b7f46acae1899d6a4e09"
+      }
+    ]
+  },
   "pins": [
     {
-      "component": "capsule-emit-go",
+      "component": "capsule-evidence-go",
       "file": "go/otelcollector/go.mod",
       "kind": "gomod",
       "module": "github.com/action-state-group/capsule-evidence/go"
