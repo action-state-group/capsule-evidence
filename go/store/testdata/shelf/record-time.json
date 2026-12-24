@@ -50,8 +50,8 @@
       "op": "witness",
       "receipt": {
         "ts_url": "https://witness.test",
-        "entry_hash": "a5040a6d258d4ba91027b422e677e5a39c6e30dab500ba237d7046259c0cab1f",
-        "receipt": "0oRPowEnD6EGGmrmEPgZAYsBoRkBjKEggUSDAQCA9lhA6+3zbHSjvgOTAt+Zq/StWgpKQWeqlR71SvjrHl/OGb8IUn9wSBSvmvFdklqCJ8Wad5qv6ePKUSB+ijq+A8E1Ag==",
+        "entry_hash": "abf56a70d82d20d0507ce2cc483fffa6d34c8e0ffe8f1c37f6fbba5a1ef3bf33",
+        "receipt": "0oRPowEnD6EGGmrmEPgZAYsBoRkBjKEggUSDAQCA9lhAcdDwNYEDAcCQ3Gz7seDk38fpQefbv+G3+zGv/A9Go8jKZ+Ezg/qChUvtkzVDkWYYXLxD8cpE1FqA7uvB8kTLBw==",
         "leaf_index": 0,
         "tree_size": 1
       },
@@ -136,8 +136,8 @@
       "op": "witness",
       "receipt": {
         "ts_url": "https://witness.test",
-        "entry_hash": "a5040a6d258d4ba91027b422e677e5a39c6e30dab500ba237d7046259c0cab1f",
-        "receipt": "0oRPowEnD6EGGmrmENoZAYsBoRkBjKEggUSDAQCA9lhAM+v7MLKPq1+c6LNe7bkBPdHh/vETPBocbWvQA7Ut9EU2Zrbhs9kx3tpcXXX+XqGsOuHIonAaHgYpWLBXO1H5BQ==",
+        "entry_hash": "abf56a70d82d20d0507ce2cc483fffa6d34c8e0ffe8f1c37f6fbba5a1ef3bf33",
+        "receipt": "0oRPowEnD6EGGmrmENoZAYsBoRkBjKEggUSDAQCA9lhAcdT93Ldjk2K0gAsKy9ijfFOwSIsPgdfFSqzHwm24Uf9ODNIxiQEkZvjMDPoXHZtp6Q1vMvV+jE2Z5ilxtFj6BQ==",
         "leaf_index": 0,
         "tree_size": 1
       },
@@ -162,8 +162,8 @@
       "op": "witness",
       "receipt": {
         "ts_url": "https://witness.test",
-        "entry_hash": "a5040a6d258d4ba91027b422e677e5a39c6e30dab500ba237d7046259c0cab1f",
-        "receipt": "0oRHogEnGQGLAaEZAYyhIIFEgwEAgPZYQBb8zM8JdAAJUIVwHFbKqPU12okyzIVX/hiZo+cB9jAUarNtAnSl5FoOjT1LWEMdowsTWBlsuxgc7h3PH4vIzwU=",
+        "entry_hash": "abf56a70d82d20d0507ce2cc483fffa6d34c8e0ffe8f1c37f6fbba5a1ef3bf33",
+        "receipt": "0oRHogEnGQGLAaEZAYyhIIFEgwEAgPZYQEUQOJlAeMrpXrz8F/liwEzajDdmaldduP68SgORaouqb42nhgLY2myjPpeNzvra3UjHS6WQhkbgKwczPGOTdQM=",
         "leaf_index": 0,
         "tree_size": 1
       },

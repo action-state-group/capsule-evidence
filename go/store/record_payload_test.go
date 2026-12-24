@@ -618,6 +618,9 @@ func writeRecordPayloadVectors(t *testing.T) {
 	}
 	require.NoError(t, os.MkdirAll(filepath.Dir(recordPayloadVectorsPath), 0o755))
 	writeJSONFile(t, recordPayloadVectorsPath, vectors)
+	raw, err := os.ReadFile(recordPayloadVectorsPath)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(recordPayloadVectorsPath), "SHA256SUMS"), []byte(digestBytes(raw)+"  replies.json\n"), 0o644))
 }
 
 // A record with no payload or two never answers, never retention_expired,

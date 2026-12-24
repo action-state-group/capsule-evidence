@@ -35,6 +35,7 @@ from .request import (
     Subject,
     encode_request,
     parse_reply,
+    read_recorded_request,
     read_request,
     strict_json,
 )
@@ -192,6 +193,12 @@ def check_staple(s: Staple, holder: str, checker=None) -> StapleCheck:
         raise InvalidError("a staple's request and reply are JSON")
     parsed = read_request(s.request)
     if parsed.reason:
+        # A staple issued under an earlier profile is not malformed: this
+        # version has no check for it.
+        old = read_recorded_request(s.request)
+        if not old.reason and old.request.profile:
+            raise CardNotCheckedError(f"the stapled card is not checked: it was issued under {old.request.profile} and "
+                                      f"this version checks {PROFILE} only; its holder can issue a new one")
         raise InvalidError(f"a staple's request is malformed: {parsed.why}")
     req = parsed.request
     if req.derivation not in _STAPLE_SUBJECTS or req.subject.form != _STAPLE_SUBJECTS[req.derivation]:

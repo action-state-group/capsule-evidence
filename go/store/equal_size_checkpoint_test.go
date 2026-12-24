@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -12,16 +13,116 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
+// The vectors this file, the Rust tests and the Python tests share.
+// EB_WRITE_EQUAL_SIZE_VECTORS=1 writes them anew, the same bytes every time.
+const (
+	equalSizeVectorPath   = "../../rust/capsule-emit-store/tests/fixtures/equal-size-checkpoint.json"
+	history2RepeatVectors = "testdata/history-card-2/repeat.json"
+)
+
+func TestWriteEqualSizeVectors(t *testing.T) {
+	if os.Getenv("EB_WRITE_EQUAL_SIZE_VECTORS") != "1" {
+		t.Skip("writes the vectors only with EB_WRITE_EQUAL_SIZE_VECTORS=1")
+	}
+	ctx := context.Background()
+	seed := sha256.Sum256([]byte("evidencebook: equal-size checkpoint vectors"))
+	signer, err := checkpoint.NewEd25519Signer(ed25519.NewKeyFromSeed(seed[:]))
+	require.NoError(t, err)
+	tree := func(name string, entries int) (ids []string, _ *mmr.Tree) {
+		tree, err := mmr.NewWithLeafFormat(nil, logFormatNew)
+		require.NoError(t, err)
+		for i := range entries {
+			id := sha256.Sum256([]byte(name + strconv.Itoa(i)))
+			_, err := tree.Append(id[:])
+			require.NoError(t, err)
+			ids = append(ids, hex.EncodeToString(id[:]))
+		}
+		return ids, tree
+	}
+	ids, log := tree("record ", 6)
+	_, other := tree("another record ", 6)
+	start := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	sign := func(tree *mmr.Tree, size uint64, prev *Checkpoint, second int) Checkpoint {
+		peaks, err := tree.PeakHashesAt(size)
+		require.NoError(t, err)
+		payload := checkpoint.Payload{LogID: "eq-log", KeyID: signer.KeyID(), MMRSize: size, Root: hex.EncodeToString(mmr.RootFromPeaks(peaks)), Timestamp: start.Add(time.Duration(second) * time.Second)}
+		var prevPeaks [][]byte
+		var proof *mmr.ConsistencyProof
+		if prev != nil {
+			payload.PrevSize, payload.PrevRoot = prev.TreeSize, prev.Root
+			prevPeaks, err = tree.PeakHashesAt(prev.TreeSize)
+			require.NoError(t, err)
+			if size > prev.TreeSize {
+				step, err := tree.ConsistencyProof(prev.TreeSize, size)
+				require.NoError(t, err)
+				proof = &step
+			}
+		}
+		body, err := payload.CanonicalJSON()
+		require.NoError(t, err)
+		statement, err := signer.SignCheckpoint(ctx, body, peaks, prevPeaks, proof)
+		require.NoError(t, err)
+		cp, err := checkpointFromStatement(statement)
+		require.NoError(t, err)
+		return cp
+	}
+	a := sign(log, 4, nil, 4)
+	b1 := sign(log, 10, &a, 8)
+	b2 := sign(log, 10, &b1, 7)
+	later := []Checkpoint{sign(log, 10, &b2, 11), sign(log, 10, &b2, 13)}
+	texts := func(cps ...Checkpoint) (out []string) {
+		for _, cp := range cps {
+			out = append(out, hex.EncodeToString(cp.Statement))
+		}
+		return out
+	}
+	fork := sign(other, 10, nil, 12)
+	var stated []map[string]any
+	var prev Checkpoint
+	for _, cp := range []Checkpoint{a, b1, b2} {
+		stated = append(stated, map[string]any{"mmr_size": cp.TreeSize, "root": cp.Root, "prev_size": prev.TreeSize, "prev_root": prev.Root, "timestamp": cp.IssuedAt.UTC().Format(time.RFC3339Nano)})
+		prev = cp
+	}
+	writeJSONFile(t, equalSizeVectorPath, map[string]any{
+		"description": "A log whose third checkpoint has the second's size and root (a producer with no new entries meeting its cadence). The third is issued before the second (a producer's clock stepped back) and is still listed. A builder never lists one signed checkpoint twice; later_equal holds two more checkpoints of the third's size and root to build such a list with. forked commits to other entries at that size; shrunk commits to a smaller body; both are refused after position 1. The log has the leaf and the checkpoint claims of CLL -04. Written by go/store/equal_size_checkpoint_test.go.",
+		"log_id":      "eq-log", "log_public_key": signer.KeyID(), "record_ids": ids, "checkpoints": texts(a, b1, b2), "stated": stated,
+		"later_equal": texts(later...), "forked": texts(sign(other, 10, &fork, 13))[0], "shrunk": texts(sign(log, 4, &a, 13))[0],
+	})
+
+	proofs, err := vectorLog(t, ids).cllProver(ctx, b2)
+	require.NoError(t, err)
+	listed := []Checkpoint{a, b1, b2, b1}
+	history := make([]any, len(listed))
+	for i, cp := range listed {
+		var step any
+		if i > 0 {
+			proof, err := proofs.consistencyProof(listed[i-1].TreeSize, cp.TreeSize)
+			require.NoError(t, err)
+			step = hex.EncodeToString(proof)
+		}
+		history[i] = map[string]any{"position": i, "checkpoint": hex.EncodeToString(cp.Statement), "receipts": []any{}, "consistency_from_previous": step}
+	}
+	card, err := json.Marshal(map[string]any{"anchor": digestBytes(b1.Statement), "derivation": DerivationHistoryCard2, "evidence_stream": "eq-log",
+		"history": history, "subject": map[string]any{"checkpoints": nil}, "window": 8})
+	require.NoError(t, err)
+	writeJSONFile(t, history2RepeatVectors, map[string]any{
+		"description": "A history_card/2 listing B1, B2 (same root and size), then B1 again, each step linked by a valid consistency proof. A reader must refuse it (ER -05 section 8.1.2 check 4). card is the artifact's text, anchor the digest the response resolved (the last checkpoint's).",
+		"anchor":      digestBytes(b1.Statement), "finding": "checkpoint_not_successor", "card": string(card),
+	})
+}
+
 // The shared vector: a log whose third checkpoint has the second's size and
 // root; later holds two more of that size and root.
 func equalSizeVector(t *testing.T) (ids []string, stated, later []Checkpoint, forked, shrunk Checkpoint) {
 	t.Helper()
-	data, err := os.ReadFile("../../rust/capsule-emit-store/tests/fixtures/equal-size-checkpoint.json")
+	data, err := os.ReadFile(equalSizeVectorPath)
 	require.NoError(t, err)
 	var v struct {
 		RecordIDs   []string `json:"record_ids"`
@@ -164,7 +265,7 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	require.Error(t, err)
 
 	// The same signed checkpoint in other octets, under another unprotected
-	// header, is one checkpoint: the card checker refuses that header.
+	// header, is one checkpoint: the readers refuse that header.
 	var tagged cbor.RawTag
 	var parts []cbor.RawMessage
 	require.NoError(t, cbor.Unmarshal(b2.Statement, &tagged))
@@ -178,7 +279,7 @@ func TestEqualSizeCheckpointVector(t *testing.T) {
 	require.NotEqual(t, b2.Statement, copied.Statement)
 	assert.True(t, repeatsSigned([]Checkpoint{b2, later[0], copied}))
 	_, err = verifyCheckpointChain(list(a, b1, b2, later[0], copied), b2.KeyID)
-	assert.ErrorContains(t, err, "listed twice")
+	assert.ErrorContains(t, err, "unprotected header is not empty")
 	assert.Error(t, card2Of(a, b1, b2, later[0], copied))
 
 	// No builder lists one signed checkpoint twice, adjacent or not.
@@ -314,7 +415,7 @@ func TestSharedShelfEqualCheckpoints(t *testing.T) {
 // The shared card with one checkpoint listed again further on, and the order
 // of its finding among the card's others.
 func TestSharedHistoryCard2Repeat(t *testing.T) {
-	data, err := os.ReadFile("../../rust/capsule-emit-store/tests/fixtures/history-card-2-repeat.json")
+	data, err := os.ReadFile(history2RepeatVectors)
 	require.NoError(t, err)
 	var v struct {
 		Anchor  string `json:"anchor"`

@@ -94,17 +94,12 @@ def test_an_empty_pin_is_refused() -> None:
                      v["holder"])
 
 
-def test_issued_cadence_history_cards_still_check() -> None:
-    # history_card/1 staples a cadence issued (none builds one now), as Go and
-    # Rust read them.
+def test_a_staple_of_an_earlier_profile_is_not_checked() -> None:
+    # history_card/1 staples a cadence issued under evidence-interop/0. They are
+    # neither malformed nor refused: this version has no check for them.
     issued = json.loads((VECTORS.parent / "cadence-history-card-1.json").read_text())
     assert len(issued) == 3
     for v in issued:
         s = Staple(eb.Message(v["request"].encode()), eb.Reply(eb.Message(v["reply"].encode())))
-        got = check_staple(s, v["holder"])
-        assert (got.derivation, got.anchor) == (eb.DERIVATION_HISTORY_CARD, v["anchor"])
-        history = json.loads(got.artifact)["history"]
-        assert len(history) == v["ticks"] and history[0]["consistency_from_previous"] is None
-        assert all(item["consistency_from_previous"] for item in history[1:])
-        with pytest.raises(eb.InvalidError):
-            check_staple(s, "00" * 32)
+        with pytest.raises(eb.CardNotCheckedError, match="issued under evidence-interop/0 and this version checks evidence-interop/3 only"):
+            check_staple(s, v["holder"])
