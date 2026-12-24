@@ -132,9 +132,8 @@ func TestDerivationProofVectors(t *testing.T) {
 		pin             string
 		checkpoint      int
 	}{
-		// The first checkpoint extends no earlier one: no consistency proof.
 		{"first-checkpoint-full-history", "alice", Subject{Kind: SubjectFullHistory}, pins[0], 0},
-		// The second extends the first: the consistency proof comes last.
+		// The second extends the first, and carries its own consistency proof.
 		{"second-checkpoint-full-history", "bob", Subject{Kind: SubjectFullHistory}, pins[1], 1},
 		{"second-checkpoint-range", "alice", Subject{Kind: SubjectRange, Range: [2]uint64{1, 3}}, pins[1], 1},
 		// The request pins its own exchange half: the envelope's anchor is
