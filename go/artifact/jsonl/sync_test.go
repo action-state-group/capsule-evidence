@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -38,10 +39,11 @@ func TestJSONLInitSyncsFileAndDirectoryOnCreate(t *testing.T) {
 	require.NoError(t, s.Init(t.Context()))
 	assert.Equal(t, []string{"file:" + filepath.Clean(path), "dir:" + filepath.Clean(evalDir)}, events)
 
-	// Calling Init on an already-created file is a no-op and does not sync.
+	// Calling Init on an already-created file leaves it untouched and still syncs
+	// the parent directory (an earlier run's directory sync may have failed).
 	events = nil
 	require.NoError(t, s.Init(t.Context()))
-	assert.Empty(t, events)
+	assert.Equal(t, []string{"dir:" + filepath.Clean(evalDir)}, events)
 }
 
 func TestJSONLInitReturnsSyncErrors(t *testing.T) {
@@ -92,10 +94,9 @@ func TestJSONLInitReturnsSyncErrors(t *testing.T) {
 		err = s.Init(t.Context())
 		require.ErrorIs(t, err, want)
 		assert.True(t, fileSynced, "file sync must run before dir sync")
-		_, statErr := os.Stat(path)
-		assert.ErrorIs(t, statErr, os.ErrNotExist, "unsynced empty file must be removed on dir sync failure")
+		assert.False(t, s.dirSynced, "dirSynced must remain false after failed dir sync")
 
-		// Retrying Init after clearing the fault must not treat the file as already initialized.
+		// Retrying Init after clearing the fault must still sync the directory.
 		var events []string
 		s.syncFile = func(f *os.File) error {
 			events = append(events, "file")
@@ -106,14 +107,19 @@ func TestJSONLInitReturnsSyncErrors(t *testing.T) {
 			return syncDir(d)
 		}
 		require.NoError(t, s.Init(t.Context()))
-		assert.Equal(t, []string{"file", "dir"}, events)
+		assert.Equal(t, []string{"dir"}, events)
+		assert.True(t, s.dirSynced)
 	})
 }
 
-func TestJSONLPutSyncsFileOnly(t *testing.T) {
-	rec, pub := testutil.Record(t, "jsonl-sync-put")
-	path := filepath.Join(t.TempDir(), "artifacts.jsonl")
-	s, err := New(path, "test-sync-put", []ed25519.PublicKey{pub})
+func TestJSONLPutSyncsFileAndDirectoryFlag(t *testing.T) {
+	rec1, pub1 := testutil.Record(t, "jsonl-sync-put-1")
+	rec2, pub2 := testutil.Record(t, "jsonl-sync-put-2")
+	dir := t.TempDir()
+	evalDir, err := filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
+	path := filepath.Join(dir, "artifacts.jsonl")
+	s, err := New(path, "test-sync-put", []ed25519.PublicKey{pub1, pub2})
 	require.NoError(t, err)
 	require.NoError(t, s.Init(t.Context()))
 
@@ -127,15 +133,15 @@ func TestJSONLPutSyncsFileOnly(t *testing.T) {
 		return syncDir(d)
 	}
 
-	require.NoError(t, s.Put(t.Context(), rec))
+	// Init already synced the directory, so Put syncs the file only.
+	require.NoError(t, s.Put(t.Context(), rec1))
 	assert.Equal(t, []string{"file:" + filepath.Clean(path)}, events)
 
-	// Byte-identical retry appends no bytes, still syncs the file (not the dir),
-	// and surfaces a sync failure.
+	// Byte-identical retry appends no bytes, still syncs the file, and surfaces sync errors.
 	beforeRaw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	events = nil
-	require.NoError(t, s.Put(t.Context(), rec))
+	require.NoError(t, s.Put(t.Context(), rec1))
 	assert.Equal(t, []string{"file:" + filepath.Clean(path)}, events)
 	afterRaw, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -143,7 +149,71 @@ func TestJSONLPutSyncsFileOnly(t *testing.T) {
 
 	want := errors.New("injected retry sync failure")
 	s.syncFile = func(*os.File) error { return want }
-	require.ErrorIs(t, s.Put(t.Context(), rec), want)
+	require.ErrorIs(t, s.Put(t.Context(), rec1), want)
+
+	// Outside Windows (and when non-root), confirming an already-held record
+	// succeeds on a read-only file because openForSync opens O_RDONLY.
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		events = nil
+		s.syncFile = func(f *os.File) error {
+			events = append(events, "file:"+filepath.Clean(f.Name()))
+			return f.Sync()
+		}
+		require.NoError(t, os.Chmod(path, 0o444))
+		t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+		require.NoError(t, s.Put(t.Context(), rec1))
+		assert.Equal(t, []string{"file:" + filepath.Clean(path)}, events)
+		require.NoError(t, os.Chmod(path, 0o644))
+	}
+
+	// A reopened store has dirSynced == false: its first Put (even a retry)
+	// syncs both file and directory, and the next Put skips directory sync.
+	reopened, err := New(path, "test-sync-put", []ed25519.PublicKey{pub1, pub2})
+	require.NoError(t, err)
+	events = nil
+	reopened.syncFile = func(f *os.File) error {
+		events = append(events, "file:"+filepath.Clean(f.Name()))
+		return f.Sync()
+	}
+	reopened.syncDir = func(d string) error {
+		events = append(events, "dir:"+filepath.Clean(d))
+		return syncDir(d)
+	}
+	require.NoError(t, reopened.Put(t.Context(), rec1))
+	assert.Equal(t, []string{"file:" + filepath.Clean(path), "dir:" + filepath.Clean(evalDir)}, events)
+
+	events = nil
+	require.NoError(t, reopened.Put(t.Context(), rec2))
+	assert.Equal(t, []string{"file:" + filepath.Clean(path)}, events)
+
+	// If directory sync fails on a reopened store's new Put, the error is
+	// returned, dirSynced stays false, and retrying Put syncs the directory
+	// without appending a duplicate line.
+	rec3, pub3 := testutil.Record(t, "jsonl-sync-put-3")
+	reopened2, err := New(path, "test-sync-put", []ed25519.PublicKey{pub1, pub2, pub3})
+	require.NoError(t, err)
+	dirFail := errors.New("injected reopened put dir sync failure")
+	reopened2.syncDir = func(string) error { return dirFail }
+	require.ErrorIs(t, reopened2.Put(t.Context(), rec3), dirFail)
+	assert.False(t, reopened2.dirSynced)
+
+	beforeRetry, err := os.ReadFile(path)
+	require.NoError(t, err)
+	events = nil
+	reopened2.syncFile = func(f *os.File) error {
+		events = append(events, "file:"+filepath.Clean(f.Name()))
+		return f.Sync()
+	}
+	reopened2.syncDir = func(d string) error {
+		events = append(events, "dir:"+filepath.Clean(d))
+		return syncDir(d)
+	}
+	require.NoError(t, reopened2.Put(t.Context(), rec3))
+	assert.Equal(t, []string{"file:" + filepath.Clean(path), "dir:" + filepath.Clean(evalDir)}, events)
+	assert.True(t, reopened2.dirSynced)
+	afterRetry, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, beforeRetry, afterRetry)
 }
 
 func TestJSONLPutReturnsSyncErrorAndRollsBack(t *testing.T) {
@@ -153,14 +223,27 @@ func TestJSONLPutReturnsSyncErrorAndRollsBack(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.Init(t.Context()))
 
-	// Seed a torn tail so we also prove rollback restores the pre-Put offset.
+	// Seed a torn tail so we prove rollback restores the pre-Put offset and syncs
+	// the truncated file before returning.
 	torn := []byte(`{"capsule_id":`)
 	require.NoError(t, os.WriteFile(path, torn, 0o644))
 
 	want := errors.New("injected put sync failure")
-	s.syncFile = func(*os.File) error { return want }
+	var syncSizes []int64
+	s.syncFile = func(f *os.File) error {
+		info, statErr := f.Stat()
+		require.NoError(t, statErr)
+		syncSizes = append(syncSizes, info.Size())
+		if len(syncSizes) == 1 {
+			return want
+		}
+		return f.Sync()
+	}
 	err = s.Put(t.Context(), rec)
 	require.ErrorIs(t, err, want)
+	require.Len(t, syncSizes, 2, "Put must sync once on write and once after rollback truncate")
+	assert.Greater(t, syncSizes[0], int64(len(torn)))
+	assert.Equal(t, int64(len(torn)), syncSizes[1], "rollback sync must run after truncating back to origOffset")
 
 	// Record must not appear in memory or on disk after a failed sync.
 	_, err = s.Get(t.Context(), rec.CapsuleID)
@@ -173,6 +256,23 @@ func TestJSONLPutReturnsSyncErrorAndRollsBack(t *testing.T) {
 	reopened, err := New(path, "test-sync-put-err", []ed25519.PublicKey{pub})
 	require.NoError(t, err)
 	_, err = reopened.Get(t.Context(), rec.CapsuleID)
+	require.ErrorIs(t, err, artifact.ErrNotFound)
+
+	// If the rollback sync itself also fails, both errors are surfaced and the
+	// file stays at origOffset without corrupting in-memory state.
+	rollbackErr := errors.New("injected rollback sync failure")
+	calls := 0
+	s.syncFile = func(*os.File) error {
+		calls++
+		if calls == 1 {
+			return want
+		}
+		return rollbackErr
+	}
+	err = s.Put(t.Context(), rec)
+	require.ErrorIs(t, err, want)
+	require.ErrorIs(t, err, rollbackErr)
+	_, err = s.Get(t.Context(), rec.CapsuleID)
 	require.ErrorIs(t, err, artifact.ErrNotFound)
 
 	// Retry once sync succeeds again.
@@ -227,7 +327,7 @@ func TestJSONLPutIndexesLineWhenSyncAndTruncateBothFail(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "artifacts.jsonl")
 	s, err := New(path, "test-sync-put-trunc-err", []ed25519.PublicKey{pub})
 	require.NoError(t, err)
-	require.NoError(t, s.Init(t.Context()))
+	require.NoError(t, s.InitIndex(t.Context(), []string{"action_id"}))
 
 	// Closing f inside syncFile makes the rollback f.Truncate fail with os.ErrClosed,
 	// leaving the written line on disk.
@@ -240,8 +340,9 @@ func TestJSONLPutIndexesLineWhenSyncAndTruncateBothFail(t *testing.T) {
 	require.ErrorIs(t, err, want)
 	require.ErrorIs(t, err, os.ErrClosed)
 
-	// Because the line remains on disk and was indexed, a conflicting Put fails
-	// with ErrConflict and an idempotent retry syncs the file without duplicating it.
+	// Because the line remains on disk and was indexed (including lookup), a
+	// conflicting Put fails with ErrConflict, an idempotent retry syncs the file
+	// without duplicating it, and Find returns the record.
 	var synced bool
 	s.syncFile = func(f *os.File) error {
 		synced = true
@@ -259,6 +360,10 @@ func TestJSONLPutIndexesLineWhenSyncAndTruncateBothFail(t *testing.T) {
 	afterRaw, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, beforeRaw, afterRaw)
+
+	page, err := s.Find(t.Context(), artifact.Query{Where: map[string]string{"action_id": "jsonl-sync-put-trunc-err"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{rec.CapsuleID}, page.IDs, "Find must include the record after failed-truncate recovery")
 }
 
 func TestJSONLPurgeSyncsTempFileBeforeRenameAndDirAfterRename(t *testing.T) {
@@ -345,10 +450,13 @@ func TestJSONLPurgeReturnsSyncErrors(t *testing.T) {
 	t.Run("dir sync fails after rename", func(t *testing.T) {
 		recA, pubA := testutil.Record(t, "jsonl-sync-purge-derr-a")
 		recB, pubB := testutil.Record(t, "jsonl-sync-purge-derr-b")
+		recC, pubC := testutil.Record(t, "jsonl-sync-purge-derr-c")
 		dir := t.TempDir()
+		evalDir, err := filepath.EvalSymlinks(dir)
+		require.NoError(t, err)
 		path := filepath.Join(dir, "artifacts.jsonl")
 		indexPath := filepath.Join(dir, "artifacts.jsonl.index")
-		s, err := NewIndexed(path, indexPath, "test-sync-purge-derr", []ed25519.PublicKey{pubA, pubB})
+		s, err := NewIndexed(path, indexPath, "test-sync-purge-derr", []ed25519.PublicKey{pubA, pubB, pubC})
 		require.NoError(t, err)
 		require.NoError(t, s.Init(t.Context()))
 		require.NoError(t, s.Put(t.Context(), recA))
@@ -359,6 +467,7 @@ func TestJSONLPurgeReturnsSyncErrors(t *testing.T) {
 
 		err = s.Purge(t.Context(), recA.CapsuleID)
 		require.ErrorIs(t, err, want)
+		assert.False(t, s.dirSynced, "Purge must reset dirSynced when dir sync fails")
 
 		// Rename already succeeded, so in-memory and derived indexes must still
 		// read both records cleanly at their new offsets.
@@ -372,7 +481,7 @@ func TestJSONLPurgeReturnsSyncErrors(t *testing.T) {
 		assert.Equal(t, recB.CapsuleID, gotB.CapsuleID)
 
 		// Verify the persisted derived index itself (reopened store queries SQLite).
-		reopened, err := NewIndexed(path, indexPath, "test-sync-purge-derr", []ed25519.PublicKey{pubA, pubB})
+		reopened, err := NewIndexed(path, indexPath, "test-sync-purge-derr", []ed25519.PublicKey{pubA, pubB, pubC})
 		require.NoError(t, err)
 		gotA2, err := reopened.Get(t.Context(), recA.CapsuleID)
 		require.NoError(t, err)
@@ -383,6 +492,16 @@ func TestJSONLPurgeReturnsSyncErrors(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, recB.CapsuleID, gotB2.CapsuleID)
 		assert.Empty(t, reopened.index, "reopened indexed store should serve from the rebuilt derived index")
+
+		// A subsequent Put after the failed Purge dir sync must retry syncing the directory.
+		var syncedDirs []string
+		s.syncDir = func(d string) error {
+			syncedDirs = append(syncedDirs, filepath.Clean(d))
+			return syncDir(d)
+		}
+		require.NoError(t, s.Put(t.Context(), recC))
+		assert.Equal(t, []string{filepath.Clean(evalDir)}, syncedDirs)
+		assert.True(t, s.dirSynced)
 	})
 }
 

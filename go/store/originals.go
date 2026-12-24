@@ -73,7 +73,7 @@ func OpenOriginalsFileWithOptions(ctx context.Context, path, namespace string, t
 	if err := os.Chmod(path, 0o600); err != nil {
 		return nil, err
 	}
-	return SyncedFile(store, path), nil
+	return store, nil
 }
 
 // OpenOriginalsFileIndexed is OpenOriginalsFileWithOptions through a derived
@@ -90,7 +90,7 @@ func OpenOriginalsFileIndexed(ctx context.Context, path, indexPath, namespace st
 	if err := os.Chmod(path, 0o600); err != nil {
 		return nil, err
 	}
-	return SyncedFile(store, path), nil
+	return store, nil
 }
 
 // Indexed passes on the wrapped store's answer (artifact/jsonl).
