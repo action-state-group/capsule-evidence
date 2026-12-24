@@ -212,7 +212,9 @@ jobs:
             while IFS= read -r target; do
               [[ -n "$target" ]] || continue
               echo "==> fuzz $pkg $target (20s)"
-              go test -run '^$' -fuzz "^${target}$" -fuzztime 20s "$pkg"
+              # Without -fuzzminimizetime 1x, minimizing an interesting input can
+              # take the whole 20 s of a slow target, and no new input is tried.
+              go test -run '^$' -fuzz "^${target}$" -fuzztime 20s -fuzzminimizetime 1x "$pkg"
               ran=$((ran + 1))
             done <<< "$targets"
           done <<< "$pkgs"
@@ -221,6 +223,15 @@ jobs:
             exit 1
           fi
           echo "fuzzed $ran targets"
+      # A failing input is written under testdata/fuzz of its package; without
+      # it the failure cannot be reproduced.
+      - name: Upload the failing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-failing-inputs
+          path: go/**/testdata/fuzz/**
+          if-no-files-found: ignore
 
   report-failure:
     # A red run on main opens or comments on one ci-red issue
