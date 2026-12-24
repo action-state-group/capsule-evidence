@@ -94,6 +94,9 @@ type MCPOptions struct {
 	Policy SharePolicy
 	// ConductPacks is RespondOptions.ConductPacks, applied to every request.
 	ConductPacks []string
+	// OpenPayloads is RespondOptions.OpenPayloads, read for every request, or
+	// nil to open none. Manifest.RecordPayload is refused without it.
+	OpenPayloads func() []string
 	// ServerVersion is the version in the serverInfo each result carries;
 	// empty is "unversioned".
 	ServerVersion string
@@ -114,6 +117,7 @@ type MCPServer struct {
 	manifest   ManifestOptions
 	policy     SharePolicy
 	conduct    []string
+	open       func() []string
 	serverInfo map[string]any
 }
 
@@ -131,6 +135,9 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	if err := checkConductPacks(opts.ConductPacks); err != nil {
 		return nil, err
 	}
+	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
+		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
+	}
 	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
 	// Built once here to refuse bad options; each call builds it again.
 	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
@@ -140,8 +147,16 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	if version == "" {
 		version = "unversioned"
 	}
-	return &MCPServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks,
+	return &MCPServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads,
 		serverInfo: map[string]any{"name": "evidencebook", "version": version}}, nil
+}
+
+// opened is what a carriage's OpenPayloads opens for one request.
+func opened(open func() []string) []string {
+	if open == nil {
+		return nil
+	}
+	return open()
 }
 
 // Handle answers one JSON-RPC message received over MCP and returns the
@@ -249,7 +264,7 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			// digest for a reply to bind. Never an envelope or a refusal.
 			return mcpError(id, mcpInvalidParams, "arguments do not match the evidence_request input schema", nil)
 		}
-		reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct})
+		reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
 		if err != nil {
 			// The responder sends no reply; to the requester this is a
 			// transport condition (ER §4.4), never a refusal.

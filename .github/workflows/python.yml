@@ -188,6 +188,7 @@ jobs:
           python -m build --wheel --outdir "$RUNNER_TEMP/store-dist" python-store
           python -m venv "$RUNNER_TEMP/store-venv"
           "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl \
+            "agent-action-capsule @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python" \
             "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@main#subdirectory=python"
           "$RUNNER_TEMP/store-venv/bin/python" -c "import capsule_evidence_store"
 

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
@@ -86,21 +87,64 @@ func TestRetireWithANewLogAnswersAgain(t *testing.T) {
 	r.run(t, "store", "verify")
 }
 
-// With --move-data the new log takes the old path.
-func TestRetireWithANewLogAndMovedData(t *testing.T) {
+// The replacement of the profile can fail before it happened, which leaves
+// everything as it was, or after it, on the directory's sync: then the retired
+// profile is the only one that names the old log, and it stays.
+func TestRetireWithANewLogFailingAtTheReplacement(t *testing.T) {
+	for _, replaced := range []bool{false, true} {
+		retireOn(t, "2026-12-24")
+		p, _ := jsonlWithARecord(t)
+		previous := retireReplace
+		retireReplace = func(next Profile) error {
+			if replaced {
+				require.NoError(t, previous(next))
+			}
+			return &os.PathError{Op: "sync", Path: "profiles", Err: syscall.EIO}
+		}
+		_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+		retireReplace = previous
+		require.ErrorIs(t, err, syscall.EIO)
+		retired := p.Name + "-retired-20261224"
+		now, loadErr := LoadProfile(p.Name)
+		require.NoError(t, loadErr)
+		if !replaced {
+			assert.Equal(t, []string{p.Name}, profileNames(t))
+			assert.Equal(t, p, now)
+			continue
+		}
+		assert.ErrorContains(t, err, "was retired as "+retired)
+		assert.Equal(t, "another-log", now.LogID)
+		old, loadErr := LoadProfile(retired)
+		require.NoError(t, loadErr)
+		assert.Equal(t, p.LogID, old.LogID)
+		assert.Equal(t, p.Connection.Database, old.Connection.Database)
+	}
+}
+
+// The new store exists before NAME becomes the new profile, so a store that
+// cannot be created changes no profile.
+func TestRetireCreatesTheNewStoreFirst(t *testing.T) {
 	retireOn(t, "2026-12-24")
 	p, _ := jsonlWithARecord(t)
-	moved := filepath.Join(t.TempDir(), "retired")
-	_, err := invoke(t, "", "profile", "retire", p.Name, "--move-data", moved, "--new-log", "another-log")
+	previous := retireReplace
+	t.Cleanup(func() { retireReplace = previous })
+	retireReplace = func(next Profile) error {
+		target, err := OpenTarget(t.Context(), next, UseCLL)
+		require.NoError(t, err, "the store is ready when the profile names it")
+		require.NoError(t, target.Close())
+		return previous(next)
+	}
+	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
 	require.NoError(t, err)
-	next, err := LoadProfile(p.Name)
-	require.NoError(t, err)
-	assert.Equal(t, p.Connection.Database, next.Connection.Database)
-	assert.Equal(t, "another-log", next.LogID)
-	old, err := LoadProfile(p.Name + "-retired-20261224")
-	require.NoError(t, err)
-	assert.Equal(t, moved, old.Connection.Database)
-	assert.Equal(t, p.LogID, old.LogID)
+
+	parent := filepath.Dir(p.Connection.Database)
+	require.NoError(t, os.Chmod(parent, 0o500)) // #nosec G302 -- a directory nothing can be created in.
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+	before := profileNames(t)
+	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", "third-log")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "profile "+p.Name+" is unchanged")
+	assert.ElementsMatch(t, before, profileNames(t))
 }
 
 // A new log is refused, with the profile left as it was, where it could not
@@ -119,6 +163,7 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 	}
 	refuse("is the log id of profile "+p.Name, "--new-log", p.LogID)
 	refuse("needs the new log's id", "--new-log", "")
+	refuse("do not go together", "--new-log", "another-log", "--move-data", filepath.Join(t.TempDir(), "moved"))
 
 	readOnly := p
 	readOnly.ReadOnly = true
@@ -145,4 +190,25 @@ func TestRetireRefusesARetiredLogsID(t *testing.T) {
 	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", p.LogID)
 	require.ErrorIs(t, err, ErrInput)
 	assert.ErrorContains(t, err, p.Name+"-retired-20261224")
+}
+
+// The ids in use are read from every profile, wherever the profiles are kept,
+// and a profile whose id cannot be read stops the command.
+func TestRetireReadsEveryLogID(t *testing.T) {
+	retireOn(t, "2026-12-24")
+	p, _ := jsonlWithARecord(t)
+	config := filepath.Join(t.TempDir(), "c[1]")
+	dir := filepath.Join(config, "capsule", "profiles")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	t.Setenv("XDG_CONFIG_HOME", config)
+	require.NoError(t, SaveProfile(p, false))
+	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", p.LogID)
+	require.ErrorIs(t, err, ErrInput)
+	assert.ErrorContains(t, err, "is the log id of profile "+p.Name)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "damaged.yaml"), []byte("name: [\n"), 0o600))
+	_, err = invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	require.ErrorIs(t, err, ErrInput)
+	assert.ErrorContains(t, err, "the log id of profile damaged cannot be read")
+	assert.NoDirExists(t, p.Connection.Database+"-2")
 }

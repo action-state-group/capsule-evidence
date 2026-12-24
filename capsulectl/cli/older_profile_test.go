@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -94,4 +97,48 @@ func TestCommitmentFindNamesAnOlderCard(t *testing.T) {
 	assert.Contains(t, node.Findings[0], "publish a new commitment")
 	assert.Empty(t, node.Staples)
 	assert.Contains(t, node.Live, "NOT_CHECKED")
+}
+
+// A commitment carries no request, so each history_card/2 in it is held to the
+// profile on its own: one of an unknown profile is a failed check, and an
+// older one makes the commitment an older one, whatever is stapled beside it.
+func TestStapledCard2IsHeldToTheProfile(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(nil)
+	require.NoError(t, err)
+	public := hex.EncodeToString(private.Public().(ed25519.PublicKey))
+	reply := card2Vectors(t)[slices.IndexFunc(card2Vectors(t), func(v card2Vector) bool { return v.Name == "history_card/2" })].Reply
+	under := func(profile string) []byte {
+		card := mustDecode(t, []byte(reply)).(map[string]any)
+		card["profile"] = profile
+		raw, err := evidencerequest.EncodeJCS(card)
+		require.NoError(t, err)
+		return resignEnvelope(t, raw, private)
+	}
+	current, foreign, older := under(evidencerequest.ProfileID), under("evidence-interop/9"), under("evidence-interop/1")
+
+	rows, err := commitmentStapleRows(commitmentOf(t, stapledEntry("a", stapleCard2, current)), public, nil)
+	require.NoError(t, err)
+	assert.NotContains(t, rows[0].Properties, "profile_version")
+	for _, cards := range [][]map[string]any{
+		{stapledEntry("a", stapleCard2, foreign)},
+		{stapledEntry("a", stapleCard2, current), stapledEntry("a", stapleCard2, foreign)},
+	} {
+		raw := commitmentOf(t, cards...)
+		assert.Empty(t, olderProfileIn(raw))
+		rows, err = commitmentStapleRows(raw, public, nil)
+		require.NoError(t, err)
+		last := rows[len(rows)-1]
+		assert.Equal(t, statusPass, last.Properties["envelope_signature"], "signed, and still not of this profile")
+		assert.Equal(t, statusFail, last.Properties["profile_version"])
+		assert.Contains(t, strings.Join(last.Findings, "\n"), "made under evidence-interop/9, not evidence-interop/3")
+		result, err := StapleVerdict(raw, []string{public}, nil)
+		require.NoError(t, err)
+		assert.ErrorIs(t, result.Outcome, ErrHistoryNotAccepted)
+	}
+	for _, cards := range [][]map[string]any{
+		{stapledEntry("a", stapleCard2, current), stapledEntry("b", stapleCard2, older)},
+		{stapledEntry("b", stapleCard2, older), stapledEntry("a", stapleCard2, current)},
+	} {
+		assert.Equal(t, "evidence-interop/1", olderProfileIn(commitmentOf(t, cards...)))
+	}
 }

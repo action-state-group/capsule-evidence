@@ -303,6 +303,11 @@ func cardChecks(octets []byte, request *evidencerequest.Message, counterparty st
 	}
 	if request == nil {
 		row.set("request_binding", statusNotPresent, "")
+		// The verifier below checks the profile against the request's. With no
+		// request, a history_card/2 is read as one of the profile this build knows.
+		if e.Derivation == stapleCard2 && e.Profile != evidencerequest.ProfileID {
+			row.set("profile_version", statusFail, "the card was made under "+e.Profile+", not "+evidencerequest.ProfileID)
+		}
 	} else {
 		// AAC's verifier owns the binding to the request: its profile,
 		// subject, derivation, anchor and artifact digest. The responder is

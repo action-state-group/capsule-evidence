@@ -168,12 +168,33 @@ pub(crate) fn keep(node_store: &std::path::Path, format: LogFormat) -> Result<()
         writeln!(file, "{}", format.as_str())?;
         file.sync_all()?;
         std::fs::rename(&partial, &path)?;
-        // The rename is durable once the directory is.
-        match path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            Some(dir) if cfg!(unix) => std::fs::File::open(dir)?.sync_all(),
-            _ => Ok(()),
+        // The rename is durable once the directory is. A bare file name is in
+        // the current one.
+        if !cfg!(unix) {
+            return Ok(());
         }
+        let dir = path.parent().filter(|p| !p.as_os_str().is_empty());
+        std::fs::File::open(dir.unwrap_or(std::path::Path::new(".")))?.sync_all()
     })();
     written
         .map_err(|e: std::io::Error| SubstrateError::NodeStore(format!("{}: {e}", path.display())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A node store named by a bare file name keeps its format in the current
+    /// directory, whose entry is synced as any other directory's is.
+    #[test]
+    fn a_bare_file_names_format_is_kept() {
+        let name = format!("log-format-test-{}", std::process::id());
+        let path = std::path::Path::new(&name);
+        assert_eq!(kept(path).unwrap(), None);
+        let wrote = keep(path, LogFormat::New);
+        let read = kept(path);
+        let _ = std::fs::remove_file(format_path(path));
+        wrote.unwrap();
+        assert_eq!(read.unwrap(), Some(LogFormat::New));
+    }
 }

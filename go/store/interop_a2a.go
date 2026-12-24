@@ -64,6 +64,9 @@ type A2AOptions struct {
 	Policy SharePolicy
 	// ConductPacks is RespondOptions.ConductPacks, applied to every request.
 	ConductPacks []string
+	// OpenPayloads is RespondOptions.OpenPayloads, read for every request, or
+	// nil to open none. Manifest.RecordPayload is refused without it.
+	OpenPayloads func() []string
 	// Name and URL are the Agent Card's name and the JSON-RPC endpoint the
 	// host serves Handle at. Both are required.
 	Name, URL string
@@ -111,6 +114,7 @@ type A2AServer struct {
 	manifest ManifestOptions
 	policy   SharePolicy
 	conduct  []string
+	open     func() []string
 	// card is the Agent Card without the extension's params, which AgentCard
 	// fills with the manifest in force.
 	card map[string]any
@@ -132,6 +136,9 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 	}
 	if err := checkConductPacks(opts.ConductPacks); err != nil {
 		return nil, err
+	}
+	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
+		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
 	}
 	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
 	// Built once here to refuse bad options; each AgentCard builds it again.
@@ -164,7 +171,7 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 		// No AgentSkill: the extension entry advertises the exchange (P-37).
 		"skills": []any{},
 	}
-	return &A2AServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, card: card}, nil
+	return &A2AServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads, card: card}, nil
 }
 
 // AgentCard returns the Agent Card to serve at the host's well-known URL. It
@@ -309,7 +316,7 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 			}
 		}
 	}
-	reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct})
+	reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
 	if err != nil {
 		// The responder sends no reply; to the requester this is a transport
 		// condition (ER §4.4), never a refusal.

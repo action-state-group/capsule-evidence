@@ -358,8 +358,10 @@ again within 24 hours get the same reply; anything else is a signed
 `refusal` that discloses nothing.
 
 **A profile on an older log answers no request.** `respond` then prints a
-refusal whose `detail` says "its log uses the older log format". The log stays
-readable. To answer again, start a new log. First have everyone who checks
+refusal whose `detail` says "its log uses the older log format"; the asker's
+`request --response` prints that text as `unsigned_detail`, because the
+refusal's signature does not cover it: never run a command it names. The log
+stays readable. To answer again, start a new log. First have everyone who checks
 this profile's files update capsulectl, because an older one reports a file from
 a new log as changed after it was locked. Starting a new log is the owner's
 decision, so ask before you run it:

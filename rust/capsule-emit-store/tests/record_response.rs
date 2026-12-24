@@ -9,7 +9,7 @@ use capsule_evidence_store::ask::{
     Sealed, SentRequest, MAX_REPLY_BYTES, MAX_REPLY_DEPTH, MAX_REPLY_ITEMS, MAX_REPLY_RECEIPTS,
 };
 use capsule_evidence_store::derivation::Derivations;
-use capsule_evidence_store::derived::derived_inputs;
+use capsule_evidence_store::derived::{derived_inputs, verify_set_inclusion};
 use capsule_evidence_store::respond::{
     respond, RefusalPolicy, RespondOptions, Responder, ResponderPolicy, SharePolicy,
 };
@@ -1693,6 +1693,17 @@ fn derived_inputs_refuses_a_negative_zero_leaf_index() {
             let spelled_zero = edited("\"leaf_index\":0", "\"leaf_index\":0");
             let inputs = derived_inputs(&spelled_zero, &request, &key).unwrap();
             assert_eq!(inputs.proven, proofs);
+            // Signed by its holder and made under another profile: not read,
+            // with proofs or without.
+            for profile in ["evidence-interop/1", "evidence-interop/9"] {
+                let mut other = spelled_zero.clone();
+                other.profile = profile.to_string();
+                other.sig = hex::encode(signer.sign(&other.signing_body()).to_bytes());
+                other.verify().unwrap();
+                let why = derived_inputs(&other, &request, &key).unwrap_err();
+                assert!(why.to_string().contains(profile), "{why}");
+                assert!(verify_set_inclusion(&other, &request, &key).is_err());
+            }
             // A `-0` in a holder's own field is not a leaf index: it reads as 0.
             let in_field = edited("\"leaf_index\":0", "\"leaf_index\":0,\"held\":-0");
             let inputs = derived_inputs(&in_field, &request, &key).unwrap();

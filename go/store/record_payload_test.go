@@ -752,3 +752,37 @@ func TestALegalHoldDoesNotServeAPartialPayload(t *testing.T) {
 	pb.pin = anchorPin(t, pb.book)
 	mustEnvelope(t, pb.ask(t, pb.payloadRequest(t, other.RecordID, MediaTypeJSON), pb.open("", other.RecordID)))
 }
+
+// Over MCP and A2A a payload the host opens is answered and any other is
+// refused as over the native stream, and a server that lists the derivation
+// and opens nothing is not made.
+func TestRecordPayloadOverTheCarriages(t *testing.T) {
+	pb := newPayloadBook(t, RefusalPolicySpecific, []byte(`{"case":"c-1"}`))
+	closed := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-2", Payloads: [][]byte{[]byte("withheld")}})
+	pb.pin = anchorPin(t, pb.book)
+	listed := ManifestOptions{Bindings: a2aBindings, RecordPayload: true}
+	var opened []string
+	open := func() []string { return opened }
+	mcp, err := pb.book.MCP(MCPOptions{Manifest: listed, Policy: DefaultSharePolicy(), OpenPayloads: open})
+	require.NoError(t, err)
+	a2a, err := pb.book.A2A(A2AOptions{Manifest: listed, Policy: DefaultSharePolicy(), OpenPayloads: open, Name: "responder", URL: "https://responder.example/a2a"})
+	require.NoError(t, err)
+	carriages := map[string]func(Message) Reply{
+		"mcp": func(m Message) Reply { return mcpReply(t, mcp, m, "") },
+		"a2a": func(m Message) Reply { return a2aReply(t, a2a, m, "") },
+	}
+	for name, ask := range carriages {
+		opened = nil
+		held := pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON)
+		require.NotNil(t, ask(held).Refusal, name)
+		opened = []string{pb.record.RecordID}
+		got, err := VerifyRecordPayloadReply(held, ask(held).Message, pb.keys, pb.pin, pb.header)
+		require.NoError(t, err, name)
+		assert.Equal(t, pb.payload, got.Payload, name)
+		require.NotNil(t, ask(pb.payloadRequest(t, closed.RecordID, MediaTypeJSON)).Refusal, name)
+	}
+	_, err = pb.book.MCP(MCPOptions{Manifest: listed, Policy: DefaultSharePolicy()})
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = pb.book.A2A(A2AOptions{Manifest: listed, Policy: DefaultSharePolicy(), Name: "responder", URL: "https://responder.example/a2a"})
+	require.ErrorIs(t, err, ErrInvalid)
+}

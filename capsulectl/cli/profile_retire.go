@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,13 +15,17 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// retireClock dates a retired profile's name; retireRename and retireRemove
-// do the file changes. Tests set them.
+// retireClock dates a retired profile's name; retireRename, retireRemove and
+// retireReplace do the file changes. Tests set them.
 var (
-	retireClock  = func() time.Time { return time.Now().UTC() }
-	retireRename = os.Rename
-	retireRemove = os.Remove
+	retireClock   = func() time.Time { return time.Now().UTC() }
+	retireRename  = os.Rename
+	retireRemove  = os.Remove
+	retireReplace func(Profile) error
 )
+
+// Set here, not above: SaveProfile leads back to this command.
+func init() { retireReplace = func(p Profile) error { return SaveProfile(p, true) } }
 
 // `profile retire NAME` frees a profile's name without touching what it
 // recorded: the profile is renamed NAME-retired-YYYYMMDD (NAME-retired-
@@ -35,8 +40,9 @@ var (
 // wants the old path for a new profile.
 //
 // --new-log LOG_ID also starts a new log under NAME: the same settings and
-// keys, the log id LOG_ID and an empty data directory (beside the old one, or
-// at its path after --move-data), initialized as `store init` does. It is how a
+// keys, the log id LOG_ID and an empty data directory beside the old one,
+// initialized as `store init` does. It does not go with --move-data, so the
+// old log's files are never touched and no step leaves NAME on a moved log. It is how a
 // book whose log is in the older log format comes to answer requests under
 // evidence-interop/3. A log id is never used twice: a log that starts again
 // under its old id looks like a fork to whoever saw a checkpoint of the first.
@@ -51,12 +57,15 @@ func profileRetireCommand() *cobra.Command {
 			if c.Flags().Changed("new-log") && newLog == "" {
 				return InputError("--new-log needs the new log's id")
 			}
-			result, err := retireProfile(args[0], moveTo, newLog)
+			if newLog != "" && moveTo != "" {
+				return InputError("--new-log and --move-data do not go together: --new-log leaves the old log's data where it is and gives the new log a directory of its own")
+			}
+			result, pluginLog, err := retireProfile(c, args[0], moveTo, newLog)
 			if err != nil {
 				return err
 			}
-			if newLog != "" {
-				if err = initNewLog(c, args[0]); err != nil {
+			if pluginLog != "" {
+				if err = initPluginLog(c, args[0], pluginLog); err != nil {
 					return fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but the new log's store was not created; run `capsulectl store init --profile %s`: %w",
 						args[0], result["now"], args[0], newLog, args[0], err)
 				}
@@ -69,30 +78,20 @@ func profileRetireCommand() *cobra.Command {
 	return cmd
 }
 
-// initNewLog creates the store of the log a retire started under name, in the
-// plugin that keeps the profile's log when this process has no backend for it.
-func initNewLog(c *cobra.Command, name string) (err error) {
-	p, err := LoadProfile(name)
-	if err != nil {
-		return err
-	}
-	if p.HasPluginLog() && backendFor(p) == nil {
-		// The plugin's own result is not this command's.
-		out := c.OutOrStdout()
-		c.SetOut(&bytes.Buffer{})
-		defer c.SetOut(out)
-		return ForwardToPlugin(c, p.LogOwner(), []string{"store", "init", "--profile=" + name})
-	}
-	t, err := OpenTarget(c.Context(), p, UseInitialization)
-	if err != nil {
-		return err
-	}
-	return t.Close()
+// initPluginLog has the plugin that keeps the new log create its store. The
+// plugin reads the profile by its name, so this runs once NAME is the new
+// profile; until it succeeds every command on NAME asks for `store init`.
+func initPluginLog(c *cobra.Command, name, owner string) error {
+	// The plugin's own result is not this command's.
+	out := c.OutOrStdout()
+	c.SetOut(&bytes.Buffer{})
+	defer c.SetOut(out)
+	return ForwardToPlugin(c, owner, []string{"store", "init", "--profile=" + name})
 }
 
-// newLogProfile is p with a new log: its id, and the data directory old (where
-// the retired log was, now free) or, when old is empty, a free one beside it.
-func newLogProfile(p Profile, newLog, old string) (Profile, error) {
+// newLogProfile is p with a new log: its id, and a free data directory beside
+// the old one.
+func newLogProfile(p Profile, newLog string) (Profile, error) {
 	switch {
 	case p.Type != "jsonl" || p.LogID == "":
 		return p, InputError("--new-log starts a new log for a jsonl profile with a log_id; retire this one without it and create the new profile with `capsulectl profile create`")
@@ -113,21 +112,26 @@ func newLogProfile(p Profile, newLog, old string) (Profile, error) {
 	if err != nil {
 		return p, err
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	files, err := os.ReadDir(dir)
 	if err != nil {
 		return p, err
 	}
 	for _, file := range files {
-		other, err := LoadProfile(strings.TrimSuffix(filepath.Base(file), ".yaml"))
-		if err == nil && other.LogID == newLog {
-			return p, InputError("--new-log " + newLog + " is the log id of profile " + other.Name + ": give the new log an id of its own")
+		name, isProfile := strings.CutSuffix(file.Name(), ".yaml")
+		if !isProfile {
+			continue
+		}
+		// A profile that breaks a rule is returned beside its error; one that
+		// could not be read is not, and may hold this very id.
+		other, err := LoadProfile(name)
+		if err != nil && other.Name == "" {
+			return p, InputError("the log id of profile " + name + " cannot be read, so --new-log " + newLog + " may already be in use; repair or remove that profile first: " + err.Error())
+		}
+		if other.LogID == newLog {
+			return p, InputError("--new-log " + newLog + " is the log id of profile " + name + ": give the new log an id of its own")
 		}
 	}
 	p.LogID = newLog
-	if old != "" {
-		p.Connection.Database = old
-		return p, p.validate()
-	}
 	data := filepath.Clean(p.Connection.Database)
 	for n := 2; n < 100; n++ {
 		candidate := fmt.Sprintf("%s-%d", data, n)
@@ -141,56 +145,61 @@ func newLogProfile(p Profile, newLog, old string) (Profile, error) {
 	return p, InputError("the data directories " + data + "-2 to -99 all exist")
 }
 
-func retireProfile(name, moveTo, newLog string) (_ map[string]any, err error) {
+// retireProfile returns the command's result and, when a plugin keeps the new
+// log, that plugin's name: its store is still to be created.
+func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]any, pluginLog string, err error) {
 	// Held until the old file is removed: a change saved to it after the
 	// read below would be lost with it.
 	releaseProfiles, err := LockProfiles()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { err = errors.Join(err, releaseProfiles()) }()
 	p, err := LoadProfile(name) // its errors already say what is wrong
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	retired, err := retiredName(name)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if moveTo != "" && p.OwnerUndeclared() {
-		return nil, InputError("profile " + p.Name + " has no declared log owner, so its data cannot be moved safely: capsulectl profile update --profile " + p.Name + " --log <cll or the plugin that keeps its log>")
+		return nil, "", InputError("profile " + p.Name + " has no declared log owner, so its data cannot be moved safely: capsulectl profile update --profile " + p.Name + " --log <cll or the plugin that keeps its log>")
 	}
 	if moveTo != "" && p.HasPluginLog() {
 		// The locks below are the core's own journal's; a plugin that keeps the
 		// log in files of its own could be written to while its directory moves.
-		return nil, InputError("--move-data is not supported for a profile whose log the capsulectl-" + p.LogOwner() + " plugin keeps")
+		return nil, "", InputError("--move-data is not supported for a profile whose log the capsulectl-" + p.LogOwner() + " plugin keeps")
 	}
 	// A store a running command has open is not retired. The locks are held
 	// until the retire is done, and follow the files through --move-data's
 	// rename, so nothing opens the store mid-move.
 	release, err := holdJSONLStore(p)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	data := p.Connection.Database
 	if moveTo != "" {
 		if moveTo, err = checkDataMove(p, moveTo); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 	oldPath, err := ProfilePath(name)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var next Profile
 	if newLog != "" {
-		free := ""
-		if moveTo != "" {
-			free = data
+		if next, err = newLogProfile(p, newLog); err != nil {
+			return nil, "", err
 		}
-		if next, err = newLogProfile(p, newLog, free); err != nil {
-			return nil, err
+		// The new store is made first: a failure or a crash up to here leaves
+		// an unused directory and every profile as it was.
+		if next.HasPluginLog() && backendFor(next) == nil {
+			pluginLog = next.LogOwner()
+		} else if err = createStore(c.Context(), next); err != nil {
+			return nil, "", fmt.Errorf("the new log's store could not be created at %s; profile %s is unchanged: %w", next.Connection.Database, name, err)
 		}
 	}
 	p.Name = retired
@@ -201,13 +210,13 @@ func retireProfile(name, moveTo, newLog string) (_ map[string]any, err error) {
 	// the old file goes last, or is replaced by the new log's. A failure before the last step leaves NAME as
 	// it was, and removes the retired file this run wrote.
 	if err = SaveProfile(p, false); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	undo := func(cause error) (map[string]any, error) {
+	undo := func(cause error) (map[string]any, string, error) {
 		if path, e := ProfilePath(retired); e == nil {
 			cause = errors.Join(cause, retireRemove(path))
 		}
-		return nil, cause
+		return nil, "", cause
 	}
 	if moveTo != "" {
 		if err = retireRename(data, moveTo); err != nil {
@@ -219,14 +228,29 @@ func retireProfile(name, moveTo, newLog string) (_ map[string]any, err error) {
 	}
 	last := func() error { return retireRemove(oldPath) }
 	if newLog != "" {
-		last = func() error { return SaveProfile(next, true) }
+		last = func() error {
+			err := retireReplace(next)
+			if err == nil {
+				return nil
+			}
+			// It can fail after the replacement, on the directory's sync. Then
+			// the retired profile is the only one that names the old log.
+			if now, e := LoadProfile(name); e != nil || now.LogID != p.LogID {
+				return errReplaced{err}
+			}
+			return err
+		}
 	}
 	if err = last(); err != nil {
+		if replaced := (errReplaced{}); errors.As(err, &replaced) {
+			return nil, "", fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but that change may not survive a power loss; check both with `capsulectl profile list`: %w",
+				name, retired, name, newLog, replaced.error)
+		}
 		if moveTo != "" {
 			if back := retireRename(moveTo, data); back != nil {
 				// The data stays moved, and the retired profile is the only
 				// file that points at it: keep it.
-				return nil, errors.Join(err, back, Hint(ErrConflict, fmt.Sprintf(
+				return nil, "", errors.Join(err, back, Hint(ErrConflict, fmt.Sprintf(
 					"retire stopped half-way: the data is at %s and profile %s points at it; profile %s still exists and points at %s, which no longer holds it", moveTo, retired, name, data)))
 			}
 		}
@@ -242,7 +266,21 @@ func retireProfile(name, moveTo, newLog string) (_ map[string]any, err error) {
 		result["note"] = "nothing the old log recorded changed; `capsulectl --profile " + retired + "` still bundles and verifies it. " +
 			"Profile " + name + " now writes to the new, empty log " + next.LogID + ", so what ran with --profile " + name + " needs no change; restart any process that has the old log open"
 	}
-	return result, nil
+	return result, pluginLog, nil
+}
+
+// errReplaced is a failure to save a profile after the file was replaced.
+type errReplaced struct{ error }
+
+func (e errReplaced) Unwrap() error { return e.error }
+
+// createStore initializes the store of p, a profile not saved yet.
+func createStore(ctx context.Context, p Profile) error {
+	t, err := OpenTarget(ctx, p, UseInitialization)
+	if err != nil {
+		return err
+	}
+	return t.Close()
 }
 
 // retiredName is the first free NAME-retired-YYYYMMDD[-N] for name.

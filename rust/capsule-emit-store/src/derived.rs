@@ -146,14 +146,21 @@ pub(crate) struct Answer {
 
 /// The envelope-level checks of profile §7.3 that precede `anchor_inclusion`
 /// (Go `verifyEnvelopeContent`), for an answer to `request` that names a
-/// derivation by the digest of its definition: the envelope's own signature
-/// and digests, its subject and derivation, the item limits, `anchor_match`
+/// derivation by the digest of its definition: the profile it is made under,
+/// the envelope's own signature and digests, its subject and derivation, the item limits, `anchor_match`
 /// and the artifact's `anchor` and `records` (a row's `body`, when it has
 /// one, must be its record).
 fn check_answer(envelope: &Envelope, request: &Request) -> Result<Answer, SetInclusionError> {
     envelope
         .verify()
         .map_err(|e| SetInclusionError(format!("the envelope does not verify: {e}")))?;
+    if envelope.profile != evidence_request::envelope::PROFILE {
+        return bad(format!(
+            "the envelope is made under {}, not {}",
+            envelope.profile,
+            evidence_request::envelope::PROFILE
+        ));
+    }
     if envelope.subject != request.subject || envelope.derivation != request.derivation {
         return bad("the envelope answers a different subject or derivation");
     }

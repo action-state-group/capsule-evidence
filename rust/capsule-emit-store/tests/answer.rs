@@ -8,6 +8,7 @@ use capsule_evidence_store::answer::{
     anchors, answer, AnswerError, Record, RecordSource, MAX_RECORDS,
 };
 use capsule_evidence_store::substrate::{CllSubstrate, Signer as CheckpointSigner};
+use capsule_evidence_store::{LogFormat, OLDER_LOG_DETAIL};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use evidence_request::cll_material::{check_anchor_inclusion, KeyDecision, LogKeyPolicy, Status};
 use evidence_request::envelope::{
@@ -48,7 +49,12 @@ fn book() -> Book {
 /// `n` records, a checkpoint after each count in `cuts`, records 1 and 5
 /// correlated as c-1, and the records at `citing` citing the half.
 fn book_with(n: u64, cuts: &[u64], citing: &[u64]) -> Book {
+    book_in(LogFormat::New, n, cuts, citing)
+}
+
+fn book_in(format: LogFormat, n: u64, cuts: &[u64], citing: &[u64]) -> Book {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("nodes.format"), format.as_str()).unwrap();
     let (substrate, _) = CllSubstrate::open(
         &dir.path().join("nodes"),
         &dir.path().join("checkpoints.jsonl"),
@@ -606,4 +612,32 @@ fn every_answer_form_is_byte_for_byte_the_kept_answer() {
             "{name}"
         );
     }
+}
+
+/// No envelope is signed over an older log, by the entry points a host can
+/// call without `respond` either.
+#[test]
+fn an_older_log_is_not_answered_from() {
+    let b = book_in(LogFormat::Older, 3, &[3], &[]);
+    let (bytes, req) = request(
+        json!({"record": b.records[1].digest}),
+        pin(&b, 0),
+        json!({}),
+    );
+    let Resolution::Artifact(anchor) = resolve(&req, &b) else {
+        panic!("expected an artifact");
+    };
+    let refused = answer(
+        &b.substrate,
+        &b,
+        &req,
+        &bytes,
+        &anchor,
+        MAX_RECORDS,
+        &key("responder") as &dyn EnvelopeSigner,
+        ISSUED_AT,
+    )
+    .unwrap_err();
+    assert!(matches!(refused, AnswerError::OlderLog), "{refused:?}");
+    assert_eq!(refused.to_string(), OLDER_LOG_DETAIL);
 }

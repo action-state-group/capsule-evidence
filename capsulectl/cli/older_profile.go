@@ -18,7 +18,8 @@ var olderProfiles = []string{"evidence-interop/0", "evidence-interop/1", "eviden
 // another profile is not an older one: its mismatch is a failed check. A
 // commitment carries no request, so its history_card/1 cards are checked
 // whatever the profile and are not counted; the checkpoints of an older
-// history_card/2 cannot be read.
+// history_card/2 cannot be read, so one of them makes the commitment an older
+// one, whatever its other cards are.
 func olderProfileIn(raw []byte) string {
 	type exchange struct {
 		Request carried `json:"request"`
@@ -41,6 +42,7 @@ func olderProfileIn(raw []byte) string {
 	_ = json.Unmarshal(raw, &staples)
 
 	var profiles []string
+	stapledUnder := ""
 	add := func(m evidencerequest.Message, stapled bool) {
 		var named struct {
 			Profile    string `json:"profile" cbor:"profile"`
@@ -51,8 +53,11 @@ func olderProfileIn(raw []byte) string {
 		} else {
 			_ = json.Unmarshal(m.Octets, &named)
 		}
-		if named.Profile != "" && (!stapled || named.Derivation == stapleCard2) {
+		switch {
+		case !stapled && named.Profile != "":
 			profiles = append(profiles, named.Profile)
+		case stapled && named.Derivation == stapleCard2 && stapledUnder == "" && slices.Contains(olderProfiles, named.Profile):
+			stapledUnder = named.Profile
 		}
 	}
 	for _, x := range append(many.Exchanges, one) {
@@ -69,6 +74,9 @@ func olderProfileIn(raw []byte) string {
 		if octets, err := base64.StdEncoding.DecodeString(c.Bytes); err == nil {
 			add(evidencerequest.Message{Octets: octets, MediaType: evidencerequest.MediaTypeJSON}, true)
 		}
+	}
+	if stapledUnder != "" {
+		return stapledUnder
 	}
 	if len(profiles) == 0 || slices.ContainsFunc(profiles, func(p string) bool { return !slices.Contains(olderProfiles, p) }) {
 		return ""

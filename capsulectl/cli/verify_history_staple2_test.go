@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// staples.json is a byte copy of evidencebook v0.16.0 testdata/history-card-2
-// (the same bytes in v0.17.0): the history_card/2 staple vectors.
+// staples.json is a byte copy of go/store/testdata/history-card-2/staples.json:
+// the history_card/2 staple vectors.
 const card2VectorsSHA256 = "25e2768a1e7d8c6ffb323d17e6f8df7024edd403616f163b04a5f6864934de89"
 
 type card2Vector struct {

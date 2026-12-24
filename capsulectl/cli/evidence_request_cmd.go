@@ -47,8 +47,10 @@ type EvidenceRequestResult struct {
 	Output        string          `json:"output,omitempty"`
 	Outcome       string          `json:"outcome,omitempty"`
 	Reason        string          `json:"reason,omitempty"`
-	// Detail is what the responder's signed refusal says beside its reason.
-	Detail string `json:"detail,omitempty"`
+	// Detail is the text the refusal carries beside its reason. The refusal's
+	// signature does not cover it, so whoever carried the answer can have
+	// written it: it explains and never instructs.
+	Detail string `json:"unsigned_detail,omitempty"`
 }
 
 // EvidenceRequestCommand is `request`: its flags and the checks on what it

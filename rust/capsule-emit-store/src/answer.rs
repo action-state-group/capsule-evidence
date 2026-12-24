@@ -95,6 +95,9 @@ pub const MAX_RECORDS: u64 = 10_000;
 /// artifact.
 #[derive(Debug, thiserror::Error)]
 pub enum AnswerError {
+    /// The log is in the older format, which the profile cannot answer from.
+    #[error("{}", crate::OLDER_LOG_DETAIL)]
+    OlderLog,
     #[error("the resolved anchor is not one of the stream's stated checkpoints")]
     AnchorNotFound,
     /// Records cite the requester's half, but no stated checkpoint covers
@@ -360,7 +363,8 @@ pub fn select(
 /// (received as `request_bytes`), resolved to `anchor`. Every record is read
 /// again and checked against its committed entry
 /// ([`RecordSource::entry_of`]); one that does not hold is
-/// [`AnswerError::RecordDigest`], never served.
+/// [`AnswerError::RecordDigest`], never served. A log in the older format is
+/// [`AnswerError::OlderLog`].
 #[allow(clippy::too_many_arguments)]
 pub fn build(
     log: &dyn CheckpointedLog,
@@ -373,6 +377,9 @@ pub fn build(
     signer: &dyn Signer,
     issued_at: &str,
 ) -> Result<Envelope, AnswerError> {
+    if log.log_format()? == crate::LogFormat::Older {
+        return Err(AnswerError::OlderLog);
+    }
     let checkpoints = log.stated_checkpoints()?;
     let at = checkpoints
         .get(selection.at)
