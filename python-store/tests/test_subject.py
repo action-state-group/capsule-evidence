@@ -40,6 +40,7 @@ from capsule_evidence_store.subject import (
 )
 from capsule_evidence_store.subject_bundle import (
     SUBJECT_BUNDLE_PROJECTION,
+    read_bundle,
     strict_header,
     verify_subject_bundle,
 )
@@ -676,3 +677,13 @@ def test_an_index_root_statement_is_read_by_exact_names(statement, ok):
     else:
         with pytest.raises(eb.InvalidError):
             _read_index_root(r)
+
+
+def test_a_failed_record_signature_is_refused():
+    # An Ed25519 record carries its key, so the plain check judges it.
+    bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())
+    read_bundle(json.dumps(bundle).encode())
+    signature = bundle["records"][0]["signature"]
+    bundle["records"][0]["signature"] = signature[:-1] + ("1" if signature[-1] == "0" else "0")
+    with pytest.raises(eb.InvalidError, match="record signatures.*producer_signature_invalid"):
+        read_bundle(json.dumps(bundle).encode())
