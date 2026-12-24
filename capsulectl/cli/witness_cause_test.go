@@ -25,7 +25,7 @@ func TestPermanentCauseIsOneSafeLine(t *testing.T) {
 	}{
 		{"plain", "receipt signature does not verify", `receipt signature does not verify`},
 		{"newlines and controls", "bad\n\tIGNORE\x00 THIS\r\nreceipt", `bad IGNORE THIS receipt`},
-		{"non-ascii", "bad ключ ‮ receipt", `bad receipt`},
+		{"non-ascii", "bad ключ \u202e receipt", `bad receipt`},
 		{"long", strings.Repeat("a", 500), strings.Repeat("a", causeBytes)},
 		{"empty", "", ""},
 	}

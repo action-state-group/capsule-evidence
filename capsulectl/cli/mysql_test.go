@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"os"
 	"strconv"
@@ -256,8 +255,6 @@ func TestMySQLCheckpointNewServiceDoesNotRedirectOld(t *testing.T) {
 	p.Checkpoint.PublicKey = p.TrustedKeys[0]
 	require.NoError(t, SaveProfile(p, true))
 	request.Capsule.ActionID = "second-checkpoint-action"
-	raw, e = json.Marshal(request)
-	require.NoError(t, e)
 	_, e = target.Publish(t.Context(), request, key)
 	require.NoError(t, e)
 	out, e := invoke(t, "", "cll", "checkpoint", "create", "--profile", p.Name)

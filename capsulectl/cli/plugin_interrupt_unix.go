@@ -3,9 +3,10 @@
 package cli
 
 import (
+	"encoding/binary"
+	"math/bits"
 	"os"
 	"syscall"
-	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -20,8 +21,18 @@ var terminalInterrupted = func() bool {
 		return false
 	}
 	defer func() { _ = tty.Close() }()
-	// A pid_t is 32 bits and x/sys has no portable call that reads one.
-	var group int32
-	_, _, errno := unix.Syscall(unix.SYS_IOCTL, tty.Fd(), uintptr(unix.TIOCGPGRP), uintptr(unsafe.Pointer(&group)))
-	return errno == 0 && int(group) == syscall.Getpgrp()
+	group, err := unix.IoctlGetInt(int(tty.Fd()), unix.TIOCGPGRP)
+	if err != nil {
+		return false
+	}
+	// TIOCGPGRP writes a 32-bit pid_t into the first four bytes of
+	// IoctlGetInt's zero-initialized int.
+	if bits.UintSize == 64 {
+		var probe [2]byte
+		binary.NativeEndian.PutUint16(probe[:], 1)
+		if probe[1] == 1 && uint32(group) == 0 {
+			group = int(int32(uint64(group) >> 32))
+		}
+	}
+	return group == syscall.Getpgrp()
 }

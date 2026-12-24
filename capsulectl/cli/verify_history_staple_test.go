@@ -509,7 +509,6 @@ func stapleParity(t *testing.T, path string, args []string, out string, err erro
 	require.NoError(t, merr)
 	require.NoError(t, json.Unmarshal(data, &returned))
 	assert.Equal(t, printed, returned, "the entry's report is the one the verb prints")
-	return
 }
 
 // A commitment's top-level checkpoint is read for its digest and nothing

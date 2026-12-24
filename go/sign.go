@@ -63,7 +63,7 @@ func NewEd25519SigningIdentity(privateKey ed25519.PrivateKey) (SigningIdentity, 
 // with pure ML-DSA and an empty context.
 func NewSigningIdentity(signer cose.Signer, publicKey []byte) (SigningIdentity, error) {
 	if signer == nil {
-		return SigningIdentity{}, fmt.Errorf("Producer Envelope signer is required")
+		return SigningIdentity{}, fmt.Errorf("a Producer Envelope signer is required")
 	}
 	identity := SigningIdentity{signer: signer, algorithm: signer.Algorithm(), publicKey: bytes.Clone(publicKey)}
 	switch identity.algorithm {

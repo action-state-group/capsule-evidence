@@ -327,7 +327,7 @@ func (s CloseStatement) Window(headSeq, closeSeq uint64) (from, to uint64, err e
 // result returns the tallies under the lowercase keys close/v1 and Result v0
 // use.
 func (t Tallies) result() ResultTallies {
-	return ResultTallies{Matched: t.Matched, AOnly: t.AOnly, BOnly: t.BOnly, Conflicting: t.Conflicting, Insufficient: t.Insufficient, Unresolved: t.Unresolved}
+	return ResultTallies(t)
 }
 
 // closeAdmittedLocked checks that this book's window would take a Close

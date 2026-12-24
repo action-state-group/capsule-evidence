@@ -541,7 +541,7 @@ func VerifyReportCoverage(bundle []byte, opts CoverageOptions) (ReportCoverage, 
 	} else {
 		out.Derivation = answers[0].derivation
 	}
-	windows, deals, findings, err := coverageWithDeals(*chainHeader, chainPayload, answers, VerifyChainOptions{CheckpointKey: opts.CheckpointKey, Witnesses: opts.Witnesses, ProducerKeys: opts.ProducerKeys})
+	windows, deals, findings, err := coverageWithDeals(*chainHeader, chainPayload, answers, VerifyChainOptions(opts))
 	if err != nil {
 		return ReportCoverage{}, err
 	}

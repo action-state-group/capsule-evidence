@@ -136,10 +136,7 @@ type vectorBounds struct {
 }
 
 func (b vectorBounds) bounds() ReceiveBounds {
-	return ReceiveBounds{MaxRecordBytes: b.MaxRecordBytes, MaxRecordsPerLog: b.MaxRecordsPerLog,
-		MaxOffersPerSender: b.MaxOffersPerSender, MaxOfferBytesPerSender: b.MaxOfferBytesPerSender,
-		MaxOffers: b.MaxOffers, MaxOfferBytes: b.MaxOfferBytes,
-		MaxOfferEvidencePerSender: b.MaxOfferEvidencePerSender, MaxOfferEvidence: b.MaxOfferEvidence}
+	return ReceiveBounds(b)
 }
 
 type vectorRecordOutcome struct {
@@ -268,7 +265,7 @@ func buildReceiveInputs(t *testing.T) receiveVectors {
 		Proofs:           map[string]StampProof{"p1": p1, "p2": p2, "pc": pc},
 	}
 	b := ReceiveBounds{MaxOffersPerSender: 2}.withDefaults()
-	v.Bounds = vectorBounds{b.MaxRecordBytes, b.MaxRecordsPerLog, b.MaxOffersPerSender, b.MaxOfferBytesPerSender, b.MaxOffers, b.MaxOfferBytes, b.MaxOfferEvidencePerSender, b.MaxOfferEvidence}
+	v.Bounds = vectorBounds(b)
 	add := func(name string, r vectorRecord) {
 		text, err := v.Profile.sign(r)
 		require.NoError(t, err)

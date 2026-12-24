@@ -218,7 +218,7 @@ func TestBookAndHostLogIdsStayApart(t *testing.T) {
 			t.Fatalf("a cadence on %s: %v", id, err)
 		}
 	}
-	c, _ := newCadence(t, shelf)
+	_, _ = newCadence(t, shelf)
 	if _, err := shelf.HostLog(ctx, cadenceID, false); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("a host log on the cadence log: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestBookAndHostLogIdsStayApart(t *testing.T) {
 		t.Fatalf("the refused record was stored: %d %v", rows, err)
 	}
 	// ImportLegacy keeps them apart as well.
-	c, _ = newCadence(t, shelf)
+	c, _ := newCadence(t, shelf)
 	if err := c.ImportLegacy(ctx, LegacyCadence{Logs: []string{"deal/book"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("importing a book as a legacy log: %v", err)
 	}

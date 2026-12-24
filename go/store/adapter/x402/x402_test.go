@@ -270,13 +270,26 @@ func TestHighSRejected(t *testing.T) {
 	f := newFixture()
 	sig := mustHex(t, f.Signature)
 	s := new(big.Int).SetBytes(sig[32:64])
-	s.Sub(secp256k1.S256().N, s)
+	s.Sub(secp256k1.Params().N, s)
 	s.FillBytes(sig[32:64])
 	sig[64] = 55 - sig[64] // 27 <-> 28: the same key recovers from (r, n-s, v')
 	f.Signature = hex0x(sig)
 	r := find(t, check(f, fixturePolicy()), RowPayerSignature)
 	if r.Status != adapter.Fail || !strings.Contains(r.Detail, "upper half") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSecp256k1HalfOrderMatchesCurveOrder(t *testing.T) {
+	const (
+		wantOrder     = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+		wantHalfOrder = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0"
+	)
+	if got := secp256k1.Params().N.Text(16); got != wantOrder {
+		t.Fatalf("secp256k1 order = %s, want %s", got, wantOrder)
+	}
+	if got := secp256k1HalfOrder.Text(16); got != wantHalfOrder {
+		t.Fatalf("secp256k1HalfOrder = %s, want %s", got, wantHalfOrder)
 	}
 }
 
