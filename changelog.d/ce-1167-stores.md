@@ -2,7 +2,7 @@
 
 The stores ask, answer and verify under `evidence-interop/3` alone (agent-action-capsule#1023). Its checkpoint and inclusion proof are those of `draft-mih-scitt-checkpointed-local-log-04`, and the answer no longer carries a separate consistency proof item (`cll-consistency-proof`).
 
-**An existing book stops answering.** A log keeps the format it was started in, so a book whose log was started before this release refuses every Evidence Request until its owner starts a new log. The refusal's `detail` says why and what to do: "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`) and the old log stays readable". Without capsulectl, open a book with a new log id on a new store. The old log can still be read, verified and written to.
+**An existing book stops answering.** A log keeps the format it was started in, so a book whose log was started before this release refuses every Evidence Request until its owner starts a new log. The refusal's `detail` says why and what to do: "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new, empty log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`), and the old log stays readable". Without capsulectl, open a book with a new log id on a new store. The old log can still be read, verified and written to.
 
 **Update the verifiers first.** Whoever checks a book's answers and files must update before that book starts a new log: an earlier verifier reports a file from a new log as changed after it was locked.
 
