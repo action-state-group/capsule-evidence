@@ -1,7 +1,10 @@
 package store
 
 import (
+	"encoding/json"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -34,4 +37,30 @@ func TestVerifyBundleDoesNotJudgeAnUnresolvedRecordSignature(t *testing.T) {
 	require.NoError(t, err)
 	_, err = VerifyBundleWithKeys(flipped, public)
 	require.ErrorContains(t, err, "record signatures")
+}
+
+// A record with its signature deleted, or signed with a key nothing resolves,
+// is accepted, and Findings names it.
+func TestVerifyBundleNamesUnsignedAndUncheckedRecords(t *testing.T) {
+	data, err := os.ReadFile("testdata/derived-report/bundle.json")
+	require.NoError(t, err)
+	var tree map[string]any
+	require.NoError(t, json.Unmarshal(data, &tree))
+	record := tree["records"].([]any)[0].(map[string]any)
+	id := record["capsule_id"].(string)
+	delete(record, "signature")
+	delete(record, "key_id")
+	unsigned, err := json.Marshal(tree)
+	require.NoError(t, err)
+	verified, err := VerifyBundle(unsigned)
+	require.NoError(t, err)
+	assert.Contains(t, verified.Findings, "producer_signature_unclaimed:"+id)
+	require.NoError(t, verified.FullyVerified())
+
+	mldsa, _, _ := mldsaDefaultBundle(t)
+	verified, err = VerifyBundle(mldsa)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(verified.Findings, func(f string) bool {
+		return strings.HasPrefix(f, "producer_signature_unchecked:")
+	}), "%v", verified.Findings)
 }

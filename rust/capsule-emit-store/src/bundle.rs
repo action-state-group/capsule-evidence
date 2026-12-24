@@ -503,7 +503,9 @@ fn verify_bundle_under(
             trusted,
         ),
     };
-    if let Some(claim) = strict.claim("signatures") {
+    // An unsigned or unresolved record is accepted and named in `findings`.
+    let signatures = strict.claim("signatures");
+    if let Some(claim) = signatures {
         if claim.status == "fail" {
             return invalid(format!("bundle record signatures: {:?}", claim.findings));
         }
@@ -535,6 +537,9 @@ fn verify_bundle_under(
         if claim.status == "fail" {
             return invalid(format!("bundle verification failed: {:?}", claim.findings));
         }
+        out.findings.extend(claim.findings.iter().cloned());
+    }
+    if let Some(claim) = signatures {
         out.findings.extend(claim.findings.iter().cloned());
     }
     let certificate = tree

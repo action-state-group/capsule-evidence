@@ -253,3 +253,36 @@ fn the_plain_call_does_not_judge_an_unresolved_record_signature() {
     let err = verify_bundle_with_keys(&flipped, &[public]).unwrap_err();
     assert!(err.0.contains("record signatures"), "{}", err.0);
 }
+
+#[test]
+fn unsigned_and_unchecked_records_are_named_in_findings() {
+    let data = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../go/store/testdata/derived-report/bundle.json"),
+    )
+    .unwrap();
+    let mut tree: Value = serde_json::from_slice(&data).unwrap();
+    let record = tree["records"][0].as_object_mut().unwrap();
+    record.remove("signature");
+    record.remove("key_id");
+    let id = record["capsule_id"].as_str().unwrap().to_string();
+    let verified = verify_bundle(&serde_json::to_vec(&tree).unwrap()).unwrap();
+    let finding = format!("producer_signature_unclaimed:{id}");
+    assert!(
+        verified.findings.contains(&finding),
+        "{:?}",
+        verified.findings
+    );
+    verified.fully_verified().unwrap();
+
+    let (mldsa, _, _) = fixture();
+    let verified = verify_bundle(&mldsa).unwrap();
+    assert!(
+        verified
+            .findings
+            .iter()
+            .any(|f| f.starts_with("producer_signature_unchecked:")),
+        "{:?}",
+        verified.findings
+    );
+}

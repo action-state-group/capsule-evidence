@@ -951,8 +951,10 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	// it carries) is refused, not read beside a passing checkpoint. A record
 	// nothing resolves stays withheld. Only this claim is taken from the strict
 	// verifier, whose proof claims read differently.
-	if claim := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures"); claim != nil && claim.Status == "fail" {
-		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, claim.Findings)
+	// An unsigned or unresolved record is accepted and named in Findings.
+	signatures := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures")
+	if signatures != nil && signatures.Status == "fail" {
+		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, signatures.Findings)
 	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),
@@ -972,6 +974,9 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 			return out, fmt.Errorf("%w: bundle verification failed: %v", ErrInvalid, claim.Findings)
 		}
 		out.Findings = append(out.Findings, claim.Findings...)
+	}
+	if signatures != nil {
+		out.Findings = append(out.Findings, signatures.Findings...)
 	}
 	certificate, checkpointMember := tree.get("completeness_certificate"), tree.get("checkpoint")
 	if certificate.isObject() && checkpointMember.isObject() {

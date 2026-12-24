@@ -679,6 +679,15 @@ def test_an_index_root_statement_is_read_by_exact_names(statement, ok):
             _read_index_root(r)
 
 
+def test_an_unsigned_record_is_named_in_findings():
+    bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())
+    record = bundle["records"][0]
+    del record["signature"], record["key_id"]
+    verified = read_bundle(json.dumps(bundle).encode())
+    assert f"producer_signature_unclaimed:{record['capsule_id']}" in verified.findings
+    verified.fully_verified()
+
+
 def test_a_failed_record_signature_is_refused():
     # An Ed25519 record carries its key, so the plain check judges it.
     bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())

@@ -332,6 +332,8 @@ def read_bundle(data: bytes) -> VerifiedBundle:
         if claim.status == "fail":
             raise InvalidError(f"bundle verification failed: {list(claim.findings)}")
         out.findings.extend(claim.findings)
+    # An unsigned or unresolved record is accepted and named here.
+    out.findings.extend(signatures.findings)
     certificate, checkpoint = tree.get("completeness_certificate"), tree.get("checkpoint")
     if isinstance(certificate, dict) and isinstance(checkpoint, dict):
         log_id = certificate.get("log_id")
