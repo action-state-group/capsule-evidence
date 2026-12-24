@@ -108,12 +108,13 @@ jobs:
       - name: install capsule-evidence
         run: pip install -e ".[dev,agentgateway,langchain,agno,otel]"
 
-      - name: install agent-action-capsule from main (internal CI follows main, standing rule 3; the commit is printed)
+      # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
+      - name: install agent-action-capsule at the held commit (the commit is printed)
         run: |
-          # An installed release of the same version counts as satisfied; remove it so main is what runs.
+          # An installed release of the same version counts as satisfied; remove it so the held commit is what runs.
           pip uninstall -y agent-action-capsule
-          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python"
-          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule main', d['vcs_info']['commit_id'])"
+          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@c3ca1bfb080f40abf6c17818cf3ba0006b12b2db#subdirectory=python"
+          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule', d['vcs_info']['commit_id'])"
 
       - name: agent-action-capsule is the -05 build (so nothing below tests against -04)
         run: >
@@ -158,13 +159,14 @@ jobs:
         working-directory: .
         run: pip install -e ./python -e "./python-store[test]" ruff
 
-      - name: install agent-action-capsule from main (internal CI follows main, standing rule 3; the commit is printed)
+      # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
+      - name: install agent-action-capsule at the held commit (the commit is printed)
         working-directory: .
         run: |
-          # An installed release of the same version counts as satisfied; remove it so main is what runs.
+          # An installed release of the same version counts as satisfied; remove it so the held commit is what runs.
           pip uninstall -y agent-action-capsule
-          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python"
-          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule main', d['vcs_info']['commit_id'])"
+          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@c3ca1bfb080f40abf6c17818cf3ba0006b12b2db#subdirectory=python"
+          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule', d['vcs_info']['commit_id'])"
 
       - name: ruff
         working-directory: .
@@ -199,12 +201,13 @@ jobs:
       - name: install capsule-evidence with the inspect-ai extra
         run: pip install -e ".[dev,inspect-ai]"
 
-      - name: install agent-action-capsule from main (internal CI follows main, standing rule 3; the commit is printed)
+      # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
+      - name: install agent-action-capsule at the held commit (the commit is printed)
         run: |
-          # An installed release of the same version counts as satisfied; remove it so main is what runs.
+          # An installed release of the same version counts as satisfied; remove it so the held commit is what runs.
           pip uninstall -y agent-action-capsule
-          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python"
-          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule main', d['vcs_info']['commit_id'])"
+          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@c3ca1bfb080f40abf6c17818cf3ba0006b12b2db#subdirectory=python"
+          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule', d['vcs_info']['commit_id'])"
 
       - name: agent-action-capsule is the -05 build (so nothing below tests against -04)
         run: >
@@ -240,12 +243,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: install agent-action-capsule from main (internal CI follows main, standing rule 3; the commit is printed)
+      # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
+      - name: install agent-action-capsule at the held commit (the commit is printed)
         run: |
-          # An installed release of the same version counts as satisfied; remove it so main is what runs.
+          # An installed release of the same version counts as satisfied; remove it so the held commit is what runs.
           pip uninstall -y agent-action-capsule
-          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python"
-          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule main', d['vcs_info']['commit_id'])"
+          pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@c3ca1bfb080f40abf6c17818cf3ba0006b12b2db#subdirectory=python"
+          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule', d['vcs_info']['commit_id'])"
 
       - name: tests with the SDK installed
         run: bash ../.github/scripts/python_extras_tests.sh "${{ matrix.entry }}" python
