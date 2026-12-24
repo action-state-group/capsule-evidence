@@ -212,6 +212,9 @@ func TestJSONLIndexSkipsDamagedLine(t *testing.T) {
 // leaves no declaration behind, so the retry indexes every record instead of
 // accepting the declaration over a partial index.
 func TestJSONLIndexRetryAfterFailedRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root bypasses file permissions")
+	}
 	record, pub := testutil.Record(t, "jsonl-index-retry")
 	s, path := newStore(t, "test-index-retry", []ed25519.PublicKey{pub})
 	require.NoError(t, s.Put(t.Context(), record))
