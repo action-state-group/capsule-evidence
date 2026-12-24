@@ -43,6 +43,7 @@ var coreHelpGroup = map[string]string{
 	"record":    groupRecord,
 	"hook":      groupRecord,
 	"emit":      groupRecord,
+	"import":    groupRecord,
 	"seal":      groupRecord,
 	"request":   groupAsk,
 	"respond":   groupAsk,
