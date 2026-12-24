@@ -126,6 +126,7 @@ var (
 	errNoPluginsUnderTag  = errors.New("no plugins under the release tag")
 	errNoSuchPlugin       = errors.New("no such plugin in the release")
 	errNoPluginsForDevice = errors.New("no plugins in the release for this device")
+	errRedirectedAway     = errors.New("redirected to another host")
 	errNoSuchAsset        = errors.New("no such file in the release")
 )
 
@@ -138,21 +139,30 @@ func fetchRelease(ctx context.Context, url string, limit int64) ([]byte, error) 
 	return fetchReleaseFrom(ctx, url, limit, "")
 }
 
-// fetchReleaseFrom is fetchRelease, refusing an answer that a redirect took
-// away from host, when one is given: its scheme and name both.
+// fetchReleaseFrom is fetchRelease, following no redirect away from host, when
+// one is given: every hop keeps its scheme and name.
 func fetchReleaseFrom(ctx context.Context, url string, limit int64, host string) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
-	response, err := releaseClient.Do(request)
+	client := *releaseClient
+	if host != "" {
+		client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+			if next.URL.Scheme+"://"+next.URL.Host != host || len(via) >= 10 {
+				return errRedirectedAway
+			}
+			return nil
+		}
+	}
+	response, err := client.Do(request)
+	if errors.Is(err, errRedirectedAway) {
+		return nil, releaseRefused("%s redirected away from %s", url, host)
+	}
 	if err != nil {
 		return nil, Hint(ErrNoAnswer, "not installed: "+url+" could not be read")
 	}
 	defer response.Body.Close()
-	if at := response.Request.URL; host != "" && at.Scheme+"://"+at.Host != host {
-		return nil, releaseRefused("%s redirected away from %s", url, host)
-	}
 	switch {
 	case response.StatusCode == http.StatusNotFound:
 		return nil, releaseMissing(errNoSuchAsset, "the release has no %s", url)
@@ -175,7 +185,7 @@ func fetchReleaseFrom(ctx context.Context, url string, limit int64, host string)
 // api.github.com allows an address only 60 unsigned requests an hour.
 func tagCommit(ctx context.Context, repository, tag string) (string, error) {
 	url := releaseDownloadHost + "/" + repository + ".git/info/refs?service=git-upload-pack"
-	data, err := fetchReleaseFrom(ctx, url, 16<<20, releaseDownloadHost)
+	data, err := fetchReleaseFrom(ctx, url, 64<<20, releaseDownloadHost)
 	if err != nil {
 		return "", err
 	}
@@ -200,7 +210,7 @@ func tagCommit(ctx context.Context, repository, tag string) (string, error) {
 // could end between a tag and the commit it leads to.
 func advertisedRefs(data []byte) (map[string]string, bool) {
 	refs := map[string]string{}
-	flushes := 0
+	flushes, previous := 0, ""
 	for first := true; len(data) > 0; first = false {
 		if len(data) < 4 {
 			return nil, false
@@ -210,6 +220,9 @@ func advertisedRefs(data []byte) (map[string]string, bool) {
 			return nil, false
 		}
 		if n == 0 {
+			if first {
+				return nil, false
+			}
 			flushes++
 			data = data[4:]
 			continue
@@ -225,15 +238,21 @@ func advertisedRefs(data []byte) (map[string]string, bool) {
 			}
 			continue
 		}
-		line, _, _ = strings.Cut(line, "\x00") // the first ref carries capabilities
+		if len(refs) == 0 {
+			line, _, _ = strings.Cut(line, "\x00") // the first ref carries capabilities
+		}
 		id, name, ok := strings.Cut(line, " ")
 		if !ok || flushes != 1 || !isObjectID(id) {
 			return nil, false
 		}
-		if _, seen := refs[name]; seen {
+		if _, seen := refs[name]; seen || strings.Contains(name, "\x00") {
 			return nil, false
 		}
-		refs[name] = id
+		// What a tag leads to is listed directly under the tag.
+		if tag, peeled := strings.CutSuffix(name, "^{}"); peeled && tag != previous {
+			return nil, false
+		}
+		refs[name], previous = id, name
 	}
 	return refs, flushes == 2
 }

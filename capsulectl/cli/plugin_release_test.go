@@ -211,7 +211,14 @@ func TestTagCommit(t *testing.T) {
 	assert.Equal(t, "https://github.com", releaseDownloadHost, "the tag is read over TLS from the host of the assets")
 	const commit = "4444444444444444444444444444444444444444"
 	full := advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/"+testTag+"^{}")
-	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(full) }))
+	var home string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/back" {
+			http.Redirect(w, r, home+"/back", http.StatusFound)
+			return
+		}
+		_, _ = w.Write(full)
+	}))
 	t.Cleanup(elsewhere.Close)
 	for name, c := range map[string]struct {
 		body     []byte
@@ -227,10 +234,17 @@ func TestTagCommit(t *testing.T) {
 		"cut after the tag": {body: full[:bytes.Index(full, []byte(commit+" refs"))-4], refused: "not a complete list"},
 		"not refs":          {body: []byte("<html>"), refused: "not a complete list"},
 		"another host":      {redirect: elsewhere.URL, refused: "redirected away"},
+		"away and back":     {redirect: elsewhere.URL + "/back", refused: "redirected away"},
+		"peeled alone":      {body: advertisement(commit + " refs/tags/" + testTag + "^{}"), refused: "not a complete list"},
+		"peeled elsewhere":  {body: advertisement(testTagObject+" refs/tags/"+testTag, commit+" refs/tags/x", commit+" refs/tags/"+testTag+"^{}"), refused: "not a complete list"},
+		"flush first":       {body: append([]byte("0000"), full[34:]...), refused: "not a complete list"},
+		"NUL in a name":     {body: advertisement(commit + " refs/tags/" + testTag + "\x00x"), refused: "not a complete list"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
+				case r.URL.Path == "/back":
+					_, _ = w.Write(full)
 				case c.redirect != "":
 					http.Redirect(w, r, c.redirect, http.StatusMovedPermanently)
 				case c.status != 0:
@@ -240,7 +254,7 @@ func TestTagCommit(t *testing.T) {
 				}
 			}))
 			old := releaseDownloadHost
-			releaseDownloadHost = server.URL
+			releaseDownloadHost, home = server.URL, server.URL
 			t.Cleanup(func() { releaseDownloadHost = old; server.Close() })
 			got, err := tagCommit(t.Context(), releaseSignerRepository, testTag)
 			if c.refused != "" {
@@ -335,7 +349,7 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 		}, want: "not attested"},
 		"other tag":      {change: func(_ *testing.T, f *fakeRelease) { f.identity = strings.Replace(f.identity, "v1.2.0", "v1.1.0", 1) }, want: "not attested"},
 		"other commit":   {change: func(_ *testing.T, f *fakeRelease) { f.commit = "2222" }, want: "names commit"},
-		"moved tag":      {change: func(_ *testing.T, f *fakeRelease) { f.tagAt = "3333" }, want: "points at 3333 now"},
+		"moved tag":      {change: func(_ *testing.T, f *fakeRelease) { f.tagAt = testTagObject }, want: "points at " + testTagObject + " now"},
 		"altered plugin": {change: func(_ *testing.T, f *fakeRelease) { f.tamper[assetName("deal")] = plainPlugin("deal", "") }, want: "checksum"},
 		"unattested":     {change: func(_ *testing.T, f *fakeRelease) { f.unattested = []string{"deal-view-v1.2.0.tar.gz"} }, want: "not attested"},
 		"no bundle":      {change: func(_ *testing.T, f *fakeRelease) { f.missing = []string{"capsulectl-deal-v1.2.0.sigstore.json"} }, want: "the release has no"},
