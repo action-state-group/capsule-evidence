@@ -21,6 +21,10 @@
 # Left to CI on purpose (no local lane):
 #   leak lint, neutrality terms   leak-lint.yml, neutrality.yml: the vocabulary is a
 #                                 repository secret
+#   change guard                  change-guard.yml: change guard judges a pull request from
+#                                 a harden/ branch by the default branch's copy of the guard, and
+#                                 change-guard-review.yml starts it again after a review; on a
+#                                 working tree: bash .github/guard/guard.sh . .github/guard/rules
 #   Rust on Linux                 rust.yml: test (Linux leg only)
 #   OTel Collector release set    otel-collector.yml: release-set builds the Collector
 #                                 from the published release set, not this checkout

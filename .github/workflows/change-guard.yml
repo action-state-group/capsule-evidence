@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: Apache-2.0
+# Change guard: a pull request that promises to change no wire format, no pinned
+# vector and no exported API is held to that. .github/guard/README.md says what
+# is checked and what follows from the result.
+#
+# It applies to a pull request from a harden/ branch, and to any pull request by
+# an author named in the repository variable CHANGE_GUARD_AUTHORS (logins
+# separated by commas, no spaces). Every other pull request runs only the job's first step and
+# passes, unless its head commit is also the head of a guarded one. The job is
+# never skipped: a skipped one would count as passed for the whole commit.
+#
+# The job passes when the guard finds nothing, or when its findings have the
+# approval they need, and every other check on the commit has passed. So the one
+# check "change guard" is enough for a merge rule on main.
+#
+# TRUST MODEL
+#   - The guard, its rules, the script that decides and MAINTAINERS.md come from
+#     the DEFAULT branch, checked out into ./base. A pull request against any
+#     other branch fails: that branch's copy is not reviewed as main's is. The pull request's head is
+#     checked out into ./head as data: the guard parses it, and no step builds,
+#     installs, tests or runs anything from ./head. The token can only read, and
+#     no secret is used.
+#   - Under pull_request this workflow file itself runs from the pull request's
+#     merge commit, as in leak-lint.yml and neutrality.yml (GitHub refuses
+#     pull_request_target on public repositories by default). A pull request
+#     that edits this file controls its own check. An author whose token cannot
+#     write workflow files cannot do that, which is how this check binds an
+#     automated author. For anyone else, a change to this file is visible in
+#     review, and the guard lists it.
+#   - Keep the job name "change guard" unique among the workflows, and keep this
+#     job the only one in this file. A job that another event skips would report
+#     a passing check under the same name, which is why the run after a review
+#     is started from change-guard-review.yml.
+name: Change guard
+
+on:
+  # edited: a change of the base branch starts the run again, so that a result
+  # reached against another base never stands on the commit.
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run for each head commit of a pull request. A run started again after a
+  # review replaces the run for the same commit, never one for a newer commit.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: true
+
+jobs:
+  change-guard:
+    name: change guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      checks: read
+    steps:
+      # The job runs for every pull request. A required check is matched by commit
+      # and name, so a job skipped for a second pull request on the same commit
+      # would stand in for the guarded one's result.
+      - name: Whether the guard applies
+        id: applies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHORS: ${{ vars.CHANGE_GUARD_AUTHORS }}
+        run: |
+          set -euo pipefail
+          lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+          if [[ "$(lower "$HEAD_REF")" == harden/* || ",$(lower "$AUTHORS")," == *",$(lower "$AUTHOR"),"* ]]; then
+            echo "guarded=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          others=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/pulls?per_page=100" |
+            jq -r --arg sha "$HEAD_SHA" --arg authors ",$(lower "$AUTHORS")," '.[]
+              | select(.state == "open" and .head.sha == $sha)
+              | select((.head.ref | ascii_downcase | startswith("harden/"))
+                  or (("," + (.user.login | ascii_downcase) + ",") as $login | $authors | contains($login)))
+              | "#\(.number)"')
+          if [ -n "$others" ]; then
+            echo "::error::this commit is also the head of the guarded pull request $others: its check cannot be answered from here" >&2
+            exit 1
+          fi
+          echo "guarded=false" >> "$GITHUB_OUTPUT"
+
+      - name: The pull request is against the default branch
+        if: steps.applies.outputs.guarded == 'true'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then
+            echo "::error::a guarded pull request must be against $DEFAULT_BRANCH, not $BASE_REF" >&2
+            exit 1
+          fi
+
+      # Default branch: the TRUSTED guard, rules, deciding script and maintainers list.
+      - name: Checkout base (provides the guard and what it decides by)
+        if: steps.applies.outputs.guarded == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: base
+          persist-credentials: false
+
+      # Pull request head, with history, so that the guard can find where it
+      # branched. Read as data only. Never executed.
+      - name: Checkout pull request head into ./head (data only, never executed)
+        if: steps.applies.outputs.guarded == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The guard's helper is one Go file with no dependency: nothing is downloaded.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: steps.applies.outputs.guarded == 'true'
+        with:
+          go-version-file: base/go/go.mod
+          cache: false
+
+      - name: Run the default branch's guard on the pull request
+        if: steps.applies.outputs.guarded == 'true'
+        env:
+          BASE_REF: ${{ github.event.repository.default_branch }}
+        run: |
+          set -uo pipefail
+          if [ ! -f base/.github/guard/guard.sh ]; then
+            echo "the default branch has no .github/guard/guard.sh" >&2
+            exit 2
+          fi
+          base_tip="refs/remotes/origin/${BASE_REF}"
+          if ! git -C head rev-parse --verify --quiet "${base_tip}^{commit}" > /dev/null; then
+            # The checkout left no such branch behind: fetch it. This repository is
+            # public; a private one would need a token here.
+            git -C head fetch --quiet --no-tags "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" \
+              "+refs/heads/${BASE_REF}:${base_tip}" || true
+          fi
+          if ! git -C head rev-parse --verify --quiet "${base_tip}^{commit}" > /dev/null; then
+            echo "the pull request checkout has no ${base_tip}, so the guard cannot find where the pull request branched" >&2
+            exit 2
+          fi
+          code=0
+          bash base/.github/guard/guard.sh head base/.github/guard/rules "$base_tip" > guard.out 2> guard.err || code=$?
+          cat guard.out
+          cat guard.err >&2
+          # 0 and 1 are findings, which the next step reads from guard.out.
+          # Anything else means the guard did not run.
+          if [ "$code" -gt 1 ]; then
+            exit "$code"
+          fi
+
+      - name: Decide from the findings and the reviews
+        if: steps.applies.outputs.guarded == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          AUTHORS: ${{ vars.CHANGE_GUARD_AUTHORS }}
+        run: |
+          set -uo pipefail
+          # Neither a listed automated author nor whoever wrote the head commit
+          # approves it.
+          if ! writer=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}" --jq '.author.login // empty'); then
+            echo "could not read the head commit" >&2
+            exit 2
+          fi
+          if ! gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/reviews?per_page=100" > reviews.json; then
+            echo "could not read the pull request's reviews" >&2
+            exit 2
+          fi
+          code=0
+          python3 base/.github/change_guard.py verdict --guard-output guard.out --reviews reviews.json \
+            --author "$AUTHOR" --head-sha "$HEAD_SHA" --maintainers base/MAINTAINERS.md \
+            --exclude "$AUTHORS,$writer" > verdict.md || code=$?
+          cat verdict.md
+          cat verdict.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: Every other check on this commit passed
+        if: steps.applies.outputs.guarded == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 base/.github/change_guard.py wait --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" \
+            --self .github/workflows/change-guard.yml --self .github/workflows/change-guard-review.yml

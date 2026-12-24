@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# A review can change what the change guard decides (.github/guard/README.md):
+# an approval of the head commit, a request for changes, a dismissal. This
+# workflow starts the change guard's run for that commit again, so that the
+# decision is always made after the review.
+#
+# It runs nothing from the pull request. The script comes from the default branch,
+# and all it does is stop and start a run of change-guard.yml, which is what the
+# actions permission is for.
+#
+# It is a workflow of its own because a job that another event skips would
+# report a passing check under the change guard's name.
+#
+# A pull request from a fork gets a token that cannot start a run, so this job
+# skips it: run the change guard job again by hand from the pull request's checks.
+name: Change guard review
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+concurrency:
+  # One at a time for each pull request, in order: a run in the middle of
+  # stopping and starting the change guard is never cut short.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: change guard rerun
+    # The same pull requests as change-guard.yml, and only the reviews that can
+    # change its decision: a plain comment cannot.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      (github.event.action == 'dismissed' || github.event.review.state == 'approved' ||
+       github.event.review.state == 'changes_requested') &&
+      (startsWith(github.event.pull_request.head.ref, 'harden/') ||
+       contains(format(',{0},', vars.CHANGE_GUARD_AUTHORS), format(',{0},', github.event.pull_request.user.login)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      # Without a ref this would be the pull request's merge commit.
+      - name: Checkout base (provides the script; nothing from the pull request runs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Start the change guard's run for this commit again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          python3 .github/change_guard.py rerun --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" \
+            --workflow change-guard.yml --branch "$HEAD_REF"
