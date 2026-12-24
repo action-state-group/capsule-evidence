@@ -87,7 +87,10 @@ func sameFile(a, b string) bool {
 // when it reads.
 func (s *Store) Indexed() bool { return s.indexPath != "" }
 
-// withIndex runs f in one transaction on the index.
+// withIndex runs f in one transaction on the index. The index file is derived
+// and self-healing (coveredBy verifies the last covered line's SHA-256 against
+// the already-synced JSONL store and rebuilds on any missing, stale, or
+// damaged index), so it does not require its own file or directory sync.
 func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
 	absolute := s.indexPath
 	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)

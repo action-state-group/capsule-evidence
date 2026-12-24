@@ -56,6 +56,9 @@ type Store struct {
 	indexPath string
 	partial   bool
 	caughtUp  bool
+	// syncFile and syncDir are unexported seams for tests; nil uses (*os.File).Sync.
+	syncFile func(*os.File) error
+	syncDir  func(string) error
 }
 
 // New validates the namespace, trusted keys and options, then opens the file and builds
@@ -150,7 +153,34 @@ func readRawLine(r *bufio.Reader) ([]byte, error) {
 // Namespace returns the explicit storage scope.
 func (s *Store) Namespace() string { return s.config.Namespace() }
 
-// Init creates an empty file at s.path if it does not yet exist.
+func (s *Store) doSyncFile(f *os.File) error {
+	if s.syncFile != nil {
+		return s.syncFile(f)
+	}
+	return f.Sync()
+}
+
+func (s *Store) doSyncDir(dir string) error {
+	if s.syncDir != nil {
+		return s.syncDir(dir)
+	}
+	return syncDir(dir)
+}
+
+func parentDir(path string) string {
+	return filepath.Dir(resolvePath(path))
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+// Init creates an empty file at s.path if it does not yet exist, syncing both
+// the created file and its parent directory before returning.
 // Calling Init on an existing file is a no-op.
 func (s *Store) Init(ctx context.Context) error {
 	s.mu.Lock()
@@ -162,7 +192,20 @@ func (s *Store) Init(ctx context.Context) error {
 		}
 		return err
 	}
-	return f.Close()
+	if err := s.doSyncFile(f); err != nil {
+		closeErr := f.Close()
+		_ = os.Remove(s.path)
+		return errors.Join(err, closeErr)
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(s.path)
+		return err
+	}
+	if err := s.doSyncDir(parentDir(s.path)); err != nil {
+		_ = os.Remove(s.path)
+		return err
+	}
+	return nil
 }
 
 // Put persists an immutable record. Config.Prepare admits it,
@@ -212,6 +255,17 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 				return artifact.ErrPurged
 			}
 		}
+		// Sync the file before returning so even a retry after an unsynced write
+		// (or failed rollback) is durable on return.
+		f, err := os.OpenFile(s.path, os.O_RDWR, 0o644)
+		if err != nil {
+			return err
+		}
+		syncErr := s.doSyncFile(f)
+		closeErr := f.Close()
+		if syncErr != nil || closeErr != nil {
+			return errors.Join(syncErr, closeErr)
+		}
 		return nil
 	}
 
@@ -224,12 +278,18 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = f.Close()
+		}
+	}()
 
-	offset, err := f.Seek(0, io.SeekEnd)
+	origOffset, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
 	}
+	offset := origOffset
 
 	// Terminate a torn last line first, so the new record starts its own line
 	// instead of merging into the damaged one and vanishing on the next open.
@@ -244,11 +304,30 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 			offset++
 		}
 	}
-	// Write data + newline as a single call to avoid a partial line on error.
+	// Write data + newline as a single call to avoid a partial line on error,
+	// then sync the file before returning so the appended line is durable.
 	line = append(append(line, data...), '\n')
 	if _, err := f.Write(line); err != nil {
+		if truncErr := f.Truncate(origOffset); truncErr != nil {
+			return errors.Join(err, truncErr)
+		}
 		return err
 	}
+	if err := s.doSyncFile(f); err != nil {
+		if truncErr := f.Truncate(origOffset); truncErr != nil {
+			// The complete line remains on disk; index it so a retry or
+			// conflicting Put compares against what is in the file.
+			s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+			s.order = append(s.order, record.CapsuleID)
+			if s.indexPath != "" {
+				s.caughtUp = false
+			}
+			return errors.Join(err, truncErr)
+		}
+		return err
+	}
+	closed = true
+	closeErr := f.Close()
 
 	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
 	s.order = append(s.order, record.CapsuleID)
@@ -257,10 +336,13 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 		// line it has not indexed.
 		s.caughtUp = false
 		if err := s.catchUp(); err != nil {
-			return err
+			return errors.Join(closeErr, err)
 		}
 	}
-	return s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)
+	if err := s.lookup.Add(record.CapsuleID, record.Capsule, record.Class); err != nil {
+		return errors.Join(closeErr, err)
+	}
+	return closeErr
 }
 
 // InitIndex creates the file as Init does, then declares paths for this Store
@@ -435,7 +517,7 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	}
 	defer src.Close()
 
-	dir := filepath.Dir(s.path)
+	dir := parentDir(s.path)
 	tmp, err := os.CreateTemp(dir, ".jsonl-rewrite-*")
 	if err != nil {
 		return err
@@ -517,6 +599,9 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	if err = w.Flush(); err != nil {
 		return err
 	}
+	if err = s.doSyncFile(tmp); err != nil {
+		return err
+	}
 	if err = tmp.Close(); err != nil {
 		return err
 	}
@@ -525,13 +610,16 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	}
 	s.index = newIndex
 	committed = true
+	dirErr := s.doSyncDir(dir)
 	if s.indexPath != "" {
 		// The rewrite moved lines.
 		if err := s.forgetIndex(); err != nil {
-			return err
+			return errors.Join(dirErr, err)
 		}
 		s.caughtUp = false
-		return s.catchUp()
+		if err := s.catchUp(); err != nil {
+			return errors.Join(dirErr, err)
+		}
 	}
-	return nil
+	return dirErr
 }
