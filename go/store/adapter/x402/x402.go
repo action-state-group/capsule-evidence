@@ -325,8 +325,8 @@ func CheckObjects(payload, response, receipt []byte, policy adapter.TrustPolicy)
 // objects are the octets held, with a note when an object is not held for
 // a reason worth reporting.
 type objects struct {
-	payload, response, receipt             []byte
-	payloadNote, responseNote, receiptNote string
+	payload, response, receipt []byte
+	payloadNote, responseNote  string
 	// payloadErr is a reason the held payload octets are not a payment
 	// payload (reported as payload_form FAIL).
 	payloadErr error
@@ -369,8 +369,6 @@ type payment struct {
 	inScope bool
 	why     string
 }
-
-var v1Networks = map[string]string{"base": "eip155:8453", "base-sepolia": "eip155:84532"}
 
 func checkPayload(o *out, octets []byte, note string, decodeErr error, policy adapter.TrustPolicy) *payment {
 	rows := []struct{ name, method string }{
@@ -471,19 +469,6 @@ func (p *payment) str(o ijson.Obj, k string) (string, bool) {
 		return "", false
 	}
 	return o.Str(k)
-}
-
-// from returns authorization.from as an address when it is present and well formed.
-func (p *payment) from() (address, bool) {
-	if p == nil || !p.inScope {
-		return address{}, false
-	}
-	s, ok := p.str(p.auth, "from")
-	if !ok {
-		return address{}, false
-	}
-	a, err := parseAddress(s)
-	return a, err == nil
 }
 
 // authorization reads the six authorization members. missing names the

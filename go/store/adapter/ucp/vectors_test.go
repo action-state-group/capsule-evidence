@@ -4,6 +4,9 @@ package ucp
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -149,5 +152,112 @@ func TestAACVectors(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestECJWKPublicKeyMatchesUncompressed(t *testing.T) {
+	// Every EC key in the pinned UCP vector key sets decodes to the exact
+	// uncompressed point 0x04 || x || y.
+	dir := filepath.Join("testdata", "aac-vectors")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var checkedVectors int
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") || entry.Name() == "cases.json" {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ks, err := parseKeySet(raw)
+		if err != nil {
+			continue
+		}
+		for _, k := range ks {
+			if k.str("kty") != "EC" {
+				continue
+			}
+			pub, err := k.publicKey()
+			if err != nil {
+				t.Fatalf("%s kid=%s: %v", entry.Name(), k.kid, err)
+			}
+			ecPub, ok := pub.(*ecdsa.PublicKey)
+			if !ok {
+				t.Fatalf("%s kid=%s: got %T, want *ecdsa.PublicKey", entry.Name(), k.kid, pub)
+			}
+			x, _ := b64url.DecodeString(k.str("x"))
+			y, _ := b64url.DecodeString(k.str("y"))
+			want := append(append([]byte{4}, x...), y...)
+			got, err := ecPub.Bytes()
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("%s kid=%s: Bytes() = %x (err=%v), want %x", entry.Name(), k.kid, got, err, want)
+			}
+			checkedVectors++
+		}
+	}
+	if checkedVectors == 0 {
+		t.Fatal("expected at least one EC key in testdata/aac-vectors")
+	}
+
+	// Cover all three supported curves (P-256, P-384, P-521) and off-curve rejection.
+	for _, tc := range []struct {
+		name  string
+		curve elliptic.Curve
+		size  int
+	}{
+		{"P-256", elliptic.P256(), 32},
+		{"P-384", elliptic.P384(), 48},
+		{"P-521", elliptic.P521(), 66},
+	} {
+		priv, err := ecdsa.GenerateKey(tc.curve, rand.Reader)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		uncompressed, err := priv.PublicKey.Bytes()
+		if err != nil || len(uncompressed) != 1+2*tc.size {
+			t.Fatalf("%s: unexpected uncompressed bytes len=%d err=%v", tc.name, len(uncompressed), err)
+		}
+		xBytes := uncompressed[1 : 1+tc.size]
+		yBytes := uncompressed[1+tc.size:]
+		k := jwk{raw: map[string]any{
+			"kty": "EC",
+			"crv": tc.name,
+			"x":   b64url.EncodeToString(xBytes),
+			"y":   b64url.EncodeToString(yBytes),
+		}}
+		pub, err := k.publicKey()
+		if err != nil {
+			t.Fatalf("%s valid key failed: %v", tc.name, err)
+		}
+		ecPub, ok := pub.(*ecdsa.PublicKey)
+		if !ok || !ecPub.Equal(&priv.PublicKey) {
+			t.Fatalf("%s decoded key does not equal generated public key", tc.name)
+		}
+
+		badY := bytes.Clone(yBytes)
+		badY[len(badY)-1] ^= 0x01
+		zeros := make([]byte, tc.size)
+		allFF := bytes.Repeat([]byte{0xff}, tc.size)
+		for _, invalid := range []struct {
+			label string
+			x, y  []byte
+		}{
+			{"off-curve", xBytes, badY},
+			{"zero point", zeros, zeros},
+			{"x >= p", allFF, yBytes},
+		} {
+			bad := jwk{raw: map[string]any{
+				"kty": "EC",
+				"crv": tc.name,
+				"x":   b64url.EncodeToString(invalid.x),
+				"y":   b64url.EncodeToString(invalid.y),
+			}}
+			if _, err := bad.publicKey(); err == nil || err.Error() != "EC point is not on the curve" {
+				t.Fatalf("%s %s key err = %v, want EC point is not on the curve", tc.name, invalid.label, err)
+			}
+		}
 	}
 }

@@ -468,7 +468,6 @@ func (m *meddlingReader) Witnesses(ctx *ExtensionContext) (aacbundle.ClaimResult
 }
 
 type panicReader struct {
-	fakeReader
 	at string
 }
 

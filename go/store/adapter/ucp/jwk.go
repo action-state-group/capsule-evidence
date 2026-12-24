@@ -4,7 +4,6 @@ package ucp
 
 import (
 	"crypto"
-	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -137,21 +136,12 @@ func (k jwk) publicKey() (crypto.PublicKey, error) {
 		if err != nil || len(y) != size {
 			return nil, fmt.Errorf("EC y is not %d base64url octets", size)
 		}
-		// crypto/ecdh rejects a point that is not on the curve.
 		point := append(append([]byte{4}, x...), y...)
-		var ecdhCurve ecdh.Curve
-		switch size {
-		case 32:
-			ecdhCurve = ecdh.P256()
-		case 48:
-			ecdhCurve = ecdh.P384()
-		default:
-			ecdhCurve = ecdh.P521()
-		}
-		if _, err := ecdhCurve.NewPublicKey(point); err != nil {
+		key, err := ecdsa.ParseUncompressedPublicKey(curve, point)
+		if err != nil {
 			return nil, errors.New("EC point is not on the curve")
 		}
-		return &ecdsa.PublicKey{Curve: curve, X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}, nil
+		return key, nil
 	case "OKP":
 		if k.str("crv") != "Ed25519" {
 			return nil, fmt.Errorf("%w: OKP curve %q", errUnsupportedKey, k.str("crv"))

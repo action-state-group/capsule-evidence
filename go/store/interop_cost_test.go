@@ -102,8 +102,20 @@ func TestResponderCostPolicy(t *testing.T) {
 	}
 	window := NewWindowLimiter(2, time.Minute)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if !window.Allow("a", now) || !window.Allow("a", now) || window.Allow("a", now) || !window.Allow("b", now) || !window.Allow("a", now.Add(time.Minute+time.Second)) {
-		t.Fatal("the window limiter does not count per requester per window")
+	if !window.Allow("a", now) {
+		t.Fatal("first request in window was denied")
+	}
+	if !window.Allow("a", now) {
+		t.Fatal("second request in window was denied")
+	}
+	if window.Allow("a", now) {
+		t.Fatal("third request in window was allowed past the limit")
+	}
+	if !window.Allow("b", now) {
+		t.Fatal("independent requester was denied")
+	}
+	if !window.Allow("a", now.Add(time.Minute+time.Second)) {
+		t.Fatal("request after window expiry was denied")
 	}
 }
 

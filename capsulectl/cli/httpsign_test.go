@@ -88,14 +88,13 @@ func contentDigestForTest(body []byte) string {
 // saw: the keyids that verified and the refusals.
 type signedResponder struct {
 	*httptest.Server
-	accept    string // the one keyid it knows
-	answer    []byte
-	defer202  bool
-	mu        sync.Mutex
-	seen      []string // "POST ok", "GET refused: ...", ...
-	targets   []string
-	nonces    []string
-	otherHits int
+	accept   string // the one keyid it knows
+	answer   []byte
+	defer202 bool
+	mu       sync.Mutex
+	seen     []string // "POST ok", "GET refused: ...", ...
+	targets  []string
+	nonces   []string
 }
 
 func newSignedResponder(t *testing.T, accept string, answer []byte, defer202 bool) *signedResponder {

@@ -242,8 +242,7 @@ func TestAPluginThatCannotStartIsNamed(t *testing.T) {
 // withholdLog is a plugin's open log; Bundle notes the request it got.
 type withholdLog struct {
 	OwnedLog
-	honors bool
-	got    *LogBundleRequest
+	got *LogBundleRequest
 }
 
 func (w *withholdLog) Bundle(_ context.Context, req LogBundleRequest) ([]byte, error) {

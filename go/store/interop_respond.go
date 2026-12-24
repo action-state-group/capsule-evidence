@@ -890,15 +890,6 @@ func (b *Book) view(ctx context.Context, log []Record, conduct []string) (*bookV
 	return v, nil
 }
 
-// record is the snapshot's record with id, if it holds one.
-func (v *bookView) record(id string) (Record, bool) {
-	leaf, ok := v.leaves[id]
-	if !ok {
-		return Record{}, false
-	}
-	return v.log[leaf], true
-}
-
 func (v *bookView) Anchors() []evidencerequest.AnchorView { return v.views }
 func (v *bookView) LogEntries() uint64                    { return uint64(len(v.log)) }
 

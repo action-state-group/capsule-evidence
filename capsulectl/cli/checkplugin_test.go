@@ -751,7 +751,7 @@ func setAgentOperator(t *testing.T, operator string) {
 // profile field, not the sealing request (capsule-cli#835).
 func TestRecordActionWithoutAnOperatorIsRefusedBeforeAnythingRuns(t *testing.T) {
 	stdin := filepath.Join(t.TempDir(), "stdin")
-	for name, operator := range map[string]string{"empty": "", "whitespace": "  \t", "invisible": "​"} {
+	for name, operator := range map[string]string{"empty": "", "whitespace": "  \t", "invisible": "\u200b"} {
 		t.Run(name, func(t *testing.T) {
 			rig := newCheckRig(t, nil)
 			plugin := rig.plugin(t, "saver", "cat > "+stdin+"\nprintf '%s\\n' '"+allowAnswer+"'\n")

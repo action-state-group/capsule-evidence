@@ -157,7 +157,7 @@ func (m authorization) structHash() []byte {
 
 // secp256k1HalfOrder is n/2; a signature with s above it is the malleable
 // twin and is rejected by the EIP-3009 token contracts' signature recovery.
-var secp256k1HalfOrder = new(big.Int).Rsh(secp256k1.S256().N, 1)
+var secp256k1HalfOrder = new(big.Int).Rsh(secp256k1.Params().N, 1)
 
 // errHighS and errBadV mark signatures that are well formed bytes but that
 // an EVM verifier rejects.
