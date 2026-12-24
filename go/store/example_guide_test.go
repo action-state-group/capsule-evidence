@@ -375,3 +375,48 @@ func ExampleBook_Respond() {
 	// history for "bob": policy_declined
 	// history for "": policy_declined
 }
+
+// Append one record to a book in a temporary directory, cut a checkpoint, build
+// a portable Evidence Bundle, and verify its anchor against the holder's pinned
+// checkpoint key with VerifyBundleAnswer (a relying party obtains that key out
+// of band; VerifyBundleAnswer checks checkpoint and witness keys, not the
+// record signer). Checkpoint also commits two index_root records (for the
+// default record_id and subject authenticated indexes), so the verified
+// interval carries 3 records.
+func ExampleBook_Bundle() {
+	ctx := context.Background()
+	dir, err := os.MkdirTemp("", "evidencebook-bundle")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	alice := openNode(ctx, dir, "alice", 1)
+	defer alice.book.Release()
+
+	rec, err := alice.book.Append(ctx, store.Entry{
+		RecordType:    "observation",
+		EpistemicType: store.ObservedEvent,
+		SubjectRef:    "order-17",
+		Payloads:      [][]byte{[]byte(`{"status":"approved"}`)},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	at, err := alice.book.Checkpoint(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	bundle, err := alice.book.Bundle(ctx, store.BundleRequest{Root: rec.RecordID, At: &at})
+	if err != nil {
+		log.Fatal(err)
+	}
+	verified, err := store.VerifyBundleAnswer(bundle.JSON, alice.keys)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("digest matches:", verified.Digest == bundle.Digest)
+	fmt.Println("records:", len(verified.Records), "anchor matches:", verified.AnchorKeyID == alice.keys.Checkpoint)
+	// Output:
+	// digest matches: true
+	// records: 3 anchor matches: true
+}
