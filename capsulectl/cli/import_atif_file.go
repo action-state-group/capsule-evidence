@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -141,6 +142,7 @@ func (t *atifTrajectory) end() int64 {
 type atifTime struct{ of, at string }
 
 type atifReader struct {
+	checking     bool // for --check, which writes nothing either way
 	doc          atifDocument
 	line         int
 	created      []atifTime
@@ -150,7 +152,7 @@ type atifReader struct {
 
 // readATIF reads the whole file at path once: the digest is of the same bytes
 // that were parsed.
-func readATIF(path string) (_ atifDocument, err error) {
+func readATIF(path string, checking bool) (_ atifDocument, err error) {
 	if path == "" {
 		return atifDocument{}, InputError("import atif needs --file, a finished ATIF v2 file (.atif.jsonl)")
 	}
@@ -162,13 +164,13 @@ func readATIF(path string) (_ atifDocument, err error) {
 	if info, e := f.Stat(); e != nil || info.IsDir() {
 		return atifDocument{}, errors.Join(ErrInput, &InputFileError{Path: path})
 	}
-	return parseATIF(f)
+	return parseATIF(f, checking)
 }
 
-func parseATIF(in io.Reader) (atifDocument, error) {
+func parseATIF(in io.Reader, checking bool) (atifDocument, error) {
 	sum := sha256.New()
 	b := bufio.NewReaderSize(io.TeeReader(in, sum), atifHeadSize)
-	r := atifReader{trajectories: map[string]*atifTrajectory{}, manifest: map[string]*int64{}}
+	r := atifReader{checking: checking, trajectories: map[string]*atifTrajectory{}, manifest: map[string]*int64{}}
 	head, err := b.Peek(atifHeadSize)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return r.doc, err
@@ -217,10 +219,13 @@ func readATIFLine(b *bufio.Reader) ([]byte, error) {
 }
 
 func (r *atifReader) damaged(reason string) error {
-	return InputError(fmt.Sprintf("not imported: the ATIF file is damaged at line %d: %s. No record was written", r.line, reason))
+	return r.refuse(fmt.Sprintf("the ATIF file is damaged at line %d: %s", r.line, reason))
 }
 
-func refuseATIF(reason string) error {
+func (r *atifReader) refuse(reason string) error {
+	if r.checking {
+		return InputError("not checked: " + reason)
+	}
 	return InputError("not imported: " + reason + ". No record was written")
 }
 
@@ -228,22 +233,22 @@ func refuseATIF(reason string) error {
 func (r *atifReader) refuseOther(head []byte) error {
 	switch {
 	case len(head) == 0:
-		return refuseATIF("the file is empty")
+		return r.refuse("the file is empty")
 	case bytes.HasPrefix(head, []byte{0x1f, 0x8b}), bytes.HasPrefix(head, []byte{0x28, 0xb5, 0x2f, 0xfd}):
-		return refuseATIF("the file is compressed; decompress it and import the .atif.jsonl file")
+		return r.refuse("the file is compressed; decompress it and import the .atif.jsonl file")
 	}
 	kind, version, whole := atifHead(head)
 	switch {
 	case kind == "meta":
 		return nil
 	case kind == "event":
-		return refuseATIF("this is an ATIF events stream, written while the agent runs; consolidate it and import the .atif.jsonl file")
+		return r.refuse("this is an ATIF events stream, written while the agent runs; consolidate it and import the .atif.jsonl file")
 	case strings.HasPrefix(version, "ATIF-v1"):
-		return refuseATIF("this is an ATIF v1 file; upgrade it to ATIF v2 first")
+		return r.refuse("this is an ATIF v1 file; upgrade it to ATIF v2 first")
 	case !whole:
 		return nil // record says what is wrong, if anything
 	}
-	return refuseATIF("this is not an ATIF v2 file: its first line is not a meta record")
+	return r.refuse("this is not an ATIF v2 file: its first line is not a meta record")
 }
 
 // atifHead reads the type and schema_version of the object a file starts with,
@@ -450,13 +455,13 @@ func (r *atifReader) meta(o atifObject) error {
 		return err
 	}
 	if !atifVersion2.MatchString(version) {
-		return refuseATIF("this command reads ATIF v2 only, and the file does not say it is ATIF-v2.x")
+		return r.refuse("this command reads ATIF v2 only, and the file does not say it is ATIF-v2.x")
 	}
 	if kind == "events" {
-		return refuseATIF("this is an ATIF events stream, written while the agent runs; consolidate it and import the .atif.jsonl file")
+		return r.refuse("this is an ATIF events stream, written while the agent runs; consolidate it and import the .atif.jsonl file")
 	}
 	if kind != "trajectories" {
-		return refuseATIF("the file's document_type is not trajectories")
+		return r.refuse("the file's document_type is not trajectories")
 	}
 	r.doc.Version = version
 	if r.created, err = r.time(nil, o, "file", "create_time"); err != nil {
@@ -676,7 +681,7 @@ func (r *atifReader) action(a *atifAction, t *atifTrajectory, stepTimes []atifTi
 		return err
 	}
 	if times = append(times, stepTimes...); len(times) == 0 {
-		return refuseATIF("the file gives no time at all for an action, and a record made after the fact must say when its source says the action was")
+		return r.refuse("the file gives no time at all for an action, and a record made after the fact must say when its source says the action was")
 	}
 	a.AssertedAt, a.AssertedBy = times[0].at, times[0].of
 
@@ -693,6 +698,16 @@ func (r *atifReader) action(a *atifAction, t *atifTrajectory, stepTimes []atifTi
 	}
 	if a.Canonical, err = r.text(canonical, "type"); err != nil {
 		return err
+	}
+	// canonicalRead and canonicalWrite take a variant's absence for an answer,
+	// so one that is there must be readable.
+	for _, name := range slices.Sorted(maps.Keys(canonical)) {
+		if !atifCanonicalVariant(name) || !canonical.has(name) {
+			continue
+		}
+		if _, err := r.object(canonical[name], "canonical."+name); err != nil {
+			return err
+		}
 	}
 	if err := r.outcome(a, o, canonical); err != nil {
 		return err
@@ -765,8 +780,8 @@ func (r *atifReader) outcome(a *atifAction, o, canonical atifObject) error {
 	switch {
 	case approval != nil && a.Decision != "approved" && a.Decision != "rejected" && a.Decision != "timeout":
 		a.Outcome = atifUnclear
-	case (a.Decision == "rejected" || a.Decision == "timeout") && ran:
-		a.Outcome = atifUnclear // refused, yet it ran
+	case (a.Decision == "rejected" || a.Decision == "timeout") && (ran || (detached != nil && *detached)):
+		a.Outcome = atifUnclear // refused, yet it ran or was started
 	case a.Decision == "rejected":
 		a.Outcome = atifRejected
 	case a.Decision == "timeout":
@@ -853,7 +868,7 @@ func atifMCPName(tool string) bool {
 func canonicalRead(canonical atifObject) bool {
 	kind := ""
 	for name := range canonical {
-		if name == "type" || name == "reason" || name == "mcp" || name == "extensions" || !canonical.has(name) {
+		if !atifCanonicalVariant(name) || !canonical.has(name) {
 			continue
 		}
 		if kind != "" {
@@ -884,6 +899,12 @@ func canonicalRead(canonical atifObject) bool {
 	// A batch ("multi") is not a read even when every part of it is: a
 	// converter leaves out the parts it does not recognize.
 	return false
+}
+
+// atifCanonicalVariant reports a member of canonical that names the kind of
+// action, rather than saying something about it.
+func atifCanonicalVariant(name string) bool {
+	return name != "type" && name != "reason" && name != "mcp" && name != "extensions"
 }
 
 // canonicalWrite reports a canonical type, also of a part of a batch, that no
@@ -925,25 +946,25 @@ func (r *atifReader) settle() {
 // is otherwise well formed.
 func (r *atifReader) finish() error {
 	if r.doc.Trajectories == 0 {
-		return refuseATIF("the file holds no trajectory, or is cut short")
+		return r.refuse("the file holds no trajectory, or is cut short")
 	}
 	r.settle()
 	for id := range r.manifest {
 		if r.trajectories[id] == nil {
-			return refuseATIF("the file is cut short: a trajectory its manifest lists is missing")
+			return r.refuse("the file is cut short: a trajectory its manifest lists is missing")
 		}
 	}
 	for id, t := range r.trajectories {
 		for _, count := range []*int64{t.count, r.manifest[id]} {
 			if count != nil && *count != t.steps {
-				return refuseATIF(fmt.Sprintf("the file is cut short or damaged: a trajectory should have %d steps and %d are there", *count, t.steps))
+				return r.refuse(fmt.Sprintf("the file is cut short or damaged: a trajectory should have %d steps and %d are there", *count, t.steps))
 			}
 		}
 		if t.count == nil && r.manifest[id] == nil {
 			r.doc.Uncounted++
 		}
 		if t.parent != nil && t.steps > 0 && t.first > t.parent.end()+1 {
-			return refuseATIF("the file is cut short or damaged: steps are missing between a trajectory and its parent")
+			return r.refuse("the file is cut short or damaged: steps are missing between a trajectory and its parent")
 		}
 	}
 	return nil

@@ -271,7 +271,7 @@ func TestImportATIFCheckComparesWhatTheRecordSays(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newATIFRig(t, "sqlite")
-			doc, err := readATIF(path)
+			doc, err := readATIF(path, false)
 			require.NoError(t, err)
 			target, err := OpenTarget(t.Context(), r.profile, UsePublication)
 			require.NoError(t, err)
@@ -325,6 +325,8 @@ func TestImportATIFOutcomes(t *testing.T) {
 		{"background task that failed to start", `"task_detached":true,"errored":true`, "errored", "failed"},
 		{"rejected, yet it ran", `"approval":{"decision":"rejected","authority":"user"},"canonical":{"type":"shell_command","shell_command":{"command":"x","exit_code":0}}`, "unclear", "planned"},
 		{"unknown decision", `"approval":{"decision":"maybe","authority":"user"},"output":[]`, "unclear", "planned"},
+		{"rejected, yet started in the background", `"approval":{"decision":"rejected","authority":"user"},"task_detached":true`, "unclear", "planned"},
+		{"timed out, yet started in the background", `"approval":{"decision":"timeout","authority":"user"},"task_detached":true`, "unclear", "planned"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newATIFRig(t, "jsonl")
@@ -390,27 +392,27 @@ func TestImportATIFWhichActions(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			action := strings.TrimSuffix(`{"action_id":"a","name":"T",`+c.action, ",") + "}"
-			doc, err := parseATIF(strings.NewReader(atifRunWith(c.trajectory, action)))
+			doc, err := parseATIF(strings.NewReader(atifRunWith(c.trajectory, action)), false)
 			require.NoError(t, err)
 			require.Len(t, doc.Actions, 1)
 			for range 100 { // the order of a map's members varies
-				doc, err = parseATIF(strings.NewReader(atifRunWith(c.trajectory, action)))
+				doc, err = parseATIF(strings.NewReader(atifRunWith(c.trajectory, action)), false)
 				require.NoError(t, err)
 				require.Equal(t, c.read, doc.Actions[0].ReadOnly)
 			}
 		})
 	}
 	for _, name := range []string{"mcp__unknown__read_file", "MCP_fs_read", "mcp-fs-read", "mcp:fs:read", "call_mcp_tool", "McpToolCall"} {
-		doc, err := parseATIF(strings.NewReader(atifRun(`{"action_id":"a","name":"` + name + `","canonical":{"type":"file_read","file_read":{"path":"p"}}}`)))
+		doc, err := parseATIF(strings.NewReader(atifRun(`{"action_id":"a","name":"`+name+`","canonical":{"type":"file_read","file_read":{"path":"p"}}}`)), false)
 		require.NoError(t, err)
 		assert.False(t, doc.Actions[0].ReadOnly, name)
 	}
 	// A mark on a tool without a name says nothing about an action without one.
-	nameless, err := parseATIF(strings.NewReader(atifRunWith(`"agent":{"name":"x","tools":[{"annotations":{"read_only_hint":true}}]}`, `{"action_id":"a"}`)))
+	nameless, err := parseATIF(strings.NewReader(atifRunWith(`"agent":{"name":"x","tools":[{"annotations":{"read_only_hint":true}}]}`, `{"action_id":"a"}`)), false)
 	require.NoError(t, err)
 	assert.False(t, nameless.Actions[0].ReadOnly)
 	// A tool listed twice reads only when both entries say so.
-	doc, err := parseATIF(strings.NewReader(atifRunWith(`"agent":{"name":"x","tools":[{"name":"T"},{"name":"T","annotations":{"read_only_hint":true}}]}`, `{"action_id":"a","name":"T"}`)))
+	doc, err := parseATIF(strings.NewReader(atifRunWith(`"agent":{"name":"x","tools":[{"name":"T"},{"name":"T","annotations":{"read_only_hint":true}}]}`, `{"action_id":"a","name":"T"}`)), false)
 	require.NoError(t, err)
 	assert.False(t, doc.Actions[0].ReadOnly)
 }
@@ -487,7 +489,7 @@ func TestImportATIFSameRunExportedAgain(t *testing.T) {
 
 	// Unrelated runs can repeat every id, so what only may be the same is
 	// recorded, and the report says so.
-	const says = "with another time or result"
+	const says = "with another session, time or result"
 	assert.Contains(t, strings.Join(report.Notes, " "), "1 of the new records have the trajectory")
 	bare := atifRun(`{"action_id":"d","name":"Bash","output":[]}`)
 	assert.NotContains(t, strings.Join(r.must(writeATIF(t, bare)).Notes, " "), says)
@@ -579,11 +581,22 @@ func TestImportATIFCopiedSteps(t *testing.T) {
 	again := g.must(writeATIF(t, chain+"\n"))
 	assert.Zero(t, again.Recorded)
 	assert.Equal(t, 2, again.AlreadyRecorded)
+	// So is one in its own session, also when its original is in another file.
+	sessions := strings.NewReplacer(`"trajectory_id":"t1","trajectory"`, `"session_id":"sA","trajectory_id":"t1","trajectory"`,
+		`"trajectory_id":"t2","trajectory"`, `"session_id":"sB","trajectory_id":"t2","trajectory"`,
+		`"trajectory_id":"t3","trajectory"`, `"session_id":"sC","trajectory_id":"t3","trajectory"`)
+	for _, run := range []string{sessions.Replace(chain), sessions.Replace(doc(trajectory("t2"), step("t2", from, done)))} {
+		s := newATIFRig(t, "jsonl")
+		first := s.must(writeATIF(t, run))
+		again := s.must(writeATIF(t, run+"\n"))
+		assert.Zero(t, again.Recorded)
+		assert.Equal(t, first.Recorded, again.AlreadyRecorded)
+	}
 
 	// What an earlier import of the same file wrote is not another file's.
 	both := writeATIF(t, doc(trajectory("t1"), step("t1", "", done), trajectory("t2"), step("t2", from, failed)))
 	resumed := newATIFRig(t, "jsonl")
-	parsed, err := readATIF(both)
+	parsed, err := readATIF(both, false)
 	require.NoError(t, err)
 	target, err := OpenTarget(t.Context(), resumed.profile, UsePublication)
 	require.NoError(t, err)
@@ -836,7 +849,7 @@ func TestImportATIFRefuses(t *testing.T) {
 		})
 	}
 	for _, at := range []string{"10:60:00Z", "10:00:00+05:60", "10:00:00,5Z", "1:00:00Z", "10:00:00+24:00", "12:34:60Z", "10:00:00", "24:00:00Z"} {
-		_, err := parseATIF(strings.NewReader(strings.ReplaceAll(good, "10:00:00Z", at)))
+		_, err := parseATIF(strings.NewReader(strings.ReplaceAll(good, "10:00:00Z", at)), false)
 		require.Error(t, err, at)
 		assert.Contains(t, SafeError(err), "not an RFC 3339 time", at)
 	}
@@ -872,7 +885,7 @@ func TestImportATIFAccepts(t *testing.T) {
 		"numbers over 2^53 as input":        strings.Replace(good, `"output":[]`, `"output":[],"arguments":{"n":90071992547409931}`, 1),
 	} {
 		t.Run(name, func(t *testing.T) {
-			doc, err := parseATIF(strings.NewReader(doc))
+			doc, err := parseATIF(strings.NewReader(doc), false)
 			require.NoError(t, err)
 			assert.Len(t, doc.Actions, 1)
 			assert.Equal(t, atifFinished, doc.Actions[0].Outcome)
@@ -1003,4 +1016,135 @@ func TestJSONValueDigestAgreesWithLiveRecorders(t *testing.T) {
 	for raw, want := range vectors {
 		assert.Equal(t, want, jsonValueDigest(json.RawMessage(raw)), raw)
 	}
+}
+
+// Review of #1103, P1 #1: two sessions can repeat every other id.
+func TestImportATIFAnotherSessionIsAnotherAction(t *testing.T) {
+	doc := atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`)
+	r := newATIFRig(t, "jsonl")
+	assert.Equal(t, 1, r.must(writeATIF(t, doc)).Recorded)
+	other := r.must(writeATIF(t, strings.ReplaceAll(doc, `"session_id":"s1"`, `"session_id":"s2"`)))
+	assert.Equal(t, 1, other.Recorded)
+	assert.Zero(t, other.AlreadyRecorded)
+	assert.Contains(t, strings.Join(other.Notes, " "), "they may be of the same action")
+}
+
+// Review of #1103, P1 #3: two config dirs whose profiles name one store take
+// one lock, beside the store.
+func TestImportATIFLocksBesideTheStore(t *testing.T) {
+	wait := atifLockWait
+	atifLockWait = 0
+	t.Cleanup(func() { atifLockWait = wait })
+	for _, c := range []struct{ name, kind, lock string }{
+		{"sqlite", "sqlite", "shared.sqlite" + atifLockSuffix},
+		{"sqlite by another name", "sqlite", "shared.sqlite" + atifLockSuffix},
+		{"jsonl", "jsonl", filepath.Join("shared.sqlite", "atif-import.lock")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			database := filepath.Join(dir, "shared.sqlite")
+			if c.kind == "jsonl" {
+				require.NoError(t, os.Mkdir(database, 0o700))
+			}
+			profile := func(database string) Profile {
+				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+				p, _ := profileFixture(t)
+				p.Name, p.Type, p.Connection.Database = "runs", c.kind, database
+				return p
+			}
+			held, err := lockImport(profile(database))
+			require.NoError(t, err)
+			defer func() { require.NoError(t, held.Close()) }()
+			other := database
+			if c.name == "sqlite by another name" {
+				other = filepath.Join(t.TempDir(), "link.sqlite")
+				require.NoError(t, os.WriteFile(database, nil, 0o600))
+				require.NoError(t, os.Symlink(database, other))
+			}
+			_, err = lockImport(profile(other))
+			require.Error(t, err)
+			assert.Contains(t, SafeError(err), "another import is writing")
+			_, err = os.Stat(filepath.Join(dir, c.lock))
+			assert.NoError(t, err, "the lock is beside the store")
+		})
+	}
+}
+
+// Review of #1103, P1 #4: a variant the import reads must be an object.
+func TestImportATIFRefusesAVariantThatIsNotAnObject(t *testing.T) {
+	for _, variant := range []string{`false`, `"p"`, `1`, `[]`} {
+		t.Run(variant, func(t *testing.T) {
+			r := newATIFRig(t, "jsonl")
+			_, err := r.try(writeATIF(t, atifRun(`{"action_id":"a","name":"Tool","canonical":{"type":"file_read","file_read":`+variant+`}}`)))
+			require.Error(t, err)
+			assert.ErrorIs(t, err, ErrInput)
+			assert.Contains(t, SafeError(err), "file_read is not an object")
+			assert.Empty(t, r.records())
+		})
+	}
+}
+
+// Review of #1103, P2: a purged payload is still held to the digest the
+// record signs.
+func TestImportATIFCheckComparesAPurgedPayload(t *testing.T) {
+	r := newATIFRig(t, "sqlite")
+	path := writeATIF(t, atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`))
+	doc, err := readATIF(path, false)
+	require.NoError(t, err)
+	imp := atifImport{doc: doc, operator: "o", developer: "d"}
+	req, err := imp.request(doc.Actions[0], time.Now().UTC())
+	require.NoError(t, err)
+	req.Payload = []byte(strings.Replace(string(req.Payload), `"step_id":1`, `"step_id":9`, 1))
+	target, err := OpenTarget(t.Context(), r.profile, UsePublication)
+	require.NoError(t, err)
+	key, err := PrivateKey(r.profile.Signing)
+	require.NoError(t, err)
+	pub, err := target.Publish(t.Context(), req, key)
+	require.NoError(t, err)
+
+	_, err = r.try(path, "--check")
+	require.Error(t, err, "before the purge")
+	purger, ok := target.Artifacts.(interface {
+		Purge(context.Context, string) error
+	})
+	require.True(t, ok)
+	require.NoError(t, purger.Purge(t.Context(), pub.CapsuleID))
+	require.NoError(t, target.Close())
+	require.Nil(t, r.records()[0].payload)
+	_, err = r.try(path, "--check")
+	require.Error(t, err, "after the purge")
+	assert.Contains(t, SafeError(err), "does not say what the file says")
+}
+
+// Review of #1103, P3: an id alone does not make a record an import.
+func TestImportATIFAnIDAloneIsNotAnImport(t *testing.T) {
+	r := newATIFRig(t, "jsonl")
+	path := writeATIF(t, atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`))
+	doc, err := readATIF(path, false)
+	require.NoError(t, err)
+	target, err := OpenTarget(t.Context(), r.profile, UsePublication)
+	require.NoError(t, err)
+	key, err := PrivateKey(r.profile.Signing)
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	_, err = target.Publish(t.Context(), Request{Version: "capsule-seal-request/v1", Payload: []byte(`{"kind":"atif-action/v0"}`), Capsule: emit.Input{
+		ActionID: atifActionID(doc, doc.Actions[0]), ActionType: emit.ActionTypeFYI, Operator: "o", Developer: "d", Timestamp: now,
+	}}, key)
+	require.NoError(t, err)
+	require.NoError(t, target.Close())
+	report := r.must(path)
+	assert.Equal(t, 1, report.Recorded)
+	assert.Zero(t, report.AlreadyRecorded)
+}
+
+// PM text edit on #1103: a damaged file under --check is not checked.
+func TestImportATIFCheckSaysNotChecked(t *testing.T) {
+	r := newATIFRig(t, "jsonl")
+	_, err := r.try(writeATIF(t, atifMetaLine+"\n{"), "--check")
+	require.Error(t, err)
+	assert.Contains(t, SafeError(err), "not checked: the ATIF file is damaged at line 2")
+	assert.NotContains(t, SafeError(err), "No record was written")
+	_, err = r.try(writeATIF(t, ""), "--check")
+	require.Error(t, err)
+	assert.Contains(t, SafeError(err), "not checked: the file is empty")
 }

@@ -28,7 +28,7 @@ adapter from [the list](README.md).
    | an approval that timed out | `approval_timeout` | `planned` |
    | `task_detached: true`: started in the background | `detached` | `dispatched` |
    | none of these | `no_result` | `planned` |
-   | an unknown approval decision, or a refused action that has an exit code or HTTP status | `unclear` | `planned` |
+   | an unknown approval decision, or a refused action that has an exit code or HTTP status or was started in the background (`task_detached`) | `unclear` | `planned` |
 
    `confirmed` and `failed` are the harness's report. They are not an independent check.
 3. **Digests, not content.** Arguments, output and error text go in as digests. Tool names
@@ -69,9 +69,12 @@ included, add `--record-reads`.
 - **The same file again** adds nothing. After an import that stopped part way, run it again
   to add the rest.
 - **The same run exported again** to another file adds only actions that are new or whose
-  result, input or time differs. Unrelated runs can repeat the same ids, so an action that
-  differs only in time or result is recorded, and a note says how many there are. A copied
-  step whose original the file calls `(unknown)` is recorded again from each new file.
+  session, result, input or time differs. Unrelated runs can repeat the same ids, so an
+  action that differs only in session, time or result is recorded, and a note says how many
+  there are. A copied step whose original the file calls `(unknown)` is recorded again from
+  each new file. A copied step does not carry the session its original ran in, so when a
+  copy and its original come from two files and their sessions differ, both are recorded,
+  with that note.
 - **A step copied into another trajectory** of the file is recorded once, also when the copy
   has no result yet. A copy that ended differently is recorded too, and so is one whose
   original the file calls `(unknown)`; a note says how many.
@@ -115,6 +118,14 @@ The import uses no network, unless the profile's store is on a database server, 
 contacts no witness. A jsonl store has one writer at a time: while an import runs, a live
 recorder cannot write to the same jsonl log and can miss calls. Import when no agent is
 being recorded, or use sqlite.
+
+Two imports into one log must not run at once: each would find the other's records missing
+and record them again. For a sqlite or jsonl store, the import takes a lock beside the
+database file, or in the jsonl directory, so a second import waits a few seconds and then
+stops with an error. Every profile that names the same file shares this lock, whatever
+config directory it is in. For a MySQL store the lock is only on this machine and config
+directory, so do not import into one MySQL log from two places at once, nor into one
+sqlite file on a shared drive from two machines.
 
 ## Add it yourself
 
@@ -160,6 +171,7 @@ when a record citing the file does not match what the file says of that action: 
 the effect and the time. It also fails when no record cites the
 file because everything in it was skipped or already recorded; the message names both
 causes. `actions_without_record` counts the actions in the file that no record citing it
-covers, and `payloads_purged` the records whose payload is gone, where only the effect and the
-time could be compared. `--check` does not check signatures; `verify` does. Keep the file: the log holds its
+covers, and `payloads_purged` the records whose payload is gone. For those the payload is
+compared by the digest the record signs (`agent_input_digest`), with the effect and the
+time. `--check` does not check signatures; `verify` does. Keep the file: the log holds its
 digest, not its content.

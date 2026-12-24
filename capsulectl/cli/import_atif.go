@@ -29,7 +29,8 @@ const (
 	atifStatement = "Made from a harness log after the run, not observed live. It shows what the file said when it was imported, not that the log is true."
 	// liveCallKind is the payload kind of a record a live recorder sealed for
 	// one tool call.
-	liveCallKind = "hook-tool-call/v0"
+	liveCallKind   = "hook-tool-call/v0"
+	atifLockSuffix = ".atif-import.lock"
 )
 
 func newImportCommand() *cobra.Command {
@@ -46,7 +47,7 @@ func newImportCommand() *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.String("file", "", "The finished ATIF v2 file, not compressed")
-	f.Bool("check", false, "Write nothing: check that this exact file is the one the log's records cite, and that they say what it says")
+	f.Bool("check", false, "Write nothing: check that this file has not changed since its import, and that the log's records match it")
 	f.Bool("record-reads", false, "Record every action, plain reads included")
 	f.StringSlice("read-only-tool", nil, "A tool, by the exact name in the file, that only reads and is not recorded (repeatable)")
 	f.String("operator", "", "The operator identity (default: the profile's operator; one is required)")
@@ -117,11 +118,10 @@ func runImportATIF(c *cobra.Command, _ []string) (err error) {
 	if err = RequirePublisherKey(p, key); err != nil {
 		return err
 	}
-	doc, err := readATIF(path)
+	doc, err := readATIF(path, false)
 	if err != nil {
 		return err
 	}
-	// Two imports at once would each find the other's records missing.
 	lock, err := lockImport(p)
 	if err != nil {
 		return err
@@ -143,31 +143,55 @@ func runImportATIF(c *cobra.Command, _ []string) (err error) {
 	return Output(c, report)
 }
 
+// lockImport keeps two imports from writing one log at once: each would find
+// the other's records missing. A file store is locked beside its file, so that
+// profiles in two config dirs take one lock. A database server is locked per
+// config dir; the guide says not to import into one of its logs from two at
+// once.
 func lockImport(p Profile) (*os.File, error) {
-	profiles, err := ProfilesDir()
+	path, err := importLockPath(p)
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(filepath.Dir(profiles), "import-locks")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	// Two profiles can name one store.
-	database := p.Connection.Database
-	if p.Type == "sqlite" || p.Type == "jsonl" {
-		if database, err = filepath.Abs(database); err != nil {
-			return nil, err
-		}
-	}
-	store, err := json.Marshal([]any{p.Type, p.Connection.Host, p.Connection.Port, database, p.Namespace, p.LogID})
-	if err != nil {
-		return nil, err
-	}
-	f, err := lockFile(filepath.Join(dir, checkSHA256Hex(store)+".lock"), 5*time.Second, 100*time.Millisecond)
+	f, err := lockFile(path, atifLockWait, 100*time.Millisecond)
 	if errors.Is(err, errLockHeld) {
 		return nil, InputError("another import is writing to the log of profile " + p.Name + "; try again when it is done")
 	}
 	return f, err
+}
+
+// atifLockWait is how long an import waits for another to finish.
+var atifLockWait = 5 * time.Second
+
+func importLockPath(p Profile) (string, error) {
+	switch p.Type {
+	case "sqlite", "jsonl":
+		store, err := filepath.Abs(p.Connection.Database)
+		if err != nil {
+			return "", err
+		}
+		// Two names for one file are one store.
+		if resolved, err := filepath.EvalSymlinks(store); err == nil {
+			store = resolved
+		}
+		if p.Type == "jsonl" { // the store is a directory
+			return filepath.Join(store, atifLockSuffix[1:]), nil
+		}
+		return store + atifLockSuffix, nil
+	}
+	profiles, err := ProfilesDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(filepath.Dir(profiles), "import-locks")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	store, err := json.Marshal([]any{p.Type, p.Connection.Host, p.Connection.Port, p.Connection.Database, p.Namespace, p.LogID})
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, checkSHA256Hex(store)+".lock"), nil
 }
 
 type atifImport struct {
@@ -297,7 +321,7 @@ func (imp *atifImport) run(ctx context.Context) (atifReport, error) {
 	}
 	note(liveOnlyPlanned, "of the actions recorded live have only a planned record there; what the file says of their outcome was not added")
 	note(liveDiffers, "of the actions recorded live have another outcome in the file than in the live record; nothing was added")
-	note(sameCall, "of the new records have the trajectory, action id, tool and input of a record from another file, with another time or result: they may be of the same action")
+	note(sameCall, "of the new records have the trajectory, action id, tool and input of a record from another file, with another session, time or result: they may be of the same action")
 	note(differentCopies, "of the new records are of copied steps that differ from the original, or from another copy, in the same file")
 	note(unknownCopies, "of the new records are of copied steps whose original the file does not name, and may be of an action that is recorded too")
 	note(doc.Uncounted, "trajectories do not say how many steps they have, so the import could not tell whether their end is missing")
@@ -316,9 +340,12 @@ func (imp *atifImport) scan(ctx context.Context) (atifLog, error) {
 			return true
 		}
 		text := func(name string) string { s, _ := payload[name].(string); return s }
-		// The signed action_id is read, so that a purged payload does not
-		// make an action look new.
-		if actionID, _ := capsule["action_id"].(string); strings.HasPrefix(actionID, atifActionPrefix) {
+		// The signed action_id and source type are read, so that a purged
+		// payload does not make an action look new; the id alone does not make
+		// a record an import.
+		mode, _ := capsule["provenance_mode"].(map[string]any)
+		ref, _ := mode["source_ref"].(map[string]any)
+		if actionID, _ := capsule["action_id"].(string); strings.HasPrefix(actionID, atifActionPrefix) && ref["type"] == atifSourceType {
 			held.ids[actionID] = true
 			if text("kind") == atifActionKind {
 				held.facts[atifFacts(payload)] = true
@@ -537,6 +564,9 @@ func (a atifAction) sameResult(b atifAction) bool {
 
 // facts and call compare the action by the trajectory it ran in.
 func (a atifAction) facts() string {
+	if a.Origin != "" {
+		a.Session = "" // as atifFacts reads a copy
+	}
 	a.Trajectory, a.Origin = a.Home, ""
 	return atifFacts(atifPayload(atifDocument{}, a))
 }
@@ -558,10 +588,23 @@ func atifCall(payload map[string]any) string {
 	return string(b)
 }
 
-// atifFacts is the call with its time and result. Unrelated runs can repeat all
-// the ids, so the time always counts, also when it is only the trajectory's.
+// atifFacts is the call with its session, time and result. Unrelated runs can
+// repeat all the ids, so the time always counts, also when it is only the
+// trajectory's, and so does the session the action ran in: a re-export keeps
+// it. A copied step holds the session of its copy, not of the action, so for
+// one the session is left out; a copy and its original from two files are then
+// both recorded, and the note on matching calls says so.
 func atifFacts(payload map[string]any) string {
-	b, _ := json.Marshal([]any{atifCall(payload), payload["time"], payload["result"]})
+	var session []any
+	if payload["session_id"] != nil || payload["session_id_digest"] != nil {
+		session = []any{payload["session_id"], payload["session_id_digest"]}
+	}
+	for _, name := range []string{"original_trajectory_id", "first_trajectory_id"} {
+		if payload[name] != nil || payload[name+"_digest"] != nil {
+			session = nil
+		}
+	}
+	b, _ := json.Marshal([]any{atifCall(payload), session, payload["time"], payload["result"]})
 	return string(b)
 }
 
@@ -639,12 +682,13 @@ func (imp *atifImport) request(a atifAction, importedAt time.Time) (Request, err
 // atifClaim is what a record of an action says that the file says too.
 type atifClaim struct {
 	payload, assertedAt string
+	inputDigest         string    // the digest of the payload the record signs
 	effect              [4]string // type, status, attestation, response digest
 }
 
 // checkATIF compares a file with the records in the log that cite it.
 func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
-	doc, err := readATIF(path)
+	doc, err := readATIF(path, true)
 	if err != nil {
 		return err
 	}
@@ -662,7 +706,11 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 			return err
 		}
 		e := req.Capsule.Effect
-		want[atifActionID(doc, a)] = atifClaim{payload: jsonValueDigest(req.Payload), assertedAt: a.AssertedAt,
+		inputDigest, err := emit.DigestJSON(req.Payload)
+		if err != nil {
+			return err
+		}
+		want[atifActionID(doc, a)] = atifClaim{payload: jsonValueDigest(req.Payload), assertedAt: a.AssertedAt, inputDigest: inputDigest,
 			effect: [4]string{e.Type, string(e.Status), string(e.EffectAttestation), e.ResponseDigest}}
 	}
 	report := atifCheckReport{FileSHA256: doc.SHA256}
@@ -690,9 +738,13 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		for i, name := range []string{"type", "status", "effect_attestation", "response_digest"} {
 			signed.effect[i], _ = effect[name].(string)
 		}
+		attestation, _ := capsule["model_attestation"].(map[string]any)
+		compute, _ := attestation["compute_attestation"].(map[string]any)
+		signed.inputDigest, _ = compute["agent_input_digest"].(string)
 		expected, known := want[actionID]
 		seen[actionID] = true
 		if payload == nil && payloadPurged(rec) {
+			// The record still signs the payload's digest, compared below.
 			report.PayloadsPurged++
 			signed.payload = expected.payload
 		} else if b, err := json.Marshal(payload); err == nil {
