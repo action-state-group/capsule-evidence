@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,8 +65,8 @@ func profileRetireCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if pluginLog != "" {
-				if err = initPluginLog(c, args[0], pluginLog); err != nil {
+			if pluginLog != nil {
+				if err = initPluginLog(c, *pluginLog); err != nil {
 					return fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but the new log's store was not created; run `capsulectl store init --profile %s`: %w",
 						args[0], result["now"], args[0], newLog, args[0], err)
 				}
@@ -80,13 +81,25 @@ func profileRetireCommand() *cobra.Command {
 
 // initPluginLog has the plugin that keeps the new log create its store. The
 // plugin reads the profile by its name, so this runs once NAME is the new
-// profile; until it succeeds every command on NAME asks for `store init`.
-func initPluginLog(c *cobra.Command, name, owner string) error {
+// profile; until it succeeds every command on NAME asks for `store init`. The
+// profile lock is free by then, so another run may have changed NAME before the
+// plugin read it: NAME must still be p afterwards.
+func initPluginLog(c *cobra.Command, p Profile) error {
 	// The plugin's own result is not this command's.
 	out := c.OutOrStdout()
 	c.SetOut(&bytes.Buffer{})
 	defer c.SetOut(out)
-	return ForwardToPlugin(c, owner, []string{"store", "init", "--profile=" + name})
+	if err := ForwardToPlugin(c, p.LogOwner(), []string{"store", "init", "--profile=" + p.Name}); err != nil {
+		return err
+	}
+	now, err := LoadProfile(p.Name)
+	if err != nil {
+		return err
+	}
+	if now.LogID != p.LogID || now.Connection.Database != p.Connection.Database {
+		return Hint(ErrConflict, "another run changed profile "+p.Name+" meanwhile: it now names log "+now.LogID+", so find the profile that names "+p.LogID+" with `capsulectl profile list` and run `store init` on that one")
+	}
+	return nil
 }
 
 // newLogProfile is p with a new log: its id, and a free data directory beside
@@ -152,60 +165,60 @@ func newLogProfile(p Profile, newLog string) (Profile, error) {
 }
 
 // retireProfile returns the command's result and, when a plugin keeps the new
-// log, that plugin's name: its store is still to be created.
-func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]any, pluginLog string, err error) {
+// log, the new profile: its store is still to be created.
+func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]any, pluginLog *Profile, err error) {
 	// Held until the old file is removed: a change saved to it after the
 	// read below would be lost with it.
 	releaseProfiles, err := LockProfiles()
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	defer func() { err = errors.Join(err, releaseProfiles()) }()
 	p, err := LoadProfile(name) // its errors already say what is wrong
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	retired, err := retiredName(name)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	if moveTo != "" && p.OwnerUndeclared() {
-		return nil, "", InputError("profile " + p.Name + " has no declared log owner, so its data cannot be moved safely: capsulectl profile update --profile " + p.Name + " --log <cll or the plugin that keeps its log>")
+		return nil, nil, InputError("profile " + p.Name + " has no declared log owner, so its data cannot be moved safely: capsulectl profile update --profile " + p.Name + " --log <cll or the plugin that keeps its log>")
 	}
 	if moveTo != "" && p.HasPluginLog() {
 		// The locks below are the core's own journal's; a plugin that keeps the
 		// log in files of its own could be written to while its directory moves.
-		return nil, "", InputError("--move-data is not supported for a profile whose log the capsulectl-" + p.LogOwner() + " plugin keeps")
+		return nil, nil, InputError("--move-data is not supported for a profile whose log the capsulectl-" + p.LogOwner() + " plugin keeps")
 	}
 	// A store a running command has open is not retired. The locks are held
 	// until the retire is done, and follow the files through --move-data's
 	// rename, so nothing opens the store mid-move.
 	release, err := holdJSONLStore(p)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	defer func() { err = errors.Join(err, release()) }()
 	data := p.Connection.Database
 	if moveTo != "" {
 		if moveTo, err = checkDataMove(p, moveTo); err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 	}
 	oldPath, err := ProfilePath(name)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 	var next Profile
 	if newLog != "" {
 		if next, err = newLogProfile(p, newLog); err != nil {
-			return nil, "", err
+			return nil, nil, err
 		}
 		// The new store is made first: a failure or a crash up to here leaves
 		// an unused directory and every profile as it was.
 		if next.HasPluginLog() && backendFor(next) == nil {
-			pluginLog = next.LogOwner()
+			pluginLog = &next
 		} else if err = createStore(c.Context(), next); err != nil {
-			return nil, "", fmt.Errorf("the new log's store could not be created at %s; profile %s is unchanged: %w", next.Connection.Database, name, err)
+			return nil, nil, fmt.Errorf("the new log's store could not be created at %s; profile %s is unchanged: %w", next.Connection.Database, name, err)
 		}
 	}
 	p.Name = retired
@@ -213,16 +226,17 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 		p.Connection.Database = moveTo
 	}
 	// The retired profile is written first, create-only; the data moves next;
-	// the old file goes last, or is replaced by the new log's. A failure before the last step leaves NAME as
-	// it was, and removes the retired file this run wrote.
+	// the old file goes last, or is replaced by the new log's. A failure before
+	// the last step leaves NAME as it was, and removes the retired file this run
+	// wrote.
 	if err = SaveProfile(p, false); err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
-	undo := func(cause error) (map[string]any, string, error) {
+	undo := func(cause error) (map[string]any, *Profile, error) {
 		if path, e := ProfilePath(retired); e == nil {
 			cause = errors.Join(cause, retireRemove(path))
 		}
-		return nil, "", cause
+		return nil, nil, cause
 	}
 	if moveTo != "" {
 		if err = retireRename(data, moveTo); err != nil {
@@ -249,14 +263,14 @@ func retireProfile(c *cobra.Command, name, moveTo, newLog string) (_ map[string]
 	}
 	if err = last(); err != nil {
 		if replaced := (errReplaced{}); errors.As(err, &replaced) {
-			return nil, "", fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but that change may not survive a power loss; check both with `capsulectl profile list`: %w",
+			return nil, nil, fmt.Errorf("profile %s was retired as %s and %s now names the new log %s, but that change may not survive a power loss; check both with `capsulectl profile list`: %w",
 				name, retired, name, newLog, replaced.error)
 		}
 		if moveTo != "" {
 			if back := retireRename(moveTo, data); back != nil {
 				// The data stays moved, and the retired profile is the only
 				// file that points at it: keep it.
-				return nil, "", errors.Join(err, back, Hint(ErrConflict, fmt.Sprintf(
+				return nil, nil, errors.Join(err, back, Hint(ErrConflict, fmt.Sprintf(
 					"retire stopped half-way: the data is at %s and profile %s points at it; profile %s still exists and points at %s, which no longer holds it", moveTo, retired, name, data)))
 			}
 		}
@@ -286,7 +300,31 @@ func createStore(ctx context.Context, p Profile) error {
 	if err != nil {
 		return err
 	}
-	return t.Close()
+	if err = t.Close(); err != nil {
+		return err
+	}
+	// The profile that names this store is synced when it is saved, so the
+	// store must be on disk before it, the directories' own entries included.
+	data := p.Connection.Database
+	err = filepath.WalkDir(data, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.IsDir() && !d.Type().IsRegular() {
+			return err
+		}
+		return syncPath(path)
+	})
+	if err != nil {
+		return err
+	}
+	return syncPath(filepath.Dir(data))
+}
+
+// syncPath syncs a file or a directory.
+func syncPath(path string) error {
+	d, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
 }
 
 // retiredName is the first free NAME-retired-YYYYMMDD[-N] for name.

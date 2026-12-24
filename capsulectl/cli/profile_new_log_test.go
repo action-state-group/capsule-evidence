@@ -181,6 +181,38 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 	refuse("jsonl profile", "--new-log", "another-log")
 }
 
+// A plugin that keeps the log creates its store last, reading NAME. When
+// another run changed NAME before that, the command says so: the store the
+// plugin made is not this run's.
+func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
+	for _, changed := range []bool{false, true} {
+		retireOn(t, "2026-12-24")
+		p, _ := jsonlWithARecord(t)
+		p.Log, p.Operator = "keeper", "test-operator"
+		require.NoError(t, SaveProfile(p, true))
+		path, err := ProfilePath(p.Name)
+		require.NoError(t, err)
+		ran := filepath.Join(t.TempDir(), "ran")
+		script := "#!/bin/sh\nif [ \"$1\" = cli-plugin-metadata ]; then echo '{\"name\":\"keeper\",\"vendor\":\"t\",\"version\":\"1\",\"plugin_api\":\"cli-plugin/v1\",\"subcommands\":[\"store\"]}'; exit 0; fi\n" +
+			"echo \"$*\" > '" + ran + "'\n"
+		if changed {
+			script += "umask 077; sed 's/another-log/third-log/' '" + path + "' > '" + path + ".tmp' && mv '" + path + ".tmp' '" + path + "'\n"
+		}
+		writeLauncher(t, pluginRoot(t), "capsulectl-keeper", script, 0o755)
+		out, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+		args, readErr := os.ReadFile(ran)
+		require.NoError(t, readErr, "%v", err)
+		assert.Equal(t, "store init --profile="+p.Name+"\n", string(args))
+		if !changed {
+			require.NoError(t, err, out)
+			continue
+		}
+		require.ErrorIs(t, err, ErrConflict)
+		assert.ErrorContains(t, err, "it now names log third-log")
+		assert.ErrorContains(t, err, "find the profile that names another-log")
+	}
+}
+
 // A directory another profile names is not taken, though its store was never
 // created.
 func TestRetireLeavesAnotherProfilesDirectory(t *testing.T) {
