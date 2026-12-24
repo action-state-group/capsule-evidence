@@ -5,10 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
 	"testing"
 
@@ -191,13 +191,20 @@ func TestRetireRefusesANewLogItCannotStart(t *testing.T) {
 // another run changed NAME before that, the command says so: the store the
 // plugin made is not this run's.
 func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
-	const change, fail = "change", "fail"
-	for want, does := range map[string][]string{
-		"": nil,
-		"it now names log third-log, so find the profile that names another-log": {change},
-		"run `capsulectl store init --profile test`":                             {fail},
-		"names log third-log, so find the profile":                               {change, fail},
+	const change, fail, unsynced = "change", "fail", "unsynced"
+	find := "Find the profile that names another-log with `capsulectl profile list` and run `capsulectl store init` on that one"
+	for name, tc := range map[string]struct {
+		want    string
+		actions []string
+		does    []string
+	}{
+		"ok":                 {},
+		"changed":            {find, []string{actionProfileList, actionStoreInit}, []string{change}},
+		"failed":             {"run `capsulectl store init --profile test`", []string{actionStoreInit}, []string{fail}},
+		"changed and failed": {find, []string{actionProfileList, actionStoreInit}, []string{change, fail}},
+		"not synced":         {find, []string{actionProfileList, actionStoreInit}, []string{unsynced}},
 	} {
+		does := tc.does
 		retireOn(t, "2026-12-24")
 		p, _ := jsonlWithARecord(t)
 		p.Log, p.Operator = "keeper", "test-operator"
@@ -214,18 +221,26 @@ func TestRetireNoticesAChangeBeforeThePluginsInit(t *testing.T) {
 			script += "exit 5\n"
 		}
 		writeLauncher(t, pluginRoot(t), "capsulectl-keeper", script, 0o755)
+		previous := retireReplace
+		if slices.Contains(does, unsynced) {
+			retireReplace = func(next Profile) error { return errors.Join(previous(next), syscall.EIO) }
+		}
 		out, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
-		args, readErr := os.ReadFile(ran)
-		require.NoError(t, readErr, "%v", err)
-		assert.Equal(t, "store init --profile="+p.Name+"\n", string(args))
-		if want == "" {
+		retireReplace = previous
+		if !slices.Contains(does, unsynced) {
+			args, readErr := os.ReadFile(ran)
+			require.NoError(t, readErr, "%s: %v", name, err)
+			assert.Equal(t, "store init --profile="+p.Name+"\n", string(args))
+		}
+		if tc.want == "" {
 			require.NoError(t, err, out)
 			continue
 		}
 		require.ErrorIs(t, err, errRetireUnfinished)
 		// What the person reads, not only what the error holds.
 		assert.Contains(t, SafeError(err), "was retired as "+p.Name+"-retired-20261224")
-		assert.Contains(t, SafeError(err), strings.ReplaceAll(want, "profile test`", "profile "+p.Name+"`"))
+		assert.Contains(t, SafeError(err), tc.want, name)
+		assert.Equal(t, tc.actions, hintActions(err), name)
 	}
 }
 
@@ -245,6 +260,24 @@ func TestRetireLeavesAnotherProfilesDirectory(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, p.Connection.Database+"-3", next.Connection.Database)
 	assert.NoDirExists(t, other.Connection.Database)
+}
+
+// A profile whose directory is a symlink to nothing could mean any directory.
+func TestRetireRefusesADanglingDirectory(t *testing.T) {
+	retireOn(t, "2026-12-24")
+	p, _ := jsonlWithARecord(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	require.NoError(t, os.Symlink(p.Connection.Database+"-2", alias))
+	other := p
+	other.Name, other.LogID, other.Connection.Database = "other", "other-log", alias
+	require.NoError(t, SaveProfile(other, false))
+	_, err := invoke(t, "", "profile", "retire", p.Name, "--new-log", "another-log")
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "profile other cannot be resolved")
+	assert.NoDirExists(t, p.Connection.Database+"-2")
+	now, err := LoadProfile(p.Name)
+	require.NoError(t, err)
+	assert.Equal(t, p, now)
 }
 
 // A retired profile's log id is not free either.
