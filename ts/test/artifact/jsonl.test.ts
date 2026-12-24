@@ -298,4 +298,27 @@ describe("JsonlArtifactStore", () => {
       await s.put(record);
     },
   );
+
+  it.skipIf(process.platform === "win32")(
+    "purges through a symlink followed by ..",
+    async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "capsule-link-"));
+      fs.mkdirSync(path.join(root, "real", "sub"), { recursive: true });
+      fs.symlinkSync(path.join(root, "real", "sub"), path.join(root, "link"));
+      const { record, trusted } = await makeRecord();
+      // Not path.join, which would drop "link/..": this is real/a.jsonl.
+      const s = new JsonlArtifactStore(`${root}/link/../a.jsonl`, "test", [
+        trusted,
+      ]);
+      await s.init();
+      await s.put(record);
+      await s.purge(record.capsuleId);
+      expect(fs.readdirSync(path.join(root, "real")).sort()).toEqual([
+        "a.jsonl",
+        "sub",
+      ]);
+      expect(fs.readdirSync(root).sort()).toEqual(["link", "real"]);
+      fs.rmSync(root, { recursive: true });
+    },
+  );
 });

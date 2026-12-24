@@ -153,3 +153,16 @@ def test_a_held_record_in_a_read_only_file_is_confirmed(tmp_path, synced):
     store.put(record)
     os.chmod(tmp_path / "a.jsonl", 0o444)
     store.put(record)
+
+
+def test_purge_and_the_sync_follow_a_symlink_before_dot_dot(tmp_path, synced):
+    (tmp_path / "real" / "sub").mkdir(parents=True)
+    os.symlink(tmp_path / "real" / "sub", tmp_path / "link")
+    record = conformance._record(VECTORS, "basic")
+    path = os.path.join(tmp_path, "link", "..", "a.jsonl")  # real/a.jsonl
+    store = jsonl.JsonlArtifactStore(path, "ns", [TRUSTED])
+    store.init()
+    store.put(record)
+    store.purge(record.capsule_id)
+    assert sorted(os.listdir(tmp_path / "real")) == ["a.jsonl", "sub"]
+    assert sorted(os.listdir(tmp_path)) == ["link", "real"]

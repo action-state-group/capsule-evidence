@@ -311,7 +311,8 @@ class JsonlArtifactStore:
 
     def _rewrite(self, capsule_id: str, replacement: bytes) -> None:
         mode = stat.S_IMODE(os.stat(self._path).st_mode)
-        directory = os.path.dirname(os.path.abspath(self._path))
+        # realpath, not abspath, which would drop "link/.." without following it.
+        directory = os.path.realpath(os.path.dirname(self._path) or ".")
         fd, tmp = tempfile.mkstemp(prefix=".jsonl-rewrite-", dir=directory)
         committed = False
         try:

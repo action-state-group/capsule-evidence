@@ -461,9 +461,11 @@ export class JsonlArtifactStore implements IndexStore {
       throw new ArtifactError("not_found", "capsule not found");
 
     const srcMode = fs.statSync(this.filePath).mode & 0o777;
-    const resolvedDir = path.dirname(path.resolve(this.filePath));
+    // realpathSync.native follows "link/.." as the system does; path.resolve
+    // and path.join would drop it unfollowed.
+    const directory = fs.realpathSync.native(path.dirname(this.filePath));
     const tmpPath = path.join(
-      resolvedDir,
+      directory,
       `.tmp-${randomBytes(12).toString("hex")}`,
     );
     const newIndex = new Map<string, LineSpan>();
