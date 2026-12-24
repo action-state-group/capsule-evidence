@@ -1427,6 +1427,13 @@ class LightRunTests(unittest.TestCase):
         aac = self.dir / "aac"
         _git("init", "-q", str(aac))
         _git("commit", "-q", "--allow-empty", "-m", "head", cwd=aac)
+        # check.sh holds the library at a commit: hold this copy at the stand-in's.
+        check = self.repo / "scripts/check.sh"
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=aac, capture_output=True, text=True, check=True)
+        held, count = re.subn(r"(agent-action-capsule\.git )[0-9a-f]{40}\)", rf"\g<1>{head.stdout.strip()})", check.read_text())
+        assert count == 1, count
+        check.write_text(held)
+        _git("commit", "-q", "-am", "hold the stand-in", cwd=self.repo)
         server = socket.socket()
         self.addCleanup(server.close)
         server.bind(("127.0.0.1", 0))
