@@ -27,6 +27,12 @@ covers that member only. The same holds, for the same reason, for the optional
 schema copies must match Go's byte for byte, so a Rust or Python reader that
 took the schema without the type would refuse an intent its own schema admits.
 
+The table records which twins exist, not their behaviour. A contract change to a
+ported call lands in both languages at once: since
+[capsule-evidence#862](https://github.com/action-state-group/capsule-evidence/issues/862),
+`VerifyBundle` and Rust `verify_bundle` refuse a bundle in which a record
+signature fails, as the keyed calls do.
+
 `TestPortParity` (`port_parity_test.go`, run by `go test ./...`) fails when an
 exported API has no row, a row names an API Go no longer exports, or a status
 is not one of the four forms. When you add a Go API, add its row; when you port
