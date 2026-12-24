@@ -1134,3 +1134,72 @@ func TestImportATIFCheckSaysNotChecked(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, SafeError(err), "not checked: the file is empty")
 }
+
+// Review of #1103, second round, P2: two copies of one step, from files with
+// different sessions and with the original in neither, are one action. The
+// second is not recorded, and no note says so (the guide, "No double records").
+func TestImportATIFCopiesFromTwoSessionsAreOneAction(t *testing.T) {
+	copied := func(session string) string {
+		return strings.Join([]string{atifMetaLine,
+			`{"type":"trajectory","session_id":"` + session + `","trajectory_id":"t2","trajectory":{"agent":{"name":"x"},"step_count":1}}`,
+			`{"type":"step","session_id":"` + session + `","trajectory_id":"t2","step":{"step_id":1,"source":"agent","original_trajectory_id":"t1","original_trajectory_reason":"fork",` + atifStartTime + `,"actions":[{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}]}}`,
+		}, "\n") + "\n"
+	}
+	r := newATIFRig(t, "jsonl")
+	assert.Equal(t, 1, r.must(writeATIF(t, copied("sA"))).Recorded)
+	second := r.must(writeATIF(t, copied("sB")))
+	assert.Zero(t, second.Recorded)
+	assert.Equal(t, 1, second.AlreadyRecorded)
+	assert.Empty(t, second.Notes)
+	assert.Len(t, r.records(), 1)
+}
+
+// Review of #1103, second round, P2: --check fails on a record whose payload
+// is absent and was not purged.
+func TestImportATIFCheckFailsOnAMissingPayload(t *testing.T) {
+	r := newATIFRig(t, "jsonl")
+	path := writeATIF(t, atifRun(`{"action_id":"a","name":"Bash","arguments":{"command":"x"},"output":[]}`))
+	require.Equal(t, 1, r.must(path).Recorded)
+	_, err := r.try(path, "--check")
+	require.NoError(t, err, "with the payload")
+	// The payload was never kept, which is not a purge.
+	originals := filepath.Join(r.profile.Connection.Database, "artifacts.jsonl")
+	b, err := os.ReadFile(originals)
+	require.NoError(t, err)
+	var line map[string]any
+	require.NoError(t, json.Unmarshal(b, &line))
+	for _, a := range line["artifacts"].([]any) {
+		if a := a.(map[string]any); a["name"] == "payload" {
+			a["state"] = string(artifact.NeverRetained)
+			delete(a, "content")
+			delete(a, "content_sha256")
+		}
+	}
+	b, err = json.Marshal(line)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(originals, append(b, '\n'), 0o600))
+	require.Nil(t, r.records()[0].payload)
+	_, err = r.try(path, "--check")
+	require.Error(t, err, "a payload absent without a purge")
+	assert.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "has no readable payload, and it was not purged")
+}
+
+// Review of #1103, second round, P3: each part of a batch is held to the same
+// check as a variant at the top, so a damaged part writes nothing.
+func TestImportATIFRefusesAVariantThatIsNotAnObjectInABatch(t *testing.T) {
+	for _, part := range []string{
+		`{"type":"file_read","file_read":false}`,
+		`{"type":"file_read","file_read":"p"}`,
+		`{"type":"multi","multi":{"actions":[{"type":"file_read","file_read":1}]}}`,
+	} {
+		t.Run(part, func(t *testing.T) {
+			r := newATIFRig(t, "jsonl")
+			_, err := r.try(writeATIF(t, atifRun(`{"action_id":"a","name":"Tool","output":[],"canonical":{"type":"multi","multi":{"actions":[`+part+`]}}}`)))
+			require.Error(t, err)
+			assert.ErrorIs(t, err, ErrInput)
+			assert.Contains(t, SafeError(err), "file_read is not an object")
+			assert.Empty(t, r.records())
+		})
+	}
+}

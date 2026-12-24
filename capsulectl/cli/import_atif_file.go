@@ -235,14 +235,14 @@ func (r *atifReader) refuseOther(head []byte) error {
 	case len(head) == 0:
 		return r.refuse("the file is empty")
 	case bytes.HasPrefix(head, []byte{0x1f, 0x8b}), bytes.HasPrefix(head, []byte{0x28, 0xb5, 0x2f, 0xfd}):
-		return r.refuse("the file is compressed; decompress it and import the .atif.jsonl file")
+		return r.refuse("the file is compressed; decompress it and use the .atif.jsonl file")
 	}
 	kind, version, whole := atifHead(head)
 	switch {
 	case kind == "meta":
 		return nil
 	case kind == "event":
-		return r.refuse("this is an ATIF events stream, written while the agent runs; consolidate it and import the .atif.jsonl file")
+		return r.refuse("this is an ATIF events stream, written while the agent runs; consolidate it and use the .atif.jsonl file")
 	case strings.HasPrefix(version, "ATIF-v1"):
 		return r.refuse("this is an ATIF v1 file; upgrade it to ATIF v2 first")
 	case !whole:
@@ -458,7 +458,7 @@ func (r *atifReader) meta(o atifObject) error {
 		return r.refuse("this command reads ATIF v2 only, and the file does not say it is ATIF-v2.x")
 	}
 	if kind == "events" {
-		return r.refuse("this is an ATIF events stream, written while the agent runs; consolidate it and import the .atif.jsonl file")
+		return r.refuse("this is an ATIF events stream, written while the agent runs; consolidate it and use the .atif.jsonl file")
 	}
 	if kind != "trajectories" {
 		return r.refuse("the file's document_type is not trajectories")
@@ -699,15 +699,8 @@ func (r *atifReader) action(a *atifAction, t *atifTrajectory, stepTimes []atifTi
 	if a.Canonical, err = r.text(canonical, "type"); err != nil {
 		return err
 	}
-	// canonicalRead and canonicalWrite take a variant's absence for an answer,
-	// so one that is there must be readable.
-	for _, name := range slices.Sorted(maps.Keys(canonical)) {
-		if !atifCanonicalVariant(name) || !canonical.has(name) {
-			continue
-		}
-		if _, err := r.object(canonical[name], "canonical."+name); err != nil {
-			return err
-		}
+	if err := r.variants(canonical, "canonical"); err != nil {
+		return err
 	}
 	if err := r.outcome(a, o, canonical); err != nil {
 		return err
@@ -716,6 +709,39 @@ func (r *atifReader) action(a *atifAction, t *atifTrajectory, stepTimes []atifTi
 	external := tool.external || executor == "external" || canonical.has("mcp") || atifMCPName(a.Tool)
 	a.Write = canonicalWrite(canonical)
 	a.ReadOnly = !tool.change && !a.Write && (tool.readOnly || (!external && canonicalRead(canonical)))
+	return nil
+}
+
+// variants checks that each variant of canonical that is there, also in each
+// part of a batch, is an object: canonicalRead and canonicalWrite take a
+// variant's absence for an answer, so one that is there must be readable.
+func (r *atifReader) variants(canonical atifObject, at string) error {
+	for _, name := range slices.Sorted(maps.Keys(canonical)) {
+		if !atifCanonicalVariant(name) || !canonical.has(name) {
+			continue
+		}
+		variant, err := r.object(canonical[name], at+"."+name)
+		if err != nil {
+			return err
+		}
+		if name != "multi" {
+			continue
+		}
+		parts, err := r.list(variant, "actions")
+		if err != nil {
+			return err
+		}
+		for i, raw := range parts {
+			where := fmt.Sprintf("%s.multi.actions[%d]", at, i)
+			part, err := r.object(raw, where)
+			if err != nil {
+				return err
+			}
+			if err := r.variants(part, where); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 

@@ -713,7 +713,7 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 			effect: [4]string{e.Type, string(e.Status), string(e.EffectAttestation), e.ResponseDigest}}
 	}
 	report := atifCheckReport{FileSHA256: doc.SHA256}
-	imported, differ := 0, ""
+	imported, differ, lost := 0, "", ""
 	err = checkScan(c.Context(), targetCheckLog{t}, func(id string, rec artifact.Record, payload map[string]any) bool {
 		capsule, err := emit.DecodePayload(rec.Capsule)
 		if err != nil {
@@ -742,8 +742,13 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 		signed.inputDigest, _ = compute["agent_input_digest"].(string)
 		expected, known := want[actionID]
 		seen[actionID] = true
-		// The signed digest stands for the payload, also once it is purged.
-		if payload == nil && payloadPurged(rec) {
+		// The signed digest stands for the payload once it is purged, not
+		// when it is absent for any other reason.
+		if payload == nil {
+			if !payloadPurged(rec) {
+				lost = id
+				return true
+			}
 			report.PayloadsPurged++
 		}
 		if !known || signed != expected {
@@ -757,6 +762,9 @@ func checkATIF(c *cobra.Command, p Profile, path string) (err error) {
 	}
 	if differ != "" {
 		return InputError("record " + differ + " does not say what the file says")
+	}
+	if lost != "" {
+		return InputError("record " + lost + " has no readable payload, and it was not purged")
 	}
 	if report.RecordsChecked == 0 {
 		return InputError(fmt.Sprintf("no record in this log cites these exact bytes (SHA-256 %s); it holds %d records imported from other ATIF files. Either this file has changed since it was imported, or the import recorded nothing from it because its actions were skipped or already recorded", doc.SHA256, imported))

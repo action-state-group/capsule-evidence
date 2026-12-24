@@ -74,7 +74,9 @@ included, add `--record-reads`.
   there are. A copied step whose original the file calls `(unknown)` is recorded again from
   each new file. A copied step does not carry the session its original ran in, so when a
   copy and its original come from two files and their sessions differ, both are recorded,
-  with that note.
+  with that note. Two copies of one step from files with different sessions count as one
+  action when everything else about them agrees: the second is not recorded, and no note
+  says so.
 - **A step copied into another trajectory** of the file is recorded once, also when the copy
   has no result yet. A copy that ended differently is recorded too, and so is one whose
   original the file calls `(unknown)`; a note says how many.
@@ -121,8 +123,8 @@ being recorded, or use sqlite.
 
 Two imports into one log must not run at once: each would find the other's records missing
 and record them again. For a sqlite or jsonl store, the import takes a lock beside the
-database file, or in the jsonl directory, so a second import waits a few seconds and then
-stops with an error. Every profile that names the same file shares this lock, whatever
+database file, or in the jsonl directory, so a second import waits a few seconds, then stops
+with an error if the first is still running. Every profile that names the same file shares this lock, whatever
 config directory it is in. For a MySQL store the lock is only on this machine and config
 directory, so do not import into one MySQL log from two places at once, nor into one
 sqlite file on a shared drive from two machines.
@@ -168,8 +170,8 @@ capsulectl import atif --check --file run.atif.jsonl --profile runs   # the file
 
 `--check` writes nothing. It fails when one byte of the file has changed since the import,
 or when a record citing the file does not match what the file says of that action: the
-payload, by the digest the record signs (`agent_input_digest`), the effect and the time. It
-also fails when no record cites the file because everything in it was skipped or already
+payload, by the digest the record signs (`agent_input_digest`), the effect and the time, or
+when a record's payload is gone and was not purged. It also fails when no record cites the file because everything in it was skipped or already
 recorded; the message names both causes. `actions_without_record` counts the actions in the
 file that no record citing it covers, and `payloads_purged` the records whose payload is
 gone; the signed digest still covers them. `--check` does not check signatures; `verify`
