@@ -129,7 +129,8 @@ func TestResolutionVectors(t *testing.T) {
 // requester gate has its own tests. It returns the refusal reason, or ""
 // for an artifact.
 func decideForVector(view evidencerequest.View, request []byte, now time.Time, mayIssue bool, uniform bool) string {
-	check := readRequest(Message{Octets: request, MediaType: MediaTypeJSON})
+	// The vectors are the request draft's, whose requests name no profile.
+	check := checkedOf(evidencerequest.ParseRequest(Message{Octets: request, MediaType: MediaTypeJSON}))
 	if check.reason != "" {
 		return check.reason
 	}

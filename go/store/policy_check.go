@@ -380,13 +380,13 @@ func recordInAnsweringLog(kept RetainedPolicy, e PolicyEvidence) bool {
 // the tier's answer, took it to say: read also takes a name written in
 // another case.
 func onlyPolicyDeclines(kept RetainedPolicy, request json.RawMessage, read checkedRequest, e PolicyEvidence) bool {
-	check := evidencerequest.ParseRequest(evidencerequest.Message{MediaType: evidencerequest.MediaTypeJSON, Octets: request})
-	pin, subject := check.Request.Coverage.ExpectedPin, check.Request.Subject.Kind
-	if check.Reason != "" || !separatesLimits(check.Request.Profile) || pin == "" || kept.LogID == "" ||
-		subject != read.subject || check.Request.Derivation != read.derivation {
+	check := readRecordedRequest(Message{MediaType: MediaTypeJSON, Octets: request})
+	pin, subject := check.request.Coverage.ExpectedPin, check.request.Subject.Kind
+	if check.reason != "" || !separatesLimits(check.request.Profile) || pin == "" || kept.LogID == "" ||
+		subject != read.subject || check.request.Derivation != read.derivation {
 		return false
 	}
-	switch check.Request.Derivation {
+	switch check.request.Derivation {
 	case "":
 		if subject != SubjectCheckpoints {
 			return false

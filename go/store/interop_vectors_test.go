@@ -16,7 +16,8 @@ import (
 
 // The request-draft conformance vectors, vendored byte for byte from
 // agent-action-capsule vectors/evidence-request/ (last changed at ee83efa,
-// read at main 6cae247; unavailable-window.json last changed at d3bd61b). They
+// read at main 6cae247; unavailable-window.json last changed at d3bd61b,
+// refusal.json at 6f8afae). They
 // are spec-derived: every expected result was written from the draft
 // (draft-mih-agent-evidence-request-00, and -02 section 4.7 for
 // unavailable-window.json), never from an implementation.

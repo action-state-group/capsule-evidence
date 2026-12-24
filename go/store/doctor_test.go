@@ -194,7 +194,7 @@ func TestDoctorServedAnswerDisagreesWithPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, check := range []string{DoctorProbeCheckpoints, DoctorProbeHistoryCard} {
-			if got := findingOf(t, findings, check); got.State != DoctorStateMismatch || !strings.Contains(got.Detail, "refused policy_declined") {
+			if got := findingOf(t, findings, check); got.State != DoctorStateMismatch || !strings.Contains(got.Detail, "refused capacity_exceeded") {
 				t.Errorf("%s = %+v", check, got)
 			}
 		}

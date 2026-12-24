@@ -487,7 +487,15 @@ func (s *CLLSubstrate) ProveInterval(ctx context.Context, firstSeq uint64, at Ch
 	if err != nil {
 		return IntervalEvidence{}, err
 	}
-	certificate := CompletenessCertificate{LogID: s.logID, RangeRoot: at.Root, FirstSeq: firstSeq, LastSeq: at.Entries, Memberships: make(map[string]Membership)}
+	format, err := s.logFormat(ctx)
+	if err != nil {
+		return IntervalEvidence{}, err
+	}
+	var leaf string
+	if format != logFormatOlder {
+		leaf = string(format)
+	}
+	certificate := CompletenessCertificate{LogID: s.logID, Leaf: leaf, RangeRoot: at.Root, FirstSeq: firstSeq, LastSeq: at.Entries, Memberships: make(map[string]Membership)}
 	for _, entry := range entries[firstSeq-1:] {
 		proof, err := tree.InclusionProof(entry.Seq-1, at.TreeSize)
 		if err != nil {

@@ -218,7 +218,7 @@ func TestRespondRefusalReasons(t *testing.T) {
 		})
 	}
 	t.Run("unknown profile lists the supported one", func(t *testing.T) {
-		refusal := mustRefusal(t, respondAs(t, book, raw(`{`+subjectJSON+`,"coverage":{"expected_pin":"`+pin+`"},"profile":"evidence-interop/9"}`), "peer-1"), ReasonRequestMalformed)
+		refusal := mustRefusal(t, respondAs(t, book, raw(`{"subject":{"checkpoints":null},"coverage":{"expected_pin":"`+pin+`"},"profile":"evidence-interop/9"}`), "peer-1"), ReasonRequestMalformed)
 		if !strings.Contains(refusal.Detail, ProfileID) {
 			t.Fatalf("detail %q does not list %s", refusal.Detail, ProfileID)
 		}

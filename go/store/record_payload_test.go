@@ -207,14 +207,9 @@ func TestAStrangerBudgetCountsOpenedPayloads(t *testing.T) {
 	mustRefusal(t, pb.ask(t, req, pb.open("", pb.record.RecordID)), ReasonPolicyDeclined)
 }
 
-func TestRecordPayloadIsRegisteredUnderOneProfile(t *testing.T) {
-	pb := newPayloadBook(t, RefusalPolicyUniform, []byte("p"))
-	for _, profile := range []string{"", ProfileID} {
-		req := requestIn(t, EvidenceRequest{Profile: profile, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
-		mustRefusal(t, pb.ask(t, req, pb.open("", pb.record.RecordID)), ReasonDerivationUnsupported)
-	}
-	// Over any subject form but record, it is no_such_subject (ER -05
-	// "record_payload/1"), whoever asks.
+// Over any subject form but record, record_payload/1 is no_such_subject (ER
+// -05 "record_payload/1"), whoever asks.
+func TestRecordPayloadIsForARecordOnly(t *testing.T) {
 	specific := newPayloadBook(t, RefusalPolicySpecific, []byte("p"))
 	req := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectExchange, Digest: specific.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: specific.pin}}, MediaTypeJSON)
 	mustRefusal(t, specific.ask(t, req, specific.open("", specific.record.RecordID)), ReasonNoSuchSubject)
@@ -676,8 +671,8 @@ func TestABookAsksForARecordPayload(t *testing.T) {
 	}
 }
 
-// A reply under a profile that does not register record_payload/1 fails,
-// even signed and otherwise sound.
+// A reply under another profile than the one asked for fails, even signed and
+// otherwise sound.
 func TestARecordPayloadUnderAnotherProfileFails(t *testing.T) {
 	ctx := context.Background()
 	payload := `{"order":17}`
@@ -687,13 +682,13 @@ func TestARecordPayloadUnderAnotherProfileFails(t *testing.T) {
 	pb.pin = anchorPin(t, pb.book)
 	req := pb.payloadRequest(t, sealed.RecordID, MediaTypeJSON)
 	e := mustEnvelope(t, pb.ask(t, req, pb.open("", sealed.RecordID)))
-	old := EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: sealed.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}
-	octets, err := EncodeRequest(old, MediaTypeJSON)
+	asked := EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: sealed.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}
+	octets, err := EncodeRequest(asked, MediaTypeJSON)
 	require.NoError(t, err)
-	e.Profile, e.RequestDigest = ProfileID, digestBytes(octets)
+	e.Profile, e.RequestDigest = "evidence-interop/1", digestBytes(octets)
 	e, err = e.Sign(ctx, pb.book.signer)
 	require.NoError(t, err)
-	statement, err := verifyReply(sentRequest{bytes: octets, digest: digestBytes(octets), request: old}, Reply{Envelope: &e}, pb.keys, nil)
+	statement, err := verifyReply(sentRequest{bytes: octets, digest: digestBytes(octets), request: asked}, Reply{Envelope: &e}, pb.keys, nil)
 	require.NoError(t, err)
 	assert.Equal(t, OutcomeArtifactFailed, statement.Outcome)
 	assert.Contains(t, statement.Failure, "profile_version")

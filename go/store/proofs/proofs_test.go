@@ -23,7 +23,7 @@ import (
 
 // The vectors are agent-action-capsule's vectors/ucp-extension/ (and its
 // business profile example), copied byte for byte; see testdata/README.md.
-const aacCommit = "9964193cd73773c709a6353ee01f4d5cf8ba7e37"
+const aacCommit = "723245d1dd0735b9ca927d7e9e6fa1e1a60abace"
 
 const (
 	dealID = "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7"

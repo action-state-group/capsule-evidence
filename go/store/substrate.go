@@ -92,7 +92,10 @@ type IntervalEvidence struct {
 
 // CompletenessCertificate is the Evidence Bundle v2 per-record range claim.
 type CompletenessCertificate struct {
-	LogID       string                `json:"log_id"`
+	LogID string `json:"log_id"`
+	// Leaf names the log's leaf format (Bundle -05); absent for the older
+	// one.
+	Leaf        string                `json:"leaf,omitempty"`
 	RangeRoot   string                `json:"range_root"`
 	FirstSeq    uint64                `json:"first_seq"`
 	LastSeq     uint64                `json:"last_seq"`
