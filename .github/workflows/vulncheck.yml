@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: Apache-2.0
+# Known vulnerabilities that the Go modules can reach, in their dependencies and
+# in the standard library of the toolchain they are built with.
+#
+# The toolchain is the one each go.mod names on its toolchain line: setup-go
+# installs that version, and the release workflow reads the same file. The go
+# line stays the minimum a consumer needs, so raising the toolchain line for a
+# security release of Go does not raise what consumers must run.
+#
+# The vulnerability database changes with no commit here, so the scan also runs
+# nightly. A red nightly or a red run on main opens or comments on one issue.
+name: Vulnerability scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "go/**"
+      - "capsulectl/**"
+      - "adapters/buzz/parity/go/go.mod"
+      - ".github/workflows/**"
+  workflow_dispatch:
+  schedule:
+    - cron: "30 6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  # Pull request runs of one ref replace each other; any other run gets its own
+  # group and is never cancelled or replaced.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  toolchain:
+    # Every go.mod a workflow takes its Go version from names a toolchain, and
+    # they all name the same one. Without the line setup-go installs the go
+    # line's exact version, which for "go 1.27.0" is a release with no security
+    # fixes.
+    name: one toolchain line
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every go.mod that sets a workflow's Go version names the same toolchain
+        run: |
+          set -euo pipefail
+          files=$(grep -rhoE 'go-version-file: *[^ #]+' .github/workflows | awk '{ print $2 }' | sort -u)
+          seen=""
+          bad=0
+          for f in $files; do
+            # A path outside this repository (another checkout) is not ours to set.
+            git ls-files --error-unmatch "$f" > /dev/null 2>&1 || continue
+            line=$(sed -n 's/^toolchain //p' "$f")
+            echo "$f: ${line:-no toolchain line}"
+            if [ -z "$line" ]; then bad=1; fi
+            seen="$seen$line"$'\n'
+          done
+          if [ "$bad" = 1 ]; then
+            echo "::error::a go.mod above has no toolchain line"
+            exit 1
+          fi
+          if [ "$(printf '%s' "$seen" | sort -u | grep -c .)" != 1 ]; then
+            echo "::error::the go.mod files above name different toolchains"
+            exit 1
+          fi
+
+  scan:
+    name: scan ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [go, capsulectl, go/otelcollector]
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+          cache: true
+      - name: The toolchain in use is the one go.mod names
+        working-directory: ${{ matrix.module }}
+        run: |
+          set -euo pipefail
+          want=$(sed -n 's/^toolchain //p' go.mod)
+          have=$(go env GOVERSION)
+          echo "go.mod names ${want:-nothing}; running $have"
+          test -n "$want" && test "$have" = "$want"
+      - name: Scan for reachable vulnerabilities
+        # The scanner is built by the toolchain above, which it needs to load
+        # this code. Its version is fixed here and verified against the Go
+        # checksum database when it is downloaded.
+        working-directory: ${{ matrix.module }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  report-failure:
+    # A red nightly or a red run on main opens or comments on one ci-red issue.
+    # A pull request, a dispatch or a cancelled run is not reported.
+    name: report a red main or nightly run
+    if: failure() && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    needs: [toolchain, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Report on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Vulnerability scan failed on main or nightly"
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ASSIGNEE: ${{ vars.CI_FAILURE_ASSIGNEE }}
+        run: bash .github/scripts/report-failure.sh
