@@ -1,0 +1,3 @@
+### Changed (go/store, rust/capsule-evidence-store): a reply that does not verify is noted and the request stays open
+
+An envelope or refusal that is not authenticated for its request, or a reply over the carrier limits, is still refused and is never an outcome. The requester's book now notes it once (`unverified_reply`: sender unknown, the reply's digest when it was read, no octets), and the genuine answer can still be recorded. When a noted request's window runs out, the absence call records `reply_failed_verification` in place of `recorded_absence`, so the book never says that nothing came back. A reply with neither `artifact_digest` nor `reason` leaves no note. ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
