@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/fxamacker/cbor/v2"
@@ -272,30 +271,38 @@ type UnverifiedReplyStatement struct {
 // SenderUnknown is UnverifiedReplyStatement.Sender.
 const SenderUnknown = "unknown"
 
-// claimsAnAnswer reports whether a reply within the carrier limits carries the
-// member that makes it an envelope or a refusal. A reply with neither is a
-// transport condition, not an answer. Only the member names are read, so a
-// reply malformed beyond its syntax (a repeated member, a huge number) still
-// claims one, as in the Rust and Python stores.
-func claimsAnAnswer(reply Message) bool {
-	var envelope, refusal bool
+// transportCondition reports whether a reply within the carrier limits is, read
+// strictly, an object with neither member that makes it an envelope or a
+// refusal. Every other refused reply is noted, undecodable ones too.
+func transportCondition(reply Message) bool {
+	var fields map[string]any
 	switch reply.MediaType {
 	case MediaTypeJSON:
-		var fields map[string]json.RawMessage
-		if !utf8.Valid(reply.Octets) || json.Unmarshal(reply.Octets, &fields) != nil {
+		root, err := evidencerequest.DecodeJSON(reply.Octets)
+		if err != nil {
 			return false
 		}
-		_, envelope = fields["artifact_digest"]
-		_, refusal = fields["reason"]
+		fields, _ = root.(map[string]any)
 	case MediaTypeCBOR:
-		var fields map[any]cbor.RawMessage
-		if cbor.NewDecoder(bytes.NewReader(reply.Octets)).Decode(&fields) != nil {
+		// A map of text keys that encodes back to the same octets: no
+		// repeated key, nothing trailing, the deterministic form.
+		if cbor.Unmarshal(reply.Octets, &fields) != nil {
 			return false
 		}
-		_, envelope = fields["artifact_digest"]
-		_, refusal = fields["reason"]
+		mode, err := cbor.CoreDetEncOptions().EncMode()
+		if err != nil {
+			return false
+		}
+		if again, err := mode.Marshal(fields); err != nil || !bytes.Equal(again, reply.Octets) {
+			return false
+		}
 	}
-	return envelope || refusal
+	if fields == nil {
+		return false
+	}
+	_, envelope := fields["artifact_digest"]
+	_, refusal := fields["reason"]
+	return !envelope && !refusal
 }
 
 // noteUnverifiedLocked writes the request's one note, and nothing for a
@@ -361,7 +368,7 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 	}
 	parsed, err := ParseReply(reply)
 	if err != nil {
-		if claimsAnAnswer(reply) {
+		if !transportCondition(reply) {
 			err = b.noteUnverified(ctx, requestRecordID, digestBytes(reply.Octets), err)
 		}
 		return Record{}, err

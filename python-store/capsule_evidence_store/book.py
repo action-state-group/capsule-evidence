@@ -1247,7 +1247,8 @@ class Book:
         recorded as ``request_record_id``, keeping its octets as the
         record's payload. A reply not signed under the pinned signer key for
         this request's digest is refused and is not an outcome: over a limit,
-        or claiming an answer (``artifact_digest`` or ``reason``), it is noted
+        or anything but a cleanly decoded object with neither ``artifact_digest`` nor
+        ``reason``, it is noted
         once on the open request (``unverified_reply``). A genuinely signed
         reply that fails a check of profile §7.2 is recorded as received and
         failed, never as a grant and never as an absence. The requester's
@@ -1268,8 +1269,7 @@ class Book:
         try:
             parsed = parse_reply(reply)
         except InvalidError as why:
-            decoded = _decoded_or_none(reply)
-            if isinstance(decoded, dict) and ("artifact_digest" in decoded or "reason" in decoded):
+            if reply.media_type in (MEDIA_TYPE_JSON, MEDIA_TYPE_CBOR) and not _transport_condition(reply):
                 raise self._note_unverified(request_record_id, digest, why) from None
             raise
         carried = carried_receipts(_decoded(reply), parsed.envelope.anchor_digest if parsed.envelope else "")
@@ -1949,22 +1949,43 @@ def _mentions_any(document: bytes, strings: set[str]) -> bool:
 
 
 def _decoded_or_none(reply: Message) -> Any:
-    """The reply's members as far as its syntax goes, or None where it does not
-    decode or is in neither carriage: enough to tell what it claims to be. A
-    repeated member or a huge number still decodes, as in the Go and Rust
-    stores."""
+    """The reply's members read strictly (no repeated member), or None where it
+    does not decode so or is in neither carriage."""
     try:
         if reply.media_type == MEDIA_TYPE_CBOR:
-            return cbor2.loads(reply.octets)
+            value = cbor2.loads(reply.octets)
+            # The same octets back: no repeated key, nothing trailing, the
+            # deterministic form. Text keys only.
+            if isinstance(value, dict) and not all(isinstance(k, str) for k in value):
+                return None
+            return value if cbor2.dumps(value, canonical=True) == reply.octets else None
         if reply.media_type != MEDIA_TYPE_JSON or json_depth_over(reply.octets, MAX_REPLY_DEPTH):
             return None
-        return json.loads(reply.octets.decode("utf-8"), parse_int=str, parse_float=str, parse_constant=_not_json)
-    except (ValueError, TypeError, RecursionError, cbor2.CBORDecodeError):
+        # Numbers stay text, as Go keeps them.
+        value = json.loads(reply.octets.decode("utf-8"), object_pairs_hook=_unique, parse_int=str,
+                           parse_float=str, parse_constant=_not_json)
+        jcs(value)  # refuses an unpaired surrogate
+        return value
+    except Exception:  # whatever a hostile reply makes a decoder raise: it does not decode
         return None
+
+
+def _unique(pairs: list[tuple[str, Any]]) -> dict:
+    members = dict(pairs)
+    if len(members) != len(pairs):
+        raise ValueError("a repeated member")
+    return members
 
 
 def _not_json(token: str) -> None:
     raise ValueError(f"{token} is not JSON")
+
+
+def _transport_condition(reply: Message) -> bool:
+    """Whether the reply is, read strictly, an object with neither member that
+    makes it an envelope or a refusal. Every other refused reply is noted."""
+    value = _decoded_or_none(reply)
+    return isinstance(value, dict) and "artifact_digest" not in value and "reason" not in value
 
 
 def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list[dict]) -> dict:

@@ -38,10 +38,8 @@ use evidence_request::refusal::check_for_profile;
 use evidence_request::registry::Reason;
 use evidence_request::request::{Coverage, Derivation, Freshness, Request, Subject};
 use evidence_request::time::parse_utc;
-use serde::de::IgnoredAny;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
 
 /// A reply's octets may not be longer than this (Go `MaxReplyBytes`).
 pub const MAX_REPLY_BYTES: usize = 8 << 20;
@@ -107,9 +105,10 @@ pub struct ResponderKeys {
 /// An `Err` records no outcome: the reply is not one this request's pinned
 /// responder signed, is over a limit on its unauthenticated octets, an
 /// outcome is already recorded, or the book keeps no originals or refuses
-/// these. A reply over such a limit, or one claiming an answer
-/// (`artifact_digest` or `reason`) that does not verify, is noted once on an
-/// open request (`unverified_reply`). The exception is [`AskError::Pending`]: the response is stored and
+/// these. A reply over such a limit, and every other refused reply but a
+/// cleanly decoded object with neither `artifact_digest` nor `reason`, is
+/// noted once on an open request (`unverified_reply`). The exception is
+/// [`AskError::Pending`]: the response is stored and
 /// the book's next write commits it.
 pub fn record_response(
     book: &mut dyn Book,
@@ -141,7 +140,7 @@ pub fn record_response(
         Ok(parsed) => parsed,
         Err(e) => {
             let why = AskError::Invalid(format!("reply: {e}"));
-            return Err(if claims_an_answer(reply, binding) {
+            return Err(if !transport_condition(reply, binding) {
                 noted(book, request_record_id, Some(&digest), why)
             } else {
                 why
@@ -205,24 +204,42 @@ fn noted(
     }
 }
 
-/// Whether a reply within the carrier limits carries the member that makes
-/// it an envelope or a refusal. A reply with neither is a transport
-/// condition, not an answer.
-fn claims_an_answer(reply: &[u8], binding: Binding) -> bool {
-    // Only the member names are read, so a reply malformed beyond its syntax
-    // (a repeated member, a huge number) still claims one, as in the Go and
-    // Python stores.
-    let claims = |name: &str| name == "artifact_digest" || name == "reason";
+/// Whether a reply within the carrier limits is, read strictly, an object
+/// with neither member that makes it an envelope or a refusal. Every other
+/// refused reply is noted, undecodable ones too.
+fn transport_condition(reply: &[u8], binding: Binding) -> bool {
+    let neither = |name: &str| name != "artifact_digest" && name != "reason";
     match binding {
-        // Text first: a skipped value's bytes are not checked.
-        Binding::Json => std::str::from_utf8(reply)
-            .ok()
-            .and_then(|text| serde_json::from_str::<HashMap<String, IgnoredAny>>(text).ok())
-            .is_some_and(|fields| fields.keys().any(|name| claims(name))),
-        Binding::Cbor => decoded_reply(reply, binding).is_some_and(|root| {
-            root.get("artifact_digest").is_some() || root.get("reason").is_some()
+        Binding::Json => decode_syntax(reply).ok().is_some_and(|root| {
+            root.as_object()
+                .is_some_and(|fields| fields.keys().all(|name| neither(name)))
         }),
+        Binding::Cbor => {
+            clean_cbor_names(reply).is_some_and(|names| names.iter().all(|name| neither(name)))
+        }
     }
+}
+
+/// The member names of a CBOR map of text keys that encodes back to the same
+/// octets (no repeated key, nothing trailing, the deterministic form), or
+/// `None`.
+fn clean_cbor_names(reply: &[u8]) -> Option<Vec<String>> {
+    let ciborium::Value::Map(mut members) = ciborium::from_reader(reply).ok()? else {
+        return None;
+    };
+    let mut names = members
+        .iter()
+        .map(|(key, _)| key.as_text().map(str::to_string))
+        .collect::<Option<Vec<_>>>()?;
+    names.sort();
+    names.dedup();
+    if names.len() != members.len() {
+        return None;
+    }
+    members.sort_by_key(|(key, _)| key.as_text().map(|k| (k.len(), k.to_string())));
+    let mut again = Vec::new();
+    ciborium::into_writer(&ciborium::Value::Map(members), &mut again).ok()?;
+    (again == reply).then_some(names)
 }
 
 fn decoded_reply(reply: &[u8], binding: Binding) -> Option<Value> {

@@ -1819,7 +1819,7 @@ fn a_reply_with_neither_member_is_not_noted() {
     record_response(
         &mut book,
         &sent.record_id,
-        b"<html>",
+        br#"{"status":"busy"}"#,
         Binding::Json,
         &keys(),
     )
