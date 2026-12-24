@@ -83,7 +83,7 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 
 capsulectl is built with Go 1.27.5 and golang.org/x/net 0.64.0, which carry security fixes the 0.1.25 build lacks, and each release is scanned for reachable vulnerabilities before it is built. Building it with `go install` needs Go 1.27.3 or later. ([#1169](https://github.com/action-state-group/capsule-evidence/pull/1169))
 
-Plugins of actionstate 0.44.0 ask for `--allow-version-mismatch` on this version; actionstate 0.45.0 is built for it.
+Plugins of actionstate 0.44.0 ask for `--allow-version-mismatch` on this version; actionstate 0.45.0 will be built for it.
 
 ### Added (capsulectl): install released plugins by name
 
