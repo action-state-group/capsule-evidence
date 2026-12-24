@@ -149,19 +149,29 @@ pub(crate) fn node_file(
             return Ok((path.to_path_buf(), format));
         }
         let nodes = path.join("nodes");
+        match std::fs::create_dir(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
+            _ => {}
+        }
         if !nodes.exists() {
-            if path.exists() && std::fs::read_dir(path)?.next().is_some() {
-                return Err(std::io::Error::other("a directory that holds no log"));
+            for entry in std::fs::read_dir(path)? {
+                if entry?.file_name() != "nodes" {
+                    return Err(std::io::Error::other("a directory that holds no log"));
+                }
             }
-            std::fs::create_dir_all(path)?;
-            std::fs::File::create(&nodes)?;
-            // The two names are durable once their directories are. A bare
-            // name is in the current one.
-            if cfg!(unix) {
-                let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
-                std::fs::File::open(path)?.sync_all()?;
-                std::fs::File::open(parent.unwrap_or(std::path::Path::new(".")))?.sync_all()?;
-            }
+        }
+        // Never truncated: another opener may have made it since.
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&nodes)?;
+        // The two names are durable once their directories are. That is made
+        // sure on every open before the first node, since an earlier one may
+        // have failed here. A bare name is in the current directory.
+        if cfg!(unix) && file.metadata()?.len() == 0 {
+            let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
+            std::fs::File::open(path)?.sync_all()?;
+            std::fs::File::open(parent.unwrap_or(std::path::Path::new(".")))?.sync_all()?;
         }
         Ok((nodes, format))
     })();
@@ -184,6 +194,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(path);
         assert_eq!(made.unwrap(), (path.join("nodes"), LogFormat::New));
         assert_eq!(again.unwrap(), (path.join("nodes"), LogFormat::New));
+    }
+
+    /// Openers that race to start one log keep each other's nodes.
+    #[test]
+    fn starting_a_log_never_truncates_its_nodes() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        for round in 0..20 {
+            let path = dir.path().join(format!("log-{round}"));
+            let start = std::sync::Barrier::new(8);
+            std::thread::scope(|s| {
+                for _ in 0..8 {
+                    s.spawn(|| {
+                        start.wait();
+                        let (nodes, _) = node_file(&path, None).unwrap();
+                        let mut file = std::fs::OpenOptions::new()
+                            .append(true)
+                            .open(nodes)
+                            .unwrap();
+                        file.write_all(&[7; 32]).unwrap();
+                    });
+                }
+            });
+            assert_eq!(std::fs::metadata(path.join("nodes")).unwrap().len(), 8 * 32);
+        }
+    }
+
+    #[test]
+    fn a_log_is_not_started_under_a_missing_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(node_file(&dir.path().join("missing").join("log"), None).is_err());
+        assert!(!dir.path().join("missing").exists());
     }
 
     #[test]
