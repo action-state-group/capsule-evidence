@@ -72,6 +72,11 @@ D. **The repository settings are applied and read back.** From the repository
    The first release from this repository is a plain `vX.Y.Z` release; the
    guard stops it before anything is built if the settings are not in place.
 
+E. **The vulnerability scan passes on the commit to be tagged.** From
+   `capsulectl/`, with that commit checked out, run `scripts/govulncheck.sh`.
+   The release run scans again and stops before it builds, but by then the tag
+   is already a Go module version.
+
 ## Who releases
 
 **The release reviewers are Ethan Zhang (@ethanyzhang) and Steven Mih
@@ -158,6 +163,12 @@ a profile does not block the install.
 
 ## When it goes wrong
 
+- **The release run's vulnerability scan failed.** It builds and publishes
+  nothing. If the scan could not run (the vulnerability database at
+  `vuln.go.dev` was unreachable), re-run the job once it is back. If it found a
+  reachable vulnerability, the tag gets no binaries: raise the toolchain or the
+  dependency on `main` and cut the next version. An advisory with no fix yet
+  holds releases until there is one, or until the code no longer reaches it.
 - **Release CI failed after the tag was pushed, or a run was rejected.** Fix it
   on `main` and cut the next version. A pushed tag cannot be moved or deleted.
 - **A release workflow was re-run.** A published release cannot change, so a

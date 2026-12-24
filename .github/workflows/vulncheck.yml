@@ -98,11 +98,10 @@ jobs:
           echo "go.mod names ${want:-nothing}; running $have"
           test -n "$want" && test "$have" = "$want"
       - name: Scan for reachable vulnerabilities
-        # The scanner is built by the toolchain above, which it needs to load
-        # this code. Its version is fixed here and verified against the Go
-        # checksum database when it is downloaded.
+        # Once per platform a release ships. The scanner is built by the
+        # toolchain above, which it needs to load this code.
         working-directory: ${{ matrix.module }}
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        run: bash "$GITHUB_WORKSPACE/capsulectl/scripts/govulncheck.sh"
 
   report-failure:
     # A red nightly or a red run on main opens or comments on one ci-red issue.

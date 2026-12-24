@@ -101,7 +101,7 @@ jobs:
       - name: Scan for reachable vulnerabilities
         # A release does not ship with a known vulnerability its code can
         # reach: raise the toolchain line or the dependency first.
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+        run: scripts/govulncheck.sh
       - name: Build release binaries
         env:
           COMMIT: ${{ github.sha }}
