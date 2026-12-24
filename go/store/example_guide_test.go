@@ -377,10 +377,12 @@ func ExampleBook_Respond() {
 }
 
 // Append one record to a book in a temporary directory, cut a checkpoint, build
-// a portable Evidence Bundle, and verify it against the holder's pinned keys
-// with VerifyBundleAnswer (a relying party obtains those keys out of band).
-// Checkpoint also commits two index_root records (for the default record_id and
-// subject authenticated indexes), so the verified interval carries 3 records.
+// a portable Evidence Bundle, and verify its anchor against the holder's pinned
+// checkpoint key with VerifyBundleAnswer (a relying party obtains that key out
+// of band; VerifyBundleAnswer checks checkpoint and witness keys, not the
+// record signer). Checkpoint also commits two index_root records (for the
+// default record_id and subject authenticated indexes), so the verified
+// interval carries 3 records.
 func ExampleBook_Bundle() {
 	ctx := context.Background()
 	dir, err := os.MkdirTemp("", "evidencebook-bundle")
