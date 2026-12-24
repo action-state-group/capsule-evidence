@@ -811,6 +811,34 @@ func TestFetchHTTPSCancelsWithContext(t *testing.T) {
 	}
 }
 
+// Cancellation while a run waits for the pin lock ends it without a pin, though
+// everything before the lock had verified.
+func TestCommitmentFindCancelledWaitingForThePinLock(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	require.NoError(t, os.WriteFile(path, gooseOctets(t), 0o600))
+	pins := t.TempDir()
+	held, err := loadPins(pins, gooseNodeKey)
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	cmd := newCommand(false, nil)
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"commitment", "find", "--file", path, "--node-key", gooseNodeKey, "--pin-dir", pins})
+	done := make(chan error, 1)
+	go func() { done <- cmd.ExecuteContext(ctx) }()
+	time.Sleep(200 * time.Millisecond) // the run reaches the lock, or is cancelled before it
+	cancel()
+	held.release()
+	require.ErrorIs(t, <-done, context.Canceled)
+	assert.NotContains(t, stdout.String(), "verdict")
+	left, err := os.ReadDir(pins)
+	require.NoError(t, err)
+	for _, f := range left {
+		assert.NotContains(t, f.Name(), ".json", "no pin is written")
+	}
+}
+
 // A cancelled run reports no verdict and writes no pin, though the rest of
 // what it was given would have verified.
 func TestCommitmentFindCancelledReportsNoVerdict(t *testing.T) {

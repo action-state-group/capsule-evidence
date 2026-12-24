@@ -405,6 +405,9 @@ func runFind(ctx context.Context, in findInput) (findReport, error) {
 		}
 		rep.Nodes = append(rep.Nodes, nv)
 	}
+	if err := findCancelled(ctx); err != nil {
+		return findReport{}, err
+	}
 	// The verdict is about the node the asker holds a key for. A stranger's
 	// valid commitment under another key for the same node id describes
 	// someone else and cannot change it.
@@ -591,6 +594,10 @@ func judgeNode(ctx context.Context, in findInput, now time.Time, docs []*commitm
 	default:
 		nv.Verdict = verdictVerified
 		if pins != nil {
+			// Again: waiting for the pin lock does not end with the context.
+			if err := findCancelled(ctx); err != nil {
+				return nv, err
+			}
 			if err := pins.save(); err != nil {
 				return nv, err
 			}
