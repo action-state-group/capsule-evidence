@@ -131,10 +131,17 @@ pub fn record_response(
     } else if binding == Binding::Json && depth_over(reply, MAX_REPLY_DEPTH) {
         invalid(format!("limit: reply depth: over {MAX_REPLY_DEPTH}"))
     } else {
-        carried_receipts(reply, binding, "").map(drop)
+        Ok(())
     };
     if let Err(why) = over {
         return Err(noted(book, request_record_id, None, why));
+    }
+    if let Err(why) = carried_receipts(reply, binding, "") {
+        return Err(if clean_names(reply, binding).is_some() {
+            noted(book, request_record_id, None, why)
+        } else {
+            why
+        });
     }
     let digest = sha256_hex(reply);
     let parsed = match parse_reply(reply, binding) {
@@ -156,7 +163,13 @@ pub fn record_response(
     let sent = sent_request(book, request_record_id)?;
     let statement = match verify_reply(&sent, &parsed, keys, &carried) {
         Ok(statement) => statement,
-        Err(why) => return Err(noted(book, request_record_id, Some(&digest), why)),
+        Err(why) => {
+            return Err(if claims_an_answer(reply, binding) {
+                noted(book, request_record_id, Some(&digest), why)
+            } else {
+                why
+            })
+        }
     };
     let entry = Entry {
         record_type: record_types::RESPONSE.into(),
@@ -209,23 +222,28 @@ fn noted(
 /// carrying a member that makes it an envelope or a refusal. A refused reply
 /// that does not is a transport condition.
 fn claims_an_answer(reply: &[u8], binding: Binding) -> bool {
-    let claims = |name: &str| name == "artifact_digest" || name == "reason";
-    match binding {
-        Binding::Json => decode_syntax(reply).ok().is_some_and(|root| {
-            root.as_object()
-                .is_some_and(|fields| fields.keys().any(|name| claims(name)))
-        }),
-        Binding::Cbor => {
-            clean_cbor_names(reply).is_some_and(|names| names.iter().any(|name| claims(name)))
-        }
-    }
+    clean_names(reply, binding).is_some_and(|names| {
+        names
+            .iter()
+            .any(|name| name == "artifact_digest" || name == "reason")
+    })
 }
 
-/// The member names of a CBOR map in core deterministic encoding of the items
-/// a reply is made of (the same octets back: no repeated key, nothing
-/// trailing), or `None`.
-fn clean_cbor_names(reply: &[u8]) -> Option<Vec<String>> {
-    let item = canonical_item(ciborium::from_reader(reply).ok()?)?;
+/// The member names of a reply that decodes cleanly to an object, or `None`.
+/// In CBOR that is core deterministic encoding of the items a reply is made of
+/// (the same octets back: no repeated key, nothing trailing).
+fn clean_names(reply: &[u8], binding: Binding) -> Option<Vec<String>> {
+    if binding == Binding::Json {
+        return Some(
+            decode_syntax(reply)
+                .ok()?
+                .as_object()?
+                .keys()
+                .cloned()
+                .collect(),
+        );
+    }
+    let item = canonical_item(ciborium::from_reader(reply).ok()?, 0)?;
     let mut again = Vec::new();
     ciborium::into_writer(&item, &mut again).ok()?;
     if again != reply {
@@ -242,8 +260,9 @@ fn clean_cbor_names(reply: &[u8]) -> Option<Vec<String>> {
 
 /// `item` with every map in deterministic key order, or `None` when it holds
 /// anything but null, a boolean, a text or byte string, an unsigned integer up
-/// to 2^53 - 1, or an array or text-keyed map of them, or repeats a key.
-fn canonical_item(item: ciborium::Value) -> Option<ciborium::Value> {
+/// to 2^53 - 1, or an array or text-keyed map of them, nested no more than 128
+/// deep (`depth` containers are around it), or repeats a key.
+fn canonical_item(item: ciborium::Value, depth: usize) -> Option<ciborium::Value> {
     use ciborium::Value as Item;
     Some(match item {
         Item::Null | Item::Bool(_) | Item::Text(_) | Item::Bytes(_) => item,
@@ -251,16 +270,18 @@ fn canonical_item(item: ciborium::Value) -> Option<ciborium::Value> {
             u64::try_from(n).ok().filter(|n| *n < 1 << 53)?;
             item
         }
-        Item::Array(items) => Item::Array(
+        Item::Array(items) if depth < 128 => Item::Array(
             items
                 .into_iter()
-                .map(canonical_item)
+                .map(|each| canonical_item(each, depth + 1))
                 .collect::<Option<_>>()?,
         ),
-        Item::Map(members) => {
+        Item::Map(members) if depth < 128 => {
             let mut members = members
                 .into_iter()
-                .map(|(key, value)| Some((key.into_text().ok()?, canonical_item(value)?)))
+                .map(|(key, value)| {
+                    Some((key.into_text().ok()?, canonical_item(value, depth + 1)?))
+                })
                 .collect::<Option<Vec<_>>>()?;
             members.sort_by(|a, b| (a.0.len(), &a.0).cmp(&(b.0.len(), &b.0)));
             if members.windows(2).any(|pair| pair[0].0 == pair[1].0) {

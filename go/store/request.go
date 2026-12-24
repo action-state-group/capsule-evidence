@@ -273,42 +273,58 @@ const SenderUnknown = "unknown"
 
 // claimsAnAnswer reports whether a reply within the carrier limits decodes
 // cleanly to an object carrying a member that makes it an envelope or a
-// refusal. A refused reply that does not is a transport condition.
+// refusal. Only such a refused reply is noted: any other is a transport
+// condition.
 func claimsAnAnswer(reply Message) bool {
+	fields := cleanFields(reply)
+	_, envelope := fields["artifact_digest"]
+	_, refusal := fields["reason"]
+	return envelope || refusal
+}
+
+// replyNesting is how many arrays and maps a clean CBOR reply may hold one
+// inside another (profile §5.2).
+const replyNesting = 128
+
+// cleanFields is the members of a reply that decodes cleanly to an object,
+// and nil otherwise.
+func cleanFields(reply Message) map[string]any {
 	var fields map[string]any
 	switch reply.MediaType {
 	case MediaTypeJSON:
 		root, err := evidencerequest.DecodeJSON(reply.Octets)
 		if err != nil {
-			return false
+			return nil
 		}
 		fields, _ = root.(map[string]any)
 	case MediaTypeCBOR:
 		// Core deterministic encoding of the items a reply is made of: the
 		// same octets back, so no repeated key and nothing trailing.
+		decoding, err := cbor.DecOptions{MaxNestedLevels: replyNesting}.DecMode()
+		if err != nil {
+			return nil
+		}
 		var root any
-		if cbor.Unmarshal(reply.Octets, &root) != nil || !replyItem(root) {
-			return false
+		if decoding.Unmarshal(reply.Octets, &root) != nil || !replyItem(root) {
+			return nil
 		}
 		mode, err := cbor.CoreDetEncOptions().EncMode()
 		if err != nil {
-			return false
+			return nil
 		}
 		if again, err := mode.Marshal(root); err != nil || !bytes.Equal(again, reply.Octets) {
-			return false
+			return nil
 		}
 		items, ok := root.(map[any]any)
 		if !ok {
-			return false
+			return nil
 		}
 		fields = map[string]any{}
 		for key, value := range items {
 			fields[key.(string)] = value // replyItem: every key is a text
 		}
 	}
-	_, envelope := fields["artifact_digest"]
-	_, refusal := fields["reason"]
-	return envelope || refusal
+	return fields
 }
 
 // replyItem reports whether a decoded CBOR item is null, a boolean, a text or
@@ -397,7 +413,10 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 		return Record{}, b.noteUnverified(ctx, requestRecordID, "", err)
 	}
 	if _, err := carriedReceipts(reply, ""); err != nil {
-		return Record{}, b.noteUnverified(ctx, requestRecordID, "", err)
+		if cleanFields(reply) != nil {
+			err = b.noteUnverified(ctx, requestRecordID, "", err)
+		}
+		return Record{}, err
 	}
 	parsed, err := ParseReply(reply)
 	if err != nil {
@@ -424,7 +443,10 @@ func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply
 	}
 	statement, err := verifyReply(sent, parsed, keys, carried)
 	if err != nil {
-		return Record{}, b.noteUnverifiedLocked(ctx, requestRecordID, digestBytes(reply.Octets), err)
+		if claimsAnAnswer(reply) {
+			err = b.noteUnverifiedLocked(ctx, requestRecordID, digestBytes(reply.Octets), err)
+		}
+		return Record{}, err
 	}
 	body, err := json.Marshal(statement)
 	if err != nil {

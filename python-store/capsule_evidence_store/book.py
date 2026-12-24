@@ -1282,6 +1282,8 @@ class Book:
             else:
                 unverified = None
         if unverified is not None:
+            if not _claims_an_answer(reply):
+                raise unverified
             raise self._note_unverified(request_record_id, digest, unverified) from None
         with self._lock:
             self._flush_pending()
@@ -1979,16 +1981,18 @@ def _not_json(token: str) -> None:
     raise ValueError(f"{token} is not JSON")
 
 
-def _reply_item(item: Any) -> bool:
+def _reply_item(item: Any, depth: int = 0) -> bool:
     """Whether a decoded CBOR item is null, a boolean, a text or byte string, an
-    unsigned integer up to 2^53 - 1, or an array or text-keyed map of them."""
+    unsigned integer up to 2^53 - 1, or an array or text-keyed map of them,
+    nested no more than 128 deep (``depth`` containers are around it)."""
     if item is None or isinstance(item, (bool, str, bytes)):
         return True
     if isinstance(item, int):
         return 0 <= item < 1 << 53
     if isinstance(item, list):
-        return all(map(_reply_item, item))
-    return isinstance(item, dict) and all(isinstance(k, str) and _reply_item(v) for k, v in item.items())
+        return depth < 128 and all(_reply_item(each, depth + 1) for each in item)
+    return isinstance(item, dict) and depth < 128 and all(
+        isinstance(k, str) and _reply_item(v, depth + 1) for k, v in item.items())
 
 
 def _claims_an_answer(reply: Message) -> bool:
