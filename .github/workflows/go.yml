@@ -47,6 +47,15 @@ jobs:
           git -C .. diff --exit-code -- go/go.mod go/go.sum
       - name: Vet
         run: go vet ./...
+      - name: Staticcheck
+        # ST1005 is disabled in go/ because five capitalized error strings are
+        # shared verbatim with the other language ports:
+        # - numbers.go:161 ("Infinity cannot appear in a digest-bearing field%s")
+        # - sign.go:81 ("Producer Envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)")
+        # - sign.go:100 ("Capsule ID must be 64 lowercase hexadecimal characters")
+        # - sign.go:136 ("Producer Envelope signer does not match public key: %v")
+        # - verify_keys.go:40 ("Producer Envelope verification failed: %s")
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 -checks=inherit,-ST1005 ./...
       - name: Check artifact store conformance vectors
         run: (cd ../test-vectors/artifact-store && sha256sum -c SHA256SUMS)
 

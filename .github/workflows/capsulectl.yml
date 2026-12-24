@@ -51,6 +51,8 @@ jobs:
         run: bash scripts/check-neutral-deps.sh
       - name: Vet
         run: go vet ./...
+      - name: Staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
       - name: Check the rendered skill files match spec.yaml
         run: go run ./cmd/skillgen --check
 
