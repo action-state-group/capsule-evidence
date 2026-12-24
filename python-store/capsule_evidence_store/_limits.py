@@ -100,7 +100,8 @@ def check_reply_octets(octets: bytes, json_text: bool) -> None:
 
 def check_envelope_limits(bare_record: bool, artifact: bytes, verification_count: int) -> None:
     """The limits on what the responder signed, before any check whose cost
-    they bound. A bare record's artifact is hashed, never decoded."""
+    they bound. A bare record's artifact, or a ``record_payload/1`` payload, is
+    hashed, never decoded."""
     if verification_count > MAX_REPLY_ITEMS:
         raise InvalidError(f"limit: verification: {verification_count} over {MAX_REPLY_ITEMS}")
     if bare_record:

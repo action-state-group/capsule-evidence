@@ -29,6 +29,7 @@ from agent_action_capsule.history_card import check_history_card_2 as _check_car
 from agent_action_capsule.canonical import compute_capsule_id, jcs
 from agent_action_capsule.evidence_request import (
     DERIVATION_HISTORY_CARD,
+    DERIVATION_RECORD_PAYLOAD,
     REASON_COVERAGE_UNSATISFIABLE,
     REASON_DEADLINE_UNMET,
     REASON_CAPACITY_EXCEEDED,
@@ -38,14 +39,15 @@ from agent_action_capsule.evidence_request import (
     Envelope,
     RequestError,
     Subject,
+    check_cll_material,
     parse_request,
     sign_envelope,
     sign_refusal,
     verify_cll_consistency,
-    verify_cll_inclusion,
     verify_refusal_offline,
     VerificationError,
 )
+from agent_action_capsule.interop_profile import PASS, TrustPolicy
 from agent_action_capsule.interop_profile._common import is_profile_time
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -1175,11 +1177,10 @@ class Book:
             for record_id in self._order:
                 if not nonce or self._records[record_id].header.record_type != RECORD_TYPE_REQUEST:
                     continue
-                try:
-                    prior = self._sent(record_id)
-                except CorruptError:
-                    continue
-                if prior.request.nonce == nonce:
+                # Read as recorded: a request in a form no longer read still used its nonce.
+                prior = self._records[record_id].header.statement
+                prior = prior.get("request") if isinstance(prior, dict) else None
+                if isinstance(prior, dict) and prior.get("nonce") == nonce:
                     raise InvalidError(f"nonce already used by request {record_id}")
             record = self._append(Entry(RECORD_TYPE_REQUEST, OBSERVED_EVENT, statement=statement))
         return SentRequest(octets, _digest(octets), record.record_id)
@@ -1548,12 +1549,15 @@ class _Answer:
         # A request that names no profile the book answers is refused, and the
         # detail lists those it does (§3.3 steps 2 and 4).
         check = read_request(self.request)
+        # Only a log started with the CLL -04 leaf answers under the profile
+        # (P-75), so a book over an older one supports none and says so
+        # instead of listing it.
+        if self.log._substrate.log_format == LOG_FORMAT_OLDER:
+            unnamed = read_recorded_request(self.request).request
+            why = "the request names no profile; " if unnamed is not None and not unnamed.profile else ""
+            return self.refuse(REASON_REQUEST_MALFORMED, why + OLDER_LOG_DETAIL)
         if check.reason:
             return self.refuse(check.reason, check.detail)
-        # Only a log started with the CLL -04 leaf answers under the profile
-        # (P-75), so a book over an older one does not implement it.
-        if self.log._substrate.log_format == LOG_FORMAT_OLDER:
-            return self.refuse(REASON_REQUEST_MALFORMED, OLDER_LOG_DETAIL)
         req = check.request
         relationship = self.log._relationship(requester)
         self.statement = {"request_digest": self.digest, "subject_kind": "checkpoints" if is_checkpoint_range(req.subject) else req.subject.form, "relationship": relationship}
@@ -1915,12 +1919,24 @@ def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list
     try:
         not_checked, anchor = _verify_envelope_content(sent, e, keys)
     except InvalidError as failure:
+        # An answer that is not checked is never recorded as one to rely on; not_checked says it did not fail a check.
         statement["outcome"], statement["failure"] = OUTCOME_ARTIFACT_FAILED, str(failure)
+        if isinstance(failure, _NotImplementedProfile):
+            statement["not_checked"] = list(_CONTENT_PROPERTIES)
     else:
         if not_checked:
             statement["not_checked"] = not_checked
         statement["witness"] = witness_standing(anchor, carried, keys.witnesses)
     return {k: v for k, v in statement.items() if v != ""}
+
+
+class _NotImplementedProfile(InvalidError):
+    """The envelope is under the profile asked for, which this requester does not implement."""
+
+
+#: The envelope properties _verify_envelope_content checks (profile §7.2).
+_CONTENT_PROPERTIES = ("profile_version", "issued_at_form", "subject_binding", "artifact_digest",
+                       "verification_binding", "anchor_match", "anchor_inclusion")
 
 
 def _verify_envelope_content(sent: _Sent, e: Envelope, keys: ResponderKeys) -> tuple[list[str], bytes | None]:
@@ -1933,7 +1949,7 @@ def _verify_envelope_content(sent: _Sent, e: Envelope, keys: ResponderKeys) -> t
         raise InvalidError(f"profile_version: requested {req.profile}, got {e.profile}")
     if e.profile != PROFILE:
         # Not checked under any other version's rules (profile §3.3 step 5).
-        raise InvalidError(f"profile_version: {e.profile} is not implemented, so the answer is not checked")
+        raise _NotImplementedProfile(f"profile_version: {e.profile} is not implemented, so the answer is not checked")
     if not is_profile_time(e.issued_at):
         raise InvalidError(f"issued_at_form: {e.issued_at!r}")
     if e.subject.to_wire() != req.subject.to_wire() or e.derivation != req.derivation:
@@ -1942,7 +1958,8 @@ def _verify_envelope_content(sent: _Sent, e: Envelope, keys: ResponderKeys) -> t
         raise InvalidError("artifact_digest: the artifact does not hash to the signed digest")
     # The artifact is now what the responder signed: a limit it exceeds is
     # received-and-failed, before any proof is checked.
-    check_envelope_limits(req.subject.form == "record" and req.derivation is None, e.artifact, len(e.verification))
+    check_envelope_limits(req.subject.form == "record" and req.derivation in (None, DERIVATION_RECORD_PAYLOAD),
+                          e.artifact, len(e.verification))
     digests = e.verification_digests or ()
     if len(digests) != len(e.verification):
         raise InvalidError(f"verification_binding: {len(digests)} entries, {len(e.verification)} items")
@@ -1965,8 +1982,8 @@ def _verify_envelope_content(sent: _Sent, e: Envelope, keys: ResponderKeys) -> t
 
 def _verify_anchor_inclusion(req: EvidenceRequest, e: Envelope, checkpoint_key: str) -> tuple[list[str], bytes | None]:
     half_pin = req.subject.form == "exchange" and req.coverage.expected_pin == req.subject.content
-    if req.subject.form == "record" and req.derivation is None:
-        return [], _verify_record_inclusion(e, checkpoint_key)
+    if req.subject.form == "record" and req.derivation in (None, DERIVATION_RECORD_PAYLOAD):
+        return [], _verify_record_material(e, checkpoint_key)
     if is_checkpoint_range(req.subject) and req.derivation is None:
         return [], _verify_checkpoint_range(req, e, checkpoint_key)
     if req.derivation == DERIVATION_HISTORY_CARD_2:
@@ -2205,31 +2222,20 @@ def _check_freshness_committed(e: Envelope, cp: Checkpoint) -> None:
         raise InvalidError("anchor_inclusion: anchor.freshness is not what the checkpoint commits")
 
 
-def _verify_record_inclusion(e: Envelope, checkpoint_key: str) -> bytes:
-    """The §6.2.1 procedure under the pinned checkpoint key. Returns the
-    anchor's checkpoint statement."""
-    items: dict[str, bytes] = {}
-    for kind, octets in e.verification:
-        if kind in items:
-            raise InvalidError(f"anchor_inclusion: kind {kind} appears more than once")
-        if kind not in (KIND_CLL_CHECKPOINT, KIND_CLL_INCLUSION_PROOF):
-            raise InvalidError(f"anchor_inclusion: kind {kind!r} is not one this requester implements")
-        items[kind] = octets
-    if KIND_CLL_CHECKPOINT not in items or KIND_CLL_INCLUSION_PROOF not in items:
-        raise InvalidError("anchor_inclusion: the checkpoint or the inclusion proof is not present")
-    if e.subject.content != e.artifact_digest:
-        raise InvalidError("anchor_inclusion: the record is not named by its artifact digest")
-    if _digest(items[KIND_CLL_CHECKPOINT]) != e.anchor_digest:
-        raise InvalidError("anchor_inclusion: the checkpoint is not the anchor")
-    cp = _signed_checkpoint(items[KIND_CLL_CHECKPOINT], checkpoint_key)
-    _check_freshness_committed(e, cp)
-    try:
-        verify_cll_inclusion(cp.peaks, bytes.fromhex(e.artifact_digest), items[KIND_CLL_INCLUSION_PROOF])
-    except (VerificationError, ValueError) as exc:
-        if isinstance(exc, InvalidError):
-            raise
-        raise InvalidError(f"anchor_inclusion: {exc}") from None
-    return items[KIND_CLL_CHECKPOINT]
+def _verify_record_material(e: Envelope, checkpoint_key: str) -> bytes:
+    """AAC's §6.2.1 procedure (§6.2.3 for ``record_payload/1``) under the
+    pinned checkpoint key, for whichever log it signed. Returns the anchor's
+    checkpoint statement."""
+    statement = next((octets for kind, octets in e.verification if kind == KIND_CLL_CHECKPOINT), None)
+    if statement is None:
+        raise InvalidError("anchor_inclusion: the checkpoint is not present")
+    cp = _signed_checkpoint(statement, checkpoint_key)
+    trust = TrustPolicy(log_keys=frozenset((cp.log_id, sub, checkpoint_key)
+                                           for sub in (cp.log_id, f"{cp.log_id}#{cp.tree_size}")))
+    report = check_cll_material(e, trust)
+    if report.status != PASS:
+        raise InvalidError(f"anchor_inclusion: {report.detail}")
+    return statement
 
 
 def _verify_checkpoint_chain(e: Envelope, checkpoint_key: str) -> bytes:

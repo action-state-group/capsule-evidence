@@ -755,7 +755,17 @@ def test_a_request_recorded_under_an_earlier_profile_stays_readable(clock, name)
                                      nonce=fixture["request"]["nonce"]))
     reply = eb.Message(json.dumps(fixture["reply"]).encode(), eb.MEDIA_TYPE_JSON)
     statement = b.record_response(held.record_id, reply, eb.ResponderKeys(LIVE16_KEY, LIVE16_KEY)).header.statement
-    assert "failure" in statement
+    assert statement["outcome"] == eb.OUTCOME_ARTIFACT_FAILED and "is not implemented" in statement["failure"]
+    assert statement["not_checked"][0] == "profile_version" and "anchor_inclusion" in statement["not_checked"]
+
+
+def test_a_recorded_request_in_a_form_no_longer_read_still_used_its_nonce(clock):
+    b = book(clock)
+    b.append(eb.Entry(eb.RECORD_TYPE_REQUEST, eb.OBSERVED_EVENT, statement={"request": {
+        "profile": "evidence-interop/1", "nonce": "used", "coverage": {"min_freshness": 1},
+        "subject": {"checkpoints": [1, 2]}}}))
+    with pytest.raises(eb.InvalidError, match="nonce already used"):
+        b.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1), nonce="used"))
 
 
 def test_request_sent_refuses_what_was_not_sent(clock):

@@ -11,9 +11,10 @@ import cbor2
 import pytest
 
 import capsule_evidence_store as eb
+from agent_action_capsule import evidence_request as er
 from capsule_evidence_store import shelf
 from capsule_evidence_store._cll import LOG_FORMAT_NEW, LOG_FORMAT_OLDER, CLLSubstrate, format_of, read_checkpoint
-from capsule_evidence_store.signer import Ed25519Signer
+from capsule_evidence_store.signer import Ed25519Signer, EvidenceSigner
 from capsule_evidence_store.store import FileStore, MemoryStore
 
 KEY = Ed25519Signer(hashlib.sha256(b"book").digest())
@@ -141,3 +142,69 @@ def test_only_a_book_on_a_new_log_answers(tmp_path):
         assert reply.refusal.reason == "request_malformed"
         detail = eb.parse_reply(reply.message).detail
         assert "older log format" in detail and "a new log" in detail
+
+
+def test_a_shelf_log_with_a_stored_record_and_no_leaf_starts_in_the_new_format(tmp_path):
+    """A crash after the first record is stored and before it is appended."""
+    store = MemoryStore()
+    open_book(store).append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice"))
+    store._log_format = None  # the shelf's store keeps none
+    path = str(tmp_path / "shelf.db")
+    shelf.cllsqlite.init(path, "log")
+    log = shelf.SqliteSubstrate(shelf.cllsqlite.open(path, "log"), "log", LOG_KEY)
+    book = eb.Book("b", "op", signer=KEY, substrate=log, store=store, now=ticking())
+    record = grow(book, 1)
+    assert log.log_format == LOG_FORMAT_NEW and format_of(book._checkpoints[-1], book._order) == LOG_FORMAT_NEW
+    assert ask(book, record).envelope is not None
+
+
+def test_a_book_on_an_older_log_lists_no_profile():
+    older = open_book(MemoryStore(), LOG_FORMAT_OLDER)
+    grow(older)
+    for member, unnamed in (("", True), ('"profile":"evidence-interop/1",', False), ('"profile":"evidence-interop/3",', False)):
+        octets = b'{"coverage":{"min_freshness":1},%s"subject":{"checkpoints":null}}' % member.encode()
+        reply = eb.parse_reply(older.respond(eb.Message(octets, eb.MEDIA_TYPE_JSON), eb.RespondOptions())[0].message)
+        assert reply.refusal.reason == "request_malformed"
+        assert "older log format" in reply.detail and "profiles supported" not in reply.detail
+        assert ("names no profile" in reply.detail) == unnamed
+
+
+def exchanged(responder_format, change=None, **asked):
+    """What a requester records for its record request to a book on such a log, made to answer."""
+    responder = open_book(MemoryStore(), responder_format)
+    record = responder.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice", payloads=[b"\x00raw"]))
+    responder.checkpoint()
+    requester = open_book(MemoryStore())
+    subject = eb.Subject("record", record.record_id)
+    sent = requester.request(eb.EvidenceRequest(subject, eb.Coverage(min_freshness=1), **asked))
+    plain = eb.Message(eb.encode_request(eb.EvidenceRequest(subject, eb.Coverage(min_freshness=1))))
+    substrate, kept = responder._substrate, responder._substrate._format
+    substrate._format = LOG_FORMAT_NEW  # a responder that answers although its log is older
+    reply = responder.respond(plain if asked else eb.Message(sent.octets), eb.RespondOptions(
+        authenticated_requester="alice", policy=eb.SharePolicy(history_segments="peers")))[0]
+    substrate._format = kept
+    message = change(sent, reply.envelope, responder._store.records()[0].header) if asked else reply.message
+    return requester.record_response(sent.record_id, message, eb.ResponderKeys(
+        responder.key_id, responder.checkpoints()[-1].key_id)).header.statement
+
+
+def test_a_record_answer_over_an_older_log_fails():
+    """The proof and the checkpoint are the older log's own, and valid there."""
+    assert exchanged(LOG_FORMAT_NEW)["outcome"] == eb.OUTCOME_ARTIFACT
+    statement = exchanged(LOG_FORMAT_OLDER)
+    assert statement["outcome"] == eb.OUTCOME_ARTIFACT_FAILED and statement["failure"].startswith("anchor_inclusion")
+
+
+@pytest.mark.parametrize("payload,outcome", [(b"\x00raw", eb.OUTCOME_ARTIFACT), (b"other", eb.OUTCOME_ARTIFACT_FAILED)])
+@pytest.mark.parametrize("short", [0, 1])
+def test_a_record_payload_answer_is_checked_against_the_record(payload, outcome, short):
+    """The payload is no JSON object; a size its checkpoint does not commit fails."""
+    def answer(sent, plain, header):
+        size = read_checkpoint(dict(plain.verification)["cll-checkpoint"]).tree_size + short
+        return eb.Message(er.sign_envelope(
+            sent.octets, plain.subject, plain.anchor_digest, payload, signer=EvidenceSigner(KEY), issued_at=plain.issued_at,
+            derivation=er.DERIVATION_RECORD_PAYLOAD, freshness=size,
+            verification=[("record-preimage", plain.artifact), ("record-header", header), *plain.verification]).encode())
+    statement = exchanged(LOG_FORMAT_NEW, answer, derivation=er.DERIVATION_RECORD_PAYLOAD)
+    assert statement["outcome"] == (eb.OUTCOME_ARTIFACT_FAILED if short else outcome), statement
+    assert "not_checked" not in statement

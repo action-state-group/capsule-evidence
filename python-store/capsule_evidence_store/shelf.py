@@ -397,6 +397,11 @@ class SqliteSubstrate(CLLSubstrate):
         self._sync()
         self._latest = self._stored_checkpoint()
 
+    def continue_in(self, log_format: str) -> None:
+        """Nothing to take: the durable log shows its own format in its first
+        leaf, and one with no leaf has signed nothing, so its runners start it
+        in the format it was opened with."""
+
     @classmethod
     def open(cls, path: str, log_id: str, checkpoint_key: Signer, witness_ids: Sequence[str] = (),
              provision: bool = True) -> SqliteSubstrate:
