@@ -10,10 +10,12 @@
 // The API listing is syntactic. It reads every non-test file whatever its build
 // tags, skips package main, and skips directories named internal, testdata or
 // vendor and nested modules. A struct is listed with its exported fields and
-// their tags, an interface with all its methods, and a constant with the
-// expression that sets it. It does not resolve types, so a change that keeps the
-// same text but changes its meaning (a renamed alias target, a moved iota) is
-// not seen: the reviewer still reads the diff.
+// their tags, an interface with all its methods, a method with its kind of
+// receiver, a constant with the expression that sets it (and its iota), and a
+// variable with its type or what its value says of it. "wire" lines list tagged
+// structs wherever they are declared and custom marshallers. It does not resolve types, so a change that keeps the
+// same text but changes its meaning (a renamed alias target, a constant another one is
+// built from) is not seen: the reviewer still reads the diff.
 package main
 
 import (
@@ -104,7 +106,9 @@ func apiSurface(root string) ([]string, error) {
 	sort.Strings(out)
 	uniq := out[:0]
 	for i, l := range out {
-		if i == 0 || l != out[i-1] {
+		// Wire shapes are counted, not merged: two equal ones are two, and
+		// changing one of them must show.
+		if i == 0 || l != out[i-1] || strings.Contains(l, "\twire\t") {
 			uniq = append(uniq, l)
 		}
 	}
@@ -126,18 +130,31 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 				if !ast.IsExported(base) {
 					continue
 				}
-				add("method", base+"."+d.Name.Name, render(fset, d.Type))
+				sig := render(fset, d.Type)
+				if _, ptr := d.Recv.List[0].Type.(*ast.StarExpr); ptr {
+					sig = "pointer receiver: " + sig
+				}
+				add("method", base+"."+d.Name.Name, sig)
 				continue
 			}
 			add("func", d.Name.Name, render(fset, d.Type))
 		case *ast.GenDecl:
-			for _, spec := range d.Specs {
+			// A constant with no value repeats the previous expression, and
+			// iota in it is the line's index in the block.
+			var constType, constValues = "", []ast.Expr(nil)
+			for index, spec := range d.Specs {
 				switch s := spec.(type) {
 				case *ast.TypeSpec:
 					if s.Name.IsExported() {
 						add("type", s.Name.Name, typeSig(fset, s))
 					}
 				case *ast.ValueSpec:
+					if d.Tok == token.CONST && len(s.Values) > 0 {
+						constValues, constType = s.Values, ""
+						if s.Type != nil {
+							constType = render(fset, s.Type)
+						}
+					}
 					kind := "var"
 					if d.Tok == token.CONST {
 						kind = "const"
@@ -151,11 +168,19 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 							sig = render(fset, s.Type)
 						}
 						if d.Tok == token.CONST {
-							if i < len(s.Values) {
-								sig += " = " + render(fset, s.Values[i])
-							} else {
-								sig += " = (implicit)"
+							sig = constType
+							if i < len(constValues) {
+								sig += " = " + render(fset, constValues[i])
+								if usesIota(constValues[i]) {
+									sig += fmt.Sprintf(" (iota %d)", index)
+								}
 							}
+						} else if s.Type == nil && len(s.Values) > 0 {
+							v := s.Values[0]
+							if i < len(s.Values) {
+								v = s.Values[i]
+							}
+							sig = fmt.Sprintf("inferred %d %s", min(i, len(s.Names)-len(s.Values)), inferred(fset, v))
 						}
 						add(kind, n.Name, strings.TrimSpace(sig))
 					}
@@ -163,6 +188,119 @@ func collect(fset *token.FileSet, pkg string, f *ast.File, out *[]string) {
 			}
 		}
 	}
+	collectWire(fset, f, add)
+}
+
+// inferred is what an expression says about the type of a variable declared
+// without one: a literal's kind, a composite's type, a called function. A value
+// changed inside the same shape (an error's text) is not a change of the API.
+func inferred(fset *token.FileSet, e ast.Expr) string {
+	switch v := e.(type) {
+	case *ast.BasicLit:
+		return v.Kind.String()
+	case *ast.CompositeLit:
+		if v.Type == nil {
+			return render(fset, v)
+		}
+		return render(fset, v.Type)
+	case *ast.UnaryExpr:
+		return v.Op.String() + inferred(fset, v.X)
+	case *ast.CallExpr:
+		return render(fset, v.Fun) + "()"
+	case *ast.FuncLit:
+		return render(fset, v.Type)
+	case *ast.ParenExpr:
+		return inferred(fset, v.X)
+	}
+	return render(fset, e)
+}
+
+func usesIota(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == "iota" {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// collectWire records what reaches the wire outside the exported API: every
+// struct with a json or cbor tag wherever it is declared (unexported, local to a
+// function or anonymous), and the body of every custom marshaller. A field a
+// marshaller's helper writes is not seen.
+func collectWire(fset *token.FileSet, f *ast.File, add func(kind, name, sig string)) {
+	for _, decl := range f.Decls {
+		name := ""
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			name = d.Name.Name
+			if d.Recv != nil && len(d.Recv.List) > 0 {
+				name = baseName(d.Recv.List[0].Type) + "." + name
+				switch d.Name.Name {
+				case "MarshalJSON", "MarshalCBOR", "MarshalText", "MarshalBinary":
+					if d.Body != nil {
+						add("wire", name, render(fset, d.Body))
+					}
+				}
+			}
+		case *ast.GenDecl:
+			if len(d.Specs) > 0 {
+				switch s := d.Specs[0].(type) {
+				case *ast.TypeSpec:
+					name = s.Name.Name
+				case *ast.ValueSpec:
+					name = s.Names[0].Name
+				}
+			}
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			switch t := n.(type) {
+			case *ast.TypeSpec:
+				name = t.Name.Name
+			case *ast.StructType:
+				if wireTagged(t) {
+					add("wire", name, render(fset, wireStruct(t)))
+				}
+			}
+			return true
+		})
+	}
+}
+
+func wireTagged(st *ast.StructType) bool {
+	if st.Fields == nil {
+		return false
+	}
+	for _, f := range st.Fields.List {
+		if f.Tag != nil && (strings.Contains(f.Tag.Value, `json:"`) || strings.Contains(f.Tag.Value, `cbor:"`)) {
+			return true
+		}
+	}
+	return false
+}
+
+// wireStruct keeps what an encoder reads: exported fields, embedded types and
+// their tags.
+func wireStruct(st *ast.StructType) *ast.StructType {
+	fl := &ast.FieldList{}
+	for _, f := range st.Fields.List {
+		if len(f.Names) == 0 {
+			fl.List = append(fl.List, &ast.Field{Type: f.Type, Tag: f.Tag})
+			continue
+		}
+		var names []*ast.Ident
+		for _, n := range f.Names {
+			if n.IsExported() {
+				names = append(names, ast.NewIdent(n.Name))
+			}
+		}
+		if len(names) > 0 {
+			fl.List = append(fl.List, &ast.Field{Names: names, Type: f.Type, Tag: f.Tag})
+		}
+	}
+	return &ast.StructType{Fields: fl}
 }
 
 func typeSig(fset *token.FileSet, s *ast.TypeSpec) string {

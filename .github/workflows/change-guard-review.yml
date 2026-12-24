@@ -4,7 +4,7 @@
 # workflow starts the change guard's run for that commit again, so that the
 # decision is always made after the review.
 #
-# It runs nothing from the pull request. The script comes from the base branch,
+# It runs nothing from the pull request. The script comes from the default branch,
 # and all it does is stop and start a run of change-guard.yml, which is what the
 # actions permission is for.
 #
@@ -34,6 +34,7 @@ jobs:
     # change its decision: a plain comment cannot.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
       (github.event.action == 'dismissed' || github.event.review.state == 'approved' ||
        github.event.review.state == 'changes_requested') &&
       (startsWith(github.event.pull_request.head.ref, 'harden/') ||
@@ -48,7 +49,7 @@ jobs:
       - name: Checkout base (provides the script; nothing from the pull request runs)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.ref }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Start the change guard's run for this commit again

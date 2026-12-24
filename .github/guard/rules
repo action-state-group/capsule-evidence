@@ -23,6 +23,12 @@ sealed ^go/vectors/testdata/
 sealed ^capsulectl/cli/testdata/
 sealed (^|/)SHA256SUMS$
 sealed ^docs/schemas/
+sealed ^go/store/schemas/
+sealed ^capsulectl/schemas/
+sealed ^go/artifact/artifacttest/vectors\.json$
+sealed ^adapters/buzz/(tests/vectors|fixtures/nip01-vectors)/
+sealed ^go/store/adapter/(acp|ucp)/schema/
+sealed (^|/)\.gitattributes$
 sealed (^|/)schema\.sql$
 sealed ^witnesses\.json$
 sealed ^release-set(\.pin|-pins\.json)$

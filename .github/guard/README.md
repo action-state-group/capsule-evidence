@@ -18,7 +18,7 @@ prints one line per finding.
 It fails on:
 
 - any change to a sealed path: the pinned vector sets, the schemas, the
-  licence files, the other languages' trees;
+  licence files, the other languages' trees, a `.gitattributes`;
 - a change to, or the deletion of, an existing file under a `testdata`
   directory (a new file may be added);
 - a deleted `_test.go` file, or fewer `Test` functions in a module than before;
@@ -26,11 +26,13 @@ It fails on:
 - a `go.mod` whose `go` line, `toolchain` line, direct requirements or `replace`
   lines changed, or whose requirement moved from a tagged version to a
   pseudo-version;
-- an exported Go identifier that was removed or whose signature changed, a
-  changed struct tag on an exported field, or a changed value of an exported
-  constant;
-- a new exported func, type or var in `go/store` without a row in
-  `docs/store/PORT-PARITY.tsv`.
+- an exported Go identifier that was removed or whose signature changed (a
+  method's kind of receiver and an exported variable's type included), a changed
+  struct tag on an exported field, or a changed value of an exported constant;
+- a changed `json` or `cbor` shape of any struct, unexported or local ones
+  included, or a changed custom marshaller;
+- a new exported func, type or var in `go/store` without an added row naming
+  it in `docs/store/PORT-PARITY.tsv`.
 
 It lists for review:
 
@@ -58,7 +60,20 @@ count. A reviewer whose latest review requests changes blocks the pull request.
 `.github/change_guard.py` makes this decision. The same job then waits for
 every other check on the commit and fails if one of them failed, so requiring
 the one status check `change guard` on `main` is enough to let a clean pull
-request merge by itself.
+request merge by itself. Set the required check's source to GitHub Actions in
+the branch rule, so that no other app's check of the same name counts.
+
+A pull request the guard applies to must be against the default branch; against
+any other it fails, and the guard, rules and script always come from the default
+branch.
+
+The wait stops at the first failed check, and only a review starts the job
+again: after a rerun of the failed check passes, run the `change guard` job
+again from the pull request's checks.
+
+A guarded pull request from a fork cannot pass: `leak-lint` fails on a fork,
+which gets no secret, and the wait fails with it. A maintainer recreates it on a
+branch of this repository.
 
 After an approval, a request for changes or a dismissal, the Change guard
 review workflow starts the job again, so the decision is made after the
@@ -68,7 +83,7 @@ again from the pull request's checks.
 ## What a pull request can and cannot change
 
 The guard, the rules, the script that decides and `MAINTAINERS.md` are read
-from the base branch, so a pull request cannot change them for its own run.
+from the default branch, so a pull request cannot change them for its own run.
 Its own files are checked out to be read and are never built or run. The job's
 token can only read, and it uses no secret.
 
@@ -82,7 +97,9 @@ shows in review, and the guard lists it.
 ## Limits
 
 - The guard reads syntax, not types, and it does not run tests. It does not see
-  an assertion made weaker inside a test that still exists. Review is for that.
+  an assertion made weaker inside a test that still exists, a field that a
+  marshaller's helper function writes, or a constant changed through another
+  constant. Review is for that.
 - It waits for the checks that have started. A workflow that GitHub starts
   more than two minutes late, after every other check has passed, is not
   waited for; its result still shows on the commit and on `main`.

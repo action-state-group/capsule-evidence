@@ -335,7 +335,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "verdict":
         try:
-            failures, review_items = classify(args.guard_output.read_text(encoding="utf-8"))
+            # A detail line cut at a byte count can end inside a character: replace it,
+            # or the verdict could never be given.
+            failures, review_items = classify(args.guard_output.read_text(encoding="utf-8", errors="replace"))
             maintainers = maintainers_of(args.maintainers.read_text(encoding="utf-8"))
             if not maintainers:
                 raise ValueError(f"{args.maintainers} links no maintainer handle")

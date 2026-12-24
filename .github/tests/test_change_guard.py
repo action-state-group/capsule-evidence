@@ -9,6 +9,7 @@ with a rules file that uses every kind of rule.
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -427,6 +428,17 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertIn("did not finish", p.stderr)
 
+    def test_a_line_cut_inside_a_character_can_still_be_decided(self):
+        (self.tmp / "guard.out").write_bytes(b"REVIEW  skip added: \xc3\nGUARD: PASS (1 items for review)\n")
+        (self.tmp / "reviews.jsonl").write_text(json.dumps(review("someone", "APPROVED")), encoding="utf-8")
+        p = subprocess.run(
+            [sys.executable, str(SCRIPT), "verdict", "--guard-output", str(self.tmp / "guard.out"),
+             "--reviews", str(self.tmp / "reviews.jsonl"), "--author", "builder", "--head-sha", HEAD,
+             "--maintainers", str(self.tmp / "MAINTAINERS.md")],
+            capture_output=True,
+        )
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
     def test_a_maintainers_file_with_no_handle_cannot_be_decided(self):
         (self.tmp / "MAINTAINERS.md").write_text("nobody\n", encoding="utf-8")
         self.assertEqual(self.verdict("GUARD: PASS (0 items for review)\n").returncode, 2)
@@ -506,6 +518,39 @@ class CommandLineTests(unittest.TestCase):
             capture_output=True, text=True, env=env,
         )
         self.assertEqual(p.returncode, 2)
+
+
+class SealedPathsTests(unittest.TestCase):
+    def test_the_rules_seal_the_schemas_and_pinned_vectors(self):
+        sealed = [line.split()[1] for line in (ROOT / ".github/guard/rules").read_text().splitlines() if line.startswith("sealed ")]
+        for path in (
+            "go/store/schemas/record-header.schema.json", "capsulectl/schemas/check-plugin-vectors/a.json",
+            "go/artifact/artifacttest/vectors.json", "adapters/buzz/tests/vectors/a.json",
+            "adapters/buzz/fixtures/nip01-vectors/a.json", "go/store/adapter/acp/schema/schema.delegate_payment.json",
+            "go/store/adapter/ucp/schema/v2026-08-25/a.json", ".gitattributes", "go/.gitattributes",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(any(re.search(pattern, path) for pattern in sealed))
+
+
+class WorkflowTests(unittest.TestCase):
+    """What a pull request against another branch may not do: bring the guard that judges it."""
+
+    def read(self, name):
+        return (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+
+    def test_the_guard_comes_from_the_default_branch_and_any_other_base_fails(self):
+        text = self.read("change-guard.yml")
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", text)
+        self.assertNotIn("ref: ${{ github.event.pull_request.base.ref }}", text)
+        self.assertIn('if [ "$BASE_REF" != "$DEFAULT_BRANCH" ]; then', text)
+        self.assertIn("types: [opened, synchronize, reopened, edited, ready_for_review]", text)
+
+    def test_the_rerun_takes_its_script_from_the_default_branch_only(self):
+        text = self.read("change-guard-review.yml")
+        self.assertIn("ref: ${{ github.event.repository.default_branch }}", text)
+        self.assertNotIn("ref: ${{ github.event.pull_request.base.ref }}", text)
+        self.assertIn("github.event.pull_request.base.ref == github.event.repository.default_branch", text)
 
 
 RULES = """\
@@ -646,7 +691,7 @@ class GuardScriptTests(unittest.TestCase):
         self.append("docs/PARITY.tsv", "New\n")
         failures, reviews = self.guard()
         self.assertEqual(failures, [])
-        self.assertTrue(any("new exported identifiers, with a change to docs/PARITY.tsv" in r for r in reviews))
+        self.assertTrue(any("new exported identifiers, with their rows in docs/PARITY.tsv" in r for r in reviews))
 
     def test_a_deleted_test_fails(self):
         (self.repo / "m/lib_test.go").unlink()
@@ -685,6 +730,88 @@ class GuardScriptTests(unittest.TestCase):
         self.assertEqual(reviews, ["m/go.mod: example.test/dep v1.2.0 -> v1.3.0"])
         self.write("m/go.mod", go_mod.replace("v1.2.0", "v1.2.1-0.20260101000000-abcdefabcdef"))
         self.assert_fails_on("example.test/dep moved from the tag v1.2.0 to the pseudo-version")
+
+    # One test per way round the guard that review found (capsule-evidence#1165).
+
+    def commit(self, message="more"):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        self.base = self.git("rev-parse", "HEAD")
+
+    def test_gitattributes_cannot_hide_an_added_line(self):
+        self.write(".gitattributes", "*.go -diff\n")
+        self.append("m/lib.go", "\nvar _ = 1 //nolint:unused\n")
+        self.assert_fails_on("lint suppression added in m/lib.go")
+
+    def test_a_value_receiver_made_a_pointer_receiver_is_a_change(self):
+        self.append("m/lib.go", "\nfunc (o Options) Label() string { return o.Name }\n")
+        self.commit()
+        self.write("m/lib.go", (self.repo / "m/lib.go").read_text().replace("(o Options)", "(o *Options)"))
+        self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_a_variable_without_a_written_type_that_changes_type_is_a_change(self):
+        self.append("m/lib.go", '\nvar Names = []string{"a"}\n\nvar ErrNo = errorString("no")\n\ntype errorString string\n')
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        self.write("m/lib.go", lib.replace('errorString("no")', 'errorString("none")').replace('{"a"}', '{"b"}'))
+        self.assert_clean()
+        self.write("m/lib.go", lib.replace('[]string{"a"}', '[1]string{"a"}'))
+        self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_a_tag_of_an_unexported_or_local_wire_struct_is_compared(self):
+        self.append("m/lib.go", '\ntype wire struct {\n\tID string `json:"id"`\n}\n'
+                    '\nfunc encode() any {\n\ttype local struct {\n\t\tN int `json:"n"`\n\t}\n\treturn local{}\n}\n'
+                    '\nvar _ = []any{wire{}, encode}\n')
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        for old, new in (('`json:"id"`', '`json:"ident"`'), ('`json:"n"`', '`json:"count"`')):
+            with self.subTest(old=old):
+                self.write("m/lib.go", lib.replace(old, new))
+                self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_one_of_two_equal_wire_shapes_that_changes_is_a_change(self):
+        shape = '\nfunc f%d() any {\n\treturn struct {\n\t\tN int `json:"n"`\n\t}{}\n}\n'
+        self.append("m/lib.go", "\ntype T struct{}\n\nvar _ = []any{f1, f2}\n" + shape % 1 + shape % 2)
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        self.write("m/lib.go", lib.replace('`json:"n"`', '`json:"m"`', 1))
+        self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_a_custom_marshaller_that_writes_something_else_is_a_change(self):
+        body = '\nfunc (o Options) MarshalJSON() ([]byte, error) { return []byte(`{"name":1}`), nil }\n'
+        self.append("m/lib.go", body)
+        self.commit()
+        self.write("m/lib.go", (self.repo / "m/lib.go").read_text().replace('{"name":1}', '{"label":1}'))
+        self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_a_constant_inserted_before_an_implicit_one_is_a_change(self):
+        self.append("m/lib.go", "\nconst (\n\tA = iota\n\tB\n)\n")
+        self.commit()
+        lib = (self.repo / "m/lib.go").read_text()
+        self.write("m/lib.go", lib.replace("\tA = iota\n", "\tA = iota\n\tmid\n"))
+        self.assert_fails_on("exported identifiers removed or changed")
+
+    def test_a_quote_or_a_tab_in_a_name_does_not_escape_the_sealed_paths(self):
+        for name in ('vectors/a"b.json', "vectors/a\\b.json", "vectors/a\tb.json"):
+            with self.subTest(name=name):
+                self.write(name, "{}\n")
+                self.assert_fails_on("sealed path changed (A): vectors/")
+                self.git("add", "-A")
+                self.assert_fails_on("sealed path changed (A): vectors/")
+                self.git("reset", "-q")
+                (self.repo / name).unlink()
+
+    def test_a_parity_table_changed_without_the_name_is_not_a_row_for_it(self):
+        self.append("m/lib.go", "\n// New is new.\nfunc New() int { return 1 }\n")
+        self.append("docs/PARITY.tsv", "something else\n")
+        self.assert_fails_on("new exported identifiers without a row in docs/PARITY.tsv: New")
+
+    def test_tests_under_testdata_or_a_nested_module_hide_no_deleted_test(self):
+        self.write("m/lib_test.go", 'package m\n')
+        for where in ("m/testdata/x_test.go", "m/nested/x_test.go", "m/_x/x_test.go"):
+            self.write(where, "package x\n\nfunc TestDummy(t *testing.T) {}\n")
+        self.write("m/nested/go.mod", "module example.test/nested\n\ngo 1.21\n")
+        self.assert_fails_on("fewer Test functions than at the base (0 < 1)")
 
     def test_a_base_it_cannot_find_is_an_error_not_a_pass(self):
         p = subprocess.run(

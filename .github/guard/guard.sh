@@ -25,7 +25,7 @@
 # Exit status: 0 no failure, 1 at least one failure, 2 it could not run.
 # It writes nothing in REPO_DIR. Needs bash, git, go, awk, grep, comm, sort, tar.
 #
-# .github/workflows/change-guard.yml runs the base branch's copy of this script
+# .github/workflows/change-guard.yml runs the default branch's copy of this script
 # and of the rules on pull requests from harden/ branches, so a pull request
 # cannot change either for its own run. .github/guard/README.md says what
 # follows from the result. To run it on a working tree:
@@ -84,9 +84,15 @@ matches() { # KIND PATH: whether PATH matches one of KIND's patterns
 }
 
 # ---- changed paths ----------------------------------------------------------
+# Names are read NUL-separated: git quotes a name with a quote, a backslash, a
+# tab or a newline, and a quoted name matches no anchored rule. A tab or newline
+# in a name is written here as "?", which keeps one path on one line.
+one_line() { local p=${1//$'\t'/?}; printf '%s\t%s\n' "$2" "${p//$'\n'/?}"; }
+git -C "$repo" diff -z --name-status --no-renames --no-ext-diff "$mb" > "$tmp/changed.z"
+git -C "$repo" ls-files -z --others --exclude-standard > "$tmp/others.z"
 {
-  git -C "$repo" -c core.quotePath=false diff --name-status --no-renames "$mb"
-  git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard | awk '{ print "A\t" $0 }'
+  while IFS= read -r -d '' st && IFS= read -r -d '' p; do one_line "$p" "$st"; done < "$tmp/changed.z"
+  while IFS= read -r -d '' p; do one_line "$p" A; done < "$tmp/others.z"
 } > "$tmp/changed"
 echo "changed paths: $(wc -l < "$tmp/changed" | tr -d ' ')"
 
@@ -113,9 +119,13 @@ done < "$tmp/changed"
 
 # ---- added lines: suppressions and skips ------------------------------------
 {
-  git -C "$repo" diff -U0 --no-renames "$mb" -- '*.go' | awk '
-    /^\+\+\+ / { f = substr($0, 7); next }
-    /^\+/ { print f "\t" substr($0, 2) }'
+  # --text, --no-textconv: a .gitattributes that marks Go files as binary or
+  # gives them a filter must not hide their added lines.
+  git -C "$repo" -c core.quotePath=false diff -U0 --no-renames --text --no-ext-diff --no-textconv "$mb" -- '*.go' | awk '
+    /^diff --git / { hunk = 0; next }
+    !hunk && /^\+\+\+ / { f = substr($0, 7); next }
+    /^@@ / { hunk = 1; next }
+    hunk && /^\+/ { print f "\t" substr($0, 2) }'
   git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard -- '*.go' | while IFS= read -r f; do
     awk -v f="$f" '{ print f "\t" $0 }' "$repo/$f"
   done
@@ -128,7 +138,14 @@ while IFS="$(printf '\t')" read -r f line; do
 done < <(grep -E "$(printf '\t')(.*[^A-Za-z0-9_])?[tb]\.Skip(f|Now)?\(" "$tmp/added" || true)
 
 # ---- modules ----------------------------------------------------------------
-count_tests() { { grep -rhoE '^func Test[A-Za-z0-9_]*\(' --include='*_test.go' "$1" 2> /dev/null || true; } | wc -l | tr -d ' '; }
+# The Test functions `go test ./...` would run in the module at $1: none under
+# testdata, vendor, a name starting with "." or "_", or a nested module.
+count_tests() {
+  local root=$1
+  find "$root" -mindepth 1 \( -type d \( -name testdata -o -name vendor -o -name '.*' -o -name '_*' -o -exec test -f '{}/go.mod' \; \) -prune \) -o \
+    -type f -name '*_test.go' ! -name '_*' ! -name '.*' -exec cat '{}' + |
+    { grep -cE '^func Test[A-Za-z0-9_]*\(' || true; }
+}
 mkdir "$tmp/base"
 while IFS= read -r dir; do
   [ -n "$dir" ] || continue
@@ -203,10 +220,16 @@ while IFS= read -r dir; do
         awk -F '\t' -v p="$rel" -v n="$n" '$1 == p && $3 == n { found = 1 } END { exit !found }' "$tmp/$key.api.base" || printf '%s ' "$n"
       done)
     if [ -n "$new" ]; then
-      if awk -F '\t' -v p="$parity" '$2 == p { found = 1 } END { exit !found }' "$tmp/changed"; then
-        say_review "$pkgdir: new exported identifiers, with a change to $parity: $new"
+      # Each new name needs its own added row: a change elsewhere in the table says nothing about it.
+      git -C "$repo" diff -U0 --text --no-ext-diff --no-textconv "$mb" -- "$parity" | grep '^+' | grep -v '^+++' > "$tmp/rows" || true
+      missing=""
+      for n in $new; do
+        grep -Fwq -- "$n" "$tmp/rows" || missing="$missing$n "
+      done
+      if [ -z "$missing" ]; then
+        say_review "$pkgdir: new exported identifiers, with their rows in $parity: $new"
       else
-        say_fail "$pkgdir: new exported identifiers without a row in $parity: $new"
+        say_fail "$pkgdir: new exported identifiers without a row in $parity: $missing"
       fi
     fi
   done < "$tmp/rules.noexport"
