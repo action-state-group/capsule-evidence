@@ -166,6 +166,13 @@ jobs:
           pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python"
           python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule main', d['vcs_info']['commit_id'])"
 
+      - name: install checkpointed-local-log from main (the store core needs its leaf formats, which no release has yet; the commit is printed)
+        working-directory: .
+        run: |
+          pip uninstall -y checkpointed-local-log
+          pip install --upgrade "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@main#subdirectory=python"
+          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('checkpointed-local-log').read_text('direct_url.json')); print('checkpointed-local-log main', d['vcs_info']['commit_id'])"
+
       - name: ruff
         working-directory: .
         run: python -m ruff check --config python-store/pyproject.toml python-store
@@ -180,7 +187,8 @@ jobs:
           pip install build
           python -m build --wheel --outdir "$RUNNER_TEMP/store-dist" python-store
           python -m venv "$RUNNER_TEMP/store-venv"
-          "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl
+          "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl \
+            "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@main#subdirectory=python"
           "$RUNNER_TEMP/store-venv/bin/python" -c "import capsule_evidence_store"
 
   # seal_eval_log drives a real inspect_ai eval; its tests importorskip the

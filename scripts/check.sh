@@ -603,8 +603,8 @@ if has 'go*' || has 'python:*' || has 'store:*' || has inspect_ai || has extras 
 fi
 if has interop; then cll=$(checkout_head checkpointed-local-log https://github.com/action-state-group/checkpointed-local-log.git); fi
 # capsulectl's Go/Python agreement tests run against cll's python at its main
-# (capsulectl/scripts/python-verifiers.sh).
-if has capsulectl; then cll_main=$(checkout_main checkpointed-local-log); fi
+# (capsulectl/scripts/python-verifiers.sh), and so do the store core's tests.
+if has capsulectl || has 'store:*'; then cll_main=$(checkout_main checkpointed-local-log); fi
 if has 'ts:22'; then node_home 22 > /dev/null; fi
 if has 'ts:24' || has interop || has interlock; then node_home 24 > /dev/null; fi
 if ((shared_mysql)); then
@@ -808,13 +808,17 @@ ts_test() {
 
 # python.yml store, for one Python version.
 python_store() {
-  local py aac
+  local py aac cll_dir
   py=$(venv "store$1" "$1")
   cd "$repo"
   "$py/bin/pip" install -q -e ./python -e "./python-store[test]" ruff
   aac=$(aac_export)
   "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
   echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  cll_dir=$(mktemp -d "$tmp/cll.XXXXXX")
+  export_checkout "$cll_main" "$cll_dir/src"
+  "$py/bin/pip" install -q --upgrade "$cll_dir/src/python"
+  echo "used  python: action-state-group/checkpointed-local-log main $(git -C "$cll_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -m ruff check --config python-store/pyproject.toml python-store
   (cd python-store && env ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q)
 }

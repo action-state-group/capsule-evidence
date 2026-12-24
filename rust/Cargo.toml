@@ -1,3 +1,10 @@
 [workspace]
 resolver = "2"
 members = ["capsule-emit", "capsule-emit-artifact", "capsule-emit-store", "capsule-emit-store-interop"]
+
+# evidence-interop/3 and the log format it reads are on main and not released
+# yet. The crates' own requirements stay; a release raises them and drops this.
+[patch.crates-io]
+agent-action-capsule = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
+evidence-request = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
+checkpointed-local-log = { git = "https://github.com/action-state-group/checkpointed-local-log.git", rev = "8d598b883b6711c662a5f6b1d26c31188d434be4" }
