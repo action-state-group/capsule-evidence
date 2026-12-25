@@ -205,24 +205,18 @@ func (s *A2AServer) AgentCard() []byte {
 	return mcpMarshal(card)
 }
 
-// Handle answers one JSON-RPC message received over A2A.
-//
-// authenticated is the requester identity the host's transport established
-// through the A2A security scheme it enforces, exactly as for
-// RespondOptions.AuthenticatedRequester, or "" when the caller is not
-// authenticated. It is the only identity Respond sees. Nothing inside the
-// message is ever read as one: not the Agent Card the client presents or
-// claims, not the Message or request metadata, messageId, contextId, tenant
-// or extensions, not the JSON-RPC id. As in Respond, authentication decides
-// whether a subject is answered, never what is answered (profile §11.4.1
-// rule 5).
-//
-// Every reply, envelope or refusal, is a completed Task holding one Artifact
-// with the extension URI and one raw Part of the request's media type (P-39).
-// Anything that is not a request under §11.4.4 gets a JSON-RPC or A2A error,
-// which is a transport condition and never a refusal.
-func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated string) A2AResponse {
-	if len(req.Body) > s.maxMessage() {
+type a2aHandler struct {
+	maxMessage      int
+	extURI          string
+	notActivatedMsg string
+	badMessageMsg   string
+	badModeMsg      string
+	allowEmptyModes bool
+	parse           func(map[string]any) (mediaType string, run func() (map[string]any, error), code int)
+}
+
+func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
+	if len(req.Body) > h.maxMessage {
 		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "message too large", nil)}
 	}
 	root, err := evidencerequest.DecodeJSON(req.Body)
@@ -273,29 +267,20 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 	default:
 		return fail(mcpMethodNotFound, "method not found", nil)
 	}
-	// The exchange is opted into per request: the client activates the
-	// extension in A2A-Extensions (P-38). Without it there is no request
-	// under this profile to answer.
-	if !slices.Contains(req.Extensions, A2AExtensionURI) {
-		return fail(mcpInvalidParams, "the evidence request extension is not activated in A2A-Extensions", nil)
+	if !slices.Contains(req.Extensions, h.extURI) {
+		return fail(mcpInvalidParams, h.notActivatedMsg, nil)
 	}
 	message, ok := params["message"].(map[string]any)
 	if !ok {
 		return fail(mcpInvalidParams, "params has no message", nil)
 	}
 	if _, continues := message["taskId"]; continues {
-		// A request starts its own task (P-38); a follow-up carries no
-		// request octets, and no task is kept to continue.
 		return fail(a2aTaskNotFound, "task not found", nil)
 	}
-	request, code := a2aRequestMessage(message)
+	mediaType, run, code := h.parse(message)
 	if code != 0 {
-		// Not a request under §11.4.4: no request octets, so no request
-		// digest for a reply to bind. Never an envelope or a refusal.
-		return fail(code, "the message is not an evidence request under the extension", nil)
+		return fail(code, h.badMessageMsg, nil)
 	}
-	// configuration and metadata are carriage (rule 4). Of the
-	// configuration, only what would stop the reply being delivered is read.
 	if configuration, present := params["configuration"]; present {
 		c, ok := configuration.(map[string]any)
 		if !ok {
@@ -309,17 +294,13 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 			if !ok {
 				return fail(mcpInvalidParams, "acceptedOutputModes is not an array", nil)
 			}
-			// The reply is in the request's encoding (rule 3) and nothing
-			// else; a client that will not accept it gets no reply.
-			if len(list) > 0 && !slices.Contains(list, any(request.MediaType)) {
-				return fail(a2aContentTypeNotSupported, "the reply is only in the request's media type", nil)
+			if (!h.allowEmptyModes || len(list) > 0) && !slices.Contains(list, any(mediaType)) {
+				return fail(a2aContentTypeNotSupported, h.badModeMsg, nil)
 			}
 		}
 	}
-	reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
+	part, err := run()
 	if err != nil {
-		// The responder sends no reply; to the requester this is a transport
-		// condition (ER §4.4), never a refusal.
 		return fail(mcpInternalError, "internal error", nil)
 	}
 	contextID, _ := message["contextId"].(string)
@@ -332,17 +313,74 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 		"status":    map[string]any{"state": a2aTaskStateCompleted},
 		"artifacts": []any{map[string]any{
 			"artifactId": a2aIdentifier(),
-			"extensions": []any{A2AExtensionURI},
-			"parts": []any{map[string]any{
-				"raw":       base64.StdEncoding.EncodeToString(reply.Octets),
-				"mediaType": reply.MediaType,
-			}},
+			"extensions": []any{h.extURI},
+			"parts":      []any{part},
 		}},
 	}
 	return A2AResponse{
 		Body:       mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"task": task}}),
-		Extensions: []string{A2AExtensionURI},
+		Extensions: []string{h.extURI},
 	}
+}
+
+func a2aSinglePart(message map[string]any, extURI, contentField string) (map[string]any, bool) {
+	extensions, _ := message["extensions"].([]any)
+	parts, _ := message["parts"].([]any)
+	if message["role"] != a2aRoleUser || !slices.Contains(extensions, any(extURI)) || len(parts) != 1 {
+		return nil, false
+	}
+	part, ok := parts[0].(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	for _, other := range []string{"text", "url", "data", "raw"} {
+		if other != contentField {
+			if _, present := part[other]; present {
+				return nil, false
+			}
+		}
+	}
+	return part, true
+}
+
+// Handle answers one JSON-RPC message received over A2A.
+//
+// authenticated is the requester identity the host's transport established
+// through the A2A security scheme it enforces, exactly as for
+// RespondOptions.AuthenticatedRequester, or "" when the caller is not
+// authenticated. It is the only identity Respond sees. Nothing inside the
+// message is ever read as one: not the Agent Card the client presents or
+// claims, not the Message or request metadata, messageId, contextId, tenant
+// or extensions, not the JSON-RPC id. As in Respond, authentication decides
+// whether a subject is answered, never what is answered (profile §11.4.1
+// rule 5).
+//
+// Every reply, envelope or refusal, is a completed Task holding one Artifact
+// with the extension URI and one raw Part of the request's media type (P-39).
+// Anything that is not a request under §11.4.4 gets a JSON-RPC or A2A error,
+// which is a transport condition and never a refusal.
+func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated string) A2AResponse {
+	return handleA2A(req, a2aHandler{
+		maxMessage:      s.maxMessage(),
+		extURI:          A2AExtensionURI,
+		notActivatedMsg: "the evidence request extension is not activated in A2A-Extensions",
+		badMessageMsg:   "the message is not an evidence request under the extension",
+		badModeMsg:      "the reply is only in the request's media type",
+		allowEmptyModes: true,
+		parse: func(message map[string]any) (string, func() (map[string]any, error), int) {
+			request, code := a2aRequestMessage(message)
+			if code != 0 {
+				return "", nil, code
+			}
+			return request.MediaType, func() (map[string]any, error) {
+				reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"raw": base64.StdEncoding.EncodeToString(reply.Octets), "mediaType": reply.MediaType}, nil
+			}, 0
+		},
+	})
 }
 
 // a2aRequestMessage reads a SendMessage Message under §11.4.4 (P-38): role
@@ -351,19 +389,9 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 // decoded octets exactly; nothing is parsed or re-encoded here (profile
 // §11.4.1 rule 1). It returns the A2A error code for anything else.
 func a2aRequestMessage(message map[string]any) (Message, int) {
-	extensions, _ := message["extensions"].([]any)
-	parts, _ := message["parts"].([]any)
-	if message["role"] != a2aRoleUser || !slices.Contains(extensions, any(A2AExtensionURI)) || len(parts) != 1 {
-		return Message{}, mcpInvalidParams
-	}
-	part, ok := parts[0].(map[string]any)
+	part, ok := a2aSinglePart(message, A2AExtensionURI, "raw")
 	if !ok {
 		return Message{}, mcpInvalidParams
-	}
-	for _, other := range []string{"text", "url", "data"} {
-		if _, present := part[other]; present {
-			return Message{}, mcpInvalidParams // a Part holds one content
-		}
 	}
 	text, ok := part["raw"].(string)
 	if !ok {

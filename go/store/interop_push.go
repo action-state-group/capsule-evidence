@@ -330,108 +330,26 @@ func (s *Shelf) PushA2A() *PushA2AServer { return &PushA2AServer{shelf: s} }
 // Handle answers one JSON-RPC message received over A2A. It speaks the
 // methods of A2AServer.Handle; of those only SendMessage carries a push.
 func (p *PushA2AServer) Handle(ctx context.Context, req A2ARequest) A2AResponse {
-	if len(req.Body) > p.shelf.pushMaxMessage() {
-		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "message too large", nil)}
-	}
-	root, err := evidencerequest.DecodeJSON(req.Body)
-	if err != nil {
-		return A2AResponse{Body: mcpError(nil, mcpParseError, "parse error", nil)}
-	}
-	msg, ok := root.(map[string]any)
-	if !ok {
-		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "not a JSON-RPC request object", nil)}
-	}
-	rawID, hasID := msg["id"]
-	method, isMethod := msg["method"].(string)
-	if !hasID && isMethod {
-		return A2AResponse{}
-	}
-	id, ok := mcpRequestID(rawID)
-	if !ok || msg["jsonrpc"] != "2.0" || !isMethod {
-		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "invalid JSON-RPC request", nil)}
-	}
-	fail := func(code int, message string, data any) A2AResponse {
-		return A2AResponse{Body: mcpError(id, code, message, data)}
-	}
-	if req.Version != A2AProtocolVersion {
-		return fail(a2aVersionNotSupported, "unsupported A2A version",
-			map[string]any{"supported": []any{A2AProtocolVersion}, "requested": req.Version})
-	}
-	params := map[string]any{}
-	if v, present := msg["params"]; present {
-		if params, ok = v.(map[string]any); !ok {
-			return fail(mcpInvalidParams, "params is not an object", nil)
-		}
-	}
-	switch method {
-	case "SendMessage":
-	case "SendStreamingMessage", "SubscribeToTask", "GetExtendedAgentCard":
-		return fail(a2aUnsupportedOperation, "not supported by this agent", nil)
-	case "GetTask", "CancelTask":
-		return fail(a2aTaskNotFound, "task not found", nil)
-	case "ListTasks":
-		return A2AResponse{Body: mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{
-			"tasks": []any{}, "nextPageToken": "", "pageSize": 0, "totalSize": 0}})}
-	case "CreateTaskPushNotificationConfig", "GetTaskPushNotificationConfig",
-		"ListTaskPushNotificationConfigs", "DeleteTaskPushNotificationConfig":
-		return fail(a2aPushNotSupported, "push notifications are not supported", nil)
-	default:
-		return fail(mcpMethodNotFound, "method not found", nil)
-	}
-	if !slices.Contains(req.Extensions, A2APushExtensionURI) {
-		return fail(mcpInvalidParams, "the record push extension is not activated in A2A-Extensions", nil)
-	}
-	message, ok := params["message"].(map[string]any)
-	if !ok {
-		return fail(mcpInvalidParams, "params has no message", nil)
-	}
-	if _, continues := message["taskId"]; continues {
-		return fail(a2aTaskNotFound, "task not found", nil)
-	}
-	pushed, code := a2aPushMessage(message)
-	if code != 0 {
-		return fail(code, "the message is not a record push under the extension", nil)
-	}
-	if configuration, present := params["configuration"]; present {
-		c, ok := configuration.(map[string]any)
-		if !ok {
-			return fail(mcpInvalidParams, "configuration is not an object", nil)
-		}
-		if _, push := c["taskPushNotificationConfig"]; push {
-			return fail(a2aPushNotSupported, "push notifications are not supported", nil)
-		}
-		if modes, present := c["acceptedOutputModes"]; present {
-			list, ok := modes.([]any)
-			if !ok {
-				return fail(mcpInvalidParams, "acceptedOutputModes is not an array", nil)
+	return handleA2A(req, a2aHandler{
+		maxMessage:      p.shelf.pushMaxMessage(),
+		extURI:          A2APushExtensionURI,
+		notActivatedMsg: "the record push extension is not activated in A2A-Extensions",
+		badMessageMsg:   "the message is not a record push under the extension",
+		badModeMsg:      "the answer is only application/json",
+		parse: func(message map[string]any) (string, func() (map[string]any, error), int) {
+			pushed, code := a2aPushMessage(message)
+			if code != 0 {
+				return "", nil, code
 			}
-			if !slices.Contains(list, any(mediaTypeApplicationJSON)) {
-				return fail(a2aContentTypeNotSupported, "the answer is only application/json", nil)
-			}
-		}
-	}
-	answer, err := p.shelf.pushAnswer(ctx, pushed)
-	if err != nil {
-		return fail(mcpInternalError, "internal error", nil)
-	}
-	contextID, _ := message["contextId"].(string)
-	if contextID == "" {
-		contextID = a2aIdentifier()
-	}
-	task := map[string]any{
-		"id":        a2aIdentifier(),
-		"contextId": contextID,
-		"status":    map[string]any{"state": a2aTaskStateCompleted},
-		"artifacts": []any{map[string]any{
-			"artifactId": a2aIdentifier(),
-			"extensions": []any{A2APushExtensionURI},
-			"parts":      []any{map[string]any{"data": answer, "mediaType": mediaTypeApplicationJSON}},
-		}},
-	}
-	return A2AResponse{
-		Body:       mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"task": task}}),
-		Extensions: []string{A2APushExtensionURI},
-	}
+			return mediaTypeApplicationJSON, func() (map[string]any, error) {
+				answer, err := p.shelf.pushAnswer(ctx, pushed)
+				if err != nil {
+					return nil, err
+				}
+				return map[string]any{"data": answer, "mediaType": mediaTypeApplicationJSON}, nil
+			}, 0
+		},
+	})
 }
 
 // a2aPushMessage reads a SendMessage Message under RP §4.2: role ROLE_USER,
@@ -439,19 +357,9 @@ func (p *PushA2AServer) Handle(ctx context.Context, req A2ARequest) A2AResponse 
 // data, of media type application/json, holding a push object. It returns
 // the A2A error code for anything else.
 func a2aPushMessage(message map[string]any) (push, int) {
-	extensions, _ := message["extensions"].([]any)
-	parts, _ := message["parts"].([]any)
-	if message["role"] != a2aRoleUser || !slices.Contains(extensions, any(A2APushExtensionURI)) || len(parts) != 1 {
-		return push{}, mcpInvalidParams
-	}
-	part, ok := parts[0].(map[string]any)
+	part, ok := a2aSinglePart(message, A2APushExtensionURI, "data")
 	if !ok {
 		return push{}, mcpInvalidParams
-	}
-	for _, other := range []string{"text", "url", "raw"} {
-		if _, present := part[other]; present {
-			return push{}, mcpInvalidParams
-		}
 	}
 	object, ok := part["data"].(map[string]any)
 	if !ok {
