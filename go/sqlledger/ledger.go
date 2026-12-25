@@ -201,8 +201,9 @@ func (l *Ledger) appendOnce(ctx context.Context, id []byte, record artifact.Reco
 	if err != nil {
 		return Appended{}, err
 	}
+	committed := false
 	defer func() {
-		if err != nil {
+		if !committed {
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
@@ -216,6 +217,7 @@ func (l *Ledger) appendOnce(ctx context.Context, id []byte, record artifact.Reco
 	if err = tx.Commit(); err != nil {
 		return Appended{}, err
 	}
+	committed = true
 	return Appended{Seq: entry.Entry.Seq, Inserted: entry.Outcome == cll.AppendInserted}, nil
 }
 
