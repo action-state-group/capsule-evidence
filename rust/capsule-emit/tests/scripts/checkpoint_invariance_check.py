@@ -81,7 +81,7 @@ def main() -> int:
 
     try:
         capsules_path = Path(ledger_dir) / "capsules.jsonl"
-        mmr = MmrLedger(_StaticJsonlSource(capsules_path))
+        mmr = MmrLedger(_StaticJsonlSource(capsules_path), leaf_format="cll-02")
         mmr.sync()
 
         rust_mmr_size = int(rust_mmr_size_str)

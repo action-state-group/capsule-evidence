@@ -27,6 +27,7 @@ import hashlib
 import json
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
+from inspect import signature
 from pathlib import Path
 from typing import Any, Callable
 
@@ -59,6 +60,14 @@ __all__ = [
 ]
 
 LOG_RECEIPT_KIND = "buzz_audit_manifest_log_receipt"
+
+#: Manifest logs have the ``cll-02`` leaf, on disk and in every receipt, and
+#: ``verify_inclusion`` naming no format checks it. checkpointed-local-log
+#: 0.20.0 writes a new log with another leaf unless told; releases older than
+#: the argument only write ``cll-02``.
+_MANIFEST_LEAF: dict[str, str] = (
+    {"leaf_format": "cll-02"} if "leaf_format" in signature(MmrLedger).parameters else {}
+)
 
 
 def manifest_leaf_digest(manifest: ExportManifest) -> str:
@@ -189,7 +198,7 @@ class ManifestLog:
         self._failed = False
         self._signer = _CheckpointSigner(signer)
         self.log_id = f"buzz-audit-manifest-log:{self._signer.key_id}"
-        self._mmr = MmrLedger(_LeafSource())
+        self._mmr = MmrLedger(_LeafSource(), **_MANIFEST_LEAF)
         self._checkpoints: list[CheckpointRecord] = []
         if self._path.exists():
             for n, line in enumerate(self._path.read_text(encoding="utf-8").splitlines(), 1):

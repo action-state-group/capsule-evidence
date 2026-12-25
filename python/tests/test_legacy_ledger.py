@@ -121,7 +121,7 @@ def test_root_invariance_with_stamp_disclosure_backfill_and_padding_lines(fixtur
     kinds = [line.get("kind") or line.get("record_type") for line in _lines()]
     for kind in (ledger.CHECKPOINT_STAMP_KIND, ledger.DISCLOSURE_RECORD_KIND, ledger.WITNESS_BACKFILL_KIND, "padding"):
         assert kind in kinds
-    mmr = MmrLedger(witness._JsonlLogSource(str(fixture_path)))
+    mmr = MmrLedger(witness._JsonlLogSource(str(fixture_path)), leaf_format="cll-02")
     mmr.sync()
     assert (mmr.leaf_count(), mmr.size(), mmr.root().hex()) == (9, 16, FIXTURE_ROOT)
 
@@ -391,7 +391,7 @@ def test_an_invalid_store_manifest_is_refused_on_read(tmp_path):
 
 
 def test_new_stamp_lines_are_covered_by_the_next_checkpoint(fixture_path):
-    mmr = MmrLedger(witness._JsonlLogSource(str(fixture_path)))
+    mmr = MmrLedger(witness._JsonlLogSource(str(fixture_path)), leaf_format="cll-02")
     mmr.sync()
     stamp = {
         "kind": ledger.CHECKPOINT_STAMP_KIND,
