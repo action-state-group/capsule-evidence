@@ -3,6 +3,7 @@
 package jsonl_test
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"fmt"
@@ -248,4 +249,113 @@ func TestJSONLPurgePreservesFileMode(t *testing.T) {
 	info, err := os.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o640), info.Mode().Perm(), "purge rewrite must preserve file mode")
+}
+
+func corruptLinesForID(id string) []struct {
+	name string
+	line string
+} {
+	return []struct {
+		name string
+		line string
+	}{
+		{"truncated", fmt.Sprintf(`{"capsule_id":%q,"broken":`, id) + "\n"},
+		{"duplicate_key", fmt.Sprintf(`{"capsule_id":%q,"capsule_id":"other"}`, id) + "\n"},
+		{"lone_surrogate", fmt.Sprintf(`{"capsule_id":%q,"x":"\ud800"}`, id) + "\n"},
+	}
+}
+
+func TestJSONLPurgeSiblingDoesNotShadowWithCorruptLine(t *testing.T) {
+	recA, pubA := testutil.Record(t, "jsonl-rewrite-shadow-a")
+	recB, pubB := testutil.Record(t, "jsonl-rewrite-shadow-b")
+	for _, tc := range corruptLinesForID(recA.CapsuleID) {
+		t.Run(tc.name, func(t *testing.T) {
+			store, path := newStore(t, "test-rewrite-shadow", []ed25519.PublicKey{pubA, pubB})
+			require.NoError(t, store.Put(t.Context(), recA))
+			require.NoError(t, store.Put(t.Context(), recB))
+			origA, err := store.Get(t.Context(), recA.CapsuleID)
+			require.NoError(t, err)
+
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+			require.NoError(t, err)
+			_, err = f.WriteString(tc.line)
+			require.NoError(t, err)
+			require.NoError(t, f.Close())
+
+			before, err := os.ReadFile(path)
+			require.NoError(t, err)
+			beforeLines := bytes.Split(before, []byte{'\n'})
+			require.Len(t, beforeLines, 4)
+
+			require.NoError(t, store.Purge(t.Context(), recB.CapsuleID))
+
+			gotA, err := store.Get(t.Context(), recA.CapsuleID)
+			require.NoError(t, err)
+			assert.Equal(t, origA.Capsule, gotA.Capsule)
+			assert.Equal(t, origA.ProducerEnvelope, gotA.ProducerEnvelope)
+			assert.Equal(t, origA.Artifacts, gotA.Artifacts)
+
+			gotB, err := store.Get(t.Context(), recB.CapsuleID)
+			require.NoError(t, err)
+			for _, a := range gotB.Artifacts {
+				assert.NotEqual(t, artifact.Present, a.State, "purged record keeps no present originals")
+			}
+
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			afterLines := bytes.Split(after, []byte{'\n'})
+			require.Len(t, afterLines, 4)
+			assert.Equal(t, beforeLines[0], afterLines[0], "record A line must remain verbatim")
+			assert.Equal(t, beforeLines[2], afterLines[2], "corrupt line must remain verbatim")
+		})
+	}
+}
+
+func TestJSONLPurgeTargetLeavesCorruptLineVerbatim(t *testing.T) {
+	recA, pubA := testutil.Record(t, "jsonl-rewrite-target-a")
+	for _, tc := range corruptLinesForID(recA.CapsuleID) {
+		t.Run(tc.name, func(t *testing.T) {
+			store, path := newStore(t, "test-rewrite-target", []ed25519.PublicKey{pubA})
+			require.NoError(t, store.Put(t.Context(), recA))
+			origA, err := store.Get(t.Context(), recA.CapsuleID)
+			require.NoError(t, err)
+			beforeSum, err := origA.StorageChecksum()
+			require.NoError(t, err)
+
+			f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+			require.NoError(t, err)
+			_, err = f.WriteString(tc.line)
+			require.NoError(t, err)
+			require.NoError(t, f.Close())
+
+			before, err := os.ReadFile(path)
+			require.NoError(t, err)
+			beforeLines := bytes.Split(before, []byte{'\n'})
+			require.Len(t, beforeLines, 3)
+
+			require.NoError(t, store.Purge(t.Context(), recA.CapsuleID))
+
+			after, err := os.ReadFile(path)
+			require.NoError(t, err)
+			afterLines := bytes.Split(after, []byte{'\n'})
+			require.Len(t, afterLines, 3)
+			assert.NotEqual(t, beforeLines[0], afterLines[0], "valid record A line must be replaced with tombstone")
+			assert.Equal(t, beforeLines[1], afterLines[1], "corrupt line must remain verbatim on disk")
+
+			got, err := store.Get(t.Context(), recA.CapsuleID)
+			require.NoError(t, err)
+			for _, a := range got.Artifacts {
+				assert.NotEqual(t, artifact.Present, a.State, "purged record keeps no present originals")
+			}
+			afterSum, err := got.StorageChecksum()
+			require.NoError(t, err)
+			assert.Equal(t, beforeSum, afterSum)
+
+			reopened, err := jsonlstore.New(path, "test-rewrite-target", []ed25519.PublicKey{pubA})
+			require.NoError(t, err)
+			gotReopened, err := reopened.Get(t.Context(), recA.CapsuleID)
+			require.NoError(t, err)
+			assert.Equal(t, got.Artifacts, gotReopened.Artifacts)
+		})
+	}
 }
