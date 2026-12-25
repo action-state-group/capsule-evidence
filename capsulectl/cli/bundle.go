@@ -363,8 +363,7 @@ func (s *bundleSource) Leaves(ctx context.Context) ([][]byte, error) {
 		return s.leaves, nil
 	}
 	leaves, err := s.ProofSource.Leaves(ctx)
-	var refused *aacbundle.BuildError
-	if errors.As(err, &refused) {
+	if _, ok := errors.AsType[*aacbundle.BuildError](err); ok {
 		// The CLL source's only refusal here is a log with no checkpoint.
 		return nil, InputError("the log has no checkpoint yet, so no bundle can prove its records: cut one with `capsulectl cll checkpoint create`")
 	}
@@ -1012,8 +1011,7 @@ func refuseExisting(flag, path string) error {
 // the same name. Any other error, such as one making the file's directory,
 // is returned as it is. recorded says the disclosure is already on record.
 func existingOutput(flag, path, page string, recorded bool, err error) error {
-	var link *os.LinkError
-	if !errors.As(err, &link) || link.New != path || !errors.Is(err, os.ErrExist) {
+	if link, ok := errors.AsType[*os.LinkError](err); !ok || link.New != path || !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	onRecord := ""

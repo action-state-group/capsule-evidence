@@ -810,8 +810,7 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		outputWritten.Add(1)
 	}
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if exit.ExitCode() < 0 {
 				// Killed by a signal: the plugin said nothing, and -1 would
 				// reach the shell as 255, a code the plugin could have chosen.

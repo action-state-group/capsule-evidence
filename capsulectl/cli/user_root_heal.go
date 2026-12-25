@@ -247,8 +247,7 @@ func (h userRootHeal) explain(c *cobra.Command, err error) error {
 	if len(notes) == 0 {
 		return err
 	}
-	var hint *hintError
-	if errors.As(err, &hint) {
+	if hint, ok := errors.AsType[*hintError](err); ok {
 		return Hint(hint.class, hint.message+"; "+strings.Join(notes, "; "))
 	}
 	fmt.Fprintln(c.ErrOrStderr(), "capsulectl: "+strings.Join(notes, "; "))

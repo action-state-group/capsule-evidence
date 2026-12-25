@@ -219,8 +219,7 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 			return true, store.CommitWitness(ctx, row.Attempts, next)
 		default:
 			statement, e = prove(ctx, row, tipSize, tipRoot)
-			var no notReanchored
-			if errors.As(e, &no) {
+			if no, ok := errors.AsType[notReanchored](e); ok {
 				reason = string(no)
 			} else if e != nil {
 				return false, e

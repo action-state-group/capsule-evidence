@@ -518,8 +518,7 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 	}
 	// Files first, so that a launcher is never in place before what it names.
 	err = swapStaged(r, root, stage, append(slices.Clone(result.Files), launchers...))
-	var lost *notPutBack
-	keepStage = errors.As(err, &lost)
+	_, keepStage = errors.AsType[*notPutBack](err)
 	return result, err
 }
 
