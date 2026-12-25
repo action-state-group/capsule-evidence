@@ -3,6 +3,7 @@
 package capsuleexporter
 
 import (
+	"cmp"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -25,7 +26,6 @@ type Sealer struct {
 	Developer string
 	Options   BlockOptions
 	identity  emit.SigningIdentity
-	publicKey ed25519.PublicKey
 	now       func() time.Time
 }
 
@@ -35,11 +35,7 @@ func NewSealer(operator, developer string, privateKey ed25519.PrivateKey, option
 	if err != nil {
 		return nil, err
 	}
-	public, ok := privateKey.Public().(ed25519.PublicKey)
-	if !ok {
-		return nil, fmt.Errorf("signing key has no Ed25519 public key")
-	}
-	return &Sealer{Operator: operator, Developer: developer, Options: options, identity: identity, publicKey: public, now: time.Now}, nil
+	return &Sealer{Operator: operator, Developer: developer, Options: options, identity: identity, now: time.Now}, nil
 }
 
 // Seal classifies facts and, for an Effect, returns its record as one JSON
@@ -65,14 +61,8 @@ func (s *Sealer) Seal(facts SpanFacts) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encode block: %w", err)
 	}
-	name := facts.Name
-	if name == "" {
-		name = "unknown"
-	}
-	label := Digest(name)
-	if s.Options.ClearTraceContext {
-		label = name
-	}
+	name := cmp.Or(facts.Name, "unknown")
+	label := maybeDigest(name, s.Options.ClearTraceContext)
 	// OTLP status UNSET and OK both commit "OK": the record says only whether
 	// the span reported an error.
 	status := "OK"
@@ -102,7 +92,7 @@ func (s *Sealer) Seal(facts SpanFacts) ([]byte, error) {
 		return nil, fmt.Errorf("decode sealed payload: %w", err)
 	}
 	record["signature"], _ = json.Marshal(hex.EncodeToString(result.Envelope))
-	record["key_id"], _ = json.Marshal(hex.EncodeToString(s.publicKey))
+	record["key_id"], _ = json.Marshal(hex.EncodeToString(s.identity.PublicKey()))
 	return json.Marshal(record)
 }
 

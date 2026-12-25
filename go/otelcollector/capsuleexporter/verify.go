@@ -211,7 +211,7 @@ func recordBlock(line []byte) (block any, present, decoded bool) {
 // a producer emits (any conditional row, since a reader cannot know which the
 // deployment admitted), a digest-only row holding a digest and any other a
 // clear value; every resource member is a clear-safe row holding a clear
-// value. A clear value is what clearValue writes: a string, a bool, an
+// value. A clear value is what emit.CanonicalizeForDigest writes: a string, a bool, an
 // integer within +/-(2^53-1), or an array of those.
 //
 // A reader does not use a block with problems, and they never change the
@@ -317,7 +317,7 @@ func semconvProblems(raw any, found map[string]bool) {
 	}
 }
 
-// isClearValue reports whether value (decoded from JSON) is one clearValue
+// isClearValue reports whether value (decoded from JSON) is one emit.CanonicalizeForDigest
 // can write. A number must be an integer within +/-(2^53-1): floats are
 // written as strings.
 func isClearValue(value any) bool {

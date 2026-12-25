@@ -2,7 +2,7 @@
 
 package capsuleexporter
 
-import "strings"
+import "slices"
 
 // Tier is an attribute's data-admission tier in the
 // `org.agentactioncapsule.otel` block (draft-palanisamy-scitt-aac-otel-00,
@@ -24,15 +24,5 @@ const (
 
 // IsNeverEnters reports whether key is a never-enters row.
 func IsNeverEnters(key string) bool {
-	for _, name := range NeverEnters {
-		if key == name {
-			return true
-		}
-	}
-	for _, prefix := range NeverEntersPrefixes {
-		if strings.HasPrefix(key, prefix) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(NeverEnters, key) || hasAnyPrefix(key, NeverEntersPrefixes)
 }

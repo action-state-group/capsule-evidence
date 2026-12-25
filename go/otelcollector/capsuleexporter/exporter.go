@@ -213,8 +213,7 @@ func (e *capsuleExporter) handle(facts SpanFacts) {
 	}
 	line, err := e.sealer.Seal(facts)
 	if err != nil {
-		var invalid *invalidSpanError
-		if errors.As(err, &invalid) {
+		if _, ok := errors.AsType[*invalidSpanError](err); ok {
 			e.counts.invalid.Add(1)
 		} else {
 			e.counts.failed.Add(1)
