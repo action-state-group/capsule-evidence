@@ -101,5 +101,5 @@ func (p *commitmentPins) save() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(p.path, append(raw, '\n'), 0o600)
+	return writeFileAtomic(p.path, ".pin-*", append(raw, '\n'), 0o600)
 }
