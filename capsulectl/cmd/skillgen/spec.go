@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command skillgen renders a skill-spec/v0 YAML document (see
 // schemas/skill-spec-v0.json and skills/SKILL-SPEC.md) into a Claude Code
 // SKILL.md and a Codex AGENTS.md. The spec is the only editable source; the

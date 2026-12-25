@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 // Countersign receipts are RFC 9162 COSE Receipts, checked by

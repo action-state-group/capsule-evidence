@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 // The `ledger` profile reads a ledger: one CLL log and one artifact store of
