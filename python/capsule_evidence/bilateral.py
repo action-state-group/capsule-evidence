@@ -296,7 +296,12 @@ class BilateralHandshake:
     ``InvalidSignature``.
     """
 
-    def __init__(self, verify_fn: VerifyFn) -> None:
+    def __init__(self, verify_fn: VerifyFn | None = None) -> None:
+        if verify_fn is None:
+            raise TypeError(
+                "BilateralHandshake needs verify_fn: pass your verifier, "
+                "verify_fn(org_id, payload_bytes, sig) -> bool (tests may pass no_op_verifier)"
+            )
         self._verify_fn = verify_fn
         self._records: dict[str, BilateralRecord] = {}
         self._lock = threading.Lock()
