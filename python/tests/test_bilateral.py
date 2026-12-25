@@ -318,3 +318,8 @@ def test_e2e_full_handshake_and_verify(tmp_path):
     pvr = verify_pair(_neutral(cap_a.capsule), _neutral(cap_b.capsule))
     assert pvr.ok, pvr.findings
     assert pvr.shared_digest == DIGEST
+
+
+def test_handshake_has_no_default_verifier():
+    with pytest.raises(TypeError, match="verify_fn"):
+        BilateralHandshake()
