@@ -164,6 +164,10 @@ func (s *Store) catchUp() error {
 		}
 		s.caughtUp = false
 	}
+	return s.syncIndex(nil)
+}
+
+func (s *Store) syncIndex(afterScan func(*sql.Tx) error) error {
 	file, err := os.Open(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s.forgetIndex()
@@ -172,14 +176,32 @@ func (s *Store) catchUp() error {
 		return err
 	}
 	defer file.Close()
-	err = s.scanNew(file)
-	if err != nil {
+	var scanErr, afterErr error
+	run := func() error {
+		scanErr, afterErr = nil, nil
+		return s.withIndex(func(tx *sql.Tx) error {
+			if scanErr = scanNewTx(tx, file); scanErr != nil {
+				return scanErr
+			}
+			if afterScan != nil {
+				afterErr = afterScan(tx)
+			}
+			return afterErr
+		})
+	}
+	if txErr := run(); txErr != nil {
+		if scanErr == nil && afterErr != nil {
+			return txErr
+		}
 		// A damaged index file is replaced.
 		if err := s.forgetIndex(); err != nil {
 			return err
 		}
-		if err := s.scanNew(file); err != nil {
-			return fmt.Errorf("jsonl index: %w", err)
+		if retryErr := run(); retryErr != nil {
+			if scanErr == nil && afterErr != nil {
+				return retryErr
+			}
+			return fmt.Errorf("jsonl index: %w", retryErr)
 		}
 	}
 	s.caughtUp = true
@@ -191,13 +213,6 @@ func (s *Store) forgetIndex() error {
 		return err
 	}
 	return nil
-}
-
-// scanNew indexes the complete lines the index does not cover.
-func (s *Store) scanNew(file *os.File) error {
-	return s.withIndex(func(tx *sql.Tx) error {
-		return scanNewTx(tx, file)
-	})
 }
 
 func scanNewTx(tx *sql.Tx, file *os.File) error {
@@ -296,12 +311,13 @@ func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 	if ok || !s.partial {
 		return entry, ok, nil
 	}
+	lookup := func(tx *sql.Tx) error {
+		var err error
+		entry, ok, err = lookupLineTx(tx, id)
+		return err
+	}
 	if s.caughtUp {
-		err := s.withIndexOpen(false, func(tx *sql.Tx) error {
-			var lookupErr error
-			entry, ok, lookupErr = lookupLineTx(tx, id)
-			return lookupErr
-		})
+		err := s.withIndexOpen(false, lookup)
 		if err == nil {
 			return entry, ok, nil
 		}
@@ -310,41 +326,9 @@ func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 		}
 		s.caughtUp = false
 	}
-	file, err := os.Open(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return indexEntry{}, false, s.forgetIndex()
-	}
-	if err != nil {
+	if err := s.syncIndex(lookup); err != nil {
 		return indexEntry{}, false, err
 	}
-	defer file.Close()
-	var scanErr, lookupErr error
-	scanAndLookup := func() error {
-		scanErr, lookupErr = nil, nil
-		return s.withIndex(func(tx *sql.Tx) error {
-			if scanErr = scanNewTx(tx, file); scanErr != nil {
-				return scanErr
-			}
-			entry, ok, lookupErr = lookupLineTx(tx, id)
-			return lookupErr
-		})
-	}
-	if txErr := scanAndLookup(); txErr != nil {
-		if scanErr == nil && lookupErr != nil {
-			return indexEntry{}, false, txErr
-		}
-		// A damaged index file is replaced.
-		if err := s.forgetIndex(); err != nil {
-			return indexEntry{}, false, err
-		}
-		if retryErr := scanAndLookup(); retryErr != nil {
-			if scanErr == nil && lookupErr != nil {
-				return indexEntry{}, false, retryErr
-			}
-			return indexEntry{}, false, fmt.Errorf("jsonl index: %w", retryErr)
-		}
-	}
-	s.caughtUp = true
 	return entry, ok, nil
 }
 
