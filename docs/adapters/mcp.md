@@ -63,10 +63,14 @@ would make them — every record verified offline:
 ```shell
 git clone https://github.com/action-state-group/capsule-evidence
 cd capsule-evidence
-python -m venv .venv && . .venv/bin/activate
-pip install "capsule-evidence[mcp]"
+python3 -m venv .venv && . .venv/bin/activate
+pip install capsule-evidence
 python examples/mcp-capsule/demo.py --no-anchor
 ```
+
+Neither the demo nor the adapter needs the MCP SDK, so this runs on Python 3.9
+or later. `capsule-evidence[mcp]` only installs the SDK alongside, for a server
+that does not have it yet; the SDK needs Python 3.10 or later.
 
 You'll watch it decorate a tool and seal a record per call, capture the tool
 manifest so each record carries `ext.mcp.toolset_digest`, then swap a tool's
