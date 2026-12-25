@@ -36,8 +36,9 @@
 # interlock MySQL started with its lane, and the TypeScript tests' own MySQL and
 # Postgres containers, one Node version at a time), Go, rustup, uv (Python
 # 3.9 and 3.12), git, curl and network access. It fetches Node 22 and 24, the
-# agent-action-capsule commits the workflows pin, the default branch
-# head of checkpointed-local-log that producer-interop.yml takes, and the main of scitt-cose and capsule-anchor
+# agent-action-capsule commits the other workflows pin, the default branch
+# heads of agent-action-capsule and checkpointed-local-log that
+# producer-interop.yml takes, and the main of scitt-cose and capsule-anchor
 # that rust.yml's conformance job takes (resolved once per run; the commits
 # used are in the summary),
 # into $CAPSULE_EMIT_CHECK_CACHE (default ~/.cache/capsule-emit-check); Node comes
@@ -598,13 +599,12 @@ shared_pg=0
 if ((shared_mysql)) || has interlock; then shared_pg=1; start_shared_postgres; fi
 if has 'ts:*'; then aac_ts=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git "$aac_ts_pin"); fi
 if has 'go*' || has 'python:*' || has 'store:*' || has inspect_ai || has extras || has interop; then
-  # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
-  aac_main=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git c3ca1bfb080f40abf6c17818cf3ba0006b12b2db)
+  aac_main=$(checkout_head agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git)
 fi
 if has interop; then cll=$(checkout_head checkpointed-local-log https://github.com/action-state-group/checkpointed-local-log.git); fi
 # capsulectl's Go/Python agreement tests run against cll's python at its main
-# (capsulectl/scripts/python-verifiers.sh).
-if has capsulectl; then cll_main=$(checkout_main checkpointed-local-log); fi
+# (capsulectl/scripts/python-verifiers.sh), and so do the store core's tests.
+if has capsulectl || has 'store:*'; then cll_main=$(checkout_main checkpointed-local-log); fi
 if has 'ts:22'; then node_home 22 > /dev/null; fi
 if has 'ts:24' || has interop || has interlock; then node_home 24 > /dev/null; fi
 if ((shared_mysql)); then
@@ -717,7 +717,7 @@ python_test() {
   "$py/bin/pip" install -q -e ".[dev,agentgateway,langchain,agno,otel]"
   aac=$(aac_export)
   "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
-  echo "used  python: action-state-group/agent-action-capsule held at $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -c "import agent_action_capsule as a;
 assert a.DEFAULT_SPEC_VERSION == 'draft-mih-scitt-agent-action-capsule-05', a.DEFAULT_SPEC_VERSION;
 print(a.__file__, a.DEFAULT_SPEC_VERSION)"
@@ -762,7 +762,7 @@ python_inspect_ai() {
   "$py/bin/pip" install -q -e ".[dev,inspect-ai]"
   aac=$(aac_export)
   "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
-  echo "used  python: action-state-group/agent-action-capsule held at $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -c "import agent_action_capsule as a;
 assert a.DEFAULT_SPEC_VERSION == 'draft-mih-scitt-agent-action-capsule-05', a.DEFAULT_SPEC_VERSION;
 print(a.__file__, a.DEFAULT_SPEC_VERSION)"
@@ -778,7 +778,7 @@ python_extras() {
   cd "$repo/python"
   aac=$(aac_export)
   "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
-  echo "used  python: action-state-group/agent-action-capsule held at $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   bash ../.github/scripts/python_extras_tests.sh "$1" "$py/bin/python"
 }
 
@@ -808,13 +808,17 @@ ts_test() {
 
 # python.yml store, for one Python version.
 python_store() {
-  local py aac
+  local py aac cll_dir
   py=$(venv "store$1" "$1")
   cd "$repo"
   "$py/bin/pip" install -q -e ./python -e "./python-store[test]" ruff
   aac=$(aac_export)
   "$py/bin/pip" install -q --upgrade -e "$aac[anchor,envelope]"
-  echo "used  python: action-state-group/agent-action-capsule held at $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  echo "used  python: action-state-group/agent-action-capsule main $(git -C "$aac_main" rev-parse HEAD)" >> "$tmp/results/$lane"
+  cll_dir=$(mktemp -d "$tmp/cll.XXXXXX")
+  export_checkout "$cll_main" "$cll_dir/src"
+  "$py/bin/pip" install -q --upgrade "$cll_dir/src/python"
+  echo "used  python: action-state-group/checkpointed-local-log main $(git -C "$cll_main" rev-parse HEAD)" >> "$tmp/results/$lane"
   "$py/bin/python" -m ruff check --config python-store/pyproject.toml python-store
   (cd python-store && env ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q)
 }

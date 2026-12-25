@@ -1,20 +1,20 @@
 {
   "set": "aac-personal-history-basic-v0",
-  "status": "Conformance vectors for the informational Personal-Agent History Profile v0, Basic level, over evidence-interop/0. Every key is a test key derived from a public seed; never use one for anything else.",
+  "status": "Conformance vectors for the informational Personal-Agent History Profile v0, Basic level, over evidence-interop/3. Every key is a test key derived from a public seed; never use one for anything else.",
   "provenance": "responder-run",
   "spec": "spec/personal-agent-history-profile-v0.md",
   "generator": "python/scripts/generate_personal_history_basic_v0_vectors.py",
   "responder": {
-    "repository": "https://github.com/action-state-group/evidencebook",
-    "commit": "14049a70ddb19d7010624e740d97b5e62ddad17b",
-    "entry_point": "Book.Respond, driven by producer/main.go from the repository's test/interop/ directory",
+    "repository": "https://github.com/action-state-group/capsule-evidence",
+    "commit": "the last one that changed go/vectors/testdata/personal-history-basic-v0/responder-run.json",
+    "entry_point": "Book.Respond of go/store, driven by producer/main.go",
     "run": "responder-run.json",
-    "run_sha256": "c65753e375e77eeaa477590500c03f2f21ac38fa60a55dbdde6be3b81fc975e7"
+    "run_sha256": "103fb6e80e12899795227cbf5b44b8e45afea4b700c4a3661b74633baa50a543"
   },
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "abc36decf0ceed546d5edceeea9404b6653991983cba85b3898bda9a5b765050",
+      "sha256": "0328e59fd25cb76d5abf53b2b51daf095e5317dcc5918fe575dc97e397354c36",
       "count": 23
     }
   ]

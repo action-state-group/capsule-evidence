@@ -141,12 +141,12 @@ func signedAnswerAbout(t *testing.T, key ed25519.PrivateKey, id, derivation stri
 	t.Helper()
 	encoded, err := json.Marshal(subject)
 	require.NoError(t, err)
-	request := `{"coverage":{"expected_pin":"` + anchor + `"},"derivation":"` + derivation + `","nonce":"n-1","profile":"evidence-interop/0","subject":` + string(encoded) + `}`
+	request := `{"coverage":{"expected_pin":"` + anchor + `"},"derivation":"` + derivation + `","nonce":"n-1","profile":"evidence-interop/3","subject":` + string(encoded) + `}`
 	requestSum := sha256.Sum256([]byte(request))
 	artifactSum := sha256.Sum256(artifact)
 	pub := key.Public().(ed25519.PublicKey)
 	env := map[string]any{
-		"profile": "evidence-interop/0", "request_digest": hex.EncodeToString(requestSum[:]),
+		"profile": "evidence-interop/3", "request_digest": hex.EncodeToString(requestSum[:]),
 		"subject": subject, "derivation": derivation,
 		"anchor": map[string]any{"digest": anchor}, "artifact_digest": hex.EncodeToString(artifactSum[:]),
 		"responder": hex.EncodeToString(pub), "issued_at": "2026-10-15T00:00:15Z",
@@ -325,13 +325,13 @@ func TestVerifyHistoryReadsAStapleAsPrinted(t *testing.T) {
 	assert.Contains(t, out, `"request_binding":"FAIL"`)
 }
 
-// The real `deal standard-history staple` output (testdata/deal-staple-printed,
-// unedited), read as printed, gives the same report as the carried form built
+// The printed form of `deal standard-history staple` (testdata/deal-staple-printed),
+// read as printed, gives the same report as the carried form built
 // from the same octets: json.Compact reproduces the signed bytes, so
 // request_binding and the envelope signature pass. A request that differs by
 // one byte fails closed (#551).
 func TestVerifyHistoryReadsTheRealPrinterOutput(t *testing.T) {
-	const responder = "afd21f256ba7ce8e402793be05cfbb9d613c26a390e90f6f8ec69fb7b08316cc"
+	const responder = "677edd9c7a6fbaa5d609dc7005ce8011d54e0314acf89ca172057bc140ede62a"
 	for derivation, flag := range map[string]string{"standard": "--holder-key", "card": "--counterparty-key"} {
 		t.Run(derivation, func(t *testing.T) {
 			path := filepath.Join("testdata", "deal-staple-printed", "staple-"+derivation+".json")
@@ -881,7 +881,7 @@ func TestVerifyHistoryGivesNoFailReasonToAPassOrAMalformedReceiptsOwnDetail(t *t
 	// different-leaf case.
 	got = verifyHistoryWithReceipts(t, key, []byte("not a receipt"))
 	assert.Equal(t, "FAIL", got.Status)
-	assert.Equal(t, "not a Receipt in the one form of profile v1 §6.2.2", got.Reason)
+	assert.Equal(t, "not a Receipt in the one form of profile v3 §6.2.2", got.Reason)
 }
 
 // The verify --history reference says why a cll-binding witness's Receipt
@@ -892,11 +892,28 @@ func TestCapsuleCLIReferenceExplainsACllReceiptAtAnchorWitnessed(t *testing.T) {
 	doc := strings.Join(strings.Fields(string(raw)), " ")
 	for _, want := range []string{
 		"A Receipt from a cll-binding witness does not witness a History anchor",
-		`interop profile v2 §6.2.2 "The entry"`,
+		`interop profile v3 §6.2.2 "The entry"`,
 		"A `scrapi+https://` witness's Receipt over the anchor passes when the policy lists that witness's key",
 		"With several Receipts, one that passes is enough",
 		"`x-standard-history-anchor-witness/v0` extension of a plugin that writes History cards, checked by that plugin's own `reader_witnesses` check",
 	} {
 		assert.Contains(t, doc, want)
 	}
+}
+
+// The request the mailbox guide has a person send as it is names the profile
+// this capsulectl answers and checks: without it every responder refuses it.
+func TestCapsuleCLIReferenceAsksUnderTheProfileItAnswers(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "skills", "capsulectl", "references", "capsule-cli.md"))
+	require.NoError(t, err)
+	var sent []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, `{"coverage":`) {
+			sent = append(sent, line)
+		}
+	}
+	require.Len(t, sent, 1)
+	var request map[string]any
+	require.NoError(t, json.Unmarshal([]byte(sent[0]), &request))
+	assert.Equal(t, evidencerequest.ProfileID, request["profile"])
 }

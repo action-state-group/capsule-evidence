@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
 
@@ -20,34 +21,13 @@ import (
 // payload the record's header commits, exactly as the holder holds it, so
 // its digest is that payload commitment, not the record id. The material is
 // the record's capsule preimage, the anchor checkpoint and the record's
-// inclusion proof under it (and the checkpoint's consistency proof, as the
-// plain record answer carries). A requester ties the bytes to the record
+// inclusion proof under it. A requester ties the bytes to the record
 // through the header it already holds (VerifyRecordPayloadReply).
 //
 // Nothing answers it but the holder's own opening of a record
 // (RespondOptions.OpenPayloads): no share switch, tier, host pack member or
 // grant does.
-const DerivationRecordPayload = "record_payload/1"
-
-// recordPayloadProfile is the evidence-interop revision under which
-// record_payload/1 is answered and verified; under any other profile it is
-// derivation_unsupported. Provisional: the draft (agent-action-capsule#1032)
-// leaves the profile and the material kinds to the evidence-interop
-// profile, whose next revision (evidence-interop/3,
-// agent-action-capsule#1023) names them; this and the two kinds below
-// follow it.
-const recordPayloadProfile = ProfileIDv1
-
-// KindRecordHeader is the verification-material kind of the record's
-// header in canonical bytes, carried when the preimage only commits it
-// (agent_input_digest). Provisional, as recordPayloadProfile is.
-const KindRecordHeader = "record-header"
-
-// KindRecordPreimage is the verification-material kind of the record's
-// capsule preimage in a record_payload/1 answer: the record's octets as the
-// log commits them, whose SHA-256 is the record id. Provisional, as
-// recordPayloadProfile is.
-const KindRecordPreimage = "record-preimage"
+const DerivationRecordPayload = evidencerequest.DerivationRecordPayload
 
 // payloadReplyLimit is the most octets a record_payload/1 reply may take
 // once encoded: MaxReplyBytes, the limit a requester applies. Tests lower it
@@ -202,7 +182,7 @@ func payloadReason(refusal int, view *bookView, req EvidenceRequest, g gate, now
 // signature, request and anchor_match: the checkpoint is the anchor, signed
 // by the pinned checkpoint key; the preimage is the subject and is included
 // under it; the preimage binds exactly one header, carried inline or, when
-// it only commits it, in the material; that header is the one the requester
+// it only commits it, in the material, and never both; that header is the one the requester
 // holds, when it holds one (canonical bytes); it names exactly one payload;
 // and the artifact is that payload. It returns the anchor's checkpoint
 // statement.
@@ -212,7 +192,7 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 		if _, repeated := items[entry.Kind]; repeated {
 			return nil, nil, fmt.Errorf("%w: anchor_inclusion: kind %s appears more than once", ErrInvalid, entry.Kind)
 		}
-		if !slices.Contains([]string{KindRecordPreimage, KindRecordHeader, KindCLLCheckpoint, KindCLLInclusionProof, KindCLLConsistencyProof}, entry.Kind) {
+		if !slices.Contains([]string{KindRecordPreimage, KindRecordHeader, KindCLLCheckpoint, KindCLLInclusionProof}, entry.Kind) {
 			return nil, nil, fmt.Errorf("%w: anchor_inclusion: kind %q is not one this requester implements", ErrInvalid, entry.Kind)
 		}
 		items[entry.Kind] = e.VerificationContent[i]
@@ -224,7 +204,7 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 	if digestBytes(items[KindCLLCheckpoint]) != e.Anchor.Digest {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: the checkpoint is not the anchor", ErrInvalid)
 	}
-	cp, err := readSignedCheckpoint(items[KindCLLCheckpoint], checkpointKey)
+	cp, err := readAnswerCheckpoint(items[KindCLLCheckpoint], checkpointKey)
 	if err != nil {
 		return nil, nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
@@ -238,7 +218,7 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: anchor_inclusion: subject digest", ErrInvalid)
 	}
-	if err := checkCLLInclusion(cp, entry, items[KindCLLInclusionProof], items[KindCLLConsistencyProof]); err != nil {
+	if err := checkAnswerInclusion(cp, entry, items[KindCLLInclusionProof]); err != nil {
 		return nil, nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
 	header, err := boundHeader(preimage, items[KindRecordHeader])
@@ -263,8 +243,9 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 
 // boundHeader is the one header the preimage binds, in canonical bytes:
 // the one it carries, or, when it only commits one, the header carried in
-// the material, which must be the one committed. A carried header that is
-// not the preimage's own is refused.
+// the material, which must be the one committed. A header carried in the
+// material beside one the preimage carries is refused, even when they are the
+// same (profile §6.2.3).
 func boundHeader(preimage, carried []byte) ([]byte, error) {
 	inlined, inline, err := inlineHeader(preimage)
 	if err != nil {
@@ -279,10 +260,7 @@ func boundHeader(preimage, carried []byte) ([]byte, error) {
 			return nil, err
 		}
 	} else if carried != nil {
-		other, err := canonicalJSON(json.RawMessage(carried))
-		if err != nil || !bytes.Equal(other, inlined) {
-			return nil, errors.New("the material carries a header other than the one the record carries")
-		}
+		return nil, errors.New("the material carries a header beside the one the record carries")
 	}
 	return header, capsuleBindsHeader(preimage, header)
 }
@@ -321,8 +299,8 @@ func VerifyRecordPayloadReply(request, reply Message, keys ResponderKeys, pin st
 		return RecordPayloadReply{}, fmt.Errorf("%w: the request sent is not well formed: %s", ErrInvalid, check.reason)
 	}
 	req := check.request
-	if req.Subject.Kind != SubjectRecord || req.Derivation != DerivationRecordPayload || req.Profile != recordPayloadProfile {
-		return RecordPayloadReply{}, fmt.Errorf("%w: the request does not ask %s of a record under %s", ErrInvalid, DerivationRecordPayload, recordPayloadProfile)
+	if req.Subject.Kind != SubjectRecord || req.Derivation != DerivationRecordPayload || req.Profile != ProfileID {
+		return RecordPayloadReply{}, fmt.Errorf("%w: the request does not ask %s of a record under %s", ErrInvalid, DerivationRecordPayload, ProfileID)
 	}
 	if pin == "" || req.Coverage.ExpectedPin != pin {
 		return RecordPayloadReply{}, fmt.Errorf("%w: the request does not pin the checkpoint %q", ErrInvalid, pin)

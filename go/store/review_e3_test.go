@@ -348,7 +348,7 @@ func TestEnvelopeSigningBodyIsTheProfilesSignedMembers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"anchor":{"digest":"a","freshness":7},"artifact_digest":"x","derivation":"d/1","issued_at":"2026-01-01T00:00:00Z","profile":"evidence-interop/0","request_digest":"r","responder":"k","subject":{"record":"` + strings.Repeat("ab", 32) + `"},"verification":[{"digest":"c","kind":"cll-checkpoint"}]}`
+	want := `{"anchor":{"digest":"a","freshness":7},"artifact_digest":"x","derivation":"d/1","issued_at":"2026-01-01T00:00:00Z","profile":"evidence-interop/3","request_digest":"r","responder":"k","subject":{"record":"` + strings.Repeat("ab", 32) + `"},"verification":[{"digest":"c","kind":"cll-checkpoint"}]}`
 	if string(body) != want {
 		t.Fatalf("envelope signing body\n got %s\nwant %s", body, want)
 	}

@@ -45,13 +45,13 @@ def many(n: int = 20):
 def raw_json(form: str, content, pin: str, nonce: str = "n-603") -> bytes:
     """JCS by construction: members sorted, no space."""
     subject = json.dumps({form: content}, separators=(",", ":"))
-    return (f'{{"coverage":{{"expected_pin":"{pin}"}},"nonce":"{nonce}","profile":"evidence-interop/0",'
+    return (f'{{"coverage":{{"expected_pin":"{pin}"}},"nonce":"{nonce}","profile":"evidence-interop/3",'
             f'"subject":{subject}}}').encode()
 
 
 def raw_cbor(form: str, content, pin: str) -> bytes:
     """Core deterministic CBOR: shortest forms, keys sorted by length then bytes."""
-    return cbor2.dumps({"subject": {form: content}, "coverage": {"expected_pin": pin}, "profile": "evidence-interop/0"},
+    return cbor2.dumps({"subject": {form: content}, "coverage": {"expected_pin": pin}, "profile": "evidence-interop/3"},
                        canonical=True)
 
 
@@ -163,9 +163,9 @@ def test_the_refusal_reason_is_the_same_in_either_form(form: str) -> None:
     r = many()
     pin = r.checkpoints()[-1].anchor_digest
     subject = json.dumps({form: [4, 12]}, separators=(",", ":"))
-    missing = f'{{"profile":"evidence-interop/0","subject":{subject}}}'.encode()
+    missing = f'{{"profile":"evidence-interop/3","subject":{subject}}}'.encode()
     both = (f'{{"coverage":{{"expected_pin":"{pin}","min_freshness":1}},'
-            f'"profile":"evidence-interop/0","subject":{subject}}}').encode()
+            f'"profile":"evidence-interop/3","subject":{subject}}}').encode()
     for octets in (missing, both):
         assert r.respond(eb.Message(octets))[0].refusal.reason == "coverage_unsatisfiable"
 
@@ -182,7 +182,7 @@ def test_an_extension_member_holding_a_look_alike_subject_does_not_hide_the_real
     reply, _ = r.respond(eb.Message(look_alike))
     assert reply.envelope is not None and json.loads(reply.message.octets)["subject"] == {other: [4, 12]}
     # The same in CBOR: a look-alike in an extension member sorted before "subject".
-    cbor = cbor2.dumps({"subject": {other: [4, 12]}, "coverage": {"expected_pin": pin}, "profile": "evidence-interop/0",
+    cbor = cbor2.dumps({"subject": {other: [4, 12]}, "coverage": {"expected_pin": pin}, "profile": "evidence-interop/3",
                         "ext": {"subject": {other: [1, 2]}}}, canonical=True)
     reply, _ = r.respond(eb.Message(cbor, eb.MEDIA_TYPE_CBOR))
     assert reply.envelope is not None and cbor2.loads(reply.message.octets)["subject"] == {other: [4, 12]}

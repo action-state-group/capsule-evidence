@@ -393,6 +393,7 @@ package	kind	symbol	feature	rust	python
 .	var	ErrNoPolicy	disclosure-policy	not needed	not needed
 .	var	ErrNotCovered	sentinel-errors	not needed	not needed
 .	var	ErrNotFound	sentinel-errors	not needed	not needed
+.	var	ErrOlderLog	sentinel-errors	not needed	not needed
 .	var	ErrOverLimit	sentinel-errors	not needed	not needed
 .	var	ErrRefused	sentinel-errors	not needed	not needed
 .	var	ErrReleased	sentinel-errors	not needed	not needed

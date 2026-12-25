@@ -65,6 +65,11 @@ func (b *Book) Staple(ctx context.Context, derivation string) (Staple, error) {
 	if derivation != DerivationHistoryCard2 {
 		return Staple{}, fmt.Errorf("%w: a book staples %s, not %q", ErrInvalid, DerivationHistoryCard2, derivation)
 	}
+	if older, err := b.onOlderLog(ctx); err != nil {
+		return Staple{}, err
+	} else if older {
+		return Staple{}, fmt.Errorf("%w: no %s to attach", ErrOlderLog, derivation)
+	}
 	checkpoint, err := b.Checkpoint(ctx)
 	if err != nil {
 		return Staple{}, err
@@ -174,6 +179,11 @@ func checkStaple(s Staple, holder string, check CardChecker) (StapleCheck, error
 	}
 	parsed := readRequest(s.Request)
 	if parsed.reason != "" {
+		// A staple issued under an earlier profile is not malformed: this
+		// version has no check for it.
+		if old := readRecordedRequest(s.Request); old.reason == "" && old.request.Profile != "" {
+			return StapleCheck{}, &CardCheckError{Err: fmt.Errorf("%w: it was issued under %s and this version checks %s only; its holder can issue a new one", ErrCardNotChecked, old.request.Profile, ProfileID)}
+		}
 		return StapleCheck{}, fmt.Errorf("%w: a staple's request is malformed: %s", ErrInvalid, parsed.why)
 	}
 	req := parsed.request

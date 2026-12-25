@@ -196,7 +196,7 @@ def test_a_third_key_gets_a_refusal_and_no_record(orgs):
     a, _ = orgs
     a.run("ask")
     shell(a, "capsulectl key generate --output org-a/third.seed")
-    shell(a, 'python3 -c \'import json,secrets; r=json.load(open("org-a/ask.json")); r["nonce"]=secrets.token_hex(16); print(json.dumps(r))\' > org-a/third.json')
+    shell(a, 'python3 -c \'import json,secrets; r=json.load(open("org-a/request.json")); r["nonce"]=secrets.token_hex(16); print(json.dumps(r))\' > org-a/third.json')
     shell(a, 'capsulectl http ask --request org-a/third.json --request-url "http://127.0.0.1:$PEER_PORT/evidence" '
              "--signing-key-file org-a/third.seed --allow-private-network --output org-a/third-reply.json")
     refusal = a.json("third-reply.json")

@@ -955,6 +955,8 @@ impl CllSubstrate {
                             marks: Default::default(),
                         })
                         .collect(),
+                    // The nodes are SHA-256 ones.
+                    hash: Default::default(),
                 };
                 backend
                     .commit_cll(*committed_size, committed_checkpoint.as_deref(), &next)

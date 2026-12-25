@@ -39,7 +39,7 @@ from cll.checkpoint.runner import CheckpointRunner
 from cll.log import MAX_SCAN_LIMIT, AppendInput, CllError, INSERTED, validate_identifier
 from cll.log import sqlite as cllsqlite
 
-from ._cll import CLLSubstrate, Checkpoint, read_checkpoint, signed_octets
+from ._cll import LOG_FORMAT_NEW, LOG_FORMAT_OLDER, CLLSubstrate, Checkpoint, read_checkpoint, signed_octets
 from ._gojson import Ordered, go_json
 from ._random import RandomSource, Reader
 from ._time import parse_ns, utc
@@ -297,17 +297,16 @@ def _flock(path: str, timeout: float | None) -> Callable[[], None]:
 
 
 def _write_the_01_claim_form() -> None:
-    """checkpointed-local-log 0.18's runner writes the -04 claim form and has no switch for the
-    -01 one, which agent-action-capsule's evidence-request checks (history_card/2) read only, and
-    which the shelf vectors hold. The runner calls its module's ``checkpoint_to_cose`` with its
-    signer, so that name is bound once to a function that writes -01 for this module's
-    :class:`_RunnerSigner` and leaves every other signer's runner on the default."""
+    """checkpointed-local-log's runner writes the -04 claim form and has no switch for the -01 one,
+    which a log in the older format keeps. The runner calls its module's ``checkpoint_to_cose``
+    with its signer, so that name is bound once to a function that writes -01 for a
+    :class:`_RunnerSigner` of such a log and leaves every other runner on the default."""
     current = _cll_runner.checkpoint_to_cose
     if getattr(current, "_for_runner_signer", False):
         return
 
     def checkpoint_to_cose(record, signer, *args, **kwargs):
-        if isinstance(signer, _RunnerSigner):
+        if isinstance(signer, _RunnerSigner) and signer.older_format:
             kwargs["legacy"] = True
         return current(record, signer, *args, **kwargs)
 
@@ -320,8 +319,9 @@ class _RunnerSigner:
     """A :class:`Signer` as CLL's checkpoint runner signs: deterministic
     protected header, the raw public key as ``kid`` (``Ed25519CheckpointSigner``)."""
 
-    def __init__(self, signer: Signer):
+    def __init__(self, signer: Signer, older_format: bool):
         self._signer = signer
+        self.older_format = older_format
         self._public = signer.public_key()
         self.key_id = self._public.hex()
 
@@ -354,6 +354,21 @@ def _log_absent(path: str, log_id: str) -> bool:
         connection.close()
 
 
+def _backend_format(backend: Any, new_log: str) -> str:
+    """The format of the log in ``backend``, read from its first leaf as
+    CLL's runner reads it; ``new_log`` when no entry was ever indexed."""
+    nodes = backend.load_cll().nodes
+    if not nodes:
+        return new_log
+    first = backend.scan_entries(0, 1)
+    if not first:
+        raise CorruptError("the CLL log holds nodes and no entry")
+    try:
+        return core.detect_leaf_format(nodes[0], first[0].value)
+    except core.IntegrityError as exc:
+        raise CorruptError(f"CLL log: {exc}") from None
+
+
 class SqliteSubstrate(CLLSubstrate):
     """A book's log, durable: CLL's SQLite backend (``cll.log.sqlite``) on
     the shelf's file and CLL's checkpoint runner over it, as Go's
@@ -362,23 +377,30 @@ class SqliteSubstrate(CLLSubstrate):
     writes to its backend (:class:`HostLog`). The mirror has its own lock:
     a cadence tick and a chain read a book's log outside the book's lock."""
 
-    def __init__(self, backend: Any, log_id: str, checkpoint_key: Signer, witness_ids: Sequence[str] = ()):
-        super().__init__(log_id, checkpoint_key)
+    def __init__(self, backend: Any, log_id: str, checkpoint_key: Signer, witness_ids: Sequence[str] = (),
+                 log_format: str = LOG_FORMAT_NEW):
+        super().__init__(log_id, checkpoint_key, _backend_format(backend, log_format))
         self._mirror = threading.RLock()
         self._backend = backend
         # The book, not the runner, decides when to checkpoint: any pending
         # entry is due the moment the book asks.
-        self._runner = CheckpointRunner(backend, _RunnerSigner(checkpoint_key), log_id, witness_ids=tuple(witness_ids),
+        signer = _RunnerSigner(checkpoint_key, self.log_format == LOG_FORMAT_OLDER)
+        self._runner = CheckpointRunner(backend, signer, log_id, witness_ids=tuple(witness_ids),
                                         cadence_entries=1, cadence_age=timedelta(hours=1), scan_limit=MAX_SCAN_LIMIT,
-                                        leaf_format=core.LEAF_FORMAT_CLL02)  # the leaf this substrate serves
+                                        leaf_format=self.log_format)
         # Indexes pending entries into the log's MMR and never checkpoints (its
         # cadence is never due, and it has no witnesses), so checkpoint_whole
         # cuts one checkpoint over a batch longer than one runner scan.
-        self._indexer = CheckpointRunner(backend, _RunnerSigner(checkpoint_key), log_id, witness_ids=(),
+        self._indexer = CheckpointRunner(backend, signer, log_id, witness_ids=(),
                                          cadence_entries=2**64 - 1, cadence_age=timedelta.max,
-                                         scan_limit=MAX_SCAN_LIMIT, leaf_format=core.LEAF_FORMAT_CLL02)
+                                         scan_limit=MAX_SCAN_LIMIT, leaf_format=self.log_format)
         self._sync()
         self._latest = self._stored_checkpoint()
+
+    def continue_in(self, log_format: str) -> None:
+        """Nothing to take: the durable log shows its own format in its first
+        leaf, and one with no leaf has signed nothing, so its runners start it
+        in the format it was opened with."""
 
     @classmethod
     def open(cls, path: str, log_id: str, checkpoint_key: Signer, witness_ids: Sequence[str] = (),

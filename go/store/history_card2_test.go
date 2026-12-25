@@ -133,7 +133,7 @@ func TestHistoryCard2IsServedWhereCardOneIsOverTheCap(t *testing.T) {
 	ask := func(derivation string) Reply {
 		return respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Derivation: derivation, Coverage: Coverage{ExpectedPin: pin}}), "")
 	}
-	mustRefusal(t, ask(DerivationHistoryCard), ReasonPolicyDeclined)
+	mustRefusal(t, ask(DerivationHistoryCard), evidencerequest.ReasonCapacityExceeded)
 	e := mustEnvelope(t, ask(DerivationHistoryCard2))
 	if err := CheckHistoryCard2(e.Artifact, e.Anchor.Digest); err != nil {
 		t.Fatal(err)
@@ -419,7 +419,7 @@ func TestARangedCheckpointsRequestIsRefusedByReason(t *testing.T) {
 	mustRefusal(t, ranged(1, 2, DerivationHistoryCard), ReasonNoSuchSubject)
 	mustRefusal(t, ranged(1, 2, DerivationHistoryCard2), ReasonNoSuchSubject)
 	// a > b is a malformed request, which the request reader refuses.
-	bad := []byte(`{"coverage":{"expected_pin":"` + pin + `"},"nonce":"n","profile":"evidence-interop/0","subject":{"checkpoint_range":[5,2]}}`)
+	bad := []byte(`{"coverage":{"expected_pin":"` + pin + `"},"nonce":"n","profile":"evidence-interop/3","subject":{"checkpoint_range":[5,2]}}`)
 	reply, _, err := book.Respond(context.Background(), Message{Octets: bad, MediaType: MediaTypeJSON}, RespondOptions{Policy: policyWith("peers")})
 	if err != nil {
 		t.Fatal(err)
@@ -441,7 +441,7 @@ func TestARangedCheckpointsRequestOverTheCapIsDeclined(t *testing.T) {
 		return respondAs(t, book, jsonRequest(t, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpointRange, Range: [2]uint64{a, b}}, Coverage: Coverage{ExpectedPin: pin}}), "")
 	}
 	mustEnvelope(t, ask(2, 4))
-	mustRefusal(t, ask(0, 7), ReasonPolicyDeclined)
+	mustRefusal(t, ask(0, 7), evidencerequest.ReasonCapacityExceeded)
 }
 
 // A ranged answer whose consistency_to_anchor is dropped, or taken from
@@ -563,7 +563,7 @@ func TestCheckpointRangeWireFormAndStatementKind(t *testing.T) {
 	book := cardBook(t, 3, 20)
 	pin := anchorPin(t, book)
 	wire := func(subject string) Message {
-		return Message{Octets: []byte(`{"coverage":{"expected_pin":"` + pin + `"},"nonce":"n","profile":"evidence-interop/0","subject":` + subject + `}`), MediaType: MediaTypeJSON}
+		return Message{Octets: []byte(`{"coverage":{"expected_pin":"` + pin + `"},"nonce":"n","profile":"evidence-interop/3","subject":` + subject + `}`), MediaType: MediaTypeJSON}
 	}
 	reply, statement := respondWith(t, book, wire(`{"checkpoint_range":[4,12]}`), RespondOptions{AuthenticatedRequester: "peer-1", Policy: policyWith("peers")})
 	mustEnvelope(t, reply)

@@ -88,7 +88,7 @@ fn ask(
 fn legacy_standard_history_staple(book: &mut MemBook, responder: &Responder<'_>) -> Staple {
     let pin = anchor_digest(&book.cut().unwrap());
     let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","nonce":"00112233445566778899aabbccddeeff","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","nonce":"00112233445566778899aabbccddeeff","profile":"evidence-interop/3","subject":{{"full_history":null}}}}"#
     );
     let holder = hex::encode(responder.signer.verifying_key().to_bytes());
     let reply = ask(book, responder, &request, Some(&holder));
@@ -243,7 +243,7 @@ fn a_registered_derivation_keeps_the_gate_and_the_octets_check() {
     let anchor = b.cut().unwrap();
     let pin = anchor_digest(&anchor);
     let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/3","subject":{{"full_history":null}}}}"#
     );
     let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = reads.clone();
@@ -401,7 +401,7 @@ fn a_registered_derivation_may_use_a_member_name_serde_json_reads_as_a_number() 
     let policy = specific();
     let pin = anchor_digest(&b.cut().unwrap());
     let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/3","subject":{{"full_history":null}}}}"#
     );
     // A card using the member name serde_json's `arbitrary_precision` reads
     // as a number is still one canonical object.
@@ -485,7 +485,7 @@ fn a_registered_derivation_is_given_the_first_checkpoints_time_apart_from_the_an
     let responder = responder_with(&signer, &derivations, &policy, Some(host.as_ref()));
     let pin = anchor_digest(&anchor);
     let request = format!(
-        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/0","subject":{{"full_history":null}}}}"#
+        r#"{{"coverage":{{"expected_pin":"{pin}"}},"derivation":"standard_history/1","profile":"evidence-interop/3","subject":{{"full_history":null}}}}"#
     );
     // The derivation's assertions run inside the answer.
     let reply = ask(&mut b, &responder, &request, Some("carol"));

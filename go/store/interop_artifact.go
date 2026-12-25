@@ -51,7 +51,7 @@ type builtArtifact struct {
 	// policy_declined.
 	declined bool
 	// overLimit: the answer would carry more items than the cost policy
-	// allows; it is refused for a limit (limitReason).
+	// allows; it is refused capacity_exceeded.
 	overLimit bool
 	// payloadRefusal: a record_payload/1 answer is refused (payloadClosed,
 	// payloadNoAnswer, payloadNotHeld; payloadReason).
@@ -168,11 +168,11 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 			}
 		}
 		declared = declaredFields{top: []string{"anchor", "derivation", "evidence_stream", "records", "subject"}, entry: entry, paths: paths, list: "records"}
-		if def.def.Proofs && len(leaves)+2 > min(maxItems, MaxReplyItems) {
-			// The checkpoint, a proof per record and a consistency proof
-			// are verification entries, which a requester caps at the same
-			// number it caps the records (MaxReplyItems): refuse here, with
-			// the limit reason, what it would record as failed.
+		if def.def.Proofs && len(leaves)+1 > min(maxItems, MaxReplyItems) {
+			// The checkpoint and a proof per record are verification
+			// entries, which a requester caps at the same number it caps the
+			// records (MaxReplyItems): refuse here, with the limit reason,
+			// what it would record as failed.
 			return builtArtifact{overLimit: true}, nil
 		}
 		if def.def.Proofs {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -58,13 +59,13 @@ var mcpTools = []any{
 	map[string]any{
 		"name":        MCPToolManifest,
 		"title":       "Evidence request manifest",
-		"description": "Returns this responder's evidence request manifest (profiles evidence-interop/0 and evidence-interop/1): the profiles, request drafts, subject forms, derivations and bindings it answers. It says what can be asked, never what exists.",
+		"description": "Returns this responder's evidence request manifest (profile evidence-interop/3): the profiles, request drafts, subject forms, derivations and bindings it answers. It says what can be asked, never what exists.",
 		"inputSchema": map[string]any{"type": "object", "additionalProperties": false},
 	},
 	map[string]any{
 		"name":         MCPToolRequest,
 		"title":        "Evidence request",
-		"description":  "Carries one evidence request (draft-mih-agent-evidence-request, profile evidence-interop/0 or evidence-interop/1) as opaque octets in base64url without padding, and returns the responder's reply octets: a signed response envelope or a signed refusal, in the request's encoding.",
+		"description":  "Carries one evidence request (draft-mih-agent-evidence-request, profile evidence-interop/3) as opaque octets in base64url without padding, and returns the responder's reply octets: a signed response envelope or a signed refusal, in the request's encoding.",
 		"inputSchema":  mcpOpaqueSchema("request"),
 		"outputSchema": mcpOpaqueSchema("reply"),
 	},
@@ -93,6 +94,9 @@ type MCPOptions struct {
 	Policy SharePolicy
 	// ConductPacks is RespondOptions.ConductPacks, applied to every request.
 	ConductPacks []string
+	// OpenPayloads is RespondOptions.OpenPayloads, read for every request, or
+	// nil to open none. Manifest.RecordPayload is refused without it.
+	OpenPayloads func() []string
 	// ServerVersion is the version in the serverInfo each result carries;
 	// empty is "unversioned".
 	ServerVersion string
@@ -113,6 +117,7 @@ type MCPServer struct {
 	manifest   ManifestOptions
 	policy     SharePolicy
 	conduct    []string
+	open       func() []string
 	serverInfo map[string]any
 }
 
@@ -130,17 +135,28 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	if err := checkConductPacks(opts.ConductPacks); err != nil {
 		return nil, err
 	}
+	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
+		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
+	}
 	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
 	// Built once here to refuse bad options; each call builds it again.
-	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil {
+	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
 		return nil, err
 	}
 	version := opts.ServerVersion
 	if version == "" {
 		version = "unversioned"
 	}
-	return &MCPServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks,
+	return &MCPServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads,
 		serverInfo: map[string]any{"name": "evidencebook", "version": version}}, nil
+}
+
+// opened is what a carriage's OpenPayloads opens for one request.
+func opened(open func() []string) []string {
+	if open == nil {
+		return nil
+	}
+	return open()
 }
 
 // Handle answers one JSON-RPC message received over MCP and returns the
@@ -213,7 +229,11 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			map[string]any{"supported": []any{MCPProtocolVersion}, "requested": version})
 	}
 	if method == "tools/list" {
-		return s.result(id, map[string]any{"tools": mcpTools, "ttlMs": mcpListTTL, "cacheScope": "public"})
+		tools := mcpTools
+		if _, err := s.book.carriageManifest(s.manifest, s.policy); errors.Is(err, ErrOlderLog) {
+			tools = []any{} // the book answers under no profile (P-75)
+		}
+		return s.result(id, map[string]any{"tools": tools, "ttlMs": mcpListTTL, "cacheScope": "public"})
 	}
 	name, _ := params["name"].(string)
 	arguments := map[string]any{}
@@ -230,6 +250,9 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			return mcpError(id, mcpInvalidParams, "evidence_manifest takes no arguments", nil)
 		}
 		manifest, err := s.book.carriageManifest(s.manifest, s.policy)
+		if errors.Is(err, ErrOlderLog) {
+			return mcpError(id, mcpInvalidParams, "no evidence_manifest: "+olderLogDetail, nil)
+		}
 		if err != nil {
 			return mcpError(id, mcpInternalError, "internal error", nil)
 		}
@@ -241,7 +264,7 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			// digest for a reply to bind. Never an envelope or a refusal.
 			return mcpError(id, mcpInvalidParams, "arguments do not match the evidence_request input schema", nil)
 		}
-		reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct})
+		reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
 		if err != nil {
 			// The responder sends no reply; to the requester this is a
 			// transport condition (ER §4.4), never a refusal.

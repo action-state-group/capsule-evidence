@@ -7,8 +7,8 @@ SH-8). Take a table with exactly two dimension cells withheld: one `below_floor`
 published cell. Then `max(1, r − m) ≤ x ≤ min(floor − 1, r − floor)`, with no `r − m` term where
 no cell is published. Where that range holds one value, the total is withheld `complementary` too.
 
-They are built on the Standard History of `vectors/inference-service-history-v0-interop-v1/`
-(`evidence-interop/1`): the same node stream, card, period policy (floor 5) and envelopes, with the
+They are built on the Standard History of `vectors/inference-service-history-v0/`
+(`evidence-interop/3`): the same node stream, card, period policy (floor 5) and envelopes, with the
 definitions `service_history_example/2` and `service_history_verdicts_example/2` naming
 `inference-service-history/2`, and 2 October's cells replaced by the table each case is about. A
 count carries no records (§4.2), so a table need not match the card's log sizes. The `/0` and `/1`

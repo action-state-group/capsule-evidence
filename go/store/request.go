@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -57,8 +58,7 @@ func (s SentRequest) Message() Message {
 
 // Request records that this book is asking responder for evidence and
 // returns the octets to transmit: the request map under this profile (its
-// profile member set to ProfileID, or, for record_payload/1, to the profile
-// that registers it), in JCS (profile §6.1, P-9). An empty
+// profile member set to ProfileID), in JCS (profile §6.1, P-9). An empty
 // nonce is filled with a fresh random one, and a nonce this book already
 // used is refused. Recording happens before sending, so "I asked" is
 // committed whatever comes back.
@@ -67,9 +67,6 @@ func (b *Book) Request(ctx context.Context, req EvidenceRequest, responder strin
 		return SentRequest{}, err
 	}
 	req.Profile = ProfileID
-	if req.Derivation == DerivationRecordPayload {
-		req.Profile = recordPayloadProfile
-	}
 	if req.Nonce == "" {
 		nonce := make([]byte, 16)
 		if _, err := rand.Read(nonce); err != nil {
@@ -138,6 +135,19 @@ func isJSONObject(raw json.RawMessage) bool {
 	return err == nil && object
 }
 
+// recordedNonce is the nonce of the request in a request record's statement,
+// or "". It is read by its exact member name: a struct would also take, or
+// fail on, an extension member named in another case.
+func recordedNonce(statement json.RawMessage) string {
+	var members, request map[string]json.RawMessage
+	var nonce string
+	if json.Unmarshal(statement, &members) != nil || json.Unmarshal(members["request"], &request) != nil ||
+		json.Unmarshal(request["nonce"], &nonce) != nil {
+		return ""
+	}
+	return nonce
+}
+
 // recordRequest commits statement, whose request octets are as transmitted,
 // refusing a nonce this book already used.
 func (b *Book) recordRequest(ctx context.Context, statement RequestStatement, nonce string) (SentRequest, error) {
@@ -161,7 +171,9 @@ func (b *Book) recordRequest(ctx context.Context, statement RequestStatement, no
 		if nonce == "" || r.Header.RecordType != RecordTypeRequest {
 			continue
 		}
-		if prior, err := b.sentLocked(id); err == nil && prior.request.Nonce == nonce {
+		// Read as recorded: a request in a form no longer read still used its
+		// nonce.
+		if recordedNonce(r.Header.Statement) == nonce {
 			return SentRequest{}, fmt.Errorf("%w: nonce already used by request %s", ErrInvalid, id)
 		}
 	}
@@ -194,7 +206,7 @@ func (b *Book) sentLocked(requestRecordID string) (sentRequest, error) {
 	if err := json.Unmarshal(record.Header.Statement, &statement); err != nil {
 		return sentRequest{}, fmt.Errorf("%w: request record %s: %v", ErrCorrupt, requestRecordID, err)
 	}
-	check := readRequest(Message{Octets: statement.Request, MediaType: MediaTypeJSON})
+	check := readRecordedRequest(Message{Octets: statement.Request, MediaType: MediaTypeJSON})
 	if check.reason != "" {
 		return sentRequest{}, fmt.Errorf("%w: request record %s holds no well-formed request: %s", ErrCorrupt, requestRecordID, check.reason)
 	}
@@ -318,7 +330,9 @@ func verifyReply(sent sentRequest, parsed Reply, keys ResponderKeys, carried []j
 		if r.RequestDigest != sent.digest || r.KeyID != keys.Signer {
 			return ResponseStatement{}, fmt.Errorf("%w: refusal is not for this request under the pinned responder key", ErrInvalid)
 		}
-		if err := r.Verify(); err != nil {
+		// Which members the signature covers follows from the profile asked for
+		// (profile §6.3).
+		if err := r.VerifyUnder(sent.request.Profile); err != nil {
 			return ResponseStatement{}, err
 		}
 		statement.Outcome, statement.Reason = OutcomeRefusal, r.Reason
@@ -347,13 +361,27 @@ func verifyReply(sent sentRequest, parsed Reply, keys ResponderKeys, carried []j
 		notChecked, anchor, err := verifyEnvelopeContent(sent, *e, keys)
 		statement.NotChecked = notChecked
 		if err != nil {
+			// An answer that is not checked is never recorded as one to rely
+			// on; NotChecked says it did not fail a check.
 			statement.Outcome, statement.Failure = OutcomeArtifactFailed, err.Error()
+			if errors.Is(err, errProfileNotImplemented) {
+				statement.NotChecked = slices.Clone(contentProperties)
+			}
 		} else {
 			statement.Witness = witnessStanding(anchor, carried, keys.Witnesses)
 		}
 	}
 	return statement, nil
 }
+
+// errProfileNotImplemented marks an envelope under the profile asked for,
+// which this requester does not implement.
+var errProfileNotImplemented = errors.New("is not implemented")
+
+// contentProperties are the envelope properties verifyEnvelopeContent checks
+// (profile §7.2).
+var contentProperties = []string{"profile_version", "issued_at_form", "subject_binding", "artifact_digest",
+	"verification_binding", "anchor_match", "anchor_inclusion"}
 
 // verifyEnvelopeContent runs the checks of profile §7.3 that follow the
 // envelope signature: profile_version, issued_at_form, subject_binding,
@@ -365,6 +393,10 @@ func verifyEnvelopeContent(sent sentRequest, e Envelope, keys ResponderKeys) ([]
 	req := sent.request
 	if e.Profile != req.Profile {
 		return nil, nil, fmt.Errorf("%w: profile_version: requested %s, got %s", ErrInvalid, req.Profile, e.Profile)
+	}
+	if e.Profile != ProfileID {
+		// Not checked under any other version's rules (profile §3.3 step 5).
+		return nil, nil, fmt.Errorf("%w: profile_version: %s %w, so the answer is not checked", ErrInvalid, e.Profile, errProfileNotImplemented)
 	}
 	if _, ok := evidencerequest.ParseProfileTime(e.IssuedAt); !ok {
 		return nil, nil, fmt.Errorf("%w: issued_at_form: %q", ErrInvalid, e.IssuedAt)
@@ -405,9 +437,6 @@ func verifyEnvelopeContent(sent sentRequest, e Envelope, keys ResponderKeys) ([]
 		}
 	}
 	if req.Subject.Kind == SubjectRecord && req.Derivation == DerivationRecordPayload {
-		if req.Profile != recordPayloadProfile {
-			return nil, nil, fmt.Errorf("%w: profile_version: %s is registered under %s, not %s", ErrInvalid, DerivationRecordPayload, recordPayloadProfile, req.Profile)
-		}
 		return verifyRecordPayload(e, keys.Checkpoint, sent.payloadHeader)
 	}
 	return verifyAnchorInclusion(req, e, keys.Checkpoint)
@@ -505,7 +534,7 @@ func verifyAnchorInclusion(req EvidenceRequest, e Envelope, checkpointKey string
 // or moved without a proof that fails. It returns the anchor's checkpoint
 // statement.
 func verifySetInclusion(e Envelope, records []any, anchor, checkpointKey string) ([]byte, error) {
-	var checkpointItem, consistency []byte
+	var checkpointItem []byte
 	var inclusions [][]byte
 	for i, entry := range e.Verification {
 		switch entry.Kind {
@@ -516,11 +545,6 @@ func verifySetInclusion(e Envelope, records []any, anchor, checkpointKey string)
 			checkpointItem = e.VerificationContent[i]
 		case KindCLLInclusionProof:
 			inclusions = append(inclusions, e.VerificationContent[i])
-		case KindCLLConsistencyProof:
-			if consistency != nil {
-				return nil, fmt.Errorf("%w: anchor_inclusion: more than one consistency proof", ErrInvalid)
-			}
-			consistency = e.VerificationContent[i]
 		default:
 			return nil, fmt.Errorf("%w: anchor_inclusion: kind %q is not one this requester implements", ErrInvalid, entry.Kind)
 		}
@@ -531,7 +555,7 @@ func verifySetInclusion(e Envelope, records []any, anchor, checkpointKey string)
 	if digestBytes(checkpointItem) != anchor {
 		return nil, fmt.Errorf("%w: anchor_inclusion: the checkpoint is not the anchor", ErrInvalid)
 	}
-	cp, err := readSignedCheckpoint(checkpointItem, checkpointKey)
+	cp, err := readAnswerCheckpoint(checkpointItem, checkpointKey)
 	if err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
@@ -549,16 +573,8 @@ func verifySetInclusion(e Envelope, records []any, anchor, checkpointKey string)
 		if err := checkProofLeaf(inclusions[i], leaf); err != nil {
 			return nil, fmt.Errorf("%w: anchor_inclusion: record %d: %v", ErrInvalid, i, err)
 		}
-		if err := checkCLLInclusion(cp, raw, inclusions[i], nil); err != nil {
+		if err := checkAnswerInclusion(cp, raw, inclusions[i]); err != nil {
 			return nil, fmt.Errorf("anchor_inclusion: record %d: %w", i, err)
-		}
-	}
-	if consistency != nil {
-		if cp.prevSize == 0 {
-			return nil, fmt.Errorf("%w: anchor_inclusion: the checkpoint extends no earlier commitment", ErrInvalid)
-		}
-		if err := checkCLLConsistency(cp.prevCommitment, cp.commitment, consistency); err != nil {
-			return nil, fmt.Errorf("anchor_inclusion: %w", err)
 		}
 	}
 	return checkpointItem, nil
@@ -597,7 +613,7 @@ func verifyRecordInclusion(e Envelope, checkpointKey string) ([]byte, error) {
 		if _, repeated := items[entry.Kind]; repeated {
 			return nil, fmt.Errorf("%w: anchor_inclusion: kind %s appears more than once", ErrInvalid, entry.Kind)
 		}
-		if !slices.Contains([]string{KindCLLCheckpoint, KindCLLInclusionProof, KindCLLConsistencyProof}, entry.Kind) {
+		if !slices.Contains([]string{KindCLLCheckpoint, KindCLLInclusionProof}, entry.Kind) {
 			return nil, fmt.Errorf("%w: anchor_inclusion: kind %q is not one this requester implements", ErrInvalid, entry.Kind)
 		}
 		items[entry.Kind] = e.VerificationContent[i]
@@ -611,7 +627,7 @@ func verifyRecordInclusion(e Envelope, checkpointKey string) ([]byte, error) {
 	if digestBytes(items[KindCLLCheckpoint]) != e.Anchor.Digest {
 		return nil, fmt.Errorf("%w: anchor_inclusion: the checkpoint is not the anchor", ErrInvalid)
 	}
-	cp, err := readSignedCheckpoint(items[KindCLLCheckpoint], checkpointKey)
+	cp, err := readAnswerCheckpoint(items[KindCLLCheckpoint], checkpointKey)
 	if err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
@@ -622,7 +638,7 @@ func verifyRecordInclusion(e Envelope, checkpointKey string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: anchor_inclusion: artifact digest", ErrInvalid)
 	}
-	if err := checkCLLInclusion(cp, entry, items[KindCLLInclusionProof], items[KindCLLConsistencyProof]); err != nil {
+	if err := checkAnswerInclusion(cp, entry, items[KindCLLInclusionProof]); err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: %w", err)
 	}
 	return items[KindCLLCheckpoint], nil
@@ -667,7 +683,7 @@ func verifyCheckpointChain(e Envelope, checkpointKey string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%w: anchor_inclusion: checkpoint %d is not hex", ErrInvalid, i)
 		}
-		cp, err := readSignedCheckpoint(raw, checkpointKey)
+		cp, err := readAnswerCheckpoint(raw, checkpointKey)
 		if err != nil {
 			return nil, fmt.Errorf("anchor_inclusion: checkpoint %d: %w", i, err)
 		}

@@ -100,12 +100,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check out the agent-action-capsule corpus at the held commit
+      - name: Check out the agent-action-capsule corpus at main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A CI test checkout follows main; a red run means the corpus moved
+          # and this module must follow it.
           repository: action-state-group/agent-action-capsule
-          # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
-          ref: c3ca1bfb080f40abf6c17818cf3ba0006b12b2db
           path: agent-action-capsule
       - name: Print the resolved agent-action-capsule SHA
         run: |
@@ -165,12 +165,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check out the agent-action-capsule corpus at the held commit
+      - name: Check out the agent-action-capsule corpus at main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A CI test checkout follows main; a red run means the corpus moved
+          # and this module must follow it.
           repository: action-state-group/agent-action-capsule
-          # agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
-          ref: c3ca1bfb080f40abf6c17818cf3ba0006b12b2db
           path: agent-action-capsule
       - name: Print the resolved agent-action-capsule SHA
         run: |

@@ -11,7 +11,7 @@
         "book_id": "66cec2b1fef6e7596ea4b79bdfc572674c0187923b62eed1047cf5aa04927ec6",
         "log_id": "deal/a",
         "size": 32,
-        "checkpoint_sha256": "15197f8a6f9319ddb6552342bb873c32137ee70cc28e80da0c981a5c3ddf4893",
+        "checkpoint_sha256": "4e021bf194ed13fd80a2df878bccd7ddc061495cabecf76a5a51280ff2d74381",
         "prev_fact_size": 25,
         "link_commitment": "de1d029878a3c9dae98be93f9b0cda64545f16f300e6f3ea137db3c7dee18875",
         "status_commitment": "488a8d01b42e09dda19376ea1f7aa81545e23d1bbcd4cb906e3ed686656e8da2"
@@ -29,7 +29,7 @@
         "book_id": "998eedf8e2c8ee68a291e970e1f34b84c6627e8801392bf114520e9c9ae1d1d5",
         "log_id": "legacy/old",
         "size": 8,
-        "checkpoint_sha256": "ca5adb4dcbc6392af5544732ccb177f8bf2dd0db488091dbc5ef8ec4c2f6d598",
+        "checkpoint_sha256": "1320c2659e503376681f9248421e5ab90bc3376cfa957883adb157cf09e8775a",
         "prev_fact_size": 7,
         "link_commitment": "165053d37f0bf55b83157e4162f65efa5cd80c7b3b95a5b8fea4fa2fd9e882bc",
         "status_commitment": "c19cf7932d98fd377ae90e23d256943c103682ea14ead80840a92c120426560f"
@@ -47,7 +47,7 @@
         "book_id": "9b5fbf67df74b7e59181d53de7ea320b89e0b6f117db1292984ee810568db089",
         "log_id": "deal/c",
         "size": 4,
-        "checkpoint_sha256": "4a826f8bfc8d4144426142e8dac60e7591998e5f80c08df1a26ad5a0bccc4f10",
+        "checkpoint_sha256": "a5867b9c337b6748030178056b159c5e51ba13e775f2224a60e0bb4735fd55c2",
         "prev_fact_size": 0,
         "link_commitment": "2196aacd6a2ea1815ba693651d8b60f7ca8b4d580ed6c8f368e40c50a2afc423",
         "status_commitment": "8eb9dda537b1cbc87f17f8246bb1b867b7747ebb982676220c7f3b70918e30b2"
@@ -65,7 +65,7 @@
         "book_id": "be4acb8c45c5d049fd7304bd866d544ddb45e1216ee2a150468eb62a1665b46b",
         "log_id": "deal/b",
         "size": 10,
-        "checkpoint_sha256": "375c372bd4a19226e23804a50596cfcaba82c821fc9845dec651b7fb3a85291b",
+        "checkpoint_sha256": "6106e9f73cb9d3058cc5c4b9ed1abd66f67e24d560045311ad0338237afbdb26",
         "prev_fact_size": 0,
         "link_commitment": "2aaa8c3f7c941edd445dcd828a132d1b6323e03c2b6119786b6ca9c89f1e4ea1",
         "status_commitment": "1c8ea15612780fd6a4bb01ceecbf05a786fd89be764748701d9299dfd2a0a5ca"

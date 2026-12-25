@@ -74,13 +74,7 @@ func mustRefusal(t *testing.T, reply Reply, reason string) Refusal {
 	if reply.Refusal.Reason != reason {
 		t.Fatalf("refusal reason %s, want %s", reply.Refusal.Reason, reason)
 	}
-	// capacity_exceeded is registered under evidence-interop/1 only, the
-	// profile the book sends it to (limitReason).
-	profile := ProfileID
-	if reason == evidencerequest.ReasonCapacityExceeded {
-		profile = ProfileIDv1
-	}
-	if err := reply.Refusal.Verify(); err != nil || !reply.Refusal.ConformingUnder(profile) {
+	if err := reply.Refusal.Verify(); err != nil || !reply.Refusal.ConformingUnder(ProfileID) {
 		t.Fatalf("refusal does not verify or does not conform: %v", err)
 	}
 	parsed, err := ParseReply(reply.Message)
@@ -183,21 +177,21 @@ func TestRespondRefusalReasons(t *testing.T) {
 	pin := anchorPin(t, book)
 	record := Subject{Kind: SubjectRecord, Digest: records[0].RecordID}
 	raw := func(s string) Message { return Message{Octets: []byte(s), MediaType: MediaTypeJSON} }
-	subjectJSON := `"subject":{"record":"` + records[0].RecordID + `"}`
+	subjectJSON := `"profile":"` + ProfileID + `","subject":{"record":"` + records[0].RecordID + `"}`
 	cases := []struct {
 		name, requester, reason string
 		req                     Message
 	}{
 		{"malformed JSON", "peer-1", ReasonRequestMalformed, raw(`{"subject":`)},
 		{"trailing bytes", "peer-1", ReasonRequestMalformed, raw(`{` + subjectJSON + `,"coverage":{"expected_pin":"` + pin + `"}} {}`)},
-		{"duplicate member", "peer-1", ReasonRequestMalformed, raw(`{` + subjectJSON + `,` + subjectJSON + `,"coverage":{"expected_pin":"` + pin + `"}}`)},
-		{"case-variant member is not the member", "peer-1", ReasonRequestMalformed, raw(`{"SUBJECT":{"record":"` + records[0].RecordID + `"},"coverage":{"expected_pin":"` + pin + `"}}`)},
-		{"old subject shape", "peer-1", ReasonRequestMalformed, raw(`{"subject":{"kind":"record","digest":"` + records[0].RecordID + `"},"coverage":{"expected_pin":"` + pin + `"}}`)},
+		{"duplicate member", "peer-1", ReasonRequestMalformed, raw(`{"subject":{"checkpoints":null},` + subjectJSON + `,"coverage":{"expected_pin":"` + pin + `"}}`)},
+		{"case-variant member is not the member", "peer-1", ReasonRequestMalformed, raw(`{"profile":"` + ProfileID + `","SUBJECT":{"record":"` + records[0].RecordID + `"},"coverage":{"expected_pin":"` + pin + `"}}`)},
+		{"old subject shape", "peer-1", ReasonRequestMalformed, raw(`{"profile":"` + ProfileID + `","subject":{"kind":"record","digest":"` + records[0].RecordID + `"},"coverage":{"expected_pin":"` + pin + `"}}`)},
 		{"deadline not a time", "peer-1", ReasonRequestMalformed, raw(`{` + subjectJSON + `,"coverage":{"expected_pin":"` + pin + `"},"deadline":"whenever"}`)},
 		{"both coverage members", "peer-1", ReasonCoverageUnsatisfiable, raw(`{` + subjectJSON + `,"coverage":{"expected_pin":"` + pin + `","min_freshness":1}}`)},
 		{"no coverage member", "peer-1", ReasonCoverageUnsatisfiable, raw(`{` + subjectJSON + `,"coverage":{}}`)},
 		{"coverage missing", "peer-1", ReasonCoverageUnsatisfiable, raw(`{` + subjectJSON + `}`)},
-		{"unknown profile", "peer-1", ReasonRequestMalformed, raw(`{` + subjectJSON + `,"coverage":{"expected_pin":"` + pin + `"},"profile":"evidence-interop/9"}`)},
+		{"unknown profile", "peer-1", ReasonRequestMalformed, raw(`{"subject":{"checkpoints":null},"coverage":{"expected_pin":"` + pin + `"},"profile":"evidence-interop/9"}`)},
 		{"unknown pin", "peer-1", ReasonCoverageUnsatisfiable, jsonRequest(t, EvidenceRequest{Subject: record, Coverage: Coverage{ExpectedPin: records[0].RecordID}})},
 		{"freshness beyond the log", "peer-1", ReasonCoverageUnsatisfiable, jsonRequest(t, EvidenceRequest{Subject: record, Coverage: Coverage{MinFreshness: sizeFloor(1000)}})},
 		{"derivation unsupported", "peer-1", ReasonDerivationUnsupported, jsonRequest(t, EvidenceRequest{Subject: record, Coverage: fresh(), Derivation: "count/1"})},
@@ -224,7 +218,7 @@ func TestRespondRefusalReasons(t *testing.T) {
 		})
 	}
 	t.Run("unknown profile lists the supported one", func(t *testing.T) {
-		refusal := mustRefusal(t, respondAs(t, book, raw(`{`+subjectJSON+`,"coverage":{"expected_pin":"`+pin+`"},"profile":"evidence-interop/9"}`), "peer-1"), ReasonRequestMalformed)
+		refusal := mustRefusal(t, respondAs(t, book, raw(`{"subject":{"checkpoints":null},"coverage":{"expected_pin":"`+pin+`"},"profile":"evidence-interop/9"}`), "peer-1"), ReasonRequestMalformed)
 		if !strings.Contains(refusal.Detail, ProfileID) {
 			t.Fatalf("detail %q does not list %s", refusal.Detail, ProfileID)
 		}
@@ -302,7 +296,7 @@ func TestSharePolicyGateByRelationship(t *testing.T) {
 }
 
 // TestCallerInvariance (FR-8, ER §5): nonce, route, the requester's
-// identity, the profile member and the encoding never change the canonical
+// identity and the encoding never change the canonical
 // Artifact served for one (subject, anchor, derivation). Only the envelope
 // differs.
 func TestCallerInvariance(t *testing.T) {
@@ -318,11 +312,11 @@ func TestCallerInvariance(t *testing.T) {
 		{Subject: Subject{Kind: SubjectCheckpoints}, Derivation: DerivationHistoryCard},
 		{Subject: Subject{Kind: SubjectExchange, Digest: half}},
 	}
-	variants := []struct{ nonce, route, requester, profile, mediaType string }{
-		{"n1", "https://a.example", "alice", ProfileID, MediaTypeJSON},
-		{"n2", "peer:xyz", "bob", ProfileID, MediaTypeCBOR},
-		{"", "", "carol", "", MediaTypeJSON},
-		{"n4", "", "alice", "", MediaTypeCBOR},
+	variants := []struct{ nonce, route, requester, mediaType string }{
+		{"n1", "https://a.example", "alice", MediaTypeJSON},
+		{"n2", "peer:xyz", "bob", MediaTypeCBOR},
+		{"", "", "carol", MediaTypeJSON},
+		{"n4", "", "alice", MediaTypeCBOR},
 	}
 	for _, base := range subjects {
 		t.Run(string(base.Subject.Kind)+base.Derivation, func(t *testing.T) {
@@ -333,7 +327,7 @@ func TestCallerInvariance(t *testing.T) {
 				if recordSubject(base.Subject.Kind) {
 					v.requester = "alice" // record bodies go to their counterparty alone
 				}
-				req.Coverage, req.Nonce, req.Route, req.Profile = Coverage{ExpectedPin: pin}, v.nonce, v.route, v.profile
+				req.Coverage, req.Nonce, req.Route, req.Profile = Coverage{ExpectedPin: pin}, v.nonce, v.route, ProfileID
 				octets, err := EncodeRequest(req, v.mediaType)
 				if err != nil {
 					t.Fatal(err)

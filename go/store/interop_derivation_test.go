@@ -69,7 +69,7 @@ func TestRecipientSpecificDerivation(t *testing.T) {
 	if again := mustEnvelope(t, askRecord("", "carol")); !bytes.Equal(again.Artifact, underived.Artifact) {
 		t.Fatal("registering projections changed the underived artifact")
 	}
-	manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}})
+	manifest, err := book.Manifest(ManifestOptions{Bindings: []string{BindingHTTP}, RequestURL: testRequestURL})
 	if err != nil {
 		t.Fatal(err)
 	}

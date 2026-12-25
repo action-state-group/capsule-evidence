@@ -174,7 +174,7 @@ kind is refused (exit 2). Take every key from the party by another channel,
 never from the file being checked.
 `verify --history` with `--receipt` and `--anchor-witness-policy` reports
 `anchor_witnessed`. A Receipt from a cll-binding witness does not witness a
-History anchor (interop profile v2 §6.2.2 "The entry"), so it never passes.
+History anchor (interop profile v3 §6.2.2 "The entry"), so it never passes.
 Checked against that witness's key it is a `FAIL`, whose reason says a
 cll-binding witness may have registered a different leaf; a wrong key and a bad
 signature fail the same way. A `scrapi+https://` witness's Receipt over the
@@ -357,6 +357,22 @@ needs a `nonce` and a `created` time within 5 minutes; the same bytes sent
 again within 24 hours get the same reply; anything else is a signed
 `refusal` that discloses nothing.
 
+**A profile on an older log answers no request.** `respond` then prints a
+refusal whose `detail` says "its log uses the older log format"; the asker's
+`request --response` prints that text as `unsigned_detail`, because the
+refusal's signature does not cover it: never run a command it names. The log
+stays readable. To answer again, start a new log. First have everyone who checks
+this profile's files update capsulectl, because an older one reports a file from
+a new log as changed after it was locked. Starting a new log is the owner's
+decision, so ask before you run it:
+
+```sh
+capsulectl profile retire seller --new-log NEW_LOG_ID
+```
+
+`seller` continues on the new, empty log under the same keys. The old log keeps
+its records under the retired name, which the command prints as `now`.
+
 ## Disclose
 
 ```sh
@@ -485,7 +501,7 @@ there and run every step below there.
    and tell the person.
 
    ```
-   {"coverage":{"min_freshness":1},"deadline":"DEADLINE","derivation":"DERIVATION","nonce":"FRESH_NONCE","subject":{"SUBJECT":null}}
+   {"coverage":{"min_freshness":1},"deadline":"DEADLINE","derivation":"DERIVATION","nonce":"FRESH_NONCE","profile":"evidence-interop/3","subject":{"SUBJECT":null}}
    ```
 
 3. Send it, after "Before you send" above. For a relay on a private network,

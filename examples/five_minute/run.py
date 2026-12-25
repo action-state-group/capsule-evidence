@@ -418,7 +418,7 @@ def main(argv: list | None = None) -> int:
     # from anything a reply says.
     keys = {"buyer.example": buyer.signer.key_id, "seller.example": seller.signer.key_id}
     request = jcs({"subject": {"correlation": ORDER}, "coverage": {"min_freshness": 1},
-                   "nonce": secrets.token_hex(16)})
+                   "nonce": secrets.token_hex(16), "profile": "evidence-interop/3"})
     buyer_reply = respond(buyer, request, discloses=True)
     seller_reply = respond(seller, request, discloses=False)
     if args.tamper:

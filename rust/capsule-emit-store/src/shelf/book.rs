@@ -16,6 +16,7 @@ use super::time::Time;
 use super::{ShelfError, ShelfShared};
 use crate::ask::{self, Book as AskBook, Entry as AskEntry, OutcomeSeal, SealError, Sealed};
 use crate::canonical;
+use crate::log_format::LogFormat;
 use crate::record::{record_types, EpistemicType, Link, LinkType};
 use crate::retention::RetentionState;
 use crate::seal::{self, Producer, DEFAULT_DEVELOPER};
@@ -991,6 +992,10 @@ fn substrate_error(e: ShelfError) -> SubstrateError {
 }
 
 impl CheckpointedLog for ShelfBook {
+    fn log_format(&self) -> Result<LogFormat, SubstrateError> {
+        self.0.log.format().map_err(substrate_error)
+    }
+
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         Ok(self.size())
     }

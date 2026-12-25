@@ -20,9 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// staples.json is a byte copy of evidencebook v0.16.0 testdata/history-card-2
-// (the same bytes in v0.17.0): the history_card/2 staple vectors.
-const card2VectorsSHA256 = "ea38f046c94000a8d54cf92090e9d48b5df0d2a415054362695d44867f5a2fbf"
+// staples.json is a byte copy of go/store/testdata/history-card-2/staples.json:
+// the history_card/2 staple vectors.
+const card2VectorsSHA256 = "25e2768a1e7d8c6ffb323d17e6f8df7024edd403616f163b04a5f6864934de89"
 
 type card2Vector struct {
 	Name    string `json:"name"`
@@ -255,7 +255,7 @@ func TestEveryCard2FindingHasAProperty(t *testing.T) {
 // The shared card that lists one checkpoint again further on is refused under
 // checkpoint consistency (capsule-evidence#1128).
 func TestVerifyHistoryRefusesARepeatedCheckpoint(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "rust", "capsule-emit-store", "tests", "fixtures", "history-card-2-repeat.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "go", "store", "testdata", "history-card-2", "repeat.json"))
 	require.NoError(t, err)
 	var v struct {
 		Anchor string `json:"anchor"`
@@ -279,7 +279,7 @@ func TestVerifyHistoryRefusesARepeatedCheckpoint(t *testing.T) {
 // of one size: that card is taken, and A, B2, B1, whose last entry does not name
 // the one before it, is refused.
 func TestVerifyHistoryCard2EqualSizeCheckpoints(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "rust", "capsule-emit-store", "tests", "fixtures", "history-card-2-repeat.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "go", "store", "testdata", "history-card-2", "repeat.json"))
 	require.NoError(t, err)
 	var v struct {
 		Card string `json:"card"`

@@ -20,12 +20,12 @@ import (
 // The vector files are byte copies of agent-action-capsule vectors: /0 and
 // Outcome at df8a31f7 (go/v0.20.0), /1 and /2 at go/v0.27.0.
 const (
-	inferenceVectorsSHA  = "e79ad9030399aafc67e547650b1a8ef8f65365961ed9b5195a85be4681da8db9"
-	inference1VectorsSHA = "d52aff389c5320571a5e434835115a58b65f4a346fd12ea3a8f048d600424742"
-	inference2VectorsSHA = "61058875200dd7a090d775f96122f7717d4e1e85b220159bee39960d56a13de0"
+	inferenceVectorsSHA  = "c6ba82c9501d4e1672787abe614cfa5123eee43b7f69cf1a80387bac92f09330"
+	inference1VectorsSHA = "f5e00688405f2fe3ea82e2d60fa7d78cf6e279c6bd2a49eb1fd852fcb84135a1"
+	inference2VectorsSHA = "9c96561ea6deeed929f2897773603771209af13f14f429d9ca558630c5923816"
 	// verdictVectorsSHA is the /0 verdict counts set, at go/v0.27.0.
-	verdictVectorsSHA = "102609bec7c5a1fc496d4dde63bdd0ca64994175b6321e156e0f568ed038554b"
-	outcomeVectorsSHA = "780e3ad5ca167ea443a888b352eb6330be56764121afacba97716200a4e87fb4"
+	verdictVectorsSHA = "6c0b52eaba0e892f484944306daf910e9a5043a6313e3fcded1a570e6bb2f610"
+	outcomeVectorsSHA = "611d3be3d20f604ed2925adda3744445c8c57792b78f318619da2f5b477b628a"
 )
 
 type serviceOut struct {
@@ -207,8 +207,9 @@ func TestVerifyHistoryRunsThePersonalHistoryOutcomeVectors(t *testing.T) {
 			} `json:"pins"`
 			Inputs   map[string]json.RawMessage `json:"inputs"`
 			Expected struct {
-				Accepted bool              `json:"accepted"`
-				Props    map[string]string `json:"history_properties"`
+				Accepted    bool              `json:"accepted"`
+				NotAHistory bool              `json:"not_a_history"`
+				Props       map[string]string `json:"history_properties"`
 			} `json:"expected"`
 		} `json:"cases"`
 	}
@@ -235,6 +236,15 @@ func TestVerifyHistoryRunsThePersonalHistoryOutcomeVectors(t *testing.T) {
 			args := []string{"--outcome-policy", writeHistory(t, policy)}
 			for _, k := range tc.Pins.TrustPolicy.ResponderKeys {
 				args = append(args, "--holder-key", k)
+			}
+			if tc.Expected.NotAHistory {
+				data, err := json.Marshal(in)
+				require.NoError(t, err)
+				out, err := invoke(t, "", append([]string{"verify", "--history", writeHistory(t, data)}, args...)...)
+				assert.Equal(t, 2, ExitCode(err))
+				assert.ErrorContains(t, err, "is not a personal_history_outcome/1 file")
+				assert.Empty(t, out)
+				return
 			}
 			got := runService(t, in, args...)
 			assert.Equal(t, outcomeInstance, got.Kind)

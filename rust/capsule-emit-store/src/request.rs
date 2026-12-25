@@ -162,25 +162,11 @@ impl Refusal {
             .into_bytes()
     }
 
-    /// Whether `reason` is a registered token under `evidence-interop/0`, the
-    /// profile this crate asks under: the eight tokens of
-    /// ER -01 (`envelope::refusal_reasons`), not the ten of ER -02, which
-    /// `evidence-interop/1` and `/2` register. Separate from
+    /// Whether `reason` is a registered token (profile §6.3). Separate from
     /// [`Refusal::verify`], which, like the Go and Python verifiers, checks
     /// only the signature.
     pub fn reason_is_registered(&self) -> bool {
-        self.reason_is_registered_under(evidence_request::envelope::PROFILE)
-    }
-
-    /// Whether `reason` is a registered token under `profile`, the profile
-    /// the refused request asked for (v1 §6.3): the eight of
-    /// `evidence-interop/0`, the ten of `evidence-interop/1`, and for a
-    /// profile `evidence-request` does not implement, the ten
-    /// (`envelope::refusal_reasons`). The book's responder refuses a /1
-    /// request `capacity_exceeded`, which only this reads as registered.
-    pub fn reason_is_registered_under(&self, profile: &str) -> bool {
-        Reason::from_token(&self.reason)
-            .is_some_and(|r| evidence_request::envelope::refusal_reasons(profile).contains(&r))
+        Reason::from_token(&self.reason).is_some()
     }
 
     /// Check the signature, offline, against the refusal's own `key_id`
@@ -321,23 +307,10 @@ mod tests {
         unregistered.verify().unwrap();
         assert!(!unregistered.reason_is_registered());
         assert!(good.reason_is_registered());
-        // ER -02's tokens are registered under evidence-interop/1 only.
         for token in [reasons::CAPACITY_EXCEEDED, reasons::REQUEST_UNAUTHENTICATED] {
             let r = signed(token);
             r.verify().unwrap();
-            assert!(!r.reason_is_registered(), "{token}");
-            assert!(
-                !r.reason_is_registered_under("evidence-interop/0"),
-                "{token}"
-            );
-            assert!(
-                r.reason_is_registered_under("evidence-interop/1"),
-                "{token}"
-            );
-            assert!(
-                r.reason_is_registered_under("evidence-interop/9"),
-                "{token}"
-            );
+            assert!(r.reason_is_registered(), "{token}");
         }
 
         let mut t = good.clone();

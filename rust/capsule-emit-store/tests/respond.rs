@@ -9,10 +9,11 @@ use capsule_evidence_store::ask::{Book, Entry, SealError, Sealed};
 use capsule_evidence_store::derivation::Derivations;
 use capsule_evidence_store::respond::{
     respond, RefusalPolicy, RequestLimiter, RespondOptions, Responder, ResponderPolicy,
-    SharePolicy, WindowLimiter, PROFILE_ID, PROFILE_V1,
+    SharePolicy, WindowLimiter, PROFILE_ID,
 };
 use capsule_evidence_store::store::CheckpointedLog;
 use capsule_evidence_store::substrate::{CllSubstrate, Signer as CheckpointSigner};
+use capsule_evidence_store::LogFormat;
 use ed25519_dalek::SigningKey;
 use evidence_request::envelope::{parse_reply, Binding, Reply};
 use evidence_request::registry::Reason;
@@ -76,7 +77,16 @@ impl CheckpointSigner for MlDsa {
 
 impl Mem {
     fn new() -> Self {
+        Mem::on(LogFormat::New)
+    }
+
+    /// A book whose log starts in `format`. An older log is one a version
+    /// before this one started; only its first record makes a log one.
+    fn on(format: LogFormat) -> Self {
         let dir = tempfile::tempdir().unwrap();
+        if format == LogFormat::Older {
+            std::fs::File::create(dir.path().join("nodes")).unwrap();
+        }
         let (substrate, _) = CllSubstrate::open(
             &dir.path().join("nodes"),
             &dir.path().join("checkpoints.jsonl"),
@@ -223,6 +233,12 @@ impl RecordSource for Mem {
 }
 
 impl CheckpointedLog for Mem {
+    fn log_format(
+        &self,
+    ) -> Result<capsule_evidence_store::LogFormat, capsule_evidence_store::substrate::SubstrateError>
+    {
+        CheckpointedLog::log_format(&self.substrate)
+    }
     fn leaf_count(&self) -> Result<u64, capsule_evidence_store::substrate::SubstrateError> {
         self.substrate.leaf_count()
     }
@@ -346,31 +362,13 @@ fn run(
     let (octets, sealed) = respond(b, &responder, request, binding, &opts).unwrap();
     let reply = parse_reply(&octets, binding).expect("a reply reads back");
     if let Reply::Envelope(e) = &reply {
-        e.verify_for_profile(
-            asked_profile(request, binding),
-            &signer.verifying_key(),
-            request,
-        )
-        .unwrap();
+        e.verify_for(&signer.verifying_key(), request).unwrap();
     }
     (reply, sealed)
 }
 
-/// The profile a request asks for, /0 when it names none (profile §3.3
-/// step 2), so an envelope is verified as its requester would.
-fn asked_profile(request: &[u8], binding: Binding) -> &'static str {
-    let value: Option<Value> = match binding {
-        Binding::Json => serde_json::from_slice(request).ok(),
-        Binding::Cbor => ciborium::from_reader(request).ok(),
-    };
-    match value.as_ref().and_then(|v| v["profile"].as_str()) {
-        Some(p) if p == PROFILE_V1 => PROFILE_V1,
-        _ => PROFILE_ID,
-    }
-}
-
 fn req(subject: Value, coverage: Value) -> Vec<u8> {
-    serde_json::to_vec(&json!({"subject": subject, "coverage": coverage, "profile": "evidence-interop/0", "nonce": "n"})).unwrap()
+    serde_json::to_vec(&json!({"subject": subject, "coverage": coverage, "profile": "evidence-interop/3", "nonce": "n"})).unwrap()
 }
 
 /// A request naming `profile`, or none when it is empty.
@@ -831,9 +829,14 @@ fn a_malformed_request_is_refused_signed_and_leaves_no_record() {
         assert_eq!(reason(&reply), Reason::RequestMalformed);
         assert!(sealed.is_none());
     }
-    // An unknown profile is malformed, and the refusal lists the supported ones;
-    // evidence-interop/2, which evidence-request implements, is not answered here.
-    for named in ["evidence-interop/9", "evidence-interop/2"] {
+    // A request naming no profile or another is malformed, and the refusal
+    // says which one is answered.
+    for named in [
+        "evidence-interop/9",
+        "evidence-interop/1",
+        "evidence-interop/3x",
+        "",
+    ] {
         let other = serde_json::to_vec(&json!({"subject": {"checkpoints": null}, "coverage": {"min_freshness": 1}, "profile": named})).unwrap();
         let signer = key("responder");
         let derivations = Derivations::new();
@@ -856,10 +859,12 @@ fn a_malformed_request_is_refused_signed_and_leaves_no_record() {
         .unwrap();
         let object: Value = serde_json::from_slice(&octets).unwrap();
         assert_eq!(object["reason"], "request_malformed");
-        assert_eq!(
-            object["detail"],
-            "profiles supported: evidence-interop/0, evidence-interop/1"
-        );
+        let supported = "profiles supported: evidence-interop/3";
+        let want = match named {
+            "" => format!("the request names no profile; {supported}"),
+            _ => supported.into(),
+        };
+        assert_eq!(object["detail"], want, "{named}");
         assert!(sealed.is_none());
     }
     assert_eq!(b.records.len(), before);
@@ -892,6 +897,7 @@ fn a_non_deterministic_cbor_request_is_refused_over_its_octets() {
     ciborium::into_writer(
         &C::Map(vec![
             (text("nonce"), text("n")),
+            (text("profile"), text(PROFILE_ID)),
             (
                 text("subject"),
                 C::Map(vec![(text("record"), text(&ids[0]))]),
@@ -941,7 +947,7 @@ fn the_cost_policy_declines_before_any_work() {
         ..Default::default()
     };
     let (reply, sealed) = run(&mut b, &small, &request, Binding::Json, &ask(Some("alice")));
-    assert_eq!(reason(&reply), Reason::PolicyDeclined);
+    assert_eq!(reason(&reply), Reason::CapacityExceeded);
     assert!(
         sealed.is_none(),
         "declined before the request was read: nothing is known of it"
@@ -967,7 +973,7 @@ fn the_cost_policy_declines_before_any_work() {
         Binding::Json,
         &ask(Some("alice")),
     );
-    assert_eq!(reason(&reply), Reason::PolicyDeclined);
+    assert_eq!(reason(&reply), Reason::CapacityExceeded);
     // Another requester has its own bucket.
     let (reply, _) = run(&mut b, &limited, &request, Binding::Json, &ask(Some("bob")));
     assert_eq!(reason(&reply), Reason::NotAuthorized);
@@ -994,64 +1000,72 @@ fn the_cost_policy_declines_before_any_work() {
     );
     assert_eq!(
         reason(&reply),
-        Reason::PolicyDeclined,
+        Reason::CapacityExceeded,
         "two checkpoints are more than one item"
     );
 }
 
-/// evidencebook#248: a request naming `evidence-interop/1` gets the artifact
-/// it would under /0 (v1 §3.3 step 3), in an envelope naming /1; one naming
-/// /0 or no profile is answered under /0.
+/// One log has one format, set when it starts (profile P-75). A book on a log
+/// in the older one answers no request under the profile and says so, neither
+/// as a request that is malformed for another reason nor by a card (Go
+/// `TestABookOnAnOlderLog`).
 #[test]
-fn evidence_interop_1_is_answered_as_0_is() {
-    let (mut b, ids) = book();
-    let policy = ResponderPolicy {
-        refusal_policy: RefusalPolicy::Specific,
-        ..Default::default()
-    };
-    let mut artifacts = Vec::new();
-    for (asked, named) in [
-        ("", PROFILE_ID),
-        (PROFILE_ID, PROFILE_ID),
-        (PROFILE_V1, PROFILE_V1),
-    ] {
-        let request = req_under(
-            json!({"record": ids[0]}),
-            json!({"expected_pin": b.pin(1)}),
-            asked,
-            &format!("n{asked}"),
-        );
-        let (reply, _) = run(
-            &mut b,
-            &policy,
-            &request,
-            Binding::Json,
-            &ask(Some("alice")),
-        );
-        let Reply::Envelope(e) = reply else {
-            panic!("asked {asked:?}: refused")
-        };
-        assert_eq!(e.profile, named, "asked {asked:?}");
-        artifacts.push(e.artifact);
+fn a_book_on_an_older_log_answers_nothing_and_says_why() {
+    let mut b = Mem::on(LogFormat::Older);
+    let id = b.add("observation", Some("alice"));
+    b.cut();
+    let before = (b.len(), b.checkpoints());
+    let policy = ResponderPolicy::default();
+    let why = "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new, empty log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`), and the old log stays readable";
+    for profile in ["", "evidence-interop/1", PROFILE_ID] {
+        for subject in [json!({"checkpoints": null}), json!({"record": id})] {
+            for (binding, octets) in [
+                (
+                    Binding::Json,
+                    req_under(subject.clone(), json!({"min_freshness": 1}), profile, "n"),
+                ),
+                (
+                    Binding::Json,
+                    req_under(subject, json!({"expected_pin": b.pin(0)}), profile, "n"),
+                ),
+            ] {
+                let (reply, sealed) = run(&mut b, &policy, &octets, binding, &ask(Some("alice")));
+                assert_eq!(reason(&reply), Reason::RequestMalformed);
+                assert!(sealed.is_none());
+                let Reply::Refusal(refusal) = &reply else {
+                    unreachable!()
+                };
+                let detail = refusal["detail"].as_str().unwrap();
+                assert!(detail.contains(why), "{detail}");
+                assert!(!detail.contains("profiles supported"), "{detail}");
+                assert_eq!(detail.contains("names no profile"), profile.is_empty());
+            }
+        }
     }
-    assert!(
-        artifacts.windows(2).all(|w| w[0] == w[1]),
-        "the profile changed the artifact"
-    );
+    let signer = key("responder");
+    let derivations = Derivations::new();
+    let responder = Responder {
+        signer: &signer,
+        derivations: &derivations,
+        policy: &policy,
+        card_derivation: None,
+    };
+    let refused = capsule_evidence_store::staple::staple_history_card_2(&mut b, &responder)
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains(why), "{refused}");
+    assert_eq!((b.len(), b.checkpoints()), before);
 }
 
 /// A limit of the book's own, the request size, the rate limiter or the
-/// answer item cap, is `capacity_exceeded` under `evidence-interop/1`
-/// whatever the refusal policy (ER -02 §11), and `policy_declined` under /0,
-/// which registers no such token.
+/// answer item cap, is `capacity_exceeded` whatever the refusal policy. The
+/// size and the rate are judged before the request is read, so also for one
+/// that names no profile or is not well formed.
 #[test]
-fn a_limit_is_refused_for_the_requested_profile() {
+fn a_limit_is_refused_as_one() {
     for refusal_policy in [RefusalPolicy::Specific, RefusalPolicy::Uniform] {
-        for (profile, want) in [
-            (PROFILE_ID, Reason::PolicyDeclined),
-            (PROFILE_V1, Reason::CapacityExceeded),
-            ("", Reason::PolicyDeclined),
-        ] {
+        let want = Reason::CapacityExceeded;
+        for profile in [PROFILE_ID, ""] {
             let (mut b, ids) = book();
             let request = req_under(
                 json!({"record": ids[0]}),
@@ -1098,7 +1112,12 @@ fn a_limit_is_refused_for_the_requested_profile() {
                 "n",
             );
             let (reply, _) = run(&mut b, &capped, &checkpoints, Binding::Json, &peers);
-            assert_eq!(reason(&reply), want, "items, {profile:?}");
+            let want_items = if profile.is_empty() {
+                Reason::RequestMalformed
+            } else {
+                want
+            };
+            assert_eq!(reason(&reply), want_items, "items, {profile:?}");
             // The same in CBOR, in core deterministic encoding (keys
             // length-first): the profile is read from the CBOR map.
             let cbor = {
@@ -1124,8 +1143,6 @@ fn a_limit_is_refused_for_the_requested_profile() {
             assert_eq!(reason(&reply), want, "size in CBOR, {profile:?}");
         }
     }
-    // A request the reader does not read as well formed asks for /0, as Go
-    // reads it: one that repeats a member, or names /1 and nothing else.
     let (mut b, _) = book();
     let small = ResponderPolicy {
         refusal_policy: RefusalPolicy::Specific,
@@ -1133,11 +1150,11 @@ fn a_limit_is_refused_for_the_requested_profile() {
         ..Default::default()
     };
     for malformed in [
-        &br#"{"coverage":{"min_freshness":1},"profile":"evidence-interop/1","profile":"evidence-interop/1","subject":{"checkpoints":null}}"#[..],
-        br#"{"profile":"evidence-interop/1"}"#,
+        &br#"{"coverage":{"min_freshness":1},"profile":"evidence-interop/3","profile":"evidence-interop/3","subject":{"checkpoints":null}}"#[..],
+        br#"{"profile":"evidence-interop/3"}"#,
     ] {
         let (reply, _) = run(&mut b, &small, malformed, Binding::Json, &ask(Some("alice")));
-        assert_eq!(reason(&reply), Reason::PolicyDeclined);
+        assert_eq!(reason(&reply), Reason::CapacityExceeded);
     }
 }
 
@@ -1179,7 +1196,7 @@ fn a_deadline_that_has_passed_is_unmet() {
     };
     let request = serde_json::to_vec(&json!({
         "subject": {"record": ids[0]}, "coverage": {"expected_pin": b.pin(1)},
-        "deadline": "2026-10-27T00:00:01Z", "profile": "evidence-interop/0",
+        "deadline": "2026-10-27T00:00:01Z", "profile": "evidence-interop/3",
     }))
     .unwrap();
     let (reply, _) = run(
@@ -1253,7 +1270,7 @@ fn a_request_go_would_not_read_as_well_formed_is_refused_before_anything_is_reco
     let before = (b.records.len(), b.checkpoints());
     let base = |extra: &str| {
         format!(
-            r#"{{"subject":{{"record":"{}"}},"coverage":{{"expected_pin":"{pin}"}}{extra}}}"#,
+            r#"{{"subject":{{"record":"{}"}},"coverage":{{"expected_pin":"{pin}"}},"profile":"evidence-interop/3"{extra}}}"#,
             ids[0]
         )
     };
@@ -1263,8 +1280,9 @@ fn a_request_go_would_not_read_as_well_formed_is_refused_before_anything_is_reco
     );
     for bad in [
         repeated,
-        base(r#","profile":7"#),
-        base(r#","profile":null"#),
+        base("").replace(r#""evidence-interop/3""#, "7"),
+        base("").replace(r#""evidence-interop/3""#, "null"),
+        base("").replace("evidence-interop/3", ""),
         base(r#","derivation":"Foo/1""#),
         base(r#","derivation":"a/b/1""#),
         base(r#","derivation":"history_card/x""#),
@@ -1273,14 +1291,10 @@ fn a_request_go_would_not_read_as_well_formed_is_refused_before_anything_is_reco
         assert_eq!(reply["reason"], "request_malformed", "{bad}");
     }
     assert_eq!((b.records.len(), b.checkpoints()), before);
-    // An empty profile names nothing, as an absent one; a registered token form is read.
-    for ok in [
-        base(r#","profile":"""#),
-        base(r#","derivation":"history_card/1""#),
-    ] {
-        let reply = respond_raw(&mut b, &policy, ok.as_bytes(), Some("alice"));
-        assert_ne!(reply["reason"], "request_malformed", "{ok}");
-    }
+    // A registered token form is read.
+    let ok = base(r#","derivation":"history_card/1""#);
+    let reply = respond_raw(&mut b, &policy, ok.as_bytes(), Some("alice"));
+    assert_ne!(reply["reason"], "request_malformed", "{ok}");
 }
 
 #[test]
@@ -1293,7 +1307,7 @@ fn the_uniform_policy_leaves_the_derivation_checks_before_it_as_they_are() {
     let pin = b.pin(1);
     // A history card over a record is no_such_subject, not folded (Go Decide).
     let card = format!(
-        r#"{{"subject":{{"record":"{}"}},"coverage":{{"expected_pin":"{pin}"}},"derivation":"history_card/1"}}"#,
+        r#"{{"subject":{{"record":"{}"}},"coverage":{{"expected_pin":"{pin}"}},"profile":"evidence-interop/3","derivation":"history_card/1"}}"#,
         ids[0]
     );
     assert_eq!(
@@ -1302,7 +1316,7 @@ fn the_uniform_policy_leaves_the_derivation_checks_before_it_as_they_are() {
     );
     // An unknown token is derivation_unsupported.
     let unknown = format!(
-        r#"{{"subject":{{"checkpoints":null}},"coverage":{{"expected_pin":"{pin}"}},"derivation":"other/1"}}"#
+        r#"{{"subject":{{"checkpoints":null}},"coverage":{{"expected_pin":"{pin}"}},"profile":"evidence-interop/3","derivation":"other/1"}}"#
     );
     assert_eq!(
         respond_raw(&mut b, &policy, unknown.as_bytes(), Some("alice"))["reason"],
@@ -1426,7 +1440,7 @@ fn legacy_history_card_staple(
         "coverage": {"expected_pin": capsule_evidence_store::answer::anchor_digest(&newest)},
         "derivation": "history_card/1",
         "nonce": format!("{:032x}", NONCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)),
-        "profile": "evidence-interop/0",
+        "profile": "evidence-interop/3",
         "subject": {"checkpoints": null},
     }))
     .unwrap();
@@ -1554,7 +1568,7 @@ mod history_card_2 {
     fn ask_card(b: &mut Mem, policy: &ResponderPolicy, derivation: &str, subject: Value) -> Reply {
         let pin = b.pin(b.checkpoints() - 1);
         let request = serde_json::to_vec(&json!({
-            "subject": subject, "derivation": derivation, "profile": "evidence-interop/0",
+            "subject": subject, "derivation": derivation, "profile": "evidence-interop/3",
             "coverage": {"expected_pin": pin}, "nonce": "n",
         }))
         .unwrap();
@@ -1608,7 +1622,7 @@ mod history_card_2 {
             "history_card/1",
             json!({"checkpoints": null}),
         );
-        assert_eq!(reason(&one), Reason::PolicyDeclined);
+        assert_eq!(reason(&one), Reason::CapacityExceeded);
         let Reply::Envelope(two) = ask_card(
             &mut b,
             &capped,
@@ -1793,7 +1807,7 @@ mod history_card_2 {
     ) -> Reply {
         let pin = b.pin(b.checkpoints() - 1);
         let mut request = json!({
-            "subject": {"checkpoint_range": range}, "profile": "evidence-interop/0",
+            "subject": {"checkpoint_range": range}, "profile": "evidence-interop/3",
             "coverage": {"expected_pin": pin}, "nonce": "n",
         });
         if let Some(d) = derivation {
@@ -1849,14 +1863,13 @@ mod history_card_2 {
         ));
         assert_eq!(
             reason(&ask_range(&mut b, &capped, None, json!([0, 7]))),
-            Reason::PolicyDeclined
+            Reason::CapacityExceeded
         );
     }
 }
 
-/// A Terms Pack served with proofs carries the checkpoint, a proof per record
-/// and, since the second checkpoint extends the first, a consistency proof:
-/// rows + 2 verification entries, which count against the answer's item cap
+/// A Terms Pack served with proofs carries the checkpoint and a proof per
+/// record: rows + 1 verification entries, which count against the answer's item cap
 /// as the records do (Go `buildArtifact`).
 #[test]
 fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
@@ -1889,7 +1902,7 @@ fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
         };
         let request = serde_json::to_vec(&json!({
             "subject": {"range": [0, 1]}, "derivation": id,
-            "coverage": {"expected_pin": b.pin(1)}, "nonce": "n"}))
+            "coverage": {"expected_pin": b.pin(1)}, "nonce": "n", "profile": PROFILE_ID}))
         .unwrap();
         let opts = RespondOptions {
             authenticated_requester: Some("alice"),
@@ -1903,21 +1916,11 @@ fn a_pack_with_proofs_counts_its_material_against_the_item_cap() {
         panic!("two rows under a cap of two");
     };
     assert!(env.verification.is_empty());
-    // With proofs: rows + 2 over the cap is refused for a limit, rows + 2 under
+    // With proofs: rows + 1 over the cap is refused for a limit, rows + 1 under
     // it is answered with the material.
-    for cap in [2, 3] {
-        assert_eq!(
-            reason(&served(&mut b, true, cap)),
-            Reason::PolicyDeclined,
-            "cap {cap}"
-        );
-    }
-    let Reply::Envelope(env) = served(&mut b, true, 4) else {
-        panic!("rows + 2 under a cap of four");
+    assert_eq!(reason(&served(&mut b, true, 2)), Reason::CapacityExceeded);
+    let Reply::Envelope(env) = served(&mut b, true, 3) else {
+        panic!("rows + 1 under a cap of three");
     };
-    assert_eq!(
-        env.verification.len(),
-        4,
-        "checkpoint, two proofs, consistency"
-    );
+    assert_eq!(env.verification.len(), 3, "the checkpoint and two proofs");
 }

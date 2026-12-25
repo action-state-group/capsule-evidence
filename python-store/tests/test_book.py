@@ -17,7 +17,7 @@ from cll.checkpoint import core
 
 import capsule_evidence_store as eb
 from agent_action_capsule.evidence_request import Refusal
-from capsule_evidence_store.request import refusal_conforming, request_profile
+from capsule_evidence_store.request import refusal_conforming
 from capsule_evidence_store.book import KIND_CLL_CHECKPOINT, KIND_CLL_INCLUSION_PROOF
 from capsule_evidence_store.signer import EvidenceSigner
 from capsule_evidence_store.shelf import SqliteSubstrate
@@ -314,47 +314,36 @@ def test_malformed_traffic_is_refused_and_never_grows_the_log(clock, responder):
     for octets in (b"not json", b"[]", b'{"subject":{"record":"x"}}', b"\x00" * (65 << 10)):
         reply, record = r.respond(eb.Message(octets), PEERS)
         assert record is None
-        assert reply.refusal.reason in ("request_malformed", "policy_declined")
+        assert reply.refusal.reason in ("request_malformed", "capacity_exceeded")
     with pytest.raises(eb.InvalidError):
         r.respond(eb.Message(b"{}", "text/plain"), PEERS)
     assert r.size() == size
 
 
-# evidence-interop/2 is defined by agent-action-capsule but not answered by the book
-# (evidencebook#436): it is refused like an unknown profile, never answered as /0.
-@pytest.mark.parametrize("profile", ["evidence-interop/9", "evidence-interop/2"])
-def test_an_unknown_profile_is_refused_with_the_profiles_supported(clock, responder, profile):
+@pytest.mark.parametrize("profile", ["evidence-interop/9", "evidence-interop/2", "evidence-interop/1", "evidence-interop/0"])
+def test_another_profile_is_refused_with_the_profile_supported(clock, responder, profile):
     r, records = responder
     request = eb.encode_request(eb.EvidenceRequest(eb.Subject("record", records[0].record_id),
                                                    eb.Coverage(min_freshness=1), profile=profile))
     reply, record = r.respond(eb.Message(request), PEERS)
     assert reply.refusal.reason == "request_malformed" and record is None
-    assert json.loads(reply.message.octets)["detail"] == "profiles supported: evidence-interop/0, evidence-interop/1"
-    assert eb.parse_reply(reply.message).detail == "profiles supported: evidence-interop/0, evidence-interop/1"
+    assert eb.parse_reply(reply.message).detail == "profiles supported: evidence-interop/3"
 
 
-def test_evidence_interop_1_is_answered_as_0_is(clock, responder):
-    """evidencebook#248: a request naming evidence-interop/1 gets the artifact
-    it would under /0 (v1 §3.3 step 3), in an envelope naming /1; one naming
-    /0 or no profile is answered under /0."""
+def test_a_request_naming_no_profile_is_refused_and_told_so(clock, responder):
+    """Profile §3.3 step 2."""
     r, records = responder
-    artifacts = {}
-    for asked, named in (("", eb.PROFILE), (eb.PROFILE, eb.PROFILE), (eb.PROFILE_V1, eb.PROFILE_V1)):
-        request = eb.encode_request(eb.EvidenceRequest(eb.Subject("record", records[0].record_id),
-                                                       eb.Coverage(min_freshness=1), nonce="n" + asked, profile=asked))
-        reply, _ = r.respond(eb.Message(request), PEERS)
-        assert reply.envelope is not None and reply.envelope.profile == named, asked
-        artifacts[asked] = reply.envelope.artifact
-    assert artifacts[eb.PROFILE_V1] == artifacts[eb.PROFILE] == artifacts[""]
+    octets = ('{"coverage":{"min_freshness":1},"subject":{"record":"%s"}}' % records[0].record_id).encode()
+    reply, _ = r.respond(eb.Message(octets), PEERS)
+    assert reply.refusal.reason == "request_malformed"
+    assert eb.parse_reply(reply.message).detail == \
+        "the request names no profile; profiles supported: evidence-interop/3"
 
 
 @pytest.mark.parametrize("policy", [eb.REFUSAL_POLICY_SPECIFIC, eb.REFUSAL_POLICY_UNIFORM])
-@pytest.mark.parametrize("profile,want", [(eb.PROFILE, "policy_declined"), (eb.PROFILE_V1, "capacity_exceeded")])
-def test_a_limit_is_refused_for_the_requested_profile(clock, policy, profile, want):
+def test_a_limit_is_refused_capacity_exceeded(clock, policy):
     """A limit of the book's own, the request size, the rate limiter or the
-    answer item cap, is capacity_exceeded under evidence-interop/1 whatever
-    the refusal policy (ER -02 §11), and policy_declined under /0, which
-    registers no such token."""
+    answer item cap, is capacity_exceeded whatever the refusal policy (ER -02 §11)."""
     r = book(clock, "responder", responder=eb.ResponderPolicy(refusal_policy=policy, max_answer_items=1,
                                                               max_request_bytes=400,
                                                               limiter=eb.WindowLimiter(1, timedelta(hours=1))))
@@ -362,43 +351,19 @@ def test_a_limit_is_refused_for_the_requested_profile(clock, policy, profile, wa
     for _ in range(2):
         r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice", links=(eb.Link(eb.CITES, first.record_id),)))
     r.checkpoint()
-    for request in (eb.EvidenceRequest(eb.Subject("exchange", first.record_id), eb.Coverage(min_freshness=1), profile=profile),
+    for request in (eb.EvidenceRequest(eb.Subject("exchange", first.record_id), eb.Coverage(min_freshness=1)),
                     eb.EvidenceRequest(eb.Subject("record", first.record_id), eb.Coverage(min_freshness=1),
-                                       route="r" * 400, profile=profile),
-                    eb.EvidenceRequest(eb.Subject("record", first.record_id), eb.Coverage(min_freshness=1), profile=profile)):
+                                       route="r" * 400),
+                    eb.EvidenceRequest(eb.Subject("record", first.record_id), eb.Coverage(min_freshness=1))):
         reply = r.respond(eb.Message(eb.encode_request(request)), PEERS)[0]
-        assert reply.refusal.reason == want
-        assert refusal_conforming(reply.refusal, profile)
+        assert reply.refusal.reason == "capacity_exceeded"
+        assert refusal_conforming(reply.refusal)
 
 
-def test_request_profile_is_that_of_a_well_formed_request():
-    """A request refused for a limit asks for the profile of a well-formed
-    request, /0 for any other, as Go's requestProfile reads it."""
-    asks = b'{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}'
-    for octets, want in ((asks + b',"profile":"evidence-interop/1"}', eb.PROFILE_V1),
-                         (asks + b',"profile":"evidence-interop/0"}', eb.PROFILE), (asks + b"}", eb.PROFILE),
-                         (asks + b',"profile":""}', eb.PROFILE), (asks + b',"profile":"evidence-interop/9"}', eb.PROFILE),
-                         (asks + b',"profile":1}', eb.PROFILE), (b'{"profile":"evidence-interop/1"}', eb.PROFILE),
-                         (b'{"coverage":{},"profile":"evidence-interop/1","subject":{"checkpoints":null}}', eb.PROFILE),
-                         (b'["evidence-interop/1"]', eb.PROFILE), (b'{"profile":', eb.PROFILE),
-                         (asks + b',"profile":"evidence-interop/1","profile":"evidence-interop/1"}', eb.PROFILE)):
-        assert request_profile(eb.Message(octets)) == want, octets
-    cbor = eb.encode_request(eb.EvidenceRequest(eb.Subject("checkpoints", None), eb.Coverage(min_freshness=1),
-                                                profile=eb.PROFILE_V1), eb.MEDIA_TYPE_CBOR)
-    assert request_profile(eb.Message(cbor, eb.MEDIA_TYPE_CBOR)) == eb.PROFILE_V1
-    assert request_profile(eb.Message(asks + b',"profile":"evidence-interop/1"}', "text/plain")) == eb.PROFILE
-
-
-def test_a_refusal_conforms_under_the_profile_its_request_asked_for():
-    """v1 §6.3: ER -02's two reasons conform only to an evidence-interop/1
-    request, so a /0 requester records capacity_exceeded as nonconforming."""
-    for reason, under_0 in (("capacity_exceeded", False), ("request_unauthenticated", False), ("policy_declined", True)):
+def test_a_refusal_conforms_under_any_registered_reason():
+    for reason, conforms in (("capacity_exceeded", True), ("policy_declined", True), ("no_such_reason", False)):
         refusal = Refusal(request_digest="ab" * 32, reason=reason, issued_at="2026-10-31T12:00:00Z", key_id="", sig="")
-        assert refusal_conforming(refusal) is under_0
-        assert refusal_conforming(refusal, eb.PROFILE) is under_0
-        assert refusal_conforming(refusal, eb.PROFILE_V1)
-        # A profile the package does not implement: any implemented one's tokens.
-        assert refusal_conforming(refusal, "evidence-interop/9")
+        assert refusal_conforming(refusal) is conforms
 
 
 def test_a_freshness_floor_issues_an_anchor_for_an_authenticated_requester(clock, responder):
@@ -422,7 +387,7 @@ def test_uniform_policy_and_limiter(clock):
     r.checkpoint()
     request = eb.Message(eb.encode_request(eb.EvidenceRequest(eb.Subject("record", "e" * 64), eb.Coverage(min_freshness=1))))
     assert r.respond(request, PEERS)[0].refusal.reason == "policy_declined"  # no_such_subject, folded
-    assert r.respond(request, PEERS)[0].refusal.reason == "policy_declined"  # over the limit
+    assert r.respond(request, PEERS)[0].refusal.reason == "capacity_exceeded"  # over the limit
     with pytest.raises(eb.InvalidError):
         book(clock, "x", responder=eb.ResponderPolicy(refusal_policy="loud"))
 
@@ -572,7 +537,7 @@ def test_an_answer_over_the_item_cap_is_declined(clock):
         r.append(eb.Entry("observation", eb.OBSERVED_EVENT, counterparty_ref="alice", links=(eb.Link(eb.CITES, first.record_id),)))
     r.checkpoint()
     request = eb.encode_request(eb.EvidenceRequest(eb.Subject("exchange", first.record_id), eb.Coverage(min_freshness=1)))
-    assert r.respond(eb.Message(request), PEERS)[0].refusal.reason == "policy_declined"
+    assert r.respond(eb.Message(request), PEERS)[0].refusal.reason == "capacity_exceeded"
 
 
 def test_a_cbor_reply_is_received(clock, responder):
@@ -775,26 +740,40 @@ def live16(name: str) -> dict:
     return json.loads((LIVE16 / f"{name}.json").read_text())
 
 
-@pytest.mark.parametrize("name,profile", [("checkpoints", eb.PROFILE), ("history_card", eb.PROFILE),
-                                          ("exchange", eb.PROFILE_V1)])
-def test_live16_requests_are_recorded_as_sent_and_their_replies_verify(clock, name, profile):
+@pytest.mark.parametrize("name", ["checkpoints", "history_card", "exchange"])
+def test_a_request_recorded_under_an_earlier_profile_stays_readable(clock, name):
+    """A book holds requests it sent under evidence-interop/0 or /1. It sends no
+    new one, but it still reads those: the nonce is never used again and the
+    outcome can be recorded. The reply itself is checked under no other
+    profile's rules, so it is recorded as failed, not as a grant."""
     b = book(clock)
     fixture = live16(name)
     octets = jcs(fixture["request"])
-    for member in ('"audience":', '"requester_auth":', '"requester_id":', f'"profile":"{profile}"'):
-        assert member.encode() in octets
-    sent = b.request_sent(eb.Message(octets, eb.MEDIA_TYPE_JSON), "stevenmih-1")
-    assert sent.octets == octets and sent.digest == fixture["reply"]["request_digest"]
-    assert b.get(sent.record_id).header.statement == {
-        "request": fixture["request"], "responder_ref": "stevenmih-1", "composed_elsewhere": True}
+    with pytest.raises(eb.InvalidError):
+        b.request_sent(eb.Message(octets, eb.MEDIA_TYPE_JSON), "stevenmih-1")
+    held = b.append(eb.Entry(eb.RECORD_TYPE_REQUEST, eb.OBSERVED_EVENT, statement={
+        "request": fixture["request"], "responder_ref": "stevenmih-1", "composed_elsewhere": True}))
+    with pytest.raises(eb.InvalidError, match="nonce already used"):
+        b.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1),
+                                     nonce=fixture["request"]["nonce"]))
     reply = eb.Message(json.dumps(fixture["reply"]).encode(), eb.MEDIA_TYPE_JSON)
-    statement = b.record_response(sent.record_id, reply, eb.ResponderKeys(LIVE16_KEY, LIVE16_KEY)).header.statement
-    assert statement["outcome"] == eb.OUTCOME_ARTIFACT and "failure" not in statement
+    statement = b.record_response(held.record_id, reply, eb.ResponderKeys(LIVE16_KEY, LIVE16_KEY)).header.statement
+    assert statement["outcome"] == eb.OUTCOME_ARTIFACT_FAILED and "is not implemented" in statement["failure"]
+    assert statement["not_checked"][0] == "profile_version" and "anchor_inclusion" in statement["not_checked"]
+
+
+def test_a_recorded_request_in_a_form_no_longer_read_still_used_its_nonce(clock):
+    b = book(clock)
+    b.append(eb.Entry(eb.RECORD_TYPE_REQUEST, eb.OBSERVED_EVENT, statement={"request": {
+        "profile": "evidence-interop/1", "nonce": "used", "coverage": {"min_freshness": 1},
+        "subject": {"checkpoints": [1, 2]}}}))
+    with pytest.raises(eb.InvalidError, match="nonce already used"):
+        b.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1), nonce="used"))
 
 
 def test_request_sent_refuses_what_was_not_sent(clock):
     b = book(clock)
-    ok = '{"audience":"a","coverage":{"min_freshness":1},"nonce":"n1","subject":{"checkpoints":null}}'
+    ok = '{"audience":"a","coverage":{"min_freshness":1},"nonce":"n1","profile":"evidence-interop/3","subject":{"checkpoints":null}}'
     two = '{"coverage":{"expected_pin":"' + "ab" * 32 + '","min_freshness":1},"subject":{"checkpoints":null}}'
     for name, octets, media_type in [
         ("CBOR", ok, eb.MEDIA_TYPE_CBOR),
@@ -812,34 +791,18 @@ def test_request_sent_refuses_what_was_not_sent(clock):
             b.request_sent(eb.Message(octets.encode(), media_type), "responder")
     assert b.size() == 0
     b.request_sent(eb.Message(ok.encode()), "responder")
-    reused = '{"coverage":{"min_freshness":2},"nonce":"n1","subject":{"checkpoints":null}}'
+    reused = '{"coverage":{"min_freshness":2},"nonce":"n1","profile":"evidence-interop/3","subject":{"checkpoints":null}}'
     with pytest.raises(eb.InvalidError, match="nonce already used"):
         b.request_sent(eb.Message(reused.encode()), "responder")
     with pytest.raises(eb.InvalidError, match="nonce already used"):
         b.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1), nonce="n1"))
-    no_nonce = '{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}}'
+    no_nonce = '{"coverage":{"min_freshness":1},"profile":"evidence-interop/3","subject":{"checkpoints":null}}'
     for _ in range(2):
         b.request_sent(eb.Message(no_nonce.encode()), "responder")
     assert b.size() == 3
     # A request the book composed is not marked.
     made = b.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1)))
     assert "composed_elsewhere" not in b.get(made.record_id).header.statement
-
-
-def test_a_refusal_reason_conforms_under_the_profile_the_request_asked_for(clock):
-    r = book(clock, "responder")
-    r.append(eb.Entry("observation", eb.OBSERVED_EVENT, subject_ref="order-0"))
-    r.checkpoint()
-    q = book(clock, "requester")
-    for profile, want in [(eb.PROFILE_V1, eb.OUTCOME_REFUSAL), (eb.PROFILE, eb.OUTCOME_REFUSAL_NONCONFORMING)]:
-        octets = ('{"coverage":{"min_freshness":1},"nonce":"%s","profile":"%s","subject":{"checkpoints":null}}'
-                  % (profile, profile)).encode()
-        sent = q.request_sent(eb.Message(octets), "responder")
-        refusal = sign_refusal(sent.digest, "capacity_exceeded", signer=EvidenceSigner(r._signer),
-                                  issued_at="2026-10-31T12:00:00Z")
-        reply = eb.request.encode_refusal(refusal, eb.MEDIA_TYPE_JSON)
-        statement = q.record_response(sent.record_id, reply.message, keys_of(r)).header.statement
-        assert statement["outcome"] == want and statement["reason"] == "capacity_exceeded"
 
 
 def test_a_record_set_body_is_the_preimage_or_the_ledger_capsule():
@@ -1085,9 +1048,9 @@ def test_placement_header_vectors():
             assert Header.from_value(case["header"]).value() == case["header"], case["name"]
 
 
-def test_a_new_sqlite_log_has_the_cll02_leaf(tmp_path):
-    """checkpointed-local-log 0.20.0 defaults a new log to another leaf; the
-    substrate's proofs are rebuilt with cll-02."""
+def test_a_new_sqlite_log_has_the_mmr01_leaf(tmp_path):
+    """The substrate names the leaf of a new log itself: releases of
+    checkpointed-local-log differ in the one they give a log no one names."""
     path = tmp_path / "log.sqlite"
     substrate = SqliteSubstrate.open(str(path), "leaf-log", key("leaf log"))
     record_id = hashlib.sha256(b"leaf").hexdigest()
@@ -1096,5 +1059,5 @@ def test_a_new_sqlite_log_has_the_cll02_leaf(tmp_path):
     substrate.backend.close()
     with sqlite3.connect(path) as connection:
         (node0,) = connection.execute("SELECT node FROM cll_nodes WHERE log_id = 'leaf-log' AND position = 0").fetchone()
-    assert bytes(node0) == core.leaf_hash(bytes.fromhex(record_id))  # the cll-02 leaf
+    assert bytes(node0) == core.leaf_for(core.LEAF_FORMAT_MMR01, 0, bytes.fromhex(record_id))
     assert checkpoint.root == node0.hex()

@@ -9,7 +9,7 @@ a reply may also carry receipts beside the envelope, in its unsigned `witness_re
 `inputs.witness_receipts`, beside `reply`, in the card's receipt shape.
 
 They are built on the Standard History of `testdata/inference-service-history-v2/`
-(`evidence-interop/1`): the same node stream, card, period policy (floor 5) and envelopes, with the
+(`evidence-interop/3`): the same node stream, card, period policy (floor 5) and envelopes, with the
 definitions `service_history_example/3` and `service_history_detail_example/3` naming
 `inference-service-history/3`. Each case's `shows.witness` adds, under `/3`, `witness_named` as the
 artifact carries it and `no_receipt`: the wording pack key shown where the History carries no

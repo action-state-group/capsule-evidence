@@ -183,7 +183,7 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 			return nil, bad(fmt.Sprintf("entry %d's checkpoint is not hex", i))
 		}
 		raw, _ = hex.DecodeString(text)
-		cp, err := readSignedCheckpoint(raw, checkpointKey)
+		cp, err := readAnswerCheckpoint(raw, checkpointKey)
 		if err != nil {
 			return nil, fmt.Errorf("anchor_inclusion: entry %d: %w", i, err)
 		}
@@ -232,7 +232,7 @@ func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string
 	if anchorStatement == nil || digestBytes(anchorStatement) != e.Anchor.Digest {
 		return nil, bad("carries no anchor checkpoint to check consistency_to_anchor against")
 	}
-	anchorCp, err := readSignedCheckpoint(anchorStatement, checkpointKey)
+	anchorCp, err := readAnswerCheckpoint(anchorStatement, checkpointKey)
 	if err != nil {
 		return nil, fmt.Errorf("anchor_inclusion: the anchor: %w", err)
 	}

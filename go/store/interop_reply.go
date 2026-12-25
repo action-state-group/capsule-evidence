@@ -7,9 +7,10 @@ import "github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 // Verification-material kinds (profile §6.2.1), the Checkpointed Local Log
 // mechanism's proof formats.
 const (
-	KindCLLCheckpoint       = evidencerequest.KindCLLCheckpoint
-	KindCLLInclusionProof   = evidencerequest.KindCLLInclusionProof
-	KindCLLConsistencyProof = evidencerequest.KindCLLConsistencyProof
+	KindCLLCheckpoint     = evidencerequest.KindCLLCheckpoint
+	KindCLLInclusionProof = evidencerequest.KindCLLInclusionProof
+	KindRecordPreimage    = evidencerequest.KindRecordPreimage
+	KindRecordHeader      = evidencerequest.KindRecordHeader
 )
 
 // The reply types are the request draft's, defined in go/evidencerequest

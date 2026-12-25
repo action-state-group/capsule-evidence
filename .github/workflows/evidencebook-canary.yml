@@ -47,4 +47,8 @@ jobs:
           cache-dependency-path: capsulectl/go.sum
           cache: true
       - name: Build capsulectl and evidencebook's plugin from this head, and check a standard_history card
+        # Temporary: the plugins that speak evidence-interop/3 are on this branch until
+        # actionstate#3289 is merged; then the two env lines go (#1167).
+        env:
+          EVIDENCEBOOK_REF: claude/history-vectors-interop-3
         run: bash scripts/evidencebook-canary.sh

@@ -6,8 +6,8 @@
 //! `Book.DerivedInputs` (`derived_report.go`). A holder that registered the
 //! derivation with [`crate::derivation::DerivationDefinition::proofs`]
 //! answers with the anchor's `cll-checkpoint` once, one `cll-inclusion-proof`
-//! per record in record order and, when the checkpoint extends an earlier
-//! one, the `cll-consistency-proof`. The profile defines no such material
+//! per record in record order. The checkpoint carries its own consistency
+//! proof. The profile defines no such material
 //! for a record set (P-13: agent-action-capsule#668); these use the kinds of
 //! §6.2.1 as they are.
 //!
@@ -22,14 +22,11 @@
 
 use crate::answer::{citing_half, profile_time};
 use crate::derivation::{decode_strict, decode_syntax_exact, decode_syntax_unsigned};
-use crate::staple::consistency_holds;
+use crate::log_format::LogFormat;
 use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use cll::checkpoint::DecodedCheckpointCose;
 use cll::mmr::{self, InclusionProof};
-use evidence_request::cll_material::{
-    encode_consistency_proof, encode_inclusion_proof, KIND_CHECKPOINT, KIND_CONSISTENCY,
-    KIND_INCLUSION,
-};
+use evidence_request::cll_material::{encode_inclusion_proof, KIND_CHECKPOINT, KIND_INCLUSION};
 use evidence_request::envelope::{AnchorFreshness, Envelope};
 use evidence_request::request::{Coverage, Derivation, Freshness, Request};
 use evidence_request::time::parse_utc;
@@ -149,14 +146,21 @@ pub(crate) struct Answer {
 
 /// The envelope-level checks of profile §7.3 that precede `anchor_inclusion`
 /// (Go `verifyEnvelopeContent`), for an answer to `request` that names a
-/// derivation by the digest of its definition: the envelope's own signature
-/// and digests, its subject and derivation, the item limits, `anchor_match`
+/// derivation by the digest of its definition: the profile it is made under,
+/// the envelope's own signature and digests, its subject and derivation, the item limits, `anchor_match`
 /// and the artifact's `anchor` and `records` (a row's `body`, when it has
 /// one, must be its record).
 fn check_answer(envelope: &Envelope, request: &Request) -> Result<Answer, SetInclusionError> {
     envelope
         .verify()
         .map_err(|e| SetInclusionError(format!("the envelope does not verify: {e}")))?;
+    if envelope.profile != evidence_request::envelope::PROFILE {
+        return bad(format!(
+            "the envelope is made under {}, not {}",
+            envelope.profile,
+            evidence_request::envelope::PROFILE
+        ));
+    }
     if envelope.subject != request.subject || envelope.derivation != request.derivation {
         return bad("the envelope answers a different subject or derivation");
     }
@@ -310,7 +314,7 @@ pub(crate) fn prove(
     keys: &[TrustedCheckpointKey],
 ) -> Result<SetInclusion, SetInclusionError> {
     let (rows, want) = (&answer.rows, answer.want.as_str());
-    let (mut checkpoint, mut consistency): (Option<&[u8]>, Option<&[u8]>) = (None, None);
+    let mut checkpoint: Option<&[u8]> = None;
     let mut inclusions: Vec<&[u8]> = Vec::new();
     for (entry, item) in envelope
         .verification
@@ -321,8 +325,6 @@ pub(crate) fn prove(
             KIND_CHECKPOINT if checkpoint.is_none() => checkpoint = Some(item),
             KIND_CHECKPOINT => return bad("more than one checkpoint"),
             KIND_INCLUSION => inclusions.push(item),
-            KIND_CONSISTENCY if consistency.is_none() => consistency = Some(item),
-            KIND_CONSISTENCY => return bad("more than one consistency proof"),
             other => {
                 return bad(format!(
                     "kind {other:?} is not one this requester implements"
@@ -336,18 +338,12 @@ pub(crate) fn prove(
     if hex::encode(Sha256::digest(checkpoint)) != want {
         return bad("the checkpoint is not the anchor");
     }
-    let cp = read_signed_checkpoint(checkpoint, checkpoint_key, keys)?;
+    let cp = read_answer_checkpoint(checkpoint, checkpoint_key, keys)?;
     check_freshness_committed(envelope, &cp)?;
     for (i, (row, proof)) in rows.iter().zip(&inclusions).enumerate() {
         let (digest, leaf) = row_leaf(row, i)?;
         check_inclusion(&cp, &digest, leaf, proof)
             .map_err(|why| SetInclusionError(format!("record {i}: {why}")))?;
-    }
-    if let Some(proof) = consistency {
-        if cp.prev_size == 0 {
-            return bad("the checkpoint extends no earlier commitment");
-        }
-        check_consistency(&cp, proof)?;
     }
     Ok(SetInclusion {
         statement: checkpoint.to_vec(),
@@ -371,10 +367,13 @@ fn row_leaf(row: &Value, i: usize) -> Result<(String, u64), SetInclusionError> {
     }
 }
 
-/// A checkpoint read from its signed statement: the signature checked
-/// strictly (an ML-DSA one under `keys`), the key required to be the pinned
-/// one.
-pub(crate) fn read_signed_checkpoint(
+/// A checkpoint an answer carries, read from its signed statement: the
+/// signature checked strictly (an ML-DSA one under `keys`), the key required
+/// to be the pinned one, and the claims in the form of CLL -04, the only one
+/// the profile has (§6.2.1 step 7), under an empty unprotected header. The log
+/// crate's verification covers the checkpoint's own consistency proof
+/// (step 12).
+pub(crate) fn read_answer_checkpoint(
     statement: &[u8],
     pinned_key: &str,
     keys: &[TrustedCheckpointKey],
@@ -397,7 +396,24 @@ pub(crate) fn read_signed_checkpoint(
             cp.key_id
         ));
     }
+    if !in_answer_form(statement) {
+        return bad("the checkpoint is not in the form of CLL -04");
+    }
     Ok(cp)
+}
+
+/// Whether a checkpoint is in the form an answer carries (profile §6.2.1): the
+/// claims of CLL -04 under an empty unprotected header.
+pub(crate) fn in_answer_form(statement: &[u8]) -> bool {
+    use ciborium::value::Value as Cbor;
+    if LogFormat::of_statement(statement) != Some(LogFormat::New) {
+        return false;
+    }
+    let Ok(Cbor::Tag(18, message)) = ciborium::from_reader::<Cbor, _>(statement) else {
+        return false;
+    };
+    let header = message.as_array().and_then(|parts| parts.get(1));
+    header.and_then(Cbor::as_map).is_some_and(Vec::is_empty)
 }
 
 /// The freshness an envelope states for its anchor must be what the
@@ -425,7 +441,7 @@ fn hash_of(hex_text: &str) -> Option<mmr::Hash> {
     hex::decode(hex_text).ok()?.try_into().ok()
 }
 
-/// Step 12: `digest` is the entry at `leaf` under the checkpoint, by the
+/// Step 13: `digest` is the entry at `leaf` under the checkpoint, by the
 /// proof octets `[node index, path]`. The octets must be the deterministic
 /// encoding of the path for that leaf, which also fixes the index.
 pub(crate) fn check_inclusion(
@@ -489,77 +505,11 @@ pub(crate) fn check_inclusion(
             .collect(),
     };
     let root = hash_of(&cp.root).ok_or("the checkpoint's root is not a hash")?;
-    if mmr::verify_inclusion(&root, size, leaf, &entry, &proof) {
+    let leaves = LogFormat::New.leaves();
+    if mmr::verify_inclusion_with_format(leaves, &root, size, leaf, &entry, &proof) {
         Ok(())
     } else {
         Err("the path reaches no peak of the checkpoint".into())
-    }
-}
-
-/// Step 13: the checkpoint's commitment extends its own previous one, by
-/// the consistency proof octets: `[size1, size2, paths, right peaks]` with
-/// exactly the right peaks the paths leave out (Go `VerifyCLLConsistency`),
-/// which reach the checkpoint's commitment.
-pub(crate) fn check_consistency(
-    cp: &DecodedCheckpointCose,
-    octets: &[u8],
-) -> Result<(), SetInclusionError> {
-    use ciborium::value::Value as Cbor;
-    let malformed = || SetInclusionError("the consistency proof is malformed".into());
-    let mut rest = octets;
-    let Ok(Cbor::Array(parts)) = ciborium::from_reader::<Cbor, _>(&mut rest) else {
-        return Err(malformed());
-    };
-    let uint = |v: &Cbor| match v {
-        Cbor::Integer(n) => u64::try_from(*n).ok(),
-        _ => None,
-    };
-    let [size1, size2, Cbor::Array(raw_paths), _] = parts.as_slice() else {
-        return Err(malformed());
-    };
-    let (Some(size1), Some(size2)) = (uint(size1), uint(size2)) else {
-        return Err(malformed());
-    };
-    let hashes = |v: &Cbor| -> Option<Vec<mmr::Hash>> {
-        let Cbor::Array(items) = v else { return None };
-        items
-            .iter()
-            .map(|i| match i {
-                Cbor::Bytes(b) => mmr::Hash::try_from(b.as_slice()).ok(),
-                _ => None,
-            })
-            .collect()
-    };
-    let paths: Option<Vec<Vec<mmr::Hash>>> = raw_paths.iter().map(hashes).collect();
-    let (true, Some(paths)) = (rest.is_empty(), paths) else {
-        return Err(malformed());
-    };
-    if size1 != cp.prev_size || size2 != cp.mmr_size {
-        return bad("the consistency proof is not between the checkpoint and its previous one");
-    }
-    // The proof the encoder builds from the paths is exactly the right peaks
-    // the paths leave out; the same member for member as this one.
-    let expected = encode_consistency_proof(
-        size1,
-        size2,
-        &cp.prev_peak_hashes,
-        &paths,
-        &cp.new_peak_hashes,
-    )
-    .and_then(|e| ciborium::from_reader::<Cbor, _>(e.as_slice()).ok());
-    if expected != Some(Cbor::Array(parts)) {
-        return bad("the consistency proof does not reach the checkpoint's commitment");
-    }
-    let prev = DecodedCheckpointCose {
-        mmr_size: cp.prev_size,
-        root: cp.prev_root.clone(),
-        new_peak_hashes: cp.prev_peak_hashes.clone(),
-        ..cp.clone()
-    };
-    if consistency_holds(&prev, cp, octets) {
-        Ok(())
-    } else {
-        bad("the consistency proof does not reach the checkpoint's commitment")
     }
 }
 

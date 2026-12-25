@@ -35,8 +35,8 @@ const (
 
 // RequestLimiter decides whether a requester may be answered now. The
 // requester is the authenticated identity, or "" for every caller the
-// transport did not authenticate. A request over the limit is refused for a
-// limit: capacity_exceeded under evidence-interop/1, policy_declined under /0.
+// transport did not authenticate. A request over the limit is refused
+// capacity_exceeded.
 type RequestLimiter interface {
 	Allow(requester string, now time.Time) bool
 }
@@ -414,33 +414,6 @@ func (a *answer) refundBudget() {
 	}
 }
 
-// limitReason is the reason a request asking for profile is refused for a
-// limit of the book's own: its size, the rate limiter or the answer's item
-// cap. evidence-interop/1 (ER -02 §4.2, §11) refuses load shedding
-// capacity_exceeded whatever the refusal policy, so policy_declined stays a
-// statement about policy; /0 registers no such token and keeps
-// policy_declined, as does a profile the book does not implement.
-func limitReason(profile string) string {
-	if profile == evidencerequest.ProfileIDv1 {
-		return evidencerequest.ReasonCapacityExceeded
-	}
-	return ReasonPolicyDeclined
-}
-
-// requestProfile is the profile a request refused for a limit asks for, so
-// the refusal conforms under it: the profile of a request the book reads as
-// well formed, ProfileID for any other (§3.3 step 2). It runs only once the
-// cost checks have declined the request, and reads it as an answer would, so
-// a request is read under one definition of well formed (readRequest) and
-// no resolution work runs; the carriages bound a message before it reaches
-// the book.
-func requestProfile(m Message) string {
-	if check := readRequest(m); check.reason == "" {
-		return check.request.Profile
-	}
-	return ProfileID
-}
-
 func (a *answer) refuse(reason, detail string) (Reply, error) {
 	b := a.book
 	refusal := Refusal{RequestDigest: a.digest, Reason: reason, IssuedAt: evidencerequest.ProfileTime(a.now), KeyID: KeyID(b.signer), Detail: detail}
@@ -570,9 +543,7 @@ func (g gate) responderPolicy(mayIssue bool) evidencerequest.Policy {
 				return []SubjectKind{SubjectFullHistory}, g.standardHistory
 			}
 			if name == DerivationRecordPayload {
-				// Registered under one profile only: under any other it is
-				// derivation_unsupported, before authorization.
-				return []SubjectKind{SubjectRecord}, g.profile == recordPayloadProfile
+				return []SubjectKind{SubjectRecord}, true
 			}
 			entry, ok := g.derivations[name]
 			return entry.def.Forms, ok && entry.subjectForm == ""
@@ -619,8 +590,7 @@ func (a *answer) run() (Reply, error) {
 	b.mu.Lock()
 	a.now = b.now()
 	// Cost policy first: an oversized or over-limit request is declined
-	// before it is resolved (FR-37); it is read only to pick the reason
-	// (requestProfile).
+	// before it is resolved (FR-37).
 	oversized := !a.own && len(a.request.Octets) > limit
 	limited := !a.own && !a.opts.readmitted && !oversized && b.responder.Limiter != nil && !b.responder.Limiter.Allow(a.opts.AuthenticatedRequester, a.now)
 	log, derivations := b.logLocked(), maps.Clone(b.derivations)
@@ -654,10 +624,20 @@ func (a *answer) run() (Reply, error) {
 		return Reply{}, err
 	}
 	if oversized || limited {
-		return a.refuse(limitReason(requestProfile(a.request)), "")
+		return a.refuse(evidencerequest.ReasonCapacityExceeded, "")
 	}
-	// The book answers evidence-interop/0 and /1, and an unknown profile's
-	// detail lists both (§3.3 step 4), however many the library knows.
+	// Only a log started with the CLL -04 leaf answers under the profile
+	// (P-75), so a book on an older one supports none and says so instead of
+	// listing it.
+	if older, err := b.onOlderLog(a.ctx); err != nil {
+		return Reply{}, err
+	} else if older {
+		detail := olderLogDetail
+		if read := readRecordedRequest(a.request); read.reason == "" && read.request.Profile == "" {
+			detail = "the request names no profile; " + detail
+		}
+		return a.refuse(ReasonRequestMalformed, detail)
+	}
 	check := readRequest(a.request)
 	if check.reason != "" {
 		return a.refuse(check.reason, check.detail)
@@ -745,7 +725,7 @@ func (a *answer) run() (Reply, error) {
 		return Reply{}, err
 	}
 	if built.overLimit {
-		return a.refuse(limitReason(req.Profile), "")
+		return a.refuse(evidencerequest.ReasonCapacityExceeded, "")
 	}
 	if built.declined {
 		return a.refuse(ReasonPolicyDeclined, "")
@@ -787,7 +767,7 @@ func (a *answer) run() (Reply, error) {
 	if req.Derivation == DerivationRecordPayload && len(reply.Octets) > payloadReplyLimit {
 		// The payload travels encoded (base64url in JSON) beside its
 		// material, so the limit a requester applies is to these octets.
-		return a.refuse(limitReason(req.Profile), "")
+		return a.refuse(evidencerequest.ReasonCapacityExceeded, "")
 	}
 	a.statement.Outcome, a.statement.Anchor, a.statement.ArtifactDigest = OutcomeArtifact, envelope.Anchor.Digest, envelope.ArtifactDigest
 	return reply, nil

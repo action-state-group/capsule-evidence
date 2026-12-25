@@ -48,7 +48,7 @@ func refusalProfile(refusal map[string]interface{}) string {
 }
 
 // InteropResponseProfile names the second form: an evidence-interop envelope
-// (interop profile §6.2, evidence-interop/0 or /1) as received, minus its
+// (interop profile §6.2) as received, minus its
 // `artifact`. It carries `responder` and `sig` over the envelope's signing
 // body, which names the artifact by artifact_digest only. Its `anchor` is
 // bound to the member bundle's checkpoint in composedOutput.

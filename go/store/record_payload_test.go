@@ -59,7 +59,7 @@ func (pb *payloadBook) headerOf(t *testing.T, r Record) []byte {
 // payloadRequest asks record_payload/1 of id under the registering profile.
 func (pb *payloadBook) payloadRequest(t *testing.T, id, mediaType string) Message {
 	t.Helper()
-	return requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectRecord, Digest: id}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, mediaType)
+	return requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: id}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, mediaType)
 }
 
 func (pb *payloadBook) ask(t *testing.T, req Message, opts RespondOptions) Reply {
@@ -104,7 +104,7 @@ func TestOpeningAPayloadLeavesThePlainRecordAnswer(t *testing.T) {
 	// The plain record is answered to its counterparty.
 	theirs := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "c", CounterpartyRef: "peer-1", Payloads: [][]byte{[]byte("q")}})
 	pb.pin = anchorPin(t, pb.book)
-	plain := requestIn(t, EvidenceRequest{Profile: ProfileIDv1, Subject: Subject{Kind: SubjectRecord, Digest: theirs.RecordID}, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
+	plain := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: theirs.RecordID}, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
 	opts := RespondOptions{AuthenticatedRequester: "peer-1", Policy: policyWith("peers")}
 	before := mustEnvelope(t, pb.ask(t, plain, opts))
 	opts.OpenPayloads = []string{theirs.RecordID, pb.record.RecordID}
@@ -172,7 +172,7 @@ func TestAHostPackDoesNotOpenAPayload(t *testing.T) {
 	require.Contains(t, pack.Tiers.Counterparty.Answers, string(SubjectRecord))
 	book, mine, _ := packBook(t, pack, nil)
 	pin := anchorPin(t, book)
-	req := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectRecord, Digest: mine.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pin}}, MediaTypeJSON)
+	req := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: mine.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pin}}, MediaTypeJSON)
 	for _, requester := range []string{"", "peer"} {
 		reply, _ := respondWith(t, book, req, RespondOptions{AuthenticatedRequester: requester, Policy: DefaultSharePolicy()})
 		mustRefusal(t, reply, ReasonNotAuthorized)
@@ -186,7 +186,7 @@ func TestOpenedPayloadAsksCountAgainstTheBudget(t *testing.T) {
 	book, _, _ := packBook(t, pack, nil)
 	record := mustAppend(t, book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "c", Payloads: [][]byte{[]byte("p")}})
 	pin := anchorPin(t, book)
-	req := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectRecord, Digest: record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pin}}, MediaTypeJSON)
+	req := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pin}}, MediaTypeJSON)
 	opts := RespondOptions{OpenPayloads: []string{record.RecordID}, Policy: DefaultSharePolicy()}
 	first, _ := respondWith(t, book, req, opts)
 	mustEnvelope(t, first)
@@ -207,16 +207,11 @@ func TestAStrangerBudgetCountsOpenedPayloads(t *testing.T) {
 	mustRefusal(t, pb.ask(t, req, pb.open("", pb.record.RecordID)), ReasonPolicyDeclined)
 }
 
-func TestRecordPayloadIsRegisteredUnderOneProfile(t *testing.T) {
-	pb := newPayloadBook(t, RefusalPolicyUniform, []byte("p"))
-	for _, profile := range []string{"", ProfileID} {
-		req := requestIn(t, EvidenceRequest{Profile: profile, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
-		mustRefusal(t, pb.ask(t, req, pb.open("", pb.record.RecordID)), ReasonDerivationUnsupported)
-	}
-	// Over any subject form but record, it is no_such_subject (ER -05
-	// "record_payload/1"), whoever asks.
+// Over any subject form but record, record_payload/1 is no_such_subject (ER
+// -05 "record_payload/1"), whoever asks.
+func TestRecordPayloadIsForARecordOnly(t *testing.T) {
 	specific := newPayloadBook(t, RefusalPolicySpecific, []byte("p"))
-	req := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectExchange, Digest: specific.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: specific.pin}}, MediaTypeJSON)
+	req := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectExchange, Digest: specific.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: specific.pin}}, MediaTypeJSON)
 	mustRefusal(t, specific.ask(t, req, specific.open("", specific.record.RecordID)), ReasonNoSuchSubject)
 	mustRefusal(t, specific.ask(t, req, RespondOptions{}), ReasonNoSuchSubject)
 }
@@ -344,6 +339,12 @@ func TestACallerSealedRecordsPayload(t *testing.T) {
 	notChecked, _, err := verifyRecordPayload(*parsed.Envelope, pb.keys.Checkpoint, nil)
 	require.NoError(t, err)
 	assert.Empty(t, notChecked)
+	// Carrying the same header beside it is refused (profile §6.2.3).
+	twice := *parsed.Envelope
+	twice.Verification = append(slices.Clone(twice.Verification), VerificationEntry{Kind: KindRecordHeader, Digest: digestBytes(pb.headerOf(t, sealed))})
+	twice.VerificationContent = append(slices.Clone(twice.VerificationContent), pb.headerOf(t, sealed))
+	_, _, err = verifyRecordPayload(twice, pb.keys.Checkpoint, nil)
+	assert.ErrorContains(t, err, "beside the one the record carries")
 
 	mustRefusal(t, pb.ask(t, pb.payloadRequest(t, identified.RecordID, MediaTypeJSON), pb.open("", sealed.RecordID, identified.RecordID)), ReasonNotAuthorized)
 }
@@ -471,12 +472,12 @@ func TestVerifyRecordPayloadReplyRejects(t *testing.T) {
 	mustAppend(t, pb.book, observation("later", "x"))
 	otherPin := anchorPin(t, pb.book)
 	require.NotEqual(t, pb.pin, otherPin)
-	pinned := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: otherPin}}, MediaTypeJSON)
+	pinned := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: otherPin}}, MediaTypeJSON)
 	_, err = VerifyRecordPayloadReply(pinned, reply.Message, pb.keys, otherPin, pb.header)
 	assert.ErrorIs(t, err, ErrReplyUnverified)
 
 	// The caller's own mistakes are ErrInvalid, never a failed reply.
-	plain := requestIn(t, EvidenceRequest{Profile: recordPayloadProfile, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
+	plain := requestIn(t, EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: pb.record.RecordID}, Coverage: Coverage{ExpectedPin: pb.pin}}, MediaTypeJSON)
 	for name, call := range map[string]func() error{
 		"no pin": func() error {
 			_, err := VerifyRecordPayloadReply(req, reply.Message, pb.keys, "", pb.header)
@@ -623,6 +624,9 @@ func writeRecordPayloadVectors(t *testing.T) {
 	}
 	require.NoError(t, os.MkdirAll(filepath.Dir(recordPayloadVectorsPath), 0o755))
 	writeJSONFile(t, recordPayloadVectorsPath, vectors)
+	raw, err := os.ReadFile(recordPayloadVectorsPath)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(recordPayloadVectorsPath), "SHA256SUMS"), []byte(digestBytes(raw)+"  replies.json\n"), 0o644))
 }
 
 // A record with no payload or two never answers, never retention_expired,
@@ -676,8 +680,8 @@ func TestABookAsksForARecordPayload(t *testing.T) {
 	}
 }
 
-// A reply under a profile that does not register record_payload/1 fails,
-// even signed and otherwise sound.
+// A reply under another profile than the one asked for fails, even signed and
+// otherwise sound.
 func TestARecordPayloadUnderAnotherProfileFails(t *testing.T) {
 	ctx := context.Background()
 	payload := `{"order":17}`
@@ -687,13 +691,13 @@ func TestARecordPayloadUnderAnotherProfileFails(t *testing.T) {
 	pb.pin = anchorPin(t, pb.book)
 	req := pb.payloadRequest(t, sealed.RecordID, MediaTypeJSON)
 	e := mustEnvelope(t, pb.ask(t, req, pb.open("", sealed.RecordID)))
-	old := EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: sealed.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}
-	octets, err := EncodeRequest(old, MediaTypeJSON)
+	asked := EvidenceRequest{Profile: ProfileID, Subject: Subject{Kind: SubjectRecord, Digest: sealed.RecordID}, Derivation: DerivationRecordPayload, Coverage: Coverage{ExpectedPin: pb.pin}}
+	octets, err := EncodeRequest(asked, MediaTypeJSON)
 	require.NoError(t, err)
-	e.Profile, e.RequestDigest = ProfileID, digestBytes(octets)
+	e.Profile, e.RequestDigest = "evidence-interop/1", digestBytes(octets)
 	e, err = e.Sign(ctx, pb.book.signer)
 	require.NoError(t, err)
-	statement, err := verifyReply(sentRequest{bytes: octets, digest: digestBytes(octets), request: old}, Reply{Envelope: &e}, pb.keys, nil)
+	statement, err := verifyReply(sentRequest{bytes: octets, digest: digestBytes(octets), request: asked}, Reply{Envelope: &e}, pb.keys, nil)
 	require.NoError(t, err)
 	assert.Equal(t, OutcomeArtifactFailed, statement.Outcome)
 	assert.Contains(t, statement.Failure, "profile_version")
@@ -747,4 +751,38 @@ func TestALegalHoldDoesNotServeAPartialPayload(t *testing.T) {
 	require.NoError(t, err)
 	pb.pin = anchorPin(t, pb.book)
 	mustEnvelope(t, pb.ask(t, pb.payloadRequest(t, other.RecordID, MediaTypeJSON), pb.open("", other.RecordID)))
+}
+
+// Over MCP and A2A a payload the host opens is answered and any other is
+// refused as over the native stream, and a server that lists the derivation
+// and opens nothing is not made.
+func TestRecordPayloadOverTheCarriages(t *testing.T) {
+	pb := newPayloadBook(t, RefusalPolicySpecific, []byte(`{"case":"c-1"}`))
+	closed := mustAppend(t, pb.book, Entry{RecordType: "case_bundle", EpistemicType: ProducerClaim, SubjectRef: "case-2", Payloads: [][]byte{[]byte("withheld")}})
+	pb.pin = anchorPin(t, pb.book)
+	listed := ManifestOptions{Bindings: a2aBindings, RecordPayload: true}
+	var opened []string
+	open := func() []string { return opened }
+	mcp, err := pb.book.MCP(MCPOptions{Manifest: listed, Policy: DefaultSharePolicy(), OpenPayloads: open})
+	require.NoError(t, err)
+	a2a, err := pb.book.A2A(A2AOptions{Manifest: listed, Policy: DefaultSharePolicy(), OpenPayloads: open, Name: "responder", URL: "https://responder.example/a2a"})
+	require.NoError(t, err)
+	carriages := map[string]func(Message) Reply{
+		"mcp": func(m Message) Reply { return mcpReply(t, mcp, m, "") },
+		"a2a": func(m Message) Reply { return a2aReply(t, a2a, m, "") },
+	}
+	for name, ask := range carriages {
+		opened = nil
+		held := pb.payloadRequest(t, pb.record.RecordID, MediaTypeJSON)
+		require.NotNil(t, ask(held).Refusal, name)
+		opened = []string{pb.record.RecordID}
+		got, err := VerifyRecordPayloadReply(held, ask(held).Message, pb.keys, pb.pin, pb.header)
+		require.NoError(t, err, name)
+		assert.Equal(t, pb.payload, got.Payload, name)
+		require.NotNil(t, ask(pb.payloadRequest(t, closed.RecordID, MediaTypeJSON)).Refusal, name)
+	}
+	_, err = pb.book.MCP(MCPOptions{Manifest: listed, Policy: DefaultSharePolicy()})
+	require.ErrorIs(t, err, ErrInvalid)
+	_, err = pb.book.A2A(A2AOptions{Manifest: listed, Policy: DefaultSharePolicy(), Name: "responder", URL: "https://responder.example/a2a"})
+	require.ErrorIs(t, err, ErrInvalid)
 }

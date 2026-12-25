@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,36 +33,41 @@ func jcsOf(t *testing.T, raw []byte) []byte {
 	return jcs
 }
 
-// TestRequestSentLive16 is evidencebook#245: the capsules plugin's sealed
-// requests from live-16 07-ask (testdata/live16-ask/README.md) carry members
-// the request draft does not define (audience, requester_id,
-// requester_auth). Recorded as sent, each has the digest stevenmih-1 signed
-// its reply over, and each reply verifies as an artifact: checkpoints and
-// history_card/1 under evidence-interop/0, the exchange under /1.
-func TestRequestSentLive16(t *testing.T) {
+// TestRecordedRequestOfAnEarlierProfileLoads: a book holds requests it sent
+// under evidence-interop/0 or /1 (testdata/live16-ask, evidencebook#245). It
+// sends no new one, but still reads those: the digest is the one the
+// responder signed over, the nonce is never used again, and the outcome can
+// be recorded. The reply is checked under no other profile's rules, so it is
+// recorded as an answer not to rely on, with what was not checked named.
+func TestRecordedRequestOfAnEarlierProfileLoads(t *testing.T) {
 	ctx := context.Background()
 	book := newFixture(t, "asker", 40).open(t)
-	for name, profile := range map[string]string{"checkpoints": ProfileID, "history_card": ProfileID, "exchange": evidencerequest.ProfileIDv1} {
+	for name, profile := range map[string]string{"checkpoints": "evidence-interop/0", "history_card": "evidence-interop/0", "exchange": "evidence-interop/1"} {
 		fixture := readJSON[struct {
 			Request json.RawMessage `json:"request"`
 			Reply   json.RawMessage `json:"reply"`
 		}](t, "testdata/live16-ask/"+name+".json")
 		octets := jcsOf(t, fixture.Request)
-		for _, member := range []string{`"audience":`, `"requester_auth":`, `"requester_id":`, `"profile":"` + profile + `"`} {
-			if !bytes.Contains(octets, []byte(member)) {
-				t.Fatalf("%s: the fixture's request has no %s", name, member)
-			}
+		if !bytes.Contains(octets, []byte(`"profile":"`+profile+`"`)) {
+			t.Fatalf("%s: the fixture's request does not name %s", name, profile)
 		}
-		sent, err := book.RequestSent(ctx, Message{Octets: octets, MediaType: MediaTypeJSON}, "stevenmih-1")
+		if _, err := book.RequestSent(ctx, Message{Octets: octets, MediaType: MediaTypeJSON}, "stevenmih-1"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%s: a new request under %s: %v, want ErrInvalid", name, profile, err)
+		}
+		nonce := readRecordedRequest(Message{Octets: octets, MediaType: MediaTypeJSON}).request.Nonce
+		if nonce == "" {
+			t.Fatalf("%s: the recorded request has no nonce", name)
+		}
+		sent, err := book.recordRequest(ctx, RequestStatement{Request: octets, ResponderRef: "stevenmih-1", ComposedElsewhere: true}, nonce)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if !bytes.Equal(sent.Bytes, octets) {
-			t.Fatalf("%s: the recorded request is not the one sent", name)
+		if _, err := book.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: fresh(), Nonce: nonce}, "x"); err == nil || !strings.Contains(err.Error(), "nonce already used") {
+			t.Fatalf("%s: its nonce again: %v", name, err)
 		}
-		var asked RequestStatement
-		if err := json.Unmarshal(book.records[sent.RecordID].Header.Statement, &asked); err != nil || !asked.ComposedElsewhere || !bytes.Equal(asked.Request, octets) {
-			t.Fatalf("%s: the request record %+v (%v) does not mark the request composed elsewhere", name, asked, err)
+		loaded, err := book.sentLocked(sent.RecordID)
+		if err != nil || loaded.request.Profile != profile {
+			t.Fatalf("%s: loaded %+v, %v", name, loaded.request, err)
 		}
 		var reply struct {
 			RequestDigest string `json:"request_digest"`
@@ -80,9 +86,22 @@ func TestRequestSentLive16(t *testing.T) {
 		if err := json.Unmarshal(recorded.Header.Statement, &statement); err != nil {
 			t.Fatal(err)
 		}
-		if statement.Outcome != OutcomeArtifact || statement.Failure != "" {
-			t.Fatalf("%s: %+v, want a verified artifact", name, statement)
+		if statement.Outcome != OutcomeArtifactFailed || !strings.Contains(statement.Failure, "is not implemented") || !slices.Equal(statement.NotChecked, contentProperties) {
+			t.Fatalf("%s: %+v, want an answer that is not checked", name, statement)
 		}
+	}
+}
+
+// A recorded request in a form no longer read still used its nonce.
+func TestRecordedRequestNoLongerReadKeepsItsNonce(t *testing.T) {
+	ctx := context.Background()
+	book := newFixture(t, "asker", 40).open(t)
+	old := []byte(`{"coverage":{"min_freshness":1},"nonce":"used","profile":"evidence-interop/1","subject":{"checkpoints":[1,2]}}`)
+	if _, err := book.recordRequest(ctx, RequestStatement{Request: old}, "used"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.Request(ctx, EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: fresh(), Nonce: "used"}, "x"); err == nil || !strings.Contains(err.Error(), "nonce already used") {
+		t.Fatalf("its nonce again: %v", err)
 	}
 }
 
@@ -96,15 +115,16 @@ func TestRequestSentRefusesWhatWasNotSent(t *testing.T) {
 		_, err := book.RequestSent(ctx, Message{Octets: []byte(octets), MediaType: mediaType}, "responder")
 		return err
 	}
-	const ok = `{"audience":"a","coverage":{"min_freshness":1},"nonce":"n1","subject":{"checkpoints":null}}`
+	const ok = `{"audience":"a","coverage":{"min_freshness":1},"nonce":"n1","profile":"evidence-interop/3","subject":{"checkpoints":null}}`
 	for name, tc := range map[string]struct{ octets, mediaType string }{
 		"CBOR":            {ok, MediaTypeCBOR},
 		"not JCS":         {`{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`, MediaTypeJSON},
-		"whitespace":      {`{"coverage": {"min_freshness":1},"subject":{"checkpoints":null}}`, MediaTypeJSON},
-		"no subject":      {`{"coverage":{"min_freshness":1}}`, MediaTypeJSON},
-		"two coverages":   {`{"coverage":{"expected_pin":"` + strings.Repeat("ab", 32) + `","min_freshness":1},"subject":{"checkpoints":null}}`, MediaTypeJSON},
+		"whitespace":      {`{"coverage": {"min_freshness":1},"profile":"evidence-interop/3","subject":{"checkpoints":null}}`, MediaTypeJSON},
+		"no subject":      {`{"coverage":{"min_freshness":1},"profile":"evidence-interop/3"}`, MediaTypeJSON},
+		"two coverages":   {`{"coverage":{"expected_pin":"` + strings.Repeat("ab", 32) + `","min_freshness":1},"profile":"evidence-interop/3","subject":{"checkpoints":null}}`, MediaTypeJSON},
 		"unknown profile": {`{"coverage":{"min_freshness":1},"profile":"evidence-interop/9","subject":{"checkpoints":null}}`, MediaTypeJSON},
 		"profile /2":      {`{"coverage":{"min_freshness":1},"profile":"evidence-interop/2","subject":{"checkpoints":null}}`, MediaTypeJSON},
+		"no profile":      {`{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}}`, MediaTypeJSON},
 		"not JSON":        {`{"subject":`, MediaTypeJSON},
 	} {
 		if err := sent(tc.octets, tc.mediaType); !errors.Is(err, ErrInvalid) {
@@ -114,7 +134,7 @@ func TestRequestSentRefusesWhatWasNotSent(t *testing.T) {
 	if err := sent(ok, MediaTypeJSON); err != nil {
 		t.Fatal(err)
 	}
-	if err := sent(`{"coverage":{"min_freshness":2},"nonce":"n1","subject":{"checkpoints":null}}`, MediaTypeJSON); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "nonce already used") {
+	if err := sent(`{"coverage":{"min_freshness":2},"nonce":"n1","profile":"evidence-interop/3","subject":{"checkpoints":null}}`, MediaTypeJSON); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "nonce already used") {
 		t.Fatalf("a reused nonce: %v", err)
 	}
 	// Book.Request refuses a nonce RequestSent used, too.
@@ -129,7 +149,7 @@ func TestRequestSentRefusesWhatWasNotSent(t *testing.T) {
 	if statement := book.records[made.RecordID].Header.Statement; bytes.Contains(statement, []byte("composed_elsewhere")) {
 		t.Fatalf("a request the book composed is marked: %s", statement)
 	}
-	const noNonce = `{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}}`
+	const noNonce = `{"coverage":{"min_freshness":1},"profile":"evidence-interop/3","subject":{"checkpoints":null}}`
 	for range 2 {
 		if err := sent(noNonce, MediaTypeJSON); err != nil {
 			t.Fatalf("a request without a nonce: %v", err)
@@ -145,7 +165,7 @@ func TestRequestSentWithCommitment(t *testing.T) {
 	ctx := context.Background()
 	book := newFixture(t, "asker", 42).open(t)
 	request := func(nonce string) Message {
-		return Message{Octets: []byte(`{"coverage":{"min_freshness":1},"nonce":"` + nonce + `","subject":{"checkpoints":null}}`), MediaType: MediaTypeJSON}
+		return Message{Octets: []byte(`{"coverage":{"min_freshness":1},"nonce":"` + nonce + `","profile":"evidence-interop/3","subject":{"checkpoints":null}}`), MediaType: MediaTypeJSON}
 	}
 	commitment := json.RawMessage(`{"digest":"` + strings.Repeat("ab", 32) + `","policy":{"stranger_safe":["checkpoints"]}}`)
 	sent, err := book.RequestSentWithCommitment(ctx, request("c1"), "responder", commitment)
@@ -185,127 +205,21 @@ func TestRequestSentWithCommitment(t *testing.T) {
 	}
 }
 
-// TestRefusalReasonsUnderTheRequestedProfile: a refusal names no profile,
-// so its reason conforms under the one the request asked for (v1 §6.3):
-// capacity_exceeded, which ER -02 adds, is a conforming refusal to an
-// evidence-interop/1 request and a nonconforming one to a /0 request.
-func TestRefusalReasonsUnderTheRequestedProfile(t *testing.T) {
-	ctx := context.Background()
-	responder := newFixture(t, "responder", 42).open(t)
-	requester := newFixture(t, "requester", 43).open(t)
-	for profile, want := range map[string]string{evidencerequest.ProfileIDv1: OutcomeRefusal, ProfileID: OutcomeRefusalNonconforming} {
-		octets := []byte(`{"coverage":{"min_freshness":1},"nonce":"` + profile + `","profile":"` + profile + `","subject":{"checkpoints":null}}`)
-		sent, err := requester.RequestSent(ctx, Message{Octets: octets, MediaType: MediaTypeJSON}, "responder")
-		if err != nil {
-			t.Fatal(err)
-		}
-		refusal, err := Refusal{RequestDigest: sent.Digest, Reason: evidencerequest.ReasonCapacityExceeded, IssuedAt: "2026-10-31T12:00:00Z", KeyID: KeyID(responder.signer)}.Sign(ctx, responder.signer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reply, err := evidencerequest.EncodeReply(MediaTypeJSON, nil, &refusal)
-		if err != nil {
-			t.Fatal(err)
-		}
-		recorded, err := requester.RecordResponse(ctx, sent.RecordID, reply.Message, responderKeys(responder, 42))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var statement ResponseStatement
-		if err := json.Unmarshal(recorded.Header.Statement, &statement); err != nil {
-			t.Fatal(err)
-		}
-		if statement.Outcome != want || statement.Reason != evidencerequest.ReasonCapacityExceeded {
-			t.Fatalf("%s: %+v, want %s", profile, statement, want)
-		}
-	}
-}
-
-// TestRespondAnswersEvidenceInterop1 is evidencebook#248: the book answers
-// evidence-interop/1 as it answers /0, the same artifact in an envelope
-// naming /1 (v1 §3.3 step 3), and a requester's book verifies that reply. A
-// request naming /0 or no profile is answered under /0; an unknown profile
-// is refused naming both (§3.3 step 4).
-func TestRespondAnswersEvidenceInterop1(t *testing.T) {
-	ctx := context.Background()
+// TestRespondRefusesAnotherProfile: the book answers ProfileID only. A
+// request naming another profile or none is refused with the profile it
+// answers (profile §3.3 steps 2 and 4).
+func TestRespondRefusesAnotherProfile(t *testing.T) {
 	responder := newFixture(t, "responder", 44).open(t)
-	requester := newFixture(t, "requester", 45).open(t)
-	octets := []byte(`{"coverage":{"min_freshness":1},"profile":"evidence-interop/9","subject":{"checkpoints":null}}`)
-	refusal := mustRefusal(t, respondAs(t, responder, Message{Octets: octets, MediaType: MediaTypeJSON}, ""), ReasonRequestMalformed)
-	if refusal.Detail != "profiles supported: evidence-interop/0, evidence-interop/1" {
-		t.Fatalf("detail %q", refusal.Detail)
-	}
-	// evidence-interop/2 is defined by the library but not answered by the book
-	// (evidencebook#436): it is refused the same way, never answered as /0.
-	octets = []byte(`{"coverage":{"min_freshness":1},"profile":"evidence-interop/2","subject":{"checkpoints":null}}`)
-	refusal = mustRefusal(t, respondAs(t, responder, Message{Octets: octets, MediaType: MediaTypeJSON}, ""), ReasonRequestMalformed)
-	if refusal.Detail != "profiles supported: evidence-interop/0, evidence-interop/1" {
-		t.Fatalf("/2 detail %q", refusal.Detail)
-	}
-	mustAppend(t, responder, observation("s", "p"))
-	pin := anchorPin(t, responder)
-	artifacts := map[string][]byte{}
-	for asked, want := range map[string]string{"": ProfileID, ProfileID: ProfileID, ProfileIDv1: ProfileIDv1} {
-		octets := []byte(`{"coverage":{"expected_pin":"` + pin + `"},"nonce":"n` + asked + `",` + map[bool]string{true: "", false: `"profile":"` + asked + `",`}[asked == ""] + `"subject":{"checkpoints":null}}`)
-		sent, err := requester.RequestSent(ctx, Message{Octets: octets, MediaType: MediaTypeJSON}, "responder")
-		if err != nil {
-			t.Fatal(err)
-		}
-		reply := respondAs(t, responder, Message{Octets: octets, MediaType: MediaTypeJSON}, "")
-		envelope := mustEnvelope(t, reply)
-		if envelope.Profile != want {
-			t.Fatalf("asked %q: envelope names %q, want %q", asked, envelope.Profile, want)
-		}
-		artifacts[asked] = envelope.Artifact
-		recorded, err := requester.RecordResponse(ctx, sent.RecordID, reply.Message, responderKeys(responder, 44))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var statement ResponseStatement
-		if err := json.Unmarshal(recorded.Header.Statement, &statement); err != nil {
-			t.Fatal(err)
-		}
-		if statement.Outcome != OutcomeArtifact || statement.Failure != "" {
-			t.Fatalf("asked %q: the requester recorded %+v", asked, statement)
-		}
-	}
-	if !bytes.Equal(artifacts[ProfileIDv1], artifacts[ProfileID]) || !bytes.Equal(artifacts[""], artifacts[ProfileID]) {
-		t.Fatal("the profile changed the artifact")
-	}
-}
-
-// TestRequestProfile: a request refused for a limit asks for the profile of
-// a well-formed request, /0 for any other, so the reason follows the
-// request reader's one definition of well formed.
-func TestRequestProfile(t *testing.T) {
-	const asks = `{"coverage":{"min_freshness":1},"subject":{"checkpoints":null}`
-	for octets, want := range map[string]string{
-		asks + `,"profile":"evidence-interop/1"}`: ProfileIDv1,
-		asks + `,"profile":"evidence-interop/0"}`: ProfileID,
-		asks + `}`:              ProfileID,
-		asks + `,"profile":""}`: ProfileID,
-		asks + `,"profile":"evidence-interop/9"}`: ProfileID,
-		asks + `,"profile":1}`:                    ProfileID,
-		`{"profile":"evidence-interop/1"}`:        ProfileID,
-		`{"coverage":{},"profile":"evidence-interop/1","subject":{"checkpoints":null}}`: ProfileID,
-		`["evidence-interop/1"]`: ProfileID,
-		`{"profile":`:            ProfileID,
-		asks + `,"profile":"evidence-interop/1","profile":"evidence-interop/1"}`: ProfileID,
+	const supported = "profiles supported: " + ProfileID
+	for member, want := range map[string]string{
+		`"profile":"evidence-interop/1",`: supported,
+		`"profile":"evidence-interop/9",`: supported,
+		"":                                "the request names no profile; " + supported,
 	} {
-		if got := requestProfile(Message{Octets: []byte(octets), MediaType: MediaTypeJSON}); got != want {
-			t.Fatalf("%s: %q, want %q", octets, got, want)
-		}
-	}
-	cbor, err := EncodeRequest(EvidenceRequest{Subject: Subject{Kind: SubjectCheckpoints}, Coverage: fresh(), Profile: ProfileIDv1}, MediaTypeCBOR)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := requestProfile(Message{Octets: cbor, MediaType: MediaTypeCBOR}); got != ProfileIDv1 {
-		t.Fatalf("CBOR: %q", got)
-	}
-	for profile, want := range map[string]string{ProfileID: ReasonPolicyDeclined, ProfileIDv1: evidencerequest.ReasonCapacityExceeded, "evidence-interop/9": ReasonPolicyDeclined} {
-		if got := limitReason(profile); got != want {
-			t.Fatalf("limitReason(%s) = %s, want %s", profile, got, want)
+		octets := []byte(`{"coverage":{"min_freshness":1},` + member + `"subject":{"checkpoints":null}}`)
+		refusal := mustRefusal(t, respondAs(t, responder, Message{Octets: octets, MediaType: MediaTypeJSON}, ""), ReasonRequestMalformed)
+		if refusal.Detail != want {
+			t.Fatalf("%s: detail %q, want %q", member, refusal.Detail, want)
 		}
 	}
 }

@@ -5,6 +5,7 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"slices"
 
@@ -68,7 +69,10 @@ func (p *cllProver) consistencyProof(oldSize, newSize uint64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	roots := evidencerequest.MMRConsistentRoots(oldSize-1, proof.OldPeaks, proof.Witness)
+	roots, err := evidencerequest.MMRConsistentRoots(oldSize, newSize, proof.OldPeaks, proof.Witness)
+	if err != nil {
+		return nil, err
+	}
 	if len(roots) > len(proof.NewPeaks) {
 		return nil, fmt.Errorf("%w: consistency roots exceed the new peaks", ErrCorrupt)
 	}
@@ -87,28 +91,16 @@ func anchorDigest(cp Checkpoint) string {
 }
 
 // cllMaterial builds the §6.2.1 material for the record at seq under the
-// prover's anchor: the anchor checkpoint, the record's inclusion proof, and,
-// when the checkpoint extends an earlier one, the proof that it does.
+// prover's anchor: the anchor checkpoint, which carries its own consistency
+// proof, and the record's inclusion proof.
 func cllMaterial(prover *cllProver, seq uint64) ([]VerificationEntry, [][]byte, error) {
 	at := prover.at
-	signed, err := checkpoint.ParseRecord(at.Statement)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: anchor checkpoint: %v", ErrCorrupt, err)
-	}
 	inclusion, err := prover.inclusionProof(seq)
 	if err != nil {
 		return nil, nil, err
 	}
 	items := [][]byte{at.Statement, inclusion}
 	kinds := []string{KindCLLCheckpoint, KindCLLInclusionProof}
-	if signed.PrevSize > 0 {
-		consistency, err := prover.consistencyProof(signed.PrevSize, signed.MMRSize)
-		if err != nil {
-			return nil, nil, err
-		}
-		items = append(items, consistency)
-		kinds = append(kinds, KindCLLConsistencyProof)
-	}
 	entries := make([]VerificationEntry, len(items))
 	for i, item := range items {
 		entries[i] = VerificationEntry{Kind: kinds[i], Digest: digestBytes(item)}
@@ -117,16 +109,11 @@ func cllMaterial(prover *cllProver, seq uint64) ([]VerificationEntry, [][]byte, 
 }
 
 // cllSetMaterial is the material for a set of records under the prover's
-// anchor: the anchor checkpoint once, the inclusion proof of each record at
-// its leaf, in the order of leaves, and, when the checkpoint extends an
-// earlier one, the proof that it does. It uses the kinds of §6.2.1 as they
+// anchor: the anchor checkpoint once and the inclusion proof of each record
+// at its leaf, in the order of leaves. It uses the kinds of §6.2.1 as they
 // are; the profile defines no material for a record set (P-13), so this is
 // how this book carries one until it does.
 func cllSetMaterial(prover *cllProver, leaves []uint64) ([]VerificationEntry, [][]byte, error) {
-	signed, err := checkpoint.ParseRecord(prover.at.Statement)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: anchor checkpoint: %v", ErrCorrupt, err)
-	}
 	items, kinds := [][]byte{prover.at.Statement}, []string{KindCLLCheckpoint}
 	for _, leaf := range leaves {
 		inclusion, err := prover.inclusionProof(leaf + 1)
@@ -134,13 +121,6 @@ func cllSetMaterial(prover *cllProver, leaves []uint64) ([]VerificationEntry, []
 			return nil, nil, err
 		}
 		items, kinds = append(items, inclusion), append(kinds, KindCLLInclusionProof)
-	}
-	if signed.PrevSize > 0 {
-		consistency, err := prover.consistencyProof(signed.PrevSize, signed.MMRSize)
-		if err != nil {
-			return nil, nil, err
-		}
-		items, kinds = append(items, consistency), append(kinds, KindCLLConsistencyProof)
 	}
 	entries := make([]VerificationEntry, len(items))
 	for i, item := range items {
@@ -176,20 +156,75 @@ func readSignedCheckpoint(statement []byte, pinnedKey string) (signedCheckpoint,
 	return signedCheckpoint{Checkpoint: cp, prevSize: record.PrevSize, prevRoot: record.PrevRoot, commitment: record.NewPeaks, prevCommitment: record.PrevPeaks}, nil
 }
 
-// checkCLLInclusion runs the inclusion and consistency steps of the
-// anchor_inclusion procedure (profile §6.2.1 steps 12 and 13) for entry
-// under cp.
-func checkCLLInclusion(cp signedCheckpoint, entry []byte, inclusion, consistency []byte) error {
-	if err := evidencerequest.VerifyCLLInclusion(cp.commitment, entry, inclusion); err != nil {
+// readAnswerCheckpoint is readSignedCheckpoint for a checkpoint in a reply:
+// it must be in the form of CLL -04, and its own consistency proof must hold
+// (profile §6.2.1 steps 3 and 12).
+func readAnswerCheckpoint(statement []byte, pinnedKey string) (signedCheckpoint, error) {
+	cp, err := readSignedCheckpoint(statement, pinnedKey)
+	if err != nil {
+		return signedCheckpoint{}, err
+	}
+	claims, err := evidencerequest.DecodeCLLCheckpoint(statement)
+	if err != nil {
+		return signedCheckpoint{}, fmt.Errorf("%w: checkpoint: %v", ErrInvalid, err)
+	}
+	if err := claims.VerifyConsistency(); err != nil {
+		return signedCheckpoint{}, fmt.Errorf("%w: checkpoint: %v", ErrInvalid, err)
+	}
+	return cp, nil
+}
+
+// checkAnswerInclusion checks inclusion proof octets for entry under cp, a
+// checkpoint in the form of CLL -04: the path reaches a peak of its
+// commitment from a leaf below its log_size (profile §6.2.1 step 13). The
+// library's check is given no size.
+func checkAnswerInclusion(cp signedCheckpoint, entry, proof []byte) error {
+	if err := evidencerequest.VerifyCLLInclusion(cp.commitment, entry, proof); err != nil {
 		return err
 	}
-	if consistency == nil {
+	decoded, err := evidencerequest.DecodeCBOR(proof)
+	if err != nil {
+		return fmt.Errorf("%w: inclusion proof: %v", ErrInvalid, err)
+	}
+	if index, ok := evidencerequest.UintValue(decoded.([]any)[0]); !ok || index >= cp.TreeSize {
+		return fmt.Errorf("%w: inclusion index is not below the checkpoint's log_size", ErrInvalid)
+	}
+	return nil
+}
+
+// checkIncluded checks inclusion proof octets for entry under cp, whose log
+// may be in either format: a window chain is over the holder's own log, not
+// an answer under the profile.
+func checkIncluded(cp signedCheckpoint, entry, proof []byte) error {
+	err := checkAnswerInclusion(cp, entry, proof)
+	if err == nil {
 		return nil
 	}
-	if cp.prevSize == 0 {
-		return fmt.Errorf("%w: the checkpoint extends no earlier commitment", ErrInvalid)
+	decoded, decodeErr := evidencerequest.DecodeCBOR(proof)
+	parts, ok := decoded.([]any)
+	if decodeErr != nil || !ok || len(parts) != 2 {
+		return err
 	}
-	return checkCLLConsistency(cp.prevCommitment, cp.commitment, consistency)
+	index, okIndex := evidencerequest.UintValue(parts[0])
+	raw, okPath := parts[1].([]any)
+	if !okIndex || !okPath || index >= cp.TreeSize || len(raw) > 64 {
+		return err
+	}
+	path := make([][]byte, len(raw))
+	for i, item := range raw {
+		if path[i], ok = item.([]byte); !ok || len(path[i]) != sha256.Size {
+			return err
+		}
+	}
+	older, leafErr := logFormatOlder.Leaf(index, entry)
+	if leafErr != nil {
+		return err
+	}
+	root := evidencerequest.MMRIncludedRoot(index, older, path)
+	if !slices.ContainsFunc(cp.commitment, func(peak []byte) bool { return bytes.Equal(peak, root) }) {
+		return err
+	}
+	return nil
 }
 
 // checkCLLConsistency checks cll-consistency-proof octets: that the

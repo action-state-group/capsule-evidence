@@ -122,7 +122,7 @@ func outputInOrder(c *cobra.Command, value any) error {
 
 // verifyHistoryFile is `verify --history`: a one-file History at the Basic
 // level of the Personal-Agent History Profile (personal_history_basic/1, PH
-// §8.2), checked with agent-action-capsule's evidence-interop/0 verifier
+// §8.2), checked with agent-action-capsule's evidence-interop/3 verifier
 // and History evaluator from the file alone. holderKeys are the responder
 // keys the relying party accepts; with none, responder_trust cannot pass
 // and the History is not accepted. Exit 0 when the History is accepted,
@@ -140,6 +140,9 @@ func verifyHistoryFile(c *cobra.Command, path string, holderKeys []string) error
 		return err
 	}
 	raw = readPrintedStaple(raw)
+	if older := olderProfileIn(raw); older != "" {
+		return errOlderProfile(older)
+	}
 	id, named := historyInstanceOf(raw)
 	// A flag for the other kind of file is an input error, never ignored:
 	// the reader would otherwise believe a sender or log key was checked.

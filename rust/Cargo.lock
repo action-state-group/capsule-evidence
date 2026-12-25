@@ -11,13 +11,12 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 [[package]]
 name = "agent-action-capsule"
 version = "0.22.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8df65ac98fe5632fff12968cf77128148709ccf375a1f00270e3ed626c21758"
+source = "git+https://github.com/action-state-group/agent-action-capsule.git?rev=8e4a5d13d3a748c55326cb2d305be86b653c7b46#8e4a5d13d3a748c55326cb2d305be86b653c7b46"
 dependencies = [
  "base64 0.22.1",
  "checkpointed-local-log",
  "ed25519-dalek",
- "evidence-request 0.8.2",
+ "evidence-request",
  "hex",
  "ml-dsa",
  "p256",
@@ -289,7 +288,7 @@ dependencies = [
  "ciborium",
  "coset",
  "ed25519-dalek",
- "evidence-request 0.12.0",
+ "evidence-request",
  "hex",
  "libc",
  "rand_core 0.6.4",
@@ -314,7 +313,7 @@ dependencies = [
  "chrono",
  "ciborium",
  "ed25519-dalek",
- "evidence-request 0.12.0",
+ "evidence-request",
  "hex",
  "rusqlite",
  "serde_json",
@@ -353,9 +352,8 @@ dependencies = [
 
 [[package]]
 name = "checkpointed-local-log"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83b095023b76c3c6eeef4b8ee3d373f8e320f443421880d16ca6803631e94abf"
+version = "0.13.1"
+source = "git+https://github.com/action-state-group/checkpointed-local-log.git?rev=d2a3d5de92d66243b315df5584223d5fb23f65be#d2a3d5de92d66243b315df5584223d5fb23f65be"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -775,32 +773,16 @@ dependencies = [
 
 [[package]]
 name = "evidence-request"
-version = "0.8.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a951d18e74a06c480461ab32c124fb8353f60e67c68548c0f542405654d15e75"
-dependencies = [
- "base64 0.22.1",
- "ciborium",
- "ed25519-dalek",
- "hex",
- "k256",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 1.0.69",
-]
-
-[[package]]
-name = "evidence-request"
 version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fcb4e1b804e318314e6f3bceeb18a36d325f029bd46157b80e7f90169903ba16"
+source = "git+https://github.com/action-state-group/agent-action-capsule.git?rev=8e4a5d13d3a748c55326cb2d305be86b653c7b46#8e4a5d13d3a748c55326cb2d305be86b653c7b46"
 dependencies = [
  "base64 0.22.1",
  "checkpointed-local-log",
  "ciborium",
  "ed25519-dalek",
  "hex",
+ "k256",
+ "p256",
  "serde",
  "serde_json",
  "sha2 0.10.9",

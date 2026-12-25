@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Evidence requests and replies on the wire (draft-mih-agent-evidence-request-00,
-profiles evidence-interop/0 and evidence-interop/1).
+"""Evidence requests and replies on the wire (draft-mih-agent-evidence-request,
+profile evidence-interop/3).
 
 The request map, the reply envelope and the signed refusal are
 agent-action-capsule's ``evidence_request`` types. This module adds what Go's
@@ -19,7 +19,6 @@ from agent_action_capsule.canonical import MAX_NESTING_DEPTH, jcs
 from agent_action_capsule.evidence_request import (
     DERIVATION_HISTORY_CARD,
     PROFILE,
-    PROFILES,
     REASON_COVERAGE_UNSATISFIABLE,
     REASON_REQUEST_MALFORMED,
     Coverage,
@@ -34,7 +33,7 @@ from agent_action_capsule.evidence_request import (
     parse_utc,
 )
 from agent_action_capsule.interop_profile import _cbor
-from agent_action_capsule.interop_profile._common import is_profile_time, refusal_reasons_for
+from agent_action_capsule.interop_profile._common import REFUSAL_REASONS, is_profile_time
 
 from ._limits import MAX_REPLY_DEPTH, json_depth_over
 from .errors import InvalidError
@@ -234,7 +233,6 @@ DERIVATION_HISTORY_CARD_2 = "history_card/2"
 
 __all__ = [
     "PROFILE",
-    "PROFILE_V1",
     "DERIVATION_HISTORY_CARD",
     "DERIVATION_HISTORY_CARD_2",
     "MEDIA_TYPE_JSON",
@@ -256,14 +254,8 @@ __all__ = [
 MEDIA_TYPE_JSON = "application/json"
 MEDIA_TYPE_CBOR = "application/cbor"
 _BINDINGS = {MEDIA_TYPE_JSON: "json", MEDIA_TYPE_CBOR: "cbor"}
-#: The revision that pins ER -02 and registers its two refusal reasons
-#: (``spec/interop-profile-v1.md``, P-65).
-PROFILE_V1 = "evidence-interop/1"
-#: The profiles the book answers, in code-point order (profile §3.3). Not the
-#: library's ``PROFILES``, which also names evidence-interop/2: the book does not
-#: implement /2, so a request naming it is refused like any unknown profile
-#: (evidencebook#436).
-_SUPPORTED_PROFILES = ("evidence-interop/0", PROFILE_V1)
+#: The profiles the book answers, in code-point order (profile §3.3).
+_SUPPORTED_PROFILES = (PROFILE,)
 _DERIVATION_TOKEN = re.compile(r"[a-z0-9_]+/[0-9]+\Z")
 
 
@@ -286,7 +278,7 @@ class EvidenceRequest:
     deadline: str | None = None
     nonce: str | None = None
     route: str | None = None
-    profile: str = ""
+    profile: str = PROFILE
 
     def value(self) -> dict:
         """The request's wire value, checked as Go's ``Request.Value`` checks it."""
@@ -460,8 +452,27 @@ def _parse_request(message: Message, binding: str):
         return replace(parsed, subject=Subject(OTHER_RANGE_FORM, content))
 
 
+def read_recorded_request(message: Message) -> RequestCheck:
+    """Read a request this book recorded, whatever profile it names: one sent
+    under an earlier profile stays readable, so its outcome can still be
+    recorded and its nonce is never used again."""
+    return _read_request(message)
+
+
 def read_request(message: Message) -> RequestCheck:
-    """Validate received request octets, refusing as Go's ``ParseRequest`` does."""
+    """Validate received request octets, refusing as Go's ``ParseRequest`` does,
+    and a request that names no profile the book answers (profile §3.3)."""
+    check = _read_request(message)
+    if check.request is None or check.request.profile in _SUPPORTED_PROFILES:
+        return check
+    named = check.request.profile
+    return RequestCheck(reason=REASON_REQUEST_MALFORMED,
+                        why="profile is not supported" if named else "the request names no profile",
+                        detail=("" if named else "the request names no profile; ")
+                        + "profiles supported: " + ", ".join(_SUPPORTED_PROFILES))
+
+
+def _read_request(message: Message) -> RequestCheck:
     binding = _BINDINGS.get(message.media_type)
     if binding is None:
         return RequestCheck(reason=REASON_REQUEST_MALFORMED, why="not a request media type")
@@ -483,13 +494,9 @@ def read_request(message: Message) -> RequestCheck:
     why = _member_rules(fields)
     if why:
         return RequestCheck(reason=REASON_REQUEST_MALFORMED, why=why)
-    profile = fields.get("profile", "")
-    if profile and profile not in _SUPPORTED_PROFILES:
-        return RequestCheck(reason=REASON_REQUEST_MALFORMED, why="profile is not supported",
-                            detail="profiles supported: " + ", ".join(_SUPPORTED_PROFILES))
     request = EvidenceRequest(
         subject=parsed.subject, coverage=parsed.coverage, derivation=parsed.derivation, deadline=parsed.deadline,
-        nonce=parsed.nonce, route=parsed.route, profile=profile or PROFILE,
+        nonce=parsed.nonce, route=parsed.route, profile=fields.get("profile", ""),
     )
     return RequestCheck(request=request)
 
@@ -557,21 +564,7 @@ def parse_reply(message: Message) -> Reply:
     return Reply(message, envelope=parsed)
 
 
-def refusal_conforming(refusal: Refusal, profile: str = PROFILE) -> bool:
-    """A conforming refusal (profile §7.2 reason_registered, issued_at_form)
-    to a request that asked for ``profile``: one reason registered under it
-    (v1 §6.3; ER -02's two only under ``evidence-interop/1``), or, for a
-    profile the package does not implement, under any it does, the profile's
-    seconds time form, a digest."""
-    reasons = refusal_reasons_for(profile, PROFILES)
-    return refusal.reason in reasons and is_profile_time(refusal.issued_at) and is_digest(refusal.request_digest)
-
-
-def request_profile(message: Message) -> str:
-    """The profile a request refused for a limit asks for, so the refusal
-    conforms under it: the profile of a request :func:`read_request` reads
-    as well formed, :data:`PROFILE` for any other (profile §3.3 step 2), as
-    Go's ``requestProfile`` does. Requests are read under one definition of
-    well formed."""
-    check = read_request(message)
-    return check.request.profile if not check.reason and check.request is not None else PROFILE
+def refusal_conforming(refusal: Refusal) -> bool:
+    """A conforming refusal (profile §7.2 reason_registered, issued_at_form):
+    a registered reason, the profile's seconds time form, a digest."""
+    return refusal.reason in REFUSAL_REASONS and is_profile_time(refusal.issued_at) and is_digest(refusal.request_digest)

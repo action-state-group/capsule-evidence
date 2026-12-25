@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -42,7 +43,7 @@ const (
 )
 
 const (
-	a2aDescription             = "Answers evidence requests (draft-mih-agent-evidence-request, profile evidence-interop/0 or evidence-interop/1). A request is one Message with one raw Part holding the request octets; the reply is one task Artifact with one raw Part holding a signed response envelope or a signed refusal, in the request's encoding. It says what can be asked, never what exists."
+	a2aDescription             = "Answers evidence requests (draft-mih-agent-evidence-request, profile evidence-interop/3). A request is one Message with one raw Part holding the request octets; the reply is one task Artifact with one raw Part holding a signed response envelope or a signed refusal, in the request's encoding. It says what can be asked, never what exists."
 	a2aDefaultAgentDescription = "An evidence responder: it answers evidence requests about its own records with signed, verifiable replies."
 	a2aTaskStateCompleted      = "TASK_STATE_COMPLETED"
 	a2aRoleUser                = "ROLE_USER"
@@ -63,6 +64,9 @@ type A2AOptions struct {
 	Policy SharePolicy
 	// ConductPacks is RespondOptions.ConductPacks, applied to every request.
 	ConductPacks []string
+	// OpenPayloads is RespondOptions.OpenPayloads, read for every request, or
+	// nil to open none. Manifest.RecordPayload is refused without it.
+	OpenPayloads func() []string
 	// Name and URL are the Agent Card's name and the JSON-RPC endpoint the
 	// host serves Handle at. Both are required.
 	Name, URL string
@@ -110,6 +114,7 @@ type A2AServer struct {
 	manifest ManifestOptions
 	policy   SharePolicy
 	conduct  []string
+	open     func() []string
 	// card is the Agent Card without the extension's params, which AgentCard
 	// fills with the manifest in force.
 	card map[string]any
@@ -132,9 +137,12 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 	if err := checkConductPacks(opts.ConductPacks); err != nil {
 		return nil, err
 	}
+	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
+		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
+	}
 	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
 	// Built once here to refuse bad options; each AgentCard builds it again.
-	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil {
+	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
 		return nil, err
 	}
 	description, version := opts.Description, opts.Version
@@ -163,7 +171,7 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 		// No AgentSkill: the extension entry advertises the exchange (P-37).
 		"skills": []any{},
 	}
-	return &A2AServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, card: card}, nil
+	return &A2AServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads, card: card}, nil
 }
 
 // AgentCard returns the Agent Card to serve at the host's well-known URL. It
@@ -171,19 +179,25 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 // as the extension's params and nothing about what the book holds. A host
 // that adds security schemes adds them to this JSON. The manifest follows the
 // disclosure policy in force, so a host serves each request a fresh call. If
-// the held policy cannot be read, the card lists no standard_history/1.
+// the held policy cannot be read, the card lists no standard_history/1. On a
+// log in the older format the card has no extension entry (ErrOlderLog).
 func (s *A2AServer) AgentCard() []byte {
 	manifest, err := s.book.carriageManifest(s.manifest, s.policy)
 	if err != nil {
 		// The options were accepted by A2A, so only reading the held policy
 		// can fail here.
 		manifest, err = s.book.manifest(s.manifest, false)
-		if err != nil {
+		if err != nil && !errors.Is(err, ErrOlderLog) {
 			return nil
 		}
 	}
 	card := maps.Clone(s.card)
 	capabilities := maps.Clone(card["capabilities"].(map[string]any))
+	if err != nil {
+		capabilities["extensions"] = []any{}
+		card["capabilities"] = capabilities
+		return mcpMarshal(card)
+	}
 	extension := maps.Clone(capabilities["extensions"].([]any)[0].(map[string]any))
 	extension["params"] = json.RawMessage(manifest)
 	capabilities["extensions"] = []any{extension}
@@ -302,7 +316,7 @@ func (s *A2AServer) Handle(ctx context.Context, req A2ARequest, authenticated st
 			}
 		}
 	}
-	reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct})
+	reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
 	if err != nil {
 		// The responder sends no reply; to the requester this is a transport
 		// condition (ER §4.4), never a refusal.

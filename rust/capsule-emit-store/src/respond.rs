@@ -20,6 +20,7 @@
 use crate::answer::{self, anchor_digest, citing_half, Options, Record, Selection};
 use crate::ask::{profile_time, Book, Entry, Sealed};
 use crate::derivation::{Derivations, Registered};
+use crate::log_format::{LogFormat, OLDER_LOG_DETAIL};
 use crate::record::{record_types, EpistemicType};
 use crate::request::SubjectKind;
 use crate::store::{CheckpointedLog, RecordSource};
@@ -40,27 +41,14 @@ use std::sync::Mutex;
 pub const DEFAULT_MAX_REQUEST_BYTES: usize = 64 << 10;
 pub const DEFAULT_MAX_ANSWER_ITEMS: usize = 10_000;
 
-/// The profile identifier a request without one asks for (profile §3.3
-/// step 2), and the one this crate asks under.
+/// The profile identifier this responder answers, and the one this crate asks
+/// under. A request that names none, or another, is `request_malformed`
+/// (profile §3.3).
 pub const PROFILE_ID: &str = crate::ask::PROFILE_ID;
-
-/// The revision that pins ER -02 and registers its two refusal reasons
-/// (`spec/interop-profile-v1.md`, P-65). This responder answers it as it
-/// answers [`PROFILE_ID`].
-pub const PROFILE_V1: &str = evidence_request::envelope::PROFILE_V1;
-
-/// The profile identifiers this responder answers. evidence-request 0.6.0 also
-/// implements `evidence-interop/2`, which the book does not answer: a request
-/// naming it is `request_malformed`, as in the Go and Python books.
-pub(crate) const ANSWERED_PROFILES: [&str; 2] = [
-    evidence_request::envelope::PROFILE,
-    evidence_request::envelope::PROFILE_V1,
-];
 
 /// Decides whether a requester may be answered now. The requester is the
 /// authenticated identity, or `None` for every caller the transport did not
-/// authenticate. A request over the limit is refused for a limit:
-/// `capacity_exceeded` under `evidence-interop/1`, `policy_declined` under /0.
+/// authenticate. A request over the limit is refused `capacity_exceeded`.
 pub trait RequestLimiter: Send + Sync {
     fn allow(&self, requester: Option<&str>, now: UtcTime) -> bool;
 }
@@ -476,19 +464,34 @@ impl Run<'_, '_> {
         // a checkpoint cut or the counts-only card.
         let requester = self.opts.authenticated_requester.filter(|r| !r.is_empty());
         // Cost policy first: an oversized or over-limit request is declined
-        // before it is resolved (FR-37); it is read only to pick the reason
-        // (limit_reason).
+        // before it is resolved (FR-37).
         if self.octets.len() > limit {
-            return self.refuse(limit_reason(self.octets, self.binding), None);
+            return self.refuse(Reason::CapacityExceeded, None);
         }
         if let Some(limiter) = &policy.limiter {
             if !limiter.allow(requester, self.now()) {
-                return self.refuse(limit_reason(self.octets, self.binding), None);
+                return self.refuse(Reason::CapacityExceeded, None);
             }
+        }
+        // Only a log started with the CLL -04 leaf answers under the profile
+        // (P-75), so a book on an older one supports none and says so instead
+        // of listing it.
+        if book.log_format()? == LogFormat::Older {
+            let unnamed = read_any_profile(self.octets, self.binding).is_ok()
+                && matches!(
+                    named_profile(self.octets, self.binding),
+                    NamedProfile::Absent
+                );
+            let detail = if unnamed {
+                format!("{NO_PROFILE_NAMED}; {OLDER_LOG_DETAIL}")
+            } else {
+                OLDER_LOG_DETAIL.to_string()
+            };
+            return self.refuse(Reason::RequestMalformed, Some(&detail));
         }
         let req = match read_request(self.octets, self.binding) {
             Ok(req) => req,
-            Err((reason, detail)) => return self.refuse(reason, detail),
+            Err((reason, detail)) => return self.refuse(reason, detail.as_deref()),
         };
         let relationship = relationship(book, requester);
         self.statement = AnsweredStatement {
@@ -547,22 +550,22 @@ impl Run<'_, '_> {
         let chain = anchor_at + 1;
         // A card of counts whatever the history's length: the item cap
         // bounds record lists, and the card lists none.
-        // A pack served with proofs carries a checkpoint, a proof per record
-        // and perhaps a consistency proof, which a requester caps at the
-        // number it caps the records: refuse here, with the limit reason,
-        // what it would record as failed (Go `buildArtifact`).
+        // A pack served with proofs carries a checkpoint and a proof per
+        // record, which a requester caps at the number it caps the records:
+        // refuse here, with the limit reason, what it would record as failed
+        // (Go `buildArtifact`).
         let proofs = matches!(&req.derivation, Some(Derivation::Digest(id))
             if self.responder.derivations.get(id).is_some_and(Registered::proofs));
         let over = !is_standard_history(&req)
             && !is_history_card_2(&req)
             && (leaves.len() > max_items
-                || proofs && leaves.len() + 2 > max_items.min(answer::MAX_RECORDS as usize)
+                || proofs && leaves.len() + 1 > max_items.min(answer::MAX_RECORDS as usize)
                 || (matches!(req.subject, Subject::Checkpoints) || is_history_card(&req))
                     && chain > max_items
                 || matches!(req.subject, Subject::CheckpointRange(a, b)
                     if b - a + 1 > max_items as u64));
         if over {
-            return self.refuse(limit_reason(self.octets, self.binding), None);
+            return self.refuse(Reason::CapacityExceeded, None);
         }
         let resolved = if half_pin {
             ResolvedAnchor::ExchangeHalf(match &req.coverage {
@@ -607,7 +610,7 @@ impl Run<'_, '_> {
         ) {
             Ok(envelope) => envelope,
             Err(answer::AnswerError::OverLimit) => {
-                return self.refuse(limit_reason(self.octets, self.binding), None)
+                return self.refuse(Reason::CapacityExceeded, None)
             }
             Err(answer::AnswerError::NotAuthorized) => {
                 return self.refuse(gate.disclose(Reason::NotAuthorized), None)
@@ -742,26 +745,7 @@ fn subject_kind(subject: &Subject) -> SubjectKind {
     }
 }
 
-/// The reason a request is refused for a limit of the book's own: its size,
-/// the rate limiter or the answer's item cap. `evidence-interop/1` (ER -02
-/// §4.2, §11) refuses load shedding `capacity_exceeded` whatever the refusal
-/// policy, so `policy_declined` stays a statement about policy; /0
-/// registers no such token and keeps `policy_declined`, as does a profile
-/// the book does not implement. The profile is that of a request
-/// [`read_request`] reads as well formed, /0 for any other (§3.3 step 2), as
-/// Go's `requestProfile` reads it: requests are read under one definition of
-/// well formed.
-fn limit_reason(octets: &[u8], binding: Binding) -> Reason {
-    if read_request(octets, binding).is_err() {
-        return Reason::PolicyDeclined;
-    }
-    match named_profile(octets, binding) {
-        NamedProfile::Text(profile) if profile == PROFILE_V1 => Reason::CapacityExceeded,
-        _ => Reason::PolicyDeclined,
-    }
-}
-
-/// The `profile` member of a request: absent, text, or present but not text
+/// The `profile` member of a request: absent (or empty, which names nothing), text, or present but not text
 /// (profile §6.1 step 5). The request already parsed, so the octets decode.
 enum NamedProfile {
     Absent,
@@ -769,11 +753,8 @@ enum NamedProfile {
     NotText,
 }
 
-/// The profile identifier a request's octets ask for: its `profile` member
-/// when it is non-empty text, `evidence-interop/0` when it is absent or
-/// empty (profile §3.3 step 2; an empty one names nothing, as step 5 reads
-/// it), `None` when the member is not text. JSON is tried first, as a JSON
-/// map never parses as CBOR.
+/// The profile identifier a request's octets name, `None` when they name
+/// none. JSON is tried first, as a JSON map never parses as CBOR.
 pub(crate) fn requested_profile(octets: &[u8]) -> Option<String> {
     let binding = if serde_json::from_slice::<Value>(octets).is_ok() {
         Binding::Json
@@ -781,12 +762,8 @@ pub(crate) fn requested_profile(octets: &[u8]) -> Option<String> {
         Binding::Cbor
     };
     match named_profile(octets, binding) {
-        NamedProfile::Absent => Some(evidence_request::envelope::PROFILE.to_string()),
-        NamedProfile::Text(profile) if profile.is_empty() => {
-            Some(evidence_request::envelope::PROFILE.to_string())
-        }
         NamedProfile::Text(profile) => Some(profile),
-        NamedProfile::NotText => None,
+        NamedProfile::Absent | NamedProfile::NotText => None,
     }
 }
 
@@ -797,6 +774,7 @@ fn named_profile(octets: &[u8], binding: Binding) -> NamedProfile {
             .and_then(|v| v.get("profile").cloned())
         {
             None => NamedProfile::Absent,
+            Some(Value::String(s)) if s.is_empty() => NamedProfile::Absent,
             Some(Value::String(s)) => NamedProfile::Text(s),
             Some(_) => NamedProfile::NotText,
         },
@@ -807,6 +785,7 @@ fn named_profile(octets: &[u8], binding: Binding) -> NamedProfile {
             for (k, v) in entries {
                 if matches!(&k, ciborium::Value::Text(k) if k == "profile") {
                     return match v {
+                        ciborium::Value::Text(v) if v.is_empty() => NamedProfile::Absent,
                         ciborium::Value::Text(v) => NamedProfile::Text(v),
                         _ => NamedProfile::NotText,
                     };
@@ -906,10 +885,25 @@ fn members_well_formed(octets: &[u8], binding: Binding) -> bool {
     }
 }
 
-type Refused = (Reason, Option<&'static str>);
+type Refused = (Reason, Option<String>);
 
-/// Read request octets (profile §6.1 steps 1 to 5).
+const NO_PROFILE_NAMED: &str = "the request names no profile";
+
+/// Read request octets (profile §6.1 steps 1 to 5), refusing a request that
+/// names no profile this responder answers (§3.3).
 fn read_request(octets: &[u8], binding: Binding) -> Result<Request, Refused> {
+    let req = read_any_profile(octets, binding)?;
+    let supported = format!("profiles supported: {PROFILE_ID}");
+    let detail = match named_profile(octets, binding) {
+        NamedProfile::Text(profile) if profile == PROFILE_ID => return Ok(req),
+        NamedProfile::Absent => format!("{NO_PROFILE_NAMED}; {supported}"),
+        _ => supported,
+    };
+    Err((Reason::RequestMalformed, Some(detail)))
+}
+
+/// Read request octets whatever profile they name.
+fn read_any_profile(octets: &[u8], binding: Binding) -> Result<Request, Refused> {
     let parsed = match binding {
         Binding::Json => {
             if serde_json::from_slice::<NoDuplicates>(octets).is_err() {
@@ -933,17 +927,9 @@ fn read_request(octets: &[u8], binding: Binding) -> Result<Request, Refused> {
     if !crate::ask::derivation_is_well_formed(&req) {
         return Err((Reason::RequestMalformed, None));
     }
-    // Step 5: a profile this responder does not implement (§3.3 step 4). A
-    // present member that is not text is not a well-formed request; an empty
-    // one names nothing, as an absent one.
-    match named_profile(octets, binding) {
-        NamedProfile::Absent => {}
-        NamedProfile::NotText => return Err((Reason::RequestMalformed, None)),
-        NamedProfile::Text(profile) => {
-            if !profile.is_empty() && !ANSWERED_PROFILES.contains(&profile.as_str()) {
-                return Err((Reason::RequestMalformed, Some(const_concat_profiles())));
-            }
-        }
+    // A present `profile` that is not text is not a well-formed request.
+    if matches!(named_profile(octets, binding), NamedProfile::NotText) {
+        return Err((Reason::RequestMalformed, None));
     }
     Ok(req)
 }
@@ -954,8 +940,11 @@ pub(crate) fn read_sent_request(octets: &[u8]) -> Result<Request, Reason> {
     read_request(octets, Binding::Json).map_err(|(reason, _)| reason)
 }
 
-fn const_concat_profiles() -> &'static str {
-    "profiles supported: evidence-interop/0, evidence-interop/1"
+/// Read a request this book recorded, whatever profile it names: one sent
+/// under an earlier profile stays readable, so its outcome can still be
+/// recorded and its nonce is never used again (Go `readRecordedRequest`).
+pub(crate) fn read_recorded_request(octets: &[u8]) -> Result<Request, Reason> {
+    read_any_profile(octets, Binding::Json).map_err(|(reason, _)| reason)
 }
 
 /// Classify an authenticated requester by `counterparty_ref` on the book's
@@ -1536,7 +1525,8 @@ mod vectors {
                         "{id}: the digest is over the octets"
                     );
                 }
-                let got = read_request(&octets, binding);
+                // The vectors are the request draft's, whose requests name no profile.
+                let got = read_any_profile(&octets, binding);
                 if expect["well_formed"] == json!(true) {
                     assert!(got.is_ok(), "{id} {binding:?}: refused {:?}", got.err());
                 } else {
@@ -1660,7 +1650,7 @@ mod vectors {
         may_issue: bool,
         uniform: bool,
     ) -> String {
-        let req = match read_request(request.as_bytes(), Binding::Json) {
+        let req = match read_any_profile(request.as_bytes(), Binding::Json) {
             Ok(req) => req,
             Err((reason, _)) => return reason.token().to_string(),
         };
@@ -1753,7 +1743,7 @@ mod vectors {
     #[test]
     fn the_refusal_vectors() {
         let corpus = corpus("refusal.json");
-        assert_eq!(cases(&corpus).len(), 21);
+        assert_eq!(cases(&corpus).len(), 22);
         for case in cases(&corpus) {
             let id = case["id"].as_str().unwrap();
             let object: Value = match case["file"].as_str() {

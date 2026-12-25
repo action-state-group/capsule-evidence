@@ -4,9 +4,9 @@
 # and continued, migrated, handed over or recovered by another, in every pair of Go,
 # Python and Rust, each dump equal to go/store/testdata/shelf. store-interlock.yml and
 # scripts/check.sh run this one script from the repository root; the caller has Go,
-# Python 3.10+ with pip, git and Rust. agent-action-capsule is held at a commit
-# (the commit is printed, capsule-evidence#1167); checkpointed-local-log is the version the
-# packages require, and cbor2 is pinned.
+# Python 3.10+ with pip, git and Rust. agent-action-capsule and
+# checkpointed-local-log are taken from their main at this moment (the commits are
+# printed), and cbor2 is pinned.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${RUNNER_TEMP:=$(mktemp -d)}"
@@ -21,11 +21,15 @@ cp rust/target/debug/shelf "$RUNNER_TEMP/shelf-rs"
 echo "==> Build the Go side and install the Python side"
 (
 go -C go/store build -o "$RUNNER_TEMP/shelf-go" ./interop/shelf
-# agent-action-capsule is held at the commit before its #1103 removed evidence-interop/0 to /2; capsule-evidence#1167 removes the hold.
-aac=c3ca1bfb080f40abf6c17818cf3ba0006b12b2db
-echo "used  python: action-state-group/agent-action-capsule held at $aac"
+resolved=$(bash scripts/check.sh --resolve-main agent-action-capsule)
+aac=${resolved#*=}
+echo "used  python: action-state-group/agent-action-capsule main $aac"
+resolved=$(bash scripts/check.sh --resolve-main checkpointed-local-log)
+cll=${resolved#*=}
+echo "used  python: action-state-group/checkpointed-local-log main $cll"
 python -m pip install ./python ./python-store \
   "agent-action-capsule @ git+https://github.com/action-state-group/agent-action-capsule.git@$aac#subdirectory=python" \
+  "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@$cll#subdirectory=python" \
   "cbor2==6.1.5"
 printf '#!/bin/sh\nexec python "%s/python-store/interop/shelf.py" "$@"\n' "$PWD" > "$RUNNER_TEMP/shelf-py"
 chmod +x "$RUNNER_TEMP/shelf-py"

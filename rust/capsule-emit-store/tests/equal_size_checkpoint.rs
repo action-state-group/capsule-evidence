@@ -77,6 +77,12 @@ fn log() -> Log {
 }
 
 impl CheckpointedLog for Log {
+    fn log_format(
+        &self,
+    ) -> Result<capsule_evidence_store::LogFormat, capsule_evidence_store::substrate::SubstrateError>
+    {
+        CheckpointedLog::log_format(&self.substrate)
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         CheckpointedLog::leaf_count(&self.substrate)
     }
@@ -139,7 +145,7 @@ fn anchor_digest(log: &Log, i: usize) -> String {
 fn ask(log: &Log, subject: Value, derivation: Option<&str>) -> (Vec<u8>, Result<Envelope, String>) {
     let pin = anchor_digest(log, log.stated.len() - 1);
     let mut request = json!({"subject": subject, "coverage": {"expected_pin": pin},
-        "nonce": "n-1111"});
+        "nonce": "n-1111", "profile": evidence_request::envelope::PROFILE});
     if let Some(derivation) = derivation {
         request["derivation"] = json!(derivation);
     }
@@ -322,8 +328,10 @@ fn a_reader_refuses_a_card_that_repeats_a_checkpoint() {
 /// one size links them in either order, so only the whole list shows it.
 #[test]
 fn a_history_card_2_reader_refuses_a_repeat_anywhere() {
-    let case: Value =
-        serde_json::from_str(include_str!("fixtures/history-card-2-repeat.json")).unwrap();
+    let case: Value = serde_json::from_str(include_str!(
+        "../../../go/store/testdata/history-card-2/repeat.json"
+    ))
+    .unwrap();
     let text = |member: &str| case[member].as_str().unwrap();
     let mut card: Value = serde_json::from_str(text("card")).unwrap();
     card["history"][2]["consistency_from_previous"] = Value::Null; // a later check's fault too

@@ -3,8 +3,6 @@
 package store
 
 import (
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -12,11 +10,10 @@ import (
 
 // The request draft's identifiers, subject forms, refusal reasons and
 // request types are defined in go/evidencerequest
-// (draft-mih-agent-evidence-request-00, profiles evidence-interop/0 and /1); these
+// (draft-mih-agent-evidence-request, profile evidence-interop/3); these
 // names keep evidencebook's API.
 const (
 	ProfileID             = evidencerequest.ProfileID
-	ProfileIDv1           = evidencerequest.ProfileIDv1
 	RequestDraft          = evidencerequest.RequestDraft
 	DerivationHistoryCard = evidencerequest.DerivationHistoryCard
 )
@@ -96,25 +93,43 @@ type requestCheck struct {
 	detail    string
 }
 
-// answeredProfiles are the profiles the book answers, in code-point order.
-var answeredProfiles = []string{ProfileID, ProfileIDv1}
-
-// readRequest validates received request octets (profile §6.1 steps 1 to 5).
+// readRequest validates received request octets (profile §6.1 steps 1 to 5)
+// and refuses a request that names no profile the book answers (§3.3).
 func readRequest(m Message) requestCheck {
+	return checkedOf(evidencerequest.ParseProfileRequest(m))
+}
+
+// readRecordedRequest reads a request this book recorded, whatever profile
+// it names: one sent under an earlier profile stays readable, so its outcome
+// can still be recorded and its nonce is never used again.
+func readRecordedRequest(m Message) requestCheck {
 	check := evidencerequest.ParseRequest(m)
-	out := requestCheck{request: check.Request, reason: check.Reason, why: check.Why, detail: check.Detail}
-	// The library's Profiles also names evidence-interop/2, which the book does not
-	// implement: answering it would sign a claim the book cannot back, so a request
-	// naming it reads as an unknown profile, and the library's own unknown-profile
-	// detail is rewritten to list only the profiles the book answers (evidencebook#436).
-	// Python's read_request applies the same gate.
-	const listing = "profiles supported: "
-	if out.reason == "" && !slices.Contains(answeredProfiles, out.request.Profile) {
-		out.reason, out.why = ReasonRequestMalformed, "profile is not supported"
-		out.detail = listing + strings.Join(answeredProfiles, ", ")
-	} else if strings.HasPrefix(out.detail, listing) {
-		out.detail = listing + strings.Join(answeredProfiles, ", ")
+	if check.Reason == "" || m.MediaType != MediaTypeJSON {
+		return checkedOf(check)
 	}
+	// The library refuses a request naming a profile it does not implement
+	// before it returns one. Read it as one of ProfileID, whose members the
+	// earlier profiles share, and give it back its name.
+	value, err := evidencerequest.DecodeJSON(m.Octets)
+	members, ok := value.(map[string]any)
+	named, isText := members["profile"].(string)
+	if err != nil || !ok || !isText || named == ProfileID {
+		return checkedOf(check)
+	}
+	members["profile"] = ProfileID
+	octets, err := evidencerequest.EncodeJCS(members)
+	if err != nil {
+		return checkedOf(check)
+	}
+	if as := evidencerequest.ParseRequest(Message{Octets: octets, MediaType: MediaTypeJSON}); as.Reason == "" {
+		as.Request.Profile = named
+		return checkedOf(as)
+	}
+	return checkedOf(check)
+}
+
+func checkedOf(check evidencerequest.RequestCheck) requestCheck {
+	out := requestCheck{request: check.Request, reason: check.Reason, why: check.Why, detail: check.Detail}
 	if check.Reason == "" {
 		if f := check.Request.Coverage.MinFreshness; f != nil && f.Time != "" {
 			out.floorTime, _ = evidencerequest.ParseRequestTime(f.Time)

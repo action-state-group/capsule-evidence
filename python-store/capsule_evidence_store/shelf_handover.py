@@ -29,7 +29,7 @@ from typing import Any
 from cll.checkpoint import core
 
 from . import shelf_facts
-from ._cll import Checkpoint, read_checkpoint
+from ._cll import Checkpoint, read_checkpoint, tree_with_root
 from ._gojson import Ordered
 from .errors import CorruptError, InvalidError
 
@@ -760,15 +760,14 @@ def verify_handover(h: Handover, pinned_key: str, witnesses: Any) -> HandoverRes
     # count or the root.
     if len(h.entries) != anchor.entries:
         raise bad(f"{len(h.entries)} entries for an anchor of {anchor.entries}")
-    nodes = _Nodes()
+    values = []
     for i, entry in enumerate(h.entries, start=1):
         value = _hex32(entry)
         if value is None:
             raise bad(f"entry {i}: record id {entry!r} is not 64 lowercase hex characters")
-        core.add_leaf(nodes, core.leaf_hash(value))
-    if anchor.tree_size > nodes.size():
-        raise bad("the entries do not reach the anchor's size")
-    if core.root_from_peaks([nodes.node(p) for p in core.peaks(anchor.tree_size)]).hex() != anchor.root:
+        values.append(value)
+    nodes = tree_with_root(anchor, values)
+    if nodes is None:
         raise bad("the entries do not recompute the anchor's root")
     # Every entry after the marker has its document.
     docs: dict[int, HandoverDocument] = {}

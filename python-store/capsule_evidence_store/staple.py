@@ -20,8 +20,8 @@ from dataclasses import dataclass
 
 from agent_action_capsule.evidence_request import VerificationError
 
-from ._cll import read_checkpoint
-from .book import _verify_checkpoint_chain, check_history_card_2
+from ._cll import LOG_FORMAT_OLDER, read_checkpoint
+from .book import OLDER_LOG_DETAIL, _verify_checkpoint_chain, check_history_card_2
 from .errors import BookError, InvalidError
 from .request import (
     DERIVATION_HISTORY_CARD,
@@ -35,6 +35,7 @@ from .request import (
     Subject,
     encode_request,
     parse_reply,
+    read_recorded_request,
     read_request,
     strict_json,
 )
@@ -161,6 +162,8 @@ def staple(book, derivation: str) -> Staple:
 
     if derivation != DERIVATION_HISTORY_CARD_2:
         raise InvalidError(f"a book staples {DERIVATION_HISTORY_CARD_2}, not {derivation!r}")
+    if book._substrate.log_format == LOG_FORMAT_OLDER:
+        raise InvalidError(f"no {derivation} to attach: {OLDER_LOG_DETAIL}")
     checkpoint = book.checkpoint()
     request = Message(encode_request(EvidenceRequest(
         Subject("checkpoints"), Coverage(expected_pin=checkpoint.anchor_digest), derivation=derivation,
@@ -192,6 +195,12 @@ def check_staple(s: Staple, holder: str, checker=None) -> StapleCheck:
         raise InvalidError("a staple's request and reply are JSON")
     parsed = read_request(s.request)
     if parsed.reason:
+        # A staple issued under an earlier profile is not malformed: this
+        # version has no check for it.
+        old = read_recorded_request(s.request)
+        if not old.reason and old.request.profile:
+            raise CardNotCheckedError(f"the stapled card is not checked: it was issued under {old.request.profile} and "
+                                      f"this version checks {PROFILE} only; its holder can issue a new one")
         raise InvalidError(f"a staple's request is malformed: {parsed.why}")
     req = parsed.request
     if req.derivation not in _STAPLE_SUBJECTS or req.subject.form != _STAPLE_SUBJECTS[req.derivation]:

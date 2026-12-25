@@ -3,6 +3,7 @@
 
 use super::time::Time;
 use super::ShelfError;
+use crate::log_format::LogFormat;
 use crate::store::ConsistencyParts;
 use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use base64::engine::general_purpose::STANDARD;
@@ -208,15 +209,19 @@ impl Log {
         config.cadence_age = Duration::from_secs(3600);
         config.scan_limit = MAX_SCAN_LIMIT;
         config.witness_ids = witness_ids.to_vec();
+        // A log with no indexed entry has signed nothing, so it starts in the
+        // new format; any other keeps its own, leaf and claims.
+        let format = stored_format(&store)?.unwrap_or(LogFormat::New);
+        config.leaf_format = Some(format.leaves());
         let mut index_config = config.clone();
         index_config.cadence_entries = u64::MAX;
         index_config.cadence_age = Duration::MAX;
         index_config.witness_ids = Vec::new();
-        // The book's checkpoints keep the -01 claims the interop profiles
-        // and the other implementations' shelves read.
-        let runner = CheckpointRunner::new(config, store.clone(), key.clone())
-            .map_err(|e| ShelfError::Log(e.to_string()))?
-            .with_legacy_claims();
+        let mut runner = CheckpointRunner::new(config, store.clone(), key.clone())
+            .map_err(|e| ShelfError::Log(e.to_string()))?;
+        if format == LogFormat::Older {
+            runner = runner.with_legacy_claims();
+        }
         let indexer = CheckpointRunner::new(index_config, store.clone(), key.clone())
             .map_err(|e| ShelfError::Log(e.to_string()))?;
         Ok(Self {
@@ -239,6 +244,11 @@ impl Log {
             })
             .map_err(|e| ShelfError::Log(format!("CLL append: {e}")))?;
         Ok(result.entry.seq)
+    }
+
+    /// The log's format.
+    pub(crate) fn format(&self) -> Result<LogFormat, ShelfError> {
+        Ok(stored_format(&self.store)?.unwrap_or(LogFormat::New))
     }
 
     /// The entry count.
@@ -436,6 +446,27 @@ impl Log {
             .close()
             .map_err(|e| ShelfError::Log(e.to_string()))
     }
+}
+
+/// The format of the log in `store`, read from its first leaf as the log's
+/// runner reads it; `None` when no entry was ever indexed.
+fn stored_format(store: &SqliteStore) -> Result<Option<LogFormat>, ShelfError> {
+    let log = |e: cll::log::Error| ShelfError::Log(e.to_string());
+    let state = store.load_cll().map_err(log)?;
+    let Some(node0) = state.nodes.first() else {
+        return Ok(None);
+    };
+    let entries = store.scan_entries(0, 1).map_err(log)?;
+    let hash = |octets: &[u8]| Hash::try_from(octets).ok();
+    let (Some(node0), Some(entry1)) = (hash(node0), entries.first().and_then(|e| hash(&e.value)))
+    else {
+        return Err(ShelfError::Corrupt(
+            "the CLL log holds nodes and no entry".into(),
+        ));
+    };
+    LogFormat::of_first_leaf(&node0, &entry1)
+        .map(Some)
+        .map_err(|e| ShelfError::Corrupt(format!("CLL log: {e}")))
 }
 
 fn peak_hashes(nodes: &MemoryNodeStore, size: u64) -> Result<Vec<Hash>, ShelfError> {

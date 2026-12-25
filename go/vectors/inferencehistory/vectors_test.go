@@ -14,8 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Every case of vectors/inference-service-history-v0, of
-// vectors/inference-service-history-v0-interop-v1 and of
+// Every case of vectors/inference-service-history-v0 and of
 // vectors/inference-service-history-v2-base (and the period counts cases of
 // vectors/inference-service-history-v1 and -v2) runs from its inputs
 // alone and is compared with the case's whole expected block, as
@@ -72,8 +71,7 @@ var sets = []struct {
 	dir                               string
 	count, histories, pairs, refusals int
 }{
-	{"inference-service-history-v0", 27, 20, 3, 4},
-	{"inference-service-history-v0-interop-v1", 28, 20, 3, 5},
+	{"inference-service-history-v0", 28, 20, 3, 5},
 	{"inference-service-history-v2-base", 28, 20, 3, 5},
 	{"inference-service-history-v3", 19, 17, 1, 1},
 }

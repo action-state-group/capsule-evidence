@@ -97,15 +97,18 @@ func TestVerifyBundleNamesTheDraftOfTheParentLogsFormat(t *testing.T) {
 	assert.Equal(t, CheckedAgainstDraft, checkedAgainstDraft(bundle))
 }
 
-// This version reads the new format and starts no log in it: a program that
-// cannot read it yet still reads every file of a log started here.
-func TestANewLogStaysInTheOlderLeafFormat(t *testing.T) {
+// A log the evidence store keeps starts in the newer format, and a file from it
+// says so and verifies here.
+func TestANewStoreLogIsInTheNewerLeafFormat(t *testing.T) {
 	r := newStoreRig(t)
 	published := r.run(t, "publish", "--request", r.request)
 	r.run(t, "cll", "checkpoint", "create")
 	path := filepath.Join(r.dir, "bundle.json")
 	out, err := invoke(t, "", "disclose", "--profile", r.p.Name, "--root", published["capsule_id"].(string), "--out", path)
 	require.NoError(t, err, out)
-	leaf, stated := leafOf(t, path)
-	assert.False(t, stated, "the certificate states leaf %v", leaf)
+	leaf, _ := leafOf(t, path)
+	assert.Equal(t, "mmr-profile-01", leaf)
+	out, err = invoke(t, "", "verify", "--bundle", path)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, LeafFormatDraft)
 }

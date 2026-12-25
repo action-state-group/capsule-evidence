@@ -34,7 +34,7 @@ def signed(log, prev, size: int, peaks: list[bytes], at) -> "eb.Checkpoint":
         timestamp=_cll.rfc3339_nano(_cll.truncate_ms(at)), signature="")
     claims = _cll.encode_checkpoint_claims(
         record, peaks, prev_peak_hashes=list(prev.peaks),
-        consistency_proof=None, legacy=True)
+        consistency_proof=None, legacy=getattr(log, "log_format", _cll.LOG_FORMAT_NEW) == _cll.LOG_FORMAT_OLDER)
     protected = {1: _cll._COSE_ALG_EDDSA, 3: _cll.CLL_CHECKPOINT_CONTENT_TYPE, 4: log._key.public_key(),
                  15: {1: log.log_id, 2: log.log_id}}
     return _cll.read_checkpoint(sign1(log._key, protected, cbor2.dumps(claims, canonical=True)))
@@ -211,8 +211,8 @@ def test_a_requester_refuses_a_repeat(monkeypatch, subject, derivation) -> None:
 def test_a_history_card_2_reader_refuses_a_repeat_anywhere() -> None:
     """The shared case: B1, B2, B1 again. The proof between two checkpoints of
     one size links them in either order, so only the whole list shows it."""
-    case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
-                       / "fixtures" / "history-card-2-repeat.json").read_text())
+    case = json.loads((Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "history-card-2"
+                       / "repeat.json").read_text())
     card = json.loads(case["card"])
     card["history"][2]["consistency_from_previous"] = None  # a later check's fault too
     for text in (case["card"], json.dumps(card, separators=(",", ":"))):
@@ -223,8 +223,8 @@ def test_a_history_card_2_reader_refuses_a_repeat_anywhere() -> None:
 def test_a_history_card_2_reader_reads_no_entry_past_an_early_finding() -> None:
     # The first entry twice, then one nothing has verified: a checker that looks
     # at every earlier entry stops at the second.
-    case = json.loads((Path(__file__).resolve().parents[2] / "rust" / "capsule-emit-store" / "tests"
-                       / "fixtures" / "history-card-2-repeat.json").read_text())
+    case = json.loads((Path(__file__).resolve().parents[2] / "go" / "store" / "testdata" / "history-card-2"
+                       / "repeat.json").read_text())
     card = json.loads(case["card"])
     one = card["history"][0]
     card["history"] = [dict(one, position=0), dict(one, position=1), dict(one, position=2, checkpoint="00")]

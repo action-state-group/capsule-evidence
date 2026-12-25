@@ -1,12 +1,12 @@
 {
   "set": "aac-inference-service-history-v2",
-  "status": "Conformance vectors for inference-service-history/2 of the informational Inference-Service History Profile, over evidence-interop/1. Every key is a test key derived from a public seed; never use one for anything else.",
+  "status": "Conformance vectors for inference-service-history/2 of the informational Inference-Service History Profile, over evidence-interop/3. Every key is a test key derived from a public seed; never use one for anything else.",
   "spec": "spec/inference-service-history-profile-v0.md",
   "generator": "python/scripts/generate_inference_service_history_v2_vectors.py",
   "files": [
     {
       "path": "vectors.json",
-      "sha256": "61058875200dd7a090d775f96122f7717d4e1e85b220159bee39960d56a13de0",
+      "sha256": "9c96561ea6deeed929f2897773603771209af13f14f429d9ca558630c5923816",
       "count": 28
     }
   ]

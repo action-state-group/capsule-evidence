@@ -25,7 +25,7 @@ import (
 // evidencebook's scripted run writes it (python/examples/goose/scripted_run.py
 // at d35127a, #325), the node's own key being the commitment's key_id.
 const (
-	stapleVectorsSHA256   = "5520a8fae11d7ef43df426df6eaf348424cb0ad5975f4aca6454a06c0b4d531d"
+	stapleVectorsSHA256   = "9aaeca0b3b17a4272b638366a5554812b19a7a15ea6d8539c831ca74eac430f7"
 	gooseCommitmentSHA256 = "956adc4840ef8937a7576fb714aa06e6c9c89ff134da3935ce1d8a232879eb80"
 	gooseNodeKey          = "8c0c0699a2514ab17971f9596d05cd2ef121f4b21f5aadef34d42edb5a018088"
 )

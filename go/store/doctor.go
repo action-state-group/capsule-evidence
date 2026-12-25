@@ -250,6 +250,13 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 		f.Detail = "standard_history/1 is configured, but this book's substrate is not a Checkpointed Local Log, so it serves no anchors and every request is refused"
 		return f, nil
 	}
+	if older, err := b.onOlderLog(ctx); err != nil {
+		return f, err
+	} else if older {
+		f.State = DoctorStateNotChecked
+		f.Detail = "standard_history/1 is configured, but every request is refused: " + olderLogDetail
+		return f, nil
+	}
 	if len(view.checkpoints) == 0 {
 		f.State = DoctorStateNotChecked
 		f.Detail = "standard_history/1 is served, but the book has no checkpoint to build the card at; a signed requester's ask would issue one, doctor does not"
@@ -375,6 +382,10 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 	findings = append(findings, controllerBinding(signer, opts.ControllerBindings))
 
 	_, isCLL := b.commitments.(cllMaterialSource)
+	older, err := b.onOlderLog(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	switch {
 	case !isCLL:
 		findings = append(findings, DoctorFinding{Check: DoctorCheckpoint, State: DoctorStateMissing, Detail: "this book's substrate is not a Checkpointed Local Log, so it has no checkpoint a responder can anchor an answer to"})
@@ -455,10 +466,15 @@ func (b *Book) doctorLocked(ctx context.Context, opts DoctorOptions) ([]DoctorFi
 	case latest == nil:
 		stranger = "refusals only: checkpoints, history_card/1 and history_card/2 are public, but there is no checkpoint to answer with; every other subject is refused not_authorized"
 	}
+	if older {
+		stranger = "refusals only: " + olderLogDetail
+	}
 	findings = append(findings, DoctorFinding{Check: DoctorStrangerView, State: DoctorStateAnswered, Detail: stranger})
 	identified := identifiedView(p, b.derivations, p.servesStandardHistory(b.hasStandardHistory()))
 	if !isCLL {
 		identified = "refusals only: this book serves no anchors, so every request is refused"
+	} else if older {
+		identified = "refusals only: " + olderLogDetail
 	}
 	findings = append(findings, DoctorFinding{Check: DoctorIdentifiedView, State: DoctorStateAnswered, Detail: identified})
 	return findings, latest, nil

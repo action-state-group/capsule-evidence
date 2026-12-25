@@ -290,7 +290,7 @@ func TestFutureFreshnessRefusesWithoutWork(t *testing.T) {
 			t.Fatalf("a future freshness floor made the book do work for %q: %d records, a checkpoint issued=%v", requester, grew, len(mustCheckpoints(t, book)) != checkpoints)
 		}
 	}
-	reply := respondAs(t, book, Message{Octets: []byte(`{"subject":{"checkpoints":null},"coverage":{"min_freshness":"yesterday"}}`), MediaType: MediaTypeJSON}, "")
+	reply := respondAs(t, book, Message{Octets: []byte(`{"profile":"evidence-interop/3","subject":{"checkpoints":null},"coverage":{"min_freshness":"yesterday"}}`), MediaType: MediaTypeJSON}, "")
 	mustRefusal(t, reply, ReasonRequestMalformed)
 }
 

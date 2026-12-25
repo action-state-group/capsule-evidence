@@ -1,10 +1,11 @@
 //! The witnessed cadence chain a bundle of a log's checkpoint carries (Go
-//! `cadence_chain.go`; capsule-cli's `cadenceChain`, member for member, so
-//! its released verifier checks it unchanged).
+//! `cadence_chain.go`; capsule-cli's `cadenceChain`, member for member, with
+//! `leaf` beside them when the cadence log is not on the older format).
 
 use super::cadence::Cadence;
 use super::log::Checkpoint;
 use super::ShelfError;
+use crate::log_format::LogFormat;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
@@ -21,6 +22,9 @@ impl Cadence {
     /// - `"part"`: the newest witnessed tick carrying an earlier checkpoint
     ///   of the log, plus that checkpoint and a consistency proof from it to
     ///   this one (`earlier`).
+    ///
+    /// `cadence.leaf` names the cadence log's leaf format, unless it is the
+    /// older one.
     ///
     /// `NotFound` when no witnessed tick carries the log up to this
     /// checkpoint. Object members are in byte order and each proof's in
@@ -48,6 +52,37 @@ impl Cadence {
         let inclusion = self
             .log
             .prove_inclusion(tick.entry_seq, &cadence_checkpoint)?;
+        let mut cadence = sorted([
+            ("log_id", json!(self.cfg.log_id)),
+            ("entry_index", json!(tick.entry_seq - 1)),
+            (
+                "checkpoint",
+                Value::Object(sorted([(
+                    "cose",
+                    json!(URL_SAFE_NO_PAD.encode(&tick.checkpoint)),
+                )])),
+            ),
+            ("inclusion_proof", inclusion),
+            ("leaf", Value::Null),
+            (
+                "witnesses",
+                json!([Value::Object(sorted([
+                    ("ts_url", json!(receipt.ts_url)),
+                    ("entry_hash", json!(receipt.entry_hash)),
+                    ("receipt_b64", json!(STANDARD.encode(&receipt.receipt))),
+                    ("leaf_index", json!(receipt.leaf_index)),
+                    ("tree_size", json!(receipt.tree_size)),
+                ]))]),
+            ),
+        ]);
+        // A verifier reads a chain that names no leaf as one on the older
+        // format.
+        match self.log.format()? {
+            LogFormat::Older => cadence.retain(|k, _| k != "leaf"),
+            format => {
+                cadence.insert("leaf".into(), json!(format.as_str()));
+            }
+        }
         let path: Vec<Value> = path.iter().map(|p| json!(hex::encode(p))).collect();
         let mut out = sorted([
             ("state", json!("witnessed")),
@@ -58,31 +93,7 @@ impl Cadence {
             ("salt", json!(leaf.salt)),
             ("index", json!(leaf.index)),
             ("path", Value::Array(path)),
-            (
-                "cadence",
-                Value::Object(sorted([
-                    ("log_id", json!(self.cfg.log_id)),
-                    ("entry_index", json!(tick.entry_seq - 1)),
-                    (
-                        "checkpoint",
-                        Value::Object(sorted([(
-                            "cose",
-                            json!(URL_SAFE_NO_PAD.encode(&tick.checkpoint)),
-                        )])),
-                    ),
-                    ("inclusion_proof", inclusion),
-                    (
-                        "witnesses",
-                        json!([Value::Object(sorted([
-                            ("ts_url", json!(receipt.ts_url)),
-                            ("entry_hash", json!(receipt.entry_hash)),
-                            ("receipt_b64", json!(STANDARD.encode(&receipt.receipt))),
-                            ("leaf_index", json!(receipt.leaf_index)),
-                            ("tree_size", json!(receipt.tree_size)),
-                        ]))]),
-                    ),
-                ])),
-            ),
+            ("cadence", Value::Object(cadence)),
         ]);
         if extent == "all" {
             return Ok(Value::Object(out));

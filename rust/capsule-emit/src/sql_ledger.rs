@@ -457,6 +457,7 @@ fn build_checkpoint(
             peaks,
         }),
         witnesses: state.witnesses.clone(),
+        hash: state.hash,
     };
     Ok((checkpoint, statement, next))
 }
@@ -650,6 +651,7 @@ impl<E: Engine> SqlLedger<E> {
                 }
                 covering = Some(last.0);
             }
+            self.check_leaf_format(&state)?;
             let (checkpoint, statement, next) =
                 build_checkpoint(signer, log_id, &state, &scan.values, &trusted)?;
             match self.commit_checkpoint(&state, &next, &checkpoint, &statement) {
@@ -661,6 +663,26 @@ impl<E: Engine> SqlLedger<E> {
             }
         }
         Err(SqlLedgerError::Contended)
+    }
+
+    /// This emitter writes the leaf of CLL -02 and extends no log that has
+    /// another: one log never holds both.
+    fn check_leaf_format(&self, state: &State) -> Result<(), SqlLedgerError> {
+        let Some(node0) = state.nodes.first() else {
+            return Ok(());
+        };
+        let entries = self.scan_entries(0, 1)?;
+        let first = entries
+            .first()
+            .ok_or_else(|| SqlLedgerError::Corrupt("the log holds nodes and no entry".into()))?;
+        if leaf_hash(&hash_of(&first.value)?)[..] != node0[..] {
+            return Err(SqlLedgerError::Checkpoint(
+                "the log's first leaf is not the one this emitter writes for its first entry \
+                 (another log format, or a damaged log); not publishing"
+                    .into(),
+            ));
+        }
+        Ok(())
     }
 
     /// The values not yet in the MMR, and `(seq, appended_at millis)` of the
@@ -812,7 +834,7 @@ pub mod sqlite {
     /// holds its own connection for reads; writes go through the log's
     /// transaction connection.
     pub struct SqliteEngine {
-        log: LogStore,
+        pub(super) log: LogStore,
         records: SqliteStore,
     }
 
@@ -1138,6 +1160,53 @@ mod coverage_tests {
             covered_by(&bad_peak, &[]),
             Err(SqlLedgerError::Corrupt(_))
         ));
+    }
+
+    /// A log whose leaves are those of CLL -04 is never given an older one.
+    #[test]
+    fn a_log_in_another_leaf_format_is_not_extended() {
+        use cll::log::CheckpointStateStore as _;
+        use cll::mmr::LeafFormat;
+        for (format, extended) in [(LeafFormat::Mmr01, false), (LeafFormat::Cll02, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let options = capsule_evidence_artifact::StoreOptions {
+                admit: vec![RecordClass::ENTRY],
+                any_signer: true,
+                ..Default::default()
+            };
+            let engine = sqlite::SqliteEngine::open(dir.path(), "t", true, options).unwrap();
+            let entry: Hash = sha2::Sha256::digest(b"a").into();
+            let first = State {
+                size: 1,
+                nodes: vec![format.leaf(0, &entry).unwrap().to_vec()],
+                indexed_seq: 1,
+                ..State::default()
+            };
+            let ledger = SqlLedger::new(engine);
+            for text in [b"a", b"b"] {
+                ledger
+                    .append(&Record {
+                        capsule_id: hex::encode(sha2::Sha256::digest(text)),
+                        class: RecordClass::ENTRY,
+                        capsule: text.to_vec(),
+                        producer_envelope: Vec::new(),
+                        artifacts: Vec::new(),
+                    })
+                    .unwrap();
+            }
+            ledger.engine.log.commit_cll(0, None, &first).unwrap();
+            let force = CheckpointOptions {
+                force: true,
+                ..CheckpointOptions::default()
+            };
+            let published =
+                ledger.publish_checkpoint(&SigningKey::from_bytes(&[9u8; 32]), "log", &force);
+            assert_eq!(published.is_ok(), extended, "{format:?}: {published:?}");
+            if !extended {
+                assert!(published.unwrap_err().to_string().contains("first leaf"));
+                assert_eq!(ledger.checkpoint_state().unwrap(), first);
+            }
+        }
     }
 }
 

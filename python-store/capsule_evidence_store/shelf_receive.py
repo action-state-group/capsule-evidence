@@ -48,7 +48,7 @@ from urllib.parse import quote
 
 from cll.checkpoint import core
 
-from ._cll import Checkpoint, read_checkpoint
+from ._cll import Checkpoint, read_checkpoint, tree_with_root
 from ._gojson import go_json
 from .errors import BusyError, CorruptError, DeletedError, InvalidError, NotFoundError, OverLimitError, \
     RefusedError, ReleasedError
@@ -487,13 +487,9 @@ def _report(before: _LogState, after: _LogState, changes: _ChangeSet) -> None:
 def _root_recomputes(cp: Checkpoint, digests: list[str]) -> tuple[bool, bytes]:
     """Whether records recompute a book checkpoint's root, given exactly its
     entries' digests, and the digests as a JSON array."""
-    nodes = _Nodes()
-    for d in digests:
-        core.add_leaf(nodes, core.leaf_hash(bytes.fromhex(d)))
-    if cp.tree_size > nodes.size():
+    if cp.entries > len(digests):
         raise CorruptError(f"{len(digests)} records do not reach a checkpoint of size {cp.tree_size}")
-    root = core.root_from_peaks([nodes.node(p) for p in core.peaks(cp.tree_size)])
-    return root.hex() == cp.root, go_json(digests).encode()
+    return tree_with_root(cp, [bytes.fromhex(d) for d in digests]) is not None, go_json(digests).encode()
 
 
 def _read_cp(statement: bytes) -> Checkpoint:

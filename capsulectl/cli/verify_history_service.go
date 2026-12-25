@@ -33,24 +33,6 @@ func isInferenceInstance(id string) bool {
 	return id == inferencehistory.Profile || id == inferencehistory.Profile1 || id == inferencehistory.Profile2
 }
 
-// outcomeExchange is one request and reply of an Outcome History.
-type outcomeExchange struct {
-	Request carried `json:"request"`
-	Reply   carried `json:"reply"`
-}
-
-func (x outcomeExchange) messages() (evidencerequest.Message, evidencerequest.Message, error) {
-	req, err := x.Request.message()
-	if err != nil {
-		return req, req, errors.New("request: " + err.Error())
-	}
-	rep, err := x.Reply.message()
-	if err != nil {
-		return req, rep, errors.New("reply: " + err.Error())
-	}
-	return req, rep, nil
-}
-
 // serviceVerifier is the verifier both readers run each exchange through:
 // the responders the reader accepts (--holder-key), the default
 // verification policy and the profile time.
@@ -186,41 +168,9 @@ func verifyOutcomeHistory(c *cobra.Command, raw []byte, holderKeys []string) (Fr
 	r := FrameReport{Kind: outcomeInstance, Findings: []string{}, NotRun: []string{
 		"native objects (adapter checks) are NOT_CHECKED: this verifier loads no adapter",
 	}}
-	var f struct {
-		Definition json.RawMessage   `json:"definition"`
-		Exchanges  []outcomeExchange `json:"exchanges"`
-		Evidence   []carried         `json:"evidence"`
-		Openings   json.RawMessage   `json:"openings"`
-	}
-	if err := json.Unmarshal(raw, &f); err != nil {
-		return r, InputError("--history is not a personal_history_outcome/1 file {history, definition, exchanges, evidence, openings}: " + err.Error())
-	}
-	def, err := decodeDefinition(f.Definition)
+	in, err := personalhistoryoutcome.ParseFile(raw)
 	if err != nil {
-		return r, InputError("--history definition: " + err.Error())
-	}
-	in := personalhistoryoutcome.Inputs{Definition: def}
-	for i, x := range f.Exchanges {
-		req, rep, err := x.messages()
-		if err != nil {
-			return r, InputError("--history exchange " + strconv.Itoa(i) + " " + err.Error())
-		}
-		in.Exchanges = append(in.Exchanges, personalhistoryoutcome.Exchange{Request: req, Reply: rep})
-	}
-	for i, e := range f.Evidence {
-		m, err := e.message()
-		if err != nil {
-			return r, InputError("--history evidence " + strconv.Itoa(i) + ": " + err.Error())
-		}
-		in.Evidence = append(in.Evidence, m.Octets)
-	}
-	if len(f.Openings) > 0 {
-		o, err := evidencerequest.DecodeJSON(f.Openings)
-		openings, ok := o.(map[string]any)
-		if err != nil || !ok {
-			return r, InputError("--history openings is not an object by deal")
-		}
-		in.Openings = openings
+		return r, InputError("--history is not a personal_history_outcome/1 file {history, definition, exchanges, evidence, openings}: " + err.Error())
 	}
 	var policy outcomePolicy
 	var table any

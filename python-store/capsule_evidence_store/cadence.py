@@ -31,7 +31,7 @@ from cll.checkpoint import core
 from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 from . import shelf_stamp
-from ._cll import read_checkpoint
+from ._cll import LOG_FORMAT_OLDER, read_checkpoint
 from ._gojson import Ordered, go_json
 from ._random import RandomSource
 from ._time import profile_time, utc
@@ -1104,9 +1104,9 @@ class Cadence:
 
     def chain(self, statement: bytes) -> dict:
         """The witnessed cadence chain for a log's checkpoint (its COSE
-        statement), member for member as Go's ``Cadence.Chain`` and
-        capsule-cli's released verifier read it. :class:`NotFoundError` when
-        no witnessed tick carries the log up to this checkpoint."""
+        statement), member for member as Go's ``Cadence.Chain`` writes it.
+        :class:`NotFoundError` when no witnessed tick carries the log up to
+        this checkpoint."""
         try:
             current = read_checkpoint(statement)
         except InvalidError as exc:
@@ -1135,6 +1135,9 @@ class Cadence:
                     }],
                 },
             }
+            # A verifier reads a chain that names no leaf as one on the older format.
+            if self._log.log_format != LOG_FORMAT_OLDER:
+                out["cadence"]["leaf"] = self._log.log_format
             if extent == "all":
                 return out
             try:

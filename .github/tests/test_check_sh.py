@@ -1427,13 +1427,6 @@ class LightRunTests(unittest.TestCase):
         aac = self.dir / "aac"
         _git("init", "-q", str(aac))
         _git("commit", "-q", "--allow-empty", "-m", "head", cwd=aac)
-        # check.sh holds the library at a commit: hold this copy at the stand-in's.
-        check = self.repo / "scripts/check.sh"
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=aac, capture_output=True, text=True, check=True)
-        held, count = re.subn(r"(agent-action-capsule\.git )[0-9a-f]{40}\)", rf"\g<1>{head.stdout.strip()})", check.read_text())
-        assert count == 1, count
-        check.write_text(held)
-        _git("commit", "-q", "-am", "hold the stand-in", cwd=self.repo)
         server = socket.socket()
         self.addCleanup(server.close)
         server.bind(("127.0.0.1", 0))
@@ -1737,7 +1730,7 @@ producer_interop
 
 @unittest.skipUnless(BASH and GIT, "needs bash and git")
 class AacExportTests(unittest.TestCase):
-    """No agent-action-capsule install writes into the shared cached checkout (#700)."""
+    """No install of a sibling repository writes into the shared cached checkout (#700)."""
 
     INSTALLS = ("python_test 3.12", "python_inspect_ai", "python_extras mcp", "python_extras adk", "python_store 3.12")
 
@@ -1786,7 +1779,7 @@ done
         funcs = "".join(_function(self.script, f) for f in (
             "export_checkout", "aac_export", "step", "python_test", "python_inspect_ai", "python_extras", "python_store"))
         harness = f"""set -uo pipefail
-tmp="{self.tmp}" repo="{self.tmp}/repo" aac_main="{self.cached}" lane=py mysql_port=1 shared_pg_port=2
+tmp="{self.tmp}" repo="{self.tmp}/repo" aac_main="{self.cached}" cll_main="{self.cached}" lane=py mysql_port=1 shared_pg_port=2
 venv() {{ echo "{self.dir}/venv"; }}
 db_exclusive() {{ :; }}
 {prelude}
@@ -1807,9 +1800,10 @@ db_exclusive() {{ :; }}
         results = (self.tmp / "results/py").read_text()
         self.assertEqual(len(re.findall(r"(?m)^ok ", results)), len(self.INSTALLS), results + p.stderr + p.stdout)
         installs = (self.dir / "installs").read_text().splitlines()
-        self.assertEqual(len(set(installs)), len(self.INSTALLS), installs)
-        for src in installs:
-            self.assertTrue(src.startswith(f"{self.tmp}/aac."), src)
+        # python_store installs checkpointed-local-log from an export of its own too.
+        self.assertEqual(len(set(installs)), len(self.INSTALLS) + 1, installs)
+        self.assertEqual(sorted(Path(src).relative_to(self.tmp).parts[0].split(".")[0] for src in installs),
+                         ["aac"] * len(self.INSTALLS) + ["cll"])
         self.assertEqual(self._cache_state(), before)
 
     def test_a_failed_export_fails_the_step_before_the_install(self):
@@ -1822,7 +1816,7 @@ db_exclusive() {{ :; }}
 
     def test_check_sh_installs_nothing_from_the_cached_checkout(self):
         self.assertEqual([line for line in self.script.splitlines()
-                          if re.search(r"\bpip\b.*\binstall\b.*\$\{?aac_main", line)], [])
+                          if re.search(r"\bpip\b.*\binstall\b.*\$\{?(aac|cll)_main", line)], [])
 
 
 if __name__ == "__main__":

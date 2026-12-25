@@ -363,6 +363,9 @@ impl RecordSource for MemBook {
 }
 
 impl CheckpointedLog for MemBook {
+    fn log_format(&self) -> Result<capsule_evidence_store::LogFormat, SubstrateError> {
+        self.substrate.log_format()
+    }
     fn leaf_count(&self) -> Result<u64, SubstrateError> {
         self.substrate.leaf_count()
     }

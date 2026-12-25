@@ -27,6 +27,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -343,6 +344,16 @@ type bundleSource struct {
 	aacbundle.ProofSource
 	leaves [][]byte
 	seqOf  map[string]uint64
+}
+
+// LeafFormat passes on the log's own leaf format. The embedded interface does
+// not name this optional method, and without it the producer reads every log as
+// one in the older format.
+func (s *bundleSource) LeafFormat(ctx context.Context) (mmr.LeafFormat, error) {
+	if source, ok := s.ProofSource.(aacbundle.LeafFormatSource); ok {
+		return source.LeafFormat(ctx)
+	}
+	return mmr.LeafFormatCLL02, nil
 }
 
 func (s *bundleSource) Leaves(ctx context.Context) ([][]byte, error) {

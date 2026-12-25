@@ -840,7 +840,7 @@ func windowChainRecord(sr StoredRecord, cp signedCheckpoint, seq uint64, proof [
 	if err := checkProofLeaf(proof, seq-1); err != nil {
 		return Header{}, "", fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	if err := checkCLLInclusion(cp, entry, proof, nil); err != nil {
+	if err := checkIncluded(cp, entry, proof); err != nil {
 		return Header{}, "", fmt.Errorf("%w: not the leaf at %d under the final checkpoint: %v", ErrInvalid, seq, err)
 	}
 	return record.Header, hex.EncodeToString(envelope.PublicKey), nil

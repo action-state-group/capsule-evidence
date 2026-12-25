@@ -13,6 +13,7 @@ import (
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
 	"github.com/stretchr/testify/require"
 )
@@ -40,6 +41,12 @@ func readBundle(t *testing.T, path string) map[string]interface{} {
 // CLL that holds it, checkpointed under key.
 func checkpointedStore(t *testing.T, key ed25519.PrivateKey, logID string) (mapArtifactStore, *memory.Store, string) {
 	t.Helper()
+	return checkpointedStoreIn(t, key, logID, mmr.DefaultLeafFormat)
+}
+
+// checkpointedStoreIn is checkpointedStore with the log's leaf format.
+func checkpointedStoreIn(t *testing.T, key ed25519.PrivateKey, logID string, format mmr.LeafFormat) (mapArtifactStore, *memory.Store, string) {
+	t.Helper()
 	store := mapArtifactStore{}
 	rec := bundleRecord(t, key, nil, nil)
 	store[rec.CapsuleID] = rec
@@ -53,6 +60,7 @@ func checkpointedStore(t *testing.T, key ed25519.PrivateKey, logID string) (mapA
 	require.NoError(t, err)
 	config := checkpoint.DefaultRunnerConfig(logID)
 	config.Cadence.CadenceEntries = 1
+	config.LeafFormat = format
 	runner, err := checkpoint.NewRunner(config, log, signer)
 	require.NoError(t, err)
 	_, err = runner.RunOnce(t.Context(), time.Now().UTC())

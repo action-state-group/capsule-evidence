@@ -17,8 +17,8 @@ use crate::derivation::{
     decode_strict, decode_syntax, decode_syntax_exact, decode_syntax_unsigned,
 };
 use crate::derived::{
-    check_consistency, check_freshness_committed, check_inclusion, prove, read_signed_checkpoint,
-    record_body_matches, Answer,
+    check_freshness_committed, check_inclusion, prove, read_answer_checkpoint, record_body_matches,
+    Answer,
 };
 use crate::record::{record_types, EpistemicType, Link, LinkType};
 use crate::staple::{check_history_card_2_with_keys, consistency_holds};
@@ -26,11 +26,15 @@ use crate::substrate::{verify_statement, TrustedCheckpointKey};
 use agent_action_capsule::witness;
 use cll::checkpoint::DecodedCheckpointCose;
 use ed25519_dalek::{Signature, VerifyingKey};
-use evidence_request::cll_material::{KIND_CHECKPOINT, KIND_CONSISTENCY, KIND_INCLUSION};
-use evidence_request::envelope::{
-    is_profile_time, parse_reply, refusal_reasons, AnchorFreshness, Binding, Envelope, Reply,
+use evidence_request::cll_material::{
+    check_anchor_inclusion, KeyDecision, LogKeyPolicy, Status, KIND_CHECKPOINT, KIND_INCLUSION,
+    KIND_RECORD_HEADER as KIND_HEADER, KIND_RECORD_PREIMAGE as KIND_PREIMAGE,
 };
-use evidence_request::refusal::signing_body;
+use evidence_request::envelope::{
+    is_profile_time, parse_reply, AnchorFreshness, Binding, Envelope, Reply, PROFILE,
+};
+use evidence_request::refusal::check_for_profile;
+use evidence_request::registry::Reason;
 use evidence_request::request::{Coverage, Derivation, Freshness, Request, Subject};
 use evidence_request::time::parse_utc;
 use serde_json::{json, Map, Value};
@@ -63,8 +67,17 @@ pub mod outcomes {
 const RECORD_PAYLOAD_DERIVATION: &str = "record_payload/1";
 const HISTORY_CARD: &str = "history_card/1";
 const HISTORY_CARD_2: &str = "history_card/2";
-const KIND_PREIMAGE: &str = "record-preimage";
-const KIND_HEADER: &str = "record-header";
+
+/// The envelope properties [`verify_content`] checks (profile §7.2).
+const CONTENT_PROPERTIES: [&str; 7] = [
+    "profile_version",
+    "issued_at_form",
+    "subject_binding",
+    "artifact_digest",
+    "verification_binding",
+    "anchor_match",
+    "anchor_inclusion",
+];
 const WITNESS_RECEIPTS: &str = "witness_receipts";
 
 /// The responder's keys as the requester obtained them, independently of any
@@ -195,17 +208,13 @@ fn verify_reply(
             {
                 return invalid("refusal is not in its wire form");
             }
-            let signed =
-                signing_body(map).is_ok_and(|body| signed_by(&keys.signer, body.as_bytes(), sig));
-            if !signed {
+            // A refusal names no profile: which members its signature covers
+            // follows from the one the request asked for (profile §6.3). Its
+            // key is the pinned one, as checked above.
+            if !check_for_profile(value, &sent.profile).signature_valid {
                 return invalid("refusal signature does not verify");
             }
-            // A refusal names no profile: its reason conforms under the one
-            // the request asked for.
-            let conforming = refusal_reasons(&sent.profile)
-                .iter()
-                .any(|r| r.token() == reason)
-                && is_profile_time(issued_at);
+            let conforming = Reason::from_token(reason).is_some() && is_profile_time(issued_at);
             let outcome = if conforming {
                 outcomes::REFUSAL
             } else {
@@ -223,6 +232,19 @@ fn verify_reply(
             }
             insert_text(&mut statement, "artifact_digest", &envelope.artifact_digest);
             insert_text(&mut statement, "anchor", &envelope.anchor.digest);
+            if envelope.profile == sent.profile && envelope.profile != PROFILE {
+                // Not checked under any other version's rules (profile §3.3
+                // step 5), and never recorded as an answer to rely on;
+                // `not_checked` says it did not fail a check.
+                let why = format!(
+                    "invalid: profile_version: {} is not implemented, so the answer is not checked",
+                    envelope.profile
+                );
+                statement.insert("outcome".into(), json!(outcomes::ARTIFACT_FAILED));
+                statement.insert("not_checked".into(), json!(CONTENT_PROPERTIES));
+                statement.insert("failure".into(), json!(why));
+                return Ok(statement);
+            }
             match verify_content(sent, envelope, keys) {
                 Ok(checked) => {
                     statement.insert("outcome".into(), json!(outcomes::ARTIFACT));
@@ -315,13 +337,6 @@ fn verify_content(sent: &Sent, e: &Envelope, keys: &ResponderKeys) -> Result<Che
     }
     check_anchor_match(req, e)?;
     if matches!(req.subject, Subject::Record(_)) && derivation(req) == RECORD_PAYLOAD_DERIVATION {
-        if sent.profile != evidence_request::envelope::PROFILE_V1 {
-            return Err(format!(
-                "profile_version: {RECORD_PAYLOAD_DERIVATION} is registered under {}, not {}",
-                evidence_request::envelope::PROFILE_V1,
-                sent.profile
-            ));
-        }
         return verify_record_payload(e, keys);
     }
     verify_anchor_inclusion(req, e, keys)
@@ -417,7 +432,36 @@ fn depth_over(data: &[u8], limit: usize) -> bool {
 
 /// The pinned checkpoint key's signed checkpoint in `statement`.
 fn pinned(statement: &[u8], keys: &ResponderKeys) -> Result<DecodedCheckpointCose, String> {
-    read_signed_checkpoint(statement, &keys.checkpoint, &keys.trusted).map_err(|e| e.to_string())
+    read_answer_checkpoint(statement, &keys.checkpoint, &keys.trusted).map_err(|e| e.to_string())
+}
+
+/// The checkpoint key a requester pins, as the library's check asks for it.
+impl LogKeyPolicy for ResponderKeys {
+    fn resolve(&self, iss: &str, _sub: &str, kid: &[u8], _issued_at: &str) -> KeyDecision {
+        if hex::encode(kid) != self.checkpoint {
+            return KeyDecision::Reject;
+        }
+        // An ML-DSA key is found by its thumbprint; an Ed25519 one is its id.
+        let key = crate::substrate::log_trusted_keys(&self.trusted)
+            .into_iter()
+            .find(|key| {
+                key.log_id == iss
+                    && [-49, -50]
+                        .iter()
+                        .any(|alg| key.key_id(*alg).as_deref() == Some(kid))
+            });
+        KeyDecision::Accept(key.map_or_else(|| kid.to_vec(), |key| key.public_key))
+    }
+}
+
+/// The library's whole procedure on a single record's answer (profile §6.2.1
+/// and §6.2.3), so nothing it refuses passes here.
+fn check_by_library(e: &Envelope, keys: &ResponderKeys) -> Result<(), String> {
+    let report = check_anchor_inclusion(e, keys);
+    match report.status {
+        Status::Pass => Ok(()),
+        _ => anchor_bad(report.detail),
+    }
 }
 
 fn freshness_committed(e: &Envelope, cp: &DecodedCheckpointCose) -> Result<(), String> {
@@ -467,27 +511,12 @@ fn proof_leaf(proof: &[u8]) -> Option<u64> {
     (2 * low - u64::from(low.count_ones()) == index).then_some(low)
 }
 
-/// Steps 12 and 13 of §6.2.1: `entry` (a digest) is under the checkpoint,
-/// and its commitment extends the earlier one when a proof of that is given.
-fn check_entry(
-    cp: &DecodedCheckpointCose,
-    entry: &str,
-    inclusion: &[u8],
-    consistency: Option<&[u8]>,
-) -> Result<(), String> {
+/// Step 13 of §6.2.1: `entry` (a digest) is under the checkpoint.
+fn check_entry(cp: &DecodedCheckpointCose, entry: &str, inclusion: &[u8]) -> Result<(), String> {
     let Some(leaf) = proof_leaf(inclusion) else {
         return anchor_bad("the inclusion proof is not [index, path]");
     };
-    if let Err(why) = check_inclusion(cp, entry, leaf, inclusion) {
-        return anchor_bad(why);
-    }
-    let Some(consistency) = consistency else {
-        return Ok(());
-    };
-    if cp.prev_size == 0 {
-        return anchor_bad("the checkpoint extends no earlier commitment");
-    }
-    check_consistency(cp, consistency).map_err(|e| e.to_string())
+    check_inclusion(cp, entry, leaf, inclusion).or_else(anchor_bad)
 }
 
 /// The `record_payload/1` procedure, for a requester holding no record
@@ -495,13 +524,7 @@ fn check_entry(
 fn verify_record_payload(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
     let items = items_by_kind(
         e,
-        &[
-            KIND_PREIMAGE,
-            KIND_HEADER,
-            KIND_CHECKPOINT,
-            KIND_INCLUSION,
-            KIND_CONSISTENCY,
-        ],
+        &[KIND_PREIMAGE, KIND_HEADER, KIND_CHECKPOINT, KIND_INCLUSION],
     )?;
     let (Some(preimage), Some(checkpoint), Some(inclusion)) = (
         items.get(KIND_PREIMAGE),
@@ -521,12 +544,7 @@ fn verify_record_payload(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, 
     if sha256_hex(preimage) != *subject {
         return anchor_bad("the preimage is not the subject record");
     }
-    check_entry(
-        &cp,
-        subject,
-        inclusion,
-        items.get(KIND_CONSISTENCY).copied(),
-    )?;
+    check_entry(&cp, subject, inclusion)?;
     let header = bound_header(preimage, items.get(KIND_HEADER).copied())
         .or_else(|why| anchor_bad(format!("the record header: {why}")))?;
     let header = crate::bundle::strict_header(&header)
@@ -544,11 +562,13 @@ fn verify_record_payload(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, 
     if commitment.as_str() != Some(sha256_hex(&e.artifact).as_str()) {
         return anchor_bad("the payload is not the one the record commits");
     }
+    check_by_library(e, keys)?;
     Ok(Checked::anchored(checkpoint))
 }
 
 /// The one header the preimage binds: the one it carries, or, when it only
-/// commits one, the header carried in the material (Go `boundHeader`).
+/// commits one, the header carried in the material, never both (profile
+/// §6.2.3; Go `boundHeader`).
 fn bound_header(preimage: &[u8], carried: Option<&[u8]>) -> Result<Value, String> {
     let capsule = decode_syntax_exact(preimage).map_err(|e| e.to_string())?;
     let jcs = |v: &Value| crate::canonical::jcs(v).map_err(|e| e.to_string());
@@ -558,12 +578,10 @@ fn bound_header(preimage: &[u8], carried: Option<&[u8]>) -> Result<Value, String
     };
     let inline = capsule.get(crate::bundle::RECORD_HEADER_MEMBER);
     let header = match (inline, carried) {
-        (Some(inline), Some(carried)) if jcs(inline)? != jcs(&carried)? => {
-            return Err(
-                "the material carries a header other than the one the record carries".into(),
-            )
+        (Some(_), Some(_)) => {
+            return Err("the material carries a header beside the one the record carries".into())
         }
-        (Some(inline), _) => inline.clone(),
+        (Some(inline), None) => inline.clone(),
         (None, Some(carried)) => carried,
         (None, None) => {
             return Err(
@@ -695,7 +713,7 @@ fn verify_anchor_inclusion(
 }
 
 fn verify_record_inclusion(e: &Envelope, keys: &ResponderKeys) -> Result<Checked, String> {
-    let items = items_by_kind(e, &[KIND_CHECKPOINT, KIND_INCLUSION, KIND_CONSISTENCY])?;
+    let items = items_by_kind(e, &[KIND_CHECKPOINT, KIND_INCLUSION])?;
     let (Some(checkpoint), Some(inclusion)) =
         (items.get(KIND_CHECKPOINT), items.get(KIND_INCLUSION))
     else {
@@ -709,12 +727,8 @@ fn verify_record_inclusion(e: &Envelope, keys: &ResponderKeys) -> Result<Checked
     }
     let cp = pinned(checkpoint, keys)?;
     freshness_committed(e, &cp)?;
-    check_entry(
-        &cp,
-        &e.artifact_digest,
-        inclusion,
-        items.get(KIND_CONSISTENCY).copied(),
-    )?;
+    check_entry(&cp, &e.artifact_digest, inclusion)?;
+    check_by_library(e, keys)?;
     Ok(Checked::anchored(checkpoint))
 }
 
