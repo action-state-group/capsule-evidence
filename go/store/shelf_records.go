@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 )
 
 // ShelfRecord is a committed record of one of a shelf's books, as Records
@@ -100,10 +99,7 @@ func (s *Shelf) Records(ctx context.Context, bookIDs ...string) (ShelfRecords, e
 		return ShelfRecords{}, err
 	}
 
-	now := time.Now()
-	if s.cfg.Now != nil {
-		now = s.cfg.Now()
-	}
+	now := s.now()
 	out := ShelfRecords{Records: []ShelfRecord{}, Pending: map[string]int{}}
 	for i := 0; i < len(all); {
 		book := all[i].book

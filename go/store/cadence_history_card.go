@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
@@ -124,14 +123,10 @@ func (c *Cadence) signStapleLocked(ctx context.Context, subject Subject, derivat
 		return Staple{}, err
 	}
 	request := Message{Octets: octets, MediaType: MediaTypeJSON}
-	now := time.Now()
-	if s.cfg.Now != nil {
-		now = s.cfg.Now()
-	}
 	envelope := Envelope{
 		Profile: ProfileID, RequestDigest: digestBytes(octets), Subject: subject, Derivation: derivation,
 		Anchor: Anchor{Digest: anchorDigest(anchor)}, ArtifactDigest: digestBytes(artifact),
-		Responder: KeyID(s.cfg.Signer), IssuedAt: evidencerequest.ProfileTime(now), Artifact: artifact,
+		Responder: KeyID(s.cfg.Signer), IssuedAt: evidencerequest.ProfileTime(s.now()), Artifact: artifact,
 	}
 	if envelope, err = envelope.Sign(ctx, s.cfg.Signer); err != nil {
 		return Staple{}, err

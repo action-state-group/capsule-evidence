@@ -273,11 +273,7 @@ func (c changeSet) result() ReceiveChanges {
 const receivedTimeFormat = "2006-01-02T15:04:05.000000000Z"
 
 func (s *Shelf) receiveNow() string {
-	now := time.Now()
-	if s.cfg.Now != nil {
-		now = s.cfg.Now()
-	}
-	return now.UTC().Format(receivedTimeFormat)
+	return s.now().UTC().Format(receivedTimeFormat)
 }
 
 // Receive takes a pushed record, a stamp proof, or both (§3), and handles
@@ -339,11 +335,7 @@ func (s *Shelf) afterReceive(ctx context.Context, profile ReceiveProfile, result
 	if !ok {
 		return nil
 	}
-	now := time.Now()
-	if s.cfg.Now != nil {
-		now = s.cfg.Now()
-	}
-	if err := after.AfterReceive(ctx, result, now); err != nil {
+	if err := after.AfterReceive(ctx, result, s.now()); err != nil {
 		return fmt.Errorf("after receive: %w", err)
 	}
 	return nil
