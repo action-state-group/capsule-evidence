@@ -1,13 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite_test
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"database/sql"
 	"fmt"
 	"net/url"
 	"path/filepath"
 	"testing"
 
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
 	sqlitestore "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
@@ -245,6 +249,70 @@ func TestSQLiteIndexOnOlderSchema(t *testing.T) {
 	assert.Equal(t, []string{record.CapsuleID}, page.IDs)
 }
 
+// SQLite DDL can be rolled back, so seeing the index tables inside a
+// transaction that rolls back must not poison the open store's cache.
+func TestSQLiteRolledBackIndexTables(t *testing.T) {
+	db := openTestDB(t)
+	for _, statement := range []string{
+		`CREATE TABLE capsule_store_capsules (
+			namespace TEXT NOT NULL,
+			capsule_id TEXT NOT NULL,
+			capsule_bytes BLOB NOT NULL,
+			producer_envelope BLOB NOT NULL,
+			record_sha256 TEXT NOT NULL,
+			created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			record_class TEXT NOT NULL DEFAULT 'capsule',
+			PRIMARY KEY (namespace, capsule_id)
+		)`,
+		`CREATE TABLE capsule_store_artifacts (
+			namespace TEXT NOT NULL,
+			capsule_id TEXT NOT NULL,
+			name TEXT NOT NULL,
+			digest_field TEXT NOT NULL,
+			content_bytes BLOB NULL,
+			content_sha256 TEXT NOT NULL,
+			retention_state TEXT NOT NULL CHECK (retention_state IN ('present','purged','never_retained')),
+			created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			purged_at TEXT NULL,
+			PRIMARY KEY (namespace, capsule_id, name),
+			FOREIGN KEY (namespace, capsule_id) REFERENCES capsule_store_capsules (namespace, capsule_id),
+			CHECK (
+				(retention_state = 'present' AND content_bytes IS NOT NULL AND length(content_sha256) = 64 AND purged_at IS NULL)
+				OR (retention_state = 'purged' AND content_bytes IS NULL AND length(content_sha256) = 64 AND purged_at IS NOT NULL)
+				OR (retention_state = 'never_retained' AND content_bytes IS NULL AND content_sha256 = '' AND purged_at IS NULL)
+			)
+		)`,
+	} {
+		_, err := db.Exec(statement)
+		require.NoError(t, err)
+	}
+	rec1, pub1 := testutil.Record(t, "sqlite-rollback-index-1")
+	rec2, pub2 := testutil.Record(t, "sqlite-rollback-index-2")
+	store, err := sqlitestore.New(db, "rollback-index", []ed25519.PublicKey{pub1, pub2})
+	require.NoError(t, err)
+
+	tx, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	for _, statement := range []string{
+		`CREATE TABLE capsule_store_index_paths (namespace TEXT NOT NULL PRIMARY KEY, paths TEXT NOT NULL)`,
+		`CREATE TABLE capsule_store_index_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL, capsule_id TEXT NOT NULL, ts INTEGER NULL, UNIQUE (namespace, capsule_id))`,
+		`CREATE TABLE capsule_store_index (namespace TEXT NOT NULL, path TEXT NOT NULL, value_sha256 TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (namespace, path, value_sha256, seq))`,
+	} {
+		_, err := tx.ExecContext(t.Context(), statement)
+		require.NoError(t, err)
+	}
+	require.NoError(t, store.PutTx(t.Context(), tx, rec1))
+	require.NoError(t, tx.Rollback())
+
+	require.NoError(t, store.Put(t.Context(), rec2))
+	got, err := store.Get(t.Context(), rec2.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, rec2.Capsule, got.Capsule)
+	assert.Equal(t, rec2.ProducerEnvelope, got.ProducerEnvelope)
+	_, err = store.Find(t.Context(), artifact.Query{})
+	assert.ErrorIs(t, err, artifact.ErrInvalid)
+}
+
 // Backfill leaves out a row whose Capsule bytes no longer decode, and a
 // damaged declaration fails closed.
 func TestSQLiteIndexDamagedRows(t *testing.T) {
@@ -301,4 +369,39 @@ func TestSQLitePutOnJoinsAnyHandleAndRollsBackWithIt(t *testing.T) {
 	assert.Equal(t, record.Capsule, got.Capsule)
 
 	assert.ErrorIs(t, store.PutOn(t.Context(), nil, record), artifact.ErrInvalid)
+}
+
+func TestSQLiteCorruptStoredProducerKey(t *testing.T) {
+	db := openTestDB(t)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	signer, err := emit.NewMLDSA65SigningIdentity(key)
+	require.NoError(t, err)
+	record, _ := testutil.Record(t, "sqlite-corrupt-stored-key")
+	envelope, err := emit.Sign(emit.BuiltPayload{CapsuleID: record.CapsuleID, JSON: record.Capsule}, signer)
+	require.NoError(t, err)
+	record.ProducerEnvelope = envelope
+	pub := signer.PublicKey()
+	record.Artifacts = append(record.Artifacts, artifact.Artifact{
+		Name:    "producer_public_key",
+		Content: pub,
+		State:   artifact.Present,
+	})
+
+	store, err := sqlitestore.New(db, "test-corrupt-key", nil, artifact.AnySigner(), artifact.ResolveStoredKeys())
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+	require.NoError(t, store.Put(t.Context(), record))
+
+	corrupted := append([]byte(nil), pub...)
+	corrupted[0] ^= 0x01
+	_, err = db.ExecContext(t.Context(),
+		`UPDATE capsule_store_artifacts SET content_bytes=? WHERE namespace=? AND capsule_id=? AND name='producer_public_key'`,
+		corrupted, "test-corrupt-key", record.CapsuleID)
+	require.NoError(t, err)
+
+	_, err = store.Get(t.Context(), record.CapsuleID)
+	assert.ErrorIs(t, err, artifact.ErrCorrupt)
+	assert.NotErrorIs(t, err, artifact.ErrInvalid)
+	assert.NotErrorIs(t, err, artifact.ErrUntrustedSigner)
 }

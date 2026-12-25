@@ -1,10 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -32,11 +35,7 @@ func run(specPath, schemaPath, skillMDPath, agentsMDPath, expertMDPath string, c
 	if check {
 		return checkRendered(rendered)
 	}
-	paths := make([]string, 0, len(rendered))
-	for path := range rendered {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(rendered))
 	for _, path := range paths {
 		if err := os.WriteFile(path, []byte(rendered[path]), 0o644); err != nil {
 			return fmt.Errorf("cannot write %s: %w", path, err)
@@ -64,7 +63,8 @@ func renderedFiles(spec Spec, skillMDPath, agentsMDPath, expertMDPath string) ma
 // be caught in the same CI run, not one bounce at a time.
 func checkRendered(wantByPath map[string]string) error {
 	var stale []string
-	for path, want := range wantByPath {
+	for _, path := range slices.Sorted(maps.Keys(wantByPath)) {
+		want := wantByPath[path]
 		got, err := os.ReadFile(path)
 		if err != nil {
 			stale = append(stale, fmt.Sprintf("%s: %v", path, err))

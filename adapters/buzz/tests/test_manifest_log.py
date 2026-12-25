@@ -298,3 +298,14 @@ def test_the_command_line_reports_an_existing_ml_dsa_log_key(tmp_path, capsys):
             "--log-key", str(tmp_path / "log.pem"), "--out", str(tmp_path / "r.json")]
     assert main(args) == 1
     assert "--log-key" in capsys.readouterr().err
+
+
+def test_a_log_written_by_an_earlier_cll_keeps_its_root(tmp_path, log_key):
+    """checkpointed-local-log 0.20.0 defaults a new log to another leaf. The
+    root below is the one 0.13.0 computes over these two rows."""
+    path = tmp_path / "manifests.jsonl"
+    path.write_text('{"leaf": "' + "11" * 32 + '"}\n{"leaf": "' + "22" * 32 + '"}\n', encoding="utf-8")
+    log = ManifestLog(path, log_key)
+    assert log._mmr.root().hex() == (
+        "25af4ab8285248e1559ad4bf210c03e563958050cb7e96b41a6bf31c7e389bfd"
+    )

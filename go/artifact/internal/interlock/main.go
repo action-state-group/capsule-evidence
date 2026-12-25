@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command interlock is the Go adapter of the cross-language artifact store
 // interlock (.github/scripts/artifact-store-interlock.sh). It runs one phase of
 // test-vectors/artifact-store/interlock.json against one store and prints one
@@ -94,6 +96,147 @@ func readJSON(path string, v any) error {
 	return json.Unmarshal(data, v)
 }
 
+func openStore(format, target, namespace string, keys []ed25519.PublicKey, options []artifact.Option) (artifact.Store, func(), error) {
+	switch format {
+	case "jsonl":
+		store, err := jsonlstore.New(target, namespace, keys, options...)
+		return store, func() {}, err
+	case "sqlite":
+		uri := (&url.URL{Scheme: "file", Path: target, RawQuery: "mode=rwc"}).String()
+		db, err := sql.Open("sqlite", uri)
+		if err != nil {
+			return nil, nil, err
+		}
+		db.SetMaxOpenConns(1)
+		if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
+			_ = db.Close()
+			return nil, nil, err
+		}
+		store, err := sqlitestore.New(db, namespace, keys, options...)
+		if err != nil {
+			_ = db.Close()
+			return nil, nil, err
+		}
+		return store, func() { _ = db.Close() }, nil
+	case "mysql":
+		addr, database, _ := strings.Cut(target, "/")
+		db, err := sql.Open("mysql", fmt.Sprintf("root@tcp(%s)/%s", addr, database))
+		if err != nil {
+			return nil, nil, err
+		}
+		store, err := mysqlstore.New(db, namespace, keys, options...)
+		if err != nil {
+			_ = db.Close()
+			return nil, nil, err
+		}
+		return store, func() { _ = db.Close() }, nil
+	case "postgres":
+		db, err := sql.Open("pgx", "postgres://postgres@"+target+"?sslmode=disable")
+		if err != nil {
+			return nil, nil, err
+		}
+		store, err := postgresstore.New(db, namespace, keys, options...)
+		if err != nil {
+			_ = db.Close()
+			return nil, nil, err
+		}
+		return store, func() { _ = db.Close() }, nil
+	default:
+		return nil, nil, fmt.Errorf("unknown format %q", format)
+	}
+}
+
+func stepID(v *vectors, s step) (string, error) {
+	if s.ID != nil {
+		return *s.ID, nil
+	}
+	raw, ok := v.Records[s.Record]
+	if !ok {
+		return "", fmt.Errorf("unknown record %q", s.Record)
+	}
+	var r struct {
+		CapsuleID string `json:"capsule_id"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return "", err
+	}
+	return r.CapsuleID, nil
+}
+
+func execStep(ctx context.Context, store artifact.Store, v *vectors, i int, s step) (string, error) {
+	subject := s.Record
+	if s.ID != nil {
+		quoted, err := jsonv2.Marshal(*s.ID)
+		if err != nil {
+			return "", err
+		}
+		subject = string(quoted)
+	}
+	var result string
+	switch s.Op {
+	case "put":
+		raw, known := v.Records[s.Record]
+		if !known {
+			return "", fmt.Errorf("unknown record %q", s.Record)
+		}
+		// A record the codec cannot represent is invalid input.
+		var record artifact.Record
+		if err := jsonv2.Unmarshal(raw, &record); err != nil {
+			result = "invalid"
+		} else {
+			result = outcome(store.Put(ctx, record))
+		}
+	case "purge":
+		id, err := stepID(v, s)
+		if err != nil {
+			return "", err
+		}
+		result = outcome(store.Purge(ctx, id))
+	case "init_index":
+		// Index steps name their paths or query in compact JSON.
+		quoted, err := jsonv2.Marshal(s.Paths)
+		if err != nil {
+			return "", err
+		}
+		subject = string(quoted)
+		result = outcome(store.(artifact.IndexStore).InitIndex(ctx, s.Paths))
+	case "find":
+		quoted, err := jsonv2.Marshal(s.Where, jsonv2.Deterministic(true))
+		if err != nil {
+			return "", err
+		}
+		subject = string(quoted)
+		// The interlock's finds fit one page; IDs print comma-separated.
+		page, err := store.(artifact.IndexStore).Find(ctx, artifact.Query{Where: s.Where, Limit: artifact.MaxFindLimit})
+		result = outcome(err)
+		if err == nil && len(page.IDs) > 0 {
+			result += "\t" + strings.Join(page.IDs, ",")
+		}
+	case "get":
+		id, err := stepID(v, s)
+		if err != nil {
+			return "", err
+		}
+		got, err := store.Get(ctx, id)
+		result = outcome(err)
+		if err == nil {
+			sum, err := got.StorageChecksum()
+			if err != nil {
+				return "", err
+			}
+			sort.Slice(got.Artifacts, func(a, b int) bool { return got.Artifacts[a].Name < got.Artifacts[b].Name })
+			encoded, err := jsonv2.Marshal(got)
+			if err != nil {
+				return "", err
+			}
+			result += "\t" + sum + "\t" + string(encoded)
+		}
+	default:
+		return "", fmt.Errorf("unknown op %q", s.Op)
+	}
+	return strings.TrimRight(fmt.Sprintf("%d\t%s %s\t%s", i, s.Op, subject, result), "\t"), nil
+}
+
 func run(args []string, out io.Writer) error {
 	if len(args) != 5 {
 		return fmt.Errorf("usage: interlock <phase> <jsonl|sqlite|mysql|postgres> <target> <namespace> <vectors-dir>")
@@ -117,7 +260,11 @@ func run(args []string, out io.Writer) error {
 	}
 	var keys []ed25519.PublicKey
 	for _, name := range trusted {
-		key, err := hex.DecodeString(v.Keys[name])
+		hexKey, ok := v.Keys[name]
+		if !ok {
+			return fmt.Errorf("unknown key %q", name)
+		}
+		key, err := hex.DecodeString(hexKey)
 		if err != nil {
 			return err
 		}
@@ -131,121 +278,23 @@ func run(args []string, out io.Writer) error {
 		}
 		options = append(options, artifact.Admit(classes...))
 	}
-	ctx := context.Background()
-	var store artifact.Store
-	var err error
-	switch format {
-	case "jsonl":
-		store, err = jsonlstore.New(target, namespace, keys, options...)
-	case "sqlite":
-		uri := (&url.URL{Scheme: "file", Path: target, RawQuery: "mode=rwc"}).String()
-		db, openErr := sql.Open("sqlite", uri)
-		if openErr != nil {
-			return openErr
-		}
-		defer db.Close()
-		db.SetMaxOpenConns(1)
-		if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-			return err
-		}
-		store, err = sqlitestore.New(db, namespace, keys, options...)
-	case "mysql":
-		addr, database, _ := strings.Cut(target, "/")
-		db, openErr := sql.Open("mysql", fmt.Sprintf("root@tcp(%s)/%s", addr, database))
-		if openErr != nil {
-			return openErr
-		}
-		defer db.Close()
-		store, err = mysqlstore.New(db, namespace, keys, options...)
-	case "postgres":
-		db, openErr := sql.Open("pgx", "postgres://postgres@"+target+"?sslmode=disable")
-		if openErr != nil {
-			return openErr
-		}
-		defer db.Close()
-		store, err = postgresstore.New(db, namespace, keys, options...)
-	default:
-		return fmt.Errorf("unknown format %q", format)
-	}
+	store, closeStore, err := openStore(format, target, namespace, keys, options)
 	if err != nil {
 		return err
 	}
+	defer closeStore()
+	ctx := context.Background()
 	if phase == "write" || phase == "classes-write" {
 		if err := store.Init(ctx); err != nil {
 			return err
 		}
 	}
 	for i, s := range steps {
-		id := ""
-		if s.ID != nil {
-			id = *s.ID
-		} else if raw, ok := v.Records[s.Record]; ok {
-			var r struct {
-				CapsuleID string `json:"capsule_id"`
-			}
-			if err := json.Unmarshal(raw, &r); err != nil {
-				return err
-			}
-			id = r.CapsuleID
+		line, err := execStep(ctx, store, &v, i, s)
+		if err != nil {
+			return err
 		}
-		subject := s.Record
-		if s.ID != nil {
-			quoted, _ := jsonv2.Marshal(*s.ID)
-			subject = string(quoted)
-		}
-		// Index steps name their paths or query in compact JSON.
-		switch s.Op {
-		case "init_index":
-			quoted, _ := jsonv2.Marshal(s.Paths)
-			subject = string(quoted)
-		case "find":
-			quoted, _ := jsonv2.Marshal(s.Where, jsonv2.Deterministic(true))
-			subject = string(quoted)
-		}
-		line := fmt.Sprintf("%d\t%s %s\t", i, s.Op, subject)
-		switch s.Op {
-		case "put":
-			raw, known := v.Records[s.Record]
-			if !known {
-				return fmt.Errorf("unknown record %q", s.Record)
-			}
-			// A record the codec cannot represent is invalid input.
-			var record artifact.Record
-			if err := jsonv2.Unmarshal(raw, &record); err != nil {
-				line += "invalid"
-			} else {
-				line += outcome(store.Put(ctx, record))
-			}
-		case "purge":
-			line += outcome(store.Purge(ctx, id))
-		case "init_index":
-			line += outcome(store.(artifact.IndexStore).InitIndex(ctx, s.Paths))
-		case "find":
-			// The interlock's finds fit one page; IDs print comma-separated.
-			page, err := store.(artifact.IndexStore).Find(ctx, artifact.Query{Where: s.Where, Limit: artifact.MaxFindLimit})
-			line += outcome(err)
-			if err == nil && len(page.IDs) > 0 {
-				line += "\t" + strings.Join(page.IDs, ",")
-			}
-		case "get":
-			got, err := store.Get(ctx, id)
-			line += outcome(err)
-			if err == nil {
-				sum, err := got.StorageChecksum()
-				if err != nil {
-					return err
-				}
-				sort.Slice(got.Artifacts, func(a, b int) bool { return got.Artifacts[a].Name < got.Artifacts[b].Name })
-				encoded, err := jsonv2.Marshal(got)
-				if err != nil {
-					return err
-				}
-				line += "\t" + sum + "\t" + string(encoded)
-			}
-		default:
-			return fmt.Errorf("unknown op %q", s.Op)
-		}
-		fmt.Fprintln(out, strings.TrimRight(line, "\t"))
+		fmt.Fprintln(out, line)
 	}
 	return nil
 }

@@ -50,7 +50,7 @@ Releases and the checks in step 4 pass.
 
 | Part | Where it comes from | What is verified |
 | --- | --- | --- |
-| Binaries (linux/amd64, linux/arm64, darwin/arm64), `SHA256SUMS`, the attestation bundle | the release workflow, on the tag | `SHA256SUMS`, the build attestation, the version each binary reports |
+| Binaries (linux/amd64, linux/arm64, darwin/arm64), `SHA256SUMS`, the attestation bundle, `THIRD_PARTY_LICENSES.txt` | the release workflow, on the tag | `SHA256SUMS`, the build attestation, the version each binary reports |
 | Each plugin and its skill | the plugin repository's release whose `go.mod` requires this tag | its own `SHA256SUMS` and attestation; the plugin's handshake reports this tag as `core_version` |
 
 ## Before the tag

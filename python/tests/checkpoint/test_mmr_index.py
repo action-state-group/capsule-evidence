@@ -16,13 +16,14 @@ import copy
 from conftest import FakeLogSource, synthetic_capsule
 
 from capsule_evidence.checkpoint import core
+from capsule_evidence.checkpoint.core import LEAF_FORMAT_CLL02
 from capsule_evidence.checkpoint.index import MmrLedger, verify_range
 
 # -- append wiring + sync -----------------------------------------------
 
 
 def test_append_through_wrapper_indexes_immediately(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     for i in range(5):
         mmr.append(synthetic_capsule(i), consequential=False)
     assert mmr.leaf_count() == 5
@@ -34,7 +35,7 @@ def test_sync_catches_up_a_log_populated_without_the_wrapper(log_source):
     for i in range(6):
         log_source.append(synthetic_capsule(i), consequential=False)
 
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     assert mmr.leaf_count() == 0  # nothing indexed yet -- append() was never used
     added = mmr.sync()
     assert added == 6
@@ -49,7 +50,7 @@ def test_sync_and_append_produce_the_same_root_for_the_same_leaves():
     capsules = [synthetic_capsule(i) for i in range(9)]
 
     source_a = FakeLogSource()
-    mmr_a = MmrLedger(source_a)
+    mmr_a = MmrLedger(source_a, leaf_format=LEAF_FORMAT_CLL02)
     for cap in capsules:
         mmr_a.append(copy.deepcopy(cap), consequential=False)
     root_a = mmr_a.root()
@@ -57,7 +58,7 @@ def test_sync_and_append_produce_the_same_root_for_the_same_leaves():
     source_b = FakeLogSource()
     for cap in capsules:
         source_b.append(copy.deepcopy(cap), consequential=False)
-    mmr_b = MmrLedger(source_b)
+    mmr_b = MmrLedger(source_b, leaf_format=LEAF_FORMAT_CLL02)
     mmr_b.sync()
     root_b = mmr_b.root()
 
@@ -65,7 +66,7 @@ def test_sync_and_append_produce_the_same_root_for_the_same_leaves():
 
 
 def test_mmr_ledger_delegates_scan_fetch_find_gaps(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     for i in range(4):
         log_source.append(synthetic_capsule(i), consequential=False)
     mmr.sync()
@@ -82,7 +83,7 @@ def test_mmr_ledger_delegates_scan_fetch_find_gaps(log_source):
 
 
 def test_inclusion_proof_round_trips(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     n = 12
     for i in range(n):
         mmr.append(synthetic_capsule(i), consequential=False)
@@ -96,7 +97,7 @@ def test_inclusion_proof_round_trips(log_source):
 
 
 def test_inclusion_proof_rejects_tampered_body_digest(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     for i in range(6):
         mmr.append(synthetic_capsule(i), consequential=False)
 
@@ -114,7 +115,7 @@ def test_inclusion_proof_rejects_tampered_body_digest(log_source):
 
 
 def test_range_proof_round_trips(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     n = 8
     for i in range(n):
         mmr.append(synthetic_capsule(i), consequential=False)
@@ -131,7 +132,7 @@ def test_range_proof_round_trips(log_source):
 
 
 def test_range_proof_rejects_tampered_boundary_digest(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     n = 7
     for i in range(n):
         mmr.append(synthetic_capsule(i), consequential=False)
@@ -156,7 +157,7 @@ def test_inclusion_proof_stability_across_appends(log_source):
     """A proof taken while the log had 7 leaves must stay valid against its
     own frozen root forever, and a consistency proof must bridge it forward
     to a later root without recomputing anything about the original leaf."""
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     for i in range(7):
         mmr.append(synthetic_capsule(i), consequential=False)
 
@@ -195,7 +196,7 @@ def test_inclusion_proof_stability_across_appends(log_source):
 
 
 def test_range_proof_stability_across_appends(log_source):
-    mmr = MmrLedger(log_source)
+    mmr = MmrLedger(log_source, leaf_format=LEAF_FORMAT_CLL02)
     for i in range(7):
         mmr.append(synthetic_capsule(i), consequential=False)
 
@@ -250,6 +251,6 @@ def test_mmr_ledger_never_imports_a_concrete_log_binding():
         def find_gaps(self):
             return []
 
-    mmr = MmrLedger(Anonymous())
+    mmr = MmrLedger(Anonymous(), leaf_format=LEAF_FORMAT_CLL02)
     mmr.append({"x": 1})
     assert mmr.leaf_count() == 1

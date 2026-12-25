@@ -56,7 +56,8 @@ def stores(tmp_path):
 
 
 def _checkpoint(log) -> None:
-    assert CheckpointRunner(log, Ed25519CheckpointSigner(CHECKPOINT_KEY), LOG_ID, cadence_entries=1).run_once()
+    assert CheckpointRunner(log, Ed25519CheckpointSigner(CHECKPOINT_KEY), LOG_ID, cadence_entries=1,
+                            leaf_format="cll-02").run_once()  # the leaf the bundle verifier checks
 
 
 def test_the_result_original_is_retained_and_the_bundle_discloses_it_when_named(stores):

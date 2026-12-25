@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -12,12 +13,14 @@ from pathlib import Path
 import pytest
 from agent_action_capsule.canonical import jcs
 from agent_action_capsule.evidence_request import sign_refusal
+from cll.checkpoint import core
 
 import capsule_evidence_store as eb
 from agent_action_capsule.evidence_request import Refusal
 from capsule_evidence_store.request import refusal_conforming
 from capsule_evidence_store.book import KIND_CLL_CHECKPOINT, KIND_CLL_INCLUSION_PROOF
 from capsule_evidence_store.signer import EvidenceSigner
+from capsule_evidence_store.shelf import SqliteSubstrate
 
 START = datetime(2026, 10, 1, tzinfo=timezone.utc)
 
@@ -1043,3 +1046,18 @@ def test_placement_header_vectors():
         # The record type's own reader agrees on the digested form.
         if case["valid"]:
             assert Header.from_value(case["header"]).value() == case["header"], case["name"]
+
+
+def test_a_new_sqlite_log_has_the_cll02_leaf(tmp_path):
+    """checkpointed-local-log 0.20.0 defaults a new log to another leaf; the
+    substrate's proofs are rebuilt with cll-02."""
+    path = tmp_path / "log.sqlite"
+    substrate = SqliteSubstrate.open(str(path), "leaf-log", key("leaf log"))
+    record_id = hashlib.sha256(b"leaf").hexdigest()
+    substrate.append(record_id)
+    checkpoint = substrate.checkpoint(START)
+    substrate.backend.close()
+    with sqlite3.connect(path) as connection:
+        (node0,) = connection.execute("SELECT node FROM cll_nodes WHERE log_id = 'leaf-log' AND position = 0").fetchone()
+    assert bytes(node0) == core.leaf_hash(bytes.fromhex(record_id))  # the cll-02 leaf
+    assert checkpoint.root == node0.hex()

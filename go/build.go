@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package emit
 
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"io"
 	"regexp"
@@ -220,14 +223,14 @@ func digestReferenceMap(reference digestReference) map[string]any {
 }
 
 func validateInput(input Input) error {
-	for name, value := range map[string]string{
-		"action id": input.ActionID,
-		"operator":  input.Operator,
-		"developer": input.Developer,
-	} {
-		if strings.TrimSpace(value) == "" {
-			return fmt.Errorf("%s is required", name)
-		}
+	if strings.TrimSpace(input.ActionID) == "" {
+		return fmt.Errorf("action id is required")
+	}
+	if strings.TrimSpace(input.Operator) == "" {
+		return fmt.Errorf("operator is required")
+	}
+	if strings.TrimSpace(input.Developer) == "" {
+		return fmt.Errorf("developer is required")
 	}
 	if input.Timestamp.IsZero() {
 		return fmt.Errorf("timestamp is required")
@@ -399,13 +402,11 @@ func validateEffect(effect Effect) error {
 	if effect.IrreversibilityClass == "" {
 		return fmt.Errorf("effect irreversibility class is required")
 	}
-	for name, digest := range map[string]string{
-		"request":  effect.RequestDigest,
-		"response": effect.ResponseDigest,
-	} {
-		if digest != "" && !hexDigestPattern.MatchString(digest) {
-			return fmt.Errorf("effect %s digest must be 64 lowercase hex characters", name)
-		}
+	if effect.RequestDigest != "" && !hexDigestPattern.MatchString(effect.RequestDigest) {
+		return fmt.Errorf("effect request digest must be 64 lowercase hex characters")
+	}
+	if effect.ResponseDigest != "" && !hexDigestPattern.MatchString(effect.ResponseDigest) {
+		return fmt.Errorf("effect response digest must be 64 lowercase hex characters")
 	}
 	switch effect.Status {
 	case EffectPlanned:
@@ -438,28 +439,41 @@ func validateEffect(effect Effect) error {
 }
 
 func validatePayloadText(value any, path string) error {
+	kind, rev := findInvalidPayloadUTF8(value)
+	if kind == "" {
+		return nil
+	}
+	var builder strings.Builder
+	builder.WriteString(path)
+	for i := len(rev) - 1; i >= 0; i-- {
+		builder.WriteString(rev[i])
+	}
+	return fmt.Errorf("payload %s at %s must be valid UTF-8", kind, builder.String())
+}
+
+func findInvalidPayloadUTF8(value any) (string, []string) {
 	switch typed := value.(type) {
 	case string:
 		if !utf8.ValidString(typed) {
-			return fmt.Errorf("payload text at %s must be valid UTF-8", path)
+			return "text", nil
 		}
 	case map[string]any:
 		for key, item := range typed {
 			if !utf8.ValidString(key) {
-				return fmt.Errorf("payload key at %s must be valid UTF-8", path)
+				return "key", nil
 			}
-			if err := validatePayloadText(item, path+"."+key); err != nil {
-				return err
+			if kind, rev := findInvalidPayloadUTF8(item); kind != "" {
+				return kind, append(rev, "."+key)
 			}
 		}
 	case []any:
 		for index, item := range typed {
-			if err := validatePayloadText(item, fmt.Sprintf("%s[%d]", path, index)); err != nil {
-				return err
+			if kind, rev := findInvalidPayloadUTF8(item); kind != "" {
+				return kind, append(rev, fmt.Sprintf("[%d]", index))
 			}
 		}
 	}
-	return nil
+	return "", nil
 }
 
 func dispositionMap(disposition Disposition) map[string]any {
@@ -535,13 +549,19 @@ func decodeStrictJSON(payload []byte) (any, error) {
 	if !utf8.Valid(payload) {
 		return nil, fmt.Errorf("JSON must be UTF-8")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.UseNumber()
+	// AllowInvalidUTF8 after the upfront utf8.Valid check matches encoding/json v1's
+	// read path, where lone surrogate escapes decode to U+FFFD (producer paths still
+	// reject them via CheckJSONText/jsonv2.Marshal). AllowDuplicateNames lets the
+	// explicit check below return the pinned "duplicate object key %q" error.
+	decoder := jsontext.NewDecoder(bytes.NewReader(payload),
+		jsontext.AllowInvalidUTF8(true),
+		jsontext.AllowDuplicateNames(true),
+	)
 	decoded, err := decodeJSONValue(decoder, 1)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := decoder.Token(); err != io.EOF {
+	if _, err := decoder.ReadToken(); err != io.EOF {
 		if err == nil {
 			return nil, fmt.Errorf("trailing JSON value")
 		}
@@ -550,35 +570,41 @@ func decodeStrictJSON(payload []byte) (any, error) {
 	return decoded, nil
 }
 
-func decodeJSONValue(decoder *json.Decoder, depth int) (any, error) {
+func decodeJSONValue(decoder *jsontext.Decoder, depth int) (any, error) {
 	if depth > maxJSONDepth {
 		return nil, fmt.Errorf("JSON exceeds maximum depth of %d", maxJSONDepth)
 	}
-	token, err := decoder.Token()
+	token, err := decoder.ReadToken()
 	if err != nil {
 		return nil, err
 	}
-	delimiter, ok := token.(json.Delim)
-	if !ok {
-		// UseNumber routes every number through this branch. RFC 8785 serializes
-		// negative zero as 0, while the pinned canonical package emits -0 verbatim.
-		if token == json.Number("-0") {
+	switch token.Kind() {
+	case 'n':
+		return nil, nil
+	case 't':
+		return true, nil
+	case 'f':
+		return false, nil
+	case '"':
+		return token.String(), nil
+	case '0':
+		raw := token.String()
+		// RFC 8785 serializes negative zero as 0, while the pinned canonical package emits -0 verbatim.
+		if raw == "-0" {
 			return json.Number("0"), nil
 		}
-		return token, nil
-	}
-	switch delimiter {
+		return json.Number(raw), nil
 	case '{':
 		result := make(map[string]any)
-		for decoder.More() {
-			keyToken, err := decoder.Token()
+		for decoder.PeekKind() != '}' {
+			keyToken, err := decoder.ReadToken()
 			if err != nil {
 				return nil, err
 			}
-			key, ok := keyToken.(string)
-			if !ok {
+			if keyToken.Kind() != '"' {
 				return nil, fmt.Errorf("object key is not a string")
 			}
+			key := keyToken.String()
 			if _, exists := result[key]; exists {
 				return nil, fmt.Errorf("duplicate object key %q", key)
 			}
@@ -588,24 +614,24 @@ func decodeJSONValue(decoder *json.Decoder, depth int) (any, error) {
 			}
 			result[key] = value
 		}
-		if _, err := decoder.Token(); err != nil {
+		if _, err := decoder.ReadToken(); err != nil {
 			return nil, err
 		}
 		return result, nil
 	case '[':
 		var result []any
-		for decoder.More() {
+		for decoder.PeekKind() != ']' {
 			value, err := decodeJSONValue(decoder, depth+1)
 			if err != nil {
 				return nil, err
 			}
 			result = append(result, value)
 		}
-		if _, err := decoder.Token(); err != nil {
+		if _, err := decoder.ReadToken(); err != nil {
 			return nil, err
 		}
 		return result, nil
 	default:
-		return nil, fmt.Errorf("unexpected JSON delimiter %q", delimiter)
+		return nil, fmt.Errorf("unexpected JSON token kind %q", token.Kind())
 	}
 }

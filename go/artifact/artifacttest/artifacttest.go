@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package artifacttest runs the shared, language-neutral artifact store
 // conformance suite (test-vectors/artifact-store, specified by
 // docs/artifact-store.md) against any artifact.Store, built in or user-supplied.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package emit
 
 import (
@@ -14,7 +16,6 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	upstreamenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
-	"github.com/fxamacker/cbor/v2"
 	"github.com/veraison/go-cose"
 )
 
@@ -93,11 +94,8 @@ func (i SigningIdentity) coseKey() cosekey.Key {
 
 // Sign creates one Producer Envelope over an already-built Capsule ID.
 func Sign(built BuiltPayload, identity SigningIdentity) ([]byte, error) {
-	if identity.signer == nil {
-		return nil, fmt.Errorf("valid signing identity is required")
-	}
-	if !hexDigestPattern.MatchString(built.CapsuleID) {
-		return nil, fmt.Errorf("Capsule ID must be 64 lowercase hexadecimal characters")
+	if err := checkSignInputs(built.CapsuleID, identity); err != nil {
+		return nil, err
 	}
 	if err := canonical.CheckJSONText(built.JSON); err != nil {
 		return nil, fmt.Errorf("built Capsule: %w", err)
@@ -106,14 +104,33 @@ func Sign(built BuiltPayload, identity SigningIdentity) ([]byte, error) {
 	if err != nil || verified.CapsuleID == nil || *verified.CapsuleID != built.CapsuleID {
 		return nil, fmt.Errorf("built Capsule does not match Capsule ID")
 	}
-	payload, err := hex.DecodeString(built.CapsuleID)
+	return signVerifiedID(built.CapsuleID, identity)
+}
+
+func checkSignInputs(capsuleID string, identity SigningIdentity) error {
+	if identity.signer == nil {
+		return fmt.Errorf("valid signing identity is required")
+	}
+	if !hexDigestPattern.MatchString(capsuleID) {
+		return fmt.Errorf("Capsule ID must be 64 lowercase hexadecimal characters")
+	}
+	return nil
+}
+
+// signVerifiedID decodes a validated 64-hex Capsule ID and signs it.
+func signVerifiedID(capsuleID string, identity SigningIdentity) ([]byte, error) {
+	payload, err := hex.DecodeString(capsuleID)
 	if err != nil {
 		return nil, fmt.Errorf("decode Capsule ID: %w", err)
 	}
-	return signCapsuleID(payload, identity)
+	return signCapsuleIDWithHex(payload, capsuleID, identity)
 }
 
 func signCapsuleID(payload []byte, identity SigningIdentity) ([]byte, error) {
+	return signCapsuleIDWithHex(payload, hex.EncodeToString(payload), identity)
+}
+
+func signCapsuleIDWithHex(payload []byte, capsuleIDHex string, identity SigningIdentity) ([]byte, error) {
 	protected, err := producerProtectedHeaders(identity.algorithm, identity.keyID)
 	if err != nil {
 		return nil, fmt.Errorf("encode Producer Envelope header: %w", err)
@@ -131,7 +148,7 @@ func signCapsuleID(payload []byte, identity SigningIdentity) ([]byte, error) {
 	}
 	// The self-check is the agent-action-capsule verifier, with the identity's
 	// own key as the one candidate.
-	result := upstreamenvelope.VerifyWithKeys(hex.EncodeToString(payload), envelope, []cosekey.Key{identity.coseKey()})
+	result := upstreamenvelope.VerifyWithKeys(capsuleIDHex, envelope, []cosekey.Key{identity.coseKey()})
 	if !result.OK {
 		return nil, fmt.Errorf("Producer Envelope signer does not match public key: %v", result.Findings)
 	}
@@ -139,23 +156,59 @@ func signCapsuleID(payload []byte, identity SigningIdentity) ([]byte, error) {
 }
 
 // producerProtectedHeaders returns the protected header byte string, as encoded
-// in the envelope. It preserves the order frozen by the upstream cross-runtime
-// corpus: content type, kid, then alg. Every item is in its shortest form.
+// in the envelope. Wire-order invariant frozen by the upstream cross-runtime
+// corpus: map entries appear as content type (3), kid (4), then alg (1), with
+// every CBOR item in its shortest form.
 func producerProtectedHeaders(algorithm cose.Algorithm, keyID []byte) ([]byte, error) {
-	header := []byte{0xa3}
-	for _, item := range []any{3, ContentType, 4, keyID, 1, int64(algorithm)} {
-		encoded, err := cbor.Marshal(item)
-		if err != nil {
-			return nil, err
-		}
-		header = append(header, encoded...)
+	alg := int64(algorithm)
+	algMajor := byte(0)
+	algArg := uint64(alg)
+	if alg < 0 {
+		algMajor = 1
+		algArg = ^uint64(alg)
 	}
-	return cbor.Marshal(header)
+	// Reserve 9 bytes (the maximum CBOR head size) up front so the outer
+	// byte-string header is written from the exact encoded map length.
+	const maxHead = 9
+	out := make([]byte, maxHead, maxHead+len(ContentType)+len(keyID)+32)
+	out = append(out, 0xa3, 0x03)
+	out = appendCBORHead(out, 3, uint64(len(ContentType)))
+	out = append(out, ContentType...)
+	out = append(out, 0x04)
+	out = appendCBORHead(out, 2, uint64(len(keyID)))
+	out = append(out, keyID...)
+	out = append(out, 0x01)
+	out = appendCBORHead(out, algMajor, algArg)
+
+	var head [maxHead]byte
+	h := appendCBORHead(head[:0], 2, uint64(len(out)-maxHead))
+	start := maxHead - len(h)
+	copy(out[start:maxHead], h)
+	return out[start:], nil
+}
+
+func appendCBORHead(dst []byte, major byte, n uint64) []byte {
+	prefix := major << 5
+	switch {
+	case n <= 23:
+		return append(dst, prefix|byte(n))
+	case n <= 0xff:
+		return append(dst, prefix|24, byte(n))
+	case n <= 0xffff:
+		return append(dst, prefix|25, byte(n>>8), byte(n))
+	case n <= 0xffffffff:
+		return append(dst, prefix|26, byte(n>>24), byte(n>>16), byte(n>>8), byte(n))
+	default:
+		return append(dst, prefix|27,
+			byte(n>>56), byte(n>>48), byte(n>>40), byte(n>>32),
+			byte(n>>24), byte(n>>16), byte(n>>8), byte(n))
+	}
 }
 
 // Seal digest-commits caller-owned JSON, builds one signature-free Capsule,
-// and attaches one Producer Envelope. It delegates canonicalization and
-// signing to DigestJSON, Build or BuildComposition, and Sign.
+// and attaches one Producer Envelope. It delegates canonicalization to
+// DigestJSON and Build or BuildComposition, and signs the already-verified
+// BuiltPayload directly.
 func Seal(input SealInput) (Result, error) {
 	if input.Capsule.Model != nil || input.Capsule.Compute != nil {
 		return Result{}, fmt.Errorf("SealInput model and compute metadata must use Model and Runtime fields")
@@ -201,11 +254,14 @@ func Seal(input SealInput) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	envelope, err := Sign(built, input.Identity)
+	if err := checkSignInputs(built.CapsuleID, input.Identity); err != nil {
+		return Result{}, err
+	}
+	envelope, err := signVerifiedID(built.CapsuleID, input.Identity)
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{CapsuleID: built.CapsuleID, Payload: append([]byte(nil), built.JSON...), Envelope: envelope}, nil
+	return Result{CapsuleID: built.CapsuleID, Payload: built.JSON, Envelope: envelope}, nil
 }
 
 func isAbsentJSONValue(value any) bool {

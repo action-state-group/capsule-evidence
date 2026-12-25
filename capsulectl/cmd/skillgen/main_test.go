@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -326,5 +328,64 @@ func TestDiscoverGuardrailsMovedVerbatimToThePluginSkill(t *testing.T) {
 		assert.NotContains(t, body, "validate a contract", file)
 		assert.NotContains(t, body, "`contract validate`", file)
 		assert.NotContains(t, body, "`discover`", file)
+	}
+}
+
+func TestCheckRenderedDeterministicErrorOrder(t *testing.T) {
+	dir := t.TempDir()
+	pathA := filepath.Join(dir, "a.md")
+	pathB := filepath.Join(dir, "b.md")
+	pathC := filepath.Join(dir, "c.md")
+	pathD := filepath.Join(dir, "d.md")
+
+	require.NoError(t, os.WriteFile(pathA, []byte("stale-a"), 0o600))
+	require.NoError(t, os.WriteFile(pathC, []byte("stale-c"), 0o600))
+	// pathB and pathD are missing on disk.
+
+	want := map[string]string{
+		pathD: "want-d",
+		pathB: "want-b",
+		pathC: "want-c",
+		pathA: "want-a",
+	}
+
+	var firstErr string
+	for i := 0; i < 25; i++ {
+		err := checkRendered(want)
+		require.Error(t, err)
+		msg := err.Error()
+		if i == 0 {
+			firstErr = msg
+		} else {
+			assert.Equal(t, firstErr, msg, "error message order drifted on iteration %d", i)
+		}
+		idxA := strings.Index(msg, pathA)
+		idxB := strings.Index(msg, pathB)
+		idxC := strings.Index(msg, pathC)
+		idxD := strings.Index(msg, pathD)
+		require.Greater(t, idxA, 0)
+		require.Greater(t, idxB, idxA)
+		require.Greater(t, idxC, idxB)
+		require.Greater(t, idxD, idxC)
+	}
+}
+
+func TestEscapeCell(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "crlf", in: "line1\r\nline2", want: "line1 line2"},
+		{name: "bare cr", in: "line1\rline2", want: "line1 line2"},
+		{name: "lf", in: "line1\nline2", want: "line1 line2"},
+		{name: "pipe", in: "a|b", want: `a\|b`},
+		{name: "backslash", in: `a\b`, want: `a\\b`},
+		{name: "mixed", in: "a\\b|c\r\nd\re\nf", want: `a\\b\|c d e f`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, escapeCell(tc.in))
+		})
 	}
 }
