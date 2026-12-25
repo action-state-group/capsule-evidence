@@ -111,7 +111,8 @@ def replay(steps, log, artifacts):
 
 def checkpoint(log) -> dict:
     """A checkpoint cut by CLL's own runner on the log's backend."""
-    runner = CheckpointRunner(log, Ed25519CheckpointSigner(PRIVATE), LOG_ID, cadence_entries=1)
+    runner = CheckpointRunner(log, Ed25519CheckpointSigner(PRIVATE), LOG_ID, cadence_entries=1,
+                              leaf_format="cll-02")  # the vectors' leaf
     assert runner.run_once()
     decoded = verify_checkpoint_cose_offline(log.load_cll().checkpoint.bytes).decoded
     return {"mmr_size": decoded.mmr_size, "root": decoded.root}

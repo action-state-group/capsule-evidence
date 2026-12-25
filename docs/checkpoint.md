@@ -923,7 +923,7 @@ class MySigner:
         import hashlib, hmac
         return hmac.new(self._secret, digest_hex.encode(), hashlib.sha256).hexdigest()
 
-mmr = MmrLedger(my_log)          # my_log: your own append-only capsule log
+mmr = MmrLedger(my_log, leaf_format="cll-02")  # my_log: your own append-only capsule log
 mmr.sync()                        # or append() through mmr directly
 cp = emit_checkpoint(mmr, MySigner("node-a", b"..."), log_id="my-log")
 # cp.root, cp.mmr_size, cp.signature -- ready to store or register.
