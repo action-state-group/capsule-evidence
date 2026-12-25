@@ -17,5 +17,7 @@ capsule-evidence doc and should not be treated as one.
 The page uses the real `capsule-evidence[agno]==0.5.1` API only:
 `AgnoCapsuleListener` registered once via Agno's `tool_hooks`, `operator=` /
 `developer=` config, the `[agno]` extra (pins `agno>=3.0.0`), and
-`agent-action-capsule verify --store` for the verify step. Every symbol was
-verified against the installed 0.5.1 wheel.
+`capsule-evidence verify --store` for the verify step, with
+`agent-action-capsule verify --store` as a second check of contents only (neither
+signatures nor checkpoints). Every symbol was
+verified against the installed 0.5.1 wheel; the verify commands are today's.

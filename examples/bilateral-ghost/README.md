@@ -16,6 +16,8 @@ python examples/bilateral-ghost/demo.py
 After running, verify any arc:
 
 ```bash
+capsule-evidence verify --store /tmp/.../arc3-ghost
+# second check: contents only, no signatures or checkpoints
 agent-action-capsule verify --store /tmp/.../arc3-ghost
 ```
 

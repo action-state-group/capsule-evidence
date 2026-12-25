@@ -243,10 +243,20 @@ independently, with no keys, no network, and no trust in the operator. The
 verifier is a separate package (`agent-action-capsule`) on purpose — *any* tool
 can produce a capsule; *any* party can verify one.
 
+Check each ledger with `capsule-evidence` (contents, signatures, checkpoints):
+
+```console
+$ capsule-evidence verify --store refund-support-agent/ledger.jsonl
+$ capsule-evidence verify --store incident-investigation-agent/ledger.jsonl
+```
+
+They report `6/6 VALID` and `4/4 VALID`. The independent verifier below is a second check
+of record contents; it checks neither signatures nor checkpoints.
+
 **Use case 1:**
 
 ```console
-$ agent-action-capsule verify --store refund-support-agent/ledger.jsonl
+$ agent-action-capsule verify --store refund-support-agent/ledger.jsonl   # contents only: no signatures or checkpoints
 Store-level verification of 6 capsule(s) in refund-support-agent/ledger.jsonl:
   [0] ok: True
   capsule_id (recomputed): 205b76763d568a16f730349d30dba6edfb1ad32316fbd9a02c7958bb27f686ca
@@ -283,7 +293,7 @@ Store-level verification of 6 capsule(s) in refund-support-agent/ledger.jsonl:
 **Use case 2:**
 
 ```console
-$ agent-action-capsule verify --store incident-investigation-agent/ledger.jsonl
+$ agent-action-capsule verify --store incident-investigation-agent/ledger.jsonl   # contents only: no signatures or checkpoints
 Store-level verification of 4 capsule(s) in incident-investigation-agent/ledger.jsonl:
   [0] ok: True
   capsule_id (recomputed): 2e3d7361d946a369d16cb3d86a281c8f97c183788ef59cd0d30e9aea36963325
@@ -316,7 +326,9 @@ and order IDs are not in the ledger, only their digests), and run `verify`
 again:
 
 ```console
-$ agent-action-capsule verify --store refund-support-agent/ledger.jsonl
+$ capsule-evidence verify --store refund-support-agent/ledger.jsonl
+... INVALID ...
+$ agent-action-capsule verify --store refund-support-agent/ledger.jsonl   # contents only: no signatures or checkpoints
 ... ok: False ...
 ```
 

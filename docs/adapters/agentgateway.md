@@ -508,7 +508,9 @@ routes:
 **What the gateway and the processor did.** `jwtAuth` in `strict` mode returns `401` to a
 request with no bearer token; with `example2.key` the MCP handshake completes (`202` on
 `notifications/initialized`), `tools/call echo` returns `Echo: hello` unchanged, and one
-record lands in `./ledger.jsonl`.
+record lands in `./ledger.jsonl`. `capsule-evidence verify --store ./ledger.jsonl` checks its
+contents and signature; the independent check below looks at contents only, neither signatures
+nor checkpoints.
 
 ```console
 $ agent-action-capsule verify --store ./ledger.jsonl
@@ -581,6 +583,9 @@ Store-level verification of 7 capsule(s) in ./ledger.jsonl:
   [5] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← no_such_tool, planned
   [6] ok: True  … effect_mode=dispatched_unconfirmed … ledger_mode=chained  ← no_such_tool, verdict=errored, effect=failed
 ```
+
+That output is the independent check of record contents; it checks neither signatures nor
+checkpoints. `capsule-evidence verify --store ./ledger.jsonl` checks both.
 
 Record `[2]` is what the previous adapter could not produce: the gateway never ran the
 response phase for the refused call, and a seal-at-response design had nothing to write.

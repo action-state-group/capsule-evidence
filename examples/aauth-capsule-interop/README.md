@@ -25,9 +25,8 @@ depend on any particular anchor operator.
    producer's own records, and the planner's capsule is in Org A's stream (see
    [chaining](../../docs/chaining.md)).
 3. **Anchor → verify.** Each capsule is anchored (digest-only) to a transparency
-   log, then `agent-action-capsule verify` confirms inclusion. A relying party
-   that trusts neither the planner nor the DJ can check the shared action
-   end-to-end.
+   log, and a relying party that trusts neither the planner nor the DJ can check the
+   shared action.
 
 ## Run
 
@@ -45,6 +44,11 @@ Each org seals into its own ledger. Then verify the sealed capsules from both
 ledgers (the demo prints their paths):
 
 ```bash
+# These records carry no producer signature: capsule-evidence lists them as
+# unsigned_capsule, not verified evidence.
+capsule-evidence verify --store <planner ledger>
+capsule-evidence verify --store <dj ledger>
+# Contents only: no signatures or checkpoints.
 agent-action-capsule verify --store <planner ledger>
 agent-action-capsule verify --store <dj ledger>
 ```
@@ -60,7 +64,8 @@ python -m pytest examples/aauth-capsule-interop/test_bilateral.py -q
 | Piece | Status |
 |-------|--------|
 | Bilateral seal over the shared `subject_digest` (both orgs) | **live** — real capsules produced by `capsule-evidence` |
-| Anchor (digest-only) + `agent-action-capsule verify` | **live** (online mode; skipped with `AAC_ANCHOR_URL=off`) |
+| Anchor (digest-only) | **live** (online mode; skipped with `AAC_ANCHOR_URL=off`) |
+| Content check of the sealed records (no signatures or checkpoints) | **live**, online and offline |
 | The AAuth authorization grant | **stubbed** — a clearly-labeled placeholder `jti` stands in at the exact seam where a real `aa-auth+jwt` grant id would flow |
 
 **Where the real AAuth token id binds in:** in a full deployment the planner

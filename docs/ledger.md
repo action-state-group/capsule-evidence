@@ -263,10 +263,12 @@ count by class.
 position, one that is not a single JSON line; `--raw` writes the bytes as they
 are.
 
-`agent-action-capsule verify --store` reads a directory ledger through this
+`capsule-evidence verify --store` checks a ledger's records, their producer
+signatures and the ledger against its checkpoints. As a second check of record
+contents only, `agent-action-capsule verify --store` reads a directory ledger through this
 package's ledger loader (entry point `agent_action_capsule.ledger_loaders`): a
 position that does not read is refused by position and the rest go on; a ledger
-that cannot be read is an error.
+that cannot be read is an error. It checks neither signatures nor checkpoints.
 
 ## Append
 

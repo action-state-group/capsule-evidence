@@ -72,14 +72,26 @@ Latest capsule:
   ✓ verify(capsule).ok — tamper any byte and this fails
 
 CLI verify (offline — from the ledger bytes, no network needed):
-  $ agent-action-capsule verify --store /tmp/…/mcp-capsule-ledger
-  VALID  PO-2026-0047 …
-  VALID  PO-2026-0048 …
-  VALID  PO-2026-0049 …
-  VALID  PO-2026-0050 …
+  $ capsule-evidence verify --store /tmp/…/mcp-capsule-ledger
+  VALID  [contemporaneous; provenance not declared]
+    VALID  [contemporaneous; provenance not declared]
+    VALID  [contemporaneous; provenance not declared]
+    VALID  [contemporaneous; provenance not declared]
+  
+  4/4 VALID
+  by provenance mode:
+    contemporaneous: 4/4 VALID
+  by declared provenance:
+    not declared: 4/4 VALID
+  key thumbprint 600848fa12e6b6ba7f53c7b4769d02e5de25584270ee97c03d85f1cfcd9372c9: signature verifies against a key supplied with the record — this shows the bytes are unaltered since signing, not who signed them
+  ledger: INCOMPLETE: no signed checkpoint; deletion and reordering were not checked; 4 record(s) are not covered
 
 ✓ Done. Copy this pattern into your MCP server.
 ```
+
+For a second, independent check of the record contents, run
+`agent-action-capsule verify --store` on the same ledger. It checks neither
+signatures nor checkpoints.
 
 See [`docs/extensions/mcp-toolset-digest.md`](../../docs/extensions/mcp-toolset-digest.md)
 for what `ext.mcp` commits to and why — it closes the gap the NSA CSI
@@ -209,10 +221,12 @@ proceeds normally. The record layer never crashes the tool.
 **Offline — from the ledger bytes, no network needed:**
 
 ```bash
+capsule-evidence verify --store ./capsule-ledger
+# second check: contents only, no signatures or checkpoints
 agent-action-capsule verify --store ./capsule-ledger
 ```
 
-Exit 0 = all capsules verify. Tamper one byte of any capsule and this fails.
+Exit 0 means nothing that was checked failed. Change a capsule's contents and both fail.
 
 **After anchoring — verify inclusion in the public transparency log:**
 

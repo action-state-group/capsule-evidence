@@ -11,6 +11,9 @@
 #   register_scenario("tax_audit", tax_audit_factory)
 #
 # After `nest run` (or demo.py), verify the capsule ledger:
+#   capsule-evidence verify --store tax-audit-capsule-ledger
+#   capsule-evidence verify --store tax-audit-auditor-reasoning
+# A second check of contents only (no signatures or checkpoints):
 #   agent-action-capsule verify --store tax-audit-capsule-ledger
 #   agent-action-capsule verify --store tax-audit-auditor-reasoning
 name: tax_audit

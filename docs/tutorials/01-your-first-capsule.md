@@ -116,14 +116,21 @@ into a public log. (More in [anatomy](../anatomy.md).)
 
 ## 5. Prove it's real (and catch tampering)
 
-Anyone can verify your whole ledger from the bytes alone — no keys, no account:
+Verify your whole ledger: contents, signatures, and the ledger against its checkpoints.
+
+```console
+$ capsule-evidence verify --store ./capsule-ledger
+```
+
+Anyone can also check the records' contents independently, from the bytes alone, with
+no keys or account. This second check verifies neither signatures nor checkpoints:
 
 ```console
 $ pip install agent-action-capsule
 $ agent-action-capsule verify --store ./capsule-ledger
 ```
 
-Edit one character of a record in `capsule-ledger/segments/seg-000001.jsonl` and run it again — verification fails. That's
+If a stored record's contents are changed, both fail. That's
 the point: the record is trustworthy to someone who didn't write it. *Why* a public
 witness (not just your own file) is what makes that true for an outsider:
 [why anchoring makes it trustworthy](../why-anchoring.md).
@@ -131,7 +138,7 @@ witness (not just your own file) is what makes that true for an outsider:
 ## You just
 
 Sealed a real action in one call, **watched it land in your ledger**, and
-checked it with the independent verifier. Name a witness when someone else
+checked it, with the independent verifier as a second check. Name a witness when someone else
 needs to rely on it.
 
 **Don't want to wire this by hand?** If you use MCP, LangChain, or CrewAI, an

@@ -18,6 +18,8 @@ Run (real Stripe):
     STRIPE_API_KEY=sk_test_... DRY_RUN=0 python examples/a2a-ap2/run_example.py
 
 After running, verify the ledger:
+    capsule-evidence verify --store <the ledger directory it prints>
+A second check of contents only (no signatures or checkpoints):
     agent-action-capsule verify --store <the ledger directory it prints>
 """
 from __future__ import annotations
@@ -204,7 +206,7 @@ def scenario_b() -> str:
 # ---------------------------------------------------------------------------
 
 def verify_ledger() -> None:
-    _banner("Verification — agent-action-capsule verify (Class-1)")
+    _banner("Verification — contents only (Class-1): no signatures or checkpoints")
     from capsule_evidence.verification import verify_store
 
     capsules = read_ledger_entries(LEDGER_PATH)
@@ -254,6 +256,8 @@ def main() -> int:
     print("    Payment outcome  → response_digest     (the 'did')")
     print("    SCITT receipt    → independent proof that the capsule was registered")
     print("\n  Verify yourself:")
+    print(f"    capsule-evidence verify --store {LEDGER_PATH}")
+    print("  Second check, contents only (no signatures or checkpoints):")
     print(f"    agent-action-capsule verify --store {LEDGER_PATH}")
     return 0
 
