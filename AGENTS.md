@@ -11,7 +11,10 @@ authorized?" has a checkable answer, not just your word.
 ## Canonical first snippet
 
     from capsule_evidence import seal
-    capsule = seal(payload)   # payload: any JSON-serializable value
+    capsule = seal(payload)   # payload: a JSON value, string keys, no floats
+
+A float raises `FloatInDigestError` and a non-string key `NonStringKeyError`;
+`seal(None)` seals without an input digest.
 
 Check what it wrote with `capsule-evidence verify --store ./capsule-ledger`
 (or `--bundle FILE` for an evidence bundle); verify needs one of the two.
@@ -23,8 +26,11 @@ opt-out). Every call also appends to the local ledger directory
 `ledger=` or `CAPSULE_LEDGER`). Checkpoints of that ledger (digests only, never
 capsule content) are sent to a witness once you name one with `witness_url=` or
 `CAPSULE_WITNESS_URL`; with none named, no checkpoint leaves the machine.
-(`witness=False` / `CAPSULE_WITNESS=off` stops all network traffic, the legacy
-anchor included.)
+That send is asynchronous and best effort: `seal()` returns without knowing
+that a witness accepted it. Pass `require_witness=True` to make the call fail
+unless one confirmed. `witness=False` / `CAPSULE_WITNESS=off` stops all network
+traffic, the legacy anchor included, except that an explicit `witness=True`
+overrides the variable.
 
 ## Composing one action's whole story
 
@@ -32,7 +38,7 @@ When one action's account needs more than one part — who authorized it,
 what happened, who checked — bind them into a single capsule with slot
 wrappers, passed into `seal()`:
 
-    from capsule_evidence import seal, who, can, did, audit
+    from capsule_evidence import seal, received, who, can, did, audit
 
     capsule = seal(
         who(delegation_record),                  # identity/pedigree evidence
