@@ -283,7 +283,10 @@ def trusted_verdict(result: Any) -> str:
 def _without_carried_trust(check: Check, untrusted: tuple[str, ...], require_signature: bool) -> Check:
     """The signatures check with each of ``untrusted`` counted as not checked."""
     failed = check.status == "fail"
-    findings = check.findings + tuple(f"producer_signature_unchecked:{cid}" for cid in untrusted)
+    # record_signer_untrusted is the name python-store and Go give such a record.
+    findings = check.findings + tuple(
+        f"{name}:{cid}" for cid in untrusted for name in ("producer_signature_unchecked", "record_signer_untrusted")
+    )
     status = "fail" if failed or require_signature else "withheld"
     # Beside another record's failure, the key's source is still said.
     line = f"{_PLAIN['signatures']['fail']} {UNTRUSTED_SIGNER_LINE}" if failed else UNTRUSTED_SIGNER_LINE

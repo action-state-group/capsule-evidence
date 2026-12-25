@@ -235,6 +235,8 @@ def test_a_key_the_bundle_carries_is_never_trusted(sql, tmp_path, capsys):
     assert bare.verdict == "INCOMPLETE"
     assert {c.name: c.status for c in bare.checks}["signatures"] == "withheld"
     assert {r.key_source for r in bare.records} == {"bundle"}
+    findings = next(c for c in bare.checks if c.name == "signatures").findings
+    assert {f"record_signer_untrusted:{r.capsule_id}" for r in bare.records} <= set(findings)
     assert "record-keys/v1" not in bare.to_dict()["extensions_uninterpreted"]
     code, out = _cli(capsys, "verify", "--bundle", out_file)
     assert code == 2 and "that key is not one you trust yet" in out
