@@ -19,12 +19,57 @@ func (failingWriter) Write([]byte) (int, error) {
 	return 0, errors.New("write failed")
 }
 
-func TestRunRejectsInvalidInput(t *testing.T) {
+func TestRunRejectsInvalidInputAndTrailingData(t *testing.T) {
 	tests := []struct {
 		name  string
 		args  []string
 		stdin string
 	}{
+		{
+			name:  "empty allow with missing action name",
+			args:  nil,
+			stdin: `{"schema":"check-plugin-input/v0","action":{}}`,
+		},
+		{
+			name:  "empty allow with empty action name",
+			args:  nil,
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":""}}`,
+		},
+		{
+			name:  "trailing comma allow with empty action name",
+			args:  []string{"--allow", "a,"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":""}}`,
+		},
+		{
+			name:  "leading comma allow with empty action name",
+			args:  []string{"--allow", ",a"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":""}}`,
+		},
+		{
+			name:  "unset ask with empty action name",
+			args:  []string{"--allow", "a"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":""}}`,
+		},
+		{
+			name:  "missing action object",
+			args:  []string{"--allow", "a"},
+			stdin: `{"schema":"check-plugin-input/v0"}`,
+		},
+		{
+			name:  "trailing garbage after valid object",
+			args:  []string{"--allow", "a"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":"a"}} garbage`,
+		},
+		{
+			name:  "trailing second json object",
+			args:  []string{"--allow", "a"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":"a"}} {}`,
+		},
+		{
+			name:  "trailing null token",
+			args:  []string{"--allow", "a"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":"a"}} null`,
+		},
 		{
 			name:  "wrong schema",
 			args:  []string{"--allow", "a"},
@@ -77,6 +122,22 @@ func TestRunDecisions(t *testing.T) {
 			wantDec:    "allow",
 			wantCode:   "on_allow_list",
 			wantReason: "a is on the allow-list",
+		},
+		{
+			name:       "trailing comma allow matches listed action",
+			args:       []string{"--allow", "a,"},
+			stdin:      `{"schema":"check-plugin-input/v0","action":{"name":"a"}}`,
+			wantDec:    "allow",
+			wantCode:   "on_allow_list",
+			wantReason: "a is on the allow-list",
+		},
+		{
+			name:       "trailing comma allow refuses unlisted action",
+			args:       []string{"--allow", "a,"},
+			stdin:      `{"schema":"check-plugin-input/v0","action":{"name":"b"}}`,
+			wantDec:    "refuse",
+			wantCode:   "not_on_allow_list",
+			wantReason: "b is not on the allow-list",
 		},
 		{
 			name:       "ask human",
@@ -132,4 +193,13 @@ func TestRunStdoutEncodeError(t *testing.T) {
 	code := run([]string{"--allow", "a"}, strings.NewReader(`{"schema":"check-plugin-input/v0","action":{"name":"a"}}`), failingWriter{}, &stderr)
 	assert.Equal(t, 1, code)
 	assert.Empty(t, stderr.String())
+}
+
+func TestParseListSkipsEmptySegments(t *testing.T) {
+	assert.Empty(t, parseList(""))
+	assert.Empty(t, parseList(",,,"))
+	assert.Equal(t, []string{"a"}, parseList("a,"))
+	assert.Equal(t, []string{"a"}, parseList(",a"))
+	assert.Equal(t, []string{"a", "b"}, parseList("a,,b"))
+	assert.Equal(t, []string{"a", "b"}, parseList("a,b"))
 }

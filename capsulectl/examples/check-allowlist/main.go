@@ -42,15 +42,20 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			Name string `json:"name"`
 		} `json:"action"`
 	}
-	if err := json.NewDecoder(stdin).Decode(&in); err != nil || in.Schema != "check-plugin-input/v0" {
+	dec := json.NewDecoder(stdin)
+	if err := dec.Decode(&in); err != nil || in.Schema != "check-plugin-input/v0" || in.Action.Name == "" {
+		fmt.Fprintln(stderr, "not a check-plugin-input/v0 object")
+		return 2
+	}
+	if _, err := dec.Token(); err != io.EOF {
 		fmt.Fprintln(stderr, "not a check-plugin-input/v0 object")
 		return 2
 	}
 	decision, code, text := "refuse", "not_on_allow_list", in.Action.Name+" is not on the allow-list"
 	switch {
-	case slices.Contains(strings.Split(*allow, ","), in.Action.Name):
+	case slices.Contains(parseList(*allow), in.Action.Name):
 		decision, code, text = "allow", "on_allow_list", in.Action.Name+" is on the allow-list"
-	case slices.Contains(strings.Split(*ask, ","), in.Action.Name):
+	case slices.Contains(parseList(*ask), in.Action.Name):
 		decision, code, text = "ask_human", "needs_person", in.Action.Name+" needs a person's answer"
 	}
 	out := map[string]any{
@@ -63,4 +68,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// parseList skips empty segments so unset flags and stray commas cannot match "".
+func parseList(s string) []string {
+	var out []string
+	for item := range strings.SplitSeq(s, ",") {
+		if item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
