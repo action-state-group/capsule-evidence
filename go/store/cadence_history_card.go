@@ -46,7 +46,7 @@ func (c *Cadence) tickCheckpointLocked(ctx context.Context, i, newest uint64) (C
 	return checkpointFromStatement(tick.Checkpoint)
 }
 
-// HistoryCard2 is the profile's history_card/2 (ER -03 §8.1.2) over the
+// HistoryCard2 is the profile's history_card/2 (ER -05 §8.1.2) over the
 // cadence log, as the staple a host attaches to its own message: offer
 // staples always carry it (Steven u539, which replaces the history_card/1
 // staple and its standard_history/1 fallback, evidencebook#354; the cadence

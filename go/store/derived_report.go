@@ -20,7 +20,7 @@ import (
 const ExtensionContractReport = "contract-report/v1"
 
 // definitionDigest is the identifier of a derivation named by the digest of
-// its definition (ER -03 §Derivation), as opposed to a registered token.
+// its definition (ER -05 §Derivation), as opposed to a registered token.
 var definitionDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // DerivedRecord is one row of a holder's answer to a derivation request: the

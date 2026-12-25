@@ -12,13 +12,13 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
 
-// DerivationHistoryCard2 is history_card/2 (ER -03 §8.1.2): a sample of the
+// DerivationHistoryCard2 is history_card/2 (ER -05 §8.1.2): a sample of the
 // stream's checkpoints whose size grows with the logarithm of their number,
 // where history_card/1 lists every one.
 const DerivationHistoryCard2 = evidencerequest.DerivationHistoryCard2
 
 // History card windows: the number of newest checkpoints a /2 card lists in
-// full, chosen by the responder from 1 to 64 (ER -03 §8.1.2).
+// full, chosen by the responder from 1 to 64 (ER -05 §8.1.2).
 const (
 	MinHistoryWindow     = 1
 	MaxHistoryWindow     = evidencerequest.MaxHistoryWindow
@@ -91,11 +91,11 @@ func (b *Book) historyCard2(ctx context.Context, chain []Checkpoint, anchor Chec
 	return historyEntries2(ctx, b.commitments.(cllMaterialSource), chain, anchor, positions)
 }
 
-// checkpointsRange is the answer to a checkpoints subject with content
-// (first, last) (ER -03 §8.1.3): one entry per position from first through
-// last, each proof from the position before it, none in the first, and
-// `consistency_to_anchor` from last to the anchor, nil when last is the
-// anchor's position.
+// checkpointsRange is the answer to a checkpoint_range subject
+// (SubjectCheckpointRange, ER -05 §8.1.3) for positions [first, last]: one
+// entry per position from first through last, each proof from the position
+// before it, none in the first, and `consistency_to_anchor` from last to the
+// anchor, nil when last is the anchor's position.
 func (b *Book) checkpointsRange(ctx context.Context, chain []Checkpoint, anchor Checkpoint, first, last uint64) (history []any, toAnchor any, err error) {
 	positions := make([]uint64, 0, last-first+1)
 	for p := first; p <= last; p++ {
@@ -136,13 +136,13 @@ func freshnessOfStatement(e Envelope, statement []byte) error {
 	return checkFreshnessCommitted(e, cp)
 }
 
-// verifyCheckpointRange checks the artifact of a checkpoints subject with a
-// range (ER -03 §8.1.3): one entry per position from a to b in order, every
-// checkpoint signed under the pinned key in one log, each proof extending the
-// entry before it, the first entry without one. Then `consistency_to_anchor`
-// binds the range to the envelope's anchor: null only when the last entry is
-// the anchor, else a proof from it to the anchor's checkpoint carried as
-// material. It returns the anchor's checkpoint statement.
+// verifyCheckpointRange checks the artifact of a checkpoint_range subject
+// (SubjectCheckpointRange, ER -05 §8.1.3): one entry per position from a to b
+// in order, every checkpoint signed under the pinned key in one log, each
+// proof extending the entry before it, the first entry without one. Then
+// `consistency_to_anchor` binds the range to the envelope's anchor: null only
+// when the last entry is the anchor, else a proof from it to the anchor's
+// checkpoint carried as material. It returns the anchor's checkpoint statement.
 func verifyCheckpointRange(req EvidenceRequest, e Envelope, checkpointKey string) ([]byte, error) {
 	bad := func(why string) error {
 		return fmt.Errorf("%w: anchor_inclusion: the checkpoint range %s", ErrInvalid, why)
@@ -290,7 +290,7 @@ func successionFinding(card map[string]any, key string) string {
 }
 
 // CheckHistoryCard2 checks a history_card/2 artifact by the seven ordered
-// checks of ER -03 §8.1.2 (evidencerequest.CheckHistoryCard2), after the
+// checks of ER -05 §8.1.2 (evidencerequest.CheckHistoryCard2), after the
 // members this profile's artifact has and nothing else. anchor is the digest
 // the response resolved.
 func CheckHistoryCard2(artifact []byte, anchor string) error {
@@ -340,9 +340,9 @@ func checkHistoryCard2(artifact []byte, anchor, checkpointKey string) ([]byte, e
 	}
 	finding := evidencerequest.CheckHistoryCard2(card, anchor, []string{key})
 	// Check 4 also refuses an entry that is not the successor of the ones
-	// before it (agent-action-capsule d876d296749972f776cef42d2cc18812fd171521,
-	// which the pinned release predates). It checks entry by entry, so that
-	// finding comes before a later entry's and before those of checks 5 to 7.
+	// before it (agent-action-capsule d876d296749972f776cef42d2cc18812fd171521).
+	// successionFinding checks entry by entry, so that finding comes before a
+	// later entry's and before those of checks 5 to 7.
 	switch finding {
 	case "", evidencerequest.FindingCheckpointInvalid, evidencerequest.FindingCheckpointShrinks,
 		evidencerequest.FindingProofInvalid, evidencerequest.FindingReceiptInvalid, evidencerequest.FindingAnchorMismatch:

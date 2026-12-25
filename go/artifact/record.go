@@ -307,7 +307,7 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	return ErrUntrustedSigner
 }
 
-// PaddingRecordType is the record_type of a padding record (Evidence Layer -00,
+// PaddingRecordType is the record_type of a padding record (Evidence Layer -01,
 // "What a Checkpoint Reveals"): a log leaf that is not a Capsule. A store admits
 // it beside Capsules, so Get can return one; a caller that needs a Capsule
 // checks record_type.

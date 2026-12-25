@@ -13,7 +13,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 )
 
-// card2Form checks the envelope-level form of a history_card/2 (ER -03
+// card2Form checks the envelope-level form of a history_card/2 (ER -05
 // §8.1.2): the card names its own subject, derivation, anchor and stream, and
 // each history entry's checkpoint is hex. Everything about the window, the
 // positions, the proofs and the receipts is AAC's CheckHistoryCard2 (see
