@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"time"
 
@@ -60,7 +61,7 @@ func (s *Sealer) Seal(facts SpanFacts) ([]byte, error) {
 	if err != nil {
 		return nil, &invalidSpanError{err}
 	}
-	blockJSON, err := json.Marshal(block)
+	blockJSON, err := jsonv2.Marshal(block, jsonv2.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("encode block: %w", err)
 	}

@@ -91,6 +91,65 @@ func TestSealObservationAndInvalid(t *testing.T) {
 	require.ErrorAs(t, err, &invalid)
 }
 
+func TestSealRejectsInvalidUTF8AndPreservesValidHTMLChars(t *testing.T) {
+	sealer, key := newTestSealer(t, BlockOptions{})
+	at, err := time.Parse(time.RFC3339Nano, fixtureTimestamp)
+	require.NoError(t, err)
+	sealer.now = func() time.Time { return at }
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(*SpanFacts)
+	}{
+		{
+			name: "service.name",
+			mutate: func(f *SpanFacts) {
+				f.Resource = map[string]any{"service.name": "svc-\xff"}
+			},
+		},
+		{
+			name: "gen_ai.request.model",
+			mutate: func(f *SpanFacts) {
+				f.Attributes = map[string]any{"gen_ai.request.model": "model-\xff"}
+			},
+		},
+		{
+			name: "gen_ai.request.stop_sequences",
+			mutate: func(f *SpanFacts) {
+				f.Attributes = map[string]any{"gen_ai.request.stop_sequences": []any{"stop", "bad-\xff"}}
+			},
+		},
+	} {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			facts := baseFacts()
+			tc.mutate(&facts)
+			line, err := sealer.Seal(facts)
+			require.Error(t, err)
+			assert.Nil(t, line)
+		})
+	}
+
+	t.Run("valid UTF-8 with HTML chars keeps wire bytes", func(t *testing.T) {
+		facts := baseFacts()
+		facts.Resource = map[string]any{"service.name": "a<b>c&d"}
+		facts.Attributes = map[string]any{
+			"gen_ai.request.model":          "m<1>&2",
+			"gen_ai.request.stop_sequences": []any{"<end>", "a&b"},
+		}
+		line, err := sealer.Seal(facts)
+		require.NoError(t, err)
+		_, err = VerifyRecord(line, key.Public().(ed25519.PublicKey))
+		require.NoError(t, err)
+
+		var raw map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(line, &raw))
+		assert.Equal(t,
+			`{"compute_attestation":{"agent_input_digest":"02d2cb437142fa17e033a4523305f2e1d2fa05dd454ede320b83dbc6ee02d6eb","agent_output_digest":"3d23d39a30bb7323f8ccfd64c52cf286138fba4f83e78f7edcf66703b7c23aaa","org.agentactioncapsule.otel":{"resource":{"service.name":"a\u003cb\u003ec\u0026d"},"semconv":{"gen_ai.request.model":"m\u003c1\u003e\u00262","gen_ai.request.stop_sequences":["\u003cend\u003e","a\u0026b"],"source":"open-telemetry/semantic-conventions-genai@8c1b98a"},"span_id":"`+Digest("00f067aa0ba902b7")+`","trace_id":"`+Digest("4bf92f3577b34da6a3ce929d0e0e4736")+`"},"runtime":"otel-collector"}}`,
+			string(raw["model_attestation"]),
+		)
+	})
+}
+
 func TestSealClearTraceContextAndUnnamedSpan(t *testing.T) {
 	sealer, _ := newTestSealer(t, BlockOptions{ClearTraceContext: true})
 	facts := baseFacts()
