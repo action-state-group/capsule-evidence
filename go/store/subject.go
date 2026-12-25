@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -80,25 +79,17 @@ func subjectBookkeeping(recordType string) bool {
 	return isWindowRecord(recordType)
 }
 
-// pointer returns the membership's JSON pointer, split into its reference
-// tokens, or false for log membership or a malformed one.
-func (s SubjectRootStatement) pointer() ([]string, bool) {
+// pointer returns the membership's RFC 6901 JSON pointer, or false for log
+// membership or a malformed one.
+func (s SubjectRootStatement) pointer() (string, bool) {
 	raw, ok := strings.CutPrefix(s.Membership, MembershipFieldPrefix)
-	if !ok || !strings.HasPrefix(raw, "/") {
-		return nil, false
+	if !ok || raw == "" {
+		return "", false
 	}
-	tokens := strings.Split(raw[1:], "/")
-	for i, token := range tokens {
-		// RFC 6901 §3: "~" is escaped as "~0" and "/" as "~1"; any other
-		// "~" is malformed. An empty token names the member "".
-		for j := 0; j < len(token); j++ {
-			if token[j] == '~' && (j+1 == len(token) || (token[j+1] != '0' && token[j+1] != '1')) {
-				return nil, false
-			}
-		}
-		tokens[i] = strings.ReplaceAll(strings.ReplaceAll(token, "~1", "/"), "~0", "~")
+	if _, _, err := resolvePointer(nil, raw); err != nil {
+		return "", false
 	}
-	return tokens, true
+	return raw, true
 }
 
 func (s SubjectRootStatement) validate() error {
@@ -146,33 +137,20 @@ func refuseLegacySubjectRoot(record Record) error {
 	return fmt.Errorf("%w: subject_root %s at seq %d names a member in another case; it was admitted as subject %q, which this release reads only from exact member names (evidencebook#1072)", ErrCorrupt, record.RecordID, record.Seq, legacy.SubjectID)
 }
 
-// headerValueAt reads the string at a pointer into a header's JSON form;
-// false when a step is missing or the value is not a string.
-func headerValueAt(h Header, tokens []string) (string, bool) {
+// headerValueAt reads the string at an RFC 6901 JSON pointer into a header's
+// JSON form; false when a step is missing or the value is not a string.
+func headerValueAt(h Header, pointer string) (string, bool) {
 	raw, err := json.Marshal(h)
 	if err != nil {
 		return "", false
 	}
-	var value any
-	if json.Unmarshal(raw, &value) != nil {
+	var doc any
+	if json.Unmarshal(raw, &doc) != nil {
 		return "", false
 	}
-	for _, token := range tokens {
-		switch v := value.(type) {
-		case map[string]any:
-			var present bool
-			if value, present = v[token]; !present {
-				return "", false
-			}
-		case []any:
-			i, err := strconv.Atoi(token)
-			if err != nil || i < 0 || i >= len(v) || strconv.Itoa(i) != token {
-				return "", false
-			}
-			value = v[i]
-		default:
-			return "", false
-		}
+	value, found, err := resolvePointer(doc, pointer)
+	if err != nil || !found {
+		return "", false
 	}
 	text, ok := value.(string)
 	return text, ok
@@ -197,8 +175,8 @@ func (s subjectOf) isMember(h Header) bool {
 	if !slices.Contains(h.LinksTo(Cites), s.root.RecordID) {
 		return false
 	}
-	tokens, _ := s.statement.pointer()
-	id, ok := headerValueAt(h, tokens)
+	ptr, _ := s.statement.pointer()
+	id, ok := headerValueAt(h, ptr)
 	return ok && id == s.statement.SubjectID
 }
 
@@ -365,8 +343,8 @@ func (b *Book) checkSubjectEntryLocked(ctx context.Context, h Header) error {
 	var memberOf []string
 	for _, s := range subjects {
 		if s.statement.Membership != MembershipLog && slices.Contains(h.LinksTo(Cites), s.root.RecordID) {
-			tokens, _ := s.statement.pointer()
-			if id, ok := headerValueAt(h, tokens); !ok || id != s.statement.SubjectID {
+			ptr, _ := s.statement.pointer()
+			if id, ok := headerValueAt(h, ptr); !ok || id != s.statement.SubjectID {
 				return fmt.Errorf("%w: a record citing subject_root %s carries the subject id %q at %s", ErrInvalid, s.root.RecordID, s.statement.SubjectID, strings.TrimPrefix(s.statement.Membership, MembershipFieldPrefix))
 			}
 		}
