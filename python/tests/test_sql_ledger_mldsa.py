@@ -218,8 +218,10 @@ def test_a_bundle_carries_ml_dsa_records_with_their_public_key(sql, tmp_path, ca
 
 
 def test_a_key_the_bundle_carries_is_never_trusted(sql, tmp_path, capsys):
+    pytest.importorskip("agent_action_capsule.record_keys")
     signer = _signer(tmp_path)
     _seal(sql, signer)
+    _seal(sql, signer, n=1)
     with SqlLedger.open(sql, create=False) as ledger:
         ledger.publish_checkpoint(_signer(tmp_path, "EdDSA", name="cp"), force=True)
     public = _public_pem(tmp_path, signer)
@@ -240,6 +242,13 @@ def test_a_key_the_bundle_carries_is_never_trusted(sql, tmp_path, capsys):
     # permalink --check says no more than verify does.
     code, out = _cli(capsys, "permalink", "--bundle", out_file, "--check", "--base-url", "https://example.test/view")
     assert "is INCOMPLETE under strict verification" in out, out
+
+    # A failed signature beside it still says where the other key came from.
+    altered = json.loads(out_file.read_text())
+    first = altered["records"][0]["signature"]
+    altered["records"][0]["signature"] = first[:-1] + ("1" if first[-1] == "0" else "0")
+    signatures = next(c for c in check_evidence_file(altered).checks if c.name == "signatures")
+    assert signatures.status == "fail" and "that key is not one you trust yet" in signatures.plain
 
     # An entry of the block that is not used is reported and fails nothing.
     bundle["extensions"]["record-keys/v1"]["cose_keys"].append("abcd")

@@ -285,7 +285,9 @@ def _without_carried_trust(check: Check, untrusted: tuple[str, ...], require_sig
     failed = check.status == "fail"
     findings = check.findings + tuple(f"producer_signature_unchecked:{cid}" for cid in untrusted)
     status = "fail" if failed or require_signature else "withheld"
-    return Check(check.name, status, findings, "" if failed else UNTRUSTED_SIGNER_LINE)
+    # Beside another record's failure, the key's source is still said.
+    line = f"{_PLAIN['signatures']['fail']} {UNTRUSTED_SIGNER_LINE}" if failed else UNTRUSTED_SIGNER_LINE
+    return Check(check.name, status, findings, line)
 
 
 def _ignored_record_keys(report: Any) -> dict[str, Any] | None:
