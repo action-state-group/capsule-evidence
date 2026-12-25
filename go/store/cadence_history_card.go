@@ -27,6 +27,33 @@ func (c *Cadence) anchorTickLocked(ctx context.Context, n uint64) (uint64, error
 	return n, nil
 }
 
+// finishedTickLocked resolves tick n (0: newest finished tick) and returns
+// its row and parsed checkpoint. When stamp is true, the tick must be a
+// finished stamp (ErrInvalid otherwise); otherwise an unfinished tick is
+// ErrNotFound.
+func (c *Cadence) finishedTickLocked(ctx context.Context, n uint64, stamp bool) (CadenceTick, Checkpoint, error) {
+	n, err := c.anchorTickLocked(ctx, n)
+	if err != nil {
+		return CadenceTick{}, Checkpoint{}, err
+	}
+	tick, err := c.tickLocked(ctx, n)
+	if err != nil {
+		return CadenceTick{}, Checkpoint{}, err
+	}
+	if stamp {
+		if tick.Leaves.Stamp == nil || tick.CheckpointSize == 0 {
+			return CadenceTick{}, Checkpoint{}, fmt.Errorf("%w: tick %d is not a finished stamp", ErrInvalid, n)
+		}
+	} else if tick.CheckpointSize == 0 {
+		return CadenceTick{}, Checkpoint{}, fmt.Errorf("%w: tick %d is not finished", ErrNotFound, n)
+	}
+	cp, err := checkpointFromStatement(tick.Checkpoint)
+	if err != nil {
+		return CadenceTick{}, Checkpoint{}, err
+	}
+	return tick, cp, nil
+}
+
 // tickCheckpointLocked is the checkpoint of finished tick i, where newest is
 // the staple's anchor tick: an unfinished anchor is ErrNotFound, and an
 // unfinished tick before it ErrCorrupt (only the newest tick can be

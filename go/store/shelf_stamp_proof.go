@@ -127,22 +127,11 @@ func (c *Cadence) StampProof(ctx context.Context, bookID string, n uint64, audie
 // position of the fact it proves.
 func (c *Cadence) stampProofLocked(ctx context.Context, bookID string, n uint64, withStatus bool) (StampProof, uint64, error) {
 	s := c.shelf
-	if n == 0 {
-		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&n); err != nil {
-			return StampProof{}, 0, err
-		}
-	}
-	tick, err := c.tickLocked(ctx, n)
+	tick, anchor, err := c.finishedTickLocked(ctx, n, true)
 	if err != nil {
 		return StampProof{}, 0, err
 	}
-	if tick.Leaves.Stamp == nil || tick.CheckpointSize == 0 {
-		return StampProof{}, 0, fmt.Errorf("%w: tick %d is not a finished stamp", ErrInvalid, n)
-	}
-	anchor, err := checkpointFromStatement(tick.Checkpoint)
-	if err != nil {
-		return StampProof{}, 0, err
-	}
+	n = tick.N
 	var seq uint64
 	var kind string
 	var doc, so []byte

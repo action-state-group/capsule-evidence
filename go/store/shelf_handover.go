@@ -123,22 +123,11 @@ func (c *Cadence) Handover(ctx context.Context, n uint64) (Handover, error) {
 	if s.released {
 		return Handover{}, ErrReleased
 	}
-	if n == 0 {
-		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&n); err != nil {
-			return Handover{}, err
-		}
-	}
-	tick, err := c.tickLocked(ctx, n)
+	tick, anchor, err := c.finishedTickLocked(ctx, n, true)
 	if err != nil {
 		return Handover{}, err
 	}
-	if tick.Leaves.Stamp == nil || tick.CheckpointSize == 0 {
-		return Handover{}, fmt.Errorf("%w: tick %d is not a finished stamp", ErrInvalid, n)
-	}
-	anchor, err := checkpointFromStatement(tick.Checkpoint)
-	if err != nil {
-		return Handover{}, err
-	}
+	n = tick.N
 	out := Handover{V: 1, LogID: c.cfg.LogID, Anchor: tick.Checkpoint, Entries: []string{}, Documents: []HandoverDocument{}, BookCheckpoints: [][]byte{}, Consistency: []HandoverConsistency{}, Ties: []HandoverTie{}}
 	receipts, err := c.receiptsLocked(ctx, tick.Checkpoint)
 	if err != nil {

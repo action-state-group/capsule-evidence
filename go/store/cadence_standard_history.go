@@ -45,26 +45,11 @@ func (c *Cadence) StandardHistoryAnchor(ctx context.Context, n uint64) (Standard
 	if s.released {
 		return StandardHistoryAnchor{}, ErrReleased
 	}
-	if n == 0 {
-		// An unfinished tick (checkpoint_size 0) has no checkpoint yet.
-		if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&n); err != nil {
-			return StandardHistoryAnchor{}, err
-		}
-		if n == 0 {
-			return StandardHistoryAnchor{}, fmt.Errorf("%w: the cadence has no finished tick", ErrNotFound)
-		}
-	}
-	tick, err := c.tickLocked(ctx, n)
+	tick, at, err := c.finishedTickLocked(ctx, n, false)
 	if err != nil {
 		return StandardHistoryAnchor{}, err
 	}
-	if tick.CheckpointSize == 0 {
-		return StandardHistoryAnchor{}, fmt.Errorf("%w: tick %d is not finished", ErrNotFound, n)
-	}
-	at, err := checkpointFromStatement(tick.Checkpoint)
-	if err != nil {
-		return StandardHistoryAnchor{}, err
-	}
+	n = tick.N
 	var first []byte
 	err = s.db.QueryRowContext(ctx, `SELECT checkpoint FROM cadence_ticks WHERE checkpoint_size > 0 ORDER BY tick LIMIT 1`).Scan(&first)
 	if errors.Is(err, sql.ErrNoRows) {
