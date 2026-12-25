@@ -214,3 +214,10 @@ func TestVerifyProfileStoreExitNamesOriginalsOnlyWhenOneIsMissing(t *testing.T) 
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, ErrPartial.Error()+": the verifier could not check a record", SafeError(err))
 }
+
+func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
+	out, err := invoke(t, "", "verify", "--help")
+	require.NoError(t, err)
+	assert.Contains(t, out, "not a --log store profile: check its store with `store verify`")
+	assert.Contains(t, out, "verify --bundle bundle.json")
+}
