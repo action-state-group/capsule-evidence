@@ -60,25 +60,17 @@ type CLLSubstrate struct {
 // signs the log's checkpoints in the CLL checkpoint wire format; it is the
 // substrate's key, held by the substrate, and may differ from the book signer.
 func OpenCLL(path, logID string, checkpointKey ed25519.PrivateKey) (*CLLSubstrate, error) {
-	if err := cll.ValidateIdentifier(logID); err != nil {
-		return nil, fmt.Errorf("%w: log id: %v", ErrInvalid, err)
-	}
-	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if err := jsonl.Init(path); err != nil {
-			return nil, fmt.Errorf("init CLL journal: %w", err)
-		}
-	}
-	log, err := jsonl.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("open CLL journal: %w", err)
-	}
-	return newCLLSubstrate(log, logID, checkpointKey)
+	return openCLL(path, logID, checkpointKey, func() (cll.Backend, error) { return jsonl.Open(path) })
 }
 
 // OpenCLLIndexed is OpenCLL through the index at indexPath, so that opening
 // the journal and appending to it do not cost in proportion to its length
 // (jsonl.OpenIndexed). The journal is OpenCLL's, unchanged.
 func OpenCLLIndexed(path, indexPath, logID string, checkpointKey ed25519.PrivateKey) (*CLLSubstrate, error) {
+	return openCLL(path, logID, checkpointKey, func() (cll.Backend, error) { return jsonl.OpenIndexed(path, indexPath) })
+}
+
+func openCLL(path, logID string, checkpointKey ed25519.PrivateKey, open func() (cll.Backend, error)) (*CLLSubstrate, error) {
 	if err := cll.ValidateIdentifier(logID); err != nil {
 		return nil, fmt.Errorf("%w: log id: %v", ErrInvalid, err)
 	}
@@ -87,7 +79,7 @@ func OpenCLLIndexed(path, indexPath, logID string, checkpointKey ed25519.Private
 			return nil, fmt.Errorf("init CLL journal: %w", err)
 		}
 	}
-	log, err := jsonl.OpenIndexed(path, indexPath)
+	log, err := open()
 	if err != nil {
 		return nil, fmt.Errorf("open CLL journal: %w", err)
 	}

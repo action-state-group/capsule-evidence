@@ -73,16 +73,7 @@ func OpenOriginalsFile(ctx context.Context, path, namespace string, trusted ...e
 // signer, so pass it only where every signer is acceptable.
 func OpenOriginalsFileWithOptions(ctx context.Context, path, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (ArtifactStore, error) {
 	store, err := artifactjsonl.New(path, namespace, trusted, opts...)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
-	}
-	if err := store.Init(ctx); err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		return nil, err
-	}
-	return store, nil
+	return initOriginalsFile(ctx, path, store, err)
 }
 
 // OpenOriginalsFileIndexed is OpenOriginalsFileWithOptions through a derived
@@ -90,6 +81,10 @@ func OpenOriginalsFileWithOptions(ctx context.Context, path, namespace string, t
 // cost in proportion to how many are kept (artifact/jsonl.NewIndexed).
 func OpenOriginalsFileIndexed(ctx context.Context, path, indexPath, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (ArtifactStore, error) {
 	store, err := artifactjsonl.NewIndexed(path, indexPath, namespace, trusted, opts...)
+	return initOriginalsFile(ctx, path, store, err)
+}
+
+func initOriginalsFile(ctx context.Context, path string, store *artifactjsonl.Store, err error) (ArtifactStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
