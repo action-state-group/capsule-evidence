@@ -23,8 +23,6 @@ import (
 
 var segmentPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-var timestampPattern = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$`)
-
 // NormalizePaths validates a declared path list and returns it sorted. The
 // list is a set: order does not matter and a repeated path is invalid.
 func NormalizePaths(paths []string) ([]string, error) {
@@ -125,21 +123,36 @@ func Extract(capsule []byte, paths []string, class artifact.Class) (Extracted, e
 	}
 	for _, path := range paths {
 		var value any = object
-		for _, segment := range strings.Split(path, ".") {
+		rest := path
+		for {
+			segment, tail, more := strings.Cut(rest, ".")
 			m, ok := value.(map[string]any)
 			if !ok {
 				value = nil
 				break
 			}
 			value = m[segment]
+			if !more {
+				break
+			}
+			rest = tail
 		}
 		switch v := value.(type) {
 		case string:
 			out.Entries = append(out.Entries, Entry{Path: path, Value: v})
 		case []any:
-			seen := map[string]bool{}
+			if len(v) == 1 {
+				if s, ok := v[0].(string); ok {
+					out.Entries = append(out.Entries, Entry{Path: path, Value: s})
+				}
+				break
+			}
+			var seen map[string]bool
 			for _, element := range v {
 				if s, ok := element.(string); ok && !seen[s] {
+					if seen == nil {
+						seen = map[string]bool{}
+					}
 					seen[s] = true
 					out.Entries = append(out.Entries, Entry{Path: path, Value: s})
 				}
@@ -153,38 +166,106 @@ func Extract(capsule []byte, paths []string, class artifact.Class) (Extracted, e
 // numeric offset) and at most nine fraction digits, and returns it in UTC
 // microseconds since the Unix epoch, truncating finer digits.
 func ParseTimestamp(s string) (int64, bool) {
-	m := timestampPattern.FindStringSubmatch(s)
-	if m == nil {
+	if len(s) < 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':' {
 		return 0, false
 	}
-	n := func(i int) int { v, _ := strconv.Atoi(m[i]); return v }
-	year, month, day, hour, minute, second := n(1), n(2), n(3), n(4), n(5), n(6)
-	if month < 1 || month > 12 || day < 1 || day > daysIn(year, month) || hour > 23 || minute > 59 || second > 59 {
+	year, ok := parseNDigits(s[0:4])
+	if !ok {
 		return 0, false
 	}
+	month, ok := parseNDigits(s[5:7])
+	if !ok || month < 1 || month > 12 {
+		return 0, false
+	}
+	day, ok := parseNDigits(s[8:10])
+	if !ok || day < 1 || day > daysIn(year, month) {
+		return 0, false
+	}
+	hour, ok := parseNDigits(s[11:13])
+	if !ok || hour > 23 {
+		return 0, false
+	}
+	minute, ok := parseNDigits(s[14:16])
+	if !ok || minute > 59 {
+		return 0, false
+	}
+	second, ok := parseNDigits(s[17:19])
+	if !ok || second > 59 {
+		return 0, false
+	}
+	i := 19
 	micros := 0
-	if m[7] != "" {
-		digits := (m[7][1:] + "00000")[:6]
-		micros, _ = strconv.Atoi(digits)
+	if s[i] == '.' {
+		i++
+		start := i
+		scale := 100_000
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			if i-start >= 9 {
+				return 0, false
+			}
+			if scale > 0 {
+				micros += int(s[i]-'0') * scale
+				scale /= 10
+			}
+			i++
+		}
+		if i == start {
+			return 0, false
+		}
+	}
+	if i >= len(s) {
+		return 0, false
 	}
 	offset := 0
-	if m[8] != "Z" {
-		oh, _ := strconv.Atoi(m[8][1:3])
-		om, _ := strconv.Atoi(m[8][4:6])
-		if oh > 23 || om > 59 {
+	switch s[i] {
+	case 'Z':
+		if i+1 != len(s) {
+			return 0, false
+		}
+	case '+', '-':
+		if i+6 != len(s) || s[i+3] != ':' {
+			return 0, false
+		}
+		oh, ok1 := parseNDigits(s[i+1 : i+3])
+		om, ok2 := parseNDigits(s[i+4 : i+6])
+		if !ok1 || !ok2 || oh > 23 || om > 59 {
 			return 0, false
 		}
 		offset = oh*60 + om
-		if m[8][0] == '-' {
+		if s[i] == '-' {
 			offset = -offset
 		}
+	default:
+		return 0, false
 	}
 	t := time.Date(year, time.Month(month), day, hour, minute, second, micros*1000, time.UTC)
 	return t.UnixMicro() - int64(offset)*60_000_000, true
 }
 
+func parseNDigits(s string) (int, bool) {
+	v := 0
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		v = v*10 + int(c-'0')
+	}
+	return v, true
+}
+
 func daysIn(year, month int) int {
-	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	switch month {
+	case 2:
+		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
+			return 29
+		}
+		return 28
+	case 4, 6, 9, 11:
+		return 30
+	default:
+		return 31
+	}
 }
 
 // ValueKey is the key SQL backends store for a value: SHA-256 of its UTF-8
@@ -322,31 +403,35 @@ func (m *Memory) Find(q artifact.Query) (artifact.Page, error) {
 	if c.After >= int64(len(m.ids)) {
 		return page, nil // also keeps After+1 below from overflowing
 	}
-	var candidates []int64
+	var last int64
 	if len(c.Where) == 0 {
 		for p := c.After + 1; p <= int64(len(m.ids)); p++ {
-			candidates = append(candidates, p)
+			if !m.matches(p, c) {
+				continue
+			}
+			if len(page.IDs) == c.Limit {
+				page.Next = Cursor(last)
+				break
+			}
+			page.IDs = append(page.IDs, m.ids[p-1])
+			last = p
 		}
-	} else {
-		all := m.values[c.Where[0].Path][c.Where[0].Value]
-		start, _ := slices.BinarySearch(all, c.After+1)
-		candidates = all[start:]
+		return page, nil
 	}
-	for _, p := range candidates {
+	all := m.values[c.Where[0].Path][c.Where[0].Value]
+	start, _ := slices.BinarySearch(all, c.After+1)
+	for _, p := range all[start:] {
 		if !m.matches(p, c) {
 			continue
 		}
 		if len(page.IDs) == c.Limit {
-			page.Next = Cursor(lastPosition(m, page))
+			page.Next = Cursor(last)
 			break
 		}
 		page.IDs = append(page.IDs, m.ids[p-1])
+		last = p
 	}
 	return page, nil
-}
-
-func lastPosition(m *Memory, page artifact.Page) int64 {
-	return m.position[page.IDs[len(page.IDs)-1]]
 }
 
 func (m *Memory) matches(p int64, c Checked) bool {

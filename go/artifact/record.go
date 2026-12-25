@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 
@@ -155,7 +154,8 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		}
 		return map[string]ArtifactVerification{}, nil
 	}
-	if err := verifyCapsuleBytes(record); err != nil {
+	capsule, err := verifyCapsuleBytes(record)
+	if err != nil {
 		return nil, err
 	}
 	if o.storedKeys && !record.Class.IsZero() &&
@@ -166,10 +166,6 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		if err := verifySigner(record, trusted, o); err != nil {
 			return nil, err
 		}
-	}
-	capsule, err := emit.DecodePayload(record.Capsule)
-	if err != nil {
-		return nil, err
 	}
 	results := make(map[string]ArtifactVerification, len(record.Artifacts))
 	for _, a := range record.Artifacts {
@@ -299,18 +295,25 @@ const PaddingRecordType = "padding"
 // the local-only signature and key_id, as AAC's padding vectors pin it.
 var paddingMembers = map[string]bool{"capsule_id": true, "record_type": true, "epistemic_type": true, "store_nonce": true}
 
-// verifyCapsuleBytes authenticates the stored Capsule bytes: an AAC format-4
-// Capsule through Class 1, or, for a capsule record, a padding record through
-// its closed shape. Either way the computed ID must equal the record's.
-func verifyCapsuleBytes(record Record) error {
-	if decoded, err := emit.DecodePayload(record.Capsule); err == nil && record.Class.IsZero() && decoded["record_type"] == PaddingRecordType {
-		return verifyPadding(record.CapsuleID, decoded)
+// verifyCapsuleBytes decodes and authenticates the stored Capsule bytes: an AAC
+// format-4 Capsule through Class 1, or, for a capsule record, a padding record
+// through its closed shape. Either way the computed ID must equal the record's.
+func verifyCapsuleBytes(record Record) (map[string]any, error) {
+	decoded, err := emit.DecodePayload(record.Capsule)
+	if err != nil {
+		return nil, fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
+	}
+	if record.Class.IsZero() && decoded["record_type"] == PaddingRecordType {
+		if err := verifyPadding(record.CapsuleID, decoded); err != nil {
+			return nil, err
+		}
+		return decoded, nil
 	}
 	v, err := emit.VerifyCapsule(record.Capsule)
 	if err != nil || !v.OK || v.CapsuleID == nil || *v.CapsuleID != record.CapsuleID {
-		return fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
 	}
-	return nil
+	return decoded, nil
 }
 
 // verifyPadding checks a padding record: exactly its four members,
@@ -342,21 +345,29 @@ func verifyPadding(id string, padding map[string]any) error {
 }
 
 func digestAt(capsule map[string]any, field DigestField) (string, error) {
+	var leafMap map[string]any
+	var leafKey string
 	switch field {
-	case PayloadDigest, AgentOutputDigest, EffectRequestDigest, EffectResponseDigest:
+	case PayloadDigest:
+		ma, _ := capsule["model_attestation"].(map[string]any)
+		leafMap, _ = ma["compute_attestation"].(map[string]any)
+		leafKey = "agent_input_digest"
+	case AgentOutputDigest:
+		ma, _ := capsule["model_attestation"].(map[string]any)
+		leafMap, _ = ma["compute_attestation"].(map[string]any)
+		leafKey = "agent_output_digest"
+	case EffectRequestDigest:
+		leafMap, _ = capsule["effect"].(map[string]any)
+		leafKey = "request_digest"
+	case EffectResponseDigest:
+		leafMap, _ = capsule["effect"].(map[string]any)
+		leafKey = "response_digest"
 	default:
 		return "", fmt.Errorf("%w: unsupported digest field %s", ErrInvalid, field)
 	}
-	var value any = capsule
-	for _, key := range strings.Split(string(field), ".") {
-		obj, ok := value.(map[string]any)
-		if !ok {
-			return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
-		}
-		value, ok = obj[key]
-		if !ok {
-			return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
-		}
+	value, exists := leafMap[leafKey]
+	if !exists {
+		return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
 	}
 	digest, ok := value.(string)
 	if !ok || !idPattern.MatchString(digest) {
