@@ -68,9 +68,9 @@ pip install capsule-evidence
 python examples/mcp-capsule/demo.py --no-anchor
 ```
 
-The demo needs no MCP SDK, so this runs on Python 3.9 or later. To wrap your own
-server's tools, install `capsule-evidence[mcp]`, which needs Python 3.10 or
-later because the `mcp` package does.
+Neither the demo nor the adapter needs the MCP SDK, so this runs on Python 3.9
+or later. `capsule-evidence[mcp]` only installs the SDK alongside, for a server
+that does not have it yet; the SDK needs Python 3.10 or later.
 
 You'll watch it decorate a tool and seal a record per call, capture the tool
 manifest so each record carries `ext.mcp.toolset_digest`, then swap a tool's
