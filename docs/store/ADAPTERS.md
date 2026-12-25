@@ -95,6 +95,47 @@ check the requirement does not rest on never counts for or against it. In
 particular, the `NOT_PRESENT` of an object that has no native signature never
 counts against a requirement that does not rest on that signature.
 
+## UCP: checking a checkout before payment
+
+`capsulectl verify ucp-checkout` runs the UCP checks on a checkout that is waiting for payment and
+answers in one of three ways, each with its own exit status. It reads only the files you give,
+makes no network call and needs no capsulectl profile or store.
+
+```sh
+capsulectl verify ucp-checkout --checkout checkout.json --seller https://shop.example \
+  --seller-profile profile.json --seller-profile-origin https://shop.example \
+  --records records.json --terms-files terms.json
+```
+
+`--records` is a JSON object `{uri: capsule}` of the records you fetched for the checkout's
+references, and `--terms-files` one `{document_uri: terms file}`.
+
+| Answer | Exit | When |
+|---|---|---|
+| `valid` | 0 | every required check passed |
+| `not_valid` | 9 | a check failed, or the checkout's `expires_at` has passed |
+| `could_not_tell` | 10 | nothing failed, but something required is missing or was not checked |
+
+An input the command cannot read exits 2. Pay only on `valid`.
+
+**Required:** the checkout's schema and status `ready_for_complete`; the seller's
+`ap2.merchant_authorization` and its signature; the evidence link's member and the seller's
+profile; and the terms record, resolved, signed by a record key of that profile, standing or citing
+the profile's standing terms, with its terms file. The seller's `ucp.status`, when stated, must be `success`. AP2 is optional
+in UCP: a checkout without it is `could_not_tell`, and the reason says whether the seller does not
+offer it or left the signature out. A checkout that states no `expires_at` can be valid, and the
+output says that no expiry was stated.
+
+**What `valid` covers:** the checkout is signed with a key, and its records with record keys, of
+the profile you retained for this seller, and they match it. It does not say that the seller is
+honest or will deliver. The output is one JSON object: `verdict`, `covers`, `checked_at`,
+`expires_at` or `expiry`, `reasons` and `properties` (the adapter's check results).
+
+An AP2 mandate is not checked here.
+
+In Go the same answer is `ucp.Judge(checkout, policy)`, with `policy.Now` as the time it is judged
+at.
+
 ## x402
 
 The adapter implements the x402 adapter declaration v0 (`agent-action-capsule`

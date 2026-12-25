@@ -1,0 +1,161 @@
+{
+  "https://shop.example/records/deal-7f3a1c-adj_1.json": {
+    "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+    "format_version": "4",
+    "canonicalization_id": "jcs",
+    "action_id": "deal-7f3a1c-adj_1",
+    "action_type": "fyi",
+    "operator": "shop.example",
+    "developer": "shop.example/orders@1",
+    "timestamp": "2026-12-05T09:00:05Z",
+    "assurance": {
+      "effect_mode": "confirmed",
+      "attestation_mode": "self_attested",
+      "ledger_mode": "standalone"
+    },
+    "disposition": {
+      "verdict_class": "executed",
+      "decision": "accept",
+      "approver": "policy",
+      "human_disposed": false
+    },
+    "effect": {
+      "status": "confirmed",
+      "effect_attestation": "runtime_claimed",
+      "type": "commerce.order_entry",
+      "external_ref": "deal-7f3a1c",
+      "response_digest": "6e0034c8170423575c1bad1b255bdc7166ea77b86c3412fc5496a7cf6a04b5f9"
+    },
+    "references": [
+      {
+        "type": "agent-action-capsule",
+        "digest_alg": "SHA-256",
+        "digest": "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7",
+        "citation_purpose": "acted_on"
+      }
+    ],
+    "capsule_id": "4e769c00059573415430ab856f0e28f5f18c34fe4c71132f9bf45bc16d215ba8",
+    "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a058204e769c00059573415430ab856f0e28f5f18c34fe4c71132f9bf45bc16d215ba8584095cddb1c9b1d5da318aea2f02e733c317a0d948687e8a51c26063faa9b8c96340d8fc93a503202acdfbfdc8b0aa39e26a29a521be81e9e7b3950fa0c635b9109",
+    "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
+  },
+  "https://shop.example/records/deal-7f3a1c-evt_2.json": {
+    "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+    "format_version": "4",
+    "canonicalization_id": "jcs",
+    "action_id": "deal-7f3a1c-evt_2",
+    "action_type": "fyi",
+    "operator": "shop.example",
+    "developer": "shop.example/orders@1",
+    "timestamp": "2026-12-03T15:00:05Z",
+    "assurance": {
+      "effect_mode": "confirmed",
+      "attestation_mode": "self_attested",
+      "ledger_mode": "standalone"
+    },
+    "disposition": {
+      "verdict_class": "executed",
+      "decision": "accept",
+      "approver": "policy",
+      "human_disposed": false
+    },
+    "effect": {
+      "status": "confirmed",
+      "effect_attestation": "runtime_claimed",
+      "type": "commerce.order_entry",
+      "external_ref": "deal-7f3a1c",
+      "response_digest": "fb654c6d09f5ddd53f077b350ed6201f856f0db018dc421b19fc16335e265797"
+    },
+    "references": [
+      {
+        "type": "agent-action-capsule",
+        "digest_alg": "SHA-256",
+        "digest": "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7",
+        "citation_purpose": "acted_on"
+      }
+    ],
+    "capsule_id": "481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0",
+    "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a05820481bccd5549e81029ee775768c1b691a837f6cf960120bdc0c36f586c735d4b0584018ef8c1ea966043209fe55d060d7ad0fe3acebbf3803e69251df677d8b8a8cbd31482fb59309684a9035c6c29e0f28bbda37f80033ba3c3897ebd4e871f6170a",
+    "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
+  },
+  "https://shop.example/records/deal-7f3a1c.json": {
+    "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+    "format_version": "4",
+    "canonicalization_id": "jcs",
+    "action_id": "deal-7f3a1c",
+    "action_type": "fyi",
+    "operator": "shop.example",
+    "developer": "shop.example/orders@1",
+    "timestamp": "2026-12-01T10:00:00Z",
+    "assurance": {
+      "effect_mode": "confirmed",
+      "attestation_mode": "self_attested",
+      "ledger_mode": "standalone"
+    },
+    "disposition": {
+      "verdict_class": "executed",
+      "decision": "accept",
+      "approver": "policy",
+      "human_disposed": false
+    },
+    "effect": {
+      "status": "confirmed",
+      "effect_attestation": "runtime_claimed",
+      "type": "commerce.deal",
+      "external_ref": "deal-7f3a1c",
+      "response_digest": "4126cee140c395839f76313f0d45d8814e371d030ea09312c85a064ba1eca526"
+    },
+    "references": [
+      {
+        "type": "agent-action-capsule",
+        "digest_alg": "SHA-256",
+        "digest": "499017caa044643552a83fc01ce8622cef094a95642373205f705ca378fdec40",
+        "citation_purpose": "acted_on"
+      },
+      {
+        "type": "ucp.checkout",
+        "digest_alg": "SHA-256",
+        "digest": "4126cee140c395839f76313f0d45d8814e371d030ea09312c85a064ba1eca526",
+        "citation_purpose": "acted_on"
+      },
+      {
+        "type": "ap2.checkout_mandate",
+        "digest_alg": "SHA-256",
+        "digest": "b3784c895cc888580b734bdf86d85107825995d13a5f1389894b88239d7c770c",
+        "citation_purpose": "acted_on"
+      }
+    ],
+    "capsule_id": "8238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb7",
+    "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a058208238aa4e5949478d9edfa9c1966a7795c2a7087eebd3d53cccba6d93ef96ecb758403814bfe66c84113da5ba36b1b1d9567031dba57d7ed062efe9d19c005e727d03d13152963aac66c753f2d6f82665934839a7132460d6beaf204833220d120206",
+    "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
+  },
+  "https://shop.example/records/terms-standing.json": {
+    "spec_version": "draft-mih-scitt-agent-action-capsule-05",
+    "format_version": "4",
+    "canonicalization_id": "jcs",
+    "action_id": "terms-standing",
+    "action_type": "fyi",
+    "operator": "shop.example",
+    "developer": "shop.example/orders@1",
+    "timestamp": "2026-11-01T00:00:00Z",
+    "assurance": {
+      "effect_mode": "confirmed",
+      "attestation_mode": "self_attested",
+      "ledger_mode": "standalone"
+    },
+    "disposition": {
+      "verdict_class": "executed",
+      "decision": "accept",
+      "approver": "policy",
+      "human_disposed": false
+    },
+    "effect": {
+      "status": "confirmed",
+      "effect_attestation": "runtime_claimed",
+      "type": "commerce.terms",
+      "response_digest": "668083e3194dc8593fb687447fa5ddfafaf0d09821757b50de6c95b81b3d96b5"
+    },
+    "capsule_id": "499017caa044643552a83fc01ce8622cef094a95642373205f705ca378fdec40",
+    "signature": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d69640458200f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e0127a05820499017caa044643552a83fc01ce8622cef094a95642373205f705ca378fdec4058407b4756ab9451bea05b55d19e9c120a6e74b0aba49e8fef1237d815396269e635d548f327656e63ce09450608a1e7bd672488b68b5ca88091e33b291cdd0f130b",
+    "key_id": "0f39db546354f256c992c7ca54b72073893b8153f9635aa8b2c4a39075fa567e"
+  }
+}

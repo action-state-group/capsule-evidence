@@ -490,6 +490,10 @@ func ExitCode(err error) int {
 		return exit.Code
 	case errors.Is(err, ErrInput):
 		return 2
+	case errors.Is(err, errCheckoutNotValid):
+		return 9
+	case errors.Is(err, errCheckoutUncertain):
+		return 10
 	case errors.Is(err, ErrPartial), errors.Is(err, errInstalledNotDurable):
 		return 3
 	case errors.Is(err, ErrPending):
@@ -778,6 +782,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	verify.Flags().String("outcome-policy", "", "With --history on a personal_history_outcome/1 file: a JSON file holding your outcome policy: {predicate_table, outcome_roles:{counterparty,judge}, outcome_requirements:[{id,predicate,sources}]}; without it no claim counts")
 	verify.Flags().String("anchor-witness-policy", "", "With --history and --receipt, on the same files as --receipt: the witness policy you accept, JSON {\"witnesses\":[{\"name\",\"keys\":[hex DER SubjectPublicKeyInfo]}]}; without it no receipt can pass")
 	root.AddCommand(NarrateByOutcome(verify, verifyNarration))
+	verify.AddCommand(verifyUCPCheckoutCommand())
 	publish := &cobra.Command{Use: "publish", Short: "Seal, persist artifacts, and append to CLL", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) (err error) {
 		p, e := Selected(c)
 		if e != nil {

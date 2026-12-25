@@ -37,7 +37,11 @@ const (
 	Validator = "github.com/santhosh-tekuri/jsonschema/v6 v6.0.3, draft 2020-12, format as annotation (the 2020-12 default), Go regexp, no network loader"
 )
 
-//go:embed schema/v2026-08-25
+// The files SHA256SUMS lists and SHA256SUMS itself, not the directory: its
+// LICENSE is notice text, which a binary that links this adapter does not hold
+// (capsulectl's core carries none of its dependencies' either).
+//
+//go:embed schema/v2026-08-25/SHA256SUMS schema/v2026-08-25/*.json schema/v2026-08-25/*/*.json schema/v2026-08-25/*/*/*.json
 var schemaFS embed.FS
 
 var (
