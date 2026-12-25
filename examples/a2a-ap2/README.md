@@ -12,7 +12,6 @@ AP2 (Agent Payments Protocol) and AAC do not overlap — they compose:
 |-------|----------|----------------|
 | Authorization | AP2 CartMandate | Caller permitted this payment |
 | Neutral record | AAC capsule | Callee sealed what actually happened |
-| Independent proof | SCITT receipt | Third-party log the capsule was registered |
 
 The capsule is the bridge: `agent_input_digest` binds the mandate ("may"),
 `response_digest` binds the outcome ("did"). Neither carries raw content — only
@@ -25,14 +24,13 @@ digests leave the process.
 2. Seals a `dispatched` capsule immediately (before payment completes)
 3. Executes the payment (Stripe or sandbox)
 4. Seals a `confirmed` capsule chained to the dispatched one
-5. Both capsules anchored to the live SCITT transparency log
 
 **Scenario B — refusal:**
 1. Callee receives A2A Task with AP2 CartMandate (mandate over agent spend limit)
 2. Seals a `planned` capsule — `effect.status: "planned"` is the invariant that the
    payment was **never dispatched**
 3. Payment never reaches Stripe
-4. Refusal capsule anchored — the verifiable record that this was attempted and blocked
+4. The refusal capsule is the record that this was attempted and blocked
 
 ## Quick start
 
@@ -43,6 +41,10 @@ python run_example.py
 ```
 
 No API keys needed — runs in sandbox mode by default (`DRY_RUN=1`).
+
+By default the example sends nothing to a transparency log or a witness: its records are
+signed and kept in a local ledger. Checkpoints and witnesses, which let a third
+party date a ledger, are described in [checkpoint.md](../../docs/checkpoint.md).
 
 Real Stripe:
 ```bash
@@ -79,9 +81,6 @@ A2A Task state
 capsule-evidence verify --store /path/to/a2a-ap2-ledger
 # second check: contents only, no signatures or checkpoints
 agent-action-capsule verify --store /path/to/a2a-ap2-ledger
-
-# Verify a single capsule_id against the live anchor
-curl https://anchor.agentactioncapsule.org/v1/inclusion/<capsule_id>
 ```
 
 The boundary-seal example's positive and negative controls, and why its
