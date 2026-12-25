@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-
-	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
 
 // The MCP and A2A entries of Shelf.Receive: the carriage of the record push
@@ -110,79 +108,29 @@ func (s *Shelf) PushMCP(serverVersion string) *PushMCPServer {
 // never an answer. A push the receiver could not complete for a reason of
 // its own gets an internal error and no answer (RP §2.3 rule 4).
 func (p *PushMCPServer) Handle(ctx context.Context, message []byte) []byte {
-	if len(message) > p.shelf.pushMaxMessage() {
-		return mcpError(nil, mcpInvalidRequest, "message too large", nil)
-	}
-	root, err := evidencerequest.DecodeJSON(message)
-	if err != nil {
-		return mcpError(nil, mcpParseError, "parse error", nil)
-	}
-	msg, ok := root.(map[string]any)
-	if !ok {
-		return mcpError(nil, mcpInvalidRequest, "not a JSON-RPC request object", nil)
-	}
-	rawID, hasID := msg["id"]
-	method, isMethod := msg["method"].(string)
-	if !hasID && isMethod {
-		return nil
-	}
-	id, ok := mcpRequestID(rawID)
-	if !ok || msg["jsonrpc"] != "2.0" || !isMethod {
-		return mcpError(nil, mcpInvalidRequest, "invalid JSON-RPC request", nil)
-	}
-	params := map[string]any{}
-	if v, present := msg["params"]; present {
-		if params, ok = v.(map[string]any); !ok {
-			return mcpError(id, mcpInvalidParams, "params is not an object", nil)
+	return handleMCP(message, p.shelf.pushMaxMessage(), p.serverInfo, func() []any {
+		return []any{pushTool}
+	}, func(id any, params map[string]any) []byte {
+		if name, _ := params["name"].(string); name != MCPToolRecordPush {
+			return mcpError(id, mcpInvalidParams, "unknown tool", nil)
 		}
-	}
-	if method == "server/discover" {
-		return p.result(id, map[string]any{
-			"supportedVersions": []any{MCPProtocolVersion},
-			"capabilities":      map[string]any{"tools": map[string]any{"listChanged": false}},
-			"ttlMs":             mcpListTTL,
-			"cacheScope":        "public",
-		})
-	}
-	if method != "tools/list" && method != "tools/call" {
-		return mcpError(id, mcpMethodNotFound, "method not found", nil)
-	}
-	meta, _ := params["_meta"].(map[string]any)
-	version, versioned := meta[mcpMetaProtocolVersion].(string)
-	if _, declared := meta[mcpMetaClientCapabilities].(map[string]any); !versioned || !declared {
-		return mcpError(id, mcpInvalidParams, "_meta lacks the protocol version or client capabilities", nil)
-	}
-	if version != MCPProtocolVersion {
-		return mcpError(id, mcpUnsupportedProtocolVersion, "unsupported protocol version",
-			map[string]any{"supported": []any{MCPProtocolVersion}, "requested": version})
-	}
-	if method == "tools/list" {
-		return p.result(id, map[string]any{"tools": []any{pushTool}, "ttlMs": mcpListTTL, "cacheScope": "public"})
-	}
-	if name, _ := params["name"].(string); name != MCPToolRecordPush {
-		return mcpError(id, mcpInvalidParams, "unknown tool", nil)
-	}
-	arguments := map[string]any{}
-	if a, present := params["arguments"]; present {
-		if arguments, ok = a.(map[string]any); !ok {
-			return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
+		arguments := map[string]any{}
+		if a, present := params["arguments"]; present {
+			var ok bool
+			if arguments, ok = a.(map[string]any); !ok {
+				return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
+			}
 		}
-	}
-	push, ok := readPush(arguments)
-	if !ok {
-		return mcpError(id, mcpInvalidParams, "arguments do not match the record_push input schema", nil)
-	}
-	answer, err := p.shelf.pushAnswer(ctx, push)
-	if err != nil {
-		return mcpError(id, mcpInternalError, "internal error", nil)
-	}
-	return p.result(id, map[string]any{"content": []any{}, "isError": false, "structuredContent": answer})
-}
-
-func (p *PushMCPServer) result(id any, result map[string]any) []byte {
-	result["resultType"] = "complete"
-	result["_meta"] = map[string]any{mcpMetaServerInfo: p.serverInfo}
-	return mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
+		pushed, ok := readPush(arguments)
+		if !ok {
+			return mcpError(id, mcpInvalidParams, "arguments do not match the record_push input schema", nil)
+		}
+		answer, err := p.shelf.pushAnswer(ctx, pushed)
+		if err != nil {
+			return mcpError(id, mcpInternalError, "internal error", nil)
+		}
+		return mcpResult(p.serverInfo, id, map[string]any{"content": []any{}, "isError": false, "structuredContent": answer})
+	})
 }
 
 // push is a decoded push object (RP §2.1): the octets of each part pushed.

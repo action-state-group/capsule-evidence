@@ -14,8 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
 
 // The A2A carriage of the exchange (profile §11.4.4), over A2A 1.0 in its
@@ -216,25 +214,12 @@ type a2aHandler struct {
 }
 
 func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
-	if len(req.Body) > h.maxMessage {
-		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "message too large", nil)}
-	}
-	root, err := evidencerequest.DecodeJSON(req.Body)
-	if err != nil {
-		return A2AResponse{Body: mcpError(nil, mcpParseError, "parse error", nil)}
-	}
-	msg, ok := root.(map[string]any)
-	if !ok {
-		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "not a JSON-RPC request object", nil)}
-	}
-	rawID, hasID := msg["id"]
-	method, isMethod := msg["method"].(string)
-	if !hasID && isMethod {
+	id, method, msg, errReply, notify := decodeJSONRPC(req.Body, h.maxMessage)
+	if notify {
 		return A2AResponse{} // a notification: never answered
 	}
-	id, ok := mcpRequestID(rawID)
-	if !ok || msg["jsonrpc"] != "2.0" || !isMethod {
-		return A2AResponse{Body: mcpError(nil, mcpInvalidRequest, "invalid JSON-RPC request", nil)}
+	if errReply != nil {
+		return A2AResponse{Body: errReply}
 	}
 	fail := func(code int, message string, data any) A2AResponse {
 		return A2AResponse{Body: mcpError(id, code, message, data)}
@@ -247,6 +232,7 @@ func handleA2A(req A2ARequest, h a2aHandler) A2AResponse {
 	}
 	params := map[string]any{}
 	if p, present := msg["params"]; present {
+		var ok bool
 		if params, ok = p.(map[string]any); !ok {
 			return fail(mcpInvalidParams, "params is not an object", nil)
 		}
