@@ -31,9 +31,9 @@ section 1). Releases from this repository are numbered on from them and carry
 the new identity.
 
 **Which release is the latest capsulectl.** The other packages of this
-repository publish GitHub releases too, so GitHub's "latest release" of this
-repository is not necessarily a capsulectl release, and no capsulectl release is
-marked latest. An installer or a mirror picks the newest full (no hyphen)
+repository publish GitHub releases too, without the Latest mark; a capsulectl
+release is published with it. The mark is what readers see and follows the last
+release published, so an older version line released later takes it. An installer or a mirror picks the newest full (no hyphen)
 published release whose tag starts `capsulectl/v`, by version order, and
 downloads it by that full tag:
 
@@ -149,7 +149,7 @@ reviewer approves it. Nothing is built or published before that.
    for byte.
 7. **Confirm the release on GitHub Releases.** For a full release, the
    command under "Which release is the latest capsulectl" above names the new
-   tag (no capsulectl release is marked latest).
+   tag, and the release is marked Latest.
    Each plugin release is published and verified as step 4 does. Leave every older
    file untouched; a published version is frozen.
 8. **A website's install page follows; it does not gate the release.** It

@@ -71,6 +71,11 @@ class ReleaseTagStepTests(unittest.TestCase):
                     self.assertIn("--latest=false", call)
                     self.assertEqual("--prerelease" in call, version.endswith("rc.1"))
 
+    def test_the_capsulectl_release_takes_latest(self):
+        workflow = (ROOT / ".github/workflows/capsulectl-release.yml").read_text()
+        self.assertIn("flags=(--prerelease=false --latest=true)", workflow)
+        self.assertNotIn("--latest=false", workflow)
+
     def test_an_existing_release_is_not_created_again(self):
         self.assertEqual(self.run_step(["crates/capsule-emit"], "9.9.9", view="0"), [])
 

@@ -134,10 +134,10 @@ jobs:
           cp "$BUNDLE" "dist/capsulectl-$VERSION.sigstore.json"
           (cd dist && sha256sum "capsulectl-$VERSION.sigstore.json" >> SHA256SUMS)
       - name: Publish GitHub release
-        # No capsulectl release is ever marked the repository's latest release:
-        # the other packages of this repository publish GitHub releases too, so
-        # "latest" does not mean the latest capsulectl. Installers pick the
-        # newest full capsulectl/v* release by tag (capsulectl/docs/RELEASING.md).
+        # A capsulectl release is marked the repository's latest release, and no
+        # other package's is (tag-release.yml). The mark is for readers:
+        # installers pick the newest full capsulectl/v* release by tag
+        # (capsulectl/docs/RELEASING.md).
         # gh creates the release as a draft, uploads, then publishes, which
         # immutable releases allow. A draft left by a run that died mid-upload
         # is finished here, holding exactly this build's files; a published
@@ -146,7 +146,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          flags=(--prerelease=false --latest=false)
+          flags=(--prerelease=false --latest=true)
           if draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)"; then
             if [ "$draft" != true ]; then
               echo "release $TAG is already published and cannot change: cut the next version"
