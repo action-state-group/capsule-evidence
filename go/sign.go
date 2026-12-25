@@ -230,20 +230,17 @@ func Seal(input SealInput) (Result, error) {
 		}
 		built, err = BuildComposition(capsule, input.Members...)
 	} else {
-		compute := &ComputeAttestation{
-			Runtime: input.Runtime,
-		}
-		var digestErr error
+		compute := &ComputeAttestation{Runtime: input.Runtime}
 		if !isAbsentJSONValue(input.Payload) {
-			compute.AgentInputDigest, digestErr = DigestJSON(input.Payload)
-			if digestErr != nil {
-				return Result{}, fmt.Errorf("digest agent input: %w", digestErr)
+			compute.AgentInputDigest, err = DigestJSON(input.Payload)
+			if err != nil {
+				return Result{}, fmt.Errorf("digest agent input: %w", err)
 			}
 		}
 		if !isAbsentJSONValue(input.AgentOutput) {
-			compute.AgentOutputDigest, digestErr = DigestJSON(input.AgentOutput)
-			if digestErr != nil {
-				return Result{}, fmt.Errorf("digest agent output: %w", digestErr)
+			compute.AgentOutputDigest, err = DigestJSON(input.AgentOutput)
+			if err != nil {
+				return Result{}, fmt.Errorf("digest agent output: %w", err)
 			}
 		}
 		if hasComputeAttestation(compute) {
@@ -268,11 +265,9 @@ func isAbsentJSONValue(value any) bool {
 	if value == nil {
 		return true
 	}
-	reflected := reflect.ValueOf(value)
-	switch reflected.Kind() {
+	switch reflected := reflect.ValueOf(value); reflected.Kind() {
 	case reflect.Map, reflect.Pointer, reflect.Slice:
 		return reflected.IsNil()
-	default:
-		return false
 	}
+	return false
 }
