@@ -293,16 +293,12 @@ func verifyStandardHistory(c *cobra.Command, derivation string, raw []byte, hold
 	if err != nil {
 		return r, InputError("--history reply: " + err.Error())
 	}
-	v, err := evidencerequest.NewVerifier(evidencerequest.TrustPolicy{ResponderKeys: holderKeys},
-		evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
+	v, err := serviceVerifier(holderKeys)
 	if err != nil {
 		return r, err
 	}
 	res, err := v.Verify([]evidencerequest.Exchange{{Request: req, Replies: []evidencerequest.Message{rep}}}, evidencerequest.VerifyOptions{})
-	if errors.Is(err, evidencerequest.ErrInvalid) {
-		return r, InputError("--history holds a request that is not an evidence request map")
-	}
-	if err != nil {
+	if err := historyEvalError(err); err != nil {
 		return r, err
 	}
 	reply := res.Exchanges[0].Replies[0]
@@ -310,11 +306,8 @@ func verifyStandardHistory(c *cobra.Command, derivation string, raw []byte, hold
 		r.Verdict, r.Reason = "NOT_ACCEPTED", fmt.Sprintf("the reply is a %s, not an envelope", reply.MessageType)
 		return r, nil
 	}
-	r.Envelope = map[string]string{}
+	r.Envelope = envelopeStatuses(reply)
 	accepted := true
-	for _, p := range reply.Properties {
-		r.Envelope[p.Property] = p.Status
-	}
 	for _, p := range envelopeMustPass {
 		if reply.Status(p) != evidencerequest.StatusPass {
 			accepted = false
@@ -357,10 +350,7 @@ func verifyStandardHistory(c *cobra.Command, derivation string, raw []byte, hold
 	digest, _ := anchor["digest"].(string)
 	w := anchorWitnessed(digest, receipts, policy)
 	r.AnchorWitnessed = &w
-	r.Verdict = "NOT_ACCEPTED"
-	if accepted {
-		r.Verdict = "ACCEPTED"
-	}
+	r.Verdict = acceptedVerdict(accepted)
 	return r, nil
 }
 
