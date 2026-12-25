@@ -283,18 +283,20 @@ class BilateralHandshake:
     """In-memory bilateral attestation handshake state machine.
 
     Bring-your-own verifier: ``verify_fn(org_id, payload_bytes, sig) -> bool``.
-    For a demo without real key infrastructure, pass ``no_op_verifier``
-    (all signatures accepted) or ``dict_verifier(keys)`` (HMAC demo).
+    It is required: there is no default, so which signatures are accepted is
+    always the caller's choice. For a demo without real key infrastructure,
+    pass ``dict_verifier(keys)`` (HMAC demo), or ``no_op_verifier`` (every
+    signature accepted; tests only).
     For production, plug in an Ed25519 or ECDSA verifier backed by your
     org's key registry.
 
-    If ``responder_org`` is None or the verifier cannot resolve its key,
-    the handshake degrades to ONE_SIDED (requesting org still holds a
-    verifiable proof of what it requested).  Degradation is recorded, never
-    silent.
+    If ``responder_org`` is None the handshake is ONE_SIDED (the requesting
+    org still holds a verifiable proof of what it requested).  The state is
+    recorded, never silent.  A signature the verifier refuses raises
+    ``InvalidSignature``.
     """
 
-    def __init__(self, verify_fn: VerifyFn = no_op_verifier) -> None:
+    def __init__(self, verify_fn: VerifyFn) -> None:
         self._verify_fn = verify_fn
         self._records: dict[str, BilateralRecord] = {}
         self._lock = threading.Lock()
@@ -313,9 +315,9 @@ class BilateralHandshake:
         """A signs the request.
 
         Verifies A's signature against the canonical request payload, then
-        records the handshake.  If ``responder_org`` is None or the verifier
-        returns False for a probe payload, degrades to ONE_SIDED.  Returns
-        the record; use :meth:`id_of` to get the assigned handshake_id.
+        records the handshake.  If ``responder_org`` is None the state is
+        ONE_SIDED.  Returns the record; its ``handshake_id`` names the
+        handshake in later calls.
         """
         payload = request_payload(requester_org, responder_org, action_digest)
         self._verify(requester_org, payload, request_sig)
