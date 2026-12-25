@@ -1,0 +1,7 @@
+### Changed, breaking (capsulectl): a new log gets the `mmr-profile-01` leaf
+
+`capsulectl cll checkpoint create` now writes the `mmr-profile-01` leaf to a new log. A log that already has a `cll-02` leaf keeps it, and `cll verify --proof` accepts a proof from either.
+
+Update every program that reads or writes a shared log together: an earlier capsulectl cannot open (MySQL, PostgreSQL) or write (JSONL, SQLite) a new log.
+
+An earlier capsulectl (checked with v0.1.27) on such a log prints only `capsulectl: operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)`: on a JSONL log from every command that reads or writes it, on a SQLite log from `cll checkpoint create`. On SQLite it can still append records; the newer capsulectl signs them at its next checkpoint.

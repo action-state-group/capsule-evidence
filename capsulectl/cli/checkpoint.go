@@ -1169,7 +1169,7 @@ func addCheckpointCommands(logs *cobra.Command) {
 			if e != nil {
 				return e
 			}
-			if !mmr.VerifyHexInclusion(root, r.MMRSize, proof.InclusionProof.LeafIndex, proof.CapsuleID, *proof.InclusionProof) {
+			if !includedInEitherLeafFormat(root, r.MMRSize, proof.CapsuleID, *proof.InclusionProof) {
 				return errors.New("invalid inclusion proof")
 			}
 			checks["inclusion"] = "passed"
@@ -1358,6 +1358,17 @@ func checkpointKey(p Profile) (ed25519.PrivateKey, error) {
 	return PrivateKey(p.Checkpoint.Signing)
 }
 
+// includedInEitherLeafFormat checks a proof under each leaf a log can have; a
+// proof and its checkpoint do not say which.
+func includedInEitherLeafFormat(root []byte, size uint64, capsuleID string, proof mmr.InclusionProof) bool {
+	for _, format := range []mmr.LeafFormat{mmr.LeafFormatMMR01, mmr.LeafFormatCLL02} {
+		if mmr.VerifyHexInclusionWithLeafFormat(format, root, size, proof.LeafIndex, capsuleID, proof) {
+			return true
+		}
+	}
+	return false
+}
+
 // cutCheckpointAt is cutCheckpoint with the time the checkpoint states.
 func CutCheckpointAt(ctx context.Context, p Profile, log cll.Backend, at time.Time) (*cll.CheckpointState, error) {
 	key, e := checkpointKey(p)
@@ -1376,6 +1387,9 @@ func CutCheckpointAt(ctx context.Context, p Profile, log cll.Backend, at time.Ti
 		return nil, e
 	}
 	config := checkpoint.DefaultRunnerConfig(p.LogID)
+	// The leaf of a new log, named so that a library bump cannot change it. A
+	// log with indexed entries keeps the leaf of its first one.
+	config.LeafFormat = mmr.LeafFormatMMR01
 	config.Cadence.CadenceEntries = 1
 	if service != "" {
 		config.WitnessIDs = []string{service}
