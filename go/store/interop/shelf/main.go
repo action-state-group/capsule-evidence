@@ -60,7 +60,7 @@ type lockHeld struct{ error }
 
 func run(args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("usage: shelf write|continue|migrate|recover|prune-state|prune-import|plant-tick|plant-migration|plant-migration-checkpointed|plant-fields|dump|handover|record-time|subject|hold|try DIR [ARG], or shelf verify-handover FILE")
+		return fmt.Errorf("usage: shelf write|continue|migrate|recover|prune-state|prune-import|plant-tick|plant-migration|plant-migration-checkpointed|plant-fields|dump|handover|record-time|subject|note-unverified|close-noted|hold|try DIR [ARG], or shelf verify-handover FILE")
 	}
 	ctx := context.Background()
 	dir := args[1]
@@ -70,6 +70,18 @@ func run(args []string) error {
 			return err
 		}
 		return shelfscript.Write(ctx, dir)
+	case "note-unverified":
+		id, err := shelfscript.NoteUnverified(ctx, dir)
+		if err != nil {
+			return err
+		}
+		fmt.Println(id)
+		return nil
+	case "close-noted":
+		if len(args) < 3 {
+			return fmt.Errorf("usage: shelf close-noted DIR ID")
+		}
+		return shelfscript.CloseNoted(ctx, dir, args[2])
 	case "continue":
 		return shelfscript.Continue(ctx, dir)
 	case "migrate":

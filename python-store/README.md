@@ -82,10 +82,15 @@ The records it seals:
 | `evidence_request` | `Book.request`, before sending | the request as sent, and the responder asked |
 | `evidence_response` | `Book.record_response` | the outcome (`artifact`, `refusal`, or a verified reply that failed a check), with the reply's octets as its payload |
 | `recorded_absence` | `Book.record_absence` | the profile's absence record (§6.4) |
+| `unverified_reply` | `Book.record_response`, once per open request | a reply arrived and did not verify: the request's digest, the reply's digest when it was read, the sender unknown |
+| `reply_failed_verification` | `Book.record_absence`, for a request with that note | the close of its window, in place of an absence |
 | `evidence_request_answered` | `Book.respond`, for an authenticated requester | what was answered, naming no requester; never served |
 
 A reply not signed under the pinned responder key for the request is
-refused and not recorded. Malformed and unauthenticated requests are
+refused and is not an outcome: the request stays open for the genuine answer.
+It is noted when it decodes cleanly to an object with `artifact_digest` or
+`reason`, or is over a carrier limit; anything else, such as an HTML error page,
+leaves no note. Malformed and unauthenticated requests are
 answered but never grow the log.
 
 ## The shelf

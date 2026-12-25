@@ -118,8 +118,14 @@ const (
 	RecordTypeRequestAnswered = "evidence_request_answered"
 	RecordTypeResponse        = "evidence_response"
 	RecordTypeAbsence         = "recorded_absence"
-	RecordTypeAcknowledgement = "acknowledgement"
-	RecordTypeRebuttal        = "rebuttal"
+	// RecordTypeUnverifiedReply notes that a reply to a request arrived and
+	// did not verify; the request stays open (UnverifiedReplyStatement).
+	RecordTypeUnverifiedReply = "unverified_reply"
+	// RecordTypeReplyUnverifiedClose closes a noted request whose waiting
+	// window ran out: a reply arrived but failed verification.
+	RecordTypeReplyUnverifiedClose = "reply_failed_verification"
+	RecordTypeAcknowledgement      = "acknowledgement"
+	RecordTypeRebuttal             = "rebuttal"
 )
 
 // RecordTypeEvidenceResult is a sealed Evidence Result v0. SealResult names

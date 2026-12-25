@@ -211,8 +211,9 @@ func TestUnsignedResponseCannotForecloseARequest(t *testing.T) {
 			t.Fatalf("junk reply %d was recorded (err=%v)", i, err)
 		}
 	}
-	if requester.Size() != before {
-		t.Fatal("an unauthenticated reply left a record behind")
+	// One note that a reply did not verify, and no outcome.
+	if requester.Size() != before+1 || requester.outcomeRecordedLocked(sent.RecordID) || !requester.replyNotedLocked(sent.RecordID) {
+		t.Fatal("unauthenticated replies must leave one note and no outcome")
 	}
 	real := respondAs(t, responder, sent.Message(), "requester")
 	recorded, err := requester.RecordResponse(ctx, sent.RecordID, real.Message, keys)
@@ -420,8 +421,8 @@ func TestForeignSignedArtifactIsRefusedNotRecorded(t *testing.T) {
 	if _, err := requester.RecordResponse(ctx, sent.RecordID, genuine.Message, ResponderKeys{}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("a reply was recorded with no pinned keys")
 	}
-	if requester.Size() != before {
-		t.Fatal("a refused reply left a record behind")
+	if requester.Size() != before+1 || requester.outcomeRecordedLocked(sent.RecordID) || !requester.replyNotedLocked(sent.RecordID) {
+		t.Fatal("a refused reply must leave one note and no outcome")
 	}
 	recorded, err := requester.RecordResponse(ctx, sent.RecordID, genuine.Message, keys)
 	if err != nil {

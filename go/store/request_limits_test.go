@@ -723,8 +723,9 @@ func TestARefusalOverTheReceiptLimitIsRefusedUnrecorded(t *testing.T) {
 	if _, err := requester.RecordResponse(ctx, sent.RecordID, withMember(t, honest.Message, WitnessReceiptsMember, receipts), keys); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "limit: witness receipts") {
 		t.Fatalf("got %v", err)
 	}
-	if len(requester.log) != before {
-		t.Fatal("a refused reply was recorded")
+	// Noted, with no outcome.
+	if len(requester.log) != before+1 || requester.outcomeRecordedLocked(sent.RecordID) || !requester.replyNotedLocked(sent.RecordID) {
+		t.Fatal("a refused reply must leave one note and no outcome")
 	}
 	if _, err := requester.RecordResponse(ctx, sent.RecordID, honest.Message, keys); err != nil {
 		t.Fatalf("the genuine refusal after: %v", err)

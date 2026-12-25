@@ -1115,6 +1115,16 @@ impl AskBook for ShelfBook {
         if recorded {
             return Ok(OutcomeSeal::AlreadyRecorded);
         }
+        // Chosen under the same lock: a noted request never closes as absent.
+        let noted = state
+            .records
+            .iter()
+            .any(|r| ask::is_note_of(&r.header, request_record_id));
+        if original.is_none() && noted {
+            let closure = ask::noted_closure(entry);
+            book_entry.record_type = closure.record_type;
+            book_entry.statement = closure.statement;
+        }
         match self.0.append_locked(&mut state, &book_entry) {
             Ok(record) => Ok(OutcomeSeal::Sealed(sealed_of(record))),
             Err(e) => match &state.pending {
@@ -1124,6 +1134,26 @@ impl AskBook for ShelfBook {
                 _ => Err(SealError(e.to_string())),
             },
         }
+    }
+
+    fn seal_note(&mut self, request_record_id: &str, entry: &ask::Entry) -> Result<(), SealError> {
+        let mut book_entry = BookEntry::new(&entry.record_type, entry.epistemic_type);
+        book_entry.links = entry.links.clone();
+        book_entry.statement = entry.statement.clone();
+        let mut state = self.0.lock();
+        self.0
+            .flush_pending(&mut state)
+            .map_err(|e| SealError(format!("the note was not stored: {e}")))?;
+        if state.records.iter().any(|r| {
+            ask::is_outcome_of(&r.header, request_record_id)
+                || ask::is_note_of(&r.header, request_record_id)
+        }) {
+            return Ok(());
+        }
+        self.0
+            .append_locked(&mut state, &book_entry)
+            .map(drop)
+            .map_err(|e| SealError(e.to_string()))
     }
 
     fn checkpoint(&mut self) -> Result<(), SealError> {

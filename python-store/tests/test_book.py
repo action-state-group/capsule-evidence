@@ -199,7 +199,8 @@ def test_a_reply_not_under_the_pinned_key_is_refused_and_not_recorded(clock, res
         q.record_response(sent.record_id, reply.message, eb.ResponderKeys(r.key_id, ""))
     with pytest.raises(eb.NotFoundError):
         q.record_response("d" * 64, reply.message, keys_of(r))
-    assert q.size() == size
+    # One note of the unverified reply, and no outcome.
+    assert q.size() == size + 1
 
 
 def test_record_absence(clock):

@@ -88,6 +88,21 @@ for continuer in go py rs; do
 done
 )
 
+echo "==> Note an unverified reply in one language and time the request out in another, in every pair"
+(
+langs="go py rs"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for noter in $langs; do
+  for closer in $langs; do
+    dir="$work/$noter-$closer"
+    id=$("$RUNNER_TEMP/shelf-$noter" note-unverified "$dir" < /dev/null)
+    "$RUNNER_TEMP/shelf-$closer" close-noted "$dir" "$id" < /dev/null
+    echo "noted by $noter, timed out by $closer: reply_failed_verification"
+  done
+done
+)
+
 echo "==> Run the subject phase on a shelf another language wrote, and compare, in every pair of languages"
 (
 langs="go py rs"

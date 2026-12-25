@@ -170,6 +170,12 @@ pub mod record_types {
     pub const RESPONSE: &str = "evidence_response";
     /// The requester's own record that nothing arrived in its window.
     pub const RECORDED_ABSENCE: &str = "recorded_absence";
+    /// A note that a reply to a request arrived and did not verify; the
+    /// request stays open.
+    pub const UNVERIFIED_REPLY: &str = "unverified_reply";
+    /// Closes a noted request whose waiting window ran out: a reply arrived
+    /// but failed verification. Never an absence.
+    pub const REPLY_FAILED_VERIFICATION: &str = "reply_failed_verification";
     /// A record carrying an `acknowledges` link to a counterparty's Close.
     pub const ACKNOWLEDGEMENT: &str = "acknowledgement";
     /// A record carrying a `rebuts` link to a counterparty's Close.

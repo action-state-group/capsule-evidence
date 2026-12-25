@@ -61,6 +61,11 @@ fn run(args: &[String]) -> Result<(), shelf::Error> {
             std::fs::create_dir_all(dir)?;
             shelf::write(dir)
         }
+        "note-unverified" => shelf::note_unverified(dir).map(|id| println!("{id}")),
+        "close-noted" => match args.get(2) {
+            Some(id) => shelf::close_noted(dir, id),
+            None => Err("usage: shelf close-noted DIR ID".into()),
+        },
         "continue" => shelf::continue_(dir),
         "migrate" => shelf::migrate(dir),
         "recover" => shelf::recover(dir),
