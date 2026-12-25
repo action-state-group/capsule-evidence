@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import runpy
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -73,3 +75,13 @@ def test_committed_receipt_pack_sample_has_no_confirmed_verdict_class():
     assert capsules
     _assert_registered(capsules)
     _confirmation(capsules)
+
+
+def test_committed_receipt_pack_sample_verifies_with_its_shipped_key():
+    out = subprocess.run(
+        [sys.executable, "-m", "capsule_evidence.cli", "verify", "--store", str(PACK / "sample_ledger.jsonl"),
+         "--public-key-file", str(PACK / "sample_signing_key.pub.pem")],
+        capture_output=True, text=True,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "\n2/2 VALID" in out.stdout
