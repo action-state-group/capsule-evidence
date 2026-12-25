@@ -67,6 +67,10 @@ func assertTrustedOnlyWith(t *testing.T, data []byte, keys []cosekey.Key, wrong 
 			}
 		}
 		assert.ElementsMatch(t, untrusted, named, who)
+		for _, finding := range untrusted {
+			id := strings.TrimPrefix(finding, FindingRecordSignerUntrusted+":")
+			assert.Contains(t, verified.Findings, "producer_signature_unchecked:"+id, who)
+		}
 	}
 }
 

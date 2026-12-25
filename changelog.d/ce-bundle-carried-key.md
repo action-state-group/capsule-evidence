@@ -4,4 +4,5 @@
   with no trusted key, or only others, is INCOMPLETE: `producer_trust` is
   withheld. `record_signers` gives each verified ML-DSA record's `key_source`
   (`caller` or `bundle`) and `producer_trust`. `go/store` `VerifyBundle` and `VerifyBundleWithKeys` accept
-  as before and name the record in `Findings` (`record_signer_untrusted:`).
+  as before and name the record in `Findings` (`producer_signature_unchecked:`,
+  as without the block, and `record_signer_untrusted:`).

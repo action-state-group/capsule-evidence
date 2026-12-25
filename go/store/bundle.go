@@ -756,7 +756,9 @@ type VerifiedBundle struct {
 	// "withheld", "unverified", ...). VerifyBundle refuses only "fail";
 	// FullyVerified reports whether all three passed. Record signatures are
 	// not one of them: an unsigned or unresolved record is named in Findings
-	// as producer_signature_unclaimed or producer_signature_unchecked.
+	// as producer_signature_unclaimed or producer_signature_unchecked. A record
+	// verified only under a key the bundle carries is named
+	// producer_signature_unchecked and also FindingRecordSignerUntrusted.
 	Claims BundleClaims
 }
 
@@ -996,7 +998,8 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	// A key the bundle carries verifies a signature and is never trusted.
 	for _, record := range strict.Records {
 		if record.KeySource == aacbundle.KeyFromBundle {
-			out.Findings = append(out.Findings, FindingRecordSignerUntrusted+":"+record.CapsuleID)
+			// Not checked under any key of the caller's, as without the block.
+			out.Findings = append(out.Findings, "producer_signature_unchecked:"+record.CapsuleID, FindingRecordSignerUntrusted+":"+record.CapsuleID)
 		}
 	}
 	certificate, checkpointMember := tree.get("completeness_certificate"), tree.get("checkpoint")
