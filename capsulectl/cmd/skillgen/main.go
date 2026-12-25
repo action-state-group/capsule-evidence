@@ -64,22 +64,17 @@ func renderedFiles(spec Spec, skillMDPath, agentsMDPath, expertMDPath string) ma
 func checkRendered(wantByPath map[string]string) error {
 	var stale []string
 	for _, path := range slices.Sorted(maps.Keys(wantByPath)) {
-		want := wantByPath[path]
 		got, err := os.ReadFile(path)
 		if err != nil {
 			stale = append(stale, fmt.Sprintf("%s: %v", path, err))
 			continue
 		}
-		if string(got) != want {
+		if string(got) != wantByPath[path] {
 			stale = append(stale, fmt.Sprintf("%s does not match what the spec renders — regenerate, do not hand-edit", path))
 		}
 	}
 	if len(stale) > 0 {
-		msg := "stale generated file(s):"
-		for _, s := range stale {
-			msg += "\n  - " + s
-		}
-		return fmt.Errorf("%s", msg)
+		return fmt.Errorf("stale generated file(s):\n  - %s", strings.Join(stale, "\n  - "))
 	}
 	return nil
 }

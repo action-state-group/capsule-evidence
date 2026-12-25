@@ -55,14 +55,6 @@ type Spec struct {
 	FiveVerbsElsewhere string `yaml:"five_verbs_elsewhere,omitempty" json:"five_verbs_elsewhere,omitempty"`
 }
 
-// compileSchema mirrors the read pattern cli/contract.go uses for
-// --schema: the compiler resolves a plain filesystem path directly, no
-// custom loader needed for a local, non-URL schema.
-func compileSchema(path string) (*jsonschema.Schema, error) {
-	compiler := jsonschema.NewCompiler()
-	return compiler.Compile(path)
-}
-
 // loadSpec reads path twice by design, same as loadSchema in
 // cli/contract.go: once into a generic document so the compiled
 // schema's additionalProperties:false actually catches a stray or misspelled
@@ -86,7 +78,8 @@ func loadSpec(specPath, schemaPath string) (Spec, error) {
 	if err != nil {
 		return Spec{}, fmt.Errorf("%s: cannot decode for schema validation: %w", specPath, err)
 	}
-	schema, err := compileSchema(schemaPath)
+	// The compiler resolves a local filesystem path directly, matching cli/contract.go.
+	schema, err := jsonschema.NewCompiler().Compile(schemaPath)
 	if err != nil {
 		return Spec{}, fmt.Errorf("cannot load --schema %s: %w", schemaPath, err)
 	}

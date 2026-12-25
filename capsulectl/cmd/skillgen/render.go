@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,13 +14,10 @@ import (
 // in the per-skill spec.
 const boundaryPreamble = "This skill may call verbs, request evidence, verify a bundle, or open a result — nothing else. It never reasons about business meaning, and never invents a workflow beyond the verb surface below."
 
+var cellEscaper = strings.NewReplacer("\\", "\\\\", "|", "\\|", "\r\n", " ", "\r", " ", "\n", " ")
+
 func escapeCell(s string) string {
-	s = strings.ReplaceAll(s, "\\", "\\\\")
-	s = strings.ReplaceAll(s, "|", "\\|")
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "\r", "\n")
-	s = strings.ReplaceAll(s, "\n", " ")
-	return s
+	return cellEscaper.Replace(s)
 }
 
 func guardrailList(label string, items []string) string {
@@ -36,15 +34,10 @@ func guardrailList(label string, items []string) string {
 }
 
 func guardrailsSection(spec Spec) string {
-	var b strings.Builder
-	b.WriteString(guardrailList("May", spec.May))
-	b.WriteString("\n")
-	b.WriteString(guardrailList("Must never", spec.MustNever))
-	b.WriteString("\n")
-	b.WriteString(guardrailList("Approval points", spec.ApprovalPoints))
-	b.WriteString("\n")
-	fmt.Fprintf(&b, "**Evidence policy:**\n\n%s\n", spec.EvidencePolicy)
-	return b.String()
+	return guardrailList("May", spec.May) + "\n" +
+		guardrailList("Must never", spec.MustNever) + "\n" +
+		guardrailList("Approval points", spec.ApprovalPoints) +
+		fmt.Sprintf("\n**Evidence policy:**\n\n%s\n", spec.EvidencePolicy)
 }
 
 func emissionModeLabel(mode string) string {
@@ -73,49 +66,40 @@ func verbNames(verbs []Verb) string {
 	return strings.Join(names, ", ")
 }
 
-func verbsWithMode(verbs []Verb, modes ...string) []Verb {
+func verbsWithMode(verbs []Verb, mode string) []Verb {
 	var out []Verb
 	for _, v := range verbs {
-		for _, m := range modes {
-			if v.EmissionMode == m {
-				out = append(out, v)
-			}
+		if v.EmissionMode == mode {
+			out = append(out, v)
 		}
 	}
 	return out
 }
 
-func verbRow(b *strings.Builder, lead string, v Verb) {
-	args := "_(none)_"
-	if len(v.Args) > 0 {
-		escaped := make([]string, len(v.Args))
-		for i, a := range v.Args {
-			escaped[i] = "`" + escapeCell(a) + "`"
+// verbTable lists verbs in spec order, prefixed with each verb's five-verb
+// column when withFiveVerb is true.
+func verbTable(verbs []Verb, withFiveVerb bool) string {
+	var b strings.Builder
+	if withFiveVerb {
+		b.WriteString("| Verb | Command | Args | When | Emits | How |\n|---|---|---|---|---|---|\n")
+	} else {
+		b.WriteString("| Command | Args | When | Emits | How |\n|---|---|---|---|---|\n")
+	}
+	for _, v := range verbs {
+		lead := ""
+		if withFiveVerb {
+			lead = v.FiveVerb + " | "
 		}
-		args = strings.Join(escaped, "<br>")
-	}
-	fmt.Fprintf(b, "| %s`%s` | %s | %s | %s | %s |\n",
-		lead, escapeCell(v.Name), args, escapeCell(v.When), escapeCell(v.Emits), emissionModeLabel(v.EmissionMode))
-}
-
-// fiveVerbTable lists the taught verbs, each under the one of the five verbs
-// it carries out, in spec order.
-func fiveVerbTable(verbs []Verb) string {
-	var b strings.Builder
-	b.WriteString("| Verb | Command | Args | When | Emits | How |\n")
-	b.WriteString("|---|---|---|---|---|---|\n")
-	for _, v := range verbs {
-		verbRow(&b, v.FiveVerb+" | ", v)
-	}
-	return b.String()
-}
-
-func expertTable(verbs []Verb) string {
-	var b strings.Builder
-	b.WriteString("| Command | Args | When | Emits | How |\n")
-	b.WriteString("|---|---|---|---|---|\n")
-	for _, v := range verbs {
-		verbRow(&b, "", v)
+		args := "_(none)_"
+		if len(v.Args) > 0 {
+			escaped := make([]string, len(v.Args))
+			for i, a := range v.Args {
+				escaped[i] = "`" + escapeCell(a) + "`"
+			}
+			args = strings.Join(escaped, "<br>")
+		}
+		fmt.Fprintf(&b, "| %s`%s` | %s | %s | %s | %s |\n",
+			lead, escapeCell(v.Name), args, escapeCell(v.When), escapeCell(v.Emits), emissionModeLabel(v.EmissionMode))
 	}
 	return b.String()
 }
@@ -125,11 +109,8 @@ func expertTable(verbs []Verb) string {
 func taughtFiveVerbs(verbs []Verb) string {
 	var names []string
 	for _, five := range []string{"check", "record", "ask", "verify", "show"} {
-		for _, v := range verbs {
-			if v.FiveVerb == five {
-				names = append(names, five)
-				break
-			}
+		if slices.ContainsFunc(verbs, func(v Verb) bool { return v.FiveVerb == five }) {
+			names = append(names, five)
 		}
 	}
 	if len(names) <= 1 {
@@ -143,7 +124,7 @@ func fiveVerbsSection(spec Spec) string {
 	b.WriteString("Agent work uses four verbs: **record** what was done, **ask** for evidence or\n" +
 		"answer a request, **verify** what you get, and **show** a record.\n")
 	fmt.Fprintf(&b, "This skill has commands for %s; the rows below map\neach to its command.\n\n", taughtFiveVerbs(spec.Verbs))
-	b.WriteString(fiveVerbTable(spec.Verbs))
+	b.WriteString(verbTable(spec.Verbs, true))
 	if spec.FiveVerbsElsewhere != "" {
 		b.WriteString("\n" + spec.FiveVerbsElsewhere + "\n")
 	}
@@ -259,25 +240,22 @@ func renderExpertMD(spec Spec) string {
 	if len(spec.ExpertVerbs) == 0 {
 		return ""
 	}
-	var b strings.Builder
-	b.WriteString("# Expert verbs\n\n")
-	fmt.Fprintf(&b, `The %s skill ([SKILL.md](../SKILL.md); [AGENTS.md](../AGENTS.md) for
+	return fmt.Sprintf(`# Expert verbs
+
+The %s skill ([SKILL.md](../SKILL.md); [AGENTS.md](../AGENTS.md) for
 Codex) teaches four verbs: record, ask, verify and show. The verbs here
 sit outside the four; their instructions are kept as they were taught before.
 The skill's guardrails bind them, and its approval points still stop you
 before the actions they name. This file is generated from `+"`spec.yaml`"+`
 (`+"`expert_verbs`"+`); never edit it by hand.
 
-`, spec.Skill.Name)
-	b.WriteString(expertTable(spec.ExpertVerbs))
-	b.WriteString("\n## Capsule emission\n\nThe skill's evidence policy applies here as it does to the four verbs:\n\n")
-	b.WriteString(modeBullets(spec.ExpertVerbs))
-	b.WriteString(`
+`, spec.Skill.Name) + verbTable(spec.ExpertVerbs, false) +
+		"\n## Capsule emission\n\nThe skill's evidence policy applies here as it does to the four verbs:\n\n" +
+		modeBullets(spec.ExpertVerbs) + `
 [capsule-cli.md](capsule-cli.md) gives the full contract of the commands it
 documents, with their output and exit codes; ` + "`capsulectl <command> --help`" + `
 gives every flag of each.
-`)
-	return b.String()
+`
 }
 
 // renderSkillMD is the Claude Code shape: YAML frontmatter (name,
@@ -299,15 +277,9 @@ func renderAgentsMD(spec Spec) string {
 // its verbs, carries its guardrails, tables its verbs and points at the base
 // skill for everything else. It teaches none of the base skill's four verbs.
 func pluginBody(spec Spec) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "This skill covers the commands of the `%s` plugin, not of the base `capsulectl`. The plugin is installed by the operator, never by you: when `capsulectl plugin ls` does not list it, or a command here is unknown, stop and show the user the command to run (`capsulectl plugin install ./%s`). The base skill, [capsulectl](../capsulectl/SKILL.md), says how to record, ask, verify and show; its guardrails bind this skill too, except that its list of the verbs it may call does not cover this skill's: the commands in the table below, and the may line, are this skill's own.", spec.Skill.Plugin, spec.Skill.Plugin)
-	b.WriteString("\n\n## Guardrails\n\n")
-	b.WriteString(guardrailsSection(spec))
-	b.WriteString("\n## Commands\n\n")
-	b.WriteString(fiveVerbTable(spec.Verbs))
-	b.WriteString("\n## Capsule emission\n\n")
-	b.WriteString(modeBullets(spec.Verbs))
-	b.WriteString("\n## Reference\n\n")
-	b.WriteString("- [skills/SKILL-SPEC.md](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/SKILL-SPEC.md) — the spec format this skill's `spec.yaml` is written against, and the regeneration contract that keeps this file and `AGENTS.md` byte-identical to what it renders.\n")
-	return b.String()
+	return fmt.Sprintf("This skill covers the commands of the `%s` plugin, not of the base `capsulectl`. The plugin is installed by the operator, never by you: when `capsulectl plugin ls` does not list it, or a command here is unknown, stop and show the user the command to run (`capsulectl plugin install ./%s`). The base skill, [capsulectl](../capsulectl/SKILL.md), says how to record, ask, verify and show; its guardrails bind this skill too, except that its list of the verbs it may call does not cover this skill's: the commands in the table below, and the may line, are this skill's own.", spec.Skill.Plugin, spec.Skill.Plugin) +
+		"\n\n## Guardrails\n\n" + guardrailsSection(spec) +
+		"\n## Commands\n\n" + verbTable(spec.Verbs, true) +
+		"\n## Capsule emission\n\n" + modeBullets(spec.Verbs) +
+		"\n## Reference\n\n- [skills/SKILL-SPEC.md](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/SKILL-SPEC.md) — the spec format this skill's `spec.yaml` is written against, and the regeneration contract that keeps this file and `AGENTS.md` byte-identical to what it renders.\n"
 }
