@@ -47,7 +47,10 @@ func Classify(attributes map[string]any) Classification {
 		}
 		return Effect
 	}
-	if write, decided := commitStep(attributes); decided && !write {
+	if write, decided := commitStep(attributes); decided {
+		if write {
+			return Effect
+		}
 		return Observation
 	}
 	return Effect

@@ -91,16 +91,12 @@ func BuildBlock(facts SpanFacts, options BlockOptions) (map[string]any, error) {
 	if facts.Name != "" && options.ClearTraceContext {
 		block["span_name"] = facts.Name
 	}
-	// A Capsule holds no floats, so a clear-safe attribute passes through
-	// emit.CanonicalizeForDigest (the Go twin of Python's float_to_str), also
-	// inside an array. NaN, an infinity or an integer outside +/-(2^53-1) has
-	// no representation: the whole attribute is omitted and the span still seals.
 	resource := map[string]any{}
 	for key, value := range facts.Resource {
 		if resourceAttributes[key] != ClearSafe {
 			continue
 		}
-		if clear, err := emit.CanonicalizeForDigest(value); err == nil {
+		if clear, ok := clearValue(value); ok {
 			resource[key] = clear
 		}
 	}
@@ -127,7 +123,7 @@ func BuildBlock(facts SpanFacts, options BlockOptions) (map[string]any, error) {
 		default:
 			continue
 		}
-		if clear, err := emit.CanonicalizeForDigest(value); err == nil {
+		if clear, ok := clearValue(value); ok {
 			semconv[key] = clear
 		}
 	}
@@ -157,4 +153,17 @@ func validID(value string, pattern *regexp.Regexp) (string, error) {
 		return "", fmt.Errorf("all zeros, which W3C Trace Context defines as invalid")
 	}
 	return normalized, nil
+}
+
+// clearValue is the value a clear-safe attribute carries in the block. A
+// Capsule holds no floats, so a float becomes its RFC 8785 decimal string
+// (emit.CanonicalizeForDigest, the Go twin of Python's float_to_str), also
+// inside an array. NaN, an infinity or an integer outside +/-(2^53-1) has no
+// representation: the whole attribute is omitted and the span still seals.
+func clearValue(value any) (any, bool) {
+	canonical, err := emit.CanonicalizeForDigest(value)
+	if err != nil {
+		return nil, false
+	}
+	return canonical, true
 }
