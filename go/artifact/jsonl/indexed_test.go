@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -451,6 +452,106 @@ func TestIndexedColdEntryLocked(t *testing.T) {
 		}))
 		assert.Equal(t, 42, marker, "lookup error must not delete and rebuild the index")
 	})
+}
+
+func TestIndexedDeletedIndexWhileCaughtUp(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-deleted-index-1")
+	newRec, newPub := testutil.Record(t, "jsonl-deleted-index-2")
+	trusted := []ed25519.PublicKey{pub, newPub}
+	missingID := strings.Repeat("0", 64)
+
+	dir := t.TempDir()
+	path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+	writer, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, writer.Init(t.Context()))
+	require.NoError(t, writer.Put(t.Context(), rec))
+
+	s2, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	_, err = s2.Get(t.Context(), missingID)
+	require.ErrorIs(t, err, artifact.ErrNotFound)
+	require.True(t, s2.caughtUp)
+	require.Empty(t, s2.index)
+
+	// Deleting the index while caughtUp is true must rebuild on Get.
+	require.NoError(t, os.Remove(indexPath))
+	got, err := s2.Get(t.Context(), rec.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, rec.Capsule, got.Capsule)
+	assert.True(t, s2.caughtUp)
+
+	// Deleting the index again must still detect conflicts without changing s.path.
+	beforePut, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(indexPath))
+	conflict := rec
+	conflict.Artifacts = append([]artifact.Artifact(nil), rec.Artifacts...)
+	conflict.Artifacts[2].Content = []byte("changed")
+	assert.ErrorIs(t, s2.Put(t.Context(), conflict), artifact.ErrConflict)
+	afterConflict, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, beforePut, afterConflict)
+	assert.True(t, s2.caughtUp)
+
+	// Deleting the index again before Put of a new record keeps both records intact.
+	require.NoError(t, os.Remove(indexPath))
+	require.NoError(t, s2.Put(t.Context(), newRec))
+	assert.True(t, s2.caughtUp)
+
+	s3, err := NewIndexed(path, indexPath, "ns", trusted)
+	require.NoError(t, err)
+	got1, err := s3.Get(t.Context(), rec.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, rec.Capsule, got1.Capsule)
+	got2, err := s3.Get(t.Context(), newRec.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, newRec.Capsule, got2.Capsule)
+
+	// catchUp must also notice and rebuild a deleted index when caughtUp is true.
+	require.NoError(t, os.Remove(indexPath))
+	require.NoError(t, s3.catchUp())
+	_, err = os.Stat(indexPath)
+	require.NoError(t, err)
+	row, ok := readJournal(t, s3)
+	assert.True(t, ok)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, info.Size(), row.covered)
+
+	// Deleting both indexPath and path while caughtUp leaves no empty index file.
+	require.NoError(t, os.Remove(indexPath))
+	require.NoError(t, os.Remove(path))
+	_, err = s3.Get(t.Context(), rec.CapsuleID)
+	require.ErrorIs(t, err, artifact.ErrNotFound)
+	assert.False(t, s3.caughtUp)
+	_, err = os.Stat(indexPath)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+
+	// withIndexOpen(false, ...) must fail with ErrNotExist without creating the file.
+	err = s3.withIndexOpen(false, func(*sql.Tx) error { return nil })
+	require.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(indexPath)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+
+	// Verify the mode=rw URI query parameter prevents SQLite itself from creating
+	// a missing file even if unlinked between OpenFile and sql.Open.
+	uri := url.URL{Scheme: "file", Path: indexPath, RawQuery: "_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)&mode=rw"}
+	db, err := sql.Open("sqlite", uri.String())
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.Begin()
+	require.Error(t, err)
+	_, statErr := os.Stat(indexPath)
+	assert.ErrorIs(t, statErr, os.ErrNotExist)
+
+	// Replacing the index with an empty file while caughtUp must not silently
+	// create empty tables and report ErrNotFound.
+	require.NoError(t, os.WriteFile(indexPath, nil, 0o600))
+	s3.caughtUp = true
+	_, err = s3.Get(t.Context(), rec.CapsuleID)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, artifact.ErrNotFound)
 }
 
 func TestPutIndexEntryLength(t *testing.T) {
