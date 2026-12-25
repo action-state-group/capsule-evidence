@@ -900,23 +900,32 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		if err := keepReceipt(ctx, tx, tick.Checkpoint, receipt, string(encodedReceipt), verified); err != nil {
 			return err
 		}
-		// The tick that held each name before this receipt (none: absent), so
-		// the copies this receipt supersedes are pruned in this transaction
-		// (cadence_prune.go).
-		named := map[string]uint64{}
-		for id, leaf := range tick.Leaves.Deals {
-			var old uint64
-			if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			named[id] = old
+		return indexWitnessedDeals(ctx, tx, n, tick.Leaves.Deals, ended)
+	})
+	if err != nil {
+		return WitnessCheck{}, err
+	}
+	s.pruneBacklogLocked(ctx, 0)
+	return check, nil
+}
+
+// indexWitnessedDeals records each deal leaf in cadence_witnessed, retires
+// ended deals when ended is non-nil, and strips superseded copies in the same
+// transaction (cadence_prune.go).
+func indexWitnessedDeals(ctx context.Context, tx *sql.Tx, n uint64, deals map[string]TickLeaf, ended map[string]bool) error {
+	named := map[string]uint64{}
+	for id, leaf := range deals {
+		var old uint64
+		if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
-		for id, leaf := range tick.Leaves.Deals {
-			if _, err := tx.ExecContext(ctx,
-				indexWitnessed,
-				id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
-				return err
-			}
+		named[id] = old
+	}
+	for id, leaf := range deals {
+		if _, err := tx.ExecContext(ctx, indexWitnessed, id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
+			return err
+		}
+		if ended != nil {
 			var witnessed uint64
 			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(mmr_size), 0) FROM cadence_witnessed WHERE log_id = ?`, id).Scan(&witnessed); err != nil {
 				return err
@@ -935,18 +944,13 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 				}
 			}
 		}
-		// A strip that fails does not undo the receipt: the pass goes back to
-		// retry the tick, and the marker says "not pruned" meanwhile.
-		if resume, err := stripSuperseded(ctx, tx, n, named, tick.Leaves.Deals); err != nil || resume > 0 {
-			return rewindPrune(ctx, tx, resume, n)
-		}
-		return nil
-	})
-	if err != nil {
-		return WitnessCheck{}, err
 	}
-	s.pruneBacklogLocked(ctx, 0)
-	return check, nil
+	// A strip that fails does not undo the receipt: the pass goes back to
+	// retry the tick, and the marker says "not pruned" meanwhile.
+	if resume, err := stripSuperseded(ctx, tx, n, named, deals); err != nil || resume > 0 {
+		return rewindPrune(ctx, tx, resume, n)
+	}
+	return nil
 }
 
 // heldSizeTx is the MMR size of everything a log holds, read in tx: a

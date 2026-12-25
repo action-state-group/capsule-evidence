@@ -180,31 +180,6 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 		if err := adoptForeignTicks(ctx, tx, newest); err != nil {
 			return err
 		}
-		// As Witnessed: the copies a newly witnessed tick supersedes go in
-		// this transaction.
-		witness := func(n uint64, tick CadenceTick) error {
-			named := map[string]uint64{}
-			for id, leaf := range tick.Leaves.Deals {
-				var old uint64
-				if err := tx.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&old); err != nil && !errors.Is(err, sql.ErrNoRows) {
-					return err
-				}
-				named[id] = old
-			}
-			for id, leaf := range tick.Leaves.Deals {
-				if _, err := tx.ExecContext(ctx,
-					indexWitnessed,
-					id, leaf.CheckpointSHA256, leaf.Size, n); err != nil {
-					return err
-				}
-			}
-			// A strip that fails does not undo the import: the pass goes back
-			// to retry, and the marker says "not pruned" meanwhile.
-			if resume, err := stripSuperseded(ctx, tx, n, named, tick.Leaves.Deals); err != nil || resume > 0 {
-				return rewindPrune(ctx, tx, resume, n)
-			}
-			return nil
-		}
 		for i, tick := range ticks {
 			var held []byte
 			var heldN uint64
@@ -231,7 +206,7 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 					if err := json.Unmarshal([]byte(heldLeaves), &stored.Leaves); err != nil {
 						return fmt.Errorf("%w: tick %d leaves: %v", ErrCorrupt, heldN, err)
 					}
-					if err := witness(heldN, stored); err != nil {
+					if err := indexWitnessedDeals(ctx, tx, heldN, stored.Leaves.Deals, nil); err != nil {
 						return err
 					}
 				}
@@ -262,7 +237,7 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 			}
 			lastEntry = tick.EntrySeq
 			if tick.Witnessed {
-				if err := witness(last, tick); err != nil {
+				if err := indexWitnessedDeals(ctx, tx, last, tick.Leaves.Deals, nil); err != nil {
 					return err
 				}
 			}
