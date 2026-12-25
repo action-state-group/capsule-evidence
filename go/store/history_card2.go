@@ -40,29 +40,32 @@ func historyEntries2(ctx context.Context, src cllMaterialSource, chain []Checkpo
 		}
 		sampled[i] = chain[p]
 	}
-	return sampledEntries2(ctx, src, positions, sampled, anchor)
+	return buildHistoryEntries(ctx, src, positions, sampled, anchor)
 }
 
-// sampledEntries2 is historyEntries2 over the sampled checkpoints alone:
-// sampled[i] is the checkpoint at positions[i]. A caller that reads only the
-// sampled checkpoints (Cadence.HistoryCard2) keeps its memory logarithmic in
-// the stream's length.
-func sampledEntries2(ctx context.Context, src cllMaterialSource, positions []uint64, sampled []Checkpoint, anchor Checkpoint) ([]any, error) {
-	if len(sampled) != len(positions) {
+// buildHistoryEntries builds history_card/1 entries (when positions is nil) or
+// history_card/2 entries (when positions is non-nil) over sampled checkpoints.
+// Passing only sampled checkpoints keeps Cadence.HistoryCard2 memory
+// logarithmic in the stream's length.
+func buildHistoryEntries(ctx context.Context, src cllMaterialSource, positions []uint64, sampled []Checkpoint, anchor Checkpoint) ([]any, error) {
+	if positions != nil && len(sampled) != len(positions) {
 		return nil, fmt.Errorf("%w: %d checkpoints for %d positions", ErrInvalid, len(sampled), len(positions))
 	}
 	if repeatsSigned(sampled) {
 		return nil, fmt.Errorf("%w: one signed checkpoint would be listed twice", ErrCorrupt)
 	}
 	var prover *cllProver
-	history := make([]any, len(positions))
-	for i, p := range positions {
-		cp := sampled[i]
+	history := make([]any, len(sampled))
+	for i, cp := range sampled {
 		var consistency any
 		if i > 0 {
 			before := sampled[i-1]
 			if !advances(before, cp) {
-				return nil, fmt.Errorf("%w: checkpoint %d does not grow the log past checkpoint %d", ErrCorrupt, p, positions[i-1])
+				cur, prev := uint64(i), uint64(i-1)
+				if positions != nil {
+					cur, prev = positions[i], positions[i-1]
+				}
+				return nil, fmt.Errorf("%w: checkpoint %d does not grow the log past checkpoint %d", ErrCorrupt, cur, prev)
 			}
 			if prover == nil {
 				var err error
@@ -76,10 +79,12 @@ func sampledEntries2(ctx context.Context, src cllMaterialSource, positions []uin
 			}
 			consistency = hex.EncodeToString(proof)
 		}
-		history[i] = map[string]any{
-			"position": p, "checkpoint": hex.EncodeToString(cp.Statement),
-			"receipts": []any{}, "consistency_from_previous": consistency,
+		entry := map[string]any{"checkpoint": hex.EncodeToString(cp.Statement), "consistency_from_previous": consistency}
+		if positions != nil {
+			entry["position"] = positions[i]
+			entry["receipts"] = []any{}
 		}
+		history[i] = entry
 	}
 	return history, nil
 }

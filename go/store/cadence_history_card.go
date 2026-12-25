@@ -90,7 +90,7 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 		}
 	}
 	anchor := sampled[len(sampled)-1]
-	history, err := sampledEntries2(ctx, c.log, positions, sampled, anchor)
+	history, err := buildHistoryEntries(ctx, c.log, positions, sampled, anchor)
 	if err != nil {
 		return Staple{}, err
 	}
