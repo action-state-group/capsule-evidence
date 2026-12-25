@@ -80,7 +80,7 @@ Two things fall out of that, and they're the whole point:
 The operator **signs** each root, so you're checking a signature + some hashes — no
 trust in their good intentions required. That signed receipt is what
 [RFC 9162](https://www.rfc-editor.org/rfc/rfc9162) (the Certificate Transparency
-standard) specifies, and it's what `agent-action-capsule verify` checks.
+standard) specifies, and it's what `agent-action-capsule verify --transparent` checks.
 
 ## What can be seen, what can't, and what you can *choose* to share
 

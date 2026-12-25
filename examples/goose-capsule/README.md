@@ -203,11 +203,13 @@ SHA-256 digests are committed into the capsule.
 Verify the local ledger any time:
 
 ```bash
+capsule-evidence verify --store ./capsule-ledger
+# second check: contents only, no signatures or checkpoints
 agent-action-capsule verify --store ./capsule-ledger
 ```
 
-This re-derives every `capsule_id` from its contents and confirms it matches — a single flipped
-byte anywhere in the record makes verification fail.
+The first checks contents, signatures and checkpoints. The second only re-derives every
+`capsule_id` from its contents and confirms it matches.
 
 ## What leaves the machine, and how to turn it off
 

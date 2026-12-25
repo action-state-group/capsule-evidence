@@ -18,6 +18,8 @@ Run (real Stripe):
     STRIPE_API_KEY=sk_test_... DRY_RUN=0 python examples/a2a-ap2/run_example.py
 
 After running, verify the ledger:
+    capsule-evidence verify --store <the ledger directory it prints>
+A second check of contents only (no signatures or checkpoints):
     agent-action-capsule verify --store <the ledger directory it prints>
 """
 from __future__ import annotations
@@ -105,7 +107,6 @@ def scenario_a() -> tuple[str, str]:
         model=None,
         verdict="executed",
         effect={"type": "send_payment", "status": "dispatched"},
-        anchor=True,
         ledger=LEDGER_PATH,
         salt_digests=False,                      # deterministic for demo reproducibility
     )
@@ -126,18 +127,12 @@ def scenario_a() -> tuple[str, str]:
         verdict="executed",
         effect={"type": "send_payment", "status": "confirmed"},
         confirms=dispatched.capsule_id,
-        anchor=True,
         ledger=LEDGER_PATH,
         salt_digests=False,
     )
     _ok(f"confirmed capsule_id:  {confirmed.capsule_id}")
     _info(f"  chains → dispatched: {confirmed.capsule['chain']['parent_capsule_id'][:16]}…")
     _info(f"  response_digest:    {confirmed.capsule['effect']['response_digest'][:16]}…")
-
-    # Wait for both receipts
-    r1 = dispatched.wait_receipt(timeout=12)
-    r2 = confirmed.wait_receipt(timeout=12)
-    _ok(f"SCITT anchored:  dispatch leaf={r1.get('leaf_index', '?') if r1 else 'timeout'}, confirm leaf={r2.get('leaf_index', '?') if r2 else 'timeout'}")
 
     return dispatched.capsule_id, confirmed.capsule_id
 
@@ -185,16 +180,12 @@ def scenario_b() -> str:
         verdict="blocked",
         decision="reject",
         effect={"type": "send_payment", "status": "planned"},
-        anchor=True,
         ledger=LEDGER_PATH,
         salt_digests=False,
     )
     _ok(f"refusal capsule_id: {refusal.capsule_id}")
     _info(f"  verdict_class:  {refusal.capsule['disposition']['verdict_class']}")
     _info(f"  effect.status:  {refusal.capsule['effect']['status']}  ← 'planned' = NEVER dispatched")
-
-    r = refusal.wait_receipt(timeout=12)
-    _ok(f"SCITT anchored: leaf={r.get('leaf_index', '?') if r else 'timeout'}")
 
     return refusal.capsule_id
 
@@ -204,7 +195,7 @@ def scenario_b() -> str:
 # ---------------------------------------------------------------------------
 
 def verify_ledger() -> None:
-    _banner("Verification — agent-action-capsule verify (Class-1)")
+    _banner("Verification — contents only (Class-1): no signatures or checkpoints")
     from capsule_evidence.verification import verify_store
 
     capsules = read_ledger_entries(LEDGER_PATH)
@@ -252,8 +243,9 @@ def main() -> int:
     print("\n  Compose framing:")
     print("    AP2 CartMandate  → agent_input_digest  (the 'may')")
     print("    Payment outcome  → response_digest     (the 'did')")
-    print("    SCITT receipt    → independent proof that the capsule was registered")
     print("\n  Verify yourself:")
+    print(f"    capsule-evidence verify --store {LEDGER_PATH}")
+    print("  Second check, contents only (no signatures or checkpoints):")
     print(f"    agent-action-capsule verify --store {LEDGER_PATH}")
     return 0
 

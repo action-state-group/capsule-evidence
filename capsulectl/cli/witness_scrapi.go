@@ -21,9 +21,10 @@ import (
 
 // A checkpoint.endpoint of scrapi+https://host names a SCITT Transparency
 // Service (SCRAPI POST /entries) as the profile's witness. Its Receipt's leaf
-// is SHA-256 of the checkpoint statement, the anchor digest interop profile
-// v1 §6.2.2 checks (checkpointed-local-log#117). Registration sends the
-// statement to that service, so this CLI registers only with the witness URL
+// is SHA-256 of the checkpoint statement with its unprotected header emptied
+// (checkpoint.EntryStatement, the form registered), the anchor digest interop
+// profile v1 §6.2.2 checks (checkpointed-local-log#117). Registration sends
+// that statement to the service, so this CLI registers only with the witness URL
 // the holder configured and ships no SCRAPI witness URL of its own.
 
 // scrapiPrefix is the binding prefix a SCRAPI witness URL carries.
@@ -119,7 +120,11 @@ func (v anchorVerifier) Verify(statement []byte, r witness.Receipt) error {
 	if e = record.VerifySignature(); e != nil {
 		return e
 	}
-	anchor := sha256.Sum256(statement)
+	registered, e := checkpoint.EntryStatement(statement)
+	if e != nil {
+		return e
+	}
+	anchor := sha256.Sum256(registered)
 	if r.EntryHashScheme != "" || r.EntryHash != hex.EncodeToString(anchor[:]) {
 		return errors.New("SCRAPI receipt entry does not name this checkpoint's anchor")
 	}

@@ -159,14 +159,17 @@ Don't picture "the agent's chain." Picture the **ledger as a forest**:
 ## Verifying a chain
 
 To check a link, you need **both** capsules (or at least the parent's id and bytes).
-`agent-action-capsule verify --store` over a ledger checks each capsule's own seal **and**
-the chain links it can see:
+`capsule-evidence verify --store` over a ledger checks each capsule's contents and
+signature, and the ledger against its checkpoints. The independent verifier is a second
+check of the contents **and** the chain links it can see; it checks neither signatures
+nor checkpoints:
 
 ```bash
+capsule-evidence verify --store ./capsule-ledger
 agent-action-capsule verify --store ./capsule-ledger
 ```
 
-The verifier recomputes each `capsule_id` and confirms a child's `parent_capsule_id`
+The independent verifier recomputes each `capsule_id` and confirms a child's `parent_capsule_id`
 matches the parent's recomputed id. Tamper with either capsule and the link breaks — the
 chain is exactly as trustworthy as the content-addressing underneath it.
 

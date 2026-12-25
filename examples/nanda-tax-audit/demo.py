@@ -234,11 +234,21 @@ def _verify_ledger(ledger_path: Path, label: str) -> bool:
         print(f"  {label}: NOT FOUND")
         return False
     print(f"\nVerifying {label} ({ledger_path}) …")
-    result = subprocess.run(
-        ["agent-action-capsule", "verify", "--store", str(ledger_path)],
-        capture_output=True,
-        text=True,
+    # Contents, producer signatures and the ledger against its checkpoints.
+    ok = _run_check(
+        "signatures and contents",
+        [sys.executable, "-m", "capsule_evidence.cli", "verify", "--require-signature", "--store", str(ledger_path)],
     )
+    # A second, independent check of record contents: no signatures or checkpoints.
+    contents_ok = _run_check(
+        "contents only, no signatures or checkpoints",
+        ["agent-action-capsule", "verify", "--store", str(ledger_path)],
+    )
+    return ok and contents_ok
+
+
+def _run_check(what: str, command: list[str]) -> bool:
+    result = subprocess.run(command, capture_output=True, text=True)
     # Print summary (first + last few lines)
     lines = result.stdout.splitlines()
     if len(lines) > 20:
@@ -252,7 +262,7 @@ def _verify_ledger(ledger_path: Path, label: str) -> bool:
     if result.stderr:
         print("stderr:", result.stderr[:200])
     ok = result.returncode == 0
-    print(f"  verify exit code: {result.returncode} → {'PASS ✅' if ok else 'FAIL ❌'}")
+    print(f"  {what}: exit code {result.returncode} → {'PASS ✅' if ok else 'FAIL ❌'}")
     return ok
 
 

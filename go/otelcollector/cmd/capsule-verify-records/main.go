@@ -147,8 +147,7 @@ func shown(path string) string {
 
 // cause is err without the path an *os.PathError repeats unquoted.
 func cause(err error) error {
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) {
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok {
 		return pathErr.Err
 	}
 	return err

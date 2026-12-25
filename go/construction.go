@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -15,10 +16,6 @@ const (
 	digestAlgorithmSHA256 = "SHA-256"
 	foreignArtifactType   = "foreign-artifact"
 	capsuleReferenceType  = "capsule"
-	slotWho               = "who"
-	slotCan               = "can"
-	slotDid               = "did"
-	slotAudit             = "audit"
 )
 
 // Carry builds a Capsule that binds an opaque foreign artifact exactly as
@@ -60,39 +57,34 @@ type compositionMember interface {
 
 // Who assigns an existing built or sealed Capsule to the identity or pedigree slot.
 func Who[T compositionMember](member T) SlotMember {
-	return newSlotMember(slotWho, member)
+	return newSlotMember("who", member)
 }
 
 // Can assigns an existing built or sealed Capsule to the authority or mandate slot.
 func Can[T compositionMember](member T) SlotMember {
-	return newSlotMember(slotCan, member)
+	return newSlotMember("can", member)
 }
 
 // Did assigns an existing built or sealed Capsule to the performed-action slot.
 func Did[T compositionMember](member T) SlotMember {
-	return newSlotMember(slotDid, member)
+	return newSlotMember("did", member)
 }
 
 // Audit assigns an existing built or sealed Capsule to the independent-review slot.
 func Audit[T compositionMember](member T) SlotMember {
-	return newSlotMember(slotAudit, member)
+	return newSlotMember("audit", member)
 }
 
 func newSlotMember[T compositionMember](slot string, member T) SlotMember {
-	var reference compositionCapsule
+	var id string
+	var data []byte
 	switch value := any(member).(type) {
 	case BuiltPayload:
-		reference = compositionCapsule{
-			capsuleID: value.CapsuleID,
-			json:      append([]byte(nil), value.JSON...),
-		}
+		id, data = value.CapsuleID, value.JSON
 	case Result:
-		reference = compositionCapsule{
-			capsuleID: value.CapsuleID,
-			json:      append([]byte(nil), value.Payload...),
-		}
+		id, data = value.CapsuleID, value.Payload
 	}
-	return SlotMember{slot: slot, member: reference}
+	return SlotMember{slot: slot, member: compositionCapsule{capsuleID: id, json: append([]byte(nil), data...)}}
 }
 
 // BuildComposition builds a Capsule that binds existing signature-free
@@ -105,8 +97,9 @@ func BuildComposition(input Input, members ...SlotMember) (BuiltPayload, error) 
 	}
 	bySlot := make(map[string]compositionCapsule, len(members))
 	seenIDs := make(map[string]string, len(members))
+	slots := [4]string{"who", "can", "did", "audit"}
 	for index, slotted := range members {
-		if !isCompositionSlot(slotted.slot) {
+		if !slices.Contains(slots[:], slotted.slot) {
 			return BuiltPayload{}, fmt.Errorf("composition member %d has invalid slot", index)
 		}
 		if _, exists := bySlot[slotted.slot]; exists {
@@ -131,31 +124,16 @@ func BuildComposition(input Input, members ...SlotMember) (BuiltPayload, error) 
 	}
 
 	references := make([]digestReference, 0, len(members))
-	for _, slot := range compositionSlots() {
-		member, exists := bySlot[slot]
-		if !exists {
-			continue
+	for _, slot := range slots {
+		if member, exists := bySlot[slot]; exists {
+			references = append(references, digestReference{
+				Type:      capsuleReferenceType,
+				DigestAlg: digestAlgorithmSHA256,
+				Digest:    member.capsuleID,
+				Slot:      slot,
+			})
 		}
-		references = append(references, digestReference{
-			Type:      capsuleReferenceType,
-			DigestAlg: digestAlgorithmSHA256,
-			Digest:    member.capsuleID,
-			Slot:      slot,
-		})
 	}
 	input.compute = &computeAttestation{ComposedMembers: references}
 	return Build(input)
-}
-
-func isCompositionSlot(slot string) bool {
-	for _, candidate := range compositionSlots() {
-		if slot == candidate {
-			return true
-		}
-	}
-	return false
-}
-
-func compositionSlots() [4]string {
-	return [...]string{slotWho, slotCan, slotDid, slotAudit}
 }

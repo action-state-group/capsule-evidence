@@ -72,10 +72,10 @@ controls are the ones on the release itself:
   (section 2), and only an admin can create a `capsulectl/v*` tag, or move or
   delete one. The tag is also a Go module version, which exists as soon as the
   tag does; the approval gates the release and its binaries, not that.
-- **No capsulectl release is marked the repository's latest release**
-  (`capsulectl-release.yml` publishes with `--latest=false`), because the
-  repository's other packages publish releases too; an install picks the
-  newest `capsulectl/v*` release by tag (RELEASING.md).
+- **A capsulectl release is marked the repository's latest release**
+  (`capsulectl-release.yml` publishes with `--latest=true`), and no other
+  package's release is (`tag-release.yml`). The mark is for readers: an
+  install picks the newest `capsulectl/v*` release by tag (RELEASING.md).
 - **A published release cannot change** (GitHub's immutable releases setting,
   RELEASING.md, "Repository settings").
 - **A website's install page is at most a mirror.** It follows the latest

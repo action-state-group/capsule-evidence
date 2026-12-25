@@ -10,7 +10,7 @@ Demonstrates:
      seal a capsule over the SAME shared action digest
      subject_digest = SHA-256(JCS(action)), each bound to its own part.
   3. Anchor (default) → verify: a third party trusting NEITHER org can run
-     agent-action-capsule verify and confirm the shared action end-to-end.
+     a content check of the sealed records (neither signatures nor checkpoints).
 
 Run (online, anchors to https://anchor.agentactioncapsule.org):
     pip install "capsule-evidence" "agent-action-capsule"
@@ -19,7 +19,10 @@ Run (online, anchors to https://anchor.agentactioncapsule.org):
 Run (offline — no anchor submission):
     AAC_ANCHOR_URL=off python examples/aauth-capsule-interop/demo.py
 
-After running, verify:
+After running, verify (these records carry no producer signature, so
+capsule-evidence counts none as verified evidence):
+    capsule-evidence verify --store <each ledger path the demo prints>
+Contents only, no signatures or checkpoints:
     agent-action-capsule verify --store <each ledger path the demo prints>
 
 Reputation leg: omitted (not required for the compose story).
@@ -489,6 +492,9 @@ def main() -> int:
     print(f"    Shared subject_digest: {subject_digest}")
     print()
     print("  Third-party verify:")
+    print(f"    capsule-evidence verify --store {planner_ledger}   # lists the records as unsigned")
+    print(f"    capsule-evidence verify --store {dj_ledger}")
+    print("  Contents only (no signatures or checkpoints):")
     print(f"    agent-action-capsule verify --store {planner_ledger}")
     print(f"    agent-action-capsule verify --store {dj_ledger}")
     print()

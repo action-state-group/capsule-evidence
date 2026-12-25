@@ -10,10 +10,10 @@ and timestamp, so a re-run writes a new sample with new IDs.
 
 | # | Action            | Verdict   | capsule_id (full 64-hex)                                           |
 |---|-------------------|-----------|--------------------------------------------------------------------|
-| 1 | approve_purchase  | executed  | `cc1577a2bee0926beed00de81918c62c30ba877be2369720191e41d7ccfb6d2c` |
-| 2 | transfer_funds    | blocked   | `fb7fcc4c064c27c4b6b5f9c0526f2877b92e27a84ea15ff79b790c5193e4cf71` |
-| 3 | generate_report   | executed  | `10530a2bbd7860819405351d205b2c3633a353ea5251b6c781bd715a70f52764` |
-| 4 | confirm_purchase  | executed  | `bc5297647b9bc045c7528eb439ec939722d121c2f8d41f2870fa6e10cf7b0d63` |
+| 1 | approve_purchase  | executed  | `36a044af165a19ad62135d316a5649bf62515086afe6e476175b9c08c043bdf6` |
+| 2 | transfer_funds    | blocked   | `8bea1dadf99168bb451253ce9bd32f19e2e1895f89f56c8d93c7031ac82bec4a` |
+| 3 | generate_report   | executed  | `d5d74fc90f7dd799be230d7a33f3dbb5bebc8c08f9b6f47d19f23f645346ee6b` |
+| 4 | confirm_purchase  | executed  | `e54e43704df8e306daaf5f5a2ccd9176371ee2229fadbd55033ecb9cf4c42c8f` |
 
 ## Anchor endpoint
 

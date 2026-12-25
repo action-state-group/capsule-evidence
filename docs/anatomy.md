@@ -169,7 +169,10 @@ not the vendor — needs per-field salted commitments, which is the
 ## Showing & sharing it
 
 A capsule is plain JSON — `cap.capsule` — so you can store it, attach it, or hand
-it over directly, and anyone can `agent-action-capsule verify` it from the bytes.
+it over directly. In your ledger, `capsule-evidence verify --store` checks its
+contents and signature. Someone holding only the JSON file can check its contents
+with `agent-action-capsule verify capsule.json`, which checks neither signatures
+nor checkpoints.
 For a **human-readable view and controlled sharing** (rendering a chain, revealing
 chosen capsules to another party), a [compatible open-source gateway](going-deeper.md)
 reads these same capsules. The format is the contract; the viewer is optional.
