@@ -8,6 +8,7 @@ Prepared for SCITT interop exploration (Vienna 2026).
 |------|-------------|
 | `sample_ledger.jsonl` | 4 sample capsules (executed, blocked/refusal, gate\_checks, chained) |
 | `generate.py` | Script that reproduces all 4 capsules from scratch |
+| `sample_signing_key.pub.pem` | Public key of the sample's two signed records |
 | `receipts/README-receipts.md` | Anchor endpoint, receipt structure, pyscitt verify walkthrough |
 
 ## Capsule summary
@@ -23,18 +24,46 @@ All capsules are emitted with `anchor=False`; no network calls are made by
 the generator. Capsule IDs are SHA-256 content-addresses over the canonical
 capsule JSON (§5.1 of the individual I-D).
 
-## Verify locally (agent-action-capsule verifier)
+## Verify locally
+
+In this directory:
 
 ```bash
-pip install agent-action-capsule capsule-evidence
-python3 generate.py          # produces sample_ledger.jsonl
-capsule-evidence verify --store sample_ledger.jsonl
+pip install capsule-evidence
+capsule-evidence verify --store sample_ledger.jsonl --public-key-file sample_signing_key.pub.pem
 ```
 
-Expected output: `2/2 VALID` and `2 record(s) not held as capsule, none verified
-evidence (2 unsigned_capsule)`: the two records without a producer signature
-pass their checks (`checks_ok`) but are not counted (Class-1 verification — structure, digest, and
-disposition invariants; substrate receipt verification is Class 2).
+The records name their ML-DSA signing key only by its thumbprint, so the public
+key is shipped beside them; without `--public-key-file` the two signed records
+are `INVALID` (`envelope_key_unresolved`). Output with capsule-evidence 0.25.0:
+
+```text
+  VALID  [contemporaneous; provenance not declared]
+  checks_ok  [contemporaneous; provenance not declared]  unsigned_capsule, not verified evidence
+  checks_ok  [contemporaneous; provenance not declared]  unsigned_capsule, not verified evidence
+  VALID  [contemporaneous; provenance not declared]
+
+2/2 VALID
+2 record(s) not held as capsule, none verified evidence (2 unsigned_capsule)
+by provenance mode:
+  contemporaneous: 2/2 VALID
+by declared provenance:
+  not declared: 2/2 VALID
+2 record(s) carry no producer signature (producer_signature_unclaimed)
+key thumbprint 9989fe1753ba2758715b7c654a030775b727f78234b1a2791b9bbbb5f8089431: signature verifies against the key you supplied — this shows the bytes are unaltered since signing, not who signed them
+ledger: INCOMPLETE: no signed checkpoint; deletion and reordering were not checked; 4 record(s) are not covered
+```
+
+The two records without a producer signature pass their checks (`checks_ok`) but
+are not counted. The last line says this exported file carries no checkpoint.
+
+`agent-action-capsule verify --store sample_ledger.jsonl` is a second,
+independent check of the record contents. It checks neither signatures nor
+checkpoints.
+
+The private key is never in this repository: `generate.py` makes one for each run
+in a temporary directory, writes only the public half here and deletes the
+directory.
 
 ## Reproduce from scratch
 
@@ -44,7 +73,7 @@ cd capsule-evidence
 pip install -e "./python[dev]"
 cd examples/amaury-receipt-pack
 python3 generate.py
-capsule-evidence verify --store sample_ledger.jsonl
+capsule-evidence verify --store sample_ledger.jsonl --public-key-file sample_signing_key.pub.pem
 ```
 
 ## Anchor endpoint (RFC9162\_SHA256 receipts)
