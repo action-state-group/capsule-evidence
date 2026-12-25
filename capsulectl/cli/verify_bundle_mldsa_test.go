@@ -227,18 +227,31 @@ func TestVerifyBundleRejectsAnAlteredMLDSASignature(t *testing.T) {
 				if shape == "composed member" {
 					value = composedAround(t, []interface{}{}, value)
 				}
-				result, message, err := verifyBundleWith(t, writeBundle(t, value), "--trusted-cose-key", c.Keys[0])
-				require.ErrorIs(t, err, ErrBundleInvalid)
-				assert.Equal(t, 1, ExitCode(err))
-				assert.Equal(t, "INVALID", result["verdict"])
-				assert.NotContains(t, message, "not checked")
-				if shape == "composed member" {
-					_, composed := composedOf(t, result)
-					result = composed["members"].([]interface{})[0].(map[string]interface{})["bundle"].(map[string]interface{})
+				path := writeBundle(t, value)
+				other := vector65
+				if name == vector65 {
+					other = vector87
 				}
-				assert.Equal(t, "fail", status(result, "producer_signatures"))
-				for _, state := range result["record_signatures"].(map[string]interface{}) {
-					assert.Equal(t, "invalid", state)
+				// The bundle carries the signer's key, so the signature fails
+				// with no trusted key and with only a wrong one too.
+				for label, args := range map[string][]string{
+					"the signer's key": {"--trusted-cose-key", c.Keys[0]},
+					"a wrong key":      {"--trusted-cose-key", mldsaVector(t, other).Keys[0]},
+					"no key":           nil,
+				} {
+					result, message, err := verifyBundleWith(t, path, args...)
+					require.ErrorIs(t, err, ErrBundleInvalid)
+					assert.Equal(t, 1, ExitCode(err), label)
+					assert.Equal(t, "INVALID", result["verdict"])
+					assert.NotContains(t, message, "not checked")
+					if shape == "composed member" {
+						_, composed := composedOf(t, result)
+						result = composed["members"].([]interface{})[0].(map[string]interface{})["bundle"].(map[string]interface{})
+					}
+					assert.Equal(t, "fail", status(result, "producer_signatures"))
+					for _, state := range result["record_signatures"].(map[string]interface{}) {
+						assert.Equal(t, "invalid", state)
+					}
 				}
 			})
 		}
