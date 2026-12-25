@@ -339,7 +339,26 @@ func TestExporterShutdownReturnsCloseError(t *testing.T) {
 	withSink(exp, closeFailingWriter{})
 	require.NoError(t, exp.start(context.Background(), componenttest.NewNopHost()))
 	require.NoError(t, exp.consumeTraces(context.Background(), fixtureTraces(t)))
-	require.ErrorContains(t, exp.shutdown(context.Background()), "close failed")
+	err := exp.shutdown(context.Background())
+	require.EqualError(t, err, "close output_path: close failed")
+	_, sealable, _ := fixtureCounts(t)
+	assert.Equal(t, sealable, exp.Counts().Sealed)
+}
+
+type atomicCloseFailingWriter struct{}
+
+func (atomicCloseFailingWriter) Write(p []byte) (int, error) { return len(p), nil }
+func (atomicCloseFailingWriter) Close() error                { return errors.New("close ledger_path: disk full") }
+
+func TestExporterShutdownAtomicCloseErrorNotDoubleWrapped(t *testing.T) {
+	cfg, _ := ledgerConfig(t)
+	exp := newExporter(cfg, zap.NewNop())
+	exp.openLedger = func(string) (io.WriteCloser, error) { return atomicCloseFailingWriter{}, nil }
+	require.NoError(t, exp.start(context.Background(), componenttest.NewNopHost()))
+	require.NoError(t, exp.consumeTraces(context.Background(), fixtureTraces(t)))
+	err := exp.shutdown(context.Background())
+	require.EqualError(t, err, "close ledger_path: disk full")
+	assert.NotContains(t, err.Error(), "close output_path:")
 	_, sealable, _ := fixtureCounts(t)
 	assert.Equal(t, sealable, exp.Counts().Sealed)
 }
