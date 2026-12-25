@@ -165,6 +165,12 @@ Raw `--output` is an exact SDK record usable by verify; readable JSON must
 not be used to reconstruct signed bytes. Verification reports identity/
 signature/trust/content separately and does not establish business truth or
 CLL inclusion. Missing original content is a limitation, not a match.
+`verify --bundle` prints `record_signers`, by capsule id, for each record signed
+with ML-DSA whose signature verified: `key_source` is `caller` (a key you gave
+with `--trusted-cose-key` or the profile) or `bundle` (a key the file carries),
+and `producer_trust` is `passed` or `not_performed: no trusted key`. A `bundle`
+key is never trusted: the verdict is INCOMPLETE and `producer_trust` (the claim)
+is withheld with `record_signer_untrusted`.
 `verify --history` reads the file's `history` or `profile` member and takes the
 matching keys: a stapled card (`history_card/1`, `history_card/2` or
 `evidence-commitment/1`; the [Ask](#ask) round makes one) takes

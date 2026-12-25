@@ -96,6 +96,16 @@ func withoutRecordKeys(t *testing.T, value map[string]interface{}) map[string]in
 
 const untrustedSigner = "the signatures match the key the bundle carries; that key is not one you trust yet; get the producer's key from the producer, not from this file, and give it with --trusted-cose-key <hex COSE_Key>"
 
+// assertSigner checks report names its one ML-DSA record's signer.
+func assertSigner(t *testing.T, report map[string]interface{}, source, trust, label string) {
+	t.Helper()
+	signers, _ := report["record_signers"].(map[string]interface{})
+	require.Len(t, signers, 1, label)
+	for _, signer := range signers {
+		assert.Equal(t, map[string]interface{}{"key_source": source, "producer_trust": trust}, signer, label)
+	}
+}
+
 // composedAround is a VALID Ed25519 bundle carrying a composed/v1 block with
 // one member per given bundle (at most two), joined by joins.
 func composedAround(t *testing.T, joins []interface{}, members ...map[string]interface{}) map[string]interface{} {
@@ -173,6 +183,9 @@ func TestVerifyBundleChecksMLDSARecordsUnderTheGivenKeys(t *testing.T) {
 				result, _, err := verifyBundleWith(t, path, "--trusted-cose-key", c.Keys[0])
 				require.NoError(t, err, result)
 				assert.Equal(t, "VALID", result["verdict"])
+				if shape == "plain" || shape == "no carried key" {
+					assertSigner(t, result, "caller", "passed", "the signer's key")
+				}
 
 				for label, args := range map[string][]string{
 					"no key":               nil,
@@ -195,11 +208,7 @@ func TestVerifyBundleChecksMLDSARecordsUnderTheGivenKeys(t *testing.T) {
 					assert.Equal(t, "withheld", status(report, "producer_trust"), label)
 					assert.Equal(t, "pass", status(report, "producer_signatures"), label)
 					assert.Equal(t, LeafFormatDraft, report["checked_against"].(map[string]interface{})["bundle_draft"], label)
-					signers := report["untrusted_signers"].(map[string]interface{})
-					require.Len(t, signers, 1, label)
-					for _, signer := range signers {
-						assert.Equal(t, map[string]interface{}{"producer_signature": "passed", "key_source": "bundle", "producer_trust": "not_performed: no trusted key"}, signer, label)
-					}
+					assertSigner(t, report, "bundle", "not_performed: no trusted key", label)
 				}
 
 				saveKeyProfile(t, c.Keys[0])

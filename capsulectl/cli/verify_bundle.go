@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -399,7 +400,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 
 	signatures, signatureStates := signaturesClaim(strict)
 	env.noteUnchecked(value, signatureStates)
-	untrusted := env.noteUntrusted(value, strict)
+	signers := env.noteKeySources(value, strict)
 	signedCheckpoint, statement := CheckpointClaim(value)
 	witnesses, witnessReceipts := witnessClaim(value, statement, directory)
 	categoryCoverage, coverageClaim := categoryCoverageClaim(strict)
@@ -409,7 +410,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	// beyond the signature"): a signature verified only under one passed, and
 	// the producer's trust was not checked.
 	var trust aacbundle.ClaimResult
-	if len(untrusted) > 0 {
+	if slices.ContainsFunc(slices.Collect(maps.Values(signers)), func(s recordSigner) bool { return s.KeySource == aacbundle.KeyFromBundle }) {
 		trust = aacbundle.ClaimResult{Status: "withheld", Findings: []string{"record_signer_untrusted"}}
 		claims = append(claims, trust)
 	}
@@ -508,9 +509,11 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		"witnesses":             map[string]any{"status": witnesses.Status, "findings": nonNilStrings(witnesses.Findings), "receipts": witnessReceipts},
 	}
 	// Printed only when they apply, so no other bundle's output changes.
-	if len(untrusted) > 0 {
+	if trust.Status != "" {
 		report["producer_trust"] = claim(trust)
-		report["untrusted_signers"] = untrusted
+	}
+	if len(signers) > 0 {
+		report["record_signers"] = signers
 	}
 	if keys := strict.RecordKeys; keys != nil && (keys.MalformedBlock || len(keys.Ignored) > 0) {
 		ignored := make([]map[string]any, 0, len(keys.Ignored))

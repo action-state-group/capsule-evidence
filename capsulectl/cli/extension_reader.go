@@ -127,21 +127,30 @@ func (e *assessEnv) noteUnchecked(value map[string]interface{}, states map[strin
 	}
 }
 
-// noteUntrusted records the signatures of a bundle's records that verified
-// only under a key the bundle itself carries, counted as noteUnchecked counts,
-// and returns what the report says of each, by capsule id.
-func (e *assessEnv) noteUntrusted(value map[string]interface{}, strict aacbundle.StrictResult) map[string]map[string]string {
-	untrusted := map[string]map[string]string{}
+// noteKeySources returns what the report says of each record whose signature
+// verified under an ML-DSA key, by capsule id: the key's source and whether the
+// producer is trusted. It also records, counted as noteUnchecked counts, the
+// signatures that verified only under a key the bundle itself carries.
+func (e *assessEnv) noteKeySources(value map[string]interface{}, strict aacbundle.StrictResult) map[string]recordSigner {
+	signers := map[string]recordSigner{}
+	untrusted := map[string]bool{}
 	for _, record := range strict.Records {
-		if record.KeySource == aacbundle.KeyFromBundle {
-			untrusted[record.CapsuleID] = map[string]string{"producer_signature": "passed", "key_source": record.KeySource, "producer_trust": "not_performed: no trusted key"}
+		switch record.KeySource {
+		case aacbundle.KeyFromCaller:
+			signers[record.CapsuleID] = recordSigner{KeySource: record.KeySource, ProducerTrust: "passed"}
+		case aacbundle.KeyFromBundle:
+			untrusted[record.CapsuleID] = true
 		}
+	}
+	// A repeated capsule_id with one signature under each is reported untrusted.
+	for id := range untrusted {
+		signers[id] = recordSigner{KeySource: aacbundle.KeyFromBundle, ProducerTrust: "not_performed: no trusted key"}
 	}
 	records, _ := value["records"].([]interface{})
 	for _, raw := range records {
 		record, _ := raw.(map[string]interface{})
 		id, _ := record["capsule_id"].(string)
-		if untrusted[id] == nil {
+		if !untrusted[id] {
 			continue
 		}
 		if e.untrusted == nil {
@@ -150,7 +159,15 @@ func (e *assessEnv) noteUntrusted(value map[string]interface{}, strict aacbundle
 		signature, _ := record["signature"].(string)
 		e.untrusted[[2]string{id, signature}] = true
 	}
-	return untrusted
+	return signers
+}
+
+// recordSigner is one entry of the report's record_signers: whose key verified
+// a record's signature ("caller" or "bundle", as AAC reports it) and whether
+// the producer is trusted.
+type recordSigner struct {
+	KeySource     string `json:"key_source"`
+	ProducerTrust string `json:"producer_trust"`
 }
 
 func (e *assessEnv) reader() (reader ExtensionReader) {

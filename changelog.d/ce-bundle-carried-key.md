@@ -2,6 +2,6 @@
   ML-DSA record signature under a public key the bundle carries
   (`record-keys/v1`). Such a key is never trusted. `capsulectl verify --bundle`
   with no trusted key, or only others, is INCOMPLETE: `producer_trust` is
-  withheld and `untrusted_signers` names each record (signature passed, key
-  source `bundle`). `go/store` `VerifyBundle` and `VerifyBundleWithKeys` accept
+  withheld. `record_signers` gives each verified ML-DSA record's `key_source`
+  (`caller` or `bundle`) and `producer_trust`. `go/store` `VerifyBundle` and `VerifyBundleWithKeys` accept
   as before and name the record in `Findings` (`record_signer_untrusted:`).
