@@ -106,6 +106,32 @@ func assertSigner(t *testing.T, report map[string]interface{}, source, trust, la
 	}
 }
 
+// A capsule id carried twice, verified under the caller's key once and the
+// bundle's once, is never reported trusted, in either order. Each composed
+// member is assessed on its own result, and untrusted signatures are counted by
+// the signature, not the id.
+func TestARepeatedRecordIsNeverTrustedOnACarriedKey(t *testing.T) {
+	caller := aacbundle.RecordResult{CapsuleID: "id", KeySource: aacbundle.KeyFromCaller}
+	carried := aacbundle.RecordResult{CapsuleID: "id", KeySource: aacbundle.KeyFromBundle}
+	value := map[string]interface{}{"records": []interface{}{
+		map[string]interface{}{"capsule_id": "id", "signature": "aa"},
+		map[string]interface{}{"capsule_id": "id", "signature": "bb"},
+	}}
+	for name, records := range map[string][]aacbundle.RecordResult{
+		"caller first": {caller, carried},
+		"bundle first": {carried, caller},
+	} {
+		env := &assessEnv{}
+		signers := env.noteKeySources(value, aacbundle.StrictResult{Records: records})
+		assert.Equal(t, recordSigner{KeySource: aacbundle.KeyFromBundle, ProducerTrust: "not_performed: no trusted key"}, signers["id"], name)
+		assert.Len(t, env.untrusted, 2, name)
+		// A sibling verified under the caller's key keeps its own report.
+		sibling := env.noteKeySources(value, aacbundle.StrictResult{Records: []aacbundle.RecordResult{caller}})
+		assert.Equal(t, "passed", sibling["id"].ProducerTrust, name)
+		assert.Len(t, env.untrusted, 2, name)
+	}
+}
+
 // composedAround is a VALID Ed25519 bundle carrying a composed/v1 block with
 // one member per given bundle (at most two), joined by joins.
 func composedAround(t *testing.T, joins []interface{}, members ...map[string]interface{}) map[string]interface{} {
