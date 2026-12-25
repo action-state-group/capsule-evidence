@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package sqlite implements the artifact Store on SQLite (modernc, pure Go).
 // It mirrors the MySQL backend's contract: immutable records, byte-identical
 // retry admission, and fail-closed reads that verify signer and original digests.

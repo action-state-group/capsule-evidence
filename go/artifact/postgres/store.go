@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package postgres implements the artifact Store on PostgreSQL through
 // database/sql. Open the *sql.DB with the pgx stdlib driver
 // (github.com/jackc/pgx/v5/stdlib, driver name "pgx").

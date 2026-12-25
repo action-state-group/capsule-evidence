@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command interlock is the Go adapter of the cross-language artifact store
 // interlock (.github/scripts/artifact-store-interlock.sh). It runs one phase of
 // test-vectors/artifact-store/interlock.json against one store and prints one

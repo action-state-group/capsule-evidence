@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jsonl implements the artifact Store on a flat JSONL file.
 // Each line is the exact JSON serialization of an artifact.Record using
 // encoding/json/v2; the namespace is a construction-time scope and is NOT
