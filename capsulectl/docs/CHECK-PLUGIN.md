@@ -301,6 +301,8 @@ Verify the store, then cut a checkpoint before bundling: a bundle needs one. Che
     capsulectl bundle --profile demo --root RECORD_CAPSULE_ID --out bundle.json
     capsulectl verify --bundle bundle.json
 
+A record signed with ML-DSA can carry its public key in the bundle. `verify --bundle` checks the signature under it and never trusts it: without the producer's key from `--trusted-cose-key` or the profile the verdict is INCOMPLETE and `untrusted_signers` names the record.
+
 ### Common mistakes
 
 - Pasting a command line with a trailing `#` comment, or rerunning from another directory: the approval binds the action as checked (its name, payload, context, exact arguments, program path and working directory), and an interactive zsh passes a `#` comment as arguments, so the replay is refused as a different action.

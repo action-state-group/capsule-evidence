@@ -760,7 +760,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		return verifyRecordCapsule(c, p, r)
 	}}
 	verify.Flags().String("capsule", "", "A capsule file: an artifact.Record (as `seal --output` and `get --raw` write) or a bare Agent Action Capsule with an inline signature and key_id (as capsule-evidence seals); its shape is read from its members and named in the output")
-	verify.Flags().String("bundle", "", "Evidence Bundle (evidence-bundle/v2) JSON file, or an HTML receipt page that carries one, verified offline from the file; its ML-DSA record signatures are checked only under keys you give (--trusted-cose-key, --profile)")
+	verify.Flags().String("bundle", "", "Evidence Bundle (evidence-bundle/v2) JSON file, or an HTML receipt page that carries one, verified offline from the file; an ML-DSA record signer is trusted only under a key you give (--trusted-cose-key, --profile), never a key the file carries")
 	verify.Flags().StringSlice(trustedCOSEKeyFlag, nil, "With --bundle: a producer's ML-DSA public key to trust, as COSE_Key hex (repeatable); added to the trusted_cose_keys of --profile, never replacing them")
 	// A PreRunE, so a plugin that replaces RunE keeps the refusal.
 	verify.PreRunE = func(c *cobra.Command, _ []string) error {

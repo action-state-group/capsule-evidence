@@ -132,8 +132,15 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if verdict == "INCOMPLETE" && pageVerdict == "VALID" {
 		return errServedRefusalsOnly{}
 	}
-	if verdict == "INCOMPLETE" && len(env.unchecked) > 0 {
-		return Hint(ErrPartial, uncheckedSignaturesHint(len(env.unchecked), profile))
+	if verdict == "INCOMPLETE" && len(env.unchecked)+len(env.untrusted) > 0 {
+		var hints []string
+		if len(env.unchecked) > 0 {
+			hints = append(hints, uncheckedSignaturesHint(len(env.unchecked), profile))
+		}
+		if len(env.untrusted) > 0 {
+			hints = append(hints, untrustedSignersHint(profile))
+		}
+		return Hint(ErrPartial, strings.Join(hints, ". "))
 	}
 	return verdictError(verdict)
 }
@@ -173,11 +180,22 @@ func uncheckedSignaturesHint(n int, profile Profile) string {
 	if n > 1 {
 		hint = fmt.Sprintf("%d record signatures were not checked: %sthem", n, given)
 	}
-	hint += "; give the producer's key with --" + trustedCOSEKeyFlag + " <hex COSE_Key>"
+	return hint + "; give the producer's key with --" + trustedCOSEKeyFlag + " <hex COSE_Key>" + profileKeyHint(profile)
+}
+
+// untrustedSignersHint says that signatures verified only under keys the bundle
+// carries, and how to give a key the reader trusts.
+func untrustedSignersHint(profile Profile) string {
+	return "the signatures match the key the bundle carries; that key is not one you trust yet; get the producer's key from the producer, not from this file, and give it with --" + trustedCOSEKeyFlag + " <hex COSE_Key>" + profileKeyHint(profile)
+}
+
+// profileKeyHint is how to add the key to the selected profile; empty when none
+// is selected.
+func profileKeyHint(profile Profile) string {
 	if profile.Name == "" {
-		return hint
+		return ""
 	}
-	hint += ", or add it to the profile with capsulectl profile update --profile " + profile.Name + " --" + trustedCOSEKeyFlag + " <hex COSE_Key>"
+	hint := ", or add it to the profile with capsulectl profile update --profile " + profile.Name + " --" + trustedCOSEKeyFlag + " <hex COSE_Key>"
 	if len(profile.TrustedCOSEKeys) > 0 {
 		hint += " (there the flag sets the whole list: repeat it for each key already listed)"
 	}
@@ -282,7 +300,8 @@ const (
 	CheckedAgainstChecks = "aac-strict"
 	CheckedAgainstDraft  = "draft-mih-zhang-agent-disclosure-bundle-03"
 	// LeafFormatDraft is named instead for a bundle that states the leaf format
-	// of its log or of the parent log, which the earlier drafts do not define.
+	// of its log or of the parent log, or carries record-keys/v1, which the
+	// earlier drafts do not define.
 	LeafFormatDraft = "draft-mih-zhang-agent-disclosure-bundle-05"
 )
 
@@ -292,6 +311,9 @@ func checkedAgainstDraft(bundle map[string]interface{}) string {
 		return LeafFormatDraft
 	}
 	extensions, _ := bundle["extensions"].(map[string]interface{})
+	if _, carried := extensions[aacbundle.RecordKeysKind]; carried {
+		return LeafFormatDraft
+	}
 	witness, _ := extensions["parent-log-witness/v1"].(map[string]interface{})
 	parent, _ := witness["parent"].(map[string]interface{})
 	if _, stated := parent["leaf"]; stated {
@@ -377,11 +399,20 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 
 	signatures, signatureStates := signaturesClaim(strict)
 	env.noteUnchecked(value, signatureStates)
+	untrusted := env.noteUntrusted(value, strict)
 	signedCheckpoint, statement := CheckpointClaim(value)
 	witnesses, witnessReceipts := witnessClaim(value, statement, directory)
 	categoryCoverage, coverageClaim := categoryCoverageClaim(strict)
 	servedRefusals := 0
 	claims := []aacbundle.ClaimResult{result.GraphClosure, signedCheckpoint, result.IntervalCoverage, result.PerRecordMembership, signatures}
+	// A key the bundle carries is never a trusted key (Bundle -05, "No claim
+	// beyond the signature"): a signature verified only under one passed, and
+	// the producer's trust was not checked.
+	var trust aacbundle.ClaimResult
+	if len(untrusted) > 0 {
+		trust = aacbundle.ClaimResult{Status: "withheld", Findings: []string{"record_signer_untrusted"}}
+		claims = append(claims, trust)
+	}
 	// The bundle draft defines no witness member: only a failing receipt
 	// changes the verdict, and a file without one is judged as before.
 	if witnesses.Status == "fail" {
@@ -475,6 +506,18 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		"producer_signatures":   claim(signatures),
 		"record_signatures":     signatureStates,
 		"witnesses":             map[string]any{"status": witnesses.Status, "findings": nonNilStrings(witnesses.Findings), "receipts": witnessReceipts},
+	}
+	// Printed only when they apply, so no other bundle's output changes.
+	if len(untrusted) > 0 {
+		report["producer_trust"] = claim(trust)
+		report["untrusted_signers"] = untrusted
+	}
+	if keys := strict.RecordKeys; keys != nil && (keys.MalformedBlock || len(keys.Ignored) > 0) {
+		ignored := make([]map[string]any, 0, len(keys.Ignored))
+		for _, key := range keys.Ignored {
+			ignored = append(ignored, map[string]any{"index": key.Index, "reason": key.Reason})
+		}
+		report["record_keys"] = map[string]any{"malformed_block": keys.MalformedBlock, "ignored": ignored}
 	}
 	// Printed only for a well-formed empty-history Bundle, so no other
 	// bundle's output changes. since is AAC's: the checkpoint's own time only
