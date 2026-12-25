@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -126,6 +128,36 @@ func TestResolveStoredKeys(t *testing.T) {
 
 			_, err = artifact.Verify(wrong, nil, on, artifact.TrustMLDSA(key))
 			assert.ErrorIs(t, err, artifact.ErrInvalid, "the right key never covers a wrong stored one")
+			assert.NotErrorIs(t, err, artifact.ErrCorrupt)
+			otherSum := sha256.Sum256(other)
+			wrongMatching := withStoredKey(record, artifact.Artifact{Content: other, State: artifact.Present, ContentSHA256: hex.EncodeToString(otherSum[:])})
+			_, err = artifact.Verify(wrongMatching, nil, on, artifact.TrustMLDSA(key))
+			assert.ErrorIs(t, err, artifact.ErrInvalid, "wrong stored key with matching digest stays invalid")
+			assert.NotErrorIs(t, err, artifact.ErrCorrupt)
+			keySum := sha256.Sum256(key)
+			keyDigest := hex.EncodeToString(keySum[:])
+			flipped := append([]byte(nil), key...)
+			flipped[0] ^= 0x01
+			corruptKey := withStoredKey(record, artifact.Artifact{Content: flipped, State: artifact.Present, ContentSHA256: keyDigest})
+			for _, opts := range [][]artifact.Option{{on, artifact.AnySigner()}, {on, artifact.TrustMLDSA(key)}} {
+				_, err = artifact.Verify(corruptKey, nil, opts...)
+				assert.ErrorIs(t, err, artifact.ErrCorrupt, "bit-flipped stored key")
+				assert.NotErrorIs(t, err, artifact.ErrInvalid)
+				assert.NotErrorIs(t, err, artifact.ErrUntrustedSigner)
+			}
+			wrongDigest := withStoredKey(record, artifact.Artifact{Content: key, State: artifact.Present, ContentSHA256: strings.Repeat("0", 64)})
+			_, err = artifact.Verify(wrongDigest, trusted, on)
+			assert.ErrorIs(t, err, artifact.ErrCorrupt, "valid untrusted stored key with wrong digest")
+			assert.NotErrorIs(t, err, artifact.ErrInvalid)
+			assert.NotErrorIs(t, err, artifact.ErrUntrustedSigner)
+			boundWrongDigest := withStoredKey(record, artifact.Artifact{Content: key, Binding: artifact.PayloadDigest, State: artifact.Present, ContentSHA256: strings.Repeat("0", 64)})
+			_, err = artifact.Verify(boundWrongDigest, trusted, on, artifact.ResolveKeys(key))
+			assert.ErrorIs(t, err, artifact.ErrInvalid, "bound stored key with wrong digest stays invalid")
+			assert.NotErrorIs(t, err, artifact.ErrCorrupt)
+			dupWrongDigest := withStoredKey(wrongDigest, present(key))
+			_, err = artifact.Verify(dupWrongDigest, trusted, on, artifact.ResolveKeys(key))
+			assert.ErrorIs(t, err, artifact.ErrInvalid, "duplicate stored key with wrong digest stays invalid")
+			assert.NotErrorIs(t, err, artifact.ErrCorrupt)
 			_, err = artifact.Verify(withStoredKey(record, present([]byte("short"))), nil, on, artifact.TrustMLDSA(key))
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
 			_, err = artifact.Verify(withStoredKey(record, present(make([]byte, 32))), nil, on, artifact.TrustMLDSA(key))

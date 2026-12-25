@@ -4,12 +4,14 @@ package sqlite_test
 
 import (
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"database/sql"
 	"fmt"
 	"net/url"
 	"path/filepath"
 	"testing"
 
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
 	sqlitestore "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
@@ -367,4 +369,39 @@ func TestSQLitePutOnJoinsAnyHandleAndRollsBackWithIt(t *testing.T) {
 	assert.Equal(t, record.Capsule, got.Capsule)
 
 	assert.ErrorIs(t, store.PutOn(t.Context(), nil, record), artifact.ErrInvalid)
+}
+
+func TestSQLiteCorruptStoredProducerKey(t *testing.T) {
+	db := openTestDB(t)
+	key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	signer, err := emit.NewMLDSA65SigningIdentity(key)
+	require.NoError(t, err)
+	record, _ := testutil.Record(t, "sqlite-corrupt-stored-key")
+	envelope, err := emit.Sign(emit.BuiltPayload{CapsuleID: record.CapsuleID, JSON: record.Capsule}, signer)
+	require.NoError(t, err)
+	record.ProducerEnvelope = envelope
+	pub := signer.PublicKey()
+	record.Artifacts = append(record.Artifacts, artifact.Artifact{
+		Name:    "producer_public_key",
+		Content: pub,
+		State:   artifact.Present,
+	})
+
+	store, err := sqlitestore.New(db, "test-corrupt-key", nil, artifact.AnySigner(), artifact.ResolveStoredKeys())
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+	require.NoError(t, store.Put(t.Context(), record))
+
+	corrupted := append([]byte(nil), pub...)
+	corrupted[0] ^= 0x01
+	_, err = db.ExecContext(t.Context(),
+		`UPDATE capsule_store_artifacts SET content_bytes=? WHERE namespace=? AND capsule_id=? AND name='producer_public_key'`,
+		corrupted, "test-corrupt-key", record.CapsuleID)
+	require.NoError(t, err)
+
+	_, err = store.Get(t.Context(), record.CapsuleID)
+	assert.ErrorIs(t, err, artifact.ErrCorrupt)
+	assert.NotErrorIs(t, err, artifact.ErrInvalid)
+	assert.NotErrorIs(t, err, artifact.ErrUntrustedSigner)
 }
