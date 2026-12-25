@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -182,24 +181,39 @@ func TestDocSnippetsCompileAndMatch(t *testing.T) {
 
 	t.Run("go_readme/build_sign_and_verify", func(t *testing.T) {
 		docCode := extractSectionCodeBlock(t, "README.md", "## Build, sign, and verify", "go")
-		docMain := extractFuncBodyBytes(t, "go/README.md (Build, sign, and verify)", []byte(docCode), "main")
-		require.Equal(t, "{\n\tif err := run(); err != nil {\n\t\tlog.Fatal(err)\n\t}\n}", docMain,
-			"go/README.md Build, sign, and verify main() wrapper diverged")
-		docBody := extractFuncBodyBytes(t, "go/README.md (Build, sign, and verify)", []byte(docCode), "run")
-		compiledBody := extractFuncBodyBytes(t, "readme_examples_test.go", selfSrc, "readmeBuildSignVerify")
-		require.Equal(t, compiledBody, docBody, "go/README.md Build, sign, and verify snippet diverged from compiled example")
+		docMain := extractFuncDeclBytes(t, "go/README.md (Build, sign, and verify)", []byte(docCode), "main")
+		require.Equal(t, "func main() {\n\tif err := run(); err != nil {\n\t\tlog.Fatal(err)\n\t}\n}", docMain,
+			"go/README.md Build, sign, and verify main() declaration diverged")
+		docRun := extractFuncDeclBytes(t, "go/README.md (Build, sign, and verify)", []byte(docCode), "run")
+		compiledRun := strings.Replace(
+			extractFuncDeclBytes(t, "readme_examples_test.go", selfSrc, "readmeBuildSignVerify"),
+			"func readmeBuildSignVerify",
+			"func run",
+			1,
+		)
+		require.Equal(t, compiledRun, docRun, "go/README.md Build, sign, and verify run() declaration diverged from compiled example")
 		out := compileAndRunMainSnippet(t, "build-sign-verify", docCode)
 		require.Empty(t, out)
 	})
 
+	t.Run("go_readme/persist_and_append", func(t *testing.T) {
+		docCode := extractSectionCodeBlock(t, "README.md", "## Persist and append to CLL", "go")
+		compilePackageSnippet(t, "persist-and-append", docCode)
+	})
+
 	t.Run("go_readme/cross_record_references", func(t *testing.T) {
 		docCode := extractSectionCodeBlock(t, "README.md", "## Cross-record references", "go")
-		docMain := extractFuncBodyBytes(t, "go/README.md (Cross-record references)", []byte(docCode), "main")
-		require.Equal(t, "{\n\tif err := run(); err != nil {\n\t\tpanic(err)\n\t}\n}", docMain,
-			"go/README.md Cross-record references main() wrapper diverged")
-		docBody := extractFuncBodyBytes(t, "go/README.md (Cross-record references)", []byte(docCode), "run")
-		compiledBody := extractFuncBodyBytes(t, "readme_examples_test.go", selfSrc, "readmeCrossRecordReferences")
-		require.Equal(t, compiledBody, docBody, "go/README.md Cross-record references snippet diverged from compiled example")
+		docMain := extractFuncDeclBytes(t, "go/README.md (Cross-record references)", []byte(docCode), "main")
+		require.Equal(t, "func main() {\n\tif err := run(); err != nil {\n\t\tpanic(err)\n\t}\n}", docMain,
+			"go/README.md Cross-record references main() declaration diverged")
+		docRun := extractFuncDeclBytes(t, "go/README.md (Cross-record references)", []byte(docCode), "run")
+		compiledRun := strings.Replace(
+			extractFuncDeclBytes(t, "readme_examples_test.go", selfSrc, "readmeCrossRecordReferences"),
+			"func readmeCrossRecordReferences",
+			"func run",
+			1,
+		)
+		require.Equal(t, compiledRun, docRun, "go/README.md Cross-record references run() declaration diverged from compiled example")
 		out := strings.TrimSpace(compileAndRunMainSnippet(t, "cross-record-references", docCode))
 		require.Equal(t,
 			"def74b1e191f20c1e77a36f8181e9be4fec281bf152ccc519324ac8083d82a47 fe2ecb8b3565e58ab8269b273d1644d5d1f1ddf3ce2397006aa7f8aca1177395",
@@ -219,8 +233,11 @@ func checkFrontDoorGoSection(t *testing.T, mdPath string, selfSrc []byte) {
 	require.Equal(t, "go get github.com/action-state-group/capsule-evidence/go", bashBlock)
 
 	docGo := extractCodeBlockFromSection(t, mdPath, "## Go", section, "go")
-	compiledGo := extractFuncDeclBytes(t, "readme_examples_test.go", selfSrc, "sealAction")
-	require.Equal(t, compiledGo, docGo, "%s Go snippet diverged from compiled sealAction", mdPath)
+	compilePackageSnippet(t, "front-door-go", docGo)
+
+	docSeal := extractFuncDeclBytes(t, mdPath, []byte(docGo), "sealAction")
+	compiledSeal := extractFuncDeclBytes(t, "readme_examples_test.go", selfSrc, "sealAction")
+	require.Equal(t, compiledSeal, docSeal, "%s Go snippet diverged from compiled sealAction", mdPath)
 
 	require.Contains(t, section, "CanonicalizeForDigest", "%s Go section must state the float rule", mdPath)
 	require.Contains(t, section, "[go/README.md](go/README.md)", "%s Go section must link to go/README.md", mdPath)
@@ -306,16 +323,6 @@ func extractCodeBlockFromSection(t *testing.T, mdPath, heading, section, lang st
 	return blocks[0]
 }
 
-func extractFuncBodyBytes(t *testing.T, filename string, src []byte, funcName string) string {
-	t.Helper()
-	fset, fn := findFuncDecl(t, filename, src, funcName)
-	require.NotNil(t, fn.Body, "function %q in %s has no body", funcName, filename)
-	file := fset.File(fn.Pos())
-	start := file.Offset(fn.Body.Pos())
-	end := file.Offset(fn.Body.End())
-	return string(src[start:end])
-}
-
 func extractFuncDeclBytes(t *testing.T, filename string, src []byte, funcName string) string {
 	t.Helper()
 	fset, fn := findFuncDecl(t, filename, src, funcName)
@@ -339,66 +346,29 @@ func findFuncDecl(t *testing.T, filename string, src []byte, funcName string) (*
 	return nil, nil
 }
 
-func readGoModDirectives(t *testing.T, modPath string) (goVersion, toolchain string) {
+func compilePackageSnippet(t *testing.T, name, code string) {
 	t.Helper()
-	raw, err := os.ReadFile(modPath)
-	require.NoError(t, err)
-	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
-		if idx := strings.Index(line, "//"); idx >= 0 {
-			line = line[:idx]
-		}
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			continue
-		}
-		switch fields[0] {
-		case "go":
-			goVersion = fields[1]
-		case "toolchain":
-			toolchain = fields[1]
-		}
-	}
-	require.NotEmpty(t, goVersion, "no go directive found in %s", modPath)
-	return goVersion, toolchain
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, name+".go")
+	out := filepath.Join(tmp, name+".a")
+	require.NoError(t, os.WriteFile(src, []byte(code+"\n"), 0o600))
+
+	buildCmd := exec.CommandContext(t.Context(), "go", "build", "-o", out, src)
+	buildOut, err := buildCmd.CombinedOutput()
+	require.NoError(t, err, "go build %s failed:\n%s", name, string(buildOut))
 }
 
 func compileAndRunMainSnippet(t *testing.T, name, code string) string {
 	t.Helper()
-	modDir, err := os.Getwd()
-	require.NoError(t, err)
-	modDir, err = filepath.EvalSymlinks(modDir)
-	require.NoError(t, err)
-	goVersion, toolchain := readGoModDirectives(t, filepath.Join(modDir, "go.mod"))
-	var toolchainLine string
-	if toolchain != "" {
-		toolchainLine = fmt.Sprintf("toolchain %s\n", toolchain)
-	}
-
-	tmp, err := filepath.EvalSymlinks(t.TempDir())
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(tmp, "go.mod"), []byte(fmt.Sprintf("module example/%s\n\ngo %s\n%s", name, goVersion, toolchainLine)), 0o600))
-	workFile := filepath.Join(tmp, "go.work")
-	workContent := fmt.Sprintf("go %s\n%s\nuse (\n\t%s\n\t.\n)\n", goVersion, toolchainLine, strconv.Quote(modDir))
-	require.NoError(t, os.WriteFile(workFile, []byte(workContent), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(tmp, "main.go"), []byte(code+"\n"), 0o600))
-
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, name+".go")
 	bin := filepath.Join(tmp, name)
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
+	require.NoError(t, os.WriteFile(src, []byte(code+"\n"), 0o600))
 
-	env := make([]string, 0, len(os.Environ())+1)
-	for _, entry := range os.Environ() {
-		if strings.HasPrefix(entry, "GOWORK=") {
-			continue
-		}
-		env = append(env, entry)
-	}
-	env = append(env, "GOWORK="+workFile)
-
-	buildCmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, ".")
-	buildCmd.Dir = tmp
-	buildCmd.Env = env
+	buildCmd := exec.CommandContext(t.Context(), "go", "build", "-o", bin, src)
 	buildOut, err := buildCmd.CombinedOutput()
 	require.NoError(t, err, "go build %s failed:\n%s", name, string(buildOut))
 
