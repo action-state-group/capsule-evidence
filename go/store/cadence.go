@@ -828,6 +828,11 @@ func paddingRecordIDFor(nonce string) (string, error) {
 const indexWitnessed = `INSERT INTO cadence_witnessed (log_id, checkpoint_sha256, mmr_size, tick) VALUES (?, ?, ?, ?)
 ON CONFLICT (log_id, checkpoint_sha256) DO UPDATE SET tick = excluded.tick WHERE excluded.tick > cadence_witnessed.tick`
 
+func normalizeWitnessReceipt(r WitnessReceipt) (WitnessReceipt, bool) {
+	r.TSURL = strings.TrimRight(r.TSURL, "/")
+	return r, r.TSURL != "" && r.EntryHash != "" && len(r.Receipt) > 0
+}
+
 // Witnessed checks a witness's receipt for tick n's cadence checkpoint
 // under the configured witness directory (CadenceConfig.Witnesses) and
 // returns what it found. Only a verified receipt witnesses the tick: in one
@@ -842,10 +847,8 @@ ON CONFLICT (log_id, checkpoint_sha256) DO UPDATE SET tick = excluded.tick WHERE
 func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceipt) (WitnessCheck, error) {
 	// capsule-cli carries the witness's URL without a trailing slash
 	// (trimEndpoint), and a verifier finds the witness's row by it.
-	for len(receipt.TSURL) > 0 && receipt.TSURL[len(receipt.TSURL)-1] == '/' {
-		receipt.TSURL = receipt.TSURL[:len(receipt.TSURL)-1]
-	}
-	if receipt.TSURL == "" || receipt.EntryHash == "" || len(receipt.Receipt) == 0 {
+	receipt, ok := normalizeWitnessReceipt(receipt)
+	if !ok {
 		reason := "a witnessed tick needs its receipt, its entry hash and its witness's URL"
 		return WitnessCheck{State: WitnessInvalid, Reason: reason}, fmt.Errorf("%w: %s", ErrInvalid, reason)
 	}
@@ -875,27 +878,16 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 	case check.State != WitnessVerified:
 		return check, nil
 	}
-	if tick.Leaves.Stamp != nil {
-		// A witnessed stamp is the tick's own state only: cadence_witnessed
-		// and the live set index the tree's ticks, which a cadence chain
-		// (Chain) proves a checkpoint by; a stamp's proof is the stamp proof
-		// (evidencebook#461).
-		err := s.inTx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, `UPDATE cadence_ticks SET witnessed = 1, receipt = COALESCE(receipt, ?) WHERE tick = ?`, string(encodedReceipt), n); err != nil {
-				return err
+	// A witnessed stamp updates the tick and receipt only: cadence_witnessed
+	// and the live set index the tree's ticks, which Chain proves a checkpoint
+	// by; a stamp's proof is the stamp proof (evidencebook#461).
+	var ended map[string]bool
+	if tick.Leaves.Stamp == nil {
+		ended = map[string]bool{}
+		for id := range tick.Leaves.Deals {
+			if ended[id], err = c.cfg.Ended(ctx, id); err != nil {
+				return WitnessCheck{}, err
 			}
-			return keepReceipt(ctx, tx, tick.Checkpoint, receipt, string(encodedReceipt), verified)
-		})
-		if err != nil {
-			return WitnessCheck{}, err
-		}
-		s.pruneBacklogLocked(ctx, 0)
-		return check, nil
-	}
-	ended := map[string]bool{}
-	for id := range tick.Leaves.Deals {
-		if ended[id], err = c.cfg.Ended(ctx, id); err != nil {
-			return WitnessCheck{}, err
 		}
 	}
 	err = s.inTx(ctx, func(tx *sql.Tx) error {
@@ -904,6 +896,9 @@ func (c *Cadence) Witnessed(ctx context.Context, n uint64, receipt WitnessReceip
 		}
 		if err := keepReceipt(ctx, tx, tick.Checkpoint, receipt, string(encodedReceipt), verified); err != nil {
 			return err
+		}
+		if tick.Leaves.Stamp != nil {
+			return nil
 		}
 		return indexWitnessedDeals(ctx, tx, n, tick.Leaves.Deals, ended)
 	})

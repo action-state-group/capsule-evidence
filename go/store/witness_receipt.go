@@ -30,10 +30,9 @@ func VerifyWitnessReceipt(statement []byte, receipt WitnessReceipt, directory aa
 func VerifyWitnessReceiptTime(statement []byte, receipt WitnessReceipt, directory aacwitness.Directory) (check WitnessCheck, keyID string, at time.Time, ok bool, err error) {
 	// As Cadence.Witnessed: the witness's URL without a trailing slash, and
 	// a receipt with all three parts.
-	for len(receipt.TSURL) > 0 && receipt.TSURL[len(receipt.TSURL)-1] == '/' {
-		receipt.TSURL = receipt.TSURL[:len(receipt.TSURL)-1]
-	}
-	if receipt.TSURL == "" || receipt.EntryHash == "" || len(receipt.Receipt) == 0 {
+	var valid bool
+	receipt, valid = normalizeWitnessReceipt(receipt)
+	if !valid {
 		return WitnessCheck{State: WitnessInvalid, Reason: "a receipt needs its receipt, its entry hash and its witness's URL"}, "", time.Time{}, false, nil
 	}
 	check, v, err := verifyWitnessReceipt(statement, receipt, directory)

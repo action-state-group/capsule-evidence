@@ -86,11 +86,8 @@ func (c *Cadence) ImportLegacy(ctx context.Context, legacy LegacyCadence) error 
 			if tick.Receipt == nil {
 				return fmt.Errorf("%w: witnessed legacy tick at entry %d has no receipt", ErrInvalid, tick.EntrySeq)
 			}
-			receipt := *tick.Receipt
-			for len(receipt.TSURL) > 0 && receipt.TSURL[len(receipt.TSURL)-1] == '/' {
-				receipt.TSURL = receipt.TSURL[:len(receipt.TSURL)-1]
-			}
-			if receipt.TSURL == "" || receipt.EntryHash == "" || len(receipt.Receipt) == 0 {
+			receipt, ok := normalizeWitnessReceipt(*tick.Receipt)
+			if !ok {
 				return fmt.Errorf("%w: witnessed legacy tick at entry %d needs its receipt, its entry hash and its witness's URL", ErrInvalid, tick.EntrySeq)
 			}
 			tick.Receipt = &receipt
