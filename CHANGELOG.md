@@ -6,6 +6,15 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## python-store 0.0.9 — 2026-12-25
+
+For a user of `capsule-evidence-store` 0.0.8. The details are under 0.26.0 below.
+
+- **Breaking:** Evidence Requests are answered and checked under `evidence-interop/3` only, on a log with the CLL -04 leaf. A book on an older log refuses requests; start a new log.
+- A reply that does not verify is noted and the request stays open.
+- `read_bundle` refuses a failed record signature, names unsigned and unchecked records, and never trusts an ML-DSA key the bundle carries.
+- Requires `capsule-evidence` 0.26.0, `checkpointed-local-log` 0.19.1 to 0.21, and allows `agent-action-capsule` 0.26. 0.0.8 cannot be installed beside `agent-action-capsule` 0.26.
+
 ## 0.26.0 — 2026-12-25
 
 For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `verify_fn` (breaking); `verify --bundle` no longer trusts an ML-DSA public key the bundle carries; `checkpointed-local-log` must be 0.19.1 or later, below 0.22; a `1.0` or `1e0` read from JSON text is no longer sealed (breaking). Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.
