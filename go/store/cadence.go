@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
@@ -681,8 +680,7 @@ func (c *Cadence) tick(ctx context.Context, now time.Time) (TickResult, error) {
 		if err != nil {
 			return TickResult{}, fmt.Errorf("checkpoint %s for the tick: %w", id, err)
 		}
-		sum := sha256.Sum256(statement)
-		leaf := TickLeaf{LogID: id, Size: size, CheckpointSHA256: hex.EncodeToString(sum[:]), Statement: base64.RawURLEncoding.EncodeToString(statement)}
+		leaf := TickLeaf{LogID: id, Size: size, CheckpointSHA256: digestBytes(statement), Statement: base64.RawURLEncoding.EncodeToString(statement)}
 		if leaf.Salt, err = random.hex(32); err != nil {
 			return TickResult{}, err
 		}

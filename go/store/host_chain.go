@@ -4,7 +4,6 @@ package store
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -133,8 +132,7 @@ func verifyHostChain(covered Checkpoint, chain *HostChain) (host []byte, finding
 	if chain.Parent.LogID != hostCP.LogID {
 		return fail(hostParentLogID, "parent.log_id %s is not the host checkpoint's %s", chain.Parent.LogID, hostCP.LogID)
 	}
-	sum := sha256.Sum256(leafStatement)
-	leaf, err := cadenceLeaf(leafCP.LogID, leafCP.TreeSize, hex.EncodeToString(sum[:]), chain.Salt)
+	leaf, err := cadenceLeaf(leafCP.LogID, leafCP.TreeSize, digestBytes(leafStatement), chain.Salt)
 	if err != nil {
 		return fail(hostMalformed, "%v", err)
 	}

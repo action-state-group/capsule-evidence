@@ -5,7 +5,6 @@ package store
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -336,8 +335,7 @@ func VerifyHandover(h Handover, pinnedKey string, witnesses aacwitness.Directory
 		if d.Seq < 1 || d.Seq > anchor.Entries {
 			return bad("a document at %d, outside the handover", d.Seq)
 		}
-		sum := sha256.Sum256(d.Doc)
-		if hex.EncodeToString(sum[:]) != h.Entries[d.Seq-1] {
+		if digestBytes(d.Doc) != h.Entries[d.Seq-1] {
 			return bad("the document at %d does not hash to its entry", d.Seq)
 		}
 		docs[d.Seq] = d
@@ -376,8 +374,7 @@ func VerifyHandover(h Handover, pinnedKey string, witnesses aacwitness.Directory
 		if cp.KeyID != pinnedKey {
 			return bad("a book checkpoint of %s is not the holder's", cp.LogID)
 		}
-		sum := sha256.Sum256(b)
-		statements[hex.EncodeToString(sum[:])] = cp
+		statements[digestBytes(b)] = cp
 	}
 	proofs := map[string]ConsistencyEvidence{}
 	for _, p := range h.Consistency {
@@ -549,11 +546,11 @@ func (c *Cadence) witnessedBeforeLocked(ctx context.Context, n uint64, anchor Ch
 	var out []HandoverCheckpoint
 	seen := map[string]bool{}
 	for _, b := range statements {
-		sum := sha256.Sum256(b)
-		if seen[string(sum[:])] || bytes.Equal(b, anchorStatement) {
+		key := digestBytes(b)
+		if seen[key] || bytes.Equal(b, anchorStatement) {
 			continue
 		}
-		seen[string(sum[:])] = true
+		seen[key] = true
 		receipts, err := c.receiptsLocked(ctx, b)
 		if err != nil {
 			return nil, err

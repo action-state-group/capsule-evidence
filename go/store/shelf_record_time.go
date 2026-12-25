@@ -4,9 +4,7 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,12 +40,11 @@ type execer interface {
 
 // keepReceipt stores a receipt that verified for statement.
 func keepReceipt(ctx context.Context, db execer, statement []byte, receipt WitnessReceipt, encoded string, v verifiedReceipt) error {
-	sum := sha256.Sum256(statement)
 	var at any
 	if v.registeredAt != nil {
 		at = *v.registeredAt
 	}
-	_, err := db.ExecContext(ctx, upsertReceipt, hex.EncodeToString(sum[:]), receipt.TSURL, v.keyID, encoded, at)
+	_, err := db.ExecContext(ctx, upsertReceipt, digestBytes(statement), receipt.TSURL, v.keyID, encoded, at)
 	return err
 }
 
@@ -91,10 +88,9 @@ func (c *Cadence) backfillReceiptsLocked(ctx context.Context) error {
 			// The same receipt already held needs no second verification; a
 			// held receipt of another key of the same witness does not cover
 			// this one.
-			sum := sha256.Sum256(h.statement)
 			var present int
 			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM shelf_receipts WHERE checkpoint_sha256 = ? AND witness_id = ? AND receipt = ?`,
-				hex.EncodeToString(sum[:]), receipt.TSURL, h.receipt).Scan(&present); err != nil {
+				digestBytes(h.statement), receipt.TSURL, h.receipt).Scan(&present); err != nil {
 				return err
 			}
 			if present > 0 {
@@ -301,8 +297,7 @@ func earliestNamedTimeOf(ctx context.Context, tx *sql.Tx, coverQuery string, arg
 	}
 	covering := make(map[string]bool, len(statements))
 	for _, statement := range statements {
-		sum := sha256.Sum256(statement)
-		covering[hex.EncodeToString(sum[:])] = true
+		covering[digestBytes(statement)] = true
 	}
 	named := map[string]bool{}
 	for _, w := range witnesses {

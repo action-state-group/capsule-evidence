@@ -5,7 +5,6 @@ package store
 import (
 	"bytes"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -94,8 +93,7 @@ func (r WitnessRow) keys() []ed25519.PublicKey {
 		}
 		parsed, err := x509.ParsePKIXPublicKey(der)
 		if key, ok := parsed.(ed25519.PublicKey); ok && err == nil {
-			sum := sha256.Sum256(der)
-			byHash[hex.EncodeToString(sum[:])] = key
+			byHash[digestBytes(der)] = key
 		}
 	}
 	var keys []ed25519.PublicKey

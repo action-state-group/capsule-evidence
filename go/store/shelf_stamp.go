@@ -5,10 +5,8 @@ package store
 import (
 	"context"
 
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -301,8 +299,7 @@ func fileSHA256(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), nil
+	return digestBytes(b), nil
 }
 
 // storeMigrationBatchLocked stores the marker, the genesis facts and a stamp
@@ -457,8 +454,7 @@ func (c *Cadence) factFor(ctx context.Context, n uint64, log CadenceLog, at time
 	var bookID string
 	var err error
 	if journal {
-		sum := sha256.Sum256([]byte(log.LogID()))
-		bookID = hex.EncodeToString(sum[:])
+		bookID = digestBytes([]byte(log.LogID()))
 	} else if bookID, err = s.bookIDOf(ctx, log); err != nil {
 		return pendingFact{}, err
 	}
@@ -506,8 +502,7 @@ func (c *Cadence) factFor(ctx context.Context, n uint64, log CadenceLog, at time
 			return pendingFact{}, fmt.Errorf("checkpoint %s for the stamp: %w", log.LogID(), err)
 		}
 		in.Size = size
-		sum := sha256.Sum256(statement)
-		in.CheckpointSHA256 = hex.EncodeToString(sum[:])
+		in.CheckpointSHA256 = digestBytes(statement)
 	} else {
 		in.CheckpointSHA256 = last.fact.CheckpointSHA256
 	}
@@ -752,8 +747,7 @@ func (c *Cadence) finishStampLocked(ctx context.Context, tick CadenceTick) (Tick
 	}
 	var lastSeq uint64
 	for i, e := range batch.Entries {
-		sum := sha256.Sum256(e.Doc)
-		id := hex.EncodeToString(sum[:])
+		id := digestBytes(e.Doc)
 		var seq uint64
 		if i < len(held) {
 			if held[i].RecordID != id {

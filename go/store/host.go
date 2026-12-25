@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
@@ -263,8 +262,7 @@ func (r hostLeafRow) leaf() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(raw)
-	return cadenceLeaf(r.LogID, r.Size, hex.EncodeToString(sum[:]), r.Salt)
+	return cadenceLeaf(r.LogID, r.Size, digestBytes(raw), r.Salt)
 }
 
 // HostTickResult is what one Tick call did.

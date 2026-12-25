@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,8 +78,7 @@ func VerifyStampProof(p StampProof) (VerifiedStampProof, error) {
 	if f.LogID != book.LogID || f.Size != book.TreeSize {
 		return bad("the fact names %s at %d, its book checkpoint %s at %d", f.LogID, f.Size, book.LogID, book.TreeSize)
 	}
-	sum := sha256.Sum256(p.BookCheckpoint)
-	if hex.EncodeToString(sum[:]) != f.CheckpointSHA256 {
+	if digestBytes(p.BookCheckpoint) != f.CheckpointSHA256 {
 		return bad("the book checkpoint does not hash to the fact's checkpoint_sha256")
 	}
 	if p.StatusOpening != nil {
@@ -218,8 +216,7 @@ func (s *Shelf) receiveProof(ctx context.Context, profile ReceiveProfile, p Stam
 		return refuse(fmt.Errorf("%w: %s may not push a stamp proof of %s", ErrRefused, v.KeyID, v.Fact.LogID))
 	}
 	key := logKey{sender, v.Fact.LogID}
-	shelfSum := sha256.Sum256(p.ShelfCheckpoint)
-	shelfDigest := hex.EncodeToString(shelfSum[:])
+	shelfDigest := digestBytes(p.ShelfCheckpoint)
 	// Stored as its canonical JSON, so every language keeps the same bytes.
 	inclusion, err := canonicalJSON(p.Inclusion)
 	if err != nil {
