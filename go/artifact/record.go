@@ -84,7 +84,19 @@ var (
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func isHexID(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
 
 // producerKeyName is the unbound artifact a ledger keeps an ML-DSA producer's
 // public key in (docs/artifact-store.md, "The producer key artifact").
@@ -142,7 +154,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 	if err := o.checkClass(record.Class); err != nil {
 		return nil, err
 	}
-	if !idPattern.MatchString(record.CapsuleID) {
+	if !isHexID(record.CapsuleID) {
 		return nil, fmt.Errorf("%w: capsule id", ErrInvalid)
 	}
 	if !record.Class.IsZero() && len(record.ProducerEnvelope) > 0 {
@@ -199,7 +211,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 				check.Verified = true
 			}
 		case Purged:
-			if a.Content != nil || !idPattern.MatchString(a.ContentSHA256) {
+			if a.Content != nil || !isHexID(a.ContentSHA256) {
 				return nil, fmt.Errorf("%w: invalid purge tombstone", ErrInvalid)
 			}
 		case NeverRetained:
@@ -220,7 +232,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 func validTombstone(a Artifact) bool {
 	switch a.State {
 	case Purged:
-		return a.Content == nil && idPattern.MatchString(a.ContentSHA256)
+		return a.Content == nil && isHexID(a.ContentSHA256)
 	case NeverRetained:
 		return a.Content == nil && a.ContentSHA256 == ""
 	}
@@ -328,7 +340,7 @@ func verifyPadding(id string, padding map[string]any) error {
 	if padding["epistemic_type"] != "producer_claim" {
 		return fmt.Errorf("%w: padding record epistemic_type", ErrInvalid)
 	}
-	if nonce, ok := padding["store_nonce"].(string); !ok || !idPattern.MatchString(nonce) {
+	if nonce, ok := padding["store_nonce"].(string); !ok || !isHexID(nonce) {
 		return fmt.Errorf("%w: padding record store_nonce", ErrInvalid)
 	}
 	body := make(map[string]any, len(padding))
@@ -370,7 +382,7 @@ func digestAt(capsule map[string]any, field DigestField) (string, error) {
 		return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
 	}
 	digest, ok := value.(string)
-	if !ok || !idPattern.MatchString(digest) {
+	if !ok || !isHexID(digest) {
 		return "", fmt.Errorf("%w: malformed %s", ErrInvalid, field)
 	}
 	return digest, nil

@@ -12,15 +12,12 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
 )
-
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 //go:embed schema.sql
 var schema string
@@ -101,15 +98,7 @@ func (s *Store) Init(ctx context.Context) error {
 // The single open connection with busy_timeout serializes writers, so no
 // SQLITE_BUSY retry loop is needed.
 func (s *Store) Put(ctx context.Context, record artifact.Record) (err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer finishRollback(tx, &err)
-	if err = s.PutTx(ctx, tx, record); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error { return s.PutTx(ctx, tx, record) })
 }
 
 // PutTx joins a caller-owned transaction on this store's database. The caller
@@ -148,23 +137,11 @@ func (s *Store) PutOn(ctx context.Context, tx artifact.SQLHandle, record artifac
 		if !constraint(err) {
 			return err
 		}
-		old, readErr := s.read(ctx, tx, record.CapsuleID)
+		old, oldHash, readErr := s.read(ctx, tx, record.CapsuleID)
 		if readErr != nil {
 			return readErr
 		}
-		oldHash, hashErr := old.StorageChecksum()
-		if hashErr != nil {
-			return hashErr
-		}
-		if oldHash != hash {
-			return artifact.ErrConflict
-		}
-		for _, a := range old.Artifacts {
-			if a.State == artifact.Purged {
-				return artifact.ErrPurged
-			}
-		}
-		return nil
+		return sqlclass.CheckDuplicate(old, oldHash, hash)
 	}
 	for _, a := range record.Artifacts {
 		_, err = tx.ExecContext(ctx, `INSERT INTO capsule_store_artifacts
@@ -180,19 +157,16 @@ func (s *Store) PutOn(ctx context.Context, tx artifact.SQLHandle, record artifac
 // Get loads a coherent snapshot and verifies authenticity and original digests.
 // Missing rows return artifact.ErrNotFound, never an invented retention status.
 func (s *Store) Get(ctx context.Context, id string) (_ artifact.Record, err error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	var record artifact.Record
+	err = sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		var readErr error
+		record, _, readErr = s.read(ctx, tx, id)
+		return readErr
+	})
 	if err != nil {
-		return artifact.Record{}, err
-	}
-	defer finishRollback(tx, &err)
-	record, err := s.read(ctx, tx, id)
-	if err != nil {
-		return artifact.Record{}, err
-	}
-	if err = tx.Commit(); err != nil {
 		return artifact.Record{}, err
 	}
 	return record, nil
@@ -205,102 +179,90 @@ func (s *Store) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (ar
 	if tx == nil {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
-	return s.read(ctx, tx, id)
+	record, _, err := s.read(ctx, tx, id)
+	return record, err
 }
 
-func (s *Store) read(ctx context.Context, tx artifact.SQLHandle, id string) (_ artifact.Record, err error) {
-	if !idPattern.MatchString(id) {
-		return artifact.Record{}, artifact.ErrInvalid
+func (s *Store) read(ctx context.Context, tx artifact.SQLHandle, id string) (_ artifact.Record, _ string, err error) {
+	if !index.IsHexID(id) {
+		return artifact.Record{}, "", artifact.ErrInvalid
 	}
 	record := artifact.Record{CapsuleID: id}
 	var expected string
 	var class any
 	column, err := s.class.Select(ctx, tx)
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	err = tx.QueryRowContext(ctx, `SELECT capsule_bytes,producer_envelope,record_sha256,`+column+` FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`, s.namespace, id).
 		Scan(&record.Capsule, &record.ProducerEnvelope, &expected, &class)
 	if errors.Is(err, sql.ErrNoRows) {
-		return artifact.Record{}, artifact.ErrNotFound
+		return artifact.Record{}, "", artifact.ErrNotFound
 	}
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	// Scanning into a string would accept a BLOB holding a class name.
 	name, ok := class.(string)
 	if !ok {
-		return artifact.Record{}, fmt.Errorf("%w: record_class is not text", artifact.ErrCorrupt)
+		return artifact.Record{}, "", fmt.Errorf("%w: record_class is not text", artifact.ErrCorrupt)
 	}
 	record.Class = artifact.StoredClass(name)
 	rows, err := tx.QueryContext(ctx, `SELECT name,digest_field,content_bytes,content_sha256,retention_state FROM capsule_store_artifacts WHERE namespace=? AND capsule_id=? ORDER BY name`, s.namespace, id)
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var a artifact.Artifact
 		var content any
 		if err := rows.Scan(&a.Name, &a.Binding, &content, &a.ContentSHA256, &a.State); err != nil {
-			return artifact.Record{}, err
+			return artifact.Record{}, "", err
 		}
 		// The driver reports a zero-length BLOB as a nil []byte; only SQL NULL
 		// means absent content. A zero-length original is present.
 		if b, ok := content.([]byte); ok {
 			a.Content = append([]byte{}, b...)
 		} else if content != nil {
-			return artifact.Record{}, fmt.Errorf("%w: content_bytes is not a BLOB", artifact.ErrCorrupt)
+			return artifact.Record{}, "", fmt.Errorf("%w: content_bytes is not a BLOB", artifact.ErrCorrupt)
 		}
 		record.Artifacts = append(record.Artifacts, a)
 	}
 	if err = rows.Err(); err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	actual, err := record.StorageChecksum()
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	if expected != actual {
-		return artifact.Record{}, artifact.ErrCorrupt
+		return artifact.Record{}, "", artifact.ErrCorrupt
 	}
 	if err = s.config.Verify(record); err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
-	return record, nil
+	return record, actual, nil
 }
 
 // Purge deletes business originals, retaining the exact Capsule/envelope,
 // inventory and tombstones. It does not remove CLL entries. Erasure requires
 // only namespace-scoped existence, not integrity or signer verification.
 func (s *Store) Purge(ctx context.Context, id string) (err error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer finishRollback(tx, &err)
-	var exists string
-	err = tx.QueryRowContext(ctx, `SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`, s.namespace, id).Scan(&exists)
-	if errors.Is(err, sql.ErrNoRows) {
-		return artifact.ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE capsule_store_artifacts SET content_bytes=NULL, retention_state='purged', purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE namespace=? AND capsule_id=? AND retention_state='present'`, s.namespace, id); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func finishRollback(tx *sql.Tx, err *error) {
-	if *err != nil {
-		if e := tx.Rollback(); e != nil && !errors.Is(e, sql.ErrTxDone) {
-			*err = errors.Join(*err, e)
+	return sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		var exists string
+		err := tx.QueryRowContext(ctx, `SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`, s.namespace, id).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			return artifact.ErrNotFound
 		}
-	}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE capsule_store_artifacts SET content_bytes=NULL, retention_state='purged', purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE namespace=? AND capsule_id=? AND retention_state='present'`, s.namespace, id)
+		return err
+	})
 }
 
 // InitIndex provisions the tables as Init does, then declares paths for the
@@ -313,7 +275,7 @@ func (s *Store) InitIndex(ctx context.Context, paths []string) error {
 	if err := s.Init(ctx); err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error { return s.lookup.Declare(ctx, tx, paths) })
+	return sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error { return s.lookup.Declare(ctx, tx, paths) })
 }
 
 // Reindex replaces the namespace's declared paths and rebuilds its index.
@@ -324,26 +286,18 @@ func (s *Store) Reindex(ctx context.Context, paths []string) error {
 	if err := s.Init(ctx); err != nil {
 		return err
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error { return s.lookup.Reindex(ctx, tx, paths) })
+	return sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error { return s.lookup.Reindex(ctx, tx, paths) })
 }
 
 // Find returns one page of IDs matching q in admission order.
 func (s *Store) Find(ctx context.Context, q artifact.Query) (page artifact.Page, err error) {
-	err = s.inTx(ctx, func(tx *sql.Tx) error {
-		page, err = s.lookup.Find(ctx, tx, q)
-		return err
+	err = sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		var findErr error
+		page, findErr = s.lookup.Find(ctx, tx, q)
+		return findErr
 	})
-	return page, err
-}
-
-func (s *Store) inTx(ctx context.Context, run func(*sql.Tx) error) (err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return artifact.Page{}, err
 	}
-	defer finishRollback(tx, &err)
-	if err = run(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return page, nil
 }

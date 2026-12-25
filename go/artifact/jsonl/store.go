@@ -24,15 +24,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sync"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 )
-
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 var _ artifact.IndexStore = (*Store)(nil)
 
@@ -453,7 +450,7 @@ func (s *Store) Find(_ context.Context, q artifact.Query) (artifact.Page, error)
 // the stored line cannot be parsed, and ErrUntrustedSigner if the signer is
 // not in the trusted set (fail-closed).
 func (s *Store) Get(ctx context.Context, id string) (artifact.Record, error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
 	s.mu.Lock()
@@ -524,7 +521,7 @@ func (s *Store) readAt(entry indexEntry) (artifact.Record, error) {
 //
 // The whole file is rewritten to a temp file, then renamed over the original.
 func (s *Store) Purge(ctx context.Context, id string) error {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.ErrInvalid
 	}
 	s.mu.Lock()
