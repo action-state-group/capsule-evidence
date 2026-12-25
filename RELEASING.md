@@ -64,7 +64,9 @@ The prefix is only on the Git tag. The registry version stays plain (`0.9.1`).
 3. **Merge.** [Release · Tag](https://github.com/action-state-group/capsule-evidence/actions/workflows/tag-release.yml)
    runs on the merge. For each package whose version changed it creates the
    tag and GitHub Release on the merge commit and dispatches the package's
-   publisher on that tag.
+   publisher on that tag. No release here is marked Latest, the capsulectl
+   one included: several packages release from this repository. A crate's
+   release is titled with the crate's name and version.
 4. **Publish.** The publisher checks that the tag is the package's prefix plus
    its manifest version and that the commit is on `main`, then uploads through
    OIDC trusted publishing from its environment. Confirm the run and the new
