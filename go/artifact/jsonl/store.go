@@ -620,7 +620,9 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 		var peek struct {
 			CapsuleID string `json:"capsule_id"`
 		}
-		_ = jsonv2.Unmarshal(line, &peek)
+		if err := jsonv2.Unmarshal(line, &peek); err != nil {
+			peek.CapsuleID = ""
+		}
 
 		// Every other line is written back verbatim.
 		outLine := line
