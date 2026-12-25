@@ -189,12 +189,7 @@ func signBundleDigest(key ed25519.PrivateKey, digestHex string) string {
 // countersign/v1 wire spells signature and signer.key_id that way, and one
 // spelling per value keeps key comparisons exact.
 func IsLowerHex(s string) bool {
-	for _, r := range s {
-		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
-			return false
-		}
-	}
-	return true
+	return !strings.ContainsFunc(s, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') })
 }
 
 // verifyCountersignSignature checks a countersign/v1 entry's Ed25519
@@ -969,13 +964,9 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 			continue
 		}
 		receiptState, receiptErr := verifyCountersignReceipt(signerKey, wire.Statement, entry.Receipt)
-		tied := recordKeys[strings.ToLower(entry.Signer.KeyID)]
-		for _, key := range producerKeys {
-			if strings.EqualFold(hex.EncodeToString(key), entry.Signer.KeyID) {
-				tied = true
-				break
-			}
-		}
+		tied := recordKeys[strings.ToLower(entry.Signer.KeyID)] || slices.ContainsFunc(producerKeys, func(key ed25519.PublicKey) bool {
+			return strings.EqualFold(hex.EncodeToString(key), entry.Signer.KeyID)
+		})
 		report := CountersignatureReport{Signer: entry.Signer, Detail: notTiedDetail, Checks: entry.Statement.Checks, RecomputedAt: entry.Statement.RecomputedAt, Receipt: receiptState}
 		if receiptErr != nil {
 			report.ReceiptDetail = receiptErr.Error()

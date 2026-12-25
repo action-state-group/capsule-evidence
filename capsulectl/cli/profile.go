@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -357,12 +358,7 @@ func normalizeOperator(s string) string { return strings.TrimFunc(s, invisibleRu
 // operatorVisible reports whether s has at least one character that prints:
 // a graphic rune that is neither whitespace nor a format character.
 func operatorVisible(s string) bool {
-	for _, r := range s {
-		if unicode.IsGraphic(r) && !invisibleRune(r) {
-			return true
-		}
-	}
-	return false
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.IsGraphic(r) && !invisibleRune(r) })
 }
 
 // OperatorMissing reports a profile whose log a plugin keeps and whose operator
@@ -747,13 +743,8 @@ func profileCommands() *cobra.Command {
 			v.SetDefault("namespace", "capsule")
 			v.SetDefault("connection.tls", "true")
 			v.SetDefault("connection.port", 3306)
-			binds := map[string]string{}
-			for flag, key := range fields {
-				binds[flag] = key
-			}
-			for flag, key := range map[string]string{"mysql-port": "connection.port", "read-only": "read_only", "trusted-key": "trusted_keys", "trusted-cose-key": "trusted_cose_keys", "checkpoint-trusted-key": "checkpoint.trusted_keys"} {
-				binds[flag] = key
-			}
+			binds := maps.Clone(fields)
+			maps.Copy(binds, map[string]string{"mysql-port": "connection.port", "read-only": "read_only", "trusted-key": "trusted_keys", "trusted-cose-key": "trusted_cose_keys", "checkpoint-trusted-key": "checkpoint.trusted_keys"})
 			for flag, key := range secrets {
 				binds[flag] = key + ".value"
 				binds[flag+"-file"] = key + ".file"

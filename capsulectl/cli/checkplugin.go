@@ -705,10 +705,8 @@ var (
 // checkNoOwnKey fails when keys holds the public half of the private key.
 func checkNoOwnKey(keys []ed25519.PublicKey, private ed25519.PrivateKey) error {
 	own := private.Public().(ed25519.PublicKey)
-	for _, k := range keys {
-		if k.Equal(own) {
-			return ErrAgentKeyApprover
-		}
+	if slices.ContainsFunc(keys, func(k ed25519.PublicKey) bool { return k.Equal(own) }) {
+		return ErrAgentKeyApprover
 	}
 	return nil
 }

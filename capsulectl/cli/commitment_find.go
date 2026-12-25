@@ -191,12 +191,7 @@ func resolvePointer(ctx context.Context, p commitmentPointer, depth int) ([]byte
 const maxRelays = 8
 
 func hasTag(ev nostrEvent, name, value string) bool {
-	for _, t := range ev.Tags {
-		if len(t) >= 2 && t[0] == name && t[1] == value {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(ev.Tags, func(t []string) bool { return len(t) >= 2 && t[0] == name && t[1] == value })
 }
 
 // collectEvents asks every relay and keeps the events whose id and signature

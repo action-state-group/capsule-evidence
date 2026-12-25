@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -288,7 +287,7 @@ func (b builtinPacks) missing(w Wording) (core, own []string) {
 				out = append(out, k)
 			}
 		}
-		sort.Strings(out)
+		slices.Sort(out)
 		return out
 	}
 	return lacks(b.Core), lacks(b.Own)
