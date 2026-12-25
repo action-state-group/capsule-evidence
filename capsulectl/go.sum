@@ -44,8 +44,8 @@ github.com/action-state-group/agent-action-capsule/go v0.36.0 h1:/k5Fi9IT6byfPeE
 github.com/action-state-group/agent-action-capsule/go v0.36.0/go.mod h1:SmSr0jCCd3GCpEsFD2w2YXqXve29W+b1kSVCGlZrhtw=
 github.com/action-state-group/capsule-evidence/go v0.13.2-0.20261225210409-47987738e710 h1:YzyT2qIg/UdBwkuNv+esaAwb7b60/hHaIlEgZ/lUUQI=
 github.com/action-state-group/capsule-evidence/go v0.13.2-0.20261225210409-47987738e710/go.mod h1:tz8a5R/BtypVA/jnQoF3zUXvTx2BGd7SH0je7xtDQzA=
-github.com/action-state-group/checkpointed-local-log/go v0.13.0 h1:Z9JVqHZOLl/2X/kmcn6AfwTPPwyIKpA3w4FFfZL1+ZA=
-github.com/action-state-group/checkpointed-local-log/go v0.13.0/go.mod h1:QWSpDrDluGE7+PPbQTeW9wF75An5OYJevmkOT3We4Dw=
+github.com/action-state-group/checkpointed-local-log/go v0.15.0 h1:hj5N7QVu6ivMENr9Tj6Nls8GOfHwJC0187JSAFffX00=
+github.com/action-state-group/checkpointed-local-log/go v0.15.0/go.mod h1:QWSpDrDluGE7+PPbQTeW9wF75An5OYJevmkOT3We4Dw=
 github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2 h1:DklsrG3dyBCFEj5IhUbnKptjxatkF07cF2ak3yi77so=
 github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2/go.mod h1:WaHUgvxTVq04UNunO+XhnAqY/wQc+bxr74GqbsZ/Jqw=
 github.com/aws/aws-sdk-go-v2 v1.49.0 h1:nfIScsXPSCz+vXIKz49IjNPHmC4oT72SLPVc8P0OBbU=

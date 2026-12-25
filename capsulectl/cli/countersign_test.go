@@ -31,6 +31,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,6 +56,7 @@ func withheldBundleFixture(t *testing.T) (map[string]interface{}, Profile, ed255
 	require.NoError(t, err)
 	config := checkpoint.DefaultRunnerConfig(profile.LogID)
 	config.Cadence.CadenceEntries = 1
+	config.LeafFormat = mmr.LeafFormatCLL02 // the leaf the pinned Python verifier reads
 	runner, err := checkpoint.NewRunner(config, log, signer)
 	require.NoError(t, err)
 	_, err = runner.RunOnce(t.Context(), time.Now().UTC())
@@ -114,6 +116,7 @@ func TestPayloadsNoneRejectsDisclosure(t *testing.T) {
 	require.NoError(t, err)
 	config := checkpoint.DefaultRunnerConfig(profile.LogID)
 	config.Cadence.CadenceEntries = 1
+	config.LeafFormat = mmr.LeafFormatCLL02 // the leaf the pinned Python verifier reads
 	runner, err := checkpoint.NewRunner(config, log, signer)
 	require.NoError(t, err)
 	_, err = runner.RunOnce(t.Context(), time.Now().UTC())

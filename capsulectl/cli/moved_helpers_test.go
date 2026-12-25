@@ -41,7 +41,8 @@ func readBundle(t *testing.T, path string) map[string]interface{} {
 // CLL that holds it, checkpointed under key.
 func checkpointedStore(t *testing.T, key ed25519.PrivateKey, logID string) (mapArtifactStore, *memory.Store, string) {
 	t.Helper()
-	return checkpointedStoreIn(t, key, logID, mmr.DefaultLeafFormat)
+	// The older leaf, which the pinned Python verifier also reads.
+	return checkpointedStoreIn(t, key, logID, mmr.LeafFormatCLL02)
 }
 
 // checkpointedStoreIn is checkpointedStore with the log's leaf format.
