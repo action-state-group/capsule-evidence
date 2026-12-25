@@ -302,3 +302,72 @@ func TestRunRefusesBadArguments(t *testing.T) {
 		}
 	}
 }
+
+type stubAdapter struct {
+	name    string
+	results []adapter.PropertyResult
+}
+
+func (s stubAdapter) Name() string                       { return s.name }
+func (s stubAdapter) NativeObject() adapter.NativeObject { return adapter.NativeObject{} }
+func (s stubAdapter) Check([]byte, adapter.TrustPolicy) []adapter.PropertyResult {
+	return s.results
+}
+
+func TestExplainEmptyAndDetail(t *testing.T) {
+	cases := map[string]struct {
+		results []adapter.PropertyResult
+		want    string
+	}{
+		"empty": {
+			results: nil,
+			want:    "[]",
+		},
+		"detail fields without explanation": {
+			results: []adapter.PropertyResult{{
+				Property:     adapter.NativeCheck,
+				Status:       adapter.NotChecked,
+				Method:       "m",
+				DetailFields: map[string]string{"check": "c"},
+			}},
+			want: `[{"property":"native_check","status":"NOT_CHECKED","method":"m","detail":{"check":"c"}}]`,
+		},
+		"detail fields with explanation": {
+			results: []adapter.PropertyResult{{
+				Property:     adapter.NativeCheck,
+				Status:       adapter.Pass,
+				Method:       "m",
+				Detail:       "checked ok",
+				DetailFields: map[string]string{"check": "c"},
+			}},
+			want: `[{"detail":{"check":"c"},"explanation":"checked ok","method":"m","property":"native_check","status":"PASS"}]`,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			const adapterName = "stub-explain"
+			adapters[adapterName] = stubAdapter{name: adapterName, results: c.results}
+			defer delete(adapters, adapterName)
+
+			var out, errOut bytes.Buffer
+			code := run([]string{"adapt", adapterName, "-explain", "-"}, bytes.NewReader(nil), &out, &errOut)
+			if code != 0 {
+				t.Fatalf("exit %d, want 0 (%s)", code, errOut.String())
+			}
+			var got struct {
+				Adapter    string          `json:"adapter"`
+				Properties json.RawMessage `json:"properties"`
+			}
+			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, got.Properties); err != nil {
+				t.Fatal(err)
+			}
+			if got.Adapter != adapterName || compact.String() != c.want {
+				t.Fatalf("properties = %s, want %s", compact.String(), c.want)
+			}
+		})
+	}
+}

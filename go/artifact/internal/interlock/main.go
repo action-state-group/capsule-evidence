@@ -119,7 +119,11 @@ func run(args []string, out io.Writer) error {
 	}
 	var keys []ed25519.PublicKey
 	for _, name := range trusted {
-		key, err := hex.DecodeString(v.Keys[name])
+		keyHex, ok := v.Keys[name]
+		if !ok {
+			return fmt.Errorf("unknown key %q", name)
+		}
+		key, err := hex.DecodeString(keyHex)
 		if err != nil {
 			return err
 		}
@@ -189,19 +193,30 @@ func run(args []string, out io.Writer) error {
 				return err
 			}
 			id = r.CapsuleID
+		} else if s.Op == "get" || s.Op == "purge" {
+			return fmt.Errorf("unknown record %q", s.Record)
 		}
 		subject := s.Record
 		if s.ID != nil {
-			quoted, _ := jsonv2.Marshal(*s.ID)
+			quoted, err := jsonv2.Marshal(*s.ID)
+			if err != nil {
+				return err
+			}
 			subject = string(quoted)
 		}
 		// Index steps name their paths or query in compact JSON.
 		switch s.Op {
 		case "init_index":
-			quoted, _ := jsonv2.Marshal(s.Paths)
+			quoted, err := jsonv2.Marshal(s.Paths)
+			if err != nil {
+				return err
+			}
 			subject = string(quoted)
 		case "find":
-			quoted, _ := jsonv2.Marshal(s.Where, jsonv2.Deterministic(true))
+			quoted, err := jsonv2.Marshal(s.Where, jsonv2.Deterministic(true))
+			if err != nil {
+				return err
+			}
 			subject = string(quoted)
 		}
 		line := fmt.Sprintf("%d\t%s %s\t", i, s.Op, subject)

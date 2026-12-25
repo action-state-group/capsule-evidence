@@ -50,3 +50,38 @@ func TestRejectsBadArguments(t *testing.T) {
 	require.Error(t, run([]string{"write", "jsonl", "x", "-bad", vectorsDir}, &out))
 	require.Equal(t, "storage_error", outcome(os.ErrNotExist))
 }
+
+func TestRejectsUnknownKeyAndRecord(t *testing.T) {
+	const keyHex = "0000000000000000000000000000000000000000000000000000000000000000"
+	cases := map[string]struct {
+		plan    string
+		vectors string
+		want    string
+	}{
+		"unknown trusted key": {
+			plan:    `{"trusted":{"default":["missing"]},"phases":{"write":[]}}`,
+			vectors: `{"keys":{},"records":{}}`,
+			want:    `unknown key "missing"`,
+		},
+		"unknown record on get": {
+			plan:    `{"trusted":{"default":["k"]},"phases":{"write":[{"op":"get","record":"missing"}]}}`,
+			vectors: `{"keys":{"k":"` + keyHex + `"},"records":{}}`,
+			want:    `unknown record "missing"`,
+		},
+		"unknown record on purge": {
+			plan:    `{"trusted":{"default":["k"]},"phases":{"write":[{"op":"purge","record":"missing"}]}}`,
+			vectors: `{"keys":{"k":"` + keyHex + `"},"records":{}}`,
+			want:    `unknown record "missing"`,
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "interlock.json"), []byte(c.plan), 0o600))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "vectors.json"), []byte(c.vectors), 0o600))
+			var out bytes.Buffer
+			err := run([]string{"write", "jsonl", filepath.Join(dir, "store.jsonl"), "ns", dir}, &out)
+			require.ErrorContains(t, err, c.want)
+		})
+	}
+}
