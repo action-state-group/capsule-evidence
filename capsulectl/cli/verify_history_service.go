@@ -41,6 +41,13 @@ func serviceVerifier(holderKeys []string) (*evidencerequest.Verifier, error) {
 		evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
 }
 
+func historyEvalError(err error) error {
+	if errors.Is(err, evidencerequest.ErrInvalid) {
+		return InputError("--history holds a request that is not an evidence request map")
+	}
+	return err
+}
+
 func decodeDefinition(raw json.RawMessage) (any, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("the file holds no definition")
@@ -89,10 +96,7 @@ func verifyInferenceHistory(c *cobra.Command, raw []byte, holderKeys []string) (
 	}
 	res, err := inferencehistory.Evaluate(v, inferencehistory.Pins{LogKeys: logKeys, WitnessKeys: witnessKeys, PeerKeys: peerKeys}, def,
 		inferencehistory.Exchange{Request: req, Reply: rep}, nil)
-	if errors.Is(err, evidencerequest.ErrInvalid) {
-		return r, InputError("--history holds a request that is not an evidence request map")
-	}
-	if err != nil {
+	if err := historyEvalError(err); err != nil {
 		return r, err
 	}
 	r.Properties = res.Properties
@@ -205,10 +209,7 @@ func verifyOutcomeHistory(c *cobra.Command, raw []byte, holderKeys []string) (Fr
 		return r, err
 	}
 	res, err := personalhistoryoutcome.Evaluate(v, cfg, in, nil)
-	if errors.Is(err, evidencerequest.ErrInvalid) {
-		return r, InputError("--history holds a request that is not an evidence request map")
-	}
-	if err != nil {
+	if err := historyEvalError(err); err != nil {
 		return r, err
 	}
 	r.Properties = res.Properties

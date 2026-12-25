@@ -219,18 +219,12 @@ func HistoryVerdict(file personalhistory.File, holderKeys []string) (historyRepo
 }
 
 func historyEvaluate(file personalhistory.File, holderKeys []string) (historyReport, error) {
-	v, err := evidencerequest.NewVerifier(evidencerequest.TrustPolicy{ResponderKeys: holderKeys},
-		evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
+	v, err := serviceVerifier(holderKeys)
 	if err != nil {
 		return historyReport{}, err
 	}
 	res, err := personalhistory.Evaluate(v, file.Definition, file.Exchanges, nil)
-	if errors.Is(err, evidencerequest.ErrInvalid) {
-		// A request in the file is not a request map: the file is malformed,
-		// an input error, not a failed check.
-		return historyReport{}, InputError("--history holds a request that is not an evidence request map")
-	}
-	if err != nil {
+	if err := historyEvalError(err); err != nil {
 		return historyReport{}, err
 	}
 	r := historyReport{
@@ -292,10 +286,7 @@ func historyEvaluate(file personalhistory.File, holderKeys []string) (historyRep
 			}
 		}
 	}
-	r.Verdict = "NOT_ACCEPTED"
-	if res.Accepted {
-		r.Verdict = "ACCEPTED"
-	}
+	r.Verdict = acceptedVerdict(res.Accepted)
 	return r, nil
 }
 
