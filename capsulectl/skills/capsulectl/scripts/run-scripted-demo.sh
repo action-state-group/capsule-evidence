@@ -35,9 +35,9 @@ chmod 755 "$CAPSULECTL_PLUGIN_ROOTS"
 start_epoch=$(date +%s)
 
 # `discover` and `contract` are plugins, not base verbs, and their source is in
-# the capsule-cli repository: build the two this script runs from a checkout of
-# it (CAPSULE_CLI_DIR) onto this script's own plugin root.
-: "${CAPSULE_CLI_DIR:?set CAPSULE_CLI_DIR to a checkout of the capsule-cli repository (the discover and contract plugins are built from it)}"
+# the actionstate repository's Go module deal/go: build the two this script runs
+# from a checkout of it (CAPSULE_CLI_DIR) onto this script's own plugin root.
+: "${CAPSULE_CLI_DIR:?set CAPSULE_CLI_DIR to deal/go of an actionstate checkout (the discover and contract plugins are built from it)}"
 bin="$work/capsulectl"
 (cd "$repo_root" && go build -o "$bin" ./cmd/capsulectl)
 for plugin in discover contract; do

@@ -145,7 +145,7 @@ a service or a person. It never touches a real profile or a real CLL. It is a
 contributor check, run after any change to the verb surface or the emission
 mechanism: it builds `capsulectl` from a source checkout, so it needs Go
 and this repository, and it builds the two plugins it runs from a checkout of
-the capsule-cli repository whose path is in `CAPSULE_CLI_DIR`. Using the skill needs neither: install a release binary
+the actionstate repository: set `CAPSULE_CLI_DIR` to its `deal/go`. Using the skill needs neither: install a release binary
 and this skill from the same tag (the repository README, "Agent skill").
 
 ## Reference
