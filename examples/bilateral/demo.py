@@ -13,7 +13,12 @@ Four moves:
   4. Acknowledgment       — both parties confirm the other's attestation
 
 After the handshake reaches BilateralState.BILATERAL, each org has emitted
-a capsule.  A third party trusting neither org can run:
+a capsule.  Verify with:
+
+    capsule-evidence verify --store <the ledger path the demo prints>
+
+A third party trusting neither org can also check the contents (no signatures or
+checkpoints) with:
 
     agent-action-capsule verify --store <the ledger path the demo prints>
 
@@ -204,7 +209,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  Final state:   {rec_final.state.value}")
     print()
     print("  Third-party verify:")
-    print(f"    agent-action-capsule verify --store {ledger}")
+    print(f"    capsule-evidence verify --store {ledger}")
+    print(f"    agent-action-capsule verify --store {ledger}   # contents only: no signatures or checkpoints")
     print(f"\n  Demo complete.\n{_SEP}")
     return 0
 

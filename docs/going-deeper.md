@@ -33,9 +33,10 @@ The capsule **format** itself, plus the reference verifier you've been running.
 Start here if you want to know exactly what a valid capsule is, or verify in your
 own pipeline.
 
-- The reference verifier: `pip install agent-action-capsule` →
-  `agent-action-capsule verify --store ./capsule-ledger`. It checks records, not
-  that
+- Verify a ledger: `capsule-evidence verify --store ./capsule-ledger`. The
+  reference verifier is a second check (`pip install agent-action-capsule` →
+  `agent-action-capsule verify --store ./capsule-ledger`): record contents only,
+  neither signatures nor checkpoints, so not that
   [none was deleted or reordered](why-anchoring.md#which-check-catches-a-deleted-or-reordered-record).
 - The Internet-Draft (the wire format, field by field):
   [`draft-mih-scitt-agent-action-capsule`](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/)

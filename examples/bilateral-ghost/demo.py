@@ -31,6 +31,8 @@ Run (online — anchors to https://anchor.agentactioncapsule.org):
     python examples/bilateral-ghost/demo.py
 
 After running, verify Arc 3:
+    capsule-evidence verify --store /tmp/.../arc3-ghost
+A second check of contents only (no signatures or checkpoints):
     agent-action-capsule verify --store /tmp/.../arc3-ghost
 """
 from __future__ import annotations
@@ -509,7 +511,9 @@ def main() -> int:
     print("    · Planner committed (request sealed, AAuth grant ref in disposition.authority)")
     print("    · Counterparty countersignature: absent")
     print("    · This is NOT a symmetric both-assert — the asymmetry IS the evidence")
+    print("    · capsule-evidence verify --store", arc3_ledger)
     print("    · agent-action-capsule verify --store", arc3_ledger)
+    print("      (second check, contents only: no signatures or checkpoints)")
 
     _ok("Arc 3 complete: ghost/countersign_refused sealed, asymmetry provable")
 
@@ -523,7 +527,8 @@ def main() -> int:
     print(f"  Arc 3 — Ghost        : {arc3_ledger}")
     print()
     print("  All arcs independently verifiable:")
-    print("    agent-action-capsule verify --store <ledger>")
+    print("    capsule-evidence verify --store <ledger>")
+    print("    agent-action-capsule verify --store <ledger>   # contents only: no signatures or checkpoints")
     print()
     print("  Spec reference: draft-mih-agent-bilateral-attestation-01")
     print("    GHOST = countersign_refused: the counterparty's absence is evidence,")

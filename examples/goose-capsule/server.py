@@ -25,7 +25,8 @@ Add to ~/.config/goose/config.yaml:
 After adding, every time Goose calls submit_order or get_price the call is
 sealed into ./capsule-ledger/ (the default ledger directory), verifiable with:
 
-    agent-action-capsule verify --store ./capsule-ledger
+    capsule-evidence verify --store ./capsule-ledger
+    agent-action-capsule verify --store ./capsule-ledger   # contents only: no signatures or checkpoints
 
 Environment variables
 ----------------------
@@ -58,7 +59,8 @@ Run standalone (stdio MCP server):
     python examples/goose-capsule/server.py
 
 Verify after a session:
-    agent-action-capsule verify --store ./capsule-ledger
+    capsule-evidence verify --store ./capsule-ledger
+    agent-action-capsule verify --store ./capsule-ledger   # contents only: no signatures or checkpoints
 """
 from __future__ import annotations
 

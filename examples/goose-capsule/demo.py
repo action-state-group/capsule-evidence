@@ -53,7 +53,9 @@ Connect the real Goose extension (no LLM required for sealing):
     1. pip install "capsule-evidence[mcp]" mcp
     2. Add to ~/.config/goose/config.yaml (see server.py header)
     3. goose run -t "call submit_order with vendor=Frobozz, amount=1240.19, po_number=PO-7777"
-    4. agent-action-capsule verify --store capsule-ledger
+    4. capsule-evidence verify --store capsule-ledger
+       (agent-action-capsule verify --store capsule-ledger is a second check of
+       contents only: no signatures or checkpoints)
 
 Set AAC_ANCHOR_URL / AAC_VERIFY_URL to override the default endpoints.
 """

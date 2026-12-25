@@ -119,7 +119,17 @@ With no ledger chosen, `seal()` writes the ledger directory `./capsule-ledger/`,
 capsule-evidence ledger view ./capsule-ledger
 ```
 
-Anyone can verify a capsule (or a whole ledger) independently, from the bytes alone — no keys, no network, no clock — with the separate spec package:
+Check the whole ledger:
+
+```bash
+capsule-evidence verify --store ./capsule-ledger
+```
+
+In it, each record is `VALID` only if its `capsule_id` recomputes from the carried content AND, when a `signature`/`key_id` envelope is present, that envelope verifies. A record with no envelope at all (e.g. a `capsule_evidence.surface.log()` entry, which is never signed) is not verified evidence: by default it passes with `checks_ok`, marked `unsigned_capsule, not verified evidence`, is left out of the `VALID` tally and is counted on its own line; `N record(s) carry no producer signature (producer_signature_unclaimed)` is also printed. For a ledger whose producer always signs, pass `--require-signature` to make that same condition fail closed (`INVALID`, exit 1) instead of warning.
+
+After the records, `capsule-evidence verify --store` prints one `ledger:` line comparing the ledger with the signed checkpoints it holds. It exits 1 when a record was changed, removed or reordered under a checkpoint, when records a checkpoint covers are missing, or when a checkpoint's signature does not verify. A checkpoint whose signature cannot be checked here is not a failure: it is reported as not checked. A ledger with no signed checkpoint reads `INCOMPLETE: no signed checkpoint; deletion and reordering were not checked` and exits 0. Records after the newest checkpoint are counted as not covered. A passing line does not show that nothing is missing: whoever can delete records can delete a checkpoint too.
+
+Anyone can also check the records' contents independently, from the bytes alone (no keys, network or clock), with the separate spec package. This second check verifies neither signatures nor checkpoints (`draft-mih-scitt-agent-action-capsule` §6, Class 1 verification, leaves signatures to the substrate layer):
 
 ```bash
 pip install agent-action-capsule
@@ -127,10 +137,6 @@ agent-action-capsule verify --store ./capsule-ledger
 ```
 
 The verifier is independent of `capsule-evidence` on purpose: *any* tool can produce a capsule; *any* party can verify one. `agent-action-capsule` reads a ledger directory from 0.12.0, which capsule-evidence requires.
-
-`capsule-evidence verify --store ./capsule-ledger` runs that same check plus the producer signature `agent-action-capsule verify` deliberately leaves to the substrate layer (`draft-mih-scitt-agent-action-capsule` §6, Class 1 verification): each record is `VALID` only if its `capsule_id` recomputes from the carried content AND, when a `signature`/`key_id` envelope is present, that envelope verifies. A record with no envelope at all (e.g. a `capsule_evidence.surface.log()` entry, which is never signed) is not verified evidence: by default it passes with `checks_ok`, marked `unsigned_capsule, not verified evidence`, is left out of the `VALID` tally and is counted on its own line; `N record(s) carry no producer signature (producer_signature_unclaimed)` is also printed. For a ledger whose producer always signs, pass `--require-signature` to make that same condition fail closed (`INVALID`, exit 1) instead of warning.
-
-After the records, `verify --store` prints one `ledger:` line comparing the ledger with the signed checkpoints it holds. It exits 1 when a record was changed, removed or reordered under a checkpoint, when records a checkpoint covers are missing, or when a checkpoint's signature does not verify. A checkpoint whose signature cannot be checked here is not a failure: it is reported as not checked. A ledger with no signed checkpoint reads `INCOMPLETE: no signed checkpoint; deletion and reordering were not checked` and exits 0. Records after the newest checkpoint are counted as not covered. A passing line does not show that nothing is missing: whoever can delete records can delete a checkpoint too.
 
 `capsule-evidence verify --bundle FILE` checks an evidence bundle, or a disclosure file written by `capsule-evidence disclose --out`: the signed disclosure record, each record's proof, and each disclosed payload against its committed digest (exit 0 `VALID`, 1 `INVALID`). `--json` and `--public-key-file` apply to a disclosure; `--require-signature` and `--witness-directory` are refused.
 

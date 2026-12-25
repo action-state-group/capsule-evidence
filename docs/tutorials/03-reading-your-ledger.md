@@ -48,8 +48,12 @@ The same ledger is what the verifier checks — one command covers every capsule
 in it:
 
 ```console
+$ capsule-evidence verify --store ./capsule-ledger
 $ agent-action-capsule verify --store ./capsule-ledger
 ```
+
+The second command is an independent check of record contents; it checks neither
+signatures nor checkpoints.
 
 Want the full detail on one capsule instead of a table row? `capsule-evidence ledger
 show` takes the ledger path and a `capsule_id` (a prefix of ≥8 chars is enough):

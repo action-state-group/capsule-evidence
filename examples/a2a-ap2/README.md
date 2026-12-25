@@ -76,6 +76,8 @@ A2A Task state
 
 ```bash
 # Verify the ledger from a run
+capsule-evidence verify --store /path/to/a2a-ap2-ledger
+# second check: contents only, no signatures or checkpoints
 agent-action-capsule verify --store /path/to/a2a-ap2-ledger
 
 # Verify a single capsule_id against the live anchor

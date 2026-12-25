@@ -88,13 +88,17 @@ print("signed" if capsule.signature
       else "not signed")
 ```
 
-Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it with the independent verifier, which checks that each record's `capsule_id` matches its contents; it does not show that the action itself happened.
+Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it: `capsule-evidence verify` checks each record's contents, its producer signature and the ledger against its checkpoints. The independent verifier, `agent-action-capsule`, is a second check of the contents only. Neither shows that the action itself happened.
 
 **3. Look at it, and verify it:**
 
 ```bash
 capsule-evidence ledger view \
   ./capsule-ledger
+capsule-evidence verify \
+  --store ./capsule-ledger
+# second check: contents only,
+# no signatures or checkpoints
 agent-action-capsule verify \
   --store ./capsule-ledger
 ```
@@ -227,7 +231,14 @@ See **[`capsule_evidence.checkpoint`](docs/checkpoint.md)** for the cadence, the
 
 ## Verify
 
-The verifier ships in the spec package — check any capsule (or a whole ledger) from the bytes alone, no keys/network/clock:
+Check a whole ledger with `capsule-evidence`: each record's contents, its producer signature, and the ledger against its checkpoints.
+
+```bash
+capsule-evidence verify \
+  --store ./capsule-ledger
+```
+
+The spec package ships a second, independent check of the records' contents, from the bytes alone (no keys, network or clock). It checks neither signatures nor checkpoints.
 
 ```bash
 pip install agent-action-capsule
@@ -237,7 +248,7 @@ agent-action-capsule verify \
 
 `agent-action-capsule` reads a ledger directory from 0.12.0, which capsule-evidence requires.
 
-Tamper with one byte and verification fails. The verifier is independent of `capsule-evidence` on purpose — *any* tool can produce a capsule; *any* party can verify one. (Every `seal()` also appends to the local ledger directory `./capsule-ledger/`. View it with `capsule-evidence ledger view ./capsule-ledger`; `capsule-evidence verify --store ./capsule-ledger` also checks producer signatures.)
+Change a record's contents and both fail. The second verifier is independent of `capsule-evidence` on purpose — *any* tool can produce a capsule; *any* party can verify one. (Every `seal()` also appends to the local ledger directory `./capsule-ledger/`. View it with `capsule-evidence ledger view ./capsule-ledger`.)
 
 **Already have a `ledger.jsonl` or a ledger store?** It keeps being read: every reader and verifier still takes it, but it takes no new record of any kind (`FlatLedgerWriteRefused`, naming the command below). A new ledger is a SQL ledger. Stop anything writing to it, then copy it into a new SQL ledger with `capsule-evidence ledger import --sql ledger.jsonl capsule-ledger` (a flat file; the file is left as it is) or convert a store where it is with `capsule-evidence ledger import --sql capsule-ledger capsule-ledger` (a store that holds a checkpoint stamp goes to a new name instead); the error prints the command for your path. The import is one transaction and starts a new checkpoint chain: no old stamp is sent to a witness again. Imported anywhere but `./capsule-ledger`, seal with `ledger=` or set `CAPSULE_LEDGER`. A SQL ledger sends a checkpoint only to a witness whose key is in the `CAPSULE_WITNESS_DIRECTORY` `witnesses.json` file. A ledger that repeats a `capsule_id` cannot be imported: keep it for reading and seal new records to a new directory. See [docs/ledger.md](docs/ledger.md#moving-an-older-ledger).
 
