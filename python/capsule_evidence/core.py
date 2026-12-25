@@ -485,6 +485,15 @@ def _digest_plain(value: Any, salt: str | None) -> str:
         if err is None:
             raise
         raise err from None
+    except FloatInDigestError:
+        # Name the field: the canonicalizer's own message does not (#1280).
+        where = deep_float_path(value)
+        if where is None:
+            raise
+        raise FloatInDigestError(
+            f"a float at {where!r} in the payload: §5.1 forbids floats in "
+            "digest-bearing fields, so send it as a decimal string."
+        ) from None
     except TypeError:
         # Non-JSON-native types (e.g. tuples, arbitrary objects) — tolerated as
         # before. FloatInDigestError is intentionally NOT caught: a raw float is
