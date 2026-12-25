@@ -21,9 +21,6 @@ concurrency:
 jobs:
   actionstate-core:
     name: actionstate builds the core from this head
-    # The build fetches the head as a Go module version of this repository,
-    # which a fork's commit is not.
-    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -41,9 +38,20 @@ jobs:
       - name: Set up actionstate's Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: plugin/go/go.mod
-          cache-dependency-path: plugin/go/go.sum
+          # The Go file its capsulectl-core-main.yml builds the core with.
+          go-version-file: deal/go/go.mod
+          cache-dependency-path: deal/go/go.sum
       - name: Build capsulectl from this pull request's head
+        # The build asks for the head as a Go module version of this repository,
+        # which a fork's commit is not: go reads the repository from a local copy
+        # that holds the pull request's head on a branch, a fork's included.
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bash scripts/build-core-main.sh "$RUNNER_TEMP/core/capsulectl" "$HEAD_SHA"
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          mirror="$RUNNER_TEMP/capsule-evidence.git"
+          git clone --quiet --bare "$repo" "$mirror"
+          git -C "$mirror" fetch --quiet origin "+refs/pull/$PULL/head:refs/heads/pull-head"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$mirror.insteadOf" GIT_CONFIG_VALUE_0="$repo"
+          bash scripts/build-core-main.sh "$RUNNER_TEMP/core/capsulectl" "$HEAD_SHA"
