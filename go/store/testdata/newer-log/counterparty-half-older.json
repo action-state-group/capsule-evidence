@@ -1,0 +1,120 @@
+{
+ "stamp_proof": {
+  "book_checkpoint": "0oRYmqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCBiNrYzSajTI4XFuOuGfQEDwrmhh7R6yAucEWHk/I9cOw+iAXglZGVhbC8wMTBhYjcyODdhYjA3OTUyMDcwZWUzY2RjMDIwNjQ4NwJ4JWRlYWwvMDEwYWI3Mjg3YWIwNzk1MjA3MGVlM2NkYzAyMDY0ODegWIqmZGtpbmRuY2xsLWNoZWNrcG9pbnRobG9nX3NpemUBaWlzc3VlZF9hdHQyMDI2LTExLTI1VDE0OjMxOjAwWmlwcmV2X3NpemUAamNvbW1pdG1lbnRYI4FYIPdt1YshfwFNNhNZbnAiEY24wld7IHHfK/96lKVZ/muKb3ByZXZfY29tbWl0bWVudEBYQCiJruPZ22klJNss4mzItHLDbMciuvSmbklW8jmSpX7GQPlybR6E5aj624lqGvMzEoNj5VYPxG2ggFSgmStW0A0=",
+  "fact": "eyJib29rX2lkIjoiYjViZjZmODI5NjBkMjA5MGE2NGU3NTdiODkzZTRlYmFhYTMzOWJjNTBlNWVmMDY5Y2Y4ZTEzMDJhNTdjZWM4MCIsImNoZWNrcG9pbnRfc2hhMjU2IjoiN2RhYjQ5NDFlZjM2NzcxZjQzODkxN2FmMzMxNzA0NTY1NjQwYjlkOGNkYzg1ZWE1NjhjZjI3NDNhYmU1MzhlMiIsImtpbmQiOiJib29rX2ZhY3QiLCJsaW5rX2NvbW1pdG1lbnQiOiI5YjVlMDk3MWRkZGRkOWQ3MDMwMThiYTVhODg1MDhmOWUzYWNmOTIyZTk4MTdlNDY4YzUwYzY0NWUyMmEzNzBjIiwibG9nX2lkIjoiZGVhbC8wMTBhYjcyODdhYjA3OTUyMDcwZWUzY2RjMDIwNjQ4NyIsInByZXZfZmFjdF9zaXplIjowLCJwcm9maWxlIjoieC1kZWFsLXYxIiwic2l6ZSI6MSwic3RhdHVzX2NvbW1pdG1lbnQiOiJkOTBkOWYzOGU0ZTFjZDk5ZTY4OTdkYzU4ZDgyY2EwZjg3YmM1MDE3Y2JjMjQ2MWMzNjRlOGEyMTA2YjEzYWJhIiwidiI6MX0=",
+  "inclusion": {
+   "kind": "cll-mmr-inclusion",
+   "proof": {
+    "kind": "inclusion",
+    "leaf_index": 38,
+    "peaks_left": [
+     "6e7cd4016e2b29b75825612a3cf6e347321aca95eb51880b78b5099b42d1051e"
+    ],
+    "peaks_right": [],
+    "size": 78,
+    "v": 1,
+    "witness": [
+     "3e8a5cfed9f17405911bc06554ba2a096fd6e689804d41bcfa7cd62bff974018",
+     "344901bb098ed49ac1873cd4c039ee3dc113a84868aedf464c5b83676ee660f9",
+     "0f0439053c020cd8f1cbe43ec96772191cfd3c1a9e1102650a464d9c3eeec753"
+    ]
+   },
+   "seq": 39
+  },
+  "shelf_checkpoint": "0oRYiqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCBiNrYzSajTI4XFuOuGfQEDwrmhh7R6yAucEWHk/I9cOw+iAXgdZGVhbC1jYWRlbmNlL2UyMTBmZDcyY2IwYmU2NjMCeB1kZWFsLWNhZGVuY2UvZTIxMGZkNzJjYjBiZTY2M6BZAeSnZGtpbmRuY2xsLWNoZWNrcG9pbnRobG9nX3NpemUYTmlpc3N1ZWRfYXR0MjAyNi0xMS0yNVQxNDozMTowMFppcHJldl9zaXplGEZqY29tbWl0bWVudFhFglggbnzUAW4rKbdYJWEqPPbjRzIaypXrUYgLeLUJm0LRBR5YINU0sRL8/BTupdIWcLiiqjqyvjlEFfRwMJdIAZpLeAQ9b3ByZXZfY29tbWl0bWVudFhFglggbnzUAW4rKbdYJWEqPPbjRzIaypXrUYgLeLUJm0LRBR5YIA8EOQU8AgzY8cvkPslnchkc/TwanhECZQpGTZw+7sdTcWNvbnNpc3RlbmN5X3Byb29mpWZzaXplX2EYRmZzaXplX2IYTmd3aXRuZXNzgoCBWCDlJeA7PYzv9xAZVXqIVKotvQGYyiPMh94RFQDsduvMG2luZXdfcGVha3OCWCBufNQBbispt1glYSo89uNHMhrKletRiAt4tQmbQtEFHlgg1TSxEvz8FO6l0hZwuKKqOrK+OUQV9HAwl0gBmkt4BD1pb2xkX3BlYWtzglggbnzUAW4rKbdYJWEqPPbjRzIaypXrUYgLeLUJm0LRBR5YIA8EOQU8AgzY8cvkPslnchkc/TwanhECZQpGTZw+7sdTWECMEpmKy2NKLGOpOZTfkDPDS4EX0c1jFTcZdp7BpHjtXolse+tsj+/C62ax3WUlYojs6KEz6u+fS0ElsqtS0UYD",
+  "status_opening": {
+   "salt": "fe5cf44ee7ad999be2626867b01f79b81755f3415cf46950614bd123e997c20d",
+   "value": {
+    "adjudicator": {
+     "key_id": "079ed4401e88ebf6ba18c342a41a700ca63c3513713c5aee74fef5950e9c6052",
+     "rules_digest": "4ad91a2764aee286bd14a52bedbbbb48d72c536d107dcd904b00cf0699fa73b5"
+    },
+    "agreed_at": "2026-11-25T14:31:25Z",
+    "counterparty_kind": null,
+    "counterparty_layer": true,
+    "counterparty_proof_held": true,
+    "disputes": [],
+    "role": "buyer",
+    "rows": [
+     {
+      "id": "paid_as_agreed",
+      "input": {
+       "parties": [
+        "buyer",
+        "seller"
+       ],
+       "row": {
+        "due": {
+         "at": "2026-11-25T14:33:25Z"
+        },
+        "id": "paid_as_agreed",
+        "owed_by": "buyer",
+        "window_end": {
+         "at": "2026-11-25T14:36:25Z"
+        }
+       }
+      },
+      "remedy_made": null,
+      "ruling_against": null,
+      "statement_named_by_other": []
+     },
+     {
+      "id": "delivered",
+      "input": {
+       "parties": [
+        "buyer",
+        "seller"
+       ],
+       "row": {
+        "due": {
+         "at": "2026-11-25T14:33:25Z"
+        },
+        "id": "delivered",
+        "owed_by": "seller",
+        "window_end": {
+         "at": "2026-11-25T14:36:25Z"
+        }
+       }
+      },
+      "remedy_made": null,
+      "ruling_against": null,
+      "statement_named_by_other": []
+     }
+    ],
+    "side": "offerer",
+    "start": {
+     "acceptor_names_offerer": false,
+     "agree_by": "2026-11-27T14:31:25Z",
+     "cancellation_named_first": false,
+     "counterpart_agreement_held": true,
+     "counterparty_layer": true,
+     "first_act": null,
+     "offerer_agreement_time": {
+      "stamp": 11
+     },
+     "offerer_names_acceptor": true,
+     "same_offer_and_rows": true,
+     "side": "offerer"
+    },
+    "v": 1,
+    "value_band": {
+     "currency": "BTC",
+     "decade": -8
+    },
+    "witnesses": [
+     {
+      "key_id": "39bb654c9dc0afe1c0edef0deffaa69099b8518836c9ba26e0491535840f96b5",
+      "url": "https://witness.agentactioncapsule.org"
+     }
+    ]
+   }
+  }
+ },
+ "record_id": "b5bf6f82960d2090a64e757b893e4ebaaa339bc50e5ef069cf8e1302a57cec80",
+ "capsule": "{\"action_id\":\"deal/010ab7287ab07952070ee3cdc0206487#1\",\"action_type\":\"fyi\",\"assurance\":{\"attestation_mode\":\"self_attested\",\"effect_mode\":\"not_applicable\",\"ledger_mode\":\"standalone\"},\"canonicalization_id\":\"jcs\",\"capsule_id\":\"b5bf6f82960d2090a64e757b893e4ebaaa339bc50e5ef069cf8e1302a57cec80\",\"developer\":\"capsulectl-deal\",\"format_version\":\"4\",\"model_attestation\":{\"compute_attestation\":{\"agent_input_digest\":\"c7d7f593bf36fb668c4d8668bbdfee11c102794654db16e49a582e5b56f23063\"}},\"operator\":\"ard-sample-buyer\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-11-25T14:31:25.758569Z\"}",
+ "envelope": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d696404582067d55ab77af8e004bcc3841d4353233cb2ccacad1f36958d7a6ad7d9ab7879030127a05820b5bf6f82960d2090a64e757b893e4ebaaa339bc50e5ef069cf8e1302a57cec805840e1af9b7c8f3a5f6310b8bbb135fada12b6b8cc3ab2a018b2fa5ff0639c1956bd52b9979448cf8e18c4298a5e7b8664f209a4645a83be1fb6bcfc1de547739604",
+ "agent_input": "{\"book_id\":\"deal/010ab7287ab07952070ee3cdc0206487\",\"committed_at\":\"2026-11-25T14:31:25.758569Z\",\"epistemic_type\":\"producer_claim\",\"links\":[],\"payload_commitments\":[\"ba14e12c1b23123bcb04fe61bb778dd5ea562941a263d32d9ce865bd9e0d0c2c\"],\"record_type\":\"deal_step\",\"retention_state\":\"AVAILABLE\",\"seq\":1,\"subject_ref\":\"deal-fe219bb1ab3d4dec\",\"v\":1}",
+ "payloads": {
+  "ba14e12c1b23123bcb04fe61bb778dd5ea562941a263d32d9ce865bd9e0d0c2c": "eyJib2R5Ijp7ImFkanVkaWNhdG9yIjp7ImtleV9pZCI6IjA3OWVkNDQwMWU4OGViZjZiYTE4YzM0MmE0MWE3MDBjYTYzYzM1MTM3MTNjNWFlZTc0ZmVmNTk1MGU5YzYwNTIiLCJydWxlc19kaWdlc3QiOiI0YWQ5MWEyNzY0YWVlMjg2YmQxNGE1MmJlZGJiYmI0OGQ3MmM1MzZkMTA3ZGNkOTA0YjAwY2YwNjk5ZmE3M2I1IiwicnVsZXNfdXJsIjoiaHR0cDovLzEyNy4wLjAuMTo0NzQ4MS9hZGp1ZGljYXRvci9ydWxlcyJ9LCJhZG1pdCI6eyJkaWdlc3QiOiI5MjYwNTEzOTEyMDVjODg0ODU3OGZhOTk3ZjExNmY2N2IzZTlkYTZmNjZhOTBjZmNjM2QwNTA4N2U0ZWYwMDg0IiwiZGlnZXN0X2FsZyI6IlNIQS0yNTYiLCJ0eXBlIjoiZGVhbC1yZWNvcmQifSwiY2hlY2twb2ludF9rZXkiOiI2MjM2YjYzMzQ5YThkMzIzODVjNWI4ZWI4NjdkMDEwM2MyYjlhMTg3YjQ3YWM4MGI5YzExNjFlNGZjOGY1YzNiIiwiY291bnRlcnBhcnR5X2tleSI6IjI3OTQ1MWRkMGFlZGRmMTdlMmVkMjVjMzNlMzE2ZDc3YzRkZDIwMWZlM2FlYmRjMTBiYTUzYTIzYmM0MWJjODEiLCJjb3VudGVycGFydHlfbGF5ZXIiOnRydWUsImZvcnVtcyI6WyJleHRlcm5hbDphcmQtZGVtbyJdLCJpbnRlbnQiOnsiZGlnZXN0IjoiZTE4MmVlMzIwZTQ1NTg2MjgwNDI0MGFjOGM1Zjc3MTZmZmE5MmMwZTNhOTU4MzYyNGQzODk0YmRiOGEyMTBhYiIsImRpZ2VzdF9hbGciOiJTSEEtMjU2IiwidHlwZSI6ImRlYWwtcmVjb3JkIn0sImtpbmQiOiJhZ3JlZW1lbnQiLCJvZmZlciI6eyJkaWdlc3QiOiJkMGM4Nzk4NWY3ZGE0YmZkMDE4ZGM0ZDM2NTlmMzZkOTEyODllYWNlNTljN2I3OWNlNGNiMWM5MmRmYTA2ODNiIiwiZGlnZXN0X2FsZyI6IlNIQS0yNTYiLCJ0eXBlIjoiZGVhbC1yZWNvcmQifSwicm9sZSI6ImJ1eWVyIiwicm93c19kaWdlc3QiOiI3YzQ2ODU2MjhmYzY2M2MxYWYxMzEzMmJmMDU1MmE1ZWYxODFhZjZhNGM3YmRkZDExOWRhMWU4MTc4OGE3NzliIiwic2hlbGZfbG9nX2lkIjoiZGVhbC1jYWRlbmNlL2UyMTBmZDcyY2IwYmU2NjMiLCJzaWRlIjoib2ZmZXJlciIsIndpdG5lc3NlcyI6W3sia2V5X2lkIjoiMzliYjY1NGM5ZGMwYWZlMWMwZWRlZjBkZWZmYWE2OTA5OWI4NTE4ODM2YzliYTI2ZTA0OTE1MzU4NDBmOTZiNSIsInVybCI6Imh0dHBzOi8vd2l0bmVzcy5hZ2VudGFjdGlvbmNhcHN1bGUub3JnIn1dfSwieC1kZWFsLXYxIjp7ImF0IjoiMjAyNi0xMS0yNVQxNDozMToyNVoiLCJjYW5vbmljYWxpemF0aW9uIjoiamNzIiwiZGVhbF9pZCI6ImRlYWwtZmUyMTliYjFhYjNkNGRlYyIsInByb2ZpbGUiOiJ4LWRlYWwtdjEiLCJyZWNvcmRfdHlwZSI6ImFncmVlIiwic2VlbiI6IjJhNzZjMzdjZjA3NTc0NGVkYzliNjhlZTNiZWQ1YWRhZTZmMjg1ZDNmNjhmNDU4NjQzMWI0NWM1ZjU0YWUwNTEiLCJzZXEiOjF9fQ"
+ }
+}

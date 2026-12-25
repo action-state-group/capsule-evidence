@@ -1,0 +1,80 @@
+{
+  "recomputed": true,
+  "witnessed": false,
+  "coverage_start": 26,
+  "latest": [
+    {
+      "fact": {
+        "v": 1,
+        "kind": "book_fact",
+        "profile": "none",
+        "book_id": "66cec2b1fef6e7596ea4b79bdfc572674c0187923b62eed1047cf5aa04927ec6",
+        "log_id": "deal/a",
+        "size": 32,
+        "checkpoint_sha256": "4e021bf194ed13fd80a2df878bccd7ddc061495cabecf76a5a51280ff2d74381",
+        "prev_fact_size": 25,
+        "link_commitment": "de1d029878a3c9dae98be93f9b0cda64545f16f300e6f3ea137db3c7dee18875",
+        "status_commitment": "488a8d01b42e09dda19376ea1f7aa81545e23d1bbcd4cb906e3ed686656e8da2"
+      },
+      "status_opening": {
+        "salt": "e338e3c93307dd186f2bf9937080acde66b58463ad80ddd9956b1c36b83ae24e",
+        "value": {}
+      }
+    },
+    {
+      "fact": {
+        "v": 1,
+        "kind": "book_fact",
+        "profile": "none",
+        "book_id": "998eedf8e2c8ee68a291e970e1f34b84c6627e8801392bf114520e9c9ae1d1d5",
+        "log_id": "legacy/old",
+        "size": 8,
+        "checkpoint_sha256": "1320c2659e503376681f9248421e5ab90bc3376cfa957883adb157cf09e8775a",
+        "prev_fact_size": 7,
+        "link_commitment": "165053d37f0bf55b83157e4162f65efa5cd80c7b3b95a5b8fea4fa2fd9e882bc",
+        "status_commitment": "c19cf7932d98fd377ae90e23d256943c103682ea14ead80840a92c120426560f"
+      },
+      "status_opening": {
+        "salt": "c0eea2e066f6be817486a9de29aeda24f4d79bc304bd21df17e073f0365f4c3f",
+        "value": {}
+      }
+    },
+    {
+      "fact": {
+        "v": 1,
+        "kind": "book_fact",
+        "profile": "none",
+        "book_id": "9b5fbf67df74b7e59181d53de7ea320b89e0b6f117db1292984ee810568db089",
+        "log_id": "deal/c",
+        "size": 4,
+        "checkpoint_sha256": "a5867b9c337b6748030178056b159c5e51ba13e775f2224a60e0bb4735fd55c2",
+        "prev_fact_size": 0,
+        "link_commitment": "2196aacd6a2ea1815ba693651d8b60f7ca8b4d580ed6c8f368e40c50a2afc423",
+        "status_commitment": "8eb9dda537b1cbc87f17f8246bb1b867b7747ebb982676220c7f3b70918e30b2"
+      },
+      "status_opening": {
+        "salt": "15742aee8353c17d9b0baf7dc414eff08a22a6b644e69447b09c157f406459ed",
+        "value": {}
+      }
+    },
+    {
+      "fact": {
+        "v": 1,
+        "kind": "book_fact",
+        "profile": "none",
+        "book_id": "be4acb8c45c5d049fd7304bd866d544ddb45e1216ee2a150468eb62a1665b46b",
+        "log_id": "deal/b",
+        "size": 10,
+        "checkpoint_sha256": "6106e9f73cb9d3058cc5c4b9ed1abd66f67e24d560045311ad0338237afbdb26",
+        "prev_fact_size": 0,
+        "link_commitment": "2aaa8c3f7c941edd445dcd828a132d1b6323e03c2b6119786b6ca9c89f1e4ea1",
+        "status_commitment": "1c8ea15612780fd6a4bb01ceecbf05a786fd89be764748701d9299dfd2a0a5ca"
+      },
+      "status_opening": {
+        "salt": "b35b9cdce96a0165a7a41114e5a8a948459a910af9addf1a468753d5a23626de",
+        "value": {}
+      }
+    }
+  ],
+  "untied": []
+}

@@ -115,6 +115,15 @@ A number that `decode_payload` or `decode_strict_json` read with a fraction or a
 
 `decode_strict_json` of `capsule-evidence-artifact`, which reads a record and its bound content, refused the 128th level, one short of the other packages. ([#1031](https://github.com/action-state-group/capsule-evidence/issues/1031))
 
+## go 0.13.1 — 2026-12-24
+
+Tag `go/v0.13.1`, on `go/v0.13.0` and not on `main`: `main` already holds breaking changes. The entries under Unreleased above are on `main` and not in this version. For a program that has to read what a book on a new log made before it moves to `evidence-interop/3`.
+
+- `store` reads stamp proofs, received records and their proofs, handovers and witness host chains over logs in either leaf format, `cll-02` or `mmr-profile-01`, and `VerifyBundle` reads Evidence Bundles over both. `ForeignBundle` and `ForeignBundleWithKeys` build a Bundle of another party's log in either, and name the newer one in `leaf`. `go/v0.13.0` calls these proofs, handovers, chains and Bundles invalid when they come from a log in the newer format; a record received without its proof it reads.
+- Not included: `store/proofs`, the UCP proofs file, still reads stamps over logs in the older format only.
+- What it writes is unchanged: a new book still starts its log in `cll-02`. A book whose log is in the newer format stays with the version that started it: a write to it is refused, with nothing changed (checkpointed-local-log [#402](https://github.com/action-state-group/checkpointed-local-log/pull/402)).
+- The module requires agent-action-capsule `go/v0.34.1` and checkpointed-local-log `go/v0.12.0`.
+
 ## capsulectl 0.1.27 — 2026-12-24
 
 **Update capsulectl on every machine that checks files you receive, before anyone sends you one from a newer log.** v0.1.26 and earlier wrongly report such a file as changed after it was locked.

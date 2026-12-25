@@ -1,0 +1,139 @@
+{
+ "stamp_proof": {
+  "book_checkpoint": "0oRYmqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCD6Ojfl551h5j6OowgOmLd11CrPOtEIftTX86+88j2giA+iAXglZGVhbC9mNDM3MTFhOTg4YmIxNzc0YTQyODYzMmQwNTJjYzE5NQJ4JWRlYWwvZjQzNzExYTk4OGJiMTc3NGE0Mjg2MzJkMDUyY2MxOTWgWIemZGtpbmRuY2xsLWNoZWNrcG9pbnRobG9nX3NpemUBaWlzc3VlZF9hdHQyMDI2LTEyLTI0VDE5OjQyOjAwWmlwcmV2X3NpemUAamNvbW1pdG1lbnRYIKv9bN9Smr5JpFWYL415feQdoxLt7CRDEYWNKe7fS+0ab3ByZXZfY29tbWl0bWVudEBYQMvR6opaB45yniziMugpr9kauj6j186dOKpkjDE0JSMAc4Kn6DQmbLHyYxsCTiDkKXQQGWxOwztlp7vfL2yhgAc=",
+  "fact": "eyJib29rX2lkIjoiMTZmN2M0ZDRkYTIzYzI5ZmZiMTM3YzQ0MzA3MGEzYzIzZTg2ZjBkMzI2MzBlYzlhMWRlOTg1YTg3OTNkY2E2MSIsImNoZWNrcG9pbnRfc2hhMjU2IjoiZDQwOTBmZmQ4NzY4ZGRhZDI1M2UwMjQ4MjM3ZjliNjVkOTZlNWVmMDFjYjQ2NjgzMzkyNjNkMTQ4Yjg0Yzc2NyIsImtpbmQiOiJib29rX2ZhY3QiLCJsaW5rX2NvbW1pdG1lbnQiOiJlOWIyNDQzMDk2NDcwOTA5OWFjMjFlNzIyY2NiYmEyMjZmYTNlMmQ4NDQ0YzY4YzRhMjQ0ODg3ZmEyN2U3YWI4IiwibG9nX2lkIjoiZGVhbC9mNDM3MTFhOTg4YmIxNzc0YTQyODYzMmQwNTJjYzE5NSIsInByZXZfZmFjdF9zaXplIjowLCJwcm9maWxlIjoieC1kZWFsLXYxIiwic2l6ZSI6MSwic3RhdHVzX2NvbW1pdG1lbnQiOiI5ZTU1NDlkZmExYjZiMDM2MTA1NTQ4ZmNlOGM4ZGUzMDU1NzViZWU3NjQ2NmIyZDAwNDgzZmVjNWRkMTYyOWQ4IiwidiI6MX0=",
+  "inclusion": {
+   "kind": "cll-mmr-inclusion",
+   "proof": {
+    "kind": "inclusion",
+    "leaf_index": 2,
+    "peaks_left": [],
+    "peaks_right": [
+     "c08a011d5f33bde226c7d79a3028f1421e593c2d8e93a6ec8f932d97d513597b"
+    ],
+    "size": 8,
+    "v": 1,
+    "witness": [
+     "2d9635a5ac828a40acbcb4582ec424fc1d24c42f3f29c48cf7106d7d7504a360",
+     "609057f9d85ac008631300b229b96cc758f0753c957b251b579b03552573d5da"
+    ]
+   },
+   "seq": 3
+  },
+  "shelf_checkpoint": "0oRYiqQBJwN4H2FwcGxpY2F0aW9uL2NsbC1jaGVja3BvaW50K2Nib3IEWCD6Ojfl551h5j6OowgOmLd11CrPOtEIftTX86+88j2giA+iAXgdZGVhbC1jYWRlbmNlLzU4YzdmODcwZWZmYjQ3ZjgCeB1kZWFsLWNhZGVuY2UvNThjN2Y4NzBlZmZiNDdmOKBZASanZGtpbmRuY2xsLWNoZWNrcG9pbnRobG9nX3NpemUIaWlzc3VlZF9hdHQyMDI2LTEyLTI0VDE5OjQyOjAwWmlwcmV2X3NpemUDamNvbW1pdG1lbnRYQKfBy+VcHEsMDzj4Ba9aPfXsopeFT2oG8dana9tHx1ZhwIoBHV8zveImx9eaMCjxQh5ZPC2Ok6bsj5Mtl9UTWXtvcHJldl9jb21taXRtZW50WCBgkFf52FrACGMTALIpuWzHWPB1PJV7JRtXmwNVJXPV2nFjb25zaXN0ZW5jeV9wcm9vZlhKhAMIgYFYIFOKRbN2Xk8M971AI3kMci68cD8cSWEtrBzfuAxEvkQAgVggwIoBHV8zveImx9eaMCjxQh5ZPC2Ok6bsj5Mtl9UTWXtYQGbb0C/mh4yUzP1FS6gqm5d/8pIJUqJ1+OeNPecXfffv4+UpUSyR0ZiogqKunKLobKJpIcCP6eOz4yqDQTj3nQM=",
+  "status_opening": {
+   "salt": "ec0eea5f2a01d70cd1927e90d253f4139e0ad8a609119bf09de0833813fe9e4d",
+   "value": {
+    "adjudicator": {
+     "key_id": "0d12e2bc33bb3b5b261847d0c037c32a0c1156573cd6dcd1a16aef17b505d929",
+     "rules_digest": "7f3a0c5e9d1b4a68c2e5f01d3b9a7c4e6d8f2b0a1c3e5d7f9b1a3c5e7d9f1b3a"
+    },
+    "agreed_at": "2026-12-24T19:42:56Z",
+    "counterparty_kind": null,
+    "counterparty_layer": true,
+    "counterparty_proof_held": false,
+    "disputes": [],
+    "forums": [
+     "auto"
+    ],
+    "role": "seller",
+    "rows": [
+     {
+      "check_reason": "not_agreed",
+      "id": "paid_as_agreed",
+      "input": {
+       "parties": [
+        "buyer",
+        "seller"
+       ],
+       "row": {
+        "due": {
+         "at": "2099-11-20T00:00:00Z"
+        },
+        "id": "paid_as_agreed",
+        "owed_by": "buyer",
+        "recomputed": true,
+        "window_end": {
+         "at": "2099-12-01T00:00:00Z"
+        }
+       }
+      },
+      "remedy_made": null,
+      "ruling_against": null,
+      "statement_named_by_other": []
+     },
+     {
+      "id": "charged_as_agreed",
+      "input": {
+       "parties": [
+        "buyer",
+        "seller"
+       ],
+       "row": {
+        "due": {
+         "at": "2099-11-20T00:00:00Z"
+        },
+        "id": "charged_as_agreed",
+        "owed_by": "seller",
+        "window_end": {
+         "at": "2099-12-01T00:00:00Z"
+        }
+       }
+      },
+      "remedy_made": null,
+      "ruling_against": null,
+      "statement_named_by_other": []
+     },
+     {
+      "id": "delivered",
+      "input": {
+       "parties": [
+        "buyer",
+        "seller"
+       ],
+       "row": {
+        "due": {
+         "at": "2099-11-25T00:00:00Z"
+        },
+        "id": "delivered",
+        "owed_by": "seller",
+        "window_end": {
+         "at": "2099-12-01T00:00:00Z"
+        }
+       }
+      },
+      "remedy_made": null,
+      "ruling_against": null,
+      "statement_named_by_other": []
+     }
+    ],
+    "side": "acceptor",
+    "start": {
+     "acceptor_names_offerer": false,
+     "agree_by": "2099-11-30T00:00:00Z",
+     "cancellation_named_first": false,
+     "counterpart_agreement_held": false,
+     "counterparty_layer": true,
+     "first_act": null,
+     "offerer_agreement_time": null,
+     "offerer_names_acceptor": null,
+     "same_offer_and_rows": null,
+     "side": "acceptor"
+    },
+    "v": 3,
+    "value_band": {
+     "currency": "USD",
+     "decade": 0
+    },
+    "witnesses": []
+   }
+  }
+ },
+ "record_id": "16f7c4d4da23c29ffb137c443070a3c23e86f0d32630ec9a1de985a8793dca61",
+ "capsule": "{\"action_id\":\"deal/f43711a988bb1774a428632d052cc195#1\",\"action_type\":\"fyi\",\"assurance\":{\"attestation_mode\":\"self_attested\",\"effect_mode\":\"not_applicable\",\"ledger_mode\":\"standalone\"},\"canonicalization_id\":\"jcs\",\"capsule_id\":\"16f7c4d4da23c29ffb137c443070a3c23e86f0d32630ec9a1de985a8793dca61\",\"developer\":\"capsulectl-deal\",\"evidence_time_marker\":{\"rule\":1},\"format_version\":\"4\",\"model_attestation\":{\"compute_attestation\":{\"agent_input_digest\":\"96032864aeb8406b4e37deb227581a298858d76be0726fb0230337305f924a96\"}},\"operator\":\"deal\",\"spec_version\":\"draft-mih-scitt-agent-action-capsule-05\",\"timestamp\":\"2026-12-24T19:42:56.285479Z\"}",
+ "envelope": "d284584ca30378236170706c69636174696f6e2f6167656e742d616374696f6e2d63617073756c652d6964045820673599d67835aa05a0572bf1510da361dc004d0cf2896c468cbd5475697e77680127a0582016f7c4d4da23c29ffb137c443070a3c23e86f0d32630ec9a1de985a8793dca615840f6fc42ba77ca53977cf50a67c6c3437ee5b25ba01e737118f09675b94768ce5b7714ef17c500e65e9c0f5b7c79bc6241a97ea9f89582e17ffd65c74ad11a9808",
+ "agent_input": "{\"book_id\":\"deal/f43711a988bb1774a428632d052cc195\",\"committed_at\":\"2026-12-24T19:42:56.285479Z\",\"epistemic_type\":\"producer_claim\",\"links\":[],\"payload_commitments\":[\"d70995a520c14c36bd6048d461c22441c38f84eb06d6a97d16b097a0da882ce8\"],\"record_type\":\"deal_step\",\"retention_state\":\"AVAILABLE\",\"seq\":1,\"subject_ref\":\"deal-34aafbc3125677ac\",\"v\":1}",
+ "payloads": {
+  "d70995a520c14c36bd6048d461c22441c38f84eb06d6a97d16b097a0da882ce8": "eyJib2R5Ijp7ImFkanVkaWNhdG9yIjp7ImtleV9pZCI6IjBkMTJlMmJjMzNiYjNiNWIyNjE4NDdkMGMwMzdjMzJhMGMxMTU2NTczY2Q2ZGNkMWExNmFlZjE3YjUwNWQ5MjkiLCJydWxlc19kaWdlc3QiOiI3ZjNhMGM1ZTlkMWI0YTY4YzJlNWYwMWQzYjlhN2M0ZTZkOGYyYjBhMWMzZTVkN2Y5YjFhM2M1ZTdkOWYxYjNhIiwicnVsZXNfdXJsIjoiaHR0cHM6Ly9zdHVkaW8uZXhhbXBsZS9yZWZlcmVlLXJ1bGVzIn0sImFkbWl0Ijp7ImRpZ2VzdCI6ImYzMmY3MWZjMTMzODM3ODFjNmQ0M2UzNDFlZjUxODNkYmMxMDgzZmNmMDNmOTEwNGU3ZDIzMTEzOWNiZjE1ZTIiLCJkaWdlc3RfYWxnIjoiU0hBLTI1NiIsInR5cGUiOiJkZWFsLXJlY29yZCJ9LCJjaGVja3BvaW50X2tleSI6ImZhM2EzN2U1ZTc5ZDYxZTYzZThlYTMwODBlOThiNzc1ZDQyYWNmM2FkMTA4N2VkNGQ3ZjNhZmJjZjIzZGEwODgiLCJjb3VudGVycGFydHlfa2V5IjoiYmMyYTMyM2YxMTYyZDQ4ZTQ5OTRiMDgzMTg4ODkwOGIxY2ExZGJhOTI5NDI0NTg2ZjFlY2E4ZTcyNjE5NzdjZCIsImNvdW50ZXJwYXJ0eV9sYXllciI6dHJ1ZSwiZm9ydW1zIjpbImF1dG86dHdpbiJdLCJpbnRlbnQiOnsiZGlnZXN0IjoiZWJmYjQ4M2M3N2Y0MjJmOWEyMzE0ZjY2NGYxNWRiNWJmYmE5MjM2ODYxZWMwNTI3ZDNhM2E1YzkxM2MzMGIxNiIsImRpZ2VzdF9hbGciOiJTSEEtMjU2IiwidHlwZSI6ImRlYWwtcmVjb3JkIn0sImtpbmQiOiJhZ3JlZW1lbnQiLCJvZmZlciI6eyJkaWdlc3QiOiI2ZTY5NmFjNmQ3OWI5NTkyZWJiOTBlODdkMTA5NWUyNjIxNDZlYzRhMmE0NDRiMTcwOWMxYjA2OWFhZjU2M2M4IiwiZGlnZXN0X2FsZyI6IlNIQS0yNTYiLCJ0eXBlIjoiZGVhbC1yZWNvcmQifSwicm9sZSI6InNlbGxlciIsInJvd3NfZGlnZXN0IjoiNThlYjlkZTAyNTM0ZTAyOGM2MmQ3ODliNjc1ODQ3YmY3NmUxZDc1MDBjY2UyN2VjNmZjZmUxMjE2NDc3ZjdiOCIsInNoZWxmX2xvZ19pZCI6ImRlYWwtY2FkZW5jZS81OGM3Zjg3MGVmZmI0N2Y4Iiwic2lkZSI6ImFjY2VwdG9yIiwid2l0bmVzc2VzIjpbXX0sIngtZGVhbC12MSI6eyJhdCI6IjIwMjYtMTItMjRUMTk6NDI6NTZaIiwiY2Fub25pY2FsaXphdGlvbiI6ImpjcyIsImRlYWxfaWQiOiJkZWFsLTM0YWFmYmMzMTI1Njc3YWMiLCJwcm9maWxlIjoieC1kZWFsLXYxIiwicmVjb3JkX3R5cGUiOiJhZ3JlZSIsInNlZW4iOm51bGwsInNlcSI6MX19"
+ }
+}

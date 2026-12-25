@@ -1140,24 +1140,17 @@ func rootRecomputes(cp Checkpoint, digests []string) (bool, []byte, error) {
 	if err != nil {
 		return false, nil, err
 	}
-	tree, err := mmr.New(nil)
-	if err != nil {
-		return false, nil, err
-	}
-	for _, d := range digests {
-		value, err := hex.DecodeString(d)
-		if err != nil {
-			return false, nil, err
-		}
-		if _, err := tree.Append(value); err != nil {
+	entries := make([][]byte, len(digests))
+	for i, d := range digests {
+		if entries[i], err = hex.DecodeString(d); err != nil {
 			return false, nil, err
 		}
 	}
-	peaks, err := tree.PeakHashesAt(cp.TreeSize)
+	tree, err := treeWithRoot(entries, cp.TreeSize, cp.Root)
 	if err != nil {
 		return false, nil, err
 	}
-	return hex.EncodeToString(mmr.RootFromPeaks(peaks)) == cp.Root, encoded, nil
+	return tree != nil, encoded, nil
 }
 
 // CountedPrefix is a sender's counted prefix in one book log, as the store
