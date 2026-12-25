@@ -12,6 +12,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -113,6 +114,57 @@ func TestIndexedResolvesAnIndexPathThroughALink(t *testing.T) {
 	assert.Equal(t, "unrelated", string(data))
 }
 
+func TestIndexedInvalidLinesEntry(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-indexed-invalid-entry")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "artifacts.jsonl")
+	indexPath := filepath.Join(dir, "artifacts.index")
+	trusted := []ed25519.PublicKey{pub}
+
+	s, err := NewIndexed(path, indexPath, "test-invalid-entry", trusted)
+	require.NoError(t, err)
+	require.NoError(t, s.Init(t.Context()))
+	require.NoError(t, s.Put(t.Context(), rec))
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	fileSize := info.Size()
+
+	cases := map[string]struct {
+		offset int64
+		length int64
+	}{
+		"negative length":      {0, -1},
+		"negative offset":      {-1, 10},
+		"huge length":          {0, 1 << 40},
+		"max int64 length":     {0, math.MaxInt64},
+		"offset past eof":      {fileSize + 100, 10},
+		"max int64 offset":     {math.MaxInt64, 1},
+		"length spans eof":     {fileSize - 4, 8},
+		"offset at eof length": {fileSize, 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := s.withIndex(func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE lines SET offset=?, length=? WHERE capsule_id=?", tc.offset, tc.length, rec.CapsuleID)
+				return err
+			})
+			require.NoError(t, err)
+
+			// Reopen so entryLocked reads the tampered row from SQLite while
+			// journal still covers the file (no rebuild).
+			reopened, err := NewIndexed(path, indexPath, "test-invalid-entry", trusted)
+			require.NoError(t, err)
+			_, err = reopened.Get(t.Context(), rec.CapsuleID)
+			require.ErrorIs(t, err, artifact.ErrCorrupt)
+
+			reopened2, err := NewIndexed(path, indexPath, "test-invalid-entry", trusted)
+			require.NoError(t, err)
+			require.ErrorIs(t, reopened2.Put(t.Context(), rec), artifact.ErrCorrupt)
+		})
+	}
+}
+
 type journalRow struct {
 	covered    int64
 	lastOffset int64
@@ -200,7 +252,7 @@ func TestIndexedScanNewJournal(t *testing.T) {
 		entry, found, err := s.entryLocked("last")
 		require.NoError(t, err)
 		require.True(t, found)
-		assert.Equal(t, indexEntry{offset: lastOffset, length: len(lines[len(lines)-1]) - 1}, entry)
+		assert.Equal(t, indexEntry{offset: lastOffset, length: int64(len(lines[len(lines)-1]) - 1)}, entry)
 	})
 
 	t.Run("batch ending with unindexed or corrupt complete line", func(t *testing.T) {
@@ -417,7 +469,7 @@ func TestPutIndexEntryLength(t *testing.T) {
 	normalBytes, err := jsonv2.Marshal(preparedNormal)
 	require.NoError(t, err)
 	require.NoError(t, s.Put(t.Context(), recNormal))
-	assert.Equal(t, indexEntry{offset: 0, length: len(normalBytes)}, s.index[recNormal.CapsuleID])
+	assert.Equal(t, indexEntry{offset: 0, length: int64(len(normalBytes))}, s.index[recNormal.CapsuleID])
 
 	torn := `{"capsule_id":"partial"`
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
@@ -432,13 +484,13 @@ func TestPutIndexEntryLength(t *testing.T) {
 	require.NoError(t, err)
 	wantOffset := int64(len(normalBytes) + 1 + len(torn) + 1)
 	require.NoError(t, s.Put(t.Context(), recTorn))
-	assert.Equal(t, indexEntry{offset: wantOffset, length: len(tornBytes)}, s.index[recTorn.CapsuleID])
+	assert.Equal(t, indexEntry{offset: wantOffset, length: int64(len(tornBytes))}, s.index[recTorn.CapsuleID])
 
 	disk, err := os.ReadFile(path)
 	require.NoError(t, err)
 	entry := s.index[recTorn.CapsuleID]
-	assert.Equal(t, tornBytes, disk[entry.offset:entry.offset+int64(entry.length)])
-	assert.Equal(t, byte('\n'), disk[entry.offset+int64(entry.length)])
+	assert.Equal(t, tornBytes, disk[entry.offset:entry.offset+entry.length])
+	assert.Equal(t, byte('\n'), disk[entry.offset+entry.length])
 
 	got, err := s.Get(t.Context(), recTorn.CapsuleID)
 	require.NoError(t, err)
