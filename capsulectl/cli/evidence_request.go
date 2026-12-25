@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
@@ -97,9 +98,11 @@ func askEvidence(c *cobra.Command, s *storeLog, in EvidenceRequestInput) error {
 	if err != nil || !ok {
 		return InputError("--request is not one JSON object")
 	}
-	_, profileGiven := members["profile"]
+	given, profileGiven := members["profile"]
 	if !profileGiven {
 		members["profile"] = evidencestore.ProfileID
+	} else if profile, isText := given.(string); isText && profile != evidencestore.ProfileID {
+		return InputError("--request: profile " + strconv.QuoteToASCII(profile) + " is not the one this command asks under (" + evidencestore.ProfileID + "): leave profile out")
 	}
 	if _, ok = members["nonce"]; !ok {
 		nonce := make([]byte, 16)
@@ -118,9 +121,6 @@ func askEvidence(c *cobra.Command, s *storeLog, in EvidenceRequestInput) error {
 	}
 	// The store writes the request from the members it reads: refuse a file it
 	// would send as something else.
-	if profileGiven && check.Request.Profile != evidencestore.ProfileID {
-		return InputError("--request: profile " + check.Request.Profile + " is not the one this command asks under: leave profile out")
-	}
 	written, err := evidencestore.EncodeRequest(check.Request, evidencestore.MediaTypeJSON)
 	if err != nil || !bytes.Equal(written, octets) {
 		return InputError("--request has a member this command cannot send: keep subject, coverage, derivation, deadline, nonce, route and profile")
