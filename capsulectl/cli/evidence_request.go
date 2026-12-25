@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"strconv"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
@@ -102,7 +101,7 @@ func askEvidence(c *cobra.Command, s *storeLog, in EvidenceRequestInput) error {
 	if !profileGiven {
 		members["profile"] = evidencestore.ProfileID
 	} else if profile, isText := given.(string); isText && profile != evidencestore.ProfileID {
-		return InputError("--request: profile " + strconv.QuoteToASCII(profile) + " is not the one this command asks under (" + evidencestore.ProfileID + "): leave profile out")
+		return InputError("--request is under " + profileOfFile(profile) + ", not the one this command asks under (" + evidencestore.ProfileID + "): leave profile out")
 	}
 	if _, ok = members["nonce"]; !ok {
 		nonce := make([]byte, 16)

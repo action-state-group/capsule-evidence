@@ -112,15 +112,22 @@ func unsupportedProfile(octets []byte, media, supported string) string {
 	if root, err := evidencerequest.Decode(evidencerequest.Message{Octets: octets, MediaType: media}); err == nil {
 		members, _ := root.(map[string]any)
 		if profile, ok := members["profile"].(string); ok {
-			if len(profile) <= 100 {
-				named = "the profile " + strconv.QuoteToASCII(profile)
-			}
+			named = profileOfFile(profile)
 			if laterProfile(profile) {
 				next = "update capsulectl"
 			}
 		}
 	}
 	return "--request is under " + named + ", which this capsulectl does not support (" + supported + "): " + next
+}
+
+// profileOfFile names a profile read from a request file: quoted as ASCII, and
+// not repeated when it is over 100 bytes.
+func profileOfFile(profile string) string {
+	if len(profile) > 100 {
+		return "a profile"
+	}
+	return "the profile " + strconv.QuoteToASCII(profile)
 }
 
 // laterProfile reports whether profile is a later version of one this

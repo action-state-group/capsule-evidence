@@ -5,6 +5,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,6 +34,23 @@ func TestARequestUnderAnotherProfileSaysWhatToDo(t *testing.T) {
 				", which this capsulectl does not support (profiles supported: evidence-interop/3): "+c.next, err.Error())
 		})
 	}
+}
+
+// A profile from a file is repeated only up to 100 bytes, by both commands.
+func TestALongProfileIsNotRepeated(t *testing.T) {
+	assert.Equal(t, `the profile "`+strings.Repeat("a", 100)+`"`, profileOfFile(strings.Repeat("a", 100)))
+	assert.Equal(t, "a profile", profileOfFile(strings.Repeat("a", 101)))
+
+	long := strings.Repeat("a", 101)
+	path := filepath.Join(t.TempDir(), "request.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"coverage":{"min_freshness":1},"profile":"`+long+`","subject":{"full_history":null}}`), 0o600))
+	_, _, err := requestOf(path, "application/json")
+	require.ErrorContains(t, err, "--request is under a profile, which this capsulectl does not support")
+
+	r := newStoreRig(t)
+	_, err = invoke(t, "", "request", "--profile", r.p.Name, "--request", path, "--responder", "seller", "--output", filepath.Join(r.dir, "sent"))
+	require.ErrorContains(t, err, "--request is under a profile, not the one this command asks under")
+	assert.NotContains(t, err.Error(), long)
 }
 
 // The other refusals keep their reason.
