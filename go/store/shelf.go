@@ -420,21 +420,8 @@ func (s *Shelf) Books(ctx context.Context) ([]string, error) {
 	if s.released {
 		return nil, ErrReleased
 	}
-	rows, err := s.db.QueryContext(ctx,
+	return queryColumn[string](ctx, s.db,
 		`SELECT DISTINCT book_id FROM book_records WHERE book_id NOT IN (SELECT log_id FROM shelf_logs WHERE kind = 'journal') ORDER BY book_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
 }
 
 // Release releases every book the shelf opened, closes its file and gives

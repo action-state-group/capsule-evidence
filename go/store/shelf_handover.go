@@ -554,21 +554,9 @@ func firstErr(errs ...error) error {
 // receipts, in tick order; nil for none. Two ticks that cut one checkpoint
 // give it once.
 func (c *Cadence) witnessedBeforeLocked(ctx context.Context, n uint64, anchor Checkpoint, anchorStatement []byte) ([]HandoverCheckpoint, error) {
-	rows, err := c.shelf.db.QueryContext(ctx,
+	statements, err := queryColumn[[]byte](ctx, c.shelf.db,
 		`SELECT checkpoint FROM cadence_ticks WHERE tick < ? AND checkpoint_size > 0 AND checkpoint_size <= ? ORDER BY tick`, n, anchor.TreeSize)
 	if err != nil {
-		return nil, err
-	}
-	var statements [][]byte
-	for rows.Next() {
-		var b []byte
-		if err := rows.Scan(&b); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		statements = append(statements, b)
-	}
-	if err := firstErr(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	var out []HandoverCheckpoint

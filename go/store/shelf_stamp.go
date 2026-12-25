@@ -383,20 +383,7 @@ type pendingFact struct {
 
 // cadenceLogIDs is every log of the lifetime table, sorted.
 func (s *Shelf) cadenceLogIDs(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT log_id FROM cadence_logs ORDER BY log_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return queryColumn[string](ctx, s.db, `SELECT log_id FROM cadence_logs ORDER BY log_id`)
 }
 
 // lastFact is the newest fact the shelf log holds for a log.

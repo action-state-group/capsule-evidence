@@ -311,22 +311,14 @@ func (s *Shelf) stampTime(ctx context.Context, n uint64, witnesses []string, by 
 // earliestNamedTimeOf is earliestNamedTime over the checkpoints coverQuery
 // selects with arg.
 func earliestNamedTimeOf(ctx context.Context, tx *sql.Tx, coverQuery string, arg uint64, witnesses []string, by string) (t time.Time, ok bool, err error) {
-	cps, err := tx.QueryContext(ctx, coverQuery, arg)
+	statements, err := queryColumn[[]byte](ctx, tx, coverQuery, arg)
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	covering := map[string]bool{}
-	for cps.Next() {
-		var statement []byte
-		if err := cps.Scan(&statement); err != nil {
-			cps.Close()
-			return time.Time{}, false, err
-		}
+	covering := make(map[string]bool, len(statements))
+	for _, statement := range statements {
 		sum := sha256.Sum256(statement)
 		covering[hex.EncodeToString(sum[:])] = true
-	}
-	if err := errors.Join(cps.Err(), cps.Close()); err != nil {
-		return time.Time{}, false, err
 	}
 	named := map[string]bool{}
 	for _, w := range witnesses {
