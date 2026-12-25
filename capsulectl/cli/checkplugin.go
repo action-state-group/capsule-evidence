@@ -704,6 +704,8 @@ func checkNoOwnKey(keys []ed25519.PublicKey, private ed25519.PrivateKey) error {
 }
 
 func newRecordAnswerCommand() *cobra.Command {
+	var allow, refuse bool
+	var reason, out, checkPath string
 	cmd := &cobra.Command{
 		Use:   "answer --check FILE (--allow | --refuse) --reason TEXT --out FILE",
 		Short: "Answer a held ask_human check as a person: seal the answer and write the record file the agent passes as --approval",
@@ -722,11 +724,6 @@ func newRecordAnswerCommand() *cobra.Command {
 			if p.HasPluginLog() {
 				return InputError("record answer needs a profile whose log the core keeps")
 			}
-			allow, _ := c.Flags().GetBool("allow")
-			refuse, _ := c.Flags().GetBool("refuse")
-			reason, _ := c.Flags().GetString("reason")
-			out, _ := c.Flags().GetString("out")
-			checkPath, _ := c.Flags().GetString("check")
 			if allow == refuse || reason == "" || out == "" {
 				return InputError("record answer needs exactly one of --allow or --refuse, a --reason and an --out file")
 			}
@@ -792,11 +789,11 @@ func newRecordAnswerCommand() *cobra.Command {
 			return Output(c, map[string]any{"capsule_id": pub.CapsuleID, "decision": decision, "out": out})
 		},
 	}
-	cmd.Flags().String("check", "", "The ask_human check answer record file (capsulectl get --raw --output)")
-	cmd.Flags().Bool("allow", false, "Allow the action")
-	cmd.Flags().Bool("refuse", false, "Refuse the action")
-	cmd.Flags().String("reason", "", "Why")
-	cmd.Flags().String("out", "", "Write the answer's record file here")
+	cmd.Flags().StringVar(&checkPath, "check", "", "The ask_human check answer record file (capsulectl get --raw --output)")
+	cmd.Flags().BoolVar(&allow, "allow", false, "Allow the action")
+	cmd.Flags().BoolVar(&refuse, "refuse", false, "Refuse the action")
+	cmd.Flags().StringVar(&reason, "reason", "", "Why")
+	cmd.Flags().StringVar(&out, "out", "", "Write the answer's record file here")
 	cmd.Flags().String("operator", "", "The operator identity (default: the profile's operator; one is required)")
 	cmd.Flags().String("developer", "", "The developer identity (default capsulectl)")
 	return cmd
