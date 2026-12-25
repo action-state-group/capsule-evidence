@@ -697,3 +697,28 @@ func TestHoldsEntriesIsFalseForAFileWithoutTheTableAndErrorsOnANonDatabase(t *te
 	_, err = holdsEntries(junk)
 	require.Error(t, err)
 }
+
+func TestAppendPanicRollsBackTransaction(t *testing.T) {
+	ledger := open(t, filepath.Join(t.TempDir(), "led"))
+	realNow := ledger.now
+	panickingRecord := entry("panic")
+	ledger.now = func() time.Time { panic("clock failure") }
+
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		_, _ = ledger.Append(t.Context(), panickingRecord)
+	}()
+	require.Equal(t, "clock failure", recovered)
+
+	ledger.now = realNow
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	got, err := ledger.Append(ctx, entry("after"))
+	require.NoError(t, err)
+	assert.Equal(t, Appended{Seq: 1, Inserted: true}, got)
+	assert.Equal(t, uint64(1), count(t, ledger))
+	_, err = ledger.Get(t.Context(), panickingRecord.CapsuleID)
+	assert.ErrorIs(t, err, artifact.ErrNotFound)
+}
