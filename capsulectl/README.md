@@ -1,0 +1,88 @@
+# capsulectl
+
+The command line for an agent that records what it did, asks another party for
+their records, verifies what it gets and shows its own. Run the blocks below in
+order, in one shell, in an empty directory.
+
+## Install
+
+```bash
+TAG=$(curl -fsSL "https://api.github.com/repos/action-state-group/capsule-evidence/releases?per_page=100" |
+  sed -n 's/.*"tag_name": *"\(capsulectl\/v[^"]*\)".*/\1/p' | head -n 1)
+BIN=capsulectl-${TAG#capsulectl/}-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+URL=https://github.com/action-state-group/capsule-evidence/releases/download/$TAG
+curl -fsSLO "$URL/$BIN" && curl -fsSLO "$URL/SHA256SUMS"
+awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
+  if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
+  chmod +x "$BIN" && mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Releases are built for macOS on Apple silicon and Linux on amd64 and arm64.
+
+## Set up
+
+Two keys and a `--log store` profile, which keeps its own log:
+
+```bash
+SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
+  --log store --operator "My Org" \
+  --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \
+  --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key "$CHECKPOINT_PUBLIC_KEY"
+capsulectl store init --profile me
+```
+
+Keep the two `.seed` files private.
+
+## Record
+
+```bash
+cat > seal.json <<JSON
+{"spec_version": "capsule-seal-request/v1",
+ "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
+             "Developer": "my-agent", "Timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"},
+ "payload": {"note": "hello"}}
+JSON
+CAPSULE_ID=$(capsulectl publish --profile me --request seal.json | sed -n 's/.*"capsule_id":"\([0-9a-f]*\)".*/\1/p')
+capsulectl cll checkpoint create --profile me
+```
+
+## Ask
+
+Write, and record, a request for a record another party holds. It sends nothing;
+you send them the file `REQUEST`. This block only writes the request, naming the
+record you just made. In a real exchange the other party records with
+`--counterparty` set to your `SIGNING_PUBLIC_KEY` and gives you the id to ask for.
+
+```bash
+echo "{\"subject\":{\"record\":\"$CAPSULE_ID\"},\"coverage\":{\"min_freshness\":1}}" > ask.json
+capsulectl request --profile me --request ask.json --responder them --output REQUEST
+```
+
+Answering and checking the answer: [Ask and answer on a store profile](skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile).
+
+## Show
+
+Write a bundle that proves one record under your log's signed checkpoint,
+without the originals:
+
+```bash
+capsulectl bundle --profile me --root "$CAPSULE_ID" --out bundle.json
+```
+
+## Verify
+
+```bash
+capsulectl verify --bundle bundle.json
+```
+
+This checks that the bundle is intact and that its records are in the log its
+checkpoint signs. It does not check whose keys signed them: to rely on another
+party's answer, check it with `request --response` under keys you got from them
+by a channel you trust.
+
+`verify --profile` does not read a `--log store` profile yet; verify a bundle.
+
+The full command reference is in the [skill](skills/capsulectl/references/capsule-cli.md).
