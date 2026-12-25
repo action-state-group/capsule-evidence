@@ -70,8 +70,19 @@ jobs:
               # any release is created or publisher dispatched.
               notes=$(python .github/release_notes.py --commit "$GITHUB_SHA" \
                 --repository "$GITHUB_REPOSITORY" "$package" "$version" "$tag")
-              gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" ${prerelease[@]+"${prerelease[@]}"} \
-                --notes "$notes"
+              # A crate's tag keeps its directory's old name; its release is
+              # named for the crate.
+              title="$tag"
+              case "$package" in
+                crates/*)
+                  manifest=$(jq -er --arg p "$package" '.[$p].manifest' .github/releases.json)
+                  name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | sed -n 1p)
+                  title="${name:?no crate name in $manifest} $version"
+                  ;;
+              esac
+              # Never Latest: several packages release from this repository.
+              gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --latest=false \
+                ${prerelease[@]+"${prerelease[@]}"} --notes "$notes"
             fi
             # The full ref, so a branch named like the tag cannot take the run.
             gh workflow run "$workflow" --ref "refs/tags/$tag"
