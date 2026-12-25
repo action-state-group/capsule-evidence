@@ -115,12 +115,11 @@ func notVerified(format string, args ...any) error {
 // caller's window, whether Expires has passed and whether the request is a
 // replay are the caller's to decide, as is whether it serves KeyID at all.
 func Verify(method, targetURI string, header http.Header, body []byte) (Signature, error) {
-	field := func(name string) string { return strings.TrimSpace(strings.Join(header.Values(name), ", ")) }
-	input, err := member(field("Signature-Input"))
+	input, err := member(headerField(header, "Signature-Input"))
 	if err != nil || !input.IsList {
 		return Signature{}, notVerified("Signature-Input has no %s inner list", Label)
 	}
-	signature, err := member(field("Signature"))
+	signature, err := member(headerField(header, "Signature"))
 	if err != nil || signature.IsList {
 		return Signature{}, notVerified("Signature has no %s byte sequence", Label)
 	}
@@ -129,7 +128,7 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 		return Signature{}, notVerified("Signature has no %s byte sequence of an Ed25519 signature", Label)
 	}
 
-	digest := field("Content-Digest")
+	digest := headerField(header, "Content-Digest")
 	if err = checkDigest(digest, body); err != nil {
 		return Signature{}, err
 	}
@@ -179,6 +178,14 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 		return Signature{}, notVerified("the signature is not by keyid over this method, URI and body")
 	}
 	return out, nil
+}
+
+// HTTP OWS (RFC 9110 §5.5, RFC 9421 §2.1): SP and HTAB only, not \r, \n, \v,
+// \f or Unicode whitespace.
+const httpOWS = " \t"
+
+func headerField(header http.Header, name string) string {
+	return strings.Trim(strings.Join(header.Values(name), ", "), httpOWS)
 }
 
 // member is the Label member of a Dictionary field.

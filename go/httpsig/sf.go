@@ -262,6 +262,11 @@ func (p *sfParser) bare() (any, error) {
 		}
 		enc := p.s[p.i : p.i+end]
 		p.i += end + 1
+		// RFC 8941 §4.2.7 forbids whitespace in byte sequences, whereas Go's
+		// base64.StdEncoding.DecodeString silently ignores \r and \n.
+		if strings.ContainsAny(enc, "\r\n") {
+			return nil, errors.New("byte sequence is not base64")
+		}
 		b, err := base64.StdEncoding.DecodeString(enc)
 		if err != nil {
 			return nil, errors.New("byte sequence is not base64")
