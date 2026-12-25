@@ -10,9 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -524,19 +526,11 @@ func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool
 func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) {
 	completeness, _ := bundle["completeness"].(map[string]interface{})
 	overlay, _ := bundle["disclosures"].(map[string]interface{})
-	ids := make([]string, 0, len(overlay))
-	for id := range overlay {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
+	ids := slices.Sorted(maps.Keys(overlay))
 	revealed := make(map[string]interface{}, len(ids))
 	for _, id := range ids {
 		members, _ := overlay[id].(map[string]interface{})
-		names := make([]string, 0, len(members))
-		for member := range members {
-			names = append(names, member)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(members))
 		digestByMember := make(map[string]interface{}, len(names))
 		for _, member := range names {
 			digest, err := canonical.JSONDigest(members[member])
