@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -113,8 +112,7 @@ func classifyReplies(events []nostrEvent, requestID, media, mailboxKey string, p
 			out = append(out, replyClass{Event: ev, Class: "not_a_reply:content"})
 			continue
 		}
-		sum := sha256.Sum256(pre)
-		hash := hex.EncodeToString(sum[:])
+		hash := BytesDigest(pre)
 		if key := ev.ID + "|" + hash; seen[key] {
 			out = append(out, replyClass{Event: ev, Class: "duplicate"})
 			continue
@@ -228,10 +226,7 @@ func answerTo(octets []byte, media, responderKey, requestDigest string) error {
 
 // requestDigest is SHA-256 over the request octets as received, never over
 // the event or a re-serialization (NMB §5.1).
-func requestDigest(octets []byte) string {
-	sum := sha256.Sum256(octets)
-	return hex.EncodeToString(sum[:])
-}
+func requestDigest(octets []byte) string { return BytesDigest(octets) }
 
 // bech32Encode is BIP-173's encoding of data (bytes, regrouped to 5-bit
 // values with padding) under hrp, as NIP-19 uses it.

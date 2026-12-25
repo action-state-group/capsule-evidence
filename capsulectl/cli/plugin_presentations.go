@@ -4,9 +4,7 @@ package cli
 
 import (
 	"bytes"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -262,8 +260,7 @@ func loadPresentation(dir string, p PluginPresentation) (PresentationModule, err
 			}
 			return PresentationFile{}, err
 		}
-		sum := sha256.Sum256(bytes)
-		if got := hex.EncodeToString(sum[:]); got != f.SHA256 {
+		if got := BytesDigest(bytes); got != f.SHA256 {
 			return PresentationFile{}, refuse("digest_mismatch", f.Path, "%s: %s hashes to %s, not the %s it states", m.ID, f.Path, got, f.SHA256)
 		}
 		return PresentationFile{SHA256: f.SHA256, Bytes: bytes}, nil

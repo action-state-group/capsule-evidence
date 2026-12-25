@@ -4,9 +4,7 @@ package cli
 
 import (
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -331,10 +329,7 @@ func (b builtinPacks) lacksOwn(own []string) string {
 	return fmt.Sprintf("lacks %d of the capsulectl-%s plugin's keys, first %s: a pack that plugin speaks with holds the core's keys and its own", len(own), b.Plugin, own[0])
 }
 
-func packDigest(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
+func packDigest(raw []byte) string { return BytesDigest(raw) }
 
 // ProfileWording is a profile's pinned wording pack.
 type ProfileWording struct {

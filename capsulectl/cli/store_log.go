@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -387,8 +386,7 @@ func (s *storeLog) sameOriginals(ctx context.Context, capsuleID string, plain ar
 			digest, state := a.ContentSHA256, a.State
 			switch state {
 			case artifact.Present:
-				sum := sha256.Sum256(a.Content)
-				digest = hex.EncodeToString(sum[:])
+				digest = BytesDigest(a.Content)
 			case artifact.Purged:
 				state = artifact.Present
 			}

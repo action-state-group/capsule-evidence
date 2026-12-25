@@ -352,7 +352,7 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 		if err != nil {
 			return nil, err
 		}
-		if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != want {
+		if BytesDigest(data) != want {
 			return nil, releaseRefused("%s does not have the release's checksum", name)
 		}
 		return data, nil
@@ -587,7 +587,7 @@ func extractDeclared(r *os.Root, stage string, archive []byte, declared map[stri
 		if err != nil || len(data) > presentationFileLimit {
 			return fmt.Errorf("%s is unreadable or over %d bytes", name, presentationFileLimit)
 		}
-		if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != want {
+		if BytesDigest(data) != want {
 			return fmt.Errorf("%s is not the file its plugin names", name)
 		}
 		if staged[name] {

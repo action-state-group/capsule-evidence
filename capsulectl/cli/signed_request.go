@@ -6,8 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -61,8 +59,7 @@ type storedReply struct {
 // store holds its log's writer lock, so one process at a time reads or writes
 // it.
 func replyPath(p Profile, keyID, name string) string {
-	sum := sha256.Sum256([]byte(keyID + "\n" + name))
-	return filepath.Join(storeDir(p), "replies", hex.EncodeToString(sum[:])+".json")
+	return filepath.Join(storeDir(p), "replies", BytesDigest([]byte(keyID+"\n"+name))+".json")
 }
 
 func readStoredReply(path string, now time.Time) (storedReply, bool, error) {
@@ -126,8 +123,7 @@ func unauthenticatedRefusal(ctx context.Context, p Profile, request []byte, reas
 	if err != nil {
 		return evidencestore.Reply{}, err
 	}
-	sum := sha256.Sum256(request)
-	refusal, err := evidencestore.Refusal{RequestDigest: hex.EncodeToString(sum[:]), Reason: reason,
+	refusal, err := evidencestore.Refusal{RequestDigest: BytesDigest(request), Reason: reason,
 		IssuedAt: evidencerequest.ProfileTime(now), KeyID: evidencestore.KeyID(signer)}.Sign(ctx, signer)
 	if err != nil {
 		return evidencestore.Reply{}, err

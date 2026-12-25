@@ -4,7 +4,6 @@ package cli
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -146,8 +145,7 @@ type refusalWire struct {
 // when its signature verifies offline and it names this exact request; with
 // responderKey set, it must also be signed by that key.
 func classifyAnswer(request, response []byte, kind, responderKey string) (evidenceAnswer, error) {
-	sum := sha256.Sum256(request)
-	result := evidenceAnswer{RequestDigest: hex.EncodeToString(sum[:]), Response: json.RawMessage(response)}
+	result := evidenceAnswer{RequestDigest: BytesDigest(request), Response: json.RawMessage(response)}
 	var fields map[string]json.RawMessage
 	if e := json.Unmarshal(response, &fields); e != nil {
 		return result, errors.Join(ErrPartial, errors.New("answer is not a JSON object"))
