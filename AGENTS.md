@@ -64,6 +64,63 @@ this is what makes `can(received(...))` byte-identical to calling
   `CAPSULE_ANCHOR` channel is a separate, already-off-by-default legacy path
   — leave it alone unless you specifically need it.)
 
+## Go
+
+Requires Go 1.27 or newer.
+
+```bash
+go get github.com/action-state-group/capsule-evidence/go
+```
+
+Create a signing identity with `emit.GenerateSigningIdentity()` (ML-DSA-65) or
+`emit.NewEd25519SigningIdentity(privateKey)`. `emit.Seal` computes digests,
+builds a format-4 Capsule, and signs its Producer Envelope; it does not write to
+a ledger or contact a witness. Verify the Capsule with
+`emit.VerifyCapsule(result.Payload)` (use its returned `CapsuleID` when
+verifying received bytes) and its Producer Envelope with
+`emit.VerifyEnvelopeWithKeys(capsuleID, result.Envelope, trustedKey)`; a
+supplied key resolves an ML-DSA thumbprint only, so compare the returned
+`PublicKey` against a trusted key.
+
+```go
+package example
+
+import (
+	"time"
+
+	emit "github.com/action-state-group/capsule-evidence/go"
+)
+
+func sealAction(identity emit.SigningIdentity) (emit.Result, error) {
+	return emit.Seal(emit.SealInput{
+		Capsule: emit.Input{
+			ActionID:   "order-1",
+			ActionType: emit.ActionTypeDecide,
+			Operator:   "example-org",
+			Developer:  "example-agent@1.0.0",
+			Timestamp:  time.Now(),
+			Disposition: &emit.Disposition{
+				Decision:     emit.DecisionAccept,
+				Approver:     emit.ApproverPolicy,
+				VerdictClass: emit.VerdictExecuted,
+			},
+		},
+		Payload:  map[string]any{"vendor": "example-supply", "total": "1240.19"},
+		Identity: identity,
+	})
+}
+```
+
+`emit.DigestJSON` and `emit.Seal` refuse a JSON number with a fraction or
+exponent (`1.0` included), a native non-integer value, and any integer outside
+`±(2^53 - 1)` (a native whole-number `float64(1)` digests as the integer `1`):
+pass fractional quantities as strings or integers in their smallest unit when
+you own the data, or decode with `json.Decoder.UseNumber` and pass the value
+through `emit.CanonicalizeForDigest` at an adapter boundary.
+
+See [go/README.md](go/README.md) for verification, ML-DSA key resolution,
+composition, artifact storage, and CLL integration.
+
 ## Depth
 
 See `README.md` for the full model: may/did verdicts, chaining, the

@@ -40,3 +40,7 @@ jobs:
 
       - name: adapters/dapr/scripts/check.sh
         run: adapters/dapr/scripts/check.sh
+
+      - name: Staticcheck
+        working-directory: adapters/dapr
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...

@@ -13,6 +13,7 @@ import (
 // ExchangeState is the per-exchange reconciliation state.
 type ExchangeState string
 
+// ExchangeState values for PairResult.State.
 const (
 	Matched      ExchangeState = "MATCHED"
 	AOnly        ExchangeState = "A_ONLY"
@@ -463,6 +464,7 @@ func (b *Book) Rebut(ctx context.Context, peerCloseID, counterparty string, reas
 // CloseStatus is read from links, never from a field the Close sets.
 type CloseStatus string
 
+// CloseStatus values returned by StatusOfClose.
 const (
 	Agreed     CloseStatus = "AGREED"
 	Unilateral CloseStatus = "UNILATERAL"
