@@ -23,6 +23,7 @@ import (
 //go:embed schema.sql
 var schema string
 
+// PostgreSQL DDL can be rolled back, so index tables once seen are not remembered.
 var dialect = index.Dialect{
 	// The tables the statements use, wherever search_path resolves them.
 	TablesExist: `SELECT COUNT(to_regclass(name::text))` +

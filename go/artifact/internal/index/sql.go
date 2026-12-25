@@ -19,6 +19,8 @@ import (
 type Dialect struct {
 	// TablesExist counts the index tables; it must return 3 once they exist.
 	TablesExist string
+	// Cache remembers index tables once seen: only where DDL cannot be rolled back.
+	Cache bool
 	// LockShared and LockUpdate end a SELECT that must see, and hold, the
 	// latest committed rows (MySQL FOR SHARE / FOR UPDATE; empty for SQLite,
 	// which serializes writers).
@@ -73,7 +75,9 @@ func (s *SQL) declared(ctx context.Context, tx artifact.SQLHandle, lock string) 
 		if n < 3 {
 			return nil, false, nil
 		}
-		s.exist.Store(true)
+		if s.Cache {
+			s.exist.Store(true)
+		}
 	}
 	var stored string
 	err := s.queryRow(ctx, tx, `SELECT paths FROM capsule_store_index_paths WHERE namespace=?`+lock, s.Namespace).Scan(&stored)

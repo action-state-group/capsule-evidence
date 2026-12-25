@@ -22,6 +22,7 @@ import (
 //go:embed schema.sql
 var schema string
 
+// SQLite DDL can be rolled back, so index tables once seen are not remembered.
 var dialect = index.Dialect{
 	TablesExist:  `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
 	InsertIgnore: `INSERT OR IGNORE INTO`,
