@@ -99,16 +99,31 @@ func (s *Store) Indexed() bool { return s.indexPath != "" }
 // entryLocked's lookup query after a clean scan is returned as-is, with no
 // rebuild). Get still verifies every read record fail-closed, so the index
 // does not require its own file or directory sync.
-func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
+func (s *Store) withIndex(f func(*sql.Tx) error) error {
+	return s.withIndexOpen(true, f)
+}
+
+// withIndexOpen runs f in one transaction on the index. When create is false,
+// it opens without O_CREATE, SQLite opens with mode=rw, and schema creation is
+// skipped so a deleted or emptied index file is not treated as an empty index.
+func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error) {
 	absolute := s.indexPath
-	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)
+	flags := os.O_RDWR
+	if create {
+		flags |= os.O_CREATE
+	}
+	file, err := os.OpenFile(absolute, flags, 0o600)
 	if err != nil {
 		return err
 	}
 	if err := file.Close(); err != nil {
 		return err
 	}
-	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: "_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"}
+	query := "_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"
+	if !create {
+		query += "&mode=rw"
+	}
+	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: query}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return err
@@ -116,10 +131,19 @@ func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
 	defer func() { result = errors.Join(result, db.Close()) }()
 	tx, err := db.Begin()
 	if err != nil {
+		if !create {
+			// Close the gap if s.indexPath was unlinked between file.Close
+			// and SQLite opening it with mode=rw.
+			if _, statErr := os.Stat(absolute); errors.Is(statErr, os.ErrNotExist) {
+				return errors.Join(statErr, err)
+			}
+		}
 		return err
 	}
-	if _, err := tx.Exec(indexSchema); err != nil {
-		return errors.Join(err, tx.Rollback())
+	if create {
+		if _, err := tx.Exec(indexSchema); err != nil {
+			return errors.Join(err, tx.Rollback())
+		}
 	}
 	if err := f(tx); err != nil {
 		return errors.Join(err, tx.Rollback())
@@ -127,10 +151,18 @@ func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
 	return tx.Commit()
 }
 
-// catchUp brings the index up to the file, once.
+// catchUp brings the index up to the file, once (or again if the index file
+// was deleted).
 func (s *Store) catchUp() error {
 	if s.caughtUp {
-		return nil
+		_, err := os.Stat(s.indexPath)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		s.caughtUp = false
 	}
 	file, err := os.Open(s.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -265,12 +297,18 @@ func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 		return entry, ok, nil
 	}
 	if s.caughtUp {
-		err := s.withIndex(func(tx *sql.Tx) error {
+		err := s.withIndexOpen(false, func(tx *sql.Tx) error {
 			var lookupErr error
 			entry, ok, lookupErr = lookupLineTx(tx, id)
 			return lookupErr
 		})
-		return entry, ok, err
+		if err == nil {
+			return entry, ok, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return indexEntry{}, false, err
+		}
+		s.caughtUp = false
 	}
 	file, err := os.Open(s.path)
 	if errors.Is(err, os.ErrNotExist) {
