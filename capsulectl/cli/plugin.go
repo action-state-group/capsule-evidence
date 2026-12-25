@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -222,7 +221,7 @@ func launcherHopProblems(path, resolved, realRoot string, roots []string) []unsa
 			problems = append(problems, unsafePathProblem{path: dir, owner: errors.Is(err, errNotTrustedOwner), err: err})
 		}
 	}
-	sort.Slice(problems, func(i, j int) bool { return problems[i].path < problems[j].path })
+	slices.SortFunc(problems, func(a, b unsafePathProblem) int { return strings.Compare(a.path, b.path) })
 	return problems
 }
 
@@ -286,7 +285,7 @@ func userRootAncestryProblems(home string) []unsafePathProblem {
 			p = parent
 		}
 	}
-	sort.Slice(problems, func(i, j int) bool { return problems[i].path < problems[j].path })
+	slices.SortFunc(problems, func(a, b unsafePathProblem) int { return strings.Compare(a.path, b.path) })
 	return problems
 }
 
@@ -717,7 +716,7 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 			plugins = append(plugins, info)
 		}
 	}
-	sort.Slice(plugins, func(i, j int) bool { return plugins[i].Name < plugins[j].Name })
+	slices.SortFunc(plugins, func(a, b pluginInfo) int { return strings.Compare(a.Name, b.Name) })
 	return plugins, refused
 }
 

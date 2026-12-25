@@ -707,10 +707,8 @@ func RequirePublisherKey(p Profile, private ed25519.PrivateKey) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range trusted {
-		if bytes.Equal(key, public) {
-			return nil
-		}
+	if slices.ContainsFunc(trusted, func(key ed25519.PublicKey) bool { return bytes.Equal(key, public) }) {
+		return nil
 	}
 	return errors.Join(ErrInput, artifact.ErrUntrustedSigner, errOwnKeyUntrusted)
 }

@@ -212,12 +212,9 @@ func programOwned(path string) bool {
 	if home, err = filepath.EvalSymlinks(home); err != nil {
 		return false
 	}
-	for _, own := range []string{filepath.Join(home, ".local", "lib", "capsulectl"), filepath.Join(home, ".config", "capsule")} {
-		if path == own || strings.HasPrefix(path, own+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc([]string{filepath.Join(home, ".local", "lib", "capsulectl"), filepath.Join(home, ".config", "capsule")}, func(own string) bool {
+		return path == own || strings.HasPrefix(path, own+string(filepath.Separator))
+	})
 }
 
 // shellQuote is s as one POSIX shell word, so a printed fix can be pasted

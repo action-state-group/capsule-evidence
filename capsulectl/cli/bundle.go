@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -177,11 +176,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 			return nil, err
 		}
 	}
-	suppressed := make([]string, 0, len(options.Suppress))
-	for member := range options.Suppress {
-		suppressed = append(suppressed, member)
-	}
-	sort.Strings(suppressed)
+	suppressed := slices.Sorted(maps.Keys(options.Suppress))
 	depth := options.ClosureDepth
 	bundle, err := aacbundle.BuildEvidenceBundle(ctx, source, aacbundle.BuildOptions{
 		Root: options.Root, IntervalFrom: 1, ClosureDepth: &depth,
@@ -405,7 +400,7 @@ func committedEligibleMembers(capsule map[string]interface{}) []string {
 			members = append(members, member)
 		}
 	}
-	sort.Strings(members)
+	slices.Sort(members)
 	return members
 }
 

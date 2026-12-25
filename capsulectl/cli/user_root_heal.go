@@ -302,12 +302,10 @@ func userRootIsTrusted(home string) bool {
 	if err != nil {
 		return false
 	}
-	for _, r := range trustedPluginRoots() {
-		if c, _, _, err := canonicalPath(r); err == nil && c == user {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(trustedPluginRoots(), func(r string) bool {
+		c, _, _, err := canonicalPath(r)
+		return err == nil && c == user
+	})
 }
 
 // forwardCadence is `cll checkpoint cadence` in a core, which has no cadence

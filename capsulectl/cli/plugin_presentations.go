@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -292,8 +291,8 @@ func loadPresentation(dir string, p PluginPresentation) (PresentationModule, err
 		m.Styles = append(m.Styles, f)
 		gotStyles = append(gotStyles, f.SHA256)
 	}
-	sort.Strings(gotStyles)
-	sort.Strings(styles)
+	slices.Sort(gotStyles)
+	slices.Sort(styles)
 	if !slices.Equal(gotStyles, styles) {
 		return m, refuse("digest_mismatch", "", "%s: the stylesheets listed are not the style_sha256 the manifest pins", m.ID)
 	}

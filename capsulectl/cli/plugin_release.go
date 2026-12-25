@@ -23,7 +23,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -369,7 +368,7 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 			}
 		}
 	}
-	sort.Strings(got.names)
+	slices.Sort(got.names)
 	got.names = slices.Compact(got.names)
 	if len(got.names) == 0 {
 		return got, releaseMissing(errNoPluginsForDevice, "%s has no plugin for %s-%s", req.tag, runtime.GOOS, runtime.GOARCH)
