@@ -37,11 +37,8 @@ func verifyWholeStore(c *cobra.Command, p Profile) (result error) {
 	if err := validateStoreProfile(p); err != nil {
 		return err
 	}
-	recordKey, err := PrivateKey(p.Signing)
+	recordKey, err := publisherKey(p)
 	if err != nil {
-		return err
-	}
-	if err = RequirePublisherKey(p, recordKey); err != nil {
 		return err
 	}
 	checkpointKey, err := PrivateKey(p.Checkpoint.Signing)

@@ -536,11 +536,8 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			return InputError("--context must be one JSON object file of at most 64 KiB")
 		}
 	}
-	private, e := PrivateKey(p.Signing)
+	private, e := publisherKey(p)
 	if e != nil {
-		return e
-	}
-	if e = RequirePublisherKey(p, private); e != nil {
 		return e
 	}
 	t, e := OpenTarget(c.Context(), p, UsePublication)
@@ -773,11 +770,8 @@ func newRecordAnswerCommand() *cobra.Command {
 			if len(digest) != 64 {
 				return InputError("the check answer carries no action digest")
 			}
-			private, e := PrivateKey(p.Signing)
+			private, e := publisherKey(p)
 			if e != nil {
-				return e
-			}
-			if e = RequirePublisherKey(p, private); e != nil {
 				return e
 			}
 			t, e := OpenTarget(c.Context(), p, UsePublication)
