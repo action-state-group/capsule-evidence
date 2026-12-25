@@ -4,8 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -137,21 +135,14 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 // signed by the shelf's Signer.
 func (c *Cadence) signStapleLocked(ctx context.Context, subject Subject, derivation string, anchor Checkpoint, artifact []byte) (Staple, error) {
 	s := c.shelf
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return Staple{}, err
-	}
-	octets, err := EncodeRequest(EvidenceRequest{
-		Subject: subject, Derivation: derivation,
-		Coverage: Coverage{ExpectedPin: anchorDigest(anchor)},
-		Nonce:    hex.EncodeToString(nonce), Profile: ProfileID,
-	}, MediaTypeJSON)
+	request, _, err := newProfileRequest(EvidenceRequest{
+		Subject: subject, Derivation: derivation, Coverage: Coverage{ExpectedPin: anchorDigest(anchor)},
+	})
 	if err != nil {
 		return Staple{}, err
 	}
-	request := Message{Octets: octets, MediaType: MediaTypeJSON}
 	envelope := Envelope{
-		Profile: ProfileID, RequestDigest: digestBytes(octets), Subject: subject, Derivation: derivation,
+		Profile: ProfileID, RequestDigest: digestBytes(request.Octets), Subject: subject, Derivation: derivation,
 		Anchor: Anchor{Digest: anchorDigest(anchor)}, ArtifactDigest: digestBytes(artifact),
 		Responder: KeyID(s.cfg.Signer), IssuedAt: evidencerequest.ProfileTime(s.now()), Artifact: artifact,
 	}

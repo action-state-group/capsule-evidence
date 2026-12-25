@@ -5,8 +5,6 @@ package store
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -223,17 +221,11 @@ func (b *Book) doctorStandardCard(ctx context.Context, policy SharePolicy) (Doct
 		return f, nil
 	}
 	one := uint64(1)
-	req := EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{MinFreshness: &Freshness{Size: &one}}}
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return f, err
-	}
-	req.Profile, req.Nonce = ProfileID, hex.EncodeToString(nonce)
-	data, err := EncodeRequest(req, MediaTypeJSON)
+	request, _, err := newProfileRequest(EvidenceRequest{Subject: Subject{Kind: SubjectFullHistory}, Derivation: DerivationStandardHistory, Coverage: Coverage{MinFreshness: &Freshness{Size: &one}}})
 	if err != nil {
 		return f, err
 	}
-	check := readRequest(Message{Octets: data, MediaType: MediaTypeJSON})
+	check := readRequest(request)
 	if check.reason != "" {
 		return f, fmt.Errorf("%w: the probe's own request: %s", ErrInvalid, check.reason)
 	}
@@ -577,21 +569,15 @@ func (t probeTarget) probe(ctx context.Context, send DoctorTransport, check stri
 	if req.Derivation != "" {
 		asked = req.Derivation
 	}
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return f, err
-	}
-	req.Profile, req.Nonce = ProfileID, hex.EncodeToString(nonce)
-	data, err := EncodeRequest(req, MediaTypeJSON)
+	request, _, err := newProfileRequest(req)
 	if err != nil {
 		return f, err
 	}
-	request := Message{Octets: data, MediaType: MediaTypeJSON}
 	read := readRequest(request)
 	if read.reason != "" {
 		return f, fmt.Errorf("%w: the probe's own request: %s", ErrInvalid, read.reason)
 	}
-	sent := sentRequest{bytes: data, digest: digestBytes(data), request: read.request, floorTime: read.floorTime}
+	sent := sentRequest{bytes: request.Octets, digest: digestBytes(request.Octets), request: read.request, floorTime: read.floorTime}
 	reply, err := send(ctx, request)
 	if err != nil {
 		f.Detail = fmt.Sprintf("the responder did not answer %s: %v", asked, err)
