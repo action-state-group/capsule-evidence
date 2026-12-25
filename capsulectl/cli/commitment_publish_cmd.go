@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -155,12 +156,7 @@ func commitmentPublishCommand() *cobra.Command {
 				return err
 			}
 		}
-		names := make([]string, 0, len(files))
-		for name := range files {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		for _, name := range names {
+		for _, name := range slices.Sorted(maps.Keys(files)) {
 			path := filepath.Join(out, name)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				return err

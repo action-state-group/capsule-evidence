@@ -16,11 +16,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -381,7 +381,7 @@ func checkCallerTimedBundle(bundle map[string]interface{}, p Profile) (map[strin
 	// is held to its capsule's agent_input_digest first, so a header whose
 	// marker was stripped or swapped is refused rather than trusted.
 	disclosures, _ := bundle["disclosures"].(map[string]interface{})
-	for _, id := range sortedKeys(disclosures) {
+	for _, id := range slices.Sorted(maps.Keys(disclosures)) {
 		disclosure, _ := disclosures[id].(map[string]interface{})
 		input, has := disclosure["agent_input"]
 		if !has {
@@ -393,7 +393,7 @@ func checkCallerTimedBundle(bundle map[string]interface{}, p Profile) (map[strin
 	}
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	originals, _ := extensions[InputOriginalsExtension].(map[string]interface{})
-	for _, id := range sortedKeys(originals) {
+	for _, id := range slices.Sorted(maps.Keys(originals)) {
 		encoded, _ := originals[id].(string)
 		var value interface{}
 		if decoded, err := base64.RawURLEncoding.DecodeString(encoded); err == nil {
@@ -648,15 +648,6 @@ func capsuleInputDigest(records []interface{}, id string) (string, bool) {
 		return digest, ok
 	}
 	return "", false
-}
-
-func sortedKeys(m map[string]interface{}) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func refuseCallerTimedHeader(header map[string]interface{}) error {
