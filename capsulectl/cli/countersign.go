@@ -296,22 +296,7 @@ func postJSON(ctx context.Context, client *http.Client, target string, body, out
 	req.Header.Set("Content-Type", "application/json")
 	direct := *client
 	direct.Transport = refuseRedirects{client.Transport}
-	resp, err := direct.Do(req)
-	if err != nil {
-		return fmt.Errorf("request to %s failed: %w", target, err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxCountersignResponse+1))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s returned status %d", target, resp.StatusCode)
-	}
-	if len(raw) > maxCountersignResponse {
-		return fmt.Errorf("%s response exceeds size limit", target)
-	}
-	return DecodeJSONAs("the response from "+target, raw, out)
+	return doJSON(&direct, req, target, out)
 }
 
 // getJSON is postJSON's read-only counterpart, used for the directory fetch.
@@ -320,6 +305,10 @@ func getJSON(ctx context.Context, client *http.Client, target string, out any) e
 	if err != nil {
 		return err
 	}
+	return doJSON(client, req, target, out)
+}
+
+func doJSON(client *http.Client, req *http.Request, target string, out any) error {
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("request to %s failed: %w", target, err)
