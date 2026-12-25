@@ -111,7 +111,7 @@ func EvidenceRequestCommand(run func(c *cobra.Command, p Profile, in EvidenceReq
 		in.WitnessDirectory = witnesses
 		return run(c, p, in)
 	}}
-	cmd.Flags().String("request", "", "Evidence request JSON to ask with: the request map of draft-mih-agent-evidence-request-04 (a one-member subject such as {\"full_history\":null}, and coverage with exactly one of expected_pin or min_freshness); on a deal profile, the deal copy request")
+	cmd.Flags().String("request", "", "Evidence request JSON to ask with: the request map of draft-mih-agent-evidence-request-05 (a one-member subject such as {\"full_history\":null}, and coverage with exactly one of expected_pin or min_freshness); on a deal profile, the deal copy request")
 	cmd.Flags().String("responder", "", "Who is being asked (recorded in the request record)")
 	cmd.Flags().String("output", "", "Write the canonical request bytes to transmit")
 	cmd.Flags().String("for", "", "The request record id an answer or absence belongs to")

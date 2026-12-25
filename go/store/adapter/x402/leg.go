@@ -16,7 +16,7 @@ import (
 
 // Properties reported only for a settlement-records leg. They are not
 // native checks: wrapped_content_check is the content check of
-// draft-mih-agent-settlement-records-00, Wrapping Existing Signed Objects,
+// draft-mih-agent-settlement-records-01, Wrapping Existing Signed Objects,
 // rule 2 (its failure is that draft's wrapped_digest_mismatch), reported
 // once per wrapped x402 type with the type in detail; leg_amount and
 // leg_network compare the leg's own members with the wrapped payment

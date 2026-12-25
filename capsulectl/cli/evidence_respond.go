@@ -24,7 +24,7 @@ import (
 func coreRespondCommand() *cobra.Command {
 	cmd := EvidenceRespondCommand(coreRespond)
 	cmd.Long = cmd.Short + "\n\nA malformed or unauthenticated request is refused but not recorded, so no record_id is printed."
-	cmd.Flags().String("request-head", "", "The received request line and headers, to verify the requester's signature (an RFC 9421 HTTP Message Signature, as Evidence Request -04 requires, over @method, @target-uri and Content-Digest; this command accepts Ed25519 under the label sig1). The requester is then its keyid, and --requester can't be given. The request must carry a nonce, and the signature must be created within the last 5 minutes. The same bytes sent again within 24 hours get the same reply. A request that fails these checks gets a signed refusal that discloses nothing")
+	cmd.Flags().String("request-head", "", "The received request line and headers, to verify the requester's signature (an RFC 9421 HTTP Message Signature, as Evidence Request -05 requires, over @method, @target-uri and Content-Digest; this command accepts Ed25519 under the label sig1). The requester is then its keyid, and --requester can't be given. The request must carry a nonce, and the signature must be created within the last 5 minutes. The same bytes sent again within 24 hours get the same reply. A request that fails these checks gets a signed refusal that discloses nothing")
 	cmd.Flags().String("target-uri", "", "With --request-head: the public URI the requester was given, which the signature covers")
 	return ownerRouted(cmd)
 }
@@ -100,7 +100,7 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 	})
 }
 
-// answerSigned answers a signed request: -04's requester authentication,
+// answerSigned answers a signed request: -05's requester authentication,
 // then its retry rule, then the store.
 func answerSigned(c *cobra.Command, p Profile, in EvidenceRespondInput, head *http.Request, targetURI string, answer func(string, func([]byte, EvidenceRespondResult) error) error) error {
 	now := signedNow()

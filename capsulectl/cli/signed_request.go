@@ -20,9 +20,9 @@ import (
 	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 )
 
-// A signed request is the requester authentication of Evidence Request -04:
+// A signed request is the requester authentication of Evidence Request -05:
 // `respond --request-head` verifies it and takes the signature's keyid as the
-// requester. -04, "Retries and Replay": identical request bytes sent again
+// requester. -05, "Retries and Replay": identical request bytes sent again
 // get the stored reply; anything else that does not verify, is outside its
 // time window or reuses a nonce gets a signed refusal, and nothing about the
 // evidence.

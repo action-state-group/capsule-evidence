@@ -13,8 +13,8 @@ import (
 )
 
 // This file is the requester authentication of the HTTP API: Evidence Request
-// -04, "Requester Authentication" (agent-action-capsule
-// spec/draft-mih-agent-evidence-request-04.md at 91c6df7f, "A requester
+// -05, "Requester Authentication" (agent-action-capsule
+// spec/draft-mih-agent-evidence-request-05.md at d876d296, "A requester
 // authenticates a POST with an HTTP Message Signature", and "Pending and
 // Polling" for the status GET). The profile is the one the hosted sellers
 // already verify (the ARD demo's demo/ard/httpsig.py, sign and verify):
@@ -30,7 +30,7 @@ type httpSigner struct {
 }
 
 // signKeyHelp is the flag text of both verbs.
-const signKeyHelp = "A seed file (as `key generate` writes it, not a hex key): sign the request as Evidence Request -04 requires (an RFC 9421 HTTP Message Signature) with this Ed25519 key; the request must carry a `nonce` member. `http poll` signs the status GET under the same key, and the signature goes only to the --location you name"
+const signKeyHelp = "A seed file (as `key generate` writes it, not a hex key): sign the request as Evidence Request -05 requires (an RFC 9421 HTTP Message Signature) with this Ed25519 key; the request must carry a `nonce` member. `http poll` signs the status GET under the same key, and the signature goes only to the --location you name"
 
 // newHTTPSigner reads --signing-key-file (an Ed25519 seed file, as `key generate`
 // writes it: owner-only). No flag means no signature and an unchanged request.

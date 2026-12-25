@@ -213,7 +213,7 @@ const exchangeCorroborationDefinition = "c545ac977a0bb17f297a5fb4857909d3d81aa63
 func derivationApplies(derivation string, kind SubjectKind) bool {
 	switch {
 	case derivation == DerivationHistoryCard || derivation == DerivationHistoryCard2:
-		// ER -03 §8.1.
+		// ER -05 §8.1.
 		return kind == SubjectFullHistory || kind == SubjectCheckpoints
 	case strings.HasPrefix(derivation, "standard_history/"):
 		return kind == SubjectFullHistory

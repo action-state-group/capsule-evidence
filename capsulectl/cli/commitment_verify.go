@@ -295,7 +295,7 @@ func (c cardChain) contains(size uint64) bool {
 }
 
 // sampledPast is whether the chain is a bounded history_card/2, which samples
-// the log (ER -03 §8.1.2), that has grown to or past size without containing a
+// the log (ER -05 §8.1.2), that has grown to or past size without containing a
 // checkpoint of it: the held checkpoint is neither shown to be extended nor
 // contradicted, so the extension is not checked.
 func (c cardChain) sampledPast(size uint64) bool {

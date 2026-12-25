@@ -27,9 +27,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// This file is the HTTP carriage of an evidence request: Evidence Request -04,
+// This file is the HTTP carriage of an evidence request: Evidence Request -05,
 // "HTTP API" and "Carriage Rules" (agent-action-capsule
-// spec/draft-mih-agent-evidence-request-04.md, commit 91c6df7f). It moves
+// spec/draft-mih-agent-evidence-request-05.md, commit d876d296). It moves
 // bytes and classifies what comes back; it signs and judges nothing. The reply
 // is recorded with the existing `request --response`, and an absence with
 // `request --absent-until`, so nothing here is a second recorder.
@@ -596,7 +596,7 @@ func HTTPAsk(ctx context.Context, request []byte, endpoint HTTPEndpoint, opts HT
 }
 
 func httpCommands() *cobra.Command {
-	group := &cobra.Command{Use: "http", Short: "Carry evidence requests and answers over the HTTP API of Evidence Request -04"}
+	group := &cobra.Command{Use: "http", Short: "Carry evidence requests and answers over the HTTP API of Evidence Request -05"}
 	group.AddCommand(httpAskCommand(), httpPollCommand())
 	return group
 }
@@ -834,12 +834,12 @@ func needsSignatureHint(code int) bool {
 }
 
 func signatureHint(code int) string {
-	return fmt.Sprintf("HTTP %d: the responder may require a signed request (Evidence Request -04 \"Requester Authentication\"): add --signing-key-file SEED_FILE", code)
+	return fmt.Sprintf("HTTP %d: the responder may require a signed request (Evidence Request -05 \"Requester Authentication\"): add --signing-key-file SEED_FILE", code)
 }
 
 const stillDue = "the final read is still due: read the status resource once after the window closes (`http poll`), and record `request --absent-until` only after it"
 
-// pollWait is `http poll --wait` (Evidence Request -04, "Pending and
+// pollWait is `http poll --wait` (Evidence Request -05, "Pending and
 // Polling"): it never reads before the time a Retry-After states, backs off
 // exponentially with jitter without one, stops after maxRetries reads that
 // found nothing, and takes the final read after the window closes whatever a

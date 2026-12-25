@@ -57,7 +57,7 @@ type ResponderPolicy struct {
 	// Zero is DefaultMaxAnswerItems.
 	MaxAnswerItems int
 	// HistoryWindow is the window a history_card/2 states: how many of the
-	// newest checkpoints it lists in full, 1 to 64 (ER -03 §8.1.2). Zero is
+	// newest checkpoints it lists in full, 1 to 64 (ER -05 §8.1.2). Zero is
 	// DefaultHistoryWindow.
 	HistoryWindow int
 	// Pack, when set, is the disclosure-pack/0 member the host's commitment
@@ -912,7 +912,7 @@ func (v *bookView) matching(match func(Header) bool) []uint64 {
 }
 
 // Correlated is a correlation subject's records: those that carry id
-// (Evidence Request -01 section 3.1.1).
+// (Evidence Request -05 section 3.1.1).
 func (v *bookView) Correlated(id string) []uint64 {
 	return v.matching(func(h Header) bool { return slices.Contains(correlationIDs(h), id) })
 }

@@ -72,7 +72,7 @@ func claim(result aacbundle.ClaimResult) claimOutput {
 // the file alone: every record's identity, citation closure, interval
 // coverage and per-record membership under the checkpoint (authenticated
 // when the bundle carries checkpoint.cose), disclosures, a composed/v1
-// extension (bundle -01 §7.2, with each member bundle assessed as its own
+// extension (bundle -03 §8.2, with each member bundle assessed as its own
 // Evidence Bundle), and which other extensions and countersignatures were
 // carried but not verified here. No network, and
 // no profile unless one is named for its ML-DSA keys. Exit 0 when every claim passes, 3 (ErrPartial) when nothing failed
@@ -189,7 +189,7 @@ const trustedCOSEKeyFlag = "trusted-cose-key"
 // errNoHistory is ErrPartial for a well-formed empty-history Bundle that is
 // INCOMPLETE for nothing but having no records (and, when its checkpoint is
 // unsigned, no signed time): the reader is told "no history", not that
-// evidence is missing (draft-mih-zhang-agent-disclosure-bundle-03 §3.1,
+// evidence is missing (draft-mih-zhang-agent-disclosure-bundle-05 §3.1,
 // capsule-cli#821). It reads and exits as ErrPartial, so a script that takes
 // only exit 0 as clean still refuses the file.
 type errNoHistory struct{ since string }
@@ -333,7 +333,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	// A well-formed empty-history Bundle has no record by design (-03 §3.1):
+	// A well-formed empty-history Bundle has no record by design (-05 §3.1):
 	// AAC reports it as History, so no record is not a failed identity.
 	identityOK := len(ids) > 0 || result.History != nil
 	for _, id := range ids {
@@ -394,7 +394,7 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	for _, x := range result.Extensions {
 		entry := map[string]any{"kind": x.Kind, "status": x.Status}
 		if x.Kind == aacbundle.ParentLogWitnessKind && strict.ParentWitness != nil {
-			// The neutral witness chain (Evidence Bundle -03), as AAC's strict
+			// The neutral witness chain (Evidence Bundle -05), as AAC's strict
 			// reading computed it against the witness directory this run was
 			// given: its claim and the extent it covers, never read from the
 			// block (capsule-cli#608).

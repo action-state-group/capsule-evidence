@@ -15,7 +15,7 @@ import (
 )
 
 // The carried signature forms this CLI checks are agent-action-capsule's
-// composed/v1 carried signature profiles (draft-mih-zhang-agent-disclosure-bundle-03,
+// composed/v1 carried signature profiles (draft-mih-zhang-agent-disclosure-bundle-05,
 // "Carried Signature Profiles"): the forms, their signing inputs and strict
 // Ed25519 (a small-order key or R never verifies) are AAC's, and the CLI only
 // names them in its report.
@@ -168,7 +168,7 @@ func interopAnchorBound(response, bundle map[string]interface{}) bool {
 // redundant or corroborating on declared custody. It also returns each
 // carried member bundle's verdict, and INCOMPLETE for each refusal member:
 // what was asked for was not served, so capsulectl reads the composition as
-// incomplete. A refusal is still no failed claim (Bundle -01), so it alone
+// incomplete. A refusal is still no failed claim (Bundle -05), so it alone
 // never makes the verdict INVALID. A refusal whose signature verifies also
 // reports served_answer and is counted in the third result instead of the
 // verdicts: the caller still reads it INCOMPLETE, but PageGate draws it as a

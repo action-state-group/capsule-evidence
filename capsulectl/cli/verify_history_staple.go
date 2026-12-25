@@ -33,7 +33,7 @@ import (
 const (
 	stapleCommitment = "evidence-commitment/1"
 	stapleCard       = "history_card/1"
-	// stapleCard2 is the bounded card of ER -03 §8.1.2; its chain check is
+	// stapleCard2 is the bounded card of ER -05 §8.1.2; its chain check is
 	// AAC's (evidencerequest.CheckHistoryCard2), not ours.
 	stapleCard2 = evidencerequest.DerivationHistoryCard2
 )

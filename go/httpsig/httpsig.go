@@ -20,7 +20,7 @@ import (
 	"golang.org/x/net/http/httpguts"
 )
 
-// The profile is draft-mih-agent-evidence-request-04, "Requester
+// The profile is draft-mih-agent-evidence-request-05, "Requester
 // Authentication": label sig1, alg ed25519, keyid the requester's Ed25519
 // public key as 64 lowercase hex characters, covering @method, @target-uri
 // and Content-Digest, with a created parameter.

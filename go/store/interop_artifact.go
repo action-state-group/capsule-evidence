@@ -28,10 +28,10 @@ import (
 //     subject}, each entry {checkpoint, consistency_from_previous} (ER §8.1);
 //   - checkpoint_range [a, b], no derivation: JCS of {consistency_to_anchor,
 //     history}, each entry {checkpoint, consistency_from_previous, position,
-//     receipts} (ER -03 §8.1.3), the anchor's checkpoint as material;
+//     receipts} (ER -05 §8.1.3), the anchor's checkpoint as material;
 //   - history_card/2: JCS of {anchor, derivation, evidence_stream, history,
 //     subject, window}, each entry {checkpoint, consistency_from_previous,
-//     position, receipts} (ER -03 §8.1.2);
+//     position, receipts} (ER -05 §8.1.2);
 //   - standard_history/1: JCS of the card (SH §4), counts only;
 //   - record_payload/1: the one payload the record commits, as held;
 //   - a registered derivation: JCS of {anchor, derivation, evidence_stream,
@@ -105,7 +105,7 @@ func (b *Book) buildArtifact(ctx context.Context, view *bookView, req EvidenceRe
 	case req.Derivation == DerivationRecordPayload:
 		return b.recordPayload(ctx, view, leaves[0], anchor)
 	case req.Derivation == "" && req.Subject.Kind == SubjectCheckpointRange:
-		// The checkpoints at positions a through b (ER -03 §8.1.3): the
+		// The checkpoints at positions a through b (ER -05 §8.1.3): the
 		// artifact is the entries alone, and the envelope's anchor is the
 		// checkpoint the request's coverage resolved.
 		first, last := req.Subject.Range[0], req.Subject.Range[1]

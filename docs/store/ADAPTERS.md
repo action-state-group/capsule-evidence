@@ -158,7 +158,7 @@ scope):
 The input is detected as one of three forms:
 
 1. **A settlement-records leg.** A JSON Agent Action Capsule with a
-   `settlement` member (`draft-mih-agent-settlement-records-00`, The Leg
+   `settlement` member (`draft-mih-agent-settlement-records-01`, The Leg
    Record).
    - The adapter takes the `settlement.wrapped[]` entries of type
      `x402.payment-payload`, `x402.settle-response` and `x402.receipt`.
