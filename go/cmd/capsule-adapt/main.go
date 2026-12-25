@@ -118,7 +118,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	results := a.Check(raw, policy)
 	var props any = results
 	if *explain {
-		var ex []json.RawMessage
+		ex := make([]json.RawMessage, 0, len(results))
 		for _, r := range results {
 			b, err := marshalPlain(r)
 			if err != nil {
@@ -127,9 +127,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			}
 			if r.DetailFields != nil && r.Detail != "" {
 				var m map[string]any
-				_ = json.Unmarshal(b, &m)
+				if err := json.Unmarshal(b, &m); err != nil {
+					fmt.Fprintln(stderr, err)
+					return 2
+				}
 				m["explanation"] = r.Detail
-				b, _ = marshalPlain(m)
+				if b, err = marshalPlain(m); err != nil {
+					fmt.Fprintln(stderr, err)
+					return 2
+				}
 			}
 			ex = append(ex, b)
 		}
