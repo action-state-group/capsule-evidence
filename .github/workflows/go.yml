@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "go/**"
+      - "AGENTS.md"
+      - "README.md"
       - "rust/capsule-emit-store/**"
       - "rust/capsule-emit/tests/fixtures/rust_*"
       - "docs/store/PORT-PARITY.tsv"
