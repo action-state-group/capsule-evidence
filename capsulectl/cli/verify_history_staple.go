@@ -366,6 +366,30 @@ func subjectInScope(kind evidencerequest.SubjectKind) bool {
 	return kind == evidencerequest.SubjectCheckpoints || kind == evidencerequest.SubjectFullHistory
 }
 
+func cardEnvelopeParts(e *evidencerequest.Envelope, derivation string, allowedKeys []string) ([]any, string, string) {
+	decoded, err := evidencerequest.DecodeJSON(e.Artifact)
+	card, ok := decoded.(map[string]any)
+	if err != nil || !ok {
+		return nil, "", "the card is not a JSON object"
+	}
+	if !slices.Equal(slices.Sorted(maps.Keys(card)), allowedKeys) {
+		return nil, "", "the card has members other than the card's"
+	}
+	subject, _ := card["subject"].(map[string]any)
+	if len(subject) != 1 || !reflect.DeepEqual(subject, e.Subject.Value()) {
+		return nil, "", "the card's subject is not the envelope's"
+	}
+	stream, _ := card["evidence_stream"].(string)
+	if card["derivation"] != derivation || card["anchor"] != e.Anchor.Digest || stream == "" {
+		return nil, "", "the card does not name its derivation, anchor and stream"
+	}
+	history, _ := card["history"].([]any)
+	if len(history) == 0 {
+		return nil, "", "the card has no history"
+	}
+	return history, stream, ""
+}
+
 // cardForm checks the history_card/1 artifact (ER §8.1) has the card's
 // members and nothing else, as a producer builds it: anchor, derivation,
 // evidence_stream, history and subject, each history entry a hex checkpoint
@@ -379,30 +403,9 @@ func cardForm(e *evidencerequest.Envelope) ([][]byte, [][]byte, string, string) 
 	if e.Derivation == stapleCard2 {
 		return card2Form(e)
 	}
-	decoded, err := evidencerequest.DecodeJSON(e.Artifact)
-	card, ok := decoded.(map[string]any)
-	if err != nil || !ok {
-		return nil, nil, "", "the card is not a JSON object"
-	}
-	keys := make([]string, 0, len(card))
-	for k := range card {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	if !slices.Equal(keys, []string{"anchor", "derivation", "evidence_stream", "history", "subject"}) {
-		return nil, nil, "", "the card has members other than the card's"
-	}
-	subject, _ := card["subject"].(map[string]any)
-	if len(subject) != 1 || !reflect.DeepEqual(subject, e.Subject.Value()) {
-		return nil, nil, "", "the card's subject is not the envelope's"
-	}
-	stream, _ := card["evidence_stream"].(string)
-	if card["derivation"] != stapleCard || card["anchor"] != e.Anchor.Digest || stream == "" {
-		return nil, nil, "", "the card does not name its derivation, anchor and stream"
-	}
-	history, _ := card["history"].([]any)
-	if len(history) == 0 {
-		return nil, nil, "", "the card has no history"
+	history, stream, reason := cardEnvelopeParts(e, stapleCard, []string{"anchor", "derivation", "evidence_stream", "history", "subject"})
+	if reason != "" {
+		return nil, nil, "", reason
 	}
 	var statements, proofs [][]byte
 	for i, item := range history {

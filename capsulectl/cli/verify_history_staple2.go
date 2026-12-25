@@ -5,7 +5,6 @@ package cli
 import (
 	"encoding/hex"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -21,30 +20,9 @@ import (
 // (its vectors reject a card or an entry with another member), though AAC's
 // check alone would ignore them.
 func card2Form(e *evidencerequest.Envelope) ([][]byte, [][]byte, string, string) {
-	decoded, err := evidencerequest.DecodeJSON(e.Artifact)
-	card, ok := decoded.(map[string]any)
-	if err != nil || !ok {
-		return nil, nil, "", "the card is not a JSON object"
-	}
-	keys := make([]string, 0, len(card))
-	for k := range card {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	if !slices.Equal(keys, []string{"anchor", "derivation", "evidence_stream", "history", "subject", "window"}) {
-		return nil, nil, "", "the card has members other than the card's"
-	}
-	subject, _ := card["subject"].(map[string]any)
-	if len(subject) != 1 || !reflect.DeepEqual(subject, e.Subject.Value()) {
-		return nil, nil, "", "the card's subject is not the envelope's"
-	}
-	stream, _ := card["evidence_stream"].(string)
-	if card["derivation"] != stapleCard2 || card["anchor"] != e.Anchor.Digest || stream == "" {
-		return nil, nil, "", "the card does not name its derivation, anchor and stream"
-	}
-	history, _ := card["history"].([]any)
-	if len(history) == 0 {
-		return nil, nil, "", "the card has no history"
+	history, stream, reason := cardEnvelopeParts(e, stapleCard2, []string{"anchor", "derivation", "evidence_stream", "history", "subject", "window"})
+	if reason != "" {
+		return nil, nil, "", reason
 	}
 	statements := make([][]byte, len(history))
 	for i, item := range history {
