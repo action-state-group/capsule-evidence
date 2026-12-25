@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command check-allowlist is a minimal check plugin (docs/CHECK-PLUGIN.md): it
 // reads one check-plugin-input/v0 object on stdin and answers allow for an
 // action named by --allow, ask_human for one named by --ask, and refuse for

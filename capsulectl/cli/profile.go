@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cli implements the profile-first Capsule command boundary.
 //
 // It is also the host package the plugins build against: each plugin binary is this command tree
