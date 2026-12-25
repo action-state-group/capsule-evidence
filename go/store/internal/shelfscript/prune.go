@@ -28,15 +28,15 @@ func PruningInEffect(ctx context.Context, dir string) (bool, error) {
 	}
 	in, err := e.shelf.PruningInEffect(ctx)
 	if err == nil {
-		err = errors.Join(e.checkChains(ctx), e.checkSuperseded(ctx))
+		err = e.checkChains(ctx)
 	}
 	return in, errors.Join(err, e.release())
 }
 
-// checkSuperseded fails if a tree tick's leaf still holds a statement copy of
-// a checkpoint cadence_witnessed names for a newer tick, as the Python and
-// Rust prune-state do.
-func (e *env) checkSuperseded(ctx context.Context) error {
+// checkPrunedTicks verifies every tree tick in one pass: every leaf of a
+// witnessed tick has a cadence_witnessed row, and no leaf still holds a
+// statement copy of a checkpoint cadence_witnessed names for a newer tick.
+func (e *env) checkPrunedTicks(ctx context.Context) error {
 	last, ok, err := e.cadence.Last(ctx)
 	if err != nil || !ok {
 		return err
@@ -50,15 +50,18 @@ func (e *env) checkSuperseded(ctx context.Context) error {
 			continue
 		}
 		for id, leaf := range tick.Leaves.Deals {
-			if leaf.Statement == "" {
+			if !tick.Witnessed && leaf.Statement == "" {
 				continue
 			}
 			var named uint64
 			err := e.db.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named)
+			if tick.Witnessed && err != nil {
+				return fmt.Errorf("witnessed tick %d: cadence_witnessed row of %s: %w", n, id, err)
+			}
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
-			if named > n {
+			if leaf.Statement != "" && named > n {
 				return fmt.Errorf("tick %d holds a copy of %s's checkpoint tick %d names", n, id, named)
 			}
 		}
@@ -172,7 +175,7 @@ func legacyTicks(ctx context.Context, newest uint64) (ticks []store.CadenceTick,
 // against the witnessed ticks, which pruning never removes: each of their
 // leaves must still be named.
 func (e *env) checkChains(ctx context.Context) error {
-	if err := e.checkIndex(ctx); err != nil {
+	if err := e.checkPrunedTicks(ctx); err != nil {
 		return err
 	}
 	rows, err := e.db.QueryContext(ctx, `SELECT log_id, checkpoint_sha256, tick FROM cadence_witnessed ORDER BY tick, log_id`)
@@ -216,31 +219,6 @@ func (e *env) checkChains(ctx context.Context) error {
 		}
 		if _, err := e.cadence.Chain(ctx, statement); err != nil {
 			return fmt.Errorf("chain of %d %s: %w", w.tick, w.id, err)
-		}
-	}
-	return nil
-}
-
-// checkIndex requires a cadence_witnessed row for every leaf of every
-// witnessed tree tick.
-func (e *env) checkIndex(ctx context.Context) error {
-	last, ok, err := e.cadence.Last(ctx)
-	if err != nil || !ok {
-		return err
-	}
-	for n := uint64(1); n <= last.N; n++ {
-		tick, err := e.cadence.Get(ctx, n)
-		if err != nil {
-			return err
-		}
-		if !tick.Witnessed || tick.Leaves.Stamp != nil {
-			continue
-		}
-		for id, leaf := range tick.Leaves.Deals {
-			var named uint64
-			if err := e.db.QueryRowContext(ctx, `SELECT tick FROM cadence_witnessed WHERE log_id = ? AND checkpoint_sha256 = ?`, id, leaf.CheckpointSHA256).Scan(&named); err != nil {
-				return fmt.Errorf("witnessed tick %d: cadence_witnessed row of %s: %w", n, id, err)
-			}
 		}
 	}
 	return nil
