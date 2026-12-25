@@ -64,9 +64,13 @@ func (e nostrEvent) verify() error {
 	if !lowerHex64.MatchString(e.ID) || e.ID != hex.EncodeToString(sum[:]) {
 		return errors.New("the id is not the SHA-256 of the event")
 	}
-	pub, perr := hex.DecodeString(e.Pubkey)
-	sig, serr := hex.DecodeString(e.Sig)
-	if perr != nil || serr != nil || len(pub) != 32 || len(sig) != 64 || e.Pubkey != strings.ToLower(e.Pubkey) {
+	return verifySchnorr(sum[:], e.Pubkey, e.Sig)
+}
+
+func verifySchnorr(id []byte, pubHex, sigHex string) error {
+	pub, perr := hex.DecodeString(pubHex)
+	sig, serr := hex.DecodeString(sigHex)
+	if perr != nil || serr != nil || len(pub) != 32 || len(sig) != 64 || pubHex != strings.ToLower(pubHex) {
 		return errors.New("pubkey or sig is not lowercase hex of the right length")
 	}
 	key, err := schnorr.ParsePubKey(pub)
@@ -74,7 +78,7 @@ func (e nostrEvent) verify() error {
 		return errors.New("pubkey is not a BIP-340 key")
 	}
 	parsed, err := schnorr.ParseSignature(sig)
-	if err != nil || !parsed.Verify(sum[:], key) {
+	if err != nil || !parsed.Verify(id, key) {
 		return errors.New("the BIP-340 signature does not verify")
 	}
 	return nil
@@ -91,18 +95,19 @@ type naddr struct {
 
 const bech32Charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
+func bech32HRPExpand(hrp string) []byte {
+	exp := make([]byte, len(hrp)*2+1)
+	for i, c := range []byte(hrp) {
+		exp[i] = c >> 5
+		exp[i+len(hrp)+1] = c & 31
+	}
+	return exp
+}
+
 // bech32Verify is BIP-173's checksum over the data part (5-bit values with the
 // six checksum values last) under hrp.
 func bech32Verify(hrp string, data []byte) bool {
-	exp := make([]byte, 0, len(hrp)*2+1+len(data))
-	for _, c := range []byte(hrp) {
-		exp = append(exp, c>>5)
-	}
-	exp = append(exp, 0)
-	for _, c := range []byte(hrp) {
-		exp = append(exp, c&31)
-	}
-	return bech32Polymod(append(exp, data...)) == 1
+	return bech32Polymod(append(bech32HRPExpand(hrp), data...)) == 1
 }
 
 func bech32Polymod(values []byte) uint32 {
@@ -138,7 +143,7 @@ func parseNaddr(uri string) (naddr, error) {
 	if !bech32Verify("naddr", data) {
 		return naddr{}, errors.New("bad bech32 checksum")
 	}
-	payload, ok := convertBits(data[:len(data)-6], 5, 8)
+	payload, ok := convertBits(data[:len(data)-6], 5, 8, false)
 	if !ok {
 		return naddr{}, errors.New("bad bech32 padding")
 	}
@@ -178,19 +183,23 @@ func parseNaddr(uri string) (naddr, error) {
 	return out, nil
 }
 
-func convertBits(data []byte, from, to uint) ([]byte, bool) {
+func convertBits(data []byte, from, to uint, pad bool) ([]byte, bool) {
 	var acc, bits uint
 	var out []byte
+	mask := uint(1<<to - 1)
 	for _, v := range data {
 		acc = acc<<from | uint(v)
 		bits += from
 		for bits >= to {
 			bits -= to
-			out = append(out, byte(acc>>bits&(1<<to-1)))
+			out = append(out, byte(acc>>bits&mask))
 		}
 	}
-	// Padding bits must be zero and shorter than a group.
-	if bits >= from || acc<<(to-bits)&(1<<to-1) != 0 {
+	if pad {
+		if bits > 0 {
+			out = append(out, byte(acc<<(to-bits)&mask))
+		}
+	} else if bits >= from || acc<<(to-bits)&mask != 0 {
 		return nil, false
 	}
 	return out, true
