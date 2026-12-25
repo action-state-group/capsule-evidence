@@ -8,7 +8,7 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## 0.26.0 — 2026-12-25
 
-For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `verify_fn` (breaking); `verify --bundle` no longer trusts an ML-DSA public key the bundle carries; `checkpointed-local-log` must be 0.19.1 or later, below 0.22. Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.
+For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `verify_fn` (breaking); `verify --bundle` no longer trusts an ML-DSA public key the bundle carries; `checkpointed-local-log` must be 0.19.1 or later, below 0.22; a `1.0` or `1e0` read from JSON text is no longer sealed (breaking). Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.
 
 ### Changed (go, capsulectl): an ML-DSA key carried by a bundle is never trusted
 
@@ -68,13 +68,13 @@ Requests recorded under an earlier profile still load, so their outcomes can be 
 
 ### Changed (go): `judged_from` is a known citation purpose
 
-The Go module requires agent-action-capsule `go/v0.35.0` and checkpointed-local-log `go/v0.13.0`. With them the emitter knows the registered `citation_purpose` value `judged_from` and no longer reports it as unregistered.
+The Go module requires agent-action-capsule `go/v0.35.0` (`go/v0.36.0` since the carried-key change above) and checkpointed-local-log `go/v0.13.0`. With them the emitter knows the registered `citation_purpose` value `judged_from` and no longer reports it as unregistered.
 
 ### Changed (capsulectl): Evidence Requests use `evidence-interop/3`; `profile retire NAME --new-log LOG_ID` starts a new log
 
 capsulectl asks, answers and verifies under `evidence-interop/3` alone. **A profile you already have stops answering Evidence Requests** when you update, because its log uses the older log format; `respond` prints the refusal's `detail`, which names the command below. The asker's `request --response` prints that text as `unsigned_detail`, because the refusal's signature does not cover it. Its records stay readable and can be verified.
 
-**Update capsulectl and the actionstate plugins together.** A plugin keeps its own logs, so an older plugin goes on as before and answers no `evidence-interop/3` request; it also refuses to make a page from a file of a new log, and calls the file changed. A log the core keeps itself (`--log cll`) stays in the older format, which every released version reads, and its pages stay right. Update a plugin before you start a new log with it: an older one starts it in the older format.
+**Update capsulectl and the actionstate plugins together.** A plugin keeps its own logs, so an older plugin goes on as before and answers no `evidence-interop/3` request; it also refuses to make a page from a file of a new log, and calls the file changed. A log the core already keeps (`--log cll`) stays in the older format, which every released version reads, and its pages stay right; a new one gets the `mmr-profile-01` leaf (the checkpoint-leaf entry above). Update a plugin before you start a new log with it: an older one starts it in the older format.
 
 **Update the verifiers first.** Whoever checks your files needs capsulectl v0.1.27 or later before you start a new log. v0.1.26 and earlier report a file from a new log as changed after it was locked, even when nobody changed it.
 
