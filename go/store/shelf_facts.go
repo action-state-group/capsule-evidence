@@ -364,17 +364,7 @@ func OpeningsFor(kind string, audience Audience) (link, status bool, err error) 
 	return false, false, fmt.Errorf("%w: unknown audience %q", ErrInvalid, audience)
 }
 
-func isDigest(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
-}
+func isDigest(s string) bool { return len(s) == 64 && lowerHex(s) }
 
 // validJSONText refuses invalid UTF-8 and an escaped surrogate that is not
 // part of a pair, which Go's decoder would silently replace with U+FFFD where

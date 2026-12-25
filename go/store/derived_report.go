@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -18,10 +17,6 @@ import (
 // Evidence Result into the contract-report view (agent-action-capsule
 // spec/contract-report-v1.md §1): a closed empty object.
 const ExtensionContractReport = "contract-report/v1"
-
-// definitionDigest is the identifier of a derivation named by the digest of
-// its definition (ER -05 §Derivation), as opposed to a registered token.
-var definitionDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // DerivedRecord is one row of a holder's answer to a derivation request: the
 // digest and leaf of a record in the holder's log, and the fields the
@@ -92,7 +87,7 @@ func (b *Book) DerivedInputs(ctx context.Context, responseRecordID string) (Deri
 	if envelope == nil {
 		return DerivedInputs{}, fmt.Errorf("%w: response %s holds no envelope", ErrInvalid, responseRecordID)
 	}
-	if !definitionDigest.MatchString(envelope.Derivation) {
+	if !isDigest(envelope.Derivation) {
 		return DerivedInputs{}, fmt.Errorf("%w: response %s answers %q, not a derivation named by the digest of its definition", ErrInvalid, responseRecordID, envelope.Derivation)
 	}
 	decoded, err := evidencerequest.DecodeJSON(envelope.Artifact)

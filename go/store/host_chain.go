@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -57,8 +56,6 @@ type HostChainParent struct {
 	EntryIndex     uint64          `json:"entry_index"`
 	InclusionProof json.RawMessage `json:"inclusion_proof"`
 }
-
-var hexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // HostChainFinding names why a host chain is invalid (HLW §4.1).
 type HostChainFinding string
@@ -115,12 +112,12 @@ func verifyHostChain(covered Checkpoint, chain *HostChain) (host []byte, finding
 	if chain.LogID != leafCP.LogID || chain.Size != leafCP.TreeSize {
 		return fail(hostLeafNotThisCP, "the leaf names %s at %d, the checkpoint %s at %d", chain.LogID, chain.Size, leafCP.LogID, leafCP.TreeSize)
 	}
-	if len(chain.Path) != HostDepth || !hexDigest.MatchString(chain.TickSalt) {
+	if len(chain.Path) != HostDepth || !isDigest(chain.TickSalt) {
 		return fail(hostPathMalformed, "the path holds %d hashes or the tick salt is not 64 hex digits", len(chain.Path))
 	}
 	path := make([][]byte, HostDepth)
 	for i, p := range chain.Path {
-		if !hexDigest.MatchString(p) {
+		if !isDigest(p) {
 			return fail(hostPathMalformed, "path[%d] is not 64 lowercase hex digits", i)
 		}
 		path[i], _ = hex.DecodeString(p)
