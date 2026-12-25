@@ -63,7 +63,8 @@ func renderedFiles(spec Spec, skillMDPath, agentsMDPath, expertMDPath string) ma
 // be caught in the same CI run, not one bounce at a time.
 func checkRendered(wantByPath map[string]string) error {
 	var stale []string
-	for path, want := range wantByPath {
+	for _, path := range slices.Sorted(maps.Keys(wantByPath)) {
+		want := wantByPath[path]
 		got, err := os.ReadFile(path)
 		if err != nil {
 			stale = append(stale, fmt.Sprintf("%s: %v", path, err))
