@@ -1048,9 +1048,9 @@ def test_placement_header_vectors():
             assert Header.from_value(case["header"]).value() == case["header"], case["name"]
 
 
-def test_a_new_sqlite_log_has_the_cll02_leaf(tmp_path):
-    """checkpointed-local-log 0.20.0 defaults a new log to another leaf; the
-    substrate's proofs are rebuilt with cll-02."""
+def test_a_new_sqlite_log_has_the_mmr01_leaf(tmp_path):
+    """The substrate names the leaf of a new log itself: releases of
+    checkpointed-local-log differ in the one they give a log no one names."""
     path = tmp_path / "log.sqlite"
     substrate = SqliteSubstrate.open(str(path), "leaf-log", key("leaf log"))
     record_id = hashlib.sha256(b"leaf").hexdigest()
@@ -1059,5 +1059,5 @@ def test_a_new_sqlite_log_has_the_cll02_leaf(tmp_path):
     substrate.backend.close()
     with sqlite3.connect(path) as connection:
         (node0,) = connection.execute("SELECT node FROM cll_nodes WHERE log_id = 'leaf-log' AND position = 0").fetchone()
-    assert bytes(node0) == core.leaf_hash(bytes.fromhex(record_id))  # the cll-02 leaf
+    assert bytes(node0) == core.leaf_for(core.LEAF_FORMAT_MMR01, 0, bytes.fromhex(record_id))
     assert checkpoint.root == node0.hex()
