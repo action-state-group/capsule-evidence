@@ -6,6 +6,118 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## 0.26.0 — 2026-12-25
+
+For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `verify_fn` (breaking); `verify --bundle` no longer trusts an ML-DSA public key the bundle carries; `checkpointed-local-log` must be 0.19.1 or later, below 0.22. Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.
+
+### Changed (python, breaking): `BilateralHandshake` requires `verify_fn`
+
+It defaulted to `no_op_verifier`, which accepts every signature, so code that forgot to pass a verifier recorded bilateral handshakes whose signatures nothing had checked. Pass your verifier; tests can pass `no_op_verifier` explicitly. Reported by thisjody. ([#28](https://github.com/action-state-group/capsule-evidence/issues/28))
+
+### Changed (python): an ML-DSA key carried by a bundle is never trusted
+
+- `verify --bundle` never trusts an ML-DSA public key the bundle itself carries
+  (`record-keys/v1`, read by agent-action-capsule's main). A record whose
+  signature verifies only under it counts as not checked: INCOMPLETE, or a
+  failure under `--require-signature`. `permalink --check` and `bundle` never
+  call such a file VALID, and `capsule_evidence_store.subject_bundle.read_bundle`
+  names the record in its findings (`record_signer_untrusted:`).
+
+### Changed (python, python-store, buzz adapter): `checkpointed-local-log` 0.20 is allowed
+
+`capsule-evidence` and `capsule-evidence-store` require `checkpointed-local-log>=0.19.1,<0.21` (was `>=0.18.0,<0.20`). 0.20.0 writes a new SHA-256 log with the `mmr-profile-01` leaf unless the writer names one, so the witness log and the Buzz manifest log now name `cll-02`, the leaf they already wrote and read. An evidence book names its own: a log that has entries keeps its leaf, and a new one starts with `mmr-profile-01`.
+
+### Changed (python, python-store): `checkpointed-local-log` 0.21 is allowed
+
+`capsule-evidence` and `capsule-evidence-store` require `checkpointed-local-log>=0.19.1,<0.22` (was `<0.21`), so they install beside 0.21. No code changed.
+
+### Changed (go/store, python-store, rust/capsule-evidence-store): Evidence Requests are answered under `evidence-interop/3`; a book on an older log refuses them
+
+The stores ask, answer and verify under `evidence-interop/3` alone (agent-action-capsule#1023). Its checkpoint and inclusion proof are those of `draft-mih-scitt-checkpointed-local-log-04`, and the answer no longer carries a separate consistency proof item (`cll-consistency-proof`).
+
+**An existing book stops answering.** A log keeps the format it was started in, so a book whose log was started before this release refuses every Evidence Request until its owner starts a new log. The refusal's `detail` says why and what to do: "this book cannot answer evidence-interop/3: its log uses the older log format. Its owner can start a new, empty log (with capsulectl: `capsulectl profile retire NAME --new-log LOG_ID`), and the old log stays readable". Without capsulectl, open a book with a new log id on a new store. The old log can still be read, verified and written to.
+
+**Update the verifiers first.** Whoever checks a book's answers and files must update before that book starts a new log: an earlier verifier reports a file from a new log as changed after it was locked, which is wrong. With capsulectl, v0.1.27 is the first version that checks such files.
+
+**An earlier version cannot write to a new log.** It would add entries in the older format and damage the log, so it is made to refuse: a new log in SQLite or in a JSONL journal carries checkpointed-local-log's mark for its format (checkpointed-local-log#401), and the node store of a new log on Rust's `CllSubstrate` is a directory, which an earlier version cannot open as the file it expects. The mark is written with the log's first checkpoint: until then, let no earlier version write to the new log, or it starts it in the older format. In Python the mark needs checkpointed-local-log 0.19.1, which the released package requires. The errors of an earlier version are `log is in the mmr-profile-01 leaf format: this checkpointed-local-log release cannot write it` (SQLite), `unsupported JSONL schema version` and `Is a directory`. An entry an earlier version put into a new SQLite log before it was refused stays pending, and the next checkpoint of a current version takes it in. Older logs are written as before, by every version.
+
+A cadence log started with this release is in the newer format too, so its chain (`Cadence.Chain`) names the leaf format in `cadence.leaf` (`parent.leaf` in a `parent-log-witness/v1` extension). A chain on an older cadence log has no such member, as before.
+
+Requests recorded under an earlier profile still load, so their outcomes can be recorded and their nonces stay used. In Go, `ErrOlderLog` is returned for a manifest or a history card on an older log, and `ProfileIDv1` and `KindCLLConsistencyProof` are gone. In Python `PROFILE_V1` and `KIND_CLL_CONSISTENCY_PROOF` are gone and `refusal_conforming` takes no profile. In Rust `PROFILE_V1` and `Refusal::reason_is_registered_under` are gone, `LogFormat` and `OLDER_LOG_DETAIL` are new, and `answer::answer` and `answer::build` return `AnswerError::OlderLog` on an older log. ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167))
+
+### Changed (go): `judged_from` is a known citation purpose
+
+The Go module requires agent-action-capsule `go/v0.35.0` and checkpointed-local-log `go/v0.13.0`. With them the emitter knows the registered `citation_purpose` value `judged_from` and no longer reports it as unregistered.
+
+### Changed (capsulectl): Evidence Requests use `evidence-interop/3`; `profile retire NAME --new-log LOG_ID` starts a new log
+
+capsulectl asks, answers and verifies under `evidence-interop/3` alone. **A profile you already have stops answering Evidence Requests** when you update, because its log uses the older log format; `respond` prints the refusal's `detail`, which names the command below. The asker's `request --response` prints that text as `unsigned_detail`, because the refusal's signature does not cover it. Its records stay readable and can be verified.
+
+**Update capsulectl and the actionstate plugins together.** A plugin keeps its own logs, so an older plugin goes on as before and answers no `evidence-interop/3` request; it also refuses to make a page from a file of a new log, and calls the file changed. A log the core keeps itself (`--log cll`) stays in the older format, which every released version reads, and its pages stay right. Update a plugin before you start a new log with it: an older one starts it in the older format.
+
+**Update the verifiers first.** Whoever checks your files needs capsulectl v0.1.27 or later before you start a new log. v0.1.26 and earlier report a file from a new log as changed after it was locked, even when nobody changed it.
+
+**Keep using this version for a new log.** An earlier capsulectl or plugin refuses to sign a checkpoint over a new log and changes nothing that is signed; this holds from the log's first checkpoint on, so sign one with this version (`cll checkpoint create`) before anything earlier touches the log. The earlier one says only `operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)`. Entries it added stay pending until this version's next checkpoint. Your existing profiles keep their older logs, which every version reads and writes.
+
+`capsulectl profile retire NAME --new-log LOG_ID` retires the profile and continues NAME on a new, empty log under the same keys. The old log stays readable under the retired name. It refuses a log id already used and a read-only profile, and does not go with `--move-data`. A store that a plugin writes itself (a deal profile) is started anew with that plugin; the refusal names the steps. The new store is created before anything else changes. When a plugin keeps the log, the plugin creates it last; if that fails, the error names the `store init` command that finishes the job.
+
+A history file, a staple or a `history_card/2` in a commitment made under an earlier profile is refused by that profile's name, never as a changed file or a missing history; a plugin tells it from other input errors with `cli.ErrOlderProfile`. A personal history outcome file with an unknown member is refused. ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167))
+
+### Changed (go/store, python-store, rust/capsule-evidence-store): a reply that does not verify is noted and the request stays open
+
+An envelope or refusal that is not authenticated for its request, or a reply over the carrier limits, is still refused and is never an outcome. The requester's book now notes it once (`unverified_reply`: sender unknown, the reply's digest when it was read, no octets), and the genuine answer can still be recorded. When a noted request's window runs out, the absence call records `reply_failed_verification` in place of `recorded_absence`, so the book never says that nothing came back. A reply that does not decode cleanly (an HTML error page, a cut-off envelope), or that carries neither `artifact_digest` nor `reason`, is a transport condition and leaves no note. ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
+
+### Changed (Go, Rust): a refused float names its field and what to do
+
+A float in a digest-bearing value is still refused. The error now names the field's path (`float at $.score: ...`), from agent-action-capsule 0.35.1, and says to send a decimal value as a string. An unsafe integer's error names its path too. ([#1204](https://github.com/action-state-group/capsule-evidence/issues/1204))
+
+### Added (go/store): a manifest can list `record_payload/1`
+
+`ManifestOptions.RecordPayload` lists the `record_payload/1` derivation in a book's manifest. Set it on a host that opens payloads (`RespondOptions.OpenPayloads`): the book cannot know that on its own. `MCPOptions.OpenPayloads` and `A2AOptions.OpenPayloads` open payloads over those two carriages, and a server whose manifest lists the derivation without them is refused. The derivation, the kinds of its material and its test vectors now come from agent-action-capsule. ([#1019](https://github.com/action-state-group/capsule-evidence/issues/1019))
+
+### Changed (go/store): a manifest that lists `http` names its request URL
+
+`ManifestOptions.RequestURL` is the absolute `http` or `https` URL a requester sends its requests to. `evidence-interop/3` requires it in a manifest that lists `http`, so `Book.Manifest`, `Book.MCP` and `Book.A2A` refuse options that list `BindingHTTP` without it. **To migrate:** set it to the address your host is reached at. ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167))
+
+### capsulectl `verify ucp-checkout`: a buyer's check before payment (actionstate#3142)
+
+`capsulectl verify ucp-checkout` checks a UCP checkout that is waiting for payment against the
+seller's business profile and the records already fetched, offline, and answers `valid` (exit 0),
+`not_valid` (exit 9) or `could_not_tell` (exit 10). `capsule-adapt` exits 0 also when records or
+keys are missing; this command does not. In Go: `ucp.Judge`.
+
+### Fixed (capsulectl): a SCRAPI receipt is checked against the statement as registered
+
+The check hashed the checkpoint statement as held, while the service registers it with its unprotected header emptied, so a valid receipt for a checkpoint carrying anything in that header was refused. ([#1194](https://github.com/action-state-group/capsule-evidence/issues/1194))
+
+### Fixed (go): sync JSONL artifact store writes before `Init`, `Put`, and `Purge` return
+
+`go/artifact/jsonl.Store` now calls `(*os.File).Sync` before returning on durable mutations, matching the Python, Rust, and TypeScript JSONL stores: `Init` syncs the newly created file on creation and syncs the resolved parent directory on every call; `Put` syncs the JSONL file on both new appends and idempotent retries (opening read-only outside Windows so confirming an already-held record works on a read-only file) and syncs the resolved parent directory while the store's directory-synced flag is unset (reopened store or after a failed directory sync); write or sync failures truncate and sync the rollback (or, on a sync failure where truncation also fails, index the line including `Find` lookup); `Purge` closes the source handle before rename, flushes and syncs the temporary file before `os.Rename`, resets the directory-synced flag, and syncs the resolved parent directory after the rename. On macOS, `(*os.File).Sync` uses `F_FULLFSYNC` (falling back to `fsync` on `ENOTSUP`). On Windows, directory sync is skipped because `FlushFileBuffers` cannot flush a read-only directory handle, so a power loss on Windows can still undo a newly created file or a purge's rename. `go/store.OpenOriginalsFile`, `OpenOriginalsFileWithOptions`, and `OpenOriginalsFileIndexed` return the JSONL store unwrapped to avoid syncing twice (`SyncedFile` remains for other implementations). The derived index in `indexed.go` is not separately synced: `Put` and `Purge` sync `s.path` before updating or replacing the index (on a reopened store, `catchUp` runs on the first lookup before any sync of `s.path`), `catchUp` checks file size and the SHA-256 of the last covered line via `coveredBy` and rebuilds when the index is missing, the file shrank or rewrote that tail, or `scanNew` fails (a SQLite error from `entryLocked`'s lookup query is returned as-is without rebuilding), and `Get` still verifies every read record fail-closed. ([#384](https://github.com/action-state-group/capsule-evidence/issues/384))
+
+### Added (capsulectl): releases publish a third-party license file
+
+A capsulectl release now also publishes `THIRD_PARTY_LICENSES.txt`, listed in `SHA256SUMS`: the license and notice texts of the Go standard library, every linked module and vendored schema. The release fails when a linked module has no license text. ([#1195](https://github.com/action-state-group/capsule-evidence/issues/1195))
+
+### Fixed (examples): the A2A payment example runs again, and no longer claims to anchor
+
+`examples/a2a-ap2/run_example.py` called `wait_receipt`, which `seal()`'s result does not have, and crashed. Its README said both capsules were anchored to a live transparency log; nothing is sent by default. CI now runs the example. ([#1269](https://github.com/action-state-group/capsule-evidence/issues/1269))
+
+### Fixed (examples): the amaury receipt pack verifies again
+
+The sample ledger's signed records use ML-DSA, whose public key a record does not carry, so the documented command reported `0/2 VALID`. `generate.py` now signs with a key made for the run and writes its public half beside the sample, and the README passes it with `--public-key-file`. ([#1267](https://github.com/action-state-group/capsule-evidence/issues/1267))
+
+### Changed (docs, examples): one verify command comes first
+
+Every place that told a reader how to verify now gives `capsule-evidence verify --store` first. `agent-action-capsule verify --store` stays as a second check, and says beside it that it checks neither signatures nor checkpoints. ([#1266](https://github.com/action-state-group/capsule-evidence/issues/1266))
+
+### Fixed (docs): the capsulectl path for a new developer
+
+The README's `capsulectl` block now runs as pasted and ends in a verified bundle. `capsulectl/README.md` is new and covers install, record, ask, show and verify; every example folder has a README; `examples/five_minute` is linked from the README and start-here; the Rust README's dependency lines no longer type this crate's release version. ([#1247](https://github.com/action-state-group/capsule-evidence/issues/1247))
+
+### Fixed (docs): AGENTS.md states seal()'s payload limits and what witnessing confirms
+
+`AGENTS.md` now says which payloads `seal()` refuses, imports `received` in the composition example, and says that a witness send is best effort unless `require_witness=True` is passed. ([#1225](https://github.com/action-state-group/capsule-evidence/issues/1225))
+
 ### Changed (Go, Rust, Python store): the plain bundle check refuses a failed record signature
 
 `VerifyBundle` (Go) and `verify_bundle` (Rust), and the Python store's `read_bundle`, now refuse a bundle in which a record's producer signature fails, as `VerifyBundleWithKeys` and `verify_bundle_with_keys` do. Before, they read such a bundle and could report it fully verified. This is a stricter contract for every caller of the plain call, those built on it included (bundle answers, held, subject and foreign bundles, window reports, standard history, bundle comparison). An unsigned record, or one whose key the bundle does not carry (ML-DSA without caller keys), is still not judged. ([#862](https://github.com/action-state-group/capsule-evidence/issues/862))
