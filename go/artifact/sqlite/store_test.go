@@ -247,6 +247,70 @@ func TestSQLiteIndexOnOlderSchema(t *testing.T) {
 	assert.Equal(t, []string{record.CapsuleID}, page.IDs)
 }
 
+// SQLite DDL can be rolled back, so seeing the index tables inside a
+// transaction that rolls back must not poison the open store's cache.
+func TestSQLiteRolledBackIndexTables(t *testing.T) {
+	db := openTestDB(t)
+	for _, statement := range []string{
+		`CREATE TABLE capsule_store_capsules (
+			namespace TEXT NOT NULL,
+			capsule_id TEXT NOT NULL,
+			capsule_bytes BLOB NOT NULL,
+			producer_envelope BLOB NOT NULL,
+			record_sha256 TEXT NOT NULL,
+			created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			record_class TEXT NOT NULL DEFAULT 'capsule',
+			PRIMARY KEY (namespace, capsule_id)
+		)`,
+		`CREATE TABLE capsule_store_artifacts (
+			namespace TEXT NOT NULL,
+			capsule_id TEXT NOT NULL,
+			name TEXT NOT NULL,
+			digest_field TEXT NOT NULL,
+			content_bytes BLOB NULL,
+			content_sha256 TEXT NOT NULL,
+			retention_state TEXT NOT NULL CHECK (retention_state IN ('present','purged','never_retained')),
+			created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+			purged_at TEXT NULL,
+			PRIMARY KEY (namespace, capsule_id, name),
+			FOREIGN KEY (namespace, capsule_id) REFERENCES capsule_store_capsules (namespace, capsule_id),
+			CHECK (
+				(retention_state = 'present' AND content_bytes IS NOT NULL AND length(content_sha256) = 64 AND purged_at IS NULL)
+				OR (retention_state = 'purged' AND content_bytes IS NULL AND length(content_sha256) = 64 AND purged_at IS NOT NULL)
+				OR (retention_state = 'never_retained' AND content_bytes IS NULL AND content_sha256 = '' AND purged_at IS NULL)
+			)
+		)`,
+	} {
+		_, err := db.Exec(statement)
+		require.NoError(t, err)
+	}
+	rec1, pub1 := testutil.Record(t, "sqlite-rollback-index-1")
+	rec2, pub2 := testutil.Record(t, "sqlite-rollback-index-2")
+	store, err := sqlitestore.New(db, "rollback-index", []ed25519.PublicKey{pub1, pub2})
+	require.NoError(t, err)
+
+	tx, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	for _, statement := range []string{
+		`CREATE TABLE capsule_store_index_paths (namespace TEXT NOT NULL PRIMARY KEY, paths TEXT NOT NULL)`,
+		`CREATE TABLE capsule_store_index_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL, capsule_id TEXT NOT NULL, ts INTEGER NULL, UNIQUE (namespace, capsule_id))`,
+		`CREATE TABLE capsule_store_index (namespace TEXT NOT NULL, path TEXT NOT NULL, value_sha256 TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (namespace, path, value_sha256, seq))`,
+	} {
+		_, err := tx.ExecContext(t.Context(), statement)
+		require.NoError(t, err)
+	}
+	require.NoError(t, store.PutTx(t.Context(), tx, rec1))
+	require.NoError(t, tx.Rollback())
+
+	require.NoError(t, store.Put(t.Context(), rec2))
+	got, err := store.Get(t.Context(), rec2.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, rec2.Capsule, got.Capsule)
+	assert.Equal(t, rec2.ProducerEnvelope, got.ProducerEnvelope)
+	_, err = store.Find(t.Context(), artifact.Query{})
+	assert.ErrorIs(t, err, artifact.ErrInvalid)
+}
+
 // Backfill leaves out a row whose Capsule bytes no longer decode, and a
 // damaged declaration fails closed.
 func TestSQLiteIndexDamagedRows(t *testing.T) {

@@ -22,9 +22,11 @@ import (
 //go:embed schema.sql
 var schema string
 
+// MySQL DDL commits implicitly, so index tables once seen stay.
 var dialect = index.Dialect{
 	TablesExist: `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()` +
 		` AND table_name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
+	Cache:        true,
 	LockShared:   ` FOR SHARE`,
 	LockUpdate:   ` FOR UPDATE`,
 	InsertIgnore: `INSERT IGNORE INTO`,
