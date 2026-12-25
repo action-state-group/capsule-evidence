@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -37,7 +38,7 @@ var _ artifact.IndexStore = (*Store)(nil)
 
 type indexEntry struct {
 	offset int64
-	length int
+	length int64
 }
 
 // Store is a file-backed artifact store. Each persisted record occupies exactly
@@ -117,7 +118,7 @@ func (s *Store) scanIndex(r io.Reader) error {
 			if _, seen := s.index[peek.CapsuleID]; !seen {
 				s.order = append(s.order, peek.CapsuleID)
 			}
-			s.index[peek.CapsuleID] = indexEntry{offset: offset, length: len(line)}
+			s.index[peek.CapsuleID] = indexEntry{offset: offset, length: int64(len(line))}
 		}
 		offset += int64(len(token))
 	}
@@ -349,7 +350,7 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 			// The complete line remains on disk; index it (including lookup) so
 			// a retry or conflicting Put compares against disk and Find sees it
 			// after a successful retry.
-			s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+			s.index[record.CapsuleID] = indexEntry{offset: offset, length: int64(len(data))}
 			s.order = append(s.order, record.CapsuleID)
 			if s.indexPath != "" {
 				s.caughtUp = false
@@ -362,7 +363,7 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	closeErr := f.Close()
 	dirErr := s.ensureDirSynced()
 
-	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+	s.index[record.CapsuleID] = indexEntry{offset: offset, length: int64(len(data))}
 	s.order = append(s.order, record.CapsuleID)
 	var catchUpErr error
 	if s.indexPath != "" {
@@ -478,12 +479,22 @@ func (s *Store) Get(ctx context.Context, id string) (artifact.Record, error) {
 // readAt reads and unmarshals the record line described by entry.
 // Returns ErrCorrupt if the bytes cannot be read or parsed as an artifact.Record.
 func (s *Store) readAt(entry indexEntry) (artifact.Record, error) {
+	if entry.offset < 0 || entry.length < 0 {
+		return artifact.Record{}, fmt.Errorf("%w: invalid index entry", artifact.ErrCorrupt)
+	}
 	f, err := os.Open(s.path)
 	if err != nil {
 		return artifact.Record{}, err
 	}
 	defer f.Close()
-	buf := make([]byte, entry.length)
+	info, err := f.Stat()
+	if err != nil {
+		return artifact.Record{}, err
+	}
+	if entry.offset > info.Size() || entry.length > info.Size()-entry.offset || entry.length > int64(math.MaxInt) {
+		return artifact.Record{}, fmt.Errorf("%w: invalid index entry", artifact.ErrCorrupt)
+	}
+	buf := make([]byte, int(entry.length))
 	if _, err := f.ReadAt(buf, entry.offset); err != nil {
 		return artifact.Record{}, fmt.Errorf("%w: read failed: %v", artifact.ErrCorrupt, err)
 	}
@@ -624,7 +635,7 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 			return err
 		}
 		if peek.CapsuleID != "" {
-			newIndex[peek.CapsuleID] = indexEntry{offset: offset, length: len(outLine)}
+			newIndex[peek.CapsuleID] = indexEntry{offset: offset, length: int64(len(outLine))}
 		}
 		offset += int64(len(outLine)) + 1
 	}

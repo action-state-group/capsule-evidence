@@ -176,6 +176,9 @@ func (s *Store) scanNew(file *os.File) error {
 			return err
 		}
 		reader := bufio.NewReaderSize(file, lineBufferSize)
+		var lastLine []byte
+		var lastOffset int64
+		var scanned bool
 		for offset := start; ; {
 			token, err := readRawLine(reader)
 			if err != nil {
@@ -183,19 +186,29 @@ func (s *Store) scanNew(file *os.File) error {
 			}
 			line, terminated := bytes.CutSuffix(token, []byte{'\n'})
 			if !terminated {
-				return nil // the end, or a torn last line
+				break // the end, or a torn last line; still record any complete lines scanned
 			}
 			var peek struct {
 				CapsuleID string `json:"capsule_id"`
 			}
-			if err := jsonv2.Unmarshal(line, &peek); err != nil {
-				peek.CapsuleID = "" // left unindexed, as scanIndex leaves it
+			if err := jsonv2.Unmarshal(line, &peek); err == nil && peek.CapsuleID != "" {
+				if _, err := tx.Exec("INSERT OR REPLACE INTO lines VALUES (?,?,?)", peek.CapsuleID, offset, len(token)-1); err != nil {
+					return err
+				}
 			}
-			if err := cover(tx, peek.CapsuleID, offset, token); err != nil {
-				return err
-			}
+			// Copy token because readRawLine may return a slice aliased to
+			// reader's internal buffer, which the next read overwrites.
+			lastLine = append(lastLine[:0], token...)
+			lastOffset = offset
+			scanned = true
 			offset += int64(len(token))
 		}
+		if !scanned {
+			return nil
+		}
+		sum := sha256.Sum256(lastLine)
+		_, err = tx.Exec("INSERT OR REPLACE INTO journal VALUES (1,?,?,?)", lastOffset+int64(len(lastLine)), lastOffset, sum[:])
+		return err
 	})
 }
 
@@ -226,18 +239,6 @@ func coveredBy(tx *sql.Tx, file *os.File) (int64, error) {
 		return 0, nil
 	}
 	return covered, nil
-}
-
-// cover indexes one line, with its '\n', at offset; id "" indexes no record.
-func cover(tx *sql.Tx, id string, offset int64, line []byte) error {
-	if id != "" {
-		if _, err := tx.Exec("INSERT OR REPLACE INTO lines VALUES (?,?,?)", id, offset, len(line)-1); err != nil {
-			return err
-		}
-	}
-	sum := sha256.Sum256(line)
-	_, err := tx.Exec("INSERT OR REPLACE INTO journal VALUES (1,?,?,?)", offset+int64(len(line)), offset, sum[:])
-	return err
 }
 
 // entryLocked is where id's record is.
