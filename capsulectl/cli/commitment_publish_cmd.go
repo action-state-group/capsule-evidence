@@ -36,16 +36,21 @@ var publishCarriers = []string{"ard", "a2a", "nostr"}
 func commitmentPublishCommand() *cobra.Command {
 	var flags publishInput
 	var staplePath, out, ardFile, a2aFile, ardEntryPath, mailboxPath string
-	var to []string
 	var yes bool
 	cmd := &cobra.Command{Use: "publish", Short: "Sign an evidence commitment under the profile's key with its history card (history_card/1 or history_card/2) stapled, and, after the seller's yes, hand it to the carriers the seller names", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+		f := c.Flags()
 		in := flags
 		in.Now = nostrNow()
-		in.Relays, _ = c.Flags().GetStringArray("nostr-relay")
+		to, _ := f.GetStringSlice("to")
+		in.Bindings, _ = f.GetStringSlice("binding")
+		in.Subjects, _ = f.GetStringSlice("subject")
+		in.Derivs, _ = f.GetStringSlice("derivation")
 		// Only a flag left out takes the card's derivation; a given empty list is refused.
-		if c.Flags().Changed("derivation") && len(in.Derivs) == 0 {
+		if f.Changed("derivation") && len(in.Derivs) == 0 {
 			return InputError("--derivation is empty: name the derivations the node answers, or leave it out")
 		}
+		in.PredicateClasses, _ = f.GetStringSlice("predicate-class")
+		in.Relays, _ = f.GetStringArray("nostr-relay")
 
 		// The seller's yes comes first: a carrier named without it is refused
 		// before a key is read or a file written.
@@ -193,10 +198,10 @@ func commitmentPublishCommand() *cobra.Command {
 	f.StringVar(&flags.Community, "community", "", "The card's community, a lowercase token")
 	f.StringVar(&flags.NodeID, "node-id", "", "The node's id, 64 lowercase hex (default: the signing key)")
 	f.StringVar(&flags.Endpoint, "endpoint", "", "ask.endpoint, how the node is asked (default: book:<the card's stream>)")
-	f.StringSliceVar(&flags.Bindings, "binding", nil, "ask.bindings: the bindings the node answers on, such as acme/respond (required; repeat for each)")
-	f.StringSliceVar(&flags.Subjects, "subject", []string{"checkpoints"}, "answers.subjects the node answers (repeat for each)")
-	f.StringSliceVar(&flags.Derivs, "derivation", nil, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation. Left out: the stapled card's derivation, or history_card/2 on a card the profile makes itself")
-	f.StringSliceVar(&flags.PredicateClasses, "predicate-class", []string{"performed:counterparty_half"}, "lcap.predicate_classes, <class>:<name> (repeat for each)")
+	f.StringSlice("binding", nil, "ask.bindings: the bindings the node answers on, such as acme/respond (required; repeat for each)")
+	f.StringSlice("subject", []string{"checkpoints"}, "answers.subjects the node answers (repeat for each)")
+	f.StringSlice("derivation", nil, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation. Left out: the stapled card's derivation, or history_card/2 on a card the profile makes itself")
+	f.StringSlice("predicate-class", []string{"performed:counterparty_half"}, "lcap.predicate_classes, <class>:<name> (repeat for each)")
 	f.BoolVar(&flags.HumanGated, "human-gated", true, "Whether a person approves each answer")
 	f.StringVar(&flags.AnswersWithin, "answers-within", "PT24H", "How long an asker should wait, an ISO 8601 duration: not shorter than the node's poll interval")
 	f.StringVar(&flags.ShareDealHalf, "share-deal-half", "counterparty", "Who the signed disclosure pack gives the deal half to: counterparty, or empty to share it with no one")
@@ -205,7 +210,7 @@ func commitmentPublishCommand() *cobra.Command {
 	f.StringArray("nostr-relay", nil, "A relay (wss:) the node reads its mailbox on and announces to (repeat for each); with --mailbox-key it becomes ask.nostr")
 	f.StringVar(&flags.CommitmentURI, "commitment-uri", "", "Where you serve the commitment octets (https:): the URI the carrier entries name; serve the file under --out as it is")
 	f.StringVar(&ardEntryPath, "ard-entry", "", "Your own listing entry for your ARD file (a JSON object with identifier urn:air:<publisher>:..., displayName, type, url): the verb adds trustManifest.identity (the publisher) and the commitment pointer, and leaves the rest as it is")
-	f.StringSliceVar(&to, "to", nil, "Submit to these carriers (ard, a2a, nostr); needs --yes: ard merges the entry into --ard-file, a2a adds the extension to --a2a-card, nostr publishes the announce event to the --nostr-relay relays")
+	f.StringSlice("to", nil, "Submit to these carriers (ard, a2a, nostr); needs --yes: ard merges the entry into --ard-file, a2a adds the extension to --a2a-card, nostr publishes the announce event to the --nostr-relay relays")
 	f.BoolVar(&yes, "yes", false, "The seller's yes to submit: nothing is merged or sent without it, and a draft needs none")
 	f.StringVar(&ardFile, "ard-file", "", "With --to ard: the seller's own /.well-known/ard.json, created if absent")
 	f.StringVar(&a2aFile, "a2a-card", "", "With --to a2a: the seller's A2A Agent Card file")
