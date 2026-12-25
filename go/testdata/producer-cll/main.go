@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // A test driver compiled in a temporary workspace, keeping CLL out of the
 // producer's dependencies. All identities here use a public, fixed test seed.
 package main
