@@ -106,6 +106,13 @@ jobs:
         env:
           COMMIT: ${{ github.sha }}
         run: scripts/release-build.sh "$VERSION" "$COMMIT" dist
+      - name: Write the third-party license file
+        # The license and notice texts of everything linked into the binaries;
+        # a linked module without a license text stops the release.
+        run: |
+          scripts/release-licenses_test.sh
+          scripts/release-licenses.sh dist/THIRD_PARTY_LICENSES.txt
+          (cd dist && sha256sum THIRD_PARTY_LICENSES.txt >> SHA256SUMS)
       - name: Check the version the binary reports
         env:
           COMMIT: ${{ github.sha }}
