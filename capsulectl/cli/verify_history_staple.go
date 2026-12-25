@@ -842,8 +842,7 @@ func StapleVerdict(raw []byte, counterpartyKeys, checkpointKeys []string) (Stapl
 		}
 	}
 	result := StapleResult{Report: best.report, Outcome: best.outcome, CounterpartyKey: bestKey, Derivations: best.derivations}
-	var notRun errChecksNotRun
-	if errors.As(best.outcome, &notRun) {
+	if notRun, ok := errors.AsType[errChecksNotRun](best.outcome); ok {
 		result.NotRun = notRun.checks
 	}
 	return result, nil

@@ -339,8 +339,7 @@ func notInitialized(missing string) error {
 // missingTable reports that a sqlite or mysql query named a table the store
 // does not have.
 func missingTable(err error) bool {
-	var mysqlErr *driver.MySQLError
-	if errors.As(err, &mysqlErr) {
+	if mysqlErr, ok := errors.AsType[*driver.MySQLError](err); ok {
 		return mysqlErr.Number == 1146 // ER_NO_SUCH_TABLE
 	}
 	// SQLite has no result code of its own for it.

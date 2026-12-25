@@ -656,8 +656,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			result.Ran = true
 			code := 0
 			if waitErr := cmd.Wait(); waitErr != nil {
-				var ee *exec.ExitError
-				if errors.As(waitErr, &ee) {
+				if ee, ok := errors.AsType[*exec.ExitError](waitErr); ok {
 					code = ee.ExitCode()
 					if code < 0 {
 						record["signal"], result.Signal = ee.String(), ee.String()
