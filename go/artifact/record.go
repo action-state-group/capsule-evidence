@@ -244,6 +244,7 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	keyNotHeld := ""
 	if o.storedKeys {
 		named := 0
+		var corrupt error
 		for _, a := range record.Artifacts {
 			if a.Name != producerKeyName {
 				continue
@@ -254,12 +255,19 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 				return fmt.Errorf("%w: %s is one unbound artifact", ErrInvalid, producerKeyName)
 			}
 			if a.State == Present && a.Content != nil {
+				if a.ContentSHA256 != "" && a.ContentSHA256 != rawDigest(a.Content) {
+					corrupt = fmt.Errorf("%w: %s", ErrCorrupt, a.Name)
+					continue
+				}
 				stored = [][]byte{a.Content}
 			} else if validTombstone(a) {
 				keyNotHeld = string(a.State)
 			} else {
 				return fmt.Errorf("%w: %s has invalid retention state", ErrInvalid, producerKeyName)
 			}
+		}
+		if corrupt != nil {
+			return corrupt
 		}
 	}
 	keys := stored
