@@ -424,10 +424,8 @@ func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys 
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(record.Capsule)))
-	decoder.UseNumber()
 	var capsule map[string]interface{}
-	if err := decoder.Decode(&capsule); err != nil {
+	if err := unmarshalNumbers(record.Capsule, &capsule); err != nil {
 		return nil, err
 	}
 	if capsule["capsule_id"] != id {
@@ -471,10 +469,8 @@ func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []str
 			if member == "" || suppress[member] || original.State != artifact.Present {
 				continue
 			}
-			decoder := json.NewDecoder(strings.NewReader(string(original.Content)))
-			decoder.UseNumber()
 			var value interface{}
-			if err := decoder.Decode(&value); err != nil {
+			if err := unmarshalNumbers(original.Content, &value); err != nil {
 				return nil, fmt.Errorf("decode stored %s original for %s: %w", member, id, err)
 			}
 			members[member] = value

@@ -168,10 +168,8 @@ func JSONValue(v any) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(encoded))
-	decoder.UseNumber()
 	var value interface{}
-	if err := decoder.Decode(&value); err != nil {
+	if err := unmarshalNumbers(encoded, &value); err != nil {
 		return nil, err
 	}
 	return value, nil
@@ -949,9 +947,7 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 			Signer    interface{} `json:"signer"`
 			Statement interface{} `json:"statement"`
 		}
-		decoder := json.NewDecoder(bytes.NewReader(encoded))
-		decoder.UseNumber()
-		if err := decoder.Decode(&wire); err != nil {
+		if err := unmarshalNumbers(encoded, &wire); err != nil {
 			return "", nil, "", fmt.Errorf("countersignatures[%d] is malformed: %w", i, err)
 		}
 		if entry.Type != "" && entry.Type != CountersignAPI {

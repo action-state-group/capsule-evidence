@@ -112,6 +112,12 @@ const MaxInput = 12 << 20
 
 func DecodeJSON(raw []byte, v any) error { return DecodeJSONAs("the JSON input", raw, v) }
 
+func unmarshalNumbers(raw []byte, dst any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	return d.Decode(dst)
+}
+
 // DecodeJSONAs decodes one strict JSON value; label names the input in a
 // refusal: the flag or file it came from.
 func DecodeJSONAs(label string, raw []byte, v any) error {

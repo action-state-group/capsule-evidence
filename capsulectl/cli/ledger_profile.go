@@ -805,10 +805,8 @@ func gradeStamp(line []byte, id string) lineVerdict {
 
 // plainJSON holds only objects, strings, booleans and integers.
 func plainJSON(raw []byte) bool {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
 	var value any
-	if decoder.Decode(&value) != nil {
+	if unmarshalNumbers(raw, &value) != nil {
 		return false
 	}
 	var plain func(any) bool
@@ -868,10 +866,8 @@ func gradeBackfill(line []byte, id string) lineVerdict {
 // escapes every non-ASCII character. A number with a fraction or exponent is
 // spelled differently there, so it cannot be reproduced here.
 func pythonDigest(raw []byte) (string, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
 	var value any
-	if err := decoder.Decode(&value); err != nil {
+	if err := unmarshalNumbers(raw, &value); err != nil {
 		return "", err
 	}
 	var b strings.Builder
