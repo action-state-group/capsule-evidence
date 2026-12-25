@@ -8,6 +8,8 @@ import (
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"math"
 	"regexp"
@@ -82,7 +84,10 @@ func verifySigned(line []byte, keys [][]byte) (string, []byte, error) {
 		Signature string `json:"signature"`
 		KeyID     string `json:"key_id"`
 	}
-	if err := json.Unmarshal(line, &local); err != nil {
+	// emit.VerifyCapsule already rejected raw invalid UTF-8; AllowInvalidUTF8
+	// preserves decoding escaped lone surrogates to U+FFFD while jsonv2 keeps
+	// exact-case field matching and duplicate-key rejection.
+	if err := jsonv2.Unmarshal(line, &local, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return "", nil, err
 	}
 	if local.CapsuleID != *class1.CapsuleID {
