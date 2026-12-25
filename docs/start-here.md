@@ -22,7 +22,7 @@ capsule = seal(
     effect={"type": "write_order", "status": "dispatched"},
 )
 
-print(capsule.capsule_id)   # sealed; witnessed once you name a witness
+print(capsule.capsule_id)   # sealed locally; witnessing is best effort
 print("signed" if capsule.signature else "not signed")
 ```
 
