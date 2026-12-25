@@ -125,7 +125,7 @@ func (c *Cadence) backfillReceiptsLocked(ctx context.Context) error {
 // reads in one transaction, so a stamp being finished is seen whole or not
 // at all.
 func (s *Shelf) RecordTime(ctx context.Context, bookID string, position uint64, witnesses []string) (t time.Time, ok bool, err error) {
-	return s.recordTime(ctx, bookID, position, witnesses, byURL)
+	return s.recordTime(ctx, bookID, "", false, position, witnesses, byURL)
 }
 
 // RecordTimeByKey is RecordTime with the witnesses named by their verified
@@ -133,7 +133,7 @@ func (s *Shelf) RecordTime(ctx context.Context, bookID string, position uint64, 
 // #482 Q1, u604: a witness is its key, its URL only a hint, so a witness
 // that moved stays the same witness).
 func (s *Shelf) RecordTimeByKey(ctx context.Context, bookID string, position uint64, keyIDs []string) (t time.Time, ok bool, err error) {
-	return s.recordTime(ctx, bookID, position, keyIDs, byKey)
+	return s.recordTime(ctx, bookID, "", false, position, keyIDs, byKey)
 }
 
 // How a record time names its witnesses: shelf_receipts' column it matches.
@@ -142,12 +142,15 @@ const (
 	byKey = "key_id"
 )
 
-func (s *Shelf) recordTime(ctx context.Context, bookID string, position uint64, witnesses []string, by string) (t time.Time, ok bool, err error) {
+func (s *Shelf) recordTime(ctx context.Context, bookID, receivedLogID string, received bool, position uint64, witnesses []string, by string) (t time.Time, ok bool, err error) {
 	if err := s.live(); err != nil {
 		return time.Time{}, false, err
 	}
 	if position == 0 {
 		return time.Time{}, false, fmt.Errorf("%w: a record position counts from 1", ErrInvalid)
+	}
+	if received && receivedLogID == "" {
+		return time.Time{}, false, fmt.Errorf("%w: a received record names its log", ErrInvalid)
 	}
 	if len(witnesses) == 0 {
 		return time.Time{}, false, nil
@@ -157,7 +160,13 @@ func (s *Shelf) recordTime(ctx context.Context, bookID string, position uint64, 
 		return time.Time{}, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	seq, found, err := firstCoveringFact(ctx, tx, bookID, position)
+	var seq uint64
+	var found bool
+	if received {
+		seq, found, err = firstLinkingFact(ctx, tx, bookID, receivedLogID, position)
+	} else {
+		seq, found, err = firstCoveringFact(ctx, tx, bookID, position)
+	}
 	if err != nil || !found {
 		return time.Time{}, false, err
 	}
@@ -176,38 +185,13 @@ func (s *Shelf) recordTime(ctx context.Context, bookID string, position uint64, 
 //
 // It takes no lock and reads in one transaction, as RecordTime does.
 func (s *Shelf) ReceivedRecordTime(ctx context.Context, bookID, receivedLogID string, position uint64, witnesses []string) (t time.Time, ok bool, err error) {
-	return s.receivedRecordTime(ctx, bookID, receivedLogID, position, witnesses, byURL)
+	return s.recordTime(ctx, bookID, receivedLogID, true, position, witnesses, byURL)
 }
 
 // ReceivedRecordTimeByKey is ReceivedRecordTime with the witnesses named by
 // their verified key ids, as RecordTimeByKey.
 func (s *Shelf) ReceivedRecordTimeByKey(ctx context.Context, bookID, receivedLogID string, position uint64, keyIDs []string) (t time.Time, ok bool, err error) {
-	return s.receivedRecordTime(ctx, bookID, receivedLogID, position, keyIDs, byKey)
-}
-
-func (s *Shelf) receivedRecordTime(ctx context.Context, bookID, receivedLogID string, position uint64, witnesses []string, by string) (t time.Time, ok bool, err error) {
-	if err := s.live(); err != nil {
-		return time.Time{}, false, err
-	}
-	if position == 0 {
-		return time.Time{}, false, fmt.Errorf("%w: a record position counts from 1", ErrInvalid)
-	}
-	if receivedLogID == "" {
-		return time.Time{}, false, fmt.Errorf("%w: a received record names its log", ErrInvalid)
-	}
-	if len(witnesses) == 0 {
-		return time.Time{}, false, nil
-	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	seq, found, err := firstLinkingFact(ctx, tx, bookID, receivedLogID, position)
-	if err != nil || !found {
-		return time.Time{}, false, err
-	}
-	return earliestNamedTime(ctx, tx, seq, witnesses, by)
+	return s.recordTime(ctx, bookID, receivedLogID, true, position, keyIDs, byKey)
 }
 
 // RecordStamp is the stamp (its tick, from 1) whose fact is the first to
