@@ -90,14 +90,7 @@ func OpenSQLiteIndex(path string) (*SQLiteIndex, error) {
 }
 
 func (x *SQLiteIndex) Add(ctx context.Context, record Record) error {
-	tx, err := x.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := insertRecord(ctx, tx, record); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+	return withTx(ctx, x.db, func(tx *sql.Tx) error { return insertRecord(ctx, tx, record) })
 }
 
 func insertRecord(ctx context.Context, tx *sql.Tx, record Record) error {
@@ -167,20 +160,12 @@ func (x *SQLiteIndex) Find(ctx context.Context, f Filter) ([]string, error) {
 }
 
 func (x *SQLiteIndex) Rebuild(ctx context.Context, source RecordSource) error {
-	tx, err := x.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	rebuild := func() error {
+	return withTx(ctx, x.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM links; DELETE FROM records;"); err != nil {
 			return err
 		}
 		return source(ctx, func(record Record) error { return insertRecord(ctx, tx, record) })
-	}
-	if err := rebuild(); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+	})
 }
 
 func (x *SQLiteIndex) StateDigest(ctx context.Context) (string, error) {
