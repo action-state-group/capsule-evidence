@@ -296,10 +296,8 @@ func (s *Store) Purge(ctx context.Context, id string) (err error) {
 }
 
 func finishRollback(tx *sql.Tx, err *error) {
-	if *err != nil {
-		if e := tx.Rollback(); e != nil && !errors.Is(e, sql.ErrTxDone) {
-			*err = errors.Join(*err, e)
-		}
+	if e := tx.Rollback(); e != nil && !errors.Is(e, sql.ErrTxDone) {
+		*err = errors.Join(*err, e)
 	}
 }
 
