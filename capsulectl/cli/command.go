@@ -702,7 +702,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	get.Flags().Bool("raw", false, "Preserve SDK byte fields as base64 for exact-byte export and verify; field openings (opening.* originals, which the capsule does not bind) are left out of either view")
 	get.Flags().String("output", "", "Write readable JSON to a file; use --raw for a verifiable artifact.Record")
 	root.AddCommand(get)
-	verify := &cobra.Command{Use: "verify", Short: "Verify a Capsule's identity, signature, trust and bound artifacts, check an Evidence Bundle or a History offline, or, with no file, verify the profile's store (not a --log store profile: publish, cll checkpoint create, bundle --profile NAME --root ID --out bundle.json, then verify --bundle bundle.json)", Example: "  capsulectl verify --profile NAME --capsule ARTIFACT.json\n  capsulectl verify --bundle RECEIPT.html", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	verify := &cobra.Command{Use: "verify", Short: "Verify a Capsule's identity, signature, trust and bound artifacts, check an Evidence Bundle or a History offline, or, with no file, verify the profile's store (not a --log store profile: check its store with `store verify`; for one record: cll checkpoint create, bundle --profile NAME --root ID --out bundle.json, then verify --bundle bundle.json)", Example: "  capsulectl verify --profile NAME --capsule ARTIFACT.json\n  capsulectl verify --bundle RECEIPT.html", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		holderKeys, _ := c.Flags().GetStringArray("holder-key")
 		historyPath, _ := c.Flags().GetString("history")
 		given := 0
