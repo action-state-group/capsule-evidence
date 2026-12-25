@@ -55,13 +55,15 @@ refused() {
   [ ! -e "$work/out.txt" ] || { echo "FAIL: $1 left a partial file"; exit 1; }
 }
 
-# A sort or a directory scan that fails.
-for tool in sort find; do
-  put "bin-$tool/$tool" '#!/bin/sh
+# A sort that fails, and a scan of one vendored directory that fails.
+put bin-sort/sort '#!/bin/sh
 exit 2'
-  chmod +x "$work/bin-$tool/$tool"
-  PATH="$work/bin-$tool:$PATH" refused "a failing $tool"
-done
+put bin-find/find "#!/bin/sh
+case \$1 in */adapter/schema/v1) exit 2 ;; esac
+exec $(command -v find) \"\$@\""
+chmod +x "$work/bin-sort/sort" "$work/bin-find/find"
+PATH="$work/bin-sort:$PATH" refused "a failing sort"
+PATH="$work/bin-find:$PATH" refused "a failing schema scan"
 
 # No license text: empty, blank, absent.
 rm "$work/dep/GO-LICENSE"
