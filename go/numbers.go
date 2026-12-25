@@ -134,10 +134,7 @@ func canonicalizeNumber(n json.Number, path string) (any, error) {
 	if !strings.ContainsAny(token, ".eE") {
 		// Integer token: keep it inside the safe range, normalize -0.
 		parsed, err := strconv.ParseInt(token, 10, 64)
-		if err != nil {
-			return nil, fmt.Errorf("integer %s is outside the JSON-safe range +/-(2^53-1) and has no digest representation%s", token, fieldHint(path))
-		}
-		if parsed > maxSafeInteger || parsed < -maxSafeInteger {
+		if err != nil || parsed > maxSafeInteger || parsed < -maxSafeInteger {
 			return nil, fmt.Errorf("integer %s is outside the JSON-safe range +/-(2^53-1) and has no digest representation%s", token, fieldHint(path))
 		}
 		return json.Number(strconv.FormatInt(parsed, 10)), nil
