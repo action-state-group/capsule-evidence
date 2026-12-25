@@ -291,7 +291,9 @@ func (s *Store) Reindex(ctx context.Context, paths []string) error {
 
 // Find returns one page of IDs matching q in admission order.
 func (s *Store) Find(ctx context.Context, q artifact.Query) (page artifact.Page, err error) {
-	err = sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+	// declared() and the index query need one REPEATABLE READ read-only snapshot
+	// to stay on the same side of a Reindex even under a READ COMMITTED session.
+	err = sqlclass.InTx(ctx, s.db, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, func(tx *sql.Tx) error {
 		var findErr error
 		page, findErr = s.lookup.Find(ctx, tx, q)
 		return findErr
