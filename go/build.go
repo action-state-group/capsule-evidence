@@ -222,14 +222,14 @@ func digestReferenceMap(reference digestReference) map[string]any {
 }
 
 func validateInput(input Input) error {
-	for name, value := range map[string]string{
-		"action id": input.ActionID,
-		"operator":  input.Operator,
-		"developer": input.Developer,
-	} {
-		if strings.TrimSpace(value) == "" {
-			return fmt.Errorf("%s is required", name)
-		}
+	if strings.TrimSpace(input.ActionID) == "" {
+		return fmt.Errorf("action id is required")
+	}
+	if strings.TrimSpace(input.Operator) == "" {
+		return fmt.Errorf("operator is required")
+	}
+	if strings.TrimSpace(input.Developer) == "" {
+		return fmt.Errorf("developer is required")
 	}
 	if input.Timestamp.IsZero() {
 		return fmt.Errorf("timestamp is required")
@@ -401,13 +401,11 @@ func validateEffect(effect Effect) error {
 	if effect.IrreversibilityClass == "" {
 		return fmt.Errorf("effect irreversibility class is required")
 	}
-	for name, digest := range map[string]string{
-		"request":  effect.RequestDigest,
-		"response": effect.ResponseDigest,
-	} {
-		if digest != "" && !hexDigestPattern.MatchString(digest) {
-			return fmt.Errorf("effect %s digest must be 64 lowercase hex characters", name)
-		}
+	if effect.RequestDigest != "" && !hexDigestPattern.MatchString(effect.RequestDigest) {
+		return fmt.Errorf("effect request digest must be 64 lowercase hex characters")
+	}
+	if effect.ResponseDigest != "" && !hexDigestPattern.MatchString(effect.ResponseDigest) {
+		return fmt.Errorf("effect response digest must be 64 lowercase hex characters")
 	}
 	switch effect.Status {
 	case EffectPlanned:
@@ -440,28 +438,41 @@ func validateEffect(effect Effect) error {
 }
 
 func validatePayloadText(value any, path string) error {
+	kind, rev := findInvalidPayloadUTF8(value)
+	if kind == "" {
+		return nil
+	}
+	var builder strings.Builder
+	builder.WriteString(path)
+	for i := len(rev) - 1; i >= 0; i-- {
+		builder.WriteString(rev[i])
+	}
+	return fmt.Errorf("payload %s at %s must be valid UTF-8", kind, builder.String())
+}
+
+func findInvalidPayloadUTF8(value any) (string, []string) {
 	switch typed := value.(type) {
 	case string:
 		if !utf8.ValidString(typed) {
-			return fmt.Errorf("payload text at %s must be valid UTF-8", path)
+			return "text", nil
 		}
 	case map[string]any:
 		for key, item := range typed {
 			if !utf8.ValidString(key) {
-				return fmt.Errorf("payload key at %s must be valid UTF-8", path)
+				return "key", nil
 			}
-			if err := validatePayloadText(item, path+"."+key); err != nil {
-				return err
+			if kind, rev := findInvalidPayloadUTF8(item); kind != "" {
+				return kind, append(rev, "."+key)
 			}
 		}
 	case []any:
 		for index, item := range typed {
-			if err := validatePayloadText(item, fmt.Sprintf("%s[%d]", path, index)); err != nil {
-				return err
+			if kind, rev := findInvalidPayloadUTF8(item); kind != "" {
+				return kind, append(rev, fmt.Sprintf("[%d]", index))
 			}
 		}
 	}
-	return nil
+	return "", nil
 }
 
 func dispositionMap(disposition Disposition) map[string]any {
