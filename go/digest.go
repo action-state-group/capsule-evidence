@@ -4,6 +4,7 @@ package emit
 
 import (
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"fmt"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
@@ -22,9 +23,19 @@ func DigestJSON(value any) (string, error) {
 	}
 	digest, err := canonical.JSONDigest(decoded)
 	if err != nil {
-		return "", fmt.Errorf("canonicalize JSON digest input: %w", err)
+		return "", fmt.Errorf("canonicalize JSON digest input: %w", withFloatRemedy(err))
 	}
 	return digest, nil
+}
+
+// withFloatRemedy adds to a refused float's error what the caller can do
+// about it. Every other error is returned as it is.
+func withFloatRemedy(err error) error {
+	var float *canonical.FloatError
+	if errors.As(err, &float) {
+		return fmt.Errorf("%w; send a decimal value as a string", err)
+	}
+	return err
 }
 
 // marshalDigestValue prepares caller-owned JSON for AAC's number-preserving

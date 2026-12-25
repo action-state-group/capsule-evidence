@@ -11,7 +11,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 [[package]]
 name = "agent-action-capsule"
 version = "0.22.0"
-source = "git+https://github.com/action-state-group/agent-action-capsule.git?rev=8e4a5d13d3a748c55326cb2d305be86b653c7b46#8e4a5d13d3a748c55326cb2d305be86b653c7b46"
+source = "git+https://github.com/action-state-group/agent-action-capsule.git?rev=e473867beecd1a2fa6fa0e20eb9986d17d43d899#e473867beecd1a2fa6fa0e20eb9986d17d43d899"
 dependencies = [
  "base64 0.22.1",
  "checkpointed-local-log",
@@ -774,7 +774,7 @@ dependencies = [
 [[package]]
 name = "evidence-request"
 version = "0.12.0"
-source = "git+https://github.com/action-state-group/agent-action-capsule.git?rev=8e4a5d13d3a748c55326cb2d305be86b653c7b46#8e4a5d13d3a748c55326cb2d305be86b653c7b46"
+source = "git+https://github.com/action-state-group/agent-action-capsule.git?rev=e473867beecd1a2fa6fa0e20eb9986d17d43d899#e473867beecd1a2fa6fa0e20eb9986d17d43d899"
 dependencies = [
  "base64 0.22.1",
  "checkpointed-local-log",

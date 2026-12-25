@@ -11,6 +11,6 @@ members = ["capsule-emit", "capsule-emit-artifact", "capsule-emit-store", "capsu
 # (agent-action-capsule#1140). Its branch, pin/ce-1183-crate-0.13.1, is never deleted or
 # force-pushed while this names it. The published crate replaces it: #1219.
 [patch.crates-io]
-agent-action-capsule = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
-evidence-request = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "8e4a5d13d3a748c55326cb2d305be86b653c7b46" }
+agent-action-capsule = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "e473867beecd1a2fa6fa0e20eb9986d17d43d899" }
+evidence-request = { git = "https://github.com/action-state-group/agent-action-capsule.git", rev = "e473867beecd1a2fa6fa0e20eb9986d17d43d899" }
 checkpointed-local-log = { git = "https://github.com/action-state-group/checkpointed-local-log.git", rev = "d2a3d5de92d66243b315df5584223d5fb23f65be" }

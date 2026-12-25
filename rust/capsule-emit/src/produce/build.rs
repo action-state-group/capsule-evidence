@@ -114,8 +114,12 @@ pub(super) fn build_with(
             "built Capsule nests {levels} levels deep; a Capsule may nest at most {MAX_CAPSULE_LEVELS}"
         ));
     }
-    let capsule_id = canonical::compute_capsule_id(&payload)
-        .map_err(|e| ProduceError::invalid(format!("compute capsule id: {e}")))?;
+    let capsule_id = canonical::compute_capsule_id(&payload).map_err(|e| {
+        ProduceError::invalid(format!(
+            "compute capsule id: {}",
+            super::with_float_remedy(&e)
+        ))
+    })?;
     payload.insert("capsule_id".into(), json!(capsule_id));
     let record = Value::Object(payload);
     let class1 = agent_action_capsule::verify::verify(&record, None);
