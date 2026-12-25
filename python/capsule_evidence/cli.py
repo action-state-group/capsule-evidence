@@ -949,6 +949,8 @@ def _verifying_keys(check: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
         r.key_id.lower()
         for r in check.records
         if r.signature == "authored" and r.key_id and r.key_id.lower() not in supplied
+        # A key in the bundle's record-keys/v1 block is the signatures check's own line.
+        and r.key_source != "bundle"
     }
     return tuple(sorted(carried)), supplied
 
@@ -1598,6 +1600,7 @@ def _permalink_bundle_file(args: argparse.Namespace) -> tuple[dict, str] | None:
         from agent_action_capsule.bundle import verify_bundle
 
         from .checkpoint_keys import bundle_checkpoint_keys
+        from .evidence_file import trusted_verdict
         from .keys import cose_keys
 
         try:
@@ -1609,7 +1612,7 @@ def _permalink_bundle_file(args: argparse.Namespace) -> tuple[dict, str] | None:
         trusted = bundle_checkpoint_keys(bundle, keys)
         if trusted:
             with_keys["checkpoint_keys"] = trusted
-        verdict = verify_bundle(bundle, strict=True, **with_keys).verdict
+        verdict = trusted_verdict(verify_bundle(bundle, strict=True, **with_keys))
         if verdict == "INVALID":
             print(
                 f"permalink --check: {args.bundle_file} is INVALID under strict verification -- "
@@ -1897,6 +1900,7 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
     from .artifact.record import ArtifactError
     from .checkpoint_keys import statement_checkpoint_keys
     from .evidence_bundle import PaddingSource, checkpoint_witnesses
+    from .evidence_file import trusted_verdict
     from .keys import cose_keys, ledger_public_keys, thumbprints
 
     scopes = [
@@ -1968,7 +1972,7 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
         print(f"bundle: {exc}", file=sys.stderr)
         return 1
     Path(args.out).write_bytes(jcs(bundle))
-    verdict = verify_bundle(bundle, strict=True, **with_keys).verdict
+    verdict = trusted_verdict(verify_bundle(bundle, strict=True, **with_keys))
     print(f"bundle: {len(bundle['records'])} record(s), {verdict} under strict verification -- wrote {args.out}")
     named = {str(r.get("key_id", "")).lower() for r in bundle["records"]}
     for key_id in sorted({found for key in keys for found in thumbprints(key)} & named):

@@ -32,6 +32,7 @@ const (
 // SubjectKind names one of the six subject forms (ER §3.1).
 type SubjectKind = evidencerequest.SubjectKind
 
+// SubjectKind values for Subject.Kind.
 const (
 	SubjectFullHistory = evidencerequest.SubjectFullHistory
 	SubjectCheckpoints = evidencerequest.SubjectCheckpoints
@@ -65,9 +66,13 @@ const (
 var RefusalReasons = evidencerequest.RefusalReasons
 
 type (
-	Subject         = evidencerequest.Subject
-	Freshness       = evidencerequest.Freshness
-	Coverage        = evidencerequest.Coverage
+	// Subject is an alias for evidencerequest.Subject.
+	Subject = evidencerequest.Subject
+	// Freshness is an alias for evidencerequest.Freshness.
+	Freshness = evidencerequest.Freshness
+	// Coverage is an alias for evidencerequest.Coverage.
+	Coverage = evidencerequest.Coverage
+	// EvidenceRequest is an alias for evidencerequest.Request.
 	EvidenceRequest = evidencerequest.Request
 )
 

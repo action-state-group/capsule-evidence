@@ -322,6 +322,78 @@ func TestRecordBlockProblemsExactKeysAndNumbers(t *testing.T) {
 	assert.Equal(t, []string{"resource_malformed"}, problems)
 }
 
+// Duplicate object names at any depth and raw invalid UTF-8 bytes are not
+// valid JSON and must not let a later valid value mask an earlier malformed
+// one. Escaped lone surrogates still decode to U+FFFD, matching verifySigned.
+func TestRecordBlockProblemsDuplicatesAndInvalidUTF8(t *testing.T) {
+	const (
+		validBlock = `{"trace_id":"` + mvTrace + `","span_id":"` + mvSpan + `"}`
+		badBlock   = `{"trace_id":"bad","span_id":"` + mvSpan + `"}`
+	)
+	for _, tc := range []struct {
+		name string
+		line []byte
+	}{
+		{
+			name: "duplicate_model_attestation",
+			line: []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` + badBlock + `}},` +
+				`"model_attestation":{"compute_attestation":{"` + BlockKey + `":` + validBlock + `}}}`),
+		},
+		{
+			name: "duplicate_compute_attestation",
+			line: []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` + badBlock + `},` +
+				`"compute_attestation":{"` + BlockKey + `":` + validBlock + `}}}`),
+		},
+		{
+			name: "duplicate_block_key",
+			line: []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` + badBlock + `,` +
+				`"` + BlockKey + `":` + validBlock + `}}}`),
+		},
+		{
+			name: "duplicate_trace_id",
+			line: []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` +
+				`{"trace_id":"bad","trace_id":"` + mvTrace + `","span_id":"` + mvSpan + `"}}}}`),
+		},
+		{
+			name: "duplicate_escaped_trace_id",
+			line: []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` +
+				`{"\u0074race_id":"bad","trace_id":"` + mvTrace + `","span_id":"` + mvSpan + `"}}}}`),
+		},
+		{
+			name: "duplicate_semconv_key",
+			line: []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` +
+				`{"trace_id":"` + mvTrace + `","span_id":"` + mvSpan + `",` +
+				`"semconv":{"source":"` + DefaultSemconvSource + `",` +
+				`"gen_ai.provider.name":{},"gen_ai.provider.name":"openai"}}}}}`),
+		},
+		{
+			name: "raw_invalid_utf8_in_span_name",
+			line: []byte("{\"model_attestation\":{\"compute_attestation\":{\"" + BlockKey + "\":" +
+				"{\"trace_id\":\"" + mvTrace + "\",\"span_id\":\"" + mvSpan + "\",\"span_name\":\"ok\xff\"}}}}"),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			present, problems := RecordBlockProblems(tc.line)
+			assert.False(t, present, "expected invalid JSON line to report block not present, got problems=%v", problems)
+			assert.Empty(t, problems)
+			_, status := RecordSpan(tc.line)
+			assert.Equal(t, SpanNoBlock, status)
+		})
+	}
+
+	surrogateLine := []byte(`{"model_attestation":{"compute_attestation":{"` + BlockKey + `":` +
+		`{"trace_id":"` + mvTrace + `","span_id":"` + mvSpan + `","span_name":"\uD800"}}}}`)
+	present, problems := RecordBlockProblems(surrogateLine)
+	assert.True(t, present)
+	assert.Empty(t, problems)
+	_, status := RecordSpan(surrogateLine)
+	assert.Equal(t, SpanNamed, status)
+	block, present, decoded := recordBlock(surrogateLine)
+	require.True(t, present)
+	require.True(t, decoded)
+	assert.Equal(t, "\ufffd", block.(map[string]any)["span_name"])
+}
+
 // A record that does not carry the block, or is not JSON, has none to check.
 func TestRecordBlockProblemsWithoutABlock(t *testing.T) {
 	present, problems := RecordBlockProblems([]byte(`{"model_attestation":{"compute_attestation":{}}}`))

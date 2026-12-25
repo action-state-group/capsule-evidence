@@ -697,6 +697,19 @@ def test_unchecked_records_are_named_in_findings_in_record_order():
     assert [f for f in verified.findings if f.startswith("producer_signature_")] == want
 
 
+def test_a_record_verified_under_a_key_the_bundle_carries_is_named_in_findings():
+    record_keys = pytest.importorskip("agent_action_capsule.record_keys")
+    from capsule_evidence.keys import cose_keys, load_public_keys
+
+    data = Path(__file__).resolve().parents[2] / "python" / "tests" / "data" / "mldsa-bundle"
+    bundle = json.loads((data / "mldsa65-bundle.json").read_bytes())
+    record_keys.add_record_keys(bundle, cose_keys(load_public_keys(data / "mldsa65-bundle.pub.pem")))
+    assert "record-keys/v1" in bundle["extensions"]
+    verified = read_bundle(json.dumps(bundle).encode())
+    named = [f for f in verified.findings if f.startswith("record_signer_untrusted:")]
+    assert named == [f"record_signer_untrusted:{r.record_id}" for r in verified.records]
+
+
 def test_a_failed_record_signature_is_refused():
     # An Ed25519 record carries its key, so the plain check judges it.
     bundle = json.loads((VECTORS.parent / "derived-report" / "bundle.json").read_bytes())

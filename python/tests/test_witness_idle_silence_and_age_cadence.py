@@ -254,3 +254,11 @@ def test_explicit_kwarg_overrides_env_var_age_cadence(monkeypatch):
 def test_invalid_age_cadence_env_var_falls_back_to_default(monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_SECONDS", "not-a-number")
     assert witness._resolved_age_cadence(None) == witness.DEFAULT_CADENCE_SECONDS
+
+
+def test_a_new_witness_log_keeps_the_leaf_the_ledger_readers_rebuild_with(tmp_path):
+    """checkpointed-local-log 0.20.0 defaults a new log to another leaf."""
+    from cll.checkpoint.core import LEAF_FORMAT_CLL02
+
+    path = tmp_path / "ledger.jsonl"
+    assert witness._get_state(str(path)).mmr.leaf_format == LEAF_FORMAT_CLL02

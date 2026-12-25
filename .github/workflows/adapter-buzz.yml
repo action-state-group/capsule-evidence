@@ -43,3 +43,6 @@ jobs:
           cache: false
       - name: adapters/buzz/scripts/check.sh (Python tests, Go parity, scanner self-test)
         run: adapters/buzz/scripts/check.sh
+      - name: Staticcheck
+        working-directory: adapters/buzz/parity/go
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...

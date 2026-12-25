@@ -1,0 +1,57 @@
+# actionstate builds capsulectl, the core, from this repository's main with the
+# Go of its own go.mod (its scripts/build-core-main.sh). A change that stops
+# that build, such as a dependency that raises capsulectl's `go` line, shows
+# here on the pull request, before it merges (#1176). go/ reaches that build
+# only when capsulectl/go.mod requires it, so capsulectl/** is enough.
+name: actionstate core build
+
+on:
+  pull_request:
+    paths:
+      - "capsulectl/**"
+      - ".github/workflows/actionstate-core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionstate-core:
+    name: actionstate builds the core from this head
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # The head is fetched from GitHub, not published to the module proxy.
+      GOPRIVATE: github.com/action-state-group/capsule-evidence
+      # actionstate's Go is the only one: no switching to a newer toolchain.
+      GOTOOLCHAIN: local
+    steps:
+      - name: Check out actionstate main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: action-state-group/actionstate
+          ref: main
+          persist-credentials: false
+      - name: Set up actionstate's Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          # The Go file its capsulectl-core-main.yml builds the core with.
+          go-version-file: deal/go/go.mod
+          cache-dependency-path: deal/go/go.sum
+      - name: Build capsulectl from this pull request's head
+        # The build asks for the head as a Go module version of this repository,
+        # which a fork's commit is not: go reads the repository from a local copy
+        # that holds the pull request's head on a branch, a fork's included.
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          mirror="$RUNNER_TEMP/capsule-evidence.git"
+          git clone --quiet --bare "$repo" "$mirror"
+          git -C "$mirror" fetch --quiet origin "+refs/pull/$PULL/head:refs/heads/pull-head"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$mirror.insteadOf" GIT_CONFIG_VALUE_0="$repo"
+          bash scripts/build-core-main.sh "$RUNNER_TEMP/core/capsulectl" "$HEAD_SHA"

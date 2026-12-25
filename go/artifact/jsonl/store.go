@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jsonl implements the artifact Store on a flat JSONL file.
 // Each line is the exact JSON serialization of an artifact.Record using
 // encoding/json/v2; the namespace is a construction-time scope and is NOT
@@ -19,22 +21,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
-	"regexp"
+	"runtime"
 	"sync"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 )
 
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
 var _ artifact.IndexStore = (*Store)(nil)
 
 type indexEntry struct {
 	offset int64
-	length int
+	length int64
 }
 
 // Store is a file-backed artifact store. Each persisted record occupies exactly
@@ -56,6 +57,12 @@ type Store struct {
 	indexPath string
 	partial   bool
 	caughtUp  bool
+	// dirSynced reports whether parentDir(s.path) has been synced since the
+	// store was opened or since the last Purge rename.
+	dirSynced bool
+	// syncFile and syncDir are unexported seams for tests; nil uses (*os.File).Sync.
+	syncFile func(*os.File) error
+	syncDir  func(string) error
 }
 
 // New validates the namespace, trusted keys and options, then opens the file and builds
@@ -108,7 +115,7 @@ func (s *Store) scanIndex(r io.Reader) error {
 			if _, seen := s.index[peek.CapsuleID]; !seen {
 				s.order = append(s.order, peek.CapsuleID)
 			}
-			s.index[peek.CapsuleID] = indexEntry{offset: offset, length: len(line)}
+			s.index[peek.CapsuleID] = indexEntry{offset: offset, length: int64(len(line))}
 		}
 		offset += int64(len(token))
 	}
@@ -150,19 +157,83 @@ func readRawLine(r *bufio.Reader) ([]byte, error) {
 // Namespace returns the explicit storage scope.
 func (s *Store) Namespace() string { return s.config.Namespace() }
 
-// Init creates an empty file at s.path if it does not yet exist.
-// Calling Init on an existing file is a no-op.
+func (s *Store) doSyncFile(f *os.File) error {
+	if s.syncFile != nil {
+		return s.syncFile(f)
+	}
+	return f.Sync()
+}
+
+func (s *Store) doSyncDir(dir string) error {
+	if s.syncDir != nil {
+		return s.syncDir(dir)
+	}
+	return syncDir(dir)
+}
+
+func (s *Store) ensureDirSynced() error {
+	if s.dirSynced {
+		return nil
+	}
+	if err := s.doSyncDir(parentDir(s.path)); err != nil {
+		return err
+	}
+	s.dirSynced = true
+	return nil
+}
+
+func parentDir(path string) string {
+	return filepath.Dir(resolvePath(path))
+}
+
+func openForSync(path string) (*os.File, error) {
+	if runtime.GOOS == "windows" {
+		// Win32 FlushFileBuffers requires write access.
+		return os.OpenFile(path, os.O_RDWR, 0o644)
+	}
+	// Read-only outside Windows so confirming an already-held record succeeds
+	// on a read-only file.
+	return os.Open(path)
+}
+
+func syncDir(dir string) error {
+	if runtime.GOOS == "windows" {
+		// Windows cannot open a directory handle for FlushFileBuffers.
+		return nil
+	}
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(d.Sync(), d.Close())
+}
+
+// Init creates an empty file at s.path if it does not yet exist, syncing the
+// newly created file on creation and syncing the resolved parent directory on
+// every call. Existing file contents are untouched.
 func (s *Store) Init(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f, err := os.OpenFile(s.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return nil
+		if !errors.Is(err, os.ErrExist) {
+			return err
 		}
-		return err
+	} else {
+		if err := s.doSyncFile(f); err != nil {
+			closeErr := f.Close()
+			_ = os.Remove(s.path)
+			return errors.Join(err, closeErr)
+		}
+		if err := f.Close(); err != nil {
+			_ = os.Remove(s.path)
+			return err
+		}
 	}
-	return f.Close()
+	// Always sync the directory on Init, even for an existing file, because an
+	// earlier run's directory sync may have failed.
+	s.dirSynced = false
+	return s.ensureDirSynced()
 }
 
 // Put persists an immutable record. Config.Prepare admits it,
@@ -212,7 +283,19 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 				return artifact.ErrPurged
 			}
 		}
-		return nil
+		// Sync the file (and directory if not yet synced by this Store) before
+		// returning so even a retry after an unsynced write or failed rollback
+		// is durable on return.
+		f, err := openForSync(s.path)
+		if err != nil {
+			return err
+		}
+		syncErr := s.doSyncFile(f)
+		closeErr := f.Close()
+		if syncErr != nil || closeErr != nil {
+			return errors.Join(syncErr, closeErr)
+		}
+		return s.ensureDirSynced()
 	}
 
 	data, err := jsonv2.Marshal(record)
@@ -224,43 +307,76 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	closed := false
+	defer func() {
+		if !closed {
+			_ = f.Close()
+		}
+	}()
 
-	offset, err := f.Seek(0, io.SeekEnd)
+	origOffset, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
 	}
+	offset := origOffset
 
 	// Terminate a torn last line first, so the new record starts its own line
 	// instead of merging into the damaged one and vanishing on the next open.
+	length := int64(len(data))
 	var line []byte
 	if offset > 0 {
-		last := make([]byte, 1)
-		if _, err := f.ReadAt(last, offset-1); err != nil {
+		var last [1]byte
+		if _, err := f.ReadAt(last[:], offset-1); err != nil {
 			return err
 		}
 		if last[0] != '\n' {
+			line = make([]byte, 0, len(data)+2)
+			line = append(line, '\n')
+			line = append(line, data...)
 			line = append(line, '\n')
 			offset++
 		}
 	}
-	// Write data + newline as a single call to avoid a partial line on error.
-	line = append(append(line, data...), '\n')
-	if _, err := f.Write(line); err != nil {
-		return err
+	// Write data + newline as a single call to avoid a partial line on error,
+	// then sync the file before returning so the appended line is durable.
+	if line == nil {
+		line = append(data, '\n')
 	}
+	if _, err := f.Write(line); err != nil {
+		if truncErr := f.Truncate(origOffset); truncErr != nil {
+			return errors.Join(err, truncErr)
+		}
+		return errors.Join(err, s.doSyncFile(f))
+	}
+	if err := s.doSyncFile(f); err != nil {
+		if truncErr := f.Truncate(origOffset); truncErr != nil {
+			// The complete line remains on disk; index it (including lookup) so
+			// a retry or conflicting Put compares against disk and Find sees it
+			// after a successful retry.
+			s.index[record.CapsuleID] = indexEntry{offset: offset, length: length}
+			s.order = append(s.order, record.CapsuleID)
+			if s.indexPath != "" {
+				s.caughtUp = false
+			}
+			return errors.Join(err, truncErr, s.lookup.Add(record.CapsuleID, record.Capsule, record.Class))
+		}
+		return errors.Join(err, s.doSyncFile(f))
+	}
+	closed = true
+	closeErr := f.Close()
+	dirErr := s.ensureDirSynced()
 
-	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+	s.index[record.CapsuleID] = indexEntry{offset: offset, length: length}
 	s.order = append(s.order, record.CapsuleID)
+	var catchUpErr error
 	if s.indexPath != "" {
 		// Scanned from where the index ends, so it never claims to cover a
 		// line it has not indexed.
 		s.caughtUp = false
-		if err := s.catchUp(); err != nil {
-			return err
-		}
+		catchUpErr = s.catchUp()
 	}
-	return s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)
+	lookupErr := s.lookup.Add(record.CapsuleID, record.Capsule, record.Class)
+	return errors.Join(closeErr, dirErr, catchUpErr, lookupErr)
 }
 
 // InitIndex creates the file as Init does, then declares paths for this Store
@@ -334,7 +450,7 @@ func (s *Store) Find(_ context.Context, q artifact.Query) (artifact.Page, error)
 // the stored line cannot be parsed, and ErrUntrustedSigner if the signer is
 // not in the trusted set (fail-closed).
 func (s *Store) Get(ctx context.Context, id string) (artifact.Record, error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
 	s.mu.Lock()
@@ -366,12 +482,22 @@ func (s *Store) Get(ctx context.Context, id string) (artifact.Record, error) {
 // readAt reads and unmarshals the record line described by entry.
 // Returns ErrCorrupt if the bytes cannot be read or parsed as an artifact.Record.
 func (s *Store) readAt(entry indexEntry) (artifact.Record, error) {
+	if entry.offset < 0 || entry.length < 0 {
+		return artifact.Record{}, fmt.Errorf("%w: invalid index entry", artifact.ErrCorrupt)
+	}
 	f, err := os.Open(s.path)
 	if err != nil {
 		return artifact.Record{}, err
 	}
 	defer f.Close()
-	buf := make([]byte, entry.length)
+	info, err := f.Stat()
+	if err != nil {
+		return artifact.Record{}, err
+	}
+	if entry.offset > info.Size() || entry.length > info.Size()-entry.offset || entry.length > int64(math.MaxInt) {
+		return artifact.Record{}, fmt.Errorf("%w: invalid index entry", artifact.ErrCorrupt)
+	}
+	buf := make([]byte, int(entry.length))
 	if _, err := f.ReadAt(buf, entry.offset); err != nil {
 		return artifact.Record{}, fmt.Errorf("%w: read failed: %v", artifact.ErrCorrupt, err)
 	}
@@ -395,7 +521,7 @@ func (s *Store) readAt(entry indexEntry) (artifact.Record, error) {
 //
 // The whole file is rewritten to a temp file, then renamed over the original.
 func (s *Store) Purge(ctx context.Context, id string) error {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.ErrInvalid
 	}
 	s.mu.Lock()
@@ -433,9 +559,14 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	srcClosed := false
+	defer func() {
+		if !srcClosed {
+			_ = src.Close()
+		}
+	}()
 
-	dir := filepath.Dir(s.path)
+	dir := parentDir(s.path)
 	tmp, err := os.CreateTemp(dir, ".jsonl-rewrite-*")
 	if err != nil {
 		return err
@@ -489,7 +620,9 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 		var peek struct {
 			CapsuleID string `json:"capsule_id"`
 		}
-		_ = jsonv2.Unmarshal(line, &peek)
+		if err := jsonv2.Unmarshal(line, &peek); err != nil {
+			peek.CapsuleID = ""
+		}
 
 		// Every other line is written back verbatim.
 		outLine := line
@@ -507,7 +640,7 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 			return err
 		}
 		if peek.CapsuleID != "" {
-			newIndex[peek.CapsuleID] = indexEntry{offset: offset, length: len(outLine)}
+			newIndex[peek.CapsuleID] = indexEntry{offset: offset, length: int64(len(outLine))}
 		}
 		offset += int64(len(outLine)) + 1
 	}
@@ -517,7 +650,15 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	if err = w.Flush(); err != nil {
 		return err
 	}
+	if err = s.doSyncFile(tmp); err != nil {
+		return err
+	}
 	if err = tmp.Close(); err != nil {
+		return err
+	}
+	// Close src before os.Rename so Windows does not refuse replacing an open file.
+	srcClosed = true
+	if err = src.Close(); err != nil {
 		return err
 	}
 	if err = os.Rename(tmpPath, s.path); err != nil {
@@ -525,13 +666,17 @@ func (s *Store) rewrite(targetID string, replacement artifact.Record) (err error
 	}
 	s.index = newIndex
 	committed = true
+	s.dirSynced = false
+	dirErr := s.ensureDirSynced()
 	if s.indexPath != "" {
 		// The rewrite moved lines.
 		if err := s.forgetIndex(); err != nil {
-			return err
+			return errors.Join(dirErr, err)
 		}
 		s.caughtUp = false
-		return s.catchUp()
+		if err := s.catchUp(); err != nil {
+			return errors.Join(dirErr, err)
+		}
 	}
-	return nil
+	return dirErr
 }

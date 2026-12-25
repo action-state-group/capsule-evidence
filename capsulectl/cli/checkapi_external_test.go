@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 // These tests import the check API the way a plugin that keeps its own log

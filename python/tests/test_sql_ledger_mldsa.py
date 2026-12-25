@@ -22,7 +22,9 @@ from capsule_evidence.artifact.record import (
 )
 from capsule_evidence.cli import main
 from capsule_evidence.disclose import disclose
+from capsule_evidence.evidence_file import check_evidence_file
 from capsule_evidence.holds.engine import HoldEngine
+from capsule_evidence.keys import load_public_keys
 from capsule_evidence.ledger import DISCLOSURE_RECORD_KIND, append_to_ledger, read_ledger_entries
 from capsule_evidence.ledger_store import LedgerWriteError
 from capsule_evidence.result import append_result
@@ -213,6 +215,49 @@ def test_a_bundle_carries_ml_dsa_records_with_their_public_key(sql, tmp_path, ca
     wrong = _public_pem(other, _signer(other, algorithm))
     code, out = _cli(capsys, "verify", "--bundle", out_file, "--public-key-file", wrong, "--require-signature")
     assert code == 1 and "producer_signature_" in out
+
+
+def test_a_key_the_bundle_carries_is_never_trusted(sql, tmp_path, capsys):
+    pytest.importorskip("agent_action_capsule.record_keys")
+    signer = _signer(tmp_path)
+    _seal(sql, signer)
+    _seal(sql, signer, n=1)
+    with SqlLedger.open(sql, create=False) as ledger:
+        ledger.publish_checkpoint(_signer(tmp_path, "EdDSA", name="cp"), force=True)
+    public = _public_pem(tmp_path, signer)
+    out_file = tmp_path / "b.json"
+    code, out = _cli(capsys, "bundle", sql, "--all", "-o", out_file, "--public-key-file", public)
+    assert code == 0, out
+    bundle = json.loads(out_file.read_text())
+    assert "record-keys/v1" in bundle["extensions"]
+
+    bare = check_evidence_file(bundle)
+    assert bare.verdict == "INCOMPLETE"
+    assert {c.name: c.status for c in bare.checks}["signatures"] == "withheld"
+    assert {r.key_source for r in bare.records} == {"bundle"}
+    findings = next(c for c in bare.checks if c.name == "signatures").findings
+    assert {f"record_signer_untrusted:{r.capsule_id}" for r in bare.records} <= set(findings)
+    assert "record-keys/v1" not in bare.to_dict()["extensions_uninterpreted"]
+    code, out = _cli(capsys, "verify", "--bundle", out_file)
+    assert code == 2 and "that key is not one you trust yet" in out
+    assert "a key supplied with the record" not in out
+    # permalink --check says no more than verify does.
+    code, out = _cli(capsys, "permalink", "--bundle", out_file, "--check", "--base-url", "https://example.test/view")
+    assert "is INCOMPLETE under strict verification" in out, out
+
+    # A failed signature beside it still says where the other key came from.
+    altered = json.loads(out_file.read_text())
+    first = altered["records"][0]["signature"]
+    altered["records"][0]["signature"] = first[:-1] + ("1" if first[-1] == "0" else "0")
+    signatures = next(c for c in check_evidence_file(altered).checks if c.name == "signatures")
+    assert signatures.status == "fail" and "that key is not one you trust yet" in signatures.plain
+
+    # An entry of the block that is not used is reported and fails nothing.
+    bundle["extensions"]["record-keys/v1"]["cose_keys"].append("abcd")
+    trusted = check_evidence_file(bundle, keys=load_public_keys(public))
+    assert {c.name: c.status for c in trusted.checks}["signatures"] == "pass"
+    assert {r.key_source for r in trusted.records} == {"caller"}
+    assert trusted.to_dict()["record_keys"]["ignored"] == [{"index": 1, "reason": "malformed"}]
 
 
 @pytest.mark.parametrize("algorithm", ALGORITHMS)

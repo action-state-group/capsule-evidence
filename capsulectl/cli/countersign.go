@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package cli: countersign verbs work against any countersigning service and
 // carry no account logic -- the wire contract they speak (countersignAPI, the
 // submission body, the directory shape) is documented here so a third party

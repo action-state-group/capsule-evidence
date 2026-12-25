@@ -83,8 +83,9 @@ capsule = seal(
 # and, for a SQL ledger, its key
 # (CAPSULE_WITNESS_DIRECTORY); anchor
 # is a legacy opt-in.
-print(capsule.capsule_id,
-      capsule.signature[:64] + "...")
+print(capsule.capsule_id)
+print("signed" if capsule.signature
+      else "not signed")
 ```
 
 Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it with the independent verifier, which checks that each record's `capsule_id` matches its contents; it does not show that the action itself happened.
@@ -99,6 +100,9 @@ agent-action-capsule verify \
 ```
 
 By default nothing leaves your machine until you name a witness (the legacy per-capsule anchor stays off unless you turn it on). Python 3.9 or later; the verifier, `agent-action-capsule`, is installed with it.
+
+To see all four verbs on one order between two agents, ending on a local page, run [examples/five_minute](examples/five_minute/).
+
 Other languages: [Go](go/) · [TypeScript](ts/) · [Rust](rust/capsule-emit/), each with its own README.
 
 > **New here? → [docs/start-here.md](docs/start-here.md)** — the one-page front door.
@@ -322,21 +326,31 @@ awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulec
 
 **Add released plugins** (`capsulectl` 0.1.26 or later). `capsulectl plugin install NAME --release actionstate/vX.Y.Z` (or `--all`) downloads them from that release, checks each against its Sigstore build attestation without `gh`, and installs them; see [Installing plugins](capsulectl/docs/PLUGINS.md#installing-plugins).
 
-**Make keys and a profile.** A `--log store` profile keeps its own log and can ask for and answer with evidence:
-
-`--log store` needs `capsulectl` 0.1.23 or later.
+**Record one action and verify it.** A `--log store` profile (`capsulectl` 0.1.23 or later) keeps its own log and can ask for and answer with evidence. The block records one action, signs what the log holds, writes a bundle of that record and checks it. Paste it into an empty directory:
 
 ```bash
-capsulectl key generate -o signing.seed       # prints public_key: SIGNING_PUBLIC_KEY below
-capsulectl key generate -o checkpoint.seed    # prints public_key: CHECKPOINT_PUBLIC_KEY below
+SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
 capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
   --log store --operator "My Org" \
-  --signing-key-file "$PWD/signing.seed" --trusted-key SIGNING_PUBLIC_KEY \
-  --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key CHECKPOINT_PUBLIC_KEY
+  --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \
+  --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key "$CHECKPOINT_PUBLIC_KEY"
 capsulectl store init --profile me
+
+cat > seal.json <<JSON
+{"spec_version": "capsule-seal-request/v1",
+ "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
+             "Developer": "my-agent", "Timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"},
+ "payload": {"note": "hello"}}
+JSON
+CAPSULE_ID=$(capsulectl publish --profile me --request seal.json | sed -n 's/.*"capsule_id":"\([0-9a-f]*\)".*/\1/p')
+
+capsulectl cll checkpoint create --profile me
+capsulectl bundle --profile me --root "$CAPSULE_ID" --out bundle.json
+capsulectl verify --bundle bundle.json
 ```
 
-The two public keys are what you give another party so that they can check your answers. To record and ask, see the skill's [command reference](capsulectl/skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile).
+`SIGNING_PUBLIC_KEY` and `CHECKPOINT_PUBLIC_KEY` are what you give another party so that they can check your answers. `verify --profile` does not read a `--log store` profile; write a bundle and use `verify --bundle`, as above. That checks that the bundle is intact and that its records are in the log its checkpoint signs; it does not check whose keys signed them. To rely on another party's answer, check it with `request --response` under keys you got from them by a channel you trust. To ask another party and answer them, see the skill's [command reference](capsulectl/skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile). Every verb with one command: [capsulectl/README.md](capsulectl/README.md).
 
 ## Beyond `seal()`: what else the package carries
 
@@ -355,7 +369,7 @@ Each of these is a module you can import; none is needed for `seal()`.
 
 ## Rust
 
-The [`rust/`](rust/) workspace holds one crate, with its own README and CHANGELOG, built and tested by the Rust CI workflow:
+The [`rust/`](rust/) workspace holds `capsule-evidence`, its storage crates, `capsule-evidence-artifact` and `capsule-evidence-store`, and the unpublished `capsule-evidence-store-interop`, built and tested by the Rust CI workflow:
 
 - **[`rust/capsule-emit`](rust/capsule-emit/)**: seal, sign, chain and
   checkpoint Agent Action Capsule records in Rust. JCS capsule ids, COSE_Sign1

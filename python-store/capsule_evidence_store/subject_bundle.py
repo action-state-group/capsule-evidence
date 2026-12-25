@@ -321,7 +321,8 @@ def read_bundle(data: bytes) -> VerifiedBundle:
     # A record whose producer signature fails is refused (Go ``VerifyBundle``);
     # an unsigned or unresolved one is not judged. Only this claim is taken from
     # the strict run, whose proof claims read differently.
-    signatures = verify_bundle(tree, strict=True).signatures
+    strict = verify_bundle(tree, strict=True)
+    signatures = strict.signatures
     if signatures is not None and signatures.status == "fail":
         raise InvalidError(f"bundle record signatures: {list(signatures.findings)}")
     out = VerifiedBundle(claims={"graph_closure": result.graph_closure.status,
@@ -335,6 +336,13 @@ def read_bundle(data: bytes) -> VerifiedBundle:
         out.findings.extend(claim.findings)
     # An unsigned or unresolved record is accepted and named here.
     out.findings.extend(signatures.findings)
+    # A key the bundle carries verifies a signature and is never trusted (Go
+    # ``VerifyBundle``).
+    out.findings.extend(
+        f"record_signer_untrusted:{r.capsule_id}"
+        for r in strict.records
+        if getattr(r, "key_source", None) == "bundle"
+    )
     certificate, checkpoint = tree.get("completeness_certificate"), tree.get("checkpoint")
     if isinstance(certificate, dict) and isinstance(checkpoint, dict):
         log_id = certificate.get("log_id")

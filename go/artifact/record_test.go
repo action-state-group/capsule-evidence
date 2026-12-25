@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package artifact_test
 
 import (
@@ -5,8 +7,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"testing"
+	"time"
 
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
@@ -100,4 +105,58 @@ func TestVerifyPadding(t *testing.T) {
 	record.Capsule = bytes.Replace(record.Capsule, []byte(record.CapsuleID), []byte(v.Records["padding.rotated"].CapsuleID), 1)
 	_, err = artifact.Verify(record, trusted)
 	assert.ErrorIs(t, err, artifact.ErrInvalid)
+}
+
+func BenchmarkVerify(b *testing.B) {
+	pub, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		b.Fatal(err)
+	}
+	identity, err := emit.NewEd25519SigningIdentity(private)
+	if err != nil {
+		b.Fatal(err)
+	}
+	payload := []byte("{\n  \"question\": \"where next?\", \"n\": 2\n}")
+	output := []byte(`{"next_action":"inspect logs"}`)
+	sealed, err := emit.Seal(emit.SealInput{
+		Capsule: emit.Input{
+			ActionID: "bench-verify", ActionType: emit.ActionTypeFYI,
+			Operator: "test-operator", Developer: "test-developer",
+			Timestamp: time.Date(2026, 9, 8, 1, 2, 3, 0, time.UTC),
+		},
+		Payload: json.RawMessage(payload), AgentOutput: json.RawMessage(output), Identity: identity,
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	trusted := []ed25519.PublicKey{pub}
+	bound := artifact.Record{
+		CapsuleID: sealed.CapsuleID, Capsule: sealed.Payload, ProducerEnvelope: sealed.Envelope,
+		Artifacts: []artifact.Artifact{
+			{Name: "payload", Binding: artifact.PayloadDigest, Content: payload, State: artifact.Present},
+			{Name: "agent_output", Binding: artifact.AgentOutputDigest, Content: output, State: artifact.Present},
+		},
+	}
+	unbound := artifact.Record{
+		CapsuleID: sealed.CapsuleID, Capsule: sealed.Payload, ProducerEnvelope: sealed.Envelope,
+		Artifacts: []artifact.Artifact{
+			{Name: "private_note", Content: []byte("not a producer-authenticated assertion"), State: artifact.Present},
+		},
+	}
+	b.Run("bound", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := artifact.Verify(bound, trusted); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("unbound", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := artifact.Verify(unbound, trusted); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

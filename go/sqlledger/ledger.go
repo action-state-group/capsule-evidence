@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/url"
@@ -200,8 +201,9 @@ func (l *Ledger) appendOnce(ctx context.Context, id []byte, record artifact.Reco
 	if err != nil {
 		return Appended{}, err
 	}
+	committed := false
 	defer func() {
-		if err != nil {
+		if !committed {
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
@@ -215,6 +217,7 @@ func (l *Ledger) appendOnce(ctx context.Context, id []byte, record artifact.Reco
 	if err = tx.Commit(); err != nil {
 		return Appended{}, err
 	}
+	committed = true
 	return Appended{Seq: entry.Entry.Seq, Inserted: entry.Outcome == cll.AppendInserted}, nil
 }
 
@@ -304,19 +307,30 @@ func pendingBackup(real string) bool {
 // Capsule's members plus `signature`, the Producer Envelope in hex, and
 // `key_id`) is stored as: the class `capsule`, the Capsule without those two
 // members and the envelope. It is what the Python reader rebuilds the line
-// from. A line without a signature or whose signature is not hex is an error;
-// the store itself decides whether the envelope verifies.
+// from. A line must be strict JSON (no duplicate object names, invalid UTF-8,
+// or unpaired surrogates) with non-empty string `capsule_id`, `signature`
+// (non-empty hex), and, when present, `key_id`; the store itself decides
+// whether the envelope verifies.
 func RecordFromLine(line []byte) (artifact.Record, error) {
 	var members map[string]json.RawMessage
-	if err := json.Unmarshal(line, &members); err != nil {
+	if err := jsonv2.Unmarshal(line, &members); err != nil {
 		return artifact.Record{}, fmt.Errorf("%w: ledger line: %v", artifact.ErrInvalid, err)
 	}
-	var id, signature string
-	if err := json.Unmarshal(members["capsule_id"], &id); err != nil {
-		return artifact.Record{}, fmt.Errorf("%w: ledger line capsule_id", artifact.ErrInvalid)
+	if members == nil {
+		return artifact.Record{}, fmt.Errorf("%w: ledger line is not a JSON object", artifact.ErrInvalid)
 	}
-	if err := json.Unmarshal(members["signature"], &signature); err != nil {
-		return artifact.Record{}, fmt.Errorf("%w: ledger line signature", artifact.ErrInvalid)
+	id, err := ledgerString(members, "capsule_id")
+	if err != nil {
+		return artifact.Record{}, err
+	}
+	signature, err := ledgerString(members, "signature")
+	if err != nil {
+		return artifact.Record{}, err
+	}
+	if _, ok := members["key_id"]; ok {
+		if _, err := ledgerString(members, "key_id"); err != nil {
+			return artifact.Record{}, err
+		}
 	}
 	envelope, err := hex.DecodeString(signature)
 	if err != nil || len(envelope) == 0 {
@@ -335,6 +349,18 @@ func RecordFromLine(line []byte) (artifact.Record, error) {
 		Capsule:          bytes.TrimSuffix(capsule.Bytes(), []byte("\n")),
 		ProducerEnvelope: envelope,
 	}, nil
+}
+
+func ledgerString(members map[string]json.RawMessage, name string) (string, error) {
+	raw, ok := members[name]
+	if !ok {
+		return "", fmt.Errorf("%w: ledger line %s", artifact.ErrInvalid, name)
+	}
+	var value *string
+	if err := jsonv2.Unmarshal(raw, &value); err != nil || value == nil || *value == "" {
+		return "", fmt.Errorf("%w: ledger line %s", artifact.ErrInvalid, name)
+	}
+	return *value, nil
 }
 
 // holdsEntries reports whether the database already has a log entry: such a

@@ -162,6 +162,8 @@ class RecordCheck:
     key_id: str | None
     seq: int | None
     messages: tuple[str, ...] = ()
+    #: ``"caller"`` or ``"bundle"`` for a record signed under an ML-DSA key.
+    key_source: str | None = None
 
 
 @dataclass
@@ -191,6 +193,9 @@ class EvidenceFileCheck:
     ``timestamp`` or the current time."""
     #: Thumbprints of the supplied public keys that verified a record.
     supplied_key_ids: tuple[str, ...] = ()
+    #: What the file's ``record-keys/v1`` block held that was not used; it fails
+    #: nothing. ``None`` when nothing was ignored.
+    record_keys: dict[str, Any] | None = None
 
     @property
     def ok(self) -> bool:
@@ -233,10 +238,12 @@ class EvidenceFileCheck:
                     "key_id": r.key_id,
                     "seq": r.seq,
                     "messages": list(r.messages),
+                    **({"key_source": r.key_source} if r.key_source else {}),
                 }
                 for r in self.records
             ],
             "supplied_key_ids": list(self.supplied_key_ids),
+            **({"record_keys": self.record_keys} if self.record_keys else {}),
             "checkpoint_authenticated": self.checkpoint_authenticated,
             "signer_matches_checkpoint": self.signer_matches_checkpoint,
             "missing": list(self.missing),
@@ -252,6 +259,47 @@ class EvidenceFileCheck:
                 "receipts": list(self.witness_receipts),
             },
         }
+
+
+UNTRUSTED_SIGNER_LINE = (
+    "The signatures match the key the bundle carries; that key is not one you trust yet, so who signed "
+    "could not be checked. Get the producer's public key from the producer, not from this file, and pass "
+    "it with --public-key-file."
+)
+
+
+def untrusted_signers(result: Any) -> tuple[str, ...]:
+    """The records of a strict ``verify_bundle`` result whose signature
+    verified only under a key the bundle carries (``record-keys/v1``). Such a
+    key is never a trusted key."""
+    return tuple(r.capsule_id for r in result.records if getattr(r, "key_source", None) == "bundle")
+
+
+def trusted_verdict(result: Any) -> str:
+    """A strict result's verdict, never ``VALID`` on a key the bundle carries."""
+    return "INCOMPLETE" if result.verdict == "VALID" and untrusted_signers(result) else result.verdict
+
+
+def _without_carried_trust(check: Check, untrusted: tuple[str, ...], require_signature: bool) -> Check:
+    """The signatures check with each of ``untrusted`` counted as not checked."""
+    failed = check.status == "fail"
+    # record_signer_untrusted is the name python-store and Go give such a record.
+    findings = check.findings + tuple(
+        f"{name}:{cid}" for cid in untrusted for name in ("producer_signature_unchecked", "record_signer_untrusted")
+    )
+    status = "fail" if failed or require_signature else "withheld"
+    # Beside another record's failure, the key's source is still said.
+    line = f"{_PLAIN['signatures']['fail']} {UNTRUSTED_SIGNER_LINE}" if failed else UNTRUSTED_SIGNER_LINE
+    return Check(check.name, status, findings, line)
+
+
+def _ignored_record_keys(report: Any) -> dict[str, Any] | None:
+    if report is None or not (report.malformed_block or report.ignored):
+        return None
+    return {
+        "malformed_block": report.malformed_block,
+        "ignored": [{"index": k.index, "reason": k.reason} for k in report.ignored],
+    }
 
 
 def _named_by_records(candidates: list, records: Any) -> tuple[str, ...]:
@@ -329,6 +377,13 @@ def check_evidence_file(
         else c
         for c in checks
     ]
+    untrusted = untrusted_signers(result)
+    if untrusted:
+        checks = [
+            _without_carried_trust(c, untrusted, require_signature) if c.name == "signatures" else c
+            for c in checks
+        ]
+    record_keys = getattr(result, "record_keys", None)
     if not result.kind_ok:
         return EvidenceFileCheck(kind_ok=False, bundle_digest=None, root=None, checks=checks)
 
@@ -343,7 +398,9 @@ def check_evidence_file(
         root=bundle.get("root") if isinstance(bundle.get("root"), str) else None,
         checks=checks,
         records=[
-            RecordCheck(r.capsule_id, r.identity_ok, r.signature, r.key_id, r.seq, r.messages)
+            RecordCheck(
+                r.capsule_id, r.identity_ok, r.signature, r.key_id, r.seq, r.messages, getattr(r, "key_source", None)
+            )
             for r in result.records
         ],
         checkpoint=dict(result.signed_checkpoint),
@@ -352,7 +409,15 @@ def check_evidence_file(
         missing=tuple(str(m) for m in missing),
         closure_depth=depth if isinstance(depth, int) and not isinstance(depth, bool) else None,
         countersignatures=len(result.countersignatures),
-        extensions=tuple(sorted(str(k) for k in extensions)),
+        # A record-keys/v1 block the verifier read is not uninterpreted.
+        extensions=tuple(
+            sorted(
+                str(k)
+                for k in extensions
+                if not (k == "record-keys/v1" and record_keys is not None and not record_keys.malformed_block)
+            )
+        ),
+        record_keys=_ignored_record_keys(record_keys),
         witness=witness,
         supplied_key_ids=_named_by_records(candidates, result.records),
         witness_receipts=[

@@ -11,7 +11,10 @@ authorized?" has a checkable answer, not just your word.
 ## Canonical first snippet
 
     from capsule_evidence import seal
-    capsule = seal(payload)   # payload: any JSON-serializable value
+    capsule = seal(payload)   # payload: a JSON value, string keys, no floats
+
+A float raises `FloatInDigestError` and a non-string key `NonStringKeyError`;
+`seal(None)` seals without an input digest.
 
 Check what it wrote with `capsule-evidence verify --store ./capsule-ledger`
 (or `--bundle FILE` for an evidence bundle); verify needs one of the two.
@@ -23,8 +26,12 @@ opt-out). Every call also appends to the local ledger directory
 `ledger=` or `CAPSULE_LEDGER`). Checkpoints of that ledger (digests only, never
 capsule content) are sent to a witness once you name one with `witness_url=` or
 `CAPSULE_WITNESS_URL`; with none named, no checkpoint leaves the machine.
-(`witness=False` / `CAPSULE_WITNESS=off` stops all network traffic, the legacy
-anchor included.)
+That send is asynchronous and best effort: `seal()` returns without knowing
+that a witness accepted it. Pass `require_witness=True` to make the call fail
+unless a witness receipt is obtained (under `CAPSULE_WITNESS=stub`, a test
+mode, the receipt is made locally and confirms nothing). `witness=False` / `CAPSULE_WITNESS=off` stops all network
+traffic, the legacy anchor included, except that an explicit `witness=True`
+overrides the variable.
 
 ## Composing one action's whole story
 
@@ -32,7 +39,7 @@ When one action's account needs more than one part — who authorized it,
 what happened, who checked — bind them into a single capsule with slot
 wrappers, passed into `seal()`:
 
-    from capsule_evidence import seal, who, can, did, audit
+    from capsule_evidence import seal, received, who, can, did, audit
 
     capsule = seal(
         who(delegation_record),                  # identity/pedigree evidence
@@ -63,6 +70,63 @@ this is what makes `can(received(...))` byte-identical to calling
   only for a real zero-network-egress case. (The older per-capsule `anchor=` /
   `CAPSULE_ANCHOR` channel is a separate, already-off-by-default legacy path
   — leave it alone unless you specifically need it.)
+
+## Go
+
+Requires Go 1.27 or newer.
+
+```bash
+go get github.com/action-state-group/capsule-evidence/go
+```
+
+Create a signing identity with `emit.GenerateSigningIdentity()` (ML-DSA-65) or
+`emit.NewEd25519SigningIdentity(privateKey)`. `emit.Seal` computes digests,
+builds a format-4 Capsule, and signs its Producer Envelope; it does not write to
+a ledger or contact a witness. Verify the Capsule with
+`emit.VerifyCapsule(result.Payload)` (use its returned `CapsuleID` when
+verifying received bytes) and its Producer Envelope with
+`emit.VerifyEnvelopeWithKeys(capsuleID, result.Envelope, trustedKey)`; a
+supplied key resolves an ML-DSA thumbprint only, so compare the returned
+`PublicKey` against a trusted key.
+
+```go
+package example
+
+import (
+	"time"
+
+	emit "github.com/action-state-group/capsule-evidence/go"
+)
+
+func sealAction(identity emit.SigningIdentity) (emit.Result, error) {
+	return emit.Seal(emit.SealInput{
+		Capsule: emit.Input{
+			ActionID:   "order-1",
+			ActionType: emit.ActionTypeDecide,
+			Operator:   "example-org",
+			Developer:  "example-agent@1.0.0",
+			Timestamp:  time.Now(),
+			Disposition: &emit.Disposition{
+				Decision:     emit.DecisionAccept,
+				Approver:     emit.ApproverPolicy,
+				VerdictClass: emit.VerdictExecuted,
+			},
+		},
+		Payload:  map[string]any{"vendor": "example-supply", "total": "1240.19"},
+		Identity: identity,
+	})
+}
+```
+
+`emit.DigestJSON` and `emit.Seal` refuse a JSON number with a fraction or
+exponent (`1.0` included), a native non-integer value, and any integer outside
+`±(2^53 - 1)` (a native whole-number `float64(1)` digests as the integer `1`):
+pass fractional quantities as strings or integers in their smallest unit when
+you own the data, or decode with `json.Decoder.UseNumber` and pass the value
+through `emit.CanonicalizeForDigest` at an adapter boundary.
+
+See [go/README.md](go/README.md) for verification, ML-DSA key resolution,
+composition, artifact storage, and CLL integration.
 
 ## Depth
 

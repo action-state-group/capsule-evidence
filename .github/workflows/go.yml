@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "go/**"
+      - "AGENTS.md"
+      - "README.md"
       - "rust/capsule-emit-store/**"
       - "rust/capsule-emit/tests/fixtures/rust_*"
       - "docs/store/PORT-PARITY.tsv"
@@ -47,6 +49,16 @@ jobs:
           git -C .. diff --exit-code -- go/go.mod go/go.sum
       - name: Vet
         run: go vet ./...
+      - name: Staticcheck
+        # ST1005 is disabled in go/ because five capitalized error messages are
+        # shared with the other language ports (the message text, not any
+        # trailing detail):
+        # - numbers.go ("Infinity cannot appear in a digest-bearing field")
+        # - sign.go ("Producer Envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)")
+        # - sign.go ("Capsule ID must be 64 lowercase hexadecimal characters")
+        # - sign.go ("Producer Envelope signer does not match public key")
+        # - verify_keys.go ("Producer Envelope verification failed")
+        run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 -checks=inherit,-ST1005 ./...
       - name: Check artifact store conformance vectors
         run: (cd ../test-vectors/artifact-store && sha256sum -c SHA256SUMS)
 
@@ -112,6 +124,8 @@ jobs:
       # the Rust crate and docs/store, so they run again uncached.
       - name: Store tests that read files outside the module
         run: go test -count=1 -run 'TestPortParity|TestRustCrateVendorsTheSameEpistemicTypes|TestRustFoldTableIsGos' ./store
+      - name: Doc snippet tests that read files outside the module
+        run: go test -count=1 -run '^TestDocSnippetsCompileAndMatch$' .
 
   race:
     runs-on: ubuntu-latest
