@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"time"
@@ -29,20 +28,11 @@ import (
 // Dump reads a copy of the file, so it never changes the shelf: deriving a
 // chain opens a book, and opening a book with a pending record recovers it.
 func Dump(ctx context.Context, dir string) ([]byte, error) {
-	scratch, err := os.MkdirTemp("", "shelf-dump-")
+	path, cleanup, err := vacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-dump-")
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(scratch)
-	path := filepath.Join(scratch, FileName)
-	original, err := openDB(filepath.Join(dir, FileName))
-	if err != nil {
-		return nil, err
-	}
-	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, path)
-	if err := errors.Join(err, original.Close()); err != nil {
-		return nil, err
-	}
+	defer cleanup()
 	db, err := openDB(path)
 	if err != nil {
 		return nil, err

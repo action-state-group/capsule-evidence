@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -24,20 +23,11 @@ import (
 // finished stamp, in marshal's encoding. It reads a copy, as Dump does: a
 // handover opens the books whose consistency it proves.
 func HandoverJSON(ctx context.Context, dir string) ([]byte, error) {
-	scratch, err := os.MkdirTemp("", "shelf-handover-")
+	path, cleanup, err := vacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-handover-")
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(scratch)
-	path := filepath.Join(scratch, FileName)
-	original, err := openDB(filepath.Join(dir, FileName))
-	if err != nil {
-		return nil, err
-	}
-	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, path)
-	if err := errors.Join(err, original.Close()); err != nil {
-		return nil, err
-	}
+	defer cleanup()
 	e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
 	if err != nil {
 		return nil, err

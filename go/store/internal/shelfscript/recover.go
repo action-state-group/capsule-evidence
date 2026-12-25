@@ -112,28 +112,44 @@ func PlantMigration(ctx context.Context, dir string, appended int) error {
 	})
 }
 
+func vacuumCopy(ctx context.Context, src, tempParent, pattern string) (string, func(), error) {
+	scratch, err := os.MkdirTemp(tempParent, pattern)
+	if err != nil {
+		return "", func() {}, err
+	}
+	cleanup := func() { _ = os.RemoveAll(scratch) }
+	copyPath := filepath.Join(scratch, FileName)
+	original, err := openDB(src)
+	if err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, copyPath)
+	if err := errors.Join(err, original.Close()); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+	return copyPath, cleanup, nil
+}
+
 // onCopy runs act on a copy of the shelf at path, then apply on the original
 // and the copy. apply's writes are not one transaction: a plant is test
 // tooling that runs to completion, and a torn one is refused by the next
 // run (the backup is created exclusively, and the rows hit their keys).
 func onCopy(ctx context.Context, path string, act func(copyPath string) error, apply func(ctx context.Context, original, copied *sql.DB) error) error {
-	scratch, err := os.MkdirTemp(filepath.Dir(path), "plant-")
+	copyPath, cleanup, err := vacuumCopy(ctx, path, filepath.Dir(path), "plant-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(scratch)
-	copyPath := filepath.Join(scratch, FileName)
+	defer cleanup()
+	if err := act(copyPath); err != nil {
+		return err
+	}
 	original, err := openDB(path)
 	if err != nil {
 		return err
 	}
 	defer original.Close()
-	if _, err := original.ExecContext(ctx, `VACUUM INTO ?`, copyPath); err != nil {
-		return err
-	}
-	if err := act(copyPath); err != nil {
-		return err
-	}
 	copied, err := openDB(copyPath)
 	if err != nil {
 		return err
@@ -229,20 +245,11 @@ func copyFile(from, to string) error {
 // record the checkpoint already cut, not cut or queue another.
 func PlantMigrationCheckpointed(ctx context.Context, dir string) error {
 	path := filepath.Join(dir, FileName)
-	scratch, err := os.MkdirTemp(dir, "plant-")
+	copyPath, cleanup, err := vacuumCopy(ctx, path, dir, "plant-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(scratch)
-	copyPath := filepath.Join(scratch, FileName)
-	original, err := openDB(path)
-	if err != nil {
-		return err
-	}
-	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, copyPath)
-	if err := errors.Join(err, original.Close()); err != nil {
-		return err
-	}
+	defer cleanup()
 	c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
 	if err != nil {
 		return err

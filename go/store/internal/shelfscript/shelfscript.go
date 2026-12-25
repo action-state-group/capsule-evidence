@@ -423,62 +423,44 @@ func Hold(ctx context.Context, dir string) (release func() error, err error) {
 // append at `at` would seal, made on a copy of the file; only its row (and
 // the standing the same transaction writes) is copied back.
 func plantPending(ctx context.Context, path, bookID string, entry store.Entry, at time.Time) error {
-	scratch, err := os.MkdirTemp(filepath.Dir(path), "pending-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(scratch)
-	copyPath := filepath.Join(scratch, FileName)
-	db, err := openDB(path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if _, err := db.ExecContext(ctx, `VACUUM INTO ?`, copyPath); err != nil {
-		return err
-	}
-	e, err := open(ctx, copyPath, "evidencebook shelf vectors/pending", at)
-	if err != nil {
-		return err
-	}
-	if err := e.append(ctx, bookID, entry); err != nil {
-		return errors.Join(err, e.release())
-	}
-	if err := e.release(); err != nil {
-		return err
-	}
-	copied, err := openDB(copyPath)
-	if err != nil {
-		return err
-	}
-	defer copied.Close()
-	var seq int64
-	var recordID string
-	var header, capsule, envelope []byte
-	if err := copied.QueryRowContext(ctx,
-		`SELECT seq, record_id, header, capsule, envelope FROM book_records WHERE book_id = ? ORDER BY seq DESC LIMIT 1`, bookID).
-		Scan(&seq, &recordID, &header, &capsule, &envelope); err != nil {
-		return err
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, statement := range []struct {
-		sql  string
-		args []any
-	}{
-		{`INSERT INTO book_records (book_id, seq, record_id, header, capsule, envelope) VALUES (?, ?, ?, ?, ?, ?)`, []any{bookID, seq, recordID, header, capsule, envelope}},
-		{`INSERT OR IGNORE INTO shelf_logs (log_id, kind) VALUES (?, 'book')`, []any{bookID}},
-		{`INSERT OR IGNORE INTO cadence_logs (log_id) VALUES (?)`, []any{bookID}},
-		{`INSERT OR IGNORE INTO cadence_live (log_id) VALUES (?)`, []any{bookID}},
-	} {
-		if _, err := tx.ExecContext(ctx, statement.sql, statement.args...); err != nil {
+	return onCopy(ctx, path, func(copyPath string) error {
+		e, err := open(ctx, copyPath, "evidencebook shelf vectors/pending", at)
+		if err != nil {
 			return err
 		}
-	}
-	return tx.Commit()
+		if err := e.append(ctx, bookID, entry); err != nil {
+			return errors.Join(err, e.release())
+		}
+		return e.release()
+	}, func(ctx context.Context, db, copied *sql.DB) error {
+		var seq int64
+		var recordID string
+		var header, capsule, envelope []byte
+		if err := copied.QueryRowContext(ctx,
+			`SELECT seq, record_id, header, capsule, envelope FROM book_records WHERE book_id = ? ORDER BY seq DESC LIMIT 1`, bookID).
+			Scan(&seq, &recordID, &header, &capsule, &envelope); err != nil {
+			return err
+		}
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		for _, statement := range []struct {
+			sql  string
+			args []any
+		}{
+			{`INSERT INTO book_records (book_id, seq, record_id, header, capsule, envelope) VALUES (?, ?, ?, ?, ?, ?)`, []any{bookID, seq, recordID, header, capsule, envelope}},
+			{`INSERT OR IGNORE INTO shelf_logs (log_id, kind) VALUES (?, 'book')`, []any{bookID}},
+			{`INSERT OR IGNORE INTO cadence_logs (log_id) VALUES (?)`, []any{bookID}},
+			{`INSERT OR IGNORE INTO cadence_live (log_id) VALUES (?)`, []any{bookID}},
+		} {
+			if _, err := tx.ExecContext(ctx, statement.sql, statement.args...); err != nil {
+				return err
+			}
+		}
+		return tx.Commit()
+	})
 }
 
 // Script is the vector's script member: the host parameters and both
