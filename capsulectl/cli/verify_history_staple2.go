@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/hex"
 	"fmt"
 	"slices"
@@ -88,10 +89,7 @@ func card2Checks(row *cardRow, e *evidencerequest.Envelope, statements [][]byte,
 	finding := evidencerequest.CheckHistoryCard2(decoded, e.Anchor.Digest, named)
 	failed := ""
 	if finding != "" {
-		failed = card2Property[finding]
-		if failed == "" {
-			failed = "card_form"
-		}
+		failed = cmp.Or(card2Property[finding], "card_form")
 	}
 	// A finding is the first check that failed, so the rows the library
 	// reached before it passed and those after it were not run.

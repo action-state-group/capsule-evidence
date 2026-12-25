@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -885,11 +886,7 @@ func whyLine(w Wording, key string, why []string) string {
 func AskText(w Wording, a Ask) string {
 	lines := []string{a.Tag, a.Question, a.Facts, a.Terms}
 	if len(a.Why) > 0 {
-		key := a.WhyKey
-		if key == "" {
-			key = "card.why.label"
-		}
-		lines = append(lines, whyLine(w, key, a.Why))
+		lines = append(lines, whyLine(w, cmp.Or(a.WhyKey, "card.why.label"), a.Why))
 	}
 	if a.GoodToKnow != "" {
 		lines = append(lines, w.Line("card.good_to_know.label", V{"text": a.GoodToKnow}))

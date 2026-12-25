@@ -8,6 +8,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -155,10 +156,7 @@ type countersignerDirectory struct {
 // verifyCountersignatures) is verified as countersign/v1, the only type this
 // path handles.
 func CountersignSigningInput(over string, signer, statement interface{}, entryType string) ([]byte, error) {
-	if entryType == "" {
-		entryType = CountersignAPI
-	}
-	return canonical.JCS(map[string]interface{}{"over": over, "signer": signer, "statement": statement, "type": entryType})
+	return canonical.JCS(map[string]interface{}{"over": over, "signer": signer, "statement": statement, "type": cmp.Or(entryType, CountersignAPI)})
 }
 
 // jsonValue re-decodes v as a generic JSON value with json.Number, the form

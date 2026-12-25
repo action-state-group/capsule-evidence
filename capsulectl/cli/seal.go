@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
@@ -163,10 +164,7 @@ func jsonDecode(in string, err error) (string, bool) {
 	case errors.As(err, &syntax):
 		return fmt.Sprintf("%s is not valid JSON: the syntax breaks at byte %d", in, syntax.Offset), false
 	case errors.As(err, &typed):
-		field := typed.Field
-		if field == "" {
-			field = "(the top level)"
-		}
+		field := cmp.Or(typed.Field, "(the top level)")
 		// typed.Value can carry the value itself ("number 4111..."): only
 		// its first word, the JSON kind, is ever shown.
 		kind := "another type"

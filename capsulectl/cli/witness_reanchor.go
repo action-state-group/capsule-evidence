@@ -244,11 +244,7 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 				next.Attempts++
 				return true, store.CommitWitness(ctx, row.Attempts, next)
 			}
-			status := refusal.status
-			if status == "" {
-				status = "unknown"
-			}
-			return false, markReanchor(ctx, store, row, markNotReanchored, "the witness refused the re-anchor (HTTP "+status+")")
+			return false, markReanchor(ctx, store, row, markNotReanchored, "the witness refused the re-anchor (HTTP "+cmp.Or(refusal.status, "unknown")+")")
 		case e != nil:
 			return false, nil
 		}

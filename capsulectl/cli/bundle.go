@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -139,9 +140,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	if options.ClosureDepth < 0 {
 		options.ClosureDepth = 2
 	}
-	if options.Payloads == "" {
-		options.Payloads = "selected"
-	}
+	options.Payloads = cmp.Or(options.Payloads, "selected")
 	if options.Payloads != "all" && options.Payloads != "selected" && options.Payloads != "none" {
 		return nil, InputError("--payloads must be all, selected, or none")
 	}
@@ -559,9 +558,7 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string
 	}
 	record["nonce"] = hex.EncodeToString(nonce)
 	operator := p.Operator
-	if operator == "" {
-		operator = "capsulectl"
-	}
+	operator = cmp.Or(operator, "capsulectl")
 	raw, err := json.Marshal(map[string]interface{}{
 		"spec_version": "capsule-seal-request/v1",
 		"capsule": map[string]interface{}{
@@ -851,10 +848,7 @@ func bundleCommands() []*cobra.Command {
 					return errors.New("permalink fragment did not round-trip")
 				}
 				base, _ := c.Flags().GetString("base-url")
-				if base == "" {
-					base = DefaultBundleURL
-				}
-				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(base, "#")+"#"+fragment)
+				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(cmp.Or(base, DefaultBundleURL), "#")+"#"+fragment)
 				return err
 			}
 			if htmlPath != "" && pageErr == nil {
