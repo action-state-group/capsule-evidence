@@ -550,7 +550,7 @@ func mergeARDFile(path string, entry map[string]any) error {
 	if pointers, failures := directoryPointers(alone); len(failures) > 0 || !hasPointer(pointers, entry) {
 		return InputError(fmt.Sprintf("the entry would not read back as a commitment entry (%v): nothing is written", failures))
 	}
-	return writeFileAtomic(path, out)
+	return writeFileAtomic(path, out, 0o644)
 }
 
 // mergeA2ACard writes the commitment extension entry into the card file's
@@ -585,12 +585,12 @@ func mergeA2ACard(path string, entry map[string]any) error {
 	if pointers, failures := a2aPointers(out); len(failures) > 0 || len(pointers) != 1 {
 		return InputError(fmt.Sprintf("%s would not read back as a commitment extension (%v): nothing is written", path, failures))
 	}
-	return writeFileAtomic(path, out)
+	return writeFileAtomic(path, out, 0o644)
 }
 
 // writeFileAtomic writes beside the target and renames over it, so a reader
-// of the seller's ard.json never sees half a file.
-func writeFileAtomic(path string, data []byte) error {
+// never sees half a file.
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, ".capsulectl-*")
 	if err != nil {
@@ -604,7 +604,7 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(f.Name(), 0o644); err != nil {
+	if err := os.Chmod(f.Name(), mode); err != nil {
 		return err
 	}
 	return os.Rename(f.Name(), path)
