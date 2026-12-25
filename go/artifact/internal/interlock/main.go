@@ -97,53 +97,43 @@ func readJSON(path string, v any) error {
 }
 
 func openStore(format, target, namespace string, keys []ed25519.PublicKey, options []artifact.Option) (artifact.Store, func(), error) {
-	switch format {
-	case "jsonl":
+	if format == "jsonl" {
 		store, err := jsonlstore.New(target, namespace, keys, options...)
 		return store, func() {}, err
+	}
+	var driver, dsn string
+	var ctor func(*sql.DB) (artifact.Store, error)
+	switch format {
 	case "sqlite":
-		uri := (&url.URL{Scheme: "file", Path: target, RawQuery: "mode=rwc"}).String()
-		db, err := sql.Open("sqlite", uri)
-		if err != nil {
-			return nil, nil, err
+		driver = "sqlite"
+		dsn = (&url.URL{Scheme: "file", Path: target, RawQuery: "mode=rwc"}).String()
+		ctor = func(db *sql.DB) (artifact.Store, error) {
+			db.SetMaxOpenConns(1)
+			if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
+				return nil, err
+			}
+			return sqlitestore.New(db, namespace, keys, options...)
 		}
-		db.SetMaxOpenConns(1)
-		if _, err := db.Exec("PRAGMA foreign_keys=ON"); err != nil {
-			_ = db.Close()
-			return nil, nil, err
-		}
-		store, err := sqlitestore.New(db, namespace, keys, options...)
-		if err != nil {
-			_ = db.Close()
-			return nil, nil, err
-		}
-		return store, func() { _ = db.Close() }, nil
 	case "mysql":
 		addr, database, _ := strings.Cut(target, "/")
-		db, err := sql.Open("mysql", fmt.Sprintf("root@tcp(%s)/%s", addr, database))
-		if err != nil {
-			return nil, nil, err
-		}
-		store, err := mysqlstore.New(db, namespace, keys, options...)
-		if err != nil {
-			_ = db.Close()
-			return nil, nil, err
-		}
-		return store, func() { _ = db.Close() }, nil
+		driver, dsn = "mysql", fmt.Sprintf("root@tcp(%s)/%s", addr, database)
+		ctor = func(db *sql.DB) (artifact.Store, error) { return mysqlstore.New(db, namespace, keys, options...) }
 	case "postgres":
-		db, err := sql.Open("pgx", "postgres://postgres@"+target+"?sslmode=disable")
-		if err != nil {
-			return nil, nil, err
-		}
-		store, err := postgresstore.New(db, namespace, keys, options...)
-		if err != nil {
-			_ = db.Close()
-			return nil, nil, err
-		}
-		return store, func() { _ = db.Close() }, nil
+		driver, dsn = "pgx", "postgres://postgres@"+target+"?sslmode=disable"
+		ctor = func(db *sql.DB) (artifact.Store, error) { return postgresstore.New(db, namespace, keys, options...) }
 	default:
 		return nil, nil, fmt.Errorf("unknown format %q", format)
 	}
+	db, err := sql.Open(driver, dsn)
+	if err != nil {
+		return nil, nil, err
+	}
+	store, err := ctor(db)
+	if err != nil {
+		_ = db.Close()
+		return nil, nil, err
+	}
+	return store, func() { _ = db.Close() }, nil
 }
 
 func stepID(v *vectors, s step) (string, error) {
