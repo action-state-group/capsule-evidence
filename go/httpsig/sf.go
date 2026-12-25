@@ -88,6 +88,7 @@ func (p *sfParser) skipOWS() {
 func ParseDictionary(s string) ([]Member, error) {
 	p := &sfParser{s: strings.Trim(s, " ")}
 	var out []Member
+	var idx map[string]int
 	for !p.eof() {
 		key, err := p.key()
 		if err != nil {
@@ -115,13 +116,27 @@ func ParseDictionary(s string) ([]Member, error) {
 			}
 			m.Item = &Item{Val: true, Params: params}
 		}
-		replaced := false
-		for j := range out {
-			if out[j].Key == key {
-				out[j], replaced = m, true
+		if idx == nil {
+			replaced := false
+			for j := range out {
+				if out[j].Key == key {
+					out[j], replaced = m, true
+					break
+				}
 			}
-		}
-		if !replaced {
+			if !replaced {
+				out = append(out, m)
+				if len(out) > 8 {
+					idx = make(map[string]int, len(out)*2)
+					for j := range out {
+						idx[out[j].Key] = j
+					}
+				}
+			}
+		} else if j, ok := idx[key]; ok {
+			out[j] = m
+		} else {
+			idx[key] = len(out)
 			out = append(out, m)
 		}
 		p.skipOWS()
@@ -185,6 +200,7 @@ func (p *sfParser) item() (Item, error) {
 
 func (p *sfParser) params() ([]Param, error) {
 	var out []Param
+	var idx map[string]int
 	for p.peek() == ';' {
 		p.i++
 		p.skipSP()
@@ -199,13 +215,27 @@ func (p *sfParser) params() ([]Param, error) {
 				return nil, err
 			}
 		}
-		replaced := false
-		for j := range out {
-			if out[j].Key == k {
-				out[j].Val, replaced = v, true
+		if idx == nil {
+			replaced := false
+			for j := range out {
+				if out[j].Key == k {
+					out[j].Val, replaced = v, true
+					break
+				}
 			}
-		}
-		if !replaced {
+			if !replaced {
+				out = append(out, Param{Key: k, Val: v})
+				if len(out) > 8 {
+					idx = make(map[string]int, len(out)*2)
+					for j := range out {
+						idx[out[j].Key] = j
+					}
+				}
+			}
+		} else if j, ok := idx[k]; ok {
+			out[j].Val = v
+		} else {
+			idx[k] = len(out)
 			out = append(out, Param{Key: k, Val: v})
 		}
 	}
@@ -234,24 +264,21 @@ func (p *sfParser) bare() (any, error) {
 		return n, err
 	case c == '"':
 		p.i++
-		var b strings.Builder
+		start := p.i
 		for !p.eof() {
 			c := p.s[p.i]
-			p.i++
-			switch {
-			case c == '\\':
-				if p.eof() || (p.s[p.i] != '"' && p.s[p.i] != '\\') {
-					return nil, errors.New("bad escape in string")
-				}
-				b.WriteByte(p.s[p.i])
+			if c == '"' {
+				out := p.s[start:p.i]
 				p.i++
-			case c == '"':
-				return b.String(), nil
-			case c < 0x20 || c > 0x7e:
-				return nil, errors.New("non-ASCII or control character in string")
-			default:
-				b.WriteByte(c)
+				return out, nil
 			}
+			if c == '\\' {
+				return p.unescapeString(start)
+			}
+			if c < 0x20 || c > 0x7e {
+				return nil, errors.New("non-ASCII or control character in string")
+			}
+			p.i++
 		}
 		return nil, errors.New("unterminated string")
 	case c == ':':
@@ -297,62 +324,113 @@ func (p *sfParser) bare() (any, error) {
 	return nil, fmt.Errorf("unexpected %q at %d", c, p.i)
 }
 
+func (p *sfParser) unescapeString(start int) (string, error) {
+	var b strings.Builder
+	b.WriteString(p.s[start:p.i])
+	for !p.eof() {
+		c := p.s[p.i]
+		p.i++
+		switch {
+		case c == '\\':
+			if p.eof() || (p.s[p.i] != '"' && p.s[p.i] != '\\') {
+				return "", errors.New("bad escape in string")
+			}
+			b.WriteByte(p.s[p.i])
+			p.i++
+		case c == '"':
+			return b.String(), nil
+		case c < 0x20 || c > 0x7e:
+			return "", errors.New("non-ASCII or control character in string")
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return "", errors.New("unterminated string")
+}
+
 // SerializeInnerList writes an Inner List with its parameters (RFC 8941
 // §4.1.1.1), as RFC 9421 §2.3 writes @signature-params.
 func SerializeInnerList(items []Item, params []Param) (string, error) {
-	var b strings.Builder
-	b.WriteByte('(')
-	for i, it := range items {
-		if i > 0 {
-			b.WriteByte(' ')
-		}
-		s, err := SerializeBare(it.Val)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(s)
-		if err := writeParams(&b, it.Params); err != nil {
-			return "", err
-		}
+	var buf [256]byte
+	out, err := appendInnerList(buf[:0], items, params)
+	if err != nil {
+		return "", err
 	}
-	b.WriteByte(')')
-	err := writeParams(&b, params)
-	return b.String(), err
+	return string(out), nil
 }
 
-func writeParams(b *strings.Builder, params []Param) error {
+func appendInnerList(dst []byte, items []Item, params []Param) ([]byte, error) {
+	dst = append(dst, '(')
+	for i, it := range items {
+		if i > 0 {
+			dst = append(dst, ' ')
+		}
+		var err error
+		if dst, err = appendBare(dst, it.Val); err != nil {
+			return nil, err
+		}
+		if dst, err = appendParams(dst, it.Params); err != nil {
+			return nil, err
+		}
+	}
+	dst = append(dst, ')')
+	return appendParams(dst, params)
+}
+
+func appendParams(dst []byte, params []Param) ([]byte, error) {
 	for _, p := range params {
-		b.WriteByte(';')
-		b.WriteString(p.Key)
+		dst = append(dst, ';')
+		dst = append(dst, p.Key...)
 		if v, ok := p.Val.(bool); ok && v {
 			continue
 		}
-		s, err := SerializeBare(p.Val)
-		if err != nil {
-			return err
+		dst = append(dst, '=')
+		var err error
+		if dst, err = appendBare(dst, p.Val); err != nil {
+			return nil, err
 		}
-		b.WriteByte('=')
-		b.WriteString(s)
 	}
-	return nil
+	return dst, nil
+}
+
+func appendBare(dst []byte, v any) ([]byte, error) {
+	switch t := v.(type) {
+	case int64:
+		return strconv.AppendInt(dst, t, 10), nil
+	case string:
+		dst = append(dst, '"')
+		if !strings.ContainsAny(t, `\"`) {
+			dst = append(dst, t...)
+			return append(dst, '"'), nil
+		}
+		for i := range len(t) {
+			if c := t[i]; c == '\\' || c == '"' {
+				dst = append(dst, '\\')
+			}
+			dst = append(dst, t[i])
+		}
+		return append(dst, '"'), nil
+	case Token:
+		return append(dst, t...), nil
+	case []byte:
+		dst = append(dst, ':')
+		dst = base64.StdEncoding.AppendEncode(dst, t)
+		return append(dst, ':'), nil
+	case bool:
+		if t {
+			return append(dst, '?', '1'), nil
+		}
+		return append(dst, '?', '0'), nil
+	}
+	return nil, fmt.Errorf("cannot serialize %T", v)
 }
 
 // SerializeBare writes one bare item (RFC 8941 §4.1.3.1).
 func SerializeBare(v any) (string, error) {
-	switch t := v.(type) {
-	case int64:
-		return strconv.FormatInt(t, 10), nil
-	case string:
-		return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(t) + `"`, nil
-	case Token:
-		return string(t), nil
-	case []byte:
-		return ":" + base64.StdEncoding.EncodeToString(t) + ":", nil
-	case bool:
-		if t {
-			return "?1", nil
-		}
-		return "?0", nil
+	var buf [128]byte
+	out, err := appendBare(buf[:0], v)
+	if err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("cannot serialize %T", v)
+	return string(out), nil
 }

@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +64,11 @@ func TargetURI(u *url.URL) string {
 // ContentDigest is the Content-Digest field value of body.
 func ContentDigest(body []byte) string {
 	sum := sha256.Sum256(body)
-	return "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
+	var buf [len("sha-256=::") + 44]byte
+	out := append(buf[:0], "sha-256=:"...)
+	out = base64.StdEncoding.AppendEncode(out, sum[:])
+	out = append(out, ':')
+	return string(out)
 }
 
 // Sign sets the signature headers on a request about to be sent. body is the
@@ -77,14 +80,38 @@ func Sign(req *http.Request, body []byte, key ed25519.PrivateKey, created time.T
 		req.Header.Set("Content-Digest", digest)
 	}
 	pub := key.Public().(ed25519.PublicKey)
-	params := fmt.Sprintf(`%s;created=%s;keyid="%s";alg="ed25519"`, components, strconv.FormatInt(created.Unix(), 10), hex.EncodeToString(pub))
-	base := fmt.Sprintf("\"@method\": %s\n\"@target-uri\": %s\n", req.Method, TargetURI(req.URL))
+	var sigInputBuf [256]byte
+	sigInput := append(sigInputBuf[:0], Label+"="...)
+	paramsStart := len(sigInput)
+	sigInput = append(sigInput, components...)
+	sigInput = append(sigInput, ";created="...)
+	sigInput = strconv.AppendInt(sigInput, created.Unix(), 10)
+	sigInput = append(sigInput, `;keyid="`...)
+	sigInput = hex.AppendEncode(sigInput, pub)
+	sigInput = append(sigInput, `";alg="ed25519"`...)
+	params := sigInput[paramsStart:]
+
+	var baseBuf [512]byte
+	base := baseBuf[:0]
+	base = append(base, `"@method": `...)
+	base = append(base, req.Method...)
+	base = append(base, "\n\"@target-uri\": "...)
+	base = append(base, TargetURI(req.URL)...)
+	base = append(base, '\n')
 	if digest != "" {
-		base += fmt.Sprintf("\"content-digest\": %s\n", digest)
+		base = append(base, `"content-digest": `...)
+		base = append(base, digest...)
+		base = append(base, '\n')
 	}
-	base += `"@signature-params": ` + params
-	req.Header.Set("Signature-Input", Label+"="+params)
-	req.Header.Set("Signature", Label+"=:"+base64.StdEncoding.EncodeToString(ed25519.Sign(key, []byte(base)))+":")
+	base = append(base, `"@signature-params": `...)
+	base = append(base, params...)
+
+	req.Header.Set("Signature-Input", string(sigInput))
+	var sigBuf [128]byte
+	sigVal := append(sigBuf[:0], Label+"=:"...)
+	sigVal = base64.StdEncoding.AppendEncode(sigVal, ed25519.Sign(key, base))
+	sigVal = append(sigVal, ':')
+	req.Header.Set("Signature", string(sigVal))
 }
 
 // Signature is what a verified signature says.
@@ -132,18 +159,40 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 	if err = checkDigest(digest, body); err != nil {
 		return Signature{}, err
 	}
-	values := map[string]string{"@method": method, "@target-uri": targetURI, "content-digest": digest}
-	var base strings.Builder
-	var covered []string
+	const (
+		seenMethod uint8 = 1 << iota
+		seenTargetURI
+		seenDigest
+		allComponents = seenMethod | seenTargetURI | seenDigest
+	)
+	var buf [512]byte
+	base := buf[:0]
+	var seen uint8
 	for _, c := range input.Inner {
 		name, ok := c.Val.(string)
-		if _, known := values[name]; !ok || !known || len(c.Params) > 0 || slices.Contains(covered, name) {
+		var bit uint8
+		var val string
+		if ok && len(c.Params) == 0 {
+			switch name {
+			case "@method":
+				bit, val = seenMethod, method
+			case "@target-uri":
+				bit, val = seenTargetURI, targetURI
+			case "content-digest":
+				bit, val = seenDigest, digest
+			}
+		}
+		if bit == 0 || seen&bit != 0 {
 			return Signature{}, notVerified("it covers something other than @method, @target-uri and content-digest, each once")
 		}
-		covered = append(covered, name)
-		fmt.Fprintf(&base, "\"%s\": %s\n", name, values[name])
+		seen |= bit
+		base = append(base, '"')
+		base = append(base, name...)
+		base = append(base, `": `...)
+		base = append(base, val...)
+		base = append(base, '\n')
 	}
-	if len(covered) != len(values) {
+	if seen != allComponents {
 		return Signature{}, notVerified("it does not cover all of @method, @target-uri and content-digest")
 	}
 
@@ -165,18 +214,20 @@ func Verify(method, targetURI string, header http.Header, body []byte) (Signatur
 	}
 	keyID, _ := input.Param("keyid")
 	out.KeyID, _ = keyID.(string)
-	public, err := hex.DecodeString(out.KeyID)
-	if err != nil || len(public) != ed25519.PublicKeySize || out.KeyID != hex.EncodeToString(public) {
+	var public [ed25519.PublicKeySize]byte
+	if !decodeLowerHex32(out.KeyID, &public) {
 		return Signature{}, notVerified("keyid is not an Ed25519 public key in lowercase hex")
 	}
-	params, err := SerializeInnerList(input.Inner, input.Params)
+	base = append(base, `"@signature-params": `...)
+	base, err = appendInnerList(base, input.Inner, input.Params)
 	if err != nil {
 		return Signature{}, notVerified("Signature-Input cannot be serialized")
 	}
-	base.WriteString(`"@signature-params": ` + params)
-	if !ed25519.Verify(public, []byte(base.String()), sig) {
+	if !ed25519.Verify(public[:], base, sig) {
 		return Signature{}, notVerified("the signature is not by keyid over this method, URI and body")
 	}
+	// Avoid retaining the full Signature-Input header via the zero-alloc parser slice.
+	out.KeyID = strings.Clone(out.KeyID)
 	return out, nil
 }
 
@@ -186,6 +237,32 @@ const httpOWS = " \t"
 
 func headerField(header http.Header, name string) string {
 	return strings.Trim(strings.Join(header.Values(name), ", "), httpOWS)
+}
+
+func fromLowerHex(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	default:
+		return 0, false
+	}
+}
+
+func decodeLowerHex32(s string, dst *[ed25519.PublicKeySize]byte) bool {
+	if len(s) != ed25519.PublicKeySize*2 {
+		return false
+	}
+	for i := range ed25519.PublicKeySize {
+		hi, ok1 := fromLowerHex(s[2*i])
+		lo, ok2 := fromLowerHex(s[2*i+1])
+		if !ok1 || !ok2 {
+			return false
+		}
+		dst[i] = hi<<4 | lo
+	}
+	return true
 }
 
 // member is the Label member of a Dictionary field.
