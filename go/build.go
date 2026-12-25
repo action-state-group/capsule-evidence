@@ -111,7 +111,7 @@ func Build(input Input) (BuiltPayload, error) {
 
 	capsuleID, err := canonical.ComputeCapsuleID(payload)
 	if err != nil {
-		return BuiltPayload{}, fmt.Errorf("compute capsule id: %w", err)
+		return BuiltPayload{}, fmt.Errorf("compute capsule id: %w", withFloatRemedy(err))
 	}
 	payload["capsule_id"] = capsuleID
 	class1 := verifyClass1(payload)

@@ -301,11 +301,11 @@
     },
     {
       "name": "seal_float_payload",
-      "error": "digest agent input: canonicalize JSON digest input: float at : §5.1 forbids floating-point values in digest-bearing fields"
+      "error": "digest agent input: canonicalize JSON digest input: float at $.x: §5.1 forbids floating-point values in digest-bearing fields; send a decimal value as a string"
     },
     {
       "name": "seal_unsafe_integer_output",
-      "error": "digest agent output: canonicalize JSON digest input: unsafe integer at : outside ±9007199254740991 (§5.1)"
+      "error": "digest agent output: canonicalize JSON digest input: unsafe integer at $.n: outside ±9007199254740991 (§5.1)"
     },
     {
       "name": "witnessed_without_corroboration",
@@ -397,7 +397,7 @@
     },
     {
       "name": "reference_log_coordinates_float",
-      "error": "compute capsule id: float at : §5.1 forbids floating-point values in digest-bearing fields"
+      "error": "compute capsule id: float at $.references[0].log_coordinates.x: §5.1 forbids floating-point values in digest-bearing fields; send a decimal value as a string"
     },
     {
       "name": "extension_twice",

@@ -146,8 +146,23 @@ impl std::error::Error for EnvelopeError {}
 /// before this function sees it.
 pub fn digest_json<T: serde::Serialize + ?Sized>(value: &T) -> Result<String, ProduceError> {
     let decoded = marshal_digest_value(value)?;
-    canonical::json_digest(&decoded)
-        .map_err(|e| ProduceError::invalid(format!("canonicalize JSON digest input: {e}")))
+    canonical::json_digest(&decoded).map_err(|e| {
+        ProduceError::invalid(format!(
+            "canonicalize JSON digest input: {}",
+            with_float_remedy(&e)
+        ))
+    })
+}
+
+/// A canonicalization error's text, with what the caller can do about a
+/// refused float.
+pub(super) fn with_float_remedy(error: &canonical::CanonicalError) -> String {
+    match error {
+        canonical::CanonicalError::Float(_) => {
+            format!("{error}; send a decimal value as a string")
+        }
+        _ => error.to_string(),
+    }
 }
 
 fn marshal_digest_value<T: serde::Serialize + ?Sized>(value: &T) -> Result<Value, ProduceError> {
