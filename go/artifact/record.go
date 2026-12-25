@@ -257,6 +257,8 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 				stored = [][]byte{a.Content}
 			} else if validTombstone(a) {
 				keyNotHeld = string(a.State)
+			} else {
+				return fmt.Errorf("%w: %s has invalid retention state", ErrInvalid, producerKeyName)
 			}
 		}
 	}
