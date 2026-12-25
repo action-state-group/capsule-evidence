@@ -221,18 +221,11 @@ func (b *Book) subjectsForLocked(ctx context.Context, h Header) ([]subjectOf, er
 		query += " OR root_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(cited)), ",") + ")"
 	}
 	rows, err := b.index_.db.QueryContext(ctx, query, args...)
+	found, err := queryRows(rows, err, func(rows *sql.Rows) (ids [2]string, err error) {
+		err = rows.Scan(&ids[0], &ids[1])
+		return ids, err
+	})
 	if err != nil {
-		return nil, err
-	}
-	var found [][2]string
-	for rows.Next() {
-		var ids [2]string
-		if err := rows.Scan(&ids[0], &ids[1]); err != nil {
-			return nil, errors.Join(err, rows.Close())
-		}
-		found = append(found, ids)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	var out []subjectOf

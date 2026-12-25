@@ -175,17 +175,14 @@ func (x *SQLiteIndex) StateDigest(ctx context.Context) (string, error) {
 		"SELECT source_seq, ordinal, link_type, target, '', '', '', '' FROM links ORDER BY source_seq, ordinal",
 	} {
 		rows, err := x.db.QueryContext(ctx, query)
-		if err != nil {
-			return "", err
-		}
-		for rows.Next() {
+		if err := forEachRow(rows, err, func(rows *sql.Rows) error {
 			var a, b, c, d, e, f, g, h string
 			if err := rows.Scan(&a, &b, &c, &d, &e, &f, &g, &h); err != nil {
-				return "", errors.Join(err, rows.Close())
+				return err
 			}
 			fmt.Fprintf(hash, "%q|%q|%q|%q|%q|%q|%q|%q\n", a, b, c, d, e, f, g, h)
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return nil
+		}); err != nil {
 			return "", err
 		}
 	}

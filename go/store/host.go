@@ -287,20 +287,15 @@ func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTi
 		return HostTickResult{DueNext: due}, nil
 	}
 	rows, err := h.db.QueryContext(ctx, `SELECT key_id, log_id, size, statement FROM host_heads ORDER BY key_id, log_id`)
-	if err != nil {
-		return HostTickResult{}, err
-	}
-	var heads []hostLeafRow
-	for rows.Next() {
-		var r hostLeafRow
+	heads, err := queryRows(rows, err, func(rows *sql.Rows) (r hostLeafRow, err error) {
 		var st []byte
-		if err := rows.Scan(&r.KeyID, &r.LogID, &r.Size, &st); err != nil {
-			return HostTickResult{}, errors.Join(err, rows.Close())
+		if err = rows.Scan(&r.KeyID, &r.LogID, &r.Size, &st); err != nil {
+			return r, err
 		}
 		r.Statement = base64.RawURLEncoding.EncodeToString(st)
-		heads = append(heads, r)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return r, nil
+	})
+	if err != nil {
 		return HostTickResult{}, err
 	}
 	if len(heads) == 0 {
@@ -542,23 +537,16 @@ func (h *StampHost) MemberProofs(ctx context.Context, keyID, logID string, after
 	if err != nil || len(cps) == 0 {
 		return nil, err
 	}
-	rows, err := h.db.QueryContext(ctx, `SELECT tick, tick_salt, seed, entry_seq, leaves FROM host_ticks WHERE tick > ? AND entry_seq > 0 ORDER BY tick`, afterTick)
-	if err != nil {
-		return nil, err
-	}
 	type stored struct {
 		tick, seq                uint64
 		tickSalt, seed, leavesJS string
 	}
-	var ticks []stored
-	for rows.Next() {
-		var s stored
-		if err := rows.Scan(&s.tick, &s.tickSalt, &s.seed, &s.seq, &s.leavesJS); err != nil {
-			return nil, errors.Join(err, rows.Close())
-		}
-		ticks = append(ticks, s)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	rows, err := h.db.QueryContext(ctx, `SELECT tick, tick_salt, seed, entry_seq, leaves FROM host_ticks WHERE tick > ? AND entry_seq > 0 ORDER BY tick`, afterTick)
+	ticks, err := queryRows(rows, err, func(rows *sql.Rows) (s stored, err error) {
+		err = rows.Scan(&s.tick, &s.tickSalt, &s.seed, &s.seq, &s.leavesJS)
+		return s, err
+	})
+	if err != nil {
 		return nil, err
 	}
 	var out []HostMemberProof
@@ -629,27 +617,22 @@ type receiptedCheckpoint struct {
 
 func (h *StampHost) receiptedCheckpoints(ctx context.Context) ([]receiptedCheckpoint, error) {
 	rows, err := h.db.QueryContext(ctx, `SELECT statement, receipt FROM host_checkpoints WHERE receipt IS NOT NULL ORDER BY size`)
-	if err != nil {
-		return nil, err
-	}
-	var out []receiptedCheckpoint
-	for rows.Next() {
+	return queryRows(rows, err, func(rows *sql.Rows) (receiptedCheckpoint, error) {
 		var st []byte
 		var enc string
 		if err := rows.Scan(&st, &enc); err != nil {
-			return nil, errors.Join(err, rows.Close())
+			return receiptedCheckpoint{}, err
 		}
 		cp, err := checkpointFromStatement(st)
 		if err != nil {
-			return nil, errors.Join(err, rows.Close())
+			return receiptedCheckpoint{}, err
 		}
 		var r WitnessReceipt
 		if err := json.Unmarshal([]byte(enc), &r); err != nil {
-			return nil, errors.Join(fmt.Errorf("%w: host receipt: %v", ErrCorrupt, err), rows.Close())
+			return receiptedCheckpoint{}, fmt.Errorf("%w: host receipt: %v", ErrCorrupt, err)
 		}
-		out = append(out, receiptedCheckpoint{cp: cp, receipt: r})
-	}
-	return out, errors.Join(rows.Err(), rows.Close())
+		return receiptedCheckpoint{cp: cp, receipt: r}, nil
+	})
 }
 
 // TickBeforeHead is the newest host tick cut before the host took a head of
