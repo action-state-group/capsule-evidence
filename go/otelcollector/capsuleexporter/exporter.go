@@ -274,7 +274,11 @@ func (e *capsuleExporter) run(sink io.WriteCloser) {
 		e.counts.sealed.Add(1)
 	}
 	if err := sink.Close(); err != nil {
-		e.closeErr = fmt.Errorf("close output_path: %w", err)
+		if e.atomic {
+			e.closeErr = err
+		} else {
+			e.closeErr = fmt.Errorf("close output_path: %w", err)
+		}
 	}
 }
 

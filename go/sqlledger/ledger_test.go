@@ -4,6 +4,7 @@ package sqlledger
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -470,6 +471,108 @@ func TestRecordFromLineRefusesWhatIsNotASignedLine(t *testing.T) {
 	assert.NotContains(t, string(record.Capsule), `"key_id"`)
 }
 
+func TestRecordFromLineRejectsMalformedAndAmbiguousJSON(t *testing.T) {
+	cases := []struct {
+		name string
+		line []byte
+	}{
+		{"null capsule_id", []byte(`{"capsule_id":null,"signature":"aa"}`)},
+		{"empty capsule_id", []byte(`{"capsule_id":"","signature":"aa"}`)},
+		{"non-string capsule_id", []byte(`{"capsule_id":123,"signature":"aa"}`)},
+		{"null signature", []byte(`{"capsule_id":"abc","signature":null}`)},
+		{"empty signature", []byte(`{"capsule_id":"abc","signature":""}`)},
+		{"non-string signature", []byte(`{"capsule_id":"abc","signature":123}`)},
+		{"null key_id", []byte(`{"capsule_id":"abc","signature":"aa","key_id":null}`)},
+		{"empty key_id", []byte(`{"capsule_id":"abc","signature":"aa","key_id":""}`)},
+		{"non-string key_id", []byte(`{"capsule_id":"abc","signature":"aa","key_id":123}`)},
+		{"duplicate capsule_id", []byte(`{"capsule_id":"abc","capsule_id":"def","signature":"aa"}`)},
+		{"duplicate signature", []byte(`{"capsule_id":"abc","signature":"aa","signature":"bb"}`)},
+		{"escaped duplicate capsule_id", []byte(`{"capsule_id":"abc","\u0063apsule_id":"def","signature":"aa"}`)},
+		{"nested duplicate key", []byte(`{"capsule_id":"abc","signature":"aa","nested":{"a":1,"a":2}}`)},
+		{"deep nested escaped duplicate key", []byte(`{"capsule_id":"abc","signature":"aa","nested":[{"a":1,"\u0061":2}]}`)},
+		{"lone surrogate in key_id", []byte(`{"capsule_id":"abc","signature":"aa","key_id":"\ud800"}`)},
+		{"uppercase lone surrogate in key_id", []byte(`{"capsule_id":"abc","signature":"aa","key_id":"\uD800"}`)},
+		{"lone surrogate in signature", []byte(`{"capsule_id":"abc","signature":"\ud800"}`)},
+		{"lone high surrogate in nested field", []byte(`{"capsule_id":"abc","signature":"aa","nested":{"k":"\ud800"}}`)},
+		{"lone low surrogate in nested field", []byte(`{"capsule_id":"abc","signature":"aa","nested":{"k":"\udc00"}}`)},
+		{"paired high surrogates", []byte(`{"capsule_id":"abc","signature":"aa","nested":{"k":"\ud800\ud800"}}`)},
+		{"lone surrogate in key name", []byte(`{"capsule_id":"abc","signature":"aa","\ud800":1}`)},
+		{"invalid utf8 in value", []byte("{\"capsule_id\":\"abc\",\"signature\":\"aa\",\"x\":\"\xff\"}")},
+		{"invalid utf8 in key", []byte("{\"capsule_id\":\"abc\",\"signature\":\"aa\",\"\xff\":1}")},
+		{"invalid utf8 trailing", []byte("{\"capsule_id\":\"abc\",\"signature\":\"aa\"}\xff")},
+		{"cesu8 surrogate bytes", []byte("{\"capsule_id\":\"abc\",\"signature\":\"aa\",\"x\":\"\xed\xa0\x80\"}")},
+		{"top-level null", []byte(`null`)},
+		{"top-level array", []byte(`[]`)},
+		{"trailing empty object", []byte(`{}{}`)},
+		{"trailing object after valid line", []byte(`{"capsule_id":"abc","signature":"aa"}{}`)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := RecordFromLine(tc.line)
+			require.ErrorIs(t, err, artifact.ErrInvalid)
+		})
+	}
+}
+
+func TestRecordFromLineMatchesLegacyBytesOnValidLines(t *testing.T) {
+	legacy := func(line []byte) (artifact.Record, error) {
+		var members map[string]json.RawMessage
+		if err := json.Unmarshal(line, &members); err != nil {
+			return artifact.Record{}, err
+		}
+		var id, signature string
+		if err := json.Unmarshal(members["capsule_id"], &id); err != nil {
+			return artifact.Record{}, err
+		}
+		if err := json.Unmarshal(members["signature"], &signature); err != nil {
+			return artifact.Record{}, err
+		}
+		envelope, err := hex.DecodeString(signature)
+		if err != nil || len(envelope) == 0 {
+			return artifact.Record{}, errors.New("bad hex")
+		}
+		delete(members, "signature")
+		delete(members, "key_id")
+		var capsule bytes.Buffer
+		encoder := json.NewEncoder(&capsule)
+		encoder.SetEscapeHTML(false)
+		if err := encoder.Encode(members); err != nil {
+			return artifact.Record{}, err
+		}
+		return artifact.Record{
+			CapsuleID:        id,
+			Capsule:          bytes.TrimSuffix(capsule.Bytes(), []byte("\n")),
+			ProducerEnvelope: envelope,
+		}, nil
+	}
+
+	lines := []struct {
+		name string
+		line []byte
+	}{
+		{"signed capsule", signedLine(t, "a/1")},
+		{"html chars", []byte(`{"capsule_id":"abc","signature":"aa","s":"<a>&b","a\u003cb":"x"}`)},
+		{"raw u2028 u2029", []byte("{\"capsule_id\":\"abc\",\"signature\":\"aa\",\"s\":\"a\u2028b\u2029c\"}")},
+		{"escaped u2028 u2029", []byte(`{"capsule_id":"abc","signature":"aa","s":"a\u2028b\u2029c"}`)},
+		{"unicode and surrogate pair", []byte(`{"capsule_id":"abc","signature":"aa","s":"héllo 世界 \ud83d\ude00"}`)},
+		{"nested objects and whitespace", []byte(`{ "capsule_id" : "abc" , "signature" : "aa" , "key_id" : "deadbeef" , "n" : { "z" : 1 , "a" : [ 0 , -0 , 1.0 , 1e5 , 123456789012345678901234567890 ] } }`)},
+		{"absent key_id", []byte(`{"capsule_id":"abc","signature":"0102","body":{"k":"v"}}`)},
+		{"present key_id", []byte(`{"capsule_id":"abc","signature":"0102","key_id":"abcd","body":{"k":"v"}}`)},
+		{"escaped signature", []byte(`{"capsule_id":"abc","signature":"\u0061\u0061"}`)},
+	}
+	for _, tc := range lines {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := legacy(tc.line)
+			require.NoError(t, err)
+			got, err := RecordFromLine(tc.line)
+			require.NoError(t, err)
+			assert.Equal(t, want.CapsuleID, got.CapsuleID)
+			assert.Equal(t, want.Capsule, got.Capsule)
+			assert.Equal(t, want.ProducerEnvelope, got.ProducerEnvelope)
+		})
+	}
+}
+
 func TestAWrongSignatureIsRefusedAndWritesNothing(t *testing.T) {
 	ledger := open(t, filepath.Join(t.TempDir(), "led"))
 	record := capsuleRecord(t, "a/1")
@@ -593,4 +696,29 @@ func TestHoldsEntriesIsFalseForAFileWithoutTheTableAndErrorsOnANonDatabase(t *te
 	require.NoError(t, os.WriteFile(junk, []byte("not a database, long enough to look like a header......................"), 0o600))
 	_, err = holdsEntries(junk)
 	require.Error(t, err)
+}
+
+func TestAppendPanicRollsBackTransaction(t *testing.T) {
+	ledger := open(t, filepath.Join(t.TempDir(), "led"))
+	realNow := ledger.now
+	panickingRecord := entry("panic")
+	ledger.now = func() time.Time { panic("clock failure") }
+
+	var recovered any
+	func() {
+		defer func() { recovered = recover() }()
+		_, _ = ledger.Append(t.Context(), panickingRecord)
+	}()
+	require.Equal(t, "clock failure", recovered)
+
+	ledger.now = realNow
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+
+	got, err := ledger.Append(ctx, entry("after"))
+	require.NoError(t, err)
+	assert.Equal(t, Appended{Seq: 1, Inserted: true}, got)
+	assert.Equal(t, uint64(1), count(t, ledger))
+	_, err = ledger.Get(t.Context(), panickingRecord.CapsuleID)
+	assert.ErrorIs(t, err, artifact.ErrNotFound)
 }

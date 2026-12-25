@@ -36,12 +36,13 @@ type Config struct {
 // silently admit nothing).
 func (c *Config) Validate() error {
 	var errs []error
-	for name, value := range map[string]string{
-		"operator": c.Operator, "developer": c.Developer,
-		"signing_key_file": c.SigningKeyFile,
+	for _, field := range []struct{ name, value string }{
+		{"operator", c.Operator},
+		{"developer", c.Developer},
+		{"signing_key_file", c.SigningKeyFile},
 	} {
-		if strings.TrimSpace(value) == "" {
-			errs = append(errs, fmt.Errorf("%s is required", name))
+		if strings.TrimSpace(field.value) == "" {
+			errs = append(errs, fmt.Errorf("%s is required", field.name))
 		}
 	}
 	// Both would leave a state where one sink holds a record the other lacks.

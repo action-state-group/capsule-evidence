@@ -8,11 +8,14 @@ import (
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"math"
 	"regexp"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
@@ -82,7 +85,10 @@ func verifySigned(line []byte, keys [][]byte) (string, []byte, error) {
 		Signature string `json:"signature"`
 		KeyID     string `json:"key_id"`
 	}
-	if err := json.Unmarshal(line, &local); err != nil {
+	// emit.VerifyCapsule already rejected raw invalid UTF-8; AllowInvalidUTF8
+	// preserves decoding escaped lone surrogates to U+FFFD while jsonv2 keeps
+	// exact-case field matching and duplicate-key rejection.
+	if err := jsonv2.Unmarshal(line, &local, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return "", nil, err
 	}
 	if local.CapsuleID != *class1.CapsuleID {
@@ -165,12 +171,18 @@ func RecordBlockProblems(line []byte) (present bool, problems []string) {
 // says the record carries the member; decoded is false when its value is not
 // decodable JSON.
 func recordBlock(line []byte) (block any, present, decoded bool) {
+	if !utf8.Valid(line) {
+		return nil, false, false
+	}
 	// Members are matched by their exact names, as the verifier matches them,
 	// not case-insensitively as encoding/json matches struct fields.
+	// AllowInvalidUTF8 preserves decoding escaped lone surrogates to U+FFFD
+	// (matching verifySigned) while jsonv2 rejects duplicate object names at
+	// every depth.
 	raw := json.RawMessage(line)
 	for _, key := range []string{"model_attestation", "compute_attestation", BlockKey} {
 		var object map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &object); err != nil {
+		if err := jsonv2.Unmarshal(raw, &object, jsontext.AllowInvalidUTF8(true)); err != nil {
 			return nil, false, false
 		}
 		if raw, present = object[key]; !present {
