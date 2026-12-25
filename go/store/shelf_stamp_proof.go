@@ -11,8 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
 // StampProof shows that a holder's shelf log carries a fact of one of its
@@ -97,26 +95,11 @@ func VerifyStampProof(p StampProof) (VerifiedStampProof, error) {
 	if err := json.Unmarshal(p.Inclusion.Proof, &wire); err != nil {
 		return bad("the inclusion proof: %v", err)
 	}
-	decode := func(values []string) ([][]byte, bool) {
-		out := make([][]byte, len(values))
-		for i, v := range values {
-			b, err := decodeRecordID(v)
-			if err != nil {
-				return nil, false
-			}
-			out[i] = b
-		}
-		return out, true
-	}
-	witness, ok1 := decode(wire.Witness)
-	left, ok2 := decode(wire.PeaksLeft)
-	right, ok3 := decode(wire.PeaksRight)
-	root, err := decodeRecordID(shelf.Root)
-	if !ok1 || !ok2 || !ok3 || err != nil {
+	root, proof, ok := decodeInclusionProof(wire, shelf.Root)
+	if !ok {
 		return bad("the inclusion proof is not hex digests")
 	}
 	entry := sha256.Sum256(p.Fact)
-	proof := mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: witness, PeaksLeft: left, PeaksRight: right}
 	if !verifyInclusionAnyFormat(root, shelf.TreeSize, p.Inclusion.Seq-1, entry[:], proof) {
 		return bad("the fact's entry is not included under the shelf checkpoint")
 	}

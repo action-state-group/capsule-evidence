@@ -814,23 +814,12 @@ func verifyCLLConsistency(older, newer Checkpoint, evidence ConsistencyEvidence)
 	if evidence.Kind != "cll-mmr-consistency" || json.Unmarshal(evidence.Proof, &wire) != nil {
 		return fmt.Errorf("%w: consistency evidence is not a CLL proof", ErrInvalid)
 	}
-	decode := func(values []string) ([][]byte, error) {
-		out := make([][]byte, len(values))
-		for i, v := range values {
-			b, err := decodeRecordID(v)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = b
-		}
-		return out, nil
-	}
-	oldPeaks, err1 := decode(wire.OldPeaks)
-	newPeaks, err2 := decode(wire.NewPeaks)
+	oldPeaks, err1 := decodeRecordIDs(wire.OldPeaks)
+	newPeaks, err2 := decodeRecordIDs(wire.NewPeaks)
 	witness := make([][][]byte, len(wire.Witness))
 	var err3 error
 	for i, path := range wire.Witness {
-		if witness[i], err3 = decode(path); err3 != nil {
+		if witness[i], err3 = decodeRecordIDs(path); err3 != nil {
 			break
 		}
 	}

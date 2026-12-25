@@ -148,6 +148,29 @@ func verifyHostChain(covered Checkpoint, chain *HostChain) (host []byte, finding
 	return hostRaw, "", ""
 }
 
+func decodeRecordIDs(values []string) ([][]byte, error) {
+	out := make([][]byte, len(values))
+	for i, v := range values {
+		b, err := decodeRecordID(v)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = b
+	}
+	return out, nil
+}
+
+func decodeInclusionProof(wire MMRInclusion, rootHex string) ([]byte, mmr.InclusionProof, bool) {
+	w, err1 := decodeRecordIDs(wire.Witness)
+	l, err2 := decodeRecordIDs(wire.PeaksLeft)
+	r, err3 := decodeRecordIDs(wire.PeaksRight)
+	root, err4 := decodeRecordID(rootHex)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
+		return nil, mmr.InclusionProof{}, false
+	}
+	return root, mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: w, PeaksLeft: l, PeaksRight: r}, true
+}
+
 // verifyInclusionJSON checks a CLL MMR inclusion proof of value at the
 // zero-based leaf index under cp.
 func verifyInclusionJSON(cp Checkpoint, index uint64, value []byte, proof json.RawMessage) bool {
@@ -155,25 +178,8 @@ func verifyInclusionJSON(cp Checkpoint, index uint64, value []byte, proof json.R
 	if json.Unmarshal(proof, &wire) != nil || wire.Size != cp.TreeSize || wire.LeafIndex != index {
 		return false
 	}
-	decode := func(values []string) ([][]byte, bool) {
-		out := make([][]byte, len(values))
-		for i, v := range values {
-			b, err := decodeRecordID(v)
-			if err != nil {
-				return nil, false
-			}
-			out[i] = b
-		}
-		return out, true
-	}
-	w, ok1 := decode(wire.Witness)
-	l, ok2 := decode(wire.PeaksLeft)
-	r, ok3 := decode(wire.PeaksRight)
-	root, err := decodeRecordID(cp.Root)
-	if !ok1 || !ok2 || !ok3 || err != nil {
-		return false
-	}
-	return verifyInclusionAnyFormat(root, cp.TreeSize, index, value, mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: w, PeaksLeft: l, PeaksRight: r})
+	root, p, ok := decodeInclusionProof(wire, cp.Root)
+	return ok && verifyInclusionAnyFormat(root, cp.TreeSize, index, value, p)
 }
 
 // UnmarshalJSON reads a host chain strictly (HLW §3): exactly the declared
