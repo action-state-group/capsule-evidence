@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -320,10 +321,7 @@ func runCheckPlugin(ctx context.Context, pin ProfileRulesChecker, input []byte) 
 	case ctx.Err() == context.DeadlineExceeded:
 		return withRaw(fail(checkTimeout, "the check plugin did not answer within "+timeout.String()))
 	case runErr != nil:
-		why := strings.TrimSpace(stderr.buf.String())
-		if why == "" {
-			why = runErr.Error()
-		}
+		why := cmp.Or(strings.TrimSpace(stderr.buf.String()), runErr.Error())
 		return withRaw(fail(checkCrashed, "the check plugin failed: "+firstLine(why)))
 	case stdout.overflow:
 		return withRaw(fail(checkNonconforming, fmt.Sprintf("the check plugin's answer is over %d bytes", checkMaxOutput)))
@@ -455,13 +453,7 @@ func requireCheckOperator(c *cobra.Command, p Profile, verb string) (operator, d
 func checkOperator(c *cobra.Command, p Profile) (operator, developer string) {
 	operator, _ = c.Flags().GetString("operator")
 	developer, _ = c.Flags().GetString("developer")
-	if operator == "" {
-		operator = p.Operator
-	}
-	if developer == "" {
-		developer = "capsulectl"
-	}
-	return operator, developer
+	return cmp.Or(operator, p.Operator), cmp.Or(developer, "capsulectl")
 }
 
 func newRecordActionCommand() *cobra.Command {

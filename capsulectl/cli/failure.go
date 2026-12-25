@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -94,11 +95,7 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) {
 		set("error_class", shape.class)
 	}
 	set("requirement", cause)
-	reason := BuiltinWording().Line("say.error.cause."+cause, nil)
-	if reason == "" {
-		reason = BuiltinWording().Line("say.error.other", nil)
-	}
-	set("reason", reason)
+	set("reason", cmp.Or(BuiltinWording().Line("say.error.cause."+cause, nil), BuiltinWording().Line("say.error.other", nil)))
 	set("retryable", shape.retryable)
 	actions := []any{}
 	for _, a := range hintActions(err) {
@@ -160,9 +157,7 @@ func FailureResult(err error) map[string]any {
 // pins a rules checker or check plugin, named by its executable's base name.
 // The record layer never decides may_proceed, so none is set here.
 func localPolicy(name string) map[string]any {
-	if name == "" {
-		name = inheritedProfile()
-	}
+	name = cmp.Or(name, inheritedProfile())
 	if name == "" {
 		return nil
 	}

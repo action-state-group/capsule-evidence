@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strconv"
@@ -77,10 +78,7 @@ func rawFlags(c *cobra.Command, args []string) (profile string, html, help bool)
 		fs.AddFlag(clone)
 	})
 	_ = fs.Parse(args)
-	if profile == "" {
-		profile = inheritedProfile()
-	}
-	return profile, html, help
+	return cmp.Or(profile, inheritedProfile()), html, help
 }
 
 // selectedProfileName is the profile c's raw command line selects.

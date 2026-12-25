@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -912,14 +913,7 @@ func pluginShort(info pluginInfo) string {
 	return "subcommands: " + strings.Join(info.Subcommands, ", ")
 }
 
-func FirstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
+func FirstNonEmpty(values ...string) string { return cmp.Or(values...) }
 
 // pluginGroup is the `plugin` command group: `plugin ls` lists the
 // discovered launchers, and `plugin install` and `plugin remove` manage the

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/x509"
@@ -334,12 +335,8 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 		return publishPlan{}, InputError("the checkpoint key " + in.CheckpointKey + " is not the key the card's checkpoints are signed by (" + cardCheckpointKey + "): leave --checkpoint-key out, and check the profile's checkpoint.signing")
 	}
 	in.CheckpointKey = cardCheckpointKey
-	if in.NodeID == "" {
-		in.NodeID = keyID
-	}
-	if in.Endpoint == "" {
-		in.Endpoint = "book:" + stream
-	}
+	in.NodeID = cmp.Or(in.NodeID, keyID)
+	in.Endpoint = cmp.Or(in.Endpoint, "book:"+stream)
 	if err := checkPublishInput(in); err != nil {
 		return publishPlan{}, err
 	}
