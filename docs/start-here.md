@@ -22,13 +22,16 @@ capsule = seal(
     effect={"type": "write_order", "status": "dispatched"},
 )
 
-print(capsule.capsule_id, capsule.signature)   # sealed and signed; witnessed once you name a witness
+print(capsule.capsule_id)   # sealed locally; witnessing is best effort
+print("signed" if capsule.signature else "not signed")
 ```
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install capsule-evidence
 ```
+
+To see record, ask, verify and show on one order between two agents, ending on a local page, run [examples/five_minute](../examples/five_minute/).
 
 ## 3. Or zero code changes
 
