@@ -243,26 +243,18 @@ func (s *Shelf) receiveProof(ctx context.Context, profile ReceiveProfile, p Stam
 				changes.forked[d] = true
 			}
 		}
-		rows, err := tx.QueryContext(ctx,
-			`SELECT shelf_checkpoint_sha256, book_checkpoint FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND size = ? ORDER BY received_at, shelf_checkpoint_sha256`,
-			sender, v.Fact.LogID, v.Fact.Size)
-		if err != nil {
-			return err
-		}
 		type held struct {
 			shelf string
 			book  []byte
 		}
-		var same []held
-		for rows.Next() {
-			var h held
-			if err := rows.Scan(&h.shelf, &h.book); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			same = append(same, h)
-		}
-		if err := firstErr(rows.Err(), rows.Close()); err != nil {
+		rows, err := tx.QueryContext(ctx,
+			`SELECT shelf_checkpoint_sha256, book_checkpoint FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND size = ? ORDER BY received_at, shelf_checkpoint_sha256`,
+			sender, v.Fact.LogID, v.Fact.Size)
+		same, err := queryRows(rows, err, func(rows *sql.Rows) (h held, err error) {
+			err = rows.Scan(&h.shelf, &h.book)
+			return h, err
+		})
+		if err != nil {
 			return err
 		}
 		for _, h := range same {

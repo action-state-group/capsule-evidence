@@ -658,23 +658,41 @@ type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func queryColumn[T any](ctx context.Context, q queryer, query string, args ...any) ([]T, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
+func forEachRow(rows *sql.Rows, err error, scan func(*sql.Rows) error) error {
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := scan(rows); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+	}
+	return errors.Join(rows.Err(), rows.Close())
+}
+
+func queryRows[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
+	var out []T
+	err = forEachRow(rows, err, func(rows *sql.Rows) error {
+		v, err := scan(rows)
+		if err != nil {
+			return err
+		}
+		out = append(out, v)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	var out []T
-	for rows.Next() {
-		var v T
-		if err := rows.Scan(&v); err != nil {
-			return nil, errors.Join(err, rows.Close())
-		}
-		out = append(out, v)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, err
-	}
 	return out, nil
+}
+
+func queryColumn[T any](ctx context.Context, q queryer, query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	return queryRows(rows, err, func(rows *sql.Rows) (v T, err error) {
+		err = rows.Scan(&v)
+		return v, err
+	})
 }
 
 func tombstoned(ctx context.Context, q queryer, digest string) (bool, error) {
@@ -696,19 +714,6 @@ func (r receivedRow) record() ReceivedRecord {
 
 const receivedColumns = `digest, sender_key, log_id, position, prev, deal_id, offer`
 
-func scanReceived(rows *sql.Rows) ([]receivedRow, error) {
-	defer rows.Close()
-	var out []receivedRow
-	for rows.Next() {
-		var r receivedRow
-		if err := rows.Scan(&r.digest, &r.sender, &r.log, &r.position, &r.prev, &r.deal, &r.offer); err != nil {
-			return nil, err
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
 // offerPlan is what making room for an offer does: the offers the profile
 // said were answered, which leave the offer bounds, and the unanswered ones
 // to drop, oldest first.
@@ -729,25 +734,18 @@ func planOfferRoom(ctx context.Context, q queryer, profile ReceiveProfile, b Rec
 	if size > b.MaxOfferBytesPerSender || size > b.MaxOfferBytes {
 		return offerPlan{}, fmt.Errorf("%w: an offer of %d bytes, over the store's offer bound", ErrOverLimit, size), nil
 	}
-	rows, err := q.QueryContext(ctx, `SELECT `+receivedColumns+`, length(record) FROM shelf_received WHERE offer = 1 ORDER BY received_at, rowid`)
-	if err != nil {
-		return offerPlan{}, nil, err
-	}
 	type held struct {
 		row  receivedRow
 		size int64
 		gone bool
 	}
-	var offers []*held
-	for rows.Next() {
+	rows, err := q.QueryContext(ctx, `SELECT `+receivedColumns+`, length(record) FROM shelf_received WHERE offer = 1 ORDER BY received_at, rowid`)
+	offers, err := queryRows(rows, err, func(rows *sql.Rows) (*held, error) {
 		h := &held{}
-		if err := rows.Scan(&h.row.digest, &h.row.sender, &h.row.log, &h.row.position, &h.row.prev, &h.row.deal, &h.row.offer, &h.size); err != nil {
-			_ = rows.Close()
-			return offerPlan{}, nil, err
-		}
-		offers = append(offers, h)
-	}
-	if err := firstErr(rows.Err(), rows.Close()); err != nil {
+		err := rows.Scan(&h.row.digest, &h.row.sender, &h.row.log, &h.row.position, &h.row.prev, &h.row.deal, &h.row.offer, &h.size)
+		return h, err
+	})
+	if err != nil {
 		return offerPlan{}, nil, err
 	}
 	var plan offerPlan
@@ -819,27 +817,15 @@ func vacate(ctx context.Context, tx *sql.Tx, rows []receivedRow, offers bool, bo
 		}
 	}
 	for k, position := range lowest {
-		sizes, err := tx.QueryContext(ctx, `SELECT DISTINCT size FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ?`, k.sender, k.log, proofRecomputed)
+		sizes, err := queryColumn[uint64](ctx, tx, `SELECT DISTINCT size FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ?`, k.sender, k.log, proofRecomputed)
 		if err != nil {
 			return err
 		}
-		var reset []uint64
-		for sizes.Next() {
-			var size uint64
-			if err := sizes.Scan(&size); err != nil {
-				_ = sizes.Close()
-				return err
-			}
+		for _, size := range sizes {
 			if leaves, _ := mmr.LeafCount(size); leaves >= position {
-				reset = append(reset, size)
-			}
-		}
-		if err := firstErr(sizes.Err(), sizes.Close()); err != nil {
-			return err
-		}
-		for _, size := range reset {
-			if _, err := tx.ExecContext(ctx, `UPDATE shelf_received_proofs SET verified = ? WHERE sender_key = ? AND log_id = ? AND size = ?`, proofUnchecked, k.sender, k.log, size); err != nil {
-				return err
+				if _, err := tx.ExecContext(ctx, `UPDATE shelf_received_proofs SET verified = ? WHERE sender_key = ? AND log_id = ? AND size = ?`, proofUnchecked, k.sender, k.log, size); err != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -897,10 +883,10 @@ func snapshotPrefix(ctx context.Context, db *sql.DB, k logKey) (receivedPrefixSt
 // at the next position names).
 func receivedPrefix(ctx context.Context, q queryer, k logKey) (receivedPrefixState, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+receivedColumns+` FROM shelf_received WHERE sender_key = ? AND log_id = ? ORDER BY position, digest`, k.sender, k.log)
-	if err != nil {
-		return receivedPrefixState{}, err
-	}
-	held, err := scanReceived(rows)
+	held, err := queryRows(rows, err, func(rows *sql.Rows) (r receivedRow, err error) {
+		err = rows.Scan(&r.digest, &r.sender, &r.log, &r.position, &r.prev, &r.deal, &r.offer)
+		return r, err
+	})
 	if err != nil {
 		return receivedPrefixState{}, err
 	}
@@ -967,20 +953,16 @@ func forkEvidence(ctx context.Context, tx *sql.Tx, r ReceivedRecord) ([]heldFork
 	for _, c := range checks {
 		// The records that claim a digest at c.position: those held there,
 		// and those at the next position, by the predecessor they name.
+		var found *heldFork
 		rows, err := tx.QueryContext(ctx,
 			`SELECT digest, prev, position, deal_id, record FROM shelf_received WHERE sender_key = ? AND log_id = ? AND position IN (?, ?) ORDER BY position, digest`,
 			r.SenderKey, r.LogID, c.position, c.position+1)
-		if err != nil {
-			return nil, err
-		}
-		var found *heldFork
-		for rows.Next() {
+		err = forEachRow(rows, err, func(rows *sql.Rows) error {
 			var digest, prev, deal string
 			var position uint64
 			var b []byte
 			if err := rows.Scan(&digest, &prev, &position, &deal, &b); err != nil {
-				_ = rows.Close()
-				return nil, err
+				return err
 			}
 			claimed := digest
 			if position == c.position+1 {
@@ -989,8 +971,9 @@ func forkEvidence(ctx context.Context, tx *sql.Tx, r ReceivedRecord) ([]heldFork
 			if claimed != c.digest && found == nil {
 				found = &heldFork{position: c.position, held: b, deal: deal}
 			}
-		}
-		if err := firstErr(rows.Err(), rows.Close()); err != nil {
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 		if found == nil {
@@ -1067,24 +1050,16 @@ const (
 // grants coverage, one whose root they do not is kept as evidence and its
 // deals reported forked.
 func checkHeldProofs(ctx context.Context, tx *sql.Tx, k logKey, p receivedPrefixState, now string, changes changeSet) error {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT size, book_checkpoint FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ? ORDER BY size`, k.sender, k.log, proofUnchecked)
-	if err != nil {
-		return err
-	}
 	type held struct {
 		size uint64
 		cp   []byte
 	}
-	var proofs []held
-	for rows.Next() {
-		var h held
-		if err := rows.Scan(&h.size, &h.cp); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		proofs = append(proofs, h)
-	}
-	if err := firstErr(rows.Err(), rows.Close()); err != nil {
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT size, book_checkpoint FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ? ORDER BY size`, k.sender, k.log, proofUnchecked)
+	proofs, err := queryRows(rows, err, func(rows *sql.Rows) (h held, err error) {
+		err = rows.Scan(&h.size, &h.cp)
+		return h, err
+	})
+	if err != nil {
 		return err
 	}
 	for _, h := range proofs {
@@ -1258,28 +1233,19 @@ func (s *Shelf) Forget(ctx context.Context, dealID string, now time.Time, settle
 	deletedAt := s.receiveNow()
 	var deleted []string
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT `+receivedColumns+`, received_at FROM shelf_received WHERE deal_id = ? AND received_at <= ? ORDER BY digest`, dealID, cutoff)
-		if err != nil {
-			return err
-		}
 		type row struct {
 			receivedRow
 			at string
 		}
-		var all []row
-		var gone []receivedRow
-		for rows.Next() {
-			var r row
-			if err := rows.Scan(&r.digest, &r.sender, &r.log, &r.position, &r.prev, &r.deal, &r.offer, &r.at); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			all = append(all, r)
-			gone = append(gone, r.receivedRow)
-		}
-		if err := firstErr(rows.Err(), rows.Close()); err != nil {
+		rows, err := tx.QueryContext(ctx, `SELECT `+receivedColumns+`, received_at FROM shelf_received WHERE deal_id = ? AND received_at <= ? ORDER BY digest`, dealID, cutoff)
+		all, err := queryRows(rows, err, func(rows *sql.Rows) (r row, err error) {
+			err = rows.Scan(&r.digest, &r.sender, &r.log, &r.position, &r.prev, &r.deal, &r.offer, &r.at)
+			return r, err
+		})
+		if err != nil {
 			return err
 		}
+		gone := make([]receivedRow, 0, len(all))
 		for _, r := range all {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO shelf_received_tombstones (digest, sender_key, received_at, deleted_at) VALUES (?, ?, ?, ?)`, r.digest, r.sender, r.at, deletedAt); err != nil {
 				return err
@@ -1288,6 +1254,7 @@ func (s *Shelf) Forget(ctx context.Context, dealID string, now time.Time, settle
 				return err
 			}
 			deleted = append(deleted, r.digest)
+			gone = append(gone, r.receivedRow)
 		}
 		return vacate(ctx, tx, gone, false, ReceiveBounds{})
 	})
@@ -1312,21 +1279,14 @@ func (s *Shelf) Evidence(ctx context.Context) ([]Evidence, error) {
 		return nil, err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT kind, a, b, noted_at FROM shelf_evidence ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Evidence
-	for rows.Next() {
-		var e Evidence
+	return queryRows(rows, err, func(rows *sql.Rows) (e Evidence, err error) {
 		var at string
-		if err := rows.Scan(&e.Kind, &e.A, &e.B, &at); err != nil {
-			return nil, err
+		if err = rows.Scan(&e.Kind, &e.A, &e.B, &at); err != nil {
+			return e, err
 		}
 		if e.NotedAt, err = time.Parse(receivedTimeFormat, at); err != nil {
-			return nil, fmt.Errorf("%w: evidence time: %v", ErrCorrupt, err)
+			return e, fmt.Errorf("%w: evidence time: %v", ErrCorrupt, err)
 		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
+		return e, nil
+	})
 }

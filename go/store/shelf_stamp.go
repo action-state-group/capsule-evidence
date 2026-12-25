@@ -802,41 +802,35 @@ func (s *Shelf) Openings(ctx context.Context, bookID string, audience Audience) 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT entry_seq, kind, doc, link_opening, status_opening FROM shelf_entries WHERE book_id = ? AND kind IN (?, ?) ORDER BY entry_seq`,
 		bookID, FactKindBook, FactKindJournal)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []AudienceFact
-	for rows.Next() {
+	return queryRows(rows, err, func(rows *sql.Rows) (AudienceFact, error) {
 		var seq uint64
 		var kind string
 		var doc, lo, so []byte
 		if err := rows.Scan(&seq, &kind, &doc, &lo, &so); err != nil {
-			return nil, err
+			return AudienceFact{}, err
 		}
 		link, status, err := OpeningsFor(kind, audience)
 		if err != nil {
-			return nil, err
+			return AudienceFact{}, err
 		}
 		f := AudienceFact{EntrySeq: seq}
 		if err := json.Unmarshal(doc, &f.Fact); err != nil {
-			return nil, fmt.Errorf("%w: stored fact %d: %v", ErrCorrupt, seq, err)
+			return AudienceFact{}, fmt.Errorf("%w: stored fact %d: %v", ErrCorrupt, seq, err)
 		}
 		if link {
 			f.LinkOpening = &FactOpening{}
 			if err := json.Unmarshal(lo, f.LinkOpening); err != nil {
-				return nil, fmt.Errorf("%w: stored link opening %d: %v", ErrCorrupt, seq, err)
+				return AudienceFact{}, fmt.Errorf("%w: stored link opening %d: %v", ErrCorrupt, seq, err)
 			}
 		}
 		if status {
 			f.StatusOpening = &FactOpening{}
 			if err := json.Unmarshal(so, f.StatusOpening); err != nil {
-				return nil, fmt.Errorf("%w: stored status opening %d: %v", ErrCorrupt, seq, err)
+				return AudienceFact{}, fmt.Errorf("%w: stored status opening %d: %v", ErrCorrupt, seq, err)
 			}
 		}
-		out = append(out, f)
-	}
-	return out, rows.Err()
+		return f, nil
+	})
 }
 
 // ExistingJournal is the shelf's journal when the shelf has one, nil

@@ -123,25 +123,17 @@ func (c *Cadence) tieLocked(ctx context.Context, bookID, logID string, genesis [
 // statement, in witness URL and then key id order.
 func (c *Cadence) receiptsLocked(ctx context.Context, statement []byte) ([]WitnessReceipt, error) {
 	digest := digestBytes(statement)
-	rows, err := c.shelf.db.QueryContext(ctx, `SELECT receipt FROM shelf_receipts WHERE checkpoint_sha256 = ? ORDER BY witness_id, key_id`, digest)
+	raws, err := queryColumn[string](ctx, c.shelf.db, `SELECT receipt FROM shelf_receipts WHERE checkpoint_sha256 = ? ORDER BY witness_id, key_id`, digest)
 	if err != nil {
 		return nil, err
 	}
-	out := []WitnessReceipt{}
-	for rows.Next() {
-		var raw string
-		var r WitnessReceipt
-		if err := rows.Scan(&raw); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(raw), &r); err != nil {
-			rows.Close()
+	out := make([]WitnessReceipt, len(raws))
+	for i, raw := range raws {
+		if err := json.Unmarshal([]byte(raw), &out[i]); err != nil {
 			return nil, fmt.Errorf("%w: a stored receipt of checkpoint %s: %v", ErrCorrupt, digest, err)
 		}
-		out = append(out, r)
 	}
-	return out, errors.Join(rows.Err(), rows.Close())
+	return out, nil
 }
 
 // verifyTie checks a genesis fact's tie (§2.7) against the handover's
