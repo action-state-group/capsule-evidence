@@ -83,8 +83,9 @@ capsule = seal(
 # and, for a SQL ledger, its key
 # (CAPSULE_WITNESS_DIRECTORY); anchor
 # is a legacy opt-in.
-print(capsule.capsule_id,
-      capsule.signature[:64] + "...")
+print(capsule.capsule_id)
+print("signed" if capsule.signature
+      else "not signed")
 ```
 
 Run it in a new directory with `CAPSULE_LEDGER` unset: each `seal()` then appends the capsule to the ledger directory `./capsule-ledger/` there (an existing `./ledger.jsonl` is [handled below](#verify)). Look at it, then check it with the independent verifier, which checks that each record's `capsule_id` matches its contents; it does not show that the action itself happened.

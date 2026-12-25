@@ -20,6 +20,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Releases are built for macOS on Apple silicon and Linux on amd64 and arm64.
 
+Intel Macs and Windows are not planned.
+
 ## Set up
 
 Two keys and a `--log store` profile, which keeps its own log:

@@ -22,7 +22,8 @@ capsule = seal(
     effect={"type": "write_order", "status": "dispatched"},
 )
 
-print(capsule.capsule_id, capsule.signature)   # sealed and signed; witnessed once you name a witness
+print(capsule.capsule_id)   # sealed; witnessed once you name a witness
+print("signed" if capsule.signature else "not signed")
 ```
 
 ```bash
