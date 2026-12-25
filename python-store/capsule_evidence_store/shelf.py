@@ -369,13 +369,14 @@ class SqliteSubstrate(CLLSubstrate):
         # The book, not the runner, decides when to checkpoint: any pending
         # entry is due the moment the book asks.
         self._runner = CheckpointRunner(backend, _RunnerSigner(checkpoint_key), log_id, witness_ids=tuple(witness_ids),
-                                        cadence_entries=1, cadence_age=timedelta(hours=1), scan_limit=MAX_SCAN_LIMIT)
+                                        cadence_entries=1, cadence_age=timedelta(hours=1), scan_limit=MAX_SCAN_LIMIT,
+                                        leaf_format=core.LEAF_FORMAT_CLL02)  # the leaf this substrate serves
         # Indexes pending entries into the log's MMR and never checkpoints (its
         # cadence is never due, and it has no witnesses), so checkpoint_whole
         # cuts one checkpoint over a batch longer than one runner scan.
         self._indexer = CheckpointRunner(backend, _RunnerSigner(checkpoint_key), log_id, witness_ids=(),
                                          cadence_entries=2**64 - 1, cadence_age=timedelta.max,
-                                         scan_limit=MAX_SCAN_LIMIT)
+                                         scan_limit=MAX_SCAN_LIMIT, leaf_format=core.LEAF_FORMAT_CLL02)
         self._sync()
         self._latest = self._stored_checkpoint()
 

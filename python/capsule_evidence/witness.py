@@ -671,6 +671,7 @@ def _get_state(ledger_path: str, signer: _signing.Signer | None = None) -> _Witn
     it is resolved here, against this same ``ledger_path``, with that same
     precedence."""
     from cll.checkpoint import MmrLedger
+    from cll.checkpoint.core import LEAF_FORMAT_CLL02
 
     key = _resolve_key(ledger_path)
     with _state_lock:
@@ -678,7 +679,9 @@ def _get_state(ledger_path: str, signer: _signing.Signer | None = None) -> _Witn
         if state is None:
             resolved_signer = signer if signer is not None else _signing.resolve_signer(ledger_path)
             state = _WitnessState(
-                mmr=MmrLedger(_JsonlLogSource(ledger_path)),
+                # Named: the ledger readers rebuild with this leaf, and cll
+                # 0.20.0 defaults a new log to another.
+                mmr=MmrLedger(_JsonlLogSource(ledger_path), leaf_format=LEAF_FORMAT_CLL02),
                 signer=_PersistedCheckpointSigner(resolved_signer),
                 log_id=_public_log_id(key),
                 ledger_path=ledger_path,

@@ -85,7 +85,7 @@ def _mesh_ledger(tmp_path, *, padding=True, cose=True, extra_after_checkpoint=Fa
 
     key = tmp_path / "node-key.pem"
     signer = LocalKeypairSigner(key)
-    mmr = MmrLedger(_MemoryLog())
+    mmr = MmrLedger(_MemoryLog(), leaf_format="cll-02")
     checkpoints = []
     for n, line in enumerate(lines, 1):
         mmr.append({"capsule_id": line["capsule_id"]})
@@ -660,7 +660,7 @@ def test_a_checkpoint_cose_that_states_other_fields_is_refused(tmp_path, change)
     rows = [json.loads(x) for x in (d / "checkpoints.jsonl").read_text().splitlines()]
     newest = max(rows, key=lambda r: r["mmr_size"])
     prev = min(rows, key=lambda r: r["mmr_size"])
-    mmr = MmrLedger(_MemoryLog())
+    mmr = MmrLedger(_MemoryLog(), leaf_format="cll-02")
     for line in (d / "capsules.jsonl").read_text().splitlines():
         mmr.append({"capsule_id": json.loads(line)["capsule_id"]})
     signer = LocalKeypairSigner(key)

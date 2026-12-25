@@ -51,6 +51,6 @@ ledger.append_to_ledger({"kind": ledger.WITNESS_BACKFILL_KIND, "v": 1, "capsule_
 ledger.append_to_ledger({"capsule_id": digest({"padding": 1}), "record_type": "padding"}, path)
 seal({"n": 3}, action="fixture-c", operator="acme", anchor=False, witness=False, ledger=path, signer=signer)
 
-mmr = MmrLedger(witness._JsonlLogSource(str(path)))
+mmr = MmrLedger(witness._JsonlLogSource(str(path)), leaf_format="cll-02")
 mmr.sync()
 print(json.dumps({"leaves": mmr.leaf_count(), "size": mmr.size(), "root": mmr.root().hex()}))
