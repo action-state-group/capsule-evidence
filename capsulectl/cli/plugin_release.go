@@ -426,20 +426,11 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 	if err != nil {
 		return result, err
 	}
-	root, err := installRoot(home, true)
+	root, r, closeRoot, err := openPluginRoot(home, true)
 	if err != nil {
 		return result, err
 	}
-	unlock, err := lockPluginRoot(root)
-	if err != nil {
-		return result, err
-	}
-	defer unlock()
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return result, err
-	}
-	defer r.Close()
+	defer closeRoot()
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return result, err
@@ -540,21 +531,7 @@ func checkDeclaredPath(name, p string) error {
 }
 
 func writeStaged(r *os.Root, name string, mode os.FileMode, data []byte) error {
-	f, err := r.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = r.Chmod(name, mode)
-	}
-	return err
+	return writeRootFile(r, name, mode, false, func(w io.Writer) error { _, err := w.Write(data); return err })
 }
 
 // extractDeclared writes into stage the archive's entries a plugin declares.
