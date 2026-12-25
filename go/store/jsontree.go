@@ -5,7 +5,6 @@ package store
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strings"
 	"unicode"
 
@@ -53,12 +52,7 @@ func (n jsonNode) keys() []string {
 	if !ok {
 		return nil
 	}
-	out := make([]string, 0, len(m))
-	for key := range m {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
+	return sortedKeys(m)
 }
 
 func (n jsonNode) items() []jsonNode {

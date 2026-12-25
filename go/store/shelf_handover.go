@@ -274,15 +274,12 @@ func (c *Cadence) Handover(ctx context.Context, n uint64) (Handover, error) {
 	// Each book's genesis fact (its first) with its tie, when the holder has
 	// one, in book id order.
 	genesis := map[string]fact{}
-	var books []string
 	for _, f := range facts {
 		if _, ok := genesis[f.book]; !ok {
 			genesis[f.book] = f
-			books = append(books, f.book)
 		}
 	}
-	sort.Strings(books)
-	for _, book := range books {
+	for _, book := range sortedKeys(genesis) {
 		f := genesis[book]
 		tie, ok, err := c.tieLocked(ctx, book, f.log, statements[f.sum])
 		if err != nil {
@@ -461,20 +458,10 @@ func VerifyHandover(h Handover, pinnedKey string, witnesses aacwitness.Directory
 		return bad("%v", err)
 	}
 	if len(ties) > 0 {
-		orphans := make([]string, 0, len(ties))
-		for id := range ties {
-			orphans = append(orphans, id)
-		}
-		sort.Strings(orphans)
-		return bad("a tie of %s, which has no genesis fact in the handover", orphans[0])
+		return bad("a tie of %s, which has no genesis fact in the handover", sortedKeys(ties)[0])
 	}
 	result.CoverageStart = coverage
-	ids := make([]string, 0, len(latest))
-	for id := range latest {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, id := range ids {
+	for _, id := range sortedKeys(latest) {
 		result.Latest = append(result.Latest, latest[id])
 	}
 	sort.Strings(result.Untied)

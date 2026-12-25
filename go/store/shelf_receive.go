@@ -265,15 +265,7 @@ func (c changeSet) merge(o changeSet) {
 }
 
 func (c changeSet) result() ReceiveChanges {
-	list := func(m map[string]bool) []string {
-		out := make([]string, 0, len(m))
-		for id := range m {
-			out = append(out, id)
-		}
-		sort.Strings(out)
-		return out
-	}
-	return ReceiveChanges{Grew: list(c.grew), Shrank: list(c.shrank), Forked: list(c.forked), Covered: list(c.covered)}
+	return ReceiveChanges{Grew: sortedKeys(c.grew), Shrank: sortedKeys(c.shrank), Forked: sortedKeys(c.forked), Covered: sortedKeys(c.covered)}
 }
 
 // receivedTimeFormat is the stored time format: fixed width, so rows sort
@@ -952,10 +944,7 @@ func receivedPrefix(ctx context.Context, q queryer, k logKey) (receivedPrefixSta
 	for p := uint64(1); len(at[p]) == 1 && (out.forkAt == 0 || p < out.forkAt); p++ {
 		out.counted = append(out.counted, countedRecord{digest: at[p][0].digest, deal: at[p][0].deal})
 	}
-	for d := range deals {
-		out.deals = append(out.deals, d)
-	}
-	sort.Strings(out.deals)
+	out.deals = sortedKeys(deals)
 	return out, nil
 }
 
