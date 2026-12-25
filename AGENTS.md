@@ -28,7 +28,8 @@ capsule content) are sent to a witness once you name one with `witness_url=` or
 `CAPSULE_WITNESS_URL`; with none named, no checkpoint leaves the machine.
 That send is asynchronous and best effort: `seal()` returns without knowing
 that a witness accepted it. Pass `require_witness=True` to make the call fail
-unless one confirmed. `witness=False` / `CAPSULE_WITNESS=off` stops all network
+unless a witness receipt is obtained (under `CAPSULE_WITNESS=stub`, a test
+mode, the receipt is made locally and confirms nothing). `witness=False` / `CAPSULE_WITNESS=off` stops all network
 traffic, the legacy anchor included, except that an explicit `witness=True`
 overrides the variable.
 
