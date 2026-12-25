@@ -98,6 +98,8 @@ def _proof_note(bundle: Any, capsules: list[dict[str, Any]]) -> str:
     bundle, and one that does not carry every capsule the comment lists."""
     from agent_action_capsule.bundle import verify_bundle
 
+    from .evidence_file import trusted_verdict
+
     if not isinstance(bundle, dict):
         raise VerificationCommentError("the bundle is not a JSON object")
     result = verify_bundle(bundle, strict=True)
@@ -119,10 +121,10 @@ def _proof_note(bundle: Any, capsules: list[dict[str, Any]]) -> str:
         name in claims and claims[name].status == "pass" for name in ("checkpoint", "per_record_membership")
     )
     if not proven:
-        return f"this link carries no log proof ({result.verdict} under strict verification)"
+        return f"this link carries no log proof ({trusted_verdict(result)} under strict verification)"
     return (
         "this link carries a log proof under the log's signed checkpoint "
-        f"({result.verdict} under strict verification)"
+        f"({trusted_verdict(result)} under strict verification)"
     )
 
 
