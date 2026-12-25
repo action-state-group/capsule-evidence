@@ -5,8 +5,9 @@ package main
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -34,11 +35,7 @@ func run(specPath, schemaPath, skillMDPath, agentsMDPath, expertMDPath string, c
 	if check {
 		return checkRendered(rendered)
 	}
-	paths := make([]string, 0, len(rendered))
-	for path := range rendered {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(rendered))
 	for _, path := range paths {
 		if err := os.WriteFile(path, []byte(rendered[path]), 0o644); err != nil {
 			return fmt.Errorf("cannot write %s: %w", path, err)
