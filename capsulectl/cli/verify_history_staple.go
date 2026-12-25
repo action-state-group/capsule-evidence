@@ -313,15 +313,7 @@ func cardChecks(octets []byte, request *evidencerequest.Message, counterparty st
 		// AAC's verifier owns the binding to the request: its profile,
 		// subject, derivation, anchor and artifact digest. The responder is
 		// the counterparty key the reader holds, or none is accepted.
-		trust := evidencerequest.TrustPolicy{}
-		if counterparty != "" {
-			trust.ResponderKeys = []string{counterparty}
-		}
-		v, err := evidencerequest.NewVerifier(trust, evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
-		var res evidencerequest.VerificationResult
-		if err == nil {
-			res, err = v.Verify([]evidencerequest.Exchange{{Request: *request, Replies: []evidencerequest.Message{reply.Message}}}, evidencerequest.VerifyOptions{})
-		}
+		res, err := verifyStapleExchanges(counterparty, evidencerequest.Exchange{Request: *request, Replies: []evidencerequest.Message{reply.Message}})
 		if err != nil {
 			row.set("request_binding", statusFail, "the request does not verify: "+err.Error())
 		} else {
@@ -579,15 +571,7 @@ func callerInvariance(row *cardRow, counterparty string, staple evidencerequest.
 		}
 		return
 	}
-	trust := evidencerequest.TrustPolicy{}
-	if counterparty != "" {
-		trust.ResponderKeys = []string{counterparty}
-	}
-	v, err := evidencerequest.NewVerifier(trust, evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
-	var res evidencerequest.VerificationResult
-	if err == nil {
-		res, err = v.Verify(append([]evidencerequest.Exchange{staple}, same...), evidencerequest.VerifyOptions{})
-	}
+	res, err := verifyStapleExchanges(counterparty, append([]evidencerequest.Exchange{staple}, same...)...)
 	if err != nil {
 		row.set("caller_invariance", statusNotChecked, "")
 		row.Findings = append(row.Findings, "caller_invariance NOT_CHECKED: the copies do not verify: "+err.Error())
@@ -690,13 +674,23 @@ func commitmentStapleRows(raw []byte, counterparty string, ckKeys []string) ([]c
 			row.set("card_digest", statusPass, "")
 		}
 		row.set("caller_invariance", statusNotChecked, "a commitment staples one answer; the other copies to compare are not in it")
-		for k, v := range commitment.Properties {
-			row.set(k, v, "")
-		}
+		maps.Copy(row.Properties, commitment.Properties)
 		row.Findings = append(row.Findings, commitment.Findings...)
 		rows = append(rows, row)
 	}
 	return rows, nil
+}
+
+func verifyStapleExchanges(counterparty string, exchanges ...evidencerequest.Exchange) (evidencerequest.VerificationResult, error) {
+	var keys []string
+	if counterparty != "" {
+		keys = []string{counterparty}
+	}
+	v, err := serviceVerifier(keys)
+	if err != nil {
+		return evidencerequest.VerificationResult{}, err
+	}
+	return v.Verify(exchanges, evidencerequest.VerifyOptions{})
 }
 
 // errChecksNotRun is ErrPartial for a staple where nothing failed but some
