@@ -147,9 +147,9 @@ reviewer approves it. Nothing is built or published before that.
    `go.mod` to the tag, merge, tag). Publish each release's `.sha256` files
    with it, unregenerated, so anything that mirrors it can compare them byte
    for byte.
-7. **Confirm the release on GitHub Releases.** For a full release, the
-   command under "Which release is the latest capsulectl" above names the new
-   tag, and the release is marked Latest.
+7. **Confirm the release on GitHub Releases.** A full release is marked
+   Latest, and the command under "Which release is the latest capsulectl"
+   above names it unless a higher version is already published.
    Each plugin release is published and verified as step 4 does. Leave every older
    file untouched; a published version is frozen.
 8. **A website's install page follows; it does not gate the release.** It
