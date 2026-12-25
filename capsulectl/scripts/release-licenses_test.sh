@@ -25,6 +25,7 @@ put dep/go.mod 'module example.test/dep
 go 1.22'
 put dep/LICENSE 'DEP-LICENSE'
 put dep/NOTICE 'DEP-NOTICE'
+put dep/GO-LICENSE 'GO-AUTHORS-LICENSE'
 put dep/license.go 'package dep // NOT-A-LICENSE-TEXT'
 put dep/adapter/adapter.go 'package adapter
 import "embed"
@@ -38,17 +39,37 @@ go 1.22'
 
 cd "$work/app"
 "$script" "$work/out.txt" .
-for want in 'Go standard library' DEP-LICENSE DEP-NOTICE SCHEMA-LICENSE; do
+for want in 'Go standard library' GO-AUTHORS-LICENSE DEP-LICENSE DEP-NOTICE SCHEMA-LICENSE; do
   grep -q "$want" "$work/out.txt" || { echo "FAIL: $want is missing"; exit 1; }
 done
 for unwanted in NOT-A-LICENSE-TEXT UNLINKED-LICENSE example.test/unused; do
   ! grep -q "$unwanted" "$work/out.txt" || { echo "FAIL: $unwanted is listed"; exit 1; }
 done
 
-rm "$work/dep/LICENSE" "$work/out.txt"
-if "$script" "$work/out.txt" . 2> "$work/err"; then
-  echo "FAIL: a module without a license text passed"; exit 1
-fi
+# refused WHAT: the run fails and leaves no file.
+refused() {
+  rm -f "$work/out.txt"
+  if "$script" "$work/out.txt" . 2> "$work/err"; then
+    echo "FAIL: $1 passed"; exit 1
+  fi
+  [ ! -e "$work/out.txt" ] || { echo "FAIL: $1 left a partial file"; exit 1; }
+}
+
+# A sort or a directory scan that fails.
+for tool in sort find; do
+  put "bin-$tool/$tool" '#!/bin/sh
+exit 2'
+  chmod +x "$work/bin-$tool/$tool"
+  PATH="$work/bin-$tool:$PATH" refused "a failing $tool"
+done
+
+# No license text: empty, blank, absent.
+rm "$work/dep/GO-LICENSE"
+: > "$work/dep/LICENSE"
+refused "an empty license"
+printf ' \n\t\n' > "$work/dep/LICENSE"
+refused "a blank license"
+rm "$work/dep/LICENSE"
+refused "a module without a license"
 grep -q 'example.test/dep .*has no license text' "$work/err" || { cat "$work/err"; exit 1; }
-[ ! -e "$work/out.txt" ] || { echo "FAIL: a partial file was left"; exit 1; }
 echo "release-licenses: ok"

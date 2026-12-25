@@ -24,11 +24,28 @@ for target in "${TARGETS[@]}"; do
   GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0 go list -deps -f "$format" "$PACKAGE" >> "$work/packages"
 done
 
-# notices DIR: the license and notice files directly in DIR.
+# notices DIR: the license and notice files directly in DIR, prefixed names
+# such as GO-LICENSE included. A directory that cannot be read fails.
 notices() {
-  find "$1" -maxdepth 1 -type f ! -name '*.go' |
-    grep -iE '/(licen[cs]e|copying|unlicense|notice|copyright|patents)([._-][^/]*)?$' || true
+  local list
+  list=$(find "$1" -maxdepth 1 -type f ! -name '*.go') || return
+  grep -iE '/([^/]*[._-])?(licen[cs]e|copying|unlicense|notice|copyright|patents)([._-][^/]*)?$' <<< "$list" || [ $? = 1 ]
 }
+
+# has_license LIST: one of the listed files is a license and holds text.
+has_license() {
+  local file
+  while read -r file; do
+    if grep -qiE '/([^/]*[._-])?(licen[cs]e|copying|unlicense)([._-][^/]*)?$' <<< "$file" &&
+      grep -q '[^[:space:]]' "$file"; then
+      return 0
+    fi
+  done <<< "$1"
+  return 1
+}
+
+# Every sort writes a file first: a failure inside <(...) would go unnoticed.
+sort -u "$work/packages" > "$work/sorted-packages"
 
 # module|version|main|module dir|file, one line per file to publish.
 : > "$work/files"
@@ -48,21 +65,23 @@ while IFS='|' read -r path version main root dir embedded; do
       d=$(dirname "$d")
     done
   done
-done < <(sort -u "$work/packages")
+done < "$work/sorted-packages"
 
+sort -u "$work/modules" > "$work/sorted-modules"
 missing=0
 while IFS='|' read -r path version main root; do
   [ "$main" = true ] && continue
   found=$(notices "$root")
-  if ! grep -qiE '/(licen[cs]e|copying|unlicense)([._-][^/]*)?$' <<< "$found"; then
+  if ! has_license "$found"; then
     echo "release-licenses: $path $version has no license text in $root" >&2
     missing=1
   fi
   while read -r file; do
     [ -z "$file" ] || echo "$path|$version|$main|$root|$file" >> "$work/files"
   done <<< "$found"
-done < <(sort -u "$work/modules")
+done < "$work/sorted-modules"
 [ "$missing" = 0 ] || exit 1
+sort -u "$work/files" > "$work/sorted-files"
 
 # The Go license is in GOROOT, or one level up in some packaged installs.
 goroot=$(go env GOROOT)
@@ -82,6 +101,6 @@ golicense=$goroot/LICENSE
     fi
     printf '\n---------------- %s\n\n' "${file#"$root"/}"
     cat "$file"
-  done < <(sort -u "$work/files")
+  done < "$work/sorted-files"
 } > "$work/out"
 mv "$work/out" "$OUT"
