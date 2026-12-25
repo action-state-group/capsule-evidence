@@ -1034,22 +1034,20 @@ func HasInvalidCountersignature(reports []CountersignatureReport) error {
 func countersignCommands() *cobra.Command {
 	group := &cobra.Command{Use: "countersign", Short: "Request and verify third-party countersignatures over an Evidence Bundle digest"}
 
+	var rawService, window, bundlePath, outPath, root string
+	var closureDepth int
 	request := &cobra.Command{Use: "request", Short: "Request a countersignature and attach the returned entry to the bundle file", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		profile, err := Selected(c)
 		if err != nil {
 			return err
 		}
-		rawService, _ := c.Flags().GetString("service")
 		service, err := validateServiceURL(rawService)
 		if err != nil {
 			return err
 		}
-		window, _ := c.Flags().GetString("window")
 		if window == "" {
 			return InputError("--window is required: the attestation window or period label to send")
 		}
-		bundlePath, _ := c.Flags().GetString("bundle")
-		outPath, _ := c.Flags().GetString("out")
 
 		var bundle map[string]interface{}
 		writePath := outPath
@@ -1067,11 +1065,9 @@ func countersignCommands() *cobra.Command {
 				writePath, replace = bundlePath, true
 			}
 		} else {
-			root, _ := c.Flags().GetString("root")
 			if root == "" {
 				return InputError("--root is required to build a bundle when --bundle is not given")
 			}
-			closureDepth, _ := c.Flags().GetInt("closure-depth")
 			producerKey, err := bundleProducerKey(c, profile)
 			if err != nil {
 				return err
@@ -1138,12 +1134,12 @@ func countersignCommands() *cobra.Command {
 		}
 		return Output(c, result)
 	}}
-	request.Flags().String("service", "", "Countersign service URL (HTTPS; no default)")
-	request.Flags().String("window", "", "Attestation window/period label sent to the service")
-	request.Flags().String("bundle", "", "Existing Evidence Bundle JSON file to submit (built fresh from --root when omitted)")
-	request.Flags().String("out", "", "Where to write the updated bundle (defaults to --bundle, updated in place)")
-	request.Flags().String("root", "", "Root Capsule ID (when building a fresh bundle)")
-	request.Flags().Int("closure-depth", 2, "Citation closure traversal depth from the root (when building a fresh bundle)")
+	request.Flags().StringVar(&rawService, "service", "", "Countersign service URL (HTTPS; no default)")
+	request.Flags().StringVar(&window, "window", "", "Attestation window/period label sent to the service")
+	request.Flags().StringVar(&bundlePath, "bundle", "", "Existing Evidence Bundle JSON file to submit (built fresh from --root when omitted)")
+	request.Flags().StringVar(&outPath, "out", "", "Where to write the updated bundle (defaults to --bundle, updated in place)")
+	request.Flags().StringVar(&root, "root", "", "Root Capsule ID (when building a fresh bundle)")
+	request.Flags().IntVar(&closureDepth, "closure-depth", 2, "Citation closure traversal depth from the root (when building a fresh bundle)")
 	request.Flags().String("producer-key", "", producerKeyFlagUsage+" (when building a fresh bundle)")
 	group.AddCommand(request)
 

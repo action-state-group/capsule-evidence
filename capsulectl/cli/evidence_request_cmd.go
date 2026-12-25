@@ -58,19 +58,14 @@ type EvidenceRequestResult struct {
 // EvidenceRequestCommand is `request`: its flags and the checks on what it
 // reads, then run on the selected profile.
 func EvidenceRequestCommand(run func(c *cobra.Command, p Profile, in EvidenceRequestInput) error) *cobra.Command {
+	var flags EvidenceRequestInput
+	var ask, answer, absentUntil, witnesses, signer, checkpoint string
 	cmd := &cobra.Command{Use: "request", Short: "Ask a party for evidence, then record its answer, or that none came (each is a signed record)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
 		}
-		ask, _ := c.Flags().GetString("request")
-		answer, _ := c.Flags().GetString("response")
-		absentUntil, _ := c.Flags().GetString("absent-until")
-		var in EvidenceRequestInput
-		in.For, _ = c.Flags().GetString("for")
-		in.Responder, _ = c.Flags().GetString("responder")
-		in.Output, _ = c.Flags().GetString("output")
-		in.Route, _ = c.Flags().GetString("route")
+		in := flags
 		modes := 0
 		for _, v := range []string{ask, answer, absentUntil} {
 			if v != "" {
@@ -90,15 +85,12 @@ func EvidenceRequestCommand(run func(c *cobra.Command, p Profile, in EvidenceReq
 				return e
 			}
 		}
-		witnesses, _ := c.Flags().GetString("witness-directory")
 		if answer == "" {
 			if witnesses != "" {
 				return InputError("--witness-directory goes with --response: it checks the witness receipts an answer carries")
 			}
 			return run(c, p, in)
 		}
-		signer, _ := c.Flags().GetString("responder-key")
-		checkpoint, _ := c.Flags().GetString("responder-checkpoint-key")
 		keys, e := ParseKeys([]string{signer, checkpoint})
 		if e != nil || len(keys) != 2 {
 			return InputError("--response needs --responder-key and --responder-checkpoint-key, each a 32-byte Ed25519 public key in hex")
@@ -111,16 +103,16 @@ func EvidenceRequestCommand(run func(c *cobra.Command, p Profile, in EvidenceReq
 		in.WitnessDirectory = witnesses
 		return run(c, p, in)
 	}}
-	cmd.Flags().String("request", "", "Evidence request JSON to ask with: the request map of draft-mih-agent-evidence-request-05 (a one-member subject such as {\"full_history\":null}, and coverage with exactly one of expected_pin or min_freshness); on a deal profile, the deal copy request")
-	cmd.Flags().String("responder", "", "Who is being asked (recorded in the request record)")
-	cmd.Flags().String("output", "", "Write the canonical request bytes to transmit")
-	cmd.Flags().String("for", "", "The request record id an answer or absence belongs to")
-	cmd.Flags().String("response", "", "The response JSON that came back")
-	cmd.Flags().String("responder-key", "", "Required with --response: the responder's signing public key in hex; a response under any other key is refused")
-	cmd.Flags().String("responder-checkpoint-key", "", "Required with --response: the responder's checkpoint public key in hex; an artifact anchored under any other key is refused")
-	cmd.Flags().String("witness-directory", "", "With --response on a deal profile: a witness directory (witnesses.json format) to verify the witness receipts a deal copy carries; any receipt that does not verify under it, or any receipt at all without it, records the answer as failed")
-	cmd.Flags().String("absent-until", "", "RFC 3339 end of the window in which nothing arrived")
-	cmd.Flags().String("route", "", "Route the request was sent over (recorded with an absence)")
+	cmd.Flags().StringVar(&ask, "request", "", "Evidence request JSON to ask with: the request map of draft-mih-agent-evidence-request-05 (a one-member subject such as {\"full_history\":null}, and coverage with exactly one of expected_pin or min_freshness); on a deal profile, the deal copy request")
+	cmd.Flags().StringVar(&flags.Responder, "responder", "", "Who is being asked (recorded in the request record)")
+	cmd.Flags().StringVar(&flags.Output, "output", "", "Write the canonical request bytes to transmit")
+	cmd.Flags().StringVar(&flags.For, "for", "", "The request record id an answer or absence belongs to")
+	cmd.Flags().StringVar(&answer, "response", "", "The response JSON that came back")
+	cmd.Flags().StringVar(&signer, "responder-key", "", "Required with --response: the responder's signing public key in hex; a response under any other key is refused")
+	cmd.Flags().StringVar(&checkpoint, "responder-checkpoint-key", "", "Required with --response: the responder's checkpoint public key in hex; an artifact anchored under any other key is refused")
+	cmd.Flags().StringVar(&witnesses, "witness-directory", "", "With --response on a deal profile: a witness directory (witnesses.json format) to verify the witness receipts a deal copy carries; any receipt that does not verify under it, or any receipt at all without it, records the answer as failed")
+	cmd.Flags().StringVar(&absentUntil, "absent-until", "", "RFC 3339 end of the window in which nothing arrived")
+	cmd.Flags().StringVar(&flags.Route, "route", "", "Route the request was sent over (recorded with an absence)")
 	return cmd
 }
 
@@ -156,27 +148,25 @@ type EvidenceRespondResult struct {
 // EvidenceRespondCommand is `respond`: its flags and the checks on what it
 // reads, then run on the selected profile.
 func EvidenceRespondCommand(run func(c *cobra.Command, p Profile, in EvidenceRespondInput) error) *cobra.Command {
+	var flags EvidenceRespondInput
+	var requestPath string
 	cmd := &cobra.Command{Use: "respond", Short: "Answer a received evidence request with a signed artifact or refusal, and record it", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		p, e := Selected(c)
 		if e != nil {
 			return e
 		}
-		var in EvidenceRespondInput
-		requestPath, _ := c.Flags().GetString("request")
-		in.Output, _ = c.Flags().GetString("output")
+		in := flags
 		if in.Output == "" {
 			return InputError("--output is required: the file to write the result to")
 		}
 		if in.Request, e = ReadInput(requestPath); e != nil {
 			return e
 		}
-		in.Requester, _ = c.Flags().GetString("requester")
-		in.PolicyPath, _ = c.Flags().GetString("policy")
 		return run(c, p, in)
 	}}
-	cmd.Flags().String("request", "", "The request bytes as received")
-	cmd.Flags().String("requester", "", "The requester's identity as you authenticated it on the channel the request came over; without it only public subjects (checkpoints, history_card/1, history_card/2) are answered")
-	cmd.Flags().String("policy", "", "Share policy JSON (record_at_completion, history_segments, adjudications, witness); default: the documented defaults")
-	cmd.Flags().String("output", "", "Write the signed reply (envelope or refusal) to send back")
+	cmd.Flags().StringVar(&requestPath, "request", "", "The request bytes as received")
+	cmd.Flags().StringVar(&flags.Requester, "requester", "", "The requester's identity as you authenticated it on the channel the request came over; without it only public subjects (checkpoints, history_card/1, history_card/2) are answered")
+	cmd.Flags().StringVar(&flags.PolicyPath, "policy", "", "Share policy JSON (record_at_completion, history_segments, adjudications, witness); default: the documented defaults")
+	cmd.Flags().StringVar(&flags.Output, "output", "", "Write the signed reply (envelope or refusal) to send back")
 	return cmd
 }
