@@ -32,7 +32,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -118,26 +117,24 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	results := a.Check(raw, policy)
 	var props any = results
 	if *explain {
-		ex := make([]json.RawMessage, 0, len(results))
+		ex := make([]any, 0, len(results))
 		for _, r := range results {
-			b, err := marshalPlain(r)
-			if err != nil {
-				fmt.Fprintln(stderr, err)
-				return 2
-			}
+			var item any = r
 			if r.DetailFields != nil && r.Detail != "" {
+				b, err := json.Marshal(r)
+				if err != nil {
+					fmt.Fprintln(stderr, err)
+					return 2
+				}
 				var m map[string]any
 				if err := json.Unmarshal(b, &m); err != nil {
 					fmt.Fprintln(stderr, err)
 					return 2
 				}
 				m["explanation"] = r.Detail
-				if b, err = marshalPlain(m); err != nil {
-					fmt.Fprintln(stderr, err)
-					return 2
-				}
+				item = m
 			}
-			ex = append(ex, b)
+			ex = append(ex, item)
 		}
 		props = ex
 	}
@@ -153,16 +150,4 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
-}
-
-// marshalPlain is json.Marshal without HTML escaping, as enc writes: a
-// method such as "relying party policy <id>" keeps its '<' and '>'.
-func marshalPlain(v any) ([]byte, error) {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
