@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package artifact persists exact sealed Capsules, Producer Envelopes, and
 // associated business originals. It neither seals nor appends to a CLL.
 package artifact

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package emit builds format-4 Agent Action Capsules and independent
 // Producer Envelopes from values observed at an external-effect boundary.
 // [DigestJSON] produces the request and response digests stored in [Effect].

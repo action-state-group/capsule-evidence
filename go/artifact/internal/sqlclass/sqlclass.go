@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package sqlclass handles the record_class column the SQL backends share. A
 // database provisioned before record classes lacks it until Migrate runs, and
 // holds only capsule records until then.

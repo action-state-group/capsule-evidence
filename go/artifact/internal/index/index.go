@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package index holds the parts of the artifact store's index extension
 // (docs/artifact-store.md, "Optional index extension") that every backend
 // shares: path validation, value extraction from Capsule bytes, timestamp

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package mysql implements the artifact Store on MySQL 8.4/InnoDB.
 package mysql
 

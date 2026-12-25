@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package memory implements the artifact Store in process memory, for tests and
 // short-lived tools. It follows the same contract as the persistent backends
 // (docs/artifact-store.md) but keeps nothing across process restarts and has no
