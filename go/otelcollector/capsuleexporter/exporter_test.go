@@ -118,6 +118,15 @@ func TestConfigValidate(t *testing.T) {
 	assert.ErrorContains(t, cfg.Validate(), `"gen_ai.tool.name" is not a clear-safe-conditional row`)
 }
 
+func TestConfigValidateDeterministicOrder(t *testing.T) {
+	const want = "operator is required\ndeveloper is required\nsigning_key_file is required\noutput_path or ledger_path is required"
+	for i := 0; i < 20; i++ {
+		err := (&Config{}).Validate()
+		require.Error(t, err)
+		assert.Equal(t, want, err.Error(), "run %d", i)
+	}
+}
+
 func TestExporterSealsEffectSpansConcurrently(t *testing.T) {
 	cfg, public := testConfig(t)
 	runExporter(t, cfg, fixtureTraces(t), fixtureTraces(t), fixtureTraces(t))
