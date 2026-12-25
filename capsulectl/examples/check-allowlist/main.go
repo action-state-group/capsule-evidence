@@ -10,6 +10,8 @@ package main
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -36,18 +38,22 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "unexpected positional arguments")
+		return 2
+	}
 	var in struct {
 		Schema string `json:"schema"`
 		Action struct {
 			Name string `json:"name"`
 		} `json:"action"`
 	}
-	dec := json.NewDecoder(stdin)
-	if err := dec.Decode(&in); err != nil || in.Schema != "check-plugin-input/v0" || in.Action.Name == "" {
+	dec := jsontext.NewDecoder(stdin)
+	if err := jsonv2.UnmarshalDecode(dec, &in); err != nil || in.Schema != "check-plugin-input/v0" || in.Action.Name == "" {
 		fmt.Fprintln(stderr, "not a check-plugin-input/v0 object")
 		return 2
 	}
-	if _, err := dec.Token(); err != io.EOF {
+	if _, err := dec.ReadToken(); !errors.Is(err, io.EOF) {
 		fmt.Fprintln(stderr, "not a check-plugin-input/v0 object")
 		return 2
 	}

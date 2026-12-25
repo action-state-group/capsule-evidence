@@ -85,6 +85,26 @@ func TestRunRejectsInvalidInputAndTrailingData(t *testing.T) {
 			args:  []string{"--allow", "a"},
 			stdin: `null`,
 		},
+		{
+			name:  "uppercase only action name",
+			args:  []string{"--allow", "allowed"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"NAME":"allowed"}}`,
+		},
+		{
+			name:  "duplicate action name key",
+			args:  []string{"--allow", "allowed"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":"delete-prod","name":"allowed"}}`,
+		},
+		{
+			name:  "duplicate schema key",
+			args:  []string{"--allow", "allowed"},
+			stdin: `{"schema":"check-plugin-input/v0","schema":"check-plugin-input/v0","action":{"name":"allowed"}}`,
+		},
+		{
+			name:  "duplicate action key",
+			args:  []string{"--allow", "allowed"},
+			stdin: `{"schema":"check-plugin-input/v0","action":{"name":"delete-prod"},"action":{"name":"allowed"}}`,
+		},
 	}
 
 	for _, tc := range tests {
@@ -101,6 +121,14 @@ func TestRunRejectsInvalidInputAndTrailingData(t *testing.T) {
 func TestRunUnknownFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := run([]string{"--no-such-flag"}, strings.NewReader(`{"schema":"check-plugin-input/v0","action":{"name":"a"}}`), &stdout, &stderr)
+	assert.Equal(t, 2, code)
+	assert.Empty(t, stdout.String())
+	assert.NotEmpty(t, stderr.String())
+}
+
+func TestRunExtraPositionalArg(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := run([]string{"--allow", "a", "extra"}, strings.NewReader(`{"schema":"check-plugin-input/v0","action":{"name":"a"}}`), &stdout, &stderr)
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout.String())
 	assert.NotEmpty(t, stderr.String())
@@ -154,6 +182,14 @@ func TestRunDecisions(t *testing.T) {
 			wantDec:    "refuse",
 			wantCode:   "not_on_allow_list",
 			wantReason: "x is not on the allow-list",
+		},
+		{
+			name:       "case-insensitive key does not override action name",
+			args:       []string{"--allow", "allowed"},
+			stdin:      `{"schema":"check-plugin-input/v0","action":{"name":"delete-prod","NAME":"allowed"}}`,
+			wantDec:    "refuse",
+			wantCode:   "not_on_allow_list",
+			wantReason: "delete-prod is not on the allow-list",
 		},
 	}
 
