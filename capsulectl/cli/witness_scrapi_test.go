@@ -21,6 +21,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/checkpointed-local-log/go/store/memory"
 	"github.com/action-state-group/checkpointed-local-log/go/witness"
+	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -169,6 +170,33 @@ func TestAnchorVerifierRefusesAMismatchedEntry(t *testing.T) {
 	tampered := append([]byte(nil), state.Checkpoint...)
 	tampered[len(tampered)-1] ^= 1
 	assert.Error(t, verifier.Verify(tampered, receipt))
+}
+
+// A SCRAPI service registers a statement with its unprotected header emptied
+// (checkpoint.EntryStatement), so the Receipt for a checkpoint that carries
+// something there names the emptied form, not the bytes held.
+func TestAnchorVerifierHashesTheRegisteredStatement(t *testing.T) {
+	p, store, witnessKey, _, _ := scrapiFixture(t)
+	state, e := store.GetWitness(t.Context(), "service-test", 1)
+	require.NoError(t, e)
+	verifier, e := witnessVerifier(p)
+	require.NoError(t, e)
+
+	var parts []cbor.RawMessage
+	require.NoError(t, cbor.Unmarshal(state.Checkpoint[1:], &parts))
+	require.Len(t, parts, 4)
+	require.Equal(t, []byte{0xa0}, []byte(parts[1]))
+	carried := []byte{0xd2, 0x84}
+	for _, part := range [][]byte{parts[0], {0xa1, 0x18, 0x64, 0x01}, parts[2], parts[3]} {
+		carried = append(carried, part...)
+	}
+
+	receiptFor := func(statement []byte) witness.Receipt {
+		entry := sha256.Sum256(statement)
+		return witness.Receipt{Bytes: mintReceipt(t, entry[:], witnessKey), EntryHash: hex.EncodeToString(entry[:]), TreeSize: 1}
+	}
+	require.NoError(t, verifier.Verify(carried, receiptFor(state.Checkpoint)))
+	assert.ErrorContains(t, verifier.Verify(carried, receiptFor(carried)), "does not name this checkpoint's anchor")
 }
 
 // The binding is the profile's own witness URL: scrapi+https:// selects the
