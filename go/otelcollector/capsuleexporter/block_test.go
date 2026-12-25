@@ -54,7 +54,7 @@ func TestBuildBlockNonFiniteFloatsOmitted(t *testing.T) {
 		"gen_ai.request.top_k":        []any{0.5, math.Inf(-1)},
 		"gen_ai.request.seed":         int64(-9007199254740992),
 		"gen_ai.request.max_tokens":   int64(9007199254740991),
-		"gen_ai.request.choice.count": -0.0,
+		"gen_ai.request.choice.count": math.Copysign(0, -1),
 	}
 	block, err := BuildBlock(facts, BlockOptions{})
 	require.NoError(t, err)
