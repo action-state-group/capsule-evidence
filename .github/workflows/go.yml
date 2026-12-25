@@ -124,6 +124,8 @@ jobs:
       # the Rust crate and docs/store, so they run again uncached.
       - name: Store tests that read files outside the module
         run: go test -count=1 -run 'TestPortParity|TestRustCrateVendorsTheSameEpistemicTypes|TestRustFoldTableIsGos' ./store
+      - name: Doc snippet tests that read files outside the module
+        run: go test -count=1 -run '^TestDocSnippetsCompileAndMatch$' .
 
   race:
     runs-on: ubuntu-latest
