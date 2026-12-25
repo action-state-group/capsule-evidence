@@ -9,14 +9,11 @@ package memory
 import (
 	"context"
 	"crypto/ed25519"
-	"regexp"
 	"sync"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 )
-
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 var _ artifact.IndexStore = (*Store)(nil)
 
@@ -81,7 +78,7 @@ func (s *Store) Put(_ context.Context, record artifact.Record) error {
 
 // Get returns a copy of the stored record after verifying it.
 func (s *Store) Get(_ context.Context, id string) (artifact.Record, error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
 	s.mu.Lock()
@@ -100,7 +97,7 @@ func (s *Store) Get(_ context.Context, id string) (artifact.Record, error) {
 // Purge replaces each present original with a tombstone that keeps its SHA-256.
 // It requires only the record's existence, not its verification.
 func (s *Store) Purge(_ context.Context, id string) error {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.ErrInvalid
 	}
 	s.mu.Lock()

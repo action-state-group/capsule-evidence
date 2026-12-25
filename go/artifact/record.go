@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 
@@ -85,7 +84,19 @@ var (
 )
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func isHexID(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
 
 // producerKeyName is the unbound artifact a ledger keeps an ML-DSA producer's
 // public key in (docs/artifact-store.md, "The producer key artifact").
@@ -143,7 +154,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 	if err := o.checkClass(record.Class); err != nil {
 		return nil, err
 	}
-	if !idPattern.MatchString(record.CapsuleID) {
+	if !isHexID(record.CapsuleID) {
 		return nil, fmt.Errorf("%w: capsule id", ErrInvalid)
 	}
 	if !record.Class.IsZero() && len(record.ProducerEnvelope) > 0 {
@@ -155,7 +166,8 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		}
 		return map[string]ArtifactVerification{}, nil
 	}
-	if err := verifyCapsuleBytes(record); err != nil {
+	capsule, err := verifyCapsuleBytes(record)
+	if err != nil {
 		return nil, err
 	}
 	if o.storedKeys && !record.Class.IsZero() &&
@@ -166,10 +178,6 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 		if err := verifySigner(record, trusted, o); err != nil {
 			return nil, err
 		}
-	}
-	capsule, err := emit.DecodePayload(record.Capsule)
-	if err != nil {
-		return nil, err
 	}
 	results := make(map[string]ArtifactVerification, len(record.Artifacts))
 	for _, a := range record.Artifacts {
@@ -203,7 +211,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 				check.Verified = true
 			}
 		case Purged:
-			if a.Content != nil || !idPattern.MatchString(a.ContentSHA256) {
+			if a.Content != nil || !isHexID(a.ContentSHA256) {
 				return nil, fmt.Errorf("%w: invalid purge tombstone", ErrInvalid)
 			}
 		case NeverRetained:
@@ -224,7 +232,7 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 func validTombstone(a Artifact) bool {
 	switch a.State {
 	case Purged:
-		return a.Content == nil && idPattern.MatchString(a.ContentSHA256)
+		return a.Content == nil && isHexID(a.ContentSHA256)
 	case NeverRetained:
 		return a.Content == nil && a.ContentSHA256 == ""
 	}
@@ -236,6 +244,7 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 	keyNotHeld := ""
 	if o.storedKeys {
 		named := 0
+		var corrupt error
 		for _, a := range record.Artifacts {
 			if a.Name != producerKeyName {
 				continue
@@ -246,10 +255,19 @@ func verifySigner(record Record, trusted []ed25519.PublicKey, o options) error {
 				return fmt.Errorf("%w: %s is one unbound artifact", ErrInvalid, producerKeyName)
 			}
 			if a.State == Present && a.Content != nil {
+				if a.ContentSHA256 != "" && a.ContentSHA256 != rawDigest(a.Content) {
+					corrupt = fmt.Errorf("%w: %s", ErrCorrupt, a.Name)
+					continue
+				}
 				stored = [][]byte{a.Content}
 			} else if validTombstone(a) {
 				keyNotHeld = string(a.State)
+			} else {
+				return fmt.Errorf("%w: %s has invalid retention state", ErrInvalid, producerKeyName)
 			}
+		}
+		if corrupt != nil {
+			return corrupt
 		}
 	}
 	keys := stored
@@ -299,18 +317,25 @@ const PaddingRecordType = "padding"
 // the local-only signature and key_id, as AAC's padding vectors pin it.
 var paddingMembers = map[string]bool{"capsule_id": true, "record_type": true, "epistemic_type": true, "store_nonce": true}
 
-// verifyCapsuleBytes authenticates the stored Capsule bytes: an AAC format-4
-// Capsule through Class 1, or, for a capsule record, a padding record through
-// its closed shape. Either way the computed ID must equal the record's.
-func verifyCapsuleBytes(record Record) error {
-	if decoded, err := emit.DecodePayload(record.Capsule); err == nil && record.Class.IsZero() && decoded["record_type"] == PaddingRecordType {
-		return verifyPadding(record.CapsuleID, decoded)
+// verifyCapsuleBytes decodes and authenticates the stored Capsule bytes: an AAC
+// format-4 Capsule through Class 1, or, for a capsule record, a padding record
+// through its closed shape. Either way the computed ID must equal the record's.
+func verifyCapsuleBytes(record Record) (map[string]any, error) {
+	decoded, err := emit.DecodePayload(record.Capsule)
+	if err != nil {
+		return nil, fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
+	}
+	if record.Class.IsZero() && decoded["record_type"] == PaddingRecordType {
+		if err := verifyPadding(record.CapsuleID, decoded); err != nil {
+			return nil, err
+		}
+		return decoded, nil
 	}
 	v, err := emit.VerifyCapsule(record.Capsule)
 	if err != nil || !v.OK || v.CapsuleID == nil || *v.CapsuleID != record.CapsuleID {
-		return fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
+		return nil, fmt.Errorf("%w: capsule verification: %v", ErrInvalid, err)
 	}
-	return nil
+	return decoded, nil
 }
 
 // verifyPadding checks a padding record: exactly its four members,
@@ -325,7 +350,7 @@ func verifyPadding(id string, padding map[string]any) error {
 	if padding["epistemic_type"] != "producer_claim" {
 		return fmt.Errorf("%w: padding record epistemic_type", ErrInvalid)
 	}
-	if nonce, ok := padding["store_nonce"].(string); !ok || !idPattern.MatchString(nonce) {
+	if nonce, ok := padding["store_nonce"].(string); !ok || !isHexID(nonce) {
 		return fmt.Errorf("%w: padding record store_nonce", ErrInvalid)
 	}
 	body := make(map[string]any, len(padding))
@@ -342,24 +367,32 @@ func verifyPadding(id string, padding map[string]any) error {
 }
 
 func digestAt(capsule map[string]any, field DigestField) (string, error) {
+	var leafMap map[string]any
+	var leafKey string
 	switch field {
-	case PayloadDigest, AgentOutputDigest, EffectRequestDigest, EffectResponseDigest:
+	case PayloadDigest:
+		ma, _ := capsule["model_attestation"].(map[string]any)
+		leafMap, _ = ma["compute_attestation"].(map[string]any)
+		leafKey = "agent_input_digest"
+	case AgentOutputDigest:
+		ma, _ := capsule["model_attestation"].(map[string]any)
+		leafMap, _ = ma["compute_attestation"].(map[string]any)
+		leafKey = "agent_output_digest"
+	case EffectRequestDigest:
+		leafMap, _ = capsule["effect"].(map[string]any)
+		leafKey = "request_digest"
+	case EffectResponseDigest:
+		leafMap, _ = capsule["effect"].(map[string]any)
+		leafKey = "response_digest"
 	default:
 		return "", fmt.Errorf("%w: unsupported digest field %s", ErrInvalid, field)
 	}
-	var value any = capsule
-	for _, key := range strings.Split(string(field), ".") {
-		obj, ok := value.(map[string]any)
-		if !ok {
-			return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
-		}
-		value, ok = obj[key]
-		if !ok {
-			return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
-		}
+	value, exists := leafMap[leafKey]
+	if !exists {
+		return "", fmt.Errorf("%w: missing %s", ErrInvalid, field)
 	}
 	digest, ok := value.(string)
-	if !ok || !idPattern.MatchString(digest) {
+	if !ok || !isHexID(digest) {
 		return "", fmt.Errorf("%w: malformed %s", ErrInvalid, field)
 	}
 	return digest, nil

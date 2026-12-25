@@ -91,23 +91,39 @@ func (s *Store) Indexed() bool { return s.indexPath != "" }
 
 // withIndex runs f in one transaction on the index. The index is derived data
 // rebuilt from s.path: Put and Purge sync s.path before updating or replacing
-// the index (on a reopened store, catchUp runs on the first lookup before any
-// sync of s.path). During catchUp, coveredBy checks the file size and the
-// SHA-256 of the last covered line against s.path, rebuilding when the index
-// is missing, the file shrank or rewrote that tail, or scanNew fails (a SQLite
-// error from entryLocked's lookup query is returned as-is, with no rebuild).
-// Get still verifies every read record fail-closed, so the index does not
-// require its own file or directory sync.
-func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
+// the index (on a reopened store, the first lookup in entryLocked scans new
+// lines and looks up the ID in one transaction before any sync of s.path).
+// During scanning, coveredBy checks the file size and the SHA-256 of the last
+// covered line against s.path, rebuilding when the index is missing, the file
+// shrank or rewrote that tail, or scanning fails (a SQLite error from
+// entryLocked's lookup query after a clean scan is returned as-is, with no
+// rebuild). Get still verifies every read record fail-closed, so the index
+// does not require its own file or directory sync.
+func (s *Store) withIndex(f func(*sql.Tx) error) error {
+	return s.withIndexOpen(true, f)
+}
+
+// withIndexOpen runs f in one transaction on the index. When create is false,
+// it opens without O_CREATE, SQLite opens with mode=rw, and schema creation is
+// skipped so a deleted or emptied index file is not treated as an empty index.
+func (s *Store) withIndexOpen(create bool, f func(*sql.Tx) error) (result error) {
 	absolute := s.indexPath
-	file, err := os.OpenFile(absolute, os.O_CREATE|os.O_RDWR, 0o600)
+	flags := os.O_RDWR
+	if create {
+		flags |= os.O_CREATE
+	}
+	file, err := os.OpenFile(absolute, flags, 0o600)
 	if err != nil {
 		return err
 	}
 	if err := file.Close(); err != nil {
 		return err
 	}
-	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: "_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"}
+	query := "_pragma=synchronous(NORMAL)&_pragma=busy_timeout(5000)"
+	if !create {
+		query += "&mode=rw"
+	}
+	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: query}
 	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return err
@@ -115,10 +131,19 @@ func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
 	defer func() { result = errors.Join(result, db.Close()) }()
 	tx, err := db.Begin()
 	if err != nil {
+		if !create {
+			// Close the gap if s.indexPath was unlinked between file.Close
+			// and SQLite opening it with mode=rw.
+			if _, statErr := os.Stat(absolute); errors.Is(statErr, os.ErrNotExist) {
+				return errors.Join(statErr, err)
+			}
+		}
 		return err
 	}
-	if _, err := tx.Exec(indexSchema); err != nil {
-		return errors.Join(err, tx.Rollback())
+	if create {
+		if _, err := tx.Exec(indexSchema); err != nil {
+			return errors.Join(err, tx.Rollback())
+		}
 	}
 	if err := f(tx); err != nil {
 		return errors.Join(err, tx.Rollback())
@@ -126,10 +151,18 @@ func (s *Store) withIndex(f func(*sql.Tx) error) (result error) {
 	return tx.Commit()
 }
 
-// catchUp brings the index up to the file, once.
+// catchUp brings the index up to the file, once (or again if the index file
+// was deleted).
 func (s *Store) catchUp() error {
 	if s.caughtUp {
-		return nil
+		_, err := os.Stat(s.indexPath)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		s.caughtUp = false
 	}
 	file, err := os.Open(s.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -163,40 +196,69 @@ func (s *Store) forgetIndex() error {
 // scanNew indexes the complete lines the index does not cover.
 func (s *Store) scanNew(file *os.File) error {
 	return s.withIndex(func(tx *sql.Tx) error {
-		start, err := coveredBy(tx, file)
+		return scanNewTx(tx, file)
+	})
+}
+
+func scanNewTx(tx *sql.Tx, file *os.File) error {
+	start, err := coveredBy(tx, file)
+	if err != nil {
+		return err
+	}
+	if start == 0 {
+		if _, err := tx.Exec("DELETE FROM lines; DELETE FROM journal"); err != nil {
+			return err
+		}
+	}
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
+		return err
+	}
+	reader := bufio.NewReaderSize(file, lineBufferSize)
+	var lastLine []byte
+	var lastOffset int64
+	var scanned bool
+	for offset := start; ; {
+		token, err := readRawLine(reader)
 		if err != nil {
 			return err
 		}
-		if start == 0 {
-			if _, err := tx.Exec("DELETE FROM lines; DELETE FROM journal"); err != nil {
+		line, terminated := bytes.CutSuffix(token, []byte{'\n'})
+		if !terminated {
+			break // the end, or a torn last line; still record any complete lines scanned
+		}
+		var peek struct {
+			CapsuleID string `json:"capsule_id"`
+		}
+		if err := jsonv2.Unmarshal(line, &peek); err == nil && peek.CapsuleID != "" {
+			if _, err := tx.Exec("INSERT OR REPLACE INTO lines VALUES (?,?,?)", peek.CapsuleID, offset, len(token)-1); err != nil {
 				return err
 			}
 		}
-		if _, err := file.Seek(start, io.SeekStart); err != nil {
-			return err
-		}
-		reader := bufio.NewReaderSize(file, lineBufferSize)
-		for offset := start; ; {
-			token, err := readRawLine(reader)
-			if err != nil {
-				return err
-			}
-			line, terminated := bytes.CutSuffix(token, []byte{'\n'})
-			if !terminated {
-				return nil // the end, or a torn last line
-			}
-			var peek struct {
-				CapsuleID string `json:"capsule_id"`
-			}
-			if err := jsonv2.Unmarshal(line, &peek); err != nil {
-				peek.CapsuleID = "" // left unindexed, as scanIndex leaves it
-			}
-			if err := cover(tx, peek.CapsuleID, offset, token); err != nil {
-				return err
-			}
-			offset += int64(len(token))
-		}
-	})
+		// Copy token because readRawLine may return a slice aliased to
+		// reader's internal buffer, which the next read overwrites.
+		lastLine = append(lastLine[:0], token...)
+		lastOffset = offset
+		scanned = true
+		offset += int64(len(token))
+	}
+	if !scanned {
+		return nil
+	}
+	sum := sha256.Sum256(lastLine)
+	_, err = tx.Exec("INSERT OR REPLACE INTO journal VALUES (1,?,?,?)", lastOffset+int64(len(lastLine)), lastOffset, sum[:])
+	return err
+}
+
+func lookupLineTx(tx *sql.Tx, id string) (indexEntry, bool, error) {
+	var entry indexEntry
+	err := tx.QueryRow("SELECT offset,length FROM lines WHERE capsule_id=?", id).Scan(&entry.offset, &entry.length)
+	if errors.Is(err, sql.ErrNoRows) {
+		return indexEntry{}, false, nil
+	}
+	if err != nil {
+		return indexEntry{}, false, err
+	}
+	return entry, true, nil
 }
 
 // coveredBy is the length of the file the index covers, 0 when the file no
@@ -228,36 +290,62 @@ func coveredBy(tx *sql.Tx, file *os.File) (int64, error) {
 	return covered, nil
 }
 
-// cover indexes one line, with its '\n', at offset; id "" indexes no record.
-func cover(tx *sql.Tx, id string, offset int64, line []byte) error {
-	if id != "" {
-		if _, err := tx.Exec("INSERT OR REPLACE INTO lines VALUES (?,?,?)", id, offset, len(line)-1); err != nil {
-			return err
-		}
-	}
-	sum := sha256.Sum256(line)
-	_, err := tx.Exec("INSERT OR REPLACE INTO journal VALUES (1,?,?,?)", offset+int64(len(line)), offset, sum[:])
-	return err
-}
-
 // entryLocked is where id's record is.
 func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 	entry, ok := s.index[id]
 	if ok || !s.partial {
 		return entry, ok, nil
 	}
-	if err := s.catchUp(); err != nil {
+	if s.caughtUp {
+		err := s.withIndexOpen(false, func(tx *sql.Tx) error {
+			var lookupErr error
+			entry, ok, lookupErr = lookupLineTx(tx, id)
+			return lookupErr
+		})
+		if err == nil {
+			return entry, ok, nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return indexEntry{}, false, err
+		}
+		s.caughtUp = false
+	}
+	file, err := os.Open(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return indexEntry{}, false, s.forgetIndex()
+	}
+	if err != nil {
 		return indexEntry{}, false, err
 	}
-	err := s.withIndex(func(tx *sql.Tx) error {
-		err := tx.QueryRow("SELECT offset,length FROM lines WHERE capsule_id=?", id).Scan(&entry.offset, &entry.length)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+	defer file.Close()
+	var scanErr, lookupErr error
+	scanAndLookup := func() error {
+		scanErr, lookupErr = nil, nil
+		return s.withIndex(func(tx *sql.Tx) error {
+			if scanErr = scanNewTx(tx, file); scanErr != nil {
+				return scanErr
+			}
+			entry, ok, lookupErr = lookupLineTx(tx, id)
+			return lookupErr
+		})
+	}
+	if txErr := scanAndLookup(); txErr != nil {
+		if scanErr == nil && lookupErr != nil {
+			return indexEntry{}, false, txErr
 		}
-		ok = err == nil
-		return err
-	})
-	return entry, ok, err
+		// A damaged index file is replaced.
+		if err := s.forgetIndex(); err != nil {
+			return indexEntry{}, false, err
+		}
+		if retryErr := scanAndLookup(); retryErr != nil {
+			if scanErr == nil && lookupErr != nil {
+				return indexEntry{}, false, retryErr
+			}
+			return indexEntry{}, false, fmt.Errorf("jsonl index: %w", retryErr)
+		}
+	}
+	s.caughtUp = true
+	return entry, ok, nil
 }
 
 // loadLocked reads the whole file into the in-memory index, for the
