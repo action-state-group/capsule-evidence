@@ -12,7 +12,6 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,8 +19,6 @@ import (
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
 )
-
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 //go:embed schema.sql
 var schema string
@@ -155,7 +152,7 @@ func missingTables(ctx context.Context, tx *sql.Tx) ([]string, error) {
 // resolves all five in one schema. Anything else is artifact.ErrInvalid:
 // provision those tables explicitly.
 func (s *Store) Init(ctx context.Context) error {
-	err := s.inTx(ctx, func(tx *sql.Tx) error {
+	err := sqlclass.InTx(ctx, s.db, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(tx *sql.Tx) error {
 		// Held to commit, so that no other Init is halfway through creating.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('capsule_store_init',0))`); err != nil {
 			return err
@@ -182,7 +179,7 @@ func (s *Store) Init(ctx context.Context) error {
 // connection, so it runs only if all five still resolve in one schema.
 func (s *Store) declare(ctx context.Context, run func(*sql.Tx) error) error {
 	return retryConflict(ctx, func() error {
-		return s.inTx(ctx, func(tx *sql.Tx) error {
+		return sqlclass.InTx(ctx, s.db, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(tx *sql.Tx) error {
 			if err := s.lockIndex(ctx, tx, false); err != nil {
 				return err
 			}
@@ -200,19 +197,9 @@ func (s *Store) declare(ctx context.Context, run func(*sql.Tx) error) error {
 
 // Put persists an immutable record atomically, accepting byte-identical retries.
 func (s *Store) Put(ctx context.Context, record artifact.Record) (err error) {
-	return retryConflict(ctx, func() error { return s.putOnce(ctx, record) })
-}
-
-func (s *Store) putOnce(ctx context.Context, record artifact.Record) (err error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err != nil {
-		return err
-	}
-	defer finishRollback(tx, &err)
-	if err = s.PutTx(ctx, tx, record); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return retryConflict(ctx, func() error {
+		return sqlclass.InTx(ctx, s.db, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(tx *sql.Tx) error { return s.PutTx(ctx, tx, record) })
+	})
 }
 
 // PutTx joins a caller-owned transaction on this store's database. The caller
@@ -255,23 +242,11 @@ func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) e
 		return err
 	}
 	if inserted == 0 {
-		old, readErr := s.read(ctx, tx, record.CapsuleID, true)
+		old, oldHash, readErr := s.read(ctx, tx, record.CapsuleID, true)
 		if readErr != nil {
 			return readErr
 		}
-		oldHash, hashErr := old.StorageChecksum()
-		if hashErr != nil {
-			return hashErr
-		}
-		if oldHash != hash {
-			return artifact.ErrConflict
-		}
-		for _, a := range old.Artifacts {
-			if a.State == artifact.Purged {
-				return artifact.ErrPurged
-			}
-		}
-		return nil
+		return sqlclass.CheckDuplicate(old, oldHash, hash)
 	}
 	for _, a := range record.Artifacts {
 		_, err = tx.ExecContext(ctx, `INSERT INTO capsule_store_artifacts
@@ -287,19 +262,16 @@ func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) e
 // Get loads a coherent snapshot and verifies authenticity and original digests.
 // Missing rows return artifact.ErrNotFound, never an invented retention status.
 func (s *Store) Get(ctx context.Context, id string) (_ artifact.Record, err error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	var record artifact.Record
+	err = sqlclass.InTx(ctx, s.db, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, func(tx *sql.Tx) error {
+		var readErr error
+		record, _, readErr = s.read(ctx, tx, id, false)
+		return readErr
+	})
 	if err != nil {
-		return artifact.Record{}, err
-	}
-	defer finishRollback(tx, &err)
-	record, err := s.read(ctx, tx, id, false)
-	if err != nil {
-		return artifact.Record{}, err
-	}
-	if err = tx.Commit(); err != nil {
 		return artifact.Record{}, err
 	}
 	return record, nil
@@ -311,18 +283,19 @@ func (s *Store) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (ar
 	if tx == nil {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
-	return s.read(ctx, tx, id, lock)
+	record, _, err := s.read(ctx, tx, id, lock)
+	return record, err
 }
 
-func (s *Store) read(ctx context.Context, tx *sql.Tx, id string, lock bool) (_ artifact.Record, err error) {
-	if !idPattern.MatchString(id) {
-		return artifact.Record{}, artifact.ErrInvalid
+func (s *Store) read(ctx context.Context, tx *sql.Tx, id string, lock bool) (_ artifact.Record, _ string, err error) {
+	if !index.IsHexID(id) {
+		return artifact.Record{}, "", artifact.ErrInvalid
 	}
 	record := artifact.Record{CapsuleID: id}
 	var expected, class string
 	column, err := s.class.Select(ctx, tx)
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	query := `SELECT capsule_bytes,producer_envelope,record_sha256,` + column + ` FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2`
 	if lock {
@@ -330,10 +303,10 @@ func (s *Store) read(ctx context.Context, tx *sql.Tx, id string, lock bool) (_ a
 	}
 	err = tx.QueryRowContext(ctx, query, s.namespace, id).Scan(&record.Capsule, &record.ProducerEnvelope, &expected, &class)
 	if errors.Is(err, sql.ErrNoRows) {
-		return artifact.Record{}, artifact.ErrNotFound
+		return artifact.Record{}, "", artifact.ErrNotFound
 	}
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	query = `SELECT name,digest_field,content_bytes,content_sha256,retention_state FROM capsule_store_artifacts WHERE namespace=$1 AND capsule_id=$2 ORDER BY name`
 	if lock {
@@ -342,30 +315,30 @@ func (s *Store) read(ctx context.Context, tx *sql.Tx, id string, lock bool) (_ a
 	record.Class = artifact.StoredClass(class)
 	rows, err := tx.QueryContext(ctx, query, s.namespace, id)
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var a artifact.Artifact
 		if err := rows.Scan(&a.Name, &a.Binding, &a.Content, &a.ContentSHA256, &a.State); err != nil {
-			return artifact.Record{}, err
+			return artifact.Record{}, "", err
 		}
 		record.Artifacts = append(record.Artifacts, a)
 	}
 	if err = rows.Err(); err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	actual, err := record.StorageChecksum()
 	if err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
 	if expected != actual {
-		return artifact.Record{}, artifact.ErrCorrupt
+		return artifact.Record{}, "", artifact.ErrCorrupt
 	}
 	if err = s.config.Verify(record); err != nil {
-		return artifact.Record{}, err
+		return artifact.Record{}, "", err
 	}
-	return record, nil
+	return record, actual, nil
 }
 
 // Purge deletes business originals, retaining the exact Capsule/envelope,
@@ -375,35 +348,22 @@ func (s *Store) read(ctx context.Context, tx *sql.Tx, id string, lock bool) (_ a
 // verification: damaged records must not prevent retention enforcement. Get
 // continues to fail closed; purging does not repair a corrupt record.
 func (s *Store) Purge(ctx context.Context, id string) (err error) {
-	if !idPattern.MatchString(id) {
+	if !index.IsHexID(id) {
 		return artifact.ErrInvalid
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer finishRollback(tx, &err)
-	var existing string
-	err = tx.QueryRowContext(ctx, `SELECT capsule_id FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE`, s.namespace, id).Scan(&existing)
-	if errors.Is(err, sql.ErrNoRows) {
-		return artifact.ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=now()
+	return sqlclass.InTx(ctx, s.db, nil, func(tx *sql.Tx) error {
+		var existing string
+		err := tx.QueryRowContext(ctx, `SELECT capsule_id FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE`, s.namespace, id).Scan(&existing)
+		if errors.Is(err, sql.ErrNoRows) {
+			return artifact.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=now()
 		WHERE namespace=$1 AND capsule_id=$2 AND retention_state='present'`, s.namespace, id)
-	if err != nil {
 		return err
-	}
-	return tx.Commit()
-}
-
-func finishRollback(tx *sql.Tx, err *error) {
-	rollbackErr := tx.Rollback()
-	if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-		*err = errors.Join(*err, rollbackErr)
-	}
+	})
 }
 
 // lockIndex orders writes against index declaration for this namespace with a
@@ -464,25 +424,13 @@ func (s *Store) Reindex(ctx context.Context, paths []string) error {
 func (s *Store) Find(ctx context.Context, q artifact.Query) (page artifact.Page, err error) {
 	// Find reads the declaration and then the index; one REPEATABLE READ
 	// snapshot keeps both reads on the same side of a concurrent Reindex.
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	err = sqlclass.InTx(ctx, s.db, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, func(tx *sql.Tx) error {
+		var findErr error
+		page, findErr = s.lookup.Find(ctx, tx, q)
+		return findErr
+	})
 	if err != nil {
 		return artifact.Page{}, err
 	}
-	defer finishRollback(tx, &err)
-	if page, err = s.lookup.Find(ctx, tx, q); err != nil {
-		return artifact.Page{}, err
-	}
-	return page, tx.Commit()
-}
-
-func (s *Store) inTx(ctx context.Context, run func(*sql.Tx) error) (err error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err != nil {
-		return err
-	}
-	defer finishRollback(tx, &err)
-	if err = run(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return page, nil
 }
