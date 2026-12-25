@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -28,21 +29,49 @@ func mldsaForeign(t *testing.T, identity emit.SigningIdentity) ([]ForeignRecord,
 	return foreignOf(t, book)
 }
 
-// assertStrictOnlyWith checks the bundle's record signatures verify under
-// keys, and not without them: VerifyBundle does not check them.
-func assertStrictOnlyWith(t *testing.T, data []byte, keys []cosekey.Key, wrong cosekey.Key) {
+// assertTrustedOnlyWith checks the bundle's record signatures are the
+// caller's to trust only under keys. The bundle carries the keys, so AAC
+// verifies the signatures with no key or a wrong one too, and says where the
+// key came from; this package names those records.
+func assertTrustedOnlyWith(t *testing.T, data []byte, keys []cosekey.Key, wrong cosekey.Key) {
 	t.Helper()
-	vb, err := VerifyBundle(data)
-	require.NoError(t, err)
-	require.NoError(t, vb.FullyVerified())
 	decoded, err := decodeJSON(data)
 	require.NoError(t, err)
-	strict := func(keys ...cosekey.Key) aacbundle.StrictResult {
-		return aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{RequireSignature: true, Options: aacbundle.Options{CandidateKeys: keys}})
+	for who, c := range map[string]struct {
+		keys   []cosekey.Key
+		source string
+	}{
+		"the signers' keys": {keys, aacbundle.KeyFromCaller},
+		"a wrong key":       {[]cosekey.Key{wrong}, aacbundle.KeyFromBundle},
+		"no key":            {nil, aacbundle.KeyFromBundle},
+	} {
+		strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{RequireSignature: true, Options: aacbundle.Options{CandidateKeys: c.keys}})
+		assert.Equal(t, aacbundle.VerdictValid, strict.Verdict, who)
+		var untrusted []string
+		for _, record := range strict.Records {
+			assert.Equal(t, c.source, record.KeySource, who)
+			if c.source == aacbundle.KeyFromBundle {
+				untrusted = append(untrusted, FindingRecordSignerUntrusted+":"+record.CapsuleID)
+			}
+		}
+		var public [][]byte
+		for _, key := range c.keys {
+			public = append(public, key.Pub)
+		}
+		verified, err := VerifyBundleWithKeys(data, public...)
+		require.NoError(t, err, who)
+		var named []string
+		for _, finding := range verified.Findings {
+			if strings.HasPrefix(finding, FindingRecordSignerUntrusted) {
+				named = append(named, finding)
+			}
+		}
+		assert.ElementsMatch(t, untrusted, named, who)
+		for _, finding := range untrusted {
+			id := strings.TrimPrefix(finding, FindingRecordSignerUntrusted+":")
+			assert.Contains(t, verified.Findings, "producer_signature_unchecked:"+id, who)
+		}
 	}
-	assert.Equal(t, aacbundle.VerdictValid, strict(keys...).Verdict)
-	assert.NotEqual(t, aacbundle.VerdictValid, strict().Verdict)
-	assert.NotEqual(t, aacbundle.VerdictValid, strict(wrong).Verdict)
 }
 
 func TestForeignBundleWithKeys(t *testing.T) {
@@ -59,7 +88,7 @@ func TestForeignBundleWithKeys(t *testing.T) {
 
 			data, err := ForeignBundleWithKeys(ctx, statement, records, root, []cosekey.Key{key})
 			require.NoError(t, err)
-			assertStrictOnlyWith(t, data, []cosekey.Key{key}, wrong)
+			assertTrustedOnlyWith(t, data, []cosekey.Key{key}, wrong)
 
 			for who, keys := range map[string][]cosekey.Key{"a wrong key": {wrong}, "no key": nil} {
 				_, err = ForeignBundleWithKeys(ctx, statement, records, root, keys)
@@ -91,7 +120,7 @@ func TestForeignBundleWithKeysNeedsEverySigner(t *testing.T) {
 
 	data, err := ForeignBundleWithKeys(ctx, statement, records, root, both)
 	require.NoError(t, err)
-	assertStrictOnlyWith(t, data, both, candidateKey(mldsaIdentity(t, 99)))
+	assertTrustedOnlyWith(t, data, both, candidateKey(mldsaIdentity(t, 99)))
 
 	_, err = ForeignBundleWithKeys(ctx, statement, records, root, []cosekey.Key{candidateKey(first)})
 	assert.ErrorIs(t, err, ErrInvalid)

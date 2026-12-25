@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,6 +81,57 @@ func mldsaBundle(t *testing.T, name string) (map[string]interface{}, mldsaCase) 
 	return value, c
 }
 
+// withoutRecordKeys drops the keys the bundle carries (record-keys/v1), so a
+// signature no caller key resolves is unchecked.
+func withoutRecordKeys(t *testing.T, value map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	extensions, _ := value["extensions"].(map[string]interface{})
+	require.Contains(t, extensions, aacbundle.RecordKeysKind)
+	delete(extensions, aacbundle.RecordKeysKind)
+	if len(extensions) == 0 {
+		delete(value, "extensions")
+	}
+	return value
+}
+
+const untrustedSigner = "the signatures match the key the bundle carries; that key is not one you trust yet; get the producer's key from the producer, not from this file, and give it with --trusted-cose-key <hex COSE_Key>"
+
+// assertSigner checks report names its one ML-DSA record's signer.
+func assertSigner(t *testing.T, report map[string]interface{}, source, trust, label string) {
+	t.Helper()
+	signers, _ := report["record_signers"].(map[string]interface{})
+	require.Len(t, signers, 1, label)
+	for _, signer := range signers {
+		assert.Equal(t, map[string]interface{}{"key_source": source, "producer_trust": trust}, signer, label)
+	}
+}
+
+// A capsule id carried twice, verified under the caller's key once and the
+// bundle's once, is never reported trusted, in either order. Each composed
+// member is assessed on its own result, and untrusted signatures are counted by
+// the signature, not the id.
+func TestARepeatedRecordIsNeverTrustedOnACarriedKey(t *testing.T) {
+	caller := aacbundle.RecordResult{CapsuleID: "id", KeySource: aacbundle.KeyFromCaller}
+	carried := aacbundle.RecordResult{CapsuleID: "id", KeySource: aacbundle.KeyFromBundle}
+	value := map[string]interface{}{"records": []interface{}{
+		map[string]interface{}{"capsule_id": "id", "signature": "aa"},
+		map[string]interface{}{"capsule_id": "id", "signature": "bb"},
+	}}
+	for name, records := range map[string][]aacbundle.RecordResult{
+		"caller first": {caller, carried},
+		"bundle first": {carried, caller},
+	} {
+		env := &assessEnv{}
+		signers := env.noteKeySources(value, aacbundle.StrictResult{Records: records})
+		assert.Equal(t, recordSigner{KeySource: aacbundle.KeyFromBundle, ProducerTrust: "not_performed: no trusted key"}, signers["id"], name)
+		assert.Len(t, env.untrusted, 2, name)
+		// A sibling verified under the caller's key keeps its own report.
+		sibling := env.noteKeySources(value, aacbundle.StrictResult{Records: []aacbundle.RecordResult{caller}})
+		assert.Equal(t, "passed", sibling["id"].ProducerTrust, name)
+		assert.Len(t, env.untrusted, 2, name)
+	}
+}
+
 // composedAround is a VALID Ed25519 bundle carrying a composed/v1 block with
 // one member per given bundle (at most two), joined by joins.
 func composedAround(t *testing.T, joins []interface{}, members ...map[string]interface{}) map[string]interface{} {
@@ -140,12 +192,16 @@ const oneUnchecked = "1 record signature was not checked: no key given with --tr
 
 func TestVerifyBundleChecksMLDSARecordsUnderTheGivenKeys(t *testing.T) {
 	for name, other := range map[string]string{vector65: vector87, vector87: vector65} {
-		for _, shape := range []string{"plain", "composed member"} {
+		for _, shape := range []string{"plain", "composed member", "no carried key", "composed member, no carried key"} {
 			t.Run(name+", "+shape, func(t *testing.T) {
 				t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 				value, c := mldsaBundle(t, name)
 				wrong := mldsaVector(t, other).Keys[0]
-				if shape == "composed member" {
+				carried := !strings.Contains(shape, "no carried key")
+				if !carried {
+					value = withoutRecordKeys(t, value)
+				}
+				if strings.HasPrefix(shape, "composed member") {
 					value = composedAround(t, []interface{}{}, value)
 				}
 				path := writeBundle(t, value)
@@ -153,6 +209,9 @@ func TestVerifyBundleChecksMLDSARecordsUnderTheGivenKeys(t *testing.T) {
 				result, _, err := verifyBundleWith(t, path, "--trusted-cose-key", c.Keys[0])
 				require.NoError(t, err, result)
 				assert.Equal(t, "VALID", result["verdict"])
+				if shape == "plain" || shape == "no carried key" {
+					assertSigner(t, result, "caller", "passed", "the signer's key")
+				}
 
 				for label, args := range map[string][]string{
 					"no key":               nil,
@@ -162,7 +221,20 @@ func TestVerifyBundleChecksMLDSARecordsUnderTheGivenKeys(t *testing.T) {
 					require.ErrorIs(t, err, ErrPartial, label)
 					assert.Equal(t, 3, ExitCode(err), label)
 					assert.Equal(t, "INCOMPLETE", result["verdict"], label)
-					assert.Equal(t, oneUnchecked, message, label)
+					if !carried {
+						assert.Equal(t, oneUnchecked, message, label)
+						continue
+					}
+					assert.Equal(t, untrustedSigner, message, label)
+					report := result
+					if shape == "composed member" {
+						_, composed := composedOf(t, result)
+						report = composed["members"].([]interface{})[0].(map[string]interface{})["bundle"].(map[string]interface{})
+					}
+					assert.Equal(t, "withheld", status(report, "producer_trust"), label)
+					assert.Equal(t, "pass", status(report, "producer_signatures"), label)
+					assert.Equal(t, LeafFormatDraft, report["checked_against"].(map[string]interface{})["bundle_draft"], label)
+					assertSigner(t, report, "bundle", "not_performed: no trusted key", label)
 				}
 
 				saveKeyProfile(t, c.Keys[0])
@@ -190,18 +262,31 @@ func TestVerifyBundleRejectsAnAlteredMLDSASignature(t *testing.T) {
 				if shape == "composed member" {
 					value = composedAround(t, []interface{}{}, value)
 				}
-				result, message, err := verifyBundleWith(t, writeBundle(t, value), "--trusted-cose-key", c.Keys[0])
-				require.ErrorIs(t, err, ErrBundleInvalid)
-				assert.Equal(t, 1, ExitCode(err))
-				assert.Equal(t, "INVALID", result["verdict"])
-				assert.NotContains(t, message, "not checked")
-				if shape == "composed member" {
-					_, composed := composedOf(t, result)
-					result = composed["members"].([]interface{})[0].(map[string]interface{})["bundle"].(map[string]interface{})
+				path := writeBundle(t, value)
+				other := vector65
+				if name == vector65 {
+					other = vector87
 				}
-				assert.Equal(t, "fail", status(result, "producer_signatures"))
-				for _, state := range result["record_signatures"].(map[string]interface{}) {
-					assert.Equal(t, "invalid", state)
+				// The bundle carries the signer's key, so the signature fails
+				// with no trusted key and with only a wrong one too.
+				for label, args := range map[string][]string{
+					"the signer's key": {"--trusted-cose-key", c.Keys[0]},
+					"a wrong key":      {"--trusted-cose-key", mldsaVector(t, other).Keys[0]},
+					"no key":           nil,
+				} {
+					result, message, err := verifyBundleWith(t, path, args...)
+					require.ErrorIs(t, err, ErrBundleInvalid)
+					assert.Equal(t, 1, ExitCode(err), label)
+					assert.Equal(t, "INVALID", result["verdict"])
+					assert.NotContains(t, message, "not checked")
+					if shape == "composed member" {
+						_, composed := composedOf(t, result)
+						result = composed["members"].([]interface{})[0].(map[string]interface{})["bundle"].(map[string]interface{})
+					}
+					assert.Equal(t, "fail", status(result, "producer_signatures"))
+					for _, state := range result["record_signatures"].(map[string]interface{}) {
+						assert.Equal(t, "invalid", state)
+					}
 				}
 			})
 		}
@@ -212,6 +297,7 @@ func TestVerifyBundleRejectsAnAlteredMLDSASignature(t *testing.T) {
 func TestVerifyBundleNeverTrustsAKeyTheBundleCarries(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	value, c := mldsaBundle(t, vector65)
+	value = withoutRecordKeys(t, value)
 	value["extensions"] = map[string]interface{}{"producer-key/v1": map[string]interface{}{"cose_key": c.Keys[0], "trusted_cose_keys": []interface{}{c.Keys[0]}}}
 	result, _, err := verifyBundleWith(t, writeBundle(t, value))
 	require.Error(t, err)
@@ -226,7 +312,7 @@ func TestVerifyBundleAddsTheFlagKeysToTheProfileKeys(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, c65 := mldsaBundle(t, vector65)
 	b, c87 := mldsaBundle(t, vector87)
-	path := writeBundle(t, composedAround(t, []interface{}{}, a, b))
+	path := writeBundle(t, composedAround(t, []interface{}{}, withoutRecordKeys(t, a), withoutRecordKeys(t, b)))
 	saveKeyProfile(t, c65.Keys[0])
 
 	result, _, err := verifyBundleWith(t, path, "--profile", "test", "--trusted-cose-key", c87.Keys[0])
@@ -248,6 +334,7 @@ func TestVerifyBundleCountsTheUncheckedSignatures(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	a, _ := mldsaBundle(t, vector65)
 	b, _ := mldsaBundle(t, vector87)
+	a, b = withoutRecordKeys(t, a), withoutRecordKeys(t, b)
 	_, message, err := verifyBundleWith(t, writeBundle(t, composedAround(t, []interface{}{}, a, b)))
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, "2 record signatures were not checked: no key given with --trusted-cose-key or the profile matches them; give the producer's key with --trusted-cose-key <hex COSE_Key>", message)
@@ -350,4 +437,16 @@ func TestExportedBundleAssessmentTakesTheKeys(t *testing.T) {
 	verdict, _ = BundleVerdict(value, nil)
 	assert.Equal(t, "INCOMPLETE", verdict)
 	assert.ErrorIs(t, PageGate(value), ErrPartial)
+}
+
+// An entry of the carried block that is not used is reported and fails nothing.
+func TestVerifyBundleReportsIgnoredRecordKeys(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	value, c := mldsaBundle(t, vector65)
+	block := value["extensions"].(map[string]interface{})[aacbundle.RecordKeysKind].(map[string]interface{})
+	block["cose_keys"] = append(block["cose_keys"].([]interface{}), "abcd")
+	result, _, err := verifyBundleWith(t, writeBundle(t, value), "--trusted-cose-key", c.Keys[0])
+	require.NoError(t, err, result)
+	assert.Equal(t, "VALID", result["verdict"])
+	assert.Equal(t, map[string]interface{}{"malformed_block": false, "ignored": []interface{}{map[string]interface{}{"index": float64(1), "reason": "malformed"}}}, result["record_keys"])
 }

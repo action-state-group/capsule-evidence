@@ -40,8 +40,8 @@ github.com/Microsoft/go-winio v0.6.2 h1:F2VQgta7ecxGYO8k3ZZz3RS8fVIXVxONVUPlNERo
 github.com/Microsoft/go-winio v0.6.2/go.mod h1:yd8OoFMLzJbo9gZq8j5qaps8bJ9aShtEA8Ipt1oGCvU=
 github.com/ProtonMail/go-crypto v1.5.2 h1:cucYnvqcY7UOXVD//mSyjeaPY0SSN3v5cDkYPxumINk=
 github.com/ProtonMail/go-crypto v1.5.2/go.mod h1:/RaSu30DaKO4RY+XdV/ACcCcZkGr7AhUIduq5sjzzCo=
-github.com/action-state-group/agent-action-capsule/go v0.35.1 h1:Er387iztfGqEorvZFcKrjrEDXzYcnxaqvLmyNehaTHc=
-github.com/action-state-group/agent-action-capsule/go v0.35.1/go.mod h1:SmSr0jCCd3GCpEsFD2w2YXqXve29W+b1kSVCGlZrhtw=
+github.com/action-state-group/agent-action-capsule/go v0.36.0 h1:/k5Fi9IT6byfPeEi1QCBenU+FJi8y30iP3OtoMWsVNw=
+github.com/action-state-group/agent-action-capsule/go v0.36.0/go.mod h1:SmSr0jCCd3GCpEsFD2w2YXqXve29W+b1kSVCGlZrhtw=
 github.com/action-state-group/capsule-evidence/go v0.13.2-0.20261225210409-47987738e710 h1:YzyT2qIg/UdBwkuNv+esaAwb7b60/hHaIlEgZ/lUUQI=
 github.com/action-state-group/capsule-evidence/go v0.13.2-0.20261225210409-47987738e710/go.mod h1:tz8a5R/BtypVA/jnQoF3zUXvTx2BGd7SH0je7xtDQzA=
 github.com/action-state-group/checkpointed-local-log/go v0.13.0 h1:Z9JVqHZOLl/2X/kmcn6AfwTPPwyIKpA3w4FFfZL1+ZA=

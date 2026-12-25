@@ -756,7 +756,9 @@ type VerifiedBundle struct {
 	// "withheld", "unverified", ...). VerifyBundle refuses only "fail";
 	// FullyVerified reports whether all three passed. Record signatures are
 	// not one of them: an unsigned or unresolved record is named in Findings
-	// as producer_signature_unclaimed or producer_signature_unchecked.
+	// as producer_signature_unclaimed or producer_signature_unchecked. A record
+	// verified only under a key the bundle carries is named
+	// producer_signature_unchecked and also FindingRecordSignerUntrusted.
 	Claims BundleClaims
 }
 
@@ -863,9 +865,19 @@ func VerifyBundle(data []byte) (VerifiedBundle, error) {
 // records they resolve. A producer-selected bundle leaves its interval
 // coverage "withheld", so its anchor is not reported authenticated. With no key
 // given it is VerifyBundle.
+//
+// An ML-DSA signature that verifies only under a key the bundle carries is
+// accepted, as VerifyBundle accepts it, and named in Findings
+// (FindingRecordSignerUntrusted): that key is never one of the caller's.
 func VerifyBundleWithKeys(data []byte, publicKeys ...[]byte) (VerifiedBundle, error) {
 	return verifyBundle(data, publicKeys)
 }
+
+// FindingRecordSignerUntrusted, followed by ":" and the capsule id, names in
+// VerifiedBundle.Findings a record whose ML-DSA signature verified only under a
+// key the bundle carries (record-keys/v1): the signature passed, and the signer
+// is not one the caller trusts.
+const FindingRecordSignerUntrusted = "record_signer_untrusted"
 
 // bundleKeys are the caller's keys as the AAC verifier takes them.
 type bundleKeys struct {
@@ -956,7 +968,8 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	// nothing resolves stays withheld. Only this claim is taken from the strict
 	// verifier, whose proof claims read differently.
 	// An unsigned or unresolved record is accepted and named in Findings.
-	signatures := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options}).Claim("signatures")
+	strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options})
+	signatures := strict.Claim("signatures")
 	if signatures != nil && signatures.Status == "fail" {
 		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, signatures.Findings)
 	}
@@ -981,6 +994,13 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	}
 	if signatures != nil {
 		out.Findings = append(out.Findings, signatures.Findings...)
+	}
+	// A key the bundle carries verifies a signature and is never trusted.
+	for _, record := range strict.Records {
+		if record.KeySource == aacbundle.KeyFromBundle {
+			// Not checked under any key of the caller's, as without the block.
+			out.Findings = append(out.Findings, "producer_signature_unchecked:"+record.CapsuleID, FindingRecordSignerUntrusted+":"+record.CapsuleID)
+		}
 	}
 	certificate, checkpointMember := tree.get("completeness_certificate"), tree.get("checkpoint")
 	if certificate.isObject() && checkpointMember.isObject() {

@@ -324,15 +324,8 @@ func TestAnMLDSABookExportsABundleThatVerifiesWithItsKey(t *testing.T) {
 			bundle, err := book.Bundle(ctx, BundleRequest{Root: record.RecordID})
 			require.NoError(t, err)
 			assert.NotEmpty(t, bundle.Disclosure.RecordID)
-			decoded, err := decodeJSON(bundle.JSON)
-			require.NoError(t, err)
-			key := cosekey.Key{Kty: cosekey.KtyAKP, Alg: int64(identity.Algorithm()), Pub: identity.PublicKey()}
-			strict := func(keys ...cosekey.Key) aacbundle.StrictResult {
-				return aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{RequireSignature: true, Options: aacbundle.Options{CandidateKeys: keys}})
-			}
-			assert.Equal(t, aacbundle.VerdictValid, strict(key).Verdict)
-			assert.NotEqual(t, aacbundle.VerdictValid, strict().Verdict)
-			assert.NotEqual(t, aacbundle.VerdictValid, strict(cosekey.Key{Kty: cosekey.KtyAKP, Alg: int64(identity.Algorithm()), Pub: mldsaOther(t, identity).PublicKey()}).Verdict)
+			key := candidateKey(identity)
+			assertTrustedOnlyWith(t, bundle.JSON, []cosekey.Key{key}, candidateKey(mldsaOther(t, identity)))
 		})
 	}
 }
@@ -538,14 +531,7 @@ func TestAnMLDSABookBuildsAReportThatVerifiesWithItsKey(t *testing.T) {
 
 	report, err := f.requester.ReportFromDerivation(ctx, recorded.RecordID, evaluatePack, ReportOptions{Derivation: f.id})
 	require.NoError(t, err)
-	decoded, err := decodeJSON(report.Bundle.JSON)
-	require.NoError(t, err)
-	key := cosekey.Key{Kty: cosekey.KtyAKP, Alg: int64(identity.Algorithm()), Pub: identity.PublicKey()}
-	strict := func(keys ...cosekey.Key) aacbundle.StrictResult {
-		return aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{RequireSignature: true, Options: aacbundle.Options{CandidateKeys: keys}})
-	}
-	assert.Equal(t, aacbundle.VerdictValid, strict(key).Verdict)
-	assert.NotEqual(t, aacbundle.VerdictValid, strict().Verdict)
+	assertTrustedOnlyWith(t, report.Bundle.JSON, []cosekey.Key{candidateKey(identity)}, candidateKey(mldsaOther(t, identity)))
 }
 
 // A SCITT book's bundle carries no Producer Envelope, so an ML-DSA record would

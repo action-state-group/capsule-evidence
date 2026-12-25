@@ -72,31 +72,34 @@ type ExtensionContext struct {
 
 // coreReadKinds are extension kinds the core reads itself although AAC's plain
 // verifier lists them uninterpreted; they never reach a reader.
-var coreReadKinds = []string{aacbundle.ParentLogWitnessKind}
+var coreReadKinds = []string{aacbundle.ParentLogWitnessKind, aacbundle.RecordKeysKind}
 
 // coreOwnedKinds are the kinds no reader may supply an entry for, whether or not
 // the bundle carries them: the core's own (coreReadKinds) and the ones AAC's
 // verifier interprets.
-var coreOwnedKinds = []string{aacbundle.ParentLogWitnessKind, aacbundle.ComposedKind}
+var coreOwnedKinds = []string{aacbundle.ParentLogWitnessKind, aacbundle.ComposedKind, aacbundle.RecordKeysKind}
 
 // assessEnv carries what one assessment needs through composed members: the
 // witness directory, the verifier's own ML-DSA keys, the optional reader
 // factory, and what the assessment found beside its report: the records whose
-// signature no key resolved, and the reader bugs (a refused entry), which
-// AssessBundle returns as its error.
+// signature no key resolved, those verified only under a key the bundle
+// carries, and the reader bugs (a refused entry), which AssessBundle returns as
+// its error.
 type assessEnv struct {
 	directory   *witness.Directory
 	keys        []cosekey.Key
 	newReader   ExtensionReaderFactory
 	readerError error
 	unchecked   map[[2]string]bool
+	untrusted   map[[2]string]bool
 	// noHistory: the assessed bundle is a well-formed empty-history Bundle
 	// whose only shortfalls are the ones an empty history always has.
 	noHistory bool
 }
 
 // options are the AAC verifier options of this assessment. The only ML-DSA
-// keys it trusts are the caller's, never one a bundle carries.
+// keys it trusts are the caller's: AAC also verifies a record under a key the
+// bundle carries, which signaturesClaim's caller reports and never trusts.
 func (e *assessEnv) options() aacbundle.Options {
 	options := bundleOptions
 	if e != nil {
@@ -122,6 +125,49 @@ func (e *assessEnv) noteUnchecked(value map[string]interface{}, states map[strin
 		signature, _ := record["signature"].(string)
 		e.unchecked[[2]string{id, signature}] = true
 	}
+}
+
+// noteKeySources returns what the report says of each record whose signature
+// verified under an ML-DSA key, by capsule id: the key's source and whether the
+// producer is trusted. It also records, counted as noteUnchecked counts, the
+// signatures that verified only under a key the bundle itself carries.
+func (e *assessEnv) noteKeySources(value map[string]interface{}, strict aacbundle.StrictResult) map[string]recordSigner {
+	signers := map[string]recordSigner{}
+	untrusted := map[string]bool{}
+	for _, record := range strict.Records {
+		switch record.KeySource {
+		case aacbundle.KeyFromCaller:
+			signers[record.CapsuleID] = recordSigner{KeySource: record.KeySource, ProducerTrust: "passed"}
+		case aacbundle.KeyFromBundle:
+			untrusted[record.CapsuleID] = true
+		}
+	}
+	// A repeated capsule_id with one signature under each is reported untrusted.
+	for id := range untrusted {
+		signers[id] = recordSigner{KeySource: aacbundle.KeyFromBundle, ProducerTrust: "not_performed: no trusted key"}
+	}
+	records, _ := value["records"].([]interface{})
+	for _, raw := range records {
+		record, _ := raw.(map[string]interface{})
+		id, _ := record["capsule_id"].(string)
+		if !untrusted[id] {
+			continue
+		}
+		if e.untrusted == nil {
+			e.untrusted = map[[2]string]bool{}
+		}
+		signature, _ := record["signature"].(string)
+		e.untrusted[[2]string{id, signature}] = true
+	}
+	return signers
+}
+
+// recordSigner is one entry of the report's record_signers: whose key verified
+// a record's signature ("caller" or "bundle", as AAC reports it) and whether
+// the producer is trusted.
+type recordSigner struct {
+	KeySource     string `json:"key_source"`
+	ProducerTrust string `json:"producer_trust"`
 }
 
 func (e *assessEnv) reader() (reader ExtensionReader) {
