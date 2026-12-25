@@ -10,8 +10,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -20,18 +22,29 @@ import (
 const version = "0.1.0"
 
 func main() {
-	allow := flag.String("allow", "", "comma-separated action names to allow")
-	ask := flag.String("ask", "", "comma-separated action names that need a person")
-	flag.Parse()
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("check-allowlist", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	allow := fs.String("allow", "", "comma-separated action names to allow")
+	ask := fs.String("ask", "", "comma-separated action names that need a person")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
 	var in struct {
 		Schema string `json:"schema"`
 		Action struct {
 			Name string `json:"name"`
 		} `json:"action"`
 	}
-	if err := json.NewDecoder(os.Stdin).Decode(&in); err != nil || in.Schema != "check-plugin-input/v0" {
-		fmt.Fprintln(os.Stderr, "not a check-plugin-input/v0 object")
-		os.Exit(2)
+	if err := json.NewDecoder(stdin).Decode(&in); err != nil || in.Schema != "check-plugin-input/v0" {
+		fmt.Fprintln(stderr, "not a check-plugin-input/v0 object")
+		return 2
 	}
 	decision, code, text := "refuse", "not_on_allow_list", in.Action.Name+" is not on the allow-list"
 	switch {
@@ -46,7 +59,8 @@ func main() {
 		"reasons":  []map[string]string{{"code": code, "text": text}},
 		"plugin":   map[string]string{"name": "allowlist", "version": version},
 	}
-	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
-		os.Exit(1)
+	if err := json.NewEncoder(stdout).Encode(out); err != nil {
+		return 1
 	}
+	return 0
 }
