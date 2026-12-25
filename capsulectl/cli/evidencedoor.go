@@ -57,9 +57,7 @@ func canonicalRequest(request []byte) ([]byte, string, error) {
 		return nil, "", InputError("evidence request needs a JSON object with subject.kind record, range, chain_segment or correlation")
 	}
 	var value any
-	dec := json.NewDecoder(bytes.NewReader(request))
-	dec.UseNumber()
-	if e := dec.Decode(&value); e != nil {
+	if e := unmarshalNumbers(request, &value); e != nil {
 		return nil, "", InputError("evidence request is not valid JSON")
 	}
 	var out bytes.Buffer

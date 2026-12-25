@@ -111,9 +111,7 @@ func verifyInferenceHistory(c *cobra.Command, raw []byte, holderKeys []string) (
 		// The definition is the file's, not the reader's: nothing ties it to the
 		// one the reader holds, so its digest is shown to compare.
 		var plain any
-		dec := json.NewDecoder(bytes.NewReader(f.Definition))
-		dec.UseNumber()
-		if dec.Decode(&plain) == nil {
+		if unmarshalNumbers(f.Definition, &plain) == nil {
 			if digest, err := canonical.JSONDigest(plain); err == nil {
 				r.Detail["definition_digest"] = digest
 			} else {
