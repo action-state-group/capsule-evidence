@@ -172,15 +172,22 @@ func TestResolveStoredKeys(t *testing.T) {
 			_, err = artifact.Verify(never, nil, on, artifact.AnySigner(), artifact.ResolveKeys(other))
 			assert.ErrorIs(t, err, artifact.ErrInvalid)
 			assert.ErrorIs(t, err, artifact.ErrKeyUnresolvable, "a key never retained plus another signer's key is not checked either")
-			// A malformed artifact is not a key that is merely missing.
+			// A malformed artifact is not a key that is merely missing, nor only an untrusted signer.
 			for name, bad := range map[string]artifact.Artifact{
-				"present without content": {State: artifact.Present},
-				"unknown state":           {State: "gone"},
-				"purged with content":     {State: artifact.Purged, Content: key, ContentSHA256: strings.Repeat("0", 64)},
-				"purged without digest":   {State: artifact.Purged},
+				"present without content":     {State: artifact.Present},
+				"unknown state":               {State: "gone"},
+				"purged with content":         {State: artifact.Purged, Content: key, ContentSHA256: strings.Repeat("0", 64)},
+				"purged without digest":       {State: artifact.Purged},
+				"purged with invalid digest":  {State: artifact.Purged, ContentSHA256: "not-a-digest"},
+				"never-retained with content": {State: artifact.NeverRetained, Content: key},
+				"never-retained with digest":  {State: artifact.NeverRetained, ContentSHA256: strings.Repeat("0", 64)},
 			} {
 				_, err = artifact.Verify(withStoredKey(record, bad), nil, on, artifact.AnySigner())
 				assert.ErrorIs(t, err, artifact.ErrInvalid, name)
+				assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, name)
+				_, err = artifact.Verify(withStoredKey(record, bad), trusted, on, artifact.ResolveKeys(key))
+				assert.ErrorIs(t, err, artifact.ErrInvalid, name)
+				assert.NotErrorIs(t, err, artifact.ErrUntrustedSigner, name)
 				assert.NotErrorIs(t, err, artifact.ErrKeyUnresolvable, name)
 			}
 
