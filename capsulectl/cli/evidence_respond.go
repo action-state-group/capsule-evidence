@@ -4,8 +4,6 @@ package cli
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -104,8 +102,7 @@ func coreRespond(c *cobra.Command, p Profile, in EvidenceRespondInput) (err erro
 // then its retry rule, then the store.
 func answerSigned(c *cobra.Command, p Profile, in EvidenceRespondInput, head *http.Request, targetURI string, answer func(string, func([]byte, EvidenceRespondResult) error) error) error {
 	now := signedNow()
-	sum := sha256.Sum256(in.Request)
-	digest := hex.EncodeToString(sum[:])
+	digest := BytesDigest(in.Request)
 	// refuse signs a refusal; keep, when set, stores it for a retry.
 	refuse := func(reason string, keep func([]byte, EvidenceRespondResult) error) error {
 		reply, err := unauthenticatedRefusal(c.Context(), p, in.Request, reason, now)

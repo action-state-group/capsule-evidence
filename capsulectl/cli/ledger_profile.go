@@ -10,7 +10,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -696,7 +695,7 @@ func gradeDisclosure(record map[string]any, id string, cose []cosekey.Key) lineV
 	if err != nil {
 		return lineVerdict{unchecked: err.Error()}
 	}
-	if digest := sha256.Sum256(raw); hex.EncodeToString(digest[:]) != id {
+	if BytesDigest(raw) != id {
 		return lineVerdict{failed: ledgerWords("finding.ledger.binding", nil)}
 	}
 	envelope, _ := record["signature"].(string)
@@ -879,8 +878,7 @@ func pythonDigest(raw []byte) (string, error) {
 	if err := pythonJSON(&b, value); err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:]), nil
+	return BytesDigest([]byte(b.String())), nil
 }
 
 func pythonJSON(b *strings.Builder, value any) error {

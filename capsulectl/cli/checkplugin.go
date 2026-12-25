@@ -6,8 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -270,8 +268,7 @@ func checkExecutableCopy(pin ProfileRulesChecker) (path string, cleanup func(), 
 	if len(raw) > RulesMaxExecutable {
 		return "", cleanup, errors.New("the pinned check plugin is too large")
 	}
-	sum := sha256.Sum256(raw)
-	if hex.EncodeToString(sum[:]) != pin.SHA256 {
+	if BytesDigest(raw) != pin.SHA256 {
 		return "", cleanup, errors.New("the check plugin changed since it was pinned")
 	}
 	dir, err := os.MkdirTemp("", "capsulectl-check-")
@@ -314,9 +311,9 @@ func runCheckPlugin(ctx context.Context, pin ProfileRulesChecker, input []byte) 
 	cmd.WaitDelay = time.Second
 	runErr := cmd.Run()
 	raw := stdout.buf.Bytes()
-	sum := sha256.Sum256(raw)
+	rawDigest := BytesDigest(raw)
 	withRaw := func(o CheckOutcome) CheckOutcome {
-		o.Raw, o.RawSHA256, o.Truncated = raw, hex.EncodeToString(sum[:]), stdout.overflow
+		o.Raw, o.RawSHA256, o.Truncated = raw, rawDigest, stdout.overflow
 		return o
 	}
 	switch {
@@ -348,10 +345,7 @@ func firstLine(s string) string {
 	return line
 }
 
-func checkSHA256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
-}
+func checkSHA256Hex(b []byte) string { return BytesDigest(b) }
 
 // checkActionDigest binds an approval to the action as run: its name, its
 // payload digest, the exact argv, the program it resolves to, the working

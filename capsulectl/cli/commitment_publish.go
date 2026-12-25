@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -368,8 +367,6 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 	if err != nil {
 		return publishPlan{}, err
 	}
-	policySum := sha256.Sum256(policyOctets)
-	cpSum, cardSum := sha256.Sum256(latest), sha256.Sum256(card)
 	ask := map[string]any{"endpoint": in.Endpoint, "bindings": strs(in.Bindings)}
 	if in.MailboxKey != nil {
 		ask["nostr"] = map[string]any{"mailbox_key": nostrPublicKey(in.MailboxKey), "relays": strs(in.Relays)}
@@ -387,11 +384,11 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 		"ask":       ask,
 		"answers":   map[string]any{"subjects": strs(in.Subjects), "derivations": strs(in.Derivs)},
 		"lcap": map[string]any{
-			"policy_digest":     hex.EncodeToString(policySum[:]),
+			"policy_digest":     BytesDigest(policyOctets),
 			"policy_uri":        "policies/" + in.NodeID + ".json",
 			"predicate_classes": strs(classes),
 		},
-		"checkpoint":     map[string]any{"sha256": hex.EncodeToString(cpSum[:]), "bytes": base64.StdEncoding.EncodeToString(latest)},
+		"checkpoint":     map[string]any{"sha256": BytesDigest(latest), "bytes": base64.StdEncoding.EncodeToString(latest)},
 		"human_gated":    in.HumanGated,
 		"answers_within": in.AnswersWithin,
 		"history_cards": []any{map[string]any{
@@ -399,7 +396,7 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 			"community":      in.Community,
 			"checkpoint_key": base64.RawURLEncoding.EncodeToString(checkpointSPKI),
 			"derivation":     cardDerivation,
-			"sha256":         hex.EncodeToString(cardSum[:]),
+			"sha256":         BytesDigest(card),
 			"bytes":          base64.StdEncoding.EncodeToString(card),
 		}},
 	}
@@ -416,8 +413,7 @@ func buildPublishPlan(in publishInput) (publishPlan, error) {
 	if checked := checkCommitmentOctets(octets); checked.Refused != "" {
 		return publishPlan{}, fmt.Errorf("the commitment built does not pass the reader's %s: %s", checked.Refused, checked.Detail)
 	}
-	sum := sha256.Sum256(octets)
-	plan := publishPlan{Commitment: octets, Policy: policyOctets, NodeID: in.NodeID, KeyID: keyID, Digest: hex.EncodeToString(sum[:]), Stream: stream}
+	plan := publishPlan{Commitment: octets, Policy: policyOctets, NodeID: in.NodeID, KeyID: keyID, Digest: BytesDigest(octets), Stream: stream}
 	if in.ARDEntry != nil {
 		if plan.ARDEntry, err = ardEntryWith(in.ARDEntry, in.CommitmentURI, plan.Digest); err != nil {
 			return publishPlan{}, err

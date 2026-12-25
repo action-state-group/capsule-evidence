@@ -5,7 +5,6 @@ package cli
 import (
 	"cmp"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -438,7 +437,7 @@ func checkpointChecks(row *cardRow, anchor string, statements, proofs [][]byte, 
 		row.set("checkpoint_consistency", statusNotChecked, "")
 		return
 	}
-	if sum := sha256.Sum256(statements[len(statements)-1]); hex.EncodeToString(sum[:]) != anchor {
+	if BytesDigest(statements[len(statements)-1]) != anchor {
 		row.set("checkpoint_anchor", statusFail, "the card's last checkpoint is not the envelope's anchor")
 	} else {
 		row.set("checkpoint_anchor", statusPass, "")
@@ -685,7 +684,7 @@ func commitmentStapleRows(raw []byte, counterparty string, ckKeys []string) ([]c
 		} else {
 			row.set("stream_match", statusPass, "")
 		}
-		if sum := sha256.Sum256(octets); hc.SHA256 != hex.EncodeToString(sum[:]) {
+		if hc.SHA256 != BytesDigest(octets) {
 			row.set("card_digest", statusFail, "the commitment's sha256 for the card is not the card's digest")
 		} else {
 			row.set("card_digest", statusPass, "")
