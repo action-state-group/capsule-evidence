@@ -324,20 +324,26 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 
 	// Terminate a torn last line first, so the new record starts its own line
 	// instead of merging into the damaged one and vanishing on the next open.
+	length := len(data)
 	var line []byte
 	if offset > 0 {
-		last := make([]byte, 1)
-		if _, err := f.ReadAt(last, offset-1); err != nil {
+		var last [1]byte
+		if _, err := f.ReadAt(last[:], offset-1); err != nil {
 			return err
 		}
 		if last[0] != '\n' {
+			line = make([]byte, 0, len(data)+2)
+			line = append(line, '\n')
+			line = append(line, data...)
 			line = append(line, '\n')
 			offset++
 		}
 	}
 	// Write data + newline as a single call to avoid a partial line on error,
 	// then sync the file before returning so the appended line is durable.
-	line = append(append(line, data...), '\n')
+	if line == nil {
+		line = append(data, '\n')
+	}
 	if _, err := f.Write(line); err != nil {
 		if truncErr := f.Truncate(origOffset); truncErr != nil {
 			return errors.Join(err, truncErr)
@@ -349,7 +355,7 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 			// The complete line remains on disk; index it (including lookup) so
 			// a retry or conflicting Put compares against disk and Find sees it
 			// after a successful retry.
-			s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+			s.index[record.CapsuleID] = indexEntry{offset: offset, length: length}
 			s.order = append(s.order, record.CapsuleID)
 			if s.indexPath != "" {
 				s.caughtUp = false
@@ -362,7 +368,7 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) error {
 	closeErr := f.Close()
 	dirErr := s.ensureDirSynced()
 
-	s.index[record.CapsuleID] = indexEntry{offset: offset, length: len(data)}
+	s.index[record.CapsuleID] = indexEntry{offset: offset, length: length}
 	s.order = append(s.order, record.CapsuleID)
 	var catchUpErr error
 	if s.indexPath != "" {

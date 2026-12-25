@@ -4,16 +4,23 @@ package jsonl
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -279,6 +286,165 @@ func TestIndexedScanNewJournal(t *testing.T) {
 	})
 }
 
+func TestIndexedColdEntryLocked(t *testing.T) {
+	rec, pub := testutil.Record(t, "jsonl-cold-entry")
+	trusted := []ed25519.PublicKey{pub}
+	missingID := strings.Repeat("0", 64)
+
+	t.Run("cold get existing and missing plus caughtUp lookup without store file", func(t *testing.T) {
+		dir := t.TempDir()
+		path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+		writer, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, writer.Init(t.Context()))
+		require.NoError(t, writer.Put(t.Context(), rec))
+
+		s, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		assert.False(t, s.caughtUp)
+		got, err := s.Get(t.Context(), rec.CapsuleID)
+		require.NoError(t, err)
+		assert.Equal(t, rec.Capsule, got.Capsule)
+		assert.True(t, s.caughtUp)
+		assert.Empty(t, s.index)
+
+		_, err = s.Get(t.Context(), missingID)
+		require.ErrorIs(t, err, artifact.ErrNotFound)
+
+		// When caughtUp is already true, entryLocked must not open s.path.
+		require.NoError(t, os.Remove(path))
+		_, found, err := s.entryLocked(missingID)
+		require.NoError(t, err)
+		assert.False(t, found)
+	})
+
+	t.Run("cold put on existing id", func(t *testing.T) {
+		dir := t.TempDir()
+		path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+		writer, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, writer.Init(t.Context()))
+		require.NoError(t, writer.Put(t.Context(), rec))
+
+		reopened, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, reopened.Put(t.Context(), rec))
+		assert.True(t, reopened.caughtUp)
+
+		conflict := rec
+		conflict.Artifacts = append([]artifact.Artifact(nil), rec.Artifacts...)
+		conflict.Artifacts[2].Content = []byte("changed")
+		assert.ErrorIs(t, reopened.Put(t.Context(), conflict), artifact.ErrConflict)
+	})
+
+	t.Run("missing file get leaves no index file", func(t *testing.T) {
+		dir := t.TempDir()
+		path, indexPath := filepath.Join(dir, "missing.jsonl"), filepath.Join(dir, "missing.index")
+		s, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		_, err = s.Get(t.Context(), missingID)
+		require.ErrorIs(t, err, artifact.ErrNotFound)
+		_, err = os.Stat(indexPath)
+		assert.ErrorIs(t, err, os.ErrNotExist)
+		assert.False(t, s.caughtUp)
+	})
+
+	t.Run("damaged index rebuilds on cold get", func(t *testing.T) {
+		dir := t.TempDir()
+		path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+		writer, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, writer.Init(t.Context()))
+		require.NoError(t, writer.Put(t.Context(), rec))
+
+		require.NoError(t, os.WriteFile(indexPath, []byte("not a sqlite database"), 0o600))
+		s, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		got, err := s.Get(t.Context(), rec.CapsuleID)
+		require.NoError(t, err)
+		assert.Equal(t, rec.Capsule, got.Capsule)
+		assert.True(t, s.caughtUp)
+	})
+
+	t.Run("lookup error after clean scan returns error without rebuild", func(t *testing.T) {
+		dir := t.TempDir()
+		path, indexPath := filepath.Join(dir, "a.jsonl"), filepath.Join(dir, "a.index")
+		writer, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		require.NoError(t, writer.Init(t.Context()))
+		require.NoError(t, writer.Put(t.Context(), rec))
+
+		// Keep journal covering path so scanNewTx succeeds with zero writes,
+		// while making SELECT from lines fail with a SQLite error.
+		require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+			_, err := tx.Exec(`
+				CREATE TABLE marker (v INTEGER NOT NULL);
+				INSERT INTO marker VALUES (42);
+				DROP TABLE lines;
+				CREATE VIEW lines AS SELECT 1 AS offset, 1 AS length, 'x' AS capsule_id FROM missing_table;`)
+			return err
+		}))
+
+		s, err := NewIndexed(path, indexPath, "ns", trusted)
+		require.NoError(t, err)
+		_, err = s.Get(t.Context(), rec.CapsuleID)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "missing_table")
+		assert.NotContains(t, err.Error(), "jsonl index:")
+		assert.False(t, s.caughtUp)
+
+		var marker int
+		require.NoError(t, writer.withIndex(func(tx *sql.Tx) error {
+			return tx.QueryRow("SELECT v FROM marker").Scan(&marker)
+		}))
+		assert.Equal(t, 42, marker, "lookup error must not delete and rebuild the index")
+	})
+}
+
+func TestPutIndexEntryLength(t *testing.T) {
+	recNormal, pub := testutil.Record(t, "jsonl-len-normal")
+	recTorn, pubTorn := testutil.Record(t, "jsonl-len-torn")
+	trusted := []ed25519.PublicKey{pub, pubTorn}
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "artifacts.jsonl")
+	s, err := New(path, "ns", trusted)
+	require.NoError(t, err)
+	require.NoError(t, s.Init(t.Context()))
+
+	preparedNormal, err := s.config.Prepare(recNormal)
+	require.NoError(t, err)
+	normalBytes, err := jsonv2.Marshal(preparedNormal)
+	require.NoError(t, err)
+	require.NoError(t, s.Put(t.Context(), recNormal))
+	assert.Equal(t, indexEntry{offset: 0, length: len(normalBytes)}, s.index[recNormal.CapsuleID])
+
+	torn := `{"capsule_id":"partial"`
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	require.NoError(t, err)
+	_, err = f.WriteString(torn)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	preparedTorn, err := s.config.Prepare(recTorn)
+	require.NoError(t, err)
+	tornBytes, err := jsonv2.Marshal(preparedTorn)
+	require.NoError(t, err)
+	wantOffset := int64(len(normalBytes) + 1 + len(torn) + 1)
+	require.NoError(t, s.Put(t.Context(), recTorn))
+	assert.Equal(t, indexEntry{offset: wantOffset, length: len(tornBytes)}, s.index[recTorn.CapsuleID])
+
+	disk, err := os.ReadFile(path)
+	require.NoError(t, err)
+	entry := s.index[recTorn.CapsuleID]
+	assert.Equal(t, tornBytes, disk[entry.offset:entry.offset+int64(entry.length)])
+	assert.Equal(t, byte('\n'), disk[entry.offset+int64(entry.length)])
+
+	got, err := s.Get(t.Context(), recTorn.CapsuleID)
+	require.NoError(t, err)
+	assert.Equal(t, recTorn.Capsule, got.Capsule)
+}
+
 func BenchmarkIndexedCatchUp(b *testing.B) {
 	const records = 1000
 	var data bytes.Buffer
@@ -302,5 +468,58 @@ func BenchmarkIndexedCatchUp(b *testing.B) {
 		_, ok, err := s.entryLocked(lastID)
 		require.NoError(b, err)
 		require.True(b, ok)
+	}
+}
+
+func BenchmarkIndexedColdGet(b *testing.B) {
+	const records = 100
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(b, err)
+	identity, err := emit.NewEd25519SigningIdentity(priv)
+	require.NoError(b, err)
+	trusted := []ed25519.PublicKey{pub}
+
+	dir := b.TempDir()
+	path := filepath.Join(dir, "artifacts.jsonl")
+	indexPath := filepath.Join(dir, "artifacts.index")
+	writer, err := NewIndexed(path, indexPath, "bench-cold-get", trusted)
+	require.NoError(b, err)
+	require.NoError(b, writer.Init(b.Context()))
+
+	var targetID string
+	for i := range records {
+		payload := json.RawMessage(fmt.Sprintf(`{"i":%d}`, i))
+		sealed, err := emit.Seal(emit.SealInput{
+			Capsule: emit.Input{
+				ActionID:   fmt.Sprintf("bench-cold-%d", i),
+				ActionType: emit.ActionTypeFYI,
+				Operator:   "op",
+				Developer:  "dev",
+				Timestamp:  time.Date(2026, 9, 8, 1, 2, 3, 0, time.UTC),
+			},
+			Payload:  payload,
+			Identity: identity,
+		})
+		require.NoError(b, err)
+		rec := artifact.Record{
+			CapsuleID:        sealed.CapsuleID,
+			Capsule:          sealed.Payload,
+			ProducerEnvelope: sealed.Envelope,
+			Artifacts: []artifact.Artifact{
+				{Name: "payload", Binding: artifact.PayloadDigest, Content: payload, State: artifact.Present},
+			},
+		}
+		require.NoError(b, writer.Put(b.Context(), rec))
+		if i == records/2 {
+			targetID = rec.CapsuleID
+		}
+	}
+
+	b.ReportAllocs()
+	for b.Loop() {
+		s, err := NewIndexed(path, indexPath, "bench-cold-get", trusted)
+		require.NoError(b, err)
+		_, err = s.Get(b.Context(), targetID)
+		require.NoError(b, err)
 	}
 }
