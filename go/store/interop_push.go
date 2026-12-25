@@ -110,16 +110,9 @@ func (s *Shelf) PushMCP(serverVersion string) *PushMCPServer {
 func (p *PushMCPServer) Handle(ctx context.Context, message []byte) []byte {
 	return handleMCP(message, p.shelf.pushMaxMessage(), p.serverInfo, func() []any {
 		return []any{pushTool}
-	}, func(id any, params map[string]any) []byte {
-		if name, _ := params["name"].(string); name != MCPToolRecordPush {
+	}, func(id any, name string, arguments map[string]any) []byte {
+		if name != MCPToolRecordPush {
 			return mcpError(id, mcpInvalidParams, "unknown tool", nil)
-		}
-		arguments := map[string]any{}
-		if a, present := params["arguments"]; present {
-			var ok bool
-			if arguments, ok = a.(map[string]any); !ok {
-				return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
-			}
 		}
 		pushed, ok := readPush(arguments)
 		if !ok {

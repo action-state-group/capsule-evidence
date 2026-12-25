@@ -8,9 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
-	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
@@ -113,11 +111,7 @@ type MCPOptions struct {
 // returns the message to send back. The host owns the transport and its
 // authentication.
 type MCPServer struct {
-	book       *Book
-	manifest   ManifestOptions
-	policy     SharePolicy
-	conduct    []string
-	open       func() []string
+	carriage
 	serverInfo map[string]any
 }
 
@@ -126,29 +120,15 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	if err := b.load(context.Background()); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(opts.Manifest.Bindings, BindingMCP) {
-		return nil, fmt.Errorf("%w: a manifest served over MCP lists the %q binding", ErrInvalid, BindingMCP)
-	}
-	if err := opts.Policy.Validate(); err != nil {
-		return nil, err
-	}
-	if err := checkConductPacks(opts.ConductPacks); err != nil {
-		return nil, err
-	}
-	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
-		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
-	}
-	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
-	// Built once here to refuse bad options; each call builds it again.
-	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
+	c, err := b.newCarriage(BindingMCP, "MCP", opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
+	if err != nil {
 		return nil, err
 	}
 	version := opts.ServerVersion
 	if version == "" {
 		version = "unversioned"
 	}
-	return &MCPServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads,
-		serverInfo: map[string]any{"name": "evidencebook", "version": version}}, nil
+	return &MCPServer{carriage: c, serverInfo: map[string]any{"name": "evidencebook", "version": version}}, nil
 }
 
 // opened is what a carriage's OpenPayloads opens for one request.
@@ -183,7 +163,7 @@ func decodeJSONRPC(body []byte, maxMessage int) (id any, method string, msg map[
 	return id, method, msg, nil, false
 }
 
-func handleMCP(message []byte, maxMessage int, serverInfo map[string]any, listTools func() []any, call func(id any, params map[string]any) []byte) []byte {
+func handleMCP(message []byte, maxMessage int, serverInfo map[string]any, listTools func() []any, call func(id any, name string, arguments map[string]any) []byte) []byte {
 	id, method, msg, errReply, notify := decodeJSONRPC(message, maxMessage)
 	if notify {
 		return nil
@@ -221,7 +201,15 @@ func handleMCP(message []byte, maxMessage int, serverInfo map[string]any, listTo
 	if method == "tools/list" {
 		return mcpResult(serverInfo, id, map[string]any{"tools": listTools(), "ttlMs": mcpListTTL, "cacheScope": "public"})
 	}
-	return call(id, params)
+	name, _ := params["name"].(string)
+	arguments := map[string]any{}
+	if a, present := params["arguments"]; present {
+		var ok bool
+		if arguments, ok = a.(map[string]any); !ok {
+			return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
+		}
+	}
+	return call(id, name, arguments)
 }
 
 // Handle answers one JSON-RPC message received over MCP and returns the
@@ -248,15 +236,7 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			return []any{} // the book answers under no profile (P-75)
 		}
 		return mcpTools
-	}, func(id any, params map[string]any) []byte {
-		name, _ := params["name"].(string)
-		arguments := map[string]any{}
-		if a, present := params["arguments"]; present {
-			var ok bool
-			if arguments, ok = a.(map[string]any); !ok {
-				return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
-			}
-		}
+	}, func(id any, name string, arguments map[string]any) []byte {
 		// inputResponses and requestState are carriage (rule 4): a retry is the
 		// same request, answered from its arguments alone.
 		switch name {
@@ -312,13 +292,6 @@ func mcpRequestArguments(arguments map[string]any) (Message, bool) {
 		return Message{}, false
 	}
 	return Message{Octets: octets, MediaType: mediaType}, true
-}
-
-// maxMessage bounds a received message: a request of the responder's
-// largest size in base64url, with room for the JSON-RPC wrapping and _meta.
-// A larger request inside that bound still reaches Respond, which refuses it.
-func (s *MCPServer) maxMessage() int {
-	return 2*s.book.responder.maxRequestBytes() + 64<<10
 }
 
 // mcpRequestID accepts a JSON-RPC id that MCP allows: a string or an

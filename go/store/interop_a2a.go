@@ -92,6 +92,41 @@ type A2AResponse struct {
 	Extensions []string
 }
 
+type carriage struct {
+	book     *Book
+	manifest ManifestOptions
+	policy   SharePolicy
+	conduct  []string
+	open     func() []string
+}
+
+func (b *Book) newCarriage(binding, label string, manifest ManifestOptions, policy SharePolicy, conduct []string, open func() []string) (carriage, error) {
+	if !slices.Contains(manifest.Bindings, binding) {
+		return carriage{}, fmt.Errorf("%w: a manifest served over %s lists the %q binding", ErrInvalid, label, binding)
+	}
+	if err := policy.Validate(); err != nil {
+		return carriage{}, err
+	}
+	if err := checkConductPacks(conduct); err != nil {
+		return carriage{}, err
+	}
+	if manifest.RecordPayload && open == nil {
+		return carriage{}, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
+	}
+	manifest.Bindings = slices.Clone(manifest.Bindings)
+	// Built once here to refuse bad options; each call builds it again.
+	if _, err := b.carriageManifest(manifest, policy); err != nil && !errors.Is(err, ErrOlderLog) {
+		return carriage{}, err
+	}
+	return carriage{book: b, manifest: manifest, policy: policy, conduct: conduct, open: open}, nil
+}
+
+// maxMessage bounds a received message: a request of the responder's largest
+// size in base64url, with room for the JSON-RPC wrapping and metadata.
+func (c carriage) maxMessage() int {
+	return 2*c.book.responder.maxRequestBytes() + 64<<10
+}
+
 // A2AServer carries the evidence request exchange over A2A (profile
 // §11.4.4): the Agent Card extension entry, and SendMessage answered with a
 // completed Task holding the reply in one Artifact. It is a carriage only.
@@ -108,11 +143,7 @@ type A2AResponse struct {
 // It is transport-neutral: the host owns the HTTP endpoint, the Agent Card
 // URL and their authentication.
 type A2AServer struct {
-	book     *Book
-	manifest ManifestOptions
-	policy   SharePolicy
-	conduct  []string
-	open     func() []string
+	carriage
 	// card is the Agent Card without the extension's params, which AgentCard
 	// fills with the manifest in force.
 	card map[string]any
@@ -123,25 +154,12 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 	if err := b.load(context.Background()); err != nil {
 		return nil, err
 	}
-	if !slices.Contains(opts.Manifest.Bindings, BindingA2A) {
-		return nil, fmt.Errorf("%w: a manifest served over A2A lists the %q binding", ErrInvalid, BindingA2A)
+	c, err := b.newCarriage(BindingA2A, "A2A", opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
+	if err != nil {
+		return nil, err
 	}
 	if opts.Name == "" || opts.URL == "" {
 		return nil, fmt.Errorf("%w: an Agent Card names the agent and its endpoint URL", ErrInvalid)
-	}
-	if err := opts.Policy.Validate(); err != nil {
-		return nil, err
-	}
-	if err := checkConductPacks(opts.ConductPacks); err != nil {
-		return nil, err
-	}
-	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
-		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
-	}
-	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
-	// Built once here to refuse bad options; each AgentCard builds it again.
-	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
-		return nil, err
 	}
 	description, version := opts.Description, opts.Version
 	if description == "" {
@@ -169,7 +187,7 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 		// No AgentSkill: the extension entry advertises the exchange (P-37).
 		"skills": []any{},
 	}
-	return &A2AServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads, card: card}, nil
+	return &A2AServer{carriage: c, card: card}, nil
 }
 
 // AgentCard returns the Agent Card to serve at the host's well-known URL. It
@@ -420,10 +438,4 @@ func a2aIdentifier() string {
 		panic(err) // crypto/rand never fails on supported platforms
 	}
 	return hex.EncodeToString(b[:])
-}
-
-// maxMessage bounds a received message as for MCP: the responder's largest
-// request in base64, with room for the JSON-RPC wrapping.
-func (s *A2AServer) maxMessage() int {
-	return 2*s.book.responder.maxRequestBytes() + 64<<10
 }
