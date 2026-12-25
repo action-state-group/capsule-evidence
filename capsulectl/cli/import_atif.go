@@ -113,11 +113,8 @@ func runImportATIF(c *cobra.Command, _ []string) (err error) {
 	if err != nil {
 		return err
 	}
-	key, err := PrivateKey(p.Signing)
+	key, err := publisherKey(p)
 	if err != nil {
-		return err
-	}
-	if err = RequirePublisherKey(p, key); err != nil {
 		return err
 	}
 	doc, err := readATIF(path, false)

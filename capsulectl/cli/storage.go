@@ -688,6 +688,17 @@ type Publication struct {
 // record. It adds no text to the error line.
 var errOwnKeyUntrusted = errors.New("own signing key not trusted")
 
+func publisherKey(p Profile) (ed25519.PrivateKey, error) {
+	private, err := PrivateKey(p.Signing)
+	if err != nil {
+		return nil, err
+	}
+	if err := RequirePublisherKey(p, private); err != nil {
+		return nil, err
+	}
+	return private, nil
+}
+
 func RequirePublisherKey(p Profile, private ed25519.PrivateKey) error {
 	public, ok := private.Public().(ed25519.PublicKey)
 	if !ok {

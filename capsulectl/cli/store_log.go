@@ -110,11 +110,8 @@ func (storeBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore
 	if err := validateStoreProfile(p); err != nil {
 		return nil, err
 	}
-	recordKey, err := PrivateKey(p.Signing)
+	recordKey, err := publisherKey(p)
 	if err != nil {
-		return nil, err
-	}
-	if err = RequirePublisherKey(p, recordKey); err != nil {
 		return nil, err
 	}
 	checkpointKey, err := PrivateKey(p.Checkpoint.Signing)

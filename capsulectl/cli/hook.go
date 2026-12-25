@@ -526,11 +526,8 @@ func (r *hookRecorder) open(ctx context.Context) error {
 	if p.LogOwner() != "" {
 		return InputError("hook needs a profile whose log the core keeps; profile " + p.Name + " keeps its log in the capsulectl-" + p.LogOwner() + " plugin")
 	}
-	key, err := PrivateKey(p.Signing)
+	key, err := publisherKey(p)
 	if err != nil {
-		return err
-	}
-	if err = RequirePublisherKey(p, key); err != nil {
 		return err
 	}
 	for {

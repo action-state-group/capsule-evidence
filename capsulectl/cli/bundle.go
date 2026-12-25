@@ -593,11 +593,8 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string
 	if err != nil {
 		return Publication{}, err
 	}
-	private, err := PrivateKey(p.Signing)
+	private, err := publisherKey(p)
 	if err != nil {
-		return Publication{}, err
-	}
-	if err = RequirePublisherKey(p, private); err != nil {
 		return Publication{}, err
 	}
 	return t.Publish(ctx, request, private)
