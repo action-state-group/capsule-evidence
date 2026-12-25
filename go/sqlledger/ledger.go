@@ -19,7 +19,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sync"
 	"time"
 
@@ -53,12 +52,6 @@ var IndexPaths = []string{
 	"record_type",
 }
 
-// oldLedgerFiles are the files of an older ledger; a directory holding one is
-// not written to.
-var oldLedgerFiles = []string{"ledger.jsonl", "manifest.json"}
-
-var idPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
-
 // ErrRefused means the directory cannot be this ledger: it holds an older
 // ledger, an in-place import was interrupted there, or it holds no ledger and
 // none was to be created.
@@ -86,7 +79,7 @@ type Ledger struct {
 // holds an older ledger (`ledger.jsonl` or `manifest.json`), or whose in-place
 // import was interrupted, is refused.
 func Open(directory string) (*Ledger, error) {
-	for _, old := range oldLedgerFiles {
+	for _, old := range []string{"ledger.jsonl", "manifest.json"} {
 		if _, err := os.Stat(filepath.Join(directory, old)); err == nil {
 			return nil, fmt.Errorf("%w: %s holds an older ledger", ErrRefused, directory)
 		}
@@ -170,18 +163,18 @@ func Open(directory string) (*Ledger, error) {
 // writes nothing. After a lost connection or an unknown commit result, append
 // the same record again.
 func (l *Ledger) Append(ctx context.Context, record artifact.Record) (Appended, error) {
-	if !idPattern.MatchString(record.CapsuleID) {
+	if len(record.CapsuleID) != 64 {
 		return Appended{}, fmt.Errorf("%w: capsule id", artifact.ErrInvalid)
 	}
+	// hex.DecodeString accepts uppercase; re-encoding enforces lowercase.
 	id, err := hex.DecodeString(record.CapsuleID)
-	if err != nil {
+	if err != nil || hex.EncodeToString(id) != record.CapsuleID {
 		return Appended{}, fmt.Errorf("%w: capsule id", artifact.ErrInvalid)
 	}
 	l.mu.Lock() // one transaction at a time on this store; other processes queue on the database
 	defer l.mu.Unlock()
-	var result Appended
 	for attempt := 0; ; attempt++ {
-		result, err = l.appendOnce(ctx, id, record)
+		result, err := l.appendOnce(ctx, id, record)
 		if !errors.Is(err, cll.ErrContention) {
 			return result, err
 		}
