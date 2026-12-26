@@ -5,7 +5,6 @@ package store
 import (
 	"cmp"
 	"context"
-	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -74,19 +73,12 @@ func (b *Book) Staple(ctx context.Context, derivation string) (Staple, error) {
 	if err != nil {
 		return Staple{}, err
 	}
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return Staple{}, err
-	}
-	octets, err := EncodeRequest(EvidenceRequest{
-		Subject: Subject{Kind: SubjectCheckpoints}, Derivation: derivation,
-		Coverage: Coverage{ExpectedPin: anchorDigest(checkpoint)},
-		Nonce:    hex.EncodeToString(nonce), Profile: ProfileID,
-	}, MediaTypeJSON)
+	request, _, err := newProfileRequest(EvidenceRequest{
+		Subject: Subject{Kind: SubjectCheckpoints}, Derivation: derivation, Coverage: Coverage{ExpectedPin: anchorDigest(checkpoint)},
+	})
 	if err != nil {
 		return Staple{}, err
 	}
-	request := Message{Octets: octets, MediaType: MediaTypeJSON}
 	// The share policy gates record-naming subjects only; a card is not one.
 	// No ConductPacks: a card is counts only and carries no record field, so
 	// it names no conduct pack or row (the pack list is a responder option).

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
-	"github.com/action-state-group/agent-action-capsule/go/evidenceresult"
 )
 
 // A report over a range of a holder's windows (evidencebook#689 §5): the
@@ -250,22 +249,7 @@ func (b *Book) ReportFromWindows(ctx context.Context, chainRecordID string, resp
 	for _, id := range responseRecordIDs {
 		links = append(links, Link{Type: Cites, Target: id})
 	}
-	sealed, err := b.SealResultOnce(ctx, result, contract, links)
-	if err != nil {
-		return Report{Result: sealed}, err
-	}
-	request := opts.Bundle
-	request.Root, request.Payloads = sealed.RecordID, PayloadsAll
-	request.Extensions = make(map[string]json.RawMessage, len(opts.Bundle.Extensions)+1)
-	for kind, block := range opts.Bundle.Extensions {
-		request.Extensions[kind] = block
-	}
-	request.Extensions[ExtensionContractReport] = json.RawMessage(`{}`)
-	bundle, err := b.Bundle(ctx, request)
-	if err != nil {
-		return Report{Result: sealed}, err
-	}
-	return Report{Result: sealed, Bundle: bundle}, nil
+	return b.sealReportBundle(ctx, result, contract, links, opts.Bundle)
 }
 
 // payloadOf is a record's first original, from the artifact store.
@@ -397,38 +381,23 @@ func coverageWithDeals(chainHeader Header, payload []byte, answers []windowAnswe
 // contract across the claims, and each claim's evidence at least one of the
 // responses and nothing but them and the chain record.
 func checkWindowsResult(result []byte, responses []string, chain string) (string, error) {
-	doc, err := evidenceresult.Decode(result)
-	if err != nil {
-		return "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
-	}
-	claims, err := evidenceresult.Check(doc, nil)
-	if err != nil {
-		return "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
-	}
-	if len(claims) == 0 {
-		return "", fmt.Errorf("%w: the Result has no claim", ErrInvalid)
-	}
-	contract := ""
-	for _, claim := range claims {
-		if claim.ContractRef == "" || contract != "" && claim.ContractRef != contract {
-			return "", fmt.Errorf("%w: claim %d does not report the one contract of the Result", ErrInvalid, claim.Index)
-		}
-		contract = claim.ContractRef
+	_, contract, err := checkReportResult(result, func(index int, evidenceList []string) error {
 		cited := 0
-		for _, evidence := range claim.Evidence {
+		for _, evidence := range evidenceList {
 			switch {
 			case slices.Contains(responses, evidence):
 				cited++
 			case evidence == chain:
 			default:
-				return "", fmt.Errorf("%w: claim %d cites %s, which is neither one of the answers nor the window chain", ErrInvalid, claim.Index, evidence)
+				return fmt.Errorf("%w: claim %d cites %s, which is neither one of the answers nor the window chain", ErrInvalid, index, evidence)
 			}
 		}
 		if cited == 0 {
-			return "", fmt.Errorf("%w: claim %d cites none of the answers", ErrInvalid, claim.Index)
+			return fmt.Errorf("%w: claim %d cites none of the answers", ErrInvalid, index)
 		}
-	}
-	return contract, nil
+		return nil
+	})
+	return contract, err
 }
 
 // ReportCoverage is what VerifyReportCoverage found: the range the report
