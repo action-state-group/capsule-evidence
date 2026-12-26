@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,6 +79,30 @@ func TestStoreProfileAsksAndChecksTheAnswer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "refusal", refused["outcome"])
 	assert.Nil(t, refused["capsule"])
+}
+
+// The outcome printed when the waiting window ends is the one the record
+// holds: a reply that did not verify is never reported as no reply.
+func TestStoreProfileReportsHowTheWaitEnded(t *testing.T) {
+	r := newStoreRig(t)
+	request := filepath.Join(r.dir, "wait.json")
+	require.NoError(t, os.WriteFile(request, []byte(`{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`), 0o600))
+	reply := filepath.Join(r.dir, "wait.reply")
+	require.NoError(t, os.WriteFile(reply, []byte(`{"reason":"no_records"}`), 0o600))
+	ask := func(name string) string {
+		return r.run(t, "request", "--request", request, "--responder", "seller", "--output", filepath.Join(r.dir, name+".request"))["record_id"].(string)
+	}
+	quiet, answered := ask("quiet"), ask("answered")
+	_, err := invoke(t, "", "request", "--profile", r.p.Name, "--for", answered, "--response", reply, "--responder-key", r.public, "--responder-checkpoint-key", r.public)
+	require.ErrorIs(t, err, ErrAnswerNotVerified)
+
+	end := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	storeNow = func() time.Time { return end.Add(time.Minute) }
+	t.Cleanup(func() { storeNow = nil })
+	for id, want := range map[string]string{quiet: evidencestore.RecordTypeAbsence, answered: evidencestore.RecordTypeReplyUnverifiedClose} {
+		got := r.run(t, "request", "--for", id, "--absent-until", end.Format(time.RFC3339))
+		assert.Equal(t, want, got["outcome"])
+	}
 }
 
 func decodeOut(t *testing.T, out string) map[string]any {

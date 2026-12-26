@@ -60,3 +60,45 @@ func TestAMalformedRequestKeepsItsReason(t *testing.T) {
 	_, _, err := requestOf(path, "application/json")
 	require.EqualError(t, err, "--request is not a conforming evidence request (request_malformed): subject is missing")
 }
+
+// Both sides of a refusal for the profile version are told what to do (#1308).
+func TestARefusalForTheProfileVersionSaysWhatToDo(t *testing.T) {
+	for name, c := range map[string]struct{ profile, want string }{
+		"earlier":      {`evidence-interop/1`, "the asking side has to update capsulectl and its plugins together"},
+		"later":        {`evidence-interop/4`, "later version than this side supports: update capsulectl"},
+		"another name": {`something-else/9`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newStoreRig(t)
+			path := filepath.Join(r.dir, "asked")
+			require.NoError(t, os.WriteFile(path, []byte(`{"coverage":{"min_freshness":1},"nonce":"n","profile":"`+c.profile+`","subject":{"full_history":null}}`), 0o600))
+			got := r.run(t, "respond", "--request", path, "--requester", buyerKey, "--output", filepath.Join(r.dir, "reply"))
+			assert.Equal(t, "refusal", got["outcome"])
+			assert.Equal(t, "profiles supported: evidence-interop/3", got["detail"])
+			if c.want == "" {
+				assert.NotContains(t, got, "next")
+				return
+			}
+			assert.Contains(t, got["next"], c.want)
+		})
+	}
+
+	const earlier, later = "supports only earlier versions: it has to update", "supports a later version: update capsulectl"
+	for detail, want := range map[string]string{
+		"profiles supported: evidence-interop/0, evidence-interop/1":                earlier,
+		"profiles supported: evidence-interop/4":                                    later,
+		"profiles supported: evidence-interop/2, evidence-interop/4":                later,
+		"profiles supported: evidence-interop/3":                                    "",
+		"profiles supported: something-else/1":                                      "",
+		"profiles supported: evidence-interop/1, run this command":                  "",
+		"profiles supported: ":                                                      "",
+		"this book cannot answer evidence-interop/3: its log uses the older format": "",
+		"": "",
+	} {
+		if want == "" {
+			assert.Empty(t, NextAfterRefusal(detail), detail)
+		} else {
+			assert.Contains(t, NextAfterRefusal(detail), want, detail)
+		}
+	}
+}

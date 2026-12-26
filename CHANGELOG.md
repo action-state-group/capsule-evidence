@@ -42,6 +42,14 @@ This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0
 
 `capsulectl` requires capsule-evidence/go v0.14.0, a release in place of a commit, and its release check refuses a tag while `go.mod` requires a commit.
 
+### Fixed (capsulectl): a wait that ended after a reply failed verification is no longer reported as no reply
+
+When a reply does not verify and the waiting window then ends, `request --absent-until` writes a record that says `reply_failed_verification`. It now prints that outcome instead of `recorded_absence`. ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
+
+### Changed (capsulectl): a refusal for the profile version says who has to update
+
+`respond` and `request --for … --response …` named only the versions that the refusing side supports. When the versions differ, both now also print `next`: which side has to update capsulectl and its plugins before asking again. The signed answer and the exit code are unchanged. ([#1308](https://github.com/action-state-group/capsule-evidence/issues/1308))
+
 ## go 0.14.0 — 2026-12-25
 
 `go/v0.14.0` is commit 85bc6af6. Its changes since go 0.13.1 are among the Go and store entries under 0.26.0 below. The one to read before you update: `go/store` asks and answers Evidence Requests under `evidence-interop/3` only, and a book on an older log answers none until it starts a new log.

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -130,27 +131,83 @@ func profileOfFile(profile string) string {
 	return "the profile " + strconv.QuoteToASCII(profile)
 }
 
+// NextAfterRefusing is what to do after this side refused a request because of
+// its profile version, or "": detail is the refusal's text.
+func NextAfterRefusing(request []byte, media, detail string) string {
+	if !strings.HasPrefix(detail, supportedPrefix) {
+		return ""
+	}
+	root, err := evidencerequest.Decode(evidencerequest.Message{Octets: request, MediaType: media})
+	if err != nil {
+		return ""
+	}
+	members, _ := root.(map[string]any)
+	profile, _ := members["profile"].(string)
+	switch {
+	case laterProfile(profile):
+		return "the request is under a later version than this side supports: update capsulectl and its plugins together, then answer it again"
+	case earlierProfile(profile):
+		return "the request is under an earlier version: the asking side has to update capsulectl and its plugins together, then ask again"
+	}
+	return ""
+}
+
+// NextAfterRefusal is what to do when the other side refused this side's
+// request because of its profile version, or "". Nothing signs detail, so the
+// text says who reports it.
+func NextAfterRefusal(detail string) string {
+	names, ok := strings.CutPrefix(detail, supportedPrefix)
+	if !ok {
+		return ""
+	}
+	later := false
+	for _, name := range strings.Split(names, ", ") {
+		if laterProfile(name) {
+			later = true
+		} else if !earlierProfile(name) {
+			return ""
+		}
+	}
+	if later {
+		return "the other side reports that it supports a later version: update capsulectl and its plugins together, then ask again"
+	}
+	return "the other side reports that it supports only earlier versions: it has to update capsulectl and its plugins together; then ask again"
+}
+
+// supportedPrefix opens the detail of a refusal for the profile version.
+const supportedPrefix = "profiles supported: "
+
 // laterProfile reports whether profile is a later version of one this
 // capsulectl supports.
-func laterProfile(profile string) bool {
+func laterProfile(profile string) bool { return profileVersion(profile) > 0 }
+
+// earlierProfile reports whether profile is an earlier version of one this
+// capsulectl supports.
+func earlierProfile(profile string) bool { return profileVersion(profile) < 0 }
+
+// profileVersion is 1 when profile is a later version than every version of it
+// this capsulectl supports, -1 when it is an earlier one than each, and 0 for
+// any other profile.
+func profileVersion(profile string) int {
 	name, version, _ := strings.Cut(profile, "/")
 	n, err := strconv.ParseUint(version, 10, 32)
 	if err != nil {
-		return false
+		return 0
 	}
-	later := false
+	order := 0
 	for _, supported := range evidencerequest.Profiles {
 		ours, v, _ := strings.Cut(supported, "/")
 		m, err := strconv.ParseUint(v, 10, 32)
 		if err != nil || ours != name {
 			continue
 		}
-		if n <= m {
-			return false
+		o := cmp.Compare(n, m)
+		if o == 0 || (order != 0 && o != order) {
+			return 0
 		}
-		later = true
+		order = o
 	}
-	return later
+	return order
 }
 
 // withPrivateNetwork lifts the public-address guard for --allow-private-network

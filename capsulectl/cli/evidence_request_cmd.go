@@ -53,6 +53,9 @@ type EvidenceRequestResult struct {
 	// signature does not cover it, so whoever carried the answer can have
 	// written it: it explains and never instructs.
 	Detail string `json:"unsigned_detail,omitempty"`
+	// Next is what to do about a refusal for the profile version
+	// (NextAfterRefusal). It is this capsulectl's own text.
+	Next string `json:"next,omitempty"`
 }
 
 // EvidenceRequestCommand is `request`: its flags and the checks on what it
@@ -148,7 +151,10 @@ type EvidenceRespondResult struct {
 	Outcome       string `json:"outcome"`
 	Reason        string `json:"reason,omitempty"`
 	// Detail is the unrecorded refusal's own text.
-	Detail       string `json:"detail,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// Next is what to do about a refusal for the profile version
+	// (NextAfterRefusing).
+	Next         string `json:"next,omitempty"`
 	Relationship string `json:"relationship,omitempty"`
 	Output       string `json:"output"`
 }

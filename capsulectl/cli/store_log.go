@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -99,6 +100,9 @@ func (storeBackend) Init(_ context.Context, p Profile) error {
 	return clljsonl.Init(storeLogPath(p))
 }
 
+// storeNow is nil, so a store takes the time itself; tests replace it.
+var storeNow func() time.Time
+
 // Open opens the profile's Book. The log journal is opened first: it takes an
 // exclusive lock, and the record journal repairs a torn final line when it
 // opens, which must never happen under another process's write.
@@ -150,7 +154,7 @@ func (storeBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore
 		// The record names the tool that wrote it, not the store library.
 		Developer: "capsulectl",
 		BookID:    p.LogID, Operator: p.Operator,
-		Store: records, Substrate: substrate, Originals: synced, Signer: signer,
+		Now: storeNow, Store: records, Substrate: substrate, Originals: synced, Signer: signer,
 	})
 	if err != nil {
 		return nil, errors.Join(err, records.Release(), substrate.Release())
