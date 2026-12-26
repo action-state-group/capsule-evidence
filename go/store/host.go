@@ -234,19 +234,14 @@ func (h *StampHost) Hand(ctx context.Context, statement []byte, consistency *Con
 			return err
 		}
 	}
-	tx, err := h.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, ?, ?)
+	return withTxJoin(ctx, h.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, ?, ?)
 ON CONFLICT (key_id, log_id) DO UPDATE SET size = excluded.size, statement = excluded.statement`, cp.KeyID, cp.LogID, cp.TreeSize, statement); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO host_hands (key_id, log_id, size, after_tick) VALUES (?, ?, ?, (SELECT COALESCE(MAX(tick), 0) FROM host_ticks))`, cp.KeyID, cp.LogID, cp.TreeSize); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO host_hands (key_id, log_id, size, after_tick) VALUES (?, ?, ?, (SELECT COALESCE(MAX(tick), 0) FROM host_ticks))`, cp.KeyID, cp.LogID, cp.TreeSize)
+		return err
+	})
 }
 
 // hostLeafRow is one member's leaf in a stored tick.
@@ -366,19 +361,14 @@ func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTi
 	// The tick and the time of the next one are stored together, before
 	// anything is appended, so a crash resumes this tick and never makes
 	// another at once.
-	tx, err := h.db.BeginTx(ctx, nil)
-	if err != nil {
-		return HostTickResult{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO host_ticks (tick, at, tick_salt, seed, entry_value, entry_seq, leaves) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-		n, now.UTC().Format(time.RFC3339), hex.EncodeToString(tickSalt), hex.EncodeToString(seed), hex.EncodeToString(value), string(encoded)); err != nil {
-		return HostTickResult{}, errors.Join(err, tx.Rollback())
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO host_state (k, v) VALUES ('next_tick', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, next.Format(time.RFC3339)); err != nil {
-		return HostTickResult{}, errors.Join(err, tx.Rollback())
-	}
-	if err := tx.Commit(); err != nil {
+	if err := withTxJoin(ctx, h.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO host_ticks (tick, at, tick_salt, seed, entry_value, entry_seq, leaves) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+			n, now.UTC().Format(time.RFC3339), hex.EncodeToString(tickSalt), hex.EncodeToString(seed), hex.EncodeToString(value), string(encoded)); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO host_state (k, v) VALUES ('next_tick', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, next.Format(time.RFC3339))
+		return err
+	}); err != nil {
 		return HostTickResult{}, err
 	}
 	if err := h.finishTick(ctx); err != nil {

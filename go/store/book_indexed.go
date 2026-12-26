@@ -138,12 +138,7 @@ func (b *Book) recoverAll(ctx context.Context) error {
 
 // saveState writes what resume reads, from the loaded history.
 func (b *Book) saveState(ctx context.Context) error {
-	tx, err := b.index_.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	write := func() error {
+	return withTxJoin(ctx, b.index_.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM subjects"); err != nil {
 			return err
 		}
@@ -162,11 +157,7 @@ func (b *Book) saveState(ctx context.Context) error {
 		}
 		_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO book VALUES (1,?,?,?)", b.id, int64(len(b.log)), last)
 		return err
-	}
-	if err := write(); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+	})
 }
 
 // saveLoaded saves a loaded book's state after record, repairing what an
@@ -185,12 +176,7 @@ var errBehind = errors.New("the saved state is behind the log")
 
 // saveAdmitted adds one committed record to the saved state.
 func (b *Book) saveAdmitted(ctx context.Context, record Record) error {
-	tx, err := b.index_.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	write := func() error {
+	return withTxJoin(ctx, b.index_.db, func(tx *sql.Tx) error {
 		switch record.Header.RecordType {
 		case RecordTypeSubjectRoot:
 			if statement, err := readSubjectRoot(record.Header.Statement); err == nil {
@@ -215,11 +201,7 @@ func (b *Book) saveAdmitted(ctx context.Context, record Record) error {
 			return errors.Join(err, errBehind)
 		}
 		return nil
-	}
-	if err := write(); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
+	})
 }
 
 // subjectsForLocked returns the subjects h's admission reads: of an unloaded
