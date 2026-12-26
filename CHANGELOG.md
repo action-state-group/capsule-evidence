@@ -8,7 +8,9 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ### Changed (Rust): the crates require the published log and Capsule crates
 
-`capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` require `checkpointed-local-log` 0.14.1 and `agent-action-capsule` 0.23.0, and `capsule-evidence-store` requires `evidence-request` 0.13.0. The workspace took them from Git commits before, so the crates could not be released. ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219))
+`capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` require `agent-action-capsule` 0.23.0. `capsule-evidence` and `capsule-evidence-store` also require `checkpointed-local-log` 0.14.1, and `capsule-evidence-store` requires `evidence-request` 0.13.0. A program that uses types of these crates with ours needs the same versions. The workspace took them from Git commits before, so the crates could not be released. ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219))
+
+In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked. ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293))
 
 ## 0.26.0 — 2026-12-25
 

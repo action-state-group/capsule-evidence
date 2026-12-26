@@ -6,7 +6,7 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
-- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires the published `checkpointed-local-log` 0.14.1 and `agent-action-capsule` 0.23.0. No code changed. A program that passes its own log or checkpoint types to this crate needs `checkpointed-local-log` 0.14 too.
+- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `agent-action-capsule` 0.23.0.
 
 ## 0.0.8 — 2026-12-23
 

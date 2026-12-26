@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires the published `checkpointed-local-log` 0.14.1 and `agent-action-capsule` 0.23.0, and `evidence-request` 0.13.0. No code changed. A program that passes its own log or checkpoint types to this crate needs `checkpointed-local-log` 0.14 too.
+- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `evidence-request` 0.13.0. A program that passes types of either to this crate, or takes them from it, needs the same versions.
+- [#1293](https://github.com/action-state-group/capsule-evidence/issues/1293): a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked.
 
 ## 0.0.6 (2026-12-23)
 

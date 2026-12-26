@@ -35,6 +35,12 @@ const DISCLOSURE_MATCH: &str = "disclosure_match";
 /// The only field commitment algorithm (Go `CommitAlgNonce256`).
 const COMMIT_ALG_NONCE256: &str = "sha256-jcs-nonce256";
 
+/// Followed by `:` and the capsule id, names in [`VerifiedBundle::findings`] a
+/// record whose ML-DSA signature verified only under a key the bundle carries
+/// (`record-keys/v1`): the signature passed, and the signer is not one the
+/// caller trusts (Go `FindingRecordSignerUntrusted`).
+pub const FINDING_RECORD_SIGNER_UNTRUSTED: &str = "record_signer_untrusted";
+
 /// The most bytes a bundle may hold (Go `MaxBundleBytes`).
 pub const MAX_BUNDLE_BYTES: usize = 64 << 20;
 /// The most values a bundle may hold in all, counted as its arrays, objects
@@ -416,7 +422,7 @@ fn bundle_keys(log_id: &str, public_keys: &[Vec<u8>]) -> Result<BundleKeys, Bund
 }
 
 /// [`verify_bundle`] for a bundle whose checkpoint is signed with ML-DSA, which
-/// names its key only by thumbprint (the bundle carries no public key), as
+/// names its key only by thumbprint, as
 /// capsule-evidence writes under its default (Go `VerifyBundleWithKeys`). Every key
 /// is accepted, on the caller's word, as a checkpoint key for the log the bundle
 /// names (an authenticated anchor means signed by a key you gave, not by whoever
@@ -424,7 +430,9 @@ fn bundle_keys(log_id: &str, public_keys: &[Vec<u8>]) -> Result<BundleKeys, Bund
 /// names none (one with no checkpoint) takes the keys as candidates for its
 /// composed members only. A key the caller supplies resolves a signature; it
 /// does not say whose key it is. The keys also let the record signature check
-/// [`verify_bundle`] runs judge the records they resolve. A
+/// [`verify_bundle`] runs judge the records they resolve. A record that verifies
+/// only under a key the bundle carries is accepted and named in the findings
+/// ([`FINDING_RECORD_SIGNER_UNTRUSTED`]). A
 /// producer-selected bundle leaves its interval coverage "withheld", so its
 /// anchor is not reported authenticated. With no key given it is
 /// [`verify_bundle`].
@@ -543,6 +551,21 @@ fn verify_bundle_under(
     }
     if let Some(claim) = signatures {
         out.findings.extend(claim.findings.iter().cloned());
+    }
+    // A key the bundle carries verifies a signature and is never trusted (Go
+    // `VerifyBundle`).
+    for record in &strict.records {
+        if record.key_source == Some(aacbundle::KeySource::Bundle) {
+            // Not checked under any key of the caller's, as without the block.
+            out.findings.push(format!(
+                "producer_signature_unchecked:{}",
+                record.capsule_id
+            ));
+            out.findings.push(format!(
+                "{FINDING_RECORD_SIGNER_UNTRUSTED}:{}",
+                record.capsule_id
+            ));
+        }
     }
     let certificate = tree
         .get("completeness_certificate")
