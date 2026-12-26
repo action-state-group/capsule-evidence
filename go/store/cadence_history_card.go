@@ -4,8 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -91,7 +89,7 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 		}
 	}
 	anchor := sampled[len(sampled)-1]
-	history, err := sampledEntries2(ctx, c.log, positions, sampled, anchor)
+	history, err := buildHistoryEntries(ctx, c.log, positions, sampled, anchor)
 	if err != nil {
 		return Staple{}, err
 	}
@@ -111,25 +109,18 @@ func (c *Cadence) HistoryCard2(ctx context.Context, n uint64, window int) (Stapl
 // signed by the shelf's Signer.
 func (c *Cadence) signStapleLocked(ctx context.Context, subject Subject, derivation string, anchor Checkpoint, artifact []byte) (Staple, error) {
 	s := c.shelf
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return Staple{}, err
-	}
-	octets, err := EncodeRequest(EvidenceRequest{
-		Subject: subject, Derivation: derivation,
-		Coverage: Coverage{ExpectedPin: anchorDigest(anchor)},
-		Nonce:    hex.EncodeToString(nonce), Profile: ProfileID,
-	}, MediaTypeJSON)
+	request, _, err := newProfileRequest(EvidenceRequest{
+		Subject: subject, Derivation: derivation, Coverage: Coverage{ExpectedPin: anchorDigest(anchor)},
+	})
 	if err != nil {
 		return Staple{}, err
 	}
-	request := Message{Octets: octets, MediaType: MediaTypeJSON}
 	now := time.Now()
 	if s.cfg.Now != nil {
 		now = s.cfg.Now()
 	}
 	envelope := Envelope{
-		Profile: ProfileID, RequestDigest: digestBytes(octets), Subject: subject, Derivation: derivation,
+		Profile: ProfileID, RequestDigest: digestBytes(request.Octets), Subject: subject, Derivation: derivation,
 		Anchor: Anchor{Digest: anchorDigest(anchor)}, ArtifactDigest: digestBytes(artifact),
 		Responder: KeyID(s.cfg.Signer), IssuedAt: evidencerequest.ProfileTime(now), Artifact: artifact,
 	}
