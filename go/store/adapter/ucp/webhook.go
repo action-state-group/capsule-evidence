@@ -402,30 +402,7 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 	}
 
 	// ucp.webhook.components: every covered component is held.
-	var names, missing []string
-	values := map[string]string{}
-	var unsupported error
-	dup := false
-	for _, c := range in.Inner {
-		name, ok := c.Val.(string)
-		if !ok {
-			unsupported = errors.New("a component identifier is not a string")
-			continue
-		}
-		if slices.Contains(names, name) {
-			dup = true
-		}
-		names = append(names, name)
-		v, err := h.componentValue(c)
-		switch {
-		case errors.Is(err, errNotHeld):
-			missing = append(missing, name)
-		case err != nil:
-			unsupported = err
-		default:
-			values[name] = v
-		}
-	}
+	names, missing, values, dup, unsupported := collectComponents(h, in)
 	switch {
 	case len(missing) > 0:
 		add(PropWebhookComponents, adapter.NotPresent, methodComponents, at+"covered but not held: "+strings.Join(missing, ", "))
@@ -483,18 +460,7 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 	// ucp.webhook.signature
 	tagV, _ := in.Param("tag")
 	tag, _ := tagV.(string)
-	algName, hash := "", crypto.Hash(0)
-	switch k := pub.(type) {
-	case *ecdsa.PublicKey:
-		switch k.Curve.Params().Name {
-		case "P-256":
-			algName, hash = "ecdsa-p256-sha256", crypto.SHA256
-		case "P-384":
-			algName, hash = "ecdsa-p384-sha384", crypto.SHA384
-		}
-	case ed25519.PublicKey:
-		algName = "ed25519"
-	}
+	algName, hash := httpSigAlg(pub)
 	sm := methodWebhookSignature(algName)
 	sigMember, haveSig := sigs[label]
 	var sigBytes []byte
@@ -533,20 +499,61 @@ func checkLabel(h *httpRequest, label string, in httpsig.Member, sigs map[string
 			add(PropWebhookSignature, adapter.Fail, sm, at+err.Error())
 			break
 		}
-		var ok bool
-		switch k := pub.(type) {
-		case *ecdsa.PublicKey:
-			ok = verifyECDSA(k, hash, []byte(base), sigBytes)
-		case ed25519.PublicKey:
-			ok = ed25519.Verify(k, []byte(base), sigBytes)
-		}
-		if ok {
+		if verifyHTTPSig(pub, hash, []byte(base), sigBytes) {
 			add(PropWebhookSignature, adapter.Pass, sm, at+"kid "+quote(kid))
 		} else {
 			add(PropWebhookSignature, adapter.Fail, sm, at+"signature_invalid: the signature does not verify over the rebuilt signature base")
 		}
 	}
 	return out
+}
+
+func collectComponents(h *httpRequest, in httpsig.Member) (names, missing []string, values map[string]string, dup bool, unsupported error) {
+	values = map[string]string{}
+	for _, c := range in.Inner {
+		name, ok := c.Val.(string)
+		if !ok {
+			unsupported = errors.New("a component identifier is not a string")
+			continue
+		}
+		dup = dup || slices.Contains(names, name)
+		names = append(names, name)
+		v, err := h.componentValue(c)
+		switch {
+		case errors.Is(err, errNotHeld):
+			missing = append(missing, name)
+		case err != nil:
+			unsupported = err
+		default:
+			values[name] = v
+		}
+	}
+	return names, missing, values, dup, unsupported
+}
+
+func httpSigAlg(pub crypto.PublicKey) (string, crypto.Hash) {
+	switch k := pub.(type) {
+	case *ecdsa.PublicKey:
+		switch k.Curve.Params().Name {
+		case "P-256":
+			return "ecdsa-p256-sha256", crypto.SHA256
+		case "P-384":
+			return "ecdsa-p384-sha384", crypto.SHA384
+		}
+	case ed25519.PublicKey:
+		return "ed25519", 0
+	}
+	return "", 0
+}
+
+func verifyHTTPSig(pub crypto.PublicKey, hash crypto.Hash, base, sig []byte) bool {
+	switch k := pub.(type) {
+	case *ecdsa.PublicKey:
+		return verifyECDSA(k, hash, base, sig)
+	case ed25519.PublicKey:
+		return ed25519.Verify(k, base, sig)
+	}
+	return false
 }
 
 func mustKeySet(policy adapter.TrustPolicy) keySet {

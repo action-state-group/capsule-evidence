@@ -92,7 +92,6 @@ const (
 	methodELMandate     = "docs/interop/ucp-extension.md §4: the extension member of the mandate's embedded checkout equals the session's (compared; not a buyer authorization)"
 	methodELMandateSig  = "AP2 checkout_mandate, when it is a plain compact JWS (an SD-JWT with key binding is not read), signature (ES256, ES384 or ES512, JWS signing input header.payload as sent) under the platform key the retained key_sets." + PlatformKeySetName + " lists for the header's kid; NOT_CHECKED without that key set"
 	methodELChain       = "docs/interop/ucp-extension.md §5 Joining an order to a held checkout"
-	methodELReference   = "AAC typed digest reference {type, digest_alg, digest} with a uri (draft-06 §Cross-record references)"
 	methodELResolved    = "the capsule the caller supplied for the reference's uri (the adapter fetches nothing)"
 	methodELCapsuleID   = "AAC capsule_id: SHA-256 of the JCS form without capsule_id, signature and key_id (go/canonical ComputeCapsuleID), equal to the reference's digest"
 	methodELSignature   = "AAC producer envelope over the recomputed capsule_id (go/envelope VerifyWithKeys); an ML-DSA envelope is verified under the profile's record keys"

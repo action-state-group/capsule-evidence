@@ -3,10 +3,6 @@
 package ucp
 
 import (
-	"crypto"
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"errors"
 	"slices"
 	"strings"
 
@@ -97,28 +93,7 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 		return responseSignatureResult(object, st, "RFC 9421 "+alg+" over "+covered, at+explanation)
 	}
 
-	var names, missing []string
-	values := map[string]string{}
-	var unsupported error
-	dup := false
-	for _, c := range in.Inner {
-		name, ok := c.Val.(string)
-		if !ok {
-			unsupported = errors.New("a component identifier is not a string")
-			continue
-		}
-		dup = dup || slices.Contains(names, name)
-		names = append(names, name)
-		v, err := h.componentValue(c)
-		switch {
-		case errors.Is(err, errNotHeld):
-			missing = append(missing, name)
-		case err != nil:
-			unsupported = err
-		default:
-			values[name] = v
-		}
-	}
+	names, missing, values, dup, unsupported := collectComponents(h, in)
 	if len(missing) > 0 {
 		return res(adapter.NotPresent, "", "covered but not kept: "+strings.Join(missing, ", "))
 	}
@@ -161,18 +136,7 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 	default:
 		return res(keyRow.Status, "", keyRow.Detail)
 	}
-	alg, hash := "", crypto.Hash(0)
-	switch k := pub.(type) {
-	case *ecdsa.PublicKey:
-		switch k.Curve.Params().Name {
-		case "P-256":
-			alg, hash = "ecdsa-p256-sha256", crypto.SHA256
-		case "P-384":
-			alg, hash = "ecdsa-p384-sha384", crypto.SHA384
-		}
-	case ed25519.PublicKey:
-		alg = "ed25519"
-	}
+	alg, hash := httpSigAlg(pub)
 	if alg == "" {
 		return res(adapter.NotChecked, "", "the key's curve is not one this verifier implements for RFC 9421")
 	}
@@ -186,14 +150,7 @@ func responseLabel(h *httpRequest, label string, in httpsig.Member, sigs map[str
 	if err != nil {
 		return res(adapter.Fail, alg, err.Error())
 	}
-	var good bool
-	switch k := pub.(type) {
-	case *ecdsa.PublicKey:
-		good = verifyECDSA(k, hash, []byte(base), sig)
-	case ed25519.PublicKey:
-		good = ed25519.Verify(k, []byte(base), sig)
-	}
-	if !good {
+	if !verifyHTTPSig(pub, hash, []byte(base), sig) {
 		return res(adapter.Fail, alg, "signature_invalid: the signature does not verify over the rebuilt signature base")
 	}
 	return res(adapter.Pass, alg, "kid "+quote(kid))
