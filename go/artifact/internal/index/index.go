@@ -169,28 +169,15 @@ func ParseTimestamp(s string) (int64, bool) {
 	if len(s) < 20 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s[16] != ':' {
 		return 0, false
 	}
-	year, ok := parseNDigits(s[0:4])
-	if !ok {
-		return 0, false
-	}
-	month, ok := parseNDigits(s[5:7])
-	if !ok || month < 1 || month > 12 {
-		return 0, false
-	}
-	day, ok := parseNDigits(s[8:10])
-	if !ok || day < 1 || day > daysIn(year, month) {
-		return 0, false
-	}
-	hour, ok := parseNDigits(s[11:13])
-	if !ok || hour > 23 {
-		return 0, false
-	}
-	minute, ok := parseNDigits(s[14:16])
-	if !ok || minute > 59 {
-		return 0, false
-	}
-	second, ok := parseNDigits(s[17:19])
-	if !ok || second > 59 {
+	year, okY := parseNDigits(s[0:4])
+	month, okM := parseNDigits(s[5:7])
+	day, okD := parseNDigits(s[8:10])
+	hour, okH := parseNDigits(s[11:13])
+	minute, okMin := parseNDigits(s[14:16])
+	second, okS := parseNDigits(s[17:19])
+	if !okY || !okM || !okD || !okH || !okMin || !okS ||
+		month < 1 || month > 12 || day < 1 || day > daysIn(year, month) ||
+		hour > 23 || minute > 59 || second > 59 {
 		return 0, false
 	}
 	i := 19
