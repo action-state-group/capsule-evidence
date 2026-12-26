@@ -112,24 +112,6 @@ func PlantMigration(ctx context.Context, dir string, appended int) error {
 	})
 }
 
-func withVacuumCopy(ctx context.Context, src, tempParent, pattern string, fn func(copyPath string) error) error {
-	scratch, err := os.MkdirTemp(tempParent, pattern)
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(scratch)
-	copyPath := filepath.Join(scratch, FileName)
-	original, err := openDB(src)
-	if err != nil {
-		return err
-	}
-	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, copyPath)
-	if err := errors.Join(err, original.Close()); err != nil {
-		return err
-	}
-	return fn(copyPath)
-}
-
 // onCopy runs act on a copy of the shelf at path, then apply on the original
 // and the copy. apply's writes are not one transaction: a plant is test
 // tooling that runs to completion, and a torn one is refused by the next
@@ -247,41 +229,53 @@ func copyFile(from, to string) error {
 // record the checkpoint already cut, not cut or queue another.
 func PlantMigrationCheckpointed(ctx context.Context, dir string) error {
 	path := filepath.Join(dir, FileName)
-	return withVacuumCopy(ctx, path, dir, "plant-", func(copyPath string) error {
-		c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
-		if err != nil {
+	scratch, err := os.MkdirTemp(dir, "plant-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+	copyPath := filepath.Join(scratch, FileName)
+	original, err := openDB(path)
+	if err != nil {
+		return err
+	}
+	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, copyPath)
+	if err := errors.Join(err, original.Close()); err != nil {
+		return err
+	}
+	c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
+	if err != nil {
+		return err
+	}
+	if err := c.cadence.Migrate(ctx, c.clock.Now()); err != nil {
+		return errors.Join(err, c.release())
+	}
+	if err := c.release(); err != nil {
+		return err
+	}
+	copied, err := openDB(copyPath)
+	if err != nil {
+		return err
+	}
+	for _, statement := range []string{
+		`UPDATE cadence_ticks SET entry_seq = 0, checkpoint_size = 0, checkpoint = x'' WHERE tick = (SELECT MAX(tick) FROM cadence_ticks)`,
+		`UPDATE shelf_migration SET state = 'migrating' WHERE id = 1`,
+		`PRAGMA wal_checkpoint(TRUNCATE)`,
+	} {
+		if _, err := copied.ExecContext(ctx, statement); err != nil {
+			return errors.Join(err, copied.Close())
+		}
+	}
+	if err := copied.Close(); err != nil {
+		return err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		if err := c.cadence.Migrate(ctx, c.clock.Now()); err != nil {
-			return errors.Join(err, c.release())
-		}
-		if err := c.release(); err != nil {
-			return err
-		}
-		copied, err := openDB(copyPath)
-		if err != nil {
-			return err
-		}
-		for _, statement := range []string{
-			`UPDATE cadence_ticks SET entry_seq = 0, checkpoint_size = 0, checkpoint = x'' WHERE tick = (SELECT MAX(tick) FROM cadence_ticks)`,
-			`UPDATE shelf_migration SET state = 'migrating' WHERE id = 1`,
-			`PRAGMA wal_checkpoint(TRUNCATE)`,
-		} {
-			if _, err := copied.ExecContext(ctx, statement); err != nil {
-				return errors.Join(err, copied.Close())
-			}
-		}
-		if err := copied.Close(); err != nil {
-			return err
-		}
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-		}
-		if err := copyFile(copyPath+".v1.bak", path+".v1.bak"); err != nil {
-			return err
-		}
-		return os.Rename(copyPath, path)
-	})
+	}
+	if err := copyFile(copyPath+".v1.bak", path+".v1.bak"); err != nil {
+		return err
+	}
+	return os.Rename(copyPath, path)
 }

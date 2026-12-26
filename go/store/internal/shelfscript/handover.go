@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -23,20 +24,29 @@ import (
 // finished stamp, in marshal's encoding. It reads a copy, as Dump does: a
 // handover opens the books whose consistency it proves.
 func HandoverJSON(ctx context.Context, dir string) ([]byte, error) {
-	var out []byte
-	err := withVacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-handover-", func(path string) error {
-		e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
-		if err != nil {
-			return err
-		}
-		h, err := e.cadence.Handover(ctx, 0)
-		if err := errors.Join(err, e.release()); err != nil {
-			return err
-		}
-		out, err = marshal(h)
-		return err
-	})
-	return out, err
+	scratch, err := os.MkdirTemp("", "shelf-handover-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(scratch)
+	path := filepath.Join(scratch, FileName)
+	original, err := openDB(filepath.Join(dir, FileName))
+	if err != nil {
+		return nil, err
+	}
+	_, err = original.ExecContext(ctx, `VACUUM INTO ?`, path)
+	if err := errors.Join(err, original.Close()); err != nil {
+		return nil, err
+	}
+	e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	h, err := e.cadence.Handover(ctx, 0)
+	if err := errors.Join(err, e.release()); err != nil {
+		return nil, err
+	}
+	return marshal(h)
 }
 
 // VerifyHandoverJSON replays a handover under the script's checkpoint key
