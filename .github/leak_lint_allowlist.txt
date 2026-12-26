@@ -23,7 +23,6 @@ return InputError("--mailbox-key, --event and --reply are required: your mailbox
 var kept inboxEvent
 return InputError("--event is the <id>.event.json file `mailbox inbox` wrote")
 return InputError("--event is not a file `mailbox inbox` wrote")
-f.String("event", "", "The <id>.event.json file `mailbox inbox` wrote for the request")
 f.StringVar(&eventPath, "event", "", "The <id>.event.json file `mailbox inbox` wrote for the request")
 func (f *mailboxFixture) inbox(t *testing.T) mailboxInboxReport {
 out, err := invoke(t, "", "mailbox", "inbox", "--mailbox-key", f.mailboxKey, "--nostr-relay", f.relay.URL, "--out-dir", filepath.Join(f.dir, "inbox"), "--allow-private-network")
