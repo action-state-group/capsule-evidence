@@ -1019,8 +1019,25 @@ fn an_empty_profile_is_not_told_it_names_none() {
         for (absent, mut request) in [(true, json!({})), (false, json!({"profile": ""}))] {
             request["subject"] = json!({"checkpoints": null});
             request["coverage"] = json!({"min_freshness": 1});
+            // Built by hand: core deterministic order, and an integer however
+            // serde_json's features spell a number.
+            use ciborium::Value as Cbor;
+            let text = |t: &str| Cbor::Text(t.into());
+            let mut entries = vec![
+                (
+                    text("subject"),
+                    Cbor::Map(vec![(text("checkpoints"), Cbor::Null)]),
+                ),
+                (
+                    text("coverage"),
+                    Cbor::Map(vec![(text("min_freshness"), Cbor::from(1))]),
+                ),
+            ];
+            if !absent {
+                entries.insert(0, (text("profile"), text("")));
+            }
             let mut cbor = Vec::new();
-            ciborium::into_writer(&request, &mut cbor).unwrap();
+            ciborium::into_writer(&Cbor::Map(entries), &mut cbor).unwrap();
             for (binding, octets) in [
                 (Binding::Json, serde_json::to_vec(&request).unwrap()),
                 (Binding::Cbor, cbor),

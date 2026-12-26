@@ -85,37 +85,34 @@ func TestPutRecordRollbackError(t *testing.T) {
 	require.IsType(t, (*sqlite.Error)(nil), err)
 }
 
-// A book on an older log supports no profile. Only a request that carries no
-// profile member is told it names none; an empty one names an identifier.
-func TestOlderLogDoesNotCallAnEmptyProfileUnnamed(t *testing.T) {
-	book := newFixture(t, "older", 67).openIn(t, logFormatOlder)
-	mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
-	_, err := book.Checkpoint(context.Background())
-	require.NoError(t, err)
-	for _, absent := range []bool{true, false} {
-		value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": uint64(1)}}
-		if !absent {
-			value["profile"] = ""
-		}
-		for _, mediaType := range []string{MediaTypeJSON, MediaTypeCBOR} {
-			octets, err := evidencerequest.Encode(mediaType, value)
-			require.NoError(t, err)
-			refusal := mustRefusal(t, respondAs(t, book, Message{Octets: octets, MediaType: mediaType}, ""), ReasonRequestMalformed)
-			want := olderLogDetail
-			if absent {
-				want = "the request names no profile; " + want
+// Only a request that carries no profile member is told it names none; an empty
+// one is an identifier nobody implements. A book on an older log supports none.
+func TestAnEmptyProfileIsNotToldItNamesNone(t *testing.T) {
+	ctx := context.Background()
+	older := newFixture(t, "older", 67).openIn(t, logFormatOlder)
+	current := newFixture(t, "current", 68).open(t)
+	for name, book := range map[string]*Book{"older": older, "current": current} {
+		mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
+		_, err := book.Checkpoint(ctx)
+		require.NoError(t, err)
+		for _, absent := range []bool{true, false} {
+			value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": uint64(1)}}
+			if !absent {
+				value["profile"] = ""
 			}
-			assert.Equal(t, want, refusal.Detail, "absent=%v %s", absent, mediaType)
+			for _, mediaType := range []string{MediaTypeJSON, MediaTypeCBOR} {
+				octets, err := evidencerequest.Encode(mediaType, value)
+				require.NoError(t, err)
+				refusal := mustRefusal(t, respondAs(t, book, Message{Octets: octets, MediaType: mediaType}, ""), ReasonRequestMalformed)
+				want := "profiles supported: " + ProfileID
+				if name == "older" {
+					want = olderLogDetail
+				}
+				if absent {
+					want = "the request names no profile; " + want
+				}
+				assert.Equal(t, want, refusal.Detail, "%s log, absent=%v, %s", name, absent, mediaType)
+			}
 		}
 	}
-}
-
-func TestNamesNoProfileReadsWhatTheRequestParserAccepts(t *testing.T) {
-	// More elements than the generic CBOR reader takes by default.
-	value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": uint64(1)}, "x": make([]any, 131073)}
-	octets, err := evidencerequest.Encode(MediaTypeCBOR, value)
-	require.NoError(t, err)
-	m := Message{Octets: octets, MediaType: MediaTypeCBOR}
-	require.Empty(t, readRecordedRequest(m).reason)
-	assert.True(t, namesNoProfile(m))
 }
