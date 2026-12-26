@@ -90,7 +90,7 @@ func OpenSQLiteIndex(path string) (*SQLiteIndex, error) {
 }
 
 func (x *SQLiteIndex) Add(ctx context.Context, record Record) error {
-	return withTx(ctx, x.db, func(tx *sql.Tx) error { return insertRecord(ctx, tx, record) })
+	return withTxJoin(ctx, x.db, func(tx *sql.Tx) error { return insertRecord(ctx, tx, record) })
 }
 
 func insertRecord(ctx context.Context, tx *sql.Tx, record Record) error {
@@ -160,7 +160,7 @@ func (x *SQLiteIndex) Find(ctx context.Context, f Filter) ([]string, error) {
 }
 
 func (x *SQLiteIndex) Rebuild(ctx context.Context, source RecordSource) error {
-	return withTx(ctx, x.db, func(tx *sql.Tx) error {
+	return withTxJoin(ctx, x.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM links; DELETE FROM records;"); err != nil {
 			return err
 		}
@@ -175,14 +175,17 @@ func (x *SQLiteIndex) StateDigest(ctx context.Context) (string, error) {
 		"SELECT source_seq, ordinal, link_type, target, '', '', '', '' FROM links ORDER BY source_seq, ordinal",
 	} {
 		rows, err := x.db.QueryContext(ctx, query)
-		if err := forEachRow(rows, err, func(rows *sql.Rows) error {
+		if err != nil {
+			return "", err
+		}
+		for rows.Next() {
 			var a, b, c, d, e, f, g, h string
 			if err := rows.Scan(&a, &b, &c, &d, &e, &f, &g, &h); err != nil {
-				return err
+				return "", errors.Join(err, rows.Close())
 			}
 			fmt.Fprintf(hash, "%q|%q|%q|%q|%q|%q|%q|%q\n", a, b, c, d, e, f, g, h)
-			return nil
-		}); err != nil {
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 			return "", err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -64,7 +65,7 @@ func (s *Shelf) Records(ctx context.Context, bookIDs ...string) (ShelfRecords, e
 		record Record
 	}
 	rows, err := s.db.QueryContext(ctx, query, args...)
-	all, err := queryRows(rows, err, func(rows *sql.Rows) (st stored, err error) {
+	all, err := queryRowsJoin(rows, err, func(rows *sql.Rows) (st stored, err error) {
 		var header []byte
 		if err = rows.Scan(&st.book, &st.record.Seq, &st.record.RecordID, &header); err != nil {
 			return st, err
@@ -79,15 +80,18 @@ func (s *Shelf) Records(ctx context.Context, bookIDs ...string) (ShelfRecords, e
 	}
 	entries := map[string]uint64{}
 	counts, err := s.db.QueryContext(ctx, `SELECT log_id, COUNT(*) FROM cll_entries GROUP BY log_id`)
-	if err := forEachRow(counts, err, func(rows *sql.Rows) error {
+	if err != nil {
+		return ShelfRecords{}, err
+	}
+	for counts.Next() {
 		var id string
 		var n uint64
-		if err := rows.Scan(&id, &n); err != nil {
-			return err
+		if err := counts.Scan(&id, &n); err != nil {
+			return ShelfRecords{}, errors.Join(err, counts.Close())
 		}
 		entries[id] = n
-		return nil
-	}); err != nil {
+	}
+	if err := errors.Join(counts.Err(), counts.Close()); err != nil {
 		return ShelfRecords{}, err
 	}
 

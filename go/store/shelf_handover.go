@@ -166,7 +166,7 @@ func (c *Cadence) Handover(ctx context.Context, n uint64) (Handover, error) {
 	var facts []fact
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT entry_seq, kind, log_id, doc, status_opening FROM shelf_entries WHERE entry_seq <= ? ORDER BY entry_seq`, anchor.Entries)
-	err = forEachRow(rows, err, func(rows *sql.Rows) error {
+	err = forEachRowClosed(rows, err, func(rows *sql.Rows) error {
 		var d HandoverDocument
 		var kind, log string
 		var so []byte
@@ -190,7 +190,7 @@ func (c *Cadence) Handover(ctx context.Context, n uint64) (Handover, error) {
 	// The book checkpoints the facts carry are the statements the stamps'
 	// leaves kept, one per distinct checkpoint.
 	statements := map[string][]byte{}
-	ticks, err := queryColumn[uint64](ctx, s.db, `SELECT tick FROM cadence_ticks WHERE tick <= ? ORDER BY tick`, n)
+	ticks, err := queryColumnClosed[uint64](ctx, s.db, `SELECT tick FROM cadence_ticks WHERE tick <= ? ORDER BY tick`, n)
 	if err != nil {
 		return Handover{}, err
 	}
@@ -504,7 +504,7 @@ func canonicalDocument(doc []byte, v any) error {
 // receipts, in tick order; nil for none. Two ticks that cut one checkpoint
 // give it once.
 func (c *Cadence) witnessedBeforeLocked(ctx context.Context, n uint64, anchor Checkpoint, anchorStatement []byte) ([]HandoverCheckpoint, error) {
-	statements, err := queryColumn[[]byte](ctx, c.shelf.db,
+	statements, err := queryColumnClosed[[]byte](ctx, c.shelf.db,
 		`SELECT checkpoint FROM cadence_ticks WHERE tick < ? AND checkpoint_size > 0 AND checkpoint_size <= ? ORDER BY tick`, n, anchor.TreeSize)
 	if err != nil {
 		return nil, err

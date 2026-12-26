@@ -108,7 +108,7 @@ func (s *Shelf) placedBookPinnedLocked(ctx context.Context, pin string) (*Book, 
 	if !s.cfg.Window.Journal {
 		return nil, nil
 	}
-	placed, err := queryColumn[string](ctx, s.db, `SELECT log_id FROM shelf_window_placed WHERE state = ? ORDER BY log_id`, placePlaced)
+	placed, err := queryColumnJoin[string](ctx, s.db, `SELECT log_id FROM shelf_window_placed WHERE state = ? ORDER BY log_id`, placePlaced)
 	if err != nil {
 		return nil, err
 	}

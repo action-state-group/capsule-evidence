@@ -5,13 +5,31 @@ package store
 import (
 	"context"
 	"encoding/base64"
-	"errors"
+	"fmt"
 )
 
 // A holder that joined a host (evidencebook#1085, HLW) does not send its
 // shelf checkpoints to a witness. HandToHost gives the host the newest one,
 // and AdoptHostProofs links the shelf's own checkpoints to the host
 // checkpoints the witness has since registered.
+
+func (c *Cadence) lastFinishedTickLocked(ctx context.Context) (CadenceTick, bool, error) {
+	last, ok, err := c.lastLocked(ctx)
+	if err != nil || !ok {
+		return CadenceTick{}, false, err
+	}
+	// The newest tick that holds a checkpoint: a stamp stored but not finished
+	// has none yet.
+	for last.CheckpointSize == 0 {
+		if last.N == 1 {
+			return CadenceTick{}, false, nil
+		}
+		if last, err = c.tickLocked(ctx, last.N-1); err != nil {
+			return CadenceTick{}, false, err
+		}
+	}
+	return last, true, nil
+}
 
 // HandToHost gives host the shelf's newest finished checkpoint, with the
 // consistency proof from the last one the host took for this shelf (the
@@ -25,10 +43,11 @@ func (c *Cadence) HandToHost(ctx context.Context, h *StampHost) error {
 	if c.shelf.released {
 		return ErrReleased
 	}
-	last, newest, err := c.finishedTickLocked(ctx, 0, false)
-	if errors.Is(err, ErrNotFound) {
-		return nil
+	last, ok, err := c.lastFinishedTickLocked(ctx)
+	if err != nil || !ok {
+		return err
 	}
+	newest, err := checkpointFromStatement(last.Checkpoint)
 	if err != nil {
 		return err
 	}
@@ -63,7 +82,14 @@ func (c *Cadence) HostIdentity(ctx context.Context) (keyID, logID string, err er
 	if c.shelf.released {
 		return "", "", ErrReleased
 	}
-	_, cp, err := c.finishedTickLocked(ctx, 0, false)
+	last, ok, err := c.lastFinishedTickLocked(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	if !ok {
+		return "", "", fmt.Errorf("%w: no finished checkpoint yet", ErrNotFound)
+	}
+	cp, err := checkpointFromStatement(last.Checkpoint)
 	if err != nil {
 		return "", "", err
 	}

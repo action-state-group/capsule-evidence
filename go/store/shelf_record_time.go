@@ -55,17 +55,25 @@ func keepReceipt(ctx context.Context, db execer, statement []byte, receipt Witne
 // directory is left out and tried again at the next open.
 func (c *Cadence) backfillReceiptsLocked(ctx context.Context) error {
 	s := c.shelf
+	rows, err := s.db.QueryContext(ctx, `SELECT tick, checkpoint, receipt FROM cadence_ticks WHERE witnessed = 1 AND receipt IS NOT NULL ORDER BY tick`)
+	if err != nil {
+		return err
+	}
 	type held struct {
 		n         uint64
 		statement []byte
 		receipt   string
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT tick, checkpoint, receipt FROM cadence_ticks WHERE witnessed = 1 AND receipt IS NOT NULL ORDER BY tick`)
-	ticks, err := queryRows(rows, err, func(rows *sql.Rows) (h held, err error) {
-		err = rows.Scan(&h.n, &h.statement, &h.receipt)
-		return h, err
-	})
-	if err != nil {
+	var ticks []held
+	for rows.Next() {
+		var h held
+		if err := rows.Scan(&h.n, &h.statement, &h.receipt); err != nil {
+			rows.Close()
+			return err
+		}
+		ticks = append(ticks, h)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
 	if len(ticks) == 0 {
@@ -283,32 +291,44 @@ func (s *Shelf) stampTime(ctx context.Context, n uint64, witnesses []string, by 
 // earliestNamedTimeOf is earliestNamedTime over the checkpoints coverQuery
 // selects with arg.
 func earliestNamedTimeOf(ctx context.Context, tx *sql.Tx, coverQuery string, arg uint64, witnesses []string, by string) (t time.Time, ok bool, err error) {
-	statements, err := queryColumn[[]byte](ctx, tx, coverQuery, arg)
+	cps, err := tx.QueryContext(ctx, coverQuery, arg)
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	covering := make(map[string]bool, len(statements))
-	for _, statement := range statements {
+	covering := map[string]bool{}
+	for cps.Next() {
+		var statement []byte
+		if err := cps.Scan(&statement); err != nil {
+			cps.Close()
+			return time.Time{}, false, err
+		}
 		covering[digestBytes(statement)] = true
+	}
+	if err := errors.Join(cps.Err(), cps.Close()); err != nil {
+		return time.Time{}, false, err
 	}
 	named := map[string]bool{}
 	for _, w := range witnesses {
 		named[w] = true
 	}
 	// by is one of two constants, never input.
-	var earliest int64
 	rows, err := tx.QueryContext(ctx, `SELECT checkpoint_sha256, `+by+`, registered_at FROM shelf_receipts WHERE registered_at IS NOT NULL`)
-	if err := forEachRow(rows, err, func(rows *sql.Rows) error {
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	defer rows.Close()
+	var earliest int64
+	for rows.Next() {
 		var cp, witness string
 		var at int64
 		if err := rows.Scan(&cp, &witness, &at); err != nil {
-			return err
+			return time.Time{}, false, err
 		}
 		if covering[cp] && named[witness] && (!ok || at < earliest) {
 			earliest, ok = at, true
 		}
-		return nil
-	}); err != nil {
+	}
+	if err := rows.Err(); err != nil {
 		return time.Time{}, false, err
 	}
 	if !ok {

@@ -233,7 +233,7 @@ func (h *StampHost) Hand(ctx context.Context, statement []byte, consistency *Con
 			return err
 		}
 	}
-	return withTx(ctx, h.db, func(tx *sql.Tx) error {
+	return withTxJoin(ctx, h.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, ?, ?)
 ON CONFLICT (key_id, log_id) DO UPDATE SET size = excluded.size, statement = excluded.statement`, cp.KeyID, cp.LogID, cp.TreeSize, statement); err != nil {
 			return err
@@ -287,7 +287,7 @@ func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTi
 		return HostTickResult{DueNext: due}, nil
 	}
 	rows, err := h.db.QueryContext(ctx, `SELECT key_id, log_id, size, statement FROM host_heads ORDER BY key_id, log_id`)
-	heads, err := queryRows(rows, err, func(rows *sql.Rows) (r hostLeafRow, err error) {
+	heads, err := queryRowsJoin(rows, err, func(rows *sql.Rows) (r hostLeafRow, err error) {
 		var st []byte
 		if err = rows.Scan(&r.KeyID, &r.LogID, &r.Size, &st); err != nil {
 			return r, err
@@ -354,7 +354,7 @@ func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTi
 	// The tick and the time of the next one are stored together, before
 	// anything is appended, so a crash resumes this tick and never makes
 	// another at once.
-	if err := withTx(ctx, h.db, func(tx *sql.Tx) error {
+	if err := withTxJoin(ctx, h.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO host_ticks (tick, at, tick_salt, seed, entry_value, entry_seq, leaves) VALUES (?, ?, ?, ?, ?, 0, ?)`,
 			n, now.UTC().Format(time.RFC3339), hex.EncodeToString(tickSalt), hex.EncodeToString(seed), hex.EncodeToString(value), string(encoded)); err != nil {
 			return err
@@ -542,7 +542,7 @@ func (h *StampHost) MemberProofs(ctx context.Context, keyID, logID string, after
 		tickSalt, seed, leavesJS string
 	}
 	rows, err := h.db.QueryContext(ctx, `SELECT tick, tick_salt, seed, entry_seq, leaves FROM host_ticks WHERE tick > ? AND entry_seq > 0 ORDER BY tick`, afterTick)
-	ticks, err := queryRows(rows, err, func(rows *sql.Rows) (s stored, err error) {
+	ticks, err := queryRowsJoin(rows, err, func(rows *sql.Rows) (s stored, err error) {
 		err = rows.Scan(&s.tick, &s.tickSalt, &s.seed, &s.seq, &s.leavesJS)
 		return s, err
 	})
@@ -617,7 +617,7 @@ type receiptedCheckpoint struct {
 
 func (h *StampHost) receiptedCheckpoints(ctx context.Context) ([]receiptedCheckpoint, error) {
 	rows, err := h.db.QueryContext(ctx, `SELECT statement, receipt FROM host_checkpoints WHERE receipt IS NOT NULL ORDER BY size`)
-	return queryRows(rows, err, func(rows *sql.Rows) (receiptedCheckpoint, error) {
+	return queryRowsJoin(rows, err, func(rows *sql.Rows) (receiptedCheckpoint, error) {
 		var st []byte
 		var enc string
 		if err := rows.Scan(&st, &enc); err != nil {

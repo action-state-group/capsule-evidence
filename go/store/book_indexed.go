@@ -138,7 +138,7 @@ func (b *Book) recoverAll(ctx context.Context) error {
 
 // saveState writes what resume reads, from the loaded history.
 func (b *Book) saveState(ctx context.Context) error {
-	return withTx(ctx, b.index_.db, func(tx *sql.Tx) error {
+	return withTxJoin(ctx, b.index_.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM subjects"); err != nil {
 			return err
 		}
@@ -176,7 +176,7 @@ var errBehind = errors.New("the saved state is behind the log")
 
 // saveAdmitted adds one committed record to the saved state.
 func (b *Book) saveAdmitted(ctx context.Context, record Record) error {
-	return withTx(ctx, b.index_.db, func(tx *sql.Tx) error {
+	return withTxJoin(ctx, b.index_.db, func(tx *sql.Tx) error {
 		switch record.Header.RecordType {
 		case RecordTypeSubjectRoot:
 			if statement, err := readSubjectRoot(record.Header.Statement); err == nil {
@@ -221,7 +221,7 @@ func (b *Book) subjectsForLocked(ctx context.Context, h Header) ([]subjectOf, er
 		query += " OR root_id IN (" + strings.TrimSuffix(strings.Repeat("?,", len(cited)), ",") + ")"
 	}
 	rows, err := b.index_.db.QueryContext(ctx, query, args...)
-	found, err := queryRows(rows, err, func(rows *sql.Rows) (ids [2]string, err error) {
+	found, err := queryRowsJoin(rows, err, func(rows *sql.Rows) (ids [2]string, err error) {
 		err = rows.Scan(&ids[0], &ids[1])
 		return ids, err
 	})

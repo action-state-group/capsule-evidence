@@ -30,8 +30,14 @@ func (c *Cadence) anchorTickLocked(ctx context.Context, n uint64) (uint64, error
 // finished stamp (ErrInvalid otherwise); otherwise an unfinished tick is
 // ErrNotFound.
 func (c *Cadence) finishedTickLocked(ctx context.Context, n uint64, stamp bool) (CadenceTick, Checkpoint, error) {
-	n, err := c.anchorTickLocked(ctx, n)
-	if err != nil {
+	var err error
+	if stamp {
+		if n == 0 {
+			if err = c.shelf.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(tick), 0) FROM cadence_ticks WHERE checkpoint_size > 0`).Scan(&n); err != nil {
+				return CadenceTick{}, Checkpoint{}, err
+			}
+		}
+	} else if n, err = c.anchorTickLocked(ctx, n); err != nil {
 		return CadenceTick{}, Checkpoint{}, err
 	}
 	tick, err := c.tickLocked(ctx, n)

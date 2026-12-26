@@ -4,6 +4,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/hex"
@@ -658,22 +659,70 @@ type queryer interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
-func forEachRow(rows *sql.Rows, err error, scan func(*sql.Rows) error) error {
+func queryRows[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+func queryColumn[T any](ctx context.Context, q queryer, query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	return queryRows(rows, err, func(rows *sql.Rows) (v T, err error) {
+		err = rows.Scan(&v)
+		return v, err
+	})
+}
+
+func queryRowsJoin[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, errors.Join(err, rows.Close())
+		}
+		out = append(out, v)
+	}
+	return out, errors.Join(rows.Err(), rows.Close())
+}
+
+func queryColumnJoin[T any](ctx context.Context, q queryer, query string, args ...any) ([]T, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	return queryRowsJoin(rows, err, func(rows *sql.Rows) (v T, err error) {
+		err = rows.Scan(&v)
+		return v, err
+	})
+}
+
+func forEachRowClosed(rows *sql.Rows, err error, scan func(*sql.Rows) error) error {
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		if err := scan(rows); err != nil {
-			return errors.Join(err, rows.Close())
+			return err
 		}
 	}
-	return errors.Join(rows.Err(), rows.Close())
+	return cmp.Or(rows.Err(), rows.Close())
 }
 
-func queryRows[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
+func queryRowsClosed[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)) ([]T, error) {
 	var out []T
-	err = forEachRow(rows, err, func(rows *sql.Rows) error {
+	err = forEachRowClosed(rows, err, func(rows *sql.Rows) error {
 		v, err := scan(rows)
 		if err != nil {
 			return err
@@ -687,9 +736,9 @@ func queryRows[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, error)
 	return out, nil
 }
 
-func queryColumn[T any](ctx context.Context, q queryer, query string, args ...any) ([]T, error) {
+func queryColumnClosed[T any](ctx context.Context, q queryer, query string, args ...any) ([]T, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
-	return queryRows(rows, err, func(rows *sql.Rows) (v T, err error) {
+	return queryRowsClosed(rows, err, func(rows *sql.Rows) (v T, err error) {
 		err = rows.Scan(&v)
 		return v, err
 	})
@@ -740,7 +789,7 @@ func planOfferRoom(ctx context.Context, q queryer, profile ReceiveProfile, b Rec
 		gone bool
 	}
 	rows, err := q.QueryContext(ctx, `SELECT `+receivedColumns+`, length(record) FROM shelf_received WHERE offer = 1 ORDER BY received_at, rowid`)
-	offers, err := queryRows(rows, err, func(rows *sql.Rows) (*held, error) {
+	offers, err := queryRowsClosed(rows, err, func(rows *sql.Rows) (*held, error) {
 		h := &held{}
 		err := rows.Scan(&h.row.digest, &h.row.sender, &h.row.log, &h.row.position, &h.row.prev, &h.row.deal, &h.row.offer, &h.size)
 		return h, err
@@ -817,7 +866,7 @@ func vacate(ctx context.Context, tx *sql.Tx, rows []receivedRow, offers bool, bo
 		}
 	}
 	for k, position := range lowest {
-		sizes, err := queryColumn[uint64](ctx, tx, `SELECT DISTINCT size FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ?`, k.sender, k.log, proofRecomputed)
+		sizes, err := queryColumnClosed[uint64](ctx, tx, `SELECT DISTINCT size FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ?`, k.sender, k.log, proofRecomputed)
 		if err != nil {
 			return err
 		}
@@ -957,7 +1006,7 @@ func forkEvidence(ctx context.Context, tx *sql.Tx, r ReceivedRecord) ([]heldFork
 		rows, err := tx.QueryContext(ctx,
 			`SELECT digest, prev, position, deal_id, record FROM shelf_received WHERE sender_key = ? AND log_id = ? AND position IN (?, ?) ORDER BY position, digest`,
 			r.SenderKey, r.LogID, c.position, c.position+1)
-		err = forEachRow(rows, err, func(rows *sql.Rows) error {
+		err = forEachRowClosed(rows, err, func(rows *sql.Rows) error {
 			var digest, prev, deal string
 			var position uint64
 			var b []byte
@@ -1055,7 +1104,7 @@ func checkHeldProofs(ctx context.Context, tx *sql.Tx, k logKey, p receivedPrefix
 		cp   []byte
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT size, book_checkpoint FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND verified = ? ORDER BY size`, k.sender, k.log, proofUnchecked)
-	proofs, err := queryRows(rows, err, func(rows *sql.Rows) (h held, err error) {
+	proofs, err := queryRowsClosed(rows, err, func(rows *sql.Rows) (h held, err error) {
 		err = rows.Scan(&h.size, &h.cp)
 		return h, err
 	})
@@ -1238,7 +1287,7 @@ func (s *Shelf) Forget(ctx context.Context, dealID string, now time.Time, settle
 			at string
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT `+receivedColumns+`, received_at FROM shelf_received WHERE deal_id = ? AND received_at <= ? ORDER BY digest`, dealID, cutoff)
-		all, err := queryRows(rows, err, func(rows *sql.Rows) (r row, err error) {
+		all, err := queryRowsClosed(rows, err, func(rows *sql.Rows) (r row, err error) {
 			err = rows.Scan(&r.digest, &r.sender, &r.log, &r.position, &r.prev, &r.deal, &r.offer, &r.at)
 			return r, err
 		})

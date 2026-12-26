@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 )
@@ -120,7 +122,10 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	if err := b.load(context.Background()); err != nil {
 		return nil, err
 	}
-	c, err := b.newCarriage(BindingMCP, "MCP", opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
+	if !slices.Contains(opts.Manifest.Bindings, BindingMCP) {
+		return nil, fmt.Errorf("%w: a manifest served over MCP lists the %q binding", ErrInvalid, BindingMCP)
+	}
+	c, err := b.newCarriage(opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +168,7 @@ func decodeJSONRPC(body []byte, maxMessage int) (id any, method string, msg map[
 	return id, method, msg, nil, false
 }
 
-func handleMCP(message []byte, maxMessage int, serverInfo map[string]any, listTools func() []any, call func(id any, name string, arguments map[string]any) []byte) []byte {
+func handleMCP(message []byte, maxMessage int, serverInfo map[string]any, listTools func() []any, call func(id any, params map[string]any) []byte) []byte {
 	id, method, msg, errReply, notify := decodeJSONRPC(message, maxMessage)
 	if notify {
 		return nil
@@ -201,15 +206,18 @@ func handleMCP(message []byte, maxMessage int, serverInfo map[string]any, listTo
 	if method == "tools/list" {
 		return mcpResult(serverInfo, id, map[string]any{"tools": listTools(), "ttlMs": mcpListTTL, "cacheScope": "public"})
 	}
-	name, _ := params["name"].(string)
+	return call(id, params)
+}
+
+func mcpArguments(id any, params map[string]any) (map[string]any, []byte) {
 	arguments := map[string]any{}
 	if a, present := params["arguments"]; present {
 		var ok bool
 		if arguments, ok = a.(map[string]any); !ok {
-			return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
+			return nil, mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
 		}
 	}
-	return call(id, name, arguments)
+	return arguments, nil
 }
 
 // Handle answers one JSON-RPC message received over MCP and returns the
@@ -236,7 +244,12 @@ func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated st
 			return []any{} // the book answers under no profile (P-75)
 		}
 		return mcpTools
-	}, func(id any, name string, arguments map[string]any) []byte {
+	}, func(id any, params map[string]any) []byte {
+		name, _ := params["name"].(string)
+		arguments, errReply := mcpArguments(id, params)
+		if errReply != nil {
+			return errReply
+		}
 		// inputResponses and requestState are carriage (rule 4): a retry is the
 		// same request, answered from its arguments alone.
 		switch name {

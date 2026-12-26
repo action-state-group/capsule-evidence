@@ -44,25 +44,26 @@ func (s *Shelf) held(ctx context.Context, where string, arg string) ([]HeldRecor
 	if err := s.live(); err != nil {
 		return nil, err
 	}
-	out := []HeldRecord{}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT digest, sender_key, log_id, position, prev, deal_id, offer, record, received_at FROM shelf_received WHERE `+where, arg)
-	if err := forEachRow(rows, err, func(rows *sql.Rows) error {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HeldRecord{}
+	for rows.Next() {
 		var h HeldRecord
 		var at string
 		if err := rows.Scan(&h.Digest, &h.SenderKey, &h.LogID, &h.Position, &h.Prev, &h.DealID, &h.Offer, &h.Record, &at); err != nil {
-			return err
+			return nil, err
 		}
 		var err error
 		if h.ReceivedAt, err = time.Parse(receivedTimeFormat, at); err != nil {
-			return fmt.Errorf("%w: received record %s's time: %v", ErrCorrupt, h.Digest, err)
+			return nil, fmt.Errorf("%w: received record %s's time: %v", ErrCorrupt, h.Digest, err)
 		}
 		out = append(out, h)
-		return nil
-	}); err != nil {
-		return nil, err
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // HeldProof is a stamp proof the store holds from a sender, as it stands
@@ -105,17 +106,21 @@ func (s *Shelf) HeldProofs(ctx context.Context, senderKey, logID string) ([]Held
 	if err != nil {
 		return nil, err
 	}
-	out := []HeldProof{}
 	rows, err := tx.QueryContext(ctx,
 		`SELECT book_checkpoint, fact, status_opening, inclusion_proof, shelf_checkpoint, received_at, verified FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? ORDER BY size, shelf_checkpoint_sha256`,
 		senderKey, logID)
-	if err := forEachRow(rows, err, func(rows *sql.Rows) error {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []HeldProof{}
+	for rows.Next() {
 		var h HeldProof
 		var opening, inclusion []byte
 		var at string
 		var state int
 		if err := rows.Scan(&h.Proof.BookCheckpoint, &h.Proof.Fact, &opening, &inclusion, &h.Proof.ShelfCheckpoint, &at, &state); err != nil {
-			return err
+			return nil, err
 		}
 		corrupt := func(what string, err error) error {
 			return fmt.Errorf("%w: a held stamp proof of %s from %s: %s: %v", ErrCorrupt, logID, senderKey, what, err)
@@ -123,18 +128,18 @@ func (s *Shelf) HeldProofs(ctx context.Context, senderKey, logID string) ([]Held
 		if opening != nil {
 			h.Proof.StatusOpening = &FactOpening{}
 			if err := json.Unmarshal(opening, h.Proof.StatusOpening); err != nil {
-				return corrupt("its status opening", err)
+				return nil, corrupt("its status opening", err)
 			}
 		}
 		if err := json.Unmarshal(inclusion, &h.Proof.Inclusion); err != nil {
-			return corrupt("its inclusion proof", err)
+			return nil, corrupt("its inclusion proof", err)
 		}
 		var err error
 		if h.Verified, err = VerifyStampProof(h.Proof); err != nil {
-			return corrupt("it no longer verifies", err)
+			return nil, corrupt("it no longer verifies", err)
 		}
 		if h.ReceivedAt, err = time.Parse(receivedTimeFormat, at); err != nil {
-			return corrupt("its time", err)
+			return nil, corrupt("its time", err)
 		}
 		switch state {
 		case proofUnchecked:
@@ -144,14 +149,11 @@ func (s *Shelf) HeldProofs(ctx context.Context, senderKey, logID string) ([]Held
 		case proofContradicted:
 			h.Contradicted = true
 		default:
-			return corrupt("its state", errors.New(fmt.Sprint(state)))
+			return nil, corrupt("its state", errors.New(fmt.Sprint(state)))
 		}
 		out = append(out, h)
-		return nil
-	}); err != nil {
-		return nil, err
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // The held store (evidencebook#116, the custody and record-kind profile v0,
@@ -237,7 +239,7 @@ func (s *Shelf) HeldBy(ctx context.Context, digest string) ([]HeldCopy, error) {
 	}
 	// Only books whose stored headers mention the digest can commit it; the
 	// decoded headers decide.
-	books, err := queryColumn[string](ctx, s.db, `SELECT DISTINCT book_id FROM book_records WHERE instr(header, ?) > 0 ORDER BY book_id`, digest)
+	books, err := queryColumnJoin[string](ctx, s.db, `SELECT DISTINCT book_id FROM book_records WHERE instr(header, ?) > 0 ORDER BY book_id`, digest)
 	if err != nil {
 		return nil, err
 	}

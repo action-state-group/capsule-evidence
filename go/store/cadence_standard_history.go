@@ -78,25 +78,26 @@ func (c *Cadence) StandardHistoryAnchor(ctx context.Context, n uint64) (Standard
 // extentsLocked reads every finished tick up to n and keeps, per log, the
 // largest MMR size carried, as a record count.
 func (c *Cadence) extentsLocked(ctx context.Context, n uint64) (map[string]uint64, error) {
-	extents := map[string]uint64{}
-	rows, err := c.shelf.db.QueryContext(ctx, `SELECT j.key, MAX(json_extract(j.value, '$.size')) FROM cadence_ticks AS t, json_each(t.leaves, '$.deals') AS j
+	rows, err := c.shelf.db.QueryContext(ctx,
+		`SELECT j.key, MAX(json_extract(j.value, '$.size')) FROM cadence_ticks AS t, json_each(t.leaves, '$.deals') AS j
 		 WHERE t.tick <= ? AND t.checkpoint_size > 0
 		   AND j.key NOT IN (SELECT log_id FROM shelf_logs WHERE kind = 'journal') GROUP BY j.key`, n)
-	err = forEachRow(rows, err, func(rows *sql.Rows) error {
-		var id string
-		var size uint64
-		if err := rows.Scan(&id, &size); err != nil {
-			return err
-		}
-		leaves, ok := mmr.LeafCount(size)
-		if !ok {
-			return fmt.Errorf("%w: a tick carries %s at size %d, not a complete MMR", ErrCorrupt, id, size)
-		}
-		extents[id] = leaves
-		return nil
-	})
 	if err != nil {
 		return nil, err
 	}
-	return extents, nil
+	defer rows.Close()
+	extents := map[string]uint64{}
+	for rows.Next() {
+		var id string
+		var size uint64
+		if err := rows.Scan(&id, &size); err != nil {
+			return nil, err
+		}
+		leaves, ok := mmr.LeafCount(size)
+		if !ok {
+			return nil, fmt.Errorf("%w: a tick carries %s at size %d, not a complete MMR", ErrCorrupt, id, size)
+		}
+		extents[id] = leaves
+	}
+	return extents, rows.Err()
 }

@@ -100,10 +100,7 @@ type carriage struct {
 	open     func() []string
 }
 
-func (b *Book) newCarriage(binding, label string, manifest ManifestOptions, policy SharePolicy, conduct []string, open func() []string) (carriage, error) {
-	if !slices.Contains(manifest.Bindings, binding) {
-		return carriage{}, fmt.Errorf("%w: a manifest served over %s lists the %q binding", ErrInvalid, label, binding)
-	}
+func (b *Book) newCarriage(manifest ManifestOptions, policy SharePolicy, conduct []string, open func() []string) (carriage, error) {
 	if err := policy.Validate(); err != nil {
 		return carriage{}, err
 	}
@@ -154,12 +151,15 @@ func (b *Book) A2A(opts A2AOptions) (*A2AServer, error) {
 	if err := b.load(context.Background()); err != nil {
 		return nil, err
 	}
-	c, err := b.newCarriage(BindingA2A, "A2A", opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
-	if err != nil {
-		return nil, err
+	if !slices.Contains(opts.Manifest.Bindings, BindingA2A) {
+		return nil, fmt.Errorf("%w: a manifest served over A2A lists the %q binding", ErrInvalid, BindingA2A)
 	}
 	if opts.Name == "" || opts.URL == "" {
 		return nil, fmt.Errorf("%w: an Agent Card names the agent and its endpoint URL", ErrInvalid)
+	}
+	c, err := b.newCarriage(opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
+	if err != nil {
+		return nil, err
 	}
 	description, version := opts.Description, opts.Version
 	if description == "" {

@@ -10,8 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-
-	"github.com/action-state-group/agent-action-capsule/go/canonical"
 )
 
 // StampProof shows that a holder's shelf log carries a fact of one of its
@@ -68,7 +66,7 @@ func VerifyStampProof(p StampProof) (VerifiedStampProof, error) {
 		return bad("the book checkpoint is signed by %s, the shelf checkpoint by %s", book.KeyID, shelf.KeyID)
 	}
 	var f BookFact
-	if err := canonical.CheckJSONText(p.Fact); err != nil {
+	if err := validJSONText(p.Fact); err != nil {
 		return bad("the fact: %v", err)
 	}
 	if err := canonicalDocument(p.Fact, &f); err != nil {
@@ -241,7 +239,7 @@ func (s *Shelf) receiveProof(ctx context.Context, profile ReceiveProfile, p Stam
 		rows, err := tx.QueryContext(ctx,
 			`SELECT shelf_checkpoint_sha256, book_checkpoint FROM shelf_received_proofs WHERE sender_key = ? AND log_id = ? AND size = ? ORDER BY received_at, shelf_checkpoint_sha256`,
 			sender, v.Fact.LogID, v.Fact.Size)
-		same, err := queryRows(rows, err, func(rows *sql.Rows) (h held, err error) {
+		same, err := queryRowsClosed(rows, err, func(rows *sql.Rows) (h held, err error) {
 			err = rows.Scan(&h.shelf, &h.book)
 			return h, err
 		})
