@@ -93,7 +93,7 @@ func TestOlderLogDoesNotCallAnEmptyProfileUnnamed(t *testing.T) {
 	_, err := book.Checkpoint(context.Background())
 	require.NoError(t, err)
 	for _, absent := range []bool{true, false} {
-		value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": int64(1)}}
+		value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": uint64(1)}}
 		if !absent {
 			value["profile"] = ""
 		}
@@ -108,4 +108,14 @@ func TestOlderLogDoesNotCallAnEmptyProfileUnnamed(t *testing.T) {
 			assert.Equal(t, want, refusal.Detail, "absent=%v %s", absent, mediaType)
 		}
 	}
+}
+
+func TestNamesNoProfileReadsWhatTheRequestParserAccepts(t *testing.T) {
+	// More elements than the generic CBOR reader takes by default.
+	value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": uint64(1)}, "x": make([]any, 131073)}
+	octets, err := evidencerequest.Encode(MediaTypeCBOR, value)
+	require.NoError(t, err)
+	m := Message{Octets: octets, MediaType: MediaTypeCBOR}
+	require.Empty(t, readRecordedRequest(m).reason)
+	assert.True(t, namesNoProfile(m))
 }

@@ -269,8 +269,8 @@ class Message:
 
 @dataclass(frozen=True)
 class EvidenceRequest:
-    """The request map (ER §3, profile §6.1). ``profile`` empty is answered
-    as :data:`PROFILE` (profile §3.3 step 2)."""
+    """The request map (ER §3, profile §6.1). An empty ``profile`` is left
+    out of the wire map."""
 
     subject: Subject
     coverage: Coverage
@@ -467,10 +467,9 @@ def read_request(message: Message) -> RequestCheck:
     check = _read_request(message)
     if check.request is None or check.request.profile in _SUPPORTED_PROFILES:
         return check
-    named = check.names_profile
     return RequestCheck(reason=REASON_REQUEST_MALFORMED,
-                        why="profile is not supported" if named else "the request names no profile",
-                        detail=("" if named else "the request names no profile; ")
+                        why="profile is not supported" if check.request.profile else "the request names no profile",
+                        detail=("" if check.names_profile else "the request names no profile; ")
                         + "profiles supported: " + ", ".join(_SUPPORTED_PROFILES))
 
 

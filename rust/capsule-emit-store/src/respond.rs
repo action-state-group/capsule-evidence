@@ -745,7 +745,7 @@ fn subject_kind(subject: &Subject) -> SubjectKind {
     }
 }
 
-/// The `profile` member of a request: absent (or empty, which names nothing), text, or present but not text
+/// The `profile` member of a request: absent, text (an empty one included), or present but not text
 /// (profile §6.1 step 5). The request already parsed, so the octets decode.
 enum NamedProfile {
     Absent,

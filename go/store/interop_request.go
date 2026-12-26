@@ -3,9 +3,11 @@
 package store
 
 import (
+	"math"
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/fxamacker/cbor/v2"
 )
 
 // The request draft's identifiers, subject forms, refusal reasons and
@@ -131,11 +133,22 @@ func readRecordedRequest(m Message) requestCheck {
 // namesNoProfile reports whether a well-formed request carries no profile
 // member. An empty one is a named identifier nobody implements (§3.3 step 4).
 func namesNoProfile(m Message) bool {
-	value, err := evidencerequest.Decode(m)
-	members, ok := value.(map[string]any)
+	var members map[string]any
+	var err error
+	if m.MediaType == MediaTypeCBOR {
+		// The request parser's reader has no element limit, so this one must
+		// not refuse what it accepted.
+		err = unlimitedCBOR.Unmarshal(m.Octets, &members)
+	} else {
+		var value any
+		value, err = evidencerequest.DecodeJSON(m.Octets)
+		members, _ = value.(map[string]any)
+	}
 	_, named := members["profile"]
-	return err == nil && ok && !named
+	return err == nil && members != nil && !named
 }
+
+var unlimitedCBOR, _ = cbor.DecOptions{MaxArrayElements: math.MaxInt32, MaxMapPairs: math.MaxInt32, MaxNestedLevels: math.MaxUint16}.DecMode()
 
 func checkedOf(check evidencerequest.RequestCheck) requestCheck {
 	out := requestCheck{request: check.Request, reason: check.Reason, why: check.Why, detail: check.Detail}
