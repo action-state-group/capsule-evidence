@@ -142,6 +142,7 @@ func (b *Book) saveState(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
 	write := func() error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM subjects"); err != nil {
 			return err
@@ -188,6 +189,7 @@ func (b *Book) saveAdmitted(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
 	write := func() error {
 		switch record.Header.RecordType {
 		case RecordTypeSubjectRoot:

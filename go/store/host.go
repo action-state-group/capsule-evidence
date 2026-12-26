@@ -238,6 +238,7 @@ func (h *StampHost) Hand(ctx context.Context, statement []byte, consistency *Con
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO host_heads (key_id, log_id, size, statement) VALUES (?, ?, ?, ?)
 ON CONFLICT (key_id, log_id) DO UPDATE SET size = excluded.size, statement = excluded.statement`, cp.KeyID, cp.LogID, cp.TreeSize, statement); err != nil {
 		return errors.Join(err, tx.Rollback())
@@ -369,6 +370,7 @@ func (h *StampHost) Tick(ctx context.Context, now time.Time, force bool) (HostTi
 	if err != nil {
 		return HostTickResult{}, err
 	}
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `INSERT INTO host_ticks (tick, at, tick_salt, seed, entry_value, entry_seq, leaves) VALUES (?, ?, ?, ?, ?, 0, ?)`,
 		n, now.UTC().Format(time.RFC3339), hex.EncodeToString(tickSalt), hex.EncodeToString(seed), hex.EncodeToString(value), string(encoded)); err != nil {
 		return HostTickResult{}, errors.Join(err, tx.Rollback())

@@ -94,6 +94,7 @@ func (x *SQLiteIndex) Add(ctx context.Context, record Record) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
 	if err := insertRecord(ctx, tx, record); err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
@@ -184,6 +185,7 @@ func (x *SQLiteIndex) Rebuild(ctx context.Context, source RecordSource) error {
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
 	rebuild := func() error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM links; DELETE FROM records;"); err != nil {
 			return err
