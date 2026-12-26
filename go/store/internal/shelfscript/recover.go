@@ -63,7 +63,7 @@ func PlantTick(ctx context.Context, dir string) error {
 	if err := e.release(); err != nil {
 		return err
 	}
-	return onCopy(ctx, path, func(copyPath string) error {
+	return onCopy(ctx, path, "plant-", func(copyPath string) error {
 		c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
 		if err != nil {
 			return err
@@ -83,7 +83,7 @@ func PlantTick(ctx context.Context, dir string) error {
 // cadence log.
 func PlantMigration(ctx context.Context, dir string, appended int) error {
 	path := filepath.Join(dir, FileName)
-	return onCopy(ctx, path, func(copyPath string) error {
+	return onCopy(ctx, path, "plant-", func(copyPath string) error {
 		c, err := open(ctx, copyPath, plantStream, Start.Add(plantAt*time.Second))
 		if err != nil {
 			return err
@@ -116,8 +116,8 @@ func PlantMigration(ctx context.Context, dir string, appended int) error {
 // and the copy. apply's writes are not one transaction: a plant is test
 // tooling that runs to completion, and a torn one is refused by the next
 // run (the backup is created exclusively, and the rows hit their keys).
-func onCopy(ctx context.Context, path string, act func(copyPath string) error, apply func(ctx context.Context, original, copied *sql.DB) error) error {
-	scratch, err := os.MkdirTemp(filepath.Dir(path), "plant-")
+func onCopy(ctx context.Context, path, pattern string, act func(copyPath string) error, apply func(ctx context.Context, original, copied *sql.DB) error) error {
+	scratch, err := os.MkdirTemp(filepath.Dir(path), pattern)
 	if err != nil {
 		return err
 	}
