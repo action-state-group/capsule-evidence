@@ -40,6 +40,10 @@ capsulectl store init --profile me
 
 Keep the two `.seed` files private.
 
+Whoever reads your files needs `capsulectl` 0.1.27 or later, or actionstate
+0.47.0 or later: a `--log store` profile made with 0.1.28 or later writes its log
+in a newer format, and earlier versions wrongly call a file from it invalid.
+
 ## Record
 
 ```bash

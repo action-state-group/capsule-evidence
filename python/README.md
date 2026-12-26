@@ -339,7 +339,7 @@ awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulec
 
 **Add released plugins** (`capsulectl` 0.1.26 or later). `capsulectl plugin install NAME --release actionstate/vX.Y.Z` (or `--all`) downloads them from that release, checks each against its Sigstore build attestation without `gh`, and installs them; see [Installing plugins](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/docs/PLUGINS.md#installing-plugins).
 
-**Record one action and verify it.** A `--log store` profile (`capsulectl` 0.1.23 or later) keeps its own log and can ask for and answer with evidence. The block records one action, signs what the log holds, writes a bundle of that record and checks it. Paste it into an empty directory:
+**Record one action and verify it.** A `--log store` profile (`capsulectl` 0.1.23 or later) keeps its own log and can ask for and answer with evidence. From `capsulectl` 0.1.28 on, a file from such a profile needs `capsulectl` 0.1.27 or later, or actionstate 0.47.0 or later, to read it; earlier versions wrongly call it invalid. The block records one action, signs what the log holds, writes a bundle of that record and checks it. Paste it into an empty directory:
 
 ```bash
 SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')

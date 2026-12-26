@@ -22,19 +22,25 @@ In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature veri
 
 ## capsulectl 0.1.28 — 2026-12-25
 
-**This version asks and answers Evidence Requests under `evidence-interop/3` only, and a profile whose log an earlier version started stops answering them.** That log uses the older log format. Its records stay readable and verifiable. A log that holds no entry yet starts in the new format by itself. Update in this order:
+**This version asks and answers Evidence Requests under `evidence-interop/3` only, and a profile whose log an earlier version started stops answering them.** That log uses the older log format. Its records stay readable and verifiable. A `--log store` log that holds no entry yet starts in the new format by itself. Update in this order:
 
 1. Whoever checks your files updates to capsulectl v0.1.27 or later. v0.1.26 and earlier wrongly report a file from a new log as changed after it was locked.
 2. Update capsulectl and the actionstate plugins together. actionstate 0.47.0 and earlier write requests of an earlier profile, which this version refuses; the actionstate release after 0.47.0 writes `evidence-interop/3`.
 3. If `respond` refuses with "its log uses the older log format", start a new log to answer again. For a profile whose log capsulectl or the standard-history plugin keeps, `capsulectl profile retire NAME --new-log LOG_ID` continues NAME on a new, empty log under the same keys, and the old log stays readable under the retired name. A store that a plugin writes itself, such as a deal profile, is started anew with that plugin; the command's refusal names the steps. To ask or answer under an earlier profile, keep v0.1.27.
 
-**A new log is in the `mmr-profile-01` format, also with `cll checkpoint create`.** An earlier capsulectl cannot sign a checkpoint over it, so update every program that shares the log first. Your existing logs keep their format.
+**A profile that answers the new requests (`--log store`) writes its log in the new format, `mmr-profile-01`.** capsulectl v0.1.26 or earlier and actionstate v0.45.0 or earlier call a file from such a log invalid. The file is not invalid: update to capsulectl v0.1.27 or actionstate v0.47.0 or later to read it. An earlier capsulectl cannot sign a checkpoint over such a log, so update every program that shares the log first. Your existing logs keep their format, and a new plain log (`--log cll`) starts in the older one.
 
 **`verify --bundle` now checks an ML-DSA record signature under a public key that the bundle carries, and does not trust that key.** Before, such a signature was left unchecked unless you gave the key. Without a trusted key of your own for the signer, a signature that fails is now INVALID (exit 1), and a good one is INCOMPLETE, with `producer_trust` withheld.
 
 New: `verify ucp-checkout` checks a UCP checkout before payment, and a release publishes `THIRD_PARTY_LICENSES.txt`.
 
 This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.14.0, 0.26.0 and go 0.13.0 below.
+
+### Changed (capsulectl): a new plain log stays in the older format
+
+A log that capsulectl keeps itself (`--log cll`, SQLite and MySQL included) starts in the older leaf format (`cll-02`), as in every release so far. Released actionstate plugins and capsulectl v0.1.26 or earlier read files from such a log. A log that already has an `mmr-profile-01` leaf keeps it.
+
+A profile that answers the new requests (`--log store`) writes its log in the new format. capsulectl v0.1.26 or earlier and actionstate v0.45.0 or earlier call such a file invalid. The file is not invalid: update to capsulectl v0.1.27 or actionstate v0.47.0 or later to read it.
 
 ### Changed (capsulectl): a request or a History of another profile version is refused with what to do
 
@@ -70,6 +76,8 @@ For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `veri
   as without the block, and `record_signer_untrusted:`).
 
 ### Changed, breaking (capsulectl): a new log gets the `mmr-profile-01` leaf
+
+**Taken back before a capsulectl release:** capsulectl 0.1.28 starts a new plain log in `cll-02` (see "a new plain log stays in the older format" there). The rest of this entry holds for a log that has the `mmr-profile-01` leaf.
 
 `capsulectl cll checkpoint create` now writes the `mmr-profile-01` leaf to a new log. A log that already has a `cll-02` leaf keeps it, and `cll verify --proof` accepts a proof from either.
 
@@ -126,7 +134,7 @@ The Go module requires agent-action-capsule `go/v0.35.0` (`go/v0.36.0` since the
 
 capsulectl asks, answers and verifies under `evidence-interop/3` alone. **A profile you already have stops answering Evidence Requests** when you update, because its log uses the older log format; `respond` prints the refusal's `detail`, which names the command below. The asker's `request --response` prints that text as `unsigned_detail`, because the refusal's signature does not cover it. Its records stay readable and can be verified.
 
-**Update capsulectl and the actionstate plugins together.** A plugin keeps its own logs, so an older plugin goes on as before and answers no `evidence-interop/3` request; it also refuses to make a page from a file of a new log, and calls the file changed. A log the core already keeps (`--log cll`) stays in the older format, which every released version reads, and its pages stay right; a new one gets the `mmr-profile-01` leaf (the checkpoint-leaf entry above). Update a plugin before you start a new log with it: an older one starts it in the older format.
+**Update capsulectl and the actionstate plugins together.** A plugin keeps its own logs, so an older plugin goes on as before and answers no `evidence-interop/3` request; it also refuses to make a page from a file of a new log, and calls the file changed. A log the core already keeps (`--log cll`) stays in the older format, which every released version reads, and its pages stay right; a new one starts in the older format too. Update a plugin before you start a new log with it: an older one starts it in the older format.
 
 **Update the verifiers first.** Whoever checks your files needs capsulectl v0.1.27 or later before you start a new log. v0.1.26 and earlier report a file from a new log as changed after it was locked, even when nobody changed it.
 
