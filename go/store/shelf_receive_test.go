@@ -1135,3 +1135,47 @@ func TestCountedPrefixReadsOneSnapshot(t *testing.T) {
 	assert.Equal(t, CountedPrefix{Size: 1, Last: dg("a1")}, got, "the state before the receives")
 	assert.Equal(t, CountedPrefix{Size: 2, Last: dg("a2"), ForkAt: 5}, prefixOf(t, s, "alice", "deal/a"), "and after them")
 }
+
+func TestFactJSONErrors(t *testing.T) {
+	p := newProofHolder(t, "1").proof(t, AudienceCounterparty)
+	for raw, want := range map[string]string{
+		"\"\xff\"": "invalid UTF-8",
+		`"\ud800"`: "an unpaired surrogate",
+		`"\uzzzz"`: "invalid escape sequence `\\uzzzz` in string",
+	} {
+		o := FactOpening{Salt: strings.Repeat("0", 64), Value: []byte(raw)}
+		assert.ErrorIs(t, o.Verify(""), ErrInvalid)
+		assert.EqualError(t, o.Verify(""), ErrInvalid.Error()+": an opening's value: "+want)
+		_, err := statusValue(o.Value)
+		assert.ErrorIs(t, err, ErrInvalid)
+		assert.EqualError(t, err, ErrInvalid.Error()+": a fact's status: "+want)
+		p.Fact = o.Value
+		_, err = VerifyStampProof(p)
+		assert.ErrorIs(t, err, ErrInvalid)
+		assert.EqualError(t, err, ErrInvalid.Error()+": stamp proof: the fact: "+want)
+	}
+}
+
+func TestEvidenceKeepsPartialRows(t *testing.T) {
+	s := newShelfFixture(t).open(t)
+	s.db.SetMaxOpenConns(1)
+	// The primary key supplies ORDER BY without evaluating both rows up front.
+	_, err := s.db.Exec(`INSERT INTO shelf_evidence VALUES (1,'first',x'',x'',?),(2,'second',x'',x'',?);
+CREATE TEMP VIEW shelf_evidence AS SELECT id, CASE id WHEN 2 THEN abs(-9223372036854775808) ELSE kind END AS kind,a,b,noted_at FROM main.shelf_evidence`, tickTime.Format(receivedTimeFormat), tickTime.Format(receivedTimeFormat))
+	require.NoError(t, err)
+	got, err := s.Evidence(t.Context())
+	require.ErrorContains(t, err, "integer overflow")
+	require.Len(t, got, 1)
+	assert.Equal(t, "first", got[0].Kind)
+}
+
+func TestEvidenceTimeUnwrap(t *testing.T) {
+	s := newShelfFixture(t).open(t)
+	_, err := s.db.Exec("INSERT INTO shelf_evidence VALUES (1,'bad',x'',x'','bad')")
+	require.NoError(t, err)
+	_, err = s.Evidence(t.Context())
+	require.ErrorIs(t, err, ErrCorrupt)
+	if got := errors.Unwrap(err); got != ErrCorrupt {
+		t.Fatalf("Unwrap(%T) = %v, want ErrCorrupt", err, got)
+	}
+}

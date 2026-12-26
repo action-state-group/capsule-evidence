@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql/driver"
 	"encoding/json"
 	"testing"
 	"time"
@@ -185,4 +186,36 @@ func TestBookEvidenceUpToAStamp(t *testing.T) {
 	none, err := c.BookEvidence(context.Background(), "no-such-book", 0)
 	require.NoError(t, err)
 	assert.Empty(t, none.Facts)
+}
+
+type firstRowConn struct {
+	driver.Conn
+	failed *bool
+}
+type firstRowError struct {
+	driver.Rows
+	failed *bool
+}
+
+func (c firstRowConn) QueryContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Rows, error) {
+	rows, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, q, args)
+	if err != nil {
+		return nil, err
+	}
+	return firstRowError{rows, c.failed}, nil
+}
+
+func (r firstRowError) Next([]driver.Value) error {
+	*r.failed = true
+	return context.Canceled
+}
+
+func TestBookEvidenceFirstRowError(t *testing.T) {
+	var failed bool
+	db := faultDB(t, sqliteStoreSchema, func(c driver.Conn) driver.Conn { return firstRowConn{c, &failed} })
+	c := Cadence{shelf: &Shelf{db: db}}
+	got, err := c.BookEvidence(t.Context(), "b", 1)
+	require.NoError(t, err)
+	require.True(t, failed, "the injected row error fired")
+	assert.Equal(t, BookEvidence{BookID: "b", Facts: []BookFactEvidence{}, Consistency: []HandoverConsistency{}}, got)
 }

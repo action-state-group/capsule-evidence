@@ -164,3 +164,13 @@ func TestALeafWithNoStatementLeavesItsBookUntied(t *testing.T) {
 	require.NoError(t, shelf.db.QueryRow(`SELECT book_id FROM shelf_entries WHERE log_id = 'deal/b' LIMIT 1`).Scan(&bookB))
 	assert.Equal(t, []string{bookB}, got.Untied)
 }
+
+func TestReceiptsFirstMalformedRow(t *testing.T) {
+	c, _ := newCadence(t, newShelfFixture(t).open(t))
+	c.shelf.db.SetMaxOpenConns(1)
+	_, err := c.shelf.db.Exec(`CREATE TEMP TABLE shelf_receipts(checkpoint_sha256,witness_id,key_id,receipt);
+INSERT INTO shelf_receipts VALUES (?1,1,'','{'),(?1,2,'',NULL)`, dg(""))
+	require.NoError(t, err)
+	_, err = c.receiptsLocked(t.Context(), nil)
+	require.ErrorIs(t, err, ErrCorrupt)
+}
