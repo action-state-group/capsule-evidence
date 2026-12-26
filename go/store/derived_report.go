@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -18,10 +17,6 @@ import (
 // Evidence Result into the contract-report view (agent-action-capsule
 // spec/contract-report-v1.md §1): a closed empty object.
 const ExtensionContractReport = "contract-report/v1"
-
-// definitionDigest is the identifier of a derivation named by the digest of
-// its definition (ER -05 §Derivation), as opposed to a registered token.
-var definitionDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // DerivedRecord is one row of a holder's answer to a derivation request: the
 // digest and leaf of a record in the holder's log, and the fields the
@@ -92,7 +87,7 @@ func (b *Book) DerivedInputs(ctx context.Context, responseRecordID string) (Deri
 	if envelope == nil {
 		return DerivedInputs{}, fmt.Errorf("%w: response %s holds no envelope", ErrInvalid, responseRecordID)
 	}
-	if !definitionDigest.MatchString(envelope.Derivation) {
+	if !isDigest(envelope.Derivation) {
 		return DerivedInputs{}, fmt.Errorf("%w: response %s answers %q, not a derivation named by the digest of its definition", ErrInvalid, responseRecordID, envelope.Derivation)
 	}
 	decoded, err := evidencerequest.DecodeJSON(envelope.Artifact)
@@ -197,16 +192,20 @@ func (b *Book) ReportFromDerivation(ctx context.Context, responseRecordID string
 	if err != nil {
 		return Report{}, err
 	}
-	sealed, err := b.SealResultOnce(ctx, result, contract, []Link{{Type: Cites, Target: responseRecordID}})
+	return b.sealReportBundle(ctx, result, contract, []Link{{Type: Cites, Target: responseRecordID}}, opts.Bundle)
+}
+
+func (b *Book) sealReportBundle(ctx context.Context, result []byte, contract string, links []Link, base BundleRequest) (Report, error) {
+	sealed, err := b.SealResultOnce(ctx, result, contract, links)
 	if err != nil {
 		// A Result committed before the failure is returned with it, as
 		// SealResult does, so the caller does not lose its id.
 		return Report{Result: sealed}, err
 	}
-	request := opts.Bundle
+	request := base
 	request.Root, request.Payloads = sealed.RecordID, PayloadsAll
-	request.Extensions = make(map[string]json.RawMessage, len(opts.Bundle.Extensions)+1)
-	for kind, block := range opts.Bundle.Extensions {
+	request.Extensions = make(map[string]json.RawMessage, len(base.Extensions)+1)
+	for kind, block := range base.Extensions {
 		request.Extensions[kind] = block
 	}
 	request.Extensions[ExtensionContractReport] = json.RawMessage(`{}`)
@@ -215,6 +214,31 @@ func (b *Book) ReportFromDerivation(ctx context.Context, responseRecordID string
 		return Report{Result: sealed}, err
 	}
 	return Report{Result: sealed, Bundle: bundle}, nil
+}
+
+func checkReportResult(result []byte, checkClaim func(index int, evidence []string) error) (map[string]any, string, error) {
+	doc, err := evidenceresult.Decode(result)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
+	}
+	claims, err := evidenceresult.Check(doc, nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
+	}
+	if len(claims) == 0 {
+		return nil, "", fmt.Errorf("%w: the Result has no claim", ErrInvalid)
+	}
+	contract := ""
+	for _, claim := range claims {
+		if claim.ContractRef == "" || contract != "" && claim.ContractRef != contract {
+			return nil, "", fmt.Errorf("%w: claim %d does not report the one contract of the Result", ErrInvalid, claim.Index)
+		}
+		contract = claim.ContractRef
+		if err := checkClaim(claim.Index, claim.Evidence); err != nil {
+			return nil, "", err
+		}
+	}
+	return doc, contract, nil
 }
 
 // canonicalStatement is the JCS of a JSON document, so two spellings of one
@@ -240,26 +264,14 @@ func canonicalStatement(doc []byte) ([]byte, error) {
 // across them, and each claim's evidence exactly the response record. An
 // answer without proofs adds the title rule of UnprovenInputsTitle.
 func checkDerivedResult(result []byte, inputs DerivedInputs) (string, error) {
-	doc, err := evidenceresult.Decode(result)
-	if err != nil {
-		return "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
-	}
-	claims, err := evidenceresult.Check(doc, nil)
-	if err != nil {
-		return "", fmt.Errorf("%w: the Result is not a valid Evidence Result v0: %v", ErrInvalid, err)
-	}
-	if len(claims) == 0 {
-		return "", fmt.Errorf("%w: the Result has no claim", ErrInvalid)
-	}
-	contract := ""
-	for _, claim := range claims {
-		if claim.ContractRef == "" || contract != "" && claim.ContractRef != contract {
-			return "", fmt.Errorf("%w: claim %d does not report the one contract of the Result", ErrInvalid, claim.Index)
+	doc, contract, err := checkReportResult(result, func(index int, evidence []string) error {
+		if !slices.Equal(evidence, []string{inputs.Response}) {
+			return fmt.Errorf("%w: claim %d must cite exactly the response record %s as its evidence", ErrInvalid, index, inputs.Response)
 		}
-		contract = claim.ContractRef
-		if !slices.Equal(claim.Evidence, []string{inputs.Response}) {
-			return "", fmt.Errorf("%w: claim %d must cite exactly the response record %s as its evidence", ErrInvalid, claim.Index, inputs.Response)
-		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 	if !inputs.Proven {
 		view, _ := doc["view"].(map[string]interface{})
