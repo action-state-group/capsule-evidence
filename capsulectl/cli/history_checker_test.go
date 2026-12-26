@@ -691,3 +691,47 @@ func TestHistoryCheckerCancelStopsAnOrphanedHandshakePipe(t *testing.T) {
 	assert.Equal(t, HistoryCheckNotChecked, d.Decision)
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
+
+// The launchers of one folder are asked side by side: here each answers only
+// while the others run too, the checker among them.
+func TestHistoryCheckersAreAskedSideBySide(t *testing.T) {
+	root, dir := builtinRoot(t), t.TempDir()
+	names := []string{"a", "b", "c"}
+	for _, name := range names {
+		meta := `{"name":"` + name + `","vendor":"t","version":"1","plugin_api":"` + PluginAPI + `","history_checkers":[{"token":"standard_history/1"}]}`
+		if name != "b" {
+			meta = strings.Replace(meta, `"name":"`+name, `"name":"other`, 1)
+		}
+		writeLauncher(t, root, "capsulectl-"+name, meetingLauncher(dir, name, meta, len(names)), 0o755)
+	}
+	found := discoverHistoryCheckers(t.Context())["standard_history/1"]
+	require.NotNil(t, found.checker)
+	assert.Equal(t, filepath.Join(root, "capsulectl-b"), found.checker.path)
+	allMet(t, dir, names)
+}
+
+// A launcher that a linked folder holds again is started once.
+func TestHistoryCheckerOfALinkedFolderIsStartedOnce(t *testing.T) {
+	root := builtinRoot(t)
+	starts := filepath.Join(t.TempDir(), "starts")
+	meta := `{"name":"cards","vendor":"t","version":"1","plugin_api":"` + PluginAPI + `"}`
+	writeLauncher(t, root, "capsulectl-cards", "#!/bin/sh\necho x >> '"+starts+"'\necho '"+meta+"'\n", 0o755)
+	link := filepath.Join(t.TempDir(), "linked")
+	require.NoError(t, os.Symlink(root, link))
+	PresentationRoots = func() []string { return []string{root, link} }
+	discoverHistoryCheckers(t.Context())
+	raw, err := os.ReadFile(starts)
+	require.NoError(t, err)
+	assert.Equal(t, "x\n", string(raw))
+}
+
+// A cancelled run starts nothing.
+func TestCancelledHistoryCheckStartsNoLauncher(t *testing.T) {
+	root := builtinRoot(t)
+	started := filepath.Join(t.TempDir(), "started")
+	writeLauncher(t, root, "capsulectl-cards", "#!/bin/sh\n: > '"+started+"'\n", 0o755)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	assert.Empty(t, discoverHistoryCheckers(ctx))
+	assert.NoFileExists(t, started)
+}
