@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,27 +61,22 @@ func (s *Shelf) Records(ctx context.Context, bookIDs ...string) (ShelfRecords, e
 		}
 	}
 	query += ` ORDER BY book_id, seq`
-	rows, err := s.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return ShelfRecords{}, err
-	}
 	type stored struct {
 		book   string
 		record Record
 	}
-	var all []stored
-	for rows.Next() {
-		var st stored
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	all, err := queryRowsJoin(rows, err, func(rows *sql.Rows) (st stored, err error) {
 		var header []byte
-		if err := rows.Scan(&st.book, &st.record.Seq, &st.record.RecordID, &header); err != nil {
-			return ShelfRecords{}, errors.Join(err, rows.Close())
+		if err = rows.Scan(&st.book, &st.record.Seq, &st.record.RecordID, &header); err != nil {
+			return st, err
 		}
-		if err := json.Unmarshal(header, &st.record.Header); err != nil {
-			return ShelfRecords{}, errors.Join(fmt.Errorf("%w: header of %s in %s: %v", ErrCorrupt, st.record.RecordID, st.book, err), rows.Close())
+		if err = json.Unmarshal(header, &st.record.Header); err != nil {
+			return st, fmt.Errorf("%w: header of %s in %s: %v", ErrCorrupt, st.record.RecordID, st.book, err)
 		}
-		all = append(all, st)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return st, nil
+	})
+	if err != nil {
 		return ShelfRecords{}, err
 	}
 	entries := map[string]uint64{}

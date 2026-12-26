@@ -408,23 +408,15 @@ func (s *sqliteStore) GetRecord(ctx context.Context, recordID string) (StoredRec
 }
 
 func (s *sqliteStore) Records(ctx context.Context) ([]StoredRecord, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT seq, record_id, header, capsule, envelope FROM book_records WHERE book_id = ? ORDER BY seq`, s.bookID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []StoredRecord
-	for rows.Next() {
-		var record StoredRecord
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, record_id, header, capsule, envelope FROM book_records WHERE book_id = ? ORDER BY seq`, s.bookID)
+	return queryRows(rows, err, func(rows *sql.Rows) (record StoredRecord, err error) {
 		var header, capsule []byte
-		if err := rows.Scan(&record.Seq, &record.RecordID, &header, &capsule, &record.Envelope); err != nil {
-			return nil, err
+		if err = rows.Scan(&record.Seq, &record.RecordID, &header, &capsule, &record.Envelope); err != nil {
+			return record, err
 		}
 		record.Header, record.Capsule = header, capsule
-		out = append(out, record)
-	}
-	return out, rows.Err()
+		return record, nil
+	})
 }
 
 func (s *sqliteStore) PutCheckpoint(ctx context.Context, cp Checkpoint) error {
@@ -471,23 +463,16 @@ func (s *sqliteStore) PutCheckpoint(ctx context.Context, cp Checkpoint) error {
 
 func (s *sqliteStore) Checkpoints(ctx context.Context) ([]Checkpoint, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT checkpoint FROM book_checkpoints WHERE book_id = ? ORDER BY n`, s.bookID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Checkpoint
-	for rows.Next() {
+	return queryRows(rows, err, func(rows *sql.Rows) (cp Checkpoint, err error) {
 		var encoded []byte
-		if err := rows.Scan(&encoded); err != nil {
-			return nil, err
+		if err = rows.Scan(&encoded); err != nil {
+			return cp, err
 		}
-		var cp Checkpoint
-		if err := json.Unmarshal(encoded, &cp); err != nil {
-			return nil, fmt.Errorf("%w: a stored checkpoint of %s: %v", ErrCorrupt, s.bookID, err)
+		if err = json.Unmarshal(encoded, &cp); err != nil {
+			return cp, fmt.Errorf("%w: a stored checkpoint of %s: %v", ErrCorrupt, s.bookID, err)
 		}
-		out = append(out, cp)
-	}
-	return out, rows.Err()
+		return cp, nil
+	})
 }
 
 // Release is a no-op: the shelf owns the shared database.

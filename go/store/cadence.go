@@ -1028,20 +1028,7 @@ func (c *Cadence) Live(ctx context.Context) ([]string, error) {
 }
 
 func (c *Cadence) liveLocked(ctx context.Context) ([]string, error) {
-	rows, err := c.shelf.db.QueryContext(ctx, `SELECT log_id FROM cadence_live ORDER BY log_id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return queryColumn[string](ctx, c.shelf.db, `SELECT log_id FROM cadence_live ORDER BY log_id`)
 }
 
 func (c *Cadence) lastLocked(ctx context.Context) (CadenceTick, bool, error) {

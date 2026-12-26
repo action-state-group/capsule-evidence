@@ -156,20 +156,7 @@ func (x *SQLiteIndex) Find(ctx context.Context, f Filter) ([]string, error) {
 	if len(where) > 0 {
 		query += " WHERE " + strings.Join(where, " AND ")
 	}
-	rows, err := x.db.QueryContext(ctx, query+" ORDER BY r.seq", args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+	return queryColumn[string](ctx, x.db, query+" ORDER BY r.seq", args...)
 }
 
 func (x *SQLiteIndex) Rebuild(ctx context.Context, source RecordSource) error {
