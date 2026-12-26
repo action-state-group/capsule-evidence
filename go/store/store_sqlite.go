@@ -209,76 +209,73 @@ type sqliteStore struct {
 // other cadence_logs id a host log. A version it does not know is refused
 // before anything is written.
 func initSQLiteStore(ctx context.Context, db *sql.DB, window *WindowPolicy) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	hasTable := func(name string) (bool, error) {
-		var n int
-		err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
-		return n > 0, err
-	}
-	hasMeta, err := hasTable("shelf_meta")
-	if err != nil {
-		return err
-	}
-	versioned := false
-	var version int64
-	if hasMeta {
-		switch err := tx.QueryRowContext(ctx, `SELECT version FROM shelf_meta WHERE id = 1`).Scan(&version); {
-		case errors.Is(err, sql.ErrNoRows):
-		case err != nil:
-			return err
-		case version != ShelfVersion && version != ShelfVersionFacts && version != ShelfVersionWindow && version != ShelfVersionWindowGrace && version != ShelfVersionWindowPredecessor && version != ShelfVersionWindowJournal:
-			return fmt.Errorf("%w: shelf file version %d (this build opens versions %d to %d)", ErrUnsupported, version, ShelfVersion, ShelfVersionWindowJournal)
-		default:
-			versioned = true
+	return withTx(ctx, db, func(tx *sql.Tx) error {
+		hasTable := func(name string) (bool, error) {
+			var n int
+			err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
+			return n > 0, err
 		}
-	}
-	// A window is fixed only when the shelf is created: in a file holding
-	// no table at all (evidencebook#689 §1).
-	var tables int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
-		return err
-	}
-	fresh := !versioned && tables == 0
-	hasLogs, err := hasTable("shelf_logs")
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, sqliteStoreSchema); err != nil {
-		return err
-	}
-	if err := migrateShelfReceipts(ctx, tx); err != nil {
-		return err
-	}
-	if err := initPrune(ctx, tx); err != nil {
-		return err
-	}
-	if err := initWindow(ctx, tx, window, version, fresh); err != nil {
-		return err
-	}
-	if !versioned {
-		created := int64(ShelfVersion)
-		if window != nil {
-			created = shelfVersionFor(window)
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO shelf_meta (id, version) VALUES (1, ?)`, created); err != nil {
+		hasMeta, err := hasTable("shelf_meta")
+		if err != nil {
 			return err
 		}
-	}
-	if !hasLogs {
-		for _, statement := range []string{
-			`INSERT INTO shelf_logs (log_id, kind) SELECT DISTINCT book_id, 'book' FROM book_records`,
-			`INSERT INTO shelf_logs (log_id, kind) SELECT log_id, 'host' FROM cadence_logs WHERE log_id NOT IN (SELECT book_id FROM book_records)`,
-		} {
-			if _, err := tx.ExecContext(ctx, statement); err != nil {
+		versioned := false
+		var version int64
+		if hasMeta {
+			switch err := tx.QueryRowContext(ctx, `SELECT version FROM shelf_meta WHERE id = 1`).Scan(&version); {
+			case errors.Is(err, sql.ErrNoRows):
+			case err != nil:
+				return err
+			case version != ShelfVersion && version != ShelfVersionFacts && version != ShelfVersionWindow && version != ShelfVersionWindowGrace && version != ShelfVersionWindowPredecessor && version != ShelfVersionWindowJournal:
+				return fmt.Errorf("%w: shelf file version %d (this build opens versions %d to %d)", ErrUnsupported, version, ShelfVersion, ShelfVersionWindowJournal)
+			default:
+				versioned = true
+			}
+		}
+		// A window is fixed only when the shelf is created: in a file holding
+		// no table at all (evidencebook#689 §1).
+		var tables int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
+			return err
+		}
+		fresh := !versioned && tables == 0
+		hasLogs, err := hasTable("shelf_logs")
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, sqliteStoreSchema); err != nil {
+			return err
+		}
+		if err := migrateShelfReceipts(ctx, tx); err != nil {
+			return err
+		}
+		if err := initPrune(ctx, tx); err != nil {
+			return err
+		}
+		if err := initWindow(ctx, tx, window, version, fresh); err != nil {
+			return err
+		}
+		if !versioned {
+			created := int64(ShelfVersion)
+			if window != nil {
+				created = shelfVersionFor(window)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO shelf_meta (id, version) VALUES (1, ?)`, created); err != nil {
 				return err
 			}
 		}
-	}
-	return tx.Commit()
+		if !hasLogs {
+			for _, statement := range []string{
+				`INSERT INTO shelf_logs (log_id, kind) SELECT DISTINCT book_id, 'book' FROM book_records`,
+				`INSERT INTO shelf_logs (log_id, kind) SELECT log_id, 'host' FROM cadence_logs WHERE log_id NOT IN (SELECT book_id FROM book_records)`,
+			} {
+				if _, err := tx.ExecContext(ctx, statement); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // receiptsKeyedByURL is the shelf_receipts table as shelves before
@@ -363,27 +360,21 @@ func (s *sqliteStore) PutRecord(ctx context.Context, record StoredRecord) error 
 	// The record and the book's cadence standing are one transaction: a
 	// log that grows is live for the next tick, and its first record counts
 	// it into the profile's lifetime log count.
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO book_records (book_id, seq, record_id, header, capsule, envelope) VALUES (?, ?, ?, ?, ?, ?)`,
-		s.bookID, record.Seq, record.RecordID, []byte(record.Header), []byte(record.Capsule), record.Envelope); err != nil {
-		return err
-	}
-	kind := s.kind
-	if kind == "" {
-		kind = logKindBook
-	}
-	if err := claimLogKind(ctx, tx, s.bookID, kind); err != nil {
-		return err
-	}
-	if err := markLive(ctx, tx, s.bookID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return withTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO book_records (book_id, seq, record_id, header, capsule, envelope) VALUES (?, ?, ?, ?, ?, ?)`,
+			s.bookID, record.Seq, record.RecordID, []byte(record.Header), []byte(record.Capsule), record.Envelope); err != nil {
+			return err
+		}
+		kind := s.kind
+		if kind == "" {
+			kind = logKindBook
+		}
+		if err := claimLogKind(ctx, tx, s.bookID, kind); err != nil {
+			return err
+		}
+		return markLive(ctx, tx, s.bookID)
+	})
 }
 
 // markLive puts logID in the live set and counts it into the lifetime log

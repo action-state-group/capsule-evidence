@@ -532,8 +532,8 @@ func (l *HostLog) CutLocal(ctx context.Context, at time.Time) ([]byte, uint64, e
 	return cp.Statement, cp.TreeSize, nil
 }
 
-func (s *Shelf) inTx(ctx context.Context, f func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+func withTx(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -542,6 +542,22 @@ func (s *Shelf) inTx(ctx context.Context, f func(*sql.Tx) error) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+func withTxJoin(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := f(tx); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	return tx.Commit()
+}
+
+func (s *Shelf) inTx(ctx context.Context, f func(*sql.Tx) error) error {
+	return withTx(ctx, s.db, f)
 }
 
 // cadenceLogLocked is the CadenceLog of a live log id: its book when it
