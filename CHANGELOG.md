@@ -18,15 +18,15 @@ In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature veri
 
 ## capsulectl 0.1.28 — 2026-12-25
 
-**This version asks and answers Evidence Requests under `evidence-interop/3` only, and a profile you already have stops answering them.** Its log uses the older log format. Its records stay readable and verifiable. Update in this order:
+**This version asks and answers Evidence Requests under `evidence-interop/3` only, and a profile whose log an earlier version started stops answering them.** That log uses the older log format. Its records stay readable and verifiable. A log that holds no entry yet starts in the new format by itself. Update in this order:
 
 1. Whoever checks your files updates to capsulectl v0.1.27 or later. v0.1.26 and earlier wrongly report a file from a new log as changed after it was locked.
 2. Update capsulectl and the actionstate plugins together. actionstate 0.47.0 and earlier write requests of an earlier profile, which this version refuses; the actionstate release after 0.47.0 writes `evidence-interop/3`.
-3. To answer again, run `capsulectl profile retire NAME --new-log LOG_ID`. It continues NAME on a new, empty log under the same keys, and the old log stays readable under the retired name. To ask or answer under an earlier profile, keep v0.1.27.
+3. If `respond` refuses with "its log uses the older log format", start a new log to answer again. For a profile whose log capsulectl or the standard-history plugin keeps, `capsulectl profile retire NAME --new-log LOG_ID` continues NAME on a new, empty log under the same keys, and the old log stays readable under the retired name. A store that a plugin writes itself, such as a deal profile, is started anew with that plugin; the command's refusal names the steps. To ask or answer under an earlier profile, keep v0.1.27.
 
 **A new log is in the `mmr-profile-01` format, also with `cll checkpoint create`.** An earlier capsulectl cannot sign a checkpoint over it, so update every program that shares the log first. Your existing logs keep their format.
 
-**`verify --bundle` no longer trusts an ML-DSA public key that the bundle carries.** Without a trusted key of your own for the signer the result is INCOMPLETE, and `producer_trust` is withheld.
+**`verify --bundle` now checks an ML-DSA record signature under a public key that the bundle carries, and does not trust that key.** Before, such a signature was left unchecked unless you gave the key. Without a trusted key of your own for the signer, a signature that fails is now INVALID (exit 1), and a good one is INCOMPLETE, with `producer_trust` withheld.
 
 New: `verify ucp-checkout` checks a UCP checkout before payment, and a release publishes `THIRD_PARTY_LICENSES.txt`.
 
