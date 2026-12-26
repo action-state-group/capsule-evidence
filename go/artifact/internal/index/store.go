@@ -33,7 +33,7 @@ type SQLBackend struct {
 	WriteTxOpts *sql.TxOptions
 	Retry       func(context.Context, func() error) error
 	// BeforePut runs inside PutOn after Config.Prepare and before inserting.
-	BeforePut  func(context.Context, artifact.SQLHandle, string) error
+	BeforePut  func(context.Context, artifact.SQLHandle, *SQLStore) error
 	CreatedCol string
 	CreatedVal string
 	// InsertCapEnd is appended to the capsule INSERT (e.g. ON CONFLICT DO NOTHING).
@@ -132,7 +132,7 @@ func (b *SQLBackend) PutOn(ctx context.Context, s *SQLStore, tx artifact.SQLHand
 		return err
 	}
 	if b.BeforePut != nil {
-		if err := b.BeforePut(ctx, tx, s.Namespace); err != nil {
+		if err := b.BeforePut(ctx, tx, s); err != nil {
 			return err
 		}
 	}

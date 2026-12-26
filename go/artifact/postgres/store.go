@@ -59,7 +59,9 @@ var backend = index.SQLBackend{
 	ReadTxOpts:  &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true},
 	WriteTxOpts: &sql.TxOptions{Isolation: sql.LevelReadCommitted},
 	Retry:       retryConflict,
-	BeforePut:   func(ctx context.Context, tx artifact.SQLHandle, ns string) error { return lockIndex(ctx, tx, ns, true) },
+	BeforePut: func(ctx context.Context, tx artifact.SQLHandle, s *index.SQLStore) error {
+		return lockIndex(ctx, tx, s, true)
+	},
 	// A failed statement aborts a PostgreSQL transaction, so a duplicate is
 	// detected with ON CONFLICT DO NOTHING rather than by catching the error.
 	InsertCapEnd: "\n\t\tON CONFLICT (namespace,capsule_id) DO NOTHING",
@@ -193,7 +195,7 @@ func (s *Store) Init(ctx context.Context) error {
 func (s *Store) declare(ctx context.Context, run func(*sql.Tx) error) error {
 	return retryConflict(ctx, func() error {
 		return sqlclass.InTx(ctx, s.core.DB, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(tx *sql.Tx) error {
-			if err := lockIndex(ctx, tx, s.core.Namespace, false); err != nil {
+			if err := lockIndex(ctx, tx, &s.core, false); err != nil {
 				return err
 			}
 			missing, err := missingTables(ctx, tx)
@@ -255,7 +257,7 @@ func (s *Store) Purge(ctx context.Context, id string) (err error) {
 // READ COMMITTED explicitly, whatever the connection default. PutTx requires
 // READ COMMITTED for the same reason: a REPEATABLE READ snapshot
 // could predate a declaration that committed before the insert.
-func lockIndex(ctx context.Context, tx artifact.SQLHandle, namespace string, shared bool) error {
+func lockIndex(ctx context.Context, tx artifact.SQLHandle, s *index.SQLStore, shared bool) error {
 	if shared {
 		var level string
 		if err := tx.QueryRowContext(ctx, `SELECT current_setting('transaction_isolation')`).Scan(&level); err != nil {
@@ -269,7 +271,7 @@ func lockIndex(ctx context.Context, tx artifact.SQLHandle, namespace string, sha
 	if shared {
 		fn += "_shared"
 	}
-	_, err := tx.ExecContext(ctx, `SELECT `+fn+`(hashtextextended('capsule_store_index:' || $1::text, 0))`, namespace)
+	_, err := tx.ExecContext(ctx, `SELECT `+fn+`(hashtextextended('capsule_store_index:' || $1::text, 0))`, s.Namespace)
 	return err
 }
 
