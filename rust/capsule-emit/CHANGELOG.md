@@ -7,7 +7,13 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
-- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `checkpointed-local-log` 0.14.1 and `agent-action-capsule` 0.23.0. A program that passes types of either to this crate, or takes them from it, needs the same versions.
+## 0.0.21 — 2026-12-25
+
+- **Breaking: new versions of three crates whose types are in this crate's API** ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219)): `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `capsule-evidence-artifact` 0.0.9. A program that passes their types to this crate needs the same versions. `checkpointed-local-log`'s `log::State` has a new field `hash`, so a struct literal of it must add it.
+- The SQL ledger's `publish_checkpoint` refuses a log whose first leaf is not the one this crate writes: a log in the newer `mmr-profile-01` format, or a damaged one. Nothing is signed or changed. Logs this crate started go on as before ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)).
+- A refused float names its field and says what to do: `float at $.score: ...; send a decimal value as a string`. An unsafe integer names its field too ([#1204](https://github.com/action-state-group/capsule-evidence/issues/1204)).
+- The JSONL artifact store's writes are durable on return; read [`capsule-evidence-artifact` 0.0.9](https://github.com/action-state-group/capsule-evidence/blob/main/rust/capsule-emit-artifact/CHANGELOG.md) for what can now fail.
+- The README names the dependency versions without this crate's own patch version ([#1247](https://github.com/action-state-group/capsule-evidence/issues/1247)).
 
 ## 0.0.20 — 2026-12-23
 
