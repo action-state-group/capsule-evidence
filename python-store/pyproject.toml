@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "capsule-evidence-store"
-version = "0.0.8"
+version = "0.0.9"
 description = "An evidence book over a Checkpointed Local Log, and the evidence request interaction (draft-mih-agent-evidence-request, profile evidence-interop/3) on both sides of it."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,9 +26,9 @@ classifiers = [
 # A release that starts logs in the newer format must require
 # checkpointed-local-log 0.19.1, the first that marks them (checkpointed-local-log#401).
 dependencies = [
-    "agent-action-capsule>=0.25.0,<0.27",
+    "agent-action-capsule>=0.26.0,<0.27",
     "checkpointed-local-log>=0.19.1,<0.22",
-    "capsule-evidence>=0.25.0,<0.27",
+    "capsule-evidence>=0.26.0,<0.27",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
     # tag cbor2 6.1 decodes semantically raw (_cll.SEMANTIC_TAGS), so cbor2 is
     # pinned to the minor version that list was taken from.

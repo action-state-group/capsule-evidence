@@ -4,6 +4,15 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.9 — 2026-12-25
+
+For a user of `capsule-evidence-store` 0.0.8. The details are in the repository's `CHANGELOG.md`, 0.26.0.
+
+- **Breaking:** Evidence Requests are answered and checked under `evidence-interop/3` only, on a log with the CLL -04 leaf. A book on an older log refuses requests; start a new log. `PROFILE_V1` and `KIND_CLL_CONSISTENCY_PROOF` are gone, and `refusal_conforming` takes no profile.
+- A reply that is not authenticated for its request, or is over the size limits, is noted and is never an outcome; the request stays open.
+- `read_bundle` refuses a failed record signature, names unsigned and unchecked records, and never trusts an ML-DSA key the bundle carries.
+- Requires `agent-action-capsule` 0.26, `capsule-evidence` 0.26 and `checkpointed-local-log` 0.19.1 to 0.21. 0.0.8 cannot be installed beside `agent-action-capsule` 0.26.
+
 ## 0.0.8 — 2026-12-22
 
 ### Removed (python-store): the `history_card/1` and `standard_history/1` staple builders ([#1096](https://github.com/action-state-group/capsule-evidence/pull/1096))
