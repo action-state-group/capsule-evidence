@@ -78,7 +78,9 @@ func coreRequest(c *cobra.Command, p Profile, in EvidenceRequestInput) error {
 		if err = json.Unmarshal(record.Header.Statement, &st); err != nil {
 			return err
 		}
-		return Output(c, EvidenceRequestResult{RecordID: record.RecordID, RequestDigest: st.RequestDigest, Outcome: evidencestore.RecordTypeAbsence})
+		// The record says how the wait ended: nothing came back, or a reply
+		// came back and did not verify.
+		return Output(c, EvidenceRequestResult{RecordID: record.RecordID, RequestDigest: st.RequestDigest, Outcome: st.Outcome})
 	})
 }
 
@@ -169,7 +171,7 @@ func checkAnswer(c *cobra.Command, s *storeLog, in EvidenceRequestInput, witness
 			return err
 		}
 		if parsed.Refusal != nil {
-			result.Detail = parsed.Refusal.Detail
+			result.Detail, result.Next = parsed.Refusal.Detail, NextAfterRefusal(st.Reason, parsed.Refusal.Detail)
 		}
 	}
 	if err = Output(c, result); err != nil {

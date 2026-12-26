@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,6 +79,48 @@ func TestStoreProfileAsksAndChecksTheAnswer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "refusal", refused["outcome"])
 	assert.Nil(t, refused["capsule"])
+}
+
+// However a request ends, the outcome printed is the one the record holds: a
+// reply that verifies, no reply, or a reply that does not verify.
+func TestStoreProfilePrintsTheRecordedOutcome(t *testing.T) {
+	r := newStoreRig(t)
+	r.run(t, "cll", "checkpoint", "create")
+	path := func(name string) string { return filepath.Join(r.dir, name) }
+	require.NoError(t, os.WriteFile(path("ask"), []byte(`{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`), 0o600))
+	require.NoError(t, os.WriteFile(path("junk"), []byte(`{"reason":"no_records"}`), 0o600))
+	ask := func(name string) string {
+		return r.run(t, "request", "--request", path("ask"), "--responder", "seller", "--output", path(name))["record_id"].(string)
+	}
+	keys := []string{"--responder-key", r.public, "--responder-checkpoint-key", r.public}
+	quiet, verified, failed := ask("quiet"), ask("verified"), ask("failed")
+	r.run(t, "respond", "--request", path("verified"), "--requester", buyerKey, "--output", path("reply"))
+	_, err := invoke(t, "", append([]string{"request", "--profile", r.p.Name, "--for", failed, "--response", path("junk")}, keys...)...)
+	require.ErrorIs(t, err, ErrAnswerNotVerified)
+
+	end := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	storeNow = func() time.Time { return end.Add(time.Minute) }
+	t.Cleanup(func() { storeNow = nil })
+	closed := end.Format(time.RFC3339)
+	for want, args := range map[string][]string{
+		evidencestore.OutcomeArtifact:                append([]string{"--for", verified, "--response", path("reply")}, keys...),
+		evidencestore.RecordTypeAbsence:              {"--for", quiet, "--absent-until", closed},
+		evidencestore.RecordTypeReplyUnverifiedClose: {"--for", failed, "--absent-until", closed},
+	} {
+		printed := r.run(t, append([]string{"request"}, args...)...)
+		var recorded struct {
+			Outcome string `json:"outcome"`
+		}
+		require.NoError(t, withStore(t.Context(), r.p, func(s *storeLog) error {
+			record, err := s.book.Get(t.Context(), printed["record_id"].(string))
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(record.Header.Statement, &recorded)
+		}))
+		assert.Equal(t, want, recorded.Outcome)
+		assert.Equal(t, recorded.Outcome, printed["outcome"], "printed beside a record that says %s", recorded.Outcome)
+	}
 }
 
 func decodeOut(t *testing.T, out string) map[string]any {
