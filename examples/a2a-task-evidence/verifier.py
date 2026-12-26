@@ -14,6 +14,7 @@ context and trust configuration, and reports what independently checks out.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from inspect import signature
 from typing import Any
 
 import cll.checkpoint as cll_checkpoint
@@ -28,6 +29,15 @@ FAIL = "FAIL"
 NOT_PRESENT = "NOT_PRESENT"
 NOT_CHECKED = "NOT_CHECKED"
 INCONCLUSIVE = "INCONCLUSIVE"
+
+
+def _ledger_leaf() -> dict[str, str]:
+    """The ledger's checkpoints have the ``cll-02`` leaf. Name it where the
+    installed checkpointed-local-log takes the name; a release without the
+    argument computes that leaf only."""
+    if "leaf_format" in signature(mmr_core.verify_inclusion).parameters:
+        return {"leaf_format": "cll-02"}
+    return {}
 
 #: The ten §13 property names, in table order.
 PROPERTIES = (
@@ -212,7 +222,9 @@ def verify_evidence_bundle(
         )
         root = bytes.fromhex(checkpoint.root)
         body_digest = bytes.fromhex(capsule["capsule_id"])
-        included = mmr_core.verify_inclusion(root, checkpoint.mmr_size, proof.leaf_index, body_digest, proof)
+        included = mmr_core.verify_inclusion(
+            root, checkpoint.mmr_size, proof.leaf_index, body_digest, proof, **_ledger_leaf()
+        )
         props["localInclusion"] = PropertyResult(
             PASS if included else FAIL,
             f"leaf_index={proof.leaf_index} against checkpoint root at mmr_size={checkpoint.mmr_size}",

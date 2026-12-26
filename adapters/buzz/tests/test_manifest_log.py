@@ -309,3 +309,25 @@ def test_a_log_written_by_an_earlier_cll_keeps_its_root(tmp_path, log_key):
     assert log._mmr.root().hex() == (
         "25af4ab8285248e1559ad4bf210c03e563958050cb7e96b41a6bf31c7e389bfd"
     )
+
+
+def test_a_receipt_on_an_older_log_is_verified_naming_its_leaf(tmp_path, log_key, monkeypatch):
+    """The two rows are a log an earlier checkpointed-local-log wrote. A receipt
+    appended to it verifies, and the call names the ``cll-02`` leaf."""
+    from capsule_evidence_buzz import manifest_log
+
+    path = tmp_path / "manifests.jsonl"
+    path.write_text('{"leaf": "' + "11" * 32 + '"}\n{"leaf": "' + "22" * 32 + '"}\n', encoding="utf-8")
+    manifest = _manifest("abc")
+    receipt = ManifestLog(path, log_key).append(manifest)
+    named = []
+    verify = manifest_log.verify_inclusion
+
+    def recording(*args, **kwargs):
+        named.append(kwargs)
+        return verify(*args, **kwargs)
+
+    monkeypatch.setattr(manifest_log, "verify_inclusion", recording)
+    verify_log_receipt(receipt, manifest, expected_log_key=log_key.key_id)
+    assert named == [manifest_log._MANIFEST_LEAF]
+    assert manifest_log._MANIFEST_LEAF in ({}, {"leaf_format": "cll-02"})
