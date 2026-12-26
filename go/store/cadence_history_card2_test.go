@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"crypto/ed25519"
 	"testing"
 	"time"
 
@@ -146,4 +147,42 @@ func TestCadenceHistoryCard2HasNoTickCap(t *testing.T) {
 	_, err := c.HistoryCard2(ctx, DefaultMaxAnswerItems+1, 0)
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.NotErrorIs(t, err, ErrOverLimit)
+}
+
+type tracingSigner struct {
+	Signer
+	trace *[]string
+}
+
+func (s tracingSigner) PublicKey() ed25519.PublicKey {
+	*s.trace = append(*s.trace, "key")
+	return s.Signer.PublicKey()
+}
+
+func (s tracingSigner) Sign(ctx context.Context, message []byte) ([]byte, error) {
+	*s.trace = append(*s.trace, "sign")
+	return s.Signer.Sign(ctx, message)
+}
+
+// The clock and the signer are the caller's code, so the order of their calls
+// is behaviour: the card's time is read, then the signer's key, then it signs.
+func TestCadenceHistoryCard2ReadsTheClockBeforeTheKey(t *testing.T) {
+	var trace []string
+	fixture := newShelfFixture(t)
+	clock := fixture.cfg.Now
+	require.NotNil(t, clock)
+	fixture.cfg.Signer = tracingSigner{fixture.cfg.Signer, &trace}
+	fixture.cfg.Now = func() time.Time {
+		trace = append(trace, "now")
+		return clock()
+	}
+	shelf := fixture.open(t)
+	c, _ := newCadence(t, shelf)
+	mustAppend(t, mustOpenBook(t, shelf, "deal/a"), observation("a", "a"))
+	mustTick(t, c, tickTime)
+
+	trace = nil
+	_, err := c.HistoryCard2(context.Background(), 0, 4)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"now", "key", "sign"}, trace)
 }

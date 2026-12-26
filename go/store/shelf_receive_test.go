@@ -1179,3 +1179,12 @@ func TestEvidenceTimeUnwrap(t *testing.T) {
 		t.Fatalf("Unwrap(%T) = %v, want ErrCorrupt", err, got)
 	}
 }
+
+// A sender and log with nothing received have no deals: the list is nil, not
+// an empty slice.
+func TestReceivedPrefixWithNothingHasNilDeals(t *testing.T) {
+	shelf := newShelfFixture(t).open(t)
+	prefix, err := receivedPrefix(context.Background(), shelf.db, logKey{"sender", "log"})
+	require.NoError(t, err)
+	require.Nil(t, prefix.deals)
+}
