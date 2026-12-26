@@ -20,6 +20,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/spf13/cobra"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -307,20 +308,36 @@ const (
 )
 
 func checkedAgainstDraft(bundle map[string]interface{}) string {
-	certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
-	if _, stated := certificate["leaf"]; stated {
-		return LeafFormatDraft
-	}
 	extensions, _ := bundle["extensions"].(map[string]interface{})
-	if _, carried := extensions[aacbundle.RecordKeysKind]; carried {
-		return LeafFormatDraft
-	}
-	witness, _ := extensions["parent-log-witness/v1"].(map[string]interface{})
-	parent, _ := witness["parent"].(map[string]interface{})
-	if _, stated := parent["leaf"]; stated {
+	if _, carried := extensions[aacbundle.RecordKeysKind]; carried || len(statedLeaves(bundle)) != 0 {
 		return LeafFormatDraft
 	}
 	return CheckedAgainstDraft
+}
+
+// statedLeaves are the leaf formats a bundle states, of its log and of the
+// parent log. A log whose format is not stated is in the older one.
+func statedLeaves(bundle map[string]interface{}) (leaves []any) {
+	certificate, _ := bundle["completeness_certificate"].(map[string]interface{})
+	extensions, _ := bundle["extensions"].(map[string]interface{})
+	witness, _ := extensions["parent-log-witness/v1"].(map[string]interface{})
+	parent, _ := witness["parent"].(map[string]interface{})
+	for _, log := range []map[string]interface{}{certificate, parent} {
+		if leaf, stated := log["leaf"]; stated {
+			leaves = append(leaves, leaf)
+		}
+	}
+	return leaves
+}
+
+// OlderReaderNotice is what a command that writes bundle, or a page with it,
+// for someone else tells its user: earlier releases call a file from a log in
+// the newer format invalid. It is empty for a bundle they read.
+func OlderReaderNotice(bundle map[string]interface{}) string {
+	if !slices.Contains(statedLeaves(bundle), any(string(mmr.LeafFormatMMR01))) {
+		return ""
+	}
+	return "Readers older than capsulectl v0.1.27 or actionstate v0.47.0 will call this file invalid. It is not: they need to update."
 }
 
 // bundleOptions are the AAC verifier options verify --bundle uses, before the

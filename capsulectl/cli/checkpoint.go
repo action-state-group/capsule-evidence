@@ -1387,9 +1387,10 @@ func CutCheckpointAt(ctx context.Context, p Profile, log cll.Backend, at time.Ti
 		return nil, e
 	}
 	config := checkpoint.DefaultRunnerConfig(p.LogID)
-	// The leaf of a new log, named so that a library bump cannot change it. A
-	// log with indexed entries keeps the leaf of its first one.
-	config.LeafFormat = mmr.LeafFormatMMR01
+	// The leaf of a new log, named so that a library bump cannot change it: the
+	// older one, which released plugins and earlier versions read. A log with
+	// indexed entries keeps the leaf of its first one.
+	config.LeafFormat = mmr.LeafFormatCLL02
 	config.Cadence.CadenceEntries = 1
 	if service != "" {
 		config.WitnessIDs = []string{service}

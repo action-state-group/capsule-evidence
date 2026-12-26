@@ -101,6 +101,10 @@ capsulectl profile create --name "$ORG" --type jsonl --jsonl-path "$PWD/$ORG/boo
 capsulectl --profile "$ORG" store init
 ```
 
+A file from a `--log store` profile made with `capsulectl` 0.1.28 or later needs
+`capsulectl` 0.1.27 or later, or actionstate 0.47.0 or later, to read it. Earlier
+versions wrongly call it invalid.
+
 ## 2. Record the booking
 
 Both organizations publish the same booking, [`booking.json`](booking.json).
