@@ -57,6 +57,24 @@ func (s SentRequest) Message() Message {
 	return Message{Octets: s.Bytes, MediaType: MediaTypeJSON}
 }
 
+// newProfileRequest fills ProfileID, generates a fresh 16-byte nonce when
+// empty, and encodes req as a JSON Message under this profile.
+func newProfileRequest(req EvidenceRequest) (Message, string, error) {
+	req.Profile = ProfileID
+	if req.Nonce == "" {
+		nonce := make([]byte, 16)
+		if _, err := rand.Read(nonce); err != nil {
+			return Message{}, "", err
+		}
+		req.Nonce = hex.EncodeToString(nonce)
+	}
+	octets, err := EncodeRequest(req, MediaTypeJSON)
+	if err != nil {
+		return Message{}, "", err
+	}
+	return Message{Octets: octets, MediaType: MediaTypeJSON}, req.Nonce, nil
+}
+
 // Request records that this book is asking responder for evidence and
 // returns the octets to transmit: the request map under this profile (its
 // profile member set to ProfileID), in JCS (profile §6.1, P-9). An empty
@@ -67,19 +85,11 @@ func (b *Book) Request(ctx context.Context, req EvidenceRequest, responder strin
 	if err := b.load(ctx); err != nil {
 		return SentRequest{}, err
 	}
-	req.Profile = ProfileID
-	if req.Nonce == "" {
-		nonce := make([]byte, 16)
-		if _, err := rand.Read(nonce); err != nil {
-			return SentRequest{}, err
-		}
-		req.Nonce = hex.EncodeToString(nonce)
-	}
-	data, err := EncodeRequest(req, MediaTypeJSON)
+	msg, nonce, err := newProfileRequest(req)
 	if err != nil {
 		return SentRequest{}, err
 	}
-	return b.recordRequest(ctx, RequestStatement{Request: data, ResponderRef: responder}, req.Nonce)
+	return b.recordRequest(ctx, RequestStatement{Request: msg.Octets, ResponderRef: responder}, nonce)
 }
 
 // RequestSent records a request that another tool composed and sent to
