@@ -23,7 +23,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -352,7 +351,7 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 		if err != nil {
 			return nil, err
 		}
-		if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != want {
+		if BytesDigest(data) != want {
 			return nil, releaseRefused("%s does not have the release's checksum", name)
 		}
 		return data, nil
@@ -369,7 +368,7 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 			}
 		}
 	}
-	sort.Strings(got.names)
+	slices.Sort(got.names)
 	got.names = slices.Compact(got.names)
 	if len(got.names) == 0 {
 		return got, releaseMissing(errNoPluginsForDevice, "%s has no plugin for %s-%s", req.tag, runtime.GOOS, runtime.GOARCH)
@@ -426,20 +425,11 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 	if err != nil {
 		return result, err
 	}
-	root, err := installRoot(home, true)
+	root, r, closeRoot, err := openPluginRoot(home, true)
 	if err != nil {
 		return result, err
 	}
-	unlock, err := lockPluginRoot(root)
-	if err != nil {
-		return result, err
-	}
-	defer unlock()
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return result, err
-	}
-	defer r.Close()
+	defer closeRoot()
 	var b [8]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return result, err
@@ -518,8 +508,7 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 	}
 	// Files first, so that a launcher is never in place before what it names.
 	err = swapStaged(r, root, stage, append(slices.Clone(result.Files), launchers...))
-	var lost *notPutBack
-	keepStage = errors.As(err, &lost)
+	_, keepStage = errors.AsType[*notPutBack](err)
 	return result, err
 }
 
@@ -541,21 +530,7 @@ func checkDeclaredPath(name, p string) error {
 }
 
 func writeStaged(r *os.Root, name string, mode os.FileMode, data []byte) error {
-	f, err := r.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = r.Chmod(name, mode)
-	}
-	return err
+	return writeRootFile(r, name, mode, false, func(w io.Writer) error { _, err := w.Write(data); return err })
 }
 
 // extractDeclared writes into stage the archive's entries a plugin declares.
@@ -587,7 +562,7 @@ func extractDeclared(r *os.Root, stage string, archive []byte, declared map[stri
 		if err != nil || len(data) > presentationFileLimit {
 			return fmt.Errorf("%s is unreadable or over %d bytes", name, presentationFileLimit)
 		}
-		if digest := sha256.Sum256(data); hex.EncodeToString(digest[:]) != want {
+		if BytesDigest(data) != want {
 			return fmt.Errorf("%s is not the file its plugin names", name)
 		}
 		if staged[name] {

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -10,10 +11,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -138,9 +140,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 	if options.ClosureDepth < 0 {
 		options.ClosureDepth = 2
 	}
-	if options.Payloads == "" {
-		options.Payloads = "selected"
-	}
+	options.Payloads = cmp.Or(options.Payloads, "selected")
 	if options.Payloads != "all" && options.Payloads != "selected" && options.Payloads != "none" {
 		return nil, InputError("--payloads must be all, selected, or none")
 	}
@@ -175,11 +175,7 @@ func AssembleBundle(ctx context.Context, artifacts BundleArtifacts, log cll.Back
 			return nil, err
 		}
 	}
-	suppressed := make([]string, 0, len(options.Suppress))
-	for member := range options.Suppress {
-		suppressed = append(suppressed, member)
-	}
-	sort.Strings(suppressed)
+	suppressed := slices.Sorted(maps.Keys(options.Suppress))
 	depth := options.ClosureDepth
 	bundle, err := aacbundle.BuildEvidenceBundle(ctx, source, aacbundle.BuildOptions{
 		Root: options.Root, IntervalFrom: 1, ClosureDepth: &depth,
@@ -361,8 +357,7 @@ func (s *bundleSource) Leaves(ctx context.Context) ([][]byte, error) {
 		return s.leaves, nil
 	}
 	leaves, err := s.ProofSource.Leaves(ctx)
-	var refused *aacbundle.BuildError
-	if errors.As(err, &refused) {
+	if _, ok := errors.AsType[*aacbundle.BuildError](err); ok {
 		// The CLL source's only refusal here is a log with no checkpoint.
 		return nil, InputError("the log has no checkpoint yet, so no bundle can prove its records: cut one with `capsulectl cll checkpoint create`")
 	}
@@ -404,7 +399,7 @@ func committedEligibleMembers(capsule map[string]interface{}) []string {
 			members = append(members, member)
 		}
 	}
-	sort.Strings(members)
+	slices.Sort(members)
 	return members
 }
 
@@ -423,10 +418,8 @@ func getCapsule(ctx context.Context, artifacts BundleArtifacts, id string, keys 
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(record.Capsule)))
-	decoder.UseNumber()
 	var capsule map[string]interface{}
-	if err := decoder.Decode(&capsule); err != nil {
+	if err := unmarshalNumbers(record.Capsule, &capsule); err != nil {
 		return nil, err
 	}
 	if capsule["capsule_id"] != id {
@@ -470,10 +463,8 @@ func DisclosureOverlay(ctx context.Context, artifacts BundleArtifacts, ids []str
 			if member == "" || suppress[member] || original.State != artifact.Present {
 				continue
 			}
-			decoder := json.NewDecoder(strings.NewReader(string(original.Content)))
-			decoder.UseNumber()
 			var value interface{}
-			if err := decoder.Decode(&value); err != nil {
+			if err := unmarshalNumbers(original.Content, &value); err != nil {
 				return nil, fmt.Errorf("decode stored %s original for %s: %w", member, id, err)
 			}
 			members[member] = value
@@ -524,19 +515,11 @@ func verifyProducedBundle(value map[string]interface{}, disclosuresRequired bool
 func DisclosureRecord(bundle map[string]interface{}) (map[string]interface{}, error) {
 	completeness, _ := bundle["completeness"].(map[string]interface{})
 	overlay, _ := bundle["disclosures"].(map[string]interface{})
-	ids := make([]string, 0, len(overlay))
-	for id := range overlay {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
+	ids := slices.Sorted(maps.Keys(overlay))
 	revealed := make(map[string]interface{}, len(ids))
 	for _, id := range ids {
 		members, _ := overlay[id].(map[string]interface{})
-		names := make([]string, 0, len(members))
-		for member := range members {
-			names = append(names, member)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(members))
 		digestByMember := make(map[string]interface{}, len(names))
 		for _, member := range names {
 			digest, err := canonical.JSONDigest(members[member])
@@ -575,9 +558,7 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string
 	}
 	record["nonce"] = hex.EncodeToString(nonce)
 	operator := p.Operator
-	if operator == "" {
-		operator = "capsulectl"
-	}
+	operator = cmp.Or(operator, "capsulectl")
 	raw, err := json.Marshal(map[string]interface{}{
 		"spec_version": "capsule-seal-request/v1",
 		"capsule": map[string]interface{}{
@@ -593,11 +574,8 @@ func sealDisclosure(ctx context.Context, t *Target, p Profile, bundle map[string
 	if err != nil {
 		return Publication{}, err
 	}
-	private, err := PrivateKey(p.Signing)
+	private, err := publisherKey(p)
 	if err != nil {
-		return Publication{}, err
-	}
-	if err = RequirePublisherKey(p, private); err != nil {
 		return Publication{}, err
 	}
 	return t.Publish(ctx, request, private)
@@ -877,10 +855,7 @@ func bundleCommands() []*cobra.Command {
 					return errors.New("permalink fragment did not round-trip")
 				}
 				base, _ := c.Flags().GetString("base-url")
-				if base == "" {
-					base = DefaultBundleURL
-				}
-				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(base, "#")+"#"+fragment)
+				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(cmp.Or(base, DefaultBundleURL), "#")+"#"+fragment)
 				return err
 			}
 			// Said once, as soon as anything is written, also when a later part
@@ -1021,8 +996,7 @@ func refuseExisting(flag, path string) error {
 // the same name. Any other error, such as one making the file's directory,
 // is returned as it is. recorded says the disclosure is already on record.
 func existingOutput(flag, path, page string, recorded bool, err error) error {
-	var link *os.LinkError
-	if !errors.As(err, &link) || link.New != path || !errors.Is(err, os.ErrExist) {
+	if link, ok := errors.AsType[*os.LinkError](err); !ok || link.New != path || !errors.Is(err, os.ErrExist) {
 		return err
 	}
 	onRecord := ""

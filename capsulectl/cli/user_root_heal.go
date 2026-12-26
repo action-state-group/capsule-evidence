@@ -247,8 +247,7 @@ func (h userRootHeal) explain(c *cobra.Command, err error) error {
 	if len(notes) == 0 {
 		return err
 	}
-	var hint *hintError
-	if errors.As(err, &hint) {
+	if hint, ok := errors.AsType[*hintError](err); ok {
 		return Hint(hint.class, hint.message+"; "+strings.Join(notes, "; "))
 	}
 	fmt.Fprintln(c.ErrOrStderr(), "capsulectl: "+strings.Join(notes, "; "))
@@ -303,12 +302,10 @@ func userRootIsTrusted(home string) bool {
 	if err != nil {
 		return false
 	}
-	for _, r := range trustedPluginRoots() {
-		if c, _, _, err := canonicalPath(r); err == nil && c == user {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(trustedPluginRoots(), func(r string) bool {
+		c, _, _, err := canonicalPath(r)
+		return err == nil && c == user
+	})
 }
 
 // forwardCadence is `cll checkpoint cadence` in a core, which has no cadence

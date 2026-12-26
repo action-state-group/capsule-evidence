@@ -526,11 +526,8 @@ func (r *hookRecorder) open(ctx context.Context) error {
 	if p.LogOwner() != "" {
 		return InputError("hook needs a profile whose log the core keeps; profile " + p.Name + " keeps its log in the capsulectl-" + p.LogOwner() + " plugin")
 	}
-	key, err := PrivateKey(p.Signing)
+	key, err := publisherKey(p)
 	if err != nil {
-		return err
-	}
-	if err = RequirePublisherKey(p, key); err != nil {
 		return err
 	}
 	for {
@@ -555,12 +552,10 @@ func (r *hookRecorder) open(ctx context.Context) error {
 // value that has none (an integer over 2^53, a repeated member), the SHA-256
 // of the bytes as sent. The prefix says which.
 func hookDigest(raw json.RawMessage) string {
-	d := json.NewDecoder(strings.NewReader(string(raw)))
-	d.UseNumber()
 	var v any
 	// emit.DigestJSON is strict about the bytes; the decode here is not, so
 	// the strict check on repeated members is made on the raw value.
-	if d.Decode(&v) == nil && checkNoDuplicateMembers(json.NewDecoder(strings.NewReader(string(raw)))) == nil {
+	if unmarshalNumbers(raw, &v) == nil && checkNoDuplicateMembers(json.NewDecoder(strings.NewReader(string(raw)))) == nil {
 		if canonical, err := emit.CanonicalizeForDigest(v); err == nil {
 			if digest, err := emit.DigestJSON(canonical); err == nil {
 				return "jcs-sha256:" + digest

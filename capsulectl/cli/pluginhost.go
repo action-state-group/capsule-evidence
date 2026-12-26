@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -281,10 +282,7 @@ func profileInArgs(args []string) string {
 			name = strings.TrimPrefix(a, "--profile=")
 		}
 	}
-	if name == "" {
-		name = inheritedProfile()
-	}
-	return name
+	return cmp.Or(name, inheritedProfile())
 }
 
 // inheritedProfile is ProfileEnv, read only inside a plugin run (where

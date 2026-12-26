@@ -8,6 +8,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
@@ -16,11 +17,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -155,10 +156,7 @@ type countersignerDirectory struct {
 // verifyCountersignatures) is verified as countersign/v1, the only type this
 // path handles.
 func CountersignSigningInput(over string, signer, statement interface{}, entryType string) ([]byte, error) {
-	if entryType == "" {
-		entryType = CountersignAPI
-	}
-	return canonical.JCS(map[string]interface{}{"over": over, "signer": signer, "statement": statement, "type": entryType})
+	return canonical.JCS(map[string]interface{}{"over": over, "signer": signer, "statement": statement, "type": cmp.Or(entryType, CountersignAPI)})
 }
 
 // jsonValue re-decodes v as a generic JSON value with json.Number, the form
@@ -168,10 +166,8 @@ func JSONValue(v any) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(encoded))
-	decoder.UseNumber()
 	var value interface{}
-	if err := decoder.Decode(&value); err != nil {
+	if err := unmarshalNumbers(encoded, &value); err != nil {
 		return nil, err
 	}
 	return value, nil
@@ -191,12 +187,7 @@ func signBundleDigest(key ed25519.PrivateKey, digestHex string) string {
 // countersign/v1 wire spells signature and signer.key_id that way, and one
 // spelling per value keeps key comparisons exact.
 func IsLowerHex(s string) bool {
-	for _, r := range s {
-		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
-			return false
-		}
-	}
-	return true
+	return !strings.ContainsFunc(s, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') })
 }
 
 // verifyCountersignSignature checks a countersign/v1 entry's Ed25519
@@ -296,22 +287,7 @@ func postJSON(ctx context.Context, client *http.Client, target string, body, out
 	req.Header.Set("Content-Type", "application/json")
 	direct := *client
 	direct.Transport = refuseRedirects{client.Transport}
-	resp, err := direct.Do(req)
-	if err != nil {
-		return fmt.Errorf("request to %s failed: %w", target, err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxCountersignResponse+1))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s returned status %d", target, resp.StatusCode)
-	}
-	if len(raw) > maxCountersignResponse {
-		return fmt.Errorf("%s response exceeds size limit", target)
-	}
-	return DecodeJSONAs("the response from "+target, raw, out)
+	return doJSON(&direct, req, target, out)
 }
 
 // getJSON is postJSON's read-only counterpart, used for the directory fetch.
@@ -320,6 +296,10 @@ func getJSON(ctx context.Context, client *http.Client, target string, out any) e
 	if err != nil {
 		return err
 	}
+	return doJSON(client, req, target, out)
+}
+
+func doJSON(client *http.Client, req *http.Request, target string, out any) error {
 	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("request to %s failed: %w", target, err)
@@ -392,7 +372,7 @@ func checkCallerTimedBundle(bundle map[string]interface{}, p Profile) (map[strin
 	// is held to its capsule's agent_input_digest first, so a header whose
 	// marker was stripped or swapped is refused rather than trusted.
 	disclosures, _ := bundle["disclosures"].(map[string]interface{})
-	for _, id := range sortedKeys(disclosures) {
+	for _, id := range slices.Sorted(maps.Keys(disclosures)) {
 		disclosure, _ := disclosures[id].(map[string]interface{})
 		input, has := disclosure["agent_input"]
 		if !has {
@@ -404,7 +384,7 @@ func checkCallerTimedBundle(bundle map[string]interface{}, p Profile) (map[strin
 	}
 	extensions, _ := bundle["extensions"].(map[string]interface{})
 	originals, _ := extensions[InputOriginalsExtension].(map[string]interface{})
-	for _, id := range sortedKeys(originals) {
+	for _, id := range slices.Sorted(maps.Keys(originals)) {
 		encoded, _ := originals[id].(string)
 		var value interface{}
 		if decoded, err := base64.RawURLEncoding.DecodeString(encoded); err == nil {
@@ -659,15 +639,6 @@ func capsuleInputDigest(records []interface{}, id string) (string, bool) {
 		return digest, ok
 	}
 	return "", false
-}
-
-func sortedKeys(m map[string]interface{}) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func refuseCallerTimedHeader(header map[string]interface{}) error {
@@ -969,9 +940,7 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 			Signer    interface{} `json:"signer"`
 			Statement interface{} `json:"statement"`
 		}
-		decoder := json.NewDecoder(bytes.NewReader(encoded))
-		decoder.UseNumber()
-		if err := decoder.Decode(&wire); err != nil {
+		if err := unmarshalNumbers(encoded, &wire); err != nil {
 			return "", nil, "", fmt.Errorf("countersignatures[%d] is malformed: %w", i, err)
 		}
 		if entry.Type != "" && entry.Type != CountersignAPI {
@@ -993,13 +962,9 @@ func VerifyCountersignatures(ctx context.Context, client *http.Client, directory
 			continue
 		}
 		receiptState, receiptErr := verifyCountersignReceipt(signerKey, wire.Statement, entry.Receipt)
-		tied := recordKeys[strings.ToLower(entry.Signer.KeyID)]
-		for _, key := range producerKeys {
-			if strings.EqualFold(hex.EncodeToString(key), entry.Signer.KeyID) {
-				tied = true
-				break
-			}
-		}
+		tied := recordKeys[strings.ToLower(entry.Signer.KeyID)] || slices.ContainsFunc(producerKeys, func(key ed25519.PublicKey) bool {
+			return strings.EqualFold(hex.EncodeToString(key), entry.Signer.KeyID)
+		})
 		report := CountersignatureReport{Signer: entry.Signer, Detail: notTiedDetail, Checks: entry.Statement.Checks, RecomputedAt: entry.Statement.RecomputedAt, Receipt: receiptState}
 		if receiptErr != nil {
 			report.ReceiptDetail = receiptErr.Error()
@@ -1069,22 +1034,20 @@ func HasInvalidCountersignature(reports []CountersignatureReport) error {
 func countersignCommands() *cobra.Command {
 	group := &cobra.Command{Use: "countersign", Short: "Request and verify third-party countersignatures over an Evidence Bundle digest"}
 
+	var rawService, window, bundlePath, outPath, root string
+	var closureDepth int
 	request := &cobra.Command{Use: "request", Short: "Request a countersignature and attach the returned entry to the bundle file", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		profile, err := Selected(c)
 		if err != nil {
 			return err
 		}
-		rawService, _ := c.Flags().GetString("service")
 		service, err := validateServiceURL(rawService)
 		if err != nil {
 			return err
 		}
-		window, _ := c.Flags().GetString("window")
 		if window == "" {
 			return InputError("--window is required: the attestation window or period label to send")
 		}
-		bundlePath, _ := c.Flags().GetString("bundle")
-		outPath, _ := c.Flags().GetString("out")
 
 		var bundle map[string]interface{}
 		writePath := outPath
@@ -1102,11 +1065,9 @@ func countersignCommands() *cobra.Command {
 				writePath, replace = bundlePath, true
 			}
 		} else {
-			root, _ := c.Flags().GetString("root")
 			if root == "" {
 				return InputError("--root is required to build a bundle when --bundle is not given")
 			}
-			closureDepth, _ := c.Flags().GetInt("closure-depth")
 			producerKey, err := bundleProducerKey(c, profile)
 			if err != nil {
 				return err
@@ -1173,12 +1134,12 @@ func countersignCommands() *cobra.Command {
 		}
 		return Output(c, result)
 	}}
-	request.Flags().String("service", "", "Countersign service URL (HTTPS; no default)")
-	request.Flags().String("window", "", "Attestation window/period label sent to the service")
-	request.Flags().String("bundle", "", "Existing Evidence Bundle JSON file to submit (built fresh from --root when omitted)")
-	request.Flags().String("out", "", "Where to write the updated bundle (defaults to --bundle, updated in place)")
-	request.Flags().String("root", "", "Root Capsule ID (when building a fresh bundle)")
-	request.Flags().Int("closure-depth", 2, "Citation closure traversal depth from the root (when building a fresh bundle)")
+	request.Flags().StringVar(&rawService, "service", "", "Countersign service URL (HTTPS; no default)")
+	request.Flags().StringVar(&window, "window", "", "Attestation window/period label sent to the service")
+	request.Flags().StringVar(&bundlePath, "bundle", "", "Existing Evidence Bundle JSON file to submit (built fresh from --root when omitted)")
+	request.Flags().StringVar(&outPath, "out", "", "Where to write the updated bundle (defaults to --bundle, updated in place)")
+	request.Flags().StringVar(&root, "root", "", "Root Capsule ID (when building a fresh bundle)")
+	request.Flags().IntVar(&closureDepth, "closure-depth", 2, "Citation closure traversal depth from the root (when building a fresh bundle)")
 	request.Flags().String("producer-key", "", producerKeyFlagUsage+" (when building a fresh bundle)")
 	group.AddCommand(request)
 

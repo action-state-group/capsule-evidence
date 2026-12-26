@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,7 +16,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -222,7 +222,7 @@ func launcherHopProblems(path, resolved, realRoot string, roots []string) []unsa
 			problems = append(problems, unsafePathProblem{path: dir, owner: errors.Is(err, errNotTrustedOwner), err: err})
 		}
 	}
-	sort.Slice(problems, func(i, j int) bool { return problems[i].path < problems[j].path })
+	slices.SortFunc(problems, func(a, b unsafePathProblem) int { return strings.Compare(a.path, b.path) })
 	return problems
 }
 
@@ -286,7 +286,7 @@ func userRootAncestryProblems(home string) []unsafePathProblem {
 			p = parent
 		}
 	}
-	sort.Slice(problems, func(i, j int) bool { return problems[i].path < problems[j].path })
+	slices.SortFunc(problems, func(a, b unsafePathProblem) int { return strings.Compare(a.path, b.path) })
 	return problems
 }
 
@@ -717,7 +717,7 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 			plugins = append(plugins, info)
 		}
 	}
-	sort.Slice(plugins, func(i, j int) bool { return plugins[i].Name < plugins[j].Name })
+	slices.SortFunc(plugins, func(a, b pluginInfo) int { return strings.Compare(a.Name, b.Name) })
 	return plugins, refused
 }
 
@@ -810,8 +810,7 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		outputWritten.Add(1)
 	}
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if exit.ExitCode() < 0 {
 				// Killed by a signal: the plugin said nothing, and -1 would
 				// reach the shell as 255, a code the plugin could have chosen.
@@ -914,14 +913,7 @@ func pluginShort(info pluginInfo) string {
 	return "subcommands: " + strings.Join(info.Subcommands, ", ")
 }
 
-func FirstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
+func FirstNonEmpty(values ...string) string { return cmp.Or(values...) }
 
 // pluginGroup is the `plugin` command group: `plugin ls` lists the
 // discovered launchers, and `plugin install` and `plugin remove` manage the

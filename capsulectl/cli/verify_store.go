@@ -5,8 +5,8 @@ package cli
 import (
 	"encoding/hex"
 	"errors"
+	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -117,12 +117,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 				unchecked = append(unchecked, at)
 				ok = false
 			}
-			names := make([]string, 0, len(checks))
-			for name := range checks {
-				names = append(names, name)
-			}
-			sort.Strings(names)
-			for _, name := range names {
+			for _, name := range slices.Sorted(maps.Keys(checks)) {
 				if check := checks[name]; check.Bound && !check.Verified {
 					at.Check, at.Reason = "originals", "bound original not verified: "+name
 					unchecked = append(unchecked, at)

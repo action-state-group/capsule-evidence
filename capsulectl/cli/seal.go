@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
@@ -112,13 +113,26 @@ const MaxInput = 12 << 20
 
 func DecodeJSON(raw []byte, v any) error { return DecodeJSONAs("the JSON input", raw, v) }
 
-// decodeJSONAs decodes one strict JSON value; label names the input in a
+func unmarshalNumbers(raw []byte, dst any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	return d.Decode(dst)
+}
+
+// DecodeJSONAs decodes one strict JSON value; label names the input in a
 // refusal: the flag or file it came from.
 func DecodeJSONAs(label string, raw []byte, v any) error {
+	return decodeJSON(label, raw, v, false)
+}
+
+func decodeJSON(label string, raw []byte, v any, useNumber bool) error {
 	if len(raw) > MaxInput {
 		return InputError("the input exceeds the 12 MiB size limit")
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
+	if useNumber {
+		d.UseNumber()
+	}
 	d.DisallowUnknownFields()
 	if e := d.Decode(v); e != nil {
 		return jsonDecodeError(label, e)
@@ -131,14 +145,6 @@ func DecodeJSONAs(label string, raw []byte, v any) error {
 }
 
 var jsonUnknownField = regexp.MustCompile(`^json: unknown field "([^"]*)"$`)
-
-// jsonDecodeReason says what is wrong with a JSON input: the unknown field's
-// name, the mistyped field with the type it takes, or where the syntax breaks.
-// It never repeats a value from the input, only field names and positions.
-func jsonDecodeReason(in string, err error) string {
-	reason, _ := jsonDecode(in, err)
-	return reason
-}
 
 // jsonDecodeError is the input error for a JSON decode failure; it offers
 // help only when the reason sends the reader to --help.
@@ -158,10 +164,7 @@ func jsonDecode(in string, err error) (string, bool) {
 	case errors.As(err, &syntax):
 		return fmt.Sprintf("%s is not valid JSON: the syntax breaks at byte %d", in, syntax.Offset), false
 	case errors.As(err, &typed):
-		field := typed.Field
-		if field == "" {
-			field = "(the top level)"
-		}
+		field := cmp.Or(typed.Field, "(the top level)")
 		// typed.Value can carry the value itself ("number 4111..."): only
 		// its first word, the JSON kind, is ever shown.
 		kind := "another type"

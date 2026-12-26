@@ -3,8 +3,6 @@
 package cli
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -29,10 +27,8 @@ func SignedCheckpoint(statement []byte) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(projection))
-	decoder.UseNumber()
 	var fields map[string]interface{}
-	if err := decoder.Decode(&fields); err != nil {
+	if err := unmarshalNumbers(projection, &fields); err != nil {
 		return nil, err
 	}
 	issuedAt, err := signedIssuedAt(statement)

@@ -4,8 +4,6 @@ package cli
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,8 +71,7 @@ func installCheck(c *cobra.Command) error {
 			if len(skills) == 1 {
 				data, err := os.ReadFile(filepath.Join(skillsDir, skills[0]))
 				if err == nil {
-					sum := sha256.Sum256(data)
-					got := hex.EncodeToString(sum[:])
+					got := BytesDigest(data)
 					report["skill_sha256"] = got
 					if wantSkill != "" && !strings.EqualFold(wantSkill, got) {
 						issues = append(issues, "the "+skillName+" skill "+skills[0]+" has sha256 "+got+", expected "+strings.ToLower(wantSkill))

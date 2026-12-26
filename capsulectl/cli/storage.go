@@ -339,8 +339,7 @@ func notInitialized(missing string) error {
 // missingTable reports that a sqlite or mysql query named a table the store
 // does not have.
 func missingTable(err error) bool {
-	var mysqlErr *driver.MySQLError
-	if errors.As(err, &mysqlErr) {
+	if mysqlErr, ok := errors.AsType[*driver.MySQLError](err); ok {
 		return mysqlErr.Number == 1146 // ER_NO_SUCH_TABLE
 	}
 	// SQLite has no result code of its own for it.
@@ -688,6 +687,17 @@ type Publication struct {
 // record. It adds no text to the error line.
 var errOwnKeyUntrusted = errors.New("own signing key not trusted")
 
+func publisherKey(p Profile) (ed25519.PrivateKey, error) {
+	private, err := PrivateKey(p.Signing)
+	if err != nil {
+		return nil, err
+	}
+	if err := RequirePublisherKey(p, private); err != nil {
+		return nil, err
+	}
+	return private, nil
+}
+
 func RequirePublisherKey(p Profile, private ed25519.PrivateKey) error {
 	public, ok := private.Public().(ed25519.PublicKey)
 	if !ok {
@@ -697,10 +707,8 @@ func RequirePublisherKey(p Profile, private ed25519.PrivateKey) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range trusted {
-		if bytes.Equal(key, public) {
-			return nil
-		}
+	if slices.ContainsFunc(trusted, func(key ed25519.PublicKey) bool { return bytes.Equal(key, public) }) {
+		return nil
 	}
 	return errors.Join(ErrInput, artifact.ErrUntrustedSigner, errOwnKeyUntrusted)
 }

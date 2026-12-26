@@ -5,6 +5,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -613,17 +614,12 @@ func (r *atifReader) step(id, session string, o atifObject) error {
 	following := *n + 1
 	t.next = &following
 	t.steps++
-	base := atifAction{Line: r.line, Session: t.session, Trajectory: id, StepID: *n, Agent: t.agent}
-	if base.Session == "" {
-		base.Session = session
-	}
+	base := atifAction{Line: r.line, Session: cmp.Or(t.session, session), Trajectory: id, StepID: *n, Agent: t.agent}
 	var agent string
 	if err := r.texts(o, map[string]*string{"source": &base.StepSource, "original_trajectory_id": &base.Origin, "agent_name": &agent}); err != nil {
 		return err
 	}
-	if agent != "" {
-		base.Agent = agent
-	}
+	base.Agent = cmp.Or(agent, base.Agent)
 	times, err := r.time(nil, o, "step", "start_time", "end_time")
 	if err != nil {
 		return err

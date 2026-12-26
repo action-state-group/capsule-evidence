@@ -82,7 +82,7 @@ func chainFailure(prev, next witness.SignedCheckpoint, prevStatement, nextStatem
 	if size1 != prev.MMRSize || size2 != next.MMRSize {
 		return "the consistency proof's sizes are not the checkpoints'"
 	}
-	if len(right) > len(newPeaks) || !equalPeaks(newPeaks[len(newPeaks)-len(right):], right) {
+	if len(right) > len(newPeaks) || !slices.EqualFunc(newPeaks[len(newPeaks)-len(right):], right, bytes.Equal) {
 		return "the proof's right-peaks are not the tail of the checkpoint's peaks"
 	}
 	oldRoot, err1 := hex.DecodeString(prev.Root)
@@ -94,16 +94,4 @@ func chainFailure(prev, next witness.SignedCheckpoint, prevStatement, nextStatem
 		return "the consistency proof does not show the checkpoint extends the previous one"
 	}
 	return ""
-}
-
-func equalPeaks(a, b [][]byte) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if !bytes.Equal(a[i], b[i]) {
-			return false
-		}
-	}
-	return true
 }

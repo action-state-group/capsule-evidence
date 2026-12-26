@@ -250,11 +250,8 @@ type mailboxAskReport struct {
 }
 
 func mailboxAskCommand() *cobra.Command {
+	var commitmentPath, nodeKey, requestPath, carriagePath string
 	cmd := &cobra.Command{Use: "ask", Short: "Publish an evidence request to the mailbox a commitment names (the events are not encrypted: relays and their readers see the request and its answer)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		commitmentPath, _ := c.Flags().GetString("commitment")
-		nodeKey, _ := c.Flags().GetString("node-key")
-		requestPath, _ := c.Flags().GetString("request")
-		carriagePath, _ := c.Flags().GetString("carriage-key")
 		media, err := mediaTypeFlag(c)
 		if err != nil {
 			return err
@@ -318,11 +315,11 @@ func mailboxAskCommand() *cobra.Command {
 		return nil
 	}}
 	f := cmd.Flags()
-	f.String("commitment", "", "The evidence commitment that names the mailbox (a file, from `commitment find` or the node)")
-	f.String("node-key", "", "The responder key you hold, 64 lowercase hex, from the deal or request you hold, never from a carrier: the mailbox is taken only from a commitment under it")
-	f.String("request", "", "The request octets to publish, as `request --output` wrote them")
+	f.StringVar(&commitmentPath, "commitment", "", "The evidence commitment that names the mailbox (a file, from `commitment find` or the node)")
+	f.StringVar(&nodeKey, "node-key", "", "The responder key you hold, 64 lowercase hex, from the deal or request you hold, never from a carrier: the mailbox is taken only from a commitment under it")
+	f.StringVar(&requestPath, "request", "", "The request octets to publish, as `request --output` wrote them")
 	f.String("media-type", "application/json", "The request's media type: application/json or application/cbor")
-	f.String("carriage-key", "", "A Nostr key file for the request event; default is a fresh key for this request, so your requests are not linked by key")
+	f.StringVar(&carriagePath, "carriage-key", "", "A Nostr key file for the request event; default is a fresh key for this request, so your requests are not linked by key")
 	f.Bool("allow-private-network", false, "Reach loopback, private and link-local relays")
 	f.StringArray("relay-map", nil, relayMapHelp)
 	return cmd
@@ -369,13 +366,9 @@ type mailboxPollReport struct {
 func arrivalKey(ev nostrEvent) string { return ev.ID + "|" + ev.Sig + "|" + ev.Content }
 
 func mailboxPollCommand() *cobra.Command {
+	var commitmentPath, nodeKey, requestPath, eventID, output string
+	var limit int
 	cmd := &cobra.Command{Use: "poll", Short: "Poll a commitment's mailbox for the answer to a request you published, and write the answer octets for `request --response`", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		commitmentPath, _ := c.Flags().GetString("commitment")
-		nodeKey, _ := c.Flags().GetString("node-key")
-		requestPath, _ := c.Flags().GetString("request")
-		eventID, _ := c.Flags().GetString("request-event")
-		output, _ := c.Flags().GetString("output")
-		limit, _ := c.Flags().GetInt("content-limit")
 		media, err := mediaTypeFlag(c)
 		if err != nil {
 			return err
@@ -518,13 +511,13 @@ func mailboxPollCommand() *cobra.Command {
 		return nil
 	}}
 	f := cmd.Flags()
-	f.String("commitment", "", "The evidence commitment that names the mailbox (a file)")
-	f.String("node-key", "", "The responder key you hold, 64 lowercase hex: an answer counts only when this key signed it for this request")
-	f.String("request", "", "The request octets you published")
-	f.String("request-event", "", "The request event id `mailbox ask` printed")
+	f.StringVar(&commitmentPath, "commitment", "", "The evidence commitment that names the mailbox (a file)")
+	f.StringVar(&nodeKey, "node-key", "", "The responder key you hold, 64 lowercase hex: an answer counts only when this key signed it for this request")
+	f.StringVar(&requestPath, "request", "", "The request octets you published")
+	f.StringVar(&eventID, "request-event", "", "The request event id `mailbox ask` printed")
 	f.String("media-type", "application/json", "The request's media type: application/json or application/cbor")
-	f.String("output", "", "Where the answer octets are written, to pass to `request --response`")
-	f.Int("content-limit", contentVerificationLimit, "At most this many events not attributed to the mailbox are verified by content; the rest are not replies")
+	f.StringVar(&output, "output", "", "Where the answer octets are written, to pass to `request --response`")
+	f.IntVar(&limit, "content-limit", contentVerificationLimit, "At most this many events not attributed to the mailbox are verified by content; the rest are not replies")
 	f.Bool("allow-private-network", false, "Reach loopback, private and link-local relays")
 	f.StringArray("relay-map", nil, relayMapHelp)
 	return cmd
@@ -563,10 +556,9 @@ type inboxEvent struct {
 }
 
 func mailboxInboxCommand() *cobra.Command {
+	var keyPath, dir string
 	cmd := &cobra.Command{Use: "inbox", Short: "Read the evidence requests addressed to your mailbox key and write each one's octets, for `respond`", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		keyPath, _ := c.Flags().GetString("mailbox-key")
 		relays, _ := c.Flags().GetStringArray("nostr-relay")
-		dir, _ := c.Flags().GetString("out-dir")
 		if keyPath == "" || dir == "" || len(relays) == 0 {
 			return InputError("--mailbox-key, --nostr-relay and --out-dir are required: your mailbox key, the relays you read, and where the requests are written")
 		}
@@ -624,9 +616,9 @@ func mailboxInboxCommand() *cobra.Command {
 		return Output(c, rep)
 	}}
 	f := cmd.Flags()
-	f.String("mailbox-key", "", "Your mailbox key file (`mailbox key new`)")
+	f.StringVar(&keyPath, "mailbox-key", "", "Your mailbox key file (`mailbox key new`)")
 	f.StringArray("nostr-relay", nil, "A relay (wss:) you read your mailbox on (repeat for each)")
-	f.String("out-dir", "", "Where each request's octets (<id>.request) and its event (<id>.event.json) are written")
+	f.StringVar(&dir, "out-dir", "", "Where each request's octets (<id>.request) and its event (<id>.event.json) are written")
 	f.Bool("allow-private-network", false, "Reach loopback, private and link-local relays")
 	f.StringArray("relay-map", nil, relayMapHelp)
 	return cmd
@@ -692,12 +684,10 @@ type mailboxReplyReport struct {
 }
 
 func mailboxReplyCommand() *cobra.Command {
+	var keyPath, eventPath, replyPath string
+	var again bool
 	cmd := &cobra.Command{Use: "reply", Short: "Publish the signed answer `respond` wrote to the relay a request was read from (not encrypted: relays and their readers see the answer)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		keyPath, _ := c.Flags().GetString("mailbox-key")
-		eventPath, _ := c.Flags().GetString("event")
-		replyPath, _ := c.Flags().GetString("reply")
 		extra, _ := c.Flags().GetStringArray("nostr-relay")
-		again, _ := c.Flags().GetBool("again")
 		if keyPath == "" || eventPath == "" || replyPath == "" {
 			return InputError("--mailbox-key, --event and --reply are required: your mailbox key, the <id>.event.json `mailbox inbox` wrote and the answer `respond --output` wrote")
 		}
@@ -774,11 +764,11 @@ func mailboxReplyCommand() *cobra.Command {
 		return nil
 	}}
 	f := cmd.Flags()
-	f.String("mailbox-key", "", "Your mailbox key file: it signs the reply event")
-	f.String("event", "", "The <id>.event.json file `mailbox inbox` wrote for the request")
-	f.String("reply", "", "The answer octets `respond --output` wrote")
+	f.StringVar(&keyPath, "mailbox-key", "", "Your mailbox key file: it signs the reply event")
+	f.StringVar(&eventPath, "event", "", "The <id>.event.json file `mailbox inbox` wrote for the request")
+	f.StringVar(&replyPath, "reply", "", "The answer octets `respond --output` wrote")
 	f.StringArray("nostr-relay", nil, "Another relay to publish the reply to; it always goes to the relay the request was read from (repeat for each)")
-	f.Bool("again", false, "Publish a reply for a request event already answered")
+	f.BoolVar(&again, "again", false, "Publish a reply for a request event already answered")
 	f.Bool("allow-private-network", false, "Reach loopback, private and link-local relays")
 	f.StringArray("relay-map", nil, relayMapHelp)
 	return cmd

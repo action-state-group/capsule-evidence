@@ -3,8 +3,6 @@
 package cli
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -140,8 +138,7 @@ func hookCallKey(host string, ev hookEvent) string {
 		parts = []string{host, ev.Session, "call", ev.Tool, hookDigest(ev.Input)}
 	}
 	b, _ := json.Marshal(parts)
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	return BytesDigest(b)
 }
 
 func (s hookState) loadCall(key string) (hookCall, error) {

@@ -602,12 +602,9 @@ func httpCommands() *cobra.Command {
 }
 
 func httpAskCommand() *cobra.Command {
+	var requestPath, origin, direct, output string
+	var allow bool
 	cmd := &cobra.Command{Use: "ask", Short: "POST an evidence request to a responder's HTTP API; only a 200 reply is a reply, anything else leaves the request pending (a proxy's 403 or 407 page is never a refusal)", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		requestPath, _ := c.Flags().GetString("request")
-		origin, _ := c.Flags().GetString("origin")
-		direct, _ := c.Flags().GetString("request-url")
-		output, _ := c.Flags().GetString("output")
-		allow, _ := c.Flags().GetBool("allow-private-network")
 		media, err := httpMediaFlag(c)
 		if err != nil {
 			return err
@@ -667,22 +664,21 @@ func httpAskCommand() *cobra.Command {
 		return finishHTTP(c, rep)
 	}}
 	f := cmd.Flags()
-	f.String("request", "", "The request octets to send, as `request --output` wrote them")
-	f.String("origin", "", "The responder's origin (https://host): its /.well-known/evidence-manifest names the request URL")
-	f.String("request-url", "", "The request URL to POST to, skipping discovery")
-	f.String("output", "", "Required: write the reply bytes here (a file that must not exist yet); record them with `request --response`")
+	f.StringVar(&requestPath, "request", "", "The request octets to send, as `request --output` wrote them")
+	f.StringVar(&origin, "origin", "", "The responder's origin (https://host): its /.well-known/evidence-manifest names the request URL")
+	f.StringVar(&direct, "request-url", "", "The request URL to POST to, skipping discovery")
+	f.StringVar(&output, "output", "", "Required: write the reply bytes here (a file that must not exist yet); record them with `request --response`")
 	f.String("media-type", evidencerequest.MediaTypeJSON, "The request's media type; only application/json, which `request --response` reads")
-	f.Bool("allow-private-network", false, "Reach loopback, private and link-local hosts, and plain http; a configured HTTP(S) proxy is always reachable")
+	f.BoolVar(&allow, "allow-private-network", false, "Reach loopback, private and link-local hosts, and plain http; a configured HTTP(S) proxy is always reachable")
 	f.String("signing-key-file", "", signKeyHelp)
 	return cmd
 }
 
 func httpPollCommand() *cobra.Command {
+	var location, output, requestPath, windowEnd, notBeforeFlag string
+	var allow, wait bool
+	var maxRetries int
 	cmd := &cobra.Command{Use: "poll", Short: "GET the status resource of a deferred (202) request once (or, with --wait, until the window closes); a 200 reply under the ask's rules is the answer, anything else is not a reply", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		location, _ := c.Flags().GetString("location")
-		output, _ := c.Flags().GetString("output")
-		requestPath, _ := c.Flags().GetString("request")
-		allow, _ := c.Flags().GetBool("allow-private-network")
 		media, err := httpMediaFlag(c)
 		if err != nil {
 			return err
@@ -700,8 +696,8 @@ func httpPollCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		if end, _ := c.Flags().GetString("window-end"); end != "" {
-			t, e := time.Parse(time.RFC3339, end)
+		if windowEnd != "" {
+			t, e := time.Parse(time.RFC3339, windowEnd)
 			if e != nil {
 				return InputError("--window-end is an RFC 3339 time")
 			}
@@ -710,14 +706,12 @@ func httpPollCommand() *cobra.Command {
 			}
 			deadline = t
 		}
-		wait, _ := c.Flags().GetBool("wait")
-		maxRetries, _ := c.Flags().GetInt("max-retries")
 		var notBefore time.Time
-		if nb, _ := c.Flags().GetString("not-before"); nb != "" {
+		if notBeforeFlag != "" {
 			if !wait {
 				return InputError("--not-before is for --wait: a single read is sent when you run it")
 			}
-			if notBefore, err = time.Parse(time.RFC3339Nano, nb); err != nil {
+			if notBefore, err = time.Parse(time.RFC3339Nano, notBeforeFlag); err != nil {
 				return InputError("--not-before is an RFC 3339 time (the `retry_after` `http ask` printed)")
 			}
 		}
@@ -770,16 +764,16 @@ func httpPollCommand() *cobra.Command {
 		})
 	}}
 	f := cmd.Flags()
-	f.String("location", "", "The status resource URL `http ask` printed for a 202")
-	f.String("request", "", "The request octets that were sent")
-	f.String("window-end", "", "RFC 3339 end of your wait, for a request that names no deadline; the read is final only if sent after it")
-	f.String("output", "", "Required: write the reply bytes here (a file that must not exist yet); record them with `request --response`")
+	f.StringVar(&location, "location", "", "The status resource URL `http ask` printed for a 202")
+	f.StringVar(&requestPath, "request", "", "The request octets that were sent")
+	f.StringVar(&windowEnd, "window-end", "", "RFC 3339 end of your wait, for a request that names no deadline; the read is final only if sent after it")
+	f.StringVar(&output, "output", "", "Required: write the reply bytes here (a file that must not exist yet); record them with `request --response`")
 	f.String("media-type", evidencerequest.MediaTypeJSON, "The request's media type; only application/json")
-	f.Bool("allow-private-network", false, "Reach loopback, private and link-local hosts, and plain http")
+	f.BoolVar(&allow, "allow-private-network", false, "Reach loopback, private and link-local hosts, and plain http")
 	f.String("signing-key-file", "", signKeyHelp)
-	f.Bool("wait", false, "Keep reading the status resource until a reply, or any status other than 204 (such as a 401, 404 or 5xx), ends the run; if none does, the final read is taken just after the window closes. Waits until the time the responder's Retry-After states (a time past the window is cut to just after it), or backs off exponentially with jitter without one. After --max-retries reads that find nothing while the window is still open, it stops and leaves the final read to you")
-	f.String("not-before", "", "With --wait: RFC 3339 time before which not to read (the `retry_after` `http ask` printed for the 202); a time past the window is cut to just after it")
-	f.Int("max-retries", 8, "With --wait: the most reads that find nothing yet before this run stops and leaves the final read to you")
+	f.BoolVar(&wait, "wait", false, "Keep reading the status resource until a reply, or any status other than 204 (such as a 401, 404 or 5xx), ends the run; if none does, the final read is taken just after the window closes. Waits until the time the responder's Retry-After states (a time past the window is cut to just after it), or backs off exponentially with jitter without one. After --max-retries reads that find nothing while the window is still open, it stops and leaves the final read to you")
+	f.StringVar(&notBeforeFlag, "not-before", "", "With --wait: RFC 3339 time before which not to read (the `retry_after` `http ask` printed for the 202); a time past the window is cut to just after it")
+	f.IntVar(&maxRetries, "max-retries", 8, "With --wait: the most reads that find nothing yet before this run stops and leaves the final read to you")
 	return cmd
 }
 

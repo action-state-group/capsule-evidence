@@ -5,7 +5,6 @@ package cli
 import (
 	"cmp"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -314,15 +313,7 @@ func cardChecks(octets []byte, request *evidencerequest.Message, counterparty st
 		// AAC's verifier owns the binding to the request: its profile,
 		// subject, derivation, anchor and artifact digest. The responder is
 		// the counterparty key the reader holds, or none is accepted.
-		trust := evidencerequest.TrustPolicy{}
-		if counterparty != "" {
-			trust.ResponderKeys = []string{counterparty}
-		}
-		v, err := evidencerequest.NewVerifier(trust, evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
-		var res evidencerequest.VerificationResult
-		if err == nil {
-			res, err = v.Verify([]evidencerequest.Exchange{{Request: *request, Replies: []evidencerequest.Message{reply.Message}}}, evidencerequest.VerifyOptions{})
-		}
+		res, err := verifyStapleExchanges(counterparty, evidencerequest.Exchange{Request: *request, Replies: []evidencerequest.Message{reply.Message}})
 		if err != nil {
 			row.set("request_binding", statusFail, "the request does not verify: "+err.Error())
 		} else {
@@ -366,6 +357,30 @@ func subjectInScope(kind evidencerequest.SubjectKind) bool {
 	return kind == evidencerequest.SubjectCheckpoints || kind == evidencerequest.SubjectFullHistory
 }
 
+func cardEnvelopeParts(e *evidencerequest.Envelope, derivation string, allowedKeys []string) ([]any, string, string) {
+	decoded, err := evidencerequest.DecodeJSON(e.Artifact)
+	card, ok := decoded.(map[string]any)
+	if err != nil || !ok {
+		return nil, "", "the card is not a JSON object"
+	}
+	if !slices.Equal(slices.Sorted(maps.Keys(card)), allowedKeys) {
+		return nil, "", "the card has members other than the card's"
+	}
+	subject, _ := card["subject"].(map[string]any)
+	if len(subject) != 1 || !reflect.DeepEqual(subject, e.Subject.Value()) {
+		return nil, "", "the card's subject is not the envelope's"
+	}
+	stream, _ := card["evidence_stream"].(string)
+	if card["derivation"] != derivation || card["anchor"] != e.Anchor.Digest || stream == "" {
+		return nil, "", "the card does not name its derivation, anchor and stream"
+	}
+	history, _ := card["history"].([]any)
+	if len(history) == 0 {
+		return nil, "", "the card has no history"
+	}
+	return history, stream, ""
+}
+
 // cardForm checks the history_card/1 artifact (ER §8.1) has the card's
 // members and nothing else, as a producer builds it: anchor, derivation,
 // evidence_stream, history and subject, each history entry a hex checkpoint
@@ -379,30 +394,9 @@ func cardForm(e *evidencerequest.Envelope) ([][]byte, [][]byte, string, string) 
 	if e.Derivation == stapleCard2 {
 		return card2Form(e)
 	}
-	decoded, err := evidencerequest.DecodeJSON(e.Artifact)
-	card, ok := decoded.(map[string]any)
-	if err != nil || !ok {
-		return nil, nil, "", "the card is not a JSON object"
-	}
-	keys := make([]string, 0, len(card))
-	for k := range card {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	if !slices.Equal(keys, []string{"anchor", "derivation", "evidence_stream", "history", "subject"}) {
-		return nil, nil, "", "the card has members other than the card's"
-	}
-	subject, _ := card["subject"].(map[string]any)
-	if len(subject) != 1 || !reflect.DeepEqual(subject, e.Subject.Value()) {
-		return nil, nil, "", "the card's subject is not the envelope's"
-	}
-	stream, _ := card["evidence_stream"].(string)
-	if card["derivation"] != stapleCard || card["anchor"] != e.Anchor.Digest || stream == "" {
-		return nil, nil, "", "the card does not name its derivation, anchor and stream"
-	}
-	history, _ := card["history"].([]any)
-	if len(history) == 0 {
-		return nil, nil, "", "the card has no history"
+	history, stream, reason := cardEnvelopeParts(e, stapleCard, []string{"anchor", "derivation", "evidence_stream", "history", "subject"})
+	if reason != "" {
+		return nil, nil, "", reason
 	}
 	var statements, proofs [][]byte
 	for i, item := range history {
@@ -435,7 +429,7 @@ func checkpointChecks(row *cardRow, anchor string, statements, proofs [][]byte, 
 		row.set("checkpoint_consistency", statusNotChecked, "")
 		return
 	}
-	if sum := sha256.Sum256(statements[len(statements)-1]); hex.EncodeToString(sum[:]) != anchor {
+	if BytesDigest(statements[len(statements)-1]) != anchor {
 		row.set("checkpoint_anchor", statusFail, "the card's last checkpoint is not the envelope's anchor")
 	} else {
 		row.set("checkpoint_anchor", statusPass, "")
@@ -577,15 +571,7 @@ func callerInvariance(row *cardRow, counterparty string, staple evidencerequest.
 		}
 		return
 	}
-	trust := evidencerequest.TrustPolicy{}
-	if counterparty != "" {
-		trust.ResponderKeys = []string{counterparty}
-	}
-	v, err := evidencerequest.NewVerifier(trust, evidencerequest.VerificationPolicyFromPin(nil), evidencerequest.ProfileTime(Clock()), nil)
-	var res evidencerequest.VerificationResult
-	if err == nil {
-		res, err = v.Verify(append([]evidencerequest.Exchange{staple}, same...), evidencerequest.VerifyOptions{})
-	}
+	res, err := verifyStapleExchanges(counterparty, append([]evidencerequest.Exchange{staple}, same...)...)
 	if err != nil {
 		row.set("caller_invariance", statusNotChecked, "")
 		row.Findings = append(row.Findings, "caller_invariance NOT_CHECKED: the copies do not verify: "+err.Error())
@@ -682,19 +668,29 @@ func commitmentStapleRows(raw []byte, counterparty string, ckKeys []string) ([]c
 		} else {
 			row.set("stream_match", statusPass, "")
 		}
-		if sum := sha256.Sum256(octets); hc.SHA256 != hex.EncodeToString(sum[:]) {
+		if hc.SHA256 != BytesDigest(octets) {
 			row.set("card_digest", statusFail, "the commitment's sha256 for the card is not the card's digest")
 		} else {
 			row.set("card_digest", statusPass, "")
 		}
 		row.set("caller_invariance", statusNotChecked, "a commitment staples one answer; the other copies to compare are not in it")
-		for k, v := range commitment.Properties {
-			row.set(k, v, "")
-		}
+		maps.Copy(row.Properties, commitment.Properties)
 		row.Findings = append(row.Findings, commitment.Findings...)
 		rows = append(rows, row)
 	}
 	return rows, nil
+}
+
+func verifyStapleExchanges(counterparty string, exchanges ...evidencerequest.Exchange) (evidencerequest.VerificationResult, error) {
+	var keys []string
+	if counterparty != "" {
+		keys = []string{counterparty}
+	}
+	v, err := serviceVerifier(keys)
+	if err != nil {
+		return evidencerequest.VerificationResult{}, err
+	}
+	return v.Verify(exchanges, evidencerequest.VerifyOptions{})
 }
 
 // errChecksNotRun is ErrPartial for a staple where nothing failed but some
@@ -840,8 +836,7 @@ func StapleVerdict(raw []byte, counterpartyKeys, checkpointKeys []string) (Stapl
 		}
 	}
 	result := StapleResult{Report: best.report, Outcome: best.outcome, CounterpartyKey: bestKey, Derivations: best.derivations}
-	var notRun errChecksNotRun
-	if errors.As(best.outcome, &notRun) {
+	if notRun, ok := errors.AsType[errChecksNotRun](best.outcome); ok {
 		result.NotRun = notRun.checks
 	}
 	return result, nil

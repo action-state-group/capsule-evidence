@@ -219,8 +219,7 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 			return true, store.CommitWitness(ctx, row.Attempts, next)
 		default:
 			statement, e = prove(ctx, row, tipSize, tipRoot)
-			var no notReanchored
-			if errors.As(e, &no) {
+			if no, ok := errors.AsType[notReanchored](e); ok {
 				reason = string(no)
 			} else if e != nil {
 				return false, e
@@ -245,11 +244,7 @@ func reanchorRefused(ctx context.Context, store cll.WitnessStateStore, service s
 				next.Attempts++
 				return true, store.CommitWitness(ctx, row.Attempts, next)
 			}
-			status := refusal.status
-			if status == "" {
-				status = "unknown"
-			}
-			return false, markReanchor(ctx, store, row, markNotReanchored, "the witness refused the re-anchor (HTTP "+status+")")
+			return false, markReanchor(ctx, store, row, markNotReanchored, "the witness refused the re-anchor (HTTP "+cmp.Or(refusal.status, "unknown")+")")
 		case e != nil:
 			return false, nil
 		}

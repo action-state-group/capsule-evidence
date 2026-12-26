@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -110,11 +109,8 @@ func (storeBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore
 	if err := validateStoreProfile(p); err != nil {
 		return nil, err
 	}
-	recordKey, err := PrivateKey(p.Signing)
+	recordKey, err := publisherKey(p)
 	if err != nil {
-		return nil, err
-	}
-	if err = RequirePublisherKey(p, recordKey); err != nil {
 		return nil, err
 	}
 	checkpointKey, err := PrivateKey(p.Checkpoint.Signing)
@@ -390,8 +386,7 @@ func (s *storeLog) sameOriginals(ctx context.Context, capsuleID string, plain ar
 			digest, state := a.ContentSHA256, a.State
 			switch state {
 			case artifact.Present:
-				sum := sha256.Sum256(a.Content)
-				digest = hex.EncodeToString(sum[:])
+				digest = BytesDigest(a.Content)
 			case artifact.Purged:
 				state = artifact.Present
 			}

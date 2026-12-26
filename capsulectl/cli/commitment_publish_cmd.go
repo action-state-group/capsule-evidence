@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -33,21 +34,14 @@ type publishReport struct {
 var publishCarriers = []string{"ard", "a2a", "nostr"}
 
 func commitmentPublishCommand() *cobra.Command {
+	var flags publishInput
+	var staplePath, out, ardFile, a2aFile, ardEntryPath, mailboxPath string
+	var yes bool
 	cmd := &cobra.Command{Use: "publish", Short: "Sign an evidence commitment under the profile's key with its history card (history_card/1 or history_card/2) stapled, and, after the seller's yes, hand it to the carriers the seller names", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		f := c.Flags()
-		in := publishInput{Now: nostrNow()}
-		staplePath, _ := f.GetString("staple")
-		out, _ := f.GetString("out")
-		yes, _ := f.GetBool("yes")
+		in := flags
+		in.Now = nostrNow()
 		to, _ := f.GetStringSlice("to")
-		ardFile, _ := f.GetString("ard-file")
-		a2aFile, _ := f.GetString("a2a-card")
-		ardEntryPath, _ := f.GetString("ard-entry")
-		mailboxPath, _ := f.GetString("mailbox-key")
-		in.CommitmentURI, _ = f.GetString("commitment-uri")
-		in.Community, _ = f.GetString("community")
-		in.NodeID, _ = f.GetString("node-id")
-		in.Endpoint, _ = f.GetString("endpoint")
 		in.Bindings, _ = f.GetStringSlice("binding")
 		in.Subjects, _ = f.GetStringSlice("subject")
 		in.Derivs, _ = f.GetStringSlice("derivation")
@@ -56,12 +50,7 @@ func commitmentPublishCommand() *cobra.Command {
 			return InputError("--derivation is empty: name the derivations the node answers, or leave it out")
 		}
 		in.PredicateClasses, _ = f.GetStringSlice("predicate-class")
-		in.HumanGated, _ = f.GetBool("human-gated")
-		in.AnswersWithin, _ = f.GetString("answers-within")
-		in.ShareDealHalf, _ = f.GetString("share-deal-half")
 		in.Relays, _ = f.GetStringArray("nostr-relay")
-		in.CheckpointKey, _ = f.GetString("checkpoint-key")
-		in.AnnounceURIOnly, _ = f.GetBool("nostr-uri-only")
 
 		// The seller's yes comes first: a carrier named without it is refused
 		// before a key is read or a file written.
@@ -155,12 +144,7 @@ func commitmentPublishCommand() *cobra.Command {
 				return err
 			}
 		}
-		names := make([]string, 0, len(files))
-		for name := range files {
-			names = append(names, name)
-		}
-		slices.Sort(names)
-		for _, name := range names {
+		for _, name := range slices.Sorted(maps.Keys(files)) {
 			path := filepath.Join(out, name)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				return err
@@ -209,28 +193,28 @@ func commitmentPublishCommand() *cobra.Command {
 		return nil
 	}}
 	f := cmd.Flags()
-	f.String("staple", "", "The history card to staple: a printed staple, {derivation, staple: {request, reply}}, of a history_card/1 or history_card/2 (a file, or - for stdin), signed by this profile's signing key. Left out on a --log store profile, which makes its own history_card/2")
-	f.String("out", "", "The directory the draft is written to: <node-id>.json (the commitment, exactly the octets every digest covers), policies/<node-id>.json, and the carrier entries")
-	f.String("community", "", "The card's community, a lowercase token")
-	f.String("node-id", "", "The node's id, 64 lowercase hex (default: the signing key)")
-	f.String("endpoint", "", "ask.endpoint, how the node is asked (default: book:<the card's stream>)")
+	f.StringVar(&staplePath, "staple", "", "The history card to staple: a printed staple, {derivation, staple: {request, reply}}, of a history_card/1 or history_card/2 (a file, or - for stdin), signed by this profile's signing key. Left out on a --log store profile, which makes its own history_card/2")
+	f.StringVar(&out, "out", "", "The directory the draft is written to: <node-id>.json (the commitment, exactly the octets every digest covers), policies/<node-id>.json, and the carrier entries")
+	f.StringVar(&flags.Community, "community", "", "The card's community, a lowercase token")
+	f.StringVar(&flags.NodeID, "node-id", "", "The node's id, 64 lowercase hex (default: the signing key)")
+	f.StringVar(&flags.Endpoint, "endpoint", "", "ask.endpoint, how the node is asked (default: book:<the card's stream>)")
 	f.StringSlice("binding", nil, "ask.bindings: the bindings the node answers on, such as acme/respond (required; repeat for each)")
 	f.StringSlice("subject", []string{"checkpoints"}, "answers.subjects the node answers (repeat for each)")
 	f.StringSlice("derivation", nil, "answers.derivations the node answers (repeat for each); must include the stapled card's derivation. Left out: the stapled card's derivation, or history_card/2 on a card the profile makes itself")
 	f.StringSlice("predicate-class", []string{"performed:counterparty_half"}, "lcap.predicate_classes, <class>:<name> (repeat for each)")
-	f.Bool("human-gated", true, "Whether a person approves each answer")
-	f.String("answers-within", "PT24H", "How long an asker should wait, an ISO 8601 duration: not shorter than the node's poll interval")
-	f.String("share-deal-half", "counterparty", "Who the signed disclosure pack gives the deal half to: counterparty, or empty to share it with no one")
-	f.String("checkpoint-key", "", "The key the card's checkpoints are signed by, 64 lowercase hex (default: read from the card; the profile's checkpoint.signing is checked against it when you give one)")
-	f.String("mailbox-key", "", "A file holding the node's Nostr mailbox secret (`mailbox key new`, mode 600): it names ask.nostr.mailbox_key and signs the announce event")
+	f.BoolVar(&flags.HumanGated, "human-gated", true, "Whether a person approves each answer")
+	f.StringVar(&flags.AnswersWithin, "answers-within", "PT24H", "How long an asker should wait, an ISO 8601 duration: not shorter than the node's poll interval")
+	f.StringVar(&flags.ShareDealHalf, "share-deal-half", "counterparty", "Who the signed disclosure pack gives the deal half to: counterparty, or empty to share it with no one")
+	f.StringVar(&flags.CheckpointKey, "checkpoint-key", "", "The key the card's checkpoints are signed by, 64 lowercase hex (default: read from the card; the profile's checkpoint.signing is checked against it when you give one)")
+	f.StringVar(&mailboxPath, "mailbox-key", "", "A file holding the node's Nostr mailbox secret (`mailbox key new`, mode 600): it names ask.nostr.mailbox_key and signs the announce event")
 	f.StringArray("nostr-relay", nil, "A relay (wss:) the node reads its mailbox on and announces to (repeat for each); with --mailbox-key it becomes ask.nostr")
-	f.String("commitment-uri", "", "Where you serve the commitment octets (https:): the URI the carrier entries name; serve the file under --out as it is")
-	f.String("ard-entry", "", "Your own listing entry for your ARD file (a JSON object with identifier urn:air:<publisher>:..., displayName, type, url): the verb adds trustManifest.identity (the publisher) and the commitment pointer, and leaves the rest as it is")
+	f.StringVar(&flags.CommitmentURI, "commitment-uri", "", "Where you serve the commitment octets (https:): the URI the carrier entries name; serve the file under --out as it is")
+	f.StringVar(&ardEntryPath, "ard-entry", "", "Your own listing entry for your ARD file (a JSON object with identifier urn:air:<publisher>:..., displayName, type, url): the verb adds trustManifest.identity (the publisher) and the commitment pointer, and leaves the rest as it is")
 	f.StringSlice("to", nil, "Submit to these carriers (ard, a2a, nostr); needs --yes: ard merges the entry into --ard-file, a2a adds the extension to --a2a-card, nostr publishes the announce event to the --nostr-relay relays")
-	f.Bool("yes", false, "The seller's yes to submit: nothing is merged or sent without it, and a draft needs none")
-	f.String("ard-file", "", "With --to ard: the seller's own /.well-known/ard.json, created if absent")
-	f.String("a2a-card", "", "With --to a2a: the seller's A2A Agent Card file")
-	f.Bool("nostr-uri-only", false, "Leave the octets out of the announce event and name --commitment-uri alone, for a commitment too large for a relay")
+	f.BoolVar(&yes, "yes", false, "The seller's yes to submit: nothing is merged or sent without it, and a draft needs none")
+	f.StringVar(&ardFile, "ard-file", "", "With --to ard: the seller's own /.well-known/ard.json, created if absent")
+	f.StringVar(&a2aFile, "a2a-card", "", "With --to a2a: the seller's A2A Agent Card file")
+	f.BoolVar(&flags.AnnounceURIOnly, "nostr-uri-only", false, "Leave the octets out of the announce event and name --commitment-uri alone, for a commitment too large for a relay")
 	f.Bool("allow-private-network", false, "Reach loopback, private and link-local relays")
 	f.StringArray("relay-map", nil, relayMapHelp)
 	return cmd

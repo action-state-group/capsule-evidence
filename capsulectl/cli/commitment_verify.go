@@ -4,7 +4,6 @@ package cli
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -62,8 +61,7 @@ type commitmentDoc struct {
 // checkCommitmentOctets is V2 and V3: the form, the key, the signature and the
 // staple digests. It sets Refused on the first failure.
 func checkCommitmentOctets(octets []byte) *commitmentDoc {
-	sum := sha256.Sum256(octets)
-	d := &commitmentDoc{SHA256: hex.EncodeToString(sum[:]), octets: octets}
+	d := &commitmentDoc{SHA256: BytesDigest(octets), octets: octets}
 	refuse := func(reason, detail string) *commitmentDoc {
 		d.Refused, d.Detail = reason, detail
 		return d
@@ -181,7 +179,7 @@ func checkpointDigestFailure(doc map[string]any) string {
 	if err == nil && len(raw) == 0 {
 		return "the checkpoint's bytes are empty"
 	}
-	if sum := sha256.Sum256(raw); err != nil || want != hex.EncodeToString(sum[:]) {
+	if err != nil || want != BytesDigest(raw) {
 		return "checkpoint's sha256 is not the SHA-256 of its bytes"
 	}
 	return ""
@@ -198,8 +196,7 @@ func stapleDigestFailure(doc map[string]any) string {
 		b, _ := o["bytes"].(string)
 		want, _ := o["sha256"].(string)
 		raw, err := base64.StdEncoding.DecodeString(b)
-		sum := sha256.Sum256(raw)
-		if err != nil || want != hex.EncodeToString(sum[:]) {
+		if err != nil || want != BytesDigest(raw) {
 			return name + "'s sha256 is not the SHA-256 of its bytes"
 		}
 		return ""

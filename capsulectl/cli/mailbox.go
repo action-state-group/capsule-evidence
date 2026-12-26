@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/btcsuite/btcd/btcec/v2"
-	"github.com/btcsuite/btcd/btcec/v2/schnorr"
 )
 
 // The Nostr mailbox carriage of an evidence request (agent-action-capsule
@@ -113,8 +111,7 @@ func classifyReplies(events []nostrEvent, requestID, media, mailboxKey string, p
 			out = append(out, replyClass{Event: ev, Class: "not_a_reply:content"})
 			continue
 		}
-		sum := sha256.Sum256(pre)
-		hash := hex.EncodeToString(sum[:])
+		hash := BytesDigest(pre)
 		if key := ev.ID + "|" + hash; seen[key] {
 			out = append(out, replyClass{Event: ev, Class: "duplicate"})
 			continue
@@ -175,18 +172,8 @@ func classifyReplies(events []nostrEvent, requestID, media, mailboxKey string, p
 // signatureVerifies is NMB §4.2 check 6: sig verifies under pubkey by BIP-340
 // over the event's claimed id.
 func signatureVerifies(ev nostrEvent) bool {
-	id, ierr := hex.DecodeString(ev.ID)
-	pub, perr := hex.DecodeString(ev.Pubkey)
-	sig, serr := hex.DecodeString(ev.Sig)
-	if ierr != nil || perr != nil || serr != nil || len(id) != 32 || len(pub) != 32 || len(sig) != 64 || ev.Pubkey != strings.ToLower(ev.Pubkey) {
-		return false
-	}
-	key, err := schnorr.ParsePubKey(pub)
-	if err != nil {
-		return false
-	}
-	parsed, err := schnorr.ParseSignature(sig)
-	return err == nil && parsed.Verify(id, key)
+	id, err := hex.DecodeString(ev.ID)
+	return err == nil && len(id) == 32 && verifySchnorr(id, ev.Pubkey, ev.Sig) == nil
 }
 
 // answerTo is whether octets are the answer the responder key signed for the
@@ -197,67 +184,39 @@ func answerTo(octets []byte, media, responderKey, requestDigest string) error {
 	if err != nil {
 		return errors.New("not an envelope or a refusal")
 	}
+	var kind, signer, digest string
+	var verify func() error
 	switch {
 	case reply.Envelope != nil:
 		e := reply.Envelope
-		switch {
-		case e.Responder != responderKey:
-			return errors.New("responder_trust: the envelope is signed by another key than the one you hold for the responder")
-		case e.RequestDigest != requestDigest:
-			return errors.New("request_binding: the envelope answers another request (its request_digest is not this request's)")
-		}
-		if err := e.Verify(); err != nil {
-			return errors.New("envelope_signature: " + err.Error())
-		}
-		return nil
+		kind, signer, digest, verify = "envelope", e.Responder, e.RequestDigest, e.Verify
 	case reply.Refusal != nil:
 		r := reply.Refusal
-		switch {
-		case r.KeyID != responderKey:
-			return errors.New("responder_trust: the refusal is signed by another key than the one you hold for the responder")
-		case r.RequestDigest != requestDigest:
-			return errors.New("request_binding: the refusal answers another request (its request_digest is not this request's)")
-		}
-		if err := r.Verify(); err != nil {
-			return errors.New("refusal_signature: " + err.Error())
-		}
-		return nil
+		kind, signer, digest, verify = "refusal", r.KeyID, r.RequestDigest, r.Verify
+	default:
+		return errors.New("not an envelope or a refusal")
 	}
-	return errors.New("not an envelope or a refusal")
+	switch {
+	case signer != responderKey:
+		return errors.New("responder_trust: the " + kind + " is signed by another key than the one you hold for the responder")
+	case digest != requestDigest:
+		return errors.New("request_binding: the " + kind + " answers another request (its request_digest is not this request's)")
+	}
+	if err := verify(); err != nil {
+		return errors.New(kind + "_signature: " + err.Error())
+	}
+	return nil
 }
 
 // requestDigest is SHA-256 over the request octets as received, never over
 // the event or a re-serialization (NMB §5.1).
-func requestDigest(octets []byte) string {
-	sum := sha256.Sum256(octets)
-	return hex.EncodeToString(sum[:])
-}
+func requestDigest(octets []byte) string { return BytesDigest(octets) }
 
 // bech32Encode is BIP-173's encoding of data (bytes, regrouped to 5-bit
 // values with padding) under hrp, as NIP-19 uses it.
 func bech32Encode(hrp string, data []byte) string {
-	var values []byte
-	var acc, bits uint
-	for _, b := range data {
-		acc = acc<<8 | uint(b)
-		bits += 8
-		for bits >= 5 {
-			bits -= 5
-			values = append(values, byte(acc>>bits&31))
-		}
-	}
-	if bits > 0 {
-		values = append(values, byte(acc<<(5-bits)&31))
-	}
-	exp := make([]byte, 0, len(hrp)*2+1+len(values)+6)
-	for _, c := range []byte(hrp) {
-		exp = append(exp, c>>5)
-	}
-	exp = append(exp, 0)
-	for _, c := range []byte(hrp) {
-		exp = append(exp, c&31)
-	}
-	poly := bech32Polymod(append(append(exp, values...), 0, 0, 0, 0, 0, 0)) ^ 1
+	values, _ := convertBits(data, 8, 5, true)
+	poly := bech32Polymod(append(append(bech32HRPExpand(hrp), values...), 0, 0, 0, 0, 0, 0)) ^ 1
 	var out strings.Builder
 	out.WriteString(hrp + "1")
 	for _, v := range values {

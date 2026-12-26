@@ -3,10 +3,9 @@
 package cli
 
 import (
+	"cmp"
 	"context"
-	"crypto/sha256"
 	_ "embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,7 +15,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -290,7 +288,7 @@ func (b builtinPacks) missing(w Wording) (core, own []string) {
 				out = append(out, k)
 			}
 		}
-		sort.Strings(out)
+		slices.Sort(out)
 		return out
 	}
 	return lacks(b.Core), lacks(b.Own)
@@ -331,10 +329,7 @@ func (b builtinPacks) lacksOwn(own []string) string {
 	return fmt.Sprintf("lacks %d of the capsulectl-%s plugin's keys, first %s: a pack that plugin speaks with holds the core's keys and its own", len(own), b.Plugin, own[0])
 }
 
-func packDigest(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
+func packDigest(raw []byte) string { return BytesDigest(raw) }
 
 // ProfileWording is a profile's pinned wording pack.
 type ProfileWording struct {
@@ -891,11 +886,7 @@ func whyLine(w Wording, key string, why []string) string {
 func AskText(w Wording, a Ask) string {
 	lines := []string{a.Tag, a.Question, a.Facts, a.Terms}
 	if len(a.Why) > 0 {
-		key := a.WhyKey
-		if key == "" {
-			key = "card.why.label"
-		}
-		lines = append(lines, whyLine(w, key, a.Why))
+		lines = append(lines, whyLine(w, cmp.Or(a.WhyKey, "card.why.label"), a.Why))
 	}
 	if a.GoodToKnow != "" {
 		lines = append(lines, w.Line("card.good_to_know.label", V{"text": a.GoodToKnow}))

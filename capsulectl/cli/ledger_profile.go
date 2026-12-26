@@ -10,13 +10,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -695,7 +695,7 @@ func gradeDisclosure(record map[string]any, id string, cose []cosekey.Key) lineV
 	if err != nil {
 		return lineVerdict{unchecked: err.Error()}
 	}
-	if digest := sha256.Sum256(raw); hex.EncodeToString(digest[:]) != id {
+	if BytesDigest(raw) != id {
 		return lineVerdict{failed: ledgerWords("finding.ledger.binding", nil)}
 	}
 	envelope, _ := record["signature"].(string)
@@ -805,10 +805,8 @@ func gradeStamp(line []byte, id string) lineVerdict {
 
 // plainJSON holds only objects, strings, booleans and integers.
 func plainJSON(raw []byte) bool {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
 	var value any
-	if decoder.Decode(&value) != nil {
+	if unmarshalNumbers(raw, &value) != nil {
 		return false
 	}
 	var plain func(any) bool
@@ -868,18 +866,15 @@ func gradeBackfill(line []byte, id string) lineVerdict {
 // escapes every non-ASCII character. A number with a fraction or exponent is
 // spelled differently there, so it cannot be reproduced here.
 func pythonDigest(raw []byte) (string, error) {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
 	var value any
-	if err := decoder.Decode(&value); err != nil {
+	if err := unmarshalNumbers(raw, &value); err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	if err := pythonJSON(&b, value); err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return hex.EncodeToString(sum[:]), nil
+	return BytesDigest([]byte(b.String())), nil
 }
 
 func pythonJSON(b *strings.Builder, value any) error {
@@ -907,13 +902,8 @@ func pythonJSON(b *strings.Builder, value any) error {
 		}
 		b.WriteByte(']')
 	case map[string]any:
-		keys := make([]string, 0, len(v))
-		for k := range v {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys) // byte order is Python's code point order
 		b.WriteByte('{')
-		for i, k := range keys {
+		for i, k := range slices.Sorted(maps.Keys(v)) { // byte order is Python's code point order
 			if i > 0 {
 				b.WriteByte(',')
 			}

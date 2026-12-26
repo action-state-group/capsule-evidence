@@ -20,8 +20,7 @@ var printer = message.NewPrinter(language.English)
 // FirstSchemaError is the first leaf of a schema validation error, as a
 // JSON pointer and what it requires, for the one-line input errors.
 func FirstSchemaError(err error) string {
-	var v *jsonschema.ValidationError
-	if errors.As(err, &v) {
+	if v, ok := errors.AsType[*jsonschema.ValidationError](err); ok {
 		leaves := SchemaLeaves(v)
 		if len(leaves) > 0 {
 			l := leaves[0]

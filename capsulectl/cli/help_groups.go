@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -108,9 +109,7 @@ func groupChildren(parent *cobra.Command, path string, isRoot bool) {
 	children := parent.Commands()
 	grouped := isRoot
 	for _, child := range children {
-		if child.GroupID == "" {
-			child.GroupID = coreHelpGroup[strings.TrimSpace(path+" "+child.Name())]
-		}
+		child.GroupID = cmp.Or(child.GroupID, coreHelpGroup[strings.TrimSpace(path+" "+child.Name())])
 		if child.GroupID != "" {
 			grouped = true
 		}
@@ -123,9 +122,7 @@ func groupChildren(parent *cobra.Command, path string, isRoot bool) {
 		visible[groupExpert] = true // help and completion
 	}
 	for _, child := range children {
-		if child.GroupID == "" {
-			child.GroupID = groupExpert
-		}
+		child.GroupID = cmp.Or(child.GroupID, groupExpert)
 		// cobra's help template lists `help` though IsAvailableCommand
 		// leaves it out.
 		if child.IsAvailableCommand() || child.Name() == "help" {

@@ -4,7 +4,6 @@ package cli
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -58,9 +57,7 @@ func canonicalRequest(request []byte) ([]byte, string, error) {
 		return nil, "", InputError("evidence request needs a JSON object with subject.kind record, range, chain_segment or correlation")
 	}
 	var value any
-	dec := json.NewDecoder(bytes.NewReader(request))
-	dec.UseNumber()
-	if e := dec.Decode(&value); e != nil {
+	if e := unmarshalNumbers(request, &value); e != nil {
 		return nil, "", InputError("evidence request is not valid JSON")
 	}
 	var out bytes.Buffer
@@ -146,8 +143,7 @@ type refusalWire struct {
 // when its signature verifies offline and it names this exact request; with
 // responderKey set, it must also be signed by that key.
 func classifyAnswer(request, response []byte, kind, responderKey string) (evidenceAnswer, error) {
-	sum := sha256.Sum256(request)
-	result := evidenceAnswer{RequestDigest: hex.EncodeToString(sum[:]), Response: json.RawMessage(response)}
+	result := evidenceAnswer{RequestDigest: BytesDigest(request), Response: json.RawMessage(response)}
 	var fields map[string]json.RawMessage
 	if e := json.Unmarshal(response, &fields); e != nil {
 		return result, errors.Join(ErrPartial, errors.New("answer is not a JSON object"))

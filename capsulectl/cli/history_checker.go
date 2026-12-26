@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -104,7 +105,7 @@ func parseHistoryCheckers(raw json.RawMessage) (declared, invalid []string) {
 		if !bytes.HasPrefix(bytes.TrimSpace(members["token"]), []byte(`"`)) || json.Unmarshal(members["token"], &token) != nil {
 			return nil, historyCheckerTokens
 		}
-		if !isHistoryCheckerToken(token) {
+		if !slices.Contains(historyCheckerTokens, token) {
 			continue
 		}
 		if len(members) != 1 {
@@ -115,15 +116,6 @@ func parseHistoryCheckers(raw json.RawMessage) (declared, invalid []string) {
 		}
 	}
 	return declared, invalid
-}
-
-func isHistoryCheckerToken(token string) bool {
-	for _, t := range historyCheckerTokens {
-		if t == token {
-			return true
-		}
-	}
-	return false
 }
 
 // historyCheckersMember is a plugin's own handshake member for the tokens it

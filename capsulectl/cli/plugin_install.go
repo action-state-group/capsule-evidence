@@ -212,12 +212,9 @@ func programOwned(path string) bool {
 	if home, err = filepath.EvalSymlinks(home); err != nil {
 		return false
 	}
-	for _, own := range []string{filepath.Join(home, ".local", "lib", "capsulectl"), filepath.Join(home, ".config", "capsule")} {
-		if path == own || strings.HasPrefix(path, own+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc([]string{filepath.Join(home, ".local", "lib", "capsulectl"), filepath.Join(home, ".config", "capsule")}, func(own string) bool {
+		return path == own || strings.HasPrefix(path, own+string(filepath.Separator))
+	})
 }
 
 // shellQuote is s as one POSIX shell word, so a printed fix can be pasted
@@ -370,17 +367,27 @@ type pluginInstallResult struct {
 	RootHealed *userRootHeal `json:"plugin_root_healed,omitempty"`
 }
 
-// stageInRoot writes a new temporary file in the root through r and returns
-// its name. The caller removes it unless it is renamed.
-func stageInRoot(r *os.Root, suffix string, mode os.FileMode, write func(io.Writer) error) (string, error) {
-	var b [8]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
+func openPluginRoot(home string, create bool) (string, *os.Root, func(), error) {
+	root, err := installRoot(home, create)
+	if err != nil {
+		return "", nil, nil, err
 	}
-	name := pluginInstallPrefix + hex.EncodeToString(b[:]) + suffix
+	unlock, err := lockPluginRoot(root)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		unlock()
+		return "", nil, nil, err
+	}
+	return root, r, func() { r.Close(); unlock() }, nil
+}
+
+func writeRootFile(r *os.Root, name string, mode os.FileMode, removeOnErr bool, write func(io.Writer) error) error {
 	f, err := r.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err = write(f); err == nil {
 		err = f.Sync()
@@ -391,8 +398,21 @@ func stageInRoot(r *os.Root, suffix string, mode os.FileMode, write func(io.Writ
 	if err == nil {
 		err = r.Chmod(name, mode)
 	}
-	if err != nil {
+	if err != nil && removeOnErr {
 		_ = r.Remove(name)
+	}
+	return err
+}
+
+// stageInRoot writes a new temporary file in the root through r and returns
+// its name. The caller removes it unless it is renamed.
+func stageInRoot(r *os.Root, suffix string, mode os.FileMode, write func(io.Writer) error) (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	name := pluginInstallPrefix + hex.EncodeToString(b[:]) + suffix
+	if err := writeRootFile(r, name, mode, true, write); err != nil {
 		return "", err
 	}
 	return name, nil
@@ -563,20 +583,11 @@ func pluginInstallCommand() *cobra.Command {
 // installOperand installs operand on the per-user root, after the operand
 // checks and install's heal.
 func installOperand(home, operand string, allow bool) (pluginInstallResult, error) {
-	root, err := installRoot(home, true)
+	root, r, closeRoot, err := openPluginRoot(home, true)
 	if err != nil {
 		return pluginInstallResult{}, err
 	}
-	unlock, err := lockPluginRoot(root)
-	if err != nil {
-		return pluginInstallResult{}, err
-	}
-	defer unlock()
-	r, err := os.OpenRoot(root)
-	if err != nil {
-		return pluginInstallResult{}, err
-	}
-	defer r.Close()
+	defer closeRoot()
 	var staged string
 	defer func() {
 		if staged != "" {
@@ -612,20 +623,11 @@ func pluginRemoveCommand() *cobra.Command {
 			if !pluginNameGrammar.MatchString(name) {
 				return InputError(fmt.Sprintf("%q is not a plugin name", name))
 			}
-			root, err := installRoot(home, false)
+			root, r, closeRoot, err := openPluginRoot(home, false)
 			if err != nil {
 				return err
 			}
-			unlock, err := lockPluginRoot(root)
-			if err != nil {
-				return err
-			}
-			defer unlock()
-			r, err := os.OpenRoot(root)
-			if err != nil {
-				return err
-			}
-			defer r.Close()
+			defer closeRoot()
 			dest := pluginLauncherPrefix + name
 			st, err := r.Lstat(dest)
 			if errors.Is(err, fs.ErrNotExist) {

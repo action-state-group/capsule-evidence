@@ -4,10 +4,9 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -270,8 +269,7 @@ func checkExecutableCopy(pin ProfileRulesChecker) (path string, cleanup func(), 
 	if len(raw) > RulesMaxExecutable {
 		return "", cleanup, errors.New("the pinned check plugin is too large")
 	}
-	sum := sha256.Sum256(raw)
-	if hex.EncodeToString(sum[:]) != pin.SHA256 {
+	if BytesDigest(raw) != pin.SHA256 {
 		return "", cleanup, errors.New("the check plugin changed since it was pinned")
 	}
 	dir, err := os.MkdirTemp("", "capsulectl-check-")
@@ -314,19 +312,16 @@ func runCheckPlugin(ctx context.Context, pin ProfileRulesChecker, input []byte) 
 	cmd.WaitDelay = time.Second
 	runErr := cmd.Run()
 	raw := stdout.buf.Bytes()
-	sum := sha256.Sum256(raw)
+	rawDigest := BytesDigest(raw)
 	withRaw := func(o CheckOutcome) CheckOutcome {
-		o.Raw, o.RawSHA256, o.Truncated = raw, hex.EncodeToString(sum[:]), stdout.overflow
+		o.Raw, o.RawSHA256, o.Truncated = raw, rawDigest, stdout.overflow
 		return o
 	}
 	switch {
 	case ctx.Err() == context.DeadlineExceeded:
 		return withRaw(fail(checkTimeout, "the check plugin did not answer within "+timeout.String()))
 	case runErr != nil:
-		why := strings.TrimSpace(stderr.buf.String())
-		if why == "" {
-			why = runErr.Error()
-		}
+		why := cmp.Or(strings.TrimSpace(stderr.buf.String()), runErr.Error())
 		return withRaw(fail(checkCrashed, "the check plugin failed: "+firstLine(why)))
 	case stdout.overflow:
 		return withRaw(fail(checkNonconforming, fmt.Sprintf("the check plugin's answer is over %d bytes", checkMaxOutput)))
@@ -348,10 +343,7 @@ func firstLine(s string) string {
 	return line
 }
 
-func checkSHA256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
-}
+func checkSHA256Hex(b []byte) string { return BytesDigest(b) }
 
 // checkActionDigest binds an approval to the action as run: its name, its
 // payload digest, the exact argv, the program it resolves to, the working
@@ -461,13 +453,7 @@ func requireCheckOperator(c *cobra.Command, p Profile, verb string) (operator, d
 func checkOperator(c *cobra.Command, p Profile) (operator, developer string) {
 	operator, _ = c.Flags().GetString("operator")
 	developer, _ = c.Flags().GetString("developer")
-	if operator == "" {
-		operator = p.Operator
-	}
-	if developer == "" {
-		developer = "capsulectl"
-	}
-	return operator, developer
+	return cmp.Or(operator, p.Operator), cmp.Or(developer, "capsulectl")
 }
 
 func newRecordActionCommand() *cobra.Command {
@@ -536,11 +522,8 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			return InputError("--context must be one JSON object file of at most 64 KiB")
 		}
 	}
-	private, e := PrivateKey(p.Signing)
+	private, e := publisherKey(p)
 	if e != nil {
-		return e
-	}
-	if e = RequirePublisherKey(p, private); e != nil {
 		return e
 	}
 	t, e := OpenTarget(c.Context(), p, UsePublication)
@@ -665,8 +648,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			result.Ran = true
 			code := 0
 			if waitErr := cmd.Wait(); waitErr != nil {
-				var ee *exec.ExitError
-				if errors.As(waitErr, &ee) {
+				if ee, ok := errors.AsType[*exec.ExitError](waitErr); ok {
 					code = ee.ExitCode()
 					if code < 0 {
 						record["signal"], result.Signal = ee.String(), ee.String()
@@ -715,15 +697,15 @@ var (
 // checkNoOwnKey fails when keys holds the public half of the private key.
 func checkNoOwnKey(keys []ed25519.PublicKey, private ed25519.PrivateKey) error {
 	own := private.Public().(ed25519.PublicKey)
-	for _, k := range keys {
-		if k.Equal(own) {
-			return ErrAgentKeyApprover
-		}
+	if slices.ContainsFunc(keys, func(k ed25519.PublicKey) bool { return k.Equal(own) }) {
+		return ErrAgentKeyApprover
 	}
 	return nil
 }
 
 func newRecordAnswerCommand() *cobra.Command {
+	var allow, refuse bool
+	var reason, out, checkPath string
 	cmd := &cobra.Command{
 		Use:   "answer --check FILE (--allow | --refuse) --reason TEXT --out FILE",
 		Short: "Answer a held ask_human check as a person: seal the answer and write the record file the agent passes as --approval",
@@ -742,11 +724,6 @@ func newRecordAnswerCommand() *cobra.Command {
 			if p.HasPluginLog() {
 				return InputError("record answer needs a profile whose log the core keeps")
 			}
-			allow, _ := c.Flags().GetBool("allow")
-			refuse, _ := c.Flags().GetBool("refuse")
-			reason, _ := c.Flags().GetString("reason")
-			out, _ := c.Flags().GetString("out")
-			checkPath, _ := c.Flags().GetString("check")
 			if allow == refuse || reason == "" || out == "" {
 				return InputError("record answer needs exactly one of --allow or --refuse, a --reason and an --out file")
 			}
@@ -773,11 +750,8 @@ func newRecordAnswerCommand() *cobra.Command {
 			if len(digest) != 64 {
 				return InputError("the check answer carries no action digest")
 			}
-			private, e := PrivateKey(p.Signing)
+			private, e := publisherKey(p)
 			if e != nil {
-				return e
-			}
-			if e = RequirePublisherKey(p, private); e != nil {
 				return e
 			}
 			t, e := OpenTarget(c.Context(), p, UsePublication)
@@ -815,11 +789,11 @@ func newRecordAnswerCommand() *cobra.Command {
 			return Output(c, map[string]any{"capsule_id": pub.CapsuleID, "decision": decision, "out": out})
 		},
 	}
-	cmd.Flags().String("check", "", "The ask_human check answer record file (capsulectl get --raw --output)")
-	cmd.Flags().Bool("allow", false, "Allow the action")
-	cmd.Flags().Bool("refuse", false, "Refuse the action")
-	cmd.Flags().String("reason", "", "Why")
-	cmd.Flags().String("out", "", "Write the answer's record file here")
+	cmd.Flags().StringVar(&checkPath, "check", "", "The ask_human check answer record file (capsulectl get --raw --output)")
+	cmd.Flags().BoolVar(&allow, "allow", false, "Allow the action")
+	cmd.Flags().BoolVar(&refuse, "refuse", false, "Refuse the action")
+	cmd.Flags().StringVar(&reason, "reason", "", "Why")
+	cmd.Flags().StringVar(&out, "out", "", "Write the answer's record file here")
 	cmd.Flags().String("operator", "", "The operator identity (default: the profile's operator; one is required)")
 	cmd.Flags().String("developer", "", "The developer identity (default capsulectl)")
 	return cmd
