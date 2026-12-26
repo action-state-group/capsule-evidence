@@ -31,6 +31,10 @@ Update every program that reads or writes a shared log together: an earlier caps
 
 An earlier capsulectl (checked with v0.1.27) on such a log prints only `capsulectl: operation failed; check input, selected profile, permissions and service availability (sensitive details suppressed)`: on a JSONL log from every command that reads or writes it, on a SQLite log from `cll checkpoint create` when there is something new to checkpoint. On SQLite it can still append records (the newer capsulectl signs them at its next checkpoint), and with nothing pending it reports the existing checkpoint.
 
+### Fixed (python): a refused float names its field, and `BilateralHandshake` says what to pass
+
+`seal()` now names the path of a refused float (`a float at 'lines[1].price'`) and says to send a decimal string. `BilateralHandshake()` without `verify_fn` still raises `TypeError`, now saying what a verifier is. ([#1280](https://github.com/action-state-group/capsule-evidence/issues/1280))
+
 ### Changed (python, breaking): `BilateralHandshake` requires `verify_fn`
 
 It defaulted to `no_op_verifier`, which accepts every signature, so code that forgot to pass a verifier recorded bilateral handshakes whose signatures nothing had checked. Pass your verifier; tests can pass `no_op_verifier` explicitly. Reported by thisjody. ([#28](https://github.com/action-state-group/capsule-evidence/issues/28))
