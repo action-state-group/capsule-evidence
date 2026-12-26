@@ -26,7 +26,7 @@ classifiers = [
 # A release that starts logs in the newer format must require
 # checkpointed-local-log 0.19.1, the first that marks them (checkpointed-local-log#401).
 dependencies = [
-    "agent-action-capsule>=0.26.0,<0.27",
+    "agent-action-capsule>=0.26.0,<0.28",
     "checkpointed-local-log>=0.19.1,<0.22",
     "capsule-evidence>=0.26.0,<0.27",
     # The checkpoint reader decodes with cbor2's strict mode and keeps every
