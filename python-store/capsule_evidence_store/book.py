@@ -1619,8 +1619,8 @@ class _Answer:
         # (P-75), so a book over an older one supports none and says so
         # instead of listing it.
         if self.log._substrate.log_format == LOG_FORMAT_OLDER:
-            unnamed = read_recorded_request(self.request).request
-            why = "the request names no profile; " if unnamed is not None and not unnamed.profile else ""
+            recorded = read_recorded_request(self.request)
+            why = "the request names no profile; " if recorded.request is not None and not recorded.names_profile else ""
             return self.refuse(REASON_REQUEST_MALFORMED, why + OLDER_LOG_DETAIL)
         if check.reason:
             return self.refuse(check.reason, check.detail)

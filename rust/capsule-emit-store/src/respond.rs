@@ -762,8 +762,8 @@ pub(crate) fn requested_profile(octets: &[u8]) -> Option<String> {
         Binding::Cbor
     };
     match named_profile(octets, binding) {
-        NamedProfile::Text(profile) => Some(profile),
-        NamedProfile::Absent | NamedProfile::NotText => None,
+        NamedProfile::Text(profile) if !profile.is_empty() => Some(profile),
+        NamedProfile::Text(_) | NamedProfile::Absent | NamedProfile::NotText => None,
     }
 }
 
@@ -774,7 +774,6 @@ fn named_profile(octets: &[u8], binding: Binding) -> NamedProfile {
             .and_then(|v| v.get("profile").cloned())
         {
             None => NamedProfile::Absent,
-            Some(Value::String(s)) if s.is_empty() => NamedProfile::Absent,
             Some(Value::String(s)) => NamedProfile::Text(s),
             Some(_) => NamedProfile::NotText,
         },
@@ -785,7 +784,6 @@ fn named_profile(octets: &[u8], binding: Binding) -> NamedProfile {
             for (k, v) in entries {
                 if matches!(&k, ciborium::Value::Text(k) if k == "profile") {
                     return match v {
-                        ciborium::Value::Text(v) if v.is_empty() => NamedProfile::Absent,
                         ciborium::Value::Text(v) => NamedProfile::Text(v),
                         _ => NamedProfile::NotText,
                     };

@@ -9,6 +9,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"modernc.org/sqlite"
 )
@@ -81,4 +83,29 @@ func TestPutRecordRollbackError(t *testing.T) {
 	err = s.PutRecord(t.Context(), StoredRecord{Seq: 1, RecordID: "r"})
 	require.ErrorContains(t, err, "fail")
 	require.IsType(t, (*sqlite.Error)(nil), err)
+}
+
+// A book on an older log supports no profile. Only a request that carries no
+// profile member is told it names none; an empty one names an identifier.
+func TestOlderLogDoesNotCallAnEmptyProfileUnnamed(t *testing.T) {
+	book := newFixture(t, "older", 67).openIn(t, logFormatOlder)
+	mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
+	_, err := book.Checkpoint(context.Background())
+	require.NoError(t, err)
+	for _, absent := range []bool{true, false} {
+		value := map[string]any{"subject": map[string]any{"checkpoints": nil}, "coverage": map[string]any{"min_freshness": int64(1)}}
+		if !absent {
+			value["profile"] = ""
+		}
+		for _, mediaType := range []string{MediaTypeJSON, MediaTypeCBOR} {
+			octets, err := evidencerequest.Encode(mediaType, value)
+			require.NoError(t, err)
+			refusal := mustRefusal(t, respondAs(t, book, Message{Octets: octets, MediaType: mediaType}, ""), ReasonRequestMalformed)
+			want := olderLogDetail
+			if absent {
+				want = "the request names no profile; " + want
+			}
+			assert.Equal(t, want, refusal.Detail, "absent=%v %s", absent, mediaType)
+		}
+	}
 }

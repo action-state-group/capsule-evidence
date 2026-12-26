@@ -353,6 +353,8 @@ class RequestCheck:
     reason: str = ""
     why: str = ""
     detail: str = ""
+    # The request carries a ``profile`` member: an empty one is a named identifier.
+    names_profile: bool = False
 
 
 def _member_rules(fields: Any) -> str:
@@ -465,7 +467,7 @@ def read_request(message: Message) -> RequestCheck:
     check = _read_request(message)
     if check.request is None or check.request.profile in _SUPPORTED_PROFILES:
         return check
-    named = check.request.profile
+    named = check.names_profile
     return RequestCheck(reason=REASON_REQUEST_MALFORMED,
                         why="profile is not supported" if named else "the request names no profile",
                         detail=("" if named else "the request names no profile; ")
@@ -498,7 +500,7 @@ def _read_request(message: Message) -> RequestCheck:
         subject=parsed.subject, coverage=parsed.coverage, derivation=parsed.derivation, deadline=parsed.deadline,
         nonce=parsed.nonce, route=parsed.route, profile=fields.get("profile", ""),
     )
-    return RequestCheck(request=request)
+    return RequestCheck(request=request, names_profile="profile" in fields)
 
 
 # --- replies ------------------------------------------------------------------

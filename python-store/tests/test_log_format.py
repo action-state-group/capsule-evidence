@@ -170,6 +170,21 @@ def test_a_book_on_an_older_log_lists_no_profile():
         assert ("names no profile" in reply.detail) == unnamed
 
 
+@pytest.mark.parametrize("log_format", [LOG_FORMAT_NEW, LOG_FORMAT_OLDER])
+@pytest.mark.parametrize("media_type", [eb.MEDIA_TYPE_JSON, eb.MEDIA_TYPE_CBOR])
+@pytest.mark.parametrize("member", [{}, {"profile": ""}], ids=["absent", "empty"])
+def test_an_empty_profile_is_not_told_it_names_none(log_format, media_type, member):
+    """An absent profile keeps its own detail; an empty one is an unsupported identifier (§3.3 step 4)."""
+    book = open_book(MemoryStore(), log_format)
+    grow(book)
+    value = {"subject": {"checkpoints": None}, "coverage": {"min_freshness": 1}, **member}
+    message = eb.Message(eb.request.encode(media_type, value), media_type)
+    reply = eb.parse_reply(book.respond(message, eb.RespondOptions())[0].message)
+    assert reply.refusal.reason == "request_malformed"
+    assert ("names no profile" in reply.detail) == (not member)
+    assert ("profiles supported" in reply.detail) == (log_format == LOG_FORMAT_NEW)
+
+
 def exchanged(responder_format, change=None, **asked):
     """What a requester records for its record request to a book on such a log, made to answer."""
     responder = open_book(MemoryStore(), responder_format)

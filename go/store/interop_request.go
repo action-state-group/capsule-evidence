@@ -128,6 +128,15 @@ func readRecordedRequest(m Message) requestCheck {
 	return checkedOf(check)
 }
 
+// namesNoProfile reports whether a well-formed request carries no profile
+// member. An empty one is a named identifier nobody implements (§3.3 step 4).
+func namesNoProfile(m Message) bool {
+	value, err := evidencerequest.Decode(m)
+	members, ok := value.(map[string]any)
+	_, named := members["profile"]
+	return err == nil && ok && !named
+}
+
 func checkedOf(check evidencerequest.RequestCheck) requestCheck {
 	out := requestCheck{request: check.Request, reason: check.Reason, why: check.Why, detail: check.Detail}
 	if check.Reason == "" {

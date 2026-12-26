@@ -633,7 +633,7 @@ func (a *answer) run() (Reply, error) {
 		return Reply{}, err
 	} else if older {
 		detail := olderLogDetail
-		if read := readRecordedRequest(a.request); read.reason == "" && read.request.Profile == "" {
+		if read := readRecordedRequest(a.request); read.reason == "" && namesNoProfile(a.request) {
 			detail = "the request names no profile; " + detail
 		}
 		return a.refuse(ReasonRequestMalformed, detail)
