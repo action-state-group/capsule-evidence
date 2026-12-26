@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 )
@@ -1048,12 +1047,24 @@ func ReadShelfWindowFrom(ctx context.Context, db *sql.DB) (*WindowPolicy, error)
 	}
 	// A shelf created before grace or predecessors lacks their columns:
 	// they read as none.
-	colNames, err := queryColumn[string](ctx, db, `SELECT name FROM pragma_table_info('shelf_window')`)
+	columns := map[string]bool{}
+	rows, err := db.QueryContext(ctx, `SELECT name FROM pragma_table_info('shelf_window')`)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		columns[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	column := func(name, absent string) string {
-		if slices.Contains(colNames, name) {
+		if columns[name] {
 			return name
 		}
 		return absent

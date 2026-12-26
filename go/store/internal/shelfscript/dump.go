@@ -28,126 +28,126 @@ import (
 // Dump reads a copy of the file, so it never changes the shelf: deriving a
 // chain opens a book, and opening a book with a pending record recovers it.
 func Dump(ctx context.Context, dir string) ([]byte, error) {
-	path, cleanup, err := vacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-dump-")
-	if err != nil {
-		return nil, err
-	}
-	defer cleanup()
-	db, err := openDB(path)
-	if err != nil {
-		return nil, err
-	}
-	defer db.Close()
-	state := map[string]any{}
-	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM shelf_meta WHERE id = 1`).Scan(&version); err != nil {
-		return nil, fmt.Errorf("shelf_meta: %w", err)
-	}
-	state["shelf_meta"] = map[string]any{"version": version}
-	tables := []struct {
-		name, query string
-		row         func(*sql.Rows) (any, error)
-	}{
-		{"shelf_logs", `SELECT log_id, kind FROM shelf_logs ORDER BY log_id`, func(r *sql.Rows) (any, error) {
-			var id, kind string
-			err := r.Scan(&id, &kind)
-			return map[string]any{"log_id": id, "kind": kind}, err
-		}},
-		{"book_records", `SELECT book_id, seq, record_id, header, capsule, envelope FROM book_records ORDER BY book_id, seq`, func(r *sql.Rows) (any, error) {
-			var book, id string
-			var seq int64
-			var header, capsule, envelope []byte
-			err := r.Scan(&book, &seq, &id, &header, &capsule, &envelope)
-			return map[string]any{"book_id": book, "seq": seq, "record_id": id, "header": rawJSON(header), "capsule_sha256": digest(capsule), "envelope_sha256": digest(envelope)}, err
-		}},
-		{"book_checkpoints", `SELECT book_id, n, checkpoint_id, checkpoint FROM book_checkpoints ORDER BY book_id, n`, func(r *sql.Rows) (any, error) {
-			var book, id string
-			var n int64
-			var cp []byte
-			err := r.Scan(&book, &n, &id, &cp)
-			return map[string]any{"book_id": book, "n": n, "checkpoint_id": id, "checkpoint": rawJSON(cp)}, err
-		}},
-		{"cadence_logs", `SELECT log_id FROM cadence_logs ORDER BY log_id`, scanString},
-		{"cadence_live", `SELECT log_id FROM cadence_live ORDER BY log_id`, scanString},
-		{"cadence_witnessed", `SELECT log_id, checkpoint_sha256, mmr_size, tick FROM cadence_witnessed ORDER BY log_id, checkpoint_sha256`, func(r *sql.Rows) (any, error) {
-			var id, sum string
-			var size, tick int64
-			err := r.Scan(&id, &sum, &size, &tick)
-			return map[string]any{"log_id": id, "checkpoint_sha256": sum, "mmr_size": size, "tick": tick}, err
-		}},
-		{"cadence_ticks", `SELECT tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt FROM cadence_ticks ORDER BY tick`, func(r *sql.Rows) (any, error) {
-			var tick, entry, size, witnessed int64
-			var at, due, leaves string
-			var cp []byte
-			var receipt sql.NullString
-			err := r.Scan(&tick, &at, &due, &entry, &size, &cp, &leaves, &witnessed, &receipt)
-			out := map[string]any{"tick": tick, "at": at, "due_next": due, "entry_seq": entry, "checkpoint_size": size, "checkpoint": base64url(cp), "leaves": leaves, "witnessed": witnessed, "receipt": nil}
-			if receipt.Valid {
-				out["receipt"] = receipt.String
-			}
-			return out, err
-		}},
-		{"shelf_receipts", `SELECT checkpoint_sha256, witness_id, key_id, receipt, registered_at FROM shelf_receipts ORDER BY checkpoint_sha256, witness_id, key_id`, func(r *sql.Rows) (any, error) {
-			var sum, witness, key, receipt string
-			var at sql.NullInt64
-			err := r.Scan(&sum, &witness, &key, &receipt, &at)
-			out := map[string]any{"checkpoint_sha256": sum, "witness_id": witness, "key_id": key, "receipt": receipt, "registered_at": nil}
-			if at.Valid {
-				out["registered_at"] = at.Int64
-			}
-			return out, err
-		}},
-		{"cll_entries", `SELECT log_id, seq, value, appended_at FROM cll_entries ORDER BY log_id, seq`, func(r *sql.Rows) (any, error) {
-			var id, at string
-			var seq int64
-			var value []byte
-			err := r.Scan(&id, &seq, &value, &at)
-			return map[string]any{"log_id": id, "seq": seq, "value": hex.EncodeToString(value), "appended_at": at}, err
-		}},
-	}
-	// A shelf of book facts (version 2) also dumps its entry documents and
-	// its migration row; the backup's digest is left out, since the backup
-	// file is SQLite's own bytes, which no contract fixes.
-	if version == store.ShelfVersionFacts {
-		tables = append(tables, []struct {
+	var out []byte
+	err := withVacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-dump-", func(path string) error {
+		db, err := openDB(path)
+		if err != nil {
+			return err
+		}
+		defer db.Close()
+		state := map[string]any{}
+		var version int
+		if err := db.QueryRowContext(ctx, `SELECT version FROM shelf_meta WHERE id = 1`).Scan(&version); err != nil {
+			return fmt.Errorf("shelf_meta: %w", err)
+		}
+		state["shelf_meta"] = map[string]any{"version": version}
+		tables := []struct {
 			name, query string
 			row         func(*sql.Rows) (any, error)
 		}{
-			{"shelf_entries", `SELECT entry_seq, kind, book_id, log_id, doc, link_opening, status_opening, tick FROM shelf_entries ORDER BY entry_seq`, func(r *sql.Rows) (any, error) {
-				var seq, tick int64
-				var kind, book, log string
-				var doc, lo, so []byte
-				err := r.Scan(&seq, &kind, &book, &log, &doc, &lo, &so, &tick)
-				return map[string]any{"entry_seq": seq, "kind": kind, "book_id": book, "log_id": log, "doc": string(doc), "link_opening": string(lo), "status_opening": string(so), "tick": tick}, err
+			{"shelf_logs", `SELECT log_id, kind FROM shelf_logs ORDER BY log_id`, func(r *sql.Rows) (any, error) {
+				var id, kind string
+				err := r.Scan(&id, &kind)
+				return map[string]any{"log_id": id, "kind": kind}, err
 			}},
-			{"shelf_migration", `SELECT state, backup_sha256 != '' FROM shelf_migration ORDER BY id`, func(r *sql.Rows) (any, error) {
-				var state string
-				var backedUp bool
-				err := r.Scan(&state, &backedUp)
-				return map[string]any{"state": state, "backed_up": backedUp}, err
+			{"book_records", `SELECT book_id, seq, record_id, header, capsule, envelope FROM book_records ORDER BY book_id, seq`, func(r *sql.Rows) (any, error) {
+				var book, id string
+				var seq int64
+				var header, capsule, envelope []byte
+				err := r.Scan(&book, &seq, &id, &header, &capsule, &envelope)
+				return map[string]any{"book_id": book, "seq": seq, "record_id": id, "header": rawJSON(header), "capsule_sha256": digest(capsule), "envelope_sha256": digest(envelope)}, err
 			}},
-		}...)
-	}
-	for _, table := range tables {
-		rows, err := query(ctx, db, table.query, table.row)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", table.name, err)
+			{"book_checkpoints", `SELECT book_id, n, checkpoint_id, checkpoint FROM book_checkpoints ORDER BY book_id, n`, func(r *sql.Rows) (any, error) {
+				var book, id string
+				var n int64
+				var cp []byte
+				err := r.Scan(&book, &n, &id, &cp)
+				return map[string]any{"book_id": book, "n": n, "checkpoint_id": id, "checkpoint": rawJSON(cp)}, err
+			}},
+			{"cadence_logs", `SELECT log_id FROM cadence_logs ORDER BY log_id`, scanString},
+			{"cadence_live", `SELECT log_id FROM cadence_live ORDER BY log_id`, scanString},
+			{"cadence_witnessed", `SELECT log_id, checkpoint_sha256, mmr_size, tick FROM cadence_witnessed ORDER BY log_id, checkpoint_sha256`, func(r *sql.Rows) (any, error) {
+				var id, sum string
+				var size, tick int64
+				err := r.Scan(&id, &sum, &size, &tick)
+				return map[string]any{"log_id": id, "checkpoint_sha256": sum, "mmr_size": size, "tick": tick}, err
+			}},
+			{"cadence_ticks", `SELECT tick, at, due_next, entry_seq, checkpoint_size, checkpoint, leaves, witnessed, receipt FROM cadence_ticks ORDER BY tick`, func(r *sql.Rows) (any, error) {
+				var tick, entry, size, witnessed int64
+				var at, due, leaves string
+				var cp []byte
+				var receipt sql.NullString
+				err := r.Scan(&tick, &at, &due, &entry, &size, &cp, &leaves, &witnessed, &receipt)
+				out := map[string]any{"tick": tick, "at": at, "due_next": due, "entry_seq": entry, "checkpoint_size": size, "checkpoint": base64url(cp), "leaves": leaves, "witnessed": witnessed, "receipt": nil}
+				if receipt.Valid {
+					out["receipt"] = receipt.String
+				}
+				return out, err
+			}},
+			{"shelf_receipts", `SELECT checkpoint_sha256, witness_id, key_id, receipt, registered_at FROM shelf_receipts ORDER BY checkpoint_sha256, witness_id, key_id`, func(r *sql.Rows) (any, error) {
+				var sum, witness, key, receipt string
+				var at sql.NullInt64
+				err := r.Scan(&sum, &witness, &key, &receipt, &at)
+				out := map[string]any{"checkpoint_sha256": sum, "witness_id": witness, "key_id": key, "receipt": receipt, "registered_at": nil}
+				if at.Valid {
+					out["registered_at"] = at.Int64
+				}
+				return out, err
+			}},
+			{"cll_entries", `SELECT log_id, seq, value, appended_at FROM cll_entries ORDER BY log_id, seq`, func(r *sql.Rows) (any, error) {
+				var id, at string
+				var seq int64
+				var value []byte
+				err := r.Scan(&id, &seq, &value, &at)
+				return map[string]any{"log_id": id, "seq": seq, "value": hex.EncodeToString(value), "appended_at": at}, err
+			}},
 		}
-		state[table.name] = rows
-	}
-	nodes, err := nodeDigests(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-	state["cll_nodes_sha256"] = nodes
-	derived, err := derive(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	for k, v := range derived {
-		state[k] = v
-	}
-	return marshal(state)
+		// A shelf of book facts (version 2) also dumps its entry documents and
+		// its migration row; the backup's digest is left out, since the backup
+		// file is SQLite's own bytes, which no contract fixes.
+		if version == store.ShelfVersionFacts {
+			tables = append(tables, []struct {
+				name, query string
+				row         func(*sql.Rows) (any, error)
+			}{
+				{"shelf_entries", `SELECT entry_seq, kind, book_id, log_id, doc, link_opening, status_opening, tick FROM shelf_entries ORDER BY entry_seq`, func(r *sql.Rows) (any, error) {
+					var seq, tick int64
+					var kind, book, log string
+					var doc, lo, so []byte
+					err := r.Scan(&seq, &kind, &book, &log, &doc, &lo, &so, &tick)
+					return map[string]any{"entry_seq": seq, "kind": kind, "book_id": book, "log_id": log, "doc": string(doc), "link_opening": string(lo), "status_opening": string(so), "tick": tick}, err
+				}},
+				{"shelf_migration", `SELECT state, backup_sha256 != '' FROM shelf_migration ORDER BY id`, func(r *sql.Rows) (any, error) {
+					var state string
+					var backedUp bool
+					err := r.Scan(&state, &backedUp)
+					return map[string]any{"state": state, "backed_up": backedUp}, err
+				}},
+			}...)
+		}
+		for _, table := range tables {
+			rows, err := query(ctx, db, table.query, table.row)
+			if err != nil {
+				return fmt.Errorf("%s: %w", table.name, err)
+			}
+			state[table.name] = rows
+		}
+		nodes, err := nodeDigests(ctx, db)
+		if err != nil {
+			return err
+		}
+		state["cll_nodes_sha256"] = nodes
+		derived, err := derive(ctx, path)
+		if err != nil {
+			return err
+		}
+		for k, v := range derived {
+			state[k] = v
+		}
+		out, err = marshal(state)
+		return err
+	})
+	return out, err
 }
 
 func scanString(r *sql.Rows) (any, error) {

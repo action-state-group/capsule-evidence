@@ -104,7 +104,23 @@ func (c *Cadence) HostIdentity(ctx context.Context) (keyID, logID string, err er
 // the tick unwitnessed. It reports the ticks it witnessed.
 func (c *Cadence) AdoptHostProofs(ctx context.Context, proofs []HostMemberProof) ([]uint64, error) {
 	c.shelf.mu.Lock()
-	open, err := queryColumn[uint64](ctx, c.shelf.db, `SELECT tick FROM cadence_ticks WHERE witnessed = 0 AND checkpoint_size > 0 ORDER BY tick`)
+	rows, err := c.shelf.db.QueryContext(ctx, `SELECT tick FROM cadence_ticks WHERE witnessed = 0 AND checkpoint_size > 0 ORDER BY tick`)
+	if err != nil {
+		c.shelf.mu.Unlock()
+		return nil, err
+	}
+	var open []uint64
+	for rows.Next() {
+		var n uint64
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			c.shelf.mu.Unlock()
+			return nil, err
+		}
+		open = append(open, n)
+	}
+	err = rows.Err()
+	rows.Close()
 	c.shelf.mu.Unlock()
 	if err != nil {
 		return nil, err

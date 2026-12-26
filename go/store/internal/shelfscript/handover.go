@@ -23,20 +23,20 @@ import (
 // finished stamp, in marshal's encoding. It reads a copy, as Dump does: a
 // handover opens the books whose consistency it proves.
 func HandoverJSON(ctx context.Context, dir string) ([]byte, error) {
-	path, cleanup, err := vacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-handover-")
-	if err != nil {
-		return nil, err
-	}
-	defer cleanup()
-	e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
-	if err != nil {
-		return nil, err
-	}
-	h, err := e.cadence.Handover(ctx, 0)
-	if err := errors.Join(err, e.release()); err != nil {
-		return nil, err
-	}
-	return marshal(h)
+	var out []byte
+	err := withVacuumCopy(ctx, filepath.Join(dir, FileName), "", "shelf-handover-", func(path string) error {
+		e, err := open(ctx, path, "evidencebook shelf vectors/handover", Start.Add(3*time.Hour))
+		if err != nil {
+			return err
+		}
+		h, err := e.cadence.Handover(ctx, 0)
+		if err := errors.Join(err, e.release()); err != nil {
+			return err
+		}
+		out, err = marshal(h)
+		return err
+	})
+	return out, err
 }
 
 // VerifyHandoverJSON replays a handover under the script's checkpoint key
