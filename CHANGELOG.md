@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (Rust): the crates require the published log and Capsule crates
+
+`capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` require `checkpointed-local-log` 0.14.1 and `agent-action-capsule` 0.23.0, and `capsule-evidence-store` requires `evidence-request` 0.13.0. The workspace took them from Git commits before, so the crates could not be released. ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219))
+
 ## 0.26.0 — 2026-12-25
 
 For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `verify_fn` (breaking); `verify --bundle` no longer trusts an ML-DSA public key the bundle carries; `checkpointed-local-log` must be 0.19.1 or later, below 0.22; a `1.0` or `1e0` read from JSON text is no longer sealed (breaking). Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires the published `checkpointed-local-log` 0.14.1 and `agent-action-capsule` 0.23.0, and `evidence-request` 0.13.0. No code changed. A program that passes its own log or checkpoint types to this crate needs `checkpointed-local-log` 0.14 too.
+
 ## 0.0.6 (2026-12-23)
 
 - Fixed: `derived::derived_inputs` and `staple::check_history_card_2` (and their `_with_keys` forms) refuse a `-0` leaf index or position, as Go does ([#1134](https://github.com/action-state-group/capsule-evidence/issues/1134)).

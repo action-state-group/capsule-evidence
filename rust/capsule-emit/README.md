@@ -115,13 +115,13 @@ other method works as on the flat layout, and the same sealing sequence gives
 the same capsule IDs and checkpoint roots on both.
 
 With these dependencies, where `cll` is the checkpointed-local-log line
-capsule-evidence itself depends on (0.13):
+capsule-evidence itself depends on (0.14):
 
 In a Cargo project (`cargo init` makes one):
 
 ```bash
 cargo add capsule-evidence capsule-evidence-artifact --features capsule-evidence-artifact/sqlite
-cargo add checkpointed-local-log@0.13 --rename cll --features sqlite
+cargo add checkpointed-local-log@0.14 --rename cll --features sqlite
 cargo add rusqlite@0.40
 ```
 
