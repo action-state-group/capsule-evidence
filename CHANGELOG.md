@@ -16,6 +16,22 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked. ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293))
 
+## capsulectl 0.1.28 — 2026-12-25
+
+**This version asks and answers Evidence Requests under `evidence-interop/3` only, and a profile you already have stops answering them.** Its log uses the older log format. Its records stay readable and verifiable. Update in this order:
+
+1. Whoever checks your files updates to capsulectl v0.1.27 or later. v0.1.26 and earlier wrongly report a file from a new log as changed after it was locked.
+2. Update capsulectl and the actionstate plugins together. actionstate 0.47.0 and earlier write requests of an earlier profile, which this version refuses; the actionstate release after 0.47.0 writes `evidence-interop/3`.
+3. To answer again, run `capsulectl profile retire NAME --new-log LOG_ID`. It continues NAME on a new, empty log under the same keys, and the old log stays readable under the retired name. To ask or answer under an earlier profile, keep v0.1.27.
+
+**A new log is in the `mmr-profile-01` format, also with `cll checkpoint create`.** An earlier capsulectl cannot sign a checkpoint over it, so update every program that shares the log first. Your existing logs keep their format.
+
+**`verify --bundle` no longer trusts an ML-DSA public key that the bundle carries.** Without a trusted key of your own for the signer the result is INCOMPLETE, and `producer_trust` is withheld.
+
+New: `verify ucp-checkout` checks a UCP checkout before payment, and a release publishes `THIRD_PARTY_LICENSES.txt`.
+
+This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.14.0, 0.26.0 and go 0.13.0 below.
+
 ### Changed (capsulectl): a request or a History of another profile version is refused with what to do
 
 `capsulectl http ask` and the mailbox commands said only "profile is not supported". They now name the request's profile and the ones supported, and say to update capsulectl for a later version or to write the request again for an earlier one. `capsulectl request` says to leave `profile` out. For a History, a stapled card or a commitment made under an older version, `verify --history` and `commitment find` now also name the last release that reads it, capsulectl v0.1.27. ([#1234](https://github.com/action-state-group/capsule-evidence/issues/1234))
