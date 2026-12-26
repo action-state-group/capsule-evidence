@@ -6,7 +6,14 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
-- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `agent-action-capsule` 0.23.0.
+## 0.0.9 — 2026-12-25
+
+Every pull request merged since 0.0.8 that changed the crate:
+
+- [#1207](https://github.com/action-state-group/capsule-evidence/pull/1207): the JSONL store's `put` and `purge` are durable when they return. `put` syncs the file, also when it already holds the record, and its directory if this store has not yet done so; `init` syncs the directory; `purge` syncs the rewritten file before the rename and the directory after it. Windows has no directory sync: a power loss there can still undo a new file or a purge's rename.
+  - A call that succeeded before can now fail. On Unix, `init`, `init_index`, `reindex`, `purge` and the first `put` of an opened store need permission to open the file's directory for reading; on Windows, a `put` of a record already held needs permission to append to the file. A sync the device refuses is an error too.
+  - An error does not mean that nothing changed. `purge` may have replaced the file, and `put` may have kept the record, when only a later sync failed. Call it again with the same arguments: `put` syncs the record it finds, `purge` rewrites and syncs the file again, and each returns success once that works.
+- [#1294](https://github.com/action-state-group/capsule-evidence/pull/1294): requires `agent-action-capsule` 0.23.0. A program that passes its types to this crate needs the same version.
 
 ## 0.0.8 — 2026-12-23
 

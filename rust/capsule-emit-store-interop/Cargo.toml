@@ -19,7 +19,7 @@ tempfile = "3"
 # The shelf storage interlock's Rust side (src/shelf.rs, bin shelf).
 agent-action-capsule = { version = "0.23.0", default-features = false, features = ["strict"] }
 base64 = "0.22"
-capsule-evidence-artifact = { version = "0.0.8", path = "../capsule-emit-artifact", features = ["sqlite"] }
+capsule-evidence-artifact = { version = "0.0.9", path = "../capsule-emit-artifact", features = ["sqlite"] }
 checkpointed-local-log = "0.14.1"
 rusqlite = { version = "0.40", features = ["bundled"] }
 # The benchmark's Rust side (bin bench): the producer it times.

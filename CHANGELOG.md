@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (go/store): `BookEvidence` reports a row error instead of returning partial evidence
+
+`Cadence.BookEvidence` did not check the error that ended its read of a book's shelf facts, so a failed read returned evidence with some or all facts missing and no error. It now returns that error. ([#1289](https://github.com/action-state-group/capsule-evidence/issues/1289))
+
 ### Changed (Rust): the crates require the published log and Capsule crates
 
 `capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` require `agent-action-capsule` 0.23.0. `capsule-evidence` and `capsule-evidence-store` also require `checkpointed-local-log` 0.14.1, and `capsule-evidence-store` requires `evidence-request` 0.13.0. A program that uses types of these crates with ours needs the same versions. The workspace took them from Git commits before, so the crates could not be released. ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219))
