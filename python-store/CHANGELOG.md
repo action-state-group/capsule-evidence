@@ -10,7 +10,7 @@ For a user of `capsule-evidence-store` 0.0.9.
 
 - Requires `agent-action-capsule` 0.27 (`>=0.27.0,<0.28`) and `checkpointed-local-log` 0.21 (`>=0.21.0,<0.22`). 0.0.9 cannot be installed beside `agent-action-capsule` 0.27.
 - **Breaking, from `agent-action-capsule` 0.27:** `agent_action_capsule.standard_history` is removed. A host whose own card checker or deriver imports it must carry that code itself. The store does not import it.
-- **If a MySQL or PostgreSQL log is shared, upgrade every program that reads or writes it together** (`checkpointed-local-log` 0.21): a new or `mmr-profile-01` log there gets a state that earlier releases cannot load.
+- **If a MySQL or PostgreSQL log is shared, upgrade every program that reads or writes it together** (`checkpointed-local-log` 0.21): an `mmr-profile-01` log there (the default for a new SHA-256 log) gets a state that earlier releases cannot load; a `cll-02` log is unchanged.
 - A request whose `profile` is the empty string is no longer told that it names no profile: it gets the detail any unsupported identifier gets (on a book on an older log, only the older-log detail). Only the unsigned `detail` text changes. (#1313)
 
 ## 0.0.9 — 2026-12-25
