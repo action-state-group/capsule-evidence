@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (go/store): a recovered panic no longer leaves a transaction open
+
+A panic inside an index or stamp-host transaction, for example in the `RecordSource` given to `SQLiteIndex.Rebuild`, left the transaction open and holding its database connection when the caller recovered; later queries on the index then waited until their context ended. The transaction is now rolled back. ([#1296](https://github.com/action-state-group/capsule-evidence/issues/1296))
+
 ### Fixed (go/store): `BookEvidence` reports a row error instead of returning partial evidence
 
 `Cadence.BookEvidence` did not check the error that ended its read of a book's shelf facts, so a failed read returned evidence with some or all facts missing and no error. It now returns that error. ([#1289](https://github.com/action-state-group/capsule-evidence/issues/1289))
