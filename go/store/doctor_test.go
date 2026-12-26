@@ -17,6 +17,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/stretchr/testify/require"
 )
 
 // strangerTransport is a node's own public path: Respond with no
@@ -775,4 +776,23 @@ func TestDoctorSharedCases(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// A probe sends a nonce of its own, over one the request already carries.
+func TestDoctorProbeSendsItsOwnNonce(t *testing.T) {
+	book, _ := linkedBook(t)
+	const carried = "00112233445566778899aabbccddeeff"
+	var sent struct {
+		Nonce string `json:"nonce"`
+	}
+	_, err := probeTarget{book: book}.probe(context.Background(), func(_ context.Context, request Message) (Message, error) {
+		require.NoError(t, json.Unmarshal(request.Octets, &sent))
+		return Message{}, errors.New("not answered")
+	}, DoctorProbeCheckpoints, EvidenceRequest{
+		Subject: Subject{Kind: SubjectCheckpoints}, Nonce: carried,
+		Coverage: Coverage{ExpectedPin: digestBytes(nil)},
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, sent.Nonce)
+	require.NotEqual(t, carried, sent.Nonce)
 }

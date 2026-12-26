@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
+	"github.com/stretchr/testify/require"
 )
 
 // Tests for the MCP carriage (profile §11.4.5): the profile's two tools
@@ -362,4 +364,29 @@ func TestMCPCarriageMembersNeverReachTheAnswer(t *testing.T) {
 	if !jsonEqual(t, discover["supportedVersions"], `["2026-07-28"]`) || discover["cacheScope"] != "public" {
 		t.Fatalf("server/discover: %v", discover)
 	}
+}
+
+// swapOnLogFormat runs swap when the manifest check asks for the log's format.
+type swapOnLogFormat struct {
+	Substrate
+	swap func()
+}
+
+func (s swapOnLogFormat) logFormat(context.Context) (mmr.LeafFormat, error) {
+	s.swap()
+	return "", nil
+}
+
+// tools/list reads serverInfo when it writes the result, after the manifest
+// check.
+func TestMCPToolsListReadsServerInfoAfterTheManifestCheck(t *testing.T) {
+	book, _ := linkedBook(t)
+	server := mcpServer(t, book, policyWith("peers"))
+	book.commitments = swapOnLogFormat{book.commitments, func() {
+		server.serverInfo = map[string]any{"name": "swapped"}
+	}}
+	response := mcpCall(t, server, "tools/list", map[string]any{"_meta": mcpMeta}, "")
+	result, ok := response["result"].(map[string]any)
+	require.True(t, ok, "%v", response)
+	require.Equal(t, map[string]any{"name": "swapped"}, result["_meta"].(map[string]any)[mcpMetaServerInfo])
 }
