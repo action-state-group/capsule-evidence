@@ -313,6 +313,22 @@ def test_committed_vectors_still_verify_as_recorded():
         }
 
 
+@pytest.mark.parametrize("takes_the_name", [True, False])
+def test_the_ledger_leaf_is_named_where_the_library_takes_the_name(monkeypatch, takes_the_name):
+    """checkpointed-local-log 0.18 has no ``leaf_format`` argument and computes
+    the ``cll-02`` leaf; a later release is told."""
+    import verifier
+
+    def with_name(root, size, leaf_index, body_digest, proof, *, leaf_format=None):
+        return True
+
+    def without_name(root, size, leaf_index, body_digest, proof):
+        return True
+
+    monkeypatch.setattr(verifier.mmr_core, "verify_inclusion", with_name if takes_the_name else without_name)
+    assert verifier._ledger_leaf() == ({"leaf_format": "cll-02"} if takes_the_name else {})
+
+
 def test_unsupported_extension_request_is_observable():
     """§7: an extension-unaware/non-activating server must not silently
     upgrade a plain SendMessage into an evidenced one -- verifies the

@@ -62,7 +62,7 @@ __all__ = [
 LOG_RECEIPT_KIND = "buzz_audit_manifest_log_receipt"
 
 #: Manifest logs have the ``cll-02`` leaf, on disk and in every receipt, and
-#: ``verify_inclusion`` naming no format checks it. checkpointed-local-log
+#: ``verify_inclusion`` is told so too. checkpointed-local-log
 #: 0.20.0 writes a new log with another leaf unless told; releases older than
 #: the argument only write ``cll-02``.
 _MANIFEST_LEAF: dict[str, str] = (
@@ -289,7 +289,7 @@ def verify_log_receipt(receipt: LogReceipt, manifest: ExportManifest, *, expecte
     proof = receipt.inclusion
     if proof.size != cp.mmr_size or proof.leaf_index != index:
         raise ExportError("the inclusion proof is not for this leaf at this checkpoint")
-    if not verify_inclusion(bytes.fromhex(cp.root), cp.mmr_size, index, bytes.fromhex(receipt.manifest_digest), proof):
+    if not verify_inclusion(bytes.fromhex(cp.root), cp.mmr_size, index, bytes.fromhex(receipt.manifest_digest), proof, **_MANIFEST_LEAF):
         raise ExportError("the manifest is not included in the log at this checkpoint")
 
 

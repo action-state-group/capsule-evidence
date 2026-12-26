@@ -452,7 +452,15 @@ pub fn verify_inclusion(
     record_id: &[u8; 32],
     proof: &InclusionProof,
 ) -> bool {
-    cll::mmr::verify_inclusion(root, size, leaf_index, record_id, &proof.to_log())
+    // This log's leaves are `leaf_hash` (the cll-02 leaf), so name that format.
+    cll::mmr::verify_inclusion_with_format(
+        cll::mmr::LeafFormat::Cll02,
+        root,
+        size,
+        leaf_index,
+        record_id,
+        &proof.to_log(),
+    )
 }
 
 /// What opening the durable node store found: its node count, and how many
@@ -1080,6 +1088,28 @@ mod tests {
     ) -> Result<CheckpointRecord, SubstrateError> {
         let p = s.prepare_checkpoint(leaves, "log", "2026-09-27T00:00:00.000Z", key)?;
         s.commit_checkpoint(p)
+    }
+
+    #[test]
+    fn a_proof_over_the_cll_02_leaf_still_verifies() {
+        use sha2::{Digest, Sha256};
+        // A one-record log: its root is the cll-02 leaf, SHA-256(0x00 || id).
+        let record = id(1);
+        let root: [u8; 32] = Sha256::new()
+            .chain_update([0u8])
+            .chain_update(record)
+            .finalize()
+            .into();
+        let proof = InclusionProof {
+            v: 1,
+            kind: "inclusion".into(),
+            size: 1,
+            leaf_index: 0,
+            witness: Vec::new(),
+            peaks_left: Vec::new(),
+            peaks_right: Vec::new(),
+        };
+        assert!(verify_inclusion(&root, 1, 0, &record, &proof));
     }
 
     #[test]
