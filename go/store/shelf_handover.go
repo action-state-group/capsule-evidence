@@ -4,8 +4,10 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -167,11 +169,6 @@ func (c *Cadence) Handover(ctx context.Context, n uint64) (Handover, error) {
 			after = e.Seq
 		}
 	}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT entry_seq, kind, log_id, doc, status_opening FROM shelf_entries WHERE entry_seq <= ? ORDER BY entry_seq`, anchor.Entries)
-	if err != nil {
-		return Handover{}, err
-	}
 	type fact struct {
 		book string
 		log  string
@@ -179,45 +176,34 @@ func (c *Cadence) Handover(ctx context.Context, n uint64) (Handover, error) {
 		sum  string
 	}
 	var facts []fact
-	for rows.Next() {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT entry_seq, kind, log_id, doc, status_opening FROM shelf_entries WHERE entry_seq <= ? ORDER BY entry_seq`, anchor.Entries)
+	err = forEachRowClosed(rows, err, func(rows *sql.Rows) error {
 		var d HandoverDocument
 		var kind, log string
 		var so []byte
 		if err := rows.Scan(&d.Seq, &kind, &log, &d.Doc, &so); err != nil {
-			_ = rows.Close()
-			return Handover{}, err
+			return err
 		}
 		if kind == FactKindBook {
 			d.StatusOpening = &FactOpening{}
 			var f BookFact
-			if err := firstErr(json.Unmarshal(so, d.StatusOpening), json.Unmarshal(d.Doc, &f)); err != nil {
-				_ = rows.Close()
-				return Handover{}, fmt.Errorf("%w: stored fact %d: %v", ErrCorrupt, d.Seq, err)
+			if err := cmp.Or(json.Unmarshal(so, d.StatusOpening), json.Unmarshal(d.Doc, &f)); err != nil {
+				return fmt.Errorf("%w: stored fact %d: %v", ErrCorrupt, d.Seq, err)
 			}
 			facts = append(facts, fact{book: f.BookID, log: f.LogID, size: f.Size, sum: f.CheckpointSHA256})
 		}
 		out.Documents = append(out.Documents, d)
-	}
-	if err := firstErr(rows.Err(), rows.Close()); err != nil {
+		return nil
+	})
+	if err != nil {
 		return Handover{}, err
 	}
 	// The book checkpoints the facts carry are the statements the stamps'
 	// leaves kept, one per distinct checkpoint.
 	statements := map[string][]byte{}
-	tickRows, err := s.db.QueryContext(ctx, `SELECT tick FROM cadence_ticks WHERE tick <= ? ORDER BY tick`, n)
+	ticks, err := queryColumnClosed[uint64](ctx, s.db, `SELECT tick FROM cadence_ticks WHERE tick <= ? ORDER BY tick`, n)
 	if err != nil {
-		return Handover{}, err
-	}
-	var ticks []uint64
-	for tickRows.Next() {
-		var t uint64
-		if err := tickRows.Scan(&t); err != nil {
-			_ = tickRows.Close()
-			return Handover{}, err
-		}
-		ticks = append(ticks, t)
-	}
-	if err := firstErr(tickRows.Err(), tickRows.Close()); err != nil {
 		return Handover{}, err
 	}
 	for _, t := range ticks {
@@ -540,35 +526,14 @@ func canonicalDocument(doc []byte, v any) error {
 	return nil
 }
 
-func firstErr(errs ...error) error {
-	for _, err := range errs {
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // witnessedBeforeLocked is every shelf checkpoint of a tick before tick n,
 // within the anchor, for which shelf_receipts holds a receipt, with those
 // receipts, in tick order; nil for none. Two ticks that cut one checkpoint
 // give it once.
 func (c *Cadence) witnessedBeforeLocked(ctx context.Context, n uint64, anchor Checkpoint, anchorStatement []byte) ([]HandoverCheckpoint, error) {
-	rows, err := c.shelf.db.QueryContext(ctx,
+	statements, err := queryColumnClosed[[]byte](ctx, c.shelf.db,
 		`SELECT checkpoint FROM cadence_ticks WHERE tick < ? AND checkpoint_size > 0 AND checkpoint_size <= ? ORDER BY tick`, n, anchor.TreeSize)
 	if err != nil {
-		return nil, err
-	}
-	var statements [][]byte
-	for rows.Next() {
-		var b []byte
-		if err := rows.Scan(&b); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		statements = append(statements, b)
-	}
-	if err := firstErr(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	var out []HandoverCheckpoint

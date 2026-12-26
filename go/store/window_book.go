@@ -506,23 +506,16 @@ func (r windowRow) tree() *WindowTree {
 
 func (s *Shelf) windowRowsLocked(ctx context.Context) ([]windowRow, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT label, log_id, state, COALESCE(final_entries, 0), COALESCE(final_root, ''), COALESCE(boundary_entries, 0), COALESCE(boundary_root, '') FROM shelf_window_books ORDER BY start`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []windowRow
-	for rows.Next() {
-		var r windowRow
+	return queryRows(rows, err, func(rows *sql.Rows) (r windowRow, err error) {
 		var label string
-		if err := rows.Scan(&label, &r.logID, &r.state, &r.entries, &r.root, &r.boundaryEntries, &r.boundaryRoot); err != nil {
-			return nil, err
+		if err = rows.Scan(&label, &r.logID, &r.state, &r.entries, &r.root, &r.boundaryEntries, &r.boundaryRoot); err != nil {
+			return r, err
 		}
 		if r.Window, err = s.cfg.Window.window(label); err != nil {
-			return nil, fmt.Errorf("%w: window row %q: %v", ErrCorrupt, label, err)
+			return r, fmt.Errorf("%w: window row %q: %v", ErrCorrupt, label, err)
 		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
+		return r, nil
+	})
 }
 
 func (s *Shelf) now() time.Time {

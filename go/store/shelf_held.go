@@ -237,19 +237,8 @@ func (s *Shelf) HeldBy(ctx context.Context, digest string) ([]HeldCopy, error) {
 	}
 	// Only books whose stored headers mention the digest can commit it; the
 	// decoded headers decide.
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT book_id FROM book_records WHERE instr(header, ?) > 0 ORDER BY book_id`, digest)
+	books, err := queryColumnJoin[string](ctx, s.db, `SELECT DISTINCT book_id FROM book_records WHERE instr(header, ?) > 0 ORDER BY book_id`, digest)
 	if err != nil {
-		return nil, err
-	}
-	var books []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, errors.Join(err, rows.Close())
-		}
-		books = append(books, id)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return nil, err
 	}
 	out := []HeldCopy{}
