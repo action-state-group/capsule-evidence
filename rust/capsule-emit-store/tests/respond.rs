@@ -1016,10 +1016,7 @@ fn an_empty_profile_is_not_told_it_names_none() {
         } else {
             book().0
         };
-        for (absent, mut request) in [
-            (true, json!({})),
-            (false, json!({"profile": ""})),
-        ] {
+        for (absent, mut request) in [(true, json!({})), (false, json!({"profile": ""}))] {
             request["subject"] = json!({"checkpoints": null});
             request["coverage"] = json!({"min_freshness": 1});
             let mut cbor = Vec::new();
