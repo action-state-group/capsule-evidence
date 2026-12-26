@@ -2,8 +2,33 @@
 
 ## Unreleased
 
-- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `evidence-request` 0.13.0. A program that passes types of either to this crate, or takes them from it, needs the same versions.
-- [#1293](https://github.com/action-state-group/capsule-evidence/issues/1293): a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked.
+## 0.0.7 (2026-12-25)
+
+**This version asks and answers under `evidence-interop/3` only, and answers only from a log in the format that profile needs** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). `CheckpointedLog::log_format` tells a book's format; a log an earlier version signed a checkpoint for is in the older one. Before you update a program that asks or answers:
+
+1. Update whoever checks your books' files. An earlier verifier calls a file from a new log changed. capsulectl v0.1.27 is the first that reads one.
+2. Leave the books you have as they are. This version can still read, verify and write to a book on an older log, but refuses every Evidence Request to it. To answer, open a book with a new log id on a new store. It starts empty: a request about a record or checkpoint of the old book cannot be answered from it.
+3. If you still need `evidence-interop/0` or `/1`, keep 0.0.6 in the program too (Cargo can rename one of the two), with the old books and everything in them. Use it to answer requests that name `/0`, `/1` or no profile, to record the answers to requests you sent under them, and to check older staples and answers. Types of the two versions do not mix.
+4. Let no earlier version write to a new book, at any time.
+
+What behaves differently:
+
+- **Breaking: earlier profiles are refused.** The responder refuses a request that names another profile, or none, as `request_malformed`; `ask::request_sent` does not record one; `check_staple`, `derived_inputs`, `verify_set_inclusion` and their variants do not accept an answer under one. A request you already recorded under one still loads and its nonce stays used, but this version records the answer to it as failed, which closes the request.
+- **Breaking: proofs are those of `draft-mih-scitt-checkpointed-local-log-04`.** The answers this version makes carry no `cll-consistency-proof` item. A refusal for a limit is always `capacity_exceeded`.
+- **Breaking: `verify_bundle` refuses a bundle in which a record's signature fails** ([#862](https://github.com/action-state-group/capsule-evidence/issues/862)), as `verify_bundle_with_keys` does. This holds for an ML-DSA signature checked under a public key the bundle carries (`record-keys/v1`) too ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293)).
+- `findings` names the records nothing vouches for: `producer_signature_unclaimed:<capsule_id>` for no signature, `producer_signature_unchecked:<capsule_id>` for a key nothing resolves ([#1209](https://github.com/action-state-group/capsule-evidence/issues/1209)), and that with `record_signer_untrusted:<capsule_id>` for a good signature whose key only the bundle carries ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293)). The verdict does not change.
+- A reply that cannot be tied to the request's responder can be noted in the book (`unverified_reply`), once, and the request stays open for the genuine answer. When the window of a request with a note runs out, `record_absence` records `reply_failed_verification` in place of `recorded_absence` ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160)).
+
+What your code must change:
+
+- `respond::PROFILE_V1` and `Refusal::reason_is_registered_under` are gone. `ask::PROFILE_ID` and `respond::PROFILE_ID` are `evidence-interop/3`. `Refusal::reason_is_registered` now accepts `capacity_exceeded` and `request_unauthenticated` too.
+- `answer::AnswerError::OlderLog` and `staple::CardCheckError::EarlierProfile` are new: an exhaustive match needs an arm for each.
+- `doctor::Facts` has a new field, `log_format: LogFormat`.
+- A type of yours that implements `CheckpointedLog` must add `fn log_format(&self) -> Result<LogFormat, SubstrateError>`.
+- An `ask::Book` whose handles share state must override the new `seal_note` as it does `seal_outcome`, and its `seal_outcome` must seal `reply_failed_verification` in place of an absence for a request with a note.
+- Requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `evidence-request` 0.13.0, and with the `shelf` feature `capsule-evidence-artifact` 0.0.9 ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219)). A program that passes types of these to this crate, or takes them from it, needs the same versions.
+
+On disk, for `CllSubstrate`: the node store of a new log is a directory at the path you give, with the nodes in its file `nodes`; an older log's is a file. Back up the directory, and do not create a file at the path yourself: that starts an older log. The first open needs permission to create the directory and, on Unix, to read it and the directory it is in.
 
 ## 0.0.6 (2026-12-23)
 
