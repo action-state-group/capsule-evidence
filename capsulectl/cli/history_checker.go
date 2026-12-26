@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -160,14 +161,25 @@ func discoverHistoryCheckers(ctx context.Context) map[string]historyCheckerResol
 		}
 		found[token] = historyCheckerResolution{checker: c}
 	}
+	// The launchers of one root are asked side by side, so several that hang
+	// cost one wait, and judged in the order they were found.
+	type launcher struct {
+		name, path, checked string
+		before              os.FileInfo
+		info                pluginInfo
+		err                 error
+		replaced            bool
+	}
 	for _, root := range roots {
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			continue
 		}
+		var launchers []*launcher
+		var asked sync.WaitGroup
 		for _, entry := range entries {
 			if ctx.Err() != nil {
-				return found
+				break
 			}
 			base := entry.Name()
 			name := strings.TrimPrefix(base, pluginLauncherPrefix)
@@ -185,30 +197,43 @@ func discoverHistoryCheckers(ctx context.Context) map[string]historyCheckerResol
 			if err != nil {
 				continue
 			}
-			info, err := pluginMetadataCtx(ctx, checked, path, name)
+			l := &launcher{name: name, path: path, checked: checked, before: before}
+			launchers = append(launchers, l)
+			asked.Add(1)
+			go func() {
+				defer asked.Done()
+				l.info, l.err = pluginMetadataCtx(ctx, l.checked, l.path, l.name)
+				after, err := os.Stat(l.checked)
+				l.replaced = err != nil || !os.SameFile(l.before, after)
+			}()
+		}
+		asked.Wait()
+		if ctx.Err() != nil {
+			return found
+		}
+		for _, l := range launchers {
 			// A launcher replaced while it answered, whatever it answered,
 			// cannot be tied to what it declared: every routed token is
 			// unusable.
-			if after, serr := os.Stat(checked); serr != nil || !os.SameFile(before, after) {
-				seen[checked] = true
+			if l.replaced {
+				seen[l.checked] = true
 				for _, token := range historyCheckerTokens {
 					mark(token, nil)
 				}
 				continue
 			}
-			if err != nil {
+			if l.err != nil || seen[l.checked] {
 				continue
 			}
 			// Marked only once the handshake held, so an alias that fails
 			// the name check cannot hide the launcher it links to.
-			seen[checked] = true
-			stat := before
-			declared, invalid := parseHistoryCheckers(info.HistoryCheckers)
+			seen[l.checked] = true
+			declared, invalid := parseHistoryCheckers(l.info.HistoryCheckers)
 			for _, token := range invalid {
 				mark(token, nil)
 			}
 			for _, token := range declared {
-				mark(token, &historyChecker{path: path, checked: checked, file: stat})
+				mark(token, &historyChecker{path: l.path, checked: l.checked, file: l.before})
 			}
 		}
 	}

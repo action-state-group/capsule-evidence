@@ -147,7 +147,7 @@ func TestPluginSelection(t *testing.T) {
 		{[]string{"--version=false"}, selectAllPlugins},
 		{[]string{"--help", "--version"}, selectAllPlugins},
 		{[]string{"-h", "-v"}, selectAllPlugins},
-		{[]string{"plugin", "ls"}, selectAllPlugins},
+		{[]string{"plugin", "ls"}, pluginSelection{}},
 		{[]string{"--", "book"}, selectAllPlugins},
 	} {
 		assert.Equal(t, tc.want, selectPlugins(root, tc.args), "%v", tc.args)
@@ -242,6 +242,14 @@ func TestCompletionListsEveryPlugin(t *testing.T) {
 	assert.Contains(t, out, "beta")
 	assert.ElementsMatch(t, []string{"alpha", "beta"}, started())
 	_, err = invoke(t, "", "completion", "bash")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"alpha", "beta"}, started())
+}
+
+// plugin ls starts each launcher once: one that hangs costs one wait.
+func TestPluginLsStartsEachLauncherOnce(t *testing.T) {
+	started := selectionFixture(t, nil, "alpha", "beta")
+	_, err := invoke(t, "", "plugin", "ls")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"alpha", "beta"}, started())
 }

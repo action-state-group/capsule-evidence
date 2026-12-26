@@ -92,8 +92,11 @@ the resolved path.
 
 ## The handshake
 
-`capsulectl` runs `<launcher> cli-plugin-metadata` with a 3-second timeout
-and expects exactly one line of JSON on stdout:
+`capsulectl` runs `<launcher> cli-plugin-metadata` with a 15-second timeout,
+the launchers of one folder at the same time, and expects exactly one line of
+JSON on stdout. A launcher that does not answer in time is stopped and refused
+as any other that fails; a command that needs it then has `retryable` true,
+since a busy computer can be the cause.
 
 ```json
 {

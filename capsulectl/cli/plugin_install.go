@@ -403,7 +403,12 @@ func stageInRoot(r *os.Root, suffix string, mode os.FileMode, write func(io.Writ
 func checkCandidate(r *os.Root, root, staged string, allowMismatch bool) (pluginInstallResult, pluginInfo, error) {
 	info, err := readPluginMetadata(filepath.Join(root, staged), "the candidate")
 	if err != nil {
-		return pluginInstallResult{}, pluginInfo{}, errors.Join(InputError("not installed: "+err.Error()), err)
+		said := "not installed: " + err.Error()
+		timedOut := errors.Is(err, errStartUpTimeout)
+		if timedOut {
+			said += ". Next: run the same command again"
+		}
+		return pluginInstallResult{}, pluginInfo{}, startUpHint(timedOut, said)
 	}
 	name := info.Name
 	switch {

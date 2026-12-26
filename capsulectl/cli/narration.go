@@ -368,7 +368,7 @@ func pinWording(p *Profile, path string) (notice string, err error) {
 	b, err := profilePacks(*p)
 	if err != nil {
 		// err names a plugin and a key or locale, never a secret.
-		return "", InputError(fmt.Sprintf("--wording %s cannot be checked against the words of the plugin that keeps this profile's log: %v", path, err))
+		return "", startUpHint(errors.Is(err, errStartUpTimeout), fmt.Sprintf("--wording %s cannot be checked against the words of the plugin that keeps this profile's log: %v", path, err))
 	}
 	if k := b.hidingTerms(w); k != "" {
 		return "", InputError(fmt.Sprintf("--wording %s could hide a term a yes agrees to: %s must say something and use exactly the built-in entry's placeholders", path, k))

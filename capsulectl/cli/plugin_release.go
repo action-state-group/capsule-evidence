@@ -157,8 +157,8 @@ func releaseUnread(format string, args ...any) error {
 }
 
 // explainReleaseInstall adds to a failed release install whether to run it
-// again, which only a failed download is a reason for, and gives a local fault
-// its cause. A path under home is written ~, except in an input error, whose
+// again, which only a failed download and a start-up check that timed out are
+// reasons for, and gives a local fault its cause. A path under home is written ~, except in an input error, whose
 // text can hold a command to paste.
 func explainReleaseInstall(home string, err error) error {
 	const (
@@ -180,6 +180,8 @@ func explainReleaseInstall(home string, err error) error {
 		return nil
 	case errors.As(err, &lost), errors.As(err, &left):
 		return Hint(installFault{"the install stopped halfway", err}, short(err.Error()))
+	case errors.As(err, &start) && errors.Is(err, errStartUpTimeout):
+		return Hint(start.class, start.message+again+". If it gives no answer again, install another release of the plugin")
 	case errors.As(err, &start):
 		return Hint(start.class, short(start.message)+same)
 	case errors.As(err, &hint):
@@ -198,7 +200,7 @@ func explainReleaseInstall(home string, err error) error {
 // that gave no answer in time is a fault of this device, not of the input.
 func startUpFault(launcher string, err error) error {
 	if errors.Is(err, errStartUpTimeout) {
-		return &startUpError{installFault{"the start-up check did not finish", errStartUpTimeout}, "not installed: " + launcher + " gave " + errStartUpTimeout.Error()}
+		return &startUpError{installFault{"the start-up check did not finish", errStartUpTimeout}, "not installed: " + launcher + " " + errStartUpTimeout.Error()}
 	}
 	var hint *hintError
 	if errors.As(err, &hint) && errors.Is(err, ErrInput) {

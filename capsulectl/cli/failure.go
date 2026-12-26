@@ -49,7 +49,7 @@ func classifyFailure(err error) failureShape {
 	case errors.Is(err, errStoreNotInitialized):
 		return failureShape{class: "not_set_up", retryable: true}
 	case errors.Is(err, ErrInput):
-		return failureShape{class: "invalid_input"}
+		return failureShape{class: "invalid_input", retryable: errors.Is(err, errStartUpTimeout)}
 	case errors.Is(err, ErrPartial):
 		return failureShape{status: "INSUFFICIENT"}
 	case errors.Is(err, ErrPending):
@@ -69,7 +69,7 @@ func classifyFailure(err error) failureShape {
 		// A transport or HTTP fault, not evidence that is missing.
 		return failureShape{class: "no_answer", retryable: true}
 	}
-	return failureShape{class: "operation_failed"}
+	return failureShape{class: "operation_failed", retryable: errors.Is(err, errStartUpTimeout)}
 }
 
 // addFailureFields adds the R1 fields to out. requirement and reason come

@@ -311,7 +311,7 @@ func refusedPluginError(name string, refused []refusedPlugin) error {
 			// plugin ls is named only by the next step, not by a reason that
 			// ends in its own fix.
 			if !namesItsFix(r.Reason) {
-				return pluginRefusal{InputErrorActions(msg+refusalNextStep(name, r.Reason), actionPluginLs)}
+				return pluginRefusal{startUpHint(r.timedOut, msg+refusalNextStep(name, r.Reason), actionPluginLs)}
 			}
 			return pluginRefusal{InputError(msg)}
 		}
