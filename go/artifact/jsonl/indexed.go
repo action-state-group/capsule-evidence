@@ -326,6 +326,7 @@ func (s *Store) entryLocked(id string) (indexEntry, bool, error) {
 		}
 		s.caughtUp = false
 	}
+	entry, ok = indexEntry{}, false
 	if err := s.syncIndex(lookup); err != nil {
 		return indexEntry{}, false, err
 	}

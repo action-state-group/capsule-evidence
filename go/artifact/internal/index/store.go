@@ -17,11 +17,11 @@ import (
 // SQLBackend parameterizes the SQL syntax and locking details that differ
 // between the SQLite, MySQL, and PostgreSQL artifact stores.
 // Spliced SQL fragments (CreatedCol/CreatedVal with leading comma;
-// InsertCapEnd/DupLock/GetTxLock/PurgeLock with leading space) must not
+// InsertCapEnd/DupLock/GetTxLock/PurgeLock with leading whitespace) must not
 // contain '?' placeholders when Dialect.Rebind is set.
 type SQLBackend struct {
-	// Schema is the semicolon-separated DDL run by SQLStore.Init (unused when a
-	// backend implements Init itself, as PostgreSQL does).
+	// Schema is the semicolon-separated DDL run by SQLBackend.Init (unused when
+	// a backend implements Init itself, as PostgreSQL does).
 	Schema  string
 	Dialect Dialect
 	// Class constructs a fresh per-Store Column so cached schema checks stay
@@ -42,49 +42,49 @@ type SQLBackend struct {
 	IsDuplicate  func(error) bool
 	DupLock      string
 	GetTxLock    string
-	// DynamicTypes enables SQLite dynamic-typing scans and type checks in read().
+	// DynamicTypes enables SQLite dynamic-typing scans and type checks in Read().
 	DynamicTypes bool
 	PurgeLock    string
-	PurgeNow     string
+	PurgeSQL     string
 }
 
-// SQLStore implements the shared SQL artifact store operations.
+// SQLStore holds the per-instance state of a SQL artifact store.
+// Embedding or storing it by value inside each backend's Store keeps Store
+// non-comparable (via Config) and keeps field reads live across *Store writes.
 type SQLStore struct {
 	DB        *sql.DB
 	Config    artifact.Config
 	Namespace string
 	Class     *sqlclass.Column
 	Lookup    *SQL
-	Backend   SQLBackend
 }
 
-// NewSQLStore constructs a SQLStore without connecting or migrating.
-func NewSQLStore(db *sql.DB, namespace string, trusted []ed25519.PublicKey, backend SQLBackend, opts ...artifact.Option) (*SQLStore, error) {
+// New constructs a SQLStore without connecting or migrating.
+func (b *SQLBackend) New(db *sql.DB, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (SQLStore, error) {
 	if db == nil {
-		return nil, artifact.ErrInvalid
+		return SQLStore{}, artifact.ErrInvalid
 	}
 	config, err := artifact.NewConfig(namespace, trusted, opts...)
 	if err != nil {
-		return nil, err
+		return SQLStore{}, err
 	}
-	class := backend.Class()
-	return &SQLStore{
+	class := b.Class()
+	return SQLStore{
 		DB: db, Config: config, Namespace: namespace, Class: class,
-		Lookup:  &SQL{Namespace: namespace, Dialect: backend.Dialect, Class: class},
-		Backend: backend,
+		Lookup: &SQL{Namespace: namespace, Dialect: b.Dialect, Class: class},
 	}, nil
 }
 
-func (s *SQLStore) rebind(query string) string {
-	if s.Backend.Dialect.Rebind != nil {
-		return s.Backend.Dialect.Rebind(query)
+func (b *SQLBackend) rebind(query string) string {
+	if b.Dialect.Rebind != nil {
+		return b.Dialect.Rebind(query)
 	}
 	return query
 }
 
-func (s *SQLStore) retry(ctx context.Context, fn func() error) error {
-	if s.Backend.Retry != nil {
-		return s.Backend.Retry(ctx, fn)
+func (b *SQLBackend) retry(ctx context.Context, fn func() error) error {
+	if b.Retry != nil {
+		return b.Retry(ctx, fn)
 	}
 	return fn()
 }
@@ -94,9 +94,9 @@ func (s *SQLStore) Migrate(ctx context.Context) error {
 	return s.Class.Migrate(ctx, s.DB)
 }
 
-// Init executes each semicolon-separated DDL statement in Backend.Schema.
-func (s *SQLStore) Init(ctx context.Context) error {
-	for _, statement := range strings.Split(s.Backend.Schema, ";") {
+// Init executes each semicolon-separated DDL statement in Schema.
+func (b *SQLBackend) Init(ctx context.Context, s *SQLStore) error {
+	for _, statement := range strings.Split(b.Schema, ";") {
 		if strings.TrimSpace(statement) == "" {
 			continue
 		}
@@ -108,22 +108,22 @@ func (s *SQLStore) Init(ctx context.Context) error {
 }
 
 // Put persists an immutable record atomically, retrying transient conflicts.
-func (s *SQLStore) Put(ctx context.Context, record artifact.Record) error {
-	return s.retry(ctx, func() error {
-		return sqlclass.InTx(ctx, s.DB, s.Backend.WriteTxOpts, func(tx *sql.Tx) error { return s.PutTx(ctx, tx, record) })
+func (b *SQLBackend) Put(ctx context.Context, s *SQLStore, record artifact.Record) error {
+	return b.retry(ctx, func() error {
+		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return b.PutTx(ctx, s, tx, record) })
 	})
 }
 
 // PutTx joins a caller-owned *sql.Tx.
-func (s *SQLStore) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) error {
+func (b *SQLBackend) PutTx(ctx context.Context, s *SQLStore, tx *sql.Tx, record artifact.Record) error {
 	if tx == nil {
 		return artifact.ErrInvalid
 	}
-	return s.PutOn(ctx, tx, record)
+	return b.PutOn(ctx, s, tx, record)
 }
 
 // PutOn persists a record on any handle inside a caller-owned transaction.
-func (s *SQLStore) PutOn(ctx context.Context, tx artifact.SQLHandle, record artifact.Record) error {
+func (b *SQLBackend) PutOn(ctx context.Context, s *SQLStore, tx artifact.SQLHandle, record artifact.Record) error {
 	if tx == nil {
 		return artifact.ErrInvalid
 	}
@@ -131,8 +131,8 @@ func (s *SQLStore) PutOn(ctx context.Context, tx artifact.SQLHandle, record arti
 	if err != nil {
 		return err
 	}
-	if s.Backend.BeforePut != nil {
-		if err := s.Backend.BeforePut(ctx, tx, s.Namespace); err != nil {
+	if b.BeforePut != nil {
+		if err := b.BeforePut(ctx, tx, s.Namespace); err != nil {
 			return err
 		}
 	}
@@ -144,9 +144,8 @@ func (s *SQLStore) PutOn(ctx context.Context, tx artifact.SQLHandle, record arti
 	if err != nil {
 		return err
 	}
-	b := s.Backend
-	capSQL := s.rebind(`INSERT INTO capsule_store_capsules
-		(namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256` + column + b.CreatedCol + `) VALUES(?,?,?,?,?` + value + b.CreatedVal + `)` + b.InsertCapEnd)
+	capSQL := b.rebind("INSERT INTO capsule_store_capsules\n\t\t(namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256" +
+		column + b.CreatedCol + ") VALUES(?,?,?,?,?" + value + b.CreatedVal + ")" + b.InsertCapEnd)
 	res, err := tx.ExecContext(ctx, capSQL, append([]any{s.Namespace, record.CapsuleID, record.Capsule, record.ProducerEnvelope, hash}, args...)...)
 	dup := false
 	if b.IsDuplicate != nil {
@@ -167,14 +166,14 @@ func (s *SQLStore) PutOn(ctx context.Context, tx artifact.SQLHandle, record arti
 		dup = inserted == 0
 	}
 	if dup {
-		old, oldHash, readErr := s.Read(ctx, tx, record.CapsuleID, b.DupLock)
+		old, oldHash, readErr := b.Read(ctx, s, tx, record.CapsuleID, b.DupLock)
 		if readErr != nil {
 			return readErr
 		}
 		return sqlclass.CheckDuplicate(old, oldHash, hash)
 	}
-	artSQL := s.rebind(`INSERT INTO capsule_store_artifacts
-		(namespace,capsule_id,name,digest_field,content_bytes,content_sha256,retention_state` + b.CreatedCol + `) VALUES(?,?,?,?,?,?,?` + b.CreatedVal + `)`)
+	artSQL := b.rebind("INSERT INTO capsule_store_artifacts\n\t\t\t(namespace,capsule_id,name,digest_field,content_bytes,content_sha256,retention_state" +
+		b.CreatedCol + ") VALUES(?,?,?,?,?,?,?" + b.CreatedVal + ")")
 	for _, a := range record.Artifacts {
 		if _, err := tx.ExecContext(ctx, artSQL,
 			s.Namespace, record.CapsuleID, a.Name, string(a.Binding), a.Content, a.ContentSHA256, string(a.State)); err != nil {
@@ -185,14 +184,14 @@ func (s *SQLStore) PutOn(ctx context.Context, tx artifact.SQLHandle, record arti
 }
 
 // Get loads and verifies one record inside a snapshot transaction.
-func (s *SQLStore) Get(ctx context.Context, id string) (artifact.Record, error) {
+func (b *SQLBackend) Get(ctx context.Context, s *SQLStore, id string) (artifact.Record, error) {
 	if !IsHexID(id) {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
 	var record artifact.Record
-	err := sqlclass.InTx(ctx, s.DB, s.Backend.ReadTxOpts, func(tx *sql.Tx) error {
+	err := sqlclass.InTx(ctx, s.DB, b.ReadTxOpts, func(tx *sql.Tx) error {
 		var readErr error
-		record, _, readErr = s.Read(ctx, tx, id, "")
+		record, _, readErr = b.Read(ctx, s, tx, id, "")
 		return readErr
 	})
 	if err != nil {
@@ -202,20 +201,20 @@ func (s *SQLStore) Get(ctx context.Context, id string) (artifact.Record, error) 
 }
 
 // GetTx reads one record inside a caller-owned transaction.
-func (s *SQLStore) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (artifact.Record, error) {
+func (b *SQLBackend) GetTx(ctx context.Context, s *SQLStore, tx *sql.Tx, id string, lock bool) (artifact.Record, error) {
 	if tx == nil {
 		return artifact.Record{}, artifact.ErrInvalid
 	}
 	clause := ""
 	if lock {
-		clause = s.Backend.GetTxLock
+		clause = b.GetTxLock
 	}
-	record, _, err := s.Read(ctx, tx, id, clause)
+	record, _, err := b.Read(ctx, s, tx, id, clause)
 	return record, err
 }
 
 // Read loads and verifies one record and its storage checksum on tx.
-func (s *SQLStore) Read(ctx context.Context, tx artifact.SQLHandle, id, lock string) (_ artifact.Record, _ string, err error) {
+func (b *SQLBackend) Read(ctx context.Context, s *SQLStore, tx artifact.SQLHandle, id, lock string) (_ artifact.Record, _ string, err error) {
 	if !IsHexID(id) {
 		return artifact.Record{}, "", artifact.ErrInvalid
 	}
@@ -225,8 +224,8 @@ func (s *SQLStore) Read(ctx context.Context, tx artifact.SQLHandle, id, lock str
 	if err != nil {
 		return artifact.Record{}, "", err
 	}
-	capQ := s.rebind(`SELECT capsule_bytes,producer_envelope,record_sha256,`+column+` FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`) + lock
-	if s.Backend.DynamicTypes {
+	capQ := b.rebind(`SELECT capsule_bytes,producer_envelope,record_sha256,`+column+` FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`) + lock
+	if b.DynamicTypes {
 		var class any
 		err = tx.QueryRowContext(ctx, capQ, s.Namespace, id).Scan(&record.Capsule, &record.ProducerEnvelope, &expected, &class)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -252,7 +251,7 @@ func (s *SQLStore) Read(ctx context.Context, tx artifact.SQLHandle, id, lock str
 		}
 		record.Class = artifact.StoredClass(class)
 	}
-	artQ := s.rebind(`SELECT name,digest_field,content_bytes,content_sha256,retention_state FROM capsule_store_artifacts WHERE namespace=? AND capsule_id=? ORDER BY name`) + lock
+	artQ := b.rebind(`SELECT name,digest_field,content_bytes,content_sha256,retention_state FROM capsule_store_artifacts WHERE namespace=? AND capsule_id=? ORDER BY name`) + lock
 	rows, err := tx.QueryContext(ctx, artQ, s.Namespace, id)
 	if err != nil {
 		return artifact.Record{}, "", err
@@ -260,15 +259,15 @@ func (s *SQLStore) Read(ctx context.Context, tx artifact.SQLHandle, id, lock str
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	for rows.Next() {
 		var a artifact.Artifact
-		if s.Backend.DynamicTypes {
+		if b.DynamicTypes {
 			var content any
 			if err := rows.Scan(&a.Name, &a.Binding, &content, &a.ContentSHA256, &a.State); err != nil {
 				return artifact.Record{}, "", err
 			}
 			// The driver reports a zero-length BLOB as a nil []byte; only SQL NULL
 			// means absent content. A zero-length original is present.
-			if b, ok := content.([]byte); ok {
-				a.Content = append([]byte{}, b...)
+			if raw, ok := content.([]byte); ok {
+				a.Content = append([]byte{}, raw...)
 			} else if content != nil {
 				return artifact.Record{}, "", fmt.Errorf("%w: content_bytes is not a BLOB", artifact.ErrCorrupt)
 			}
@@ -294,55 +293,54 @@ func (s *SQLStore) Read(ctx context.Context, tx artifact.SQLHandle, id, lock str
 }
 
 // Purge deletes business originals while keeping Capsule/envelope and tombstones.
-func (s *SQLStore) Purge(ctx context.Context, id string) error {
+func (b *SQLBackend) Purge(ctx context.Context, s *SQLStore, id string) error {
 	if !IsHexID(id) {
 		return artifact.ErrInvalid
 	}
-	b := s.Backend
 	return sqlclass.InTx(ctx, s.DB, nil, func(tx *sql.Tx) error {
 		var exists string
-		err := tx.QueryRowContext(ctx, s.rebind(`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`)+b.PurgeLock, s.Namespace, id).Scan(&exists)
+		err := tx.QueryRowContext(ctx, b.rebind(`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`)+b.PurgeLock, s.Namespace, id).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return artifact.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, s.rebind(`UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=`+b.PurgeNow+` WHERE namespace=? AND capsule_id=? AND retention_state='present'`), s.Namespace, id)
+		_, err = tx.ExecContext(ctx, b.PurgeSQL, s.Namespace, id)
 		return err
 	})
 }
 
 // InitIndex provisions tables and declares index paths for the namespace.
-func (s *SQLStore) InitIndex(ctx context.Context, paths []string) error {
+func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string) error {
 	if _, err := NormalizePaths(paths); err != nil {
 		return err
 	}
-	if err := s.Init(ctx); err != nil {
+	if err := b.Init(ctx, s); err != nil {
 		return err
 	}
-	return s.retry(ctx, func() error {
-		return sqlclass.InTx(ctx, s.DB, s.Backend.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Declare(ctx, tx, paths) })
+	return b.retry(ctx, func() error {
+		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Declare(ctx, tx, paths) })
 	})
 }
 
 // Reindex replaces declared paths and rebuilds the namespace's index.
-func (s *SQLStore) Reindex(ctx context.Context, paths []string) error {
+func (b *SQLBackend) Reindex(ctx context.Context, s *SQLStore, paths []string) error {
 	if _, err := NormalizePaths(paths); err != nil {
 		return err
 	}
-	if err := s.Init(ctx); err != nil {
+	if err := b.Init(ctx, s); err != nil {
 		return err
 	}
-	return s.retry(ctx, func() error {
-		return sqlclass.InTx(ctx, s.DB, s.Backend.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Reindex(ctx, tx, paths) })
+	return b.retry(ctx, func() error {
+		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Reindex(ctx, tx, paths) })
 	})
 }
 
 // Find returns one page of matching IDs in admission order.
-func (s *SQLStore) Find(ctx context.Context, q artifact.Query) (artifact.Page, error) {
+func (b *SQLBackend) Find(ctx context.Context, s *SQLStore, q artifact.Query) (artifact.Page, error) {
 	var page artifact.Page
-	err := sqlclass.InTx(ctx, s.DB, s.Backend.ReadTxOpts, func(tx *sql.Tx) error {
+	err := sqlclass.InTx(ctx, s.DB, b.ReadTxOpts, func(tx *sql.Tx) error {
 		var findErr error
 		page, findErr = s.Lookup.Find(ctx, tx, q)
 		return findErr

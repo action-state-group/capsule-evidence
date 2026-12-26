@@ -62,11 +62,12 @@ var backend = index.SQLBackend{
 	BeforePut:   func(ctx context.Context, tx artifact.SQLHandle, ns string) error { return lockIndex(ctx, tx, ns, true) },
 	// A failed statement aborts a PostgreSQL transaction, so a duplicate is
 	// detected with ON CONFLICT DO NOTHING rather than by catching the error.
-	InsertCapEnd: ` ON CONFLICT (namespace,capsule_id) DO NOTHING`,
+	InsertCapEnd: "\n\t\tON CONFLICT (namespace,capsule_id) DO NOTHING",
 	DupLock:      ` FOR UPDATE`,
 	GetTxLock:    ` FOR UPDATE`,
 	PurgeLock:    ` FOR UPDATE`,
-	PurgeNow:     `now()`,
+	PurgeSQL: "UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=now()\n" +
+		"\t\tWHERE namespace=$1 AND capsule_id=$2 AND retention_state='present'",
 }
 
 // rebind rewrites "?" placeholders to $1, $2, ... None of this package's
@@ -93,13 +94,20 @@ var (
 // Store is an application-importable SDK, independent of CLI profiles and CLL
 // log IDs. The caller owns the DB pool, credentials, TLS, and trusted keys.
 type Store struct {
-	core *index.SQLStore
+	core index.SQLStore
+}
+
+func (s *Store) ptr() *index.SQLStore {
+	if s == nil {
+		return nil
+	}
+	return &s.core
 }
 
 // New does not connect, migrate schema, or start background workers.
 // A namespace isolates an artifact collection; it must not implicitly be a log ID.
 func New(db *sql.DB, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (*Store, error) {
-	core, err := index.NewSQLStore(db, namespace, trusted, backend, opts...)
+	core, err := backend.New(db, namespace, trusted, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +210,7 @@ func (s *Store) declare(ctx context.Context, run func(*sql.Tx) error) error {
 
 // Put persists an immutable record atomically, accepting byte-identical retries.
 func (s *Store) Put(ctx context.Context, record artifact.Record) (err error) {
-	return s.core.Put(ctx, record)
+	return backend.Put(ctx, s.ptr(), record)
 }
 
 // PutTx joins a caller-owned transaction on this store's database. The caller
@@ -210,19 +218,19 @@ func (s *Store) Put(ctx context.Context, record artifact.Record) (err error) {
 // hides partial work with a nested transaction. This lets Alchemy atomically
 // finalize originals, advance a session head, and queue CLL delivery.
 func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) error {
-	return s.core.PutTx(ctx, tx, record)
+	return backend.PutTx(ctx, s.ptr(), tx, record)
 }
 
 // Get loads a coherent snapshot and verifies authenticity and original digests.
 // Missing rows return artifact.ErrNotFound, never an invented retention status.
 func (s *Store) Get(ctx context.Context, id string) (_ artifact.Record, err error) {
-	return s.core.Get(ctx, id)
+	return backend.Get(ctx, s.ptr(), id)
 }
 
 // GetTx reads within a caller transaction. lock serializes this read with
 // PutTx/Purge via the Capsule parent row when finalization requires it.
 func (s *Store) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (artifact.Record, error) {
-	return s.core.GetTx(ctx, tx, id, lock)
+	return backend.GetTx(ctx, s.ptr(), tx, id, lock)
 }
 
 // Purge deletes business originals, retaining the exact Capsule/envelope,
@@ -231,7 +239,9 @@ func (s *Store) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (ar
 // Erasure requires only namespace-scoped existence, not integrity or signer
 // verification: damaged records must not prevent retention enforcement. Get
 // continues to fail closed; purging does not repair a corrupt record.
-func (s *Store) Purge(ctx context.Context, id string) (err error) { return s.core.Purge(ctx, id) }
+func (s *Store) Purge(ctx context.Context, id string) (err error) {
+	return backend.Purge(ctx, s.ptr(), id)
+}
 
 // lockIndex orders writes against index declaration for this namespace with a
 // transaction-scoped advisory lock: PutTx holds it shared from before its insert
@@ -289,5 +299,5 @@ func (s *Store) Reindex(ctx context.Context, paths []string) error {
 
 // Find returns one page of IDs matching q in admission order.
 func (s *Store) Find(ctx context.Context, q artifact.Query) (page artifact.Page, err error) {
-	return s.core.Find(ctx, q)
+	return backend.Find(ctx, s.ptr(), q)
 }

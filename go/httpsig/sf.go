@@ -116,7 +116,7 @@ func ParseDictionary(s string) ([]Member, error) {
 			}
 			m.Item = &Item{Val: true, Params: params}
 		}
-		out, idx = upsertKeyed(out, idx, key, m, func(x Member) string { return x.Key })
+		out, idx = upsertKeyed(out, idx, key, m, func(x Member) string { return x.Key }, func(dst *Member) { *dst = m })
 		p.skipOWS()
 		if p.eof() {
 			break
@@ -193,16 +193,16 @@ func (p *sfParser) params() ([]Param, error) {
 				return nil, err
 			}
 		}
-		out, idx = upsertKeyed(out, idx, k, Param{Key: k, Val: v}, func(x Param) string { return x.Key })
+		out, idx = upsertKeyed(out, idx, k, Param{Key: k, Val: v}, func(x Param) string { return x.Key }, func(dst *Param) { dst.Val = v })
 	}
 	return out, nil
 }
 
-func upsertKeyed[T any](out []T, idx map[string]int, key string, elem T, keyOf func(T) string) ([]T, map[string]int) {
+func upsertKeyed[T any](out []T, idx map[string]int, key string, elem T, keyOf func(T) string, update func(*T)) ([]T, map[string]int) {
 	if idx == nil {
 		for j := range out {
 			if keyOf(out[j]) == key {
-				out[j] = elem
+				update(&out[j])
 				return out, nil
 			}
 		}
@@ -216,7 +216,7 @@ func upsertKeyed[T any](out []T, idx map[string]int, key string, elem T, keyOf f
 		return out, idx
 	}
 	if j, ok := idx[key]; ok {
-		out[j] = elem
+		update(&out[j])
 		return out, idx
 	}
 	idx[key] = len(out)

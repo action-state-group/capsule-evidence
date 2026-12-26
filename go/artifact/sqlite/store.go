@@ -37,11 +37,11 @@ var backend = index.SQLBackend{
 		}
 	},
 	IsDuplicate: func(err error) bool {
-		se, ok := errors.AsType[*modernsqlite.Error](err)
-		return ok && se.Code()&0xff == 19 // SQLITE_CONSTRAINT
+		var se *modernsqlite.Error
+		return errors.As(err, &se) && se.Code()&0xff == 19 // SQLITE_CONSTRAINT
 	},
 	DynamicTypes: true,
-	PurgeNow:     `strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+	PurgeSQL:     `UPDATE capsule_store_artifacts SET content_bytes=NULL, retention_state='purged', purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE namespace=? AND capsule_id=? AND retention_state='present'`,
 }
 
 var (
@@ -53,8 +53,15 @@ var (
 // log IDs. The caller owns the DB pool (single writer), and trusted keys. The
 // same database file may also hold a cll-go SQLite log in separate tables.
 type Store struct {
-	core   *index.SQLStore
+	core   index.SQLStore
 	lookup *index.SQL // aliased to core.Lookup for rollback_test.go
+}
+
+func (s *Store) ptr() *index.SQLStore {
+	if s == nil {
+		return nil
+	}
+	return &s.core
 }
 
 // New does not connect, migrate schema, or start background workers. The caller
@@ -62,7 +69,7 @@ type Store struct {
 // open connection so writes serialize. A namespace isolates an artifact
 // collection; it must not implicitly be a log ID.
 func New(db *sql.DB, namespace string, trusted []ed25519.PublicKey, opts ...artifact.Option) (*Store, error) {
-	core, err := index.NewSQLStore(db, namespace, trusted, backend, opts...)
+	core, err := backend.New(db, namespace, trusted, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -80,19 +87,19 @@ func (s *Store) Namespace() string { return s.core.Namespace }
 // Init creates v1 tables. Run explicitly during provisioning. No existing table
 // or application data is altered. Future schema upgrades require versioned
 // migrations.
-func (s *Store) Init(ctx context.Context) error { return s.core.Init(ctx) }
+func (s *Store) Init(ctx context.Context) error { return backend.Init(ctx, s.ptr()) }
 
 // Put persists an immutable record atomically, accepting byte-identical retries.
 // The single open connection with busy_timeout serializes writers, so no
 // SQLITE_BUSY retry loop is needed.
 func (s *Store) Put(ctx context.Context, record artifact.Record) (err error) {
-	return s.core.Put(ctx, record)
+	return backend.Put(ctx, s.ptr(), record)
 }
 
 // PutTx joins a caller-owned transaction on this store's database. The caller
 // MUST roll back the whole transaction on error; this method never commits.
 func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) error {
-	return s.core.PutTx(ctx, tx, record)
+	return backend.PutTx(ctx, s.ptr(), tx, record)
 }
 
 // PutOn is PutTx on any handle inside a caller-owned transaction on this
@@ -100,40 +107,42 @@ func (s *Store) PutTx(ctx context.Context, tx *sql.Tx, record artifact.Record) e
 // so the record and a log entry commit together. The same rules apply: it
 // never commits, and on any error the caller rolls the whole transaction back.
 func (s *Store) PutOn(ctx context.Context, tx artifact.SQLHandle, record artifact.Record) error {
-	return s.core.PutOn(ctx, tx, record)
+	return backend.PutOn(ctx, s.ptr(), tx, record)
 }
 
 // Get loads a coherent snapshot and verifies authenticity and original digests.
 // Missing rows return artifact.ErrNotFound, never an invented retention status.
 func (s *Store) Get(ctx context.Context, id string) (_ artifact.Record, err error) {
-	return s.core.Get(ctx, id)
+	return backend.Get(ctx, s.ptr(), id)
 }
 
 // GetTx reads within a caller transaction. lock is accepted for the shared
 // artifact.TxStore signature and changes nothing here: SQLite serializes
 // writers, so the read is already consistent with PutTx/Purge.
 func (s *Store) GetTx(ctx context.Context, tx *sql.Tx, id string, lock bool) (artifact.Record, error) {
-	return s.core.GetTx(ctx, tx, id, lock)
+	return backend.GetTx(ctx, s.ptr(), tx, id, lock)
 }
 
 // Purge deletes business originals, retaining the exact Capsule/envelope,
 // inventory and tombstones. It does not remove CLL entries. Erasure requires
 // only namespace-scoped existence, not integrity or signer verification.
-func (s *Store) Purge(ctx context.Context, id string) (err error) { return s.core.Purge(ctx, id) }
+func (s *Store) Purge(ctx context.Context, id string) (err error) {
+	return backend.Purge(ctx, s.ptr(), id)
+}
 
 // InitIndex provisions the tables as Init does, then declares paths for the
 // namespace and indexes its stored records. The same set again does nothing; a
 // different set is artifact.ErrConflict.
 func (s *Store) InitIndex(ctx context.Context, paths []string) error {
-	return s.core.InitIndex(ctx, paths)
+	return backend.InitIndex(ctx, s.ptr(), paths)
 }
 
 // Reindex replaces the namespace's declared paths and rebuilds its index.
 func (s *Store) Reindex(ctx context.Context, paths []string) error {
-	return s.core.Reindex(ctx, paths)
+	return backend.Reindex(ctx, s.ptr(), paths)
 }
 
 // Find returns one page of IDs matching q in admission order.
 func (s *Store) Find(ctx context.Context, q artifact.Query) (page artifact.Page, err error) {
-	return s.core.Find(ctx, q)
+	return backend.Find(ctx, s.ptr(), q)
 }
