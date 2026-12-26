@@ -403,6 +403,14 @@ file itself, and get their yes to sending it; list what it opens with:
 ```sh
 jq '.disclosures' BUNDLE.json
 ```
+
+When the log, or the log its checkpoints are recorded in, is in the newer
+`mmr-profile-01` format, as on a new `--log store` profile, `disclose` and
+`bundle` print on stderr that readers older than capsulectl v0.1.27 or
+actionstate v0.47.0 will call the file invalid although it is not. With `--out`,
+stdout also carries that line as `reader_notice`. Tell the person who gets the
+file to update first.
+
  `--suppress agent_input` or `--suppress agent_output`
 withholds that member from all of them. To leave out one record's originals, pass its Capsule ID with
 `--payloads selected --withhold-payload CAPSULE_ID` (repeat the flag for more records): that record verifies

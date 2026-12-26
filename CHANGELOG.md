@@ -47,6 +47,8 @@ A log that capsulectl keeps itself (`--log cll`, SQLite and MySQL included) star
 
 A profile that answers the new requests (`--log store`) writes its log in the new format. capsulectl v0.1.26 or earlier and actionstate v0.45.0 or earlier call such a file invalid. The file is not invalid: update to capsulectl v0.1.27 or actionstate v0.47.0 or later to read it.
 
+`bundle` and `disclose` now say this on stderr when they write such a file, and with `--out` also on stdout, as `reader_notice` in a result object. For a file from an older-format log nothing is printed, as before.
+
 ### Changed (capsulectl): a request or a History of another profile version is refused with what to do
 
 `capsulectl http ask` and the mailbox commands said only "profile is not supported". They now name the request's profile and the ones supported, and say to update capsulectl for a later version or to write the request again for an earlier one. `capsulectl request` says to leave `profile` out. For a History, a stapled card or a commitment made under an older version, `verify --history` and `commitment find` now also name the last release that reads it, capsulectl v0.1.27. ([#1234](https://github.com/action-state-group/capsule-evidence/issues/1234))

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -876,6 +877,14 @@ func bundleCommands() []*cobra.Command {
 				_, err = fmt.Fprintln(c.OutOrStdout(), strings.TrimRight(base, "#")+"#"+fragment)
 				return err
 			}
+			// Said once, as soon as anything is written, also when a later part
+			// of the command fails.
+			notice := OlderReaderNotice(value)
+			sayNotice := sync.OnceFunc(func() {
+				if notice != "" {
+					fmt.Fprintln(c.ErrOrStderr(), notice)
+				}
+			})
 			if htmlPath != "" && pageErr == nil {
 				// One self-contained page: the bundle embedded and
 				// capsule-viewer's page runtime (pageruntime), with
@@ -890,6 +899,7 @@ func bundleCommands() []*cobra.Command {
 				if err = AtomicFile(htmlPath, []byte(page), false); err != nil {
 					return existingOutput("--html", htmlPath, "", recorded, err)
 				}
+				sayNotice()
 			}
 			if encoded == nil {
 				if encoded, err = json.Marshal(value); err != nil {
@@ -902,9 +912,18 @@ func bundleCommands() []*cobra.Command {
 				if htmlPath != "" && pageErr == nil {
 					page = htmlPath
 				}
-				return errors.Join(existingOutput("--out", out, page, recorded, AtomicFile(out, encoded, false)), pageErr)
+				if err = AtomicFile(out, encoded, false); err != nil {
+					return errors.Join(existingOutput("--out", out, page, recorded, err), pageErr)
+				}
+				sayNotice()
+				if pageErr != nil || notice == "" {
+					return pageErr
+				}
+				return Output(c, map[string]any{"reader_notice": notice})
 			}
-			_, err = c.OutOrStdout().Write(append(encoded, '\n'))
+			if _, err = c.OutOrStdout().Write(append(encoded, '\n')); err == nil {
+				sayNotice()
+			}
 			return errors.Join(err, pageErr)
 		}}
 		command.Flags().String("root", "", "Root Capsule ID")
