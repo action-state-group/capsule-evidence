@@ -687,7 +687,6 @@ func queryRowsJoin[T any](rows *sql.Rows, err error, scan func(*sql.Rows) (T, er
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []T
 	for rows.Next() {
 		v, err := scan(rows)
@@ -711,9 +710,9 @@ func forEachRowClosed(rows *sql.Rows, err error, scan func(*sql.Rows) error) err
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		if err := scan(rows); err != nil {
+			_ = rows.Close()
 			return err
 		}
 	}

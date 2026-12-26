@@ -548,7 +548,6 @@ func withTxJoin(ctx context.Context, db *sql.DB, f func(*sql.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
 	if err := f(tx); err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
