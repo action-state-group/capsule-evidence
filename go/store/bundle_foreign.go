@@ -14,7 +14,6 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
-	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 )
 
 // ForeignRecord is one record of a book log another key signed and
@@ -117,7 +116,7 @@ func ForeignBundleWithKeys(ctx context.Context, checkpoint []byte, records []For
 	if len(payloads) > 0 {
 		opts.Extensions = map[string]any{ExtensionPayloads: payloads}
 	}
-	built, err := aacbundle.BuildEvidenceBundle(ctx, foreignProofSource{snapshot: snapshot, records: stored}, opts)
+	built, err := aacbundle.BuildEvidenceBundle(ctx, foreignProofSource{bookProofSource: bookProofSource{snapshot: snapshot}, records: stored}, opts)
 	var refused *aacbundle.BuildError
 	if errors.As(err, &refused) {
 		return nil, fmt.Errorf("%w: %v%s", ErrInvalid, refused, missingKey(leaves, records, candidateKeys))
@@ -173,33 +172,11 @@ func snapshotOfLeaves(at Checkpoint, leaves [][]byte) (*proofSnapshot, error) {
 // foreignProofSource is a held log at one checkpoint as
 // agent-action-capsule's producer reads it, as bookProofSource is a book's.
 type foreignProofSource struct {
-	snapshot *proofSnapshot
-	records  map[string]aacbundle.StoredRecord
-}
-
-func (s foreignProofSource) Checkpoint(ctx context.Context) ([]byte, error) {
-	return bookProofSource{snapshot: s.snapshot}.Checkpoint(ctx)
-}
-
-// LeafFormat has the producer name the log's leaf in the certificate (Bundle
-// -05).
-func (s foreignProofSource) LeafFormat(context.Context) (mmr.LeafFormat, error) {
-	return s.snapshot.logFormat()
-}
-
-func (s foreignProofSource) Leaves(ctx context.Context) ([][]byte, error) {
-	return bookProofSource{snapshot: s.snapshot}.Leaves(ctx)
+	bookProofSource
+	records map[string]aacbundle.StoredRecord
 }
 
 func (s foreignProofSource) Record(_ context.Context, capsuleID string) (aacbundle.StoredRecord, bool, error) {
 	r, ok := s.records[capsuleID]
 	return r, ok, nil
-}
-
-func (s foreignProofSource) InclusionProof(_ context.Context, seq uint64) (aacbundle.InclusionProof, error) {
-	return s.snapshot.inclusionProof(seq)
-}
-
-func (s foreignProofSource) RangeProof(_ context.Context, firstSeq uint64) (aacbundle.RangeProof, error) {
-	return s.snapshot.rangeProof(firstSeq)
 }

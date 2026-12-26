@@ -4,12 +4,10 @@ package store
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -57,8 +55,6 @@ type HostChainParent struct {
 	EntryIndex     uint64          `json:"entry_index"`
 	InclusionProof json.RawMessage `json:"inclusion_proof"`
 }
-
-var hexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // HostChainFinding names why a host chain is invalid (HLW §4.1).
 type HostChainFinding string
@@ -115,12 +111,12 @@ func verifyHostChain(covered Checkpoint, chain *HostChain) (host []byte, finding
 	if chain.LogID != leafCP.LogID || chain.Size != leafCP.TreeSize {
 		return fail(hostLeafNotThisCP, "the leaf names %s at %d, the checkpoint %s at %d", chain.LogID, chain.Size, leafCP.LogID, leafCP.TreeSize)
 	}
-	if len(chain.Path) != HostDepth || !hexDigest.MatchString(chain.TickSalt) {
+	if len(chain.Path) != HostDepth || !isDigest(chain.TickSalt) {
 		return fail(hostPathMalformed, "the path holds %d hashes or the tick salt is not 64 hex digits", len(chain.Path))
 	}
 	path := make([][]byte, HostDepth)
 	for i, p := range chain.Path {
-		if !hexDigest.MatchString(p) {
+		if !isDigest(p) {
 			return fail(hostPathMalformed, "path[%d] is not 64 lowercase hex digits", i)
 		}
 		path[i], _ = hex.DecodeString(p)
@@ -136,8 +132,7 @@ func verifyHostChain(covered Checkpoint, chain *HostChain) (host []byte, finding
 	if chain.Parent.LogID != hostCP.LogID {
 		return fail(hostParentLogID, "parent.log_id %s is not the host checkpoint's %s", chain.Parent.LogID, hostCP.LogID)
 	}
-	sum := sha256.Sum256(leafStatement)
-	leaf, err := cadenceLeaf(leafCP.LogID, leafCP.TreeSize, hex.EncodeToString(sum[:]), chain.Salt)
+	leaf, err := cadenceLeaf(leafCP.LogID, leafCP.TreeSize, digestBytes(leafStatement), chain.Salt)
 	if err != nil {
 		return fail(hostMalformed, "%v", err)
 	}
@@ -148,6 +143,18 @@ func verifyHostChain(covered Checkpoint, chain *HostChain) (host []byte, finding
 	return hostRaw, "", ""
 }
 
+func decodeRecordIDs(values []string) ([][]byte, error) {
+	out := make([][]byte, len(values))
+	for i, v := range values {
+		b, err := decodeRecordID(v)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = b
+	}
+	return out, nil
+}
+
 // verifyInclusionJSON checks a CLL MMR inclusion proof of value at the
 // zero-based leaf index under cp.
 func verifyInclusionJSON(cp Checkpoint, index uint64, value []byte, proof json.RawMessage) bool {
@@ -155,22 +162,11 @@ func verifyInclusionJSON(cp Checkpoint, index uint64, value []byte, proof json.R
 	if json.Unmarshal(proof, &wire) != nil || wire.Size != cp.TreeSize || wire.LeafIndex != index {
 		return false
 	}
-	decode := func(values []string) ([][]byte, bool) {
-		out := make([][]byte, len(values))
-		for i, v := range values {
-			b, err := decodeRecordID(v)
-			if err != nil {
-				return nil, false
-			}
-			out[i] = b
-		}
-		return out, true
-	}
-	w, ok1 := decode(wire.Witness)
-	l, ok2 := decode(wire.PeaksLeft)
-	r, ok3 := decode(wire.PeaksRight)
-	root, err := decodeRecordID(cp.Root)
-	if !ok1 || !ok2 || !ok3 || err != nil {
+	w, err1 := decodeRecordIDs(wire.Witness)
+	l, err2 := decodeRecordIDs(wire.PeaksLeft)
+	r, err3 := decodeRecordIDs(wire.PeaksRight)
+	root, err4 := decodeRecordID(cp.Root)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 		return false
 	}
 	return verifyInclusionAnyFormat(root, cp.TreeSize, index, value, mmr.InclusionProof{V: wire.V, Kind: wire.Kind, Size: wire.Size, LeafIndex: wire.LeafIndex, Witness: w, PeaksLeft: l, PeaksRight: r})
