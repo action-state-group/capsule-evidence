@@ -4,6 +4,13 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.10 — 2026-12-26
+
+For a user of `capsule-evidence-store` 0.0.9.
+
+- Requires `agent-action-capsule` 0.27 (`>=0.27.0,<0.28`) and `checkpointed-local-log` 0.21 (`>=0.21.0,<0.22`). 0.0.9 cannot be installed beside `agent-action-capsule` 0.27.
+- A request whose `profile` is the empty string is no longer told that it names no profile: it gets the detail any unsupported identifier gets (on a book on an older log, only the older-log detail). Only the unsigned `detail` text changes. (#1313)
+
 ## 0.0.9 — 2026-12-25
 
 For a user of `capsule-evidence-store` 0.0.8. The details are in the repository's `CHANGELOG.md`, 0.26.0.
