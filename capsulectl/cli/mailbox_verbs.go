@@ -153,11 +153,12 @@ func NextAfterRefusing(request []byte, media, detail string) string {
 }
 
 // NextAfterRefusal is what to do when the other side refused this side's
-// request because of its profile version, or "". Nothing signs detail, so the
-// text says who reports it.
-func NextAfterRefusal(detail string) string {
+// request because of its profile version, or "". reason is the refusal's
+// verified reason: only request_malformed can mean the version. Nothing signs
+// detail, so the text says who reports it.
+func NextAfterRefusal(reason, detail string) string {
 	names, ok := strings.CutPrefix(detail, supportedPrefix)
-	if !ok {
+	if !ok || reason != evidencerequest.ReasonRequestMalformed {
 		return ""
 	}
 	later := false

@@ -3,11 +3,17 @@
 package cli
 
 import (
+	"context"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -96,9 +102,49 @@ func TestARefusalForTheProfileVersionSaysWhatToDo(t *testing.T) {
 		"": "",
 	} {
 		if want == "" {
-			assert.Empty(t, NextAfterRefusal(detail), detail)
+			assert.Empty(t, NextAfterRefusal(evidencerequest.ReasonRequestMalformed, detail), detail)
 		} else {
-			assert.Contains(t, NextAfterRefusal(detail), want, detail)
+			assert.Contains(t, NextAfterRefusal(evidencerequest.ReasonRequestMalformed, detail), want, detail)
 		}
 	}
+}
+
+// A refusal's detail is unsigned: on a refusal signed for another reason it
+// never leads to the advice to update.
+func TestOnlyASignedVersionRefusalSaysToUpdate(t *testing.T) {
+	r := newStoreRig(t)
+	seed, err := os.ReadFile(filepath.Join(r.dir, "signing.seed"))
+	require.NoError(t, err)
+	raw, err := hex.DecodeString(string(seed))
+	require.NoError(t, err)
+	ask := filepath.Join(r.dir, "ask")
+	require.NoError(t, os.WriteFile(ask, []byte(`{"subject":{"full_history":null},"coverage":{"min_freshness":1}}`), 0o600))
+	for reason, want := range map[string]string{
+		evidencerequest.ReasonRequestMalformed: "it has to update capsulectl and its plugins together",
+		evidencerequest.ReasonPolicyDeclined:   "",
+	} {
+		sent := r.run(t, "request", "--request", ask, "--responder", "seller", "--output", filepath.Join(r.dir, reason))
+		refusal, err := evidencerequest.Refusal{
+			RequestDigest: sent["request_digest"].(string), Reason: reason, IssuedAt: evidencerequest.ProfileTime(time.Now()), KeyID: r.public,
+		}.SignUnder(t.Context(), seedSigner(raw), evidencerequest.ProfileID)
+		require.NoError(t, err)
+		refusal.Detail = "profiles supported: evidence-interop/0, evidence-interop/1"
+		reply, err := json.Marshal(refusal)
+		require.NoError(t, err)
+		path := filepath.Join(r.dir, reason+".reply")
+		require.NoError(t, os.WriteFile(path, reply, 0o600))
+		got := r.run(t, "request", "--for", sent["record_id"].(string), "--response", path, "--responder-key", r.public, "--responder-checkpoint-key", r.public)
+		assert.Equal(t, reason, got["reason"])
+		if want == "" {
+			assert.NotContains(t, got, "next")
+			continue
+		}
+		assert.Contains(t, got["next"], want)
+	}
+}
+
+type seedSigner []byte
+
+func (s seedSigner) Sign(_ context.Context, message []byte) ([]byte, error) {
+	return ed25519.Sign(ed25519.NewKeyFromSeed(s), message), nil
 }

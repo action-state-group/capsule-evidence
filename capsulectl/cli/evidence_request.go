@@ -171,7 +171,7 @@ func checkAnswer(c *cobra.Command, s *storeLog, in EvidenceRequestInput, witness
 			return err
 		}
 		if parsed.Refusal != nil {
-			result.Detail, result.Next = parsed.Refusal.Detail, NextAfterRefusal(parsed.Refusal.Detail)
+			result.Detail, result.Next = parsed.Refusal.Detail, NextAfterRefusal(st.Reason, parsed.Refusal.Detail)
 		}
 	}
 	if err = Output(c, result); err != nil {
