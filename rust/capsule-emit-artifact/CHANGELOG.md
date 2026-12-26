@@ -6,6 +6,8 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `agent-action-capsule` 0.23.0.
+
 ## 0.0.8 — 2026-12-23
 
 Every pull request merged since 0.0.7 that changed the crate:

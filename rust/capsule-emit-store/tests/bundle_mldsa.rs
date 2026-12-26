@@ -3,7 +3,9 @@
 //! thumbprint and the bundle carries no public key. The fixture is the Go test's
 //! (`go/store/testdata/mldsa_default_bundle.json`), a throwaway key.
 
-use capsule_evidence_store::bundle::{verify_bundle, verify_bundle_with_keys};
+use capsule_evidence_store::bundle::{
+    verify_bundle, verify_bundle_with_keys, FINDING_RECORD_SIGNER_UNTRUSTED,
+};
 use serde_json::Value;
 
 fn fixture() -> (Vec<u8>, String, Vec<u8>) {
@@ -292,4 +294,62 @@ fn unsigned_and_unchecked_records_are_named_in_findings() {
     assert_eq!(signature_findings(&verified), want);
     let verified = verify_bundle_with_keys(&mldsa, &[public]).unwrap();
     assert!(signature_findings(&verified).is_empty());
+}
+
+/// `data` with its ML-DSA-65 record key in a `record-keys/v1` block.
+fn carrying_its_key(data: &[u8], public: &[u8]) -> Vec<u8> {
+    // The deterministic COSE_Key {1: 7 (AKP), 3: -49 (ML-DSA-65), -1: public}.
+    assert_eq!(public.len(), 1952);
+    let mut key = vec![0xa3, 0x01, 0x07, 0x03, 0x38, 0x30, 0x20, 0x59, 0x07, 0xa0];
+    key.extend_from_slice(public);
+    let mut tree: Value = serde_json::from_slice(data).unwrap();
+    tree["extensions"] = serde_json::json!({"record-keys/v1": {"cose_keys": [hex::encode(key)]}});
+    serde_json::to_vec(&tree).unwrap()
+}
+
+#[test]
+fn a_record_verified_only_under_a_carried_key_is_named() {
+    let (data, _, public) = fixture();
+    let carrying = carrying_its_key(&data, &public);
+    let mut wrong = public.clone();
+    wrong[0] ^= 0xff;
+    for (who, keys, trusted) in [
+        ("no key", vec![], false),
+        ("a wrong key", vec![wrong], false),
+        ("the signer's key", vec![public], true),
+    ] {
+        let verified = verify_bundle_with_keys(&carrying, &keys).unwrap();
+        let named: Vec<String> = verified
+            .findings
+            .iter()
+            .filter(|f| {
+                f.starts_with("producer_signature_")
+                    || f.starts_with(FINDING_RECORD_SIGNER_UNTRUSTED)
+            })
+            .cloned()
+            .collect();
+        let want: Vec<String> = verified
+            .records
+            .iter()
+            .filter(|_| !trusted)
+            .flat_map(|r| {
+                [
+                    format!("producer_signature_unchecked:{}", r.record_id),
+                    format!("record_signer_untrusted:{}", r.record_id),
+                ]
+            })
+            .collect();
+        assert!(!verified.records.is_empty(), "{who}");
+        assert_eq!(named, want, "{who}");
+    }
+}
+
+#[test]
+fn a_bad_signature_a_carried_key_resolves_is_refused() {
+    let (data, _, public) = fixture();
+    let flipped = carrying_its_key(&flip_record_signature(&data), &public);
+    for keys in [vec![], vec![public]] {
+        let err = verify_bundle_with_keys(&flipped, &keys).unwrap_err();
+        assert!(err.0.contains("producer_signature_invalid"), "{}", err.0);
+    }
 }
