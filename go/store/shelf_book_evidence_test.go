@@ -215,7 +215,7 @@ func TestBookEvidenceFirstRowError(t *testing.T) {
 	db := faultDB(t, sqliteStoreSchema, func(c driver.Conn) driver.Conn { return firstRowConn{c, &failed} })
 	c := Cadence{shelf: &Shelf{db: db}}
 	got, err := c.BookEvidence(t.Context(), "b", 1)
-	require.NoError(t, err)
 	require.True(t, failed, "the injected row error fired")
-	assert.Equal(t, BookEvidence{BookID: "b", Facts: []BookFactEvidence{}, Consistency: []HandoverConsistency{}}, got)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, BookEvidence{}, got)
 }

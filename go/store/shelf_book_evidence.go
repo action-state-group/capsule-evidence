@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	aacwitness "github.com/action-state-group/agent-action-capsule/go/witness"
@@ -78,7 +79,7 @@ func (c *Cadence) BookEvidence(ctx context.Context, bookID string, n uint64) (Bo
 		}
 		facts = append(facts, f)
 	}
-	if err := rows.Close(); err != nil {
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return BookEvidence{}, err
 	}
 	out := BookEvidence{BookID: bookID, Facts: []BookFactEvidence{}, Consistency: []HandoverConsistency{}}
