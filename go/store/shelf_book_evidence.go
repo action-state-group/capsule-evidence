@@ -4,8 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -192,8 +190,7 @@ func VerifyBookEvidence(e BookEvidence, checkpointKey, shelfLogID string, witnes
 		if err := canonicalDocument(fe.LinkOpening.Value, &link); err != nil {
 			return bad("fact %d's link value: %v", i+1, err)
 		}
-		sum := sha256.Sum256(fe.Proof.BookCheckpoint)
-		statements[hex.EncodeToString(sum[:])] = v.BookCheckpoint
+		statements[digestBytes(fe.Proof.BookCheckpoint)] = v.BookCheckpoint
 		if prev == nil {
 			if f.PrevFactSize != 0 {
 				return bad("the first fact names a previous size")

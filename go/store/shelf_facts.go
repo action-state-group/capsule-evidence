@@ -116,8 +116,7 @@ func commit(salt []byte, value any) (string, FactOpening, error) {
 	if err != nil {
 		return "", FactOpening{}, err
 	}
-	sum := sha256.Sum256(append(append([]byte{}, salt...), jcs...))
-	return hex.EncodeToString(sum[:]), FactOpening{Salt: hex.EncodeToString(salt), Value: jcs}, nil
+	return digestBytes(append(append([]byte{}, salt...), jcs...)), FactOpening{Salt: hex.EncodeToString(salt), Value: jcs}, nil
 }
 
 // Verify reports whether the opening recomputes commitment.
@@ -195,7 +194,6 @@ func newJournalFact(logID string, status JournalStatus, random randomSource) (Bo
 	if logID == "" || !utf8.ValidString(logID) || !isDigest(status.CheckpointSHA256) || status.Size < status.PrevFactSize {
 		return BookFact{}, FactOpening{}, FactOpening{}, fmt.Errorf("%w: a journal fact needs its log, checkpoint and sizes", ErrInvalid)
 	}
-	sum := sha256.Sum256([]byte(logID))
 	link, err := linkValue(LinkValue{})
 	if err != nil {
 		return BookFact{}, FactOpening{}, FactOpening{}, err
@@ -204,7 +202,7 @@ func newJournalFact(logID string, status JournalStatus, random randomSource) (Bo
 	if err != nil {
 		return BookFact{}, FactOpening{}, FactOpening{}, err
 	}
-	return BookFact{V: 1, Kind: FactKindJournal, Profile: ProfileNone, BookID: hex.EncodeToString(sum[:]), LogID: logID,
+	return BookFact{V: 1, Kind: FactKindJournal, Profile: ProfileNone, BookID: digestBytes([]byte(logID)), LogID: logID,
 		LinkCommitment: linkC, StatusCommitment: statusC}, linkO, statusO, nil
 }
 
@@ -364,17 +362,7 @@ func OpeningsFor(kind string, audience Audience) (link, status bool, err error) 
 	return false, false, fmt.Errorf("%w: unknown audience %q", ErrInvalid, audience)
 }
 
-func isDigest(s string) bool {
-	if len(s) != 64 {
-		return false
-	}
-	for _, c := range s {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return false
-		}
-	}
-	return true
-}
+func isDigest(s string) bool { return len(s) == 64 && lowerHex(s) }
 
 // validJSONText refuses invalid UTF-8 and an escaped surrogate that is not
 // part of a pair, which Go's decoder would silently replace with U+FFFD where
