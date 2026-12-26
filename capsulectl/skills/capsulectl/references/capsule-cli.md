@@ -339,8 +339,10 @@ capsulectl request --profile buyer --for ASK_RECORD_ID --response REPLY \
 `{"subject":{"record":"CAPSULE_ID"},"coverage":{"min_freshness":1}}`, and
 `ASK_RECORD_ID` is the `record_id` the ask printed. `--requester` is the
 identity the seller authenticated on the channel; without it only public
-subjects are answered. A request has one outcome: an answer under another
-signing key, or to another request, is refused and not recorded; a signed
+subjects are answered. A request has one outcome. An answer under another
+signing key, or to another request, is refused and is not the outcome: the log
+notes once that one arrived, the request stays open, and `--absent-until` then
+records `reply_failed_verification` instead of `recorded_absence`. A signed
 answer that fails a check, such as a wrong checkpoint key, is recorded as
 `artifact_verification_failed`, so take both keys from the source you trust
 before checking. A verified record answer prints the record as `capsule`; a
