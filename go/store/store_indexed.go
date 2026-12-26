@@ -199,11 +199,7 @@ func (s *IndexedFileStore) rebuild(path string) (result error) {
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if result != nil {
-			_ = tx.Rollback()
-		}
-	}()
+	defer func() { _ = tx.Rollback() }()
 	// The version is written last, so an interrupted rebuild is not adopted.
 	if _, err := tx.Exec(openIndexSchema + sqliteSchema); err != nil {
 		return err
@@ -264,15 +260,20 @@ func (s *IndexedFileStore) appendIndexed(file *os.File, name string, end *int64,
 		if err != nil {
 			return err
 		}
+		defer func() { _ = tx.Rollback() }()
 		if err := errors.Join(index(tx, offset, len(line)), cover(tx, name, offset, line)); err != nil {
 			return errors.Join(err, tx.Rollback())
 		}
 		return tx.Commit()
 	}
+	behind := "the open index of " + name + " is behind its journal, reopen the store"
+	// Kept if indexLine panics: the line is written and not indexed.
+	s.broken = errors.New(behind)
 	if err := indexLine(); err != nil {
-		s.broken = fmt.Errorf("the open index of %s is behind its journal, reopen the store: %w", name, err)
+		s.broken = fmt.Errorf("%s: %w", behind, err)
 		return s.broken
 	}
+	s.broken = nil
 	return nil
 }
 

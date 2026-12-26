@@ -225,14 +225,21 @@ func TestRebuildJoinsTxDone(t *testing.T) {
 	}
 }
 
-// A panic in the source that the caller recovers leaves Rebuild's transaction
-// open, so it keeps the index's only connection (#1296).
-func TestRebuildPanicKeepsTheConnection(t *testing.T) {
+// A panic in the source that the caller recovers rolls Rebuild's transaction
+// back and frees the index's only connection (#1296).
+func TestRebuildPanicReleasesTheConnection(t *testing.T) {
 	x, err := OpenSQLiteIndex("")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = x.Release() })
+	if err := x.Add(t.Context(), Record{Seq: 1, RecordID: "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := x.StateDigest(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	sentinel := errors.New("source panic")
 	func() {
 		defer func() {
@@ -242,7 +249,11 @@ func TestRebuildPanicKeepsTheConnection(t *testing.T) {
 		}()
 		_ = x.Rebuild(t.Context(), func(context.Context, func(Record) error) error { panic(sentinel) })
 	}()
-	if n := x.db.Stats().InUse; n != 1 {
+	if n := x.db.Stats().InUse; n != 0 {
 		t.Fatalf("connections in use: %d", n)
+	}
+	// Rolled back, not committed: the delete the rebuild began is undone.
+	if after, err := x.StateDigest(t.Context()); err != nil || after != before {
+		t.Fatalf("StateDigest: %v %v", after, err)
 	}
 }
