@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -211,6 +213,54 @@ func TestBundleAndDiscloseWarnAboutOlderReaders(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A file can be in place although the command fails: the notice comes on stderr
+// then too, and stdout has the failure object alone.
+func TestReaderNoticeOnALateFailure(t *testing.T) {
+	setup := func(t *testing.T) (r storeRig, root string) {
+		r = newStoreRig(t)
+		root = r.run(t, "publish", "--request", r.request)["capsule_id"].(string)
+		r.run(t, "cll", "checkpoint", "create")
+		return r, root
+	}
+	check := func(t *testing.T, r storeRig, root, out string) {
+		code, stdout, stderr := runCapsulectl(t, "bundle", "--profile", r.p.Name, "--root", root, "--out", out)
+		assert.NotEqual(t, 0, code)
+		assert.Equal(t, 1, strings.Count(stderr, readerNotice), stderr)
+		assert.FileExists(t, out)
+		assert.NotContains(t, printedErrorObject(t, stdout), "reader_notice")
+	}
+	t.Run("the directory cannot be synced", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads every directory")
+		}
+		r, root := setup(t)
+		dir := filepath.Join(r.dir, "unreadable")
+		require.NoError(t, os.Mkdir(dir, 0o300))
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		check(t, r, root, filepath.Join(dir, "b.json"))
+	})
+	t.Run("the store does not close", func(t *testing.T) {
+		r, root := setup(t)
+		backend := logBackends[LogStore]
+		logBackends[LogStore] = unclosableBackend{backend}
+		t.Cleanup(func() { logBackends[LogStore] = backend })
+		check(t, r, root, filepath.Join(r.dir, "b.json"))
+	})
+}
+
+type unclosableBackend struct{ LogBackend }
+
+func (b unclosableBackend) Open(ctx context.Context, p Profile, artifacts ArtifactStore) (OwnedLog, error) {
+	log, err := b.LogBackend.Open(ctx, p, artifacts)
+	return unclosableLog{log}, err
+}
+
+type unclosableLog struct{ OwnedLog }
+
+func (l unclosableLog) Release() error {
+	return errors.Join(l.OwnedLog.Release(), errors.New("not closed"))
 }
 
 // startLogIn cuts the first checkpoint of profile rep's log in format.

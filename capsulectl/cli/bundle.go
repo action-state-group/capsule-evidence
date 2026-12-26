@@ -16,7 +16,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -790,7 +789,14 @@ func bundleCommands() []*cobra.Command {
 			if err != nil {
 				return err
 			}
-			defer func() { err = errors.Join(err, target.Close()) }()
+			// What stdout says next to an --out file, once the store is closed:
+			// a failed command prints no result.
+			var result map[string]any
+			defer func() {
+				if err = errors.Join(err, target.Close()); err == nil && result != nil {
+					err = Output(c, result)
+				}
+			}()
 			var value map[string]interface{}
 			var encoded []byte
 			if target.Owned != nil {
@@ -880,11 +886,13 @@ func bundleCommands() []*cobra.Command {
 			// Said once, as soon as anything is written, also when a later part
 			// of the command fails.
 			notice := OlderReaderNotice(value)
-			sayNotice := sync.OnceFunc(func() {
-				if notice != "" {
+			said := notice == ""
+			sayNotice := func() {
+				if !said {
+					said = true
 					fmt.Fprintln(c.ErrOrStderr(), notice)
 				}
-			})
+			}
 			if htmlPath != "" && pageErr == nil {
 				// One self-contained page: the bundle embedded and
 				// capsule-viewer's page runtime (pageruntime), with
@@ -896,10 +904,13 @@ func bundleCommands() []*cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err = AtomicFile(htmlPath, []byte(page), false); err != nil {
+				err = AtomicFile(htmlPath, []byte(page), false)
+				if published(htmlPath, err) {
+					sayNotice()
+				}
+				if err != nil {
 					return existingOutput("--html", htmlPath, "", recorded, err)
 				}
-				sayNotice()
 			}
 			if encoded == nil {
 				if encoded, err = json.Marshal(value); err != nil {
@@ -912,14 +923,14 @@ func bundleCommands() []*cobra.Command {
 				if htmlPath != "" && pageErr == nil {
 					page = htmlPath
 				}
-				if err = AtomicFile(out, encoded, false); err != nil {
-					return errors.Join(existingOutput("--out", out, page, recorded, err), pageErr)
+				err = AtomicFile(out, encoded, false)
+				if published(out, err) {
+					sayNotice()
 				}
-				sayNotice()
-				if pageErr != nil || notice == "" {
-					return pageErr
+				if notice != "" {
+					result = map[string]any{"reader_notice": notice}
 				}
-				return Output(c, map[string]any{"reader_notice": notice})
+				return errors.Join(existingOutput("--out", out, page, recorded, err), pageErr)
 			}
 			if _, err = c.OutOrStdout().Write(append(encoded, '\n')); err == nil {
 				sayNotice()
@@ -1025,6 +1036,16 @@ func existingOutput(flag, path, page string, recorded bool, err error) error {
 		return Hint(ErrInput, fmt.Sprintf("%s %s appeared while this command ran; nothing was overwritten%s", flag, shownPath(path), onRecord))
 	}
 	return Hint(ErrInput, fmt.Sprintf("%s %s appeared while this command ran; nothing was overwritten; pass another path", flag, shownPath(path)))
+}
+
+// published reports whether AtomicFile, which returned err, wrote the new file
+// path: it can fail after that, on the directory's sync.
+func published(path string, err error) bool {
+	if link := (*os.LinkError)(nil); err == nil || errors.As(err, &link) {
+		return err == nil
+	}
+	_, missing := os.Lstat(path)
+	return missing == nil
 }
 
 // sameFile reports whether a and b name one existing file, through any alias.
