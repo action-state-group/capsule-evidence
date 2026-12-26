@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "capsule-evidence-store"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "agent-action-capsule",
  "base64 0.22.1",
