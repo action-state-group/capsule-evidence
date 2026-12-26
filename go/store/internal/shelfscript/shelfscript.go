@@ -423,7 +423,7 @@ func Hold(ctx context.Context, dir string) (release func() error, err error) {
 // append at `at` would seal, made on a copy of the file; only its row (and
 // the standing the same transaction writes) is copied back.
 func plantPending(ctx context.Context, path, bookID string, entry store.Entry, at time.Time) error {
-	return onCopy(ctx, path, func(copyPath string) error {
+	return onCopy(ctx, path, "pending-", func(copyPath string) error {
 		e, err := open(ctx, copyPath, "evidencebook shelf vectors/pending", at)
 		if err != nil {
 			return err
