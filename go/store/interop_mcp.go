@@ -113,11 +113,7 @@ type MCPOptions struct {
 // returns the message to send back. The host owns the transport and its
 // authentication.
 type MCPServer struct {
-	book       *Book
-	manifest   ManifestOptions
-	policy     SharePolicy
-	conduct    []string
-	open       func() []string
+	carriage
 	serverInfo map[string]any
 }
 
@@ -129,26 +125,15 @@ func (b *Book) MCP(opts MCPOptions) (*MCPServer, error) {
 	if !slices.Contains(opts.Manifest.Bindings, BindingMCP) {
 		return nil, fmt.Errorf("%w: a manifest served over MCP lists the %q binding", ErrInvalid, BindingMCP)
 	}
-	if err := opts.Policy.Validate(); err != nil {
-		return nil, err
-	}
-	if err := checkConductPacks(opts.ConductPacks); err != nil {
-		return nil, err
-	}
-	if opts.Manifest.RecordPayload && opts.OpenPayloads == nil {
-		return nil, fmt.Errorf("%w: a manifest that lists record_payload/1 needs OpenPayloads, or every request for a payload is refused", ErrInvalid)
-	}
-	opts.Manifest.Bindings = slices.Clone(opts.Manifest.Bindings)
-	// Built once here to refuse bad options; each call builds it again.
-	if _, err := b.carriageManifest(opts.Manifest, opts.Policy); err != nil && !errors.Is(err, ErrOlderLog) {
+	c, err := b.newCarriage(opts.Manifest, opts.Policy, opts.ConductPacks, opts.OpenPayloads)
+	if err != nil {
 		return nil, err
 	}
 	version := opts.ServerVersion
 	if version == "" {
 		version = "unversioned"
 	}
-	return &MCPServer{book: b, manifest: opts.Manifest, policy: opts.Policy, conduct: opts.ConductPacks, open: opts.OpenPayloads,
-		serverInfo: map[string]any{"name": "evidencebook", "version": version}}, nil
+	return &MCPServer{carriage: c, serverInfo: map[string]any{"name": "evidencebook", "version": version}}, nil
 }
 
 // opened is what a carriage's OpenPayloads opens for one request.
@@ -157,6 +142,83 @@ func opened(open func() []string) []string {
 		return nil
 	}
 	return open()
+}
+
+func decodeJSONRPC(body []byte, maxMessage int) (id any, method string, msg map[string]any, errReply []byte, notify bool) {
+	if len(body) > maxMessage {
+		return nil, "", nil, mcpError(nil, mcpInvalidRequest, "message too large", nil), false
+	}
+	root, err := evidencerequest.DecodeJSON(body)
+	if err != nil {
+		return nil, "", nil, mcpError(nil, mcpParseError, "parse error", nil), false
+	}
+	msg, ok := root.(map[string]any)
+	if !ok {
+		return nil, "", nil, mcpError(nil, mcpInvalidRequest, "not a JSON-RPC request object", nil), false
+	}
+	rawID, hasID := msg["id"]
+	method, isMethod := msg["method"].(string)
+	if !hasID && isMethod {
+		return nil, "", nil, nil, true
+	}
+	id, ok = mcpRequestID(rawID)
+	if !ok || msg["jsonrpc"] != "2.0" || !isMethod {
+		return nil, "", nil, mcpError(nil, mcpInvalidRequest, "invalid JSON-RPC request", nil), false
+	}
+	return id, method, msg, nil, false
+}
+
+func handleMCP(message []byte, maxMessage int, serverInfo func() map[string]any, listTools func() []any, call func(id any, params map[string]any) []byte) []byte {
+	id, method, msg, errReply, notify := decodeJSONRPC(message, maxMessage)
+	if notify {
+		return nil
+	}
+	if errReply != nil {
+		return errReply
+	}
+	params := map[string]any{}
+	if p, present := msg["params"]; present {
+		var ok bool
+		if params, ok = p.(map[string]any); !ok {
+			return mcpError(id, mcpInvalidParams, "params is not an object", nil)
+		}
+	}
+	if method == "server/discover" {
+		return mcpResult(serverInfo(), id, map[string]any{
+			"supportedVersions": []any{MCPProtocolVersion},
+			"capabilities":      map[string]any{"tools": map[string]any{"listChanged": false}},
+			"ttlMs":             mcpListTTL,
+			"cacheScope":        "public",
+		})
+	}
+	if method != "tools/list" && method != "tools/call" {
+		return mcpError(id, mcpMethodNotFound, "method not found", nil)
+	}
+	meta, _ := params["_meta"].(map[string]any)
+	version, versioned := meta[mcpMetaProtocolVersion].(string)
+	if _, declared := meta[mcpMetaClientCapabilities].(map[string]any); !versioned || !declared {
+		return mcpError(id, mcpInvalidParams, "_meta lacks the protocol version or client capabilities", nil)
+	}
+	if version != MCPProtocolVersion {
+		return mcpError(id, mcpUnsupportedProtocolVersion, "unsupported protocol version",
+			map[string]any{"supported": []any{MCPProtocolVersion}, "requested": version})
+	}
+	if method == "tools/list" {
+		tools := listTools()
+		return mcpResult(serverInfo(), id, map[string]any{"tools": tools, "ttlMs": mcpListTTL, "cacheScope": "public"})
+	}
+	return call(id, params)
+}
+
+func mcpArguments(id any, params map[string]any) (map[string]any, []byte) {
+	arguments := map[string]any{}
+	if a, present := params["arguments"]; present {
+		var ok bool
+		if arguments, ok = a.(map[string]any); !ok {
+			return nil, mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
+		}
+	}
+	return arguments, nil
 }
 
 // Handle answers one JSON-RPC message received over MCP and returns the
@@ -178,108 +240,52 @@ func opened(open func() []string) []string {
 // request under §11.4.5 gets a JSON-RPC error, which is a transport
 // condition and never a refusal.
 func (s *MCPServer) Handle(ctx context.Context, message []byte, authenticated string) []byte {
-	if len(message) > s.maxMessage() {
-		return mcpError(nil, mcpInvalidRequest, "message too large", nil)
-	}
-	root, err := evidencerequest.DecodeJSON(message)
-	if err != nil {
-		return mcpError(nil, mcpParseError, "parse error", nil)
-	}
-	msg, ok := root.(map[string]any)
-	if !ok {
-		// MCP 2026-07-28 has no JSON-RPC batches.
-		return mcpError(nil, mcpInvalidRequest, "not a JSON-RPC request object", nil)
-	}
-	rawID, hasID := msg["id"]
-	method, isMethod := msg["method"].(string)
-	if !hasID && isMethod {
-		return nil // a notification: never answered
-	}
-	id, ok := mcpRequestID(rawID)
-	if !ok || msg["jsonrpc"] != "2.0" || !isMethod {
-		return mcpError(nil, mcpInvalidRequest, "invalid JSON-RPC request", nil)
-	}
-	params := map[string]any{}
-	if p, present := msg["params"]; present {
-		if params, ok = p.(map[string]any); !ok {
-			return mcpError(id, mcpInvalidParams, "params is not an object", nil)
-		}
-	}
-	if method == "server/discover" {
-		return s.result(id, map[string]any{
-			"supportedVersions": []any{MCPProtocolVersion},
-			"capabilities":      map[string]any{"tools": map[string]any{"listChanged": false}},
-			"ttlMs":             mcpListTTL,
-			"cacheScope":        "public",
-		})
-	}
-	if method != "tools/list" && method != "tools/call" {
-		return mcpError(id, mcpMethodNotFound, "method not found", nil)
-	}
-	// Every request carries its protocol version and client capabilities
-	// (MCP Overview §_meta). They are carriage: read to check the version,
-	// never passed on and never an identity (profile §11.4.1 rule 4).
-	meta, _ := params["_meta"].(map[string]any)
-	version, versioned := meta[mcpMetaProtocolVersion].(string)
-	if _, declared := meta[mcpMetaClientCapabilities].(map[string]any); !versioned || !declared {
-		return mcpError(id, mcpInvalidParams, "_meta lacks the protocol version or client capabilities", nil)
-	}
-	if version != MCPProtocolVersion {
-		return mcpError(id, mcpUnsupportedProtocolVersion, "unsupported protocol version",
-			map[string]any{"supported": []any{MCPProtocolVersion}, "requested": version})
-	}
-	if method == "tools/list" {
-		tools := mcpTools
+	return handleMCP(message, s.maxMessage(), func() map[string]any { return s.serverInfo }, func() []any {
 		if _, err := s.book.carriageManifest(s.manifest, s.policy); errors.Is(err, ErrOlderLog) {
-			tools = []any{} // the book answers under no profile (P-75)
+			return []any{} // the book answers under no profile (P-75)
 		}
-		return s.result(id, map[string]any{"tools": tools, "ttlMs": mcpListTTL, "cacheScope": "public"})
-	}
-	name, _ := params["name"].(string)
-	arguments := map[string]any{}
-	if a, present := params["arguments"]; present {
-		if arguments, ok = a.(map[string]any); !ok {
-			return mcpError(id, mcpInvalidParams, "arguments is not an object", nil)
+		return mcpTools
+	}, func(id any, params map[string]any) []byte {
+		name, _ := params["name"].(string)
+		arguments, errReply := mcpArguments(id, params)
+		if errReply != nil {
+			return errReply
 		}
-	}
-	// inputResponses and requestState are carriage (rule 4): a retry is the
-	// same request, answered from its arguments alone.
-	switch name {
-	case MCPToolManifest:
-		if len(arguments) != 0 {
-			return mcpError(id, mcpInvalidParams, "evidence_manifest takes no arguments", nil)
+		// inputResponses and requestState are carriage (rule 4): a retry is the
+		// same request, answered from its arguments alone.
+		switch name {
+		case MCPToolManifest:
+			if len(arguments) != 0 {
+				return mcpError(id, mcpInvalidParams, "evidence_manifest takes no arguments", nil)
+			}
+			manifest, err := s.book.carriageManifest(s.manifest, s.policy)
+			if errors.Is(err, ErrOlderLog) {
+				return mcpError(id, mcpInvalidParams, "no evidence_manifest: "+olderLogDetail, nil)
+			}
+			if err != nil {
+				return mcpError(id, mcpInternalError, "internal error", nil)
+			}
+			return mcpResult(s.serverInfo, id, map[string]any{"content": []any{}, "isError": false, "structuredContent": json.RawMessage(manifest)})
+		case MCPToolRequest:
+			request, ok := mcpRequestArguments(arguments)
+			if !ok {
+				return mcpError(id, mcpInvalidParams, "arguments do not match the evidence_request input schema", nil)
+			}
+			reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
+			if err != nil {
+				return mcpError(id, mcpInternalError, "internal error", nil)
+			}
+			return mcpResult(s.serverInfo, id, map[string]any{
+				"content": []any{},
+				"isError": false,
+				"structuredContent": map[string]any{
+					"reply":      base64.RawURLEncoding.EncodeToString(reply.Octets),
+					"media_type": reply.MediaType,
+				},
+			})
 		}
-		manifest, err := s.book.carriageManifest(s.manifest, s.policy)
-		if errors.Is(err, ErrOlderLog) {
-			return mcpError(id, mcpInvalidParams, "no evidence_manifest: "+olderLogDetail, nil)
-		}
-		if err != nil {
-			return mcpError(id, mcpInternalError, "internal error", nil)
-		}
-		return s.result(id, map[string]any{"content": []any{}, "isError": false, "structuredContent": json.RawMessage(manifest)})
-	case MCPToolRequest:
-		request, ok := mcpRequestArguments(arguments)
-		if !ok {
-			// Not a request under §11.4.5: no request octets, so no request
-			// digest for a reply to bind. Never an envelope or a refusal.
-			return mcpError(id, mcpInvalidParams, "arguments do not match the evidence_request input schema", nil)
-		}
-		reply, _, err := s.book.Respond(ctx, request, RespondOptions{AuthenticatedRequester: authenticated, Policy: s.policy, ConductPacks: s.conduct, OpenPayloads: opened(s.open)})
-		if err != nil {
-			// The responder sends no reply; to the requester this is a
-			// transport condition (ER §4.4), never a refusal.
-			return mcpError(id, mcpInternalError, "internal error", nil)
-		}
-		return s.result(id, map[string]any{
-			"content": []any{},
-			"isError": false,
-			"structuredContent": map[string]any{
-				"reply":      base64.RawURLEncoding.EncodeToString(reply.Octets),
-				"media_type": reply.MediaType,
-			},
-		})
-	}
-	return mcpError(id, mcpInvalidParams, "unknown tool", nil)
+		return mcpError(id, mcpInvalidParams, "unknown tool", nil)
+	})
 }
 
 // mcpRequestArguments reads the evidence_request arguments under its input
@@ -302,13 +308,6 @@ func mcpRequestArguments(arguments map[string]any) (Message, bool) {
 	return Message{Octets: octets, MediaType: mediaType}, true
 }
 
-// maxMessage bounds a received message: a request of the responder's
-// largest size in base64url, with room for the JSON-RPC wrapping and _meta.
-// A larger request inside that bound still reaches Respond, which refuses it.
-func (s *MCPServer) maxMessage() int {
-	return 2*s.book.responder.maxRequestBytes() + 64<<10
-}
-
 // mcpRequestID accepts a JSON-RPC id that MCP allows: a string or an
 // integer, never null. An integer id is echoed as its token text.
 func mcpRequestID(v any) (any, bool) {
@@ -325,9 +324,9 @@ func mcpRequestID(v any) (any, bool) {
 
 var mcpInteger = regexp.MustCompile(`^-?(0|[1-9][0-9]{0,17})$`)
 
-func (s *MCPServer) result(id any, result map[string]any) []byte {
+func mcpResult(serverInfo map[string]any, id any, result map[string]any) []byte {
 	result["resultType"] = "complete"
-	result["_meta"] = map[string]any{mcpMetaServerInfo: s.serverInfo}
+	result["_meta"] = map[string]any{mcpMetaServerInfo: serverInfo}
 	return mcpMarshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 }
 
