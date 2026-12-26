@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -39,9 +40,19 @@ func (s releaseSigner) identity(tag string) string {
 var releaseAttestation = func(bundleJSON, digest []byte, identity string) (string, error) {
 	trusted, err := sigstoreTrustedRoot()
 	if err != nil {
-		return "", fmt.Errorf("the Sigstore trusted root cannot be had, so nothing can be verified: %w", err)
+		return "", trustedRootFailure(err)
 	}
 	return verifyBundle(trusted, bundleJSON, digest, identity)
+}
+
+// trustedRootFailure tells a trusted root that could not be downloaded, which
+// says nothing about the release, from one that did not verify.
+func trustedRootFailure(err error) error {
+	// A fault of the local cache can time out too.
+	if cause, ok := readFault(err); ok && !errors.As(err, new(*fs.PathError)) && !errors.As(err, new(*os.LinkError)) {
+		return releaseUnread("the Sigstore trusted root, which the attestation check needs, could not be downloaded (%s)", cause)
+	}
+	return fmt.Errorf("the Sigstore trusted root cannot be had, so nothing can be verified: %w", err)
 }
 
 var sigstoreTrustedRoot = sync.OnceValues(func() (root.TrustedMaterial, error) {

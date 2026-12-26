@@ -12,13 +12,17 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -26,6 +30,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
 
 const (
@@ -397,6 +402,169 @@ func TestPluginInstallFromAReleaseRefuses(t *testing.T) {
 	}
 }
 
+type failingTransport struct{ err error }
+
+func (f failingTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
+
+// A first install that fails at its second plugin, and cannot take the first
+// one out again, names that file and no folder of old files: there is none.
+func TestPluginInstallNamesTheNewFileItCouldNotRemove(t *testing.T) {
+	_, root := installHome(t)
+	f := standardRelease(t)
+	f.archives = map[string][]byte{}
+	f.serve()
+	rename, remove := releaseRename, releaseRemove
+	t.Cleanup(func() { releaseRename, releaseRemove = rename, remove })
+	releaseRename = func(r *os.Root, from, to string) error {
+		if to == "capsulectl-deal" {
+			return syscall.ENOSPC
+		}
+		return rename(r, from, to)
+	}
+	releaseRemove = func(*os.Root, string) error { return syscall.EACCES }
+	_, err := installFrom(t, "--all")
+	require.Error(t, err)
+	said := SafeError(err)
+	assert.Contains(t, said, "the install stopped halfway: no space left on device")
+	assert.Contains(t, said, "~/.local/lib/capsulectl/plugins/capsulectl-acme is new and could not be removed: permission denied")
+	assert.NotContains(t, said, "previous files")
+	assert.Equal(t, false, FailureResult(err)["retryable"])
+	assert.FileExists(t, filepath.Join(root, "capsulectl-acme"))
+	noLeftovers(t, root)
+}
+
+// A failed install says at which step, why, whether running it again is safe,
+// and leaves every plugin as it was.
+func TestPluginInstallFromAReleaseSaysWhyItFailed(t *testing.T) {
+	const again, same = "it is safe to run the same command again", "running it again gives the same answer until that changes"
+	drop := func(w http.ResponseWriter) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			_ = conn.Close()
+		}
+	}
+	short := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("{"))
+	}
+	for name, c := range map[string]struct {
+		file  string
+		serve func(http.ResponseWriter)
+		build func(*fakeRelease) // before the release is served
+		setUp func(*testing.T)   // after
+		want  []string
+		exit  int
+		retry bool
+	}{
+		"no server": {setUp: func(t *testing.T) {
+			server := httptest.NewServer(http.NotFoundHandler())
+			server.Close()
+			releaseDownloadHost = server.URL
+		}, want: []string{"the download failed", "pairing.json could not be read (the connection was refused)", again}, exit: 1, retry: true},
+		"no such host": {setUp: func(t *testing.T) {
+			client := releaseClient
+			t.Cleanup(func() { releaseClient = client })
+			releaseClient = &http.Client{Transport: failingTransport{&net.DNSError{Err: "no such host", Name: "github.com", IsNotFound: true}}}
+		}, want: []string{"could not be read (the server's name could not be looked up)", again}, exit: 1, retry: true},
+		"cut off":   {file: "SHA256SUMS", serve: drop, want: []string{"SHA256SUMS could not be read (the connection was cut)", again}, exit: 1, retry: true},
+		"cut short": {file: "pairing.json", serve: short, want: []string{"pairing.json could not be read to its end (the connection was cut)", again}, exit: 1, retry: true},
+		"server error": {file: "pairing.json", serve: func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadGateway) },
+			want: []string{"pairing.json answered 502", again}, exit: 1, retry: true},
+		"no trusted root": {setUp: func(*testing.T) {
+			releaseAttestation = func([]byte, []byte, string) (string, error) {
+				return "", trustedRootFailure(fmt.Errorf("tuf refresh failed: %w", &metadata.ErrDownloadHTTP{StatusCode: 503, URL: "https://x"}))
+			}
+		}, want: []string{"the Sigstore trusted root, which the attestation check needs, could not be downloaded (the server answered 503)", again}, exit: 1, retry: true},
+		"a trusted root that does not verify": {setUp: func(*testing.T) {
+			releaseAttestation = func([]byte, []byte, string) (string, error) {
+				return "", trustedRootFailure(&metadata.ErrExpiredMetadata{Msg: "root.json is expired"})
+			}
+		}, want: []string{"the attestation check of pairing.json failed", "root.json is expired", same}, exit: 8},
+		"not attested": {build: func(f *fakeRelease) { f.unattested = []string{assetName("deal")} },
+			want: []string{"the attestation check of deal failed", same}, exit: 8},
+		"no answer at start-up": {build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\nexec sleep 20\n") },
+			want: []string{"the start-up check did not finish", "capsulectl-deal gave no answer within 3 seconds", same}, exit: 1},
+		"cannot start": {build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\nexit 3\n") },
+			want: []string{"capsulectl-deal: not installed", "start-up check (cli-plugin-metadata, exit status 3)", same}, exit: 2},
+		"no interpreter": {build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/no/such/interpreter\n") },
+			want: []string{"capsulectl-deal: not installed", "start-up check", same}, exit: 2},
+		"not a plugin": {build: func(f *fakeRelease) { f.plugins["deal"] = []byte("#!/bin/sh\necho hello\n") },
+			want: []string{"capsulectl-deal: not installed", "cli-plugin-metadata is not JSON", same}, exit: 2},
+		"a cache that times out": {setUp: func(t *testing.T) {
+			home, err := os.UserHomeDir()
+			require.NoError(t, err)
+			releaseAttestation = func([]byte, []byte, string) (string, error) {
+				return "", trustedRootFailure(fmt.Errorf("tuf: %w", &fs.PathError{Op: "mkdir", Path: filepath.Join(home, "cache"), Err: syscall.ETIMEDOUT}))
+			}
+		}, want: []string{"the attestation check of pairing.json failed", "mkdir ~/cache: ", same}, exit: 8},
+		"a cache rename that times out": {setUp: func(*testing.T) {
+			releaseAttestation = func([]byte, []byte, string) (string, error) {
+				return "", trustedRootFailure(fmt.Errorf("tuf: %w", &os.LinkError{Op: "rename", Old: "a", New: "b", Err: syscall.ETIMEDOUT}))
+			}
+		}, want: []string{"the attestation check of pairing.json failed", "rename a b: ", same}, exit: 8},
+		"a local fault": {setUp: func(t *testing.T) {
+			rename := releaseRename
+			t.Cleanup(func() { releaseRename = rename })
+			releaseRename = func(r *os.Root, from, to string) error {
+				if to == "capsulectl-deal" {
+					return &fs.PathError{Op: "rename", Path: to, Err: syscall.ENOSPC}
+				}
+				return rename(r, from, to)
+			}
+		}, want: []string{"could not be installed on this device", "rename capsulectl-deal: no space left on device", same}, exit: 1},
+		"a proxy": {setUp: func(t *testing.T) {
+			client := releaseClient
+			t.Cleanup(func() { releaseClient = client })
+			releaseClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: "127.0.0.1:9", User: url.UserPassword("me", "word")})}}
+		}, want: []string{"pairing.json could not be read (the connection was refused)", again}, exit: 1, retry: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, root := installHome(t)
+			require.NoError(t, os.MkdirAll(root, 0o755))
+			acme := filepath.Join(root, "capsulectl-acme")
+			require.NoError(t, os.WriteFile(acme, plainPlugin("acme", "old"), 0o755))
+			f := standardRelease(t)
+			if c.build != nil {
+				c.build(f)
+			}
+			f.serve()
+			if c.setUp != nil {
+				c.setUp(t)
+			}
+			if c.serve != nil {
+				release, err := url.Parse(releaseDownloadHost)
+				require.NoError(t, err)
+				through := httputil.NewSingleHostReverseProxy(release)
+				front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasSuffix(r.URL.Path, "/"+c.file) {
+						c.serve(w)
+						return
+					}
+					through.ServeHTTP(w, r)
+				}))
+				t.Cleanup(front.Close)
+				releaseDownloadHost = front.URL
+			}
+			_, err := installFrom(t, "--all")
+			require.Error(t, err)
+			said := SafeError(err)
+			for _, want := range c.want {
+				assert.Contains(t, said, want)
+			}
+			for _, never := range []string{"suppressed", filepath.Dir(filepath.Dir(root)), "127.0.0.1:9", "word"} {
+				assert.NotContains(t, said, never)
+			}
+			assert.Equal(t, c.exit, ExitCode(err))
+			assert.Equal(t, c.retry, FailureResult(err)["retryable"])
+			kept, err := os.ReadFile(acme)
+			require.NoError(t, err)
+			assert.Equal(t, plainPlugin("acme", "old"), kept)
+			assert.NoFileExists(t, filepath.Join(root, "capsulectl-deal"))
+			noLeftovers(t, root)
+		})
+	}
+}
+
 func TestPluginInstallFromAReleaseForAnotherCore(t *testing.T) {
 	installHome(t)
 	old := CLIVersion
@@ -569,7 +737,7 @@ func TestPluginInstallKeepsWhatItCouldNotPutBack(t *testing.T) {
 }
 
 func keepsWhatItCouldNotPutBack(t *testing.T, cause error) {
-	_, root := installHome(t)
+	home, root := installHome(t)
 	require.NoError(t, os.MkdirAll(root, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "capsulectl-acme"), plainPlugin("acme", "old"), 0o755))
 	standardRelease(t).serve()
@@ -581,11 +749,17 @@ func keepsWhatItCouldNotPutBack(t *testing.T, cause error) {
 		}
 		return rename(r, from, to)
 	}
-	_, err := installFrom(t, "--all")
-	require.ErrorContains(t, err, "could not be put back are in")
+	_, failed := installFrom(t, "--all")
+	require.Error(t, failed)
+	assert.Contains(t, SafeError(failed), "the install stopped halfway")
+	assert.NotContains(t, SafeError(failed), root)
+	assert.Equal(t, false, FailureResult(failed)["retryable"])
 	kept, err := filepath.Glob(filepath.Join(root, pluginInstallPrefix+"*", ".old", "capsulectl-acme"))
 	require.NoError(t, err)
 	require.Len(t, kept, 1)
+	folder, inHome := strings.CutPrefix(filepath.Dir(kept[0]), home)
+	require.True(t, inHome)
+	assert.True(t, strings.HasSuffix(SafeError(failed), " are in ~"+folder), SafeError(failed))
 	got, err := os.ReadFile(kept[0])
 	require.NoError(t, err)
 	assert.Equal(t, plainPlugin("acme", "old"), got)

@@ -486,6 +486,11 @@ func pluginMetadataCtx(ctx context.Context, execPath, argv0, name string) (plugi
 	return info, nil
 }
 
+// startUpLimit is how long a launcher may take to answer the handshake.
+const startUpLimit = 3 * time.Second
+
+var errStartUpTimeout = fmt.Errorf("no answer within %g seconds", startUpLimit.Seconds())
+
 // readPluginMetadata runs the handshake and checks plugin_api, but not the
 // name: install reads the name from a launcher whose filename carries none.
 // label names the launcher in errors.
@@ -503,7 +508,7 @@ func readPluginMetadataAs(execPath, argv0, label string) (pluginInfo, error) {
 // launcher's process group, when ctx does.
 func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string) (pluginInfo, error) {
 	name := label
-	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+	ctx, cancel := context.WithTimeout(parent, startUpLimit)
 	defer cancel()
 	cmd := launcherCommand(ctx, execPath, argv0, "cli-plugin-metadata")
 	if parent.Done() != nil {
@@ -519,6 +524,9 @@ func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string
 		out, err = cmd.Output()
 	} else {
 		out, err = outputUntilDone(parent, cmd)
+	}
+	if err != nil && parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = errStartUpTimeout
 	}
 	if err != nil {
 		return pluginInfo{}, fmt.Errorf("%s could not complete its start-up check (cli-plugin-metadata, %w)", name, err)
