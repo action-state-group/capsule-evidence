@@ -4,20 +4,36 @@
 
 ## 0.0.7 (2026-12-25)
 
-Read the first three entries before you update.
+**This version speaks `evidence-interop/3` only, and answers only from a log started with it** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). Before you update a program that answers or asks:
 
-- **Breaking: Evidence Requests under `evidence-interop/3` only** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). `ask::PROFILE_ID` is `evidence-interop/3` (it was `evidence-interop/0`), so requests are sealed under it, and the responder answers it alone. A request that names `evidence-interop/0` or `/1`, any other profile, or none is refused `request_malformed`.
-  - If you still have to answer `/0` or `/1`, keep a second book on 0.0.6 for them and choose the book by the request's `profile`. Otherwise tell the asker to update and ask again; the same bytes are refused every time.
-  - A request this book recorded under an earlier profile still loads: its outcome can be recorded and its nonce stays used.
-  - A refusal for a limit is always `capacity_exceeded`. `request::PROFILE_V1` and `Refusal::reason_is_registered_under` are gone.
-- **Breaking: a book on an older log refuses every Evidence Request** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). A log keeps the format it was started in. To answer again, open a book with a new log id on a new store; the old log can still be read, verified and written to. `answer::answer` and `answer::build` return `AnswerError::OlderLog`, and `LogFormat` and `OLDER_LOG_DETAIL` are new.
-  - A type of yours that implements `CheckpointedLog` must add `log_format`, the format its log was started in.
-  - Whoever checks this book's files must update before it starts a new log: an earlier verifier calls a file from a new log changed. capsulectl v0.1.27 is the first that reads one.
-  - Let no earlier version write to a new log before its first checkpoint. After it, an earlier version refuses to.
+1. Update whoever checks your books' files. An earlier verifier calls a file from a new log changed. capsulectl v0.1.27 is the first that reads one.
+2. Leave the books you have as they are. This version can still read, verify and write to them, but it answers no Evidence Request from them. To answer, open a book with a new log id on a new store. It starts empty: requests about records or checkpoints of the old book cannot be answered from it.
+3. If you must go on answering `evidence-interop/0` or `/1`, keep 0.0.6 in the program too (Cargo can rename one of the two), with the old books and everything in them. Send it the requests that name `/0`, `/1` or no profile, and send those that name `/3` to this version. Types of the two versions do not mix.
+4. Let no earlier version open a new log for writing. In a SQLite log it is stopped only when it signs a checkpoint, and not before the log's first one: entries it added until then stay, and this version's next checkpoint includes them.
+
+What behaves differently:
+
+- **Breaking: requests.** `ask::request` seals under `/3`. The responder refuses a request that names another profile, or none, as `request_malformed`, and `ask::request_sent` and `request_sent_with_commitment` refuse to record one. A refusal for a limit is always `capacity_exceeded`.
+- **Breaking: requests already sent under an earlier profile.** They still load and their nonces stay used. But a genuine answer to one is recorded as `artifact_verification_failed` with `not_checked`, and that closes the request. Record such answers with 0.0.6.
+- **Breaking: older evidence.** `check_staple` and its variants return `CardCheckError::EarlierProfile` for a staple of an earlier profile, `staple_history_card_2` refuses a book on an older log, and `derived_inputs`, `verify_set_inclusion` and their variants refuse an answer of an earlier profile. The `history_card/2` checks take only checkpoints in the form of `draft-mih-scitt-checkpointed-local-log-04`. Check older evidence with 0.0.6, or have its holder issue it again.
+- **Breaking: proofs.** An answer carries no `cll-consistency-proof` item, and one that does is refused. A derivation answered with proofs may carry one record more under the same item limit. A `record_payload/1` answer with its header both inside and beside the record is refused.
 - **Breaking: `verify_bundle` refuses a bundle in which a record's signature fails** ([#862](https://github.com/action-state-group/capsule-evidence/issues/862)), as `verify_bundle_with_keys` does. This holds for an ML-DSA signature checked under a public key the bundle carries (`record-keys/v1`) too ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293)).
 - `findings` names the records nothing vouches for: `producer_signature_unclaimed:<capsule_id>` for no signature, `producer_signature_unchecked:<capsule_id>` for a key nothing resolves ([#1209](https://github.com/action-state-group/capsule-evidence/issues/1209)), and that with `record_signer_untrusted:<capsule_id>` for a good signature whose key only the bundle carries ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293)). The verdict does not change.
-- A reply that does not verify is noted once (`unverified_reply`) and the request stays open; when its window runs out, `record_absence` records `reply_failed_verification` in place of `recorded_absence` ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160)). A `Book` whose handles share state overrides the new `seal_note` as it does `seal_outcome`.
-- Requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0, `evidence-request` 0.13.0 and `capsule-evidence-artifact` 0.0.9 ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219)). A program that passes types of these to this crate needs the same versions.
+- A reply over the size limits, or one that decodes as an envelope or a refusal but is not authentic, is noted once (`unverified_reply`) and the request stays open. When its window runs out, `record_absence` records `reply_failed_verification` in place of `recorded_absence`. Any other reply that cannot be read leaves no note, and an authentic answer whose content fails the checks still closes the request as failed. On a shelf, an error from noting can leave the note stored, to be committed first the next time ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160)).
+
+What your code must change:
+
+- `respond::PROFILE_V1` and `Refusal::reason_is_registered_under` are gone. `ask::PROFILE_ID` and `respond::PROFILE_ID` are `evidence-interop/3`. `Refusal::reason_is_registered` now accepts `capacity_exceeded` and `request_unauthenticated` too.
+- New variants need an arm in an exhaustive match: `answer::AnswerError::OlderLog` and `staple::CardCheckError::EarlierProfile`. `answer::answer` and `answer::build` return the first for an older log, and `AnswerError::Sign` for request octets of another profile.
+- `doctor::Facts` has a new field `log_format`. A type of yours that implements `CheckpointedLog` must add `log_format`, which returns the new `LogFormat`.
+- An `ask::Book` whose handles share state must override the new `seal_note` as it does `seal_outcome`, and its `seal_outcome` must seal `reply_failed_verification` in place of an absence for a request with a note.
+- Requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `evidence-request` 0.13.0, and with the `shelf` feature `capsule-evidence-artifact` 0.0.9 ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219)). A program that passes types of these to this crate, or takes them from it, needs the same versions.
+
+On disk, for `CllSubstrate`:
+
+- The node store of a new log is a directory at the path you give, with the nodes in its file `nodes`. Back up the directory, and do not create an empty file at the path: that starts an older log.
+- The first open needs permission to create the directory and, on Unix, to read it and the directory it is in. If it fails there, an empty directory or `nodes` file can remain; leave them and open again.
+- `open` fails when the last checkpoint's statement cannot be read, or when it and the node store are of different formats.
 
 ## 0.0.6 (2026-12-23)
 
