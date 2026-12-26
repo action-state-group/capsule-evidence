@@ -6,6 +6,8 @@ order, in one shell, in an empty directory.
 
 ## Install
 
+**If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.
+
 ```bash
 TAG=$(curl -fsSL "https://api.github.com/repos/action-state-group/capsule-evidence/releases?per_page=100" |
   sed -n 's/.*"tag_name": *"\(capsulectl\/v[^"]*\)".*/\1/p' | head -n 1)

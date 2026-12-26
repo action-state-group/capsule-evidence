@@ -325,6 +325,8 @@ The package installs three commands:
 
 `capsulectl` is the command-line tool for an agent that records, asks, verifies and shows, and [`capsulectl/skills/capsulectl`](capsulectl/skills/capsulectl/SKILL.md) is the skill that teaches it. Take both from the same `capsulectl/vX.Y.Z` tag.
 
+**If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.
+
 **Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory, set `BIN` to the file you downloaded and check it (with `sha256sum`, or `shasum` where there is none) before installing it into `~/.local/bin`, which must be on your `PATH`:
 
 ```bash
