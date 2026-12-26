@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -717,4 +718,47 @@ func TestAMemberAsksOnlyForTicksAfterItsOldestUnwitnessedCheckpoint(t *testing.T
 	proofs, err := h.MemberProofs(ctx, keyID, logID, after)
 	require.NoError(t, err)
 	assert.Empty(t, proofs, "the new tick is not witnessed yet")
+}
+
+func TestHostRejectsCorruptPendingTick(t *testing.T) {
+	p := newHostParty(t, 1)
+	h := openTestHost(t)
+	key, id, err := p.c.HostIdentity(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, h.Join(t.Context(), key, id))
+	tick := p.stamp(t, tickTime.Add(time.Hour))
+	_, err = p.shelf.db.Exec("UPDATE cadence_ticks SET checkpoint_size=0, leaves='{' WHERE tick=?", tick.N)
+	require.NoError(t, err)
+	_, _, err = p.c.HostIdentity(t.Context())
+	assert.ErrorIs(t, err, ErrCorrupt)
+	assert.ErrorIs(t, p.c.HandToHost(t.Context(), h), ErrCorrupt)
+	_, held, err := h.LastHead(t.Context(), key, id)
+	require.NoError(t, err)
+	assert.False(t, held)
+}
+
+func TestNoFinishedTickErrors(t *testing.T) {
+	c, _ := newCadence(t, newShelfFixture(t).open(t))
+	_, _, err := c.HostIdentity(t.Context())
+	assert.ErrorIs(t, err, ErrNotFound)
+	assert.EqualError(t, err, ErrNotFound.Error()+": no finished checkpoint yet")
+	_, err = c.Handover(t.Context(), 0)
+	assert.ErrorIs(t, err, ErrNotFound)
+	assert.EqualError(t, err, ErrNotFound.Error()+": tick 0")
+	_, err = c.StampProof(t.Context(), "deal/a", 0, AudienceCounterparty)
+	assert.ErrorIs(t, err, ErrNotFound)
+	assert.EqualError(t, err, ErrNotFound.Error()+": tick 0")
+}
+
+func TestHostHandJoinsTxDone(t *testing.T) {
+	p := newHostParty(t, 1)
+	h := StampHost{db: faultDB(t, stampHostSchema, failTx)}
+	key, id, err := p.c.HostIdentity(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, h.Join(t.Context(), key, id))
+	_, err = h.db.Exec("CREATE TRIGGER fail BEFORE INSERT ON host_heads BEGIN SELECT RAISE(ABORT,'fail'); END")
+	require.NoError(t, err)
+	err = p.c.HandToHost(t.Context(), &h)
+	require.ErrorContains(t, err, "fail")
+	require.ErrorIs(t, err, sql.ErrTxDone)
 }

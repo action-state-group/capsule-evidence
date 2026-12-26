@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -213,5 +214,13 @@ func TestRFC9162AuditPathsAtEverySize(t *testing.T) {
 				t.Fatalf("leaf %d of %d verifies at the wrong index", m, n)
 			}
 		}
+	}
+}
+
+func TestRebuildJoinsTxDone(t *testing.T) {
+	x := SQLiteIndex{db: faultDB(t, sqliteSchema, failTx)}
+	err := x.Rebuild(t.Context(), func(context.Context, func(Record) error) error { return ErrCorrupt })
+	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, sql.ErrTxDone) {
+		t.Fatalf("Rebuild: %v", err)
 	}
 }

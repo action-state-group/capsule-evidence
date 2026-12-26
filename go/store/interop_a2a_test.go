@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -415,5 +416,13 @@ func TestA2AProfileExampleBindsRequestB(t *testing.T) {
 	}
 	if digest != "ba7fee76b7afe9f3ec5ce46975865e06040492f0da733b28cbc86bd2be609d5e" {
 		t.Fatalf("the reply binds %q, not request B's digest", digest)
+	}
+}
+
+func TestA2ACardBeforePolicy(t *testing.T) {
+	book, _ := linkedBook(t)
+	_, err := book.A2A(A2AOptions{Manifest: ManifestOptions{Bindings: a2aBindings}, URL: "https://r.example", Policy: SharePolicy{RecordAtCompletion: "invalid"}})
+	if !errors.Is(err, ErrInvalid) || err.Error() != ErrInvalid.Error()+": an Agent Card names the agent and its endpoint URL" {
+		t.Fatalf("A2A: %v", err)
 	}
 }

@@ -215,3 +215,9 @@ func TestPushPartialFaultIsNoAnswerAndRetryIsSafe(t *testing.T) {
 		}
 	}
 }
+
+func TestPushUnknownToolBeforeArguments(t *testing.T) {
+	p := newShelfFixture(t).open(t).PushMCP("1")
+	got := p.Handle(t.Context(), mcpPushRequest(1, "unknown", json.RawMessage("null")))
+	require.Equal(t, `{"error":{"code":-32602,"message":"unknown tool"},"id":1,"jsonrpc":"2.0"}`, string(got))
+}

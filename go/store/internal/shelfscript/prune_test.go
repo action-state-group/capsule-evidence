@@ -54,3 +54,38 @@ func TestPruningInEffectFailsALostIndexRow(t *testing.T) {
 	_, err = PruningInEffect(ctx, dir)
 	assert.ErrorContains(t, err, "cadence_witnessed row of")
 }
+
+func TestPruneReportsBothDefects(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	e, err := open(ctx, filepath.Join(dir, FileName), "evidencebook shelf vectors/prune", Start)
+	require.NoError(t, err)
+	released := false
+	t.Cleanup(func() {
+		if !released {
+			_ = e.release()
+		}
+	})
+	require.NoError(t, e.appendHost(ctx, 1))
+	first, err := e.tick(ctx)
+	require.NoError(t, err)
+	var leaves string
+	require.NoError(t, e.db.QueryRow("SELECT leaves FROM cadence_ticks WHERE tick=?", first.N).Scan(&leaves))
+	second, err := e.tick(ctx)
+	require.NoError(t, err)
+	require.NoError(t, e.witness(ctx, second))
+	require.NoError(t, e.appendHost(ctx, 2))
+	third, err := e.tick(ctx)
+	require.NoError(t, err)
+	require.NoError(t, e.witness(ctx, third))
+	_, err = e.db.Exec("UPDATE cadence_ticks SET leaves=? WHERE tick=?", leaves, first.N)
+	require.NoError(t, err)
+	_, err = e.db.Exec("DELETE FROM cadence_witnessed WHERE tick=?", third.N)
+	require.NoError(t, err)
+	released = true
+	require.NoError(t, e.release())
+
+	_, err = PruningInEffect(ctx, dir)
+	assert.ErrorContains(t, err, "holds a copy")
+	assert.ErrorContains(t, err, "cadence_witnessed row of")
+	assert.ErrorIs(t, err, sql.ErrNoRows)
+}
