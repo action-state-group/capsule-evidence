@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,9 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -26,9 +29,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
 
 // Where a release is read from. Tests replace these; nothing else does.
@@ -36,6 +41,7 @@ var (
 	releaseDownloadHost = "https://github.com"
 	releaseClient       = &http.Client{Timeout: 10 * time.Minute}
 	releaseRename       = (*os.Root).Rename
+	releaseRemove       = (*os.Root).Remove
 )
 
 const (
@@ -136,6 +142,110 @@ func releaseMissing(cause error, format string, args ...any) error {
 	return Hint(fmt.Errorf("%w: %w", ErrRefused, cause), "not installed: "+fmt.Sprintf(format, args...))
 }
 
+// installFault is the class of a release install that failed without being
+// refused: text leads the message in place of the wrapped class's own words.
+type installFault struct {
+	text  string
+	class error
+}
+
+func (f installFault) Error() string { return f.text }
+func (f installFault) Unwrap() error { return f.class }
+
+func releaseUnread(format string, args ...any) error {
+	return Hint(installFault{"the download failed", ErrNoAnswer}, "not installed: "+fmt.Sprintf(format, args...))
+}
+
+// explainReleaseInstall adds to a failed release install whether to run it
+// again, which only a failed download is a reason for, and gives a local fault
+// its cause. A path under home is written ~, except in an input error, whose
+// text can hold a command to paste.
+func explainReleaseInstall(home string, err error) error {
+	const (
+		again = "; no plugin was changed, so it is safe to run the same command again"
+		same  = "; no plugin was changed, and running it again gives the same answer until that changes"
+	)
+	short := func(said string) string {
+		if real, e := filepath.EvalSymlinks(home); e == nil {
+			said = strings.ReplaceAll(said, real, "~")
+		}
+		return strings.ReplaceAll(said, home, "~")
+	}
+	var lost *notPutBack
+	var left *notTakenOut
+	var start *startUpError
+	var hint *hintError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &lost), errors.As(err, &left):
+		return Hint(installFault{"the install stopped halfway", err}, short(err.Error()))
+	case errors.As(err, &start):
+		return Hint(start.class, short(start.message)+same)
+	case errors.As(err, &hint):
+		switch {
+		case errors.Is(err, ErrNoAnswer):
+			return Hint(hint.class, hint.message+again)
+		case errors.Is(err, ErrRefused):
+			return Hint(hint.class, short(hint.message)+same)
+		}
+		return err // an input or a conflict says what to change
+	}
+	return Hint(installFault{"the plugins could not be installed on this device", err}, "not installed: "+short(err.Error())+same)
+}
+
+// startUpFault names the launcher a release's start-up check failed on. One
+// that gave no answer in time is a fault of this device, not of the input.
+func startUpFault(launcher string, err error) error {
+	if errors.Is(err, errStartUpTimeout) {
+		return &startUpError{installFault{"the start-up check did not finish", errStartUpTimeout}, "not installed: " + launcher + " gave " + errStartUpTimeout.Error()}
+	}
+	var hint *hintError
+	if errors.As(err, &hint) && errors.Is(err, ErrInput) {
+		return &startUpError{hint.class, launcher + ": " + hint.message}
+	}
+	return err
+}
+
+// startUpError is a launcher of the release that this device cannot use.
+type startUpError struct {
+	class   error
+	message string
+}
+
+func (e *startUpError) Error() string { return e.message }
+func (e *startUpError) Unwrap() error { return e.class }
+
+// readFault says in fixed words why a download failed: the error itself can
+// name a proxy's address. It reports false for an error that is not one of the
+// connection or the server.
+func readFault(err error) (string, bool) {
+	var (
+		timeout interface{ Timeout() bool }
+		name    *net.DNSError
+		cert    *tls.CertificateVerificationError
+		status  *metadata.ErrDownloadHTTP
+		request *url.Error
+	)
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "it was stopped", true
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return "it timed out", true
+	case errors.As(err, &name):
+		return "the server's name could not be looked up", true
+	case errors.As(err, &cert):
+		return "the server's certificate was not accepted", true
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "the connection was refused", true
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
+		return "the connection was cut", true
+	case errors.As(err, &status):
+		return fmt.Sprintf("the server answered %d", status.StatusCode), true
+	}
+	return "the connection failed", errors.As(err, &request)
+}
+
 // fetchRelease reads one URL, at most limit bytes.
 func fetchRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
 	return fetchReleaseFrom(ctx, url, limit, "")
@@ -162,18 +272,20 @@ func fetchReleaseFrom(ctx context.Context, url string, limit int64, host string)
 		return nil, releaseRefused("%s redirected away from %s", url, host)
 	}
 	if err != nil {
-		return nil, Hint(ErrNoAnswer, "not installed: "+url+" could not be read")
+		cause, _ := readFault(err)
+		return nil, releaseUnread("%s could not be read (%s)", url, cause)
 	}
 	defer response.Body.Close()
 	switch {
 	case response.StatusCode == http.StatusNotFound:
 		return nil, releaseMissing(errNoSuchAsset, "the release has no %s", url)
 	case response.StatusCode != http.StatusOK:
-		return nil, Hint(ErrNoAnswer, fmt.Sprintf("not installed: %s answered %d", url, response.StatusCode))
+		return nil, releaseUnread("%s answered %d", url, response.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
-		return nil, Hint(ErrNoAnswer, "not installed: "+url+" could not be read")
+		cause, _ := readFault(err)
+		return nil, releaseUnread("%s could not be read to its end (%s)", url, cause)
 	}
 	if int64(len(data)) > limit {
 		return nil, releaseRefused("%s is over %d bytes", url, limit)
@@ -278,8 +390,11 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 	attest := func(name string, data, bundleJSON []byte, commit string) (string, error) {
 		digest := sha256.Sum256(data)
 		named, err := releaseAttestation(bundleJSON, digest[:], identity)
+		if errors.Is(err, ErrNoAnswer) {
+			return "", err
+		}
 		if err != nil {
-			return "", releaseRefused("%s: %v", name, err)
+			return "", releaseRefused("the attestation check of %s failed: %v", name, err)
 		}
 		if commit != "" && named != commit {
 			return "", releaseRefused("%s is attested for commit %q, not the release's %s", name, named, commit)
@@ -417,8 +532,9 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 
 // installRelease downloads, verifies and installs; either every plugin and
 // its files are replaced, or none is.
-func installRelease(ctx context.Context, home string, req releaseRequest) (releaseResult, error) {
-	result := releaseResult{Release: req.tag, AcceptedIdentity: req.signer.identity(req.tag)}
+func installRelease(ctx context.Context, home string, req releaseRequest) (result releaseResult, err error) {
+	defer func() { err = explainReleaseInstall(home, err) }()
+	result = releaseResult{Release: req.tag, AcceptedIdentity: req.signer.identity(req.tag)}
 	if err := checkReleaseRequest(req); err != nil {
 		return result, err
 	}
@@ -467,7 +583,7 @@ func installRelease(ctx context.Context, home string, req releaseRequest) (relea
 		}
 		installed, info, err := checkCandidate(r, root, staged, req.allowMismatch)
 		if err != nil {
-			return result, err
+			return result, startUpFault(launcher, err)
 		}
 		if installed.Name != name {
 			return result, releaseRefused("the release's %s names itself %q", launcher, installed.Name)
@@ -662,6 +778,13 @@ func (e *notPutBack) Error() string {
 
 func (e *notPutBack) Unwrap() error { return e.err }
 
+// notTakenOut is a failed swap that put every old file back and left a new one
+// where none was.
+type notTakenOut struct{ err error }
+
+func (e *notTakenOut) Error() string { return e.err.Error() }
+func (e *notTakenOut) Unwrap() error { return e.err }
+
 // swapStaged renames every staged file over its destination, keeping a link
 // to the old one, and puts them all back if any step fails. Each destination
 // holds the old file or the new one at every moment; a reader can see some new
@@ -683,25 +806,23 @@ func swapStaged(r *os.Root, root, stage string, files []string) (err error) {
 		if err == nil {
 			return
 		}
-		var failed error
+		var failed, left error
 		for i := len(done) - 1; i >= 0; i-- {
 			s := done[i]
-			var back error
+			// Already gone is as good as removed; an old file that is not
+			// there to put back is not.
 			if s.kept == "" {
-				// Already gone is as good as removed; an old file that is
-				// not there to put back is not.
-				if back = r.Remove(s.path); errors.Is(back, fs.ErrNotExist) {
-					back = nil
+				if back := releaseRemove(r, s.path); back != nil && !errors.Is(back, fs.ErrNotExist) {
+					left = errors.Join(left, fmt.Errorf("%s is new and could not be removed: %w", filepath.Join(root, s.path), back))
 				}
-			} else {
-				back = releaseRename(r, s.kept, s.path)
-			}
-			if back != nil {
+			} else if back := releaseRename(r, s.kept, s.path); back != nil {
 				failed = errors.Join(failed, fmt.Errorf("%s could not be put back: %w", filepath.Join(root, s.path), back))
 			}
 		}
 		if failed != nil {
-			err = &notPutBack{kept: filepath.Join(root, old), err: errors.Join(err, failed)}
+			err = &notPutBack{kept: filepath.Join(root, old), err: errors.Join(err, failed, left)}
+		} else if left != nil {
+			err = &notTakenOut{errors.Join(err, left)}
 		}
 	}()
 	dirs := map[string]bool{".": true}
