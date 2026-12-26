@@ -12,6 +12,16 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked. ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293))
 
+### Changed (capsulectl): a request or a History of another profile version is refused with what to do
+
+`capsulectl http ask` and the mailbox commands said only "profile is not supported". They now name the request's profile and the ones supported, and say to update capsulectl for a later version or to write the request again for an earlier one. `capsulectl request` says to leave `profile` out. For a History, a stapled card or a commitment made under an older version, `verify --history` and `commitment find` now also name the last release that reads it, capsulectl v0.1.27. ([#1234](https://github.com/action-state-group/capsule-evidence/issues/1234))
+
+`capsulectl` requires capsule-evidence/go v0.14.0, a release in place of a commit, and its release check refuses a tag while `go.mod` requires a commit.
+
+## go 0.14.0 — 2026-12-25
+
+`go/v0.14.0` is commit 85bc6af6. Its changes since go 0.13.1 are among the Go and store entries under 0.26.0 below. The one to read before you update: `go/store` asks and answers Evidence Requests under `evidence-interop/3` only, and a book on an older log answers none until it starts a new log.
+
 ## 0.26.0 — 2026-12-25
 
 For a user of `capsule-evidence` 0.25.0: `BilateralHandshake` now requires `verify_fn` (breaking); `verify --bundle` no longer trusts an ML-DSA public key the bundle carries; `checkpointed-local-log` must be 0.19.1 or later, below 0.22; a `1.0` or `1e0` read from JSON text is no longer sealed (breaking). Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.
