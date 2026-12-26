@@ -2,8 +2,22 @@
 
 ## Unreleased
 
-- [#1219](https://github.com/action-state-group/capsule-evidence/issues/1219): requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `evidence-request` 0.13.0. A program that passes types of either to this crate, or takes them from it, needs the same versions.
-- [#1293](https://github.com/action-state-group/capsule-evidence/issues/1293): a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked.
+## 0.0.7 (2026-12-25)
+
+Read the first three entries before you update.
+
+- **Breaking: Evidence Requests under `evidence-interop/3` only** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). `ask::PROFILE_ID` is `evidence-interop/3` (it was `evidence-interop/0`), so requests are sealed under it, and the responder answers it alone. A request that names `evidence-interop/0` or `/1`, any other profile, or none is refused `request_malformed`.
+  - If you still have to answer `/0` or `/1`, keep a second book on 0.0.6 for them and choose the book by the request's `profile`. Otherwise tell the asker to update and ask again; the same bytes are refused every time.
+  - A request this book recorded under an earlier profile still loads: its outcome can be recorded and its nonce stays used.
+  - A refusal for a limit is always `capacity_exceeded`. `request::PROFILE_V1` and `Refusal::reason_is_registered_under` are gone.
+- **Breaking: a book on an older log refuses every Evidence Request** ([#1167](https://github.com/action-state-group/capsule-evidence/issues/1167)). A log keeps the format it was started in. To answer again, open a book with a new log id on a new store; the old log can still be read, verified and written to. `answer::answer` and `answer::build` return `AnswerError::OlderLog`, and `LogFormat` and `OLDER_LOG_DETAIL` are new.
+  - A type of yours that implements `CheckpointedLog` must add `log_format`, the format its log was started in.
+  - Whoever checks this book's files must update before it starts a new log: an earlier verifier calls a file from a new log changed. capsulectl v0.1.27 is the first that reads one.
+  - Let no earlier version write to a new log before its first checkpoint. After it, an earlier version refuses to.
+- **Breaking: `verify_bundle` refuses a bundle in which a record's signature fails** ([#862](https://github.com/action-state-group/capsule-evidence/issues/862)), as `verify_bundle_with_keys` does. This holds for an ML-DSA signature checked under a public key the bundle carries (`record-keys/v1`) too ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293)).
+- `findings` names the records nothing vouches for: `producer_signature_unclaimed:<capsule_id>` for no signature, `producer_signature_unchecked:<capsule_id>` for a key nothing resolves ([#1209](https://github.com/action-state-group/capsule-evidence/issues/1209)), and that with `record_signer_untrusted:<capsule_id>` for a good signature whose key only the bundle carries ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293)). The verdict does not change.
+- A reply that does not verify is noted once (`unverified_reply`) and the request stays open; when its window runs out, `record_absence` records `reply_failed_verification` in place of `recorded_absence` ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160)). A `Book` whose handles share state overrides the new `seal_note` as it does `seal_outcome`.
+- Requires `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0, `evidence-request` 0.13.0 and `capsule-evidence-artifact` 0.0.9 ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219)). A program that passes types of these to this crate needs the same versions.
 
 ## 0.0.6 (2026-12-23)
 
