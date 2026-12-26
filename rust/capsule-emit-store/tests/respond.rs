@@ -860,11 +860,8 @@ fn a_malformed_request_is_refused_signed_and_leaves_no_record() {
         let object: Value = serde_json::from_slice(&octets).unwrap();
         assert_eq!(object["reason"], "request_malformed");
         let supported = "profiles supported: evidence-interop/3";
-        let want = match named {
-            "" => format!("the request names no profile; {supported}"),
-            _ => supported.into(),
-        };
-        assert_eq!(object["detail"], want, "{named}");
+        // An empty profile is a named identifier nobody implements.
+        assert_eq!(object["detail"], supported, "{named}");
         assert!(sealed.is_none());
     }
     assert_eq!(b.records.len(), before);
@@ -1003,6 +1000,60 @@ fn the_cost_policy_declines_before_any_work() {
         Reason::CapacityExceeded,
         "two checkpoints are more than one item"
     );
+}
+
+/// An absent `profile` keeps its own detail; an empty one is an unsupported
+/// identifier (profile §3.3 step 4), in either encoding, on either log format.
+#[test]
+fn an_empty_profile_is_not_told_it_names_none() {
+    let policy = ResponderPolicy {
+        refusal_policy: RefusalPolicy::Specific,
+        ..Default::default()
+    };
+    for older in [false, true] {
+        let mut b = if older {
+            Mem::on(LogFormat::Older)
+        } else {
+            book().0
+        };
+        for (absent, mut request) in [(true, json!({})), (false, json!({"profile": ""}))] {
+            request["subject"] = json!({"checkpoints": null});
+            request["coverage"] = json!({"min_freshness": 1});
+            // Built by hand: core deterministic order, and an integer however
+            // serde_json's features spell a number.
+            use ciborium::Value as Cbor;
+            let text = |t: &str| Cbor::Text(t.into());
+            let mut entries = vec![
+                (
+                    text("subject"),
+                    Cbor::Map(vec![(text("checkpoints"), Cbor::Null)]),
+                ),
+                (
+                    text("coverage"),
+                    Cbor::Map(vec![(text("min_freshness"), Cbor::from(1))]),
+                ),
+            ];
+            if !absent {
+                entries.insert(0, (text("profile"), text("")));
+            }
+            let mut cbor = Vec::new();
+            ciborium::into_writer(&Cbor::Map(entries), &mut cbor).unwrap();
+            for (binding, octets) in [
+                (Binding::Json, serde_json::to_vec(&request).unwrap()),
+                (Binding::Cbor, cbor),
+            ] {
+                let (reply, sealed) = run(&mut b, &policy, &octets, binding, &ask(Some("alice")));
+                assert_eq!(reason(&reply), Reason::RequestMalformed);
+                assert!(sealed.is_none());
+                let Reply::Refusal(refusal) = &reply else {
+                    unreachable!()
+                };
+                let detail = refusal["detail"].as_str().unwrap();
+                assert_eq!(detail.contains("names no profile"), absent, "{detail}");
+                assert_eq!(detail.contains("profiles supported"), !older, "{detail}");
+            }
+        }
+    }
 }
 
 /// One log has one format, set when it starts (profile P-75). A book on a log
