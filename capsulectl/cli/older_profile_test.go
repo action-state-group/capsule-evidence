@@ -39,7 +39,7 @@ func TestVerifyHistoryNamesAnOlderProfile(t *testing.T) {
 			out, err := invoke(t, "", "verify", "--history", path)
 			require.ErrorIs(t, err, ErrInput)
 			assert.Equal(t, 2, ExitCode(err))
-			assert.ErrorContains(t, err, "made under evidence-interop/0, an older version this capsulectl cannot check; it reads evidence-interop/3. Nothing in it was checked. Ask the agent for a new one")
+			assert.ErrorContains(t, err, "made under evidence-interop/0, an older version this capsulectl cannot check; it reads evidence-interop/3. capsulectl v0.1.27 reads the older one. Nothing in it was checked. Ask the agent for a new one")
 			assert.Empty(t, out)
 		})
 	}

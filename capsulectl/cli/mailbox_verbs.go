@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -86,6 +87,9 @@ func requestOf(path, media string) ([]byte, time.Time, error) {
 	}
 	check := evidencerequest.ParseRequest(evidencerequest.Message{Octets: octets, MediaType: media})
 	if check.Reason != "" {
+		if check.Detail != "" { // only an unknown profile has one: it lists the profiles supported
+			return nil, time.Time{}, InputError(unsupportedProfile(octets, media, check.Detail))
+		}
 		return nil, time.Time{}, InputError("--request is not a conforming evidence request (" + check.Reason + "): " + check.Why)
 	}
 	var deadline time.Time
@@ -96,6 +100,57 @@ func requestOf(path, media string) ([]byte, time.Time, error) {
 		}
 	}
 	return octets, deadline, nil
+}
+
+// unsupportedProfile says which profile the request in octets names, which ones
+// this capsulectl speaks (supported, the parser's own words) and what to do:
+// a request under a later version needs a newer capsulectl, one under an earlier
+// version has to be written again.
+func unsupportedProfile(octets []byte, media, supported string) string {
+	named := "a profile"
+	next := "write the request again under a profile it supports"
+	if root, err := evidencerequest.Decode(evidencerequest.Message{Octets: octets, MediaType: media}); err == nil {
+		members, _ := root.(map[string]any)
+		if profile, ok := members["profile"].(string); ok {
+			named = profileOfFile(profile)
+			if laterProfile(profile) {
+				next = "update capsulectl"
+			}
+		}
+	}
+	return "--request is under " + named + ", which this capsulectl does not support (" + supported + "): " + next
+}
+
+// profileOfFile names a profile read from a request file: quoted as ASCII, and
+// not repeated when it is over 100 bytes.
+func profileOfFile(profile string) string {
+	if len(profile) > 100 {
+		return "a profile"
+	}
+	return "the profile " + strconv.QuoteToASCII(profile)
+}
+
+// laterProfile reports whether profile is a later version of one this
+// capsulectl supports.
+func laterProfile(profile string) bool {
+	name, version, _ := strings.Cut(profile, "/")
+	n, err := strconv.ParseUint(version, 10, 32)
+	if err != nil {
+		return false
+	}
+	later := false
+	for _, supported := range evidencerequest.Profiles {
+		ours, v, _ := strings.Cut(supported, "/")
+		m, err := strconv.ParseUint(v, 10, 32)
+		if err != nil || ours != name {
+			continue
+		}
+		if n <= m {
+			return false
+		}
+		later = true
+	}
+	return later
 }
 
 // withPrivateNetwork lifts the public-address guard for --allow-private-network

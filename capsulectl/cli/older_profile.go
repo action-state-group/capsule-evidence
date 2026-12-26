@@ -85,9 +85,14 @@ func olderProfileIn(raw []byte) string {
 	return profiles[0]
 }
 
-// olderProfileText says why nothing in an answer made under older was checked.
+// lastOlderReader is the last release that checks an answer made under one of
+// olderProfiles.
+const lastOlderReader = "capsulectl v0.1.27"
+
+// olderProfileText says why nothing in an answer made under older was checked,
+// and which release still checks it.
 func olderProfileText(older string) string {
-	return "made under " + older + ", an older version this capsulectl cannot check; it reads " + evidencerequest.ProfileID + ". Nothing in it was checked"
+	return "made under " + older + ", an older version this capsulectl cannot check; it reads " + evidencerequest.ProfileID + ". " + lastOlderReader + " reads the older one. Nothing in it was checked"
 }
 
 // ErrOlderProfile is the ErrInput of a History, a stapled card or a commitment

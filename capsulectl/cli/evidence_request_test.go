@@ -99,6 +99,9 @@ func TestStoreProfileRefusesARequestItWouldSendDifferently(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(request), 0o600))
 		_, err := invoke(t, "", "request", "--profile", r.p.Name, "--request", path, "--responder", "seller", "--output", sent)
 		require.ErrorIs(t, err, ErrInput, name)
+		if name == "another profile" {
+			assert.ErrorContains(t, err, `--request is under the profile "evidence-interop/1", not the one this command asks under (evidence-interop/3): leave profile out`)
+		}
 		assert.NoFileExists(t, sent, name)
 	}
 	assert.Equal(t, before, r.records(t))

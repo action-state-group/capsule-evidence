@@ -868,10 +868,8 @@ func TestReleaseWorkflowEnforcesTheTagPolicy(t *testing.T) {
 // tag accepts what the core's release tag policy accepts, and also what Go
 // accepts as the module version of this module, and nothing else.
 func TestCheckReleaseVersionScript(t *testing.T) {
-	run := func(tag string) (string, error) {
-		out, err := exec.Command("bash", filepath.Join("..", "scripts", "check-release-version.sh"), tag).Output()
-		return strings.TrimSpace(string(out)), err
-	}
+	const released = "require (\n\tgithub.com/action-state-group/capsule-evidence/go v0.14.0\n)\n"
+	run := func(tag string) (string, error) { return checkReleaseVersion(t, tag, released) }
 	for tag, want := range map[string]string{
 		"capsulectl/v0.1.2": "v0.1.2",
 		"capsulectl/v1.0.0": "v1.0.0",
@@ -1602,4 +1600,46 @@ func TestOwnershipRefusalAsksBeforeThePersonsFolders(t *testing.T) {
 	got = message(writable(own), owned(outside))
 	assert.NotContains(t, got, askMode)
 	assert.Contains(t, got, askOwner)
+}
+
+// checkReleaseVersion runs the release tag check on tag with a go.mod of its
+// own: between releases, the module's own may require a commit.
+func checkReleaseVersion(t *testing.T, tag, goMod string) (string, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "go.mod")
+	require.NoError(t, os.WriteFile(path, []byte("module m\n\n"+goMod), 0o600))
+	cmd := exec.Command("bash", filepath.Join("..", "scripts", "check-release-version.sh"), tag)
+	cmd.Env = append(os.Environ(), "GO_MOD="+path)
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+// A capsulectl release takes capsule-evidence/go at a release, never at a
+// commit: its binaries hold only core code that is released too.
+func TestCheckReleaseVersionRefusesAnUnreleasedCore(t *testing.T) {
+	const core = "github.com/action-state-group/capsule-evidence/go"
+	for name, c := range map[string]struct {
+		goMod string
+		ok    bool
+	}{
+		"a release":           {"require (\n\t" + core + " v0.14.0\n)\n", true},
+		"on one line":         {"require " + core + " v0.14.0\n", true},
+		"another module's":    {"require (\n\t" + core + "/otelcollector v0.1.0\n\t" + core + " v0.14.0 // indirect\n)\n", true},
+		"a pseudo-version":    {"require (\n\t" + core + " v0.13.2-0.20261225210409-47987738e710\n)\n", false},
+		"a pre-release":       {"require (\n\t" + core + " v0.14.0-rc.1\n)\n", false},
+		"replaced in a block": {"require " + core + " v0.14.0\n\nreplace (\n\t" + core + " => ../go\n)\n", false},
+		"replaced on a line":  {"require " + core + " v0.14.0\n\nreplace " + core + " => ../go\n", false},
+		"another replaced":    {"require " + core + " v0.14.0\n\nreplace example.com/x => ../x\n", true},
+		"only excluded":       {"exclude (\n\t" + core + " v0.14.0\n)\n", false},
+		"only in a comment":   {"// require " + core + " v0.14.0\n", false},
+		"not required":        {"", false},
+	} {
+		got, err := checkReleaseVersion(t, "capsulectl/v0.1.2", c.goMod)
+		if c.ok {
+			assert.NoError(t, err, name)
+			assert.Equal(t, "v0.1.2", got, name)
+		} else {
+			assert.Error(t, err, name)
+		}
+	}
 }
