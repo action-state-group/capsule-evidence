@@ -81,27 +81,45 @@ func TestStoreProfileAsksAndChecksTheAnswer(t *testing.T) {
 	assert.Nil(t, refused["capsule"])
 }
 
-// The outcome printed when the waiting window ends is the one the record
-// holds: a reply that did not verify is never reported as no reply.
-func TestStoreProfileReportsHowTheWaitEnded(t *testing.T) {
+// However a request ends, the outcome printed is the one the record holds: a
+// reply that verifies, no reply, or a reply that does not verify.
+func TestStoreProfilePrintsTheRecordedOutcome(t *testing.T) {
 	r := newStoreRig(t)
-	request := filepath.Join(r.dir, "wait.json")
-	require.NoError(t, os.WriteFile(request, []byte(`{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`), 0o600))
-	reply := filepath.Join(r.dir, "wait.reply")
-	require.NoError(t, os.WriteFile(reply, []byte(`{"reason":"no_records"}`), 0o600))
+	r.run(t, "cll", "checkpoint", "create")
+	path := func(name string) string { return filepath.Join(r.dir, name) }
+	require.NoError(t, os.WriteFile(path("ask"), []byte(`{"subject":{"checkpoints":null},"coverage":{"min_freshness":1}}`), 0o600))
+	require.NoError(t, os.WriteFile(path("junk"), []byte(`{"reason":"no_records"}`), 0o600))
 	ask := func(name string) string {
-		return r.run(t, "request", "--request", request, "--responder", "seller", "--output", filepath.Join(r.dir, name+".request"))["record_id"].(string)
+		return r.run(t, "request", "--request", path("ask"), "--responder", "seller", "--output", path(name))["record_id"].(string)
 	}
-	quiet, answered := ask("quiet"), ask("answered")
-	_, err := invoke(t, "", "request", "--profile", r.p.Name, "--for", answered, "--response", reply, "--responder-key", r.public, "--responder-checkpoint-key", r.public)
+	keys := []string{"--responder-key", r.public, "--responder-checkpoint-key", r.public}
+	quiet, verified, failed := ask("quiet"), ask("verified"), ask("failed")
+	r.run(t, "respond", "--request", path("verified"), "--requester", buyerKey, "--output", path("reply"))
+	_, err := invoke(t, "", append([]string{"request", "--profile", r.p.Name, "--for", failed, "--response", path("junk")}, keys...)...)
 	require.ErrorIs(t, err, ErrAnswerNotVerified)
 
 	end := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	storeNow = func() time.Time { return end.Add(time.Minute) }
 	t.Cleanup(func() { storeNow = nil })
-	for id, want := range map[string]string{quiet: evidencestore.RecordTypeAbsence, answered: evidencestore.RecordTypeReplyUnverifiedClose} {
-		got := r.run(t, "request", "--for", id, "--absent-until", end.Format(time.RFC3339))
-		assert.Equal(t, want, got["outcome"])
+	closed := end.Format(time.RFC3339)
+	for want, args := range map[string][]string{
+		evidencestore.OutcomeArtifact:                append([]string{"--for", verified, "--response", path("reply")}, keys...),
+		evidencestore.RecordTypeAbsence:              {"--for", quiet, "--absent-until", closed},
+		evidencestore.RecordTypeReplyUnverifiedClose: {"--for", failed, "--absent-until", closed},
+	} {
+		printed := r.run(t, append([]string{"request"}, args...)...)
+		var recorded struct {
+			Outcome string `json:"outcome"`
+		}
+		require.NoError(t, withStore(t.Context(), r.p, func(s *storeLog) error {
+			record, err := s.book.Get(t.Context(), printed["record_id"].(string))
+			if err != nil {
+				return err
+			}
+			return json.Unmarshal(record.Header.Statement, &recorded)
+		}))
+		assert.Equal(t, want, recorded.Outcome)
+		assert.Equal(t, recorded.Outcome, printed["outcome"], "printed beside a record that says %s", recorded.Outcome)
 	}
 }
 
