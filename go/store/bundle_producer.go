@@ -92,11 +92,7 @@ func checkBundleRequest(req *BundleRequest) (map[string]any, error) {
 // record with an overlay entry; the book refuses it for every disclosed
 // record, naming what would make the request build.
 func revealsEveryMember(disclosed []string, capsules map[string]json.RawMessage, overlay map[string]map[string]json.RawMessage, bound map[string]map[string][]string, suppress []string) error {
-	members := make([]string, 0, len(registries.DisclosureEligibleFields))
-	for member := range registries.DisclosureEligibleFields {
-		members = append(members, member)
-	}
-	sort.Strings(members)
+	members := sortedKeys(registries.DisclosureEligibleFields)
 	for _, id := range disclosed {
 		value, err := decodeJSON(capsules[id])
 		if err != nil {

@@ -678,11 +678,7 @@ func verifyHeldByDigest(ext SubjectExtension, byID map[string]PeerRecord) error 
 			frontier = next
 		}
 	}
-	var derived []string
-	for id := range foreign {
-		derived = append(derived, id)
-	}
-	slices.Sort(derived)
+	derived := sortedKeys(foreign)
 	if !slices.Equal(derived, ext.HeldByDigest) && !(len(derived) == 0 && len(ext.HeldByDigest) == 0) {
 		return fmt.Errorf("%w: the members' closure reaches %d records the bundle does not carry; held_by_digest lists %d", ErrInvalid, len(derived), len(ext.HeldByDigest))
 	}

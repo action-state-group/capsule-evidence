@@ -4,7 +4,6 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -46,8 +45,7 @@ func (c *Cadence) Chain(ctx context.Context, statement []byte) (map[string]any, 
 	if c.shelf.released {
 		return nil, ErrReleased
 	}
-	sum := sha256.Sum256(statement)
-	extent, tick, leaf, err := c.witnessedTickLocked(ctx, current.LogID, hex.EncodeToString(sum[:]), current.TreeSize)
+	extent, tick, leaf, err := c.witnessedTickLocked(ctx, current.LogID, digestBytes(statement), current.TreeSize)
 	if err != nil {
 		return nil, err
 	}
@@ -103,9 +101,8 @@ func (c *Cadence) Chain(ctx context.Context, statement []byte) (map[string]any, 
 	if err != nil {
 		return nil, fmt.Errorf("%w: tick %d's statement of %s: %v", ErrCorrupt, tick.N, leaf.LogID, err)
 	}
-	earlierSum := sha256.Sum256(earlierStatement)
 	earlier, err := checkpointFromStatement(earlierStatement)
-	if err != nil || hex.EncodeToString(earlierSum[:]) != leaf.CheckpointSHA256 || earlier.LogID != current.LogID || earlier.TreeSize != leaf.Size {
+	if err != nil || digestBytes(earlierStatement) != leaf.CheckpointSHA256 || earlier.LogID != current.LogID || earlier.TreeSize != leaf.Size {
 		return nil, fmt.Errorf("%w: tick %d's statement of %s is not its leaf's checkpoint", ErrCorrupt, tick.N, leaf.LogID)
 	}
 	log, err := c.shelf.cadenceLogLocked(ctx, current.LogID)

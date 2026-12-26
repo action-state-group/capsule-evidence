@@ -5,7 +5,6 @@ package store
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -185,8 +184,7 @@ func keyIDNames(keyID, rawHex string) bool {
 	if err != nil {
 		return false
 	}
-	sum := sha256.Sum256(der)
-	return keyID == hex.EncodeToString(sum[:])
+	return keyID == digestBytes(der)
 }
 
 // receiptRecord decodes a carried receipt with json.Number numbers, as the

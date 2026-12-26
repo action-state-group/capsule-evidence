@@ -122,22 +122,22 @@ func (c *Cadence) tieLocked(ctx context.Context, bookID, logID string, genesis [
 // receiptsLocked is every receipt shelf_receipts holds for the checkpoint
 // statement, in witness URL and then key id order.
 func (c *Cadence) receiptsLocked(ctx context.Context, statement []byte) ([]WitnessReceipt, error) {
-	sum := sha256.Sum256(statement)
-	rows, err := c.shelf.db.QueryContext(ctx, `SELECT receipt FROM shelf_receipts WHERE checkpoint_sha256 = ? ORDER BY witness_id, key_id`, hex.EncodeToString(sum[:]))
+	digest := digestBytes(statement)
+	rows, err := c.shelf.db.QueryContext(ctx, `SELECT receipt FROM shelf_receipts WHERE checkpoint_sha256 = ? ORDER BY witness_id, key_id`, digest)
 	if err != nil {
 		return nil, err
 	}
 	out := []WitnessReceipt{}
 	for rows.Next() {
 		var raw string
-		var r WitnessReceipt
 		if err := rows.Scan(&raw); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		var r WitnessReceipt
 		if err := json.Unmarshal([]byte(raw), &r); err != nil {
 			rows.Close()
-			return nil, fmt.Errorf("%w: a stored receipt of checkpoint %x: %v", ErrCorrupt, sum, err)
+			return nil, fmt.Errorf("%w: a stored receipt of checkpoint %s: %v", ErrCorrupt, digest, err)
 		}
 		out = append(out, r)
 	}
@@ -157,8 +157,7 @@ func verifyTie(t HandoverTie, f BookFact, genesis Checkpoint, h Handover, tree *
 	if err != nil {
 		return fmt.Errorf("the old checkpoint does not verify: %v", err)
 	}
-	sum := sha256.Sum256(t.OldCheckpoint)
-	if old.KeyID != pinnedKey || old.LogID != t.LogID || old.TreeSize != t.Size || hex.EncodeToString(sum[:]) != t.CheckpointSHA256 {
+	if old.KeyID != pinnedKey || old.LogID != t.LogID || old.TreeSize != t.Size || digestBytes(t.OldCheckpoint) != t.CheckpointSHA256 {
 		return fmt.Errorf("the old checkpoint is not the leaf's")
 	}
 	switch {
