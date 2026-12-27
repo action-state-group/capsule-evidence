@@ -116,3 +116,20 @@ def test_truncated_cbor_is_invalid(clock, responder):
     q, r, sent, _ = asked(clock, responder)
     with pytest.raises(eb.InvalidError):
         q.record_response(sent.record_id, eb.Message(b"\xa2\x61a", eb.MEDIA_TYPE_CBOR), keys_of(r))
+
+
+@pytest.mark.parametrize("sent_under", ["evidence-interop/0", "evidence-interop/1", "evidence-interop/2", None])
+def test_an_answer_to_an_older_request_is_refused_and_nothing_is_recorded(clock, responder, monkeypatch, sent_under):
+    r, records = responder
+    q = book(clock, "requester")
+    with monkeypatch.context() as earlier:  # as a release before /3 recorded it
+        earlier.setattr("capsule_evidence_store.book.PROFILE", sent_under)
+        sent, reply = ask(q, r, eb.Subject("record", records[0].record_id))
+    held = list(q._order)
+    for answer in (reply.message, forged(reply), eb.Message(b"not a reply")):
+        with pytest.raises(eb.InvalidError) as refused:
+            q.record_response(sent.record_id, answer, keys_of(r))
+        assert str(refused.value) == (f"profile_version: the request was sent under "
+                                      f"{sent_under or 'evidence-interop/0'}, which this store does not read, "
+                                      "so its answer is not recorded")
+    assert list(q._order) == held

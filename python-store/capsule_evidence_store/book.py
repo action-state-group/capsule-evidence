@@ -1258,6 +1258,14 @@ class Book:
         answer is received and failed, naming the limit."""
         if not keys.signer or not keys.checkpoint:
             raise InvalidError("pinned responder signer and checkpoint keys are required")
+        # Before the reply is read: an answer to a request under another version is not this
+        # store's to check, and recording it as failed would be the request's one outcome
+        # (#1245). A request that names no version is evidence-interop/0.
+        with self._lock:
+            asked = self._sent(request_record_id).request.profile or "evidence-interop/0"
+        if asked != PROFILE:
+            raise InvalidError(f"profile_version: the request was sent under {asked}, which this store does "
+                               "not read, so its answer is not recorded")
         # The limits come before any parsing, the carrier's on any reply, a
         # refusal too; over one, the reply is noted without its digest.
         try:
