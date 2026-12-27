@@ -850,6 +850,11 @@ type notReadPart struct {
 	Command string `json:"command,omitempty"`
 }
 
+// dealReadKinds are the parts `deal verify` checks in a deal file: its
+// records, its sealed report and the other party's half. It does not check the
+// carried payloads (evidencebook/payloads).
+var dealReadKinds = []string{dealExtension, "x-deal-report/v0", "x-deal-v1-counterparty-half"}
+
 // notRead is a report's not_read field: the extensions its line names, for a
 // reader that does not parse the line (capsule-evidence#1395). It reads the
 // report as printed, as the line does.
@@ -868,7 +873,7 @@ func notRead(report map[string]any, path string) ([]notReadPart, error) {
 	var parts []notReadPart
 	for _, kind := range uninterpretedKinds(printed) {
 		part := notReadPart{Kind: kind}
-		if kind == dealExtension && hasUninterpreted(printed, dealExtension) {
+		if slices.Contains(dealReadKinds, kind) && hasUninterpreted(printed, kind) && hasUninterpreted(printed, dealExtension) {
 			part.Command = dealVerify(path)
 		}
 		parts = append(parts, part)

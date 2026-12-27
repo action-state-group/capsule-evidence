@@ -40,7 +40,7 @@ func TestVerifyBundleListsAnExtensionItDoesNotReadAndSaysSo(t *testing.T) {
 		kinds[entry["kind"].(string)] = entry["status"].(string)
 	}
 	assert.Equal(t, map[string]string{"x-deal-v0": "uninterpreted", "x-deal-v1": "uninterpreted", "x-vendor-other/1": "uninterpreted"}, kinds)
-	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+". Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 	assert.Equal(t, []interface{}{
 		map[string]interface{}{"kind": "x-deal-v0"},
 		map[string]interface{}{"kind": "x-deal-v1", "command": "capsulectl deal verify --bundle " + shellPath(path)},
@@ -130,7 +130,7 @@ func TestUninterpretedKindsIgnoreProducerText(t *testing.T) {
 func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	unread := func(path string) string {
-		return "Not checked: 1 part of this file that this tool does not read (x-deal-v1). For a deal file, run capsulectl deal verify --bundle " + path + "."
+		return "Not checked: 1 part of this file that this tool does not read (x-deal-v1). For a deal file, run capsulectl deal verify --bundle " + path + ", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer)."
 	}
 	deal := func(held string) func(map[string]interface{}) {
 		return func(v map[string]interface{}) {
@@ -166,7 +166,7 @@ func TestDealLineCountsRecordsAndKeepsOtherOutcomesFirst(t *testing.T) {
 		"extensions":      []any{part("x-deal-v1"), part("x-vendor/1")},
 		"record_identity": map[string]any{"a": "passed", "b": "passed"},
 	}
-	const unread = "Not checked: 2 parts of this file that this tool does not read (x-deal-v1, x-vendor/1). For a deal file, run capsulectl deal verify --bundle <file>."
+	const unread = "Not checked: 2 parts of this file that this tool does not read (x-deal-v1, x-vendor/1). For a deal file, run capsulectl deal verify --bundle <file>, which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer)."
 	assert.Equal(t, unread+" Checked: the 2 records this file lists are unchanged since locked.", verifyNarration(&cobra.Command{}, result, nil).Say)
 	incomplete := VerifyNarration(&cobra.Command{}, result, ErrPartial).Say
 	assert.True(t, strings.HasSuffix(incomplete, unread), incomplete)
@@ -240,7 +240,7 @@ func TestDealCommandQuotesTheFileNameEverywhere(t *testing.T) {
 		result := decodeResult(t, out)
 		command := result["not_read"].([]interface{})[0].(map[string]interface{})["command"].(string)
 		assert.True(t, strings.HasSuffix(command, quoted), command)
-		assert.Contains(t, verifyNarration(&cobra.Command{}, result, nil).Say, "run "+command+".")
+		assert.Contains(t, verifyNarration(&cobra.Command{}, result, nil).Say, "run "+command+", which checks")
 	}
 	out, err := invoke(t, "", "verify", "--bundle", path)
 	require.NoError(t, err, out)
@@ -252,4 +252,18 @@ func TestDealCommandQuotesTheFileNameEverywhere(t *testing.T) {
 	plugin.SetOut(&printed)
 	require.NoError(t, VerifyBundleFileWith(plugin, path, nil))
 	check(printed.String())
+}
+
+// The parts `deal verify` checks carry its command; the payloads, which it
+// does not check, carry none, and without a deal part no part does.
+func TestNotReadGivesTheDealCommandToThePartsItChecks(t *testing.T) {
+	part := func(kind string) map[string]any { return map[string]any{"kind": kind, "status": "uninterpreted"} }
+	kinds := []any{part("evidencebook/payloads"), part("x-deal-report/v0"), part("x-deal-v1"), part("x-deal-v1-counterparty-half")}
+	got, err := notRead(map[string]any{"extensions": kinds}, "keep.json")
+	require.NoError(t, err)
+	const command = "capsulectl deal verify --bundle keep.json"
+	assert.Equal(t, []notReadPart{{Kind: "evidencebook/payloads"}, {Kind: "x-deal-report/v0", Command: command}, {Kind: "x-deal-v1", Command: command}, {Kind: "x-deal-v1-counterparty-half", Command: command}}, got)
+	got, err = notRead(map[string]any{"extensions": []any{part("x-deal-report/v0")}}, "keep.json")
+	require.NoError(t, err)
+	assert.Equal(t, []notReadPart{{Kind: "x-deal-report/v0"}}, got)
 }
