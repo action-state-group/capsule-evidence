@@ -744,9 +744,9 @@ def live16(name: str) -> dict:
 @pytest.mark.parametrize("name", ["checkpoints", "history_card", "exchange"])
 def test_a_request_recorded_under_an_earlier_profile_stays_readable(clock, name):
     """A book holds requests it sent under evidence-interop/0 or /1. It sends no
-    new one, but it still reads those: the nonce is never used again and the
-    outcome can be recorded. The reply itself is checked under no other
-    profile's rules, so it is recorded as failed, not as a grant."""
+    new one, but it still reads those: the nonce is never used again. Its reply
+    is checked under no other profile's rules, so it is refused and nothing is
+    recorded (#1245)."""
     b = book(clock)
     fixture = live16(name)
     octets = jcs(fixture["request"])
@@ -758,9 +758,10 @@ def test_a_request_recorded_under_an_earlier_profile_stays_readable(clock, name)
         b.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1),
                                      nonce=fixture["request"]["nonce"]))
     reply = eb.Message(json.dumps(fixture["reply"]).encode(), eb.MEDIA_TYPE_JSON)
-    statement = b.record_response(held.record_id, reply, eb.ResponderKeys(LIVE16_KEY, LIVE16_KEY)).header.statement
-    assert statement["outcome"] == eb.OUTCOME_ARTIFACT_FAILED and "is not implemented" in statement["failure"]
-    assert statement["not_checked"][0] == "profile_version" and "anchor_inclusion" in statement["not_checked"]
+    recorded = list(b._order)
+    with pytest.raises(eb.InvalidError, match="which this store does not read"):
+        b.record_response(held.record_id, reply, eb.ResponderKeys(LIVE16_KEY, LIVE16_KEY))
+    assert list(b._order) == recorded
 
 
 def test_a_recorded_request_in_a_form_no_longer_read_still_used_its_nonce(clock):

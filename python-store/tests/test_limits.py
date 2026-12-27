@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import operator
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,8 @@ from agent_action_capsule.canonical import jcs
 from capsule_evidence_store.request import parse_reply, strict_json
 import cbor2
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence_store._cll import LOG_FORMAT_OLDER, CLLSubstrate, verify_checkpoint
+from capsule_evidence_store.signer import Ed25519Signer
 
 from test_book import ask, book, clock, key, keys_of, resign, responder  # noqa: F401 (fixtures)
 
@@ -237,7 +239,7 @@ def test_a_carried_receipt_that_does_not_verify_never_fails_the_answer(clock, re
 def mint_receipt(statement: bytes, witness_key: Ed25519PrivateKey, url: str) -> dict:
     """A checkpoint.witnesses entry: a genuine RFC 9162 COSE receipt over the
     checkpoint statement from a single-entry witness log (Go's mintReceipt)."""
-    digest = verify_checkpoint_cose_offline(statement).decoded.to_checkpoint_record().digest()
+    digest = verify_checkpoint(statement).decoded.to_checkpoint_record().digest()
     entry = hashlib.sha256(bytes.fromhex(digest)).digest()
     leaf = hashlib.sha256(b"\x00" + entry).digest()
     protected = cbor2.dumps({1: -8, 395: 1})
@@ -321,3 +323,15 @@ def test_a_bundle_has_its_own_larger_limit():
         read_bundle(b"[" + b"0," * eb.MAX_BUNDLE_VALUES + b"0]")
     with pytest.raises(InvalidError, match="limit: bundle values"):
         read_bundle(b"[" + b"{}," * (eb.MAX_BUNDLE_VALUES // 2) + b"{}]")
+
+
+def test_a_witness_receipt_over_an_older_format_checkpoint_is_witnessed():
+    """A log in the older format signs the -01 claim form, which a receipt covers as it does the current one."""
+    log = CLLSubstrate("older", Ed25519Signer(bytes(range(32))), LOG_FORMAT_OLDER)
+    log.append(hashlib.sha256(b"a").hexdigest())
+    statement = log.checkpoint(datetime(2026, 12, 27, tzinfo=timezone.utc)).statement
+    witness = Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33)))
+    url = "https://witness.test"
+    directory = (eb.WitnessRow(endpoint=url, key_ids=(witness.public_key().public_bytes_raw().hex(),)),)
+    carried = [mint_receipt(statement, witness, url)]
+    assert witness_standing(statement, carried, directory) == eb.WITNESSED

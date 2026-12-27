@@ -1264,8 +1264,11 @@ class Book:
         with self._lock:
             asked = self._sent(request_record_id).request.profile or "evidence-interop/0"
         if asked != PROFILE:
+            # No release reads /2 or a later version; capsulectl v0.1.27 reads /0 and /1.
+            reads_it = asked in ("evidence-interop/0", "evidence-interop/1")
             raise InvalidError(f"profile_version: the request was sent under {asked}, which this store does "
-                               "not read, so its answer is not recorded")
+                               "not read, so its answer is not recorded. This call keeps no copy of the reply, "
+                               f"so keep the file; {'capsulectl v0.1.27' if reads_it else 'no release'} reads it.")
         # The limits come before any parsing, the carrier's on any reply, a
         # refusal too; over one, the reply is noted without its digest.
         try:
@@ -2047,24 +2050,12 @@ def _verify_reply(sent: _Sent, parsed: Reply, keys: ResponderKeys, carried: list
     try:
         not_checked, anchor = _verify_envelope_content(sent, e, keys)
     except InvalidError as failure:
-        # An answer that is not checked is never recorded as one to rely on; not_checked says it did not fail a check.
         statement["outcome"], statement["failure"] = OUTCOME_ARTIFACT_FAILED, str(failure)
-        if isinstance(failure, _NotImplementedProfile):
-            statement["not_checked"] = list(_CONTENT_PROPERTIES)
     else:
         if not_checked:
             statement["not_checked"] = not_checked
         statement["witness"] = witness_standing(anchor, carried, keys.witnesses)
     return {k: v for k, v in statement.items() if v != ""}
-
-
-class _NotImplementedProfile(InvalidError):
-    """The envelope is under the profile asked for, which this requester does not implement."""
-
-
-#: The envelope properties _verify_envelope_content checks (profile §7.2).
-_CONTENT_PROPERTIES = ("profile_version", "issued_at_form", "subject_binding", "artifact_digest",
-                       "verification_binding", "anchor_match", "anchor_inclusion")
 
 
 def _verify_envelope_content(sent: _Sent, e: Envelope, keys: ResponderKeys) -> tuple[list[str], bytes | None]:
@@ -2075,9 +2066,6 @@ def _verify_envelope_content(sent: _Sent, e: Envelope, keys: ResponderKeys) -> t
     req = sent.request
     if e.profile != req.profile:
         raise InvalidError(f"profile_version: requested {req.profile}, got {e.profile}")
-    if e.profile != PROFILE:
-        # Not checked under any other version's rules (profile §3.3 step 5).
-        raise _NotImplementedProfile(f"profile_version: {e.profile} is not implemented, so the answer is not checked")
     if not is_profile_time(e.issued_at):
         raise InvalidError(f"issued_at_form: {e.issued_at!r}")
     if e.subject.to_wire() != req.subject.to_wire() or e.derivation != req.derivation:

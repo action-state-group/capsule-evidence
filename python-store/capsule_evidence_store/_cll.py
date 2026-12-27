@@ -373,8 +373,8 @@ def _leaf_count(size: int) -> int:
 
 def read_checkpoint(statement: bytes) -> Checkpoint:
     """Parse and check a CLL checkpoint statement under its own kid: this
-    package's reader (:func:`_read`) and checkpointed-local-log's
-    ``verify_checkpoint_cose_offline``; either one's refusal refuses it."""
+    package's reader (:func:`_read`) and checkpointed-local-log's verdict
+    (:func:`verify_checkpoint`); either one's refusal refuses it."""
     try:
         return _read(statement)
     except _Refused as exc:

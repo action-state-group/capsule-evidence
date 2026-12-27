@@ -9,4 +9,5 @@
   version other than `evidence-interop/3` (a request naming none is `evidence-interop/0`) and
   writes nothing, so a valid older answer is no longer recorded as failed
   ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245)). Answers already
-  recorded as failed stay; the record keeps the reply's octets.
+  recorded as failed stay; the record keeps the reply's octets. A refused call keeps no copy, so
+  keep the file.

@@ -585,8 +585,9 @@ print(check_evidence_file(json.load(open(sys.argv[1]))).verdict)`
 // TestVerifyBundleComparesTheTimestampAsSigned: a checkpoint signed with a
 // fractional issued_at ("…:00.000Z", as another log implementation writes
 // it) states that exact text as its timestamp. The file is one such
-// implementation's bundle, unchanged; it is VALID, and a timestamp naming the
-// same instant in other text is not what was signed.
+// implementation's bundle with its checkpoint signed again in the current form
+// under a test key; it is VALID, and a timestamp naming the same instant in
+// other text is not what was signed.
 func TestVerifyBundleComparesTheTimestampAsSigned(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := filepath.Join("testdata", "bundle-fractional-issued-at.json")
