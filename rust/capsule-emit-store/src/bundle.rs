@@ -99,8 +99,10 @@ pub struct PeerRecord {
 }
 
 /// What a relying party learns from a bundle (Go `VerifiedBundle`).
-/// `anchor_authenticated` means the checkpoint statement verifies under the
-/// key it names (`anchor_key_id`); whether that key belongs to the party the
+/// `anchor_authenticated` means checkpoint verified and interval coverage
+/// passed: the checkpoint statement verifies under the key it names
+/// (`anchor_key_id`). A producer's selection of records has no interval
+/// coverage to pass, so it is not authenticated; whether that key belongs to the party the
 /// relying party expects is the relying party's check.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct VerifiedBundle {

@@ -160,7 +160,7 @@ func TestDiffBundlesRefusesAnUnauthenticatedAnchor(t *testing.T) {
 		t.Fatalf("setup: want a bundle that verifies with a log id and an unauthenticated anchor; err=%v authenticated=%v log=%q", err, v.AnchorAuthenticated, v.LogID)
 	}
 	for name, pair := range map[string][2][]byte{"higher": {bad, good}, "lower": {good, bad}} {
-		if _, err := DiffBundles(pair[0], pair[1]); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "not authenticated") {
+		if _, err := DiffBundles(pair[0], pair[1]); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "producer's selection of records is not enough") {
 			t.Fatalf("%s unauthenticated: err = %v; want ErrInvalid naming the anchor", name, err)
 		}
 	}

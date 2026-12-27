@@ -536,7 +536,8 @@ def verify_subject_bundle(data: bytes) -> VerifiedSubject:
     verified = read_bundle(data)
     verified.fully_verified()
     if not verified.anchor_authenticated:
-        raise InvalidError("a subject bundle's anchor is not authenticated")
+        raise InvalidError("a subject bundle's anchor is not authenticated: that takes a verified checkpoint and "
+                           "passing interval coverage, and a producer's selection of records is not enough")
     raw = verified.extensions.get(EXTENSION_SUBJECT)
     if raw is None:
         raise InvalidError(f"the bundle carries no {EXTENSION_SUBJECT} extension")

@@ -456,7 +456,7 @@ func VerifySubjectBundle(data []byte) (VerifiedSubject, error) {
 		return VerifiedSubject{}, err
 	}
 	if !verified.AnchorAuthenticated {
-		return VerifiedSubject{}, fmt.Errorf("%w: a subject bundle's anchor is not authenticated", ErrInvalid)
+		return VerifiedSubject{}, fmt.Errorf("%w: a subject bundle's anchor is not authenticated: that takes a verified checkpoint and passing interval coverage, and a producer's selection of records is not enough", ErrInvalid)
 	}
 	raw, ok := verified.Extensions[ExtensionSubject]
 	if !ok {
