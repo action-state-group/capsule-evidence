@@ -65,7 +65,7 @@ func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uin
 		return 0, false, fmt.Errorf("the checkpoint's size %d is not a whole log", r.MMRSize)
 	}
 	if covered > uint64(len(values)) {
-		return 0, false, fmt.Errorf("the checkpoint covers %d entries and the log holds %d", covered, len(values))
+		return covered, false, fmt.Errorf("the checkpoint covers %d entries and the log holds %d", covered, len(values))
 	}
 	// A SHA-256 log may hold either leaf format.
 	formats := []mmr.LeafFormat{mmr.LeafFormatMMR01}
@@ -80,22 +80,22 @@ func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uin
 			tree, err = mmr.NewWithHash(hash, nil)
 		}
 		if err != nil {
-			return 0, false, err
+			return covered, false, err
 		}
 		for _, value := range values[:covered] {
 			if _, err := tree.Append(value); err != nil {
-				return 0, false, err
+				return covered, false, err
 			}
 		}
 		root, err := tree.Root()
 		if err != nil {
-			return 0, false, err
+			return covered, false, err
 		}
 		if tree.Size() == r.MMRSize && hex.EncodeToString(root) == r.Root {
 			return covered, false, nil
 		}
 	}
-	return 0, false, errors.New("the entries the checkpoint covers are not the ones it signed")
+	return covered, false, errors.New("the entries the checkpoint covers are not the ones it signed")
 }
 
 // storedTimeNote says what the time a log stores beside an entry is: no leaf

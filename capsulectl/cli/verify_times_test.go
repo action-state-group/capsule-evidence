@@ -81,7 +81,9 @@ func TestVerifyProfileStoreComparesTheCheckpointWithTheEntries(t *testing.T) {
 
 	out, err := verifyProfileStore(t)
 	require.Error(t, err)
-	assert.Equal(t, "checkpoint", out["failed"].([]any)[0].(map[string]any)["check"])
+	failed := out["failed"].([]any)[0].(map[string]any)
+	assert.Equal(t, "checkpoint", failed["check"])
+	assert.EqualValues(t, 1, failed["sequence"])
 	assert.Equal(t, "This file was changed after it was locked.", out["say"])
 }
 
@@ -114,17 +116,4 @@ func TestCompareCheckpointRefusals(t *testing.T) {
 	state.Checkpoint.Bytes = state.Checkpoint.Bytes[:len(state.Checkpoint.Bytes)-1]
 	_, _, err = compareCheckpoint(target.Profile, state, [][]byte{value})
 	assert.Error(t, err)
-}
-
-// A ledger of signed records alone still points at their signed time.
-func TestLedgerListPointsAtASignedTimeWhenEveryRecordIsSigned(t *testing.T) {
-	d := newDisclosureProfile(t)
-	id := d.publish("signed", `{"n":1}`)
-	target := openRep(t, UseArtifacts)
-	signed, err := target.Artifacts.Get(t.Context(), id)
-	require.NoError(t, err)
-	newLedger(t, signed)
-	out, err := invoke(t, "", "cll", "list", "--profile", "led")
-	require.NoError(t, err, out)
-	assert.Equal(t, "This is the time the record was stored. It is not checked. `get` shows the signed time.", decodeResult(t, out)["appended_at_note"])
 }

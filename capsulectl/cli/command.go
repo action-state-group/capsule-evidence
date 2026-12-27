@@ -899,25 +899,22 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		}
 		items := make([]map[string]any, 0, len(entries))
 		next := after
-		unsigned := false
 		for _, entry := range entries {
 			if through != 0 && entry.Seq > through {
 				break
 			}
 			// A ledger entry whose record is missing is an error, not a row.
 			if p.Type == LedgerProfileType {
-				r, e := ledgerRecord(c.Context(), t, hex.EncodeToString(entry.Value))
-				if e != nil && !errors.Is(e, artifact.ErrUntrustedSigner) && !errors.Is(e, artifact.ErrKeyUnresolvable) {
+				if _, e := ledgerRecord(c.Context(), t, hex.EncodeToString(entry.Value)); e != nil && !errors.Is(e, artifact.ErrUntrustedSigner) && !errors.Is(e, artifact.ErrKeyUnresolvable) {
 					return e
 				}
-				unsigned = unsigned || e == nil && len(r.ProducerEnvelope) == 0
 			}
 			items = append(items, map[string]any{"sequence": entry.Seq, "capsule_id": hex.EncodeToString(entry.Value), "appended_at": entry.AppendedAt})
 			next = entry.Seq
 		}
 		note := storedTimeNote
 		// A ledger also keeps unsigned records, which have no signed time.
-		if unsigned {
+		if p.Type == LedgerProfileType {
 			note += " This log keeps unsigned records, so there is no signed time."
 		} else {
 			note += " `get` shows the signed time."
