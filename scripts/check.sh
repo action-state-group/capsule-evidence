@@ -1354,6 +1354,8 @@ capsulectl_check() {
   go mod tidy
   cmp go.mod "$tmp/capsulectl.go.mod" && cmp go.sum "$tmp/capsulectl.go.sum"
   go vet ./...
+  # capsulectl.yml's neutral-modules step.
+  bash scripts/check-neutral-deps.sh || return 1
   go test -count=1 ./...
 }
 lane_capsulectl() {
