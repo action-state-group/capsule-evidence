@@ -3,20 +3,28 @@
 package cli
 
 import (
+	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
+	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -220,4 +228,166 @@ func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "not a --log store profile: check its store with `store verify`")
 	assert.Contains(t, out, "verify --bundle bundle.json")
+}
+
+// damageCheckpoint locks the log and then flips a bit of the checkpoint's
+// signature in place: the store refuses to replace a checkpoint.
+func damageCheckpoint(t *testing.T, d *disclosureProfile) {
+	t.Helper()
+	d.checkpoint()
+	target := openRep(t, UseCLL)
+	state, err := target.Log.LoadCLL(t.Context())
+	require.NoError(t, err)
+	signed := slices.Clone(state.Checkpoint.Bytes)
+	signed[len(signed)-1] ^= 1
+	var stored string
+	require.NoError(t, target.db.QueryRowContext(t.Context(), `SELECT CAST(state AS TEXT) FROM cll_meta`).Scan(&stored))
+	damaged := strings.Replace(stored, base64.StdEncoding.EncodeToString(state.Checkpoint.Bytes), base64.StdEncoding.EncodeToString(signed), 1)
+	require.NotEqual(t, stored, damaged)
+	_, err = target.db.ExecContext(t.Context(), `UPDATE cll_meta SET state = CAST(? AS BLOB)`, damaged)
+	require.NoError(t, err)
+}
+
+// The five cases of a refused signer and an unusable checkpoint.
+func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
+	const signer = "Failed: a record in this log is signed by a key this profile does not trust. "
+	const changed = "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet."
+	const unusable = "Failed: this log's checkpoint could not be used, so nothing was compared with it."
+	untrust := func(d *disclosureProfile) {
+		other, _, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+	}
+	sql := func(statement string) {
+		_, err := openRep(t, UseCLL).db.ExecContext(t.Context(), statement)
+		require.NoError(t, err)
+	}
+	for name, tc := range map[string]struct {
+		damage, want string
+		untrusted    bool
+	}{
+		"signer, record matches": {want: signer + "The record matches this log's store, so nothing shows it was changed.", untrusted: true},
+		"signer, not compared": {
+			damage:    `UPDATE capsule_store_artifacts SET retention_state='purged', content_bytes=NULL, purged_at='2026-01-01T00:00:00Z' WHERE name<>'producer_key'`,
+			want:      signer + "Nothing shows the record was changed.",
+			untrusted: true,
+		},
+		"signer and changed record": {
+			damage:    `UPDATE capsule_store_artifacts SET content_bytes=CAST('{"n":2}' AS BLOB) WHERE name<>'producer_key'`,
+			want:      changed,
+			untrusted: true,
+		},
+		"checkpoint and record": {
+			damage: `UPDATE capsule_store_artifacts SET content_bytes=CAST('{"n":2}' AS BLOB) WHERE name<>'producer_key'`,
+			want:   unusable + " A record also does not match this log's store.",
+		},
+		"checkpoint and signer": {untrusted: true, want: unusable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDisclosureProfile(t)
+			d.publish("signed", `{"n":1}`)
+			if tc.damage != "" {
+				sql(tc.damage)
+			}
+			if strings.HasPrefix(name, "checkpoint") {
+				damageCheckpoint(t, d)
+			}
+			if tc.untrusted {
+				untrust(d)
+			}
+			v, err := verifyProfileStore(t)
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, ErrPartial)
+			assert.Equal(t, tc.want, v["say"])
+			failed := v["failed"].([]any)
+			require.NotEmpty(t, failed)
+		})
+	}
+}
+
+// With no option, a profile's artifact store still refuses an untrusted signer.
+func TestArtifactStoreDefaultRequiresATrustedSigner(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	other, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	p, err := LoadProfile("rep")
+	require.NoError(t, err)
+	db := openRep(t, UseArtifacts).db
+	plain, err := NewArtifactStore(p, db, []ed25519.PublicKey{other})
+	require.NoError(t, err)
+	_, err = plain.Get(t.Context(), id)
+	require.ErrorIs(t, err, artifact.ErrUntrustedSigner)
+	// Nor does it open with no key to hold a signer to.
+	_, err = newArtifactStore(p, db, nil, true)
+	require.ErrorContains(t, err, "no trusted keys")
+}
+
+// A refused child whose parent the log lacks does not match it, and a record
+// that cannot be read again was not compared rather than found different.
+func TestVerifyProfileStoreRefusedRecordMatch(t *testing.T) {
+	d := newDisclosureProfile(t)
+	publishChild(d, "orphan", strings.Repeat("a", 64))
+	other, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+	v, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet.", v["say"])
+
+	for name, failure := range map[string]error{
+		"read":       errors.New("disk read"),
+		"unresolved": fmt.Errorf("%w: envelope: envelope_key_unresolved", artifact.ErrInvalid),
+	} {
+		capsule, compared, mismatch := matchesUnderAnySigner(t.Context(), failingStore{err: failure}, "id")
+		assert.Nil(t, capsule, name)
+		assert.False(t, compared, name)
+		assert.False(t, mismatch, name)
+	}
+}
+
+type failingStore struct {
+	ArtifactStore
+	err error
+}
+
+func (s failingStore) Get(context.Context, string) (artifact.Record, error) {
+	return artifact.Record{}, s.err
+}
+
+// A signature under an ML-DSA key the profile does not list was not checked:
+// it is neither an untrusted signer nor a record that does not match.
+func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	private, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	identity, err := emit.NewMLDSA65SigningIdentity(private)
+	require.NoError(t, err)
+	db := openRep(t, UseArtifacts).db
+	var namespace string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT namespace FROM capsule_store_capsules`).Scan(&namespace))
+	store, err := artifactsqlite.New(db, namespace, nil, artifact.AnySigner(), artifact.ResolveStoredKeys())
+	require.NoError(t, err)
+	record, err := store.Get(t.Context(), id)
+	require.NoError(t, err)
+	record.ProducerEnvelope, err = emit.Sign(emit.BuiltPayload{CapsuleID: id, JSON: record.Capsule}, identity)
+	require.NoError(t, err)
+	record.Artifacts = slices.DeleteFunc(record.Artifacts, func(a artifact.Artifact) bool { return a.Name == "producer_public_key" })
+	checksum, err := record.StorageChecksum()
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET producer_envelope = ?, record_sha256 = ?`, record.ProducerEnvelope, checksum)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `DELETE FROM capsule_store_artifacts WHERE name = 'producer_public_key'`)
+	require.NoError(t, err)
+	v, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.NotContains(t, v["say"], "signed by a key this profile does not trust")
+	assert.NotContains(t, v["say"], "also does not match")
+	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
+
+	damageCheckpoint(t, d)
+	v, err = verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", v["say"])
 }

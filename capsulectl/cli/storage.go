@@ -100,16 +100,19 @@ func NewArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey) (Artifact
 
 // newArtifactStore is NewArtifactStore; without indexed, a jsonl profile's
 // originals are read without their index, as a read-only directory needs.
-func newArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey, indexed bool) (ArtifactStore, error) {
+// opts come after the trusted keys: with none, a record's signer must be one
+// of those.
+func newArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey, indexed bool, opts ...artifact.Option) (ArtifactStore, error) {
 	cose, err := ParseCOSEKeys(p.TrustedCOSEKeys)
 	if err != nil {
 		return nil, err
 	}
+	opts = append([]artifact.Option{trustMLDSA(cose)}, opts...)
 	switch p.Type {
 	case "mysql":
-		return artifactmysql.New(db, p.Namespace, keys, trustMLDSA(cose))
+		return artifactmysql.New(db, p.Namespace, keys, opts...)
 	case "sqlite":
-		return artifactsqlite.New(db, p.Namespace, keys, trustMLDSA(cose))
+		return artifactsqlite.New(db, p.Namespace, keys, opts...)
 	case "jsonl":
 		dir, e := jsonlDir(p)
 		if e != nil {
@@ -117,9 +120,9 @@ func newArtifactStore(p Profile, db *sql.DB, keys []ed25519.PublicKey, indexed b
 		}
 		path := filepath.Join(dir, JSONLArtifactFile)
 		if indexed && p.LogOwner() == LogStore {
-			return artifactjsonl.NewIndexed(path, path+".index", p.Namespace, keys, trustMLDSA(cose))
+			return artifactjsonl.NewIndexed(path, path+".index", p.Namespace, keys, opts...)
 		}
-		return artifactjsonl.New(path, p.Namespace, keys, trustMLDSA(cose))
+		return artifactjsonl.New(path, p.Namespace, keys, opts...)
 	default:
 		return nil, InputError("profile type must be mysql, sqlite or jsonl")
 	}
