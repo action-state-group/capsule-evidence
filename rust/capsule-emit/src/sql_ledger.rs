@@ -11,13 +11,11 @@
 use std::fmt;
 use std::time::Duration;
 
-use crate::substrate::{
-    has_current_claim_form, log_trusted_keys, verify_stored_checkpoint, CheckpointTrustedKey,
-};
+use crate::substrate::{log_trusted_keys, verify_stored_checkpoint, CheckpointTrustedKey};
 use capsule_evidence_artifact::{ArtifactError, Record, RecordClass, Store};
 use cll::checkpoint::{
-    cut_checkpoint, cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord,
-    CheckpointSigner, TrustedKey as LogTrustedKey,
+    cut_checkpoint, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
+    TrustedKey as LogTrustedKey,
 };
 use cll::log::{
     AppendInput, AppendOutcome, CheckpointState, Entry, EntryCounter, EntrySource, EntryStore,
@@ -433,18 +431,7 @@ fn build_checkpoint(
     };
     let size = nodes.size();
     let timestamp = crate::timestamp::utc_now_iso8601();
-    // -01 claims until this chain has a -04 checkpoint, -04 from then on.
-    let current = prev_size > 0
-        && state
-            .checkpoint
-            .as_ref()
-            .is_some_and(|stored| has_current_claim_form(&stored.bytes));
-    let write = if current {
-        cut_checkpoint
-    } else {
-        cut_checkpoint_legacy
-    };
-    let cut = write(&nodes, size, prev_size, log_id, &timestamp, signer)
+    let cut = cut_checkpoint(&nodes, size, prev_size, log_id, &timestamp, signer)
         .map_err(|e| SqlLedgerError::Checkpoint(e.to_string()))?;
     let statement = cut
         .statement

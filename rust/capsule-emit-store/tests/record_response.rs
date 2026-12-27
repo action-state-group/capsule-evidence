@@ -825,8 +825,9 @@ fn a_refusals_policy_digest_is_signed() {
     }
 }
 
-/// Answers over an older log are signed, chained and proven, and fail: the
-/// profile has no form for that log's checkpoints or leaves.
+/// Answers over an older log are signed, chained and proven. A record answer
+/// fails, as the profile has no form for that log's leaves; an answer about its
+/// checkpoints, which are in the -04 form, does not.
 #[test]
 fn an_answer_over_an_older_log_fails() {
     for format in [LogFormat::New, LogFormat::Older] {
@@ -840,14 +841,14 @@ fn an_answer_over_an_older_log_fails() {
             (json!({"record": record_id}), ""),
         ] {
             let request = request_octets(
-                subject,
+                subject.clone(),
                 json!({"expected_pin": holder.pin(1)}),
                 derivation,
                 "evidence-interop/3",
             );
             let reply = holder.reply(&request, Binding::Json);
             let statement = record(&request, &reply, Binding::Json, &keys());
-            if format == LogFormat::New {
+            if format == LogFormat::New || subject.get("record").is_none() {
                 assert_artifact(&statement);
                 continue;
             }

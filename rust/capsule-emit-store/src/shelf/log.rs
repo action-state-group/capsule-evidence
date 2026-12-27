@@ -217,13 +217,8 @@ impl Log {
         index_config.cadence_entries = u64::MAX;
         index_config.cadence_age = Duration::MAX;
         index_config.witness_ids = Vec::new();
-        let mut runner = CheckpointRunner::new(config, store.clone(), key.clone())
+        let runner = CheckpointRunner::new(config, store.clone(), key.clone())
             .map_err(|e| ShelfError::Log(e.to_string()))?;
-        // An older log signs the older claim form until it has a current-form
-        // checkpoint, and never goes back after one.
-        if format == LogFormat::Older && !has_current_claims(&store)? {
-            runner = runner.with_legacy_claims();
-        }
         let indexer = CheckpointRunner::new(index_config, store.clone(), key.clone())
             .map_err(|e| ShelfError::Log(e.to_string()))?;
         Ok(Self {
@@ -450,17 +445,6 @@ impl Log {
     }
 }
 
-/// Whether the latest checkpoint of the log in `store` is in the current claim
-/// form.
-fn has_current_claims(store: &SqliteStore) -> Result<bool, ShelfError> {
-    let state = store
-        .load_cll()
-        .map_err(|e| ShelfError::Log(e.to_string()))?;
-    Ok(state.checkpoint.is_some_and(|checkpoint| {
-        LogFormat::of_statement(&checkpoint.bytes) == Some(LogFormat::New)
-    }))
-}
-
 /// The format of the log in `store`, read from its first leaf as the log's
 /// runner reads it; `None` when no entry was ever indexed.
 fn stored_format(store: &SqliteStore) -> Result<Option<LogFormat>, ShelfError> {
@@ -527,10 +511,10 @@ fn log_absent(path: &Path, log_id: &str) -> Result<bool, ShelfError> {
 mod claim_form_tests {
     use super::*;
 
-    /// An older log whose latest checkpoint has the current claim form is
-    /// continued in it, over its older leaves.
+    /// An older log an earlier release wrote gets current-form checkpoints, over
+    /// its older leaves.
     #[test]
-    fn an_older_log_with_a_current_form_checkpoint_keeps_that_form() {
+    fn an_older_log_gets_current_form_checkpoints() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shelf.db");
         let key = SigningKey::from_bytes(&[7; 32]);
@@ -554,14 +538,11 @@ mod claim_form_tests {
             while runner.run_once(at).unwrap() {}
         };
         cut(1, true);
-        assert!(!has_current_claims(&store).unwrap());
-        cut(2, false);
-        assert!(has_current_claims(&store).unwrap());
 
         let log = Log::open(&path, "log", &key, &[], false).unwrap();
         assert_eq!(log.format().unwrap(), LogFormat::Older);
         let at = Time::parse("2026-12-23T00:01:00Z").unwrap();
-        log.append(&[3; 32], at).unwrap();
+        log.append(&[2; 32], at).unwrap();
         let checkpoint = log.checkpoint(at).unwrap();
         assert_eq!(
             LogFormat::of_statement(&checkpoint.statement),

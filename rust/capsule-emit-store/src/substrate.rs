@@ -32,8 +32,8 @@ use cll::checkpoint::{
     CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
 };
 use cll::checkpoint::{
-    cut_checkpoint, cut_checkpoint_legacy, try_sign_checkpoint_digest, CheckpointRecord,
-    CheckpointSigner, Signature as CllSignature, SignerError, WitnessRecord,
+    cut_checkpoint, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
+    Signature as CllSignature, SignerError, WitnessRecord,
 };
 use cll::mmr::{
     consistency_proof, inclusion_proof, leaf_count as mmr_leaf_count, leaf_index_to_pos,
@@ -600,10 +600,6 @@ fn reaches(nodes: &FileNodeStore, checkpoint: Option<&Checkpoint>) -> Result<boo
 pub struct CllSubstrate {
     node_store: FileNodeStore,
     format: LogFormat,
-    /// The claim form the next checkpoint is signed in: the leaf format's,
-    /// except that an older log whose checkpoints have the current form keeps
-    /// it (never back).
-    claims: LogFormat,
     checkpoints_path: PathBuf,
     last_checkpoint: Option<Checkpoint>,
     last_checkpoint_cose: Option<Vec<u8>>,
@@ -666,11 +662,6 @@ impl CllSubstrate {
             Self {
                 node_store,
                 format,
-                claims: if forms.contains(&LogFormat::New) {
-                    LogFormat::New
-                } else {
-                    format
-                },
                 checkpoints_path: checkpoints_path.to_path_buf(),
                 last_checkpoint,
                 last_checkpoint_cose,
@@ -781,18 +772,14 @@ impl CllSubstrate {
             }
         };
 
-        // The cut is checkpointed-local-log's, with the claims of the log's
-        // claim form; the root at `prev_size` was
+        // The cut is checkpointed-local-log's, in the -04 claim form on a log
+        // of either format; the root at `prev_size` was
         // checked above to be the recorded one, so the cut's `prev_root` is
         // it. This store keeps the JSON record, so it
         // signs the record's digest, and keeps the COSE statement
         // best-effort (`cadence_seconds` omitted, as the Python reference
         // omits it).
         let adapter = SignerAdapter(signer);
-        let cut_checkpoint = match self.claims {
-            LogFormat::Older => cut_checkpoint_legacy,
-            LogFormat::New => cut_checkpoint,
-        };
         let cut = cut_checkpoint(
             &self.node_store,
             current_size,
@@ -968,6 +955,14 @@ mod tests {
         s.commit_checkpoint(p)
     }
 
+    /// A checkpoint as an earlier release wrote it on an older log: -01 claims.
+    fn cut_earlier(s: &mut CllSubstrate, leaves: u64, key: &SigningKey) {
+        let timestamp = "2026-09-27T00:00:00.000Z";
+        let mut prepared = s.prepare_checkpoint(leaves, "log", timestamp, key).unwrap();
+        prepared.cose = Some(old_prepare(s, leaves, timestamp, key, true).1);
+        s.commit_checkpoint(prepared).unwrap();
+    }
+
     /// The cut before it moved to checkpointed-local-log's `cut_checkpoint`,
     /// kept as the reference: the record and COSE statement this store
     /// built itself.
@@ -976,8 +971,14 @@ mod tests {
         leaves: u64,
         timestamp: &str,
         signer: &dyn Signer,
+        legacy: bool,
     ) -> (Checkpoint, Vec<u8>) {
-        use cll::checkpoint::checkpoint_to_cose_legacy;
+        use cll::checkpoint::{checkpoint_to_cose, checkpoint_to_cose_legacy};
+        let write = if legacy {
+            checkpoint_to_cose_legacy
+        } else {
+            checkpoint_to_cose
+        };
         let current_size = node_count(leaves);
         let (prev_size, prev_root) = s
             .last_checkpoint
@@ -1002,7 +1003,7 @@ mod tests {
         let prev_peaks = (prev_size > 0).then(|| s.peak_hashes(prev_size).unwrap());
         let proof = (prev_size > 0)
             .then(|| consistency_proof(&s.node_store, prev_size, current_size).unwrap());
-        let cose = checkpoint_to_cose_legacy(
+        let cose = write(
             &cp,
             &adapter,
             &peaks,
@@ -1015,8 +1016,8 @@ mod tests {
     }
 
     /// Same input, same bytes (Sherlock2's condition on the shared cut): the
-    /// shared cut gives a log in the older format the checkpoint and COSE statement
-    /// this store's own build gave, for a first checkpoint, one extending it, and a one-leaf
+    /// shared cut gives a log in the older format the checkpoint and -04 COSE
+    /// statement this store's own build gives, for a first checkpoint, one extending it, and a one-leaf
     /// extension.
     #[test]
     fn the_shared_cut_gives_the_bytes_the_old_cut_gave() {
@@ -1031,7 +1032,7 @@ mod tests {
                 s.append(&id(appended)).unwrap();
                 appended += 1;
             }
-            let (want_cp, want_cose) = old_prepare(&s, leaves, ts, &key);
+            let (want_cp, want_cose) = old_prepare(&s, leaves, ts, &key, false);
             let prepared = s.prepare_checkpoint(leaves, "log", ts, &key).unwrap();
             assert_eq!(prepared.checkpoint, want_cp, "{leaves} leaves");
             assert_eq!(
@@ -1053,9 +1054,7 @@ mod tests {
         std::fs::File::create(&nodes).unwrap();
         let mut s = open(dir.path());
         s.append(&id(0)).unwrap();
-        cut(&mut s, 1, &key).unwrap();
-        // What a later release writes: -04 claims over the same leaves.
-        s.claims = LogFormat::New;
+        cut_earlier(&mut s, 1, &key);
         s.append(&id(1)).unwrap();
         cut(&mut s, 2, &key).unwrap();
 
@@ -1083,7 +1082,6 @@ mod tests {
         std::fs::File::create(dir.path().join("mmr_nodes.dat")).unwrap();
         let mut s = open(dir.path());
         s.append(&id(0)).unwrap();
-        s.claims = LogFormat::New;
         cut(&mut s, 1, &key).unwrap();
         drop(s);
         let s = open(dir.path());
@@ -1110,7 +1108,7 @@ mod tests {
                 cut(&mut s, leaves, &key).unwrap();
                 assert_eq!(
                     LogFormat::of_statement(s.last_checkpoint_cose().unwrap()),
-                    Some(format)
+                    Some(LogFormat::New)
                 );
                 s.append(&id(leaves as u8)).unwrap();
                 s.check_leaf(leaves, &id(leaves as u8)).unwrap();
