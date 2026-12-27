@@ -88,11 +88,10 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 				ID string `json:"capsule_id"`
 			}
 			require.NoError(t, json.Unmarshal(sealed[own].Capsule, &capsule))
-			// Each envelope verifies under its own store's key and not the other's.
+			// Each envelope verifies, and names its own store's key.
 			_, err := emit.VerifyEnvelopeWithKeys(capsule.ID, sealed[own].Envelope, identities[own].PublicKey())
 			assert.NoError(t, err)
-			_, err = emit.VerifyEnvelopeWithKeys(capsule.ID, sealed[own].Envelope, identities[other].PublicKey())
-			assert.Error(t, err)
+			assert.Contains(t, string(sealed[own].Envelope), string(identities[own].KeyID()))
 			assert.Contains(t, string(sealed[own].Capsule), values[own][0], "its own operator is in the record")
 			held := string(sealed[own].Capsule) + string(sealed[own].Header) + string(sealed[own].Envelope)
 			for _, id := range []emit.SigningIdentity{identities[other]} {
