@@ -31,9 +31,9 @@ use cll::checkpoint::{
     CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
 };
 use cll::checkpoint::{
-    checkpoint_to_cose_legacy, try_sign_checkpoint_digest, CheckpointRecord as LogCheckpoint,
-    CheckpointSigner as LogSigner, Signature as LogSignature, SignerError as LogSignerError,
-    WitnessRecord as LogWitness,
+    checkpoint_to_cose, checkpoint_to_cose_legacy, try_sign_checkpoint_digest,
+    CheckpointRecord as LogCheckpoint, CheckpointSigner as LogSigner, Signature as LogSignature,
+    SignerError as LogSignerError, WitnessRecord as LogWitness,
 };
 use cll::log::{
     CheckpointState as LogCheckpointState, CheckpointStateStore, EntrySource, State as LogState,
@@ -622,6 +622,30 @@ enum Checkpoints {
     },
 }
 
+/// Whether a checkpoint `statement` carries -04 claims: the commitment is the
+/// 32-octet peaks of `log_size` one after another. The -01 one is a CBOR array
+/// of them, whose length is never the same. It checks no signature.
+pub(crate) fn has_current_claim_form(statement: &[u8]) -> bool {
+    use coset::cbor::value::Value;
+    use coset::TaggedCborSerializable;
+    let commitment_is_peaks = || {
+        let payload = coset::CoseSign1::from_tagged_slice(statement)
+            .ok()?
+            .payload?;
+        let claims: Value = coset::cbor::de::from_reader(payload.as_slice()).ok()?;
+        let claim = |name: &str| {
+            let entry = claims
+                .as_map()?
+                .iter()
+                .find(|(k, _)| k.as_text() == Some(name))?;
+            Some(&entry.1)
+        };
+        let size = u64::try_from(claim("log_size")?.as_integer()?).ok()?;
+        Some(claim("commitment")?.as_bytes()?.len() == 32 * peaks(size).ok()?.len())
+    };
+    commitment_is_peaks() == Some(true)
+}
+
 /// A Checkpointed Local Log: a durable MMR node store and a JSON-lines
 /// checkpoint file, or a CLL backend's state.
 pub(crate) struct CllSubstrate {
@@ -864,7 +888,17 @@ impl CllSubstrate {
         } else {
             None
         };
-        let (cose, cose_error) = match checkpoint_to_cose_legacy(
+        // -01 claims until this log has a -04 checkpoint, -04 from then on.
+        let write = if self
+            .last_checkpoint_cose
+            .as_deref()
+            .is_some_and(has_current_claim_form)
+        {
+            checkpoint_to_cose
+        } else {
+            checkpoint_to_cose_legacy
+        };
+        let (cose, cose_error) = match write(
             &cp,
             &adapter,
             &new_peak_hashes,
@@ -1088,6 +1122,29 @@ mod tests {
     ) -> Result<CheckpointRecord, SubstrateError> {
         let p = s.prepare_checkpoint(leaves, "log", "2026-09-27T00:00:00.000Z", key)?;
         s.commit_checkpoint(p)
+    }
+
+    #[test]
+    fn a_log_with_a_current_form_checkpoint_keeps_that_form() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        let mut s = open(dir.path());
+        s.append_leaf(&id(0)).unwrap();
+        cut(&mut s, 1, &key).unwrap();
+        assert!(!has_current_claim_form(s.last_checkpoint_cose().unwrap()));
+
+        // What a later release writes: -04 claims.
+        let adapter = SignerAdapter(&key);
+        let record = s.last_checkpoint.as_ref().unwrap().to_log();
+        let root = s.node_store.node(0);
+        s.last_checkpoint_cose =
+            Some(checkpoint_to_cose(&record, &adapter, &[root], None, None, None).unwrap());
+
+        for n in 1..3 {
+            s.append_leaf(&id(n)).unwrap();
+            cut(&mut s, u64::from(n) + 1, &key).unwrap();
+            assert!(has_current_claim_form(s.last_checkpoint_cose().unwrap()));
+        }
     }
 
     #[test]
