@@ -29,6 +29,11 @@ from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE, encode_checkpo
 from cll.checkpoint.emit import CheckpointRecord
 from cll.log import validate_identifier
 
+try:  # checkpointed-local-log from #459 on: its default verify refuses the -01 form and names it
+    from cll.checkpoint.cose_wire import EARLIER_FORM, verify_earlier_form_checkpoint_cose
+except ImportError:  # a release before it, whose default verify reads both forms
+    EARLIER_FORM = verify_earlier_form_checkpoint_cose = None
+
 from ._time import parse_rfc3339_ns, rfc3339_nano, truncate_ms
 from .errors import CorruptError, InvalidError, NotCoveredError
 from .signer import Signer, key_id, sign1
@@ -333,7 +338,7 @@ def _read(statement: bytes) -> Checkpoint:
         raise _Refused(f"issued_at {issued_at!r} is not an RFC 3339 date-time")
     # checkpointed-local-log's verifier holds draft -06's refusals: the signature,
     # the consistency proof (§4.4 checks 6 to 8) and the deterministic encoding.
-    verdict = verify_checkpoint_cose_offline(statement)
+    verdict = verify_checkpoint(statement)
     if not verdict.ok:
         raise _Refused("; ".join(map(str, verdict.errors)) or str(verdict.reason))
     root = core.root_from_peaks(peaks)
@@ -342,6 +347,16 @@ def _read(statement: bytes) -> Checkpoint:
         tree_size=log_size, key_id=kid.hex(), issued_at_ns=issued, statement=bytes(statement), prev_size=prev_size,
         peaks=tuple(peaks), prev_peaks=tuple(prev_peaks), form=form,
     )
+
+
+def verify_checkpoint(statement: bytes):
+    """checkpointed-local-log's verdict on a checkpoint in either claims form. A log in the older
+    format signs the -01 form, so one that passes every check in that form is read by the named
+    read and is as good here as one in the current form."""
+    verdict = verify_checkpoint_cose_offline(statement)
+    if verify_earlier_form_checkpoint_cose is not None and verdict.reason == EARLIER_FORM:
+        return verify_earlier_form_checkpoint_cose(statement)
+    return verdict
 
 
 def _leaf_count(size: int) -> int:

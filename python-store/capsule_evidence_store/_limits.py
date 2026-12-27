@@ -251,7 +251,7 @@ def _receipt_covers(statement: bytes, entry: dict, directory: Sequence[WitnessRo
     ``statement`` from a witness in ``directory``, under its key."""
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-    from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
+    from ._cll import verify_checkpoint
     from scitt_cose import verify_receipt
 
     url, entry_hash, encoded = entry.get("ts_url"), entry.get("entry_hash"), entry.get("receipt_b64")
@@ -269,7 +269,7 @@ def _receipt_covers(statement: bytes, entry: dict, directory: Sequence[WitnessRo
     row = next((r for r in directory if (r.binding or "cll") == binding and r.endpoint.rstrip("/") == endpoint), None)
     if row is None or binding != "cll":
         return False
-    verified = verify_checkpoint_cose_offline(statement)
+    verified = verify_checkpoint(statement)
     if not verified.ok or verified.decoded is None:
         return False
     expected = hashlib.sha256(bytes.fromhex(verified.decoded.to_checkpoint_record().digest())).hexdigest()
