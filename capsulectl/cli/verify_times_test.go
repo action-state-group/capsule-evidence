@@ -141,7 +141,7 @@ func TestVerifyProfileStoreUntrustedCheckpointSigner(t *testing.T) {
 	out, err = verifyProfileStore(t)
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrPartial)
-	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", out["say"])
+	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it. A record also does not match this log's store.", out["say"])
 }
 
 // `get` on a ledger shows a signed record's own time, as the listing says.

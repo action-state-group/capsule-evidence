@@ -742,15 +742,30 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	default:
 		key = "say.verify.changed"
 		// What a failed store check may say about a lock.
+		var store errStoreFailure
+		errors.As(err, &store)
+		if store.signerOnly {
+			key = "say.verify.signer_uncompared"
+			if store.compared {
+				key = "say.verify.signer_matched"
+			}
+		}
 		switch result["checkpoint"] {
 		case noCheckpoint:
-			key = "say.verify.changed_no_checkpoint"
+			if !store.signerOnly {
+				key = "say.verify.changed_no_checkpoint"
+			}
 		case lateCheckpoint:
-			key = "say.verify.changed_after_checkpoint"
+			if !store.signerOnly {
+				key = "say.verify.changed_after_checkpoint"
+			}
 		case mismatchCheckpoint:
 			key = "say.verify.checkpoint_mismatch"
 		case failedCheckpoint, unreadCheckpoint:
 			key = "say.verify.checkpoint_unusable"
+			if store.mismatch {
+				key = "say.verify.checkpoint_unusable_and_record"
+			}
 		}
 	}
 	// Whatever the verdict, the line says which extensions this verifier did

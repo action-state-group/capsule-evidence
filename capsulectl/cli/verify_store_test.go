@@ -5,18 +5,21 @@ package cli
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -220,4 +223,98 @@ func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "not a --log store profile: check its store with `store verify`")
 	assert.Contains(t, out, "verify --bundle bundle.json")
+}
+
+// The five cases of a refused signer and an unusable checkpoint.
+func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
+	const signer = "Failed: a record in this log is signed by a key this profile does not trust. "
+	untrust := func(d *disclosureProfile) {
+		other, _, err := ed25519.GenerateKey(rand.Reader)
+		require.NoError(t, err)
+		d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+	}
+	sql := func(statement string, args ...any) {
+		_, err := openRep(t, UseCLL).db.ExecContext(t.Context(), statement, args...)
+		require.NoError(t, err)
+	}
+	// The store refuses to replace a checkpoint, so its stored bytes are
+	// damaged in place: the signature's last bit.
+	damageCheckpoint := func(d *disclosureProfile) {
+		d.checkpoint()
+		target := openRep(t, UseCLL)
+		state, err := target.Log.LoadCLL(t.Context())
+		require.NoError(t, err)
+		signed := slices.Clone(state.Checkpoint.Bytes)
+		signed[len(signed)-1] ^= 1
+		var stored string
+		require.NoError(t, target.db.QueryRowContext(t.Context(), `SELECT CAST(state AS TEXT) FROM cll_meta`).Scan(&stored))
+		damaged := strings.Replace(stored, base64.StdEncoding.EncodeToString(state.Checkpoint.Bytes), base64.StdEncoding.EncodeToString(signed), 1)
+		require.NotEqual(t, stored, damaged)
+		sql(`UPDATE cll_meta SET state = CAST(? AS BLOB)`, damaged)
+	}
+	for name, tc := range map[string]struct {
+		damage, want string
+		untrusted    bool
+	}{
+		"signer, record matches": {want: signer + "The record matches this log's store, so nothing shows it was changed.", untrusted: true},
+		"signer, not compared": {
+			damage:    `UPDATE capsule_store_artifacts SET retention_state='purged', content_bytes=NULL, purged_at='2026-01-01T00:00:00Z' WHERE name<>'producer_key'`,
+			want:      signer + "Nothing shows the record was changed.",
+			untrusted: true,
+		},
+		"signer and changed record": {
+			damage:    `UPDATE capsule_store_artifacts SET content_bytes=CAST('{"n":2}' AS BLOB) WHERE name<>'producer_key'`,
+			want:      "Changed",
+			untrusted: true,
+		},
+		"checkpoint and record": {
+			damage: `UPDATE capsule_store_artifacts SET content_bytes=CAST('{"n":2}' AS BLOB) WHERE name<>'producer_key'`,
+			want:   "Failed: this log's checkpoint could not be used, so nothing was compared with it. A record also does not match this log's store.",
+		},
+		"checkpoint and signer": {untrusted: true, want: "checkpoint"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDisclosureProfile(t)
+			d.publish("signed", `{"n":1}`)
+			if tc.damage != "" {
+				sql(tc.damage)
+			}
+			if strings.HasPrefix(name, "checkpoint") {
+				damageCheckpoint(d)
+			}
+			if tc.untrusted {
+				untrust(d)
+			}
+			v, err := verifyProfileStore(t)
+			require.Error(t, err)
+			say := v["say"].(string)
+			switch tc.want {
+			case "Changed":
+				assert.NotContains(t, say, signer)
+			case "checkpoint":
+				assert.Contains(t, say, "checkpoint")
+				assert.NotContains(t, say, "does not match")
+			default:
+				assert.Equal(t, tc.want, say)
+			}
+		})
+	}
+}
+
+// With no option, a profile's artifact store still refuses an untrusted signer.
+func TestArtifactStoreDefaultRequiresATrustedSigner(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	other, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	p, err := LoadProfile("rep")
+	require.NoError(t, err)
+	db := openRep(t, UseArtifacts).db
+	plain, err := NewArtifactStore(p, db, []ed25519.PublicKey{other})
+	require.NoError(t, err)
+	_, err = plain.Get(t.Context(), id)
+	require.ErrorIs(t, err, artifact.ErrUntrustedSigner)
+	// Nor does it open with no key to hold a signer to.
+	_, err = newArtifactStore(p, db, nil, true)
+	require.ErrorContains(t, err, "no trusted keys")
 }
