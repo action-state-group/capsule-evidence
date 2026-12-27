@@ -785,7 +785,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		}
 		switch {
 		case deal:
-			say = dealSay(w, result, kinds, key, vals, say, dealVerify(bundleFlag(c)))
+			say = dealSay(w, result, kinds, key, vals, say, dealCommand(c, result))
 		case say == "":
 		case len(kinds) > 0:
 			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
@@ -874,6 +874,20 @@ func notRead(report map[string]any, path string) ([]notReadPart, error) {
 		parts = append(parts, part)
 	}
 	return parts, nil
+}
+
+// dealCommand is the command the line names: the one the report's not_read
+// carries, which knows the path a plugin passed without a --bundle flag, else
+// the one for c's flag.
+func dealCommand(c *cobra.Command, result map[string]any) string {
+	parts, _ := result["not_read"].([]any)
+	for _, raw := range parts {
+		part, _ := raw.(map[string]any)
+		if command, _ := part["command"].(string); part["kind"] == dealExtension && command != "" {
+			return command
+		}
+	}
+	return dealVerify(bundleFlag(c))
 }
 
 // bundleFlag is the --bundle path c was given, empty for a command without one.

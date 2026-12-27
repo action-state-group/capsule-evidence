@@ -3,8 +3,11 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,10 +40,10 @@ func TestVerifyBundleListsAnExtensionItDoesNotReadAndSaysSo(t *testing.T) {
 		kinds[entry["kind"].(string)] = entry["status"].(string)
 	}
 	assert.Equal(t, map[string]string{"x-deal-v0": "uninterpreted", "x-deal-v1": "uninterpreted", "x-vendor-other/1": "uninterpreted"}, kinds)
-	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle "+path+". Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+". Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 	assert.Equal(t, []interface{}{
 		map[string]interface{}{"kind": "x-deal-v0"},
-		map[string]interface{}{"kind": "x-deal-v1", "command": "capsulectl deal verify --bundle " + path},
+		map[string]interface{}{"kind": "x-deal-v1", "command": "capsulectl deal verify --bundle " + shellPath(path)},
 		map[string]interface{}{"kind": "x-vendor-other/1"},
 	}, result["not_read"])
 }
@@ -140,7 +143,7 @@ func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
 		require.NoError(t, err, out)
 		result := decodeResult(t, out)
 		assert.Equal(t, "VALID", result["verdict"])
-		assert.Equal(t, unread(path)+" Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+		assert.Equal(t, unread(shellPath(path))+" Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 	}
 	changed := producedBundle(t, func(v map[string]interface{}) {
 		deal("as recorded")(v)
@@ -153,7 +156,7 @@ func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
 	assert.Equal(t, "INVALID", result["verdict"])
 	say := result["say"].(string)
 	assert.True(t, strings.HasPrefix(say, "This file was changed after it was locked."), say)
-	assert.True(t, strings.HasSuffix(say, unread(changed)), say)
+	assert.True(t, strings.HasSuffix(say, unread(shellPath(changed))), say)
 }
 
 // The deal line on outcomes a one-record bundle does not reach.
@@ -214,4 +217,39 @@ func TestDealVerifyNamesThePathAsAShellReadsIt(t *testing.T) {
 	} {
 		assert.Equal(t, "capsulectl deal verify --bundle "+want, dealVerify(path), path)
 	}
+}
+
+// shellPath is path as the command writes it.
+func shellPath(path string) string {
+	return strings.TrimPrefix(dealVerify(path), "capsulectl deal verify --bundle ")
+}
+
+// A file name a shell would split reads the same in the line and in not_read,
+// through the CLI and through a plugin that passes the path itself.
+func TestDealCommandQuotesTheFileNameEverywhere(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	raw, err := os.ReadFile(producedBundle(t, func(v map[string]interface{}) {
+		v["extensions"] = map[string]interface{}{"x-deal-v1": map[string]interface{}{}}
+	}))
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "bob's deal.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	const quoted = `bob'\''s deal.json'`
+
+	check := func(out string) {
+		result := decodeResult(t, out)
+		command := result["not_read"].([]interface{})[0].(map[string]interface{})["command"].(string)
+		assert.True(t, strings.HasSuffix(command, quoted), command)
+		assert.Contains(t, verifyNarration(&cobra.Command{}, result, nil).Say, "run "+command+".")
+	}
+	out, err := invoke(t, "", "verify", "--bundle", path)
+	require.NoError(t, err, out)
+	check(out)
+	assert.Contains(t, decodeResult(t, out)["say"], quoted)
+
+	var printed bytes.Buffer
+	plugin := &cobra.Command{}
+	plugin.SetOut(&printed)
+	require.NoError(t, VerifyBundleFileWith(plugin, path, nil))
+	check(printed.String())
 }
