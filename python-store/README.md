@@ -147,7 +147,7 @@ the book, its record capsules, the responder's decision steps (as Go's
 
 ## Checkpoints the store refuses
 
-Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault: a consistency proof that is missing, wrong or present where the log did not grow; claims that are indefinite-length, out of deterministic order, keyed by something other than integers or texts, nested deeper than 16 levels or over 10000 items; a non-deterministic envelope encoding; and an `issued_at` with a lower-case `t` or `z` or a leap second.
+Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault: a consistency proof that is missing, wrong or present where the log did not grow; a `leaf_count` that does not match `log_size`; claims that are indefinite-length, out of deterministic order, keyed by something other than integers or texts, nested deeper than 16 levels or over 10000 items; a non-deterministic envelope encoding; and an `issued_at` with a lower-case `t` or `z` or a leap second.
 
 ## Scope
 
