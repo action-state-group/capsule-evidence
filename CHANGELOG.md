@@ -21,6 +21,14 @@ A request whose `profile` is the empty string is no longer told that it names no
 
 In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked. ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293))
 
+### Changed (python-store, breaking): some checkpoints accepted before are now refused
+
+`capsule-evidence-store` now checks each checkpoint with checkpointed-local-log's verifier beside its own reader. Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault; the README lists them under "Checkpoints the store refuses". Checkpoints written by these packages and by `capsulectl` still read, in both log formats.
+
+### Changed: four error messages start in lower case
+
+The Go, Python and Rust producers now say `producer envelope signer must use …`, `producer envelope signer does not match public key`, `producer envelope verification failed: …` and `capsule ID must be 64 lowercase hexadecimal characters` (each where that port has the message); the OpenTelemetry Collector exporter's copy changes with them. No record, vector or signed value changes. `staticcheck` now runs with its default checks in `go/` and `go/otelcollector/`. ([#1354](https://github.com/action-state-group/capsule-evidence/issues/1354))
+
 ## go 0.15.0 — 2026-12-26
 
 `go/` requires agent-action-capsule `go/v0.37.0`. It has two breaking changes: the Go package `go/standardhistory` is gone, so a program that imports it stops building until it imports `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names; and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give now fails validation. An empty `profile` is also refused like any unsupported identifier wherever a request is read.
