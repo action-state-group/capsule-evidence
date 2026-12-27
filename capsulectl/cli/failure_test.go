@@ -552,7 +552,18 @@ func TestVerifyReason(t *testing.T) {
 			b["checkpoint"].(map[string]interface{})["cose"] = json.Number("5")
 		}, "Something went wrong on this device."},
 	} {
-		out, verr := invoke(t, "", "verify", "--bundle", producedBundle(t, c.edit))
+		// A profile's own wording speaks in say and never in reason.
+		bundle := producedBundle(t, c.edit)
+		p := ownedProfile(t, "jsonl", "cll")
+		entries := maps.Clone(BuiltinWording().Entries)
+		entries["say.verify.changed"] = "Our words."
+		raw, err := json.Marshal(map[string]any{"wording_pack_version": "aac.wording-pack/v0", "id": "org.example.own.wording/v0", "locale": "en", "entries": entries})
+		require.NoError(t, err)
+		pack := filepath.Join(t.TempDir(), "own.json")
+		require.NoError(t, os.WriteFile(pack, raw, 0o600))
+		_, err = invoke(t, "", "profile", "update", "--profile", p.Name, "--wording", pack)
+		require.NoError(t, err)
+		out, verr := invoke(t, "", "verify", "--bundle", bundle, "--profile", p.Name)
 		require.ErrorIs(t, verr, ErrBundleInvalid, name)
 		file, err := os.Create(filepath.Join(t.TempDir(), "out"))
 		require.NoError(t, err)
@@ -569,7 +580,7 @@ func TestVerifyReason(t *testing.T) {
 		var got map[string]any
 		require.NoError(t, json.Unmarshal(merged, &got), string(merged))
 		assert.Equal(t, c.want, got["reason"], name)
-		assert.Contains(t, got["say"], line, name)
+		assert.Contains(t, got["say"], "Our words.", name)
 	}
 }
 
