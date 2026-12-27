@@ -58,13 +58,15 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy, rustfmt
 
+      # A key that is found is never saved again, so it also names Cargo.toml,
+      # whose profiles decide how the dependencies are built.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
 
       - name: Vendored vectors match their checksums (before any test reads them)
         run: |
@@ -152,7 +154,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-artifact-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-artifact-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
 
       - name: Clippy (all features)
         run: cargo clippy --locked -p capsule-evidence-artifact --all-targets --all-features -- -D warnings
@@ -209,7 +211,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-conformance-${{ hashFiles('rust/Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-conformance-${{ hashFiles('rust/Cargo.lock', 'rust/Cargo.toml') }}
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
