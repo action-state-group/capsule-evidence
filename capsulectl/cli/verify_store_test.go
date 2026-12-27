@@ -430,7 +430,11 @@ func TestVerifyProfileStoreUnlistedMLDSAKeyBesideOthers(t *testing.T) {
 			require.Error(t, err)
 			assert.NotErrorIs(t, err, ErrPartial)
 			assert.Equal(t, tc.want, v["say"])
-			assert.NotEmpty(t, v["failed"])
+			// The unlisted record's own finding stays, beside any other.
+			assert.Contains(t, fmt.Sprint(v["failed"]), "envelope_key_unresolved")
+			if strings.HasPrefix(name, "beside") {
+				assert.Len(t, v["failed"], 2)
+			}
 		})
 	}
 }
