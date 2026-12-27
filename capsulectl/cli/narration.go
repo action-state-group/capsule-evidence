@@ -749,7 +749,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			key = "say.verify.changed_after_checkpoint"
 		case mismatchCheckpoint:
 			key = "say.verify.checkpoint_mismatch"
-		case failedCheckpoint:
+		case failedCheckpoint, unreadCheckpoint:
 			key = "say.verify.checkpoint_unusable"
 		}
 	}

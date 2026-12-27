@@ -133,6 +133,15 @@ func TestVerifyProfileStoreUntrustedCheckpointSigner(t *testing.T) {
 	out, err := verifyProfileStore(t)
 	assert.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, "I couldn't check this file here.", out["say"])
+
+	// A record that also fails is a failure, and still no claim of a lock.
+	target := openRep(t, UseArtifacts)
+	_, err = target.db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET capsule_bytes = CAST(REPLACE(CAST(capsule_bytes AS TEXT), 'only', 'onlY') AS BLOB)`)
+	require.NoError(t, err)
+	out, err = verifyProfileStore(t)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrPartial)
+	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", out["say"])
 }
 
 // `get` on a ledger shows a signed record's own time, as the listing says.
