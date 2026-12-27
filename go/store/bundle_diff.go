@@ -64,12 +64,12 @@ func DiffBundles(higher, lower []byte) (BundleDiff, error) {
 	// Two logs are two histories: a bundle from another log that discloses
 	// less would otherwise pass as a lower level of this one. The anchors may
 	// differ (a level can be cut at a later checkpoint), the log may not.
-	// Both anchors must verify under the key they name, so the log id is the
-	// signed one; that the key belongs to the expected party is the caller's
+	// Both anchors must be authenticated (the checkpoint verifies under the key
+	// it names and interval coverage passed), so the log id is the signed one; that the key belongs to the expected party is the caller's
 	// check, as VerifiedBundle.AnchorAuthenticated says, and a fork of one
 	// log is not detected here.
 	if !hi.AnchorAuthenticated || !lo.AnchorAuthenticated {
-		return BundleDiff{}, fmt.Errorf("%w: a bundle's anchor is not authenticated", ErrInvalid)
+		return BundleDiff{}, fmt.Errorf("%w: a bundle's anchor is not authenticated: that takes a verified checkpoint and passing interval coverage, and a producer's selection of records is not enough", ErrInvalid)
 	}
 	if hi.LogID == "" || hi.LogID != lo.LogID {
 		return BundleDiff{}, fmt.Errorf("%w: the bundles are not of one log (%q, %q)", ErrInvalid, hi.LogID, lo.LogID)

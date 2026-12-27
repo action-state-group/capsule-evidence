@@ -718,7 +718,9 @@ type PeerRecord struct {
 
 // VerifiedBundle is what a relying party learns from a bundle after the
 // neutral Evidence Bundle verifier has checked it. AnchorAuthenticated means
-// the checkpoint statement verifies under the key it names (AnchorKeyID);
+// checkpoint verified and interval coverage passed: the checkpoint statement
+// verifies under the key it names (AnchorKeyID). A producer's selection of
+// records has no interval coverage to pass, so it is not authenticated;
 // whether that key and log belong to the party the relying party expects is
 // the relying party's check, against a key it obtained independently.
 type VerifiedBundle struct {
