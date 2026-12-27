@@ -653,9 +653,9 @@ pub(crate) struct CllSubstrate {
     checkpoints: Checkpoints,
     last_checkpoint: Option<CheckpointRecord>,
     last_checkpoint_cose: Option<Vec<u8>>,
-    /// Whether any checkpoint of this log carried -04 claims. It stays set
-    /// when a later checkpoint has no statement.
-    current_form: bool,
+    /// The log ids with a checkpoint in -04 claims. One stays in it when a
+    /// later checkpoint of it has no statement.
+    current_form: std::collections::HashSet<String>,
 }
 
 impl CllSubstrate {
@@ -670,8 +670,14 @@ impl CllSubstrate {
         let mut lines = read_checkpoints(checkpoints_path).log_err()?;
         let current_form = lines
             .iter()
-            .filter_map(|l| hex::decode(l.checkpoint_cose_hex.as_deref()?).ok())
-            .any(|statement| has_current_claim_form(&statement));
+            .filter(|l| {
+                l.checkpoint_cose_hex
+                    .as_deref()
+                    .and_then(|stated| hex::decode(stated).ok())
+                    .is_some_and(|statement| has_current_claim_form(&statement))
+            })
+            .map(|l| CheckpointRecord::from_log(l.record.clone()).log_id)
+            .collect();
         let last_line = lines.pop();
         let last_checkpoint = last_line
             .as_ref()
@@ -763,9 +769,15 @@ impl CllSubstrate {
                     committed_checkpoint: state.checkpoint.map(|c| c.bytes),
                     witness_ids,
                 },
-                current_form: last_checkpoint_cose
-                    .as_deref()
-                    .is_some_and(has_current_claim_form),
+                current_form: last_checkpoint
+                    .iter()
+                    .filter(|_| {
+                        last_checkpoint_cose
+                            .as_deref()
+                            .is_some_and(has_current_claim_form)
+                    })
+                    .map(|cp: &CheckpointRecord| cp.log_id.clone())
+                    .collect(),
                 last_checkpoint,
                 last_checkpoint_cose,
             },
@@ -911,7 +923,7 @@ impl CllSubstrate {
             None
         };
         // -01 claims until this log has a -04 checkpoint, -04 from then on.
-        let write = if self.current_form {
+        let write = if self.current_form.contains(log_id) {
             checkpoint_to_cose
         } else {
             checkpoint_to_cose_legacy
@@ -1025,7 +1037,9 @@ impl CllSubstrate {
             }
         }
         self.last_checkpoint = Some(checkpoint.clone());
-        self.current_form |= cose.as_deref().is_some_and(has_current_claim_form);
+        if cose.as_deref().is_some_and(has_current_claim_form) {
+            self.current_form.insert(checkpoint.log_id.clone());
+        }
         self.last_checkpoint_cose = cose;
         Ok(checkpoint)
     }
@@ -1152,7 +1166,7 @@ mod tests {
         assert!(!has_current_claim_form(s.last_checkpoint_cose().unwrap()));
 
         // What a later release writes: -04 claims.
-        s.current_form = true;
+        s.current_form.insert("log".into());
         s.append_leaf(&id(1)).unwrap();
         cut(&mut s, 2, &key).unwrap();
         assert!(has_current_claim_form(s.last_checkpoint_cose().unwrap()));
@@ -1169,6 +1183,13 @@ mod tests {
         s.append_leaf(&id(3)).unwrap();
         cut(&mut s, 4, &key).unwrap();
         assert!(has_current_claim_form(s.last_checkpoint_cose().unwrap()));
+
+        // Another log id in the same file has no -04 checkpoint.
+        s.append_leaf(&id(4)).unwrap();
+        let other = s
+            .prepare_checkpoint(5, "other", "2026-09-27T00:00:00.000Z", &key)
+            .unwrap();
+        assert!(!has_current_claim_form(other.cose.as_deref().unwrap()));
     }
 
     #[test]

@@ -417,5 +417,5 @@ def test_a_log_keeps_the_current_claim_form_once_a_checkpoint_has_it():
                                   timestamp="2026-12-27T00:00:00Z", signature="")
         older = checkpoint_to_cose(record, signer, [peak], legacy=True).hex()
         current = checkpoint_to_cose(record, signer, [peak]).hex()
-    assert not has_current_form([None, older])
+    assert not has_current_form([None, "00", older])
     assert has_current_form([older, current, older])

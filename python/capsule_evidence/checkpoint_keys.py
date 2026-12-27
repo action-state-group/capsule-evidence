@@ -100,9 +100,12 @@ def has_current_form(statements: Iterable[str | None]) -> bool:
     for stated in statements:
         if stated is None:
             continue
-        claims = cbor2.loads(cbor2.loads(bytes.fromhex(stated)).value[2])
-        if len(claims["commitment"]) == 32 * len(peaks(claims["log_size"])):
-            return True
+        try:
+            claims = cbor2.loads(cbor2.loads(bytes.fromhex(stated)).value[2])
+            if len(claims["commitment"]) == 32 * len(peaks(claims["log_size"])):
+                return True
+        except Exception:  # noqa: BLE001 -- a statement that cannot be read says no form
+            continue
     return False
 
 

@@ -574,12 +574,11 @@ pub struct StatedCheckpoint {
     pub statement: Vec<u8>,
 }
 
-/// Whether the nodes in `node_file` have `checkpoint`'s root at its size.
-fn reaches(node_file: &Path, checkpoint: Option<&Checkpoint>) -> Result<bool, SubstrateError> {
+/// Whether `nodes` have `checkpoint`'s root at its size.
+fn reaches(nodes: &FileNodeStore, checkpoint: Option<&Checkpoint>) -> Result<bool, SubstrateError> {
     let Some(checkpoint) = checkpoint else {
         return Ok(false);
     };
-    let (nodes, _) = FileNodeStore::open(node_file).log_err()?;
     if nodes.size() < checkpoint.mmr_size {
         return Ok(false);
     }
@@ -648,9 +647,7 @@ impl CllSubstrate {
         // An older log may have current-form checkpoints: after older-form
         // ones, or from its first one on, when its nodes reach the latest
         // checkpoint's root. Any other mix is refused.
-        let switched = format == LogFormat::Older
-            && shown == Some(LogFormat::New)
-            && (older || reaches(&node_file, last_checkpoint.as_ref())?);
+        let switched = format == LogFormat::Older && shown == Some(LogFormat::New);
         if let Some(shown) = shown.filter(|shown| *shown != format && !switched) {
             return Err(SubstrateError::Store(format!(
                 "the log is kept as {}, and its last checkpoint is {}",
@@ -659,6 +656,12 @@ impl CllSubstrate {
             )));
         }
         let (node_store, report) = FileNodeStore::open(&node_file).log_err()?;
+        if switched && !older && !reaches(&node_store, last_checkpoint.as_ref())? {
+            return Err(SubstrateError::Store(format!(
+                "the log is kept as {}, and its nodes do not reach its last checkpoint",
+                format.as_str()
+            )));
+        }
         Ok((
             Self {
                 node_store,
