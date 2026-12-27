@@ -1,0 +1,43 @@
+{
+  "derivation": "HKDF-SHA256 (RFC 5869): salt capsule-evidence/counterparty-keys/v1, ikm root, info purpose || 0x00 || index",
+  "outputs": {
+    "record_ed25519_seed": {"purpose": "record-key/ed25519", "bytes": 32},
+    "record_mldsa_seed": {"purpose": "record-key/ml-dsa", "bytes": 32},
+    "checkpoint_ed25519_seed": {"purpose": "checkpoint-key/ed25519", "bytes": 32},
+    "log_id": {"purpose": "log-id", "bytes": 16},
+    "operator": {"purpose": "operator", "bytes": 16}
+  },
+  "note": "Test values only: these roots are public.",
+  "cases": [
+    {
+      "name": "first",
+      "root": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "index": "000102030405060708090a0b0c0d0e0f",
+      "record_ed25519_seed": "5a67194f8824b8aeba206ab486650c966646dd2e5892063e93003e4565de345f",
+      "record_mldsa_seed": "da64d4fc596cf19761b56e90e90e7a4f37c6b7018bc037402af7fb285f82171f",
+      "checkpoint_ed25519_seed": "de1a656f26b43dca200c9a93073582b1f6fa3300a1a60c889b382b92ed404951",
+      "log_id": "f3fc2e137c280a3fcb056d3260920271",
+      "operator": "3f5a03a27e2f65c0ad7d4283689b532e"
+    },
+    {
+      "name": "another index",
+      "root": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "index": "0102030405060708090a0b0c0d0e0f10",
+      "record_ed25519_seed": "6a19cac25acbcab74821be22384398d9146b1bf3403ceffb98f5d4b82306e7df",
+      "record_mldsa_seed": "8fc226b9fb01737bb314da92513b457d0f21eb4ef060ad6b3a8f92fdb9a6a09a",
+      "checkpoint_ed25519_seed": "dbe393747dd8619e9086ddafb8cfbfbc26e070f12e5635a45b647f34f9eecf25",
+      "log_id": "686453bfeb1b77d4fa5f71c3fe68d737",
+      "operator": "a5440e9453465b676527a65ffe66983e"
+    },
+    {
+      "name": "another root",
+      "root": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "index": "000102030405060708090a0b0c0d0e0f",
+      "record_ed25519_seed": "91d8c64e46e6844acbc9f485b54412adc89705f3953f95777bd54d6d68cffbf1",
+      "record_mldsa_seed": "c86f0e2be6fa4adf9caa0ee49c4463db2aa85e6b3b1c7ad388cc97f192b61051",
+      "checkpoint_ed25519_seed": "dc09d99b0f170ca4064f95fa1ff265e42977c6268513cff4fc304a9d47fa5788",
+      "log_id": "039b0bc07c0b97cecb35aebd933d010b",
+      "operator": "518cd84c7cd6ba6a4f017a0ab04896d1"
+    }
+  ]
+}
