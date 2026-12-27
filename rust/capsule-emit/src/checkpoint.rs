@@ -2606,6 +2606,33 @@ mod tests {
     }
 
     #[test]
+    fn the_first_named_checkpoint_after_empty_named_ones_starts_a_chain() {
+        let dir = tempfile::tempdir().unwrap();
+        let anchor = AnchorClient::new("http://127.0.0.1:1");
+        let cut = |log_id: &str, capsule: &str| {
+            write_capsule(dir.path(), capsule);
+            let (mut state, _) =
+                CheckpointState::load(dir.path(), log_id, CheckpointCadenceConfig::default())
+                    .unwrap();
+            let record = state.reconnect(&signer(), &anchor).unwrap().unwrap();
+            let cose = state.substrate.last_checkpoint_cose().unwrap().to_vec();
+            (record, verify_checkpoint_cose_offline(&cose))
+        };
+        let (first, _) = cut("", "a");
+        let (second, _) = cut("", "b");
+        // Empty-named ones still chain among themselves.
+        assert_eq!(second.prev_size, first.mmr_size);
+
+        let (named, verified) = cut("log-a", "c");
+        assert_eq!((named.prev_size, named.prev_root.as_str()), (0, ""));
+        assert!(verified.ok, "{:?}", verified.errors);
+        assert!(verified.decoded.unwrap().consistency_proof.is_none());
+
+        let (next, _) = cut("log-a", "d");
+        assert_eq!(next.prev_size, named.mmr_size);
+    }
+
+    #[test]
     fn rollback_is_detected_not_silently_re_checkpointed() {
         let dir = tempfile::tempdir().unwrap();
         write_capsule(dir.path(), "a");

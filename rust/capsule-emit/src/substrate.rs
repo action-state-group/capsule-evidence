@@ -817,6 +817,16 @@ impl CllSubstrate {
     /// last persisted checkpoint. Refuses an empty cut, a cut that does not
     /// grow the log, and a log whose root at the previous checkpoint's size
     /// no longer matches the root that checkpoint recorded.
+    /// The checkpoint the next one of `log_id` chains from: the latest, except
+    /// that an empty-named one is no predecessor of a named log. The name is
+    /// the log's identity and an empty one is malformed, so the named log
+    /// starts its chain at 0.
+    fn predecessor(&self, log_id: &str) -> Option<&CheckpointRecord> {
+        self.last_checkpoint
+            .as_ref()
+            .filter(|last| !last.log_id.is_empty() || log_id.is_empty())
+    }
+
     pub(crate) fn prepare_checkpoint(
         &self,
         leaf_count: u64,
@@ -836,7 +846,7 @@ impl CllSubstrate {
             return Err(SubstrateError::EmptyMmr);
         }
 
-        let (prev_size, prev_root) = match &self.last_checkpoint {
+        let (prev_size, prev_root) = match self.predecessor(log_id) {
             None => (0u64, String::new()),
             Some(prev) => {
                 if current_size <= prev.mmr_size {
@@ -931,8 +941,7 @@ impl CllSubstrate {
         // A prepared checkpoint chains to the checkpoint that was latest when
         // it was prepared; if another was committed since, it would fork.
         let (latest_size, latest_root) = self
-            .last_checkpoint
-            .as_ref()
+            .predecessor(&checkpoint.log_id)
             .map_or((0, ""), |cp| (cp.mmr_size, cp.root.as_str()));
         if checkpoint.prev_size != latest_size || checkpoint.prev_root != latest_root {
             return Err(SubstrateError::StalePrepared {
