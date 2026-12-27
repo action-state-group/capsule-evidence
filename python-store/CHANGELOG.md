@@ -4,6 +4,19 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.11 — 2026-12-27
+
+For a user of `capsule-evidence-store` 0.0.10. `checkpointed-local-log` 0.22 is now allowed (`>=0.21.0,<0.23`).
+
+### Changed (breaking): some checkpoints accepted before are now refused
+
+Each checkpoint is now checked with checkpointed-local-log's verifier beside the store's own reader. Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault; the README lists them under "Checkpoints the store refuses". Checkpoints written by these packages and by `capsulectl` still read, in both log formats.
+
+### Fixed
+
+- A checkpoint in the draft -01 claims form, which a log in the older format writes, is read by checkpointed-local-log's named read where the installed release has one. A release that refuses that form by default no longer makes the store refuse its own older-format checkpoints ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356)).
+- `record_response` refuses, before the reply is read, an answer to a request recorded under a version other than `evidence-interop/3` (a request naming none is `evidence-interop/0`) and writes nothing, so a valid older answer is no longer recorded as failed ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245)). Answers already recorded as failed stay; the record keeps the reply's octets. A refused call keeps no copy, so keep the file.
+
 ## 0.0.10 — 2026-12-26
 
 For a user of `capsule-evidence-store` 0.0.9.
