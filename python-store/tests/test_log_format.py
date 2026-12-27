@@ -267,3 +267,43 @@ def test_a_refusals_policy_digest_is_signed(signed, carried, ok):
     else:
         with pytest.raises(eb.InvalidError, match="signature"):
             book.record_response(sent.record_id, message, keys)
+
+
+def test_an_older_log_with_a_current_form_checkpoint_keeps_that_form(tmp_path):
+    """-01 until the log has a -04 checkpoint, -04 from then on, over the same older leaves."""
+    ids = [hashlib.sha256(bytes([n])).hexdigest() for n in range(3)]
+    older = CLLSubstrate("log", LOG_KEY, LOG_FORMAT_OLDER)
+    older.append(ids[0])
+    assert older.checkpoint(START).form == "-01"
+    older.append(ids[1])
+    older._format = LOG_FORMAT_NEW  # what a later release writes: -04 claims over these leaves
+    switched = older.checkpoint(START)
+    older._format = LOG_FORMAT_OLDER
+    assert switched.form == "-04"
+    older.append(ids[2])
+    after = older.checkpoint(START)
+    assert after.form == "-04" and after.prev_size == switched.tree_size
+    assert read_checkpoint(after.statement).form == "-04"
+
+
+def test_a_durable_older_log_reopens_in_the_form_its_checkpoints_have(tmp_path):
+    path = str(tmp_path / "log.db")
+    shelf.cllsqlite.init(path, "log")
+    ids = [hashlib.sha256(bytes([n])).hexdigest() for n in range(3)]
+
+    def reopen():
+        return shelf.SqliteSubstrate(shelf.cllsqlite.open(path, "log"), "log", LOG_KEY,
+                                     log_format=LOG_FORMAT_OLDER)
+
+    log = reopen()
+    log.append(ids[0], START)
+    assert log.checkpoint(START).form == "-01"
+    log = reopen()
+    log._runner = shelf.CheckpointRunner(log._backend, shelf._RunnerSigner(LOG_KEY, False), "log",
+                                         cadence_entries=1, leaf_format=LOG_FORMAT_OLDER)
+    log.append(ids[1], START)
+    assert log.checkpoint(START).form == "-04"
+    log = reopen()
+    assert log.log_format == LOG_FORMAT_OLDER
+    log.append(ids[2], START)
+    assert log.checkpoint(START).form == "-04"
