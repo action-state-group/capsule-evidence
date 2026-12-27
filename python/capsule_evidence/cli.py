@@ -1002,11 +1002,17 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
     )
     if check.verdict == "INVALID":
         failed = [c for c in (*check.checks, check.witness) if c is not None and c.status == "fail"]
+        # The key named by a record whose signature did not check, where no
+        # given key is it. Hex is compared without case.
+        unchecked = {f.split(":")[-1] for c in failed if c.name == "signatures" for f in c.findings if ":" in f}
+        supplied = {key_id.lower() for key_id in check.supplied_key_ids}
         named = next(
             (
                 r.key_id
                 for r in check.records
-                if r.key_id not in check.supplied_key_ids and re.fullmatch(r"[0-9a-f]{64}|[0-9a-f]{96}", r.key_id or "")
+                if r.capsule_id in unchecked
+                and re.fullmatch(r"(?i)[0-9a-f]{64}|[0-9a-f]{96}", r.key_id or "")
+                and r.key_id.lower() not in supplied
             ),
             None,
         )
@@ -1066,7 +1072,9 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         print(f"\n{len(check.records)} record(s); not tied to any log")
     elif any(c.name == "checkpoint" and c.status == "fail" for c in check.checks):
         print(f"\n{len(check.records)} record(s); the checkpoint does not match its signature: not tied to any log")
-    elif any(f.startswith("checkpoint_unverified") for c in check.checks for f in c.findings):
+    elif any(
+        c.name == "checkpoint" and any(f.startswith("checkpoint_unverified") for f in c.findings) for c in check.checks
+    ):
         print(f"\n{len(check.records)} record(s); the checkpoint is signed but was not checked: not tied to any log")
     else:
         print(f"\n{len(check.records)} record(s); no signed checkpoint: not tied to any committed log")

@@ -121,3 +121,16 @@ def test_without_a_key_the_result_says_none_was_given(ledger, tmp_path, capsys, 
     result = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert (result["status"], result["requirement"]) == ("INSUFFICIENT", "key_needed")
     assert result["reason"] == "No public key was given to check this file's signatures."
+
+
+@pytest.mark.default_algorithm
+def test_an_unsigned_checkpoint_is_not_called_signed(ledger, tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "stub")
+    ce.push(ledger)
+    out = tmp_path / "b.json"
+    assert _run(["bundle", str(ledger), "--all", "-o", str(out)], capsys)[0] == 0
+    bundle = json.loads(out.read_text())
+    del bundle["checkpoint"]["cose"]
+    out.write_text(json.dumps(bundle))
+    _, text = _run(["verify", "--bundle", str(out)], capsys)
+    assert "the checkpoint is signed but was not checked" not in text
