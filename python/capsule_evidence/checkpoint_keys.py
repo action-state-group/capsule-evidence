@@ -89,6 +89,19 @@ def is_earlier_form(checked: Any) -> bool:
     return bool(checked.ok) and checked.reason == EARLIER_FORM
 
 
+def has_current_form(statements: Iterable[str | None], keys: Iterable[bytes] = ()) -> bool:
+    """Whether any of the stored ``checkpoint_cose`` hex strings verifies in
+    the current claim form. A log that has such a checkpoint keeps that form."""
+    keys = tuple(keys)
+    for stated in statements:
+        if stated is None:
+            continue
+        checked = verify_statement(bytes.fromhex(stated), keys)
+        if checked.ok and not is_earlier_form(checked):
+            return True
+    return False
+
+
 def verify_record(checkpoint: Any, keys: Iterable[bytes] = ()) -> bool:
     """``cll``'s ``verify_checkpoint_signature_offline``, trying ``keys`` when
     the checkpoint's own key does not verify it."""
