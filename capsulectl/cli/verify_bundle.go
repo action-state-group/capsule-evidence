@@ -125,6 +125,13 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if env.readerError != nil {
 		return env.readerError
 	}
+	unread, err := notRead(report)
+	if err != nil {
+		return err
+	}
+	if len(unread) > 0 {
+		report["not_read"] = unread
+	}
 	if err := Output(c, report); err != nil {
 		return err
 	}

@@ -38,6 +38,11 @@ func TestVerifyBundleListsAnExtensionItDoesNotReadAndSaysSo(t *testing.T) {
 	}
 	assert.Equal(t, map[string]string{"x-deal-v0": "uninterpreted", "x-deal-v1": "uninterpreted", "x-vendor-other/1": "uninterpreted"}, kinds)
 	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle <file>. Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+	assert.Equal(t, []interface{}{
+		map[string]interface{}{"kind": "x-deal-v0"},
+		map[string]interface{}{"kind": "x-deal-v1", "command": "capsulectl deal verify --bundle <file>"},
+		map[string]interface{}{"kind": "x-vendor-other/1"},
+	}, result["not_read"])
 }
 
 // A bundle with no extension the core skips keeps the plain line.
@@ -45,7 +50,9 @@ func TestVerifyBundleSaysNothingExtraWithoutUninterpretedExtensions(t *testing.T
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	out, err := invoke(t, "", "verify", "--bundle", producedBundle(t, nil))
 	require.NoError(t, err, out)
-	assert.Equal(t, "Checked: unchanged since it was locked.", decodeResult(t, out)["say"])
+	result := decodeResult(t, out)
+	assert.Equal(t, "Checked: unchanged since it was locked.", result["say"])
+	assert.NotContains(t, result, "not_read")
 }
 
 // The cadence chain (x-cadence-witness/v0) is plugin-local: the core reads no

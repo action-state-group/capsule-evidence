@@ -830,6 +830,36 @@ func dealSay(w Wording, result map[string]any, kinds []string, key string, vals 
 	return unread + " " + line(checkedKey, V{"n": strconv.Itoa(len(identities))})
 }
 
+// notReadPart is one extension a report lists as not read, with the command
+// that reads it, when one does.
+type notReadPart struct {
+	Kind    string `json:"kind"`
+	Command string `json:"command,omitempty"`
+}
+
+// notRead is a report's not_read field: the extensions its line names, for a
+// reader that does not parse the line (capsule-evidence#1395). It reads the
+// report as printed, as the line does.
+func notRead(report map[string]any) ([]notReadPart, error) {
+	data, err := marshalPlain(report)
+	if err != nil {
+		return nil, err
+	}
+	var printed map[string]any
+	if err := json.Unmarshal(data, &printed); err != nil {
+		return nil, err
+	}
+	var parts []notReadPart
+	for _, kind := range uninterpretedKinds(printed) {
+		part := notReadPart{Kind: kind}
+		if kind == dealExtension && hasUninterpreted(printed, dealExtension) {
+			part.Command = dealVerify
+		}
+		parts = append(parts, part)
+	}
+	return parts, nil
+}
+
 // hasUninterpreted reports that the file's own extensions, not a composed
 // member's, list kind as uninterpreted.
 func hasUninterpreted(result map[string]any, kind string) bool {
