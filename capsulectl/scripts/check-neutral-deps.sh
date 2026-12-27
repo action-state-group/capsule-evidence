@@ -38,8 +38,11 @@ fi
 # carries no non-base code and no page runtime: capsule-viewer is the
 # presentation plugin's (capsule-cli#719), and every other capsule-cli package
 # (the plugins in the capsule-cli repository) builds on cli, never the other
-# way round (capsule-cli#837, #838); in this module nothing but cli may be named.
-if ! cli_deps=$(go list -deps ./cli); then
+# way round (capsule-cli#837, #838). The bundle check, internal/bundlecore, which
+# bundlecheck also gives a library user (capsule-evidence#1382), is part of that
+# base: one list holds the dependencies of all three, and of this module it may
+# name only them.
+if ! cli_deps=$(go list -deps ./cli ./internal/bundlecore ./bundlecheck); then
   echo "::error::go list failed; the cli package's dependencies could not be read"
   exit 1
 fi
@@ -47,7 +50,7 @@ if printf '%s\n' "$cli_deps" | grep -q '^github.com/action-state-group/capsule-v
   echo "::error::package cli depends on capsule-viewer: the page renderer belongs in presentationplugin"
   bad=1
 fi
-own=$(printf '%s\n' "$cli_deps" | grep -E "^$self(/|\$)" | grep -vx "$self/cli" || true)
+own=$(printf '%s\n' "$cli_deps" | grep -E "^$self(/|\$)" | grep -vx -e "$self/cli" -e "$self/internal/bundlecore" -e "$self/bundlecheck" || true)
 if [[ -n "$own" ]]; then
   printf '%s\n' "$own" | sed 's/^/::error::package cli depends on non-base package /'
   bad=1

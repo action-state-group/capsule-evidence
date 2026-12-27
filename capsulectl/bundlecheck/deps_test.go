@@ -39,3 +39,19 @@ func TestDependencies(t *testing.T) {
 		}
 	}
 }
+
+// Of this module a library user builds in only the check itself: not
+// capsulectl/cli, and no other package of the program.
+func TestOwnPackages(t *testing.T) {
+	const module = "github.com/action-state-group/capsule-evidence/capsulectl"
+	out, err := exec.Command("go", "list", "-deps", ".").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := []string{module + "/bundlecheck", module + "/internal/bundlecore"}
+	for _, pkg := range strings.Fields(string(out)) {
+		if (pkg == module || strings.HasPrefix(pkg, module+"/")) && !slices.Contains(allowed, pkg) {
+			t.Errorf("bundlecheck builds in %s", pkg)
+		}
+	}
+}
