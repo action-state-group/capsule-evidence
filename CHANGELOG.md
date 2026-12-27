@@ -23,7 +23,7 @@ In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature veri
 
 ## go 0.15.0 — 2026-12-26
 
-`go/` requires agent-action-capsule `go/v0.37.0`. With it, an empty `profile` is refused like any unsupported identifier wherever a request is read, and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give fails validation.
+`go/` requires agent-action-capsule `go/v0.37.0`. It has two breaking changes: the Go package `go/standardhistory` is gone, so a program that imports it stops building until it imports `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names; and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give now fails validation. An empty `profile` is also refused like any unsupported identifier wherever a request is read.
 
 ### Fixed (go/store): an empty `profile`
 
@@ -67,7 +67,7 @@ This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0
 
 ### Changed (capsulectl): agent-action-capsule `go/v0.37.0`
 
-`capsulectl` requires agent-action-capsule `go/v0.37.0`. With it, an empty `profile` is refused like any unsupported identifier wherever a request is read, and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give fails validation. It still answers through the capsule-evidence `go/` release it pins.
+`capsulectl` requires agent-action-capsule `go/v0.37.0`. It has two breaking changes: the Go package `go/standardhistory` is gone, so a program that imports it stops building until it imports `github.com/action-state-group/actionstate/deal/go/standardhistory`, which has the same exported names; and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give now fails validation. An empty `profile` is also refused like any unsupported identifier wherever a request is read.
 
 ### Fixed (capsulectl): `verify` no longer says more than it checked
 
