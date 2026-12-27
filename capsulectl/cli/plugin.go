@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -486,6 +487,28 @@ func pluginMetadataCtx(ctx context.Context, execPath, argv0, name string) (plugi
 	return info, nil
 }
 
+// startUpLimit is how long a launcher may take to answer the handshake: long
+// enough for a healthy one on a busy computer. Tests shorten it.
+var startUpLimit = 15 * time.Second
+
+// errStartUpTimeout follows the launcher's name. Another try can pass.
+var errStartUpTimeout = fmt.Errorf("gave no answer to its start-up check within %g seconds; the computer may be busy", startUpLimit.Seconds())
+
+// startUpHint is the input error of a launcher that failed its start-up check,
+// which a timeout makes worth another try.
+func startUpHint(timedOut bool, message string, actions ...string) error {
+	err := InputErrorActions(message, actions...)
+	if timedOut {
+		return HintActions(slowStart{err}, message, actions...)
+	}
+	return err
+}
+
+// slowStart is the class of an input error that errStartUpTimeout caused.
+type slowStart struct{ error }
+
+func (s slowStart) Unwrap() []error { return []error{s.error, errStartUpTimeout} }
+
 // readPluginMetadata runs the handshake and checks plugin_api, but not the
 // name: install reads the name from a launcher whose filename carries none.
 // label names the launcher in errors.
@@ -503,7 +526,7 @@ func readPluginMetadataAs(execPath, argv0, label string) (pluginInfo, error) {
 // launcher's process group, when ctx does.
 func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string) (pluginInfo, error) {
 	name := label
-	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+	ctx, cancel := context.WithTimeout(parent, startUpLimit)
 	defer cancel()
 	cmd := launcherCommand(ctx, execPath, argv0, "cli-plugin-metadata")
 	if parent.Done() != nil {
@@ -519,6 +542,9 @@ func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string
 		out, err = cmd.Output()
 	} else {
 		out, err = outputUntilDone(parent, cmd)
+	}
+	if err != nil && parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return pluginInfo{}, fmt.Errorf("%s %w", name, errStartUpTimeout)
 	}
 	if err != nil {
 		return pluginInfo{}, fmt.Errorf("%s could not complete its start-up check (cli-plugin-metadata, %w)", name, err)
@@ -632,6 +658,8 @@ func launcherCommand(ctx context.Context, checked, name string, args ...string) 
 type refusedPlugin struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
+	// timedOut: the launcher gave no answer in time, so another try can pass.
+	timedOut bool
 }
 
 // discoverPlugins scans the trusted roots for capsulectl-<name> launchers, in root
@@ -671,7 +699,9 @@ func (s pluginSelection) wants(name string) bool {
 	return s.all || slices.Contains(s.names, name)
 }
 
-// discoverSelected scans the roots and handshakes only the selected launchers.
+// discoverSelected scans the roots and handshakes only the selected launchers,
+// those of one root side by side, so several that hang cost one wait. The roots
+// go in order: a launcher that an earlier root shadows is not started.
 func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 	var plugins []pluginInfo
 	var refused []refusedPlugin
@@ -681,6 +711,13 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 		if err != nil {
 			continue
 		}
+		type launcher struct {
+			name, path string
+			info       pluginInfo
+			err        error
+		}
+		var launchers []*launcher
+		var asked sync.WaitGroup
 		for _, entry := range entries {
 			base := entry.Name()
 			if !strings.HasPrefix(base, pluginLauncherPrefix) {
@@ -698,22 +735,29 @@ func discoverSelected(sel pluginSelection) ([]pluginInfo, []refusedPlugin) {
 			if name == "" || seen[name] || !sel.wants(name) {
 				continue
 			}
-			path := filepath.Join(root, base)
-			checked, err := CheckedTrustedPath(path)
-			if err != nil {
-				refused = append(refused, refusedPlugin{Path: path, Reason: err.Error()})
-				continue
-			}
-			info, err := pluginMetadataAs(checked, path, name)
-			if err != nil {
-				refused = append(refused, refusedPlugin{Path: path, Reason: err.Error()})
+			l := &launcher{name: name, path: filepath.Join(root, base)}
+			launchers = append(launchers, l)
+			asked.Add(1)
+			go func() {
+				defer asked.Done()
+				var checked string
+				if checked, l.err = CheckedTrustedPath(l.path); l.err == nil {
+					l.info, l.err = pluginMetadataAs(checked, l.path, l.name)
+				}
+			}()
+		}
+		asked.Wait()
+		for _, l := range launchers {
+			if l.err != nil {
+				refused = append(refused, refusedPlugin{Path: l.path, Reason: l.err.Error(), timedOut: errors.Is(l.err, errStartUpTimeout)})
 				continue
 			}
 			// A plugin whose presentations are refused still dispatches.
+			info, err := l.info, error(nil)
 			if info.presentations, err = loadPresentations(info); err != nil {
 				info.presentations, info.refusal = nil, asRefusal(err)
 			}
-			seen[name] = true
+			seen[l.name] = true
 			plugins = append(plugins, info)
 		}
 	}
@@ -1000,7 +1044,7 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) {
 
 // selectPlugins is the launchers a command line needs at tree-build time,
 // from the arguments the process was started with (NewCommandFor). A core
-// command needs none; `<plugin> ...` needs that plugin alone, and what follows
+// command needs none (`plugin ls` scans them itself); `<plugin> ...` needs that plugin alone, and what follows
 // it is the plugin's own; anything else, including help, completion, a word
 // that names no command, an ordinary `doctor` (which lists the plugins) and no
 // word at all, needs all of them. root holds the core commands only.
@@ -1025,7 +1069,7 @@ func selectPlugins(root *cobra.Command, args []string) pluginSelection {
 			}
 		}
 		return selectAllPlugins
-	case word == "plugin" || word == "help" || word == "completion":
+	case word == "help" || word == "completion":
 		return selectAllPlugins
 	}
 	if c, _, err := root.Find([]string{word}); err == nil && c != root {

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -540,4 +541,117 @@ func TestAFailingHandshakeIsRefusedWithTheNextStep(t *testing.T) {
 	obj := errorObject(&cobra.Command{Use: "deal"}, err)
 	require.NotNil(t, obj)
 	assert.Contains(t, obj["say"], BuiltinWording().Entries["say.error.cause.plugin_refused"])
+}
+
+// shortStartUp shortens the start-up check's limit; its message keeps the
+// real one.
+func shortStartUp(t *testing.T, limit time.Duration) {
+	t.Helper()
+	old := startUpLimit
+	t.Cleanup(func() { startUpLimit = old })
+	startUpLimit = limit
+}
+
+const hangingLauncher = "#!/bin/sh\nexec sleep 30\n"
+
+// A busy computer can take over 3 seconds to start a healthy plugin (#1279).
+func TestASlowLauncherIsAccepted(t *testing.T) {
+	root := pluginRoot(t)
+	writeLauncher(t, root, "capsulectl-guard", strings.Replace(fakePlugin, "\n", "\nsleep 4\n", 1), 0o755)
+	plugins, refused := discoverPluginsAndRefusals()
+	assert.Empty(t, refused)
+	require.Len(t, plugins, 1)
+	assert.Equal(t, "guard", plugins[0].Name)
+}
+
+// meetingLauncher answers the handshake with meta only once n launchers of dir
+// have started, and then adds its name to dir.met.
+func meetingLauncher(dir, name, meta string, n int) string {
+	return fmt.Sprintf("#!/bin/sh\n: > '%[1]s/%[2]s'\nwhile [ $(ls '%[1]s' | wc -l) -lt %[3]d ]; do sleep 0.1; done\necho %[2]s >> '%[1]s.met'\necho '%[4]s'\n", dir, name, n, meta)
+}
+
+// allMet checks that every launcher of dir met the others: one that was
+// stopped while it waited is missing.
+func allMet(t *testing.T, dir string, names []string) {
+	t.Helper()
+	raw, err := os.ReadFile(dir + ".met")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, names, strings.Fields(string(raw)))
+}
+
+// Launchers of one folder are asked side by side, so several that hang cost one
+// wait: here each answers only while the others run too.
+func TestLaunchersAreAskedSideBySide(t *testing.T) {
+	root, dir := pluginRoot(t), t.TempDir()
+	names := []string{"a", "b", "c"}
+	for _, name := range names {
+		meta := `{"name":"` + name + `","vendor":"t","version":"1","plugin_api":"` + PluginAPI + `"}`
+		writeLauncher(t, root, "capsulectl-"+name, meetingLauncher(dir, name, meta, len(names)), 0o755)
+	}
+	plugins, refused := discoverPluginsAndRefusals()
+	assert.Empty(t, refused)
+	assert.Len(t, plugins, len(names))
+	allMet(t, dir, names)
+}
+
+// A launcher that never answers is stopped and named as a timeout, which
+// another try can pass.
+func TestAHangingLauncherIsNamedAsATimeout(t *testing.T) {
+	root := pluginRoot(t)
+	shortStartUp(t, time.Second)
+	writeLauncher(t, root, "capsulectl-a", hangingLauncher, 0o755)
+
+	_, err := invoke(t, "", "a")
+	require.ErrorIs(t, err, ErrInput)
+	assert.Equal(t, 2, ExitCode(err))
+	msg := SafeError(err)
+	assert.Contains(t, msg, "a gave no answer to its start-up check within 15 seconds; the computer may be busy. Next: try the command again. If it is refused again, reinstall it from its release")
+	assert.NotContains(t, msg, "killed")
+	assert.Equal(t, true, FailureResult(err)["retryable"])
+	assert.Equal(t, "plugin_refused", errorCause(err))
+}
+
+func TestAnInstallThatTimesOutSaysToRunItAgain(t *testing.T) {
+	home, _ := installHome(t)
+	shortStartUp(t, time.Second)
+	path := writeLauncher(t, t.TempDir(), "capsulectl-a", hangingLauncher, 0o755)
+	for _, mode := range []os.FileMode{0o755, 0o775} {
+		require.NoError(t, os.Chmod(home, mode))
+		_, err := invoke(t, "", "plugin", "install", path)
+		require.ErrorIs(t, err, ErrInput)
+		assert.Contains(t, SafeError(err), "the computer may be busy. Next: run the same command again")
+		assert.Equal(t, mode != 0o755, strings.Contains(SafeError(err), "removed group and other write"))
+		assert.Equal(t, 2, ExitCode(err))
+		assert.Equal(t, true, FailureResult(err)["retryable"], "the note about the repair keeps it")
+	}
+}
+
+// The refusals keep the order of the folder, whichever launcher answers first,
+// and a launcher that fails for another reason is not worth another try.
+func TestRefusalsKeepTheFolderOrder(t *testing.T) {
+	root := pluginRoot(t)
+	var want []string
+	for i, name := range []string{"a", "b", "c"} {
+		want = append(want, writeLauncher(t, root, "capsulectl-"+name, fmt.Sprintf("#!/bin/sh\nsleep %d\nexit 2\n", 2-i), 0o755))
+	}
+	_, refused := discoverPluginsAndRefusals()
+	var got []string
+	for _, r := range refused {
+		got = append(got, r.Path)
+		assert.False(t, r.timedOut)
+	}
+	assert.Equal(t, want, got)
+	assert.Equal(t, false, FailureResult(refusedPluginError("a", refused))["retryable"])
+}
+
+// A wording pack whose plugin hangs cannot be checked now, but can be later.
+func TestPinningAPackWhosePluginHangsCanBeTriedAgain(t *testing.T) {
+	pack := writePack(t, acmeWording, func(map[string]string) {})
+	p := acmeProfile(t, acmePackJSON(t))
+	shortStartUp(t, time.Second)
+	writeLauncher(t, os.Getenv("CAPSULECTL_PLUGIN_ROOTS"), "capsulectl-acme", hangingLauncher, 0o755)
+	err := pinErr(&p, pack)
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "Next: try the command again")
+	assert.Equal(t, true, FailureResult(err)["retryable"])
 }
