@@ -55,7 +55,7 @@ func TestABookOnAnOlderLog(t *testing.T) {
 	cp, err := first.Checkpoint(ctx)
 	require.NoError(t, err)
 	_, err = evidencerequest.DecodeCLLCheckpoint(cp.Statement)
-	require.Error(t, err, "the claims are in the older form from the first checkpoint on")
+	require.NoError(t, err, "the claims are in the -04 form on an older log too")
 	require.NoError(t, first.Release())
 
 	book := f.open(t) // as this version opens any book
