@@ -15,12 +15,28 @@
 //
 // Every record is sealed as an Agent Action Capsule whose agent input digest
 // commits the record header, so a bundle this package produces is checked by
-// the neutral Evidence Bundle verifier with nothing from this package. Over
-// the SCITT stub, which keeps no ordered log, that verifier reports interval
-// coverage as withheld.
+// the neutral Evidence Bundle verifier with nothing from this package:
+// VerifyBundleWithOptions, or VerifyStrict for a result per record, in
+// github.com/action-state-group/agent-action-capsule/go/bundle. Over the SCITT
+// stub, which keeps no ordered log, that verifier reports interval coverage as
+// withheld.
 //
-// The SDK guide, https://github.com/action-state-group/evidencebook/blob/main/docs/GUIDE.md
-// (it stays in evidencebook with the paths that use its company-side packages),
+// Reading a bundle and its result:
+//
+//   - A bundle from a CLL book carries the capsule of every record from the
+//     first it covers to the tip. BundleRequest.Include does not decide what
+//     is carried: it adds records to the selected set, whose contents are
+//     disclosed unless the request withholds them.
+//   - A RecordID here is the record's Capsule ID, the verifier's
+//     RecordResult.CapsuleID.
+//   - RecordResult.Signature is "authored", "unclaimed", "invalid" or
+//     "unchecked".
+//   - A checkpoint's key ID is its Ed25519 public key in hex.
+//   - A checkpoint's MMR size counts the nodes of the log's tree, not its
+//     records; Entries counts records.
+//
+// The SDK guide, https://github.com/action-state-group/actionstate/blob/main/docs/GUIDE.md
+// (it stays in actionstate with the paths that use its company-side packages),
 // walks this package as four paths; each has a runnable Example here on a
 // corpus vector.
 package store

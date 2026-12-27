@@ -3,7 +3,7 @@
 These notes came with the store core (`go/store`, `rust/capsule-emit-store`, `python-store`).
 
 - Source comments cite design notes as `docs/design/<n>-*.md` and the SDK guide as
-  `docs/GUIDE.md`. Those documents stay in the evidencebook repository
+  `docs/GUIDE.md`. Those documents stay in the [actionstate](https://github.com/action-state-group/actionstate) repository (formerly evidencebook)
   (`docs/design/` and `docs/GUIDE.md` there), where they are still maintained. The
   imported history is the moved code's and may hold older copies of some of them.
 - `PORT-PARITY.md` and `PORT-PARITY.tsv` list where each exported Go name of the store

@@ -5,6 +5,8 @@ An evidence book over a Checkpointed Local Log, and the evidence request
 interaction (`draft-mih-agent-evidence-request`, profile `evidence-interop/3`) on both
 sides of it, in Python. Import it as `capsule_evidence_store`.
 
+It builds no Evidence Bundles; the Go package `go/store` does (see [Scope](#scope)).
+
 A log keeps the format it was started in. A book whose log was started by version 0.0.8 or
 earlier of this package stays readable and can be written to, and refuses every evidence
 request: `evidence-interop/3` needs the newer log format. To answer again, start a new log: a
