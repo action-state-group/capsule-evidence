@@ -11,7 +11,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from _stub_receipt import build_stub_receipt_b64
-from cll.checkpoint import verify_checkpoint_cose_offline
 from test_disclose import _clean_witness_state, _stamp_count, _wait_for  # noqa: F401
 
 from capsule_evidence import log, read_ledger, seal
@@ -133,7 +132,7 @@ def test_a_checkpoint_is_witnessed_and_proves_a_record(monkeypatch, witness_url)
     _seal(3, witness=True, witness_url=witness_url)
     assert _wait_for(lambda: _Witness.accepted and _stamp_count("ledger/") >= 1)
     statement, sent = _Witness.accepted[0]
-    assert sent and not verify_checkpoint_cose_offline(statement).ok  # ML-DSA, not self-carried
+    assert sent and not verify_statement(statement).ok  # ML-DSA, not self-carried
 
     keys = ledger_public_keys("ledger/")
     proof = record_proof("ledger/", first.capsule_id)
