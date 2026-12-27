@@ -182,11 +182,9 @@ func cllLogAbsentIn(db *sql.DB, logID string) (bool, error) {
 	return true, nil
 }
 
-// formatSigner signs a checkpoint in the claim form of its log's format: the
-// draft -01 form (each commitment a CBOR array of peaks, the consistency
-// proof a map) for a log in the older format, the -04 form for one in the
-// new. The format is read once, when the log first signs, so that opening a
-// log does not load it.
+// formatSigner signs a checkpoint in the claim form format names: the draft
+// -01 form (each commitment a CBOR array of peaks, the consistency proof a
+// map) for [logFormatOlder], the -04 form otherwise. claimForm names it.
 type formatSigner struct {
 	*checkpoint.Ed25519Signer
 	format func(context.Context) (mmr.LeafFormat, error)
@@ -212,6 +210,26 @@ func (s *formatSigner) SignCheckpointWithCadence(ctx context.Context, payload []
 		return s.Ed25519Signer.SignCheckpointLegacyWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
 	}
 	return s.Ed25519Signer.SignCheckpointWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
+}
+
+// claimForm names the claim form of the log's next checkpoint, as a format: the
+// log's own, except that an older log whose latest checkpoint is in the -04
+// form stays in it. Its leaves stay the older ones either way.
+func (s *CLLSubstrate) claimForm(ctx context.Context) (mmr.LeafFormat, error) {
+	format, err := s.logFormat(ctx)
+	if err != nil || format != logFormatOlder {
+		return format, err
+	}
+	state, err := s.log.LoadCLL(ctx)
+	if err != nil {
+		return "", err
+	}
+	if state.Checkpoint != nil {
+		if _, err := evidencerequest.DecodeCLLCheckpoint(state.Checkpoint.Bytes); err == nil {
+			return logFormatNew, nil
+		}
+	}
+	return logFormatOlder, nil
 }
 
 // logFormat is the format of the substrate's log. It is kept once the log
@@ -253,7 +271,7 @@ func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.Pr
 // format and continue any other in its own.
 func (s *CLLSubstrate) run(key *checkpoint.Ed25519Signer, format mmr.LeafFormat, witnessIDs []string) error {
 	s.start = format
-	signer := &formatSigner{key, s.logFormat}
+	signer := &formatSigner{key, s.claimForm}
 	config := checkpoint.DefaultRunnerConfig(s.logID)
 	config.LeafFormat = format
 	// The book, not the runner, decides when to checkpoint: any pending entry
