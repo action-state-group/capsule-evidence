@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/hex"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -24,7 +25,7 @@ func TestVerifyProfileStoreSaysWhatNoCheckpointAndStoredTimesDoNotShow(t *testin
 	d.publish("root", `{"n":1}`)
 	out, err = verifyProfileStore(t)
 	require.NoError(t, err)
-	assert.Equal(t, "Checked: the records match this log's store. No checkpoint has been made, so nothing is locked yet.", out["say"])
+	assert.Equal(t, "Checked: the records match this log's store. This log has no checkpoint, so nothing is locked yet.", out["say"])
 	assert.Equal(t, storedTimeNote, out["appended_at_note"])
 
 	listed, err := invoke(t, "", "cll", "list", "--profile", "rep")
@@ -56,12 +57,12 @@ func TestAVerifyLineSaysAnAcceptedHistorysReceiptShowsNoWitness(t *testing.T) {
 	assert.Equal(t, "Checked: unchanged since it was locked.", line(failed))
 }
 
-// A ledger keeps unsigned records, which have no signed time to point to.
-func TestLedgerListDoesNotPointAtASignedTime(t *testing.T) {
+// A ledger may keep unsigned records, so its pointer says which have a time.
+func TestLedgerListPointsAtASignedTimeOnlyWhereThereIsOne(t *testing.T) {
 	newLedger(t, unsignedRecord(t, ledgerLines(t, "logonly")[0]))
 	out, err := invoke(t, "", "cll", "list", "--profile", "led")
 	require.NoError(t, err, out)
-	assert.Equal(t, storedTimeNote, decodeResult(t, out)["appended_at_note"])
+	assert.Equal(t, "This is the time the record was stored. It is not checked. Records in this log may be unsigned; `get` shows the signed time of a record that has one.", decodeResult(t, out)["appended_at_note"])
 }
 
 // The checkpoint is what locks a log: an entry exchanged for another valid
@@ -84,7 +85,7 @@ func TestVerifyProfileStoreComparesTheCheckpointWithTheEntries(t *testing.T) {
 	failed := out["failed"].([]any)[0].(map[string]any)
 	assert.Equal(t, "checkpoint", failed["check"])
 	assert.EqualValues(t, 1, failed["sequence"])
-	assert.Equal(t, "This file was changed after it was locked.", out["say"])
+	assert.Equal(t, "Changed: the records do not match the last checkpoint.", out["say"])
 }
 
 // A signer the profile does not trust leaves the comparison not made, and
@@ -116,4 +117,30 @@ func TestCompareCheckpointRefusals(t *testing.T) {
 	state.Checkpoint.Bytes = state.Checkpoint.Bytes[:len(state.Checkpoint.Bytes)-1]
 	_, _, err = compareCheckpoint(target.Profile, state, [][]byte{value})
 	assert.Error(t, err)
+}
+
+// A signer the profile does not trust: no claim either way, exit 3.
+func TestVerifyProfileStoreUntrustedCheckpointSigner(t *testing.T) {
+	d := newDisclosureProfile(t)
+	d.publish("only", `{"n":1}`)
+	d.checkpoint()
+	seed := filepath.Join(d.dir, "other")
+	other := d.run("key", "generate", "--output", seed)["public_key"].(string)
+	d.run("profile", "update", "--profile", "rep", "--checkpoint-signing-key-file", seed, "--checkpoint-trusted-key", other)
+	out, err := verifyProfileStore(t)
+	assert.ErrorIs(t, err, ErrPartial)
+	assert.Equal(t, "I couldn't check this file here.", out["say"])
+}
+
+// `get` on a ledger shows a signed record's own time, as the listing says.
+func TestLedgerGetShowsASignedRecordsTime(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	target := openRep(t, UseArtifacts)
+	signed, err := target.Artifacts.Get(t.Context(), id)
+	require.NoError(t, err)
+	newLedger(t, signed)
+	out, err := invoke(t, "", "get", "--profile", "led", "--capsule-id", id)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "2026-10-07T00:00:00Z")
 }

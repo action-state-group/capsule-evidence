@@ -28,12 +28,16 @@ var storeScanPage = cll.MaxScanLimit
 // claim (#1146, #1332): a log with no checkpoint locks nothing, and entries
 // after the last one are not locked yet.
 const (
-	noCheckpoint     = "none: this log has no checkpoint"
-	wholeCheckpoint  = "compared: it commits to every entry"
-	partCheckpoint   = "compared: entries were added after it"
-	failedCheckpoint = "failed: see failed"
-	unreadCheckpoint = "not_compared: see could_not_check"
+	noCheckpoint       = "none: this log has no checkpoint"
+	wholeCheckpoint    = "compared: it commits to every entry"
+	partCheckpoint     = "compared: entries were added after it"
+	mismatchCheckpoint = "failed: the records do not match it"
+	failedCheckpoint   = "failed: see failed"
+	unreadCheckpoint   = "not_compared: see could_not_check"
 )
+
+// errCheckpointMismatch is a signed checkpoint the log's entries do not give.
+var errCheckpointMismatch = errors.New("the records do not match the last checkpoint")
 
 // compareCheckpoint recomputes the root of state's checkpoint from the log's
 // first entries and compares it with the signed one, and reports how many
@@ -65,7 +69,7 @@ func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uin
 		return 0, false, fmt.Errorf("the checkpoint's size %d is not a whole log", r.MMRSize)
 	}
 	if covered > uint64(len(values)) {
-		return covered, false, fmt.Errorf("the checkpoint covers %d entries and the log holds %d", covered, len(values))
+		return covered, false, fmt.Errorf("%w: it covers %d entries and the log holds %d", errCheckpointMismatch, covered, len(values))
 	}
 	// A SHA-256 log may hold either leaf format.
 	formats := []mmr.LeafFormat{mmr.LeafFormatMMR01}
@@ -95,7 +99,7 @@ func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uin
 			return covered, false, nil
 		}
 	}
-	return covered, false, errors.New("the entries the checkpoint covers are not the ones it signed")
+	return covered, false, errCheckpointMismatch
 }
 
 // storedTimeNote says what the time a log stores beside an entry is: no leaf
@@ -225,6 +229,9 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		switch {
 		case err != nil:
 			held, at.Reason = failedCheckpoint, err.Error()
+			if errors.Is(err, errCheckpointMismatch) {
+				held = mismatchCheckpoint
+			}
 			failed = append(failed, at)
 		case untrusted:
 			held, at.Reason = unreadCheckpoint, "the profile does not trust the checkpoint's signer"

@@ -741,6 +741,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		key = "say.verify.history_not_accepted"
 	default:
 		key = "say.verify.changed"
+		if result["checkpoint"] == mismatchCheckpoint {
+			key = "say.verify.checkpoint_mismatch"
+		}
 	}
 	// Whatever the verdict, the line says which extensions this verifier did
 	// not interpret: VALID is what it checked, not everything the file

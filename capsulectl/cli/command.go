@@ -913,9 +913,10 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			next = entry.Seq
 		}
 		note := storedTimeNote
-		// A ledger also keeps unsigned records, which have no signed time, so
-		// its listing points at none.
-		if p.Type != LedgerProfileType {
+		// A ledger also keeps unsigned records, which have no signed time.
+		if p.Type == LedgerProfileType {
+			note += " Records in this log may be unsigned; `get` shows the signed time of a record that has one."
+		} else {
 			note += " `get` shows the signed time."
 		}
 		return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID, "appended_at_note": note})
