@@ -268,3 +268,161 @@ func TestDecodeStoredSingleDecodeDifferential(t *testing.T) {
 		})
 	}
 }
+
+// TestHandCraftedCapsuleBindingParity exercises capsules built outside emit.Seal
+// (extra folded-case or wrong-typed model_attestation members, recomputed ID,
+// signed with emit.Sign) through both decodeStored and AppendCapsule, proving
+// exact parity with capsuleBindsHeader / decodeStoredOracle in both directions.
+func TestHandCraftedCapsuleBindingParity(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, "crafted", 19)
+	b := f.open(t)
+	defer func() { _ = b.Release() }()
+	identity, err := signingIdentity(ctx, b.signer)
+	require.NoError(t, err)
+
+	// Build a hand-crafted valid AAC capsule carrying extra top-level members
+	// that emit.Seal would not emit on its own, recompute capsule_id, and sign.
+	craftCapsule := func(h Header, headerBytes []byte, inline bool, extra map[string]any) emit.Result {
+		t.Helper()
+		ext := map[string]json.RawMessage{}
+		if inline {
+			ext[RecordHeaderMember] = json.RawMessage(headerBytes)
+		}
+		at := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
+		base, err := emit.Seal(emit.SealInput{
+			Capsule: emit.Input{
+				ActionID:   recordLocator(b.id, h.Seq),
+				ActionType: emit.ActionTypeFYI,
+				Operator:   b.operator,
+				Developer:  b.developer,
+				Timestamp:  at,
+				Extensions: capsuleMembers(ext),
+			},
+			Payload:  json.RawMessage(`{"caller":"payload"}`),
+			Identity: identity,
+		})
+		require.NoError(t, err)
+
+		decoded, err := decodeJSON(base.Payload)
+		require.NoError(t, err)
+		doc := decoded.(map[string]any)
+		delete(doc, "capsule_id")
+		for k, v := range extra {
+			doc[k] = v
+		}
+		id, err := canonical.ComputeCapsuleID(doc)
+		require.NoError(t, err)
+		doc["capsule_id"] = id
+		raw, err := canonical.JCS(doc)
+		require.NoError(t, err)
+		env, err := emit.Sign(emit.BuiltPayload{CapsuleID: id, JSON: raw}, identity)
+		require.NoError(t, err)
+		return emit.Result{CapsuleID: id, Payload: raw, Envelope: env}
+	}
+
+	at := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
+	h := Header{
+		Version: HeaderVersion, BookID: b.id, Seq: 1, RecordType: "observation",
+		EpistemicType: ObservedEvent, CommittedAt: at.Format(time.RFC3339Nano), Links: []Link{},
+	}
+	headerBytes, err := canonicalJSON(h)
+	require.NoError(t, err)
+	headerDigest := digestBytes(headerBytes)
+
+	const foldedKey = "model_atte\u017ftation" // U+017F folds to 's' in encoding/json v1
+
+	cases := []struct {
+		name        string
+		inline      bool
+		extraFn     func(headerDigest string) map[string]any
+		wantErr     bool
+		tryAppend   bool
+		errContains string
+	}{
+		{
+			name:   "folded-model-attestation-commits-twice",
+			inline: true,
+			extraFn: func(dg string) map[string]any {
+				return map[string]any{foldedKey: map[string]any{"compute_attestation": map[string]any{"agent_input_digest": dg}}}
+			},
+			wantErr:     true,
+			tryAppend:   true,
+			errContains: "commits its header twice",
+		},
+		{
+			name:        "wrong-type-Model_Attestation-array",
+			inline:      true,
+			extraFn:     func(string) map[string]any { return map[string]any{"Model_Attestation": []any{}} },
+			wantErr:     true,
+			tryAppend:   true,
+			errContains: "cannot unmarshal",
+		},
+		{
+			name:   "numeric-agent_input_digest-in-exact-member",
+			inline: true,
+			extraFn: func(string) map[string]any {
+				return map[string]any{"model_attestation": map[string]any{"compute_attestation": map[string]any{"agent_input_digest": json.Number("123")}}}
+			},
+			wantErr:     true,
+			tryAppend:   true,
+			errContains: "cannot unmarshal",
+		},
+		{
+			name:   "numeric-agent_input_digest-in-folded-member",
+			inline: true,
+			extraFn: func(string) map[string]any {
+				return map[string]any{foldedKey: map[string]any{"compute_attestation": map[string]any{"agent_input_digest": json.Number("123")}}}
+			},
+			wantErr:     true,
+			tryAppend:   true,
+			errContains: "cannot unmarshal",
+		},
+		{
+			name:   "digest-only-committed-via-folded-model-attestation",
+			inline: false,
+			extraFn: func(dg string) map[string]any {
+				return map[string]any{foldedKey: map[string]any{"compute_attestation": map[string]any{"agent_input_digest": dg}}}
+			},
+			wantErr:   false,
+			tryAppend: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			crafted := craftCapsule(h, headerBytes, tc.inline, tc.extraFn(headerDigest))
+			sr := StoredRecord{Seq: h.Seq, RecordID: crafted.CapsuleID, Header: headerBytes, Capsule: crafted.Payload, Envelope: crafted.Envelope}
+
+			bindErr := capsuleBindsHeader(crafted.Payload, headerBytes)
+			wantRec, wantErr := decodeStoredOracle(sr)
+			gotRec, gotErr := decodeStored(sr)
+			if tc.wantErr {
+				require.Error(t, bindErr)
+				require.ErrorIs(t, wantErr, ErrCorrupt)
+				require.ErrorIs(t, gotErr, ErrCorrupt)
+				assert.Equal(t, wantErr.Error(), gotErr.Error())
+				assert.Contains(t, gotErr.Error(), bindErr.Error())
+				if tc.errContains != "" {
+					assert.Contains(t, gotErr.Error(), tc.errContains)
+				}
+			} else {
+				require.NoError(t, bindErr)
+				require.NoError(t, wantErr)
+				require.NoError(t, gotErr)
+				assert.Equal(t, wantRec, gotRec)
+			}
+
+			if tc.tryAppend {
+				sealer := func(ah Header, ahBytes []byte) (emit.Result, error) {
+					return craftCapsule(ah, ahBytes, tc.inline, tc.extraFn(digestBytes(ahBytes))), nil
+				}
+				_, err := b.AppendCapsule(ctx, Entry{RecordType: "observation", EpistemicType: ObservedEvent}, nil, sealer)
+				require.ErrorIs(t, err, ErrInvalid)
+				if tc.errContains != "" {
+					assert.Contains(t, err.Error(), tc.errContains)
+				}
+			}
+		})
+	}
+}

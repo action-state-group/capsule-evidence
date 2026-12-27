@@ -491,15 +491,20 @@ func checkCapsuleCommitsHeader(recordID string, capsule, header []byte) error {
 	return checkCapsuleCommitsHeaderWith(recordID, capsule, header, nil)
 }
 
-// checkCapsuleCommitsHeaderWith is checkCapsuleCommitsHeader, decoding the
-// verified capsule once for binding and time-marker checks. When canonicalHeader
-// is non-nil, the caller has already verified that header equals
-// canonicalJSON(*canonicalHeader), so only validateHeader is needed instead of
-// re-decoding header through strictHeader.
+// checkCapsuleCommitsHeaderWith is checkCapsuleCommitsHeader, keeping
+// capsuleBinding's typed json.Unmarshal for agent_input_digest while decoding
+// the verified capsule once via decodeJSON for inline-header and time-marker
+// checks. When canonicalHeader is non-nil, the caller has already verified
+// that header equals canonicalJSON(*canonicalHeader), so only validateHeader
+// is needed instead of re-decoding header through strictHeader.
 func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, canonicalHeader *Header) error {
 	result, err := emit.VerifyCapsule(capsule)
 	if err != nil || !result.OK || result.CapsuleID == nil || *result.CapsuleID != recordID {
 		return fmt.Errorf("%w: capsule for %s does not verify as that id", ErrCorrupt, recordID)
+	}
+	var binding capsuleBinding
+	if err := json.Unmarshal(capsule, &binding); err != nil {
+		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
 	decoded, err := decodeJSON(capsule)
 	if err != nil {
@@ -509,8 +514,7 @@ func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, cano
 	if !ok {
 		return fmt.Errorf("%w: capsule %s: capsule is not a JSON object", ErrCorrupt, recordID)
 	}
-	agentInputDigest, _ := jsonNode{value: decoded}.get("model_attestation").get("compute_attestation").get("agent_input_digest").str()
-	if err := checkCapsuleBinding(agentInputDigest, fields, header); err != nil {
+	if err := checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header); err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
 	var marker TimeMarker
