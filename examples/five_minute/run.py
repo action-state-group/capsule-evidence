@@ -54,9 +54,10 @@ from agent_action_capsule.evidence_request import (
     sign_refusal,
     verify_refusal_offline,
 )
-from cll.checkpoint import leaf_count, verify_checkpoint_cose_offline
+from cll.checkpoint import leaf_count
 
 from capsule_evidence import append_to_ledger, push, seal
+from capsule_evidence.checkpoint_keys import verify_statement
 from capsule_evidence.evidence_file import check_evidence_file
 from capsule_evidence.signing import LocalKeypairSigner
 from capsule_evidence.sql_ledger_read import ProofLog
@@ -163,7 +164,7 @@ class OrderStore:
         log = ProofLog(party.ledger)
         self.source = proof_source_from_cll(log, log)
         cose = bytes(self.source.checkpoint())
-        signed = verify_checkpoint_cose_offline(cose).decoded
+        signed = verify_statement(cose).decoded  # reads the earlier form (draft -01) the ledger signs
         self.anchor = Anchor(digest=hashlib.sha256(cose).hexdigest(), size=leaf_count(signed.mmr_size),
                              issued_at=signed.timestamp)
 

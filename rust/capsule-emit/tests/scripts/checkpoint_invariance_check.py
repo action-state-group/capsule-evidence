@@ -31,6 +31,8 @@ import json
 import sys
 from pathlib import Path
 
+from cll.checkpoint.cose_wire import EARLIER_FORM, verify_earlier_form_checkpoint_cose
+
 from capsule_evidence.checkpoint import MmrLedger, verify_checkpoint_cose_offline
 
 
@@ -94,6 +96,9 @@ def main() -> int:
         else:
             cose_bytes = bytes.fromhex(Path(cose_hex_path).read_text().strip())
             verified = verify_checkpoint_cose_offline(cose_bytes)
+            if verified.reason == EARLIER_FORM:  # draft -01, what the crate signs: the named read checks it in full
+                verified = verify_earlier_form_checkpoint_cose(cose_bytes)
+                out["cose_form"] = "earlier form (draft -01)"
             out["cose_ok"] = bool(verified.ok)
             out["cose_errors"] = list(verified.errors)
             if verified.ok:
