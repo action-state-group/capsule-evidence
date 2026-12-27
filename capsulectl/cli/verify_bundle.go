@@ -119,7 +119,7 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if value["bundle_kind"] != "evidence-bundle/v2" || value["bundle_version"] != "2" {
 		return InputError("--bundle is not an evidence-bundle/v2 file (bundle_kind \"evidence-bundle/v2\", bundle_version \"2\")")
 	}
-	env := &assessEnv{directory: directory, keys: keys, newReader: newReader}
+	env := &assessEnv{directory: directory, keys: keys, newReader: newReader, path: path}
 	var receiptKindAlone bool
 	verdict, pageVerdict, report := bundleAssessment(value, env, &receiptKindAlone)
 	if env.readerError != nil {
@@ -325,7 +325,7 @@ func bundleAssessment(value map[string]interface{}, env *assessEnv, receiptKindA
 	report, verdict, pageVerdict = assessBundle(value, result, env, receiptKindAlone...)
 	// Here, so every caller's report carries it. A report that cannot be
 	// read back cannot be printed either, and printing says why.
-	if unread, err := notRead(report); err == nil && len(unread) > 0 {
+	if unread, err := notRead(report, env.path); err == nil && len(unread) > 0 {
 		report["not_read"] = unread
 	}
 	return verdict, pageVerdict, report
