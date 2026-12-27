@@ -230,6 +230,24 @@ func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
 	assert.Contains(t, out, "verify --bundle bundle.json")
 }
 
+// damageCheckpoint locks the log and then flips a bit of the checkpoint's
+// signature in place: the store refuses to replace a checkpoint.
+func damageCheckpoint(t *testing.T, d *disclosureProfile) {
+	t.Helper()
+	d.checkpoint()
+	target := openRep(t, UseCLL)
+	state, err := target.Log.LoadCLL(t.Context())
+	require.NoError(t, err)
+	signed := slices.Clone(state.Checkpoint.Bytes)
+	signed[len(signed)-1] ^= 1
+	var stored string
+	require.NoError(t, target.db.QueryRowContext(t.Context(), `SELECT CAST(state AS TEXT) FROM cll_meta`).Scan(&stored))
+	damaged := strings.Replace(stored, base64.StdEncoding.EncodeToString(state.Checkpoint.Bytes), base64.StdEncoding.EncodeToString(signed), 1)
+	require.NotEqual(t, stored, damaged)
+	_, err = target.db.ExecContext(t.Context(), `UPDATE cll_meta SET state = CAST(? AS BLOB)`, damaged)
+	require.NoError(t, err)
+}
+
 // The five cases of a refused signer and an unusable checkpoint.
 func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
 	const signer = "Failed: a record in this log is signed by a key this profile does not trust. "
@@ -240,24 +258,9 @@ func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
 		require.NoError(t, err)
 		d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
 	}
-	sql := func(statement string, args ...any) {
-		_, err := openRep(t, UseCLL).db.ExecContext(t.Context(), statement, args...)
+	sql := func(statement string) {
+		_, err := openRep(t, UseCLL).db.ExecContext(t.Context(), statement)
 		require.NoError(t, err)
-	}
-	// The store refuses to replace a checkpoint, so its stored bytes are
-	// damaged in place: the signature's last bit.
-	damageCheckpoint := func(d *disclosureProfile) {
-		d.checkpoint()
-		target := openRep(t, UseCLL)
-		state, err := target.Log.LoadCLL(t.Context())
-		require.NoError(t, err)
-		signed := slices.Clone(state.Checkpoint.Bytes)
-		signed[len(signed)-1] ^= 1
-		var stored string
-		require.NoError(t, target.db.QueryRowContext(t.Context(), `SELECT CAST(state AS TEXT) FROM cll_meta`).Scan(&stored))
-		damaged := strings.Replace(stored, base64.StdEncoding.EncodeToString(state.Checkpoint.Bytes), base64.StdEncoding.EncodeToString(signed), 1)
-		require.NotEqual(t, stored, damaged)
-		sql(`UPDATE cll_meta SET state = CAST(? AS BLOB)`, damaged)
 	}
 	for name, tc := range map[string]struct {
 		damage, want string
@@ -287,7 +290,7 @@ func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
 				sql(tc.damage)
 			}
 			if strings.HasPrefix(name, "checkpoint") {
-				damageCheckpoint(d)
+				damageCheckpoint(t, d)
 			}
 			if tc.untrusted {
 				untrust(d)
@@ -382,4 +385,9 @@ func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
 	assert.NotContains(t, v["say"], "signed by a key this profile does not trust")
 	assert.NotContains(t, v["say"], "also does not match")
 	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
+
+	damageCheckpoint(t, d)
+	v, err = verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", v["say"])
 }
