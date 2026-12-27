@@ -49,7 +49,7 @@ A panic inside an index or stamp-host transaction, for example in the `RecordSou
 
 `Cadence.BookEvidence` did not check the error that ended its read of a book's shelf facts, so a failed read returned evidence with some or all facts missing and no error. It now returns that error. ([#1289](https://github.com/action-state-group/capsule-evidence/issues/1289))
 
-## capsulectl 0.1.28 — 2026-12-25
+## capsulectl 0.1.28 — 2026-12-27
 
 **This version asks and answers Evidence Requests under `evidence-interop/3` only, and a profile whose log an earlier version started stops answering them.** That log uses the older log format. Its records stay readable and verifiable. A `--log store` log that holds no entry yet starts in the new format by itself. Update in this order:
 
@@ -63,7 +63,9 @@ A panic inside an index or stamp-host transaction, for example in the `RecordSou
 
 New: `verify ucp-checkout` checks a UCP checkout before payment, and a release publishes `THIRD_PARTY_LICENSES.txt`.
 
-This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.14.0, 0.26.0 and go 0.13.0 below.
+This version requires capsule-evidence `go/v0.15.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.15.0 above and go 0.14.0, 0.26.0 and go 0.13.0 below.
+
+If you installed a wording pack made for capsulectl 0.1.27: until you update the pack, capsulectl 0.1.28 answers in its own standard sentences instead of the pack's, and `doctor` reports one problem. Every check gives the same result.
 
 ### Changed (capsulectl): agent-action-capsule `go/v0.37.0`
 
@@ -97,7 +99,7 @@ A profile that answers the new requests (`--log store`) writes its log in the ne
 
 `capsulectl http ask` and the mailbox commands said only "profile is not supported". They now name the request's profile and the ones supported, and say to update capsulectl for a later version or to write the request again for an earlier one. `capsulectl request` says to leave `profile` out. For a History, a stapled card or a commitment made under an older version, `verify --history` and `commitment find` now also name the last release that reads it, capsulectl v0.1.27. ([#1234](https://github.com/action-state-group/capsule-evidence/issues/1234))
 
-`capsulectl` requires capsule-evidence/go v0.14.0, a release in place of a commit, and its release check refuses a tag while `go.mod` requires a commit.
+`capsulectl` requires a released capsule-evidence/go, not a commit, and its release check refuses a tag while `go.mod` requires a commit.
 
 ### Fixed (capsulectl): a wait that ended after a reply failed verification is no longer reported as no reply
 
