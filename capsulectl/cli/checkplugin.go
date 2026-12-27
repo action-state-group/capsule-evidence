@@ -591,7 +591,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		if decision == DecisionAllow {
 			result.Decision = "allow_by_human"
 		} else {
-			run, held = false, noRule{ErrRefused}
+			run, held = false, noRule{ErrRefused, "you_refused"}
 			result.Decision = "refuse_by_human"
 		}
 	default:
@@ -631,7 +631,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			run, held = false, ErrRefused
 			// No answer from the checker is not the rules saying no.
 			if out.Failure != "" {
-				held = noRule{ErrRefused}
+				held = noRule{ErrRefused, "check_no_answer"}
 			}
 		}
 	}
@@ -682,7 +682,19 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		return e
 	}
 	result.RecordCapsuleID = pub.CapsuleID
-	if e = Output(c, result); e != nil {
+	var out any = result
+	// A refused step says so; any other result of this command stays silent.
+	if errors.Is(held, ErrRefused) {
+		n := NarrateWith(c, func(w Wording) Narration {
+			say := cmp.Or(refusalSay(w, errorCause(held)), causeLine(w, errorCause(held)))
+			return Narration{Voice: VoiceError, Hold: true, Say: say}
+		})
+		out = struct {
+			recordActionResult
+			Narration
+		}{result, n}
+	}
+	if e = Output(c, out); e != nil {
 		return e
 	}
 	if held != nil {

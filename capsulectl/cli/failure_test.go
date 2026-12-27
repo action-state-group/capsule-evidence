@@ -506,13 +506,15 @@ func TestFailureResultRedactionKeepsRetryable(t *testing.T) {
 // the new key, keep the old sentence (#1090).
 func TestRefusalReason(t *testing.T) {
 	rules, old := "The rules did not allow it.", "Something went wrong on this device."
+	you, silent := "You said no to it.", "The check gave no answer, so I did not do it."
 	for name, c := range map[string]struct {
 		err  error
 		want string
 	}{
 		"rule":            {ErrRefused, rules},
 		"plugin exit 8":   {&PluginExit{Code: 8}, rules},
-		"not a rule":      {noRule{ErrRefused}, old},
+		"a person":        {noRule{ErrRefused, "you_refused"}, you},
+		"no answer":       {noRule{ErrRefused, "check_no_answer"}, silent},
 		"release":         {releaseRefused("x"), old},
 		"release missing": {releaseMissing(errRedirectedAway, "x"), old},
 		"checkout":        {errCheckoutNotValid, old},
@@ -520,9 +522,20 @@ func TestRefusalReason(t *testing.T) {
 		assert.Equal(t, c.want, FailureResult(c.err)["reason"], name)
 	}
 
-	// A pack pinned before the key existed still loads and speaks itself.
+	for err, want := range map[error]string{
+		ErrRefused:                            "The rules did not allow that step, so I did not do it.",
+		noRule{ErrRefused, "you_refused"}:     you,
+		noRule{ErrRefused, "check_no_answer"}: silent,
+		releaseRefused("x"):                   "That step didn't finish. I'll check what happened before I try it again.\n" + old,
+	} {
+		assert.Equal(t, want, errorObject(nil, err)["say"], err.Error())
+	}
+
+	// A pack pinned before the keys existed still loads and speaks itself.
 	entries := maps.Clone(BuiltinWording().Entries)
-	delete(entries, optionalCauseKey)
+	for _, key := range optionalKeys {
+		delete(entries, key)
+	}
 	entries["say.error.cause.other"] = "Old words."
 	raw, err := json.Marshal(map[string]any{"wording_pack_version": "aac.wording-pack/v0", "id": "org.example.old.wording/v0", "locale": "en", "entries": entries})
 	require.NoError(t, err)
@@ -535,25 +548,23 @@ func TestRefusalReason(t *testing.T) {
 	w, problem := ActiveWording(p)
 	assert.Empty(t, problem)
 	assert.Equal(t, "Old words.", causeLine(w, "refused"))
+	assert.Empty(t, refusalSay(w, "refused"), "the old two lines are said")
 }
 
-// The reason printed for a verify: the changed line only for changed content,
-// whatever else say carries (#1090).
+// A failed verify's reason is the built-in line its say was taken from
+// (#1090).
 func TestVerifyReason(t *testing.T) {
 	line := "This file was changed after it was locked."
-	for name, c := range map[string]struct {
-		edit func(map[string]interface{})
-		want string
-	}{
-		"changed record": {func(b map[string]interface{}) {
+	for name, edit := range map[string]func(map[string]interface{}){
+		"changed record": func(b map[string]interface{}) {
 			b["records"].([]interface{})[0].(map[string]interface{})["operator"] = "someone else"
-		}, line},
-		"malformed checkpoint": {func(b map[string]interface{}) {
+		},
+		"malformed checkpoint": func(b map[string]interface{}) {
 			b["checkpoint"].(map[string]interface{})["cose"] = json.Number("5")
-		}, "Something went wrong on this device."},
+		},
 	} {
 		// A profile's own wording speaks in say and never in reason.
-		bundle := producedBundle(t, c.edit)
+		bundle := producedBundle(t, edit)
 		p := ownedProfile(t, "jsonl", "cll")
 		entries := maps.Clone(BuiltinWording().Entries)
 		entries["say.verify.changed"] = "Our words."
@@ -570,8 +581,8 @@ func TestVerifyReason(t *testing.T) {
 		h := &heldStdout{File: file}
 		markResult(h)
 		// invoke's output ends with cobra's own error line.
-		result, _, _ := strings.Cut(out, "\n")
-		_, err = h.Write([]byte(result + "\n"))
+		printed, _, _ := strings.Cut(out, "\n")
+		_, err = h.Write([]byte(printed + "\n"))
 		require.NoError(t, err)
 		require.NoError(t, h.mergeFailure(verr, nil))
 		require.NoError(t, file.Close())
@@ -579,21 +590,7 @@ func TestVerifyReason(t *testing.T) {
 		require.NoError(t, err)
 		var got map[string]any
 		require.NoError(t, json.Unmarshal(merged, &got), string(merged))
-		assert.Equal(t, c.want, got["reason"], name)
+		assert.Equal(t, line, got["reason"], name)
 		assert.Contains(t, got["say"], "Our words.", name)
 	}
-}
-
-// Only changed content makes "changed after it was locked" the reason (#1090).
-func TestChangedContentIsTheReason(t *testing.T) {
-	changed := map[string]any{"record_identity": map[string]any{"a": "failed"}}
-	bad := ErrBundleInvalid
-	assert.True(t, changedContent(changed, bad))
-	assert.False(t, changedContent(map[string]any{"record_identity": map[string]any{"a": "passed"}}, bad), "malformed checkpoint")
-	assert.False(t, changedContent(map[string]any{}, InputError("unreadable")), "unreadable file")
-	assert.False(t, changedContent(changed, ErrRefused), "not a bundle verify")
-	mismatch := errStoreFailure{error: errors.New("x"), mismatch: true}
-	assert.True(t, changedContent(map[string]any{}, mismatch))
-	assert.False(t, changedContent(map[string]any{"checkpoint": noCheckpoint}, mismatch), "no checkpoint")
-	assert.False(t, changedContent(map[string]any{"checkpoint": lateCheckpoint}, mismatch), "after the checkpoint")
 }

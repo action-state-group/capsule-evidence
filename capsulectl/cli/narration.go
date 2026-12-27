@@ -49,6 +49,10 @@ type Narration struct {
 	// Hold is true with voice error only: the agent stops, and goes on with
 	// nothing that pays or shares.
 	Hold bool `json:"hold,omitempty"`
+	// Reason is set on a failed verify: the built-in line of the key Say was
+	// taken from, so the two never disagree. It is not printed with the
+	// narration; the failure fields carry it (NarrateByOutcome).
+	Reason string `json:"-"`
 	// Wording is "built-in" when the profile's pinned pack could not be
 	// used and the built-in pack spoke instead.
 	Wording string `json:"wording,omitempty"`
@@ -284,7 +288,7 @@ func (b builtinPacks) missing(w Wording) (core, own []string) {
 	lacks := func(ref map[string]string) []string {
 		var out []string
 		for k := range ref {
-			if _, ok := w.Entries[k]; !ok && k != optionalCauseKey {
+			if _, ok := w.Entries[k]; !ok && !slices.Contains(optionalKeys, k) {
 				out = append(out, k)
 			}
 		}
@@ -543,7 +547,7 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 	}
 	phase := "other"
 	build := func(w Wording) Narration {
-		return Narration{Voice: VoiceError, Hold: true, Say: Lines(w.Line("say.error."+phase, nil), causeLine(w, errorCause(err)))}
+		return Narration{Voice: VoiceError, Hold: true, Say: cmp.Or(refusalSay(w, errorCause(err)), Lines(w.Line("say.error."+phase, nil), causeLine(w, errorCause(err))))}
 	}
 	n := speakWith(Profile{}, false, build)
 	if cmd != nil {
@@ -561,17 +565,31 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 	return Narrate(out, n)
 }
 
-// optionalCauseKey is a core key a pinned pack may lack: it then says its own
-// sentence for `other`, as it did before the key was added.
-const optionalCauseKey = "say.error.cause.refused"
+// optionalKeys are core keys a pinned pack may lack: it then says what it said
+// before they were added.
+var optionalKeys = []string{"say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused", "say.verify.store_changed"}
 
 // causeLine is w's sentence for cause.
 func causeLine(w Wording, cause string) string {
-	line := w.Line("say.error.cause."+cause, nil)
-	if line == "" && "say.error.cause."+cause == optionalCauseKey {
+	key := "say.error.cause." + cause
+	line := w.Line(key, nil)
+	if line == "" && slices.Contains(optionalKeys, key) {
 		return w.Line("say.error.cause.other", nil)
 	}
 	return line
+}
+
+// refusalSay is all a refusal says, with no opening line: an opening that
+// promises a retry, or says nothing was recorded, is untrue of one. "" for
+// another cause, or for a pack without the line.
+func refusalSay(w Wording, cause string) string {
+	switch cause {
+	case "refused":
+		return w.Line("say.error.refused", nil)
+	case "you_refused", "check_no_answer":
+		return w.Line("say.error.cause."+cause, nil)
+	}
+	return ""
 }
 
 // errorCause is the cause key for an error's class.
@@ -605,8 +623,8 @@ func errorCause(err error) string {
 		return "no_answer"
 	case errors.Is(err, errStoreNotInitialized):
 		return "not_set_up"
-	case ruleRefused(err):
-		return "refused"
+	case refusalCause(err) != "":
+		return refusalCause(err)
 	default:
 		return "other"
 	}
@@ -694,7 +712,11 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 			_, werr := io.WriteString(out, text)
 			return errors.Join(err, werr)
 		}
-		fields, merr := marshalPlain(narrate(c, result, err))
+		n := narrate(c, result, err)
+		fields, merr := marshalPlain(n)
+		if err != nil && n.Reason != "" {
+			err = reasonedError{err, n.Reason}
+		}
 		if merr != nil {
 			return errors.Join(err, merr)
 		}
@@ -722,6 +744,10 @@ func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 // NOT_ACCEPTED).
 func verifyNarration(c *cobra.Command, result map[string]any, err error) Narration {
 	key, vals := verifyKey(result, err)
+	reason := ""
+	if err != nil {
+		reason = BuiltinWording().Line(key, vals)
+	}
 	// Whatever the verdict, the line says which extensions this verifier did
 	// not interpret: VALID is what it checked, not everything the file
 	// carries, and a reader of an INCOMPLETE one must know what was never
@@ -733,6 +759,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
 	return NarrateWith(c, func(w Wording) Narration {
 		say := w.Line(key, vals)
+		if say == "" && key == "say.verify.store_changed" {
+			say = w.Line("say.verify.changed", nil)
+		}
 		if noWitness && say != "" {
 			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
 				say += " " + more
@@ -743,7 +772,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 				say += " " + more
 			}
 		}
-		return Narration{Voice: VoiceReport, Say: say}
+		return Narration{Voice: VoiceReport, Say: say, Reason: reason}
 	})
 }
 
@@ -815,6 +844,10 @@ func verifyKey(result map[string]any, err error) (string, V) {
 				key = "say.verify.checkpoint_unusable_and_record"
 			}
 		}
+	}
+	// A store is this log, not this file.
+	if key == "say.verify.changed" && errors.As(err, &errStoreFailure{}) {
+		key = "say.verify.store_changed"
 	}
 	return key, vals
 }

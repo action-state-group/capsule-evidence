@@ -189,7 +189,7 @@ func TestVerifyProfileStoreEditedRecordAfterTheCheckpoint(t *testing.T) {
 	edit(early, "early", "earlY")
 	out, err = verifyProfileStore(t)
 	require.Error(t, err)
-	assert.Equal(t, "This file was changed after it was locked.", out["say"])
+	assert.Equal(t, "This log was changed after it was locked.", out["say"])
 }
 
 // A checkpoint that cannot be used is said to be that, not a changed record.
