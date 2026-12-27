@@ -8,6 +8,7 @@ package	kind	symbol	feature	rust	python
 .	func	CheckStapleWith	root-misc	ported	ported
 .	func	DefaultDisclosurePolicy	disclosure-policy	frozen #633	frozen #632
 .	func	DefaultSharePolicy	request-reply-respond	ported	ported
+.	func	DeriveCounterpartyKeys	originals-and-stores	frozen #1334	frozen #1334
 .	func	DerivedFillers	root-misc	ported	ported
 .	func	DiffBundles	evidence-bundle	frozen #636	frozen #635
 .	func	DisclosurePolicyFromPack	disclosure-policy	frozen #633	frozen #632
@@ -156,6 +157,7 @@ package	kind	symbol	feature	rust	python
 .	type	ContentVerdict	reconcile-halves	frozen #644	frozen #643
 .	type	Correlation	originals-and-stores	ported	ported
 .	type	CountedPrefix	shelf	ported	ported
+.	type	CounterpartyKeys	originals-and-stores	frozen #1334	frozen #1334
 .	type	Coverage	request-reply-respond	ported	ported
 .	type	CoverageGiven	deal-reconcile	frozen #631	frozen #630
 .	type	CoverageOptions	window-books	frozen #798	frozen #799
