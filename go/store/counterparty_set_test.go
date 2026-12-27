@@ -60,7 +60,9 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 	// envelope holds any value of the other store's, under either algorithm.
 	for _, mldsaRecords := range []bool{false, true} {
 		set.RecordMLDSA65 = mldsaRecords
-		sealed, values := map[string]string{}, map[string][]string{}
+		sealed := map[string]StoredRecord{}
+		values := map[string][]string{}
+		identities := map[string]emit.SigningIdentity{}
 		for _, c := range []Counterparty{a, b} {
 			store, err := set.Shelf(ctx, c.Label, counterpartyTestConfig(t))
 			require.NoError(t, err)
@@ -69,20 +71,40 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 			require.NoError(t, err)
 			rec, err := book.Append(ctx, observation("a", "same"))
 			require.NoError(t, err)
-			stored, err := book.Sealed(ctx, rec.RecordID)
-			require.NoError(t, err)
-			raw, err := json.Marshal(stored)
+			sealed[c.Label], err = book.Sealed(ctx, rec.RecordID)
 			require.NoError(t, err)
 			require.NoError(t, store.Release())
-			sealed[c.Label] = string(raw) + string(stored.Capsule)
 			signer, err := NewEd25519Signer(keys.Record)
+			require.NoError(t, err)
+			identities[c.Label], err = emit.NewEd25519SigningIdentity(keys.Record)
+			if mldsaRecords {
+				identities[c.Label], err = keys.MLDSA65Identity()
+			}
 			require.NoError(t, err)
 			values[c.Label] = []string{keys.Operator, keys.LogID, KeyID(signer), hex.EncodeToString(keys.Checkpoint.Public().(ed25519.PublicKey))}
 		}
-		assert.Contains(t, sealed[a.Label], values[a.Label][0], "its own operator is in the record")
-		for i, v := range values[a.Label] {
-			assert.NotContains(t, sealed[b.Label], v, "value %d", i)
-			assert.NotContains(t, sealed[a.Label], values[b.Label][i], "value %d", i)
+		for own, other := range map[string]string{a.Label: b.Label, b.Label: a.Label} {
+			var capsule struct {
+				ID string `json:"capsule_id"`
+			}
+			require.NoError(t, json.Unmarshal(sealed[own].Capsule, &capsule))
+			// Each envelope verifies under its own store's key and not the other's.
+			_, err := emit.VerifyEnvelopeWithKeys(capsule.ID, sealed[own].Envelope, identities[own].PublicKey())
+			assert.NoError(t, err)
+			_, err = emit.VerifyEnvelopeWithKeys(capsule.ID, sealed[own].Envelope, identities[other].PublicKey())
+			assert.Error(t, err)
+			assert.Contains(t, string(sealed[own].Capsule), values[own][0], "its own operator is in the record")
+			held := string(sealed[own].Capsule) + string(sealed[own].Header) + string(sealed[own].Envelope)
+			for _, id := range []emit.SigningIdentity{identities[other]} {
+				assert.NotContains(t, held, string(id.PublicKey()))
+				assert.NotContains(t, held, string(id.KeyID()))
+			}
+			for i, v := range values[other] {
+				raw, err := hex.DecodeString(v)
+				require.NoError(t, err)
+				assert.NotContains(t, held, v, "value %d", i)
+				assert.NotContains(t, held, string(raw), "value %d, as bytes", i)
+			}
 		}
 	}
 	set.RecordMLDSA65 = false
@@ -171,6 +193,17 @@ func TestCounterpartySetRefusals(t *testing.T) {
 		})
 		assert.ErrorIs(t, err, ErrInvalid, name)
 	}
+	shared := make([]byte, ed25519.PrivateKeySize)
+	store, err := set.Shelf(ctx, "a", func(c Counterparty, k CounterpartyKeys) (ShelfConfig, error) {
+		cfg, err := counterpartyTestConfig(t)(c, k)
+		copy(k.Record, shared)
+		copy(k.Checkpoint, shared)
+		return cfg, err
+	})
+	require.NoError(t, err)
+	assert.NotEqual(t, shared, []byte(store.Keys.Record))
+	assert.NotEqual(t, shared, []byte(store.Keys.Checkpoint))
+	require.NoError(t, store.Release())
 	refused := errors.New("no config")
 	_, err = set.Shelf(ctx, "a", func(Counterparty, CounterpartyKeys) (ShelfConfig, error) { return ShelfConfig{}, refused })
 	assert.ErrorIs(t, err, refused)

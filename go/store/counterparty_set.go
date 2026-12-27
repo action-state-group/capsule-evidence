@@ -94,6 +94,10 @@ func OpenCounterpartySet(dir string, root []byte) (*CounterpartySet, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// So that the set itself is still there after a power cut.
+	if err := syncDir(filepath.Dir(dir)); err != nil {
+		return nil, err
+	}
 	return &CounterpartySet{dir: dir, root: append([]byte(nil), root...)}, nil
 }
 
@@ -234,7 +238,13 @@ func (s *CounterpartySet) open(ctx context.Context, c Counterparty, config Count
 			err = errors.Join(err, unlock())
 		}
 	}()
-	cfg, err := config(c, keys)
+	// The callback gets keys of its own: what it writes to them changes
+	// nothing the store is opened with.
+	theirs, err := DeriveCounterpartyKeys(s.root, c.Index)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := config(c, theirs)
 	if err != nil {
 		return nil, err
 	}
