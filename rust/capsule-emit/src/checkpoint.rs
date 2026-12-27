@@ -3294,11 +3294,14 @@ mod tests {
         }
     }
 
-    /// A URL nothing listens on: a witness that is down.
+    /// The URL of a witness that is down: it closes every connection
+    /// unanswered. The port stays bound for the rest of the test process, so a
+    /// test running beside this one cannot be given it for a witness that
+    /// answers (capsule-evidence#1364).
     fn down_witness_url() -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
-        drop(listener);
+        std::thread::spawn(move || listener.incoming().for_each(drop));
         url
     }
 

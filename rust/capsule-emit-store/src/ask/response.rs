@@ -12,7 +12,7 @@
 //! responder did sign that fails a check is recorded as received-and-failed,
 //! never as a grant and never as an absence.
 
-use super::{sealed_outcome, sent_request, AskError, Book, Entry, Sealed, Sent};
+use super::{sealed_outcome, sent_request, AskError, Book, Entry, Sealed, Sent, PROFILE_ID};
 use crate::bundle::fold_key;
 use crate::derivation::{
     decode_strict, decode_syntax, decode_syntax_exact, decode_syntax_unsigned,
@@ -111,6 +111,10 @@ pub struct ResponderKeys {
 /// transport condition. The exception is [`AskError::Pending`]: the response
 /// is stored and
 /// the book's next write commits it.
+///
+/// A request sent under another profile version than [`PROFILE_ID`] is
+/// refused as [`AskError::Invalid`] before the reply is read: nothing is
+/// recorded or noted, the reply is not kept, and the request stays open.
 pub fn record_response(
     book: &mut dyn Book,
     request_record_id: &str,
@@ -120,6 +124,12 @@ pub fn record_response(
 ) -> Result<Sealed, AskError> {
     if keys.signer.is_empty() || keys.checkpoint.is_empty() {
         return invalid("pinned responder signer and checkpoint keys are required");
+    }
+    // A request sent under another profile version is refused before the
+    // reply is read, so nothing is recorded for it (capsule-evidence#1245). An
+    // id that is no request of this book is reported below.
+    if sent_request(book, request_record_id).is_ok() {
+        refuse_other_profile(named_profile(book, request_record_id).as_deref())?;
     }
     // The limits on unauthenticated octets come before any decoding; over
     // one, the reply is noted without being read.
@@ -182,6 +192,33 @@ pub fn record_response(
     };
     let seal = book.seal_outcome(request_record_id, &entry, Some(reply))?;
     sealed_outcome(seal, &sent.digest)
+}
+
+/// The `profile` member of a recorded request, `None` when it has none.
+fn named_profile(book: &dyn Book, record_id: &str) -> Option<String> {
+    let header = book.header_of(&book.record_by_digest(record_id)?)?;
+    let profile = header.get("statement")?.get("request")?.get("profile")?;
+    Some(profile.as_str().unwrap_or_default().to_string())
+}
+
+/// Refuse to record an answer to a request that was not sent under
+/// [`PROFILE_ID`]; a request naming no profile is `evidence-interop/0`.
+fn refuse_other_profile(named: Option<&str>) -> Result<(), AskError> {
+    // Only an absent member is `evidence-interop/0`: an empty one names a
+    // version no release reads.
+    let profile = named.unwrap_or("evidence-interop/0");
+    if profile == PROFILE_ID {
+        return Ok(());
+    }
+    let reader = match profile {
+        "evidence-interop/0" | "evidence-interop/1" => "capsulectl v0.1.27 reads it",
+        _ => "no release reads it",
+    };
+    invalid(format!(
+        "profile_version: the request was sent under {profile}, which this store does not read, \
+         so its answer is not recorded. This call keeps no copy of the reply, so keep the file; \
+         {reader}"
+    ))
 }
 
 /// Write the request's one note that a reply did not verify (nothing for a

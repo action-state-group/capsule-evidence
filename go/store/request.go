@@ -224,6 +224,37 @@ func (b *Book) sentLocked(requestRecordID string) (sentRequest, error) {
 	return sentRequest{record: record, bytes: statement.Request, digest: digestBytes(statement.Request), request: check.request, floorTime: check.floorTime}, nil
 }
 
+// refuseOtherProfile refuses to record an answer to a recorded request that
+// was not sent under ProfileID; a request naming no profile is
+// evidence-interop/0. An id that is no request of this book passes, for the
+// caller to report.
+func (b *Book) refuseOtherProfile(requestRecordID string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	sent, err := b.sentLocked(requestRecordID)
+	if err != nil {
+		return nil
+	}
+	var members map[string]any
+	if err := json.Unmarshal(sent.bytes, &members); err != nil {
+		return fmt.Errorf("%w: request record %s: %v", ErrCorrupt, requestRecordID, err)
+	}
+	// Only an absent member is evidence-interop/0: an empty one names a
+	// version no release reads.
+	profile := "evidence-interop/0"
+	if named, ok := members["profile"]; ok {
+		profile, _ = named.(string)
+	}
+	if profile == ProfileID {
+		return nil
+	}
+	reader := "no release reads it"
+	if profile == "evidence-interop/0" || profile == "evidence-interop/1" {
+		reader = "capsulectl v0.1.27 reads it"
+	}
+	return fmt.Errorf("%w: profile_version: the request was sent under %s, which this store does not read, so its answer is not recorded. This call keeps no copy of the reply, so keep the file; %s", ErrInvalid, profile, reader)
+}
+
 // ResponseStatement is the body of the record a requester seals on receipt.
 // KeyID is always the pinned responder key the reply verified under.
 type ResponseStatement struct {
@@ -411,12 +442,21 @@ func (b *Book) replyNotedLocked(requestRecordID string) bool {
 // the reply's unauthenticated octets, the reply is refused and the request
 // stays open; over one on what the responder signed, the answer is
 // received-and-failed naming the limit.
+//
+// A request sent under another profile version than ProfileID is refused
+// with ErrInvalid before the reply is read: nothing is recorded or noted, the
+// reply is not kept, and the request stays open.
 func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply Message, keys ResponderKeys) (Record, error) {
 	if err := b.load(ctx); err != nil {
 		return Record{}, err
 	}
 	if keys.Signer == "" || keys.Checkpoint == "" {
 		return Record{}, fmt.Errorf("%w: pinned responder signer and checkpoint keys are required", ErrInvalid)
+	}
+	// A request sent under another profile version is refused before the reply
+	// is read, so nothing is recorded for it (capsule-evidence#1245).
+	if err := b.refuseOtherProfile(requestRecordID); err != nil {
+		return Record{}, err
 	}
 	// Over a carrier limit, the reply is noted without being read.
 	if err := checkReplyOctets(reply); err != nil {

@@ -249,9 +249,8 @@ fn jcs_of(value: &Value) -> Vec<u8> {
 
 /// A book holds requests it sent under `evidence-interop/0` or `/1`
 /// (`testdata/live16-ask/README.md`). It sends no new one, but still reads
-/// those: the nonce is never used again, and the outcome can be recorded. The
-/// reply is checked under no other profile's rules, so it is recorded as an
-/// answer not to rely on, with what was not checked named (Go
+/// those: the nonce is never used again. An answer to one is refused by the
+/// version's name and leaves no record (Go
 /// `TestRecordedRequestOfAnEarlierProfileLoads`).
 #[test]
 fn a_recorded_request_of_an_earlier_profile_loads() {
@@ -285,17 +284,87 @@ fn a_recorded_request_of_an_earlier_profile_loads() {
         assert!(again.to_string().contains("nonce already used"), "{again}");
 
         let reply = serde_json::to_vec(&fixture["reply"]).unwrap();
-        let keys = ResponderKeys {
-            signer: fixture["reply"]["responder"].as_str().unwrap().into(),
-            checkpoint: "0".repeat(64),
-            ..Default::default()
-        };
-        record_response(&mut book, &recorded.record_id, &reply, Binding::Json, &keys).unwrap();
-        let (_, entry, _) = book.records.last().unwrap();
-        assert_eq!(entry.statement["outcome"], "artifact_verification_failed");
-        let failure = entry.statement["failure"].as_str().unwrap();
-        assert!(failure.contains("is not implemented"), "{name}: {failure}");
-        assert_eq!(entry.statement["not_checked"].as_array().unwrap().len(), 7);
+        assert_not_recorded(
+            &mut book,
+            &recorded.record_id,
+            &reply,
+            profile,
+            READ_BY_0127,
+        );
+    }
+}
+
+const READ_BY_0127: &str = "capsulectl v0.1.27 reads it";
+
+/// An answer to a request sent under another profile is refused by that
+/// version's name, with the next step, and leaves no record
+/// (capsule-evidence#1245).
+fn assert_not_recorded(book: &mut Mem, id: &str, reply: &[u8], profile: &str, reader: &str) {
+    let before = book.records.len();
+    let keys = ResponderKeys {
+        signer: "0".repeat(64),
+        checkpoint: "0".repeat(64),
+        ..Default::default()
+    };
+    let refused = record_response(book, id, reply, Binding::Json, &keys).unwrap_err();
+    assert!(matches!(refused, AskError::Invalid(_)), "{refused:?}");
+    let want = format!(
+        "profile_version: the request was sent under {profile}, which this store does not read, \
+         so its answer is not recorded. This call keeps no copy of the reply, so keep the file; \
+         {reader}"
+    );
+    assert!(refused.to_string().ends_with(&want), "{refused}");
+    assert_eq!(book.records.len(), before, "{profile}");
+}
+
+#[test]
+fn an_answer_to_another_profile_version_is_not_recorded() {
+    let mut book = Mem::at("2026-10-31T12:00:00Z");
+    for (at, (profile, named, reader)) in [
+        (
+            Some("evidence-interop/0"),
+            "evidence-interop/0",
+            READ_BY_0127,
+        ),
+        (
+            Some("evidence-interop/1"),
+            "evidence-interop/1",
+            READ_BY_0127,
+        ),
+        (
+            Some("evidence-interop/2"),
+            "evidence-interop/2",
+            "no release reads it",
+        ),
+        (None, "evidence-interop/0", READ_BY_0127),
+        (Some(""), "", "no release reads it"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut request = json!({"coverage": {"min_freshness": 0}, "nonce": format!("n{at}"),
+            "subject": {"checkpoints": null}});
+        if let Some(profile) = profile {
+            request["profile"] = profile.into();
+        }
+        let recorded = book
+            .seal(&Entry {
+                record_type: "evidence_request".into(),
+                epistemic_type: EpistemicType::ObservedEvent,
+                links: Vec::new(),
+                statement: json!({"request": request, "responder_ref": "x",
+                    "composed_elsewhere": true}),
+            })
+            .unwrap();
+        // Refused before the reply is read, so even one that does not parse
+        // leaves no note.
+        assert_not_recorded(
+            &mut book,
+            &recorded.record_id,
+            b"{\"reason\":\"x\"}",
+            named,
+            reader,
+        );
     }
 }
 
