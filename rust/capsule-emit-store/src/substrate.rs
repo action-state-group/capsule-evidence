@@ -574,6 +574,23 @@ pub struct StatedCheckpoint {
     pub statement: Vec<u8>,
 }
 
+/// Whether the nodes in `node_file` have `checkpoint`'s root at its size.
+fn reaches(node_file: &Path, checkpoint: Option<&Checkpoint>) -> Result<bool, SubstrateError> {
+    let Some(checkpoint) = checkpoint else {
+        return Ok(false);
+    };
+    let (nodes, _) = FileNodeStore::open(node_file).log_err()?;
+    if nodes.size() < checkpoint.mmr_size {
+        return Ok(false);
+    }
+    let held: Vec<Hash> = peaks(checkpoint.mmr_size)
+        .log_err()?
+        .into_iter()
+        .map(|p| nodes.node(p))
+        .collect();
+    Ok(hex::encode(root_from_peaks(&held)) == checkpoint.root)
+}
+
 /// The reference substrate: a Checkpointed Local Log with a durable MMR node
 /// store and a JSON-lines checkpoint file.
 ///
@@ -628,9 +645,12 @@ impl CllSubstrate {
         let older = forms.contains(&LogFormat::Older);
         let stored = if older { Some(LogFormat::Older) } else { shown };
         let (node_file, format) = log_format::node_file(node_store_path, stored)?;
-        // An older log that signed the older form may have current-form
-        // checkpoints after it. Any other mix is refused.
-        let switched = older && format == LogFormat::Older;
+        // An older log may have current-form checkpoints: after older-form
+        // ones, or from its first one on, when its nodes reach the latest
+        // checkpoint's root. Any other mix is refused.
+        let switched = format == LogFormat::Older
+            && shown == Some(LogFormat::New)
+            && (older || reaches(&node_file, last_checkpoint.as_ref())?);
         if let Some(shown) = shown.filter(|shown| *shown != format && !switched) {
             return Err(SubstrateError::Store(format!(
                 "the log is kept as {}, and its last checkpoint is {}",
@@ -1049,6 +1069,23 @@ mod tests {
         std::fs::remove_file(&nodes).unwrap();
         assert_eq!(open(dir.path()).format(), LogFormat::Older);
         assert!(!nodes.is_dir());
+    }
+
+    /// An older log whose first checkpoint already has the current form
+    /// reopens: its nodes reach that checkpoint.
+    #[test]
+    fn an_older_log_with_only_current_form_checkpoints_reopens() {
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::File::create(dir.path().join("mmr_nodes.dat")).unwrap();
+        let mut s = open(dir.path());
+        s.append(&id(0)).unwrap();
+        s.claims = LogFormat::New;
+        cut(&mut s, 1, &key).unwrap();
+        drop(s);
+        let s = open(dir.path());
+        assert_eq!(s.format(), LogFormat::Older);
+        s.check_leaf(0, &id(0)).unwrap();
     }
 
     /// One log has one format, set when it starts: a stored log is continued in

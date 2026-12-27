@@ -235,7 +235,8 @@ class MeshLedgerLog:
             consistency_proof=consistency_proof(nodes, prev, cp.mmr_size) if prev else None,
             # -04 claims when an earlier checkpoint of this log has them, else -01.
             legacy=not has_current_form(
-                (cose for earlier, cose in self._checkpoints if earlier.mmr_size < cp.mmr_size), self._keys
+                cose for earlier, cose in self._checkpoints
+                if earlier.log_id == cp.log_id and earlier.mmr_size < cp.mmr_size
             ),
         )
 

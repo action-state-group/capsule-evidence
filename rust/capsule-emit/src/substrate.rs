@@ -45,7 +45,7 @@ use cll::mmr::{
     MemoryNodeStore, NodeAppender, NodeReader,
 };
 use cll::node_store::FileNodeStore;
-use cll::store::{append_checkpoint, read_last_checkpoint, CheckpointLine};
+use cll::store::{append_checkpoint, read_checkpoints, CheckpointLine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -653,6 +653,9 @@ pub(crate) struct CllSubstrate {
     checkpoints: Checkpoints,
     last_checkpoint: Option<CheckpointRecord>,
     last_checkpoint_cose: Option<Vec<u8>>,
+    /// Whether any checkpoint of this log carried -04 claims. It stays set
+    /// when a later checkpoint has no statement.
+    current_form: bool,
 }
 
 impl CllSubstrate {
@@ -664,7 +667,12 @@ impl CllSubstrate {
         checkpoints_path: &Path,
     ) -> Result<(Self, OpenReport), SubstrateError> {
         let (node_store, report) = FileNodeStore::open(node_store_path).log_err()?;
-        let last_line = read_last_checkpoint(checkpoints_path).log_err()?;
+        let mut lines = read_checkpoints(checkpoints_path).log_err()?;
+        let current_form = lines
+            .iter()
+            .filter_map(|l| hex::decode(l.checkpoint_cose_hex.as_deref()?).ok())
+            .any(|statement| has_current_claim_form(&statement));
+        let last_line = lines.pop();
         let last_checkpoint = last_line
             .as_ref()
             .map(|l| CheckpointRecord::from_log(l.record.clone()));
@@ -677,6 +685,7 @@ impl CllSubstrate {
                 checkpoints: Checkpoints::File(checkpoints_path.to_path_buf()),
                 last_checkpoint,
                 last_checkpoint_cose,
+                current_form,
             },
             OpenReport {
                 node_count: report.node_count,
@@ -754,6 +763,9 @@ impl CllSubstrate {
                     committed_checkpoint: state.checkpoint.map(|c| c.bytes),
                     witness_ids,
                 },
+                current_form: last_checkpoint_cose
+                    .as_deref()
+                    .is_some_and(has_current_claim_form),
                 last_checkpoint,
                 last_checkpoint_cose,
             },
@@ -899,11 +911,7 @@ impl CllSubstrate {
             None
         };
         // -01 claims until this log has a -04 checkpoint, -04 from then on.
-        let write = if self
-            .last_checkpoint_cose
-            .as_deref()
-            .is_some_and(has_current_claim_form)
-        {
+        let write = if self.current_form {
             checkpoint_to_cose
         } else {
             checkpoint_to_cose_legacy
@@ -1017,6 +1025,7 @@ impl CllSubstrate {
             }
         }
         self.last_checkpoint = Some(checkpoint.clone());
+        self.current_form |= cose.as_deref().is_some_and(has_current_claim_form);
         self.last_checkpoint_cose = cose;
         Ok(checkpoint)
     }
@@ -1143,17 +1152,23 @@ mod tests {
         assert!(!has_current_claim_form(s.last_checkpoint_cose().unwrap()));
 
         // What a later release writes: -04 claims.
-        let adapter = SignerAdapter(&key);
-        let record = s.last_checkpoint.as_ref().unwrap().to_log();
-        let root = s.node_store.node(0);
-        s.last_checkpoint_cose =
-            Some(checkpoint_to_cose(&record, &adapter, &[root], None, None, None).unwrap());
+        s.current_form = true;
+        s.append_leaf(&id(1)).unwrap();
+        cut(&mut s, 2, &key).unwrap();
+        assert!(has_current_claim_form(s.last_checkpoint_cose().unwrap()));
 
-        for n in 1..3 {
-            s.append_leaf(&id(n)).unwrap();
-            cut(&mut s, u64::from(n) + 1, &key).unwrap();
-            assert!(has_current_claim_form(s.last_checkpoint_cose().unwrap()));
-        }
+        // A checkpoint whose statement could not be built, then a reopen.
+        s.append_leaf(&id(2)).unwrap();
+        let mut prepared = s
+            .prepare_checkpoint(3, "log", "2026-09-27T00:00:00.000Z", &key)
+            .unwrap();
+        prepared.cose = None;
+        s.commit_checkpoint(prepared).unwrap();
+        drop(s);
+        let mut s = open(dir.path());
+        s.append_leaf(&id(3)).unwrap();
+        cut(&mut s, 4, &key).unwrap();
+        assert!(has_current_claim_form(s.last_checkpoint_cose().unwrap()));
     }
 
     #[test]
