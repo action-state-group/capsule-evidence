@@ -713,6 +713,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	switch {
 	case err == nil:
 		// A profile's store with no checkpoint: nothing was locked.
+		if result["checkpoint"] == partCheckpoint {
+			key = "say.verify.part_checkpoint"
+		}
 		if result["checkpoint"] == noCheckpoint {
 			key = "say.verify.no_checkpoint"
 			if result["entries"] == float64(0) {

@@ -25,6 +25,10 @@ var storeScanPage = cll.MaxScanLimit
 // none, which narrows what its report line may claim (#1146).
 const noCheckpoint = "none: this log has no checkpoint"
 
+// partCheckpoint is that member when the last checkpoint stops short of the
+// last entry: the entries after it are not locked.
+const partCheckpoint = "partial: entries were added after the last checkpoint"
+
 // storedTimeNote says what the time a log stores beside an entry is: no leaf
 // commits it, and verify does not check it (#1156).
 const storedTimeNote = "This is the time the record was stored. It is not checked."
@@ -144,6 +148,8 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	checkpoint := "not_performed: see `capsulectl cll verify`"
 	if state.Checkpoint == nil {
 		checkpoint = noCheckpoint
+	} else if state.Checkpoint.IndexedSeq < uint64(entries) {
+		checkpoint = partCheckpoint
 	}
 	return reportStore(c, map[string]any{
 		"log_id": p.LogID, "entries": entries, "records_passed": passed,

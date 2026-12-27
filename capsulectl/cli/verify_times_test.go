@@ -35,6 +35,12 @@ func TestVerifyProfileStoreSaysWhatNoCheckpointAndStoredTimesDoNotShow(t *testin
 	out, err = verifyProfileStore(t)
 	require.NoError(t, err)
 	assert.Equal(t, "Checked: unchanged since it was locked.", out["say"])
+
+	// What is appended after that checkpoint is not locked.
+	d.publish("later", `{"n":3}`)
+	out, err = verifyProfileStore(t)
+	require.NoError(t, err)
+	assert.Equal(t, "Checked: the records match this log's store. Some were added after the last checkpoint, so those are not locked yet.", out["say"])
 }
 
 // An accepted History with a --receipt that fails stays accepted with no

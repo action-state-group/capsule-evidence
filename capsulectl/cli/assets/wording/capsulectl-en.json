@@ -64,6 +64,7 @@
     "say.verify.no_history": "This file shows no history since {since}.",
     "say.verify.no_history_undated": "This file shows no history.",
     "say.verify.not_read": "Not checked here: {kinds}, which this tool does not interpret; check these with the tool that defines them.",
+    "say.verify.part_checkpoint": "Checked: the records match this log's store. Some were added after the last checkpoint, so those are not locked yet.",
     "say.verify.receipt_no_witness": "The receipt you gave does not show a witness. The verdict does not depend on it.",
     "say.verify.refused": "Part of this was refused, and the refusal is signed, so it isn't complete. Everything else in it checked out.",
     "say.verify.unable": "I couldn't check this file here.",
