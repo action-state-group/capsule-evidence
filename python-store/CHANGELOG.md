@@ -6,11 +6,11 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## 0.0.11 — 2026-12-27
 
-For a user of `capsule-evidence-store` 0.0.10. `checkpointed-local-log` 0.22 is now allowed (`>=0.21.0,<0.23`).
+For a user of `capsule-evidence-store` 0.0.10. The store's own range for `checkpointed-local-log` is now `>=0.21.0,<0.23`; `capsule-evidence` 0.26.0 still requires `<0.22`, so 0.22 installs only with a later `capsule-evidence` 0.26 release that allows it.
 
 ### Changed (breaking): some checkpoints accepted before are now refused
 
-Each checkpoint is now checked with checkpointed-local-log's verifier beside the store's own reader. Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault; the README lists them under "Checkpoints the store refuses". Checkpoints written by these packages and by `capsulectl` still read, in both log formats.
+Each checkpoint is now checked with checkpointed-local-log's verifier beside the store's own reader. Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault; the README lists them under "Checkpoints the store refuses". Ed25519-signed checkpoints written by these packages and by `capsulectl` still read, in both log formats; the store reads no ML-DSA-signed checkpoint, as before.
 
 ### Fixed
 
