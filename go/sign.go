@@ -79,7 +79,7 @@ func NewSigningIdentity(signer cose.Signer, publicKey []byte) (SigningIdentity, 
 		}
 		identity.keyID = cosekey.Thumbprint(identity.coseKey(), crypto.SHA256)
 	default:
-		return SigningIdentity{}, fmt.Errorf("Producer Envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)")
+		return SigningIdentity{}, fmt.Errorf("producer envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)")
 	}
 	return identity, nil
 }
@@ -112,7 +112,7 @@ func checkSignInputs(capsuleID string, identity SigningIdentity) error {
 		return fmt.Errorf("valid signing identity is required")
 	}
 	if !hexDigestPattern.MatchString(capsuleID) {
-		return fmt.Errorf("Capsule ID must be 64 lowercase hexadecimal characters")
+		return fmt.Errorf("capsule ID must be 64 lowercase hexadecimal characters")
 	}
 	return nil
 }
@@ -150,7 +150,7 @@ func signCapsuleIDWithHex(payload []byte, capsuleIDHex string, identity SigningI
 	// own key as the one candidate.
 	result := upstreamenvelope.VerifyWithKeys(capsuleIDHex, envelope, []cosekey.Key{identity.coseKey()})
 	if !result.OK {
-		return nil, fmt.Errorf("Producer Envelope signer does not match public key: %v", result.Findings)
+		return nil, fmt.Errorf("producer envelope signer does not match public key: %v", result.Findings)
 	}
 	return envelope, nil
 }

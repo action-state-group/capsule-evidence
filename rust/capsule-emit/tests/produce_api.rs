@@ -74,7 +74,7 @@ fn sign_refuses_a_payload_that_does_not_carry_its_id() {
     malformed.capsule_id = "ABC".into();
     assert_eq!(
         sign(&malformed, &identity).unwrap_err().to_string(),
-        "Capsule ID must be 64 lowercase hexadecimal characters"
+        "capsule ID must be 64 lowercase hexadecimal characters"
     );
     let mut swapped = build(input("a/3")).unwrap();
     swapped.capsule_id = build(input("a/4")).unwrap().capsule_id;
@@ -115,7 +115,7 @@ fn an_external_signer_must_match_its_public_key() {
     let mismatched = SigningIdentity::new(Arc::new(OtherKey(key(2))), public);
     assert_eq!(
         sign(&built, &mismatched).unwrap_err().to_string(),
-        "Producer Envelope signer does not match public key"
+        "producer envelope signer does not match public key"
     );
     let offline = SigningIdentity::new(Arc::new(Offline), public);
     assert_eq!(
@@ -226,7 +226,7 @@ fn verify_envelope_reports_findings() {
             assert_eq!(error.findings[0].code, "envelope_payload_mismatch");
             assert!(error
                 .to_string()
-                .starts_with("Producer Envelope verification failed: envelope_payload_mismatch: "));
+                .starts_with("producer envelope verification failed: envelope_payload_mismatch: "));
         }
         other => panic!("expected envelope findings, got {other}"),
     }

@@ -157,6 +157,7 @@ func float64ToJCS(v float64, path string) (string, error) {
 		return "", fmt.Errorf("NaN cannot appear in a digest-bearing field%s", fieldHint(path))
 	}
 	if math.IsInf(v, 0) {
+		//lint:ignore ST1005 Infinity is the IEEE-754 name, spelled like NaN above; Python says the same
 		return "", fmt.Errorf("Infinity cannot appear in a digest-bearing field%s", fieldHint(path))
 	}
 	// jsontext.AppendFloat is documented as identical to RFC 8785 section
