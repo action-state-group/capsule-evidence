@@ -169,7 +169,7 @@ from pathlib import Path
 from typing import Any
 
 from . import signing as _signing
-from .checkpoint_keys import checkpoint_trust, has_current_form, is_ml_dsa_statement
+from .checkpoint_keys import checkpoint_trust, is_ml_dsa_statement
 from .keys import ledger_public_keys, signer_public_keys
 
 __all__ = [
@@ -742,7 +742,6 @@ def _build_checkpoint_cose_hex(
     mmr: Any,
     prev_before: Any,
     consistency_proof: Any | None,
-    current_form: bool = False,
 ) -> str | None:
     """Best-effort COSE-wire serialization of ``cp``
     -- built HERE, at production time, because
@@ -774,8 +773,6 @@ def _build_checkpoint_cose_hex(
             new_peak_hashes,
             prev_peak_hashes=prev_peak_hashes,
             consistency_proof=consistency_proof,
-            # -01 claims until this log has a -04 checkpoint, -04 from then on.
-            legacy=not current_form,
         ).hex()
     except Exception as exc:  # noqa: BLE001 -- best-effort, never raises into emit()
         warnings.warn(
@@ -1544,13 +1541,8 @@ def _build_and_register(state: _WitnessState, ts_urls: list[str], *, stub: bool 
             if prev_before is not None
             else None
         )
-        current_form = prev_before is not None and has_current_form(
-            s.checkpoint_cose_hex
-            for s in checkpoint_witness_states(state.ledger_path)
-            if s.checkpoint.log_id == cp.log_id
-        )
         checkpoint_cose_hex = _build_checkpoint_cose_hex(
-            cp, state.signer, state.mmr, prev_before, consistency_proof, current_form
+            cp, state.signer, state.mmr, prev_before, consistency_proof
         )
         if state.signer.key_id != cp.key_id:
             # A rotation landed between the two signatures: the JSON form names

@@ -396,26 +396,3 @@ def test_stamp_leaf_still_covers_the_full_persisted_entry(tmp_path, stub_ts, mon
     assert stamp["capsule_id"] != cp.digest(), (
         "leaf must cover signature + witnesses too, not just the signing body"
     )
-
-
-def test_a_log_keeps_the_current_claim_form_once_a_checkpoint_has_it():
-    import hashlib
-    import tempfile
-    from pathlib import Path
-
-    from cll.checkpoint.cose_wire import checkpoint_to_cose
-    from cll.checkpoint.emit import CheckpointRecord
-
-    from capsule_evidence.checkpoint_keys import has_current_form
-    from capsule_evidence.signing import LocalKeypairSigner
-
-    with tempfile.TemporaryDirectory() as directory:
-        signer = LocalKeypairSigner(Path(directory) / "key.pem")
-        peak = hashlib.sha256(b"leaf").digest()
-        record = CheckpointRecord(v=1, kind="mmr_checkpoint", log_id="log", mmr_size=1, root=peak.hex(),
-                                  prev_size=0, prev_root="", key_id=signer.key_id,
-                                  timestamp="2026-12-27T00:00:00Z", signature="")
-        older = checkpoint_to_cose(record, signer, [peak], legacy=True).hex()
-        current = checkpoint_to_cose(record, signer, [peak]).hex()
-    assert not has_current_form([None, "00", older])
-    assert has_current_form([older, current, older])

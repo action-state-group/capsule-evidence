@@ -439,8 +439,7 @@ def test_bundle_carries_checkpoint_cose_and_it_independently_verifies(two_checkp
 
     ok, notices = verify_record_proof(second)
     assert ok, notices
-    # The writer signs the earlier form (-01): the notice says so, never plain "verified".
-    assert any("earlier form of draft -01" in n for n in notices), notices
+    assert not any("earlier form" in n for n in notices), notices
 
 
 def test_bundle_checkpoint_cose_roundtrips_through_json(two_checkpoint_ledger):
