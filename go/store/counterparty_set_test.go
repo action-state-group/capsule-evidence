@@ -206,7 +206,7 @@ func TestCounterpartySetRefusals(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, shared, []byte(store.Keys.Record))
 	assert.NotEqual(t, shared, []byte(store.Keys.Checkpoint))
-	derived, err := DeriveCounterpartyKeys(root, store.Counterparty.Index)
+	derived, err := DeriveCounterpartyKeys(root, c.Index) // c is what Add returned
 	require.NoError(t, err)
 	assert.Equal(t, derived.Operator, store.Keys.Operator, "the index is the store's own")
 	// Nor does writing over the keys an open store hands back.
