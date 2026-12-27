@@ -45,7 +45,7 @@ class EnvelopeVerificationError(ValueError):
     def __init__(self, result: EnvelopeVerificationResult) -> None:
         self.result = result
         parts = [f"{f.code}: {f.detail}" for f in result.findings]
-        super().__init__("Producer Envelope verification failed: " + "; ".join(parts))
+        super().__init__("producer envelope verification failed: " + "; ".join(parts))
 
 
 def decode_payload(data: Any) -> dict[str, Any]:

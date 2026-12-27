@@ -37,7 +37,7 @@ func VerifyEnvelopeWithKeys(capsuleID string, data []byte, publicKeys ...[]byte)
 		for _, finding := range result.Findings {
 			parts = append(parts, finding.Code+": "+finding.Detail)
 		}
-		return result, fmt.Errorf("Producer Envelope verification failed: %s", strings.Join(parts, "; "))
+		return result, fmt.Errorf("producer envelope verification failed: %s", strings.Join(parts, "; "))
 	}
 	return result, nil
 }

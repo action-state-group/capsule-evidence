@@ -125,7 +125,7 @@ impl std::fmt::Display for EnvelopeError {
             .collect();
         write!(
             f,
-            "Producer Envelope verification failed: {}",
+            "producer envelope verification failed: {}",
             parts.join("; ")
         )
     }
@@ -866,7 +866,7 @@ mod tests {
         };
         assert_eq!(
             envelope.to_string(),
-            "Producer Envelope verification failed: x: y"
+            "producer envelope verification failed: x: y"
         );
     }
 }

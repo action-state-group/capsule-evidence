@@ -145,7 +145,7 @@ impl SigningIdentity {
                     && crate::cose::ml_dsa_key(&key.public).is_some_and(|k| k.alg == alg)
             }
             _ => return Err(ProduceError::invalid(
-                "Producer Envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
+                "producer envelope signer must use EdDSA (-8), ML-DSA-65 (-49) or ML-DSA-87 (-50)",
             )),
         };
         if !fits {
@@ -221,7 +221,7 @@ impl std::fmt::Debug for SigningIdentity {
 pub fn sign(built: &BuiltPayload, identity: &SigningIdentity) -> Result<Vec<u8>, ProduceError> {
     if !agent_action_capsule::verify::is_hex64(&built.capsule_id) {
         return Err(ProduceError::invalid(
-            "Capsule ID must be 64 lowercase hexadecimal characters",
+            "capsule ID must be 64 lowercase hexadecimal characters",
         ));
     }
     let matches = verify_capsule(&built.json)
@@ -269,7 +269,7 @@ fn sign_capsule_id(payload: Vec<u8>, identity: &SigningIdentity) -> Result<Vec<u
     );
     if !result.ok {
         return Err(ProduceError::invalid(
-            "Producer Envelope signer does not match public key",
+            "producer envelope signer does not match public key",
         ));
     }
     Ok(envelope)

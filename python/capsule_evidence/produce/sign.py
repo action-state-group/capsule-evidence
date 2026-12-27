@@ -160,7 +160,7 @@ def sign(built: BuiltPayload, identity: SigningIdentity) -> bytes:
     if not isinstance(built, BuiltPayload):
         raise TypeError("sign takes a BuiltPayload")
     if not _is_hex64(built.capsule_id):
-        raise ValueError("Capsule ID must be 64 lowercase hexadecimal characters")
+        raise ValueError("capsule ID must be 64 lowercase hexadecimal characters")
     try:
         verified = verify_capsule(built.json)
     except (TypeError, ValueError):

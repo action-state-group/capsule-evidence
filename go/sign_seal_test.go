@@ -165,7 +165,7 @@ func TestSealAndSignRejectBadIdentityAndSHA384ID(t *testing.T) {
 
 	// Bad ID error takes precedence over malformed JSON in Sign.
 	_, err = Sign(BuiltPayload{CapsuleID: "BAD", JSON: []byte("{")}, edIdentity)
-	assert.EqualError(t, err, "Capsule ID must be 64 lowercase hexadecimal characters")
+	assert.EqualError(t, err, "capsule ID must be 64 lowercase hexadecimal characters")
 
 	// Hand-built mismatched BuiltPayload is rejected by Sign.
 	built := mustBuild(t, validInput())
@@ -182,7 +182,7 @@ func TestSealAndSignRejectBadIdentityAndSHA384ID(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, sha384Built.CapsuleID, 96)
 	_, err = Seal(SealInput{Capsule: sha384Input, Identity: edIdentity})
-	assert.EqualError(t, err, "Capsule ID must be 64 lowercase hexadecimal characters")
+	assert.EqualError(t, err, "capsule ID must be 64 lowercase hexadecimal characters")
 }
 
 func TestValidatePayloadTextUTF8Paths(t *testing.T) {
