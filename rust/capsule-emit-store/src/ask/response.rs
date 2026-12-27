@@ -12,7 +12,7 @@
 //! responder did sign that fails a check is recorded as received-and-failed,
 //! never as a grant and never as an absence.
 
-use super::{sealed_outcome, sent_request, AskError, Book, Entry, Sealed, Sent};
+use super::{sealed_outcome, sent_request, AskError, Book, Entry, Sealed, Sent, PROFILE_ID};
 use crate::bundle::fold_key;
 use crate::derivation::{
     decode_strict, decode_syntax, decode_syntax_exact, decode_syntax_unsigned,
@@ -121,6 +121,12 @@ pub fn record_response(
     if keys.signer.is_empty() || keys.checkpoint.is_empty() {
         return invalid("pinned responder signer and checkpoint keys are required");
     }
+    // A request sent under another profile version is refused before the
+    // reply is read, so nothing is recorded for it (capsule-evidence#1245). An
+    // id that is no request of this book is reported below.
+    if let Ok(sent) = sent_request(book, request_record_id) {
+        refuse_other_profile(&sent.profile)?;
+    }
     // The limits on unauthenticated octets come before any decoding; over
     // one, the reply is noted without being read.
     let over = if reply.len() > MAX_REPLY_BYTES {
@@ -182,6 +188,28 @@ pub fn record_response(
     };
     let seal = book.seal_outcome(request_record_id, &entry, Some(reply))?;
     sealed_outcome(seal, &sent.digest)
+}
+
+/// Refuse to record an answer to a request that was not sent under
+/// [`PROFILE_ID`]; a request naming no profile is `evidence-interop/0`.
+fn refuse_other_profile(named: &str) -> Result<(), AskError> {
+    let profile = if named.is_empty() {
+        "evidence-interop/0"
+    } else {
+        named
+    };
+    if profile == PROFILE_ID {
+        return Ok(());
+    }
+    let reader = match profile {
+        "evidence-interop/0" | "evidence-interop/1" => "capsulectl v0.1.27 reads it",
+        _ => "no release reads it",
+    };
+    invalid(format!(
+        "profile_version: the request was sent under {profile}, which this store does not read, \
+         so its answer is not recorded. This call keeps no copy of the reply, so keep the file; \
+         {reader}"
+    ))
 }
 
 /// Write the request's one note that a reply did not verify (nothing for a

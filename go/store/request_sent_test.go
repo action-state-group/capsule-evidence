@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"slices"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -78,17 +78,43 @@ func TestRecordedRequestOfAnEarlierProfileLoads(t *testing.T) {
 		if sent.Digest != reply.RequestDigest {
 			t.Fatalf("%s: recorded digest %s, the reply answers %s", name, sent.Digest, reply.RequestDigest)
 		}
-		recorded, err := book.RecordResponse(ctx, sent.RecordID, Message{Octets: fixture.Reply, MediaType: MediaTypeJSON}, ResponderKeys{Signer: live16Key, Checkpoint: live16Key})
+		assertNotRecorded(t, book, sent.RecordID, Message{Octets: fixture.Reply, MediaType: MediaTypeJSON}, profile, "capsulectl v0.1.27 reads it")
+	}
+}
+
+// assertNotRecorded: an answer to a request sent under another profile is
+// refused by that version's name, with the next step, and leaves no record
+// (capsule-evidence#1245).
+func assertNotRecorded(t *testing.T, book *Book, requestID string, reply Message, profile, reader string) {
+	t.Helper()
+	before := len(book.log)
+	_, err := book.RecordResponse(context.Background(), requestID, reply, ResponderKeys{Signer: live16Key, Checkpoint: live16Key})
+	want := "profile_version: the request was sent under " + profile + ", which this store does not read, so its answer is not recorded. This call keeps no copy of the reply, so keep the file; " + reader
+	if !errors.Is(err, ErrInvalid) || !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("%s: %v", profile, err)
+	}
+	if len(book.log) != before {
+		t.Fatalf("%s: the refusal recorded %d entries", profile, len(book.log)-before)
+	}
+}
+
+func TestRecordResponseRefusesAnotherProfileVersion(t *testing.T) {
+	book := newFixture(t, "asker", 40).open(t)
+	for i, c := range []struct{ member, profile, reader string }{
+		{`,"profile":"evidence-interop/0"`, "evidence-interop/0", "capsulectl v0.1.27 reads it"},
+		{`,"profile":"evidence-interop/1"`, "evidence-interop/1", "capsulectl v0.1.27 reads it"},
+		{`,"profile":"evidence-interop/2"`, "evidence-interop/2", "no release reads it"},
+		{``, "evidence-interop/0", "capsulectl v0.1.27 reads it"},
+	} {
+		nonce := fmt.Sprintf("n%d", i)
+		octets := jcsOf(t, []byte(`{"coverage":{"min_freshness":0},"nonce":"`+nonce+`"`+c.member+`,"subject":{"checkpoints":null}}`))
+		sent, err := book.recordRequest(context.Background(), RequestStatement{Request: octets, ResponderRef: "x", ComposedElsewhere: true}, nonce)
 		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		var statement ResponseStatement
-		if err := json.Unmarshal(recorded.Header.Statement, &statement); err != nil {
 			t.Fatal(err)
 		}
-		if statement.Outcome != OutcomeArtifactFailed || !strings.Contains(statement.Failure, "is not implemented") || !slices.Equal(statement.NotChecked, contentProperties) {
-			t.Fatalf("%s: %+v, want an answer that is not checked", name, statement)
-		}
+		// Refused before the reply is read, so even one that does not parse
+		// leaves no note.
+		assertNotRecorded(t, book, sent.RecordID, Message{Octets: []byte(`{"sig":"x"}`), MediaType: MediaTypeJSON}, c.profile, c.reader)
 	}
 }
 
