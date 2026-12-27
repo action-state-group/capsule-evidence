@@ -464,7 +464,9 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	}
 	// The bundle draft defines no witness member: only a failing receipt
 	// changes the verdict, and a file without one is judged as before.
+	coreWitness := -1
 	if witnesses.Status == "fail" {
+		coreWitness = len(claims)
 		claims = append(claims, witnesses)
 	}
 	if coverageClaim.Status == "fail" {
@@ -527,10 +529,10 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	}
 	// Whether the file fails for its receipts' kind alone: nothing else, a
 	// reader's claims included, would make it INVALID.
-	if len(receiptKindAlone) > 0 && witnesses.Status == "fail" && onlyReceiptKind(witnesses.Findings, witnessReceipts) && identityOK && disclosuresOK {
-		others := slices.DeleteFunc(slices.Clone(claims), func(c aacbundle.ClaimResult) bool {
-			return c.Status == "fail" && slices.Equal(c.Findings, witnesses.Findings)
-		})
+	// Claims are only ever appended, so the core witness claim stays where it
+	// went; a parent chain or a reader may state the same findings.
+	if len(receiptKindAlone) > 0 && coreWitness >= 0 && onlyReceiptKind(witnesses.Findings, witnessReceipts) && identityOK && disclosuresOK {
+		others := slices.Delete(slices.Clone(claims), coreWitness, coreWitness+1)
 		*receiptKindAlone[0] = claimsVerdict(others) != "INVALID"
 	}
 	// AAC reads a checkpoint that is present but not an object as an absent

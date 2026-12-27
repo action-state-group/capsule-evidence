@@ -964,6 +964,22 @@ func TestVerifyBundleNamesAReceiptOfAKindTheFormatDoesNotAllow(t *testing.T) {
 		}
 		return entry
 	}
+	// A reader's own failure with the very same findings still counts.
+	same := aacbundle.ClaimResult{Status: "fail", Findings: []string{"witness_receipt_invalid:" + testWitness}}
+	data, err := os.ReadFile(producedBundle(t, func(b map[string]interface{}) { receipt(b, true) }))
+	require.NoError(t, err)
+	value, err := DecodeBundleJSON(data)
+	require.NoError(t, err)
+	rows, err := LoadWitnessDirectory(directory)
+	require.NoError(t, err)
+	for reader, want := range map[*aacbundle.ClaimResult]bool{nil: true, &same: false} {
+		var alone bool
+		bundleAssessment(value, &assessEnv{directory: &rows, newReader: func() ExtensionReader {
+			return &fakeReader{name: "r", witness: reader}
+		}}, &alone)
+		assert.Equal(t, want, alone, "reader claim %v", reader)
+	}
+
 	for name, tc := range map[string]struct {
 		mutate func(map[string]interface{})
 		say    string
