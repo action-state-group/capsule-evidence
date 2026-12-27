@@ -395,8 +395,7 @@ pub fn verify_subject_bundle(data: &[u8]) -> Result<VerifiedSubject, SubjectBund
         .map_err(|e| SubjectBundleError(e.0))?;
     if !verified.anchor_authenticated {
         return invalid(
-            "a subject bundle's anchor is not authenticated: that takes a verified checkpoint and \
-             passing interval coverage, and a producer's selection of records is not enough",
+            "a subject bundle's anchor is not authenticated: its checkpoint did not verify",
         );
     }
     let Some(raw) = verified.extensions.get(EXTENSION_SUBJECT) else {
