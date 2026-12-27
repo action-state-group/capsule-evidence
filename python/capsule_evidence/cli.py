@@ -982,6 +982,7 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         data = Path(args.bundle_path).read_bytes()
     except OSError as err:
         print(f"verify: {args.bundle_path}: not a readable JSON file ({err})")
+        args.outcome.kind = "unreadable"
         return 1
     if _is_disclosure(data):
         return _cmd_verify_disclosure(args, data)
@@ -994,10 +995,32 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         keys = _public_keys(args)
     except (ValueError, OSError) as err:
         print(f"verify: {err}")
+        args.outcome.kind = "unreadable"
         return 1
     check = check_evidence_file(
         bundle, require_signature=args.require_signature, witness_directory=directory, keys=keys
     )
+    if check.verdict == "INVALID":
+        failed = [c for c in (*check.checks, check.witness) if c is not None and c.status == "fail"]
+        # The key named by a record whose signature did not check, where no
+        # given key is it. Hex is compared without case.
+        unchecked = {f.split(":")[-1] for c in failed if c.name == "signatures" for f in c.findings if ":" in f}
+        supplied = {key_id.lower() for key_id in check.supplied_key_ids}
+        named = next(
+            (
+                r.key_id
+                for r in check.records
+                if r.capsule_id in unchecked
+                and re.fullmatch(r"(?i)[0-9a-f]{64}|[0-9a-f]{96}", r.key_id or "")
+                and r.key_id.lower() not in supplied
+            ),
+            None,
+        )
+        args.outcome.failed([f for c in failed for f in c.findings], bool(args.public_key_files), named)
+    elif check.verdict == "INCOMPLETE":
+        args.outcome.not_checked(
+            [f for c in check.checks if c.name == "signatures" for f in c.findings], bool(args.public_key_files)
+        )
     if args.as_json:
         print(json.dumps(args.outcome.merge(check.to_dict(), _VERDICT_EXIT[check.verdict]), indent=2))
         return _VERDICT_EXIT[check.verdict]
@@ -1049,6 +1072,10 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         print(f"\n{len(check.records)} record(s); not tied to any log")
     elif any(c.name == "checkpoint" and c.status == "fail" for c in check.checks):
         print(f"\n{len(check.records)} record(s); the checkpoint does not match its signature: not tied to any log")
+    elif any(
+        c.name == "checkpoint" and any(f.startswith("checkpoint_unverified") for f in c.findings) for c in check.checks
+    ):
+        print(f"\n{len(check.records)} record(s); the checkpoint is signed but was not checked: not tied to any log")
     else:
         print(f"\n{len(check.records)} record(s); no signed checkpoint: not tied to any committed log")
     if check.missing:
@@ -1976,6 +2003,13 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
             bundle["checkpoint"]["witnesses"] = witnesses
     except (BundleBuildError, CllError, ArtifactError, ValueError, OSError) as exc:
         print(f"bundle: {exc}", file=sys.stderr)
+        if isinstance(exc, BundleBuildError) and "the log has no checkpoint" in str(exc):
+            print(
+                "bundle: to cut one, name a witness in CAPSULE_WITNESS_URL (with its key in the witnesses.json "
+                "CAPSULE_WITNESS_DIRECTORY names) and call capsule_evidence.push(<ledger>); for a local test "
+                "only, CAPSULE_WITNESS=stub cuts a self-attested one",
+                file=sys.stderr,
+            )
         return 1
     Path(args.out).write_bytes(jcs(bundle))
     verdict = trusted_verdict(verify_bundle(bundle, strict=True, **with_keys))

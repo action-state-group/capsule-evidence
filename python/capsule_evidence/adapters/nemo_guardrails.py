@@ -756,6 +756,7 @@ def get_capsule_log_adapter_class() -> Any:
                     "anchor",
                     "anchor_url",
                     "anchor_wait",
+                    "witness",
                     "model",
                     "max_results",
                     "record_allow",

@@ -305,6 +305,7 @@ class LangChainListenerCore(CapsuleEmitterBase):
                 anchor=self._anchor,
                 anchor_url=self._anchor_url,
                 anchor_wait=self._anchor_wait,
+                witness=self._witness,
             )
         return self.emit_capsule(
             event.name,

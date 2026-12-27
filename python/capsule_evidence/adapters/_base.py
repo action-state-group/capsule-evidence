@@ -47,6 +47,9 @@ class CapsuleEmitterBase:
             exact value ``"legacy-on"``) — see ``capsule_evidence.core._emit_capsule``'s
             ``anchor`` param. Pass an explicit ``True``/``False`` to override
             the env var for this instance.
+        witness: ``False`` turns checkpoint witnessing off for this adapter's
+            records, as ``seal(witness=False)`` does; ``None`` follows
+            ``CAPSULE_WITNESS``.
         anchor_url: Override anchor endpoint (else ``AAC_ANCHOR_URL`` env var).
         anchor_wait: When set, block up to this many seconds per emit for the
             real anchor outcome, so ``EmitResult.anchored`` / ``.anchor_status``
@@ -72,6 +75,7 @@ class CapsuleEmitterBase:
         anchor: bool | None = None,
         anchor_url: str | None = None,
         anchor_wait: float | None = None,
+        witness: bool | None = None,
         model: dict[str, str] | None = None,
         max_results: int | None = None,
     ) -> None:
@@ -84,6 +88,7 @@ class CapsuleEmitterBase:
         self._anchor = anchor
         self._anchor_url = anchor_url
         self._anchor_wait = anchor_wait
+        self._witness = witness
         self._default_model = model
         self._last: EmitResult | None = None
         # A bounded deque when a cap is set (streaming adapters), else an unbounded
@@ -168,6 +173,7 @@ class CapsuleEmitterBase:
             _ledger_env=self._ledger_env,
             anchor_url=self._anchor_url,
             anchor_wait=self._anchor_wait,
+            witness=self._witness,
             model=model if model is not None else self._default_model,
             human_disposed=human_disposed,
             approver=approver,

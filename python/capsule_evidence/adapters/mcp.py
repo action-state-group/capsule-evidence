@@ -350,6 +350,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         anchor: bool | None = None,
         anchor_url: str | None = None,
         anchor_wait: float | None = None,
+        witness: bool | None = None,
         model: dict[str, str] | None = None,
         action_type: str | None = None,
         host_provenance: bool = False,
@@ -364,6 +365,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
             anchor=anchor,
             anchor_url=anchor_url,
             anchor_wait=anchor_wait,
+            witness=witness,
             model=model,
         )
         self._default_action_type = action_type
@@ -492,6 +494,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 anchor=self._anchor,
                 anchor_url=self._anchor_url,
                 anchor_wait=self._anchor_wait,
+                witness=self._witness,
             )
         return self.emit_capsule(event.name, event.tool_input, event.tool_output)
 

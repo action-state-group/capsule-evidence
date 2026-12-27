@@ -115,7 +115,7 @@ def test_a_bundle_that_is_not_one(tmp_path, capsys, extra):
         assert value["verdict"] == "INVALID"
     else:
         value = failure(out)
-    assert value["error_class"] == "operation_failed"
+    assert (value["status"], value["requirement"]) == ("INVALID", "input")  # a verdict, not a fault
 
 
 @pytest.mark.parametrize("extra", [[], ["--json"]])
@@ -123,7 +123,7 @@ def test_an_unreadable_bundle(tmp_path, capsys, extra):
     code, out = run(capsys, "--bundle", str(tmp_path / "none.json"), *extra)
     assert code == 1
     assert out.startswith("verify: ")
-    assert failure(out)["requirement"] == "other"
+    assert failure(out)["requirement"] == "input"
 
 
 def test_incomplete_is_insufficient():
