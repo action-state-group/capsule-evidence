@@ -32,6 +32,40 @@ type failureShape struct {
 	retryable bool
 }
 
+// reasonedError is a command's failure with the sentence its result's say was
+// taken from, for the failure fields' reason.
+type reasonedError struct {
+	error
+	reason string
+}
+
+func (e reasonedError) Unwrap() error { return e.error }
+
+// noRule marks a refusal no rule made (a person said no, the checker could not
+// answer, a release or a checkout did not pass): it keeps the exit and class of
+// ErrRefused without saying the rules did not allow it. cause is its sentence's
+// key, or "" for the one `other` has.
+type noRule struct {
+	error
+	cause string
+}
+
+func (n noRule) Unwrap() error { return n.error }
+
+// refusalCause is the cause key of a refusal that has its own sentence, or "".
+// A plugin's exit 8 is a rule's refusal, as ErrRefused is.
+func refusalCause(err error) string {
+	var n noRule
+	if errors.As(err, &n) {
+		return n.cause
+	}
+	var exit *PluginExit
+	if errors.Is(err, ErrRefused) || errors.As(err, &exit) && exit.Code == 8 {
+		return "refused"
+	}
+	return ""
+}
+
 func classifyFailure(err error) failureShape {
 	var exit *PluginExit
 	switch {
@@ -84,6 +118,8 @@ func classifyFailure(err error) failureShape {
 func addFailureFields(out map[string]any, err error, policy map[string]any) {
 	shape := classifyFailure(err)
 	cause := errorCause(err)
+	var said reasonedError
+	errors.As(err, &said)
 	set := func(k string, v any) {
 		if _, exists := out[k]; !exists {
 			out[k] = v
@@ -95,7 +131,7 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) {
 		set("error_class", shape.class)
 	}
 	set("requirement", cause)
-	set("reason", cmp.Or(BuiltinWording().Line("say.error.cause."+cause, nil), BuiltinWording().Line("say.error.other", nil)))
+	set("reason", cmp.Or(said.reason, causeLine(BuiltinWording(), cause), BuiltinWording().Line("say.error.other", nil)))
 	set("retryable", shape.retryable)
 	actions := []any{}
 	for _, a := range hintActions(err) {

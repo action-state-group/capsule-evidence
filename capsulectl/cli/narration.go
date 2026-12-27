@@ -49,6 +49,10 @@ type Narration struct {
 	// Hold is true with voice error only: the agent stops, and goes on with
 	// nothing that pays or shares.
 	Hold bool `json:"hold,omitempty"`
+	// Reason is set on a failed verify: the built-in line of the key Say was
+	// taken from, so the two never disagree. It is not printed with the
+	// narration; the failure fields carry it (NarrateByOutcome).
+	Reason string `json:"-"`
 	// Wording is "built-in" when the profile's pinned pack could not be
 	// used and the built-in pack spoke instead.
 	Wording string `json:"wording,omitempty"`
@@ -284,7 +288,7 @@ func (b builtinPacks) missing(w Wording) (core, own []string) {
 	lacks := func(ref map[string]string) []string {
 		var out []string
 		for k := range ref {
-			if _, ok := w.Entries[k]; !ok {
+			if _, ok := w.Entries[k]; !ok && !slices.Contains(optionalKeys, k) {
 				out = append(out, k)
 			}
 		}
@@ -543,7 +547,7 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 	}
 	phase := "other"
 	build := func(w Wording) Narration {
-		return Narration{Voice: VoiceError, Hold: true, Say: Lines(w.Line("say.error."+phase, nil), w.Line("say.error.cause."+errorCause(err), nil))}
+		return Narration{Voice: VoiceError, Hold: true, Say: cmp.Or(refusalSay(w, errorCause(err)), Lines(w.Line("say.error."+phase, nil), causeLine(w, errorCause(err))))}
 	}
 	n := speakWith(Profile{}, false, build)
 	if cmd != nil {
@@ -559,6 +563,33 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 		out["policy"] = policy
 	}
 	return Narrate(out, n)
+}
+
+// optionalKeys are core keys a pinned pack may lack: it then says what it said
+// before they were added.
+var optionalKeys = []string{"say.error.cause.refused", "say.error.cause.you_refused", "say.error.cause.check_no_answer", "say.error.refused", "say.verify.store_changed"}
+
+// causeLine is w's sentence for cause.
+func causeLine(w Wording, cause string) string {
+	key := "say.error.cause." + cause
+	line := w.Line(key, nil)
+	if line == "" && slices.Contains(optionalKeys, key) {
+		return w.Line("say.error.cause.other", nil)
+	}
+	return line
+}
+
+// refusalSay is all a refusal says, with no opening line: an opening that
+// promises a retry, or says nothing was recorded, is untrue of one. "" for
+// another cause, or for a pack without the line.
+func refusalSay(w Wording, cause string) string {
+	switch cause {
+	case "refused":
+		return w.Line("say.error.refused", nil)
+	case "you_refused", "check_no_answer":
+		return w.Line("say.error.cause."+cause, nil)
+	}
+	return ""
 }
 
 // errorCause is the cause key for an error's class.
@@ -592,6 +623,8 @@ func errorCause(err error) string {
 		return "no_answer"
 	case errors.Is(err, errStoreNotInitialized):
 		return "not_set_up"
+	case refusalCause(err) != "":
+		return refusalCause(err)
 	default:
 		return "other"
 	}
@@ -679,7 +712,11 @@ func NarrateByOutcome(cmd *cobra.Command, narrate func(c *cobra.Command, result 
 			_, werr := io.WriteString(out, text)
 			return errors.Join(err, werr)
 		}
-		fields, merr := marshalPlain(narrate(c, result, err))
+		n := narrate(c, result, err)
+		fields, merr := marshalPlain(n)
+		if err != nil && n.Reason != "" {
+			err = reasonedError{err, n.Reason}
+		}
 		if merr != nil {
 			return errors.Join(err, merr)
 		}
@@ -706,6 +743,65 @@ func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 // names the checks that could not run (both exit 3; the verdict stays
 // NOT_ACCEPTED).
 func verifyNarration(c *cobra.Command, result map[string]any, err error) Narration {
+	key, vals := verifyKey(result, err)
+	// A store is this log, not this file: verify with no file of its own.
+	if key == "say.verify.changed" && (errors.As(err, &errStoreFailure{}) || storeVerify(c)) {
+		key = "say.verify.store_changed"
+	}
+	reason := ""
+	if err != nil {
+		// reason copies nothing from the file checked: the date a History
+		// claims stays in say. {checks} are this verifier's own names.
+		plain := key
+		if plain == "say.verify.no_history" {
+			plain = "say.verify.no_history_undated"
+		}
+		reason = BuiltinWording().Line(plain, vals)
+	}
+	// Whatever the verdict, the line says which extensions this verifier did
+	// not interpret: VALID is what it checked, not everything the file
+	// carries, and a reader of an INCOMPLETE one must know what was never
+	// looked at (capsule-cli#428).
+	kinds := uninterpretedKinds(result)
+	// A failed --receipt leaves an accepted History accepted, with no finding,
+	// so the line says it (#1324).
+	witnessed, _ := result["anchor_witnessed"].(map[string]any)
+	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
+	return NarrateWith(c, func(w Wording) Narration {
+		say := w.Line(key, vals)
+		if say == "" && key == "say.verify.store_changed" {
+			say = w.Line("say.verify.changed", nil)
+		}
+		if noWitness && say != "" {
+			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
+				say += " " + more
+			}
+		}
+		if len(kinds) > 0 && say != "" {
+			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
+				say += " " + more
+			}
+		}
+		return Narration{Voice: VoiceReport, Say: say, Reason: reason}
+	})
+}
+
+// storeVerify reports capsulectl's own verify run on a profile's store.
+func storeVerify(c *cobra.Command) bool {
+	if c == nil || c.Flags().Lookup("bundle") == nil {
+		return false
+	}
+	// By value, as verify dispatches: --bundle="" verifies the store.
+	for _, name := range []string{"bundle", "capsule", "history"} {
+		if file, _ := c.Flags().GetString(name); file != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// verifyKey is the report line verify speaks for this outcome, and its values.
+func verifyKey(result map[string]any, err error) (string, V) {
 	key := "say.verify.unchanged"
 	vals := V{}
 	var notRun errChecksNotRun
@@ -773,29 +869,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			}
 		}
 	}
-	// Whatever the verdict, the line says which extensions this verifier did
-	// not interpret: VALID is what it checked, not everything the file
-	// carries, and a reader of an INCOMPLETE one must know what was never
-	// looked at (capsule-cli#428).
-	kinds := uninterpretedKinds(result)
-	// A failed --receipt leaves an accepted History accepted, with no finding,
-	// so the line says it (#1324).
-	witnessed, _ := result["anchor_witnessed"].(map[string]any)
-	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
-	return NarrateWith(c, func(w Wording) Narration {
-		say := w.Line(key, vals)
-		if noWitness && say != "" {
-			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
-				say += " " + more
-			}
-		}
-		if len(kinds) > 0 && say != "" {
-			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
-				say += " " + more
-			}
-		}
-		return Narration{Voice: VoiceReport, Say: say}
-	})
+	return key, vals
 }
 
 // uninterpretedKinds are the extension kinds a verify --bundle report lists

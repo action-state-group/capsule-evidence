@@ -124,7 +124,7 @@ func checkReleaseRequest(req releaseRequest) error {
 }
 
 func releaseRefused(format string, args ...any) error {
-	return Hint(ErrRefused, "not installed: "+fmt.Sprintf(format, args...))
+	return Hint(noRule{error: ErrRefused}, "not installed: "+fmt.Sprintf(format, args...))
 }
 
 // Refusals for something that is not there. The first three have their own
@@ -138,7 +138,7 @@ var (
 )
 
 func releaseMissing(cause error, format string, args ...any) error {
-	return Hint(fmt.Errorf("%w: %w", ErrRefused, cause), "not installed: "+fmt.Sprintf(format, args...))
+	return Hint(noRule{error: fmt.Errorf("%w: %w", ErrRefused, cause)}, "not installed: "+fmt.Sprintf(format, args...))
 }
 
 // installFault is the class of a release install that failed without being

@@ -4,8 +4,10 @@ package cli
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -499,4 +501,122 @@ func TestFailureResultRedactionKeepsRetryable(t *testing.T) {
 	// A hint prints its class error's text too: a raw error is not a safe class.
 	driver := errors.New("Error 1045 (28000): Access denied dsn=postgres://admin:hunter2@db.internal/ledger")
 	assert.Contains(t, FailureResult(Hint(driver, "try again"))["error"], "hunter2", "documented: never use a raw error as a hint's class")
+}
+
+// A rule's refusal says so; a refusal no rule made, and a pinned pack without
+// the new key, keep the old sentence (#1090).
+func TestRefusalReason(t *testing.T) {
+	rules, old := "The rules did not allow it.", "Something went wrong on this device."
+	you, silent := "You said no to it.", "The check gave no answer, so I did not do it."
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"rule":            {ErrRefused, rules},
+		"plugin exit 8":   {&PluginExit{Code: 8}, rules},
+		"a person":        {noRule{ErrRefused, "you_refused"}, you},
+		"no answer":       {noRule{ErrRefused, "check_no_answer"}, silent},
+		"release":         {releaseRefused("x"), old},
+		"release missing": {releaseMissing(errRedirectedAway, "x"), old},
+		"checkout":        {errCheckoutNotValid, old},
+	} {
+		assert.Equal(t, c.want, FailureResult(c.err)["reason"], name)
+	}
+
+	for err, want := range map[error]string{
+		ErrRefused:                            "The rules did not allow that step, so I did not do it.",
+		noRule{ErrRefused, "you_refused"}:     you,
+		noRule{ErrRefused, "check_no_answer"}: silent,
+		releaseRefused("x"):                   "That step didn't finish. I'll check what happened before I try it again.\n" + old,
+	} {
+		assert.Equal(t, want, errorObject(nil, err)["say"], err.Error())
+	}
+
+	// A pack pinned before the keys existed still loads and speaks itself.
+	entries := maps.Clone(BuiltinWording().Entries)
+	for _, key := range optionalKeys {
+		delete(entries, key)
+	}
+	entries["say.error.cause.other"] = "Old words."
+	raw, err := json.Marshal(map[string]any{"wording_pack_version": "aac.wording-pack/v0", "id": "org.example.old.wording/v0", "locale": "en", "entries": entries})
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "old.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	p, _ := profileFixture(t)
+	notice, err := pinWording(&p, path)
+	require.NoError(t, err)
+	assert.Empty(t, notice)
+	w, problem := ActiveWording(p)
+	assert.Empty(t, problem)
+	assert.Equal(t, "Old words.", causeLine(w, "refused"))
+	assert.Empty(t, refusalSay(w, "refused"), "the old two lines are said")
+	assert.Equal(t, Narration{Voice: VoiceSilent}, refusedStep(w, ErrRefused), "a record action stays silent, as before")
+	assert.Equal(t, "The rules did not allow that step, so I did not do it.", refusedStep(BuiltinWording(), ErrRefused).Say)
+}
+
+// A failed verify's reason is the built-in line its say was taken from
+// (#1090).
+func TestVerifyReason(t *testing.T) {
+	line := "This file was changed after it was locked."
+	for name, edit := range map[string]func(map[string]interface{}){
+		"changed record": func(b map[string]interface{}) {
+			b["records"].([]interface{})[0].(map[string]interface{})["operator"] = "someone else"
+		},
+		"malformed checkpoint": func(b map[string]interface{}) {
+			b["checkpoint"].(map[string]interface{})["cose"] = json.Number("5")
+		},
+	} {
+		// A profile's own wording speaks in say and never in reason.
+		bundle := producedBundle(t, edit)
+		p := ownedProfile(t, "jsonl", "cll")
+		entries := maps.Clone(BuiltinWording().Entries)
+		entries["say.verify.changed"] = "Our words."
+		raw, err := json.Marshal(map[string]any{"wording_pack_version": "aac.wording-pack/v0", "id": "org.example.own.wording/v0", "locale": "en", "entries": entries})
+		require.NoError(t, err)
+		pack := filepath.Join(t.TempDir(), "own.json")
+		require.NoError(t, os.WriteFile(pack, raw, 0o600))
+		_, err = invoke(t, "", "profile", "update", "--profile", p.Name, "--wording", pack)
+		require.NoError(t, err)
+		out, verr := invoke(t, "", "verify", "--bundle", bundle, "--profile", p.Name)
+		require.ErrorIs(t, verr, ErrBundleInvalid, name)
+		file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+		require.NoError(t, err)
+		h := &heldStdout{File: file}
+		markResult(h)
+		// invoke's output ends with cobra's own error line.
+		printed, _, _ := strings.Cut(out, "\n")
+		_, err = h.Write([]byte(printed + "\n"))
+		require.NoError(t, err)
+		require.NoError(t, h.mergeFailure(verr, nil))
+		require.NoError(t, file.Close())
+		merged, err := os.ReadFile(file.Name())
+		require.NoError(t, err)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(merged, &got), string(merged))
+		assert.Equal(t, line, got["reason"], name)
+		assert.Contains(t, got["say"], "Our words.", name)
+	}
+}
+
+// A ledger verify that fails calls what changed this log (#1090).
+func TestLedgerVerifySaysThisLog(t *testing.T) {
+	lines := ledgerLines(t, "logonly")
+	dir := newLedger(t, unsignedRecord(t, lines[0]), unsignedRecord(t, lines[1]))
+	db, err := sql.Open("sqlite", filepath.Join(dir, ledgerFile))
+	require.NoError(t, err)
+	_, err = db.Exec(`DELETE FROM capsule_store_capsules WHERE capsule_id=?`, lineField(t, lines[1], "capsule_id"))
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	_, v, all := verifyLed(t)
+	assert.Equal(t, "This log was changed after it was locked.", v["say"], all)
+	out, _ := invoke(t, "", "verify", "--profile", "led", "--bundle", "")
+	assert.Contains(t, out, `"say":"This log was changed after it was locked."`)
+}
+
+// reason never carries what the checked file says; say may (#1090).
+func TestVerifyReasonCopiesNothingFromTheFile(t *testing.T) {
+	const marked = "MARKED-FROM-THE-FILE"
+	n := VerifyNarration(&cobra.Command{}, map[string]any{}, errNoHistory{since: marked})
+	assert.Contains(t, n.Say, marked)
+	assert.Equal(t, "This file shows no history.", n.Reason)
 }

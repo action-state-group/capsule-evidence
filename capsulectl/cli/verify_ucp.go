@@ -16,7 +16,7 @@ import (
 // The two answers of verify ucp-checkout that are not "valid". Each keeps its
 // own exit code (ExitCode), apart from a usage error and a failure to run.
 var (
-	errCheckoutNotValid  = fmt.Errorf("checkout not valid: %w", ErrRefused)
+	errCheckoutNotValid  = error(noRule{error: fmt.Errorf("checkout not valid: %w", ErrRefused)})
 	errCheckoutUncertain = fmt.Errorf("could not tell whether the checkout is valid: %w", ErrPartial)
 )
 

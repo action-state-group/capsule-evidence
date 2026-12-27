@@ -591,7 +591,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		if decision == DecisionAllow {
 			result.Decision = "allow_by_human"
 		} else {
-			run, held = false, ErrRefused
+			run, held = false, noRule{ErrRefused, "you_refused"}
 			result.Decision = "refuse_by_human"
 		}
 	default:
@@ -629,6 +629,10 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			run, held = false, ErrPaused
 		default:
 			run, held = false, ErrRefused
+			// No answer from the checker is not the rules saying no.
+			if out.Failure != "" {
+				held = noRule{ErrRefused, "check_no_answer"}
+			}
 		}
 	}
 
@@ -678,13 +682,32 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		return e
 	}
 	result.RecordCapsuleID = pub.CapsuleID
-	if e = Output(c, result); e != nil {
+	var out any = result
+	// A refused step says so; any other result of this command stays silent.
+	if errors.Is(held, ErrRefused) {
+		n := NarrateWith(c, func(w Wording) Narration { return refusedStep(w, held) })
+		out = struct {
+			recordActionResult
+			Narration
+		}{result, n}
+	}
+	if e = Output(c, out); e != nil {
 		return e
 	}
 	if held != nil {
 		return held
 	}
 	return exitErr
+}
+
+// refusedStep is what a refused record action says: one line, or nothing, as
+// before, for a pinned pack without it.
+func refusedStep(w Wording, err error) Narration {
+	say := refusalSay(w, errorCause(err))
+	if say == "" {
+		return Narration{Voice: VoiceSilent}
+	}
+	return Narration{Voice: VoiceError, Hold: true, Say: say}
 }
 
 // errApprovalSpent and errAgentKeyApprover are the API's errors under the
