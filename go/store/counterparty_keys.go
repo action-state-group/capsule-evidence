@@ -33,9 +33,12 @@ const (
 // CounterpartyKeys is what one counterparty's store is made with, so that no
 // value in its records is shared with the holder's stores for others.
 type CounterpartyKeys struct {
+	// Record is the store's [Signer], with either record algorithm: replies and
+	// History cards show its public key, so a signer shared between stores
+	// would tie them together.
 	Record ed25519.PrivateKey
-	// RecordMLDSASeed is the seed of an ML-DSA record key, for a store that
-	// signs its records with one instead of Record.
+	// RecordMLDSASeed is the seed of the record identity of a store that signs
+	// its records with ML-DSA; Record stays its Signer.
 	RecordMLDSASeed [32]byte
 	Checkpoint      ed25519.PrivateKey
 	// LogID and Operator are 32 hex digits each; the holder adds what its
@@ -46,10 +49,11 @@ type CounterpartyKeys struct {
 
 // DeriveCounterpartyKeys derives one counterparty's keys, log id and operator
 // name from the holder's kept secret and a random index, with HKDF-SHA256
-// (RFC 5869). Keeping root alone restores every store's keys. root is a
-// secret of its own, 32 random bytes, never a signing seed already in use;
-// index is 16 random bytes and is not secret. The same inputs always give the
-// same values, and the values of one index say nothing about those of
+// (RFC 5869). root is a secret of its own, 32 random bytes, never a signing
+// seed already in use; index is 16 random bytes and is not secret. Restoring
+// a store's keys takes root and that store's index: root is the only secret
+// to back up, and every index must be kept where it can be read back. The
+// same inputs always give the same values, and the values of one index say nothing about those of
 // another, or about root.
 func DeriveCounterpartyKeys(root, index []byte) (CounterpartyKeys, error) {
 	if len(root) != CounterpartyRootSize {
@@ -62,20 +66,27 @@ func DeriveCounterpartyKeys(root, index []byte) (CounterpartyKeys, error) {
 	if err != nil {
 		return CounterpartyKeys{}, err
 	}
-	expand := func(purpose string, length int) []byte {
-		// Expand fails only for a length over 255 hashes.
-		out, e := hkdf.Expand(sha256.New, prk, purpose+"\x00"+string(index), length)
-		if e != nil {
-			err = e
+	var out [5][]byte
+	for i, value := range []struct {
+		purpose string
+		length  int
+	}{
+		{purposeRecordEd25519, ed25519.SeedSize},
+		{purposeRecordMLDSA, len(CounterpartyKeys{}.RecordMLDSASeed)},
+		{purposeCheckpointEd25519, ed25519.SeedSize},
+		{purposeLogID, CounterpartyIndexSize},
+		{purposeOperator, CounterpartyIndexSize},
+	} {
+		if out[i], err = hkdf.Expand(sha256.New, prk, value.purpose+"\x00"+string(index), value.length); err != nil {
+			return CounterpartyKeys{}, err
 		}
-		return out
 	}
 	keys := CounterpartyKeys{
-		Record:     ed25519.NewKeyFromSeed(expand(purposeRecordEd25519, ed25519.SeedSize)),
-		Checkpoint: ed25519.NewKeyFromSeed(expand(purposeCheckpointEd25519, ed25519.SeedSize)),
-		LogID:      hex.EncodeToString(expand(purposeLogID, CounterpartyIndexSize)),
-		Operator:   hex.EncodeToString(expand(purposeOperator, CounterpartyIndexSize)),
+		Record:     ed25519.NewKeyFromSeed(out[0]),
+		Checkpoint: ed25519.NewKeyFromSeed(out[2]),
+		LogID:      hex.EncodeToString(out[3]),
+		Operator:   hex.EncodeToString(out[4]),
 	}
-	copy(keys.RecordMLDSASeed[:], expand(purposeRecordMLDSA, len(keys.RecordMLDSASeed)))
-	return keys, err
+	copy(keys.RecordMLDSASeed[:], out[1])
+	return keys, nil
 }

@@ -1,5 +1,12 @@
 {
   "derivation": "HKDF-SHA256 (RFC 5869): salt capsule-evidence/counterparty-keys/v1, ikm root, info purpose || 0x00 || index",
+  "outputs": {
+    "record_ed25519_seed": {"purpose": "record-key/ed25519", "bytes": 32},
+    "record_mldsa_seed": {"purpose": "record-key/ml-dsa", "bytes": 32},
+    "checkpoint_ed25519_seed": {"purpose": "checkpoint-key/ed25519", "bytes": 32},
+    "log_id": {"purpose": "log-id", "bytes": 16},
+    "operator": {"purpose": "operator", "bytes": 16}
+  },
   "note": "Test values only: these roots are public.",
   "cases": [
     {
