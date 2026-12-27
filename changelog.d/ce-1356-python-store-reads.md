@@ -1,5 +1,4 @@
-<!-- changelog: python-store/CHANGELOG.md -->
-### Fixed
+### Fixed (python-store): older-format checkpoints are read, and an older-version answer is not recorded as failed
 
 - A checkpoint in the draft -01 claims form, which a log in the older format writes, is read by
   checkpointed-local-log's named read where the installed release has one. A release that refuses

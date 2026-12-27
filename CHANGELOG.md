@@ -6,6 +6,23 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (python-store): older-format checkpoints are read, and an older-version answer is not recorded as failed
+
+- A checkpoint in the draft -01 claims form, which a log in the older format writes, is read by
+  checkpointed-local-log's named read where the installed release has one. A release that refuses
+  that form by default no longer makes the store refuse its own older-format checkpoints
+  ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356)).
+- `record_response` refuses, before the reply is read, an answer to a request recorded under a
+  version other than `evidence-interop/3` (a request naming none is `evidence-interop/0`) and
+  writes nothing, so a valid older answer is no longer recorded as failed
+  ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245)). Answers already
+  recorded as failed stay; the record keeps the reply's octets. A refused call keeps no copy, so
+  keep the file.
+
+### Fixed (capsulectl): `bundle` and `disclose` say why an unlisted ML-DSA signature stops them
+
+For a record signed under an ML-DSA key the profile does not list, both printed only "operation failed". They now say the signature's key was not resolved and name the command that adds it, and exit 3 (not checked) instead of 1. Nothing is written or recorded, as before. ([#1358](https://github.com/action-state-group/capsule-evidence/issues/1358))
+
 ### Fixed (Python and Rust store): an empty `profile`
 
 A request whose `profile` is the empty string is no longer told that it names no profile. It gets the detail any unsupported identifier gets; on a book on an older log, only the older-log detail. Only the unsigned `detail` text changes. (#1313)
