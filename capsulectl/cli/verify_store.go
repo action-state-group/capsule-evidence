@@ -5,6 +5,7 @@ package cli
 import (
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -13,13 +14,98 @@ import (
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+	"github.com/action-state-group/checkpointed-local-log/go/mmr"
 	"github.com/spf13/cobra"
 )
 
 // storeScanPage is the CLL page size verify --profile reads with; tests
 // shrink it to put a parent and its child on different pages.
 var storeScanPage = cll.MaxScanLimit
+
+// verify --profile's checkpoint member, which says what its report line may
+// claim (#1146, #1332): a log with no checkpoint locks nothing, and entries
+// after the last one are not locked yet.
+const (
+	noCheckpoint       = "none: this log has no checkpoint"
+	wholeCheckpoint    = "compared: it commits to every entry"
+	partCheckpoint     = "compared: entries were added after it"
+	lateCheckpoint     = "compared: every failed record was added after it"
+	mismatchCheckpoint = "failed: the records do not match it"
+	failedCheckpoint   = "failed: see failed"
+	unreadCheckpoint   = "not_compared: see could_not_check"
+)
+
+// errCheckpointMismatch is a signed checkpoint the log's entries do not give.
+var errCheckpointMismatch = errors.New("the records do not match the last checkpoint")
+
+// compareCheckpoint recomputes the root of state's checkpoint from the log's
+// first entries and compares it with the signed one, and reports how many
+// entries the signature covers. untrusted says the comparison was not made; a
+// non-nil error says it failed.
+func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uint64, untrusted bool, err error) {
+	hash, err := mmr.ParseHash(string(state.LogHash()))
+	if err != nil {
+		return 0, false, err
+	}
+	r, err := checkpoint.ParseRecordWith(hash, state.Checkpoint.Bytes)
+	if err != nil {
+		return 0, false, err
+	}
+	// Trust first: a signer the profile does not list, such as an ML-DSA one,
+	// leaves the comparison not made, never failed.
+	if !CheckpointSignerTrusted(p, r.KeyID) {
+		return 0, true, nil
+	}
+	if err := r.VerifySignature(); err != nil {
+		return 0, false, err
+	}
+	if r.LogID != p.LogID {
+		return 0, false, errors.New("the checkpoint is of another log: " + r.LogID)
+	}
+	// From the signed size, not the store's own note of it.
+	covered, ok := mmr.LeafCount(r.MMRSize)
+	if !ok {
+		return 0, false, fmt.Errorf("the checkpoint's size %d is not a whole log", r.MMRSize)
+	}
+	if covered > uint64(len(values)) {
+		return covered, false, fmt.Errorf("%w: it covers %d entries and the log holds %d", errCheckpointMismatch, covered, len(values))
+	}
+	// A SHA-256 log may hold either leaf format.
+	formats := []mmr.LeafFormat{mmr.LeafFormatMMR01}
+	if hash == mmr.SHA256 {
+		formats = append(formats, mmr.LeafFormatCLL02)
+	}
+	for _, format := range formats {
+		var tree *mmr.Tree
+		if hash == mmr.SHA256 {
+			tree, err = mmr.NewWithLeafFormat(nil, format)
+		} else {
+			tree, err = mmr.NewWithHash(hash, nil)
+		}
+		if err != nil {
+			return covered, false, err
+		}
+		for _, value := range values[:covered] {
+			if _, err := tree.Append(value); err != nil {
+				return covered, false, err
+			}
+		}
+		root, err := tree.Root()
+		if err != nil {
+			return covered, false, err
+		}
+		if tree.Size() == r.MMRSize && hex.EncodeToString(root) == r.Root {
+			return covered, false, nil
+		}
+	}
+	return covered, false, errCheckpointMismatch
+}
+
+// storedTimeNote says what the time a log stores beside an entry is: no leaf
+// commits it, and verify does not check it (#1156).
+const storedTimeNote = "This is the time the record was stored. It is not checked."
 
 // storeCheck is one check of `verify --profile` that failed or could not be
 // made, named by the CLL entry it concerns.
@@ -58,6 +144,12 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		return err
 	}
 	failed, unchecked := []storeCheck{}, []storeCheck{}
+	// The checkpoint is read before the entries: they only grow, so an append
+	// or checkpoint made during the scan cannot outrun what is scanned.
+	state, err := t.Log.LoadCLL(c.Context())
+	if err != nil {
+		return err
+	}
 	// capsules is the store VerifyStore checks, in CLL order. An entry whose
 	// record could not be read joins it as its bare capsule_id, which
 	// VerifyStore counts as present, so its children do not read as orphans;
@@ -66,6 +158,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	var owners []storeCheck
 	var read []bool
 	entries, passed, unread := 0, 0, 0
+	var values [][]byte
 	for after := uint64(0); ; {
 		page, err := t.Log.ScanEntries(c.Context(), after, storeScanPage)
 		if err != nil {
@@ -77,6 +170,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		for _, entry := range page {
 			after = entry.Seq
 			entries++
+			values = append(values, entry.Value)
 			at := storeCheck{Sequence: entry.Seq, CapsuleID: hex.EncodeToString(entry.Value)}
 			fail := func(check, reason string) {
 				at.Check, at.Reason = check, reason
@@ -129,10 +223,41 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			}
 		}
 	}
-	return reportStore(c, map[string]any{
+	held := noCheckpoint
+	var covered uint64
+	if state.Checkpoint != nil {
+		var untrusted bool
+		covered, untrusted, err = compareCheckpoint(p, state, values)
+		at := storeCheck{Sequence: covered, Check: "checkpoint"}
+		switch {
+		case err != nil:
+			held, at.Reason = failedCheckpoint, err.Error()
+			if errors.Is(err, errCheckpointMismatch) {
+				held = mismatchCheckpoint
+			}
+			failed = append(failed, at)
+		case untrusted:
+			held, at.Reason = unreadCheckpoint, "the profile does not trust the checkpoint's signer"
+			unchecked = append(unchecked, at)
+		case covered < uint64(entries):
+			held = partCheckpoint
+		default:
+			held = wholeCheckpoint
+		}
+	}
+	out := map[string]any{
 		"log_id": p.LogID, "entries": entries, "records_passed": passed,
-		"checkpoint": "not_performed: see `capsulectl cll verify`", "business_truth": "not_performed",
-	}, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0})
+		"checkpoint": held, "business_truth": "not_performed",
+	}
+	// The store checks add their findings last, so where the failures sit
+	// is read once all are in.
+	settle := func(failed, _ []storeCheck) {
+		early := func(f storeCheck) bool { return f.Sequence <= covered }
+		if held == partCheckpoint && len(failed) > 0 && !slices.ContainsFunc(failed, early) {
+			out["checkpoint"] = lateCheckpoint
+		}
+	}
+	return reportStore(c, out, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0, settle: settle})
 }
 
 // storeFindingsInput is what a verifier collected: capsules is the store
@@ -181,6 +306,7 @@ func reportStore(c *cobra.Command, out map[string]any, in storeFindingsInput) er
 		in.settle(failed, unchecked)
 	}
 	out["store_checks"], out["failed"], out["could_not_check"] = storeChecks, failed, unchecked
+	out["appended_at_note"] = storedTimeNote
 	if err := Output(c, out); err != nil {
 		return err
 	}

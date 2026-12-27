@@ -912,7 +912,14 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			items = append(items, map[string]any{"sequence": entry.Seq, "capsule_id": hex.EncodeToString(entry.Value), "appended_at": entry.AppendedAt})
 			next = entry.Seq
 		}
-		return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID})
+		note := storedTimeNote
+		// A ledger also keeps unsigned records, which have no signed time.
+		if p.Type == LedgerProfileType {
+			note += " Records in this log may be unsigned; `get` shows the signed time of a record that has one."
+		} else {
+			note += " `get` shows the signed time."
+		}
+		return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID, "appended_at_note": note})
 	}}
 	list.Flags().Uint64("after", 0, "Exclusive sequence lower bound")
 	list.Flags().Uint64("through", 0, "Inclusive sequence upper bound (0 unbounded)")

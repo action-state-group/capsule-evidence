@@ -712,6 +712,16 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	var noHistory errNoHistory
 	switch {
 	case err == nil:
+		// A profile's store with no checkpoint: nothing was locked.
+		if result["checkpoint"] == partCheckpoint {
+			key = "say.verify.part_checkpoint"
+		}
+		if result["checkpoint"] == noCheckpoint {
+			key = "say.verify.no_checkpoint"
+			if result["entries"] == float64(0) {
+				key = "say.verify.empty"
+			}
+		}
 	case errors.As(err, &notRun):
 		key = "say.verify.history_checks_not_run"
 		vals["checks"] = strings.Join(notRun.checks, ", ")
@@ -731,14 +741,34 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		key = "say.verify.history_not_accepted"
 	default:
 		key = "say.verify.changed"
+		// What a failed store check may say about a lock.
+		switch result["checkpoint"] {
+		case noCheckpoint:
+			key = "say.verify.changed_no_checkpoint"
+		case lateCheckpoint:
+			key = "say.verify.changed_after_checkpoint"
+		case mismatchCheckpoint:
+			key = "say.verify.checkpoint_mismatch"
+		case failedCheckpoint, unreadCheckpoint:
+			key = "say.verify.checkpoint_unusable"
+		}
 	}
 	// Whatever the verdict, the line says which extensions this verifier did
 	// not interpret: VALID is what it checked, not everything the file
 	// carries, and a reader of an INCOMPLETE one must know what was never
 	// looked at (capsule-cli#428).
 	kinds := uninterpretedKinds(result)
+	// A failed --receipt leaves an accepted History accepted, with no finding,
+	// so the line says it (#1324).
+	witnessed, _ := result["anchor_witnessed"].(map[string]any)
+	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
 	return NarrateWith(c, func(w Wording) Narration {
 		say := w.Line(key, vals)
+		if noWitness && say != "" {
+			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
+				say += " " + more
+			}
+		}
 		if len(kinds) > 0 && say != "" {
 			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
 				say += " " + more

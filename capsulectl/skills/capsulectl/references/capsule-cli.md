@@ -140,7 +140,9 @@ capsulectl cll list --profile NAME --after AFTER --through THROUGH --limit 1000
 
 AFTER is exclusive, THROUGH inclusive. Omit through for discovery. Result
 fields: entries (sequence, capsule_id, appended_at), next_after, log_id,
-spec_version, voice. Default limit 100; maximum 1000. next_after is a cursor, not
+spec_version, voice, and, for a log capsulectl keeps, appended_at_note:
+appended_at is when the record was stored and nothing checks it. `get` shows the
+signed time of a signed record; a ledger also keeps unsigned ones. Default limit 100; maximum 1000. next_after is a cursor, not
 has_more. Preserve through across pages. Stop at through or an empty page;
 reject non-advancing cursors on nonempty pages. Account for every entry even
 when excluded from downstream work.
@@ -185,7 +187,8 @@ Checked against that witness's key it is a `FAIL`, whose reason says a
 cll-binding witness may have registered a different leaf; a wrong key and a bad
 signature fail the same way. A `scrapi+https://` witness's Receipt over the
 anchor passes when the policy lists that witness's key. With several Receipts,
-one that passes is enough. A cll Receipt may travel in the
+one that passes is enough. A `FAIL` leaves an otherwise `ACCEPTED` History
+accepted; the report line says the receipt shows no witness. A cll Receipt may travel in the
 `x-standard-history-anchor-witness/v0` extension of a plugin that writes History
 cards, checked by that plugin's own `reader_witnesses` check.
 `verify --capsule` passes on exit 0 with `capsule_identity` and
