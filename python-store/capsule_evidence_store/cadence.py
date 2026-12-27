@@ -28,10 +28,9 @@ from typing import Any
 from agent_action_capsule.canonical import jcs
 from agent_action_capsule.witness import verify_witness_receipts
 from cll.checkpoint import core
-from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
 
 from . import shelf_stamp
-from ._cll import LOG_FORMAT_OLDER, read_checkpoint
+from ._cll import LOG_FORMAT_OLDER, read_checkpoint, verify_checkpoint
 from ._gojson import Ordered, go_json
 from ._random import RandomSource
 from ._time import profile_time, utc
@@ -411,7 +410,7 @@ def verify_witness_receipt(statement: bytes, receipt: WitnessReceipt,
     """:func:`check_witness_receipt` with what a verified receipt gives
     (:class:`VerifiedReceipt`; empty unless VERIFIED), as Go's
     ``verifyWitnessReceipt``."""
-    verified = verify_checkpoint_cose_offline(statement)
+    verified = verify_checkpoint(statement)
     if not verified.ok or verified.decoded is None:
         raise InvalidError("the cadence checkpoint statement does not verify")
     signed = {name: getattr(verified.decoded, name) for name in _SIGNED_FIELDS}

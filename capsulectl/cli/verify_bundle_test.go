@@ -585,8 +585,9 @@ print(check_evidence_file(json.load(open(sys.argv[1]))).verdict)`
 // TestVerifyBundleComparesTheTimestampAsSigned: a checkpoint signed with a
 // fractional issued_at ("…:00.000Z", as another log implementation writes
 // it) states that exact text as its timestamp. The file is one such
-// implementation's bundle, unchanged; it is VALID, and a timestamp naming the
-// same instant in other text is not what was signed.
+// implementation's bundle with its checkpoint signed again in the current form
+// under a test key; it is VALID, and a timestamp naming the same instant in
+// other text is not what was signed.
 func TestVerifyBundleComparesTheTimestampAsSigned(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := filepath.Join("testdata", "bundle-fractional-issued-at.json")
@@ -1019,4 +1020,16 @@ func TestOnlyReceiptKindRefusesOtherFailures(t *testing.T) {
 	assert.False(t, onlyReceiptKind(nil, row("rekor", alg)))
 	assert.False(t, onlyReceiptKind(nil, row("cll", `unsupported entry kind "receipt alg is not "`)))
 	assert.False(t, onlyReceiptKind(nil, nil))
+}
+
+// TestVerifyBundleReadsTheEarlierFormCheckpoint: the same bundle as
+// bundle-fractional-issued-at.json with its checkpoint as another
+// implementation signed it, in the draft -01 claims form. The Go library this
+// module requires reads it, so it is VALID here; a checkpointed-local-log that
+// names the form does not report it verified.
+func TestVerifyBundleReadsTheEarlierFormCheckpoint(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	result, err := verifyBundleOutput(t, filepath.Join("testdata", "bundle-earlier-form-issued-at.json"))
+	require.NoError(t, err)
+	assert.Equal(t, "VALID", result["verdict"])
 }
