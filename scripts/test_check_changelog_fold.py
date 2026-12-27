@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -163,6 +166,89 @@ class FoldCheck(unittest.TestCase):
         with self.assertRaises(SystemExit) as caught:
             lint.main(["check", str(shallow)])
         self.assertIn("shallow", str(caught.exception))
+
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def release_step() -> str:
+    """The shell script of the workflow's "A release folds its fragments first" step."""
+    lines = (REPO / ".github/workflows/changelog-fold.yml").read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "- name: A release folds its fragments first")
+    run = next(i for i in range(start, len(lines)) if lines[i].strip() == "run: |")
+    indent = len(lines[run]) - len(lines[run].lstrip())
+    body = []
+    for line in lines[run + 1 :]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        body.append(line[indent + 2 :])
+    return "\n".join(body)
+
+
+class ReleaseStep(unittest.TestCase):
+    """The workflow step, run as CI runs it: on the merge of a pull request into its base branch."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name) / "repo"
+        for name in (".github/release.py", "scripts/check_changelog_fold.py"):
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / name, self.root / name)
+        entry = {"kind": "python", "manifest": "pyproject.toml", "tag_prefix": "python/v", "workflow": "publish.yml"}
+        (self.root / ".github/releases.json").write_text(json.dumps({"python": entry}), encoding="utf-8")
+        (self.root / "changelog.d").mkdir()
+        (self.root / "CHANGELOG.md").write_text("# Changelog\n", encoding="utf-8")
+        git(self.root, "init", "-q", "-b", "main")
+        self.version("1.0.0")
+        self.commit("python/v1.0.0")
+        # The pull request: a fragment, not released.
+        git(self.root, "checkout", "-q", "-b", "pr")
+
+    def version(self, value: str) -> None:
+        body = f'[project]\nname = "p"\nversion = "{value}"\n'
+        (self.root / "pyproject.toml").write_text(body, encoding="utf-8")
+
+    def commit(self, tag: str | None = None) -> None:
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "c")
+        if tag:
+            git(self.root, "tag", tag)
+
+    def fragment(self) -> None:
+        (self.root / "changelog.d" / "new.md").write_text(f"{HEAD_A}\n\ntext\n", encoding="utf-8")
+
+    def run_step(self) -> subprocess.CompletedProcess[str]:
+        bin_dir = Path(self._tmp.name) / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        (bin_dir / "python").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+        (bin_dir / "python").chmod(0o755)
+        base = subprocess.run(
+            ["git", "-C", str(self.root), "rev-parse", "pr~1"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+        # BASE is what the event carries: the base sha when the pull request was last updated.
+        env = {**os.environ, "BASE": base, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+        git(self.root, "checkout", "-q", "-B", "merge", "main")
+        git(self.root, "merge", "-q", "--no-ff", "-m", "m", "pr")
+        return subprocess.run(["bash", "-c", release_step()], cwd=self.root, env=env, capture_output=True, text=True)
+
+    def test_a_release_on_the_base_branch_is_not_the_pull_requests(self) -> None:
+        # capsule-evidence#1407: main released after the pull request's base.
+        self.fragment()
+        self.commit()
+        git(self.root, "checkout", "-q", "main")
+        self.version("1.1.0")
+        self.commit("python/v1.1.0")
+        done = self.run_step()
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_pull_request_that_releases_must_fold_its_fragments(self) -> None:
+        self.fragment()
+        self.version("1.1.0")
+        self.commit()
+        done = self.run_step()
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn(HEAD_A, done.stderr)
 
 
 if __name__ == "__main__":

@@ -45,11 +45,12 @@ jobs:
       # fragments must be folded before it merges, or Release · Tag refuses it.
       - name: A release folds its fragments first
         if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+        # HEAD is the merge commit and HEAD^1 the base branch as merged into
+        # it. The event's base sha can be older, and a release that reached
+        # the base branch since then would read as this pull request's (#1410).
         run: |
           set -euo pipefail
-          released=$(python .github/release.py changed "$BASE" HEAD)
+          released=$(python .github/release.py changed HEAD^1 HEAD)
           if [ -n "$released" ]; then
             python scripts/check_changelog_fold.py --releasing HEAD .
           fi
