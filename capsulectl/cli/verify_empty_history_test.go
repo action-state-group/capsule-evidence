@@ -67,8 +67,8 @@ func TestVerifyBundleReportsEmptyHistoryAsNoHistory(t *testing.T) {
 			text := SafeError(err)
 			if c.name == "signed checkpoint" {
 				assert.Equal(t, signedTime(t), history["since"], "the signed checkpoint's own time")
-				assert.Equal(t, "This file shows no history since 2026-10-02.", say)
-				assert.Equal(t, "no history since 2026-10-02", text)
+				assert.Equal(t, "This file shows no history as of 2026-10-02.", say)
+				assert.Equal(t, "no history as of 2026-10-02", text)
 			} else {
 				assert.NotContains(t, history, "since", "an unsigned checkpoint's own claimed time is never shown")
 				assert.Equal(t, c.say, say)
