@@ -193,7 +193,7 @@ func TestAssessBundleListsWhatWasNotRead(t *testing.T) {
 	value := bundleWithExtensions(t, "x-deal-v1", "x-vendor/1")
 	_, report := BundleVerdict(value, nil)
 	assert.Equal(t, []notReadPart{{Kind: "x-deal-v1", Command: dealVerify}, {Kind: "x-vendor/1"}}, report["not_read"])
-	_, _, report, err := assessWith(t, value, &fakeReader{name: "r", read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass"}}}})
+	_, _, report, err := assessWith(t, value, &fakeReader{name: "r", read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass", "n": json.Number("1e400")}}}})
 	require.NoError(t, err)
 	assert.Equal(t, []notReadPart{{Kind: "x-deal-v1", Command: dealVerify}}, report["not_read"])
 }

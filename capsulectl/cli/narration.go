@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	_ "embed"
@@ -845,8 +846,11 @@ func notRead(report map[string]any) ([]notReadPart, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Numbers stay as printed: a reader's entry may hold one no float64 can.
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
 	var printed map[string]any
-	if err := json.Unmarshal(data, &printed); err != nil {
+	if err := decoder.Decode(&printed); err != nil {
 		return nil, err
 	}
 	var parts []notReadPart
