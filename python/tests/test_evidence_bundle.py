@@ -1305,3 +1305,38 @@ def test_a_correlation_selects_every_step_of_one_decision_id_with_or_without_an_
     assert code == 0, err
     assert sorted(ids) == sorted([quote["capsule_id"], pay["capsule_id"], ship["capsule_id"]])
     assert other["capsule_id"] not in ids  # D-10 is not a prefix match
+
+
+def test_cli_a_picked_range_never_fails_an_export_over_bad_padding(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(
+        sys.modules[__name__], "_padding",
+        lambda: {"capsule_id": secrets.token_hex(32), "record_type": "padding", "store_nonce": secrets.token_hex(16)},
+    )
+    d, _, capsules = _mesh_ledger(tmp_path)
+    out = tmp_path / "b.json"
+    wanted = [c["capsule_id"] for c in capsules]
+    code, _, err = _cli(capsys, d, "--since", "2000-01-01T00:00:00Z", "-o", out)
+    assert code == 0, err
+    bundle = json.loads(out.read_text())
+    assert sorted(r["capsule_id"] for r in bundle["records"]) == sorted(wanted)
+    assert "range_proof" not in bundle.get("completeness_certificate", {})
+
+
+def test_cli_a_line_past_the_checkpoint_cannot_turn_a_record_into_padding(tmp_path, capsys):
+    d, _, capsules = _mesh_ledger(tmp_path, padding=False)
+    ledger_file = next(p for p in d.iterdir() if p.name.endswith(".jsonl") and p.name != "checkpoints.jsonl")
+    with ledger_file.open("a") as out_file:
+        out_file.write(json.dumps({"capsule_id": capsules[1]["capsule_id"], "record_type": "padding"}) + "\n")
+    out = tmp_path / "b.json"
+    code, _, _ = _cli(capsys, d, "--record", capsules[0]["capsule_id"], "-o", out)
+    if code == 0:
+        assert [r["capsule_id"] for r in json.loads(out.read_text())["records"]] == [capsules[0]["capsule_id"]]
+
+
+def test_cli_closure_depth_picks_no_range(tmp_path, capsys):
+    d, _, capsules = _mesh_ledger(tmp_path)
+    out = tmp_path / "b.json"
+    code, stdout, err = _cli(capsys, d, "--record", capsules[2]["capsule_id"], "--closure-depth", "1", "-o", out)
+    assert code == 0, err
+    assert "did not select" not in stdout
+    assert "range_proof" not in json.loads(out.read_text()).get("completeness_certificate", {})

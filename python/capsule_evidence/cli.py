@@ -597,8 +597,8 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Write an Evidence Bundle (evidence-bundle/v2) built by agent-action-capsule's "
         "producer from a ledger.jsonl file or a mesh ledger directory. A scoped bundle carries "
         "exactly the records in scope, each with an inclusion proof under the signed checkpoint "
-        "(a range proof without --interval-from only when it adds no other record, no cited records "
-        "unless --closure-depth); "
+        "(a range proof without --interval-from only when it adds no other record and --closure-depth "
+        "is not set, no cited records unless --closure-depth); "
         "--all proves the whole log, seq 1 to the checkpoint tip. A record the checkpoint does "
         "not cover yet, or a range over a leaf that is not a record, is refused by name.",
     )
@@ -635,8 +635,8 @@ def _build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="with a scope: add a range proof from SEQ to the checkpoint tip, carrying every "
-        "record in it (default: from the first selected record when the range then carries only "
-        "selected records; else none, each record proven on its own)",
+        "record in it (default: from the first selected record when the range can be built, carries "
+        "only selected records and --closure-depth is 0; else none, each record proven on its own)",
     )
     bundle_p.add_argument(
         "--closure-depth",
@@ -1888,15 +1888,20 @@ def _own_range(log, ids: list, tip: int) -> tuple[int, int] | None:
                 first = entry.seq
             if repeated:
                 return None
-            if capsule_id in wanted or padding_of(log, capsule_id) is not None:
+            if capsule_id in wanted:
                 continue
+            # A record first: a mesh ledger's padding reader also sees lines
+            # past the checkpoint, so one of them could rename a real record.
             try:
-                log.get(capsule_id)
+                record = log.get(capsule_id)
             except Exception as exc:  # the artifact-store contract's not-found code
-                if getattr(exc, "code", None) == "not_found":
+                if getattr(exc, "code", None) != "not_found":
+                    raise
+                if padding_of(log, capsule_id) is None:
                     return None
-                raise
-            others += 1
+                continue
+            if json.loads(record.capsule).get("record_type") != "padding":
+                others += 1
     if first is None or not wanted <= seen:
         return None
     return first, others
@@ -2030,6 +2035,7 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
         # each record is proven alone and the bundle reads INCOMPLETE.
         interval_from = args.interval_from
         wider: tuple[int, int] | None = None
+        picked = False
         if args.all:
             interval_from = None if non_record else 1
         elif interval_from is None and state.checkpoint and args.closure_depth in (None, 0):
@@ -2037,18 +2043,32 @@ def _cmd_bundle(args: argparse.Namespace) -> int:
             # when it discloses no record beyond the selection.
             own = _own_range(log, ids, state.indexed_seq)
             if own and own[1] == 0:
-                interval_from = own[0]
+                interval_from, picked = own[0], True
             else:
                 wider = own
-        bundle = build_evidence_bundle(
-            PaddingSource(proof_source_from_cll(log, log), log.inner),
-            root=ids[-1],
-            include=ids[:-1],
-            interval_from=interval_from,
-            carry_non_record_leaves=True,
-            closure_depth=2 if args.all else (args.closure_depth if args.closure_depth is not None else 0),
-            **with_keys,
-        )
+        def build(start: int | None) -> dict:
+            return build_evidence_bundle(
+                PaddingSource(proof_source_from_cll(log, log), log.inner),
+                root=ids[-1],
+                include=ids[:-1],
+                interval_from=start,
+                carry_non_record_leaves=True,
+                closure_depth=2 if args.all else (args.closure_depth if args.closure_depth is not None else 0),
+                **with_keys,
+            )
+
+        if picked:
+            # A range this command picked never costs the export, and never
+            # widens it: otherwise write what it wrote without one.
+            try:
+                bundle = build(interval_from)
+            except BundleBuildError:
+                bundle = build(None)
+            else:
+                if {r["capsule_id"] for r in bundle["records"]} != set(ids):
+                    bundle = build(None)
+        else:
+            bundle = build(interval_from)
         # The producer takes no witness receipts: carry the ones the ledger
         # holds for the checkpoint this bundle proves against.
         witnesses = checkpoint_witnesses(args.ledger, log.inner, bundle["checkpoint"], keys)
