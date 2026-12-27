@@ -13,9 +13,10 @@ import (
 )
 
 // The two formats of a log. A log has one, from its first entry on (profile
-// P-75): the older leaf with the -01 checkpoint claims, or the leaf of CLL
-// -04 with its claims. A new log is started in logFormatNew; only a book on
-// such a log answers under the profile.
+// P-75): the older leaf, or the leaf of CLL -04. Checkpoints of both are signed
+// in the -04 claims; an older log may also hold ones an earlier release signed
+// in the -01 claims. A new log is started in logFormatNew; only a book on such
+// a log answers a request for a record under the profile.
 const (
 	logFormatOlder = mmr.LeafFormatCLL02
 	logFormatNew   = mmr.LeafFormatMMR01

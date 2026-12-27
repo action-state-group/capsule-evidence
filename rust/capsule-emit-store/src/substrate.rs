@@ -635,7 +635,7 @@ impl CllSubstrate {
             // A checkpoint whose statement could not be built says nothing.
             (Some(_), None) => None,
         };
-        // Only an older log signs the older form, so one such statement says
+        // Only an older log was ever signed in the older form, so one such statement says
         // the leaves are older even when the last one is current.
         let older = forms.contains(&LogFormat::Older);
         let stored = if older { Some(LogFormat::Older) } else { shown };

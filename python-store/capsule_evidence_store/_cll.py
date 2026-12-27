@@ -354,8 +354,8 @@ def _read(statement: bytes) -> Checkpoint:
 
 
 def verify_checkpoint(statement: bytes):
-    """checkpointed-local-log's verdict on a checkpoint in either claims form. A log in the older
-    format signs the -01 form, so one that passes every check in that form is read by the named
+    """checkpointed-local-log's verdict on a checkpoint in either claims form. An earlier release
+    signed the -01 form on a log in the older format, so one that passes every check in that form is read by the named
     read and is as good here as one in the current form."""
     verdict = verify_checkpoint_cose_offline(statement)
     if verify_earlier_form_checkpoint_cose is not None and verdict.reason == EARLIER_FORM:

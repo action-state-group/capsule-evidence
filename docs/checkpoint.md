@@ -699,9 +699,9 @@ if b.checkpoint_cose is not None:
         print("checked, in the earlier claims form of draft -01")
 ```
 
-The ledger signs the earlier (draft -01) claims form, which `cll`'s
-`verify_checkpoint_cose_offline` does not report verified: an outside reader
-uses `verify_earlier_form_checkpoint_cose`, which makes every check.
+The ledger signs the draft -04 claims form. Earlier releases signed the draft
+-01 form, which `cll`'s `verify_checkpoint_cose_offline` does not report
+verified: for such a checkpoint an outside reader uses `verify_earlier_form_checkpoint_cose`, which makes every check.
 
 `verify_record_proof()` performs this same check automatically when
 `checkpoint_cose` is present, cross-checking the decoded fields against

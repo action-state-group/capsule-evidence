@@ -56,8 +56,8 @@ only under a key the caller trusts for its log: `ShelfConfig`'s
 `trusted_checkpoint_keys`, `served_summary::Coverage`'s `checkpoint_keys`, and
 the `_with_keys` forms of the readers (`derived::verify_set_inclusion_with_keys`,
 `staple::check_staple_with_keys`, `staple::check_history_card_2_with_keys`,
-`substrate::checkpoint_from_statement`). Every checkpoint the store cuts keeps
-the draft -01 claims form the interop profiles read. Producer envelopes and the
+`substrate::checkpoint_from_statement`). Every checkpoint the store cuts is in
+the draft -04 claims form; the draft -01 form earlier releases cut is still read. Producer envelopes and the
 profile's reply envelopes stay Ed25519. An Ed25519 checkpoint still needs no
 trusted key.
 
