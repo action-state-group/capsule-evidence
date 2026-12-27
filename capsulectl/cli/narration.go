@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	_ "embed"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -763,6 +765,10 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	// carries, and a reader of an INCOMPLETE one must know what was never
 	// looked at (capsule-cli#428).
 	kinds := uninterpretedKinds(result)
+	// A deal file holds records in its x-deal-v1 part, which this verifier
+	// does not read, so its line says which records were checked and which
+	// command checks the rest (capsule-evidence#1395).
+	deal := hasUninterpreted(result, dealExtension)
 	// A failed --receipt leaves an accepted History accepted, with no finding,
 	// so the line says it (#1324).
 	witnessed, _ := result["anchor_witnessed"].(map[string]any)
@@ -777,13 +783,138 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 				say += " " + more
 			}
 		}
-		if len(kinds) > 0 && say != "" {
+		switch {
+		case deal:
+			say = dealSay(w, result, kinds, key, vals, say, dealCommand(c, result))
+		case say == "":
+		case len(kinds) > 0:
 			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
 				say += " " + more
 			}
 		}
 		return Narration{Voice: VoiceReport, Say: say, Reason: reason}
 	})
+}
+
+// dealExtension is the Evidence Bundle extension of a deal file.
+const dealExtension = "x-deal-v1"
+
+// dealVerify is the command that checks the deal file at path whole, with the
+// path quoted when a shell would split or expand it; with no path, as for an
+// assessed value, it says <file>. It is a value, not pack text: the pack's
+// words name no flag.
+func dealVerify(path string) string {
+	switch {
+	case path == "":
+		path = "<file>"
+	case strings.ContainsFunc(path, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-/:@+,", r)
+	}):
+		path = "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	}
+	return "capsulectl deal verify --bundle " + path
+}
+
+// dealSay is the line for a deal file: what was not checked and the command
+// that checks it come first, and "unchanged" speaks only for the records the
+// file lists. Any other line, a failure's included, stays first.
+func dealSay(w Wording, result map[string]any, kinds []string, key string, vals V, say, command string) string {
+	// A pack that cannot word the outcome must not take the rest with it.
+	say = cmp.Or(say, BuiltinWording().Line(key, vals))
+	notRead := V{"parts": strconv.Itoa(len(kinds)), "kinds": strings.Join(kinds, ", ")}
+	notReadKey := "say.verify.deal_not_read"
+	if len(kinds) == 1 {
+		notReadKey += "_one"
+	}
+	// A pack that words one of these with a placeholder it does not get would
+	// drop what was not checked, so the built-in words stand in.
+	line := func(key string, vals V) string {
+		return cmp.Or(w.Line(key, vals), BuiltinWording().Line(key, vals))
+	}
+	unread := line(notReadKey, notRead) + " " + line("say.verify.deal_command", V{"command": command})
+	if key != "say.verify.unchanged" {
+		return say + " " + unread
+	}
+	identities, _ := result["record_identity"].(map[string]any)
+	checkedKey := "say.verify.deal_unchanged"
+	if len(identities) == 1 {
+		checkedKey += "_one"
+	}
+	return unread + " " + line(checkedKey, V{"n": strconv.Itoa(len(identities))})
+}
+
+// notReadPart is one extension a report lists as not read, with the command
+// that reads it, when one does.
+type notReadPart struct {
+	Kind    string `json:"kind"`
+	Command string `json:"command,omitempty"`
+}
+
+// dealReadKinds are the parts `deal verify` checks in a deal file: its
+// records, its sealed report and the other party's half. It does not check the
+// carried payloads.
+var dealReadKinds = []string{dealExtension, "x-deal-report/v0", "x-deal-v1-counterparty-half"}
+
+// notRead is a report's not_read field: the extensions its line names, for a
+// reader that does not parse the line (capsule-evidence#1395). It reads the
+// report as printed, as the line does.
+func notRead(report map[string]any, path string) ([]notReadPart, error) {
+	data, err := marshalPlain(report)
+	if err != nil {
+		return nil, err
+	}
+	// Numbers stay as printed: a reader's entry may hold one no float64 can.
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var printed map[string]any
+	if err := decoder.Decode(&printed); err != nil {
+		return nil, err
+	}
+	var parts []notReadPart
+	for _, kind := range uninterpretedKinds(printed) {
+		part := notReadPart{Kind: kind}
+		if slices.Contains(dealReadKinds, kind) && hasUninterpreted(printed, kind) && hasUninterpreted(printed, dealExtension) {
+			part.Command = dealVerify(path)
+		}
+		parts = append(parts, part)
+	}
+	return parts, nil
+}
+
+// dealCommand is the command the line names: the one the report's not_read
+// carries, which knows the path a plugin passed without a --bundle flag, else
+// the one for c's flag.
+func dealCommand(c *cobra.Command, result map[string]any) string {
+	parts, _ := result["not_read"].([]any)
+	for _, raw := range parts {
+		part, _ := raw.(map[string]any)
+		if command, _ := part["command"].(string); part["kind"] == dealExtension && command != "" {
+			return command
+		}
+	}
+	return dealVerify(bundleFlag(c))
+}
+
+// bundleFlag is the --bundle path c was given, empty for a command without one.
+func bundleFlag(c *cobra.Command) string {
+	if c == nil || c.Flags().Lookup("bundle") == nil {
+		return ""
+	}
+	path, _ := c.Flags().GetString("bundle")
+	return path
+}
+
+// hasUninterpreted reports that the file's own extensions, not a composed
+// member's, list kind as uninterpreted.
+func hasUninterpreted(result map[string]any, kind string) bool {
+	entries, _ := result["extensions"].([]any)
+	for _, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		if entry["kind"] == kind && entry["status"] == "uninterpreted" {
+			return true
+		}
+	}
+	return false
 }
 
 // storeVerify reports capsulectl's own verify run on a profile's store.

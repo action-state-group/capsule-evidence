@@ -90,8 +90,10 @@ type assessEnv struct {
 	keys        []cosekey.Key
 	newReader   ExtensionReaderFactory
 	readerError error
-	unchecked   map[[2]string]bool
-	untrusted   map[[2]string]bool
+	// path is the --bundle file, empty when a value is assessed.
+	path      string
+	unchecked map[[2]string]bool
+	untrusted map[[2]string]bool
 	// noHistory: the assessed bundle is a well-formed empty-history Bundle
 	// whose only shortfalls are the ones an empty history always has.
 	noHistory bool

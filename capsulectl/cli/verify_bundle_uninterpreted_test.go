@@ -3,7 +3,11 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,7 +40,12 @@ func TestVerifyBundleListsAnExtensionItDoesNotReadAndSaysSo(t *testing.T) {
 		kinds[entry["kind"].(string)] = entry["status"].(string)
 	}
 	assert.Equal(t, map[string]string{"x-deal-v0": "uninterpreted", "x-deal-v1": "uninterpreted", "x-vendor-other/1": "uninterpreted"}, kinds)
-	assert.Equal(t, "Checked: unchanged since it was locked. Not checked here: x-deal-v0, x-deal-v1, x-vendor-other/1, which this tool does not interpret; check these with the tool that defines them.", result["say"])
+	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle "+shellPath(path)+", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+	assert.Equal(t, []interface{}{
+		map[string]interface{}{"kind": "x-deal-v0"},
+		map[string]interface{}{"kind": "x-deal-v1", "command": "capsulectl deal verify --bundle " + shellPath(path)},
+		map[string]interface{}{"kind": "x-vendor-other/1"},
+	}, result["not_read"])
 }
 
 // A bundle with no extension the core skips keeps the plain line.
@@ -44,7 +53,9 @@ func TestVerifyBundleSaysNothingExtraWithoutUninterpretedExtensions(t *testing.T
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	out, err := invoke(t, "", "verify", "--bundle", producedBundle(t, nil))
 	require.NoError(t, err, out)
-	assert.Equal(t, "Checked: unchanged since it was locked.", decodeResult(t, out)["say"])
+	result := decodeResult(t, out)
+	assert.Equal(t, "Checked: unchanged since it was locked.", result["say"])
+	assert.NotContains(t, result, "not_read")
 }
 
 // The cadence chain (x-cadence-witness/v0) is plugin-local: the core reads no
@@ -110,4 +121,149 @@ func TestUninterpretedKindsIgnoreProducerText(t *testing.T) {
 		"other": fake,
 	}
 	assert.Empty(t, uninterpretedKinds(result))
+}
+
+// A deal file (capsule-evidence#1395): the line says first what was not
+// checked, then how many listed records were. A record that part holds
+// can be altered and the verdict stays VALID; a failed check of a listed
+// record keeps its own sentence, verdict and error, and names the command too.
+func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	unread := func(path string) string {
+		return "Not checked: 1 part of this file that this tool does not read (x-deal-v1). For a deal file, run capsulectl deal verify --bundle " + path + ", which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer)."
+	}
+	deal := func(held string) func(map[string]interface{}) {
+		return func(v map[string]interface{}) {
+			v["extensions"] = map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{"relied_on": held}}}
+		}
+	}
+	for _, held := range []string{"as recorded", "altered"} {
+		path := producedBundle(t, deal(held))
+		out, err := invoke(t, "", "verify", "--bundle", path)
+		require.NoError(t, err, out)
+		result := decodeResult(t, out)
+		assert.Equal(t, "VALID", result["verdict"])
+		assert.Equal(t, unread(shellPath(path))+" Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+	}
+	changed := producedBundle(t, func(v map[string]interface{}) {
+		deal("as recorded")(v)
+		records := v["records"].([]interface{})
+		records[0].(map[string]interface{})["capsule_id"] = strings.Repeat("0", 64)
+	})
+	out, err := invoke(t, "", "verify", "--bundle", changed)
+	require.ErrorIs(t, err, ErrBundleInvalid, out)
+	result := decodeResult(t, out)
+	assert.Equal(t, "INVALID", result["verdict"])
+	say := result["say"].(string)
+	assert.True(t, strings.HasPrefix(say, "This file was changed after it was locked."), say)
+	assert.True(t, strings.HasSuffix(say, unread(shellPath(changed))), say)
+}
+
+// The deal line on outcomes a one-record bundle does not reach.
+func TestDealLineCountsRecordsAndKeepsOtherOutcomesFirst(t *testing.T) {
+	part := func(kind string) map[string]any { return map[string]any{"kind": kind, "status": "uninterpreted"} }
+	result := map[string]any{
+		"extensions":      []any{part("x-deal-v1"), part("x-vendor/1")},
+		"record_identity": map[string]any{"a": "passed", "b": "passed"},
+	}
+	const unread = "Not checked: 2 parts of this file that this tool does not read (x-deal-v1, x-vendor/1). For a deal file, run capsulectl deal verify --bundle <file>, which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer)."
+	assert.Equal(t, unread+" Checked: the 2 records this file lists are unchanged since locked.", verifyNarration(&cobra.Command{}, result, nil).Say)
+	incomplete := VerifyNarration(&cobra.Command{}, result, ErrPartial).Say
+	assert.True(t, strings.HasSuffix(incomplete, unread), incomplete)
+	assert.False(t, strings.HasPrefix(incomplete, "Not checked: 2 parts"), incomplete)
+	assert.NotContains(t, incomplete, "unchanged since locked")
+
+	// A deal part inside a composed member only: the file is not a deal file.
+	member := map[string]any{"extensions": []any{map[string]any{"kind": "composed/v1", "status": "pass", "composed": map[string]any{
+		"members": []any{map[string]any{"bundle": map[string]any{"extensions": []any{part("x-deal-v1")}}}},
+	}}}}
+	assert.Contains(t, verifyNarration(&cobra.Command{}, member, nil).Say, "Not checked here: x-deal-v1,")
+
+	// A pack that words these with a placeholder they do not get.
+	pack := BuiltinWording()
+	entries := maps.Clone(pack.Entries)
+	entries["say.verify.deal_command"] = "Run {tool}."
+	entries["say.verify.deal_unchanged"] = "All {records} fine."
+	pack.Entries = entries
+	assert.Equal(t, unread+" Checked: the 2 records this file lists are unchanged since locked.",
+		dealSay(pack, result, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.unchanged", nil, "unused", dealVerify("")))
+
+	// An outcome line the pack cannot word (empty here) keeps the built-in one.
+	say := dealSay(pack, result, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.changed", nil, "", dealVerify(""))
+	assert.True(t, strings.HasPrefix(say, "This file was changed"), say)
+	assert.True(t, strings.HasSuffix(say, unread), say)
+}
+
+// Every entry to the assessment returns the report `verify --bundle` prints, so
+// each carries not_read, and a kind a reader consumes is not in it.
+func TestAssessBundleListsWhatWasNotRead(t *testing.T) {
+	value := bundleWithExtensions(t, "x-deal-v1", "x-vendor/1")
+	_, report := BundleVerdict(value, nil)
+	assert.Equal(t, []notReadPart{{Kind: "x-deal-v1", Command: dealVerify("")}, {Kind: "x-vendor/1"}}, report["not_read"])
+	_, _, report, err := assessWith(t, value, &fakeReader{name: "r", read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass", "n": json.Number("1e400")}}}})
+	require.NoError(t, err)
+	assert.Equal(t, []notReadPart{{Kind: "x-deal-v1", Command: dealVerify("")}}, report["not_read"])
+}
+
+// The command names the file the user gave, quoted where a shell would split
+// or expand it.
+func TestDealVerifyNamesThePathAsAShellReadsIt(t *testing.T) {
+	for path, want := range map[string]string{
+		"":                  "<file>",
+		"deals/keep-1.json": "deals/keep-1.json",
+		"my deal.json":      "'my deal.json'",
+		"a'b;$x.json":       `'a'\''b;$x.json'`,
+		"~/keep.json":       "'~/keep.json'",
+	} {
+		assert.Equal(t, "capsulectl deal verify --bundle "+want, dealVerify(path), path)
+	}
+}
+
+// shellPath is path as the command writes it.
+func shellPath(path string) string {
+	return strings.TrimPrefix(dealVerify(path), "capsulectl deal verify --bundle ")
+}
+
+// A file name a shell would split reads the same in the line and in not_read,
+// through the CLI and through a plugin that passes the path itself.
+func TestDealCommandQuotesTheFileNameEverywhere(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	raw, err := os.ReadFile(producedBundle(t, func(v map[string]interface{}) {
+		v["extensions"] = map[string]interface{}{"x-deal-v1": map[string]interface{}{}}
+	}))
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "bob's deal.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	const quoted = `bob'\''s deal.json'`
+
+	check := func(out string) {
+		result := decodeResult(t, out)
+		command := result["not_read"].([]interface{})[0].(map[string]interface{})["command"].(string)
+		assert.True(t, strings.HasSuffix(command, quoted), command)
+		assert.Contains(t, verifyNarration(&cobra.Command{}, result, nil).Say, "run "+command+", which checks")
+	}
+	out, err := invoke(t, "", "verify", "--bundle", path)
+	require.NoError(t, err, out)
+	check(out)
+	assert.Contains(t, decodeResult(t, out)["say"], quoted)
+
+	var printed bytes.Buffer
+	plugin := &cobra.Command{}
+	plugin.SetOut(&printed)
+	require.NoError(t, VerifyBundleFileWith(plugin, path, nil))
+	check(printed.String())
+}
+
+// The parts `deal verify` checks carry its command; the payloads, which it
+// does not check, carry none, and without a deal part no part does.
+func TestNotReadGivesTheDealCommandToThePartsItChecks(t *testing.T) {
+	part := func(kind string) map[string]any { return map[string]any{"kind": kind, "status": "uninterpreted"} }
+	kinds := []any{part("evidencebook/payloads"), part("x-deal-report/v0"), part("x-deal-v1"), part("x-deal-v1-counterparty-half")}
+	got, err := notRead(map[string]any{"extensions": kinds}, "keep.json")
+	require.NoError(t, err)
+	const command = "capsulectl deal verify --bundle keep.json"
+	assert.Equal(t, []notReadPart{{Kind: "evidencebook/payloads"}, {Kind: "x-deal-report/v0", Command: command}, {Kind: "x-deal-v1", Command: command}, {Kind: "x-deal-v1-counterparty-half", Command: command}}, got)
+	got, err = notRead(map[string]any{"extensions": []any{part("x-deal-report/v0")}}, "keep.json")
+	require.NoError(t, err)
+	assert.Equal(t, []notReadPart{{Kind: "x-deal-report/v0"}}, got)
 }
