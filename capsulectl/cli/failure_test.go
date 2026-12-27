@@ -612,3 +612,11 @@ func TestLedgerVerifySaysThisLog(t *testing.T) {
 	out, _ := invoke(t, "", "verify", "--profile", "led", "--bundle", "")
 	assert.Contains(t, out, `"say":"This log was changed after it was locked."`)
 }
+
+// reason never carries what the checked file says; say may (#1090).
+func TestVerifyReasonCopiesNothingFromTheFile(t *testing.T) {
+	const marked = "MARKED-FROM-THE-FILE"
+	n := VerifyNarration(&cobra.Command{}, map[string]any{}, errNoHistory{since: marked})
+	assert.Contains(t, n.Say, marked)
+	assert.Equal(t, "This file shows no history.", n.Reason)
+}

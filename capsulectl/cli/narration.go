@@ -750,7 +750,13 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	}
 	reason := ""
 	if err != nil {
-		reason = BuiltinWording().Line(key, vals)
+		// reason copies nothing from the file checked: the date a History
+		// claims stays in say. {checks} are this verifier's own names.
+		plain := key
+		if plain == "say.verify.no_history" {
+			plain = "say.verify.no_history_undated"
+		}
+		reason = BuiltinWording().Line(plain, vals)
 	}
 	// Whatever the verdict, the line says which extensions this verifier did
 	// not interpret: VALID is what it checked, not everything the file
