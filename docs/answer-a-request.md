@@ -76,6 +76,9 @@ else:
 capsule-evidence verify --bundle record.bundle.json --public-key-file capsule-ledger.signing_key.pub.pem
 ```
 
-Expect `INCOMPLETE` (exit 2) with no `FAIL` line: the record, its signature and
-its place in the log pass. Two things are `NOT SHOWN`: that the app chose no
-other records to show you, and an outside witness's receipt.
+Expect `INCOMPLETE` (exit 2) with no `FAIL` line. The rows for the record's id
+and for its place in the log print `PASS`. The signature row prints `–`, not
+`PASS`: the signature checked against a key, but a key does not say who holds
+it, so `verify` never marks that row as a plain pass. Two rows print `NOT
+SHOWN`: that the app chose no other records to show you, and an outside
+witness's receipt.
