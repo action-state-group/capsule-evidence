@@ -52,19 +52,48 @@ type errStoreFailure struct {
 
 func (e errStoreFailure) Unwrap() error { return e.error }
 
-// matchesUnderAnySigner reads a record whose signer the profile does not trust
-// from a store without that requirement: a read verifies the record and its
-// originals, so compared says every bound original was there to verify, and
-// mismatch that the record is wrong beyond its signer.
-func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (compared, mismatch bool, err error) {
+// matchesUnderAnySigner reads a record refused for its signer from a store
+// without that requirement: a read verifies the record and its originals, so
+// compared says every bound original was there to verify, and mismatch that the
+// record is wrong beyond its signer. capsule is the record's, when it was read.
+// A record that cannot be read here (an ML-DSA key the profile does not list,
+// or a failed read) was not compared, and the refusal already reported stands.
+func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (capsule any, compared, mismatch bool) {
 	r, err := store.Get(ctx, id)
 	switch {
+	case unresolvedKey(err):
+		return nil, false, false
 	case errors.Is(err, artifact.ErrInvalid), errors.Is(err, artifact.ErrCorrupt), errors.Is(err, artifact.ErrDigestMismatch):
-		return false, true, nil
+		return nil, false, true
 	case err != nil:
-		return false, false, err
+		return nil, false, false
 	}
-	return len(MissingBindings(r)) == 0, false, nil
+	if capsule, err = aacbundle.Decode(r.Capsule); err != nil {
+		return nil, false, true
+	}
+	return capsule, len(MissingBindings(r)) == 0, false
+}
+
+// recoveredMatch runs the whole-log check again with the refused records that
+// could be read in place of their ids, for the wording alone: mismatch is a
+// failure this finds, and compared stays false if the check could not run.
+func recoveredMatch(capsules []any, read []bool, recovered map[int]any) (compared, mismatch bool) {
+	full := slices.Clone(capsules)
+	for i, capsule := range recovered {
+		full[i] = capsule
+	}
+	compared = true
+	for i, result := range aacverify.VerifyStore(full, nil) {
+		if _, ok := recovered[i]; result.OK || !ok && !read[i] {
+			continue
+		}
+		if _, internal := storeFindings(result); internal {
+			compared = false
+		} else {
+			mismatch = true
+		}
+	}
+	return compared, mismatch
 }
 
 // anySignerStore is p's artifact store with no signer requirement, for reading
@@ -203,6 +232,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	// The entries that failed for the producer's key alone, and the store that
 	// reads them to say whether they match.
 	signerOnly := map[uint64]bool{}
+	recovered := map[int]any{}
 	compared := true
 	var anySigner ArtifactStore
 	var values [][]byte
@@ -233,19 +263,19 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			case errors.Is(err, artifact.ErrNotFound):
 				fail("record", "the artifact store holds no record for this entry")
 				continue
-			case errors.Is(err, artifact.ErrUntrustedSigner):
+			case errors.Is(err, artifact.ErrUntrustedSigner), unresolvedKey(err):
 				fail("record", err.Error())
 				if anySigner == nil {
 					if anySigner, err = anySignerStore(p, t.db, cose); err != nil {
 						return err
 					}
 				}
-				full, mismatch, err := matchesUnderAnySigner(c.Context(), anySigner, at.CapsuleID)
-				if err != nil {
-					return err
-				}
+				capsule, full, mismatch := matchesUnderAnySigner(c.Context(), anySigner, at.CapsuleID)
 				if !mismatch {
 					signerOnly[entry.Seq], compared = true, compared && full
+					if capsule != nil {
+						recovered[len(capsules)-1] = capsule
+					}
 				}
 				continue
 			case errors.Is(err, artifact.ErrInvalid), errors.Is(err, artifact.ErrCorrupt), errors.Is(err, artifact.ErrDigestMismatch):
@@ -319,7 +349,11 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		byRecord := func(f storeCheck) bool { return f.Check != "checkpoint" && !bySigner(f) }
 		found.mismatch = slices.ContainsFunc(failed, byRecord)
 		found.signerOnly = !found.mismatch && slices.ContainsFunc(failed, bySigner)
-		found.compared = compared
+		if found.signerOnly {
+			ran, mismatch := recoveredMatch(capsules, read, recovered)
+			found.compared = compared && ran
+			found.mismatch, found.signerOnly = mismatch, !mismatch
+		}
 		early := func(f storeCheck) bool { return f.Sequence <= covered }
 		if held == partCheckpoint && len(failed) > 0 && !slices.ContainsFunc(failed, early) {
 			out["checkpoint"] = lateCheckpoint

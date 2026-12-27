@@ -3,11 +3,13 @@
 package cli
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -228,6 +230,8 @@ func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
 // The five cases of a refused signer and an unusable checkpoint.
 func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
 	const signer = "Failed: a record in this log is signed by a key this profile does not trust. "
+	const changed = "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet."
+	const unusable = "Failed: this log's checkpoint could not be used, so nothing was compared with it."
 	untrust := func(d *disclosureProfile) {
 		other, _, err := ed25519.GenerateKey(rand.Reader)
 		require.NoError(t, err)
@@ -264,14 +268,14 @@ func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
 		},
 		"signer and changed record": {
 			damage:    `UPDATE capsule_store_artifacts SET content_bytes=CAST('{"n":2}' AS BLOB) WHERE name<>'producer_key'`,
-			want:      "Changed",
+			want:      changed,
 			untrusted: true,
 		},
 		"checkpoint and record": {
 			damage: `UPDATE capsule_store_artifacts SET content_bytes=CAST('{"n":2}' AS BLOB) WHERE name<>'producer_key'`,
-			want:   "Failed: this log's checkpoint could not be used, so nothing was compared with it. A record also does not match this log's store.",
+			want:   unusable + " A record also does not match this log's store.",
 		},
-		"checkpoint and signer": {untrusted: true, want: "checkpoint"},
+		"checkpoint and signer": {untrusted: true, want: unusable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := newDisclosureProfile(t)
@@ -287,16 +291,10 @@ func TestVerifyProfileStoreSignerAndCheckpointSentences(t *testing.T) {
 			}
 			v, err := verifyProfileStore(t)
 			require.Error(t, err)
-			say := v["say"].(string)
-			switch tc.want {
-			case "Changed":
-				assert.NotContains(t, say, signer)
-			case "checkpoint":
-				assert.Contains(t, say, "checkpoint")
-				assert.NotContains(t, say, "does not match")
-			default:
-				assert.Equal(t, tc.want, say)
-			}
+			assert.NotErrorIs(t, err, ErrPartial)
+			assert.Equal(t, tc.want, v["say"])
+			failed := v["failed"].([]any)
+			require.NotEmpty(t, failed)
 		})
 	}
 }
@@ -317,4 +315,36 @@ func TestArtifactStoreDefaultRequiresATrustedSigner(t *testing.T) {
 	// Nor does it open with no key to hold a signer to.
 	_, err = newArtifactStore(p, db, nil, true)
 	require.ErrorContains(t, err, "no trusted keys")
+}
+
+// A refused child whose parent the log lacks does not match it, and a record
+// that cannot be read again was not compared rather than found different.
+func TestVerifyProfileStoreRefusedRecordMatch(t *testing.T) {
+	d := newDisclosureProfile(t)
+	publishChild(d, "orphan", strings.Repeat("a", 64))
+	other, _, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+	v, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet.", v["say"])
+
+	for name, failure := range map[string]error{
+		"read":       errors.New("disk read"),
+		"unresolved": fmt.Errorf("%w: envelope: envelope_key_unresolved", artifact.ErrInvalid),
+	} {
+		capsule, compared, mismatch := matchesUnderAnySigner(t.Context(), failingStore{err: failure}, "id")
+		assert.Nil(t, capsule, name)
+		assert.False(t, compared, name)
+		assert.False(t, mismatch, name)
+	}
+}
+
+type failingStore struct {
+	ArtifactStore
+	err error
+}
+
+func (s failingStore) Get(context.Context, string) (artifact.Record, error) {
+	return artifact.Record{}, s.err
 }
