@@ -689,13 +689,19 @@ merely asserted, not proven (same anti-REWRITE-not-anti-FORK honesty as
 `verify_record_proof`'s own consistency check above).
 
 ```python
-from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint_keys import is_earlier_form, verify_statement
 
 b = bundle("capsule-ledger", capsule_id)
 if b.checkpoint_cose is not None:
-    result = verify_checkpoint_cose_offline(b.checkpoint_cose)   # no capsule-evidence trust needed
+    result = verify_statement(b.checkpoint_cose)   # reads only the statement's own bytes
     assert result.ok, result.errors
+    if is_earlier_form(result):
+        print("checked, in the earlier claims form of draft -01")
 ```
+
+The ledger signs the earlier (draft -01) claims form, which `cll`'s
+`verify_checkpoint_cose_offline` does not report verified: an outside reader
+uses `verify_earlier_form_checkpoint_cose`, which makes every check.
 
 `verify_record_proof()` performs this same check automatically when
 `checkpoint_cose` is present, cross-checking the decoded fields against
