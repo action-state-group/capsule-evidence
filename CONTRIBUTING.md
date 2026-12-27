@@ -61,7 +61,9 @@ python examples/quickstart_demo.py # the 5-minute acceptance demo
 
 Before every push: `scripts/check.sh`. It runs the repository lints, then the
 lint, format, vet and tests of what your branch changes against `origin/main`
-(fetch first). Pull request CI runs the rest, path filtered to each job's
+(fetch first), or only since the commit `ASG_CHECK_BASE` names, when it is set
+to one your branch descends from. The repository lints always judge the whole
+branch. Pull request CI runs the rest, path filtered to each job's
 inputs; `.asg-local-check` names the jobs. `scripts/check.sh --full` runs
 everything locally, including every language version, the interlocks, the
 examples, each adapter's tests with its framework and the A2A controls against

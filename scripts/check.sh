@@ -5,8 +5,10 @@
 #   scripts/check.sh          The light run: the repository lints (DCO, hostname,
 #                             changelog fold, messaging guard, neutrality dependencies, OTel
 #                             pages, A2A offline tests), then the lint, format,
-#                             vet and tests of what the diff against origin/main
-#                             touches (select_lanes). Pull request CI runs the
+#                             vet and tests of what changed since ASG_CHECK_BASE
+#                             (default: the merge base with origin/main) touches
+#                             (select_lanes). The repository lints judge the whole
+#                             branch either way. Pull request CI runs the
 #                             rest; .asg-local-check names the jobs.
 #   scripts/check.sh --full   Everything: Go (quality, coverage, race), Python
 #                             3.9 and 3.12, the store core's Python package (3.10
@@ -249,13 +251,20 @@ reap_ramdisks || echo "check.sh: an old RAM disk is still attached" >&2
 
 # ---- what to run ------------------------------------------------------------
 
-# changed_files: every path that differs from the merge base with origin/main,
-# committed or not, and every untracked path. Each git call is checked: a failure
-# must not look like "nothing changed".
+# changed_files: every path that differs from ASG_CHECK_BASE (asg-local-check
+# sets it to this branch's last commit that passed), or from the merge base with
+# origin/main when it is unset or empty, committed or not, and every untracked
+# path. Each git call is checked: a failure must not look like "nothing changed".
 changed_files() {
   local base diff untracked
-  base=$(git -C "$repo" merge-base HEAD origin/main) ||
-    { echo "check.sh: no merge base with origin/main; run git fetch origin" >&2; return 1; }
+  if [[ -n "${ASG_CHECK_BASE:-}" ]]; then
+    base=$(git -C "$repo" rev-parse --verify -q "$ASG_CHECK_BASE^{commit}") &&
+      git -C "$repo" merge-base --is-ancestor "$base" HEAD ||
+      { echo "check.sh: ASG_CHECK_BASE=$ASG_CHECK_BASE is not a commit HEAD descends from" >&2; return 1; }
+  else
+    base=$(git -C "$repo" merge-base HEAD origin/main) ||
+      { echo "check.sh: no merge base with origin/main; run git fetch origin" >&2; return 1; }
+  fi
   diff=$(git -C "$repo" -c core.quotePath=false diff --name-only --no-renames "$base") || return 1
   untracked=$(git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard) || return 1
   printf '%s\n%s\n' "$diff" "$untracked"
