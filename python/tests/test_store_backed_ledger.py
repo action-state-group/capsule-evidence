@@ -13,7 +13,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from cll.checkpoint import verify_checkpoint_cose_offline
 from cll.checkpoint.runner import CheckpointRunner, Ed25519CheckpointSigner
 from cll.log import AppendInput
 from cll.log import jsonl as cll_jsonl
@@ -27,6 +26,7 @@ from capsule_evidence.artifact.jsonl import JsonlArtifactStore
 from capsule_evidence.artifact.memory import MemoryArtifactStore
 from capsule_evidence.artifact.record import encode_record
 from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+from capsule_evidence.checkpoint_keys import verify_statement
 from capsule_evidence.ledger import (
     CHECKPOINT_STAMP_KIND,
     DISCLOSURE_RECORD_KIND,
@@ -114,7 +114,7 @@ def checkpoint(log) -> dict:
     runner = CheckpointRunner(log, Ed25519CheckpointSigner(PRIVATE), LOG_ID, cadence_entries=1,
                               leaf_format="cll-02")  # the vectors' leaf
     assert runner.run_once()
-    decoded = verify_checkpoint_cose_offline(log.load_cll().checkpoint.bytes).decoded
+    decoded = verify_statement(log.load_cll().checkpoint.bytes).decoded
     return {"mmr_size": decoded.mmr_size, "root": decoded.root}
 
 

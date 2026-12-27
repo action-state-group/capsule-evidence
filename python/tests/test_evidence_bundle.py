@@ -155,11 +155,11 @@ def test_the_checkpoint_line_cose_is_used_as_is(tmp_path):
 
 
 def test_without_cose_the_node_key_signs_the_newest_checkpoint(tmp_path):
-    from cll.checkpoint import verify_checkpoint_cose_offline
+    from capsule_evidence.checkpoint_keys import verify_statement
 
     d, key, capsules = _mesh_ledger(tmp_path, cose=False)
     state = MeshLedgerLog(d, signing_key=key).load_cll()
-    signed = verify_checkpoint_cose_offline(state.checkpoint.bytes)
+    signed = verify_statement(state.checkpoint.bytes)
     assert signed.ok and signed.decoded.mmr_size == state.checkpoint.size
     assert signed.decoded.prev_size > 0, "the newest checkpoint extends the first, and says so with a proof"
 
@@ -225,7 +225,9 @@ def test_a_ledger_that_does_not_rebuild_the_root_is_corrupt(tmp_path):
 
 
 def test_one_record_is_proven_alone_without_a_range(tmp_path):
-    from cll.checkpoint import InclusionProof, verify_checkpoint_cose_offline, verify_inclusion
+    from cll.checkpoint import InclusionProof, verify_inclusion
+
+    from capsule_evidence.checkpoint_keys import verify_statement
 
     d, _, capsules = _mesh_ledger(tmp_path)
     target = capsules[1]
@@ -238,7 +240,7 @@ def test_one_record_is_proven_alone_without_a_range(tmp_path):
 
     cp = bundle["checkpoint"]
     cose = base64.urlsafe_b64decode(cp["cose"] + "=" * (-len(cp["cose"]) % 4))
-    decoded = verify_checkpoint_cose_offline(cose)
+    decoded = verify_statement(cose)
     assert decoded.ok and decoded.decoded.root == cp["root"] and decoded.decoded.mmr_size == cp["mmr_size"]
 
     member = bundle["completeness_certificate"]["memberships"][target["capsule_id"]]

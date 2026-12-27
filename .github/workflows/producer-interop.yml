@@ -10,14 +10,12 @@ on:
       - "ts/**"
       - "python/**"
       - ".github/workflows/producer-interop.yml"
-      - ".github/cll-ref"
   pull_request:
     paths:
       - "go/**"
       - "ts/**"
       - "python/**"
       - ".github/workflows/producer-interop.yml"
-      - ".github/cll-ref"
       - "scripts/check.sh"
   schedule:
     - cron: "45 7 * * *"
@@ -45,22 +43,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Internal runs float: each sibling is taken at its default branch head
-      # (no ref), and the resolved SHA is printed below. For now CLL is pinned
-      # by .github/cll-ref to its main before its #459 (capsule-evidence#1356
-      # lifts the pin).
+      # (no ref), and the resolved SHA is printed below.
       - name: Check out the AAC corpus at its default branch head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/agent-action-capsule
           path: agent-action-capsule
-      - name: Read the pinned CLL commit
-        id: cll
-        run: echo "ref=$(cat .github/cll-ref)" >> "$GITHUB_OUTPUT"
-      - name: Check out CLL at the pinned commit
+      - name: Check out CLL at its default branch head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: action-state-group/checkpointed-local-log
-          ref: ${{ steps.cll.outputs.ref }}
           path: checkpointed-local-log
       - name: Print the resolved sibling SHAs
         run: |

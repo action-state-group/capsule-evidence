@@ -32,7 +32,11 @@ import tempfile
 import threading
 from dataclasses import dataclass
 
-from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from cll.checkpoint.cose_wire import (
+    EARLIER_FORM,
+    verify_checkpoint_cose_offline,
+    verify_earlier_form_checkpoint_cose,
+)
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
@@ -113,6 +117,8 @@ def start_local_ts(*, host: str = "127.0.0.1", port: int = 0) -> LocalTransparen
             length = int(self.headers.get("Content-Length", 0))
             raw = self.rfile.read(length)
             result = verify_checkpoint_cose_offline(raw)
+            if result.reason == EARLIER_FORM:  # draft -01, what a party's ledger signs: every check still runs
+                result = verify_earlier_form_checkpoint_cose(raw)
             if not result.ok:
                 self.send_response(400)
                 self.end_headers()

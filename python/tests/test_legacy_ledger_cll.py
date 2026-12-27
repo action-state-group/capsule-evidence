@@ -71,7 +71,7 @@ def _source(path):
 
 
 def test_load_cll_reads_the_newest_stamp_as_checkpoint_state(witnessed):
-    from cll.checkpoint import verify_checkpoint_cose_offline
+    from capsule_evidence.checkpoint_keys import verify_statement
 
     path, _, _ = witnessed
     lines = _lines(path)
@@ -80,7 +80,7 @@ def test_load_cll_reads_the_newest_stamp_as_checkpoint_state(witnessed):
     assert state.checkpoint.bytes == bytes.fromhex(lines[5]["checkpoint_cose"])
     assert state.checkpoint.indexed_seq == state.indexed_seq == 5
     assert state.checkpoint.size == state.size == len(state.nodes) == 8
-    signed = verify_checkpoint_cose_offline(state.checkpoint.bytes).decoded
+    signed = verify_statement(state.checkpoint.bytes).decoded
     assert [p.hex() for p in state.checkpoint.peaks] == [bytes(p).hex() for p in signed.new_peak_hashes]
 
 

@@ -29,7 +29,7 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from scitt_cose import build_receipt
 
-from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint_keys import verify_statement
 
 #: The CLL CheckpointRecord fields a signature covers -- MUST match
 #: ``capsule_evidence.checkpoint.emit.CheckpointRecord.signing_body()`` /
@@ -70,7 +70,7 @@ def checkpoint_dict_from_cose(cose_bytes: bytes) -> dict:
     .register_checkpoint`` now POSTs to ``/checkpoints`` is real COSE_Sign1/
     CBOR bytes, not a plain JSON dict. Raises
     ``ValueError`` if the COSE statement does not verify."""
-    result = verify_checkpoint_cose_offline(cose_bytes)
+    result = verify_statement(cose_bytes)
     if not result.ok:
         raise ValueError(f"stub TS could not verify COSE checkpoint: {result.errors}")
     return result.decoded.to_checkpoint_record().to_dict()

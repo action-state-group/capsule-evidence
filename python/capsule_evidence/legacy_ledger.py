@@ -293,6 +293,9 @@ class CheckpointCheck:
     #: deterministic CBOR order (CLL's ``claims-not-deterministic``). Counted
     #: apart from ``invalid``: nothing about them says an entry was changed.
     out_of_order: int = 0
+    #: How many of the statements that verified are in the earlier claims form
+    #: (draft -01). They are checked in full, and a report says which form it was.
+    earlier_form: int = 0
 
 
 def stamp_statement(stamp: dict) -> bytes | None:
@@ -322,15 +325,16 @@ def check_checkpoints(leaves: LedgerLeaves, keys: tuple = ()) -> CheckpointCheck
         root_from_peaks,
     )
 
-    from .checkpoint_keys import verify_statement
+    from .checkpoint_keys import is_earlier_form, verify_statement
 
-    signed, unchecked, invalid, out_of_order = [], 0, 0, 0
+    signed, unchecked, invalid, out_of_order, earlier = [], 0, 0, 0, 0
     for cose in leaves.statements:
         if cose is None:
             unchecked += 1
             continue
         checked = verify_statement(cose, keys)
         if checked.ok and checked.decoded is not None:
+            earlier += is_earlier_form(checked)
             signed.append((leaf_count(checked.decoded.mmr_size), cose, checked.decoded))
         elif checked.unverifiable or any("cannot self-verify" in error for error in checked.errors):
             unchecked += 1
@@ -369,6 +373,7 @@ def check_checkpoints(leaves: LedgerLeaves, keys: tuple = ()) -> CheckpointCheck
         unchecked=unchecked,
         invalid=invalid,
         out_of_order=out_of_order,
+        earlier_form=earlier,
     )
 
 

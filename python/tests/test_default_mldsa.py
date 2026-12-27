@@ -11,11 +11,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from _stub_receipt import build_stub_receipt_b64
-from cll.checkpoint import verify_checkpoint_cose_offline
-from cll.checkpoint.sigprofile import TrustedKey
 from test_disclose import _clean_witness_state, _stamp_count, _wait_for  # noqa: F401
 
 from capsule_evidence import log, read_ledger, seal
+from capsule_evidence.checkpoint_keys import verify_statement
 from capsule_evidence.cli import main
 from capsule_evidence.disclose import disclose, verify_disclosure
 from capsule_evidence.evidence_file import check_evidence_file
@@ -40,14 +39,8 @@ class _Witness(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         sent = self.headers.get("Checkpoint-Key")
-        checked = verify_checkpoint_cose_offline(body)
-        if not checked.ok and sent:
-            import cbor2
-
-            protected = cbor2.loads(cbor2.loads(body).value[0])
-            log_id = protected[15][1]
-            key = base64.urlsafe_b64decode(sent + "=" * (-len(sent) % 4))
-            checked = verify_checkpoint_cose_offline(body, trusted_keys=[TrustedKey(log_id, protected[1], key)])
+        held = [base64.urlsafe_b64decode(sent + "=" * (-len(sent) % 4))] if sent else []
+        checked = verify_statement(body, held)
         if not checked.ok:
             self.send_response(400)
             self.end_headers()
@@ -139,7 +132,7 @@ def test_a_checkpoint_is_witnessed_and_proves_a_record(monkeypatch, witness_url)
     _seal(3, witness=True, witness_url=witness_url)
     assert _wait_for(lambda: _Witness.accepted and _stamp_count("ledger/") >= 1)
     statement, sent = _Witness.accepted[0]
-    assert sent and not verify_checkpoint_cose_offline(statement).ok  # ML-DSA, not self-carried
+    assert sent and not verify_statement(statement).ok  # ML-DSA, not self-carried
 
     keys = ledger_public_keys("ledger/")
     proof = record_proof("ledger/", first.capsule_id)

@@ -26,7 +26,7 @@ import pytest
 import capsule_evidence.core as core
 import capsule_evidence.witness as witness
 from capsule_evidence import seal
-from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint_keys import verify_statement
 
 
 def _checkpoint_dict_from_cose(cose_bytes: bytes) -> dict:
@@ -34,7 +34,7 @@ def _checkpoint_dict_from_cose(cose_bytes: bytes) -> dict:
     what capsule-anchor's witness route will independently do) and
     reconstruct the JSON CheckpointRecord-shaped dict this stub's own
     entry_hash logic already expects."""
-    result = verify_checkpoint_cose_offline(cose_bytes)
+    result = verify_statement(cose_bytes)
     if not result.ok:
         raise ValueError(f"stub TS could not verify COSE checkpoint: {result.errors}")
     return result.decoded.to_checkpoint_record().to_dict()
