@@ -746,6 +746,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		// What a failed store check may say about a lock.
 		var store errStoreFailure
 		errors.As(err, &store)
+		if store.unlisted {
+			key = "say.verify.unlisted_key"
+		}
 		if store.signerOnly {
 			key = "say.verify.signer_uncompared"
 			if store.compared {
@@ -754,11 +757,11 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		}
 		switch result["checkpoint"] {
 		case noCheckpoint:
-			if !store.signerOnly {
+			if !store.signerOnly && !store.unlisted {
 				key = "say.verify.changed_no_checkpoint"
 			}
 		case lateCheckpoint:
-			if !store.signerOnly {
+			if !store.signerOnly && !store.unlisted {
 				key = "say.verify.changed_after_checkpoint"
 			}
 		case mismatchCheckpoint:

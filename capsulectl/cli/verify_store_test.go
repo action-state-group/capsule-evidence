@@ -355,18 +355,17 @@ func (s failingStore) Get(context.Context, string) (artifact.Record, error) {
 	return artifact.Record{}, s.err
 }
 
-// A signature under an ML-DSA key the profile does not list was not checked:
-// it is neither an untrusted signer nor a record that does not match.
-func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
-	d := newDisclosureProfile(t)
-	id := d.publish("signed", `{"n":1}`)
+// signUnlisted re-signs the stored record id under a new ML-DSA key, which no
+// profile lists.
+func signUnlisted(t *testing.T, id string) {
+	t.Helper()
 	private, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	require.NoError(t, err)
 	identity, err := emit.NewMLDSA65SigningIdentity(private)
 	require.NoError(t, err)
 	db := openRep(t, UseArtifacts).db
 	var namespace string
-	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT namespace FROM capsule_store_capsules`).Scan(&namespace))
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT namespace FROM capsule_store_capsules WHERE capsule_id = ?`, id).Scan(&namespace))
 	store, err := artifactsqlite.New(db, namespace, nil, artifact.AnySigner(), artifact.ResolveStoredKeys())
 	require.NoError(t, err)
 	record, err := store.Get(t.Context(), id)
@@ -376,18 +375,66 @@ func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
 	record.Artifacts = slices.DeleteFunc(record.Artifacts, func(a artifact.Artifact) bool { return a.Name == "producer_public_key" })
 	checksum, err := record.StorageChecksum()
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET producer_envelope = ?, record_sha256 = ?`, record.ProducerEnvelope, checksum)
+	_, err = db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET producer_envelope = ?, record_sha256 = ? WHERE capsule_id = ?`, record.ProducerEnvelope, checksum, id)
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `DELETE FROM capsule_store_artifacts WHERE name = 'producer_public_key'`)
+	_, err = db.ExecContext(t.Context(), `DELETE FROM capsule_store_artifacts WHERE name = 'producer_public_key' AND capsule_id = ?`, id)
 	require.NoError(t, err)
+}
+
+// A signature under an ML-DSA key the profile does not list was not checked:
+// it is neither an untrusted signer nor a record that does not match.
+func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	signUnlisted(t, id)
 	v, err := verifyProfileStore(t)
 	require.Error(t, err)
-	assert.NotContains(t, v["say"], "signed by a key this profile does not trust")
-	assert.NotContains(t, v["say"], "also does not match")
+	assert.Equal(t, "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again.", v["say"])
 	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
 
 	damageCheckpoint(t, d)
 	v, err = verifyProfileStore(t)
 	require.Error(t, err)
 	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", v["say"])
+}
+
+// The not-checked line stands only when nothing else failed.
+func TestVerifyProfileStoreUnlistedMLDSAKeyBesideOthers(t *testing.T) {
+	const unlisted = "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again."
+	for name, tc := range map[string]struct {
+		arrange func(d *disclosureProfile)
+		want    string
+	}{
+		"after the checkpoint": {want: unlisted, arrange: func(d *disclosureProfile) {
+			d.publish("locked", `{"n":1}`)
+			d.checkpoint()
+			signUnlisted(d.t, d.publish("later", `{"n":2}`))
+		}},
+		"beside a changed record": {want: "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet.", arrange: func(d *disclosureProfile) {
+			changed := d.publish("changed", `{"n":1}`)
+			signUnlisted(d.t, d.publish("unlisted", `{"n":2}`))
+			_, err := openRep(d.t, UseArtifacts).db.ExecContext(d.t.Context(), `UPDATE capsule_store_artifacts SET content_bytes = CAST('{"n":3}' AS BLOB) WHERE capsule_id = ? AND name <> 'producer_public_key'`, changed)
+			require.NoError(d.t, err)
+		}},
+		"beside an untrusted signer": {want: "Failed: a record in this log is signed by a key this profile does not trust. The record matches this log's store, so nothing shows it was changed.", arrange: func(d *disclosureProfile) {
+			d.publish("untrusted", `{"n":1}`)
+			signUnlisted(d.t, d.publish("unlisted", `{"n":2}`))
+			other, _, err := ed25519.GenerateKey(rand.Reader)
+			require.NoError(d.t, err)
+			d.run("profile", "update", "--profile", "rep", "--trusted-key", hex.EncodeToString(other))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tc.arrange(newDisclosureProfile(t))
+			v, err := verifyProfileStore(t)
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, ErrPartial)
+			assert.Equal(t, tc.want, v["say"])
+			// The unlisted record's own finding stays, beside any other.
+			assert.Contains(t, fmt.Sprint(v["failed"]), "envelope_key_unresolved")
+			if strings.HasPrefix(name, "beside") {
+				assert.Len(t, v["failed"], 2)
+			}
+		})
+	}
 }
