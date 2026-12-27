@@ -64,7 +64,9 @@ func builtinPluginRoots() []string {
 // machine-readable reason, the file it concerns (when one), and the detail.
 // The reasons: untrusted_root, invalid_manifest, invalid_files,
 // unsupported_carrier, duplicate_id, path_escape, not_regular_file, writable,
-// missing_file, oversize, digest_mismatch, invalid_wording, unreadable.
+// missing_file, oversize, digest_mismatch, invalid_wording, unreadable,
+// launcher_refused (discovery refused the launcher, so what it ships is
+// unknown; only DiscoverPresentations gives it).
 type PresentationRefusal struct {
 	Reason string `json:"reason"`
 	File   string `json:"file,omitempty"`

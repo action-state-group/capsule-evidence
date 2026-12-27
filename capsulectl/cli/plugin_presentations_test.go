@@ -479,9 +479,17 @@ func TestDiscoverPresentationsNamesARefusedLauncher(t *testing.T) {
 	assert.Equal(t, slow, found[0].Refusal.File)
 	assert.Contains(t, found[0].Refusal.Detail, "gave no answer to its start-up check")
 
-	// A later root that serves the name leaves nothing out.
+	// The same name refused in two roots: each launcher is named.
 	other := t.TempDir()
 	require.NoError(t, os.Chmod(other, 0o755))
+	broken := writeLauncher(t, other, "capsulectl-guard", "#!/bin/sh\nexit 1\n", 0o755)
+	t.Setenv("CAPSULECTL_PLUGIN_ROOTS", root+string(os.PathListSeparator)+other)
+	found = DiscoverPresentations()
+	require.Len(t, found, 2)
+	assert.Equal(t, []string{slow, broken}, []string{found[0].Refusal.File, found[1].Refusal.File})
+	assert.NotEqual(t, found[0].Refusal.Detail, found[1].Refusal.Detail)
+
+	// A later root that serves the name leaves nothing out.
 	writeLauncher(t, other, "capsulectl-guard", fakePlugin, 0o755)
 	t.Setenv("CAPSULECTL_PLUGIN_ROOTS", root+string(os.PathListSeparator)+other)
 	assert.Empty(t, DiscoverPresentations())
