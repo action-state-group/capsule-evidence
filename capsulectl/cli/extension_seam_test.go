@@ -4,12 +4,14 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -38,19 +40,37 @@ JSON
 "$CAPSULECTL_BIN" publish --profile agent --request "$TMPDIR_AFTER/request.json"
 `
 
+// capsulectl, built once per test run, in a folder TestMain removes.
+var (
+	capsulectlBinDir  string
+	capsulectlBinOnce sync.Once
+	capsulectlBinErr  error
+)
+
 func buildCapsulectl(t *testing.T) string {
 	t.Helper()
 	goTool, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("go tool not on PATH")
 	}
-	out := filepath.Join(t.TempDir(), "capsulectl")
-	build := exec.Command(goTool, "build", "-o", out, "../cmd/capsulectl")
-	build.Env = append(os.Environ(), "GOFLAGS=")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build failed: %v\n%s", err, output)
+	capsulectlBinOnce.Do(func() {
+		if capsulectlBinDir, capsulectlBinErr = os.MkdirTemp("", "capsulectl-bin-"); capsulectlBinErr != nil {
+			return
+		}
+		build := exec.Command(goTool, "build", "-o", filepath.Join(capsulectlBinDir, "capsulectl"), "../cmd/capsulectl")
+		build.Env = append(os.Environ(), "GOFLAGS=")
+		if output, err := build.CombinedOutput(); err != nil {
+			capsulectlBinErr = fmt.Errorf("build failed: %w\n%s", err, output)
+		}
+	})
+	require.NoError(t, capsulectlBinErr)
+	return filepath.Join(capsulectlBinDir, "capsulectl")
+}
+
+func removeCapsulectlBinary() {
+	if capsulectlBinDir != "" {
+		os.RemoveAll(capsulectlBinDir)
 	}
-	return out
 }
 
 func TestAfterWorkPluginResultIsSealedByPublishAndVerifies(t *testing.T) {

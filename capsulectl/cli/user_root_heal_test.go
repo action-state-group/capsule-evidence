@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(home)
 	removePresentationBinary()
+	removeCapsulectlBinary()
 	os.Exit(code)
 }
 

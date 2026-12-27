@@ -119,14 +119,7 @@ func TestVerifyUCPCheckoutFromTheBuiltBinary(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
-	goTool, err := exec.LookPath("go")
-	if err != nil {
-		t.Skip("go tool not on PATH")
-	}
-	binary := filepath.Join(t.TempDir(), "capsulectl")
-	output, err := exec.Command(goTool, "build", "-o", binary, "../cmd/capsulectl").CombinedOutput()
-	require.NoError(t, err, string(output))
-	output, err = exec.Command(binary, ucpArgs(nil)...).CombinedOutput()
+	output, err := exec.Command(buildCapsulectl(t), ucpArgs(nil)...).CombinedOutput()
 	require.NoError(t, err, string(output))
 	assert.Contains(t, string(output), `"verdict":"valid"`)
 }

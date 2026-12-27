@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import http.server
 import json
-import socket
 import threading
 import time
 
@@ -77,30 +76,37 @@ class _StubWitnessTSHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
 
 
-def _start_stub_ts(port: int = 0):
+def _start_stub_ts(down: threading.Event | None = None):
     received: list[dict] = []
-    handler_cls = type(
-        "_BoundStubWitnessTSHandler", (_StubWitnessTSHandler,), {"received": received}
-    )
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler_cls)
+
+    class Handler(_StubWitnessTSHandler):
+        def handle(self):
+            if down is None or not down.is_set():
+                super().handle()
+
+    Handler.received = received
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     actual_port = srv.server_address[1]
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
     thread.start()
     return f"http://127.0.0.1:{actual_port}", received, srv.shutdown
 
 
-def _reserve_port() -> int:
-    """Reserve a free port, then release it -- lets a test point a witness
-    URL at an address nothing is listening on yet (fast connection-refused
-    failures, like the ``dead_ts`` fixture other witness test files use),
-    then later bind a REAL stub server to that exact same port/URL to
-    simulate the witness coming back -- without ever changing the
-    configured URL mid-test."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+def _start_down_ts():
+    """A witness that is down: it closes every connection without an answer.
+    Returns its URL and a function that brings it back on that same URL,
+    returning what ``_start_stub_ts`` does. It holds its port throughout, so
+    no other test or program can take it during the outage."""
+    down = threading.Event()
+    down.set()
+    started = _start_stub_ts(down)
+
+    def come_back():
+        assert started[1] == [], "a witness that is down received a registration"
+        down.clear()
+        return started
+
+    return started[0], come_back
 
 
 @pytest.fixture
@@ -191,8 +197,7 @@ def test_restart_mid_outage_loses_nothing(tmp_path, dead_ts, monkeypatch):
     pending checkpoint is STILL there and drains correctly -- proving the
     queue never depended on anything the restart destroyed."""
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
-    port = _reserve_port()
-    dead_url = f"http://127.0.0.1:{port}"
+    dead_url, come_back = _start_down_ts()
     ledger_path = tmp_path / "ledger.jsonl"
     # Simulate that this hermetic stub IS the pinned default witness
     # so the no-key grade() read path
@@ -214,7 +219,7 @@ def test_restart_mid_outage_loses_nothing(tmp_path, dead_ts, monkeypatch):
 
     _simulate_process_restart()
 
-    live_url, received, stop = _start_stub_ts(port=port)
+    live_url, received, stop = come_back()
     assert live_url == dead_url, "the witness must come back on the SAME configured URL"
     try:
         # Nothing in-process remembers the outage -- the backlog re-derives
@@ -324,8 +329,7 @@ def test_partial_multi_witness_one_down_does_not_block_the_other(tmp_path, stub_
 def test_dead_witness_cursor_resumes_independently_once_it_returns(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     live_url_a, received_a, stop_a = _start_stub_ts()
-    port_b = _reserve_port()
-    dead_url_b = f"http://127.0.0.1:{port_b}"
+    dead_url_b, come_back_b = _start_down_ts()
     ledger_path = tmp_path / "ledger.jsonl"
 
     try:
@@ -348,7 +352,7 @@ def test_dead_witness_cursor_resumes_independently_once_it_returns(tmp_path, mon
         assert len(received_a) == 1, "a must not be re-registered while draining b's independent backlog"
 
         # Now b comes back, on the SAME url/port.
-        live_url_b, received_b, stop_b = _start_stub_ts(port=port_b)
+        live_url_b, received_b, stop_b = come_back_b()
         assert live_url_b == dead_url_b
         try:
             result = witness.retry_pending_witness_stamps(
@@ -423,8 +427,7 @@ def test_retry_stops_at_first_failure_per_witness_still_down(tmp_path, monkeypat
 
 def test_status_shows_backlog_during_outage_and_clears_it_after_retry(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
-    port = _reserve_port()
-    url = f"http://127.0.0.1:{port}"
+    url, come_back = _start_down_ts()
     ledger_path = tmp_path / "ledger.jsonl"
     # Simulate that this hermetic stub IS the pinned default witness so the
     # no-key grade() read path signature-verifies the backfilled stamp.
@@ -446,7 +449,7 @@ def test_status_shows_backlog_during_outage_and_clears_it_after_retry(tmp_path, 
     assert during["witness_backlog"] == {url: 1}
     assert during["latest_checkpoint"]["grade"] == "self-attested"
 
-    live_url, received, stop = _start_stub_ts(port=port)
+    live_url, received, stop = come_back()
     try:
         result = witness.retry_pending_witness_stamps(str(ledger_path), ts_url=url)
         assert result == {url: 1}
@@ -532,8 +535,7 @@ def test_status_json_and_cli_surface_the_backlog(tmp_path, dead_ts, monkeypatch,
 
 def test_next_emit_after_witness_returns_drains_the_backlog_automatically(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
-    port = _reserve_port()
-    url = f"http://127.0.0.1:{port}"
+    url, come_back = _start_down_ts()
     ledger_path = tmp_path / "ledger.jsonl"
 
     for i in range(2):
@@ -548,7 +550,7 @@ def test_next_emit_after_witness_returns_drains_the_backlog_automatically(tmp_pa
     )
     assert len(witness.checkpoint_witness_backlog(str(ledger_path), [url])[url]) == 1
 
-    live_url, received, stop = _start_stub_ts(port=port)
+    live_url, received, stop = come_back()
     try:
         assert live_url == url
         for i in range(2, 4):

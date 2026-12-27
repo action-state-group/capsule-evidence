@@ -745,7 +745,7 @@ print(a.__file__, a.DEFAULT_SPEC_VERSION)"
   # inside them).
   local rest db
   set +e
-  env -u CAPSULE_STORAGE_TEST_MYSQL -u CAPSULE_STORAGE_TEST_POSTGRES ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q "${ignore[@]}"
+  env -u CAPSULE_STORAGE_TEST_MYSQL -u CAPSULE_STORAGE_TEST_POSTGRES ${ramdisk:+"TMPDIR=$ramdisk"} "$py/bin/python" -m pytest -q -n auto "${ignore[@]}"
   rest=$?
   (set -e; db_exclusive python_mysql_pytest "$py" "${db_files[@]}")
   db=$?

@@ -550,13 +550,12 @@ func TestJoinIsIdempotentAtCapacity(t *testing.T) {
 	ctx := context.Background()
 	h := openTestHost(t)
 	require.NoError(t, h.Join(ctx, "key-0", "deal-cadence/0"))
-	tx, err := h.db.Begin()
+	added, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i + 1 < ?)
+		INSERT INTO host_members (key_id, log_id) SELECT ?, 'deal-cadence/' || i FROM n`, HostMaxMembers, "key-0")
 	require.NoError(t, err)
-	for i := 1; i < HostMaxMembers; i++ {
-		_, err := tx.Exec(`INSERT INTO host_members (key_id, log_id) VALUES (?, ?)`, "key-0", fmt.Sprintf("deal-cadence/%d", i))
-		require.NoError(t, err)
-	}
-	require.NoError(t, tx.Commit())
+	rows, err := added.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, HostMaxMembers-1, rows, "the host is at capacity")
 	assert.NoError(t, h.Join(ctx, "key-0", "deal-cadence/0"), "an existing member joins again")
 	assert.ErrorIs(t, h.Join(ctx, "key-0", "deal-cadence/new"), ErrInvalid, "a new one is refused at capacity")
 }
