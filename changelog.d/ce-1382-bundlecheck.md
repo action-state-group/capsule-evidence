@@ -1,3 +1,4 @@
 ### Added (capsulectl): `capsulectl/bundlecheck`, the import for checking an Evidence Bundle from a program
 
 A Go program that needs only the bundle check no longer has to import `capsulectl/cli`, and with it the command-line program, the database drivers and the signing services. `bundlecheck` exports `DecodeBundleJSON`, `AssessBundleWithKeys`, `PageGateWithKeys`, `ReportRowsShown`, `UnmetClaims`, `SafeError`, `Hint`, `ErrInput`, `ErrBundleInvalid`, `DefaultBundleURL` and the `ExtensionReader` types. `cli` keeps every name it exported, as the same values and types. The check itself moved to `capsulectl/internal/bundlecore`, so there is one copy; `capsulectl verify` prints what it printed before. ([#1382](https://github.com/action-state-group/capsule-evidence/issues/1382))
+It also pins `capsule-evidence/go` v0.16.0.
