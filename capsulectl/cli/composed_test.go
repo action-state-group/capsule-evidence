@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/stretchr/testify/assert"
@@ -186,17 +188,17 @@ func signedRefusal(t *testing.T) (map[string]interface{}, ed25519.PrivateKey) {
 
 func TestVerifyRefusalSignature(t *testing.T) {
 	refusal, _ := signedRefusal(t)
-	assert.Equal(t, aacbundle.RefusalSignatureVerified, verifyRefusalSignature(refusal))
+	assert.Equal(t, aacbundle.RefusalSignatureVerified, bundlecore.VerifyRefusalSignature(refusal))
 
 	refusal["reason"] = "not_authorized"
-	assert.Equal(t, aacbundle.RefusalSignatureInvalid, verifyRefusalSignature(refusal))
+	assert.Equal(t, aacbundle.RefusalSignatureInvalid, bundlecore.VerifyRefusalSignature(refusal))
 
 	refusal, _ = signedRefusal(t)
 	delete(refusal, "signature")
-	assert.Equal(t, aacbundle.RefusalSignatureInvalid, verifyRefusalSignature(refusal))
+	assert.Equal(t, aacbundle.RefusalSignatureInvalid, bundlecore.VerifyRefusalSignature(refusal))
 
 	delete(refusal, "key_id")
-	assert.Equal(t, aacbundle.RefusalSignatureUnverified, verifyRefusalSignature(refusal))
+	assert.Equal(t, aacbundle.RefusalSignatureUnverified, bundlecore.VerifyRefusalSignature(refusal))
 }
 
 func TestVerifyBundleComposedRefusalMember(t *testing.T) {
@@ -280,18 +282,18 @@ func TestThreeMemberRefusalSignature(t *testing.T) {
 	message, err := canonical.JCS(map[string]interface{}{"request_digest": refusal["request_digest"], "reason": refusal["reason"], "issued_at": refusal["issued_at"]})
 	require.NoError(t, err)
 	refusal["sig"] = hex.EncodeToString(ed25519.Sign(private, message))
-	assert.Equal(t, aacbundle.RefusalSignatureVerified, verifyRefusalSignature(refusal))
+	assert.Equal(t, aacbundle.RefusalSignatureVerified, bundlecore.VerifyRefusalSignature(refusal))
 
 	edited := maps.Clone(refusal)
 	edited["reason"] = "not_authorized"
-	assert.Equal(t, aacbundle.RefusalSignatureInvalid, verifyRefusalSignature(edited))
+	assert.Equal(t, aacbundle.RefusalSignatureInvalid, bundlecore.VerifyRefusalSignature(edited))
 	keyless := maps.Clone(refusal)
 	delete(keyless, "key_id")
-	assert.Equal(t, aacbundle.RefusalSignatureInvalid, verifyRefusalSignature(keyless))
+	assert.Equal(t, aacbundle.RefusalSignatureInvalid, bundlecore.VerifyRefusalSignature(keyless))
 	unsigned := maps.Clone(refusal)
 	delete(unsigned, "sig")
 	delete(unsigned, "key_id")
-	assert.Equal(t, aacbundle.RefusalSignatureUnverified, verifyRefusalSignature(unsigned))
+	assert.Equal(t, aacbundle.RefusalSignatureUnverified, bundlecore.VerifyRefusalSignature(unsigned))
 }
 
 // A composed/v1 member that is a producer-selected bundle is read as a

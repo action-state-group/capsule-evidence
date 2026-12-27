@@ -20,15 +20,24 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+
 	artifactjsonl "github.com/action-state-group/capsule-evidence/go/artifact/jsonl"
+
 	artifactmysql "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
+
 	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+
 	clljsonl "github.com/action-state-group/checkpointed-local-log/go/store/jsonl"
+
 	cllmysql "github.com/action-state-group/checkpointed-local-log/go/store/mysql"
+
 	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
+
 	driver "github.com/go-sql-driver/mysql"
 )
 
@@ -44,10 +53,17 @@ func jsonlDir(p Profile) (string, error) {
 	return filepath.Abs(p.Connection.Database)
 }
 
-var ErrConflict = errors.New("stored state conflicts with the selected target or identity")
-var ErrPending = errors.New("operation durably saved; delivery pending, retry the same frozen request and target")
-var ErrReadOnlyCLL = errors.New("operation requires writes; profile is read-only")
-var ErrPartial = errors.New("verification incomplete")
+// ErrConflict is part of the bundle check.
+var ErrConflict = bundlecore.ErrConflict
+
+// ErrPending is part of the bundle check.
+var ErrPending = bundlecore.ErrPending
+
+// ErrReadOnlyCLL is part of the bundle check.
+var ErrReadOnlyCLL = bundlecore.ErrReadOnlyCLL
+
+// ErrPartial is part of the bundle check.
+var ErrPartial = bundlecore.ErrPartial
 
 // The causes an incomplete verification names after ErrPartial's text, with
 // Hint, where the site knows which one applies.

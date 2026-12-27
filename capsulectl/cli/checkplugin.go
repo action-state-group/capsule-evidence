@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/spf13/cobra"
@@ -57,7 +59,8 @@ const (
 // failure fields say a rerun is not a retry (it would run the command twice).
 var errActionRan = errors.New("the governed action already ran")
 
-var ErrRefused = errors.New("refused: the check did not allow this action")
+// ErrRefused is part of the bundle check.
+var ErrRefused = bundlecore.ErrRefused
 
 type CheckAction struct {
 	Name          string          `json:"name"`

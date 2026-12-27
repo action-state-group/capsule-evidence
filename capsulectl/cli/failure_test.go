@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -616,7 +617,7 @@ func TestLedgerVerifySaysThisLog(t *testing.T) {
 // reason never carries what the checked file says; say may (#1090).
 func TestVerifyReasonCopiesNothingFromTheFile(t *testing.T) {
 	const marked = "MARKED-FROM-THE-FILE"
-	n := VerifyNarration(&cobra.Command{}, map[string]any{}, errNoHistory{since: marked})
+	n := VerifyNarration(&cobra.Command{}, map[string]any{}, bundlecore.ErrNoHistory{Since: marked})
 	assert.Contains(t, n.Say, marked)
 	assert.Equal(t, "This file shows no history.", n.Reason)
 }

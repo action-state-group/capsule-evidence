@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -98,11 +100,11 @@ func TestVerifyBundleNamesTheDraftOfTheParentLogsFormat(t *testing.T) {
 	require.NoError(t, json.Unmarshal(data, &bundle))
 	_, stated := leafOf(t, path)
 	require.False(t, stated)
-	assert.Equal(t, LeafFormatDraft, checkedAgainstDraft(bundle))
+	assert.Equal(t, LeafFormatDraft, bundlecore.CoreCheckedAgainstDraft(bundle))
 
 	witness := bundle["extensions"].(map[string]any)["parent-log-witness/v1"].(map[string]any)
 	delete(witness["parent"].(map[string]any), "leaf")
-	assert.Equal(t, CheckedAgainstDraft, checkedAgainstDraft(bundle))
+	assert.Equal(t, CheckedAgainstDraft, bundlecore.CoreCheckedAgainstDraft(bundle))
 }
 
 // A log the evidence store keeps starts in the newer format, and a file from it
@@ -141,7 +143,7 @@ func TestOlderReaderNoticeGoesByTheStatedFormat(t *testing.T) {
 	assert.Empty(t, OlderReaderNotice(older), "the older format, stated")
 	older = read("older-log.json")
 	older["extensions"] = map[string]any{aacbundle.RecordKeysKind: map[string]any{}}
-	assert.Equal(t, LeafFormatDraft, checkedAgainstDraft(older))
+	assert.Equal(t, LeafFormatDraft, bundlecore.CoreCheckedAgainstDraft(older))
 	assert.Empty(t, OlderReaderNotice(older), "record keys say nothing about the log")
 }
 

@@ -21,8 +21,11 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/envelope"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+
 	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/stretchr/testify/assert"
@@ -497,15 +500,15 @@ func TestLedgerChecksAnMLDSADisclosureLine(t *testing.T) {
 	}
 
 	matched := verify(identity.KeyID(), listed)
-	assert.NotContains(t, findings(matched, "could_not_check"), ledgerWords("finding.ledger.signature", nil))
-	assert.NotContains(t, findings(matched, "failed"), ledgerWords("finding.ledger.key", nil))
+	assert.NotContains(t, findings(matched, "could_not_check"), bundlecore.LedgerWords("finding.ledger.signature", nil))
+	assert.NotContains(t, findings(matched, "failed"), bundlecore.LedgerWords("finding.ledger.key", nil))
 
 	for _, trusted := range [][]string{nil, {other}} {
-		assert.Contains(t, findings(verify(identity.KeyID(), trusted...), "could_not_check"), ledgerWords("finding.ledger.signature", nil))
+		assert.Contains(t, findings(verify(identity.KeyID(), trusted...), "could_not_check"), bundlecore.LedgerWords("finding.ledger.signature", nil))
 	}
 
 	substituted := verify(identity.PublicKey()[:32], listed)
-	assert.Contains(t, findings(substituted, "failed"), ledgerWords("finding.ledger.key", nil))
+	assert.Contains(t, findings(substituted, "failed"), bundlecore.LedgerWords("finding.ledger.key", nil))
 }
 
 // Once a profile pins any key, a disclosure line signed by a key it does not
@@ -527,8 +530,8 @@ func TestLedgerHoldsDisclosureSignersToThePins(t *testing.T) {
 	pqListed := coseKey(t, "mldsa65", hex.EncodeToString(identity.PublicKey()))
 	_, pqOther := mldsaIdentity(t)
 
-	untrusted := ledgerWords("finding.ledger.untrusted", nil)
-	unverified := ledgerWords("finding.ledger.signature", nil)
+	untrusted := bundlecore.LedgerWords("finding.ledger.untrusted", nil)
+	unverified := bundlecore.LedgerWords("finding.ledger.signature", nil)
 	for name, tc := range map[string]struct {
 		record   artifact.Record
 		ed, cose []string

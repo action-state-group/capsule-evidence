@@ -26,6 +26,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/ed25519strict"
@@ -33,15 +35,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// DecodeBundleJSON decodes an Evidence Bundle file with aacbundle.Decode
-// (numbers kept as json.Number, one JSON object, no trailing data), under
-// the input class.
+// DecodeBundleJSON: a program imports capsulectl/bundlecheck, the import for checking a bundle.
 func DecodeBundleJSON(raw []byte) (map[string]interface{}, error) {
-	bundle, err := aacbundle.Decode(raw)
-	if err != nil {
-		return nil, InputError("the bundle file is not valid JSON")
-	}
-	return bundle, nil
+	return bundlecore.DecodeBundleJSON(raw)
 }
 
 // countersignAPI names the wire type of the countersignatures[] entries this

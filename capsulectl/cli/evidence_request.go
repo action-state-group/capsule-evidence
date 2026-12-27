@@ -11,13 +11,14 @@ import (
 	"os"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/spf13/cobra"
 )
 
-// ErrAnswerNotVerified is `request --response` on an answer that does not
-// verify under the responder's keys for the request named by --for.
-var ErrAnswerNotVerified = errors.New("the answer does not verify")
+// ErrAnswerNotVerified is part of the bundle check.
+var ErrAnswerNotVerified = bundlecore.ErrAnswerNotVerified
 
 // coreRequestResult is what the core `request` prints: the shared members,
 // and for a verified answer to a record request the record's capsule.

@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
@@ -210,22 +212,8 @@ func jsonTypeName(t reflect.Type) string {
 	}
 }
 
-// inputFileError reports a user-provided input file (the value of --request,
-// --proof, or --capsule) that could not be read. The path came from a flag the
-// caller typed, so naming it in full discloses nothing sensitive — unlike the
-// profile, driver, or config detail SafeError suppresses. It still carries
-// ErrInput (exit code 2); only the SafeError message differs.
-type InputFileError struct {
-	Path     string
-	NotFound bool
-}
-
-func (e *InputFileError) Error() string {
-	if e.NotFound {
-		return "input file not found: " + e.Path
-	}
-	return "cannot read input file: " + e.Path
-}
+// InputFileError is part of the bundle check.
+type InputFileError = bundlecore.InputFileError
 
 // MaxBundleInput bounds an Evidence Bundle file read whole by the commands
 // that verify or render one (verify --bundle, presentation build and list,

@@ -3,9 +3,11 @@
 package cli
 
 import (
-	"bytes"
 	"cmp"
 	"context"
+
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -14,11 +16,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
@@ -125,51 +125,20 @@ func Lines(lines ...string) string {
 // WordingPackID names the built-in neutral pack.
 const WordingPackID = "capsulectl.wording/v0"
 
-//go:embed assets/wording/capsulectl-en.json
-var builtinWordingBytes []byte
+// Wording is part of the bundle check.
+type Wording = bundlecore.Wording
 
-// Wording is a loaded wording pack: its entries, and where it came from
-// ("built-in" or "pinned").
-type Wording struct {
-	ID      string
-	Locale  string
-	Entries map[string]string
-	Source  string
+// BuiltinWording is part of the bundle check.
+func BuiltinWording() Wording {
+	return bundlecore.BuiltinWording()
 }
-
-// BuiltinWording is the built-in pack this process speaks with: the neutral
-// pack that ships with the core, plus the pack a plugin registered
-// (RegisterWording) when this process is that plugin.
-func BuiltinWording() Wording { return builtinWording() }
-
-var coreWording = sync.OnceValue(func() Wording {
-	w, err := parseWording(builtinWordingBytes)
-	if err != nil {
-		// The pack is embedded and tested: a broken one is a build defect.
-		panic("built-in wording pack: " + err.Error())
-	}
-	w.Source = "built-in"
-	return w
-})
-
-var builtinWording = sync.OnceValue(func() Wording {
-	wordingFrozen.Store(true)
-	w := coreWording()
-	if own := registeredWording; own != nil {
-		w.Entries = maps.Clone(w.Entries)
-		maps.Copy(w.Entries, own.Entries)
-	}
-	return w
-})
 
 // registeredWording is the built-in pack a plugin added to its own process,
 // and registeredWordingBytes that pack as the plugin ships it: its
 // cli-plugin-metadata handshake carries it (pluginInfo.Wording), so the core
 // process checks a pinned pack against the plugin's keys too.
 var (
-	registeredWording      *Wording
 	registeredWordingBytes []byte
-	wordingFrozen          atomic.Bool
 )
 
 // RegisterWording adds a plugin's own built-in wording pack to this process,
@@ -179,24 +148,24 @@ var (
 // a key of the core's pack is a build defect and panics, as a late or second
 // call does.
 func RegisterWording(raw []byte) {
-	if wordingFrozen.Load() || registeredWording != nil {
+	if bundlecore.WordingFrozen.Load() || bundlecore.RegisteredWording != nil {
 		panic("RegisterWording: call it once, before anything speaks")
 	}
 	w, err := pluginPack(raw)
 	if err != nil {
 		panic("RegisterWording: " + err.Error())
 	}
-	registeredWording, registeredWordingBytes = &w, slices.Clone(raw)
+	bundlecore.RegisteredWording, registeredWordingBytes = &w, slices.Clone(raw)
 }
 
 // pluginPack parses a plugin's built-in pack: a valid pack in the core's
 // locale that adds keys and redefines none of the core's.
 func pluginPack(raw []byte) (Wording, error) {
-	w, err := parseWording(raw)
+	w, err := bundlecore.ParseWording(raw)
 	if err != nil {
 		return Wording{}, errors.New("the plugin's wording pack is " + err.Error())
 	}
-	core := coreWording()
+	core := bundlecore.CoreWording()
 	if w.Locale != core.Locale {
 		return Wording{}, fmt.Errorf("the plugin's wording pack is in locale %s, the core's in %s", w.Locale, core.Locale)
 	}
@@ -209,30 +178,7 @@ func pluginPack(raw []byte) (Wording, error) {
 }
 
 // BuiltinWordingBytes is the core's built-in pack as distributed.
-func BuiltinWordingBytes() []byte { return slices.Clone(builtinWordingBytes) }
-
-func parseWording(raw []byte) (Wording, error) {
-	schema, err := PresentationSchema("wording")
-	if err != nil {
-		return Wording{}, err
-	}
-	var doc any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return Wording{}, errors.New("not JSON")
-	}
-	if err := schema.Validate(doc); err != nil {
-		return Wording{}, errors.New("not a valid aac.wording-pack/v0: " + FirstSchemaError(err))
-	}
-	var pack struct {
-		ID      string            `json:"id"`
-		Locale  string            `json:"locale"`
-		Entries map[string]string `json:"entries"`
-	}
-	if err := json.Unmarshal(raw, &pack); err != nil {
-		return Wording{}, errors.New("not JSON")
-	}
-	return Wording{ID: pack.ID, Locale: pack.Locale, Entries: pack.Entries}, nil
-}
+func BuiltinWordingBytes() []byte { return slices.Clone(bundlecore.CoreBuiltinWordingBytes) }
 
 // builtinPacks is what a pinned pack must cover: the core's built-in pack
 // and, for the plugin it also speaks for, that plugin's (Plugin names it,
@@ -246,9 +192,9 @@ type builtinPacks struct {
 
 // processPacks are the packs this process speaks with.
 func processPacks() builtinPacks {
-	b := builtinPacks{Core: coreWording().Entries}
-	if registeredWording != nil {
-		b.Plugin, b.Own = runningPlugin, registeredWording.Entries
+	b := builtinPacks{Core: bundlecore.CoreWording().Entries}
+	if bundlecore.RegisteredWording != nil {
+		b.Plugin, b.Own = runningPlugin, bundlecore.RegisteredWording.Entries
 	}
 	return b
 }
@@ -262,7 +208,7 @@ func processPacks() builtinPacks {
 func profilePacks(p Profile) (builtinPacks, error) {
 	owner := p.LogPlugin()
 	if owner == "" {
-		return builtinPacks{Core: coreWording().Entries}, nil
+		return builtinPacks{Core: bundlecore.CoreWording().Entries}, nil
 	}
 	if owner == runningPlugin {
 		return processPacks(), nil
@@ -272,7 +218,7 @@ func profilePacks(p Profile) (builtinPacks, error) {
 		if info.Name != owner {
 			continue
 		}
-		b := builtinPacks{Plugin: owner, Core: coreWording().Entries}
+		b := builtinPacks{Plugin: owner, Core: bundlecore.CoreWording().Entries}
 		if len(info.Wording) > 0 {
 			w, err := pluginPack(info.Wording)
 			if err != nil {
@@ -310,7 +256,7 @@ func (b builtinPacks) hidingTerms(w Wording) string {
 	builtin := maps.Clone(b.Core)
 	maps.Copy(builtin, b.Own)
 	placeholders := func(text string) []string {
-		return slices.Compact(slices.Sorted(slices.Values(placeholder.FindAllString(text, -1))))
+		return slices.Compact(slices.Sorted(slices.Values(bundlecore.Placeholder.FindAllString(text, -1))))
 	}
 	for _, k := range slices.Sorted(maps.Keys(builtin)) {
 		if !strings.HasPrefix(k, "card.terms.") {
@@ -362,7 +308,7 @@ func pinWording(p *Profile, path string) (notice string, err error) {
 	if err != nil {
 		return "", err
 	}
-	w, err := parseWording(raw)
+	w, err := bundlecore.ParseWording(raw)
 	if err != nil {
 		return "", InputError("--wording " + path + " is " + err.Error())
 	}
@@ -436,7 +382,7 @@ func activeWording(p Profile, b builtinPacks) (Wording, string) {
 	case packDigest(raw) != p.Wording.SHA256:
 		return BuiltinWording(), "the pinned wording pack changed since it was pinned: pin it again with profile update --wording"
 	}
-	w, err := parseWording(raw)
+	w, err := bundlecore.ParseWording(raw)
 	if err != nil {
 		return BuiltinWording(), "the pinned wording pack is " + err.Error()
 	}
@@ -450,32 +396,8 @@ func activeWording(p Profile, b builtinPacks) (Wording, string) {
 	return w, ""
 }
 
-var placeholder = regexp.MustCompile(`\{([a-z_]+)\}`)
-
-// Line is the entry at key with its {placeholders} filled from vals. A key
-// the pack lacks, or a placeholder with no value, is a defect the tests
-// catch; at run time the line is left out rather than spoken half-filled.
-func (w Wording) Line(key string, vals map[string]string) string {
-	text, ok := w.Entries[key]
-	if !ok {
-		return ""
-	}
-	missing := false
-	filled := placeholder.ReplaceAllStringFunc(text, func(m string) string {
-		v, ok := vals[m[1:len(m)-1]]
-		if !ok {
-			missing = true
-		}
-		return v
-	})
-	if missing {
-		return ""
-	}
-	return filled
-}
-
-// V is shorthand for a Line's values.
-type V = map[string]string
+// V is part of the bundle check.
+type V = bundlecore.V
 
 // outputWritten counts what this process wrote to its stdout, so a failure
 // that already printed something gets no error object after it.
@@ -796,25 +718,6 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	})
 }
 
-// dealExtension is the Evidence Bundle extension of a deal file.
-const dealExtension = "x-deal-v1"
-
-// dealVerify is the command that checks the deal file at path whole, with the
-// path quoted when a shell would split or expand it; with no path, as for an
-// assessed value, it says <file>. It is a value, not pack text: the pack's
-// words name no flag.
-func dealVerify(path string) string {
-	switch {
-	case path == "":
-		path = "<file>"
-	case strings.ContainsFunc(path, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-/:@+,", r)
-	}):
-		path = "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
-	}
-	return "capsulectl deal verify --bundle " + path
-}
-
 // dealSay is the line for a deal file: what was not checked and the command
 // that checks it come first, and "unchanged" speaks only for the records the
 // file lists. Any other line, a failure's included, stays first.
@@ -843,44 +746,6 @@ func dealSay(w Wording, result map[string]any, kinds []string, key string, vals 
 	return unread + " " + line(checkedKey, V{"n": strconv.Itoa(len(identities))})
 }
 
-// notReadPart is one extension a report lists as not read, with the command
-// that reads it, when one does.
-type notReadPart struct {
-	Kind    string `json:"kind"`
-	Command string `json:"command,omitempty"`
-}
-
-// dealReadKinds are the parts `deal verify` checks in a deal file: its
-// records, its sealed report and the other party's half. It does not check the
-// carried payloads.
-var dealReadKinds = []string{dealExtension, "x-deal-report/v0", "x-deal-v1-counterparty-half"}
-
-// notRead is a report's not_read field: the extensions its line names, for a
-// reader that does not parse the line (capsule-evidence#1395). It reads the
-// report as printed, as the line does.
-func notRead(report map[string]any, path string) ([]notReadPart, error) {
-	data, err := marshalPlain(report)
-	if err != nil {
-		return nil, err
-	}
-	// Numbers stay as printed: a reader's entry may hold one no float64 can.
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var printed map[string]any
-	if err := decoder.Decode(&printed); err != nil {
-		return nil, err
-	}
-	var parts []notReadPart
-	for _, kind := range uninterpretedKinds(printed) {
-		part := notReadPart{Kind: kind}
-		if slices.Contains(dealReadKinds, kind) && hasUninterpreted(printed, kind) && hasUninterpreted(printed, dealExtension) {
-			part.Command = dealVerify(path)
-		}
-		parts = append(parts, part)
-	}
-	return parts, nil
-}
-
 // dealCommand is the command the line names: the one the report's not_read
 // carries, which knows the path a plugin passed without a --bundle flag, else
 // the one for c's flag.
@@ -904,19 +769,6 @@ func bundleFlag(c *cobra.Command) string {
 	return path
 }
 
-// hasUninterpreted reports that the file's own extensions, not a composed
-// member's, list kind as uninterpreted.
-func hasUninterpreted(result map[string]any, kind string) bool {
-	entries, _ := result["extensions"].([]any)
-	for _, raw := range entries {
-		entry, _ := raw.(map[string]any)
-		if entry["kind"] == kind && entry["status"] == "uninterpreted" {
-			return true
-		}
-	}
-	return false
-}
-
 // storeVerify reports capsulectl's own verify run on a profile's store.
 func storeVerify(c *cobra.Command) bool {
 	if c == nil || c.Flags().Lookup("bundle") == nil {
@@ -935,8 +787,8 @@ func storeVerify(c *cobra.Command) bool {
 func verifyKey(result map[string]any, err error) (string, V) {
 	key := "say.verify.unchanged"
 	vals := V{}
-	var notRun errChecksNotRun
-	var noHistory errNoHistory
+	var notRun bundlecore.ErrChecksNotRun
+	var noHistory bundlecore.ErrNoHistory
 	switch {
 	case err == nil:
 		// A profile's store with no checkpoint: nothing was locked.
@@ -951,12 +803,12 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		}
 	case errors.As(err, &notRun):
 		key = "say.verify.history_checks_not_run"
-		vals["checks"] = strings.Join(notRun.checks, ", ")
+		vals["checks"] = strings.Join(notRun.Checks, ", ")
 	case errors.As(err, &noHistory):
 		key = "say.verify.no_history_undated"
-		if noHistory.since != "" {
+		if noHistory.Since != "" {
 			key = "say.verify.no_history"
-			vals["since"] = noHistory.since
+			vals["since"] = noHistory.Since
 		}
 	case errors.As(err, &errServedRefusalsOnly{}):
 		key = "say.verify.refused"
@@ -1001,36 +853,6 @@ func verifyKey(result map[string]any, err error) (string, V) {
 		}
 	}
 	return key, vals
-}
-
-// uninterpretedKinds are the extension kinds a verify --bundle report lists
-// as uninterpreted, in report order, without repeats, including those of the
-// member bundles of a composed bundle (a valid composition must not hide an
-// unread extension inside a member). Only the report's own extensions and
-// composed members' bundle reports are read, never a producer's body text.
-func uninterpretedKinds(result map[string]any) []string {
-	var kinds []string
-	var walk func(report map[string]any)
-	walk = func(report map[string]any) {
-		list, _ := report["extensions"].([]any)
-		for _, raw := range list {
-			entry, _ := raw.(map[string]any)
-			kind, _ := entry["kind"].(string)
-			if status, _ := entry["status"].(string); status == "uninterpreted" && kind != "" && !slices.Contains(kinds, kind) {
-				kinds = append(kinds, kind)
-			}
-			composed, _ := entry["composed"].(map[string]any)
-			members, _ := composed["members"].([]any)
-			for _, m := range members {
-				member, _ := m.(map[string]any)
-				if bundle, ok := member["bundle"].(map[string]any); ok {
-					walk(bundle)
-				}
-			}
-		}
-	}
-	walk(result)
-	return kinds
 }
 
 // doctorNarration is silent when nothing needs fixing, and one line with
@@ -1154,3 +976,15 @@ func AskText(w Wording, a Ask) string {
 	}
 	return Lines(lines...)
 }
+
+// What the report did not read is the assessment's, so a program importing
+// capsulectl/bundlecheck gets not_read too.
+const dealExtension = bundlecore.DealExtension
+
+type notReadPart = bundlecore.NotReadPart
+
+var (
+	dealVerify         = bundlecore.DealVerify
+	hasUninterpreted   = bundlecore.HasUninterpreted
+	uninterpretedKinds = bundlecore.UninterpretedKinds
+)

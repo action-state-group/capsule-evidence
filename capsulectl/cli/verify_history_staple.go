@@ -20,6 +20,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/ed25519strict"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/spf13/cobra"
 )
 
@@ -693,14 +694,6 @@ func verifyStapleExchanges(counterparty string, exchanges ...evidencerequest.Exc
 	return v.Verify(exchanges, evidencerequest.VerifyOptions{})
 }
 
-// errChecksNotRun is ErrPartial for a staple where nothing failed but some
-// checks could not run here (a key was not given): exit 3, with the checks
-// named for the report line.
-type errChecksNotRun struct{ checks []string }
-
-func (errChecksNotRun) Error() string          { return ErrPartial.Error() }
-func (e errChecksNotRun) Is(target error) bool { return target == ErrPartial }
-
 // stapleOutcome is the exit of a staple that is not ACCEPTED. A finding or a
 // FAIL property is a failure (ErrHistoryNotAccepted), as is a check whose
 // evidence the file lacks (NOT_PRESENT, listed as a finding), so its report
@@ -753,7 +746,7 @@ func stapleOutcome(r *FrameReport) error {
 		return ErrHistoryNotAccepted
 	}
 	if len(unfinished) > 0 {
-		return errChecksNotRun{checks: slices.Sorted(maps.Keys(unfinished))}
+		return bundlecore.ErrChecksNotRun{Checks: slices.Sorted(maps.Keys(unfinished))}
 	}
 	if unbound {
 		return ErrHistoryAnswersNoRequest
@@ -836,8 +829,8 @@ func StapleVerdict(raw []byte, counterpartyKeys, checkpointKeys []string) (Stapl
 		}
 	}
 	result := StapleResult{Report: best.report, Outcome: best.outcome, CounterpartyKey: bestKey, Derivations: best.derivations}
-	if notRun, ok := errors.AsType[errChecksNotRun](best.outcome); ok {
-		result.NotRun = notRun.checks
+	if notRun, ok := errors.AsType[bundlecore.ErrChecksNotRun](best.outcome); ok {
+		result.NotRun = notRun.Checks
 	}
 	return result, nil
 }

@@ -4,6 +4,9 @@ package cli
 
 import (
 	"bytes"
+
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -14,7 +17,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -41,9 +43,6 @@ import (
 // Presentations load only from the two built-in trusted roots, never from
 // roots CAPSULECTL_PLUGIN_ROOTS names: a presentation's code runs in every
 // page it is put in, so no environment variable may widen where it comes from.
-
-//go:embed assets/presentation/presentation-manifest-v0.json
-var presentationManifestSchema []byte
 
 // presentationFileLimit caps one presentation file.
 const presentationFileLimit = 1 << 20
@@ -126,34 +125,12 @@ type PresentationFile struct {
 }
 
 var (
-	presentationSchemasOnce sync.Once
-	presentationSchemas     map[string]*jsonschema.Schema
-	presentationSchemasErr  error
-	lowerHexDigest          = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	lowerHexDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
+// PresentationSchema is part of the bundle check.
 func PresentationSchema(def string) (*jsonschema.Schema, error) {
-	presentationSchemasOnce.Do(func() {
-		doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(presentationManifestSchema))
-		if err != nil {
-			presentationSchemasErr = err
-			return
-		}
-		const url = "https://agentactioncapsule.org/schemas/presentation-manifest-v0.json"
-		c := jsonschema.NewCompiler()
-		if err = c.AddResource(url, doc); err != nil {
-			presentationSchemasErr = err
-			return
-		}
-		presentationSchemas = map[string]*jsonschema.Schema{}
-		for name, ref := range map[string]string{"manifest": url, "wording": url + "#/$defs/WordingPack"} {
-			if presentationSchemas[name], err = c.Compile(ref); err != nil {
-				presentationSchemasErr = err
-				return
-			}
-		}
-	})
-	return presentationSchemas[def], presentationSchemasErr
+	return bundlecore.PresentationSchema(def)
 }
 
 // loadPresentations checks a plugin's presentations against its launcher's

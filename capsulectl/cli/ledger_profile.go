@@ -2,10 +2,6 @@
 
 package cli
 
-// The `ledger` profile reads a ledger: one CLL log and one artifact store of
-// the same name on one SQL database (capsule-evidence docs/ledger.md). It is read
-// only and goes through the two components' Go backends; no table is read here.
-
 import (
 	"bytes"
 	"context"
@@ -29,20 +25,35 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
+	// The `ledger` profile reads a ledger: one CLL log and one artifact store of
+	// the same name on one SQL database (capsule-evidence docs/ledger.md). It is read
+	// only and goes through the two components' Go backends; no table is read here.
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
+
 	aacenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
+
 	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+
 	artifactmysql "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
+
 	artifactpostgres "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
+
 	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+
 	cllmysql "github.com/action-state-group/checkpointed-local-log/go/store/mysql"
+
 	cllpostgres "github.com/action-state-group/checkpointed-local-log/go/store/postgres"
+
 	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
+
 	driver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -61,17 +72,7 @@ const (
 
 var ledgerNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
-// ledgerWords is a sentence of the built-in pack; a key it lacks is a defect
-// the tests catch.
-func ledgerWords(key string, values V) string {
-	sentence := BuiltinWording().Entries[key]
-	for name, value := range values {
-		sentence = strings.ReplaceAll(sentence, "{"+name+"}", fmt.Sprint(value))
-	}
-	return FirstNonEmpty(sentence, key)
-}
-
-func ledgerRefusal(key string) error { return InputError(ledgerWords(key, nil)) }
+func ledgerRefusal(key string) error { return InputError(bundlecore.LedgerWords(key, nil)) }
 
 // ledgerLocation is where a ledger profile's connection.database points.
 type ledgerLocation struct {
@@ -361,7 +362,7 @@ func (l readOnlyLog) EntryCount(ctx context.Context) (uint64, error) {
 func ledgerRecord(ctx context.Context, t *Target, id string) (artifact.Record, error) {
 	r, err := t.Artifacts.Get(ctx, id)
 	if errors.Is(err, artifact.ErrNotFound) {
-		return artifact.Record{}, fmt.Errorf("%w: %s", artifact.ErrCorrupt, ledgerWords("error.ledger.no_record", V{"id": id}))
+		return artifact.Record{}, fmt.Errorf("%w: %s", artifact.ErrCorrupt, bundlecore.LedgerWords("error.ledger.no_record", V{"id": id}))
 	}
 	return r, err
 }
@@ -374,7 +375,7 @@ func ledgerGet(ctx context.Context, t *Target, id string) (artifact.Record, erro
 	}
 	if _, err := t.Log.GetEntry(ctx, identity); err != nil {
 		if errors.Is(err, cll.ErrNotFound) {
-			return artifact.Record{}, InputError(ledgerWords("error.ledger.not_in_log", V{"id": id}))
+			return artifact.Record{}, InputError(bundlecore.LedgerWords("error.ledger.not_in_log", V{"id": id}))
 		}
 		return artifact.Record{}, err
 	}
@@ -519,11 +520,11 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 		}
 		switch {
 		case errors.Is(err, artifact.ErrUntrustedSigner):
-			v.unchecked = ledgerWords("finding.ledger.untrusted", nil)
+			v.unchecked = bundlecore.LedgerWords("finding.ledger.untrusted", nil)
 		case errors.Is(err, artifact.ErrKeyUnresolvable):
 			// Tested before ErrInvalid, which it also matches: a purged stored
 			// key says nothing against the signature.
-			v.unchecked = ledgerWords("finding.ledger.key_not_held", nil)
+			v.unchecked = bundlecore.LedgerWords("finding.ledger.key_not_held", nil)
 		case errors.Is(err, artifact.ErrInvalid), errors.Is(err, artifact.ErrCorrupt), errors.Is(err, artifact.ErrDigestMismatch), errors.Is(err, artifact.ErrUnsupported):
 			v.failed = err.Error()
 		case err != nil:
@@ -531,7 +532,7 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 		case r.Class == artifact.ClassEntry:
 			v = gradeEntry(r.Capsule, at.CapsuleID, cose...)
 			if v.failed == "" && v.unchecked == "" && len(keys)+len(cose) > 0 && unlistedDisclosureSigner(r.Capsule, keys) {
-				v.unchecked = ledgerWords("finding.ledger.untrusted", nil)
+				v.unchecked = bundlecore.LedgerWords("finding.ledger.untrusted", nil)
 			}
 			if v.checkpoint != nil && bytes.Equal(v.checkpoint, latest) {
 				stamped = true
@@ -574,7 +575,7 @@ func verifyLedger(c *cobra.Command, p Profile) (err error) {
 		found.read = append(found.read, v.capsule != nil)
 	}
 	if !stamped {
-		found.unchecked = append(found.unchecked, storeCheck{Sequence: covered, Check: "checkpoint_stamp", Reason: ledgerWords("finding.ledger.no_stamp", nil)})
+		found.unchecked = append(found.unchecked, storeCheck{Sequence: covered, Check: "checkpoint_stamp", Reason: bundlecore.LedgerWords("finding.ledger.no_stamp", nil)})
 	}
 	out := map[string]any{
 		"log_id": p.LogID, "entries": position,
@@ -652,10 +653,10 @@ func gradeEntry(line []byte, id string, cose ...cosekey.Key) lineVerdict {
 	// Opaque bytes, or a capsule whose signature is not one this verifier
 	// reads: neither is shown to have been changed.
 	if grade == nil {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.opaque", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.opaque", nil)}
 	}
 	if record["capsule_id"] != id {
-		return lineVerdict{failed: ledgerWords("finding.ledger.binding", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.binding", nil)}
 	}
 	return grade()
 }
@@ -696,15 +697,15 @@ func gradeDisclosure(record map[string]any, id string, cose []cosekey.Key) lineV
 		return lineVerdict{unchecked: err.Error()}
 	}
 	if BytesDigest(raw) != id {
-		return lineVerdict{failed: ledgerWords("finding.ledger.binding", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.binding", nil)}
 	}
 	envelope, _ := record["signature"].(string)
 	if envelope == "" {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.unsigned", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.unsigned", nil)}
 	}
 	signed, err := hex.DecodeString(envelope)
 	if err != nil {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.signature", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.signature", nil)}
 	}
 	// cose resolves an ML-DSA envelope, which names its key by thumbprint.
 	public := make([][]byte, len(cose))
@@ -712,13 +713,13 @@ func gradeDisclosure(record map[string]any, id string, cose []cosekey.Key) lineV
 		public[i] = key.Pub
 	}
 	if _, err := emit.VerifyEnvelopeWithKeys(id, signed, public...); err != nil {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.signature", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.signature", nil)}
 	}
 	// The digest does not cover key_id, so it is held to the envelope's kid:
 	// the key itself for Ed25519, its thumbprint for ML-DSA.
 	carried, _ := record["key_id"].(string)
 	if key, err := hex.DecodeString(carried); err != nil || !bytes.Equal(key, aacenvelope.ProtectedKID(signed)) {
-		return lineVerdict{failed: ledgerWords("finding.ledger.key", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.key", nil)}
 	}
 	return lineVerdict{}
 }
@@ -766,39 +767,39 @@ func gradeStamp(line []byte, id string) lineVerdict {
 	m := members(line)
 	body := m["checkpoint"]
 	if len(body) == 0 {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.opaque", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.opaque", nil)}
 	}
 	// The binding first: nothing in the statement's field hides a body that
 	// is not the leaf's.
 	if digest, err := pythonDigest(body); err != nil {
 		return lineVerdict{unchecked: err.Error()}
 	} else if digest != id {
-		return lineVerdict{failed: ledgerWords("finding.ledger.binding", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.binding", nil)}
 	}
 	cose, ok := exactMember[string](m, "checkpoint_cose")
 	if !ok && m["checkpoint_cose"] != nil {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.opaque", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.opaque", nil)}
 	}
 	if cose == "" {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.no_statement", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.no_statement", nil)}
 	}
 	statement, err := hex.DecodeString(cose)
 	if err != nil {
-		return lineVerdict{failed: ledgerWords("finding.ledger.statement", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.statement", nil)}
 	}
 	signed, err := checkpoint.ParseRecord(statement)
 	if err != nil {
-		return lineVerdict{failed: ledgerWords("finding.ledger.statement", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.statement", nil)}
 	}
 	if signed.Alg != int64(-8) {
 		// An ML-DSA statement names its key by thumbprint only.
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.statement_key", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.statement_key", nil)}
 	}
 	if err := signed.VerifySignature(); err != nil {
-		return lineVerdict{failed: ledgerWords("finding.ledger.statement", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.statement", nil)}
 	}
 	if !saysWhatWasSigned(body, signed) {
-		return lineVerdict{failed: ledgerWords("finding.ledger.statement_claims", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.statement_claims", nil)}
 	}
 	return lineVerdict{checkpoint: statement}
 }
@@ -850,13 +851,13 @@ func gradeBackfill(line []byte, id string) lineVerdict {
 		ok = ok && has
 	}
 	if _, err := hex.DecodeString(stamp); !ok || err != nil || len(stamp) != 64 || stamp != strings.ToLower(stamp) {
-		return lineVerdict{unchecked: ledgerWords("finding.ledger.opaque", nil)}
+		return lineVerdict{unchecked: bundlecore.LedgerWords("finding.ledger.opaque", nil)}
 	}
 	body := `{"checkpoint_entry_digest":"` + stamp + `","witness":` + string(m["witness"]) + `}`
 	if digest, err := pythonDigest([]byte(body)); err != nil {
 		return lineVerdict{unchecked: err.Error()}
 	} else if digest != id {
-		return lineVerdict{failed: ledgerWords("finding.ledger.binding", nil)}
+		return lineVerdict{failed: bundlecore.LedgerWords("finding.ledger.binding", nil)}
 	}
 	return lineVerdict{}
 }

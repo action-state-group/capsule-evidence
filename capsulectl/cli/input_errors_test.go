@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,9 +47,9 @@ func TestInputErrorsNameTheProblem(t *testing.T) {
 			assert.Equal(t, 2, ExitCode(err))
 			msg := SafeError(err)
 			assert.NotEqual(t, ErrInput.Error(), msg, "the refusal must name the field, flag or file at fault")
-			var hint *hintError
+			var hint *bundlecore.HintError
 			require.True(t, errors.As(err, &hint), "the refusal is a hint: %s", msg)
-			assert.Equal(t, hint.message, msg, "the hint is shown alone, with no class before it")
+			assert.Equal(t, hint.Message, msg, "the hint is shown alone, with no class before it")
 		})
 	}
 	t.Run("JSON input", func(t *testing.T) { jsonInputErrorCases(t, p) })
@@ -77,8 +79,7 @@ var shownTypes = map[string]bool{"InputFileError": true, "schemaLoadError": true
 // function listed in joinAllowed; and every inputError reason must be a real
 // sentence, not a bare word.
 func TestNoGenericInputErrors(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
+	files := sourceFiles(t)
 	fset := token.NewFileSet()
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
@@ -289,4 +290,29 @@ func TestSealRefusalNamesTheField(t *testing.T) {
 	msg := SafeError(err)
 	assert.Contains(t, msg, "emit rejected sealing input: decide action requires a disposition")
 	assert.Contains(t, msg, "fix that field in the capsule-seal-request/v1 request (--request)")
+}
+
+// sourceFiles is this package's source and that of the bundle check it forwards to.
+func sourceFiles(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	require.NoError(t, err)
+	core, err := filepath.Glob("../internal/bundlecore/*.go")
+	require.NoError(t, err)
+	require.NotEmpty(t, core)
+	return append(files, core...)
+}
+
+// An error value shows nothing of its fields to an encoder.
+func TestErrorsMarshalEmpty(t *testing.T) {
+	for _, err := range []error{
+		Hint(ErrConflict, "a message"),
+		&bundlecore.SummaryError{Err: ErrInput},
+		&bundlecore.ErrNoHistory{Since: "2026-01-01T00:00:00Z"},
+		&bundlecore.ErrChecksNotRun{Checks: []string{"a check"}},
+	} {
+		out, marshalErr := json.Marshal(err)
+		require.NoError(t, marshalErr)
+		assert.Equal(t, "{}", string(out))
+	}
 }

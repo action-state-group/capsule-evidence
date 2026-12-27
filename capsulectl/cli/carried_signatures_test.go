@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/stretchr/testify/assert"
@@ -46,9 +48,9 @@ func TestCarriedSignatureChecksMatchAACVectors(t *testing.T) {
 			require.NoError(t, err)
 			var state, profile string
 			if c.Kind == "refusal" {
-				state, profile = verifyRefusalSignature(object), refusalProfile(object)
+				state, profile = bundlecore.VerifyRefusalSignature(object), bundlecore.RefusalProfile(object)
 			} else {
-				state, profile = verifyResponseSignature(object), responseProfile(object)
+				state, profile = bundlecore.VerifyResponseSignature(object), bundlecore.ResponseProfile(object)
 			}
 			assert.Equal(t, c.Expect.State, state)
 			want := ""
@@ -87,7 +89,7 @@ func TestStrictForgeriesVerifyUnderPlainEd25519(t *testing.T) {
 		switch {
 		case c.Kind == "response":
 			input, err = ArtifactResponseSigningBody(c.Object["request_digest"].(string), c.Object["anchor"].(string), c.Object["artifact_kind"].(string), c.Object["artifact_digest"].(string), c.Object["issued_at"].(string))
-		case refusalProfile(c.Object) == ThreeMemberRefusalProfile:
+		case bundlecore.RefusalProfile(c.Object) == ThreeMemberRefusalProfile:
 			input, err = canonical.JCS(map[string]interface{}{"issued_at": c.Object["issued_at"], "reason": c.Object["reason"], "request_digest": c.Object["request_digest"]})
 		default:
 			sigMember = "signature"

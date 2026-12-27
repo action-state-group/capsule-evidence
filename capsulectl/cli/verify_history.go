@@ -4,27 +4,21 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/personalhistory"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/spf13/cobra"
 )
 
-// ErrHistoryNotAccepted is the exit of `verify --history` when a History
-// fails: an envelope or History property is FAIL, an answer is not
-// accepted under PH §6.1, or no reply names a holder key.
-var ErrHistoryNotAccepted = errors.New("history not accepted")
+// ErrHistoryNotAccepted is part of the bundle check.
+var ErrHistoryNotAccepted = bundlecore.ErrHistoryNotAccepted
 
-// ErrHistoryAnswersNoRequest is the exit of `verify --history` on a stapled
-// card that checks out but answers no request of the reader's: nothing
-// failed, and request_binding is NOT_PRESENT because a commitment staples the
-// reply octets only. It is an ErrPartial (exit 3, "nothing failed, but
-// something is left"), not a failure, though the verdict stays NOT_ACCEPTED.
-var ErrHistoryAnswersNoRequest = errors.Join(ErrPartial, errors.New("history answers no request"))
+// ErrHistoryAnswersNoRequest is part of the bundle check.
+var ErrHistoryAnswersNoRequest = bundlecore.ErrHistoryAnswersNoRequest
 
 // historyNotEstablished is what a History at the Basic level never
 // establishes, shown before any count (PH §5, §6.3 item 1).

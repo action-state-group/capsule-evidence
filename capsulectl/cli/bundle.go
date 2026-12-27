@@ -22,6 +22,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
@@ -34,7 +36,8 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const DefaultBundleURL = "https://verify.agentactioncapsule.org/bundle"
+// DefaultBundleURL: a program imports capsulectl/bundlecheck, the import for checking a bundle.
+const DefaultBundleURL = bundlecore.DefaultBundleURL
 
 type BundleArtifacts interface {
 	Get(context.Context, string) (artifact.Record, error)

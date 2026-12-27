@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 )
@@ -247,8 +248,8 @@ func (h userRootHeal) explain(c *cobra.Command, err error) error {
 	if len(notes) == 0 {
 		return err
 	}
-	if hint, ok := errors.AsType[*hintError](err); ok {
-		return Hint(hint.class, hint.message+"; "+strings.Join(notes, "; "))
+	if hint, ok := errors.AsType[*bundlecore.HintError](err); ok {
+		return Hint(hint.Class, hint.Message+"; "+strings.Join(notes, "; "))
 	}
 	fmt.Fprintln(c.ErrOrStderr(), "capsulectl: "+strings.Join(notes, "; "))
 	return err
