@@ -6,6 +6,43 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Fixed (go/store and Rust store): an answer to an older-version request is not recorded as failed
+
+A book can hold a request it sent under `evidence-interop/0`, `/1` or `/2` (a request naming no profile is `/0`). Recording its answer checked it as `/3` and recorded `artifact_verification_failed`, the request's one outcome, for good. `RecordResponse` and `record_response` now refuse it by the version's name before the reply is read, and nothing is recorded; keep the reply file, the call keeps no copy. capsulectl v0.1.27 reads answers under `/0` and `/1`; no release reads `/2`. Outcomes already recorded as failed stay as they are, with the reply's octets, so a release that reads that version can still check them. ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245))
+
+### Changed (capsulectl): a failed `plugin install --release` says what failed and whether to run it again
+
+The message now names the step (the download, the attestation check, the Sigstore trusted root, a plugin's start-up check, writing the files) and the cause, such as a timeout or a server's status. After a failed download, or a start-up check that timed out, it says that it is safe to run the same command again; after anything else, that the answer stays the same until the named cause changes. A fault while writing the files is no longer reported as "operation failed ... (sensitive details suppressed)". A failed install still changes no plugin, except when an old file cannot be put back, or a new one removed: then the message says that the install stopped halfway, and names the folder of the old files or the new file.
+
+**If a script runs `plugin install --release` and tests for exit code 8 or 2, update it:** two failures now exit 1. A Sigstore trusted root that could not be downloaded no longer reads as a refusal: exit 1 in place of 8, with `error_class` `no_answer` and `retryable` true. A plugin that gives no answer in time at its start-up check no longer reads as invalid input: exit 1 in place of 2, with `error_class` `operation_failed` and `retryable` true. ([#1275](https://github.com/action-state-group/capsule-evidence/issues/1275))
+
+### Fixed (capsulectl): a plugin that starts slowly on a busy computer is no longer refused
+
+`capsulectl` gave a plugin 3 seconds to answer its start-up check and then refused it, also when nothing was wrong with it. It now waits up to 15 seconds. A plugin that never answers is still stopped. A command that needs it, `plugin install` included, then fails with a message that says that the plugin gave no answer in time, that the computer may be busy and to try again, and with `retryable` true; the message no longer says `signal: killed`. `plugin ls` still succeeds and lists the plugin under `refused` with that reason.
+
+The plugins of one folder are now asked at the same time, in `plugin ls` and when a history card is verified, so several that hang cost one wait. `plugin ls` starts each plugin once, no longer twice. ([#1279](https://github.com/action-state-group/capsule-evidence/issues/1279))
+
+### Fixed (capsulectl): the help says that an answer under another key is noted
+
+The help of `request --responder-key` and the capsulectl skill said such an answer is not recorded. Since 0.1.28 the log notes once that one arrived; the request stays open, as before. ([#1160](https://github.com/action-state-group/capsule-evidence/issues/1160))
+
+### Fixed (python-store): older-format checkpoints are read, and an older-version answer is not recorded as failed
+
+- A checkpoint in the draft -01 claims form, which a log in the older format writes, is read by
+  checkpointed-local-log's named read where the installed release has one. A release that refuses
+  that form by default no longer makes the store refuse its own older-format checkpoints
+  ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356)).
+- `record_response` refuses, before the reply is read, an answer to a request recorded under a
+  version other than `evidence-interop/3` (a request naming none is `evidence-interop/0`) and
+  writes nothing, so a valid older answer is no longer recorded as failed
+  ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245)). Answers already
+  recorded as failed stay; the record keeps the reply's octets. A refused call keeps no copy, so
+  keep the file.
+
+### Fixed (capsulectl): `bundle` and `disclose` say why an unlisted ML-DSA signature stops them
+
+For a record signed under an ML-DSA key the profile does not list, both printed only "operation failed". They now say the signature's key was not resolved and name the command that adds it, and exit 3 (not checked) instead of 1. Nothing is written or recorded, as before. ([#1358](https://github.com/action-state-group/capsule-evidence/issues/1358))
+
 ### Fixed (Python and Rust store): an empty `profile`
 
 A request whose `profile` is the empty string is no longer told that it names no profile. It gets the detail any unsupported identifier gets; on a book on an older log, only the older-log detail. Only the unsigned `detail` text changes. (#1313)
