@@ -48,7 +48,6 @@ from pathlib import Path
 import cbor2
 from agent_action_capsule.witness import checkpoint_digest
 from capsule_evidence.artifact.sqlite import SqliteArtifactStore
-from cll.checkpoint.cose_wire import verify_checkpoint_cose_offline
 from cll.log import AppendInput
 
 from capsule_evidence_store import (CITES, MEDIA_TYPE_JSON, RECORD_TYPE_REPLY_UNVERIFIED_CLOSE, Correlation, Entry, Link,
@@ -59,6 +58,7 @@ from capsule_evidence_store.cadence import (CadenceConfig, CadenceTick, LegacyCa
                                   WITNESS_VERIFIED)
 from capsule_evidence_store.errors import InvalidError, NotFoundError
 from capsule_evidence_store.shelf import JOURNAL_LOG_ID, SHELF_VERSION_FACTS, Shelf
+from capsule_evidence_store._cll import verify_checkpoint
 from capsule_evidence_store.shelf_handover import Handover, verify_handover
 from capsule_evidence_store.signer import Ed25519Signer
 from capsule_evidence_store.subject import SubjectRootStatement
@@ -157,7 +157,7 @@ def mint_receipt(statement: bytes, iat: int | None = None, key: Ed25519Signer = 
     time, the iat (6) of the protected CWT claims (15), as Go's
     shelfscript.MintReceiptAt puts it; none when ``None``. ``key`` and
     ``url`` make another witness's receipt."""
-    decoded = verify_checkpoint_cose_offline(statement).decoded
+    decoded = verify_checkpoint(statement).decoded
     signed = {name: getattr(decoded, name) for name in
               ("log_id", "mmr_size", "root", "key_id", "timestamp", "prev_size", "prev_root")}
     entry = hashlib.sha256(bytes.fromhex(checkpoint_digest(signed))).digest()
