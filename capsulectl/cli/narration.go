@@ -783,9 +783,9 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			}
 		}
 		switch {
-		case say == "":
 		case deal:
-			say = dealSay(w, result, kinds, key, say)
+			say = dealSay(w, result, kinds, key, vals, say)
+		case say == "":
 		case len(kinds) > 0:
 			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
 				say += " " + more
@@ -805,7 +805,9 @@ const dealVerify = "capsulectl deal verify --bundle <file>"
 // dealSay is the line for a deal file: what was not checked and the command
 // that checks it come first, and "unchanged" speaks only for the records the
 // file lists. Any other line, a failure's included, stays first.
-func dealSay(w Wording, result map[string]any, kinds []string, key, say string) string {
+func dealSay(w Wording, result map[string]any, kinds []string, key string, vals V, say string) string {
+	// A pack that cannot word the outcome must not take the rest with it.
+	say = cmp.Or(say, BuiltinWording().Line(key, vals))
 	notRead := V{"parts": strconv.Itoa(len(kinds)), "kinds": strings.Join(kinds, ", ")}
 	notReadKey := "say.verify.deal_not_read"
 	if len(kinds) == 1 {
