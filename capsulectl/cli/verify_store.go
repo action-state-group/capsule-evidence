@@ -48,6 +48,9 @@ type errStoreFailure struct {
 	// record failed for its producer's key alone, and compared says each was
 	// read in full and matched.
 	mismatch, signerOnly, compared bool
+	// unlisted: what failed is only signatures under an ML-DSA key the profile
+	// does not list, which were not checked.
+	unlisted bool
 }
 
 func (e errStoreFailure) Unwrap() error { return e.error }
@@ -368,13 +371,14 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			found.compared = compared && ran
 			found.mismatch, found.signerOnly = mismatch, !mismatch
 		}
+		found.unlisted = !found.mismatch && slices.ContainsFunc(failed, func(f storeCheck) bool { return f.Check == "record" && unverified[f.Sequence] })
 		early := func(f storeCheck) bool { return f.Sequence <= covered }
 		if held == partCheckpoint && len(failed) > 0 && !slices.ContainsFunc(failed, early) {
 			out["checkpoint"] = lateCheckpoint
 		}
 	}
 	err = reportStore(c, out, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0, settle: settle})
-	if err != nil && (found.mismatch || found.signerOnly) {
+	if err != nil && (found.mismatch || found.signerOnly || found.unlisted) {
 		found.error = err
 		return found
 	}

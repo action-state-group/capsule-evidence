@@ -382,8 +382,7 @@ func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
 	require.NoError(t, err)
 	v, err := verifyProfileStore(t)
 	require.Error(t, err)
-	assert.NotContains(t, v["say"], "signed by a key this profile does not trust")
-	assert.NotContains(t, v["say"], "also does not match")
+	assert.Equal(t, "Not checked: this record is signed with a key your profile does not list (ML-DSA).", v["say"])
 	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
 
 	damageCheckpoint(t, d)
