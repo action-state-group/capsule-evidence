@@ -5,10 +5,12 @@ package cli
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -455,4 +457,33 @@ func TestDiscloseWithholdPayloadFlag(t *testing.T) {
 	out, err = disclose("--payloads", "selected", "--out", plain)
 	require.NoError(t, err, out)
 	assert.Equal(t, verdict(plain), verdict(path))
+}
+
+// A record under an ML-DSA key the profile does not list cannot be read into a
+// bundle: the refusal says why and what to do, not a bare failure
+// (capsule-evidence#1358).
+func TestDiscloseUnlistedMLDSAKeySaysWhy(t *testing.T) {
+	extensions := bundleExtensions
+	t.Cleanup(func() { bundleExtensions = extensions })
+	bundleExtensions = append(slices.Clone(extensions), BundleExtension{Page: func(map[string]interface{}, string) ([]byte, error) { return []byte("<html>"), nil }})
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	signUnlisted(t, id)
+	d.checkpoint()
+	out, html := filepath.Join(d.dir, "d.json"), filepath.Join(d.dir, "d.html")
+	_, err := invoke(t, "", "disclose", "--profile", "rep", "--root", id, "--out", out, "--html", html)
+	require.ErrorIs(t, err, ErrPartial)
+	assert.Contains(t, err.Error(), "nothing written: "+causeUnresolvedKey)
+	assert.Contains(t, err.Error(), "--profile rep --trusted-cose-key")
+	assert.NoFileExists(t, out)
+	assert.NoFileExists(t, html)
+	// The flag replaces the list: with a key already listed, say to repeat it.
+	assert.NotContains(t, err.Error(), "sets the whole list")
+	other, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	identity, err := emit.NewMLDSA65SigningIdentity(other)
+	require.NoError(t, err)
+	d.run("profile", "update", "--profile", "rep", "--trusted-cose-key", coseKey(t, "mldsa65", hex.EncodeToString(identity.PublicKey())))
+	_, err = invoke(t, "", "disclose", "--profile", "rep", "--root", id, "--out", out, "--html", html)
+	assert.ErrorContains(t, err, "(the flag sets the whole list: repeat it for each key already listed)")
 }
