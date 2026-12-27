@@ -609,4 +609,6 @@ func TestLedgerVerifySaysThisLog(t *testing.T) {
 	require.NoError(t, db.Close())
 	_, v, all := verifyLed(t)
 	assert.Equal(t, "This log was changed after it was locked.", v["say"], all)
+	out, _ := invoke(t, "", "verify", "--profile", "led", "--bundle", "")
+	assert.Contains(t, out, `"say":"This log was changed after it was locked."`)
 }

@@ -785,7 +785,13 @@ func storeVerify(c *cobra.Command) bool {
 	if c == nil || c.Flags().Lookup("bundle") == nil {
 		return false
 	}
-	return !c.Flags().Changed("bundle") && !c.Flags().Changed("capsule") && !c.Flags().Changed("history")
+	// By value, as verify dispatches: --bundle="" verifies the store.
+	for _, name := range []string{"bundle", "capsule", "history"} {
+		if file, _ := c.Flags().GetString(name); file != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // verifyKey is the report line verify speaks for this outcome, and its values.
