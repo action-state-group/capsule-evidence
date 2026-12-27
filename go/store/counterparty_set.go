@@ -37,6 +37,10 @@ type CounterpartySet struct {
 	RecordMLDSA65 bool
 }
 
+// ShelfPath is the store's SQLite file, which [CounterpartySet.Shelf] opens:
+// a host that keeps tables of its own in it opens it too.
+func (c Counterparty) ShelfPath() string { return filepath.Join(c.Dir, counterpartyShelfFile) }
+
 // CounterpartyStore is an open store of a set: its shelf, under its keys.
 // Release it, and not the shelf, when done.
 type CounterpartyStore struct {
@@ -243,7 +247,7 @@ func (s *CounterpartySet) open(ctx context.Context, c Counterparty, config Count
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(c.Dir, counterpartyShelfFile)
+	path := c.ShelfPath()
 	unlock, err := lockWriter(ctx, path+".lock")
 	if err != nil {
 		return nil, err
