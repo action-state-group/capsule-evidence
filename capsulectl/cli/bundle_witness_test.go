@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -633,11 +635,11 @@ func TestVerifyBundleFailsANonCanonicalReceiptWithoutARow(t *testing.T) {
 // with no verified statement, or no receipts, nothing is checked.
 func TestReceiptsClaimIsAACsVerifyReceipts(t *testing.T) {
 	entries := []interface{}{map[string]interface{}{"ts_url": testWitness, "entry_hash": "ab", "receipt_b64": "AA==", "leaf_index": 0, "tree_size": 1}}
-	claim, receipts := receiptsClaim(entries, nil, nil)
+	claim, receipts := bundlecore.ReceiptsClaim(entries, nil, nil)
 	assert.Equal(t, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"checkpoint_unverified"}}, claim)
 	assert.Empty(t, receipts)
 
-	claim, receipts = receiptsClaim(nil, nil, nil)
+	claim, receipts = bundlecore.ReceiptsClaim(nil, nil, nil)
 	assert.Equal(t, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"witness_receipt_absent"}}, claim)
 	assert.Empty(t, receipts)
 }
@@ -659,11 +661,11 @@ func TestReceiptsClaimFailsANonCanonicalReceiptWithoutADirectory(t *testing.T) {
 	entry := witnessEntry(value)
 	encoded := entry["receipt_b64"].(string)
 
-	claim, _ := receiptsClaim([]interface{}{entry}, statement, nil)
+	claim, _ := bundlecore.ReceiptsClaim([]interface{}{entry}, statement, nil)
 	assert.Equal(t, aacbundle.ClaimResult{Status: "withheld", Findings: []string{"witness_unverified:" + testWitness}}, claim, "a canonical receipt with no directory is only not checked")
 
 	entry["receipt_b64"] = encoded[:16] + "\n" + encoded[16:]
-	claim, receipts := receiptsClaim([]interface{}{entry}, statement, nil)
+	claim, receipts := bundlecore.ReceiptsClaim([]interface{}{entry}, statement, nil)
 	assert.Equal(t, aacbundle.ClaimResult{Status: "fail", Findings: []string{"witness_receipt_malformed:0"}}, claim)
 	assert.Empty(t, receipts)
 }
@@ -764,7 +766,7 @@ func TestReceiptsClaimReportsTheRegistrationTimeOfACadenceReceipt(t *testing.T) 
 	directory, err := LoadWitnessDirectory(writeDirectory(t, rawKeyRow(testWitness, public)))
 	require.NoError(t, err)
 
-	claim, receipts := receiptsClaim([]interface{}{witnessEntry(value)}, statement, &directory)
+	claim, receipts := bundlecore.ReceiptsClaim([]interface{}{witnessEntry(value)}, statement, &directory)
 	assert.Equal(t, "pass", claim.Status)
 	require.Len(t, receipts, 1)
 	require.NotNil(t, receipts[0]["registration_time"])
@@ -773,5 +775,5 @@ func TestReceiptsClaimReportsTheRegistrationTimeOfACadenceReceipt(t *testing.T) 
 
 func TestRegistrationTimeTextNamesARekorEntryWithoutIatApart(t *testing.T) {
 	reason := witness.ReasonBindingWithoutIat
-	assert.Equal(t, "Rekor entry: time not reported (binding_without_iat)", registrationTimeText(witness.ReceiptResult{RegistrationTimeReason: &reason}))
+	assert.Equal(t, "Rekor entry: time not reported (binding_without_iat)", bundlecore.RegistrationTimeText(witness.ReceiptResult{RegistrationTimeReason: &reason}))
 }

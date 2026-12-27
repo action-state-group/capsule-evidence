@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/theupdateframework/go-tuf/v2/metadata"
 )
@@ -173,7 +174,7 @@ func explainReleaseInstall(home string, err error) error {
 	var lost *notPutBack
 	var left *notTakenOut
 	var start *startUpError
-	var hint *hintError
+	var hint *bundlecore.HintError
 	switch {
 	case err == nil:
 		return nil
@@ -186,9 +187,9 @@ func explainReleaseInstall(home string, err error) error {
 	case errors.As(err, &hint):
 		switch {
 		case errors.Is(err, ErrNoAnswer):
-			return Hint(hint.class, hint.message+again)
+			return Hint(hint.Class, hint.Message+again)
 		case errors.Is(err, ErrRefused):
-			return Hint(hint.class, short(hint.message)+same)
+			return Hint(hint.Class, short(hint.Message)+same)
 		}
 		return err // an input or a conflict says what to change
 	}
@@ -201,9 +202,9 @@ func startUpFault(launcher string, err error) error {
 	if errors.Is(err, errStartUpTimeout) {
 		return &startUpError{installFault{"the start-up check did not finish", errStartUpTimeout}, "not installed: " + launcher + " " + errStartUpTimeout.Error()}
 	}
-	var hint *hintError
+	var hint *bundlecore.HintError
 	if errors.As(err, &hint) && errors.Is(err, ErrInput) {
-		return &startUpError{hint.class, launcher + ": " + hint.message}
+		return &startUpError{hint.Class, launcher + ": " + hint.Message}
 	}
 	return err
 }

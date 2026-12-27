@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/veraison/go-cose"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
@@ -319,7 +320,7 @@ func TestVerifyBundleCheckpointIsAACStrict(t *testing.T) {
 			delete(b["checkpoint"].(map[string]interface{}), "log_id")
 		}),
 	} {
-		strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundleOptions})
+		strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundlecore.CoreBundleOptions})
 		result, err := verifyBundleOutput(t, writeBundle(t, value))
 		cp := result["checkpoint"].(map[string]interface{})
 		assert.Equal(t, strict.Claim("checkpoint").Status, cp["status"], name)
@@ -408,7 +409,7 @@ func TestVerifyBundleProducerSignaturesAreAACStrict(t *testing.T) {
 		require.NoError(t, err)
 		value, err := DecodeBundleJSON(raw)
 		require.NoError(t, err)
-		strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundleOptions})
+		strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundlecore.CoreBundleOptions})
 		want := map[string]interface{}{}
 		for _, r := range strict.Records {
 			want[r.CapsuleID] = r.Signature
@@ -467,7 +468,7 @@ func TestVerifyBundleCarriedCapsuleIDEditFailsIdentityNotSignature(t *testing.T)
 // refusal as its producer-signature claim.
 func TestSignaturesClaimCarriesAStrictRefusal(t *testing.T) {
 	strict := aacbundle.VerifyStrict(map[string]interface{}{"bundle_kind": "evidence-bundle/v1"}, aacbundle.StrictOptions{})
-	claim, states := signaturesClaim(strict)
+	claim, states := bundlecore.SignaturesClaim(strict)
 	assert.Equal(t, aacbundle.ClaimResult{Status: "fail", Findings: []string{"not_an_evidence_bundle_v2"}}, claim)
 	assert.Empty(t, states)
 }
@@ -773,14 +774,14 @@ func TestVerifyBundleReadsAProducerSelectedBundleAsIncomplete(t *testing.T) {
 	assert.Equal(t, "pass", status(result, "per_record_membership"))
 	assert.Equal(t, "pass", status(result, "checkpoint"))
 
-	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundleOptions})
+	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundlecore.CoreBundleOptions})
 	assert.Equal(t, strict.Verdict, result["verdict"], "the same verdict as AAC strict")
 
 	tampered := selectedBundle(t, func(b map[string]interface{}) { tamperInclusionProof(t, b) })
 	result, err = verifyBundleOutput(t, writeBundle(t, tampered))
 	assert.ErrorIs(t, err, ErrBundleInvalid)
 	assert.Equal(t, "fail", status(result, "per_record_membership"))
-	assert.Equal(t, aacbundle.VerdictInvalid, aacbundle.VerifyStrict(tampered, aacbundle.StrictOptions{Options: bundleOptions}).Verdict)
+	assert.Equal(t, aacbundle.VerdictInvalid, aacbundle.VerifyStrict(tampered, aacbundle.StrictOptions{Options: bundlecore.CoreBundleOptions}).Verdict)
 }
 
 // AAC strict checks a producer-selected bundle's proofs only against a
@@ -797,7 +798,7 @@ func TestVerifyBundleProducerSelectedNeedsTheCheckpointLogID(t *testing.T) {
 	assert.ErrorIs(t, err, ErrBundleInvalid)
 	assert.Equal(t, "fail", status(result, "checkpoint"))
 	assert.Contains(t, result["checkpoint"].(map[string]interface{})["findings"], "checkpoint_field_missing:log_id")
-	assert.Equal(t, aacbundle.VerdictInvalid, aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundleOptions}).Verdict)
+	assert.Equal(t, aacbundle.VerdictInvalid, aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: bundlecore.CoreBundleOptions}).Verdict)
 }
 
 // Without the selection extension a certificate missing its range is
@@ -822,12 +823,12 @@ func TestCategoryCoverageClaim(t *testing.T) {
 		{Name: "category_coverage_form", Value: aacbundle.CoverageFail},
 		{Name: "category_coverage_request", Value: aacbundle.CoverageNotChecked},
 	}
-	_, absent := categoryCoverageClaim(aacbundle.StrictResult{Verdict: aacbundle.VerdictInvalid})
+	_, absent := bundlecore.CategoryCoverageClaim(aacbundle.StrictResult{Verdict: aacbundle.VerdictInvalid})
 	assert.Equal(t, "pass", absent.Status)
-	printed, _ := categoryCoverageClaim(aacbundle.StrictResult{Verdict: aacbundle.VerdictInvalid})
+	printed, _ := bundlecore.CategoryCoverageClaim(aacbundle.StrictResult{Verdict: aacbundle.VerdictInvalid})
 	assert.Nil(t, printed)
 
-	printed, got := categoryCoverageClaim(aacbundle.StrictResult{CategoryCoverage: failed, Verdict: aacbundle.VerdictInvalid})
+	printed, got := bundlecore.CategoryCoverageClaim(aacbundle.StrictResult{CategoryCoverage: failed, Verdict: aacbundle.VerdictInvalid})
 	assert.Equal(t, map[string]string{"category_coverage_form": "FAIL", "category_coverage_request": "NOT_CHECKED"}, printed)
 	assert.Equal(t, "fail", got.Status)
 	assert.Equal(t, []string{"category_coverage_form is FAIL"}, got.Findings)
@@ -839,7 +840,7 @@ func TestCategoryCoverageClaim(t *testing.T) {
 		"no FAIL": {Verdict: aacbundle.VerdictInvalid, CategoryCoverage: []aacbundle.CategoryProperty{
 			{Name: "category_coverage_form", Value: aacbundle.CoveragePass}}},
 	} {
-		_, got := categoryCoverageClaim(strict)
+		_, got := bundlecore.CategoryCoverageClaim(strict)
 		assert.Equal(t, "pass", got.Status, name)
 	}
 
@@ -851,7 +852,7 @@ func TestCategoryCoverageClaim(t *testing.T) {
 		"a witness failed": {CategoryCoverage: failed, Verdict: aacbundle.VerdictInvalid,
 			Witnesses: &aacbundle.ClaimResult{Status: "fail"}},
 	} {
-		_, got := categoryCoverageClaim(strict)
+		_, got := bundlecore.CategoryCoverageClaim(strict)
 		assert.Equal(t, "fail", got.Status, name)
 	}
 }
@@ -975,7 +976,7 @@ func TestVerifyBundleNamesAReceiptOfAKindTheFormatDoesNotAllow(t *testing.T) {
 	require.NoError(t, err)
 	for reader, want := range map[*aacbundle.ClaimResult]bool{nil: true, &same: false} {
 		var alone bool
-		bundleAssessment(value, &assessEnv{directory: &rows, newReader: func() ExtensionReader {
+		bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{Directory: &rows, NewReader: func() ExtensionReader {
 			return &fakeReader{name: "r", witness: reader}
 		}}, &alone)
 		assert.Equal(t, want, alone, "reader claim %v", reader)
@@ -1014,12 +1015,12 @@ func TestOnlyReceiptKindRefusesOtherFailures(t *testing.T) {
 	row := func(binding, reason string) []map[string]any {
 		return []map[string]any{{"status": witness.StatusFail, "binding": binding, "reason": reason}}
 	}
-	assert.True(t, onlyReceiptKind(nil, row("cll", alg)))
-	assert.True(t, onlyReceiptKind(nil, row("scrapi", "receipt does not verify for this checkpoint under the pinned key: "+alg)))
-	assert.False(t, onlyReceiptKind([]string{"witness_receipt_malformed:1"}, row("cll", alg)))
-	assert.False(t, onlyReceiptKind(nil, row("rekor", alg)))
-	assert.False(t, onlyReceiptKind(nil, row("cll", `unsupported entry kind "receipt alg is not "`)))
-	assert.False(t, onlyReceiptKind(nil, nil))
+	assert.True(t, bundlecore.OnlyReceiptKind(nil, row("cll", alg)))
+	assert.True(t, bundlecore.OnlyReceiptKind(nil, row("scrapi", "receipt does not verify for this checkpoint under the pinned key: "+alg)))
+	assert.False(t, bundlecore.OnlyReceiptKind([]string{"witness_receipt_malformed:1"}, row("cll", alg)))
+	assert.False(t, bundlecore.OnlyReceiptKind(nil, row("rekor", alg)))
+	assert.False(t, bundlecore.OnlyReceiptKind(nil, row("cll", `unsupported entry kind "receipt alg is not "`)))
+	assert.False(t, bundlecore.OnlyReceiptKind(nil, nil))
 }
 
 // TestVerifyBundleReadsTheEarlierFormCheckpoint: the same bundle as

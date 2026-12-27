@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -121,14 +123,14 @@ func TestARepeatedRecordIsNeverTrustedOnACarriedKey(t *testing.T) {
 		"caller first": {caller, carried},
 		"bundle first": {carried, caller},
 	} {
-		env := &assessEnv{}
-		signers := env.noteKeySources(value, aacbundle.StrictResult{Records: records})
-		assert.Equal(t, recordSigner{KeySource: aacbundle.KeyFromBundle, ProducerTrust: "not_performed: no trusted key"}, signers["id"], name)
-		assert.Len(t, env.untrusted, 2, name)
+		env := &bundlecore.AssessEnv{}
+		signers := env.NoteKeySources(value, aacbundle.StrictResult{Records: records})
+		assert.Equal(t, bundlecore.RecordSigner{KeySource: aacbundle.KeyFromBundle, ProducerTrust: "not_performed: no trusted key"}, signers["id"], name)
+		assert.Len(t, env.Untrusted, 2, name)
 		// A sibling verified under the caller's key keeps its own report.
-		sibling := env.noteKeySources(value, aacbundle.StrictResult{Records: []aacbundle.RecordResult{caller}})
+		sibling := env.NoteKeySources(value, aacbundle.StrictResult{Records: []aacbundle.RecordResult{caller}})
 		assert.Equal(t, "passed", sibling["id"].ProducerTrust, name)
-		assert.Len(t, env.untrusted, 2, name)
+		assert.Len(t, env.Untrusted, 2, name)
 	}
 }
 

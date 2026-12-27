@@ -16,6 +16,7 @@ import (
 
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
 	"github.com/action-state-group/agent-action-capsule/go/witness"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -495,9 +496,9 @@ func stapleParity(t *testing.T, path string, args []string, out string, err erro
 		assert.Equal(t, errors.Is(err, class), errors.Is(result.Outcome, class), "outcome %v: verb %v, entry %v", class, err, result.Outcome)
 	}
 	assert.Equal(t, err == nil, result.Outcome == nil, "verb %v, entry %v", err, result.Outcome)
-	var notRun errChecksNotRun
+	var notRun bundlecore.ErrChecksNotRun
 	if errors.As(err, &notRun) {
-		assert.Equal(t, notRun.checks, result.NotRun)
+		assert.Equal(t, notRun.Checks, result.NotRun)
 	} else {
 		assert.Empty(t, result.NotRun)
 	}

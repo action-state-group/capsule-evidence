@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -45,9 +46,9 @@ func TestInputErrorsNameTheProblem(t *testing.T) {
 			assert.Equal(t, 2, ExitCode(err))
 			msg := SafeError(err)
 			assert.NotEqual(t, ErrInput.Error(), msg, "the refusal must name the field, flag or file at fault")
-			var hint *hintError
+			var hint *bundlecore.HintError
 			require.True(t, errors.As(err, &hint), "the refusal is a hint: %s", msg)
-			assert.Equal(t, hint.message, msg, "the hint is shown alone, with no class before it")
+			assert.Equal(t, hint.Message, msg, "the hint is shown alone, with no class before it")
 		})
 	}
 	t.Run("JSON input", func(t *testing.T) { jsonInputErrorCases(t, p) })

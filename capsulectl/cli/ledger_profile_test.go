@@ -19,15 +19,23 @@ import (
 	"time"
 
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/artifacttest"
+
 	artifactmysql "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
+
 	artifactpostgres "github.com/action-state-group/capsule-evidence/go/artifact/postgres"
+
 	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
+
 	cllmysql "github.com/action-state-group/checkpointed-local-log/go/store/mysql"
+
 	cllpostgres "github.com/action-state-group/checkpointed-local-log/go/store/postgres"
+
 	cllsqlite "github.com/action-state-group/checkpointed-local-log/go/store/sqlite"
+
 	driver "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/spf13/cobra"
@@ -235,7 +243,7 @@ func TestGradeStamp(t *testing.T) {
 		require.NoError(t, err)
 		m["capsule_id"] = digest
 	})
-	assert.Equal(t, ledgerWords("finding.ledger.statement_claims", nil), v.failed)
+	assert.Equal(t, bundlecore.LedgerWords("finding.ledger.statement_claims", nil), v.failed)
 	// A member whose name differs only in case does not stand in for one.
 	var raw map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(body, &raw))
@@ -249,7 +257,7 @@ func TestGradeStamp(t *testing.T) {
 	digest, err := pythonDigest(edited)
 	require.NoError(t, err)
 	forged := `{"kind":"checkpoint_stamp","capsule_id":"` + digest + `","checkpoint":` + string(edited) + `,"checkpoint_cose":` + string(raw["checkpoint_cose"]) + `}`
-	assert.Equal(t, ledgerWords("finding.ledger.statement_claims", nil), gradeEntry([]byte(forged), digest).failed)
+	assert.Equal(t, bundlecore.LedgerWords("finding.ledger.statement_claims", nil), gradeEntry([]byte(forged), digest).failed)
 }
 
 func TestGradeDisclosureAndBackfill(t *testing.T) {
@@ -312,7 +320,7 @@ func TestGradeDisclosureAndBackfill(t *testing.T) {
 	disclosed["key_id"] = other
 	forged, err := json.Marshal(disclosed)
 	require.NoError(t, err)
-	assert.Equal(t, ledgerWords("finding.ledger.key", nil), gradeEntry(forged, signedID).failed)
+	assert.Equal(t, bundlecore.LedgerWords("finding.ledger.key", nil), gradeEntry(forged, signedID).failed)
 
 	disclosure := []byte(`{"kind":"disclosure_record","capsule_id":"` + other + `","what":"x"}`)
 	assert.NotEmpty(t, gradeEntry(disclosure, other).failed)

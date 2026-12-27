@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"github.com/action-state-group/agent-action-capsule/go/evidencerequest"
@@ -180,7 +182,7 @@ func resignWithAnchor(t *testing.T, container map[string]interface{}, anchor str
 	block := container["extensions"].(map[string]interface{})["composed/v1"].(map[string]interface{})
 	member := block["members"].([]interface{})[0].(map[string]interface{})
 	response := member["response"].(map[string]interface{})
-	envelope, ok := interopEnvelope(response)
+	envelope, ok := bundlecore.InteropEnvelope(response)
 	require.True(t, ok)
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)

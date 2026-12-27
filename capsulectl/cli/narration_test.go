@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -361,11 +362,11 @@ func TestPinningRefusesAPluginPackItCannotCheck(t *testing.T) {
 // The handshake carries the pack a plugin registered, as that plugin's
 // process checks a pinned pack against it.
 func TestTheHandshakeCarriesTheRegisteredPack(t *testing.T) {
-	saved, savedBytes := registeredWording, registeredWordingBytes
-	t.Cleanup(func() { registeredWording, registeredWordingBytes = saved, savedBytes })
+	saved, savedBytes := bundlecore.RegisteredWording, registeredWordingBytes
+	t.Cleanup(func() { bundlecore.RegisteredWording, registeredWordingBytes = saved, savedBytes })
 	w, err := pluginPack(acmePackJSON(t))
 	require.NoError(t, err)
-	registeredWording, registeredWordingBytes = &w, acmePackJSON(t)
+	bundlecore.RegisteredWording, registeredWordingBytes = &w, acmePackJSON(t)
 	root := NewPluginCommand(PluginMetadata{Name: "acme", Vendor: "ACME"})
 	t.Cleanup(func() { runningPlugin = "" })
 	var buf bytes.Buffer
@@ -377,7 +378,7 @@ func TestTheHandshakeCarriesTheRegisteredPack(t *testing.T) {
 	got, err := pluginPack(info.Wording)
 	require.NoError(t, err)
 	assert.Equal(t, acmeWording, got.Entries)
-	assert.Equal(t, builtinPacks{Plugin: "acme", Core: coreWording().Entries, Own: acmeWording}, processPacks())
+	assert.Equal(t, builtinPacks{Plugin: "acme", Core: bundlecore.CoreWording().Entries, Own: acmeWording}, processPacks())
 
 	assert.PanicsWithValue(t, "RegisterWording: call it once, before anything speaks", func() { RegisterWording(acmePackJSON(t)) })
 }
@@ -385,23 +386,23 @@ func TestTheHandshakeCarriesTheRegisteredPack(t *testing.T) {
 // RegisterWording is called once, before anything speaks, with a pack that
 // adds keys: anything else is a build defect.
 func TestRegisterWordingRefusesALateCallOrABadPack(t *testing.T) {
-	saved, savedBytes, frozen := registeredWording, registeredWordingBytes, wordingFrozen.Load()
+	saved, savedBytes, frozen := bundlecore.RegisteredWording, registeredWordingBytes, bundlecore.WordingFrozen.Load()
 	t.Cleanup(func() {
-		registeredWording, registeredWordingBytes = saved, savedBytes
-		wordingFrozen.Store(frozen)
+		bundlecore.RegisteredWording, registeredWordingBytes = saved, savedBytes
+		bundlecore.WordingFrozen.Store(frozen)
 	})
-	registeredWording, registeredWordingBytes = nil, nil
-	wordingFrozen.Store(true)
+	bundlecore.RegisteredWording, registeredWordingBytes = nil, nil
+	bundlecore.WordingFrozen.Store(true)
 	assert.PanicsWithValue(t, "RegisterWording: call it once, before anything speaks", func() { RegisterWording(acmePackJSON(t)) }, "after the built-in pack was read")
 
-	wordingFrozen.Store(false)
+	bundlecore.WordingFrozen.Store(false)
 	var doc map[string]any
 	require.NoError(t, json.Unmarshal(acmePackJSON(t), &doc))
 	doc["entries"].(map[string]any)["say.verify.unchanged"] = "Mine."
 	raw, err := json.Marshal(doc)
 	require.NoError(t, err)
 	assert.PanicsWithValue(t, "RegisterWording: the plugin's wording pack redefines the core's key say.verify.unchanged", func() { RegisterWording(raw) })
-	assert.Nil(t, registeredWording, "a refused pack is not registered")
+	assert.Nil(t, bundlecore.RegisteredWording, "a refused pack is not registered")
 }
 
 // A pinned pack that cannot be used is not used at all: the whole built-in
@@ -437,7 +438,7 @@ func TestAnUnusablePinnedPackFallsBackToTheWholeBuiltInPack(t *testing.T) {
 
 	// In a plugin's process the plugin's keys count too. A pack pinned
 	// before this release could word the terms line away: it is not used.
-	acme := builtinPacks{Plugin: "acme", Core: coreWording().Entries, Own: acmeWording}
+	acme := builtinPacks{Plugin: "acme", Core: bundlecore.CoreWording().Entries, Own: acmeWording}
 	hiding := pinned(writePack(t, acmeWording, func(e map[string]string) { e["card.terms.label"] = "Saying yes also agrees to {terms}. {extra}" }))
 	w, problem = activeWording(hiding, acme)
 	assert.Equal(t, "built-in", w.Source)

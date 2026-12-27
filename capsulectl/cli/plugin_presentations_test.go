@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -317,7 +318,7 @@ func TestAnOlderHostIgnoresPresentations(t *testing.T) {
 // The vendored manifest schema is agent-action-capsule's, unmodified, as of
 // the release go.mod pins (presentationplugin/assets/README.md).
 func TestThePresentationSchemaIsPinned(t *testing.T) {
-	assert.Equal(t, "0dd26b529332eaefeffde39fd474da1707b46d686cb4199b771b45c37b18a6be", hexSHA256(presentationManifestSchema), "refresh from agent-action-capsule at the pinned release; never hand-edit")
+	assert.Equal(t, "0dd26b529332eaefeffde39fd474da1707b46d686cb4199b771b45c37b18a6be", hexSHA256(bundlecore.PresentationManifestSchema), "refresh from agent-action-capsule at the pinned release; never hand-edit")
 }
 
 // inDotD moves a fixture's files under <launcher>.d/presentations/<module>/,

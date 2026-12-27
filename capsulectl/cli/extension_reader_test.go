@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -114,7 +116,7 @@ func TestAssessBundleWithNoReaderIsTheCoresOwn(t *testing.T) {
 		"parent kind": bundleWithExtensions(t, aacbundle.ParentLogWitnessKind),
 	} {
 		t.Run(name, func(t *testing.T) {
-			verdict, page, report := bundleAssessment(value, &assessEnv{})
+			verdict, page, report := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
 			v2, p2, r2, err := AssessBundle(value, nil, nil)
 			require.NoError(t, err)
 			assert.Equal(t, verdict, v2)
@@ -141,7 +143,7 @@ func TestAssessBundleCallsAReaderForTheExtensionsTheCoreLeaves(t *testing.T) {
 		"x-vendor/1": {entry: map[string]any{"status": "pass", "kind": "ignored"}},
 		"x-vendor/2": {entry: map[string]any{"status": "fail"}, claims: []aacbundle.ClaimResult{fail}},
 	}}
-	nilVerdict, _, _ := bundleAssessment(value, &assessEnv{})
+	nilVerdict, _, _ := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
 	verdict, _, report, err := assessWith(t, value, reader)
 	require.NoError(t, err)
 	assert.Equal(t, "VALID", nilVerdict)
@@ -183,7 +185,7 @@ func TestAssessBundleAReaderNeverWeakensTheCoresResult(t *testing.T) {
 	// A bundle the core finds INVALID stays INVALID whatever the reader passes.
 	value := bundleWithExtensions(t, "x-vendor/1")
 	value["records"].([]interface{})[0].(map[string]interface{})["capsule_id"] = strings.Repeat("0", 64)
-	coreVerdict, _, _ := bundleAssessment(value, &assessEnv{})
+	coreVerdict, _, _ := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
 	require.NotEqual(t, "VALID", coreVerdict)
 	reader := &fakeReader{name: "r", witness: &pass, read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass"}, claims: []aacbundle.ClaimResult{pass}}}, finishClaim: []aacbundle.ClaimResult{pass}}
 	verdict, _, _, err := assessWith(t, value, reader)
@@ -191,7 +193,7 @@ func TestAssessBundleAReaderNeverWeakensTheCoresResult(t *testing.T) {
 	assert.Equal(t, coreVerdict, verdict)
 	// Its witness claim is reported beside the core's, which is untouched.
 	plain := bundleWithExtensions(t)
-	_, _, coreReport := bundleAssessment(plain, &assessEnv{})
+	_, _, coreReport := bundlecore.BundleAssessment(plain, &bundlecore.AssessEnv{})
 	reader = &fakeReader{name: "r", witness: &pass}
 	_, _, withReader, err := assessWith(t, plain, reader)
 	require.NoError(t, err)
@@ -294,7 +296,7 @@ func TestAssessBundleReaderReachesComposedMembers(t *testing.T) {
 		return verdict, page, built, dirs, report
 	}
 	two := build(bundleWithExtensions(t, "x-vendor/1"), bundleWithExtensions(t, "x-vendor/1"))
-	baseline, basePage, _ := bundleAssessment(two, &assessEnv{})
+	baseline, basePage, _ := bundlecore.BundleAssessment(two, &bundlecore.AssessEnv{})
 	require.NotEqual(t, "INVALID", baseline)
 
 	// Passing claims: the verdicts are the core's own; two members, two
@@ -420,7 +422,7 @@ func TestAssessBundleAReaderCannotChangeTheCoresFindings(t *testing.T) {
 	}
 	for name, value := range values {
 		t.Run(name, func(t *testing.T) {
-			coreVerdict, corePage, coreReport := bundleAssessment(value, &assessEnv{})
+			coreVerdict, corePage, coreReport := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
 			coreJSON := marshal(t, coreReport)
 			meddler := &meddlingReader{}
 			verdict, page, report, err := AssessBundle(value, nil, func() ExtensionReader { return meddler })
@@ -429,7 +431,10 @@ func TestAssessBundleAReaderCannotChangeTheCoresFindings(t *testing.T) {
 			assert.Equal(t, coreVerdict, verdict)
 			assert.Equal(t, corePage, page)
 			assert.Equal(t, coreJSON, marshal(t, report), "the whole report is the core's own")
-			assert.Equal(t, coreJSON, marshal(t, func() map[string]any { _, _, r := bundleAssessment(value, &assessEnv{}); return r }()), "and the caller's value is untouched")
+			assert.Equal(t, coreJSON, marshal(t, func() map[string]any {
+				_, _, r := bundlecore.BundleAssessment(value, &bundlecore.AssessEnv{})
+				return r
+			}()), "and the caller's value is untouched")
 		})
 	}
 }

@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/capsule-evidence/capsulectl/internal/bundlecore"
+
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/spf13/cobra"
 )
 
-// ErrNoAnswer means the profile's transport did not return an answer from the
-// party: unreachable, timed out, or refused at the transport. It is never a
-// statement about the party's book.
-var ErrNoAnswer = errors.New("no answer from the party through the profile's transport")
+// ErrNoAnswer is part of the bundle check.
+var ErrNoAnswer = bundlecore.ErrNoAnswer
 
 // evidenceSubjectKinds are the evidence-request/1 subject kinds a responder
 // answers; anything else is refused by the responder as request_malformed.
