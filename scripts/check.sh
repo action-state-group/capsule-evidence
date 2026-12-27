@@ -76,7 +76,16 @@ git_base=${CHECK_GIT_BASE:-https://github.com/action-state-group}
 
 # resolve_main NAME: action-state-group/NAME's main, by its explicit ref so a
 # changed default branch never changes what is tested.
-resolve_main() { resolve_ref "$git_base/$1.git" refs/heads/main; }
+# For now checkpointed-local-log is taken at the commit in .github/cll-ref, its
+# main before its #459, as CI takes it (capsule-evidence#1356 lifts the pin). A
+# CHECK_GIT_BASE run takes main: the pinned commit is not in a test's repository.
+resolve_main() {
+  if [[ "$1" == checkpointed-local-log && -z "${CHECK_GIT_BASE:-}" ]]; then
+    cat "$(dirname "${BASH_SOURCE[0]}")/../.github/cll-ref"
+  else
+    resolve_ref "$git_base/$1.git" refs/heads/main
+  fi
+}
 
 full=0 a2a_live=0 go_pkgs=
 case "${1:-}" in
@@ -328,6 +337,7 @@ select_lanes() {
       .github/scripts/check_dataset.py) add_lane example:claims-dataset ;;
       witnesses.json | docs/adapters/* | docs/tutorials/fixtures/* | docs/schemas/* | .github/*.py | .github/releases.json | .github/workflows/tag-release.yml | .github/scripts/python_extras_tests.sh) add_lane python:3.12 ;;
       scripts/store-interlock.sh) add_lane store_interlock ;;
+      .github/cll-ref) add_lane capsulectl store:3.12 interop store_interlock ;;
       examples/otel-collector/*) add_lane otel_collector ;;
       # The quickstarts moved here from capsule-examples (examples.sh's two
       # otel entries run every option of examples/otel/run.sh).
@@ -601,7 +611,7 @@ if has 'ts:*'; then aac_ts=$(checkout agent-action-capsule https://github.com/ac
 if has 'go*' || has 'python:*' || has 'store:*' || has inspect_ai || has extras || has interop; then
   aac_main=$(checkout_head agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git)
 fi
-if has interop; then cll=$(checkout_head checkpointed-local-log https://github.com/action-state-group/checkpointed-local-log.git); fi
+if has interop; then cll=$(checkout_main checkpointed-local-log); fi
 # capsulectl's Go/Python agreement tests run against cll's python at its main
 # (capsulectl/scripts/python-verifiers.sh), and so do the store core's tests.
 if has capsulectl || has 'store:*'; then cll_main=$(checkout_main checkpointed-local-log); fi

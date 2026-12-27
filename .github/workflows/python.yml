@@ -27,6 +27,7 @@ on:
       - "go/testdata/**"
       - "go/artifact/*/schema.sql"
       - ".github/workflows/python.yml"
+      - ".github/cll-ref"
       # The release helper tests read these.
       - ".github/releases.json"
       - ".github/workflows/tag-release.yml"
@@ -166,12 +167,15 @@ jobs:
           pip install --upgrade "agent-action-capsule[anchor,envelope] @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python"
           python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('agent-action-capsule').read_text('direct_url.json')); print('agent-action-capsule main', d['vcs_info']['commit_id'])"
 
-      - name: install checkpointed-local-log from main (the store core needs its leaf formats, which no release has yet; the commit is printed)
+      # Pinned by .github/cll-ref to checkpointed-local-log's main before its
+      # #459, which no longer verifies the -01 checkpoints this package writes.
+      # capsule-evidence#1356 moves the store to the named read and lifts the pin.
+      - name: install checkpointed-local-log before its pull request 459 (the store core needs its leaf formats, which no release has yet; the commit is printed)
         working-directory: .
         run: |
           pip uninstall -y checkpointed-local-log
-          pip install --upgrade "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@main#subdirectory=python"
-          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('checkpointed-local-log').read_text('direct_url.json')); print('checkpointed-local-log main', d['vcs_info']['commit_id'])"
+          pip install --upgrade "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@$(cat .github/cll-ref)#subdirectory=python"
+          python -c "import importlib.metadata as m, json; d = json.loads(m.distribution('checkpointed-local-log').read_text('direct_url.json')); print('checkpointed-local-log', d['vcs_info']['commit_id'])"
 
       - name: ruff
         working-directory: .
@@ -189,7 +193,7 @@ jobs:
           python -m venv "$RUNNER_TEMP/store-venv"
           "$RUNNER_TEMP/store-venv/bin/pip" install -q ./python "$RUNNER_TEMP"/store-dist/*.whl \
             "agent-action-capsule @ git+https://github.com/action-state-group/agent-action-capsule.git@main#subdirectory=python" \
-            "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@main#subdirectory=python"
+            "checkpointed-local-log @ git+https://github.com/action-state-group/checkpointed-local-log.git@$(cat .github/cll-ref)#subdirectory=python"
           "$RUNNER_TEMP/store-venv/bin/python" -c "import capsule_evidence_store"
 
   # seal_eval_log drives a real inspect_ai eval; its tests importorskip the
