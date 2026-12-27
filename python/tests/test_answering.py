@@ -243,3 +243,28 @@ def test_the_pages_route_serves_only_the_noted_requester(ledger, monkeypatch, re
         assert hasattr(er.parse_reply(scope["reply"]), "artifact") == (
             served and record == first
         )
+
+
+@pytest.mark.parametrize("url", ["postgres://u:secret@host/db#orders", "mysql://u:secret@host/db#orders"])
+def test_a_database_ledger_is_refused_before_any_file_is_touched(tmp_path, monkeypatch, url):
+    monkeypatch.chdir(tmp_path)
+    for call in (lambda: answering_public_key(url), lambda: answer(_request("0" * 64), ledger=url, allow=bool)):
+        with pytest.raises(ValueError) as raised:
+            call()
+        assert not any(part in str(raised.value) for part in ("secret", "host", "orders"))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_allow_that_raises_refuses_like_any_other_no(ledger, caplog):
+    path, (first, _) = ledger
+    answering_public_key(path)
+    before = _everything(path)
+
+    def allow(digest):
+        raise KeyError("never issued")
+
+    for record in (first, "0" * 64):
+        reply = er.parse_reply(answer(_request(record), ledger=path, allow=allow))
+        assert reply.reason == er.parse_reply(answer(_request(record), ledger=path, allow=lambda d: False)).reason
+    assert "allow raised" in caplog.text and "never issued" in caplog.text
+    assert _everything(path) == before

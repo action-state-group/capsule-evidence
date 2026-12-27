@@ -3,6 +3,8 @@
 Your app seals what it does. Someone on the other side of an action can ask for
 that one record and check it, without seeing the rest of your ledger.
 
+It serves a ledger in a directory; a database ledger is refused for now.
+
 Install it in your app (`pip install capsule-evidence`). Give the other side the
 record's id with the result, so they know what to ask for, and note who it is for:
 
@@ -27,7 +29,8 @@ reply = answer(request_bytes, ledger="capsule-ledger",
 
 `reply` is the bytes to send back: the record with its proof that it is in your
 log, or a signed refusal. A record you do not hold and a record `allow` turns
-down get the same refusal, after the same work. A refused request writes nothing
+down get the same refusal, after the same steps. If `allow` raises, the request
+is refused and the error is logged. A refused request writes nothing
 to your ledger; an allowed one can write a checkpoint there.
 
 Replies and refusals are signed by an answering key, made when you first read
@@ -62,6 +65,7 @@ if isinstance(reply, er.Refusal):
     theirs = (reply.key_id == answering_key and er.verify_refusal_offline(reply)
               and reply.request_digest == er.request_digest(request)
               and er.check_refusal(reply.to_dict()).conformant)
+    # A refusal does not tell you whether the record exists.
     sys.exit(f"refused: {reply.reason}" if theirs else "a refusal that is not theirs to this request")
 else:
     reply.verify_for(request, answering_key)

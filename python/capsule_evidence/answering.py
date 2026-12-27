@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import hashlib
+import logging
 import os
 import warnings
 from pathlib import Path
@@ -25,6 +26,7 @@ from agent_action_capsule.canonical import jcs
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from ._locator import is_url
 from .artifact.record import ArtifactError, NotFoundError
 from .checkpoint_keys import statement_checkpoint_keys, verify_statement
 from .evidence_bundle import PaddingSource, checkpoint_witnesses
@@ -35,8 +37,13 @@ from .sql_ledger_read import ProofLog, has_entry, is_sql_ledger, open_for_read
 
 __all__ = ["answer", "answering_public_key"]
 
+_log = logging.getLogger(__name__)
+
 
 def _key_path(ledger: str) -> Path:
+    # Before any file is touched, and with no part of the address in the message.
+    if is_url(ledger):
+        raise ValueError("answer() does not serve a database ledger yet: it has nowhere to keep the answering key")
     # One key for every spelling of one ledger, as the signing key has.
     return Path(f"{store_root(ledger)}.answering_key.pem")
 
@@ -91,10 +98,15 @@ class _Store:
         self._state: Any = None  # the checkpoint the reply is resolved against and built from
 
     def holds_record(self, digest: str) -> bool:
-        # A record that is not held and one ``allow`` turns down do the same
-        # work: ``allow``, one index lookup, nothing written or logged. The
+        # A record that is not held and one ``allow`` turns down take the same
+        # steps: ``allow``, one index lookup, nothing written to the ledger. The
         # record is read, and a checkpoint cut, only after both say yes.
-        allowed = self._allow(digest) is True
+        try:
+            allowed = self._allow(digest) is True
+        except Exception:
+            # An error the asker could see would tell this id from another.
+            _log.warning("capsule-evidence: allow raised; the request is refused", exc_info=True)
+            allowed = False
         try:
             with open_for_read(self._ledger) as ledger:
                 held = has_entry(ledger, digest)
@@ -218,12 +230,14 @@ def answer(
     """The reply octets (JSON) for one Evidence Request: the record it names,
     or a signed refusal.
 
-    ``allow(record_digest)`` is asked about the record the request names and
-    returns ``True`` when the asker, as the app's own sign-in identified them,
+    ``allow(record_digest)`` is only ever asked about a record: a later kind of
+    subject will not be passed to it. It is asked about the record the request
+    names and returns ``True`` when the asker, as the app's own sign-in identified them,
     may see it. It gets the id, not the record's content, and is called for
     every requested id, including ids your app never issued: return ``False``
-    for those, do not raise. It has no default. A record that is not allowed and one that is
-    not held get the same refusal, after the same work.
+    for those. If it raises, the request is refused the same way and the error is
+    logged. It has no default. A record that is not allowed and one that is not
+    held get the same refusal, after the same steps.
 
     Answering can write a checkpoint to the ledger: when ``allow`` said yes and
     the record is newer than the last one. No witness is contacted. A refused
@@ -237,14 +251,14 @@ def answer(
     used once, which ties it to nobody.
 
     A request it cannot read is refused, not raised on. Raises ``ValueError``
-    when ``ledger`` is not a ledger ``seal()`` wrote.
+    when ``ledger`` is not a ledger ``seal()`` wrote, or is a database address.
     """
     text = os.fspath(ledger)
+    path = _key_path(text)
     if not is_sql_ledger(text):
         raise ValueError(f"{text}: not a ledger seal() wrote")
     # A refused request writes nothing. Until the answering key exists nobody has
     # its public half, so a refusal is signed with a key used once and not kept.
-    path = _key_path(text)
     signer = _Signer(_load_key(path) if path.exists() else Ed25519PrivateKey.generate())
     try:
         coverage = er.parse_request(request_bytes).coverage
