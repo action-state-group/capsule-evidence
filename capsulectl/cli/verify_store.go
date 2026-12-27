@@ -36,29 +36,36 @@ const (
 )
 
 // compareCheckpoint recomputes the root of state's checkpoint from the log's
-// first entries and compares it with the signed one. untrusted says the
-// comparison was not made; a non-nil error says it failed.
-func compareCheckpoint(p Profile, state cll.State, values [][]byte) (untrusted bool, err error) {
+// first entries and compares it with the signed one, and reports how many
+// entries the signature covers. untrusted says the comparison was not made; a
+// non-nil error says it failed.
+func compareCheckpoint(p Profile, state cll.State, values [][]byte) (covered uint64, untrusted bool, err error) {
 	hash, err := mmr.ParseHash(string(state.LogHash()))
 	if err != nil {
-		return false, err
+		return 0, false, err
 	}
 	r, err := checkpoint.ParseRecordWith(hash, state.Checkpoint.Bytes)
 	if err != nil {
-		return false, err
+		return 0, false, err
+	}
+	// Trust first: a signer the profile does not list, such as an ML-DSA one,
+	// leaves the comparison not made, never failed.
+	if !CheckpointSignerTrusted(p, r.KeyID) {
+		return 0, true, nil
 	}
 	if err := r.VerifySignature(); err != nil {
-		return false, err
-	}
-	if !CheckpointSignerTrusted(p, r.KeyID) {
-		return true, nil
+		return 0, false, err
 	}
 	if r.LogID != p.LogID {
-		return false, errors.New("the checkpoint is of another log: " + r.LogID)
+		return 0, false, errors.New("the checkpoint is of another log: " + r.LogID)
 	}
-	covered := state.Checkpoint.IndexedSeq
+	// From the signed size, not the store's own note of it.
+	covered, ok := mmr.LeafCount(r.MMRSize)
+	if !ok {
+		return 0, false, fmt.Errorf("the checkpoint's size %d is not a whole log", r.MMRSize)
+	}
 	if covered > uint64(len(values)) {
-		return false, fmt.Errorf("the checkpoint covers %d entries and the log holds %d", covered, len(values))
+		return 0, false, fmt.Errorf("the checkpoint covers %d entries and the log holds %d", covered, len(values))
 	}
 	// A SHA-256 log may hold either leaf format.
 	formats := []mmr.LeafFormat{mmr.LeafFormatMMR01}
@@ -73,22 +80,22 @@ func compareCheckpoint(p Profile, state cll.State, values [][]byte) (untrusted b
 			tree, err = mmr.NewWithHash(hash, nil)
 		}
 		if err != nil {
-			return false, err
+			return 0, false, err
 		}
 		for _, value := range values[:covered] {
 			if _, err := tree.Append(value); err != nil {
-				return false, err
+				return 0, false, err
 			}
 		}
 		root, err := tree.Root()
 		if err != nil {
-			return false, err
+			return 0, false, err
 		}
 		if tree.Size() == r.MMRSize && hex.EncodeToString(root) == r.Root {
-			return false, nil
+			return covered, false, nil
 		}
 	}
-	return false, errors.New("the entries the checkpoint covers are not the ones it signed")
+	return 0, false, errors.New("the entries the checkpoint covers are not the ones it signed")
 }
 
 // storedTimeNote says what the time a log stores beside an entry is: no leaf
@@ -132,6 +139,12 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		return err
 	}
 	failed, unchecked := []storeCheck{}, []storeCheck{}
+	// The checkpoint is read before the entries: they only grow, so an append
+	// or checkpoint made during the scan cannot outrun what is scanned.
+	state, err := t.Log.LoadCLL(c.Context())
+	if err != nil {
+		return err
+	}
 	// capsules is the store VerifyStore checks, in CLL order. An entry whose
 	// record could not be read joins it as its bare capsule_id, which
 	// VerifyStore counts as present, so its children do not read as orphans;
@@ -205,14 +218,10 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			}
 		}
 	}
-	state, err := t.Log.LoadCLL(c.Context())
-	if err != nil {
-		return err
-	}
 	held := noCheckpoint
 	if state.Checkpoint != nil {
-		at := storeCheck{Sequence: state.Checkpoint.IndexedSeq, Check: "checkpoint"}
-		untrusted, err := compareCheckpoint(p, state, values)
+		covered, untrusted, err := compareCheckpoint(p, state, values)
+		at := storeCheck{Sequence: covered, Check: "checkpoint"}
 		switch {
 		case err != nil:
 			held, at.Reason = failedCheckpoint, err.Error()
@@ -220,7 +229,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		case untrusted:
 			held, at.Reason = unreadCheckpoint, "the profile does not trust the checkpoint's signer"
 			unchecked = append(unchecked, at)
-		case state.Checkpoint.IndexedSeq < uint64(entries):
+		case covered < uint64(entries):
 			held = partCheckpoint
 		default:
 			held = wholeCheckpoint

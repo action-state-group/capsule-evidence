@@ -97,20 +97,34 @@ func TestCompareCheckpointRefusals(t *testing.T) {
 	state, err := target.Log.LoadCLL(t.Context())
 	require.NoError(t, err)
 
-	untrusted, err := compareCheckpoint(target.Profile, state, [][]byte{value})
+	covered, untrusted, err := compareCheckpoint(target.Profile, state, [][]byte{value})
 	require.NoError(t, err)
 	assert.False(t, untrusted)
+	assert.EqualValues(t, 1, covered)
 
 	other := target.Profile
 	other.Checkpoint.TrustedKeys = nil
-	untrusted, err = compareCheckpoint(other, state, [][]byte{value})
+	_, untrusted, err = compareCheckpoint(other, state, [][]byte{value})
 	require.NoError(t, err)
 	assert.True(t, untrusted)
 
-	_, err = compareCheckpoint(target.Profile, state, nil)
+	_, _, err = compareCheckpoint(target.Profile, state, nil)
 	assert.ErrorContains(t, err, "covers 1 entries and the log holds 0")
 
 	state.Checkpoint.Bytes = state.Checkpoint.Bytes[:len(state.Checkpoint.Bytes)-1]
-	_, err = compareCheckpoint(target.Profile, state, [][]byte{value})
+	_, _, err = compareCheckpoint(target.Profile, state, [][]byte{value})
 	assert.Error(t, err)
+}
+
+// A ledger of signed records alone still points at their signed time.
+func TestLedgerListPointsAtASignedTimeWhenEveryRecordIsSigned(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	target := openRep(t, UseArtifacts)
+	signed, err := target.Artifacts.Get(t.Context(), id)
+	require.NoError(t, err)
+	newLedger(t, signed)
+	out, err := invoke(t, "", "cll", "list", "--profile", "led")
+	require.NoError(t, err, out)
+	assert.Equal(t, "This is the time the record was stored. It is not checked. `get` shows the signed time.", decodeResult(t, out)["appended_at_note"])
 }
