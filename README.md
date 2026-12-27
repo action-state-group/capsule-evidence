@@ -414,6 +414,9 @@ New here? Written to be read top-to-bottom, no standards background needed:
 
 | Path | What it is |
 |---|---|
+| `go/store/` | the book, a Go package: an evidence log that answers evidence requests and builds Evidence Bundles ([package documentation](go/store/doc.go), [notes](docs/store/README.md)) |
+| `python-store/` | the Python package of the book; it builds no Evidence Bundles ([README](python-store/README.md)) |
+| `capsulectl/` | the command-line tool ([skill](capsulectl/skills/capsulectl/SKILL.md)) |
 | `examples/` | one runnable example per adapter, plus worked examples (approval, bilateral, cross-record references, verified invoice, the gate, A2A, multi-anchor receipts and others); most have a README, the rest a single runnable script |
 | `flows/` | a sample `manifest.md` for the declare-now, enforce-later pattern |
 | `test-vectors/` | vector sets the tests pin: bilateral payloads, evidence files, permalink bundles, the producer envelope, settlement records, slot composition, and a Go oracle |

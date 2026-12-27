@@ -16,13 +16,13 @@ one for each organization and one for each organization's server.
 ## Install capsulectl
 
 You need `capsulectl` 0.1.23 or later. Set `VERSION` to the newest `capsulectl/v*`
-release on the
+release (the one below was the newest when this was written) on the
 [releases page](https://github.com/action-state-group/capsule-evidence/releases)
 and `PLATFORM` to `darwin-arm64`, `linux-amd64` or `linux-arm64`, then download
 the binary and its checksums:
 
 ```bash
-VERSION=v0.1.23 PLATFORM=darwin-arm64
+VERSION=v0.1.27 PLATFORM=darwin-arm64
 URL="https://github.com/action-state-group/capsule-evidence/releases/download/capsulectl/$VERSION"
 curl -fLO "$URL/capsulectl-$VERSION-$PLATFORM" &&
   curl -fLO "$URL/SHA256SUMS"
@@ -30,7 +30,8 @@ curl -fLO "$URL/capsulectl-$VERSION-$PLATFORM" &&
 
 Then, in the folder you downloaded them to, check the binary (with `sha256sum`,
 or `shasum` where there is none) and put it on your `PATH`. A failed check stops
-before anything is installed:
+before anything is installed. The last commands replace a `~/.local/bin/capsulectl`
+you already have, so copy it aside first if you want to keep it:
 
 ```bash
 awk -v f="capsulectl-$VERSION-$PLATFORM" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
@@ -101,7 +102,7 @@ capsulectl profile create --name "$ORG" --type jsonl --jsonl-path "$PWD/$ORG/boo
 capsulectl --profile "$ORG" store init
 ```
 
-A file from a `--log store` profile made with `capsulectl` 0.1.28 or later needs
+A file from a `--log store` profile made with a `capsulectl` newer than 0.1.27 needs
 `capsulectl` 0.1.27 or later, or actionstate 0.47.0 or later, to read it. Earlier
 versions wrongly call it invalid.
 
@@ -171,6 +172,9 @@ the last ones. `http ask` signs the request with your signing key. `--allow-priv
 is needed because these two run on your own machine over plain HTTP; between
 hosts, use `https` and leave it out.
 
+`http ask` prints `"outcome":"envelope"`: what arrived was classed as a reply.
+Its signature has not been verified yet; step 5 does that.
+
 ## 5. Verify the answer
 
 ```sh verify
@@ -184,7 +188,7 @@ python3 -c 'import json,sys; print("outcome:", json.load(sys.stdin).get("outcome
 
 The reply is checked against the two keys you got from the other organization.
 The whole answer is in `$ORG/verified.json`. `outcome: artifact` is their record,
-`outcome: refusal` is their signed "no". A refusal is a valid reply, so this step doesn't fail. There is
+`outcome: refusal` is their signed "no". A refusal is a valid reply, so this step exits 0. There is
 then no record to compare in step 6.
 
 If the answer doesn't verify, you see an error from `capsulectl`,
@@ -200,7 +204,8 @@ capsulectl --profile "$ORG" get --capsule-id "$(python3 -c 'import json,sys; pri
   | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["artifacts"][0]["content"], indent=2))'
 ```
 
-The first command says whether their record cites the booking you recorded. The
+The first command says whether their record cites the booking you recorded
+(`Same booking: their record cites <sealed_id>, the booking you recorded.`). The
 second prints your own copy of that booking.
 
 This shows that each organization's key signed a record of the same booking. It
@@ -223,7 +228,8 @@ cat "$ORG/refused.json"
 ```
 
 The other organization answers with a signed refusal
-(`request_unauthenticated`), not the record.
+(`request_unauthenticated`), not the record. The command still exits 0, with
+`"outcome":"refusal"`.
 
 ## Cleaning up
 

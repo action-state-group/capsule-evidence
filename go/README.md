@@ -24,7 +24,9 @@ is not a rejection. Released -04 records keep verifying.
 Requires Go 1.27 or newer. `DigestJSON` uses `encoding/json/v2`.
 
 ```bash
+go mod init example.com/try   # only in a directory with no go.mod
 go get github.com/action-state-group/capsule-evidence/go
+go mod tidy                   # after your code imports it
 ```
 
 Releases are tagged `go/vX.Y.Z` in this repository. Versions up to v0.2.0 were
@@ -110,6 +112,10 @@ func run() error {
 	return nil
 }
 ```
+
+A failed check is always a non-nil error: `VerifyCapsule` returns one whenever
+`OK` is false, and `VerifyEnvelope` whenever the signature does not verify.
+A Capsule's `timestamp` is written in UTC with six fractional digits.
 
 Production code must handle every error. `VerifyCapsule` validates Capsule
 identity and structure; embedded local-only `signature` and `key_id` fields are
@@ -469,8 +475,13 @@ the member: validating it under its own document is the caller's job. The one ex
 
 ### Numbers from decoded tool arguments
 
-`DigestJSON` stays strict, so `{"temperature":0.5}` is rejected. When you own
-the data, send fractional quantities as strings. When a framework hands you
+`DigestJSON` stays strict, so `{"temperature":0.5}` is rejected. The "§5.1" in
+that error is an older section number: the current
+[Agent Action Capsule draft](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/)
+states the rule in §2.
+When you own the data, send fractional quantities as strings. A string is hashed
+as written, so `"12.5"` and `"12.50"` give different digests: both sides must
+write a value the same way. When a framework hands you
 whatever it decoded (an MCP tool argument, say) and you cannot ask it for
 decimal strings, pass the decoded value through `CanonicalizeForDigest` first,
 the Go twin of Python's `capsule_evidence.numbers.canonicalize_for_digest`. Decode
