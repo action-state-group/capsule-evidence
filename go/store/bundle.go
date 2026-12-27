@@ -914,6 +914,22 @@ func newBundleKeys(logID string, publicKeys [][]byte) (bundleKeys, error) {
 	return keys, nil
 }
 
+// strictProofsRewritten reports whether VerifyStrict replaced the plain
+// verifier's IntervalCoverage or PerRecordMembership claims in strict.
+// StrictResult embeds VerifyBundleWithOptions' result verbatim except when a
+// non-empty-history evidence-bundle/v2 is unauthenticated or producer-selected.
+func strictProofsRewritten(tree jsonNode, strict aacbundle.StrictResult) bool {
+	if !strict.KindOK || strict.History != nil {
+		return false
+	}
+	cp := strict.Claim("checkpoint")
+	if cp == nil || cp.Status != "pass" {
+		return true
+	}
+	selection, _ := tree.get("completeness").get("selection").str()
+	return selection == aacbundle.SelectionProducerSelected
+}
+
 func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 	if len(publicKeys) > 0 {
 		// The keys only add authentication: the complete keyless verification
@@ -962,16 +978,19 @@ func verifyBundle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
 		CandidateKeys:  keys.producers,
 		CheckpointKeys: keys.checkpoints,
 	}
-	result := aacbundle.VerifyBundleWithOptions(decoded, options)
-	// A record whose producer signature fails (under the keys given, or the key
-	// it carries) is refused, not read beside a passing checkpoint. A record
-	// nothing resolves stays withheld. Only this claim is taken from the strict
-	// verifier, whose proof claims read differently.
-	// An unsigned or unresolved record is accepted and named in Findings.
+	// VerifyStrict runs VerifyBundleWithOptions internally and checks record
+	// signatures; a failed producer signature is refused rather than read
+	// beside a passing checkpoint. Reuse its embedded VerificationResult when
+	// strict mode left the plain proof claims untouched, and call the plain
+	// verifier only when strict mode rewrote them.
 	strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options})
 	signatures := strict.Claim("signatures")
 	if signatures != nil && signatures.Status == "fail" {
 		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, signatures.Findings)
+	}
+	result := strict.VerificationResult
+	if strictProofsRewritten(tree, strict) {
+		result = aacbundle.VerifyBundleWithOptions(decoded, options)
 	}
 	out := VerifiedBundle{
 		Bytes:      bytes.Clone(data),
