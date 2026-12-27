@@ -1760,20 +1760,27 @@ def _permalink_capsule_files(args: argparse.Namespace) -> tuple[dict, str] | Non
     except BundleBuildError as exc:
         print(f"permalink: {exc}", file=sys.stderr)
         return None
-    _say_unkeyed_records(bundle)
+    _say_unkeyed_records(bundle, keys)
     if args.bundle_out:
         Path(args.bundle_out).write_bytes(jcs(bundle))
     return bundle, summarize(capsules)
 
 
-def _say_unkeyed_records(bundle: dict) -> None:
+def _say_unkeyed_records(bundle: dict, keys: list) -> None:
     """One line when the bundle does not carry the key a record's signature
     needs, so the file alone cannot check it."""
     from agent_action_capsule.bundle import verify_bundle
 
+    from .keys import thumbprints
+
     signatures = verify_bundle(bundle, strict=True).signatures
     findings = signatures.findings if signatures else ()
-    unkeyed = sum(f.startswith("producer_signature_unchecked:") for f in findings)
+    unchecked = {f.partition(":")[2] for f in findings if f.startswith("producer_signature_unchecked:")}
+    # A record whose key was given is unchecked for another reason (no ML-DSA here).
+    given = {name for key in keys for name in thumbprints(key)}
+    unkeyed = sum(
+        r.get("capsule_id") in unchecked and r.get("key_id") not in given for r in bundle.get("records") or []
+    )
     if unkeyed:
         print(
             f"permalink: note: no public key in this bundle for {unkeyed} record(s), so their "

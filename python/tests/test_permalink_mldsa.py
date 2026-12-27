@@ -58,3 +58,34 @@ def test_an_ed25519_record_needs_no_key_and_is_not_told_it_does(tmp_path, capsys
 
 def _signatures(bundle):
     return verify_bundle(bundle, strict=True).signatures
+
+
+@pytest.mark.parametrize("content", [None, "not a key"])
+def test_a_key_file_that_cannot_be_read_stops_the_link(tmp_path, capsys, content):
+    record = tmp_path / "record.json"
+    record.write_text(json.dumps(seal({"n": 1}, action="a", operator="acme", anchor=False, ledger=tmp_path / "l.jsonl").capsule))
+    public = tmp_path / "public.pem"
+    if content is not None:
+        public.write_text(content)
+    out = tmp_path / "bundle.json"
+    args = ["permalink", str(record), "--base-url", DEFAULT_BASE_URL, "--bundle-out", str(out)]
+    assert cli_main([*args, "--public-key-file", str(public)]) == 1
+    captured = capsys.readouterr()
+    assert "--public-key-file" in captured.err and "#" not in captured.out and not out.exists()
+
+
+def test_a_given_key_that_could_not_be_used_is_not_reported_missing(monkeypatch, capsys):
+    """An ML-DSA signature this runtime cannot check is unchecked with the key present."""
+    from types import SimpleNamespace
+
+    from capsule_evidence.cli import _say_unkeyed_records
+    from capsule_evidence.keys import thumbprints
+
+    key = bytes(1952)
+    signatures = SimpleNamespace(findings=("producer_signature_unchecked:c1",))
+    monkeypatch.setattr("agent_action_capsule.bundle.verify_bundle", lambda *a, **k: SimpleNamespace(signatures=signatures))
+    bundle = {"records": [{"capsule_id": "c1", "key_id": thumbprints(key)[0]}]}
+    _say_unkeyed_records(bundle, [key])
+    assert capsys.readouterr().err == ""
+    _say_unkeyed_records(bundle, [])
+    assert "no public key" in capsys.readouterr().err
