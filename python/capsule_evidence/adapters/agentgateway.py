@@ -429,7 +429,9 @@ class CapsuleEmitServicer:
         anchor: bool = False,
         audit_keys: dict[str, object] | None = None,
         pending_ttl: float = _PENDING_TTL,
+        witness: bool | None = None,
     ) -> None:
+        self._witness = witness
         self._operator = operator
         self._developer = developer
         self._ledger = ledger
@@ -460,6 +462,7 @@ class CapsuleEmitServicer:
                 operator=self._operator,
                 developer=self._developer,
                 anchor=self._anchor,
+                witness=self._witness,
                 ledger=self._ledger,
                 runtime="agentgateway",
                 action_type="fyi",
@@ -674,6 +677,7 @@ def serve(
     workers: int = 4,
     audit_keys: dict[str, object] | None = None,
     pending_ttl: float = _PENDING_TTL,
+    witness: bool | None = None,
 ) -> grpc.Server:
     """Start the ExtMcp gRPC server and return it (non-blocking, already started)."""
     servicer = CapsuleEmitServicer(
@@ -683,6 +687,7 @@ def serve(
         anchor=anchor,
         audit_keys=audit_keys,
         pending_ttl=pending_ttl,
+        witness=witness,
     )
     server, bound = _make_server(servicer, port, workers)
     server.start()

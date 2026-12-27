@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import sqlite3
 
@@ -134,3 +135,52 @@ def test_an_unsigned_checkpoint_is_not_called_signed(ledger, tmp_path, capsys, m
     out.write_text(json.dumps(bundle))
     _, text = _run(["verify", "--bundle", str(out)], capsys)
     assert "the checkpoint is signed but was not checked" not in text
+
+
+def _witness_seen(monkeypatch):
+    """The ``witness=`` value each adapter record reaches the emitter with."""
+    seen = []
+    from capsule_evidence import surface
+    from capsule_evidence.adapters import _base
+
+    for module in (_base, surface):
+        real = module._emit_capsule
+        monkeypatch.setattr(module, "_emit_capsule", lambda *a, _r=real, **k: (seen.append(k.get("witness")), _r(*a, **k))[1])
+    return seen
+
+
+@pytest.mark.parametrize("module, name", [("mcp", "MCPCapsuleEmitter"), ("langchain_listener", "LangChainListenerCore")])
+def test_an_adapter_turned_off_witnesses_neither_its_own_nor_a_carried_record(module, name, ledger, monkeypatch):
+    from capsule_evidence.connector import ConnectorEvent
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "stub")
+    adapter = getattr(importlib.import_module(f"capsule_evidence.adapters.{module}"), name)(
+        operator="o", developer="d", ledger=str(ledger), witness=False
+    )
+    seen = _witness_seen(monkeypatch)
+    adapter.capture(ConnectorEvent(name="t", tool_input={"a": 1}, tool_output={"b": 2}))
+    adapter.capture(ConnectorEvent(name="t", foreign=True, foreign_bytes=b"{}", foreign_type="application/json"))
+    assert seen == [False, False]
+
+
+def test_the_nemo_config_passes_witness_on():
+    pytest.importorskip("nemoguardrails")
+    from capsule_evidence.adapters.nemo_guardrails import get_capsule_log_adapter_class
+
+    adapter = get_capsule_log_adapter_class()(operator="o", developer="d", witness=False)
+    assert adapter.recorder._witness is False
+
+
+def test_the_agentgateway_servicer_and_server_take_witness(ledger, monkeypatch):
+    pytest.importorskip("grpc")
+    from capsule_evidence.adapters import agentgateway
+
+    seen = []
+    real = agentgateway._emit_capsule
+    monkeypatch.setattr(agentgateway, "_emit_capsule", lambda *a, **k: (seen.append(k["witness"]), real(*a, **k))[1])
+    agentgateway.CapsuleEmitServicer(ledger=str(ledger), witness=False)._seal(action="a")
+    assert seen == [False]
+    built = []
+    monkeypatch.setattr(agentgateway, "_make_server", lambda s, p, w: (built.append(s) or type("S", (), {"start": lambda self: None})(), 1))
+    agentgateway.serve(ledger=str(ledger), witness=False)
+    assert built[0]._witness is False
