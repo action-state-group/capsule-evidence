@@ -5,15 +5,22 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/veraison/go-cose"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
@@ -910,4 +917,74 @@ func TestVerifyProducedBundleRefusesAnUncheckedCheckpoint(t *testing.T) {
 	require.Error(t, err, "a signed checkpoint no key covers")
 	assert.Contains(t, err.Error(), "withheld")
 	assert.Contains(t, err.Error(), "checkpoint_unverified")
+}
+
+// otherAlgSigner signs as Ed25519 and declares alg -257, which a receipt may
+// not use.
+type otherAlgSigner struct{ key ed25519.PrivateKey }
+
+func (otherAlgSigner) Algorithm() cose.Algorithm { return cose.AlgorithmRS256 }
+func (s otherAlgSigner) Sign(_ io.Reader, content []byte) ([]byte, error) {
+	return ed25519.Sign(s.key, content), nil
+}
+
+// The line names the receipt's kind only when that alone fails the file
+// (#1323); the verdict and reason are those of any failed receipt.
+func TestVerifyBundleNamesAReceiptOfAKindTheFormatDoesNotAllow(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	_, otherKey, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	directory := writeDirectory(t, rawKeyRow(testWitness, public))
+	const kind = "A witness receipt in this file is of a kind this version of the format does not allow. This check fails because of it."
+	const changed = "This file was changed after it was locked."
+
+	// receipt is b's witnesses entry, with its COSE alg replaced when unallowed.
+	receipt := func(b map[string]interface{}, unallowed bool) map[string]interface{} {
+		witnessed(t, private)(b)
+		entry := b["checkpoint"].(map[string]interface{})["witnesses"].([]interface{})[0].(map[string]interface{})
+		if unallowed {
+			raw, err := base64.StdEncoding.DecodeString(entry["receipt_b64"].(string))
+			require.NoError(t, err)
+			var message cose.Sign1Message
+			require.NoError(t, message.UnmarshalCBOR(raw))
+			message.Headers.RawProtected, message.Signature = nil, nil
+			message.Headers.Protected.SetAlgorithm(cose.AlgorithmRS256)
+			hash, err := hex.DecodeString(entry["entry_hash"].(string))
+			require.NoError(t, err)
+			leaf := sha256.Sum256(append([]byte{0}, hash...))
+			message.Payload = leaf[:]
+			require.NoError(t, message.Sign(rand.Reader, nil, otherAlgSigner{private}))
+			message.Payload = nil
+			raw, err = message.MarshalCBOR()
+			require.NoError(t, err)
+			entry["receipt_b64"] = base64.StdEncoding.EncodeToString(raw)
+		}
+		return entry
+	}
+	for name, tc := range map[string]struct {
+		mutate func(map[string]interface{})
+		say    string
+	}{
+		"only the kind": {func(b map[string]interface{}) { receipt(b, true) }, kind},
+		"and a broken one": {func(b map[string]interface{}) {
+			bad := receipt(b, true)
+			witnessed(t, otherKey)(b)
+			cp := b["checkpoint"].(map[string]interface{})
+			cp["witnesses"] = append(cp["witnesses"].([]interface{}), bad)
+		}, changed},
+		"in a file changed anyway": {func(b map[string]interface{}) {
+			receipt(b, true)
+			records := b["records"].([]interface{})
+			records[0].(map[string]interface{})["operator"] = "someone else"
+		}, changed},
+	} {
+		result, err := verifyWithDirectory(t, producedBundle(t, tc.mutate), directory)
+		assert.ErrorIs(t, err, ErrBundleInvalid, name)
+		assert.Equal(t, "INVALID", result["verdict"], name)
+		_, findings := bundleWitnesses(result)
+		assert.Contains(t, findings, "witness_receipt_invalid:"+testWitness, name)
+		assert.Equal(t, tc.say, result["say"], name)
+	}
 }

@@ -739,6 +739,8 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		key = "say.verify.unable"
 	case errors.Is(err, ErrHistoryNotAccepted):
 		key = "say.verify.history_not_accepted"
+	case errors.As(err, &errReceiptKind{}):
+		key = "say.verify.receipt_kind"
 	default:
 		key = "say.verify.changed"
 		// What a failed store check may say about a lock.

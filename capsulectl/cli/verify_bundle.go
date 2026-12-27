@@ -144,7 +144,46 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 		}
 		return Hint(ErrPartial, strings.Join(hints, ". "))
 	}
+	if verdict == "INVALID" && failsForReceiptKind(value, report, &assessEnv{directory: directory, keys: keys, newReader: newReader}) {
+		return errReceiptKind{verdictError(verdict)}
+	}
 	return verdictError(verdict)
+}
+
+// errReceiptKind is a Bundle that fails only for witness receipts of a kind
+// the format does not allow, so its report line says that and not that the
+// file was changed (#1323). The verdict, exit and report are a failure's.
+type errReceiptKind struct{ error }
+
+func (e errReceiptKind) Unwrap() error { return e.error }
+
+// failsForReceiptKind reports whether every receipt that failed did so for
+// its alg, and the Bundle would not be INVALID without its receipts.
+func failsForReceiptKind(value map[string]interface{}, report map[string]any, env *assessEnv) bool {
+	claimed, _ := report["witnesses"].(map[string]any)
+	findings, _ := claimed["findings"].([]string)
+	receipts, _ := claimed["receipts"].([]map[string]any)
+	failed := 0
+	for _, r := range receipts {
+		if r["status"] != witness.StatusFail {
+			continue
+		}
+		// AAC's words for the alg rule, the only mark of it in its result.
+		if reason, _ := r["reason"].(string); !strings.Contains(reason, "receipt alg is not ") {
+			return false
+		}
+		failed++
+	}
+	if failed == 0 || slices.ContainsFunc(findings, func(f string) bool { return strings.HasPrefix(f, "witness_receipt_malformed") }) {
+		return false
+	}
+	stated, _ := value["checkpoint"].(map[string]interface{})
+	stated = maps.Clone(stated)
+	delete(stated, "witnesses")
+	without := maps.Clone(value)
+	without["checkpoint"] = stated
+	verdict, _, _ := bundleAssessment(without, env)
+	return verdict != "INVALID"
 }
 
 // bundleKeys are the ML-DSA public keys the command line gives for a bundle:
