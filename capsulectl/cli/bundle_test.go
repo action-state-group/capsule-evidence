@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -476,4 +477,13 @@ func TestDiscloseUnlistedMLDSAKeySaysWhy(t *testing.T) {
 	assert.Contains(t, err.Error(), "--profile rep --trusted-cose-key")
 	assert.NoFileExists(t, out)
 	assert.NoFileExists(t, html)
+	// The flag replaces the list: with a key already listed, say to repeat it.
+	assert.NotContains(t, err.Error(), "sets the whole list")
+	other, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	identity, err := emit.NewMLDSA65SigningIdentity(other)
+	require.NoError(t, err)
+	d.run("profile", "update", "--profile", "rep", "--trusted-cose-key", coseKey(t, "mldsa65", hex.EncodeToString(identity.PublicKey())))
+	_, err = invoke(t, "", "disclose", "--profile", "rep", "--root", id, "--out", out, "--html", html)
+	assert.ErrorContains(t, err, "(the flag sets the whole list: repeat it for each key already listed)")
 }

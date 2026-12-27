@@ -800,7 +800,11 @@ func bundleCommands() []*cobra.Command {
 			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, WithDisclosure: disclosure || permalink, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
 				if unresolvedKey(err) {
 					// The words verify uses for one record (capsule-evidence#1358).
-					return Hint(ErrPartial, "nothing written: "+causeUnresolvedKey+"; add the producer's key with capsulectl profile update --profile "+profile.Name+" --trusted-cose-key <hex COSE_Key>")
+					message := "nothing written: " + causeUnresolvedKey + "; add the producer's key with capsulectl profile update --profile " + profile.Name + " --trusted-cose-key <hex COSE_Key>"
+					if len(profile.TrustedCOSEKeys) > 0 {
+						message += " (the flag sets the whole list: repeat it for each key already listed)"
+					}
+					return Hint(ErrPartial, message)
 				}
 				return err
 			}
