@@ -1,6 +1,7 @@
 # scripts/check.sh is the light run: repository lints plus the lint, vet, format
-# and tests of what the diff against origin/main touches. What it leaves out runs
-# in these pull_request jobs, path filtered to their inputs:
+# and tests of what changed since ASG_CHECK_BASE (asg-local-check sets it to the
+# branch's last pass), or against origin/main without one. What it leaves out
+# runs in these pull_request jobs, path filtered to their inputs:
 #   Go coverage and full race      go.yml: test, race
 #   Python 3.9, store 3.10,
 #   inspect-ai, optional SDKs      python.yml: test, store, inspect-ai, extras

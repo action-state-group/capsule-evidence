@@ -58,11 +58,13 @@ def _function(script: str, name: str) -> str:
     return m.group(0)
 
 
-def _git(*args, cwd=None):
-    # The fixtures ignore the maintainer's git configuration (commit signing, hooks).
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+# The fixtures ignore the maintainer's git configuration (commit signing, hooks).
+GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
-    return subprocess.run([GIT, *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def _git(*args, cwd=None):
+    return subprocess.run([GIT, *args], cwd=cwd, env=GIT_ENV, check=True, capture_output=True, text=True).stdout.strip()
 
 
 def _conformance_job() -> str:
@@ -1449,7 +1451,8 @@ class LightRunTests(unittest.TestCase):
             (stubs / tool).write_text("#!/bin/sh\n" + body)
             (stubs / tool).chmod(0o755)
         _hide_mounts(stubs)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("DOCKER_", "GIT_"))}
+        # ASG_CHECK_BASE, when this run has one, names a commit of the real repository.
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("DOCKER_", "GIT_", "ASG_CHECK_"))}
         self.env = {**env, "HOME": str(self.dir), "CALLS": str(self.calls), "GO_CALLS": str(self.go_calls),
                     "LOCAL": self.local, "CAPSULE_EMIT_CHECK_CACHE": str(self.dir / "cache"),
                     "GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": f"url.{aac}.insteadOf",
@@ -1817,6 +1820,91 @@ db_exclusive() {{ :; }}
     def test_check_sh_installs_nothing_from_the_cached_checkout(self):
         self.assertEqual([line for line in self.script.splitlines()
                           if re.search(r"\bpip\b.*\binstall\b.*\$\{?(aac|cll)_main", line)], [])
+
+
+class LaneSelectionTests(unittest.TestCase):
+    """What selects the light run's lanes: the paths changed since ASG_CHECK_BASE,
+    or since the merge base with origin/main without one."""
+
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.repo)
+        _git("init", "-q", "-b", "main", cwd=self.repo)
+        examples = self.repo / ".github/scripts/examples.sh"
+        examples.parent.mkdir(parents=True)
+        examples.write_text("#!/bin/sh\n")
+        self.main = self._commit("README.md")
+        _git("update-ref", "refs/remotes/origin/main", self.main, cwd=self.repo)
+        self.first = self._commit("ts/src/a.ts")
+        self.second = self._commit("rust/a/src/lib.rs")
+
+    def _commit(self, path: str) -> str:
+        file = self.repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(path)
+        _git("add", ".", cwd=self.repo)
+        _git("commit", "-qm", path, cwd=self.repo)
+        return _git("rev-parse", "HEAD", cwd=self.repo)
+
+    def _lanes(self, base=None, full=0):
+        """check.sh's own functions and its `lanes=()` block, up to the line that prints them."""
+        script = CHECK_SH.read_text()
+        funcs = "".join(_function(script, f) for f in ("changed_files", "add_lane", "has", "add_go_package", "select_lanes"))
+        block = re.search(r"(?ms)^lanes=\(\)\nif \(\(full\)\).*?^fi\n", script).group(0)
+        env = {k: v for k, v in GIT_ENV.items() if k != "ASG_CHECK_BASE"}
+        if base is not None:
+            env["ASG_CHECK_BASE"] = base
+        return subprocess.run([BASH, "-c", f'set -euo pipefail\nrepo="{self.repo}" full={full} go_pkgs= a2a_live=0\n{funcs}{block}echo "${{lanes[*]}}"'],
+                              env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+
+    def test_without_a_base_the_whole_branch_selects(self):
+        for base in (None, ""):
+            p = self._lanes(base)
+            self.assertEqual((p.returncode, p.stdout.split()), (0, ["lints", "rust", "ts:24"]), p.stderr)
+
+    def test_with_a_base_only_later_changes_select(self):
+        p = self._lanes(self.first)
+        self.assertEqual((p.returncode, p.stdout.split()), (0, ["lints", "rust"]), p.stderr)
+        # Uncommitted and untracked paths count too.
+        (self.repo / "ts/src/a.ts").write_text("changed")
+        (self.repo / "python").mkdir()
+        (self.repo / "python/new.txt").write_text("")
+        p = self._lanes(self.second)
+        self.assertEqual((p.returncode, p.stdout.split()), (0, ["lints", "ts:24", "python:3.12", "store:3.12"]), p.stderr)
+
+    def test_a_base_head_does_not_descend_from_is_refused(self):
+        _git("checkout", "-q", "-b", "side", self.main, cwd=self.repo)
+        side = self._commit("side.md")
+        _git("checkout", "-q", "-", cwd=self.repo)
+        for base in (side, "0" * 40, "no-such-ref"):
+            p = self._lanes(base)
+            self.assertNotEqual(p.returncode, 0)
+            self.assertEqual(p.stdout, "")
+            self.assertIn("is not a commit HEAD descends from", p.stderr)
+
+    def test_a_full_run_ignores_the_base(self):
+        want = self._lanes(full=1)
+        self.assertEqual(want.returncode, 0, want.stderr)
+        self.assertIn("ts:22", want.stdout.split())
+        for base in (self.second, "no-such-ref"):
+            p = self._lanes(base, full=1)
+            self.assertEqual((p.returncode, p.stdout), (0, want.stdout), p.stderr)
+
+    def test_the_sign_off_check_still_judges_the_first_commit(self):
+        # Only the second commit is signed off; the base is the first.
+        _git("commit", "-q", "--amend", "-s", "-m", "second", cwd=self.repo)
+        funcs = _function(CHECK_SH.read_text(), "dco")
+        p = subprocess.run([BASH, "-c", f'set -euo pipefail\nrepo="{self.repo}"; cd "$repo"\n{funcs}dco'],
+                           env={**GIT_ENV, "ASG_CHECK_BASE": self.first}, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        self.assertNotEqual(p.returncode, 0, p.stdout)
+        self.assertIn(f"missing DCO sign-off: {self.first[:7]}", p.stderr)
+        self.assertNotIn(" second", p.stderr)
+
+    def test_only_the_lane_selection_reads_the_base(self):
+        """The whole-branch lints (sign-off, dependency allowlist and the rest) keep their own base."""
+        script = CHECK_SH.read_text()
+        code = [line for line in script.replace(_function(script, "changed_files"), "").splitlines() if not line.startswith("#")]
+        self.assertEqual([line for line in code if "ASG_CHECK_BASE" in line], [])
 
 
 if __name__ == "__main__":
