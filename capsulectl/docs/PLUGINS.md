@@ -30,7 +30,10 @@ trusted root is the whole of a plugin's installation.
 An earlier root shadows a later one: for a name, the first launcher, in root
 order, that passes the trusted-path check and the handshake is the plugin, and
 a later launcher of the same name is never handshaked. A launcher that is
-refused or fails the handshake is listed as such and shadows nothing.
+refused or fails the handshake is listed as such and shadows nothing. A page
+builder is told of it too: `presentation build` and `list` report it under
+`plugins_refused` with reason `launcher_refused`, unless another root's
+launcher serves the name.
 
 Both roots can be replaced entirely by setting `CAPSULECTL_PLUGIN_ROOTS` to
 one or more paths, separated by the platform's `PATH` list separator (`:` on

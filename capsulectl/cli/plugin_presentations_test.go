@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/assert"
@@ -460,4 +461,36 @@ func TestPresentationsLoadBesideTheCheckedLauncher(t *testing.T) {
 	var refusal *PresentationRefusal
 	require.ErrorAs(t, err, &refusal, "no checked path, no presentations")
 	assert.Equal(t, "unreadable", refusal.Reason)
+}
+
+// A launcher that fails its start-up check is named, not dropped unsaid
+// (capsule-evidence#1369).
+func TestDiscoverPresentationsNamesARefusedLauncher(t *testing.T) {
+	root := pluginRoot(t)
+	shortStartUp(t, 2*time.Second)
+	slow := writeLauncher(t, root, "capsulectl-guard", hangingLauncher, 0o755)
+
+	found := DiscoverPresentations()
+	require.Len(t, found, 1)
+	assert.Equal(t, "guard", found[0].Plugin)
+	assert.Empty(t, found[0].Modules)
+	require.NotNil(t, found[0].Refusal)
+	assert.Equal(t, "launcher_refused", found[0].Refusal.Reason)
+	assert.Equal(t, slow, found[0].Refusal.File)
+	assert.Contains(t, found[0].Refusal.Detail, "gave no answer to its start-up check")
+
+	// The same name refused in two roots: each launcher is named.
+	other := t.TempDir()
+	require.NoError(t, os.Chmod(other, 0o755))
+	broken := writeLauncher(t, other, "capsulectl-guard", "#!/bin/sh\nexit 1\n", 0o755)
+	t.Setenv("CAPSULECTL_PLUGIN_ROOTS", root+string(os.PathListSeparator)+other)
+	found = DiscoverPresentations()
+	require.Len(t, found, 2)
+	assert.Equal(t, []string{slow, broken}, []string{found[0].Refusal.File, found[1].Refusal.File})
+	assert.NotEqual(t, found[0].Refusal.Detail, found[1].Refusal.Detail)
+
+	// A later root that serves the name leaves nothing out.
+	writeLauncher(t, other, "capsulectl-guard", fakePlugin, 0o755)
+	t.Setenv("CAPSULECTL_PLUGIN_ROOTS", root+string(os.PathListSeparator)+other)
+	assert.Empty(t, DiscoverPresentations())
 }
