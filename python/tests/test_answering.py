@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import secrets
 import sqlite3
@@ -12,7 +14,8 @@ import pytest
 from agent_action_capsule import evidence_request as er
 
 import capsule_evidence as ce
-from capsule_evidence import answer, answering_public_key
+from capsule_evidence import answer, answering, answering_public_key
+from capsule_evidence.artifact._sql import SqlArtifactStore
 from capsule_evidence.cli import main
 from capsule_evidence.sql_ledger import SqlLedger
 
@@ -136,9 +139,10 @@ def test_both_refusals_do_the_same_work_and_write_nothing(ledger, monkeypatch):
     path, (first, _) = ledger
     answering_public_key(path)
     calls = []
-    for name in ("positions_of", "get", "publish_checkpoint"):
-        real = getattr(SqlLedger, name)
-        monkeypatch.setattr(SqlLedger, name, lambda *a, _n=name, _r=real, **k: (calls.append(_n), _r(*a, **k))[1])
+    for owner, name in ((SqlLedger, "get"), (SqlLedger, "publish_checkpoint"), (SqlArtifactStore, "get_tx")):
+        real = getattr(owner, name)
+        label = f"{owner.__name__}.{name}"
+        monkeypatch.setattr(owner, name, lambda *a, _n=label, _r=real, **k: (calls.append(_n), _r(*a, **k))[1])
 
     def work(digest, verdict):
         calls.clear()
@@ -149,7 +153,7 @@ def test_both_refusals_do_the_same_work_and_write_nothing(ledger, monkeypatch):
         return list(calls)
 
     not_for_you = work(first, False)
-    assert not_for_you == ["allow", "positions_of"]
+    assert not_for_you == ["allow"]
     assert work("a" * 64, True) == work("a" * 64, False) == not_for_you
 
 
@@ -170,3 +174,43 @@ def test_a_refused_stranger_never_causes_a_write_even_before_the_key_exists(ledg
     request = _request(first)
     served = er.parse_reply(answer(request, ledger=path, allow=lambda d: True))
     served.verify_for(request, answering_public_key(path))
+
+
+@pytest.mark.parametrize(
+    "coverage", [{"min_freshness": 99}, {"min_freshness": "2999-01-01T00:00:00Z"}, {"expected_pin": "b" * 64}]
+)
+def test_coverage_that_cannot_be_met_writes_no_checkpoint(ledger, coverage):
+    path, (first, _) = ledger
+    answering_public_key(path)
+    before = _everything(path)
+    request = json.dumps({"subject": {"record": first}, "coverage": coverage, "nonce": secrets.token_urlsafe(16)})
+    reply = er.parse_reply(answer(request.encode(), ledger=path, allow=lambda d: True))
+    assert reply.reason == "coverage_unsatisfiable"
+    assert _everything(path) == before
+
+
+def test_the_reply_names_the_checkpoint_its_record_is_proven_under(ledger, monkeypatch):
+    path, (first, _) = ledger
+    real = answering._Store.anchors
+
+    def anchors_then_more(store):
+        found = real(store)
+        ce.seal({"order": "A-3"}, action="cancel", operator="o", developer="d", ledger=path)
+        ce.push(path, witness=True)
+        return found
+
+    monkeypatch.setenv("CAPSULE_WITNESS", "stub")
+    monkeypatch.setattr(answering._Store, "anchors", anchors_then_more)
+    reply = er.parse_reply(answer(_request(first), ledger=path, allow=lambda d: True))
+    cose = json.loads(reply.artifact)["checkpoint"]["cose"]
+    octets = base64.urlsafe_b64decode(cose + "=" * (-len(cose) % 4))
+    assert reply.anchor_digest == hashlib.sha256(octets).hexdigest()
+
+
+def test_every_spelling_of_a_ledger_has_one_answering_key(ledger, tmp_path, monkeypatch):
+    path, _ = ledger
+    key = answering_public_key(path)
+    (tmp_path / "link").symlink_to(path)
+    assert answering_public_key(tmp_path / "link") == key
+    monkeypatch.chdir(path)
+    assert answering_public_key(".") == key

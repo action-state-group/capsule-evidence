@@ -30,11 +30,13 @@ down get the same refusal, after the same work. A refused request writes nothing
 to your ledger; an allowed one can write a checkpoint there.
 
 Replies and refusals are signed by an answering key, made when you first read
-its public key and kept
+its public key or serve a record, and kept
 beside the ledger as `capsule-ledger.answering_key.pem`. It is not the key your
 records are signed with: the record inside a reply carries your app's own
 signature. An asker can tie a refusal to your app only by getting the answering
-public key from you, so give them both public keys once:
+public key from you, so read it before the first request: a refusal sent before
+the key exists is signed with a key used once, which ties it to nobody. Give them
+both public keys once:
 
 - `capsule_evidence.answering_public_key("capsule-ledger")`, a line of hex
 - the file `capsule-ledger.signing_key.pub.pem`, beside the ledger
@@ -46,7 +48,7 @@ check what comes back. `record_id` came with the result; `answering_key` is the
 hex line; `url` is the route:
 
 ```python
-import json, secrets, urllib.request
+import json, secrets, sys, urllib.request
 from agent_action_capsule import evidence_request as er
 
 request = json.dumps({"subject": {"record": record_id},
@@ -56,7 +58,9 @@ request = json.dumps({"subject": {"record": record_id},
 octets = urllib.request.urlopen(urllib.request.Request(url, data=request)).read()
 reply = er.parse_reply(octets)
 if isinstance(reply, er.Refusal):
-    print("refused:", reply.reason, er.verify_refusal_offline(reply) and reply.key_id == answering_key)
+    theirs = (reply.key_id == answering_key and er.verify_refusal_offline(reply)
+              and reply.request_digest == er.request_digest(request))
+    sys.exit(f"refused: {reply.reason}" if theirs else "a refusal that is not theirs to this request")
 else:
     reply.verify_for(request, answering_key)
     open("record.bundle.json", "wb").write(reply.artifact)

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from agent_action_capsule import evidence_request as er
-from agent_action_capsule.bundle import build_evidence_bundle, proof_source_from_cll
+from agent_action_capsule.bundle import BundleBuildError, build_evidence_bundle, proof_source_from_cll
 from agent_action_capsule.canonical import jcs
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -29,15 +29,16 @@ from .artifact.record import ArtifactError, NotFoundError
 from .checkpoint_keys import statement_checkpoint_keys, verify_statement
 from .evidence_bundle import PaddingSource, checkpoint_witnesses
 from .keys import cose_keys, ledger_public_keys, signer_public_keys
+from .ledger_store import store_root
 from .signing import resolve_signer
-from .sql_ledger_read import ProofLog, is_sql_ledger, open_for_read
+from .sql_ledger_read import ProofLog, has_entry, is_sql_ledger, open_for_read
 
 __all__ = ["answer", "answering_public_key"]
 
 
 def _key_path(ledger: str) -> Path:
-    path = Path(ledger)
-    return path.with_name(path.name + ".answering_key.pem")
+    # One key for every spelling of one ledger, as the signing key has.
+    return Path(f"{store_root(ledger)}.answering_key.pem")
 
 
 def _load_key(path: Path) -> Ed25519PrivateKey:
@@ -71,17 +72,23 @@ class _Signer:
         return self._key.sign(body).hex(), self.key_id
 
 
+def _now() -> str:
+    return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def answering_public_key(ledger: str | os.PathLike) -> str:
     """The hex public key that signs this ledger's replies; give it to an asker."""
     return _Signer(_load_key(_key_path(os.fspath(ledger)))).key_id
 
 
 class _Store:
-    """``agent_action_capsule``'s ``EvidenceStore`` over one SQL ledger."""
+    """``agent_action_capsule``'s ``EvidenceStore`` over one SQL ledger, for one request."""
 
-    def __init__(self, ledger: str, allow: Callable[[str], bool]) -> None:
+    def __init__(self, ledger: str, allow: Callable[[str], bool], coverage: er.Coverage | None) -> None:
         self._ledger = ledger
         self._allow = allow
+        self._coverage = coverage
+        self._state: Any = None  # the checkpoint the reply is resolved against and built from
 
     def holds_record(self, digest: str) -> bool:
         # A record that is not held and one ``allow`` turns down do the same
@@ -90,7 +97,7 @@ class _Store:
         allowed = self._allow(digest) is True
         try:
             with open_for_read(self._ledger) as ledger:
-                held = bool(ledger.positions_of([digest], ledger.count()))
+                held = has_entry(ledger, digest)
             if not (allowed and held):
                 return False
             log = ProofLog(self._ledger)
@@ -108,14 +115,30 @@ class _Store:
         return True
 
     def _cover(self, digest: str) -> None:
-        """Cut a local checkpoint when the record is past the newest one. No
-        witness is contacted; concurrent callers end with one checkpoint."""
+        """Cut a local checkpoint when the record is past the newest one and a
+        new one would answer the request. No witness is contacted; concurrent
+        callers end with one checkpoint."""
         signer = resolve_signer(self._ledger)
         with open_for_read(self._ledger, keys=signer_public_keys(signer)) as ledger:
             state = ledger.checkpoint_state()
             covered = state.indexed_seq if state.checkpoint is not None else 0
-            if any(p.seq > covered for p in ledger.positions_of([digest], ledger.count())):
+            count = ledger.count()
+            if not self._reachable(count):
+                return
+            if any(p.seq > covered for p in ledger.positions_of([digest], count)):
                 ledger.publish_checkpoint(signer, force=True)
+
+    def _reachable(self, count: int) -> bool:
+        """Whether a checkpoint cut now over ``count`` entries meets the
+        request's coverage: a refused request must not leave one behind."""
+        wanted = self._coverage
+        if wanted is None or wanted.expected_pin is not None:
+            return False
+        floor = wanted.min_freshness
+        if isinstance(floor, str):
+            at = er.parse_utc(floor)
+            return at is not None and at <= er.parse_utc(_now())
+        return floor is None or floor <= count
 
     def holds_correlation(self, correlation_id: str) -> bool:
         return False
@@ -133,6 +156,7 @@ class _Store:
             state = log.load_cll()
         finally:
             log.close()
+        self._state = state
         if state.checkpoint is None:
             return []
         statement = state.checkpoint.bytes
@@ -151,8 +175,10 @@ class _Store:
             raise er.Decline(er.REASON_POLICY_DECLINED)
         keys = tuple(ledger_public_keys(self._ledger))
         log = ProofLog(self._ledger, keys=keys)
+        # The checkpoint ``anchors`` named, not a newer one cut since.
+        state = self._state
+        log.load_cll = lambda: state  # type: ignore[method-assign]
         try:
-            state = log.load_cll()
             options: dict[str, Any] = {}
             if cose_keys(keys):
                 options["candidate_keys"] = cose_keys(keys)
@@ -171,6 +197,9 @@ class _Store:
             witnesses = checkpoint_witnesses(self._ledger, log, bundle["checkpoint"], keys)
             if witnesses:
                 bundle["checkpoint"]["witnesses"] = witnesses
+        except BundleBuildError as exc:
+            # A pinned checkpoint from before the record was appended.
+            raise er.Decline(er.REASON_COVERAGE_UNSATISFIABLE) from exc
         finally:
             log.close()
         return jcs(bundle)
@@ -216,11 +245,14 @@ def answer(
     # its public half, so a refusal is signed with a key used once and not kept.
     path = _key_path(text)
     signer = _Signer(_load_key(path) if path.exists() else Ed25519PrivateKey.generate())
-    result = er.answer(request_bytes, store=_Store(text, allow), signer=signer)
+    try:
+        coverage = er.parse_request(request_bytes).coverage
+    except er.RequestError:
+        coverage = None  # ``er.answer`` refuses it
+    result = er.answer(request_bytes, store=_Store(text, allow, coverage), signer=signer)
     if isinstance(result, er.Refusal):
         return jcs(result.to_dict())
     signer = _Signer(_load_key(path))  # ``allow`` said yes: make it now if need be
-    issued_at = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return er.sign_envelope(
-        request_bytes, result.subject, result.anchor, result.body, signer=signer, issued_at=issued_at
+        request_bytes, result.subject, result.anchor, result.body, signer=signer, issued_at=_now()
     ).encode("json")
