@@ -173,7 +173,7 @@ is needed because these two run on your own machine over plain HTTP; between
 hosts, use `https` and leave it out.
 
 `http ask` prints `"outcome":"envelope"`: what arrived was classed as a reply.
-Nothing in it is checked yet; step 5 verifies its signature.
+Its signature has not been verified yet; step 5 does that.
 
 ## 5. Verify the answer
 
