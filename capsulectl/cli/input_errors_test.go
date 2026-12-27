@@ -305,7 +305,12 @@ func sourceFiles(t *testing.T) []string {
 
 // An error value shows nothing of its fields to an encoder.
 func TestErrorsMarshalEmpty(t *testing.T) {
-	for _, err := range []error{InputError("bad input"), Hint(ErrConflict, "a message")} {
+	for _, err := range []error{
+		Hint(ErrConflict, "a message"),
+		&bundlecore.SummaryError{Err: ErrInput},
+		&bundlecore.ErrNoHistory{Since: "2026-01-01T00:00:00Z"},
+		&bundlecore.ErrChecksNotRun{Checks: []string{"a check"}},
+	} {
 		out, marshalErr := json.Marshal(err)
 		require.NoError(t, marshalErr)
 		assert.Equal(t, "{}", string(out))
