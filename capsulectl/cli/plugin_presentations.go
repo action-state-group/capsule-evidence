@@ -384,12 +384,26 @@ type PluginPresentations struct {
 }
 
 // DiscoverPresentations lists the installed plugins that ship presentation
-// modules, or were refused for them, in discovery order.
+// modules, or were refused for them, in discovery order, and then each launcher
+// discovery refused (reason launcher_refused): what it ships is unknown, so a
+// page builder names it instead of leaving it out unsaid. A refused launcher
+// whose name another root's launcher serves is not listed.
 func DiscoverPresentations() []PluginPresentations {
 	var out []PluginPresentations
-	for _, p := range discoverPlugins() {
+	plugins, refused := discoverPluginsAndRefusals()
+	served := map[string]bool{}
+	for _, p := range plugins {
+		served[p.Name] = true
 		if p.refusal != nil || len(p.presentations) > 0 {
 			out = append(out, PluginPresentations{Plugin: p.Name, Modules: p.presentations, Refusal: p.refusal})
+		}
+	}
+	for _, r := range refused {
+		name := strings.TrimPrefix(filepath.Base(r.Path), pluginLauncherPrefix)
+		if !served[name] {
+			out = append(out, PluginPresentations{Plugin: name, Refusal: &PresentationRefusal{
+				Reason: "launcher_refused", File: r.Path, Detail: r.Reason,
+			}})
 		}
 	}
 	return out
