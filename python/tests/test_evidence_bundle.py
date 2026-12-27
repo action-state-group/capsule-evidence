@@ -1326,11 +1326,12 @@ def test_cli_a_line_past_the_checkpoint_cannot_turn_a_record_into_padding(tmp_pa
     d, _, capsules = _mesh_ledger(tmp_path, padding=False)
     ledger_file = next(p for p in d.iterdir() if p.name.endswith(".jsonl") and p.name != "checkpoints.jsonl")
     with ledger_file.open("a") as out_file:
-        out_file.write(json.dumps({"capsule_id": capsules[1]["capsule_id"], "record_type": "padding"}) + "\n")
+        out_file.write(json.dumps({"capsule_id": capsules[2]["capsule_id"], "record_type": "padding"}) + "\n")
     out = tmp_path / "b.json"
-    code, _, _ = _cli(capsys, d, "--record", capsules[0]["capsule_id"], "-o", out)
-    if code == 0:
-        assert [r["capsule_id"] for r in json.loads(out.read_text())["records"]] == [capsules[0]["capsule_id"]]
+    code, stdout, err = _cli(capsys, d, "--record", capsules[1]["capsule_id"], "-o", out)
+    assert code == 0, err
+    assert [r["capsule_id"] for r in json.loads(out.read_text())["records"]] == [capsules[1]["capsule_id"]]
+    assert "with it 1 record(s) you did not select" in stdout
 
 
 def test_cli_closure_depth_picks_no_range(tmp_path, capsys):

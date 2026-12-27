@@ -598,7 +598,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "producer from a ledger.jsonl file or a mesh ledger directory. A scoped bundle carries "
         "exactly the records in scope, each with an inclusion proof under the signed checkpoint "
         "(a range proof without --interval-from only when it adds no other record and --closure-depth "
-        "is not set, no cited records unless --closure-depth); "
+        "is 0 or unset, no cited records unless --closure-depth); "
         "--all proves the whole log, seq 1 to the checkpoint tip. A record the checkpoint does "
         "not cover yet, or a range over a leaf that is not a record, is refused by name.",
     )
