@@ -6,13 +6,9 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Fixed (go/store): a recovered panic no longer leaves a transaction open
+### Fixed (Python and Rust store): an empty `profile`
 
-A panic inside an index or stamp-host transaction, for example in the `RecordSource` given to `SQLiteIndex.Rebuild`, left the transaction open and holding its database connection when the caller recovered; later queries on the index then waited until their context ended. The transaction is now rolled back. ([#1296](https://github.com/action-state-group/capsule-evidence/issues/1296))
-
-### Fixed (go/store): `BookEvidence` reports a row error instead of returning partial evidence
-
-`Cadence.BookEvidence` did not check the error that ended its read of a book's shelf facts, so a failed read returned evidence with some or all facts missing and no error. It now returns that error. ([#1289](https://github.com/action-state-group/capsule-evidence/issues/1289))
+A request whose `profile` is the empty string is no longer told that it names no profile. It gets the detail any unsupported identifier gets; on a book on an older log, only the older-log detail. Only the unsigned `detail` text changes. (#1313)
 
 ### Changed (otelcollector): release set 11
 
@@ -24,6 +20,34 @@ A panic inside an index or stamp-host transaction, for example in the `RecordSou
 `capsule-evidence`, `capsule-evidence-artifact` and `capsule-evidence-store` require `agent-action-capsule` 0.23.0. `capsule-evidence` and `capsule-evidence-store` also require `checkpointed-local-log` 0.14.1, and `capsule-evidence-store` requires `evidence-request` 0.13.0. A program that uses types of these crates with ours needs the same versions. The workspace took them from Git commits before, so the crates could not be released. ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219))
 
 In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature verifies only under a public key the bundle carries (`record-keys/v1`) is named in `findings` as `producer_signature_unchecked:<capsule_id>` and `record_signer_untrusted:<capsule_id>`, as in Go: the signature is good, and nothing says whose key it is. A bundle whose record signature fails under such a key is now refused with no key given too; before, the signature was only unchecked. ([#1293](https://github.com/action-state-group/capsule-evidence/issues/1293))
+
+## go 0.15.0 — 2026-12-26
+
+`go/` requires agent-action-capsule `go/v0.37.0`. With it, an empty `profile` is refused like any unsupported identifier wherever a request is read, and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give fails validation.
+
+### Fixed (go/store): an empty `profile`
+
+A request whose `profile` is the empty string is no longer told that it names no profile. It gets the detail any unsupported identifier gets; on a book on an older log, only the older-log detail. Only the unsigned `detail` text changes. (#1313)
+
+### Added (Go): keys for a store per counterparty
+
+Go store: `DeriveCounterpartyKeys` derives a record key (Ed25519, and the seed of an ML-DSA one), a checkpoint key, a log id and an operator name for one counterparty from a kept 32-byte secret and a random 16-byte index, with HKDF-SHA256, so that a store per counterparty shares no value with the others; the one secret to back up is the root, and each store's index must be kept too (actionstate#3567). Vectors: `go/store/testdata/counterparty-keys/`. No record format changes.
+
+### Added (Go): a set of stores, one per counterparty
+
+`CounterpartySet` keeps one shelf per counterparty under one directory, each opened under its own derived keys and operator name, and runs through them one by one (actionstate#3567). No record format changes.
+
+### Added (Go): the file of a counterparty store
+
+`Counterparty.ShelfPath` names the SQLite file a store of a `CounterpartySet` is opened on, for a host that keeps its own tables in it (actionstate#3567).
+
+### Fixed (go/store): a recovered panic no longer leaves a transaction open
+
+A panic inside an index or stamp-host transaction, for example in the `RecordSource` given to `SQLiteIndex.Rebuild`, left the transaction open and holding its database connection when the caller recovered; later queries on the index then waited until their context ended. The transaction is now rolled back. ([#1296](https://github.com/action-state-group/capsule-evidence/issues/1296))
+
+### Fixed (go/store): `BookEvidence` reports a row error instead of returning partial evidence
+
+`Cadence.BookEvidence` did not check the error that ended its read of a book's shelf facts, so a failed read returned evidence with some or all facts missing and no error. It now returns that error. ([#1289](https://github.com/action-state-group/capsule-evidence/issues/1289))
 
 ## capsulectl 0.1.28 — 2026-12-25
 
@@ -40,6 +64,26 @@ In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature veri
 New: `verify ucp-checkout` checks a UCP checkout before payment, and a release publishes `THIRD_PARTY_LICENSES.txt`.
 
 This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.14.0, 0.26.0 and go 0.13.0 below.
+
+### Changed (capsulectl): agent-action-capsule `go/v0.37.0`
+
+`capsulectl` requires agent-action-capsule `go/v0.37.0`. With it, an empty `profile` is refused like any unsupported identifier wherever a request is read, and an Evidence Result whose reconcile claim states a sufficiency its own tallies do not give fails validation. It still answers through the capsule-evidence `go/` release it pins.
+
+### Fixed (capsulectl): `verify` no longer says more than it checked
+
+`verify --profile` said "unchanged since it was locked" without comparing the checkpoint with the entries. It now recomputes the checkpoint's root from the entries it covers: a mismatch, an unusable checkpoint and a failure only after the last checkpoint are failed checks with their own lines, and a checkpoint signer the profile does not trust is a check not made (exit 3). With no checkpoint, or with entries after the last one, the line says they are not locked. The `checkpoint` member says which. The report, and `cll list` for a log capsulectl keeps, carry `appended_at_note`: the stored time is not checked. An accepted History whose `--receipt` fails now says the receipt shows no witness; the verdict is unchanged. ([#1146](https://github.com/action-state-group/capsule-evidence/issues/1146), [#1156](https://github.com/action-state-group/capsule-evidence/issues/1156), [#1324](https://github.com/action-state-group/capsule-evidence/issues/1324), [#1332](https://github.com/action-state-group/capsule-evidence/issues/1332))
+
+### Fixed (capsulectl): `verify --profile` names an untrusted signer and a record beside an unusable checkpoint
+
+A record signed by a producer the profile does not trust printed "Changed" words. The line now says the signer is not trusted, and whether the record matched the log's store or nothing shows it was changed. An unusable checkpoint beside a record that does not match the store now says both.
+
+### Fixed (capsulectl): `verify --bundle` does not call an unallowed receipt algorithm a changed file
+
+A Bundle that fails only because a witness receipt uses an algorithm the format does not allow said "This file was changed after it was locked." It now says the receipt is of a kind the format does not allow. The verdict, the finding `witness_receipt_invalid` and the exit code are unchanged. ([#1323](https://github.com/action-state-group/capsule-evidence/issues/1323))
+
+### Fixed (capsulectl): `verify --profile` does not call a record changed when its ML-DSA signature was not checked
+
+A record signed under an ML-DSA key the profile does not list read "Changed". The line now says the record was not checked. Findings and the exit code are unchanged. ([#1340](https://github.com/action-state-group/capsule-evidence/issues/1340))
 
 ### Changed (capsulectl): a new plain log stays in the older format
 
