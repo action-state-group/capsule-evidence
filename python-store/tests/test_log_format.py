@@ -9,11 +9,13 @@ from datetime import datetime, timedelta, timezone
 
 import cbor2
 import pytest
+from cll.checkpoint import runner as cll_runner
 
 import capsule_evidence_store as eb
 from agent_action_capsule import evidence_request as er
 from agent_action_capsule.canonical import jcs
 from capsule_evidence_store import shelf
+from capsule_evidence_store import _cll
 from capsule_evidence_store._cll import LOG_FORMAT_NEW, LOG_FORMAT_OLDER, CLLSubstrate, format_of, read_checkpoint
 from capsule_evidence_store.signer import Ed25519Signer, EvidenceSigner
 from capsule_evidence_store.store import FileStore, MemoryStore
@@ -228,10 +230,13 @@ def test_a_record_payload_answer_is_checked_against_the_record(payload, outcome,
 
 @pytest.mark.parametrize("derivation", [None, eb.DERIVATION_HISTORY_CARD, eb.DERIVATION_HISTORY_CARD_2])
 @pytest.mark.parametrize("log_format", FORMATS)
-def test_a_history_answer_over_an_older_log_fails(log_format, derivation):
-    """Its checkpoints are signed and chained, and in the older claim form."""
+def test_a_history_answer_over_an_older_log_fails(log_format, derivation, monkeypatch):
+    """An older log whose checkpoints an earlier release wrote: signed and chained, in the older claim form."""
     responder, requester = open_book(MemoryStore(), log_format), open_book(MemoryStore())
-    grow(responder)
+    with monkeypatch.context() as earlier:
+        if log_format == LOG_FORMAT_OLDER:
+            _as_an_earlier_release(earlier)
+        grow(responder)
     sent = requester.request(eb.EvidenceRequest(eb.Subject("checkpoints"), eb.Coverage(min_freshness=1), derivation=derivation))
     responder._substrate._format = LOG_FORMAT_NEW  # a responder that answers although its log is older
     reply = responder.respond(eb.Message(sent.octets), eb.RespondOptions())[0]
@@ -269,41 +274,46 @@ def test_a_refusals_policy_digest_is_signed(signed, carried, ok):
             book.record_response(sent.record_id, message, keys)
 
 
-def test_an_older_log_with_a_current_form_checkpoint_keeps_that_form(tmp_path):
-    """-01 until the log has a -04 checkpoint, -04 from then on, over the same older leaves."""
-    ids = [hashlib.sha256(bytes([n])).hexdigest() for n in range(3)]
-    older = CLLSubstrate("log", LOG_KEY, LOG_FORMAT_OLDER)
-    older.append(ids[0])
-    assert older.checkpoint(START).form == "-01"
-    older.append(ids[1])
-    older._format = LOG_FORMAT_NEW  # what a later release writes: -04 claims over these leaves
-    switched = older.checkpoint(START)
-    older._format = LOG_FORMAT_OLDER
-    assert switched.form == "-04"
-    older.append(ids[2])
-    after = older.checkpoint(START)
-    assert after.form == "-04" and after.prev_size == switched.tree_size
-    assert read_checkpoint(after.statement).form == "-04"
+def _as_an_earlier_release(monkeypatch):
+    """Checkpoints written while this holds have the draft -01 claims."""
+    memory, runner = _cll.encode_checkpoint_claims, cll_runner.checkpoint_to_cose
+
+    def older(write):
+        return lambda *args, **kwargs: write(*args, **{**kwargs, "legacy": True})
+
+    monkeypatch.setattr(_cll, "encode_checkpoint_claims", older(memory))
+    monkeypatch.setattr(cll_runner, "checkpoint_to_cose", older(runner))
 
 
-def test_a_durable_older_log_reopens_in_the_form_its_checkpoints_have(tmp_path):
+def test_an_older_log_moves_to_the_current_form_over_the_same_leaves(monkeypatch):
+    ids = [hashlib.sha256(bytes([n])).hexdigest() for n in range(2)]
+    log = CLLSubstrate("log", LOG_KEY, LOG_FORMAT_OLDER)
+    log.append(ids[0])
+    with monkeypatch.context() as earlier:
+        _as_an_earlier_release(earlier)
+        first = log.checkpoint(START)
+    assert first.form == "-01"
+    log.append(ids[1])
+    second = log.checkpoint(START)
+    assert second.form == "-04" and second.prev_size == first.tree_size
+    assert log.log_format == LOG_FORMAT_OLDER
+
+
+def test_a_durable_older_log_moves_to_the_current_form_on_reopening(tmp_path, monkeypatch):
     path = str(tmp_path / "log.db")
     shelf.cllsqlite.init(path, "log")
-    ids = [hashlib.sha256(bytes([n])).hexdigest() for n in range(3)]
+    ids = [hashlib.sha256(bytes([n])).hexdigest() for n in range(2)]
 
     def reopen():
         return shelf.SqliteSubstrate(shelf.cllsqlite.open(path, "log"), "log", LOG_KEY,
                                      log_format=LOG_FORMAT_OLDER)
 
-    log = reopen()
-    log.append(ids[0], START)
-    assert log.checkpoint(START).form == "-01"
-    log = reopen()
-    log._runner = shelf.CheckpointRunner(log._backend, shelf._RunnerSigner(LOG_KEY, False), "log",
-                                         cadence_entries=1, leaf_format=LOG_FORMAT_OLDER)
-    log.append(ids[1], START)
-    assert log.checkpoint(START).form == "-04"
+    with monkeypatch.context() as earlier:
+        _as_an_earlier_release(earlier)
+        log = reopen()
+        log.append(ids[0], START)
+        assert log.checkpoint(START).form == "-01"
     log = reopen()
     assert log.log_format == LOG_FORMAT_OLDER
-    log.append(ids[2], START)
+    log.append(ids[1], START)
     assert log.checkpoint(START).form == "-04"
