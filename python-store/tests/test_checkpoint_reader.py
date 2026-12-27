@@ -25,6 +25,7 @@ def test_the_base_checkpoints_are_read():
 @pytest.mark.parametrize("name", [n for n in CASES if parity.required(n)])
 def test_a_listed_case_gets_its_verdict(name):
     verdict = parity.python_verdict(CASES[name])
+    assert not verdict.startswith("UNEXPECTED"), verdict
     assert ("accept" if verdict == "accept" else "refuse") == parity.required(name), verdict
 
 
@@ -130,4 +131,5 @@ def test_the_item_budget_is_the_same_as_go_s(label, name):
     """Both libraries read at most 10000 array elements and map entries per item
     (#1008); the spec sets no limit."""
     assert parity.python_verdict(CASES[f"{label}-{name}-at-budget"]) == "accept"
-    assert parity.python_verdict(CASES[f"{label}-{name}-over-budget"]) != "accept"
+    assert "too many elements" in parity.python_verdict(CASES[f"{label}-{name}-over-budget"]) or \
+        "more than 10000 elements" in parity.python_verdict(CASES[f"{label}-{name}-over-budget"])

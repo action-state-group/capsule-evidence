@@ -46,10 +46,12 @@ BOTH_REFUSE = (
     "claims-issued-at-leap-second-2016", "claims-extra-nonscalar-keys", "claims-extra-depth-17",
     "claims-cadence-depth-17", "claims-extra-depth-32", "claims-extra-one-and-true",
     "claims-extra-items-over-budget", "unprotected-items-over-budget",
+    "second-claims-04-consistency-proof-missing", "second-claims-04-consistency-proof-of-another-commitment",
+    "first-claims-04-first-with-consistency-proof",
 )
 #: Cases both readers must accept, at the edge of what Go's reader allows; the
 #: comparison checks the verdicts, not only that they agree.
-BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget")
+BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget", "claims-extra-depth-16")
 def go_items(value: object) -> int:
     """The array elements and map entries of a value, nested ones included, as
     Go's strictReader counts them against strictMaxItems."""
