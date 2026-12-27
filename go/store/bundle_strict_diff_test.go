@@ -3,49 +3,245 @@
 package store
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"testing"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/disclosure"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// compareBundleVerification checks that reusing strict.VerificationResult when
-// !strictProofsRewritten(tree, strict) produces the exact fields verifyBundle
-// reads from aacbundle.VerifyBundleWithOptions(decoded, options).
+// verifyBundleTwoCallOracle is the pre-change verifyBundle implementation that
+// unconditionally runs both aacbundle.VerifyBundleWithOptions and
+// aacbundle.VerifyStrict.
+func verifyBundleTwoCallOracle(data []byte, publicKeys [][]byte) (VerifiedBundle, error) {
+	if len(publicKeys) > 0 {
+		if _, err := verifyBundleTwoCallOracle(data, nil); err != nil {
+			return VerifiedBundle{}, err
+		}
+	}
+	if len(data) > MaxBundleBytes {
+		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle bytes: %d over %d", ErrInvalid, len(data), MaxBundleBytes)
+	}
+	if jsonDepthOver(data, MaxReplyDepth) {
+		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle depth: over %d", ErrInvalid, MaxReplyDepth)
+	}
+	if jsonValuesOver(data, MaxBundleValues) {
+		return VerifiedBundle{}, fmt.Errorf("%w: limit: bundle values: over %d", ErrInvalid, MaxBundleValues)
+	}
+	decoded, err := decodeJSON(data)
+	if err != nil {
+		return VerifiedBundle{}, fmt.Errorf("%w: bundle JSON: %v", ErrInvalid, err)
+	}
+	tree := jsonNode{value: decoded}
+	if !tree.isObject() {
+		return VerifiedBundle{}, fmt.Errorf("%w: bundle is not a JSON object", ErrInvalid)
+	}
+	if err := rejectFoldedKeys(tree, "$"); err != nil {
+		return VerifiedBundle{}, err
+	}
+	if n := len(tree.get("records").items()); n > MaxReplyItems {
+		return VerifiedBundle{}, fmt.Errorf("%w: limit: records: %d over %d", ErrInvalid, n, MaxReplyItems)
+	}
+	if n := len(tree.get("checkpoint").get("witnesses").items()); n > MaxReplyReceipts {
+		return VerifiedBundle{}, fmt.Errorf("%w: limit: witness receipts: %d over %d", ErrInvalid, n, MaxReplyReceipts)
+	}
+	logID, _ := tree.get("checkpoint").get("log_id").str()
+	keys, err := newBundleKeys(logID, publicKeys)
+	if err != nil {
+		return VerifiedBundle{}, err
+	}
+	options := aacbundle.Options{
+		CandidateKeys:  keys.producers,
+		CheckpointKeys: keys.checkpoints,
+	}
+	result := aacbundle.VerifyBundleWithOptions(decoded, options)
+	strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options})
+	signatures := strict.Claim("signatures")
+	if signatures != nil && signatures.Status == "fail" {
+		return VerifiedBundle{}, fmt.Errorf("%w: bundle record signatures: %v", ErrInvalid, signatures.Findings)
+	}
+	out := VerifiedBundle{
+		Bytes:      bytes.Clone(data),
+		Payloads:   make(map[string][]byte),
+		Extensions: make(map[string]json.RawMessage),
+		Claims: BundleClaims{
+			GraphClosure:        result.GraphClosure.Status,
+			IntervalCoverage:    result.IntervalCoverage.Status,
+			PerRecordMembership: result.PerRecordMembership.Status,
+		},
+	}
+	if result.BundleDigest != nil {
+		out.Digest = *result.BundleDigest
+	}
+	for _, claim := range []aacbundle.ClaimResult{result.GraphClosure, result.IntervalCoverage, result.PerRecordMembership} {
+		if claim.Status == "fail" {
+			return out, fmt.Errorf("%w: bundle verification failed: %v", ErrInvalid, claim.Findings)
+		}
+		out.Findings = append(out.Findings, claim.Findings...)
+	}
+	if signatures != nil {
+		out.Findings = append(out.Findings, signatures.Findings...)
+	}
+	for _, record := range strict.Records {
+		if record.KeySource == aacbundle.KeyFromBundle {
+			out.Findings = append(out.Findings, "producer_signature_unchecked:"+record.CapsuleID, FindingRecordSignerUntrusted+":"+record.CapsuleID)
+		}
+	}
+	certificate, checkpointMember := tree.get("completeness_certificate"), tree.get("checkpoint")
+	if certificate.isObject() && checkpointMember.isObject() {
+		out.LogID, _ = certificate.get("log_id").str()
+		out.IntervalFirst, _ = certificate.get("first_seq").uint()
+		out.IntervalLast, _ = certificate.get("last_seq").uint()
+		logIDStated := checkpointMember.has("log_id")
+		if logIDStated {
+			var ok bool
+			if out.Anchor.LogID, ok = checkpointMember.get("log_id").str(); !ok || out.Anchor.LogID == "" {
+				return out, fmt.Errorf("%w: checkpoint log_id is not a non-empty string", ErrInvalid)
+			}
+		}
+		out.Anchor.Root, _ = checkpointMember.get("root").str()
+		out.Anchor.MMRSize, _ = checkpointMember.get("mmr_size").uint()
+		out.Anchor.COSE, _ = checkpointMember.get("cose").str()
+		out.AnchorAuthenticated = result.IntervalCoverage.Status == "pass" && !slices.Contains(result.IntervalCoverage.Findings, "checkpoint_unverified")
+		if out.AnchorAuthenticated {
+			statement, err := base64.RawURLEncoding.DecodeString(out.Anchor.COSE)
+			if err != nil {
+				return out, fmt.Errorf("%w: checkpoint statement: %v", ErrInvalid, err)
+			}
+			cp, err := checkpointFromStatementWith(statement, keys.checkpoints)
+			if err != nil {
+				return out, err
+			}
+			if cp.Root != out.Anchor.Root || cp.TreeSize != out.Anchor.MMRSize || cp.LogID != out.LogID || logIDStated && out.Anchor.LogID != cp.LogID {
+				return out, fmt.Errorf("%w: checkpoint statement does not name the verified interval", ErrInvalid)
+			}
+			out.AnchorKeyID = cp.KeyID
+			out.AnchorStatement = statement
+		}
+		if stated, present := checkpointMember.value.(map[string]any)["witnesses"]; present {
+			if _, isArray := stated.([]any); !isArray {
+				return out, fmt.Errorf("%w: checkpoint.witnesses is not an array", ErrInvalid)
+			}
+		}
+		for _, entry := range checkpointMember.get("witnesses").items() {
+			raw, err := entry.canonical()
+			if err != nil {
+				return out, fmt.Errorf("%w: witness receipt: %v", ErrInvalid, err)
+			}
+			out.Witnesses = append(out.Witnesses, raw)
+		}
+	}
+	extensions := tree.get("extensions")
+	for _, key := range extensions.keys() {
+		if out.Extensions[key], err = extensions.get(key).canonical(); err != nil {
+			return out, fmt.Errorf("%w: extension %s: %v", ErrInvalid, key, err)
+		}
+	}
+	matched := make(map[string]bool)
+	for _, d := range result.Disclosures {
+		if d.Member == HeaderMember && d.Status == disclosure.Match {
+			matched[d.CapsuleID] = true
+		}
+	}
+	for _, record := range tree.get("records").items() {
+		id, ok := record.get("capsule_id").str()
+		if !ok {
+			return out, fmt.Errorf("%w: bundle record has no capsule_id", ErrInvalid)
+		}
+		peer := PeerRecord{RecordID: id, CapsuleOK: result.CapsuleResults[id].OK}
+		peer.Seq, _ = certificate.get("memberships").get(id).get("log_coordinates").get("seq").uint()
+		if record.has(TimeMarkerMember) {
+			if peer.TimeMarker, err = parseTimeMarker(record.get(TimeMarkerMember).value); err != nil {
+				return out, fmt.Errorf("record %s: %w", id, err)
+			}
+		}
+		if peer.TimeMarker.Known && record.has(RecordHeaderMember) && !record.get(RecordHeaderMember).present() {
+			return out, fmt.Errorf("%w: record %s carries an empty %s beside its %s", ErrInvalid, id, RecordHeaderMember, TimeMarkerMember)
+		}
+		if header := record.get(RecordHeaderMember); header.present() {
+			raw, err := header.canonical()
+			if err != nil {
+				return out, fmt.Errorf("%w: carried header: %v", ErrInvalid, err)
+			}
+			parsed, err := strictHeader(raw)
+			if err != nil && peer.TimeMarker.Known {
+				return out, fmt.Errorf("%w: record %s shows a header that does not parse (%v) beside its %s", ErrInvalid, id, err, TimeMarkerMember)
+			}
+			if err == nil && peer.CapsuleOK {
+				peer.Header, peer.HeaderVerified = &parsed, true
+			}
+		} else if header := tree.get("disclosures").get(id).get(HeaderMember); header.present() && matched[id] {
+			raw, err := header.canonical()
+			if err != nil {
+				return out, fmt.Errorf("%w: disclosed header: %v", ErrInvalid, err)
+			}
+			parsed, err := strictHeader(raw)
+			if err != nil && peer.TimeMarker.Known {
+				return out, fmt.Errorf("%w: record %s discloses a header that does not parse (%v) beside its %s", ErrInvalid, id, err, TimeMarkerMember)
+			}
+			if err == nil {
+				peer.Header, peer.HeaderVerified = &parsed, true
+			}
+		}
+		if peer.Header != nil && peer.HeaderVerified && peer.TimeMarker.Known {
+			if err := checkTimeMarkerHeader(peer.TimeMarker, *peer.Header); err != nil {
+				return out, fmt.Errorf("%w: record %s: %v", ErrInvalid, id, err)
+			}
+		}
+		out.Records = append(out.Records, peer)
+	}
+	payloads := extensions.get(ExtensionPayloads)
+	for _, digest := range payloads.keys() {
+		value, ok := payloads.get(digest).str()
+		if !ok {
+			return out, fmt.Errorf("%w: disclosed payload %s is not a string", ErrInvalid, digest)
+		}
+		rawPayload, err := base64.RawURLEncoding.DecodeString(value)
+		if err != nil || digestBytes(rawPayload) != digest {
+			return out, fmt.Errorf("%w: disclosed payload does not hash to %s", ErrInvalid, digest)
+		}
+		out.Payloads[digest] = rawPayload
+	}
+	return out, nil
+}
+
+// compareBundleVerification calls the production verifyBundle and asserts its
+// full result (including Findings, Claims, Anchor, Records, Payloads) and error
+// match the pre-change two-call verifyBundleTwoCallOracle. It also returns
+// whether strictProofsRewritten triggers the fallback for this input.
 func compareBundleVerification(t *testing.T, name string, data []byte, publicKeys [][]byte) (rewritten bool) {
 	t.Helper()
+	got, gotErr := verifyBundle(data, publicKeys)
+	want, wantErr := verifyBundleTwoCallOracle(data, publicKeys)
+	if wantErr != nil {
+		require.Error(t, gotErr, "%s: expected error %v", name, wantErr)
+		assert.Equal(t, errors.Is(wantErr, ErrInvalid), errors.Is(gotErr, ErrInvalid), "%s: ErrInvalid mismatch", name)
+		assert.Equal(t, wantErr.Error(), gotErr.Error(), "%s: error text mismatch", name)
+	} else {
+		require.NoError(t, gotErr, "%s: unexpected error", name)
+	}
+	assert.Equal(t, want, got, "%s: VerifiedBundle mismatch", name)
+
 	decoded, err := decodeJSON(data)
 	require.NoError(t, err, name)
 	tree := jsonNode{value: decoded}
 	logID, _ := tree.get("checkpoint").get("log_id").str()
 	keys, err := newBundleKeys(logID, publicKeys)
 	require.NoError(t, err, name)
-	options := aacbundle.Options{
+	strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: aacbundle.Options{
 		CandidateKeys:  keys.producers,
 		CheckpointKeys: keys.checkpoints,
-	}
-
-	want := aacbundle.VerifyBundleWithOptions(decoded, options)
-	strict := aacbundle.VerifyStrict(decoded, aacbundle.StrictOptions{Options: options})
-	rewritten = strictProofsRewritten(tree, strict)
-
-	got := strict.VerificationResult
-	if rewritten {
-		got = aacbundle.VerifyBundleWithOptions(decoded, options)
-	}
-
-	assert.Equal(t, want.BundleDigest, got.BundleDigest, "%s: BundleDigest", name)
-	assert.Equal(t, want.GraphClosure, got.GraphClosure, "%s: GraphClosure", name)
-	assert.Equal(t, want.IntervalCoverage, got.IntervalCoverage, "%s: IntervalCoverage", name)
-	assert.Equal(t, want.PerRecordMembership, got.PerRecordMembership, "%s: PerRecordMembership", name)
-	assert.Equal(t, want.Disclosures, got.Disclosures, "%s: Disclosures", name)
-	assert.True(t, reflect.DeepEqual(want.CapsuleResults, got.CapsuleResults), "%s: CapsuleResults mismatch", name)
-	return rewritten
+	}})
+	return strictProofsRewritten(tree, strict)
 }
 
 func TestVerifyBundleSinglePassEquivalence(t *testing.T) {
