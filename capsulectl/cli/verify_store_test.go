@@ -389,7 +389,7 @@ func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
 	signUnlisted(t, id)
 	v, err := verifyProfileStore(t)
 	require.Error(t, err)
-	assert.Equal(t, "Not checked: this record is signed with a key your profile does not list (ML-DSA).", v["say"])
+	assert.Equal(t, "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again.", v["say"])
 	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
 
 	damageCheckpoint(t, d)
@@ -400,7 +400,7 @@ func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
 
 // The not-checked line stands only when nothing else failed.
 func TestVerifyProfileStoreUnlistedMLDSAKeyBesideOthers(t *testing.T) {
-	const unlisted = "Not checked: this record is signed with a key your profile does not list (ML-DSA)."
+	const unlisted = "Not checked: a record in this log is signed with an ML-DSA key this profile does not list, so its signature was not checked. If you trust the signer, get the key from them, add it to the profile and run this again."
 	for name, tc := range map[string]struct {
 		arrange func(d *disclosureProfile)
 		want    string
