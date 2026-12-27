@@ -16,7 +16,7 @@ from typing import Any
 from ._locator import display
 
 # The built-in wording's sentences for the two requirement codes used here
-# (capsulectl/internal/bundlecore/assets/wording/capsulectl-en.json, say.error.cause.*).
+# (capsulectl/cli/assets/wording/capsulectl-en.json, say.error.cause.*).
 _REASONS = {
     "input": "Something in the request was not right.",
     "partial": "Part of it could not be checked.",
