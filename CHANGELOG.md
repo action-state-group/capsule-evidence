@@ -6,10 +6,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Fixed (go/store and Rust store): an answer to an older-version request is not recorded as failed
-
-A book can hold a request it sent under `evidence-interop/0`, `/1` or `/2` (a request naming no profile is `/0`). Recording its answer checked it as `/3` and recorded `artifact_verification_failed`, the request's one outcome, for good. `RecordResponse` and `record_response` now refuse it by the version's name before the reply is read, and nothing is recorded; keep the reply file, the call keeps no copy. capsulectl v0.1.27 reads answers under `/0` and `/1`; no release reads `/2`. Outcomes already recorded as failed stay as they are, with the reply's octets, so a release that reads that version can still check them. ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245))
-
 ### Changed (capsulectl): a failed `plugin install --release` says what failed and whether to run it again
 
 The message now names the step (the download, the attestation check, the Sigstore trusted root, a plugin's start-up check, writing the files) and the cause, such as a timeout or a server's status. After a failed download, or a start-up check that timed out, it says that it is safe to run the same command again; after anything else, that the answer stays the same until the named cause changes. A fault while writing the files is no longer reported as "operation failed ... (sensitive details suppressed)". A failed install still changes no plugin, except when an old file cannot be put back, or a new one removed: then the message says that the install stopped halfway, and names the folder of the old files or the new file.
@@ -62,9 +58,29 @@ In `capsule-evidence-store`'s bundle check, a record whose ML-DSA signature veri
 
 `capsule-evidence-store` now checks each checkpoint with checkpointed-local-log's verifier beside its own reader. Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault; the README lists them under "Checkpoints the store refuses". Checkpoints written by these packages and by `capsulectl` still read, in both log formats.
 
+### Changed: the README leads with `capsulectl`
+
+The quickstart now starts with installing `capsulectl`, recording one action and verifying it; the Python quickstart follows under its own heading. ([#1247](https://github.com/action-state-group/capsule-evidence/issues/1247))
+
+### Fixed (capsulectl): `presentation build` names a plugin launcher it left out
+
+A launcher that failed its start-up check (too slow on a busy computer, or broken) was left out of the page without a word. `DiscoverPresentations` now returns it as a refusal with reason `launcher_refused`, which `presentation build` and `list` print under `plugins_refused`. The page builder is the presentation plugin, so this reaches users with a plugin built on a capsulectl that has the change. ([#1369](https://github.com/action-state-group/capsule-evidence/issues/1369))
+
+## go 0.16.0 — 2026-12-27
+
+No API is removed or changed. One change in behaviour: `go/store`'s `RecordResponse` now refuses an answer to a request recorded under a version other than `evidence-interop/3`, and writes nothing, where it used to record it as failed. Four error messages start in lower case, and the anchor refusals say more, so a program that matches error texts should check them. `go/store` also opens a store and checks a bundle with less repeated work (#1345, #1346, #1347).
+
+### Fixed (go/store and Rust store): an answer to an older-version request is not recorded as failed
+
+A book can hold a request it sent under `evidence-interop/0`, `/1` or `/2` (a request naming no profile is `/0`). Recording its answer checked it as `/3` and recorded `artifact_verification_failed`, the request's one outcome, for good. `RecordResponse` and `record_response` now refuse it by the version's name before the reply is read, and nothing is recorded; keep the reply file, the call keeps no copy. capsulectl v0.1.27 reads answers under `/0` and `/1`; no release reads `/2`. Outcomes already recorded as failed stay as they are, with the reply's octets, so a release that reads that version can still check them. ([#1245](https://github.com/action-state-group/capsule-evidence/issues/1245))
+
 ### Changed: four error messages start in lower case
 
 The Go, Python and Rust producers now say `producer envelope signer must use …`, `producer envelope signer does not match public key`, `producer envelope verification failed: …` and `capsule ID must be 64 lowercase hexadecimal characters` (each where that port has the message); the OpenTelemetry Collector exporter's copy changes with them. No record, vector or signed value changes. `staticcheck` now runs with its default checks in `go/` and `go/otelcollector/`. ([#1354](https://github.com/action-state-group/capsule-evidence/issues/1354))
+
+### Changed (go/store, Rust and Python stores): the anchor refusal says what an authenticated anchor takes
+
+A bundle diff refused with "anchor is not authenticated" now adds that it takes a verified checkpoint and passing interval coverage, and that a producer's selection of records is not enough. A subject bundle, which refuses a selection earlier on interval coverage, adds that its checkpoint did not verify. The Go and Rust doc comments of `AnchorAuthenticated` say the same. No behaviour changes. ([#862](https://github.com/action-state-group/capsule-evidence/issues/862))
 
 ## go 0.15.0 — 2026-12-26
 
