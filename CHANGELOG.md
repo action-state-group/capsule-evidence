@@ -66,6 +66,26 @@ The quickstart now starts with installing `capsulectl`, recording one action and
 
 A launcher that failed its start-up check (too slow on a busy computer, or broken) was left out of the page without a word. `DiscoverPresentations` now returns it as a refusal with reason `launcher_refused`, which `presentation build` and `list` print under `plugins_refused`. The page builder is the presentation plugin, so this reaches users with a plugin built on a capsulectl that has the change. ([#1369](https://github.com/action-state-group/capsule-evidence/issues/1369))
 
+### Changed (capsulectl): a refusal by a rule says so, not "Something went wrong on this device"
+
+A step the rules refused gives `The rules did not allow it.` as its reason and says `The rules did not allow that step, so I did not do it.`; a person's refusal and a checker that gave no answer have their own sentences. A failed `verify` gives the line it says as its reason too, and a changed store is called this log. A pinned wording pack without the new keys speaks as before. ([#1090](https://github.com/action-state-group/capsule-evidence/issues/1090))
+
+### Changed (capsulectl): an empty-history file says "as of", not "since"
+
+`verify` of an empty-history file with a signed checkpoint now says `This file shows no history as of <date>.`: a checkpoint cannot show that nothing happened after that time. ([#862](https://github.com/action-state-group/capsule-evidence/issues/862))
+
+### Changed: agent-action-capsule 0.28 and checkpointed-local-log 0.23 (Python packages)
+
+- `capsule-evidence` and `capsule-evidence-store` require `agent-action-capsule` 0.28 and
+  `capsule-evidence` requires `checkpointed-local-log` 0.23. That release no longer verifies the draft -01 checkpoint claims
+  form by default; agent-action-capsule 0.28 reads it by the named read
+  ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356)).
+- `capsule-evidence`'s own readers (the SQL and JSONL ledgers, `verify --store`, record proofs, the
+  bundle producer and the ledger migration) read a checkpoint in the earlier form, which its writers
+  still sign, by the named read. `verify --store` and record proofs say when it is that form.
+- `capsule-evidence-store` no longer caps `agent-action-capsule` from above, as `capsule-evidence`
+  does not ([#1380](https://github.com/action-state-group/capsule-evidence/issues/1380)).
+
 ## go 0.16.0 — 2026-12-27
 
 No API is removed or changed. One change in behaviour: `go/store`'s `RecordResponse` now refuses an answer to a request recorded under a version other than `evidence-interop/3`, and writes nothing, where it used to record it as failed. Four error messages start in lower case, and the anchor refusals say more, so a program that matches error texts should check them. `go/store` also opens a store and checks a bundle with less repeated work (#1345, #1346, #1347).
