@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -549,6 +550,8 @@ func TestRefusalReason(t *testing.T) {
 	assert.Empty(t, problem)
 	assert.Equal(t, "Old words.", causeLine(w, "refused"))
 	assert.Empty(t, refusalSay(w, "refused"), "the old two lines are said")
+	assert.Equal(t, Narration{Voice: VoiceSilent}, refusedStep(w, ErrRefused), "a record action stays silent, as before")
+	assert.Equal(t, "The rules did not allow that step, so I did not do it.", refusedStep(BuiltinWording(), ErrRefused).Say)
 }
 
 // A failed verify's reason is the built-in line its say was taken from
@@ -593,4 +596,17 @@ func TestVerifyReason(t *testing.T) {
 		assert.Equal(t, line, got["reason"], name)
 		assert.Contains(t, got["say"], "Our words.", name)
 	}
+}
+
+// A ledger verify that fails calls what changed this log (#1090).
+func TestLedgerVerifySaysThisLog(t *testing.T) {
+	lines := ledgerLines(t, "logonly")
+	dir := newLedger(t, unsignedRecord(t, lines[0]), unsignedRecord(t, lines[1]))
+	db, err := sql.Open("sqlite", filepath.Join(dir, ledgerFile))
+	require.NoError(t, err)
+	_, err = db.Exec(`DELETE FROM capsule_store_capsules WHERE capsule_id=?`, lineField(t, lines[1], "capsule_id"))
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	_, v, all := verifyLed(t)
+	assert.Equal(t, "This log was changed after it was locked.", v["say"], all)
 }

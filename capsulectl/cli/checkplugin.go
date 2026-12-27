@@ -685,10 +685,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 	var out any = result
 	// A refused step says so; any other result of this command stays silent.
 	if errors.Is(held, ErrRefused) {
-		n := NarrateWith(c, func(w Wording) Narration {
-			say := cmp.Or(refusalSay(w, errorCause(held)), causeLine(w, errorCause(held)))
-			return Narration{Voice: VoiceError, Hold: true, Say: say}
-		})
+		n := NarrateWith(c, func(w Wording) Narration { return refusedStep(w, held) })
 		out = struct {
 			recordActionResult
 			Narration
@@ -701,6 +698,16 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		return held
 	}
 	return exitErr
+}
+
+// refusedStep is what a refused record action says: one line, or nothing, as
+// before, for a pinned pack without it.
+func refusedStep(w Wording, err error) Narration {
+	say := refusalSay(w, errorCause(err))
+	if say == "" {
+		return Narration{Voice: VoiceSilent}
+	}
+	return Narration{Voice: VoiceError, Hold: true, Say: say}
 }
 
 // errApprovalSpent and errAgentKeyApprover are the API's errors under the

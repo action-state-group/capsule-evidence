@@ -744,6 +744,10 @@ func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 // NOT_ACCEPTED).
 func verifyNarration(c *cobra.Command, result map[string]any, err error) Narration {
 	key, vals := verifyKey(result, err)
+	// A store is this log, not this file: verify with no file of its own.
+	if key == "say.verify.changed" && (errors.As(err, &errStoreFailure{}) || storeVerify(c)) {
+		key = "say.verify.store_changed"
+	}
 	reason := ""
 	if err != nil {
 		reason = BuiltinWording().Line(key, vals)
@@ -774,6 +778,14 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 		}
 		return Narration{Voice: VoiceReport, Say: say, Reason: reason}
 	})
+}
+
+// storeVerify reports capsulectl's own verify run on a profile's store.
+func storeVerify(c *cobra.Command) bool {
+	if c == nil || c.Flags().Lookup("bundle") == nil {
+		return false
+	}
+	return !c.Flags().Changed("bundle") && !c.Flags().Changed("capsule") && !c.Flags().Changed("history")
 }
 
 // verifyKey is the report line verify speaks for this outcome, and its values.
@@ -844,10 +856,6 @@ func verifyKey(result map[string]any, err error) (string, V) {
 				key = "say.verify.checkpoint_unusable_and_record"
 			}
 		}
-	}
-	// A store is this log, not this file.
-	if key == "say.verify.changed" && errors.As(err, &errStoreFailure{}) {
-		key = "say.verify.store_changed"
 	}
 	return key, vals
 }
