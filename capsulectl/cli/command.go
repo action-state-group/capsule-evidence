@@ -454,7 +454,7 @@ func SafeError(err error) string {
 		return "history checks could not run: a key was not given"
 	case errors.As(err, &noHistory):
 		if noHistory.since != "" {
-			return "no history since " + noHistory.since
+			return "no history as of " + noHistory.since
 		}
 		return "no history"
 	case errors.Is(err, ErrPartial):
