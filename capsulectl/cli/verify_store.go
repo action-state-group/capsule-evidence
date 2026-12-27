@@ -21,6 +21,14 @@ import (
 // shrink it to put a parent and its child on different pages.
 var storeScanPage = cll.MaxScanLimit
 
+// noCheckpoint is verify --profile's checkpoint member for a log that has
+// none, which narrows what its report line may claim (#1146).
+const noCheckpoint = "none: this log has no checkpoint"
+
+// storedTimeNote says what the time a log stores beside an entry is: no leaf
+// commits it, and verify does not check it (#1156).
+const storedTimeNote = "This is the time the record was stored. It is not checked."
+
 // storeCheck is one check of `verify --profile` that failed or could not be
 // made, named by the CLL entry it concerns.
 type storeCheck struct {
@@ -129,9 +137,17 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			}
 		}
 	}
+	state, err := t.Log.LoadCLL(c.Context())
+	if err != nil {
+		return err
+	}
+	checkpoint := "not_performed: see `capsulectl cll verify`"
+	if state.Checkpoint == nil {
+		checkpoint = noCheckpoint
+	}
 	return reportStore(c, map[string]any{
 		"log_id": p.LogID, "entries": entries, "records_passed": passed,
-		"checkpoint": "not_performed: see `capsulectl cll verify`", "business_truth": "not_performed",
+		"checkpoint": checkpoint, "business_truth": "not_performed",
 	}, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0})
 }
 
@@ -181,6 +197,7 @@ func reportStore(c *cobra.Command, out map[string]any, in storeFindingsInput) er
 		in.settle(failed, unchecked)
 	}
 	out["store_checks"], out["failed"], out["could_not_check"] = storeChecks, failed, unchecked
+	out["appended_at_note"] = storedTimeNote
 	if err := Output(c, out); err != nil {
 		return err
 	}

@@ -912,7 +912,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 			items = append(items, map[string]any{"sequence": entry.Seq, "capsule_id": hex.EncodeToString(entry.Value), "appended_at": entry.AppendedAt})
 			next = entry.Seq
 		}
-		return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID})
+		return Output(c, map[string]any{"entries": items, "next_after": next, "log_id": p.LogID, "appended_at_note": storedTimeNote + " `get` shows the signed time."})
 	}}
 	list.Flags().Uint64("after", 0, "Exclusive sequence lower bound")
 	list.Flags().Uint64("through", 0, "Inclusive sequence upper bound (0 unbounded)")
