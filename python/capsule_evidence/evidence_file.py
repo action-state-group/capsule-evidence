@@ -41,6 +41,11 @@ CBOR order is refused by agent-action-capsule, which names it
 This module only picks the sentence a reader sees, from checkpointed-local-log's
 account of which writer's order it is.
 
+A checkpoint in the claims form of draft -01 whose signature holds is accepted:
+agent-action-capsule leaves the checks that rest on it at ``pass`` and labels
+them :data:`CHECKPOINT_EARLIER_FORM`. Those are not independently verified, so
+their sentence says so (:attr:`Check.earlier_form`); status and verdict stay.
+
 Public API
 ----------
 check_evidence_file(bundle, *, require_signature=False, witness_directory=None, keys=()) -> EvidenceFileCheck
@@ -60,7 +65,9 @@ from .keys import cose_keys
 __all__ = [
     "CHECKPOINT_CLAIMS_ORDER",
     "CHECKPOINT_CLAIMS_ORDER_LINE",
+    "CHECKPOINT_EARLIER_FORM",
     "Check",
+    "EARLIER_FORM_NOTICE",
     "EvidenceFileCheck",
     "RecordCheck",
     "check_evidence_file",
@@ -87,6 +94,30 @@ CHECKPOINT_NOT_CHECKED_LINE = (
     "The file carries a signed checkpoint that was not checked, so these records are not tied to a log. "
     "An ML-DSA checkpoint is checked only with the producer's public key."
 )
+
+#: The finding on every passing check that rests on a checkpoint in the draft -01 form.
+CHECKPOINT_EARLIER_FORM = "checkpoint_earlier_form"
+#: What a reader is told first when a check carries that finding.
+EARLIER_FORM_NOTICE = (
+    "The log's checkpoint is in an earlier form. Its signature checks, but coverage and place in the log "
+    "are not independently verified."
+)
+_RESTS_ON_EARLIER = " This rests on a checkpoint in an earlier form, so it is not independently verified."
+# The sentence of a passing check that carries the finding.
+_PLAIN_EARLIER: dict[str, str] = {
+    "checkpoint": (
+        "The checkpoint is signed, and the file's copy of it matches what was signed. "
+        "It is in the earlier form of draft -01."
+    ),
+    "interval_coverage": "Under that checkpoint the records are one unbroken stretch of the log." + _RESTS_ON_EARLIER,
+    "per_record_membership": (
+        "Under that checkpoint each record is in the log at the position it claims." + _RESTS_ON_EARLIER
+    ),
+    "witnesses": (
+        "A witness's receipt shows that checkpoint was registered with it, under a key this verifier knows."
+        + _RESTS_ON_EARLIER
+    ),
+}
 
 # One plain sentence per claim status; `verify --bundle` and capsule-viewer's
 # evidence report both read these.
@@ -141,6 +172,11 @@ class Check:
     said: str = ""
 
     @property
+    def earlier_form(self) -> bool:
+        """It passes, but rests on a checkpoint in the draft -01 form."""
+        return self.status == "pass" and CHECKPOINT_EARLIER_FORM in self.findings
+
+    @property
     def plain(self) -> str:
         if self.said:
             return self.said
@@ -154,6 +190,8 @@ class Check:
                 "Not claimed: the producer selected these records, so nothing is said about the "
                 "records between them. Each record's own place in the log is checked below."
             )
+        if self.earlier_form and self.name in _PLAIN_EARLIER:
+            return _PLAIN_EARLIER[self.name]
         if self.status == "withheld" and any(f.startswith("producer_signature_unchecked") for f in self.findings):
             return "Some signatures were not checked; the rest check."
         if self.name == "checkpoint" and self.status == "withheld" and "checkpoint_unverified" in self.findings:
@@ -216,12 +254,14 @@ class EvidenceFileCheck:
 
     @property
     def proven(self) -> bool:
-        """Every check passed outright, nothing withheld."""
+        """None of :attr:`checks` failed or was withheld; :attr:`witness` is
+        apart. A check that rests on a checkpoint in the draft -01 form counts,
+        though it is not independently verified: see :attr:`Check.earlier_form`."""
         return self.ok and all(c.status == "pass" for c in self.checks)
 
     @property
     def verdict(self) -> str:
-        """``VALID`` (everything proven), ``INCOMPLETE`` (nothing failed, but
+        """``VALID`` (:attr:`proven`), ``INCOMPLETE`` (nothing failed, but
         something the file claims is not shown) or ``INVALID``."""
         return "VALID" if self.proven else "INCOMPLETE" if self.ok else "INVALID"
 

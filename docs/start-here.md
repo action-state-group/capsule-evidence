@@ -140,6 +140,8 @@ The verifier is independent of `capsule-evidence` on purpose: *any* tool can pro
 
 `capsule-evidence verify --bundle FILE` checks an evidence bundle, or a disclosure file written by `capsule-evidence disclose --out`: the signed disclosure record, each record's proof, and each disclosed payload against its committed digest (exit 0 `VALID`, 1 `INVALID`). `--json` and `--public-key-file` apply to a disclosure; `--require-signature` and `--witness-directory` are refused.
 
+When a bundle's checkpoint is in the earlier form of draft -01, as the ones this package signs still are, the rows that rest on it read `EARLIER FORM`, and the last line of a `VALID` bundle names what is not independently verified; the verdict and the exit code are what they would be without it. In `--json`, `proven: true` says that every entry of `checks` passed, not that each was independently verified: one whose `findings` hold `checkpoint_earlier_form` was not. Witness receipts are apart, in `witnesses`.
+
 **Already have a `ledger.jsonl` or a ledger store?** It keeps being read (`ledger view`, `verify --store` and every other reader take it) but takes no new record; a new ledger is a SQL ledger. Move an older one once, with anything writing to it stopped: `capsule-evidence ledger import --sql ledger.jsonl capsule-ledger` copies a flat file into the default directory (the file is unchanged), and an existing store converts where it is (`capsule-evidence ledger import --sql capsule-ledger capsule-ledger`; one that holds a checkpoint stamp goes to a new name, after which you seal with `ledger=` or `CAPSULE_LEDGER`). See [Moving an older ledger](ledger.md#moving-an-older-ledger).
 
 ---

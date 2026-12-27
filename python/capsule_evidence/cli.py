@@ -975,7 +975,12 @@ def _print_verifying_keys(check: Any, status: str, carried: tuple[str, ...], sup
 
 
 def _cmd_verify_bundle(args: argparse.Namespace) -> int:
-    from .evidence_file import CHECKPOINT_CLAIMS_ORDER, check_evidence_file
+    from .evidence_file import (
+        CHECKPOINT_CLAIMS_ORDER,
+        CHECKPOINT_EARLIER_FORM,
+        EARLIER_FORM_NOTICE,
+        check_evidence_file,
+    )
 
     # Read once: a pipe or /dev/stdin cannot be read again.
     try:
@@ -1027,18 +1032,25 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
     if not check.kind_ok:
         print(f"verify: {args.bundle_path} — not an evidence-bundle/v2 file or a disclosure")
         return 1
-    marks = {"pass": "PASS     ", "withheld": "NOT SHOWN", "fail": "FAIL     "}
+    marks = {"pass": "PASS", "withheld": "NOT SHOWN", "fail": "FAIL"}
+    earlier = [c.name for c in (*check.checks, check.witness) if c is not None and c.earlier_form]
+    width = len("EARLIER FORM" if earlier else "NOT SHOWN")
+    if earlier:
+        print(f"  {EARLIER_FORM_NOTICE}\n")
     for c in check.checks:
         # A key resolves a signature and says nothing about whose it is, whether
         # the reader brought it or it travels with the record, so such a row is
         # not shown as a plain pass. A failed or incomplete row keeps its mark
         # and still says which keys verified the other records.
         carried, supplied = _verifying_keys(check) if c.name == "signatures" else ((), ())
-        mark = "\u2013        " if (carried or supplied) and c.status == "pass" else marks.get(c.status, c.status)
-        print(f"  {mark}  {c.plain}")
+        mark = "\u2013" if (carried or supplied) and c.status == "pass" else marks.get(c.status, c.status)
+        if c.earlier_form:
+            mark = "EARLIER FORM"
+        print(f"  {mark:<{width}}  {c.plain}")
         _print_verifying_keys(check, c.status, carried, supplied)
         for finding in c.findings:
-            print(f"               {finding}")
+            if not (c.earlier_form and finding == CHECKPOINT_EARLIER_FORM):  # the row says it in words
+                print(f"               {finding}")
         # agent-action-capsule grades a missing ML-DSA key as invalid
         # (agent-action-capsule#859), so say what that means here.
         if c.name == "signatures" and any(
@@ -1050,11 +1062,14 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
                 "with --public-key-file"
             )
     if check.witness is not None:
-        print(f"  {marks.get(check.witness.status, check.witness.status)}  {check.witness.plain}")
+        mark = "EARLIER FORM" if check.witness.earlier_form else marks.get(check.witness.status, check.witness.status)
+        print(f"  {mark:<{width}}  {check.witness.plain}")
         for receipt in check.witness_receipts:
             print(f"               {receipt['ts_url']}: {receipt['reason']}")
             print(f"                 {_registration_time_line(receipt)}")
         for finding in check.witness.findings:
+            if check.witness.earlier_form and finding == CHECKPOINT_EARLIER_FORM:
+                continue
             if not finding.startswith(("witness_unverified:", "witness_receipt_invalid:")):
                 print(f"               {finding}")
     if check.checkpoint_authenticated:
@@ -1080,7 +1095,17 @@ def _cmd_verify_bundle(args: argparse.Namespace) -> int:
         print(f"\n{len(check.records)} record(s); no signed checkpoint: not tied to any committed log")
     if check.missing:
         print(f"{len(check.missing)} cited record(s) not in the file (declared by the file)")
-    print(check.verdict)
+    # The checkpoint's own row is left out: its signature was verified.
+    parts = {
+        "interval_coverage": "coverage",
+        "per_record_membership": "place in the log",
+        "witnesses": "witness receipt",
+    }
+    open_parts = [parts[name] for name in earlier if name in parts]
+    if check.verdict == "VALID" and open_parts:
+        print(f"VALID. Not independently verified: {', '.join(open_parts)}.")
+    else:
+        print(check.verdict)
     return _VERDICT_EXIT[check.verdict]
 
 
@@ -1101,7 +1126,7 @@ def _registration_time_line(receipt: dict[str, Any]) -> str:
     return f"witness-signed time not reported ({reason})"
 
 
-# VALID: everything proven. INCOMPLETE: nothing failed, something not shown.
+# VALID: every check passed. INCOMPLETE: nothing failed, something not shown.
 _VERDICT_EXIT = {"VALID": 0, "INVALID": 1, "INCOMPLETE": 2}
 
 
