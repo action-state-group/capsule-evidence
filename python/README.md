@@ -48,14 +48,18 @@ capsule-evidence records each consequential action your AI agent takes as a **ca
 
 **If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.
 
-**Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory, set `BIN` to the file you downloaded and check it (with `sha256sum`, or `shasum` where there is none) before installing it into `~/.local/bin`, which must be on your `PATH`:
+**Install `capsulectl`.** This takes the newest `capsulectl` release for your platform, checks it against the release's `SHA256SUMS`, and installs it into `~/.local/bin`; run it in an empty directory:
 
 ```bash
-BIN=capsulectl-vX.Y.Z-darwin-arm64
+TAG=$(curl -fsSL "https://api.github.com/repos/action-state-group/capsule-evidence/releases?per_page=100" |
+  sed -n 's/.*"tag_name": *"\(capsulectl\/v[^"]*\)".*/\1/p' | head -n 1)
+BIN=capsulectl-${TAG#capsulectl/}-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+URL=https://github.com/action-state-group/capsule-evidence/releases/download/$TAG
+curl -fsSLO "$URL/$BIN" && curl -fsSLO "$URL/SHA256SUMS"
 awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
   if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
-  chmod +x "$BIN" &&
-  mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
+  chmod +x "$BIN" && mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 **Record one action and verify it.** A `--log store` profile (`capsulectl` 0.1.23 or later) keeps its own log and can ask for and answer with evidence. From `capsulectl` 0.1.28 on, a file from such a profile needs `capsulectl` 0.1.27 or later, or actionstate 0.47.0 or later, to read it; earlier versions wrongly call it invalid. The block records one action, signs what the log holds, writes a bundle of that record and checks it. Paste it into an empty directory:
