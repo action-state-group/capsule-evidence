@@ -1,0 +1,226 @@
+"""Answer an Evidence Request from the ledger ``seal()`` writes.
+
+``answer(request_bytes, ledger=..., allow=...)`` is what an app calls from the
+route it already has. It serves one record, by digest, and only when ``allow``
+says this asker may see it. Parsing, resolution, the envelope and the signed
+refusal are :mod:`agent_action_capsule.evidence_request`'s.
+
+The reply is signed by an Ed25519 answering key kept beside the ledger (made on
+first use; the profile signs in Ed25519 only). The record inside keeps the
+signature the app's own key put on it. An asker needs both public keys.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import os
+import warnings
+from pathlib import Path
+from typing import Any, Callable
+
+from agent_action_capsule import evidence_request as er
+from agent_action_capsule.bundle import build_evidence_bundle, proof_source_from_cll
+from agent_action_capsule.canonical import jcs
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from .artifact.record import ArtifactError, NotFoundError
+from .checkpoint_keys import statement_checkpoint_keys, verify_statement
+from .evidence_bundle import PaddingSource, checkpoint_witnesses
+from .keys import cose_keys, ledger_public_keys, signer_public_keys
+from .signing import resolve_signer
+from .sql_ledger_read import ProofLog, is_sql_ledger, open_for_read
+
+__all__ = ["answer", "answering_public_key"]
+
+
+def _key_path(ledger: str) -> Path:
+    path = Path(ledger)
+    return path.with_name(path.name + ".answering_key.pem")
+
+
+def _load_key(path: Path) -> Ed25519PrivateKey:
+    if not path.exists():
+        pem = Ed25519PrivateKey.generate().private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        )
+        # Written whole, then linked into place: of two first requests, one key wins.
+        draft = path.with_name(f"{path.name}.{os.getpid()}.{os.urandom(8).hex()}")
+        fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as out:
+            out.write(pem)
+        try:
+            os.link(draft, path)
+        except FileExistsError:
+            pass
+        finally:
+            os.unlink(draft)
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError(f"{path}: the answering key must be Ed25519")
+    return key
+
+
+class _Signer:
+    def __init__(self, key: Ed25519PrivateKey) -> None:
+        self._key = key
+        self.key_id = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+
+    def sign(self, body: bytes) -> tuple[str, str]:
+        return self._key.sign(body).hex(), self.key_id
+
+
+def answering_public_key(ledger: str | os.PathLike) -> str:
+    """The hex public key that signs this ledger's replies; give it to an asker."""
+    return _Signer(_load_key(_key_path(os.fspath(ledger)))).key_id
+
+
+class _Store:
+    """``agent_action_capsule``'s ``EvidenceStore`` over one SQL ledger."""
+
+    def __init__(self, ledger: str, allow: Callable[[str], bool]) -> None:
+        self._ledger = ledger
+        self._allow = allow
+
+    def holds_record(self, digest: str) -> bool:
+        # A record that is not held and one ``allow`` turns down do the same
+        # work: ``allow``, one index lookup, nothing written or logged. The
+        # record is read, and a checkpoint cut, only after both say yes.
+        allowed = self._allow(digest) is True
+        try:
+            with open_for_read(self._ledger) as ledger:
+                held = bool(ledger.positions_of([digest], ledger.count()))
+            if not (allowed and held):
+                return False
+            log = ProofLog(self._ledger)
+            try:
+                log.get(digest)
+            finally:
+                log.close()
+        except NotFoundError:
+            return False
+        except (ArtifactError, ValueError) as exc:
+            if allowed:
+                warnings.warn(f"capsule-evidence: record {digest} is not served: {exc}", RuntimeWarning, stacklevel=2)
+            return False
+        self._cover(digest)
+        return True
+
+    def _cover(self, digest: str) -> None:
+        """Cut a local checkpoint when the record is past the newest one. No
+        witness is contacted; concurrent callers end with one checkpoint."""
+        signer = resolve_signer(self._ledger)
+        with open_for_read(self._ledger, keys=signer_public_keys(signer)) as ledger:
+            state = ledger.checkpoint_state()
+            covered = state.indexed_seq if state.checkpoint is not None else 0
+            if any(p.seq > covered for p in ledger.positions_of([digest], ledger.count())):
+                ledger.publish_checkpoint(signer, force=True)
+
+    def holds_correlation(self, correlation_id: str) -> bool:
+        return False
+
+    def cites_exchange(self, half_digest: str) -> bool:
+        return False
+
+    def positional_ordering(self) -> bool:
+        return False
+
+    def anchors(self) -> list[er.Anchor]:
+        keys = tuple(ledger_public_keys(self._ledger))
+        log = ProofLog(self._ledger, keys=keys)
+        try:
+            state = log.load_cll()
+        finally:
+            log.close()
+        if state.checkpoint is None:
+            return []
+        statement = state.checkpoint.bytes
+        checked = verify_statement(statement, keys)
+        if not checked.ok:
+            return []
+        return [er.Anchor(hashlib.sha256(statement).hexdigest(), state.indexed_seq, checked.decoded.timestamp)]
+
+    def derivation_forms(self, derivation: str) -> None:
+        return None
+
+    def artifact(self, subject: er.Subject, derivation: str | None, resolution: er.Resolution) -> bytes:
+        """The one record, with its producer signature, its proof of inclusion
+        and the signed checkpoint: what ``bundle --record`` writes."""
+        if subject.form != "record":
+            raise er.Decline(er.REASON_POLICY_DECLINED)
+        keys = tuple(ledger_public_keys(self._ledger))
+        log = ProofLog(self._ledger, keys=keys)
+        try:
+            state = log.load_cll()
+            options: dict[str, Any] = {}
+            if cose_keys(keys):
+                options["candidate_keys"] = cose_keys(keys)
+            trusted = statement_checkpoint_keys(state.checkpoint.bytes, keys)
+            if trusted:
+                options["checkpoint_keys"] = trusted
+            bundle = build_evidence_bundle(
+                PaddingSource(proof_source_from_cll(log, log), log),
+                root=subject.content,
+                include=[],
+                interval_from=None,
+                carry_non_record_leaves=True,
+                closure_depth=0,
+                **options,
+            )
+            witnesses = checkpoint_witnesses(self._ledger, log, bundle["checkpoint"], keys)
+            if witnesses:
+                bundle["checkpoint"]["witnesses"] = witnesses
+        finally:
+            log.close()
+        return jcs(bundle)
+
+    def force_checkpoint(self, signer: er.Signer) -> None:  # pragma: no cover
+        raise AssertionError("answer() does not allow forced checkpoints")
+
+
+def answer(
+    request_bytes: bytes,
+    *,
+    ledger: str | os.PathLike,
+    allow: Callable[[str], bool],
+) -> bytes:
+    """The reply octets (JSON) for one Evidence Request: the record it names,
+    or a signed refusal.
+
+    ``allow(record_digest)`` is asked about the record the request names and
+    returns ``True`` when the asker, as the app's own sign-in identified them,
+    may see it. It gets the id, not the record's content, and is called for
+    every requested id, including ids your app never issued: return ``False``
+    for those, do not raise. It has no default. A record that is not allowed and one that is
+    not held get the same refusal, after the same work.
+
+    Answering can write a checkpoint to the ledger: when ``allow`` said yes and
+    the record is newer than the last one. No witness is contacted. A refused
+    request writes nothing to the ledger.
+
+    Replies are signed with a second Ed25519 key, not the key the records are
+    signed with, kept beside the ledger as ``<ledger>.answering_key.pem`` and
+    made by the first :func:`answering_public_key` call or the first record
+    served. An asker can tie a refusal to the app only by getting that public
+    key from the app; a refusal given before the key exists is signed with a key
+    used once, which ties it to nobody.
+
+    A request it cannot read is refused, not raised on. Raises ``ValueError``
+    when ``ledger`` is not a ledger ``seal()`` wrote.
+    """
+    text = os.fspath(ledger)
+    if not is_sql_ledger(text):
+        raise ValueError(f"{text}: not a ledger seal() wrote")
+    # A refused request writes nothing. Until the answering key exists nobody has
+    # its public half, so a refusal is signed with a key used once and not kept.
+    path = _key_path(text)
+    signer = _Signer(_load_key(path) if path.exists() else Ed25519PrivateKey.generate())
+    result = er.answer(request_bytes, store=_Store(text, allow), signer=signer)
+    if isinstance(result, er.Refusal):
+        return jcs(result.to_dict())
+    signer = _Signer(_load_key(path))  # ``allow`` said yes: make it now if need be
+    issued_at = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return er.sign_envelope(
+        request_bytes, result.subject, result.anchor, result.body, signer=signer, issued_at=issued_at
+    ).encode("json")

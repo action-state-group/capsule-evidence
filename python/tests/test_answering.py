@@ -1,0 +1,172 @@
+"""``answer()``: serve one record of a seal() ledger to an asker the app allows."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import sqlite3
+import warnings
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from agent_action_capsule import evidence_request as er
+
+import capsule_evidence as ce
+from capsule_evidence import answer, answering_public_key
+from capsule_evidence.cli import main
+from capsule_evidence.sql_ledger import SqlLedger
+
+
+@pytest.fixture
+def ledger(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "capsule-ledger"
+    ids = [
+        ce.seal({"order": n}, action="cancel", operator="o", developer="d", ledger=path).capsule_id
+        for n in ("A-1", "A-2")
+    ]
+    return path, ids
+
+
+def _request(digest):
+    return json.dumps(
+        {"subject": {"record": digest}, "coverage": {"min_freshness": 1}, "nonce": secrets.token_urlsafe(16)}
+    ).encode()
+
+
+def _everything(path):
+    db = sqlite3.connect(path / "ledger.db")
+    try:
+        return list(db.iterdump()), sorted(p.name for p in path.parent.iterdir())
+    finally:
+        db.close()
+
+
+def _checkpoints(path):
+    db = sqlite3.connect(path / "ledger.db")
+    try:
+        return db.execute("select state from cll_meta").fetchall()
+    finally:
+        db.close()
+
+
+@pytest.mark.default_algorithm
+def test_the_asker_gets_that_record_only_and_checks_it(ledger, tmp_path, capsys):
+    path, (first, second) = ledger
+    request = _request(first)
+    reply = er.parse_reply(answer(request, ledger=path, allow=lambda d: d == first))
+    reply.verify_for(request, answering_public_key(path))
+    bundle = json.loads(reply.artifact)
+    assert [r["capsule_id"] for r in bundle["records"]] == [first]
+    assert second not in reply.artifact.decode()
+    out = tmp_path / "got.json"
+    out.write_bytes(reply.artifact)
+    public = next(tmp_path.glob("*.pub.pem"))
+    main(["verify", "--bundle", str(out), "--public-key-file", str(public)])
+    text = capsys.readouterr().out
+    assert "every signature checks" in text and "under a checkpoint signed" in text
+    assert "INVALID" not in text
+
+
+def test_not_allowed_and_not_there_are_the_same_refusal_and_write_nothing(ledger):
+    path, (first, _) = ledger
+    answering_public_key(path)
+    before = _checkpoints(path)
+
+    def refusal(digest):
+        value = json.loads(answer(_request(digest), ledger=path, allow=lambda d: False))
+        return {k: v for k, v in value.items() if k not in ("sig", "issued_at", "request_digest")}
+
+    assert refusal(first) == refusal("a" * 64)
+    assert refusal(first)["reason"] == "no_such_subject"
+    missing = json.loads(answer(_request("a" * 64), ledger=path, allow=lambda d: True))
+    assert missing["reason"] == "no_such_subject"
+    assert _checkpoints(path) == before
+
+
+def test_one_checkpoint_is_cut_and_reused(ledger):
+    path, (first, _) = ledger
+    answer(_request(first), ledger=path, allow=lambda d: True)
+    once = _checkpoints(path)
+    answer(_request(first), ledger=path, allow=lambda d: True)
+    assert _checkpoints(path) == once
+
+
+def test_a_changed_record_is_never_served(ledger):
+    path, (first, _) = ledger
+    db = sqlite3.connect(path / "ledger.db")
+    body = db.execute("select capsule_bytes from capsule_store_capsules where capsule_id=?", (first,)).fetchone()[0]
+    db.execute(
+        "update capsule_store_capsules set capsule_bytes=? where capsule_id=?",
+        (bytes(body).replace(b'"o"', b'"p"'), first),
+    )
+    db.commit()
+    db.close()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        value = json.loads(answer(_request(first), ledger=path, allow=lambda d: True))
+    assert value["reason"] == "no_such_subject"
+
+
+def test_a_malformed_request_is_refused_and_allow_is_required(ledger):
+    path, _ = ledger
+    assert json.loads(answer(b"{", ledger=path, allow=lambda d: True))["reason"] == "request_malformed"
+    with pytest.raises(TypeError):
+        answer(b"{}", ledger=path)
+
+
+def test_concurrent_requests_cut_one_checkpoint(ledger):
+    path, (first, _) = ledger
+    before = _checkpoints(path)
+    answering_public_key(path)
+    with ThreadPoolExecutor(8) as pool:
+        replies = list(pool.map(lambda _: answer(_request(first), ledger=path, allow=lambda d: True), range(8)))
+    assert all(isinstance(er.parse_reply(r), er.Envelope) for r in replies)
+    db = sqlite3.connect(path / "ledger.db")
+    try:
+        # One stamp entry: the two seals, then the one checkpoint.
+        assert db.execute("select count(*) from cll_entries").fetchone()[0] == 3
+    finally:
+        db.close()
+    assert _checkpoints(path) != before
+
+
+def test_both_refusals_do_the_same_work_and_write_nothing(ledger, monkeypatch):
+    path, (first, _) = ledger
+    answering_public_key(path)
+    calls = []
+    for name in ("positions_of", "get", "publish_checkpoint"):
+        real = getattr(SqlLedger, name)
+        monkeypatch.setattr(SqlLedger, name, lambda *a, _n=name, _r=real, **k: (calls.append(_n), _r(*a, **k))[1])
+
+    def work(digest, verdict):
+        calls.clear()
+        before = _everything(path)
+        reply = er.parse_reply(answer(_request(digest), ledger=path, allow=lambda d: calls.append("allow") or verdict))
+        assert reply.reason == "no_such_subject" and reply.detail is None
+        assert _everything(path) == before
+        return list(calls)
+
+    not_for_you = work(first, False)
+    assert not_for_you == ["allow", "positions_of"]
+    assert work("a" * 64, True) == work("a" * 64, False) == not_for_you
+
+
+def test_allow_is_asked_about_the_record_named(ledger):
+    path, (first, _) = ledger
+    seen = []
+    answer(_request(first), ledger=path, allow=lambda d: seen.append(d) or False)
+    assert seen == [first]
+
+
+def test_a_refused_stranger_never_causes_a_write_even_before_the_key_exists(ledger):
+    path, (first, _) = ledger
+    before = _everything(path)
+    for digest, verdict in ((first, False), ("a" * 64, True)):
+        reply = er.parse_reply(answer(_request(digest), ledger=path, allow=lambda d, v=verdict: v))
+        assert er.verify_refusal_offline(reply)
+    assert _everything(path) == before
+    request = _request(first)
+    served = er.parse_reply(answer(request, ledger=path, allow=lambda d: True))
+    served.verify_for(request, answering_public_key(path))
