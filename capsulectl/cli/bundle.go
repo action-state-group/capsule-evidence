@@ -798,6 +798,10 @@ func bundleCommands() []*cobra.Command {
 				}
 				encoded = bundle
 			} else if value, err = AssembleBundle(c.Context(), target.Artifacts, target.Log, profile.LogID, BundleOptions{Root: root, ClosureDepth: closureDepth, Payloads: payloads, Suppress: suppressSet, Withhold: withholdSet, WithDisclosure: disclosure || permalink, ProducerKey: producerKey, CandidateKeys: cose}); err != nil {
+				if unresolvedKey(err) {
+					// The words verify uses for one record (capsule-evidence#1358).
+					return Hint(ErrPartial, "nothing written: "+causeUnresolvedKey+"; add the producer's key with capsulectl profile update --profile "+profile.Name+" --trusted-cose-key <hex COSE_Key>")
+				}
 				return err
 			}
 			// The page's verdict (PageGate), before anything is put on record. A

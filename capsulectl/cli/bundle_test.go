@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -455,4 +456,24 @@ func TestDiscloseWithholdPayloadFlag(t *testing.T) {
 	out, err = disclose("--payloads", "selected", "--out", plain)
 	require.NoError(t, err, out)
 	assert.Equal(t, verdict(plain), verdict(path))
+}
+
+// A record under an ML-DSA key the profile does not list cannot be read into a
+// bundle: the refusal says why and what to do, not a bare failure
+// (capsule-evidence#1358).
+func TestDiscloseUnlistedMLDSAKeySaysWhy(t *testing.T) {
+	extensions := bundleExtensions
+	t.Cleanup(func() { bundleExtensions = extensions })
+	bundleExtensions = append(slices.Clone(extensions), BundleExtension{Page: func(map[string]interface{}, string) ([]byte, error) { return []byte("<html>"), nil }})
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	signUnlisted(t, id)
+	d.checkpoint()
+	out, html := filepath.Join(d.dir, "d.json"), filepath.Join(d.dir, "d.html")
+	_, err := invoke(t, "", "disclose", "--profile", "rep", "--root", id, "--out", out, "--html", html)
+	require.ErrorIs(t, err, ErrPartial)
+	assert.Contains(t, err.Error(), "nothing written: "+causeUnresolvedKey)
+	assert.Contains(t, err.Error(), "--profile rep --trusted-cose-key")
+	assert.NoFileExists(t, out)
+	assert.NoFileExists(t, html)
 }
