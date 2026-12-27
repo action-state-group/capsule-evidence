@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -763,6 +764,10 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 	// carries, and a reader of an INCOMPLETE one must know what was never
 	// looked at (capsule-cli#428).
 	kinds := uninterpretedKinds(result)
+	// A deal file holds records in its x-deal-v1 part, which this verifier
+	// does not read, so its line says which records were checked and which
+	// command checks the rest (capsule-evidence#1395).
+	deal := hasUninterpreted(result, dealExtension)
 	// A failed --receipt leaves an accepted History accepted, with no finding,
 	// so the line says it (#1324).
 	witnessed, _ := result["anchor_witnessed"].(map[string]any)
@@ -777,13 +782,58 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 				say += " " + more
 			}
 		}
-		if len(kinds) > 0 && say != "" {
+		switch {
+		case say == "":
+		case deal:
+			say = dealSay(w, result, kinds, key, say)
+		case len(kinds) > 0:
 			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
 				say += " " + more
 			}
 		}
 		return Narration{Voice: VoiceReport, Say: say, Reason: reason}
 	})
+}
+
+// dealExtension is the Evidence Bundle extension of a deal file.
+const dealExtension = "x-deal-v1"
+
+// dealVerify is the command that checks a deal file whole. It is a value, not
+// pack text: the pack's words name no flag.
+const dealVerify = "capsulectl deal verify --bundle <file>"
+
+// dealSay is the line for a deal file: what was not checked and the command
+// that checks it come first, and "unchanged" speaks only for the records the
+// file lists. Any other line, a failure's included, stays first.
+func dealSay(w Wording, result map[string]any, kinds []string, key, say string) string {
+	notRead := V{"parts": strconv.Itoa(len(kinds)), "kinds": strings.Join(kinds, ", ")}
+	notReadKey := "say.verify.deal_not_read"
+	if len(kinds) == 1 {
+		notReadKey += "_one"
+	}
+	unread := strings.TrimSpace(w.Line(notReadKey, notRead) + " " + w.Line("say.verify.deal_command", V{"command": dealVerify}))
+	if key != "say.verify.unchanged" {
+		return say + " " + unread
+	}
+	identities, _ := result["record_identity"].(map[string]any)
+	checkedKey := "say.verify.deal_unchanged"
+	if len(identities) == 1 {
+		checkedKey += "_one"
+	}
+	return unread + " " + w.Line(checkedKey, V{"n": strconv.Itoa(len(identities))})
+}
+
+// hasUninterpreted reports that the file's own extensions, not a composed
+// member's, list kind as uninterpreted.
+func hasUninterpreted(result map[string]any, kind string) bool {
+	entries, _ := result["extensions"].([]any)
+	for _, raw := range entries {
+		entry, _ := raw.(map[string]any)
+		if entry["kind"] == kind && entry["status"] == "uninterpreted" {
+			return true
+		}
+	}
+	return false
 }
 
 // storeVerify reports capsulectl's own verify run on a profile's store.

@@ -36,7 +36,7 @@ func TestVerifyBundleListsAnExtensionItDoesNotReadAndSaysSo(t *testing.T) {
 		kinds[entry["kind"].(string)] = entry["status"].(string)
 	}
 	assert.Equal(t, map[string]string{"x-deal-v0": "uninterpreted", "x-deal-v1": "uninterpreted", "x-vendor-other/1": "uninterpreted"}, kinds)
-	assert.Equal(t, "Checked: unchanged since it was locked. Not checked here: x-deal-v0, x-deal-v1, x-vendor-other/1, which this tool does not interpret; check these with the tool that defines them.", result["say"])
+	assert.Equal(t, "Not checked: 3 parts of this file that this tool does not read (x-deal-v0, x-deal-v1, x-vendor-other/1). For a deal file, run capsulectl deal verify --bundle <file>. Checked: the 1 record this file lists is unchanged since locked.", result["say"])
 }
 
 // A bundle with no extension the core skips keeps the plain line.
@@ -110,4 +110,36 @@ func TestUninterpretedKindsIgnoreProducerText(t *testing.T) {
 		"other": fake,
 	}
 	assert.Empty(t, uninterpretedKinds(result))
+}
+
+// A deal file (capsule-evidence#1395): the line says first what was not
+// checked, then how many listed records were. A record that part holds
+// can be altered and the verdict stays VALID; a failed check of a listed
+// record keeps its own sentence, verdict and error, and names the command too.
+func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const unread = "Not checked: 1 part of this file that this tool does not read (x-deal-v1). For a deal file, run capsulectl deal verify --bundle <file>."
+	deal := func(held string) func(map[string]interface{}) {
+		return func(v map[string]interface{}) {
+			v["extensions"] = map[string]interface{}{"x-deal-v1": map[string]interface{}{"book": map[string]interface{}{"relied_on": held}}}
+		}
+	}
+	for _, held := range []string{"as recorded", "altered"} {
+		out, err := invoke(t, "", "verify", "--bundle", producedBundle(t, deal(held)))
+		require.NoError(t, err, out)
+		result := decodeResult(t, out)
+		assert.Equal(t, "VALID", result["verdict"])
+		assert.Equal(t, unread+" Checked: the 1 record this file lists is unchanged since locked.", result["say"])
+	}
+	out, err := invoke(t, "", "verify", "--bundle", producedBundle(t, func(v map[string]interface{}) {
+		deal("as recorded")(v)
+		records := v["records"].([]interface{})
+		records[0].(map[string]interface{})["capsule_id"] = strings.Repeat("0", 64)
+	}))
+	require.ErrorIs(t, err, ErrBundleInvalid, out)
+	result := decodeResult(t, out)
+	assert.Equal(t, "INVALID", result["verdict"])
+	say := result["say"].(string)
+	assert.True(t, strings.HasPrefix(say, "This file was changed after it was locked."), say)
+	assert.True(t, strings.HasSuffix(say, unread), say)
 }
