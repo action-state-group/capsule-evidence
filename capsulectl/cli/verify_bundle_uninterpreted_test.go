@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
@@ -142,4 +143,34 @@ func TestVerifyBundleSaysWhatItDidNotCheckInADealFile(t *testing.T) {
 	say := result["say"].(string)
 	assert.True(t, strings.HasPrefix(say, "This file was changed after it was locked."), say)
 	assert.True(t, strings.HasSuffix(say, unread), say)
+}
+
+// The deal line on outcomes a one-record bundle does not reach.
+func TestDealLineCountsRecordsAndKeepsOtherOutcomesFirst(t *testing.T) {
+	part := func(kind string) map[string]any { return map[string]any{"kind": kind, "status": "uninterpreted"} }
+	result := map[string]any{
+		"extensions":      []any{part("x-deal-v1"), part("x-vendor/1")},
+		"record_identity": map[string]any{"a": "passed", "b": "passed"},
+	}
+	const unread = "Not checked: 2 parts of this file that this tool does not read (x-deal-v1, x-vendor/1). For a deal file, run capsulectl deal verify --bundle <file>."
+	assert.Equal(t, unread+" Checked: the 2 records this file lists are unchanged since locked.", verifyNarration(&cobra.Command{}, result, nil).Say)
+	incomplete := VerifyNarration(&cobra.Command{}, result, ErrPartial).Say
+	assert.True(t, strings.HasSuffix(incomplete, unread), incomplete)
+	assert.False(t, strings.HasPrefix(incomplete, "Not checked: 2 parts"), incomplete)
+	assert.NotContains(t, incomplete, "unchanged since locked")
+
+	// A deal part inside a composed member only: the file is not a deal file.
+	member := map[string]any{"extensions": []any{map[string]any{"kind": "composed/v1", "status": "pass", "composed": map[string]any{
+		"members": []any{map[string]any{"bundle": map[string]any{"extensions": []any{part("x-deal-v1")}}}},
+	}}}}
+	assert.Contains(t, verifyNarration(&cobra.Command{}, member, nil).Say, "Not checked here: x-deal-v1,")
+
+	// A pack that words these with a placeholder they do not get.
+	pack := BuiltinWording()
+	entries := maps.Clone(pack.Entries)
+	entries["say.verify.deal_command"] = "Run {tool}."
+	entries["say.verify.deal_unchanged"] = "All {records} fine."
+	pack.Entries = entries
+	assert.Equal(t, unread+" Checked: the 2 records this file lists are unchanged since locked.",
+		dealSay(pack, result, []string{"x-deal-v1", "x-vendor/1"}, "say.verify.unchanged", "unused"))
 }

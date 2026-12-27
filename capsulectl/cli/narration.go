@@ -811,7 +811,12 @@ func dealSay(w Wording, result map[string]any, kinds []string, key, say string) 
 	if len(kinds) == 1 {
 		notReadKey += "_one"
 	}
-	unread := strings.TrimSpace(w.Line(notReadKey, notRead) + " " + w.Line("say.verify.deal_command", V{"command": dealVerify}))
+	// A pack that words one of these with a placeholder it does not get would
+	// drop what was not checked, so the built-in words stand in.
+	line := func(key string, vals V) string {
+		return cmp.Or(w.Line(key, vals), BuiltinWording().Line(key, vals))
+	}
+	unread := line(notReadKey, notRead) + " " + line("say.verify.deal_command", V{"command": dealVerify})
 	if key != "say.verify.unchanged" {
 		return say + " " + unread
 	}
@@ -820,7 +825,7 @@ func dealSay(w Wording, result map[string]any, kinds []string, key, say string) 
 	if len(identities) == 1 {
 		checkedKey += "_one"
 	}
-	return unread + " " + w.Line(checkedKey, V{"n": strconv.Itoa(len(identities))})
+	return unread + " " + line(checkedKey, V{"n": strconv.Itoa(len(identities))})
 }
 
 // hasUninterpreted reports that the file's own extensions, not a composed
