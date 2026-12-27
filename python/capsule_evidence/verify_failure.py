@@ -22,6 +22,26 @@ _REASONS = {
     "partial": "Part of it could not be checked.",
     "other": "Something went wrong on this device.",
 }
+
+# ``verify --bundle``'s own sentences: a check ran, or the file could not be read.
+_BUNDLE_REASONS = {
+    "changed": ("check_failed", "The check failed: this file does not match what was signed or logged."),
+    "no_key": ("key_needed", "No public key was given to check this file's signatures."),
+    "wrong_key": ("key_needed", "The public key given is not the one this file names (key id {key_id})."),
+    "not_a_bundle": ("input", "This is not an evidence file the check can read."),
+    "unreadable": ("input", "The file could not be read."),
+    "failed": ("check_failed", "The check failed. The finding codes say which part."),
+}
+# Finding codes that mean the content differs from what was signed or logged.
+_CHANGED = (
+    "record_identity_invalid",
+    "producer_signature_invalid",
+    "checkpoint_signature_invalid",
+    "membership_proof_invalid",
+    "membership_record_unknown",
+    "range_proof_invalid",
+)
+_UNCHECKED = ("record_signer_untrusted", "producer_signature_unchecked")
 _SERVER_DRIVERS = ("psycopg", "psycopg2", "pymysql", "MySQLdb", "mysql")
 
 
@@ -94,6 +114,9 @@ class Outcome:
         self.retryable = False
         self.action: str | None = None
         self.merged = False
+        self.findings: list[str] = []  # the codes of the checks that failed
+        self.kind: str | None = None  # a key of ``_BUNDLE_REASONS``
+        self.key_id = ""  # the key id the file names, for ``wrong_key``
 
     def fields(self, code: int) -> dict[str, Any]:
         """The failure object for exit ``code``: 2 is evidence not shown, any
@@ -102,15 +125,47 @@ class Outcome:
         out: dict[str, Any] = {"spec_version": "capsule-cli-result/v1"}
         if self.error:
             out["error"] = self.error
+        elif self.findings:
+            out["error"] = "verify: failed: " + ", ".join(self.findings)
+        reason = _REASONS[cause]
         if code == 2:
             out["status"] = "INSUFFICIENT"
+            if self.kind == "no_key":
+                cause, reason = _BUNDLE_REASONS[self.kind]
+        elif self.kind:
+            cause, reason = _BUNDLE_REASONS[self.kind]
+            if self.kind == "unreadable":
+                out["error_class"] = "invalid_input"
+            else:
+                out["status"] = "INVALID"  # the check ran: a verdict, not a fault
         else:
             out["error_class"] = "operation_failed"
         out["requirement"] = cause
-        out["reason"] = _REASONS[cause]
+        out["reason"] = reason.format(key_id=self.key_id)
         out["retryable"] = self.retryable
         out["available_actions"] = [{"action": self.action}] if self.action else []
         return out
+
+    def failed(self, findings: list[str], key_given: bool, named: str | None = None) -> None:
+        """Say why a bundle's verdict is ``INVALID``, from its failing findings.
+        ``named`` is a key id the file names that no given key has."""
+        self.findings = list(dict.fromkeys(findings))
+        codes = {finding.split(":")[0] for finding in self.findings}
+        if codes & set(_CHANGED):
+            self.kind = "changed"
+        elif "not_an_evidence_bundle_v2" in codes:
+            self.kind = "not_a_bundle"
+        elif codes & set(_UNCHECKED) and not key_given:
+            self.kind = "no_key"
+        elif codes & set(_UNCHECKED) and named:
+            self.kind, self.key_id = "wrong_key", named
+        else:
+            self.kind = "failed"
+
+    def not_checked(self, findings: list[str], key_given: bool) -> None:
+        """An ``INCOMPLETE`` bundle: say so when no key was given to check it."""
+        if not key_given and {finding.split(":")[0] for finding in findings} & set(_UNCHECKED):
+            self.kind = "no_key"
 
     def merge(self, result: dict[str, Any], code: int) -> dict[str, Any]:
         """``result``, the JSON object ``verify --json`` prints, with the

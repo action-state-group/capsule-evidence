@@ -83,6 +83,11 @@ CHECKPOINT_CLAIMS_ORDER_LINE = (
 # The signed checkpoint fields a Bundle's unsigned copy may repeat.
 _SIGNED_COPIES = ("log_id", "mmr_size", "root", "key_id", "timestamp", "prev_size", "prev_root")
 
+CHECKPOINT_NOT_CHECKED_LINE = (
+    "The file carries a signed checkpoint that was not checked, so these records are not tied to a log. "
+    "An ML-DSA checkpoint is checked only with the producer's public key."
+)
+
 # One plain sentence per claim status; `verify --bundle` and capsule-viewer's
 # evidence report both read these.
 _PLAIN: dict[str, dict[str, str]] = {
@@ -151,6 +156,8 @@ class Check:
             )
         if self.status == "withheld" and any(f.startswith("producer_signature_unchecked") for f in self.findings):
             return "Some signatures were not checked; the rest check."
+        if self.name == "checkpoint" and self.status == "withheld" and "checkpoint_unverified" in self.findings:
+            return CHECKPOINT_NOT_CHECKED_LINE
         return _PLAIN.get(self.name, {}).get(self.status, self.status)
 
 

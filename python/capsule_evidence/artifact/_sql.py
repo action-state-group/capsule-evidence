@@ -284,7 +284,7 @@ class SqlArtifactStore:
             record_class=record_class,
         )
         if storage_checksum(record) != expected:
-            raise CorruptError("stored record integrity failure")
+            raise CorruptError(f"record {capsule_id}: stored record integrity failure")
         self._config.verify(record)
         return record
 

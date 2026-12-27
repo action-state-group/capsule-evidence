@@ -445,7 +445,8 @@ def _print_first_use_notice_once(urls: list[str], *, stub: bool = False) -> None
         print(
             "capsule-evidence: witnessing is on for this process -- once a checkpoint "
             "is due, a signed checkpoint of your log (its size, a root hash, and a "
-            f"timestamp -- never your capsule content) will be POSTed to {endpoints} "
+            f"timestamp, the log id and key id, and for an ML-DSA key the public key "
+            f"itself -- never your capsule content) will be POSTed to {endpoints} "
             "at its /checkpoints route for independent witnessing, provided a SQL ledger "
             "has that witness's key (the witnesses.json that CAPSULE_WITNESS_DIRECTORY "
             "names); without it nothing is sent. Disable with "
