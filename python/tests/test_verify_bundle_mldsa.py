@@ -32,7 +32,9 @@ def _key_id():
 
 def test_a_supplied_key_verifies_the_record_without_saying_who_signed(capsys):
     code, out = _verify(capsys, "--public-key-file", KEY)
-    assert code == 0 and out.rstrip().endswith("VALID")
+    # Its checkpoint is in the draft -01 form.
+    assert code == 0
+    assert out.splitlines()[-1] == "VALID. Not independently verified: coverage, place in the log."
     row = next(line for line in out.splitlines() if "every signature checks" in line)
     assert row.strip().startswith("–") and "PASS" not in row
     assert f"key thumbprint {_key_id()}" in out and SUPPLIED in out and "not who signed them" in out

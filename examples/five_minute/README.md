@@ -46,6 +46,7 @@ ASK     the auditor sends one Evidence Request (correlation order-1001) to each 
 
 VERIFY  offline, trusting no sender
   buyer   VALID             2 records, both halves: ids, signatures, checkpoint and log proofs all pass
+                            The log's checkpoint is in an earlier form. Its signature checks, but coverage and place in the log are not independently verified.
                             signed by the buyer key, in answer to this request
   seller  SIGNED REFUSAL    not_authorized, signed by the seller key: an answer, not a failure
   carrier RECORDED ABSENCE  nothing arrived; the auditor seals its own record of that

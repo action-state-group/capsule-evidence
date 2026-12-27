@@ -1,0 +1,3 @@
+### Fixed (python): `verify --bundle` says when coverage and place in the log are not independently verified
+
+A bundle whose checkpoint is in the earlier form of draft -01, as the ones this package signs still are, read as proven. Its rows now read `EARLIER FORM`, and the last line is `VALID. Not independently verified: coverage, place in the log.` in place of `VALID`; a script that compares that line should read the exit code (still 0) or `--json`, whose fields, statuses and verdict are unchanged. The comment `capsule-evidence evidence` writes for a pull request and the five-minute example say it too. ([#1391](https://github.com/action-state-group/capsule-evidence/issues/1391))

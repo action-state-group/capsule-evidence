@@ -63,6 +63,11 @@ from capsule_evidence.signing import LocalKeypairSigner
 from capsule_evidence.sql_ledger_read import ProofLog
 
 ORDER = "order-1001"
+# evidence_file.EARLIER_FORM_NOTICE, spelled out: this script also runs beside a release without it.
+EARLIER_FORM_NOTICE = (
+    "The log's checkpoint is in an earlier form. Its signature checks, but coverage and place in the log "
+    "are not independently verified."
+)
 COLOR = sys.stdout.isatty() or bool(os.environ.get("FORCE_COLOR"))
 
 
@@ -264,6 +269,8 @@ def verify_bundle_reply(party: str, reply: bytes, request_bytes: bytes, pinned_k
     detail["checks"] = [(c.name, c.status, c.plain) for c in check.checks]
     if check.verdict == "VALID":
         lines.append(f"{len(check.records)} records, both halves: ids, signatures, checkpoint and log proofs all pass")
+        if any("checkpoint_earlier_form" in c.findings for c in check.checks):
+            lines.append(EARLIER_FORM_NOTICE)
     else:
         ok = False
         lines += [f"bundle: {c.plain}" for c in check.checks if c.status != "pass"]

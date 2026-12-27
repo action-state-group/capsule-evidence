@@ -44,10 +44,13 @@ def _proof(p) -> dict:
     }
 
 
-def build_bundle(tmp_path, *, n=3, cose=True, unsigned_index=None, root_cites=None, checkpoint_signer=None) -> dict:
+def build_bundle(
+    tmp_path, *, n=3, cose=True, unsigned_index=None, root_cites=None, checkpoint_signer=None, legacy=False
+) -> dict:
     """A bundle over a whole n-record log, built the way a producer does:
     leaves are capsule ids, the checkpoint is signed by the records' key.
-    ``root_cites``: a capsule digest the newest record references."""
+    ``root_cites``: a capsule digest the newest record references.
+    ``legacy``: the checkpoint's claims are in the draft -01 form."""
     signer = LocalKeypairSigner(tmp_path / "k.pem")
     log_signer = checkpoint_signer or signer
     ledger = tmp_path / "ledger"  # never the working directory's default ledger
@@ -72,7 +75,7 @@ def build_bundle(tmp_path, *, n=3, cose=True, unsigned_index=None, root_cites=No
     )
     checkpoint = {k: v for k, v in cp.__dict__.items()}
     if cose:
-        raw = checkpoint_to_cose(cp, log_signer, peak_hashes)
+        raw = checkpoint_to_cose(cp, log_signer, peak_hashes, legacy=legacy)
         checkpoint["cose"] = base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
     rp = core.range_proof(store, 0, n - 1, size)
     ids = [c["capsule_id"] for c in caps]

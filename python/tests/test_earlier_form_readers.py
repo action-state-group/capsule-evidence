@@ -8,18 +8,26 @@ The ledger is the ``witnessed`` one of ``test_legacy_ledger_cll.py``: written by
 """
 from __future__ import annotations
 
+import base64
+import json
 from dataclasses import replace
 
 import pytest
+from _stub_receipt import build_stub_receipt_b64, checkpoint_dict_from_cose, checkpoint_entry_hash
 from test_evidence_bundle import _build, _mesh_ledger
+from test_evidence_file import build_bundle
+from test_evidence_file_witnesses import WITNESS, _directory
 from test_legacy_ledger_cll import _lines, witness_url, witnessed  # noqa: F401
 
 from capsule_evidence.checkpoint_keys import is_earlier_form, verify_statement
+from capsule_evidence.cli import main
 from capsule_evidence.evidence_bundle import MeshLedgerLog
+from capsule_evidence.evidence_file import CHECKPOINT_EARLIER_FORM, EARLIER_FORM_NOTICE
 from capsule_evidence.ledger_migrate import stamp_log_ids
 from capsule_evidence.legacy_ledger import LegacyLedger, check_checkpoints
 from capsule_evidence.record_proof import record_proof, verify_record_proof
 from capsule_evidence.sql_ledger import CorruptLedgerError, _covered, _stamp_agrees
+from capsule_evidence.verification_comment import build_verification_comment
 
 
 def _broken(statement: bytes) -> bytes:
@@ -90,3 +98,109 @@ def test_a_record_proof_reads_an_earlier_form_checkpoint_and_says_so(witnessed):
     assert any("earlier form of draft -01" in message for message in messages), messages
     ok, messages = verify_record_proof(replace(proof, checkpoint_cose=_broken(proof.checkpoint_cose)))
     assert not ok, messages
+
+
+# --- verify --bundle: what a reader is told (capsule-evidence#1391) ---
+
+RESTS = "This rests on a checkpoint in an earlier form, so it is not independently verified."
+
+
+def _verify(tmp_path, capsys, bundle, *args):
+    path = tmp_path / "file.json"
+    path.write_text(json.dumps(bundle))
+    code = main(["verify", "--bundle", str(path), *args])
+    return code, capsys.readouterr().out
+
+
+def _rows(out: str, mark: str) -> list[str]:
+    return [line.split(mark, 1)[1].strip() for line in out.splitlines() if line.startswith(f"  {mark} ")]
+
+
+def test_verify_bundle_does_not_call_an_earlier_form_file_independently_verified(tmp_path, capsys):
+    code, out = _verify(tmp_path, capsys, build_bundle(tmp_path, legacy=True))
+    assert code == 0
+    assert out.splitlines()[0].strip() == EARLIER_FORM_NOTICE
+    assert _rows(out, "EARLIER FORM") == [
+        "The checkpoint is signed, and the file's copy of it matches what was signed. "
+        "It is in the earlier form of draft -01.",
+        f"Under that checkpoint the records are one unbroken stretch of the log. {RESTS}",
+        f"Under that checkpoint each record is in the log at the position it claims. {RESTS}",
+    ]
+    # What does not rest on the checkpoint still passes, and the finding's code is not repeated.
+    assert len(_rows(out, "PASS")) + len(_rows(out, "\u2013")) == 3
+    assert CHECKPOINT_EARLIER_FORM not in out
+    assert out.splitlines()[-1] == "VALID. Not independently verified: coverage, place in the log."
+
+
+def test_a_current_form_file_reads_as_before(tmp_path, capsys):
+    code, out = _verify(tmp_path, capsys, build_bundle(tmp_path))
+    assert code == 0 and out.splitlines()[-1] == "VALID"
+    assert "earlier form" not in out.lower() and "independently" not in out
+
+
+def test_the_json_result_keeps_its_fields_for_an_earlier_form_file(tmp_path, capsys):
+    results = {}
+    for legacy in (False, True):
+        directory = tmp_path / str(legacy)
+        directory.mkdir()
+        code, out = _verify(directory, capsys, build_bundle(directory, legacy=legacy), "--json")
+        assert code == 0
+        results[legacy] = json.loads(out)
+    now, earlier = results[False], results[True]
+    assert earlier.keys() == now.keys()
+    assert earlier["verdict"] == "VALID" and earlier["proven"] is True
+    assert [(c["name"], c["status"]) for c in earlier["checks"]] == [(c["name"], c["status"]) for c in now["checks"]]
+    labelled = {c["name"]: c["plain"] for c in earlier["checks"] if CHECKPOINT_EARLIER_FORM in c["findings"]}
+    assert labelled.keys() == {"checkpoint", "interval_coverage", "per_record_membership"}
+    assert all(labelled[name].endswith(RESTS) for name in ("interval_coverage", "per_record_membership"))
+
+
+def test_an_incomplete_or_changed_earlier_form_file_keeps_its_verdict(tmp_path, capsys):
+    unsigned = tmp_path / "unsigned"
+    unsigned.mkdir()
+    code, out = _verify(unsigned, capsys, build_bundle(unsigned, legacy=True, unsigned_index=0))
+    assert code == 2 and "INCOMPLETE" in out.splitlines() and "VALID. Not" not in out
+    assert out.splitlines()[0].strip() == EARLIER_FORM_NOTICE
+
+    changed = tmp_path / "changed"
+    changed.mkdir()
+    bundle = build_bundle(changed, legacy=True)
+    bundle["records"][0]["timestamp"] = "2020-01-01T00:00:00Z"
+    code, out = _verify(changed, capsys, bundle)
+    assert code == 1 and "INVALID" in out.splitlines() and "VALID. Not" not in out
+
+
+def test_a_witness_receipt_over_an_earlier_form_checkpoint_says_so(tmp_path, capsys):
+    bundle = build_bundle(tmp_path, legacy=True)
+    cose = bundle["checkpoint"]["cose"]
+    entry_hash = checkpoint_entry_hash(
+        checkpoint_dict_from_cose(base64.urlsafe_b64decode(cose + "=" * (-len(cose) % 4)))
+    )
+    bundle["checkpoint"]["witnesses"] = [
+        {
+            "ts_url": WITNESS,
+            "entry_hash": entry_hash,
+            "receipt_b64": build_stub_receipt_b64(entry_hash),
+            "leaf_index": "0",
+            "tree_size": "1",
+        }
+    ]
+    directory = tmp_path / "witnesses.json"
+    directory.write_text(json.dumps(_directory()))
+    code, out = _verify(tmp_path, capsys, bundle, "--witness-directory", str(directory))
+    assert code == 0
+    assert _rows(out, "EARLIER FORM")[-1] == (
+        "A witness's receipt shows that checkpoint was registered with it, under a key this verifier knows. " + RESTS
+    )
+    assert f"{WITNESS}: ok" in out and CHECKPOINT_EARLIER_FORM not in out
+    assert out.splitlines()[-1] == (
+        "VALID. Not independently verified: coverage, place in the log, witness receipt."
+    )
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_the_verification_comment_says_when_its_log_proof_is_in_the_earlier_form(tmp_path, legacy):
+    bundle = build_bundle(tmp_path, legacy=legacy)
+    md = build_verification_comment(bundle["records"], bundle=bundle, base_url="https://verify.example.com/")
+    assert ("in an earlier form: not independently verified (VALID" in md) is legacy
+    assert "this link carries a log proof under the log's signed checkpoint" in md

@@ -8,6 +8,7 @@ import run as example
 from agent_action_capsule.canonical import jcs
 from agent_action_capsule.evidence_request import parse_reply, request_digest, sign_envelope, sign_refusal
 
+from capsule_evidence.evidence_file import EARLIER_FORM_NOTICE
 from capsule_evidence.signing import LocalKeypairSigner
 
 RUN = Path(__file__).resolve().parent / "run.py"
@@ -25,6 +26,8 @@ def test_the_four_verbs_end_valid_with_a_page(tmp_path):
     for verb in ("RECORD", "ASK", "VERIFY", "SHOW"):
         assert f"\n{verb} " in f"\n{out}", verb
     assert "buyer   VALID" in out
+    # The log signs its checkpoint in the draft -01 form: said on the terminal and on the page.
+    assert EARLIER_FORM_NOTICE in out
     assert "seller  SIGNED REFUSAL" in out
     assert "carrier RECORDED ABSENCE" in out
     page = tmp_path / "five-minute.html"
@@ -32,6 +35,7 @@ def test_the_four_verbs_end_valid_with_a_page(tmp_path):
     html = page.read_text(encoding="utf-8")
     assert "place_order" in html and "accept_order" in html
     assert "not_authorized" in html
+    assert EARLIER_FORM_NOTICE.replace("'", "&#x27;") in html
     assert "http://" not in html and "https://" not in html  # nothing to fetch
 
 

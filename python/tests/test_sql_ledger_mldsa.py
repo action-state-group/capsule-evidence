@@ -34,6 +34,8 @@ from capsule_evidence.surface import log
 from capsule_evidence.verification_comment import build_verification_comment
 
 ALGORITHMS = ["ML-DSA-65", "ML-DSA-87"]
+# This package signs its checkpoints in the draft -01 form.
+EARLIER_FORM_VALID = "VALID. Not independently verified: coverage, place in the log."
 
 
 @pytest.fixture
@@ -206,7 +208,7 @@ def test_a_bundle_carries_ml_dsa_records_with_their_public_key(sql, tmp_path, ca
     assert code == 0 and "VALID under strict verification" in out and "INVALID" not in out
     assert f"bundle: key thumbprint {signer.key_id}" in out
     code, out = _cli(capsys, "verify", "--bundle", out_file, "--public-key-file", public, "--require-signature")
-    assert code == 0 and out.rstrip().endswith("VALID") and "INVALID" not in out
+    assert code == 0 and out.splitlines()[-1] == EARLIER_FORM_VALID and "INVALID" not in out
     # Without the key, or with another one, the signature is not accepted.
     code, out = _cli(capsys, "verify", "--bundle", out_file, "--require-signature")
     assert code == 1 and "producer_signature_" in out and "could not be checked" in out
@@ -271,7 +273,7 @@ def test_a_bundle_under_an_ml_dsa_checkpoint_checks_both_signatures(sql, tmp_pat
     code, out = _cli(capsys, "bundle", sql, "--all", "-o", out_file, "--public-key-file", public)
     assert code == 0 and "VALID under strict verification" in out and "INVALID" not in out
     code, out = _cli(capsys, "verify", "--bundle", out_file, "--public-key-file", public, "--require-signature")
-    assert code == 0 and out.rstrip().endswith("VALID")
+    assert code == 0 and out.splitlines()[-1] == EARLIER_FORM_VALID
     # No key, or another, leaves both the record and the checkpoint unaccepted.
     _forget_keys(sql)
     other = tmp_path / "other"
