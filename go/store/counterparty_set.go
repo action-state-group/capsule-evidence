@@ -259,7 +259,10 @@ func (s *CounterpartySet) open(ctx context.Context, c Counterparty, config Count
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := config(c, theirs)
+	// And of the index, the one other slice it is handed.
+	copied := c
+	copied.Index = append([]byte(nil), c.Index...)
+	cfg, err := config(copied, theirs)
 	if err != nil {
 		return nil, err
 	}

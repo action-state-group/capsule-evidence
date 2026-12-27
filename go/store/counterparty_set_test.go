@@ -200,11 +200,15 @@ func TestCounterpartySetRefusals(t *testing.T) {
 		cfg, err := counterpartyTestConfig(t)(c, k)
 		copy(k.Record, shared)
 		copy(k.Checkpoint, shared)
+		copy(c.Index, shared)
 		return cfg, err
 	})
 	require.NoError(t, err)
 	assert.NotEqual(t, shared, []byte(store.Keys.Record))
 	assert.NotEqual(t, shared, []byte(store.Keys.Checkpoint))
+	derived, err := DeriveCounterpartyKeys(root, store.Counterparty.Index)
+	require.NoError(t, err)
+	assert.Equal(t, derived.Operator, store.Keys.Operator, "the index is the store's own")
 	// Nor does writing over the keys an open store hands back.
 	copy(store.Keys.Checkpoint, shared)
 	assert.NotEqual(t, shared, []byte(store.Shelf.cfg.CheckpointKey))
