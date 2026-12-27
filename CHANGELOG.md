@@ -6,6 +6,34 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## 0.27.0 — 2026-12-27
+
+For a user of `capsule-evidence` 0.26.0: `answer()` is new; `verify --bundle` now says `EARLIER FORM` and `VALID. Not independently verified: coverage, place in the log.` where it printed `PASS` and `VALID` for a checkpoint in the earlier form, and a check that ran and failed is `status: INVALID` with no `error_class`; `agent-action-capsule` must be 0.28 or later and `checkpointed-local-log` 0.23. Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.
+
+### Added (python): `answer()` serves one record of your ledger to an asker your app allows
+
+Call it from the route your app already has; `allow(record_digest)` decides who may see what. See `docs/answer-a-request.md`. ([#1383](https://github.com/action-state-group/capsule-evidence/issues/1383))
+
+### Changed (python): `bundle --record` of the newest record is checkable without `--interval-from`
+
+A scoped `bundle` with `--closure-depth` 0 or unset now adds the range proof itself when one can be built and carries no record beyond the selection (no range can cover a checkpoint stamp or a repeated leaf). Otherwise it writes what it wrote before and names, where a wider range can be built, the `--interval-from` that would add one, and how many other records that discloses. ([#1396](https://github.com/action-state-group/capsule-evidence/issues/1396))
+
+### Fixed (python): `verify --bundle` says when coverage and place in the log are not independently verified
+
+A bundle whose checkpoint is in the earlier form of draft -01, as the ones this package signs still are, read as proven. Its rows now read `EARLIER FORM`, and the last line is `VALID. Not independently verified: coverage, place in the log.` in place of `VALID`; a script that compares that line should read the exit code (still 0) or `--json`, whose fields, statuses and verdict are unchanged. The comment `capsule-evidence evidence` writes for a pull request and the five-minute example say it too. ([#1391](https://github.com/action-state-group/capsule-evidence/issues/1391))
+
+### Fixed (python): `verify --bundle` says why a check failed
+
+The closing result carries a sentence for a changed file, a missing or wrong key, and an unreadable file, with the finding codes; a check that ran is `status: INVALID`, not a fault. ([#1389](https://github.com/action-state-group/capsule-evidence/issues/1389)) A script that told these apart by `error_class: operation_failed` reads the exit code and `status` instead.
+
+### Fixed (python): what a first-time user is told
+
+- `bundle` on a log with no checkpoint says how to cut one. ([#1286](https://github.com/action-state-group/capsule-evidence/issues/1286))
+- A signed checkpoint that was not checked is no longer reported as absent. ([#1384](https://github.com/action-state-group/capsule-evidence/issues/1384))
+- A damaged ledger error names the record. ([#1385](https://github.com/action-state-group/capsule-evidence/issues/1385))
+- The witnessing notice names the log id, the key id and, for ML-DSA, the public key. ([#1386](https://github.com/action-state-group/capsule-evidence/issues/1386))
+- The adapters take `witness=False`. ([#1387](https://github.com/action-state-group/capsule-evidence/issues/1387))
+
 ### Changed (capsulectl): a failed `plugin install --release` says what failed and whether to run it again
 
 The message now names the step (the download, the attestation check, the Sigstore trusted root, a plugin's start-up check, writing the files) and the cause, such as a timeout or a server's status. After a failed download, or a start-up check that timed out, it says that it is safe to run the same command again; after anything else, that the answer stays the same until the named cause changes. A fault while writing the files is no longer reported as "operation failed ... (sensitive details suppressed)". A failed install still changes no plugin, except when an old file cannot be put back, or a new one removed: then the message says that the install stopped halfway, and names the folder of the old files or the new file.
@@ -89,6 +117,14 @@ A step the rules refused gives `The rules did not allow it.` as its reason and s
 ### Removed (capsulectl): `EncodeFragmentZ1`, `DecodeFragmentAny`, and `FragmentMaxInflated`
 
 Removed the unused `z1.` compressed URL-fragment codec (`capsulectl/cli/fragment_codec.go`), including its three exported identifiers `EncodeFragmentZ1`, `DecodeFragmentAny`, and `FragmentMaxInflated` (reversing the file comment that kept it for a possible future viewer; last commit holding the code: `d5f95cf5dc0a83f22520af226c17a151015f1dbf`). `permalink` and `aacbundle.DecodeFragment` are unchanged.
+
+### Changed: the README links the route from your own agent's log to a report
+
+The quickstart points to actionstate's start page, which goes from a Claude Code session log to a report that opens in a browser. ([#1247](https://github.com/action-state-group/capsule-evidence/issues/1247))
+
+### Changed (capsulectl): `verify --bundle` on a deal file says first what it did not check
+
+A deal file holds records in its `x-deal-v1` part that `verify` does not read, and the line began "Checked: unchanged since it was locked." It now reads, for example: "Not checked: 4 parts of this file that this tool does not read (x-deal-v1, …). For a deal file, run capsulectl deal verify --bundle keep.json, which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 4 records this file lists are unchanged since locked." A failed or incomplete check keeps its sentence first and adds the same words. Files with no `x-deal-v1` part read as before. The result also gains `not_read`, additive to `capsule-cli-result/v1`: one `{"kind", "command"}` entry per extension that was not read, `command` only where one reads it (`deal verify` reads the deal part, its sealed report and the other party's half, not the carried payloads) (naming the `--bundle` path, or `<file>` for an assessed value), and no field when everything was read. Verdict and exit code are unchanged. ([#1395](https://github.com/action-state-group/capsule-evidence/issues/1395))
 
 ## go 0.16.0 — 2026-12-27
 
