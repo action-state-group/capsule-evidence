@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -21,7 +22,9 @@ import (
 	"github.com/spf13/cobra"
 
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
+	emit "github.com/action-state-group/capsule-evidence/go"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+	artifactsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -347,4 +350,36 @@ type failingStore struct {
 
 func (s failingStore) Get(context.Context, string) (artifact.Record, error) {
 	return artifact.Record{}, s.err
+}
+
+// A signature under an ML-DSA key the profile does not list was not checked:
+// it is neither an untrusted signer nor a record that does not match.
+func TestVerifyProfileStoreUnlistedMLDSAKey(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("signed", `{"n":1}`)
+	private, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	identity, err := emit.NewMLDSA65SigningIdentity(private)
+	require.NoError(t, err)
+	db := openRep(t, UseArtifacts).db
+	var namespace string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT namespace FROM capsule_store_capsules`).Scan(&namespace))
+	store, err := artifactsqlite.New(db, namespace, nil, artifact.AnySigner(), artifact.ResolveStoredKeys())
+	require.NoError(t, err)
+	record, err := store.Get(t.Context(), id)
+	require.NoError(t, err)
+	record.ProducerEnvelope, err = emit.Sign(emit.BuiltPayload{CapsuleID: id, JSON: record.Capsule}, identity)
+	require.NoError(t, err)
+	record.Artifacts = slices.DeleteFunc(record.Artifacts, func(a artifact.Artifact) bool { return a.Name == "producer_public_key" })
+	checksum, err := record.StorageChecksum()
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET producer_envelope = ?, record_sha256 = ?`, record.ProducerEnvelope, checksum)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `DELETE FROM capsule_store_artifacts WHERE name = 'producer_public_key'`)
+	require.NoError(t, err)
+	v, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.NotContains(t, v["say"], "signed by a key this profile does not trust")
+	assert.NotContains(t, v["say"], "also does not match")
+	assert.Contains(t, v["failed"].([]any)[0].(map[string]any)["reason"], "envelope_key_unresolved")
 }

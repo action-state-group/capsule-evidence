@@ -56,8 +56,8 @@ func (e errStoreFailure) Unwrap() error { return e.error }
 // without that requirement: a read verifies the record and its originals, so
 // compared says every bound original was there to verify, and mismatch that the
 // record is wrong beyond its signer. capsule is the record's, when it was read.
-// A record that cannot be read here (an ML-DSA key the profile does not list,
-// or a failed read) was not compared, and the refusal already reported stands.
+// A record that cannot be read here was not compared, and the refusal already
+// reported stands.
 func matchesUnderAnySigner(ctx context.Context, store ArtifactStore, id string) (capsule any, compared, mismatch bool) {
 	r, err := store.Get(ctx, id)
 	switch {
@@ -233,6 +233,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	// reads them to say whether they match.
 	signerOnly := map[uint64]bool{}
 	recovered := map[int]any{}
+	unverified := map[uint64]bool{}
 	compared := true
 	var anySigner ArtifactStore
 	var values [][]byte
@@ -263,14 +264,25 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			case errors.Is(err, artifact.ErrNotFound):
 				fail("record", "the artifact store holds no record for this entry")
 				continue
-			case errors.Is(err, artifact.ErrUntrustedSigner), unresolvedKey(err):
+			case unresolvedKey(err):
+				// No signature was checked, so this is neither a known signer
+				// nor a record found different.
+				fail("record", err.Error())
+				unverified[entry.Seq] = true
+				continue
+			case errors.Is(err, artifact.ErrUntrustedSigner):
 				fail("record", err.Error())
 				if anySigner == nil {
-					if anySigner, err = anySignerStore(p, t.db, cose); err != nil {
-						return err
+					if opened, openErr := anySignerStore(p, t.db, cose); openErr == nil {
+						anySigner = opened
 					}
 				}
-				capsule, full, mismatch := matchesUnderAnySigner(c.Context(), anySigner, at.CapsuleID)
+				// A store that will not open here leaves the record uncompared.
+				var capsule any
+				var full, mismatch bool
+				if anySigner != nil {
+					capsule, full, mismatch = matchesUnderAnySigner(c.Context(), anySigner, at.CapsuleID)
+				}
 				if !mismatch {
 					signerOnly[entry.Seq], compared = true, compared && full
 					if capsule != nil {
@@ -346,7 +358,9 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 	var found errStoreFailure
 	settle := func(failed, _ []storeCheck) {
 		bySigner := func(f storeCheck) bool { return f.Check == "record" && signerOnly[f.Sequence] }
-		byRecord := func(f storeCheck) bool { return f.Check != "checkpoint" && !bySigner(f) }
+		byRecord := func(f storeCheck) bool {
+			return f.Check != "checkpoint" && !bySigner(f) && (f.Check != "record" || !unverified[f.Sequence])
+		}
 		found.mismatch = slices.ContainsFunc(failed, byRecord)
 		found.signerOnly = !found.mismatch && slices.ContainsFunc(failed, bySigner)
 		if found.signerOnly {
