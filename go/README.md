@@ -475,8 +475,10 @@ the member: validating it under its own document is the caller's job. The one ex
 
 ### Numbers from decoded tool arguments
 
-`DigestJSON` stays strict, so `{"temperature":0.5}` is rejected (the "§5.1" in
-that error is in the [Agent Action Capsule draft](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/)).
+`DigestJSON` stays strict, so `{"temperature":0.5}` is rejected. The "§5.1" in
+that error is an older section number: the current
+[Agent Action Capsule draft](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule/)
+states the rule in §2.
 When you own the data, send fractional quantities as strings. A string is hashed
 as written, so `"12.5"` and `"12.50"` give different digests: both sides must
 write a value the same way. When a framework hands you

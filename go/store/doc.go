@@ -24,16 +24,18 @@
 // Reading a bundle and its result:
 //
 //   - A bundle from a CLL book carries the capsule of every record from the
-//     first it covers to the tip. BundleRequest.Include does not decide what
-//     is carried: it adds records to the selected set, whose contents are
-//     disclosed unless the request withholds them.
+//     earliest selected one through the checkpoint it uses, selected or not,
+//     so including an older record with BundleRequest.Include carries more.
+//     Selected records' contents are disclosed unless the request withholds
+//     them, the payload is no longer retained, or it is a held bundle not
+//     asked for.
 //   - A RecordID here is the record's Capsule ID, the verifier's
 //     RecordResult.CapsuleID.
 //   - RecordResult.Signature is "authored", "unclaimed", "invalid" or
 //     "unchecked".
 //   - A checkpoint's key ID is its Ed25519 public key in hex.
 //   - A checkpoint's MMR size counts the nodes of the log's tree, not its
-//     records; Entries counts records.
+//     records; Checkpoint.Entries counts records.
 //
 // The SDK guide, https://github.com/action-state-group/actionstate/blob/main/docs/GUIDE.md
 // (it stays in actionstate with the paths that use its company-side packages),

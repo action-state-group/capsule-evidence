@@ -172,8 +172,8 @@ the last ones. `http ask` signs the request with your signing key. `--allow-priv
 is needed because these two run on your own machine over plain HTTP; between
 hosts, use `https` and leave it out.
 
-`http ask` prints `"outcome":"envelope"`: a signed reply arrived. Nothing in it
-is checked yet; step 5 does that.
+`http ask` prints `"outcome":"envelope"`: what arrived was classed as a reply.
+Nothing in it is checked yet; step 5 verifies its signature.
 
 ## 5. Verify the answer
 
