@@ -296,7 +296,7 @@ def _read(statement: bytes) -> Checkpoint:
     if not isinstance(cwt, Mapping) or any(kind not in ("int", "text") for kind, _ in cwt_keys) or \
             not isinstance(cwt.get(1), str) or not isinstance(cwt.get(2), str):
         raise _Refused("the CWT_Claims do not carry iss and sub as texts")
-    # §The Checkpoint: a CBOR map with these claims; other claims are ignored.
+    # §The Checkpoint: a CBOR map with these claims; unknown claims are ignored.
     if not isinstance(claims, Mapping) or any(name not in claims for name in _REQUIRED_CLAIMS):
         raise _Refused("the claims are not a map of the required claims")
     log_size, prev_size, issued_at = claims["log_size"], claims["prev_size"], claims["issued_at"]
