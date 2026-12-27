@@ -5,10 +5,12 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import secrets
 import sqlite3
 import warnings
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 from agent_action_capsule import evidence_request as er
@@ -227,3 +229,17 @@ def test_a_refusal_creates_no_signing_key(tmp_path, monkeypatch):
     request = json.dumps({"subject": {"record": first}, "coverage": {"min_freshness": 99}, "nonce": "n" * 22})
     assert er.parse_reply(answer(request.encode(), ledger=path, allow=lambda d: True)).reason
     assert _everything(path) == before
+
+
+@pytest.mark.parametrize("requester, served", [("partner", True), ("someone else", False), (None, False)])
+def test_the_pages_route_serves_only_the_noted_requester(ledger, monkeypatch, requester, served):
+    path, (first, second) = ledger
+    page = (Path(__file__).parents[2] / "docs" / "answer-a-request.md").read_text()
+    route = next(block for block in re.findall(r"```python\n(.*?)```", page, re.S) if "allow=" in block)
+    monkeypatch.chdir(path.parent)
+    for record in (first, second, "0" * 64):  # noted, not noted, never issued
+        scope = {"request_bytes": _request(record), "partner_of": {first: "partner"}, "requester": requester}
+        exec(route.replace('"capsule-ledger"', repr(str(path))), scope)
+        assert hasattr(er.parse_reply(scope["reply"]), "artifact") == (
+            served and record == first
+        )

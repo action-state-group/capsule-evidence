@@ -15,13 +15,14 @@ return {"result": result, "record_id": record.capsule_id}
 Add one route to the app you already have. `allow(record_digest)` is where your
 own sign-in decides; it has no default. It gets the id the request names, not the
 record, and is also called for ids your app never issued, so it must return
-`False` for those rather than raise:
+`False` for those rather than raise. Turn away a caller you have not signed in
+before this: an id with no noted requester must not match a caller with none.
 
 ```python
 from capsule_evidence import answer
 
 reply = answer(request_bytes, ledger="capsule-ledger",
-               allow=lambda digest: partner_of.get(digest) == requester)
+               allow=lambda digest: requester is not None and partner_of.get(digest) == requester)
 ```
 
 `reply` is the bytes to send back: the record with its proof that it is in your
