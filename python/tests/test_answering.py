@@ -17,6 +17,7 @@ import capsule_evidence as ce
 from capsule_evidence import answer, answering, answering_public_key
 from capsule_evidence.artifact._sql import SqlArtifactStore
 from capsule_evidence.cli import main
+from capsule_evidence.signing import LocalKeypairSigner
 from capsule_evidence.sql_ledger import SqlLedger
 
 
@@ -139,7 +140,7 @@ def test_both_refusals_do_the_same_work_and_write_nothing(ledger, monkeypatch):
     path, (first, _) = ledger
     answering_public_key(path)
     calls = []
-    for owner, name in ((SqlLedger, "get"), (SqlLedger, "publish_checkpoint"), (SqlArtifactStore, "get_tx")):
+    for owner, name in ((SqlLedger, "get"), (SqlLedger, "publish_checkpoint"), (SqlArtifactStore, "_read")):
         real = getattr(owner, name)
         label = f"{owner.__name__}.{name}"
         monkeypatch.setattr(owner, name, lambda *a, _n=label, _r=real, **k: (calls.append(_n), _r(*a, **k))[1])
@@ -214,3 +215,15 @@ def test_every_spelling_of_a_ledger_has_one_answering_key(ledger, tmp_path, monk
     assert answering_public_key(tmp_path / "link") == key
     monkeypatch.chdir(path)
     assert answering_public_key(".") == key
+
+
+def test_a_refusal_creates_no_signing_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS", "off")
+    path = tmp_path / "custom-ledger"
+    signer = LocalKeypairSigner(tmp_path / "own.pem")
+    first = ce.seal({"o": 1}, action="x", operator="o", developer="d", ledger=path, signer=signer).capsule_id
+    answering_public_key(path)
+    before = _everything(path)
+    request = json.dumps({"subject": {"record": first}, "coverage": {"min_freshness": 99}, "nonce": "n" * 22})
+    assert er.parse_reply(answer(request.encode(), ledger=path, allow=lambda d: True)).reason
+    assert _everything(path) == before

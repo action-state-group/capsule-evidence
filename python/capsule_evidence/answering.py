@@ -118,15 +118,16 @@ class _Store:
         """Cut a local checkpoint when the record is past the newest one and a
         new one would answer the request. No witness is contacted; concurrent
         callers end with one checkpoint."""
-        signer = resolve_signer(self._ledger)
-        with open_for_read(self._ledger, keys=signer_public_keys(signer)) as ledger:
+        with open_for_read(self._ledger) as ledger:
             state = ledger.checkpoint_state()
             covered = state.indexed_seq if state.checkpoint is not None else 0
             count = ledger.count()
-            if not self._reachable(count):
+            if not self._reachable(count) or all(p.seq <= covered for p in ledger.positions_of([digest], count)):
                 return
-            if any(p.seq > covered for p in ledger.positions_of([digest], count)):
-                ledger.publish_checkpoint(signer, force=True)
+        # Only now: loading a signing key that is not there yet writes one.
+        signer = resolve_signer(self._ledger)
+        with open_for_read(self._ledger, keys=signer_public_keys(signer)) as ledger:
+            ledger.publish_checkpoint(signer, force=True)
 
     def _reachable(self, count: int) -> bool:
         """Whether a checkpoint cut now over ``count`` entries meets the
