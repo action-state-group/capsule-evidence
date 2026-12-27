@@ -398,7 +398,7 @@ func decodeStored(sr StoredRecord) (Record, error) {
 	if header.Seq != sr.Seq {
 		return Record{}, fmt.Errorf("%w: header seq of %s disagrees with store", ErrCorrupt, sr.RecordID)
 	}
-	if err := checkCapsuleCommitsHeader(sr.RecordID, sr.Capsule, sr.Header); err != nil {
+	if err := checkCapsuleCommitsHeaderWith(sr.RecordID, sr.Capsule, sr.Header, &header); err != nil {
 		return Record{}, err
 	}
 	return Record{RecordID: sr.RecordID, Seq: sr.Seq, Header: header}, nil
@@ -422,6 +422,15 @@ type capsuleBinding struct {
 // agent_input_digest instead, and carries no such member.
 const RecordHeaderMember = "evidence_record_header"
 
+func inlineHeaderFrom(fields map[string]any) ([]byte, bool, error) {
+	member, ok := fields[RecordHeaderMember]
+	if !ok {
+		return nil, false, nil
+	}
+	header, err := canonical.JCS(member)
+	return header, true, err
+}
+
 // inlineHeader returns the header a caller-sealed capsule carries in
 // RecordHeaderMember, in its canonical form, and whether it carries one.
 func inlineHeader(capsule []byte) ([]byte, bool, error) {
@@ -433,12 +442,24 @@ func inlineHeader(capsule []byte) ([]byte, bool, error) {
 	if !ok {
 		return nil, false, fmt.Errorf("capsule is not a JSON object")
 	}
-	member, ok := fields[RecordHeaderMember]
-	if !ok {
-		return nil, false, nil
+	return inlineHeaderFrom(fields)
+}
+
+func checkCapsuleBinding(agentInputDigest string, fields map[string]any, header []byte) error {
+	carried, inline, err := inlineHeaderFrom(fields)
+	if err != nil {
+		return err
 	}
-	header, err := canonical.JCS(member)
-	return header, true, err
+	committed := agentInputDigest == digestBytes(header)
+	switch {
+	case inline && committed:
+		return errors.New("it commits its header twice")
+	case inline && !bytes.Equal(carried, header):
+		return errors.New("it carries a header other than its record's")
+	case !inline && !committed:
+		return errors.New("it does not commit its header")
+	}
+	return nil
 }
 
 // capsuleBindsHeader requires the capsule (whole, or its preimage without
@@ -451,20 +472,15 @@ func capsuleBindsHeader(capsule, header []byte) error {
 	if err := json.Unmarshal(capsule, &binding); err != nil {
 		return err
 	}
-	carried, inline, err := inlineHeader(capsule)
+	decoded, err := decodeJSON(capsule)
 	if err != nil {
 		return err
 	}
-	committed := binding.ModelAttestation.ComputeAttestation.AgentInputDigest == digestBytes(header)
-	switch {
-	case inline && committed:
-		return errors.New("it commits its header twice")
-	case inline && !bytes.Equal(carried, header):
-		return errors.New("it carries a header other than its record's")
-	case !inline && !committed:
-		return errors.New("it does not commit its header")
+	fields, ok := decoded.(map[string]any)
+	if !ok {
+		return fmt.Errorf("capsule is not a JSON object")
 	}
-	return nil
+	return checkCapsuleBinding(binding.ModelAttestation.ComputeAttestation.AgentInputDigest, fields, header)
 }
 
 // checkCapsuleCommitsHeader requires the capsule to verify as recordID and to
@@ -472,19 +488,46 @@ func capsuleBindsHeader(capsule, header []byte) error {
 // carrying it in RecordHeaderMember (a record its caller sealed). A capsule
 // that does both, or carries a header other than this one, is refused.
 func checkCapsuleCommitsHeader(recordID string, capsule, header []byte) error {
+	return checkCapsuleCommitsHeaderWith(recordID, capsule, header, nil)
+}
+
+// checkCapsuleCommitsHeaderWith is checkCapsuleCommitsHeader, decoding the
+// verified capsule once for binding and time-marker checks. When canonicalHeader
+// is non-nil, the caller has already verified that header equals
+// canonicalJSON(*canonicalHeader), so only validateHeader is needed instead of
+// re-decoding header through strictHeader.
+func checkCapsuleCommitsHeaderWith(recordID string, capsule, header []byte, canonicalHeader *Header) error {
 	result, err := emit.VerifyCapsule(capsule)
 	if err != nil || !result.OK || result.CapsuleID == nil || *result.CapsuleID != recordID {
 		return fmt.Errorf("%w: capsule for %s does not verify as that id", ErrCorrupt, recordID)
 	}
-	if err := capsuleBindsHeader(capsule, header); err != nil {
-		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
-	}
-	marker, err := ReadTimeMarker(capsule)
+	decoded, err := decodeJSON(capsule)
 	if err != nil {
 		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
 	}
+	fields, ok := decoded.(map[string]any)
+	if !ok {
+		return fmt.Errorf("%w: capsule %s: capsule is not a JSON object", ErrCorrupt, recordID)
+	}
+	agentInputDigest, _ := jsonNode{value: decoded}.get("model_attestation").get("compute_attestation").get("agent_input_digest").str()
+	if err := checkCapsuleBinding(agentInputDigest, fields, header); err != nil {
+		return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
+	}
+	var marker TimeMarker
+	if member, ok := fields[TimeMarkerMember]; ok {
+		marker, err = parseTimeMarker(member)
+		if err != nil {
+			return fmt.Errorf("%w: capsule %s: %v", ErrCorrupt, recordID, err)
+		}
+	}
 	if marker.Known {
-		h, err := strictHeader(header)
+		var h Header
+		if canonicalHeader != nil {
+			h = *canonicalHeader
+			err = validateHeader(h)
+		} else {
+			h, err = strictHeader(header)
+		}
 		if err != nil {
 			return fmt.Errorf("%w: capsule %s: header: %v", ErrCorrupt, recordID, err)
 		}
