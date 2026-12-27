@@ -109,6 +109,8 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 	}
 	set.RecordMLDSA65 = false
 
+	assert.FileExists(t, a.ShelfPath(), "the path is the file the store was written to")
+
 	// A store is locked while open.
 	held, err := set.Shelf(ctx, a.Label, counterpartyTestConfig(t))
 	require.NoError(t, err)
