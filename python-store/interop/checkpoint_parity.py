@@ -11,12 +11,9 @@ Each case is one field of a real checkpoint statement changed by one rule
 (its type, range, null, absence, encoding), signed again under the log key,
 so the signature never decides it.
 
-The spec decides (draft-mih-scitt-checkpointed-local-log-01 and the RFCs it
-cites); where it is silent, Go's reader does. So the Python reader must
-agree with Go on every case, except the ones GO_DEPARTS lists, where Go
-departs from the spec: there Python must give the spec's verdict and Go the
-other one (a pinned gap: the comparison fails the day Go is fixed, and the
-mark must then go).
+The Python reader must agree with Go on every case, and the cases
+BOTH_REFUSE and BOTH_ACCEPT list must get that verdict: two readers that
+agree on the wrong one fail too.
 """
 from __future__ import annotations
 
@@ -35,58 +32,24 @@ from capsule_evidence_store._cll import read_checkpoint
 
 LOG_KEY = eb.Ed25519Signer(hashlib.sha256(b"checkpoint parity: log key").digest())
 
-GO_ISSUE = "https://github.com/action-state-group/checkpointed-local-log/issues/99"
-_MUST_IGNORE = "-01 The Checkpoint: other claims MAY be present; verifiers MUST ignore claims they do not understand"
-_PROOF_CLAIM = "-01 defines no consistency_proof claim (the proof is made available with the checkpoint or on request); ignored"
-_ENCODING = "RFC 8949 §3, §4: valid CBOR; RFC 9052 §9 requires deterministic encoding of the Sig_structure only"
-_ITEMS = "the spec sets no item limit; Go reads at most 10000 array elements and map entries per item (strictMaxItems)"
-_PEAKS = "-01 Commitment Representation: the peak list of the MMR at that size"
-#: (case name, without its first-/second- prefix when the departure holds for
-#: both checkpoints, the spec's verdict, the basis).
-GO_DEPARTS: list[tuple[str, str, str]] = [
-    ("claims-consistency_proof-missing", "accept", _PROOF_CLAIM),
-    ("claims-consistency_proof-null", "accept", _PROOF_CLAIM),
-    ("claims-consistency_proof-bool", "accept", _PROOF_CLAIM),
-    ("claims-consistency_proof-text", "accept", _PROOF_CLAIM),
-    ("claims-consistency_proof-int", "accept", _PROOF_CLAIM),
-    ("claims-proof-on-first", "accept", _PROOF_CLAIM),
-    ("claims-proof-size-a-text", "accept", _PROOF_CLAIM),
-    ("claims-proof-size-a-wrong", "accept", _PROOF_CLAIM),
-    ("claims-proof-old-peaks-int", "accept", _PROOF_CLAIM),
-    ("claims-proof-witness-text", "accept", _PROOF_CLAIM),
-    ("claims-proof-witness-null-path", "accept", _PROOF_CLAIM),
-    ("claims-proof-witness-tampered", "accept", _PROOF_CLAIM),
-    ("claims-proof-missing-member", "accept", _PROOF_CLAIM),
-    ("second-claims-prev-commitment-of-commitment", "accept",
-     "-01 Required constraints 2: the relation is checked with the proof conveyed beside the checkpoint"),
-    ("claims-prev-size-equal", "accept", "-01 Required constraints 2: log_size MUST be greater than or equal to prev_size"),
-    ("claims-indefinite", "accept", _ENCODING),
-    ("claims-noncanonical-order", "accept", _ENCODING),
-    ("protected-indefinite", "accept", _ENCODING),
-    ("outer-payload-long-length", "accept", _ENCODING),
-    ("outer-unprotected-noncanonical-empty", "accept", _ENCODING),
-    ("outer-unprotected-noncanonical-key", "accept", _ENCODING),
-    ("claims-issued-at-lowercase", "accept", "RFC 3339 §5.6 NOTE: t and z may be lower case"),
-    ("claims-issued-at-leap-second-1990", "accept", "RFC 3339 §5.7, §5.8: 23:59:60 UTC on a leap-second day"),
-    ("claims-issued-at-leap-second-1990-offset", "accept", "RFC 3339 §5.8: the same leap second at -08:00"),
-    ("claims-issued-at-leap-second-2016", "accept", "RFC 3339 §5.7: 23:59:60 UTC on a leap-second day"),
-    ("claims-extra-nonscalar-keys", "accept", _MUST_IGNORE + "; RFC 8949 §3.1: any data item is a map key"),
-    ("claims-extra-depth-17", "accept", _MUST_IGNORE + "; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
-    ("claims-cadence-depth-17", "accept", "-03 Table 1: cadence is OPTIONAL and the draft names no refusal; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
-    ("claims-extra-depth-32", "accept", _MUST_IGNORE + "; Go v0.6.0 reads at most 16 levels (the spec sets none)"),
-    ("claims-extra-one-and-true", "accept", _MUST_IGNORE + "; RFC 8949 §5.6.1: 1 and true are different keys"),
-    ("claims-extra-items-over-budget", "accept", _MUST_IGNORE + "; " + _ITEMS),
-    ("unprotected-items-over-budget", "accept", _ITEMS),
-]
+#: Cases both readers must refuse, named without the first-/second- prefix
+#: when the rule holds for both checkpoints.
+BOTH_REFUSE = (
+    "claims-consistency_proof-missing", "claims-consistency_proof-null", "claims-consistency_proof-bool",
+    "claims-consistency_proof-text", "claims-consistency_proof-int", "claims-proof-on-first",
+    "claims-proof-size-a-text", "claims-proof-size-a-wrong", "claims-proof-old-peaks-int",
+    "claims-proof-witness-text", "claims-proof-witness-null-path", "claims-proof-witness-tampered",
+    "claims-proof-missing-member", "second-claims-prev-commitment-of-commitment", "claims-prev-size-equal",
+    "claims-indefinite", "claims-noncanonical-order", "protected-indefinite", "outer-payload-long-length",
+    "outer-unprotected-noncanonical-empty", "outer-unprotected-noncanonical-key", "claims-issued-at-lowercase",
+    "claims-issued-at-leap-second-1990", "claims-issued-at-leap-second-1990-offset",
+    "claims-issued-at-leap-second-2016", "claims-extra-nonscalar-keys", "claims-extra-depth-17",
+    "claims-cadence-depth-17", "claims-extra-depth-32", "claims-extra-one-and-true",
+    "claims-extra-items-over-budget", "unprotected-items-over-budget",
+)
 #: Cases both readers must accept, at the edge of what Go's reader allows; the
 #: comparison checks the verdicts, not only that they agree.
 BOTH_ACCEPT = ("claims-extra-items-at-budget", "unprotected-items-at-budget")
-#: The reason Go gives where a pinned departure is only about one rule, so another
-#: refusal cannot stand in for it.
-GO_REASON = {"claims-extra-items-over-budget": "CBOR item holds too many elements",
-             "unprotected-items-over-budget": "CBOR item holds too many elements"}
-
-
 def go_items(value: object) -> int:
     """The array elements and map entries of a value, nested ones included, as
     Go's strictReader counts them against strictMaxItems."""
@@ -97,12 +60,11 @@ def go_items(value: object) -> int:
     return 0
 
 
-def departure(name: str) -> tuple[str, str] | None:
-    """The spec's verdict and basis where Go departs from it, for this case."""
-    bare = name.split("-", 1)[1]
-    for case, verdict, basis in GO_DEPARTS:
-        if case in (name, bare):
-            return verdict, basis
+def required(name: str) -> str | None:
+    """The verdict a listed case must get, or None for one that is only compared."""
+    for verdict, listed in (("refuse", BOTH_REFUSE), ("accept", BOTH_ACCEPT)):
+        if name in listed or name.split("-", 1)[1] in listed:
+            return verdict
     return None
 
 
@@ -417,27 +379,15 @@ def main() -> int:
     if sys.argv[1:2] == ["compare"] and len(sys.argv) == 4:
         rows = json.load(open(sys.argv[2], encoding="utf-8"))
         go = json.load(open(sys.argv[3], encoding="utf-8"))
-        wrong, pinned = 0, 0
+        wrong = 0
         for row in rows:
             py, g = row["python"], go[row["name"]]
             py_v, go_v = ("accept" if v == "accept" else "refuse" for v in (py, g))
-            departs = departure(row["name"])
-            if departs is None:
-                ok, mark = py_v == go_v and not py.startswith("UNEXPECTED"), ""
-                if row["name"].split("-", 1)[1] in BOTH_ACCEPT:
-                    ok = ok and py_v == "accept"
-            else:
-                spec = departs[0]
-                ok = py_v == spec and go_v != spec
-                reason = GO_REASON.get(row["name"].split("-", 1)[1])
-                ok = ok and (reason is None or reason in g)
-                pinned += ok
-                mark = f"  [spec-required, Go to fix: {GO_ISSUE}; {departs[1]}]"
+            ok = py_v == go_v == (required(row["name"]) or py_v) and not py.startswith("UNEXPECTED")
             wrong += not ok
-            print(f"{'ok  ' if ok else 'FAIL'} {row['name']}: go={go_v} python={py_v}{mark}"
+            print(f"{'ok  ' if ok else 'FAIL'} {row['name']}: go={go_v} python={py_v}"
                   + ("" if ok else f"\n     go: {g}\n     py: {py}"))
-        print(f"\n{len(rows)} cases: {len(rows) - wrong} as required ({pinned} where Go departs from the spec, "
-              f"pinned), {wrong} not")
+        print(f"\n{len(rows)} cases: {len(rows) - wrong} as required, {wrong} not")
         return 1 if wrong else 0
     raise SystemExit("usage: checkpoint_parity.py cases OUT | compare CASES GO_VERDICTS")
 

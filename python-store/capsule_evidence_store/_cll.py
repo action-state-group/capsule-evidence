@@ -26,9 +26,8 @@ import cbor2
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from agent_action_capsule.evidence_request import encode_cll_consistency_proof, encode_cll_inclusion_proof
-from agent_action_capsule.interop_profile.cll import consistency_failure
 from cll.checkpoint import core
-from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE, encode_checkpoint_claims
+from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE, encode_checkpoint_claims, verify_checkpoint_cose_offline
 from cll.checkpoint.emit import CheckpointRecord
 from cll.log import validate_identifier
 
@@ -352,18 +351,6 @@ def _read(statement: bytes) -> Checkpoint:
     # The consistency relation at equal sizes is equality.
     if prev_size == log_size and prev_peaks != peaks:
         raise _Refused("equal sizes carry different commitments")
-    # At a greater size a -04 checkpoint proves it with its own consistency_proof claim
-    # (-04 §4.4 steps 6 to 8). -01 defines no such claim, so there it is ignored.
-    if form == "-04":
-        if 0 < prev_size < log_size:
-            proof = claims.get("consistency_proof")
-            if not isinstance(proof, bytes):
-                raise _Refused("consistency_proof is absent or is not a byte string")
-            failure = consistency_failure(prev_peaks, peaks, proof, (prev_size, log_size))
-            if failure:
-                raise _Refused(f"consistency_proof: {failure}")
-        elif "consistency_proof" in claims:
-            raise _Refused("consistency_proof is present where the log did not grow from an earlier checkpoint")
     issued = parse_rfc3339_ns(issued_at)
     if issued is None:
         raise _Refused(f"issued_at {issued_at!r} is not an RFC 3339 date-time")
@@ -372,6 +359,11 @@ def _read(statement: bytes) -> Checkpoint:
             signature, cbor2.dumps(["Signature1", protected_bstr, b"", payload]))
     except (InvalidSignature, ValueError):
         raise _Refused("the signature does not verify") from None
+    # checkpointed-local-log's verifier holds draft -06's refusals: the consistency
+    # proof (§4.4 checks 6 to 8) and the deterministic encoding.
+    verdict = verify_checkpoint_cose_offline(statement)
+    if not verdict.ok:
+        raise _Refused("; ".join(map(str, verdict.errors)) or str(verdict.reason))
     root = core.root_from_peaks(peaks)
     return Checkpoint(
         log_id=cwt[1], id=f"{root.hex()}:{log_size}", entries=_leaf_count(log_size), root=root.hex(),
@@ -393,12 +385,9 @@ def _leaf_count(size: int) -> int:
 
 
 def read_checkpoint(statement: bytes) -> Checkpoint:
-    """Parse and signature-check a CLL checkpoint statement under its own
-    kid, by draft-mih-scitt-checkpointed-local-log-01 (see :func:`_read`).
-    No ASG Python package reads it so: cll's ``verify_checkpoint_cose_offline``
-    refuses what the draft allows (other claims, a proof under its own sizes)
-    and skips what it requires, and agent-action-capsule's reader checks
-    only the profile's §6.2.1 rules."""
+    """Parse and check a CLL checkpoint statement under its own kid: this
+    package's reader (:func:`_read`) and checkpointed-local-log's
+    ``verify_checkpoint_cose_offline``; either one's refusal refuses it."""
     try:
         return _read(statement)
     except _Refused as exc:
