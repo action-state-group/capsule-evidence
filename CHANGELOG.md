@@ -86,6 +86,10 @@ A step the rules refused gives `The rules did not allow it.` as its reason and s
 - `capsule-evidence-store` no longer caps `agent-action-capsule` from above, as `capsule-evidence`
   does not ([#1380](https://github.com/action-state-group/capsule-evidence/issues/1380)).
 
+### Removed (capsulectl): `EncodeFragmentZ1`, `DecodeFragmentAny`, and `FragmentMaxInflated`
+
+Removed the unused `z1.` compressed URL-fragment codec (`capsulectl/cli/fragment_codec.go`), including its three exported identifiers `EncodeFragmentZ1`, `DecodeFragmentAny`, and `FragmentMaxInflated` (reversing the file comment that kept it for a possible future viewer; last commit holding the code: `d5f95cf5dc0a83f22520af226c17a151015f1dbf`). `permalink` and `aacbundle.DecodeFragment` are unchanged.
+
 ## go 0.16.0 — 2026-12-27
 
 No API is removed or changed. One change in behaviour: `go/store`'s `RecordResponse` now refuses an answer to a request recorded under a version other than `evidence-interop/3`, and writes nothing, where it used to record it as failed. Four error messages start in lower case, and the anchor refusals say more, so a program that matches error texts should check them. `go/store` also opens a store and checks a bundle with less repeated work (#1345, #1346, #1347).
