@@ -57,6 +57,7 @@ is still written during its deprecation window; see
 from typing import Any, NoReturn
 
 from .adjudication import contradicted, seal_adjudication
+from .answering import answer, answering_public_key
 from .approval import list_pending, seal_approval
 from .connector import (
     BoundaryClass,
@@ -129,6 +130,8 @@ def emit(*_args: Any, **_kwargs: Any) -> NoReturn:
 
 
 __all__ = [
+    "answer",
+    "answering_public_key",
     "__version__",
     # seal / received / who / can / did / audit / push — the developer surface (Layer 0)
     "Capsule",

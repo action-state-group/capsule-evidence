@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from cll.log import MAX_SCAN_LIMIT, CllState
 from cll.log import CorruptError as LogCorruptError
+from cll.log import NotFoundError as LogNotFoundError
 
 from ._locator import display, is_url
 from .artifact.record import (
@@ -95,6 +96,17 @@ def open_for_read(locator: str | os.PathLike, *, keys: Iterable[bytes] = ()) -> 
             raise RefusedError("a database URL names its ledger after '#'")
     with SqlLedger.open(text, name, create=False, keys=keys) as ledger:
         yield ledger
+
+
+def has_entry(ledger: SqlLedger, capsule_id: str) -> bool:
+    """Whether the log names ``capsule_id``, from its index alone: the record
+    is not read, so a held id and an unheld one take the same work."""
+    with ledger._lock:
+        try:
+            ledger._read_log(lambda: ledger._log.get_entry(bytes.fromhex(capsule_id)))
+        except LogNotFoundError:
+            return False
+    return True
 
 
 def line_of(record_class: str, capsule: bytes, envelope: bytes, keys: Iterable[bytes] = ()) -> bytes:
