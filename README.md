@@ -88,6 +88,8 @@ capsulectl verify --bundle bundle.json
 
 `SIGNING_PUBLIC_KEY` and `CHECKPOINT_PUBLIC_KEY` are what you give another party so that they can check your answers. `verify --profile` does not read a `--log store` profile; write a bundle and use `verify --bundle`, as above. That checks that the bundle is intact and that its records are in the log its checkpoint signs; it does not check whose keys signed them. To rely on another party's answer, check it with `request --response` under keys you got from them by a channel you trust. To ask another party and answer them, see the skill's [command reference](capsulectl/skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile). Every verb with one command: [capsulectl/README.md](capsulectl/README.md).
 
+**A report over your own agent's log.** [actionstate's start page](https://github.com/action-state-group/actionstate/blob/main/examples/terms-pack-report/START.md) goes from a Claude Code session's tool-call log to a page that opens in a browser and shows each term of a pack met or missed, with a bundle that `capsulectl verify --bundle` checks.
+
 ## Python
 
 `seal()` is the one call you make.
