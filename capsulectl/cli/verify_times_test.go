@@ -3,8 +3,11 @@
 package cli
 
 import (
+	"encoding/base64"
 	"encoding/hex"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -143,4 +146,62 @@ func TestLedgerGetShowsASignedRecordsTime(t *testing.T) {
 	out, err := invoke(t, "", "get", "--profile", "led", "--capsule-id", id)
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "2026-10-07T00:00:00Z")
+}
+
+// With no checkpoint, an edited record fails without a claim of a lock.
+func TestVerifyProfileStoreEditedRecordWithoutACheckpoint(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("edited", `{"n":1}`)
+	target := openRep(t, UseArtifacts)
+	_, err := target.db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET capsule_bytes = CAST(REPLACE(CAST(capsule_bytes AS TEXT), 'edited', 'editeD') AS BLOB) WHERE capsule_id = ?`, id)
+	require.NoError(t, err)
+	out, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Changed: a record does not match this log's store. This log has no checkpoint, so nothing was locked yet.", out["say"])
+}
+
+// A failure that sits only after the last checkpoint was never locked.
+func TestVerifyProfileStoreEditedRecordAfterTheCheckpoint(t *testing.T) {
+	d := newDisclosureProfile(t)
+	early := d.publish("early", `{"n":1}`)
+	d.checkpoint()
+	late := d.publish("edited", `{"n":2}`)
+	target := openRep(t, UseArtifacts)
+	edit := func(id, from, to string) {
+		_, err := target.db.ExecContext(t.Context(), `UPDATE capsule_store_capsules SET capsule_bytes = CAST(REPLACE(CAST(capsule_bytes AS TEXT), ?, ?) AS BLOB) WHERE capsule_id = ?`, from, to, id)
+		require.NoError(t, err)
+	}
+	edit(late, "edited", "editeD")
+	out, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Changed: a record does not match this log's store. It was added after the last checkpoint, so it was not locked yet.", out["say"])
+
+	// One locked record edited too, and the lock is what broke.
+	edit(early, "early", "earlY")
+	out, err = verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "This file was changed after it was locked.", out["say"])
+}
+
+// A checkpoint that cannot be used is said to be that, not a changed record.
+func TestVerifyProfileStoreUnusableCheckpoint(t *testing.T) {
+	d := newDisclosureProfile(t)
+	d.publish("only", `{"n":1}`)
+	d.checkpoint()
+	target := openRep(t, UseCLL)
+	state, err := target.Log.LoadCLL(t.Context())
+	require.NoError(t, err)
+	// The store refuses to replace a checkpoint, so its stored bytes are
+	// damaged in place: the signature's last bit.
+	signed := slices.Clone(state.Checkpoint.Bytes)
+	signed[len(signed)-1] ^= 1
+	var stored string
+	require.NoError(t, target.db.QueryRowContext(t.Context(), `SELECT CAST(state AS TEXT) FROM cll_meta`).Scan(&stored))
+	damaged := strings.Replace(stored, base64.StdEncoding.EncodeToString(state.Checkpoint.Bytes), base64.StdEncoding.EncodeToString(signed), 1)
+	require.NotEqual(t, stored, damaged)
+	_, err = target.db.ExecContext(t.Context(), `UPDATE cll_meta SET state = CAST(? AS BLOB)`, damaged)
+	require.NoError(t, err)
+	out, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "Failed: this log's checkpoint could not be used, so nothing was compared with it.", out["say"])
 }

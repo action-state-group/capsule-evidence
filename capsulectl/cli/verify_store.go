@@ -31,6 +31,7 @@ const (
 	noCheckpoint       = "none: this log has no checkpoint"
 	wholeCheckpoint    = "compared: it commits to every entry"
 	partCheckpoint     = "compared: entries were added after it"
+	lateCheckpoint     = "compared: every failed record was added after it"
 	mismatchCheckpoint = "failed: the records do not match it"
 	failedCheckpoint   = "failed: see failed"
 	unreadCheckpoint   = "not_compared: see could_not_check"
@@ -223,8 +224,10 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		}
 	}
 	held := noCheckpoint
+	var covered uint64
 	if state.Checkpoint != nil {
-		covered, untrusted, err := compareCheckpoint(p, state, values)
+		var untrusted bool
+		covered, untrusted, err = compareCheckpoint(p, state, values)
 		at := storeCheck{Sequence: covered, Check: "checkpoint"}
 		switch {
 		case err != nil:
@@ -242,10 +245,19 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 			held = wholeCheckpoint
 		}
 	}
-	return reportStore(c, map[string]any{
+	out := map[string]any{
 		"log_id": p.LogID, "entries": entries, "records_passed": passed,
 		"checkpoint": held, "business_truth": "not_performed",
-	}, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0})
+	}
+	// The store checks add their findings last, so where the failures sit
+	// is read once all are in.
+	settle := func(failed, _ []storeCheck) {
+		early := func(f storeCheck) bool { return f.Sequence <= covered }
+		if held == partCheckpoint && len(failed) > 0 && !slices.ContainsFunc(failed, early) {
+			out["checkpoint"] = lateCheckpoint
+		}
+	}
+	return reportStore(c, out, storeFindingsInput{failed: failed, unchecked: unchecked, capsules: capsules, owners: owners, read: read, incomplete: unread > 0, settle: settle})
 }
 
 // storeFindingsInput is what a verifier collected: capsules is the store
