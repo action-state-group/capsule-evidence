@@ -104,9 +104,63 @@ func foldKey(key string) string {
 	return b.String()
 }
 
+// isLowerASCII reports whether every byte in s is ASCII and not 'A'..'Z'.
+// On that domain foldKey is bijective (mapping 'a'..'z' to 'A'..'Z' and
+// leaving every other byte unchanged), so distinct map keys whose names all
+// satisfy isLowerASCII can never fold equal.
+func isLowerASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= 0x80 || ('A' <= c && c <= 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+func hasFoldedKeyConflict(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		checkKeys := len(x) > 1
+		allLower := true
+		for k, child := range x {
+			if checkKeys && allLower && !isLowerASCII(k) {
+				allLower = false
+			}
+			if hasFoldedKeyConflict(child) {
+				return true
+			}
+		}
+		if checkKeys && !allLower {
+			seen := make(map[string]struct{}, len(x))
+			for k := range x {
+				folded := foldKey(k)
+				if _, dup := seen[folded]; dup {
+					return true
+				}
+				seen[folded] = struct{}{}
+			}
+		}
+	case []any:
+		for _, item := range x {
+			if hasFoldedKeyConflict(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // rejectFoldedKeys refuses any object, at any depth, holding two keys that
 // differ only by case: one reader's "disclosures" is another's "Disclosures".
 func rejectFoldedKeys(n jsonNode, path string) error {
+	if !hasFoldedKeyConflict(n.value) {
+		return nil
+	}
+	return rejectFoldedKeysDetail(n, path)
+}
+
+func rejectFoldedKeysDetail(n jsonNode, path string) error {
 	if n.isObject() {
 		keys := n.keys()
 		seen := make(map[string]string, len(keys))
@@ -116,13 +170,13 @@ func rejectFoldedKeys(n jsonNode, path string) error {
 				return fmt.Errorf("%w: %s holds keys %q and %q that differ only by case", ErrInvalid, path, other, key)
 			}
 			seen[folded] = key
-			if err := rejectFoldedKeys(n.get(key), path+"."+key); err != nil {
+			if err := rejectFoldedKeysDetail(n.get(key), path+"."+key); err != nil {
 				return err
 			}
 		}
 	}
 	for i, item := range n.items() {
-		if err := rejectFoldedKeys(item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
+		if err := rejectFoldedKeysDetail(item, fmt.Sprintf("%s[%d]", path, i)); err != nil {
 			return err
 		}
 	}
