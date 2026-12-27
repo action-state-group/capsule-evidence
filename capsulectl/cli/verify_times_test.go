@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"encoding/hex"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -60,5 +61,56 @@ func TestLedgerListDoesNotPointAtASignedTime(t *testing.T) {
 	newLedger(t, unsignedRecord(t, ledgerLines(t, "logonly")[0]))
 	out, err := invoke(t, "", "cll", "list", "--profile", "led")
 	require.NoError(t, err, out)
-	assert.Equal(t, storedTimeNote, decodeResult(t, out)["appended_at_note"])
+	assert.Equal(t, "This is the time the record was stored. It is not checked. This log keeps unsigned records, so there is no signed time.", decodeResult(t, out)["appended_at_note"])
+}
+
+// The checkpoint is what locks a log: an entry exchanged for another valid
+// record after it fails, though every record in the store still verifies.
+func TestVerifyProfileStoreComparesTheCheckpointWithTheEntries(t *testing.T) {
+	d := newDisclosureProfile(t)
+	d.publish("first", `{"n":1}`)
+	d.checkpoint()
+	other := d.publish("other", `{"n":2}`)
+	value, err := hex.DecodeString(other)
+	require.NoError(t, err)
+	target := openRep(t, UseArtifacts)
+	_, err = target.db.ExecContext(t.Context(), `DELETE FROM cll_entries WHERE seq = 2`)
+	require.NoError(t, err)
+	_, err = target.db.ExecContext(t.Context(), `UPDATE cll_entries SET value = ? WHERE seq = 1`, value)
+	require.NoError(t, err)
+
+	out, err := verifyProfileStore(t)
+	require.Error(t, err)
+	assert.Equal(t, "checkpoint", out["failed"].([]any)[0].(map[string]any)["check"])
+	assert.Equal(t, "This file was changed after it was locked.", out["say"])
+}
+
+// A signer the profile does not trust leaves the comparison not made, and
+// entries missing below the checkpoint or a damaged checkpoint fail it.
+func TestCompareCheckpointRefusals(t *testing.T) {
+	d := newDisclosureProfile(t)
+	id := d.publish("only", `{"n":1}`)
+	d.checkpoint()
+	value, err := hex.DecodeString(id)
+	require.NoError(t, err)
+	target := openRep(t, UseRead)
+	state, err := target.Log.LoadCLL(t.Context())
+	require.NoError(t, err)
+
+	untrusted, err := compareCheckpoint(target.Profile, state, [][]byte{value})
+	require.NoError(t, err)
+	assert.False(t, untrusted)
+
+	other := target.Profile
+	other.Checkpoint.TrustedKeys = nil
+	untrusted, err = compareCheckpoint(other, state, [][]byte{value})
+	require.NoError(t, err)
+	assert.True(t, untrusted)
+
+	_, err = compareCheckpoint(target.Profile, state, nil)
+	assert.ErrorContains(t, err, "covers 1 entries and the log holds 0")
+
+	state.Checkpoint.Bytes = state.Checkpoint.Bytes[:len(state.Checkpoint.Bytes)-1]
+	_, err = compareCheckpoint(target.Profile, state, [][]byte{value})
+	assert.Error(t, err)
 }

@@ -142,7 +142,7 @@ AFTER is exclusive, THROUGH inclusive. Omit through for discovery. Result
 fields: entries (sequence, capsule_id, appended_at), next_after, log_id,
 spec_version, voice, and, for a log capsulectl keeps, appended_at_note:
 appended_at is when the record was stored and nothing checks it. `get` shows the
-signed time of a signed record. Default limit 100; maximum 1000. next_after is a cursor, not
+signed time of a signed record; a ledger also keeps unsigned ones. Default limit 100; maximum 1000. next_after is a cursor, not
 has_more. Preserve through across pages. Stop at through or an empty page;
 reject non-advancing cursors on nonempty pages. Account for every entry even
 when excluded from downstream work.
