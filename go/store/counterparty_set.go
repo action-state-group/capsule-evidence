@@ -91,12 +91,27 @@ func OpenCounterpartySet(dir string, root []byte) (*CounterpartySet, error) {
 	if dir == "" || len(root) != CounterpartyRootSize {
 		return nil, fmt.Errorf("%w: a counterparty set needs a directory and a root of %d bytes", ErrInvalid, CounterpartyRootSize)
 	}
+	dir = filepath.Clean(dir)
+	// The directory under which everything MkdirAll makes is new.
+	there := filepath.Dir(dir)
+	for {
+		if _, err := os.Stat(there); err == nil || there == filepath.Dir(there) {
+			break
+		}
+		there = filepath.Dir(there)
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	// So that the set itself is still there after a power cut.
-	if err := syncDir(filepath.Dir(dir)); err != nil {
-		return nil, err
+	// Each new entry is synced in its parent, so the set is still there
+	// after a power cut.
+	for at := filepath.Dir(dir); ; at = filepath.Dir(at) {
+		if err := syncDir(at); err != nil {
+			return nil, err
+		}
+		if at == there || at == filepath.Dir(at) {
+			break
+		}
 	}
 	return &CounterpartySet{dir: dir, root: append([]byte(nil), root...)}, nil
 }
@@ -269,7 +284,12 @@ func (s *CounterpartySet) open(ctx context.Context, c Counterparty, config Count
 	if err != nil {
 		return nil, err
 	}
-	return &CounterpartyStore{Shelf: shelf, Counterparty: c, Keys: keys, unlock: unlock}, nil
+	// The caller's keys are copies too: the shelf keeps signing with its own.
+	given, err := DeriveCounterpartyKeys(s.root, c.Index)
+	if err != nil {
+		return nil, errors.Join(err, shelf.Release())
+	}
+	return &CounterpartyStore{Shelf: shelf, Counterparty: c, Keys: given, unlock: unlock}, nil
 }
 
 // Each opens every store of the set in turn, calls f on it and releases it:

@@ -89,8 +89,9 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(sealed[own].Capsule, &capsule))
 			// Each envelope verifies, and names its own store's key.
-			_, err := emit.VerifyEnvelopeWithKeys(capsule.ID, sealed[own].Envelope, identities[own].PublicKey())
+			result, err := emit.VerifyEnvelopeWithKeys(capsule.ID, sealed[own].Envelope, identities[own].PublicKey())
 			assert.NoError(t, err)
+			assert.Equal(t, identities[own].PublicKey(), result.PublicKey)
 			assert.Contains(t, string(sealed[own].Envelope), string(identities[own].KeyID()))
 			assert.Contains(t, string(sealed[own].Capsule), values[own][0], "its own operator is in the record")
 			held := string(sealed[own].Capsule) + string(sealed[own].Header) + string(sealed[own].Envelope)
@@ -159,6 +160,8 @@ func TestCounterpartySetRefusals(t *testing.T) {
 	_, err = OpenCounterpartySet(file, root)
 	assert.Error(t, err)
 
+	_, err = OpenCounterpartySet(filepath.Join(t.TempDir(), "a", "b", "set")+"/", root)
+	require.NoError(t, err)
 	set, err := OpenCounterpartySet(t.TempDir(), root)
 	require.NoError(t, err)
 	for _, label := range []string{"", " a", "a "} {
@@ -202,6 +205,9 @@ func TestCounterpartySetRefusals(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, shared, []byte(store.Keys.Record))
 	assert.NotEqual(t, shared, []byte(store.Keys.Checkpoint))
+	// Nor does writing over the keys an open store hands back.
+	copy(store.Keys.Checkpoint, shared)
+	assert.NotEqual(t, shared, []byte(store.Shelf.cfg.CheckpointKey))
 	require.NoError(t, store.Release())
 	refused := errors.New("no config")
 	_, err = set.Shelf(ctx, "a", func(Counterparty, CounterpartyKeys) (ShelfConfig, error) { return ShelfConfig{}, refused })
