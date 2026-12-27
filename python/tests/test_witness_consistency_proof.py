@@ -23,7 +23,7 @@ import pytest
 from _stub_receipt import build_stub_receipt_b64, checkpoint_entry_hash
 
 from capsule_evidence import ledger, seal, witness
-from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+from capsule_evidence.checkpoint_keys import verify_statement
 
 
 class _RecordingTS(http.server.BaseHTTPRequestHandler):
@@ -36,7 +36,7 @@ class _RecordingTS(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        result = verify_checkpoint_cose_offline(raw)
+        result = verify_statement(raw)
         if not result.ok:
             self.send_response(400)
             self.end_headers()
@@ -177,7 +177,7 @@ def test_backlog_skips_a_checkpoint_the_witness_is_past_on_this_ledgers_chain(tm
     calls = []
 
     def fake_register(checkpoint_cose, url, **kwargs):
-        cp = verify_checkpoint_cose_offline(checkpoint_cose).decoded.to_checkpoint_record()
+        cp = verify_statement(checkpoint_cose).decoded.to_checkpoint_record()
         calls.append(cp.mmr_size)
         if cp.mmr_size == older.mmr_size:
             raise _ContinuityRefused(last_accepted_mmr_size=older.mmr_size, last_accepted_root=older.root)

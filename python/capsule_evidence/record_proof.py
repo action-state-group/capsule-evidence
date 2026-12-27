@@ -245,7 +245,9 @@ def _check_record_proof(
         trust = _checkpoint_trust_for(b, keys)
     except Exception:  # noqa: BLE001 -- a malformed checkpoint is the verifier's finding
         trust = {}
-    log_ok, log_errors, log_notices = verify_bundle_log_integrity_detailed(b, trust_anchor=trust_anchor, **trust)
+    log_ok, log_errors, log_notices = verify_bundle_log_integrity_detailed(
+        b, trust_anchor=trust_anchor, accept_earlier_form=True, **trust  # this package's writers sign -01; cll says so
+    )
     errors = step1_errors + log_errors
     # The unclaimed-authorship notice is step 1's last line, as it always was.
     merged = step1_errors + step1_notices + log_errors + log_notices

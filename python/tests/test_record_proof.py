@@ -421,25 +421,26 @@ def test_bundle_json_roundtrip_still_verifies(two_checkpoint_ledger):
 
 
 def test_bundle_carries_checkpoint_cose_and_it_independently_verifies(two_checkpoint_ledger):
-    from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+    from capsule_evidence.checkpoint_keys import verify_statement
 
     ledger_path, caps = two_checkpoint_ledger
 
     first = record_proof(ledger_path, caps[0]["capsule_id"])
     assert first.checkpoint_cose is not None
-    result = verify_checkpoint_cose_offline(first.checkpoint_cose)
+    result = verify_statement(first.checkpoint_cose)
     assert result.ok, result.errors
     assert result.decoded.consistency_proof is None  # first checkpoint, no prior
 
     second = record_proof(ledger_path, caps[2]["capsule_id"])
     assert second.checkpoint_cose is not None
-    result = verify_checkpoint_cose_offline(second.checkpoint_cose)
+    result = verify_statement(second.checkpoint_cose)
     assert result.ok, result.errors
     assert result.decoded.consistency_proof is not None  # carries the real extension proof
 
     ok, notices = verify_record_proof(second)
     assert ok, notices
-    assert any("COSE-wire statement independently verified" in n for n in notices)
+    # The writer signs the earlier form (-01): the notice says so, never plain "verified".
+    assert any("earlier form of draft -01" in n for n in notices), notices
 
 
 def test_bundle_checkpoint_cose_roundtrips_through_json(two_checkpoint_ledger):
@@ -659,14 +660,14 @@ def test_the_ported_timestamp_rule_matches_the_typescript_verifier():
 def test_checkpoint_times_are_whole_seconds_the_typescript_verifier_accepts(two_checkpoint_ledger):
     from _timestamp_rule import cll_ts_accepts_time as _cll_ts_accepts_time
 
-    from capsule_evidence.checkpoint.cose_wire import verify_checkpoint_cose_offline
+    from capsule_evidence.checkpoint_keys import verify_statement
 
     ledger_path, caps = two_checkpoint_ledger
     for capsule in (caps[0], caps[2]):
         b = record_proof(ledger_path, capsule["capsule_id"])
         t = b.checkpoint.timestamp
         assert len(t) == 20 and _cll_ts_accepts_time(t), t
-        decoded = verify_checkpoint_cose_offline(b.checkpoint_cose).decoded
+        decoded = verify_statement(b.checkpoint_cose).decoded
         assert decoded is not None and decoded.timestamp == t
 
 

@@ -16,6 +16,7 @@ from .keys import _ML_DSA_ALGORITHMS
 __all__ = [
     "bundle_checkpoint_keys",
     "checkpoint_trust",
+    "is_earlier_form",
     "is_ml_dsa_statement",
     "statement_checkpoint_keys",
     "verify_record",
@@ -57,15 +58,35 @@ def bundle_checkpoint_keys(bundle: Any, keys: Iterable[bytes]) -> list | None:
 
 def verify_statement(statement: bytes, keys: Iterable[bytes] = ()) -> Any:
     """``cll``'s ``verify_checkpoint_cose_offline``, trying ``keys`` when the
-    statement is signed with ML-DSA."""
-    from cll.checkpoint import verify_checkpoint_cose_offline
+    statement is signed with ML-DSA. A statement in the earlier claims form
+    (draft -01), which this package's writers still write, is read by CLL's
+    named read: the result is ``ok`` only if it passes every check, and its
+    ``reason`` is then CLL's ``EARLIER_FORM`` (:func:`is_earlier_form`)."""
+    from cll.checkpoint.cose_wire import (
+        EARLIER_FORM,
+        verify_checkpoint_cose_offline,
+        verify_earlier_form_checkpoint_cose,
+    )
 
-    checked = verify_checkpoint_cose_offline(statement)
+    def read(trusted: list | None) -> Any:
+        checked = verify_checkpoint_cose_offline(statement, trusted_keys=trusted)
+        if checked.reason == EARLIER_FORM:
+            return verify_earlier_form_checkpoint_cose(statement, trusted_keys=trusted)
+        return checked
+
+    checked = read(None)
     if checked.ok:
         return checked
     log_id = _ml_dsa_log_id(statement)
     trusted = checkpoint_trust(log_id, keys) if log_id else []
-    return verify_checkpoint_cose_offline(statement, trusted_keys=trusted) if trusted else checked
+    return read(trusted) if trusted else checked
+
+
+def is_earlier_form(checked: Any) -> bool:
+    """Whether :func:`verify_statement`'s result accepted the earlier claims form."""
+    from cll.checkpoint.cose_wire import EARLIER_FORM
+
+    return bool(checked.ok) and checked.reason == EARLIER_FORM
 
 
 def verify_record(checkpoint: Any, keys: Iterable[bytes] = ()) -> bool:

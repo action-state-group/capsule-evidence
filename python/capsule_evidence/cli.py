@@ -1213,10 +1213,16 @@ def _checkpoint_line(path: str, keys: Iterable[bytes] = ()) -> tuple[Callable[[i
         skipped = f"; {check.unchecked} checkpoint(s) could not be checked here" if check.unchecked else ""
         # One that could not be checked may be newer than the one that was.
         newest = "newest checked checkpoint" if check.unchecked else "newest checkpoint"
+        earlier = (
+            f" {check.earlier_form} of the checkpoint(s) checked here are in the earlier form of draft -01."
+            if check.earlier_form
+            else ""
+        )
         return (
             f"ledger: the first {check.covered} entries match the signed checkpoint; "
             f"{after} record(s) after the {newest} are not covered{skipped}. "
             "This does not show that nothing is missing: whoever can delete records can delete a checkpoint too."
+            f"{earlier}"
         )
 
     return passing, False
