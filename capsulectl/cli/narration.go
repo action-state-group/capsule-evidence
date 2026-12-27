@@ -852,7 +852,7 @@ type notReadPart struct {
 
 // dealReadKinds are the parts `deal verify` checks in a deal file: its
 // records, its sealed report and the other party's half. It does not check the
-// carried payloads (evidencebook/payloads).
+// carried payloads.
 var dealReadKinds = []string{dealExtension, "x-deal-report/v0", "x-deal-v1-counterparty-half"}
 
 // notRead is a report's not_read field: the extensions its line names, for a
