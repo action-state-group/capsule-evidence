@@ -111,6 +111,10 @@ pub struct ResponderKeys {
 /// transport condition. The exception is [`AskError::Pending`]: the response
 /// is stored and
 /// the book's next write commits it.
+///
+/// A request sent under another profile version than [`PROFILE_ID`] is
+/// refused as [`AskError::Invalid`] before the reply is read: nothing is
+/// recorded or noted, the reply is not kept, and the request stays open.
 pub fn record_response(
     book: &mut dyn Book,
     request_record_id: &str,

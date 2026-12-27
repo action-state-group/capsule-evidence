@@ -36,9 +36,8 @@ func jcsOf(t *testing.T, raw []byte) []byte {
 // TestRecordedRequestOfAnEarlierProfileLoads: a book holds requests it sent
 // under evidence-interop/0 or /1 (testdata/live16-ask, evidencebook#245). It
 // sends no new one, but still reads those: the digest is the one the
-// responder signed over, the nonce is never used again, and the outcome can
-// be recorded. The reply is checked under no other profile's rules, so it is
-// recorded as an answer not to rely on, with what was not checked named.
+// responder signed over, and the nonce is never used again. An answer to one
+// is refused by the version's name and leaves no record.
 func TestRecordedRequestOfAnEarlierProfileLoads(t *testing.T) {
 	ctx := context.Background()
 	book := newFixture(t, "asker", 40).open(t)
@@ -114,7 +113,7 @@ func TestRecordResponseRefusesAnotherProfileVersion(t *testing.T) {
 		}
 		// Refused before the reply is read, so even one that does not parse
 		// leaves no note.
-		assertNotRecorded(t, book, sent.RecordID, Message{Octets: []byte(`{"sig":"x"}`), MediaType: MediaTypeJSON}, c.profile, c.reader)
+		assertNotRecorded(t, book, sent.RecordID, Message{Octets: []byte(`{"reason":"x"}`), MediaType: MediaTypeJSON}, c.profile, c.reader)
 	}
 }
 

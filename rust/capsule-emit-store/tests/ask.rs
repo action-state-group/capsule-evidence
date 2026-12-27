@@ -360,7 +360,7 @@ fn an_answer_to_another_profile_version_is_not_recorded() {
         assert_not_recorded(
             &mut book,
             &recorded.record_id,
-            b"{\"sig\":\"x\"}",
+            b"{\"reason\":\"x\"}",
             named,
             reader,
         );

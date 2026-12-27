@@ -440,6 +440,10 @@ func (b *Book) replyNotedLocked(requestRecordID string) bool {
 // the reply's unauthenticated octets, the reply is refused and the request
 // stays open; over one on what the responder signed, the answer is
 // received-and-failed naming the limit.
+//
+// A request sent under another profile version than ProfileID is refused
+// with ErrInvalid before the reply is read: nothing is recorded or noted, the
+// reply is not kept, and the request stays open.
 func (b *Book) RecordResponse(ctx context.Context, requestRecordID string, reply Message, keys ResponderKeys) (Record, error) {
 	if err := b.load(ctx); err != nil {
 		return Record{}, err
