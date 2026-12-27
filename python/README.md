@@ -40,7 +40,57 @@ a person. Six repositories carry it:
 
 The published packages keep the `capsule-evidence` name: PyPI `capsule-evidence`, npm `@action-state-group/capsule-evidence`, the `capsule-evidence` crate and the Go module `github.com/action-state-group/capsule-evidence/go`.
 
-capsule-evidence records each consequential action your AI agent takes as a **capsule**: a signed, content-addressed record that anyone can check offline, from the bytes alone. `seal()` is the one call you make.
+capsule-evidence records each consequential action your AI agent takes as a **capsule**: a signed, content-addressed record that anyone can check offline, from the bytes alone.
+
+## Quickstart: `capsulectl`
+
+`capsulectl` is the command-line tool that records, asks, verifies and shows: no code to write. Its binaries are for macOS on Apple silicon and Linux (x86-64 and arm64). To record from Python code instead, see [Python](#python).
+
+**If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.
+
+**Install `capsulectl`.** This takes the newest `capsulectl` release for your platform, checks it against the release's `SHA256SUMS`, and installs it into `~/.local/bin`; run it in an empty directory:
+
+```bash
+TAG=$(curl -fsSL "https://api.github.com/repos/action-state-group/capsule-evidence/releases?per_page=100" |
+  sed -n 's/.*"tag_name": *"\(capsulectl\/v[^"]*\)".*/\1/p' | head -n 1)
+BIN=capsulectl-${TAG#capsulectl/}-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
+URL=https://github.com/action-state-group/capsule-evidence/releases/download/$TAG
+curl -fsSLO "$URL/$BIN" && curl -fsSLO "$URL/SHA256SUMS"
+awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
+  if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
+  chmod +x "$BIN" && mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+**Record one action and verify it.** A `--log store` profile (`capsulectl` 0.1.23 or later) keeps its own log and can ask for and answer with evidence. From `capsulectl` 0.1.28 on, a file from such a profile needs `capsulectl` 0.1.27 or later, or actionstate 0.47.0 or later, to read it; earlier versions wrongly call it invalid. The block records one action, signs what the log holds, writes a bundle of that record and checks it. Paste it into an empty directory:
+
+```bash
+SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
+  --log store --operator "My Org" \
+  --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \
+  --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key "$CHECKPOINT_PUBLIC_KEY"
+capsulectl store init --profile me
+
+cat > seal.json <<JSON
+{"spec_version": "capsule-seal-request/v1",
+ "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
+             "Developer": "my-agent", "Timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"},
+ "payload": {"note": "hello"}}
+JSON
+CAPSULE_ID=$(capsulectl publish --profile me --request seal.json | sed -n 's/.*"capsule_id":"\([0-9a-f]*\)".*/\1/p')
+
+capsulectl cll checkpoint create --profile me
+capsulectl bundle --profile me --root "$CAPSULE_ID" --out bundle.json
+capsulectl verify --bundle bundle.json
+```
+
+`SIGNING_PUBLIC_KEY` and `CHECKPOINT_PUBLIC_KEY` are what you give another party so that they can check your answers. `verify --profile` does not read a `--log store` profile; write a bundle and use `verify --bundle`, as above. That checks that the bundle is intact and that its records are in the log its checkpoint signs; it does not check whose keys signed them. To rely on another party's answer, check it with `request --response` under keys you got from them by a channel you trust. To ask another party and answer them, see the skill's [command reference](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile). Every verb with one command: [capsulectl/README.md](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/README.md).
+
+## Python
+
+`seal()` is the one call you make.
 
 **1. Install**, in a new directory:
 
@@ -325,45 +375,7 @@ The package installs three commands:
 
 `capsulectl` is the command-line tool for an agent that records, asks, verifies and shows, and [`capsulectl/skills/capsulectl`](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/capsulectl/SKILL.md) is the skill that teaches it. Take both from the same `capsulectl/vX.Y.Z` tag.
 
-**If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.
-
-**Install `capsulectl`.** From the [releases page](https://github.com/action-state-group/capsule-evidence/releases), download the binary for your platform (`capsulectl-vX.Y.Z-darwin-arm64`, `-linux-amd64` or `-linux-arm64`) and `SHA256SUMS`, then, in that directory, set `BIN` to the file you downloaded and check it (with `sha256sum`, or `shasum` where there is none) before installing it into `~/.local/bin`, which must be on your `PATH`:
-
-```bash
-BIN=capsulectl-vX.Y.Z-darwin-arm64
-awk -v f="$BIN" '$2 == f { print; n = 1 } END { exit !n }' SHA256SUMS > capsulectl.sha256 &&
-  if command -v sha256sum > /dev/null; then sha256sum -c capsulectl.sha256; else shasum -a 256 -c capsulectl.sha256; fi &&
-  chmod +x "$BIN" &&
-  mkdir -p ~/.local/bin && mv "$BIN" ~/.local/bin/capsulectl
-```
-
 **Add released plugins** (`capsulectl` 0.1.26 or later). `capsulectl plugin install NAME --release actionstate/vX.Y.Z` (or `--all`) downloads them from that release, checks each against its Sigstore build attestation without `gh`, and installs them; see [Installing plugins](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/docs/PLUGINS.md#installing-plugins).
-
-**Record one action and verify it.** A `--log store` profile (`capsulectl` 0.1.23 or later) keeps its own log and can ask for and answer with evidence. From `capsulectl` 0.1.28 on, a file from such a profile needs `capsulectl` 0.1.27 or later, or actionstate 0.47.0 or later, to read it; earlier versions wrongly call it invalid. The block records one action, signs what the log holds, writes a bundle of that record and checks it. Paste it into an empty directory:
-
-```bash
-SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
-CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
-capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
-  --log store --operator "My Org" \
-  --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \
-  --checkpoint-signing-key-file "$PWD/checkpoint.seed" --checkpoint-trusted-key "$CHECKPOINT_PUBLIC_KEY"
-capsulectl store init --profile me
-
-cat > seal.json <<JSON
-{"spec_version": "capsule-seal-request/v1",
- "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
-             "Developer": "my-agent", "Timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"},
- "payload": {"note": "hello"}}
-JSON
-CAPSULE_ID=$(capsulectl publish --profile me --request seal.json | sed -n 's/.*"capsule_id":"\([0-9a-f]*\)".*/\1/p')
-
-capsulectl cll checkpoint create --profile me
-capsulectl bundle --profile me --root "$CAPSULE_ID" --out bundle.json
-capsulectl verify --bundle bundle.json
-```
-
-`SIGNING_PUBLIC_KEY` and `CHECKPOINT_PUBLIC_KEY` are what you give another party so that they can check your answers. `verify --profile` does not read a `--log store` profile; write a bundle and use `verify --bundle`, as above. That checks that the bundle is intact and that its records are in the log its checkpoint signs; it does not check whose keys signed them. To rely on another party's answer, check it with `request --response` under keys you got from them by a channel you trust. To ask another party and answer them, see the skill's [command reference](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/skills/capsulectl/references/capsule-cli.md#ask-and-answer-on-a-store-profile). Every verb with one command: [capsulectl/README.md](https://github.com/action-state-group/capsule-evidence/blob/main/capsulectl/README.md).
 
 ## Beyond `seal()`: what else the package carries
 
