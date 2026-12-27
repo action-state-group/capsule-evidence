@@ -63,7 +63,7 @@ A panic inside an index or stamp-host transaction, for example in the `RecordSou
 
 New: `verify ucp-checkout` checks a UCP checkout before payment, and a release publishes `THIRD_PARTY_LICENSES.txt`.
 
-This version requires capsule-evidence `go/v0.14.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.14.0, 0.26.0 and go 0.13.0 below.
+This version requires capsule-evidence `go/v0.15.0` (0.1.27 required `go/v0.12.0`). Its other changes are the capsulectl, Go and store entries under go 0.15.0, go 0.14.0, 0.26.0 and go 0.13.0 below.
 
 ### Changed (capsulectl): agent-action-capsule `go/v0.37.0`
 
