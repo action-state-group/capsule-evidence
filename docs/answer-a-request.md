@@ -60,7 +60,7 @@ reply = er.parse_reply(octets)
 if isinstance(reply, er.Refusal):
     theirs = (reply.key_id == answering_key and er.verify_refusal_offline(reply)
               and reply.request_digest == er.request_digest(request)
-              and er.check_refusal(reply.to_dict()).conforming)
+              and er.check_refusal(reply.to_dict()).conformant)
     sys.exit(f"refused: {reply.reason}" if theirs else "a refusal that is not theirs to this request")
 else:
     reply.verify_for(request, answering_key)
