@@ -120,7 +120,8 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 		return InputError("--bundle is not an evidence-bundle/v2 file (bundle_kind \"evidence-bundle/v2\", bundle_version \"2\")")
 	}
 	env := &assessEnv{directory: directory, keys: keys, newReader: newReader}
-	verdict, pageVerdict, report := bundleAssessment(value, env)
+	var receiptKindAlone bool
+	verdict, pageVerdict, report := bundleAssessment(value, env, &receiptKindAlone)
 	if env.readerError != nil {
 		return env.readerError
 	}
@@ -144,7 +145,7 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 		}
 		return Hint(ErrPartial, strings.Join(hints, ". "))
 	}
-	if verdict == "INVALID" && failsForReceiptKind(value, report, &assessEnv{directory: directory, keys: keys, newReader: newReader}) {
+	if receiptKindAlone {
 		return errReceiptKind{verdictError(verdict)}
 	}
 	return verdictError(verdict)
@@ -157,33 +158,24 @@ type errReceiptKind struct{ error }
 
 func (e errReceiptKind) Unwrap() error { return e.error }
 
-// failsForReceiptKind reports whether every receipt that failed did so for
-// its alg, and the Bundle would not be INVALID without its receipts.
-func failsForReceiptKind(value map[string]interface{}, report map[string]any, env *assessEnv) bool {
-	claimed, _ := report["witnesses"].(map[string]any)
-	findings, _ := claimed["findings"].([]string)
-	receipts, _ := claimed["receipts"].([]map[string]any)
+// onlyReceiptKind reports whether every receipt that failed did so for its
+// alg, and no entry was malformed.
+func onlyReceiptKind(findings []string, receipts []map[string]any) bool {
 	failed := 0
 	for _, r := range receipts {
 		if r["status"] != witness.StatusFail {
 			continue
 		}
-		// AAC's words for the alg rule, the only mark of it in its result.
-		if reason, _ := r["reason"].(string); !strings.Contains(reason, "receipt alg is not ") {
+		// AAC's words for the alg rule, the only mark of it in its result: a
+		// Rekor entry's reason quotes the entry, so it is never read as that.
+		reason, _ := r["reason"].(string)
+		reason = strings.TrimPrefix(reason, "receipt does not verify for this checkpoint under the pinned key: ")
+		if r["binding"] == witness.BindingRekor || !strings.HasPrefix(reason, "receipt alg is not ") {
 			return false
 		}
 		failed++
 	}
-	if failed == 0 || slices.ContainsFunc(findings, func(f string) bool { return strings.HasPrefix(f, "witness_receipt_malformed") }) {
-		return false
-	}
-	stated, _ := value["checkpoint"].(map[string]interface{})
-	stated = maps.Clone(stated)
-	delete(stated, "witnesses")
-	without := maps.Clone(value)
-	without["checkpoint"] = stated
-	verdict, _, _ := bundleAssessment(without, env)
-	return verdict != "INVALID"
+	return failed > 0 && !slices.ContainsFunc(findings, func(f string) bool { return strings.HasPrefix(f, "witness_receipt_malformed") })
 }
 
 // bundleKeys are the ML-DSA public keys the command line gives for a bundle:
@@ -328,9 +320,9 @@ func BundleVerdict(value map[string]interface{}, directory *witness.Directory) (
 // draws as refused cases (PageGate); otherwise it equals verdict. It reads
 // served refusals of the top-level composed block only: a composed member's
 // own bundle is assessed for its verdict alone.
-func bundleAssessment(value map[string]interface{}, env *assessEnv) (verdict, pageVerdict string, report map[string]any) {
+func bundleAssessment(value map[string]interface{}, env *assessEnv, receiptKindAlone ...*bool) (verdict, pageVerdict string, report map[string]any) {
 	result := aacbundle.VerifyBundleWithOptions(value, env.options())
-	report, verdict, pageVerdict = assessBundle(value, result, env)
+	report, verdict, pageVerdict = assessBundle(value, result, env, receiptKindAlone...)
 	return verdict, pageVerdict, report
 }
 
@@ -402,7 +394,7 @@ func withSelection(value map[string]interface{}, result aacbundle.VerificationRe
 // on their member; their claims are never merged into the containing
 // Bundle's, but a failed member or block fails the verdict, and one with
 // something not shown makes it INCOMPLETE.
-func assessBundle(value map[string]interface{}, result aacbundle.VerificationResult, env *assessEnv) (map[string]any, string, string) {
+func assessBundle(value map[string]interface{}, result aacbundle.VerificationResult, env *assessEnv, receiptKindAlone ...*bool) (map[string]any, string, string) {
 	directory := env.directory
 	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{Options: env.options(), WitnessDirectory: directory})
 	result = withSelection(value, result, strict)
@@ -532,6 +524,14 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 	verdict := claimsVerdict(claims)
 	if !identityOK || !disclosuresOK {
 		verdict, pageVerdict = "INVALID", "INVALID"
+	}
+	// Whether the file fails for its receipts' kind alone: nothing else, a
+	// reader's claims included, would make it INVALID.
+	if len(receiptKindAlone) > 0 && witnesses.Status == "fail" && onlyReceiptKind(witnesses.Findings, witnessReceipts) && identityOK && disclosuresOK {
+		others := slices.DeleteFunc(slices.Clone(claims), func(c aacbundle.ClaimResult) bool {
+			return c.Status == "fail" && slices.Equal(c.Findings, witnesses.Findings)
+		})
+		*receiptKindAlone[0] = claimsVerdict(others) != "INVALID"
 	}
 	// AAC reads a checkpoint that is present but not an object as an absent
 	// one; it is malformed, so the Bundle is not shown as no history.

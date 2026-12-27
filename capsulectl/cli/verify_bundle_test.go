@@ -23,6 +23,7 @@ import (
 	"github.com/veraison/go-cose"
 
 	aacbundle "github.com/action-state-group/agent-action-capsule/go/bundle"
+	"github.com/action-state-group/agent-action-capsule/go/witness"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/stretchr/testify/assert"
@@ -987,4 +988,19 @@ func TestVerifyBundleNamesAReceiptOfAKindTheFormatDoesNotAllow(t *testing.T) {
 		assert.Contains(t, findings, "witness_receipt_invalid:"+testWitness, name)
 		assert.Equal(t, tc.say, result["say"], name)
 	}
+}
+
+// A malformed entry is a failure of its own, and a Rekor entry's reason,
+// which quotes the entry, is never read as the alg rule.
+func TestOnlyReceiptKindRefusesOtherFailures(t *testing.T) {
+	const alg = "receipt alg is not EdDSA (-8), Ed25519 (-19) or ES256 (-7)"
+	row := func(binding, reason string) []map[string]any {
+		return []map[string]any{{"status": witness.StatusFail, "binding": binding, "reason": reason}}
+	}
+	assert.True(t, onlyReceiptKind(nil, row("cll", alg)))
+	assert.True(t, onlyReceiptKind(nil, row("scrapi", "receipt does not verify for this checkpoint under the pinned key: "+alg)))
+	assert.False(t, onlyReceiptKind([]string{"witness_receipt_malformed:1"}, row("cll", alg)))
+	assert.False(t, onlyReceiptKind(nil, row("rekor", alg)))
+	assert.False(t, onlyReceiptKind(nil, row("cll", `unsupported entry kind "receipt alg is not "`)))
+	assert.False(t, onlyReceiptKind(nil, nil))
 }
