@@ -9,6 +9,7 @@ on:
       - "capsulectl/**"
       - "examples/goose-hooks-capsule/**"
       - ".github/workflows/capsulectl.yml"
+      - ".github/cll-ref"
       - ".github/workflows/capsulectl-release.yml"
       - "scripts/check.sh"
   workflow_dispatch:

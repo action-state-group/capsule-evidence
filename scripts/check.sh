@@ -337,6 +337,7 @@ select_lanes() {
       .github/scripts/check_dataset.py) add_lane example:claims-dataset ;;
       witnesses.json | docs/adapters/* | docs/tutorials/fixtures/* | docs/schemas/* | .github/*.py | .github/releases.json | .github/workflows/tag-release.yml | .github/scripts/python_extras_tests.sh) add_lane python:3.12 ;;
       scripts/store-interlock.sh) add_lane store_interlock ;;
+      .github/cll-ref) add_lane capsulectl store:3.12 interop store_interlock ;;
       examples/otel-collector/*) add_lane otel_collector ;;
       # The quickstarts moved here from capsule-examples (examples.sh's two
       # otel entries run every option of examples/otel/run.sh).

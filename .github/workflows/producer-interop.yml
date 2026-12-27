@@ -10,12 +10,14 @@ on:
       - "ts/**"
       - "python/**"
       - ".github/workflows/producer-interop.yml"
+      - ".github/cll-ref"
   pull_request:
     paths:
       - "go/**"
       - "ts/**"
       - "python/**"
       - ".github/workflows/producer-interop.yml"
+      - ".github/cll-ref"
       - "scripts/check.sh"
   schedule:
     - cron: "45 7 * * *"

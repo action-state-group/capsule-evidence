@@ -27,6 +27,7 @@ on:
       - "go/testdata/**"
       - "go/artifact/*/schema.sql"
       - ".github/workflows/python.yml"
+      - ".github/cll-ref"
       # The release helper tests read these.
       - ".github/releases.json"
       - ".github/workflows/tag-release.yml"
