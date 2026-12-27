@@ -32,6 +32,42 @@ type failureShape struct {
 	retryable bool
 }
 
+// noRule marks a refusal no rule made (a person said no, the checker could not
+// answer, a release or a checkout did not pass): it keeps the exit and class of
+// ErrRefused without saying the rules did not allow it.
+type noRule struct{ error }
+
+func (n noRule) Unwrap() error { return n.error }
+
+// ruleRefused reports a refusal by a check or rule: ErrRefused, or a plugin's
+// exit 8.
+func ruleRefused(err error) bool {
+	if errors.As(err, &noRule{}) {
+		return false
+	}
+	var exit *PluginExit
+	return errors.Is(err, ErrRefused) || errors.As(err, &exit) && exit.Code == 8
+}
+
+// changedContent reports that a verify found content changed after it was
+// locked: a record that no longer matches its id in a bundle, or one that does
+// not match the store. Only then is say.verify.changed also the reason; a
+// malformed checkpoint or signature, a bad receipt or a file that could not be
+// read is not that.
+func changedContent(result map[string]any, err error) bool {
+	var store errStoreFailure
+	changed := errors.As(err, &store) && store.mismatch
+	identities, _ := result["record_identity"].(map[string]any)
+	for _, status := range identities {
+		changed = changed || status == "failed"
+	}
+	if !changed {
+		return false
+	}
+	key, _ := verifyKey(result, err)
+	return key == "say.verify.changed"
+}
+
 func classifyFailure(err error) failureShape {
 	var exit *PluginExit
 	switch {
@@ -95,7 +131,7 @@ func addFailureFields(out map[string]any, err error, policy map[string]any) {
 		set("error_class", shape.class)
 	}
 	set("requirement", cause)
-	set("reason", cmp.Or(BuiltinWording().Line("say.error.cause."+cause, nil), BuiltinWording().Line("say.error.other", nil)))
+	set("reason", cmp.Or(causeLine(BuiltinWording(), cause), BuiltinWording().Line("say.error.other", nil)))
 	set("retryable", shape.retryable)
 	actions := []any{}
 	for _, a := range hintActions(err) {
@@ -236,6 +272,9 @@ func (h *heldStdout) mergeFailure(err error, policy map[string]any) error {
 		// order, exact numbers) stay as they were.
 		added := map[string]any{}
 		addFailureFields(added, err, policy)
+		if changedContent(result, err) {
+			added["reason"] = BuiltinWording().Line("say.verify.changed", nil)
+		}
 		for k := range added {
 			if _, exists := result[k]; exists {
 				delete(added, k)

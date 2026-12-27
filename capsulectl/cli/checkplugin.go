@@ -591,7 +591,7 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 		if decision == DecisionAllow {
 			result.Decision = "allow_by_human"
 		} else {
-			run, held = false, ErrRefused
+			run, held = false, noRule{ErrRefused}
 			result.Decision = "refuse_by_human"
 		}
 	default:
@@ -629,6 +629,10 @@ func runRecordAction(c *cobra.Command, args []string) (err error) {
 			run, held = false, ErrPaused
 		default:
 			run, held = false, ErrRefused
+			// No answer from the checker is not the rules saying no.
+			if out.Failure != "" {
+				held = noRule{ErrRefused}
+			}
 		}
 	}
 

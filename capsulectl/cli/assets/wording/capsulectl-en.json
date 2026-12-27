@@ -47,6 +47,7 @@
     "say.error.cause.paused": "It needs your OK first.",
     "say.error.cause.pending": "It is still waiting on something.",
     "say.error.cause.plugin_refused": "The plugin for this command could not be used.",
+    "say.error.cause.refused": "The rules did not allow it.",
     "say.error.cause.untrusted_signer": "This was signed with a key that isn't on my trusted list, so I can't rely on it.",
     "say.error.other": "That step didn't finish. I'll check what happened before I try it again.",
     "say.settlement.agreed": "Settled: both sides report the same payment.",

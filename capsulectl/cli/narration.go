@@ -284,7 +284,7 @@ func (b builtinPacks) missing(w Wording) (core, own []string) {
 	lacks := func(ref map[string]string) []string {
 		var out []string
 		for k := range ref {
-			if _, ok := w.Entries[k]; !ok {
+			if _, ok := w.Entries[k]; !ok && k != optionalCauseKey {
 				out = append(out, k)
 			}
 		}
@@ -543,7 +543,7 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 	}
 	phase := "other"
 	build := func(w Wording) Narration {
-		return Narration{Voice: VoiceError, Hold: true, Say: Lines(w.Line("say.error."+phase, nil), w.Line("say.error.cause."+errorCause(err), nil))}
+		return Narration{Voice: VoiceError, Hold: true, Say: Lines(w.Line("say.error."+phase, nil), causeLine(w, errorCause(err)))}
 	}
 	n := speakWith(Profile{}, false, build)
 	if cmd != nil {
@@ -559,6 +559,19 @@ func errorObject(cmd *cobra.Command, err error) map[string]any {
 		out["policy"] = policy
 	}
 	return Narrate(out, n)
+}
+
+// optionalCauseKey is a core key a pinned pack may lack: it then says its own
+// sentence for `other`, as it did before the key was added.
+const optionalCauseKey = "say.error.cause.refused"
+
+// causeLine is w's sentence for cause.
+func causeLine(w Wording, cause string) string {
+	line := w.Line("say.error.cause."+cause, nil)
+	if line == "" && "say.error.cause."+cause == optionalCauseKey {
+		return w.Line("say.error.cause.other", nil)
+	}
+	return line
 }
 
 // errorCause is the cause key for an error's class.
@@ -592,6 +605,8 @@ func errorCause(err error) string {
 		return "no_answer"
 	case errors.Is(err, errStoreNotInitialized):
 		return "not_set_up"
+	case ruleRefused(err):
+		return "refused"
 	default:
 		return "other"
 	}
@@ -706,6 +721,34 @@ func VerifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 // names the checks that could not run (both exit 3; the verdict stays
 // NOT_ACCEPTED).
 func verifyNarration(c *cobra.Command, result map[string]any, err error) Narration {
+	key, vals := verifyKey(result, err)
+	// Whatever the verdict, the line says which extensions this verifier did
+	// not interpret: VALID is what it checked, not everything the file
+	// carries, and a reader of an INCOMPLETE one must know what was never
+	// looked at (capsule-cli#428).
+	kinds := uninterpretedKinds(result)
+	// A failed --receipt leaves an accepted History accepted, with no finding,
+	// so the line says it (#1324).
+	witnessed, _ := result["anchor_witnessed"].(map[string]any)
+	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
+	return NarrateWith(c, func(w Wording) Narration {
+		say := w.Line(key, vals)
+		if noWitness && say != "" {
+			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
+				say += " " + more
+			}
+		}
+		if len(kinds) > 0 && say != "" {
+			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
+				say += " " + more
+			}
+		}
+		return Narration{Voice: VoiceReport, Say: say}
+	})
+}
+
+// verifyKey is the report line verify speaks for this outcome, and its values.
+func verifyKey(result map[string]any, err error) (string, V) {
 	key := "say.verify.unchanged"
 	vals := V{}
 	var notRun errChecksNotRun
@@ -773,29 +816,7 @@ func verifyNarration(c *cobra.Command, result map[string]any, err error) Narrati
 			}
 		}
 	}
-	// Whatever the verdict, the line says which extensions this verifier did
-	// not interpret: VALID is what it checked, not everything the file
-	// carries, and a reader of an INCOMPLETE one must know what was never
-	// looked at (capsule-cli#428).
-	kinds := uninterpretedKinds(result)
-	// A failed --receipt leaves an accepted History accepted, with no finding,
-	// so the line says it (#1324).
-	witnessed, _ := result["anchor_witnessed"].(map[string]any)
-	noWitness := result["verdict"] == "ACCEPTED" && witnessed["status"] == statusFail
-	return NarrateWith(c, func(w Wording) Narration {
-		say := w.Line(key, vals)
-		if noWitness && say != "" {
-			if more := w.Line("say.verify.receipt_no_witness", nil); more != "" {
-				say += " " + more
-			}
-		}
-		if len(kinds) > 0 && say != "" {
-			if more := w.Line("say.verify.not_read", V{"kinds": strings.Join(kinds, ", ")}); more != "" {
-				say += " " + more
-			}
-		}
-		return Narration{Voice: VoiceReport, Say: say}
-	})
+	return key, vals
 }
 
 // uninterpretedKinds are the extension kinds a verify --bundle report lists

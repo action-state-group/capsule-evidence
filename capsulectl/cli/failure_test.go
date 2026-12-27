@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -499,4 +500,41 @@ func TestFailureResultRedactionKeepsRetryable(t *testing.T) {
 	// A hint prints its class error's text too: a raw error is not a safe class.
 	driver := errors.New("Error 1045 (28000): Access denied dsn=postgres://admin:hunter2@db.internal/ledger")
 	assert.Contains(t, FailureResult(Hint(driver, "try again"))["error"], "hunter2", "documented: never use a raw error as a hint's class")
+}
+
+// A rule's refusal says so; a refusal no rule made, and a pinned pack without
+// the new key, keep the old sentence (#1090).
+func TestRefusalReason(t *testing.T) {
+	rules, old := "The rules did not allow it.", "Something went wrong on this device."
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"rule":            {ErrRefused, rules},
+		"plugin exit 8":   {&PluginExit{Code: 8}, rules},
+		"not a rule":      {noRule{ErrRefused}, old},
+		"release":         {releaseRefused("x"), old},
+		"release missing": {releaseMissing(errRedirectedAway, "x"), old},
+		"checkout":        {errCheckoutNotValid, old},
+	} {
+		assert.Equal(t, c.want, FailureResult(c.err)["reason"], name)
+	}
+
+	lacking := Wording{Entries: maps.Clone(BuiltinWording().Entries)}
+	delete(lacking.Entries, optionalCauseKey)
+	lacking.Entries["say.error.cause.other"] = "Old words."
+	assert.Equal(t, "Old words.", causeLine(lacking, "refused"))
+}
+
+// Only changed content makes "changed after it was locked" the reason (#1090).
+func TestChangedContentIsTheReason(t *testing.T) {
+	changed := map[string]any{"record_identity": map[string]any{"a": "failed"}}
+	bad := ErrBundleInvalid
+	assert.True(t, changedContent(changed, bad))
+	assert.False(t, changedContent(map[string]any{"record_identity": map[string]any{"a": "passed"}}, bad), "malformed checkpoint")
+	assert.False(t, changedContent(map[string]any{}, InputError("unreadable")), "unreadable file")
+	mismatch := errStoreFailure{error: errors.New("x"), mismatch: true}
+	assert.True(t, changedContent(map[string]any{}, mismatch))
+	assert.False(t, changedContent(map[string]any{"checkpoint": noCheckpoint}, mismatch), "no checkpoint")
+	assert.False(t, changedContent(map[string]any{"checkpoint": lateCheckpoint}, mismatch), "after the checkpoint")
 }
