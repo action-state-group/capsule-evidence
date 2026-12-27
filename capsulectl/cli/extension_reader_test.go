@@ -374,8 +374,7 @@ func (d *dirCapture) Read(ctx *ExtensionContext, kind string) (map[string]any, [
 // registration, discovery or hook that installs one.
 func TestCoreNeverPassesAReader(t *testing.T) {
 	calls := regexp.MustCompile(`\b(AssessBundle|AssessBundleWithKeys|PageGateWith|PageGateWithKeys|VerifyBundleFileWith)\(([^)]*)\)`)
-	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
+	files := sourceFiles(t)
 	checked := 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
@@ -401,7 +400,7 @@ func TestCoreNeverPassesAReader(t *testing.T) {
 	// Nothing outside the seam builds a factory or a reader.
 	built := regexp.MustCompile(`ExtensionReaderFactory\(|func\(\) ExtensionReader`)
 	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || f == "extension_reader.go" {
+		if strings.HasSuffix(f, "_test.go") || filepath.Base(f) == "extension_reader.go" {
 			continue
 		}
 		raw, err := os.ReadFile(f)

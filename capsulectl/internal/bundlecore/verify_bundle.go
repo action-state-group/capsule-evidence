@@ -84,7 +84,9 @@ func OnlyReceiptKind(findings []string, receipts []map[string]any) bool {
 // evidence is missing (draft-mih-zhang-agent-disclosure-bundle-05 §3.1,
 // capsule-cli#821). It reads and exits as ErrPartial, so a script that takes
 // only exit 0 as clean still refuses the file.
-type ErrNoHistory struct{ Since string }
+type ErrNoHistory struct {
+	Since string `json:"-"`
+}
 
 func (ErrNoHistory) Error() string { return ErrPartial.Error() }
 

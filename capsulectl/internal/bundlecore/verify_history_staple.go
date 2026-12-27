@@ -5,7 +5,9 @@ package bundlecore
 // ErrChecksNotRun is ErrPartial for a staple where nothing failed but some
 // checks could not run here (a key was not given): exit 3, with the checks
 // named for the report line.
-type ErrChecksNotRun struct{ Checks []string }
+type ErrChecksNotRun struct {
+	Checks []string `json:"-"`
+}
 
 func (ErrChecksNotRun) Error() string { return ErrPartial.Error() }
 

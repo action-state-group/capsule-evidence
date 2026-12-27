@@ -21,13 +21,13 @@ func InputError(reason string) error { return Hint(ErrInput, reason) }
 // SafeError prints it instead of the class alone (an input hint without the
 // class text, which names nothing).
 type HintError struct {
-	Class   error
-	Message string
+	Class   error  `json:"-"`
+	Message string `json:"-"`
 	// actions are the local commands the message names, in the words
 	// available_actions carries them. Only a producer that wrote the message
 	// sets them; they are never read back out of message text, which can quote
 	// a caller's input.
-	Actions []string
+	Actions []string `json:"-"`
 }
 
 func (h *HintError) Error() string { return h.Message }
@@ -123,7 +123,9 @@ var ErrAlarm = errors.New("alarm")
 // SummaryError is an outcome a plugin has already reported in full (a
 // breaking `contract diff`, an invalid `contract validate`): SafeError prints
 // its text as written and the exit code is the wrapped error's.
-type SummaryError struct{ Err error }
+type SummaryError struct {
+	Err error `json:"-"`
+}
 
 func (e *SummaryError) Error() string { return e.Err.Error() }
 
