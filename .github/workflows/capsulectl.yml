@@ -104,9 +104,19 @@ jobs:
           cache-dependency-path: capsulectl/go.sum
           cache: true
       # The locked Python verifiers, with checkpointed-local-log's python taken
-      # at its main (standing rule 3: test checkouts follow main); the script
-      # prints the commit it resolved.
+      # before its #459, which no longer verifies the -01 checkpoints and
+      # reads the other implementations' differently. capsule-evidence#1356
+      # lifts this pin; then the script takes its main again.
+      - name: Check out checkpointed-local-log before its pull request 459
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: action-state-group/checkpointed-local-log
+          ref: 0ce5a320efef1882250b39aed44ac28226c11d05
+          path: cll-before-459
+          persist-credentials: false
       - name: Install the Python verifiers
+        env:
+          CAPSULECTL_CLL_CHECKOUT: ${{ github.workspace }}/cll-before-459
         run: |
           log="$RUNNER_TEMP/python-verifiers.log"
           py=$(bash scripts/python-verifiers.sh 2>"$log") || { cat "$log" >&2; exit 1; }
