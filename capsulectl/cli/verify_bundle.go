@@ -125,13 +125,6 @@ func VerifyBundleFileWith(c *cobra.Command, path string, newReader ExtensionRead
 	if env.readerError != nil {
 		return env.readerError
 	}
-	unread, err := notRead(report)
-	if err != nil {
-		return err
-	}
-	if len(unread) > 0 {
-		report["not_read"] = unread
-	}
 	if err := Output(c, report); err != nil {
 		return err
 	}
@@ -330,6 +323,11 @@ func BundleVerdict(value map[string]interface{}, directory *witness.Directory) (
 func bundleAssessment(value map[string]interface{}, env *assessEnv, receiptKindAlone ...*bool) (verdict, pageVerdict string, report map[string]any) {
 	result := aacbundle.VerifyBundleWithOptions(value, env.options())
 	report, verdict, pageVerdict = assessBundle(value, result, env, receiptKindAlone...)
+	// Here, so every caller's report carries it. A report that cannot be
+	// read back cannot be printed either, and printing says why.
+	if unread, err := notRead(report); err == nil && len(unread) > 0 {
+		report["not_read"] = unread
+	}
 	return verdict, pageVerdict, report
 }
 

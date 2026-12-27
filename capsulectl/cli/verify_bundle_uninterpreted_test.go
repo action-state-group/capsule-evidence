@@ -186,3 +186,14 @@ func TestDealLineCountsRecordsAndKeepsOtherOutcomesFirst(t *testing.T) {
 	assert.True(t, strings.HasPrefix(say, "This file was changed"), say)
 	assert.True(t, strings.HasSuffix(say, unread), say)
 }
+
+// Every entry to the assessment returns the report `verify --bundle` prints, so
+// each carries not_read, and a kind a reader consumes is not in it.
+func TestAssessBundleListsWhatWasNotRead(t *testing.T) {
+	value := bundleWithExtensions(t, "x-deal-v1", "x-vendor/1")
+	_, report := BundleVerdict(value, nil)
+	assert.Equal(t, []notReadPart{{Kind: "x-deal-v1", Command: dealVerify}, {Kind: "x-vendor/1"}}, report["not_read"])
+	_, _, report, err := assessWith(t, value, &fakeReader{name: "r", read: map[string]fakeRead{"x-vendor/1": {entry: map[string]any{"status": "pass"}}}})
+	require.NoError(t, err)
+	assert.Equal(t, []notReadPart{{Kind: "x-deal-v1", Command: dealVerify}}, report["not_read"])
+}
