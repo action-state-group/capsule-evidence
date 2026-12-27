@@ -59,6 +59,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the changelog check below reads every release tag
       - name: Set up Go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -87,6 +88,11 @@ jobs:
         run: |
           version="$(scripts/check-release-version.sh "$TAG")"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Check every changelog fragment in the tag is in CHANGELOG.md
+        # A release tag with an unfolded fragment fails that check on every
+        # branch afterwards. Run before the tag too (docs/RELEASING.md).
+        working-directory: .
+        run: python3 scripts/check_changelog_fold.py --releasing "$GITHUB_SHA" .
       - name: Vet
         run: go vet ./...
       - name: Check the toolchain is the one go.mod names

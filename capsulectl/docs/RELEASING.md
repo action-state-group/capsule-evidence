@@ -100,7 +100,8 @@ reviewer approves it. Nothing is built or published before that.
    git fetch origin && git checkout main && git pull --ff-only
    git rev-parse HEAD      # the merge commit to tag: record it
    TAG=capsulectl/vX.Y.Z; COMMIT="$(git rev-parse HEAD)"
-   capsulectl/scripts/check-release-version.sh "$TAG" \
+   python3 scripts/check_changelog_fold.py --releasing "$COMMIT" . \
+     && capsulectl/scripts/check-release-version.sh "$TAG" \
      && git tag -a "$TAG" "$COMMIT" -m "capsulectl ${TAG#capsulectl/}" && git push origin "$TAG"
    ```
 
