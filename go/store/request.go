@@ -239,9 +239,11 @@ func (b *Book) refuseOtherProfile(requestRecordID string) error {
 	if err := json.Unmarshal(sent.bytes, &members); err != nil {
 		return fmt.Errorf("%w: request record %s: %v", ErrCorrupt, requestRecordID, err)
 	}
-	profile, _ := members["profile"].(string)
-	if profile == "" {
-		profile = "evidence-interop/0"
+	// Only an absent member is evidence-interop/0: an empty one names a
+	// version no release reads.
+	profile := "evidence-interop/0"
+	if named, ok := members["profile"]; ok {
+		profile, _ = named.(string)
 	}
 	if profile == ProfileID {
 		return nil

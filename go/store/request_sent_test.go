@@ -104,6 +104,7 @@ func TestRecordResponseRefusesAnotherProfileVersion(t *testing.T) {
 		{`,"profile":"evidence-interop/1"`, "evidence-interop/1", "capsulectl v0.1.27 reads it"},
 		{`,"profile":"evidence-interop/2"`, "evidence-interop/2", "no release reads it"},
 		{``, "evidence-interop/0", "capsulectl v0.1.27 reads it"},
+		{`,"profile":""`, "", "no release reads it"},
 	} {
 		nonce := fmt.Sprintf("n%d", i)
 		octets := jcsOf(t, []byte(`{"coverage":{"min_freshness":0},"nonce":"`+nonce+`"`+c.member+`,"subject":{"checkpoints":null}}`))

@@ -128,8 +128,8 @@ pub fn record_response(
     // A request sent under another profile version is refused before the
     // reply is read, so nothing is recorded for it (capsule-evidence#1245). An
     // id that is no request of this book is reported below.
-    if let Ok(sent) = sent_request(book, request_record_id) {
-        refuse_other_profile(&sent.profile)?;
+    if sent_request(book, request_record_id).is_ok() {
+        refuse_other_profile(named_profile(book, request_record_id).as_deref())?;
     }
     // The limits on unauthenticated octets come before any decoding; over
     // one, the reply is noted without being read.
@@ -194,14 +194,19 @@ pub fn record_response(
     sealed_outcome(seal, &sent.digest)
 }
 
+/// The `profile` member of a recorded request, `None` when it has none.
+fn named_profile(book: &dyn Book, record_id: &str) -> Option<String> {
+    let header = book.header_of(&book.record_by_digest(record_id)?)?;
+    let profile = header.get("statement")?.get("request")?.get("profile")?;
+    Some(profile.as_str().unwrap_or_default().to_string())
+}
+
 /// Refuse to record an answer to a request that was not sent under
 /// [`PROFILE_ID`]; a request naming no profile is `evidence-interop/0`.
-fn refuse_other_profile(named: &str) -> Result<(), AskError> {
-    let profile = if named.is_empty() {
-        "evidence-interop/0"
-    } else {
-        named
-    };
+fn refuse_other_profile(named: Option<&str>) -> Result<(), AskError> {
+    // Only an absent member is `evidence-interop/0`: an empty one names a
+    // version no release reads.
+    let profile = named.unwrap_or("evidence-interop/0");
     if profile == PROFILE_ID {
         return Ok(());
     }

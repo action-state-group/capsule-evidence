@@ -337,6 +337,7 @@ fn an_answer_to_another_profile_version_is_not_recorded() {
             "no release reads it",
         ),
         (None, "evidence-interop/0", READ_BY_0127),
+        (Some(""), "", "no release reads it"),
     ]
     .into_iter()
     .enumerate()
