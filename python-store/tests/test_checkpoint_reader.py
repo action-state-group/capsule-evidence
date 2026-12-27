@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The checkpoint reader's verdict on every case of the differential test
-(python-store/interop/checkpoint_parity.py) where the spec
-decides against Go's reader. CI runs the whole differential against Go."""
+"""The checkpoint reader's verdict on the cases the differential test
+(python-store/interop/checkpoint_parity.py) lists. CI runs the whole
+differential against Go."""
 from __future__ import annotations
 
 import importlib.util
@@ -22,15 +22,16 @@ def test_the_base_checkpoints_are_read():
     assert parity.python_verdict(CASES["base-second"]) == "accept"
 
 
-@pytest.mark.parametrize("name", [n for n in CASES if parity.departure(n)])
-def test_where_go_departs_the_reader_gives_the_specs_verdict(name):
+@pytest.mark.parametrize("name", [n for n in CASES if parity.required(n)])
+def test_a_listed_case_gets_its_verdict(name):
     verdict = parity.python_verdict(CASES[name])
-    assert ("accept" if verdict == "accept" else "refuse") == parity.departure(name)[0], verdict
+    assert not verdict.startswith("UNEXPECTED"), verdict
+    assert ("accept" if verdict == "accept" else "refuse") == parity.required(name), verdict
 
 
-def test_every_go_departure_names_a_case():
+def test_every_listed_name_is_a_case():
     names = set(CASES)
-    for case, _, _ in parity.GO_DEPARTS:
+    for case in parity.BOTH_REFUSE + parity.BOTH_ACCEPT:
         assert case in names or {f"first-{case}", f"second-{case}"} & names, case
 
 
@@ -86,26 +87,6 @@ def test_the_log_size_bound_is_two_to_the_fiftieth_as_go_has_it(label):
         assert "is not a complete MMR size" in parity.python_verdict(CASES[f"{label}-claims-log-size-{name}"])
 
 
-@pytest.mark.parametrize("label", ["first", "second"])
-def test_a_non_shortest_unprotected_head_is_pinned_as_a_go_departure(label):
-    """RFC 9052 §9 requires deterministic encoding of the Sig_structure only, so
-    the spec accepts it where Go v0.6.0 refuses (the sibling of the outer
-    payload long length)."""
-    name = f"{label}-outer-unprotected-noncanonical-empty"
-    assert parity.python_verdict(CASES[name]) == "accept"
-    assert parity.departure(name)[0] == "accept"
-
-
-@pytest.mark.parametrize("label", ["first", "second"])
-def test_a_claims_map_nested_past_go_s_sixteen_levels_is_pinned_as_a_go_departure(label):
-    """-03 sets no nesting limit, so the spec accepts a cadence or an unknown claim
-    nested 17 levels where Go v0.6.0 refuses; 16 levels both accept."""
-    assert parity.python_verdict(CASES[f"{label}-claims-extra-depth-16"]) == "accept"
-    for name in ("extra-depth-17", "cadence-depth-17"):
-        assert parity.python_verdict(CASES[f"{label}-claims-{name}"]) == "accept"
-        assert parity.departure(f"{label}-claims-{name}")[0] == "accept"
-
-
 def test_the_04_commitment_is_read_and_the_01_one_still_is():
     """checkpointed-local-log 0.18 writes the commitment as the peaks concatenated (-04);
     a checkpoint it or an earlier release wrote as the CBOR array (-01) is still read."""
@@ -146,11 +127,9 @@ def test_the_rules_that_stay_refuse(label, name):
 
 @pytest.mark.parametrize("label", ["first", "second"])
 @pytest.mark.parametrize("name", ["claims-extra-items", "unprotected-items"])
-def test_the_item_budget_is_pinned_at_go_s_edge(label, name):
-    """Go reads at most 10000 array elements and map entries per item
-    (strictMaxItems); the spec sets none. At the budget both accept; one over,
-    Python gives the spec's verdict and the case is pinned (#1008)."""
+def test_the_item_budget_is_the_same_as_go_s(label, name):
+    """Both libraries read at most 10000 array elements and map entries per item
+    (#1008); the spec sets no limit."""
     assert parity.python_verdict(CASES[f"{label}-{name}-at-budget"]) == "accept"
-    over = f"{label}-{name}-over-budget"
-    assert parity.python_verdict(CASES[over]) == "accept"
-    assert parity.departure(over)[0] == "accept"
+    assert "too many elements" in parity.python_verdict(CASES[f"{label}-{name}-over-budget"]) or \
+        "more than 10000 elements" in parity.python_verdict(CASES[f"{label}-{name}-over-budget"])

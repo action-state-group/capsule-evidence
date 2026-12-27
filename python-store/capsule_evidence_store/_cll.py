@@ -23,12 +23,9 @@ import struct
 from collections.abc import Mapping, Sequence
 
 import cbor2
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from agent_action_capsule.evidence_request import encode_cll_consistency_proof, encode_cll_inclusion_proof
-from agent_action_capsule.interop_profile.cll import consistency_failure
 from cll.checkpoint import core
-from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE, encode_checkpoint_claims
+from cll.checkpoint.cose_wire import CLL_CHECKPOINT_CONTENT_TYPE, encode_checkpoint_claims, verify_checkpoint_cose_offline
 from cll.checkpoint.emit import CheckpointRecord
 from cll.log import validate_identifier
 
@@ -234,34 +231,18 @@ def _peaks(raw: object, size: int, what: str) -> tuple[list[bytes], str]:
     return peaks, "-01"
 
 
-def _check_map_keys(tree: tuple) -> bool:
-    """Every map in the faithful form, at any depth, has only integer or text
-    keys (checkpointed-local-log -05 §The Checkpoint; a key repeated by type
-    and value is already refused by :func:`_faithful`)."""
-    if tree[0] == "map":
-        return all(key[0] in ("int", "text") and _check_map_keys(value) for key, value in tree[1])
-    if tree[0] == "array":
-        return all(_check_map_keys(member) for member in tree[1])
-    return tree[0] != "tag" or _check_map_keys(tree[2])
-
-
-def _check_headers(protected: Mapping, trees: tuple[tuple, tuple]) -> None:
-    """The header rules of RFC 9052 §3 and §3.1 on the protected header, and
-    on the unprotected one only the map key rule. The unprotected header is
-    not signed, so nothing in it is read and a witness may add to it
-    (§Witnessing): checkpointed-local-log's Go reader (v0.10.0,
-    checkUnprotectedHeader) takes it as sent, and so does this one. In the
-    protected header: labels are integers or texts (CBOR true is not label 1;
-    text "1" is another label than 1), crit is non-empty and names present
-    labels this reader understands, IV and Partial IV are absent (Go's rule:
-    they belong to encryption), and the common parameters have their types."""
+def _check_headers(protected: Mapping, protected_tree: tuple) -> None:
+    """The header rules of RFC 9052 §3 and §3.1 on the protected header. The
+    unprotected header is not signed, so nothing in it is read here and a
+    witness may add to it (§Witnessing). In the protected header: labels are
+    integers or texts (CBOR true is not label 1; text "1" is another label than
+    1), crit is non-empty and names present labels this reader understands, IV
+    and Partial IV are absent (they belong to encryption), and the common
+    parameters have their types."""
     # Label types are read from the faithful forms: a true beside 1 is
     # invisible in the decoded maps.
-    protected_tree, unprotected_tree = trees
     if any(kind not in ("int", "text") for kind, _ in _labels(protected_tree)):
         raise _Refused("a header label is not an integer or a text")
-    if not _check_map_keys(unprotected_tree):
-        raise _Refused("the unprotected header has a map key that is not an integer or a text")
     crit = protected.get(2)
     if 2 in protected and not (isinstance(crit, list) and crit and all(
             type(label) in (int, str) and label in protected and label in _UNDERSTOOD_LABELS for label in crit)):
@@ -275,17 +256,15 @@ def _check_headers(protected: Mapping, trees: tuple[tuple, tuple]) -> None:
 
 
 def _read(statement: bytes) -> Checkpoint:
-    """A CLL checkpoint read under draft-mih-scitt-checkpointed-local-log-01,
-    the revision of the wire form deployed implementations write (spec
-    §The Checkpoint, §Commitment Representation, §Required constraints,
-    §Witnessing), RFC 9052, RFC 8949 and RFC 3339; where the draft is
-    silent, as Go's reader reads it. The -02 CWT subject (the log id) is also
-    accepted. test/interop/python-evidencebook/
-    checkpoint_parity.py holds every rule, and the cases where Go departs
-    from the draft."""
+    """A CLL checkpoint read under draft-mih-scitt-checkpointed-local-log-06, in
+    the current commitment form and in the -01 one that existing logs hold
+    (§Commitment Representation), RFC 9052, RFC 8949 and RFC 3339. This function
+    holds what the store needs beside checkpointed-local-log's verifier: the
+    header parameters, the CLL identifier, the size bound and the peak lists.
+    interop/checkpoint_parity.py compares the whole reader with Go's."""
     if len(statement) > _MAX_CHECKPOINT_BYTES:
         raise _Refused(f"the statement is over {_MAX_CHECKPOINT_BYTES} bytes")
-    message, message_tree = _decode(statement, "the statement")
+    message, _ = _decode(statement, "the statement")
     # RFC 9052 §4.2 COSE_Sign1, tagged (the draft is silent on the untagged
     # form; Go requires the tag).
     if not isinstance(message, cbor2.CBORTag) or message.tag != _COSE_SIGN1_TAG or \
@@ -300,7 +279,7 @@ def _read(statement: bytes) -> Checkpoint:
     if not isinstance(protected, Mapping):
         raise _Refused("the protected header is not a map")
     # The unprotected header may carry a witness's countersignature (§Witnessing).
-    _check_headers(protected, (protected_tree, message_tree[2][1][1]))
+    _check_headers(protected, protected_tree)
     kid, cwt = protected.get(4), protected.get(15)
     # The draft: the protected header carries the algorithm and the key
     # identifier. Silent on their values and on the content type, so Go's:
@@ -317,7 +296,7 @@ def _read(statement: bytes) -> Checkpoint:
     if not isinstance(cwt, Mapping) or any(kind not in ("int", "text") for kind, _ in cwt_keys) or \
             not isinstance(cwt.get(1), str) or not isinstance(cwt.get(2), str):
         raise _Refused("the CWT_Claims do not carry iss and sub as texts")
-    # §The Checkpoint: a CBOR map with these claims; others MUST be ignored.
+    # §The Checkpoint: a CBOR map with these claims; unknown claims are ignored.
     if not isinstance(claims, Mapping) or any(name not in claims for name in _REQUIRED_CLAIMS):
         raise _Refused("the claims are not a map of the required claims")
     log_size, prev_size, issued_at = claims["log_size"], claims["prev_size"], claims["issued_at"]
@@ -349,29 +328,14 @@ def _read(statement: bytes) -> Checkpoint:
         # checkpointed-local-log 0.18 (-04) forbids mixing the two forms in one statement.
         if prev_form != form:
             raise _Refused(f"the commitment is in the {form} form and the previous commitment in the {prev_form} form")
-    # The consistency relation at equal sizes is equality.
-    if prev_size == log_size and prev_peaks != peaks:
-        raise _Refused("equal sizes carry different commitments")
-    # At a greater size a -04 checkpoint proves it with its own consistency_proof claim
-    # (-04 §4.4 steps 6 to 8). -01 defines no such claim, so there it is ignored.
-    if form == "-04":
-        if 0 < prev_size < log_size:
-            proof = claims.get("consistency_proof")
-            if not isinstance(proof, bytes):
-                raise _Refused("consistency_proof is absent or is not a byte string")
-            failure = consistency_failure(prev_peaks, peaks, proof, (prev_size, log_size))
-            if failure:
-                raise _Refused(f"consistency_proof: {failure}")
-        elif "consistency_proof" in claims:
-            raise _Refused("consistency_proof is present where the log did not grow from an earlier checkpoint")
     issued = parse_rfc3339_ns(issued_at)
     if issued is None:
         raise _Refused(f"issued_at {issued_at!r} is not an RFC 3339 date-time")
-    try:
-        Ed25519PublicKey.from_public_bytes(kid).verify(
-            signature, cbor2.dumps(["Signature1", protected_bstr, b"", payload]))
-    except (InvalidSignature, ValueError):
-        raise _Refused("the signature does not verify") from None
+    # checkpointed-local-log's verifier holds draft -06's refusals: the signature,
+    # the consistency proof (§4.4 checks 6 to 8) and the deterministic encoding.
+    verdict = verify_checkpoint_cose_offline(statement)
+    if not verdict.ok:
+        raise _Refused("; ".join(map(str, verdict.errors)) or str(verdict.reason))
     root = core.root_from_peaks(peaks)
     return Checkpoint(
         log_id=cwt[1], id=f"{root.hex()}:{log_size}", entries=_leaf_count(log_size), root=root.hex(),
@@ -393,12 +357,9 @@ def _leaf_count(size: int) -> int:
 
 
 def read_checkpoint(statement: bytes) -> Checkpoint:
-    """Parse and signature-check a CLL checkpoint statement under its own
-    kid, by draft-mih-scitt-checkpointed-local-log-01 (see :func:`_read`).
-    No ASG Python package reads it so: cll's ``verify_checkpoint_cose_offline``
-    refuses what the draft allows (other claims, a proof under its own sizes)
-    and skips what it requires, and agent-action-capsule's reader checks
-    only the profile's §6.2.1 rules."""
+    """Parse and check a CLL checkpoint statement under its own kid: this
+    package's reader (:func:`_read`) and checkpointed-local-log's
+    ``verify_checkpoint_cose_offline``; either one's refusal refuses it."""
     try:
         return _read(statement)
     except _Refused as exc:
