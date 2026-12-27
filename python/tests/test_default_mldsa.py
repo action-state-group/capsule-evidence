@@ -187,8 +187,8 @@ def test_a_bundle_of_an_ml_dsa_ledger_checks_record_and_checkpoint(tmp_path, cap
     wrong = {c.name: c.status for c in check_evidence_file(json.loads(out.read_text()), keys=(stranger,)).checks}
     assert wrong["signatures"] != "pass" and wrong["checkpoint"] != "pass", wrong
     pub = str(public_key_path("ledger.signing_key.pem"))
-    # INCOMPLETE, not VALID: no witness directory is given, so no receipt is checked.
-    assert main(["verify", "--bundle", str(out), "--require-signature", "--public-key-file", pub]) == 2
+    # VALID: the one record is the whole selection, so ``bundle`` gave it a range.
+    assert main(["verify", "--bundle", str(out), "--require-signature", "--public-key-file", pub]) == 0
     assert "FAIL" not in capsys.readouterr().out
     assert main(["verify", "--bundle", str(out), "--require-signature"]) == 1
 
