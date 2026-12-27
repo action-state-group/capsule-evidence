@@ -1,0 +1,3 @@
+### Fixed (python-store): the checkpoint reader refuses what draft -06 requires a verifier to refuse
+
+`capsule-evidence-store` now checks each checkpoint with checkpointed-local-log's verifier beside its own reader. Some checkpoints another program wrote, accepted before, are now refused, and the error names the fault: a consistency proof that is missing, wrong or present where the log did not grow; claims that are indefinite-length, out of deterministic order, keyed by something other than integers or texts, nested deeper than 16 levels or over 10000 items; a non-deterministic envelope encoding; and an `issued_at` with a lower-case `t` or `z` or a leap second. Checkpoints written by these packages and by `capsulectl` still read, in both log formats. (actionstate#3668)
