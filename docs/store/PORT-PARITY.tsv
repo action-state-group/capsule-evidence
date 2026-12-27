@@ -32,6 +32,7 @@ package	kind	symbol	feature	rust	python
 .	func	OpenCLL	substrates	ported	frozen #649
 .	func	OpenCLLIndexed	originals-and-stores	frozen #640	frozen #641
 .	func	OpenCLLSQLite	substrates	frozen #650	ported
+.	func	OpenCounterpartySet	originals-and-stores	frozen #1334	frozen #1334
 .	func	OpenFileStore	originals-and-stores	frozen #640	ported
 .	func	OpenHalf	reconcile-halves	frozen #644	frozen #643
 .	func	OpenIndexedFileStore	originals-and-stores	frozen #640	frozen #641
@@ -157,7 +158,10 @@ package	kind	symbol	feature	rust	python
 .	type	ContentVerdict	reconcile-halves	frozen #644	frozen #643
 .	type	Correlation	originals-and-stores	ported	ported
 .	type	CountedPrefix	shelf	ported	ported
+.	type	Counterparty	originals-and-stores	frozen #1334	frozen #1334
+.	type	CounterpartyConfig	originals-and-stores	frozen #1334	frozen #1334
 .	type	CounterpartyKeys	originals-and-stores	frozen #1334	frozen #1334
+.	type	CounterpartySet	originals-and-stores	frozen #1334	frozen #1334
 .	type	Coverage	request-reply-respond	ported	ported
 .	type	CoverageGiven	deal-reconcile	frozen #631	frozen #630
 .	type	CoverageOptions	window-books	frozen #798	frozen #799
