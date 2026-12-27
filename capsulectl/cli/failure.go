@@ -57,9 +57,12 @@ func ruleRefused(err error) bool {
 func changedContent(result map[string]any, err error) bool {
 	var store errStoreFailure
 	changed := errors.As(err, &store) && store.mismatch
-	identities, _ := result["record_identity"].(map[string]any)
-	for _, status := range identities {
-		changed = changed || status == "failed"
+	// record_identity means this only in a bundle verify's result.
+	if errors.Is(err, ErrBundleInvalid) {
+		identities, _ := result["record_identity"].(map[string]any)
+		for _, status := range identities {
+			changed = changed || status == "failed"
+		}
 	}
 	if !changed {
 		return false

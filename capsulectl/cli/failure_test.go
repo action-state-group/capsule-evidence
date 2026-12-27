@@ -520,10 +520,57 @@ func TestRefusalReason(t *testing.T) {
 		assert.Equal(t, c.want, FailureResult(c.err)["reason"], name)
 	}
 
-	lacking := Wording{Entries: maps.Clone(BuiltinWording().Entries)}
-	delete(lacking.Entries, optionalCauseKey)
-	lacking.Entries["say.error.cause.other"] = "Old words."
-	assert.Equal(t, "Old words.", causeLine(lacking, "refused"))
+	// A pack pinned before the key existed still loads and speaks itself.
+	entries := maps.Clone(BuiltinWording().Entries)
+	delete(entries, optionalCauseKey)
+	entries["say.error.cause.other"] = "Old words."
+	raw, err := json.Marshal(map[string]any{"wording_pack_version": "aac.wording-pack/v0", "id": "org.example.old.wording/v0", "locale": "en", "entries": entries})
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "old.json")
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	p, _ := profileFixture(t)
+	notice, err := pinWording(&p, path)
+	require.NoError(t, err)
+	assert.Empty(t, notice)
+	w, problem := ActiveWording(p)
+	assert.Empty(t, problem)
+	assert.Equal(t, "Old words.", causeLine(w, "refused"))
+}
+
+// The reason printed for a verify: the changed line only for changed content,
+// whatever else say carries (#1090).
+func TestVerifyReason(t *testing.T) {
+	line := "This file was changed after it was locked."
+	for name, c := range map[string]struct {
+		edit func(map[string]interface{})
+		want string
+	}{
+		"changed record": {func(b map[string]interface{}) {
+			b["records"].([]interface{})[0].(map[string]interface{})["operator"] = "someone else"
+		}, line},
+		"malformed checkpoint": {func(b map[string]interface{}) {
+			b["checkpoint"].(map[string]interface{})["cose"] = json.Number("5")
+		}, "Something went wrong on this device."},
+	} {
+		out, verr := invoke(t, "", "verify", "--bundle", producedBundle(t, c.edit))
+		require.ErrorIs(t, verr, ErrBundleInvalid, name)
+		file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+		require.NoError(t, err)
+		h := &heldStdout{File: file}
+		markResult(h)
+		// invoke's output ends with cobra's own error line.
+		result, _, _ := strings.Cut(out, "\n")
+		_, err = h.Write([]byte(result + "\n"))
+		require.NoError(t, err)
+		require.NoError(t, h.mergeFailure(verr, nil))
+		require.NoError(t, file.Close())
+		merged, err := os.ReadFile(file.Name())
+		require.NoError(t, err)
+		var got map[string]any
+		require.NoError(t, json.Unmarshal(merged, &got), string(merged))
+		assert.Equal(t, c.want, got["reason"], name)
+		assert.Contains(t, got["say"], line, name)
+	}
 }
 
 // Only changed content makes "changed after it was locked" the reason (#1090).
@@ -533,6 +580,7 @@ func TestChangedContentIsTheReason(t *testing.T) {
 	assert.True(t, changedContent(changed, bad))
 	assert.False(t, changedContent(map[string]any{"record_identity": map[string]any{"a": "passed"}}, bad), "malformed checkpoint")
 	assert.False(t, changedContent(map[string]any{}, InputError("unreadable")), "unreadable file")
+	assert.False(t, changedContent(changed, ErrRefused), "not a bundle verify")
 	mismatch := errStoreFailure{error: errors.New("x"), mismatch: true}
 	assert.True(t, changedContent(map[string]any{}, mismatch))
 	assert.False(t, changedContent(map[string]any{"checkpoint": noCheckpoint}, mismatch), "no checkpoint")
