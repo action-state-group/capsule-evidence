@@ -54,3 +54,11 @@ func TestAVerifyLineSaysAnAcceptedHistorysReceiptShowsNoWitness(t *testing.T) {
 	failed["anchor_witnessed"] = map[string]any{"status": "NOT_PRESENT"}
 	assert.Equal(t, "Checked: unchanged since it was locked.", line(failed))
 }
+
+// A ledger keeps unsigned records, which have no signed time to point to.
+func TestLedgerListDoesNotPointAtASignedTime(t *testing.T) {
+	newLedger(t, unsignedRecord(t, ledgerLines(t, "logonly")[0]))
+	out, err := invoke(t, "", "cll", "list", "--profile", "led")
+	require.NoError(t, err, out)
+	assert.Equal(t, storedTimeNote, decodeResult(t, out)["appended_at_note"])
+}
