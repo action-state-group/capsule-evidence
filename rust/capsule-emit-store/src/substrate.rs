@@ -40,7 +40,7 @@ use cll::mmr::{
     node_count, peaks, root_from_peaks, Hash, InclusionProof, NodeReader,
 };
 use cll::node_store::FileNodeStore;
-use cll::store::{append_checkpoint, read_checkpoints, read_last_checkpoint, CheckpointLine};
+use cll::store::{append_checkpoint, read_checkpoints, CheckpointLine};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -584,6 +584,10 @@ pub struct StatedCheckpoint {
 pub struct CllSubstrate {
     node_store: FileNodeStore,
     format: LogFormat,
+    /// The claim form the next checkpoint is signed in: the leaf format's,
+    /// except that an older log whose checkpoints have the current form keeps
+    /// it (never back).
+    claims: LogFormat,
     checkpoints_path: PathBuf,
     last_checkpoint: Option<Checkpoint>,
     last_checkpoint_cose: Option<Vec<u8>>,
@@ -597,7 +601,14 @@ impl CllSubstrate {
         node_store_path: &Path,
         checkpoints_path: &Path,
     ) -> Result<(Self, OpenReport), SubstrateError> {
-        let last_line = read_last_checkpoint(checkpoints_path).log_err()?;
+        let mut lines = read_checkpoints(checkpoints_path).log_err()?;
+        // Which claim forms the log's checkpoints have had.
+        let forms: Vec<LogFormat> = lines
+            .iter()
+            .filter_map(|l| hex::decode(l.checkpoint_cose_hex.as_deref()?).ok())
+            .filter_map(|statement| LogFormat::of_statement(&statement))
+            .collect();
+        let last_line = lines.pop();
         let last_checkpoint = last_line
             .as_ref()
             .map(|l| Checkpoint::from_log(l.record.clone()));
@@ -612,8 +623,15 @@ impl CllSubstrate {
             // A checkpoint whose statement could not be built says nothing.
             (Some(_), None) => None,
         };
-        let (node_file, format) = log_format::node_file(node_store_path, shown)?;
-        if let Some(shown) = shown.filter(|shown| *shown != format) {
+        // Only an older log signs the older form, so one such statement says
+        // the leaves are older even when the last one is current.
+        let older = forms.contains(&LogFormat::Older);
+        let stored = if older { Some(LogFormat::Older) } else { shown };
+        let (node_file, format) = log_format::node_file(node_store_path, stored)?;
+        // An older log that signed the older form may have current-form
+        // checkpoints after it. Any other mix is refused.
+        let switched = older && format == LogFormat::Older;
+        if let Some(shown) = shown.filter(|shown| *shown != format && !switched) {
             return Err(SubstrateError::Store(format!(
                 "the log is kept as {}, and its last checkpoint is {}",
                 format.as_str(),
@@ -625,6 +643,11 @@ impl CllSubstrate {
             Self {
                 node_store,
                 format,
+                claims: if forms.contains(&LogFormat::New) {
+                    LogFormat::New
+                } else {
+                    format
+                },
                 checkpoints_path: checkpoints_path.to_path_buf(),
                 last_checkpoint,
                 last_checkpoint_cose,
@@ -736,14 +759,14 @@ impl CllSubstrate {
         };
 
         // The cut is checkpointed-local-log's, with the claims of the log's
-        // format; the root at `prev_size` was
+        // claim form; the root at `prev_size` was
         // checked above to be the recorded one, so the cut's `prev_root` is
         // it. This store keeps the JSON record, so it
         // signs the record's digest, and keeps the COSE statement
         // best-effort (`cadence_seconds` omitted, as the Python reference
         // omits it).
         let adapter = SignerAdapter(signer);
-        let cut_checkpoint = match self.format {
+        let cut_checkpoint = match self.claims {
             LogFormat::Older => cut_checkpoint_legacy,
             LogFormat::New => cut_checkpoint,
         };
@@ -995,6 +1018,37 @@ mod tests {
             );
             s.commit_checkpoint(prepared).unwrap();
         }
+    }
+
+    /// An older log holding both claim forms opens with and without its node
+    /// file's help, keeps its older leaves and stays in the current form.
+    #[test]
+    fn an_older_log_with_a_current_form_checkpoint_keeps_that_form() {
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        let dir = tempfile::tempdir().unwrap();
+        let nodes = dir.path().join("mmr_nodes.dat");
+        std::fs::File::create(&nodes).unwrap();
+        let mut s = open(dir.path());
+        s.append(&id(0)).unwrap();
+        cut(&mut s, 1, &key).unwrap();
+        // What a later release writes: -04 claims over the same leaves.
+        s.claims = LogFormat::New;
+        s.append(&id(1)).unwrap();
+        cut(&mut s, 2, &key).unwrap();
+
+        let mut s = open(dir.path());
+        assert_eq!(s.format(), LogFormat::Older);
+        s.check_leaf(1, &id(1)).unwrap();
+        s.append(&id(2)).unwrap();
+        cut(&mut s, 3, &key).unwrap();
+        assert_eq!(
+            LogFormat::of_statement(s.last_checkpoint_cose().unwrap()),
+            Some(LogFormat::New)
+        );
+
+        std::fs::remove_file(&nodes).unwrap();
+        assert_eq!(open(dir.path()).format(), LogFormat::Older);
+        assert!(!nodes.is_dir());
     }
 
     /// One log has one format, set when it starts: a stored log is continued in
