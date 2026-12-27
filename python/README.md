@@ -92,7 +92,9 @@ capsulectl verify --bundle bundle.json
 
 ## Python
 
-`seal()` is the one call you make.
+`seal()` is the one call you make. To let another party ask your app for the
+record of one action and check it, see
+[Let another party ask for one record](https://github.com/action-state-group/capsule-evidence/blob/main/docs/answer-a-request.md).
 
 **1. Install**, in a new directory:
 
