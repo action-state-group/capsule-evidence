@@ -59,7 +59,7 @@ def bundle_checkpoint_keys(bundle: Any, keys: Iterable[bytes]) -> list | None:
 def verify_statement(statement: bytes, keys: Iterable[bytes] = ()) -> Any:
     """``cll``'s ``verify_checkpoint_cose_offline``, trying ``keys`` when the
     statement is signed with ML-DSA. A statement in the earlier claims form
-    (draft -01), which this package's writers still write, is read by CLL's
+    (draft -01), as earlier releases wrote, is read by CLL's
     named read: the result is ``ok`` only if it passes every check, and its
     ``reason`` is then CLL's ``EARLIER_FORM`` (:func:`is_earlier_form`)."""
     from cll.checkpoint.cose_wire import (

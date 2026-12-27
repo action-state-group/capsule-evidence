@@ -40,7 +40,8 @@ from .signer import Signer, key_id, sign1
 
 SUBSTRATE_KIND_CLL = "cll"
 #: The two formats of a log. One log has one, from its first entry on (profile P-75): the older
-#: leaf with the -01 checkpoint claims, or the CLL -04 leaf with the -04 claims.
+#: leaf, or the CLL -04 leaf. Checkpoints of both are signed in the -04 claims; an older log may
+#: also hold ones an earlier release signed in the -01 claims.
 LOG_FORMAT_OLDER = core.LEAF_FORMAT_CLL02
 LOG_FORMAT_NEW = core.LEAF_FORMAT_MMR01
 LOG_FORMATS = core.LEAF_FORMATS
