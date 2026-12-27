@@ -118,6 +118,14 @@ A step the rules refused gives `The rules did not allow it.` as its reason and s
 
 Removed the unused `z1.` compressed URL-fragment codec (`capsulectl/cli/fragment_codec.go`), including its three exported identifiers `EncodeFragmentZ1`, `DecodeFragmentAny`, and `FragmentMaxInflated` (reversing the file comment that kept it for a possible future viewer; last commit holding the code: `d5f95cf5dc0a83f22520af226c17a151015f1dbf`). `permalink` and `aacbundle.DecodeFragment` are unchanged.
 
+### Changed: the README links the route from your own agent's log to a report
+
+The quickstart points to actionstate's start page, which goes from a Claude Code session log to a report that opens in a browser. ([#1247](https://github.com/action-state-group/capsule-evidence/issues/1247))
+
+### Changed (capsulectl): `verify --bundle` on a deal file says first what it did not check
+
+A deal file holds records in its `x-deal-v1` part that `verify` does not read, and the line began "Checked: unchanged since it was locked." It now reads, for example: "Not checked: 4 parts of this file that this tool does not read (x-deal-v1, …). For a deal file, run capsulectl deal verify --bundle keep.json, which checks the deal's records (needs capsulectl from actionstate 0.47.0 or newer). Checked: the 4 records this file lists are unchanged since locked." A failed or incomplete check keeps its sentence first and adds the same words. Files with no `x-deal-v1` part read as before. The result also gains `not_read`, additive to `capsule-cli-result/v1`: one `{"kind", "command"}` entry per extension that was not read, `command` only where one reads it (`deal verify` reads the deal part, its sealed report and the other party's half, not the carried payloads) (naming the `--bundle` path, or `<file>` for an assessed value), and no field when everything was read. Verdict and exit code are unchanged. ([#1395](https://github.com/action-state-group/capsule-evidence/issues/1395))
+
 ## go 0.16.0 — 2026-12-27
 
 No API is removed or changed. One change in behaviour: `go/store`'s `RecordResponse` now refuses an answer to a request recorded under a version other than `evidence-interop/3`, and writes nothing, where it used to record it as failed. Four error messages start in lower case, and the anchor refusals say more, so a program that matches error texts should check them. `go/store` also opens a store and checks a bundle with less repeated work (#1345, #1346, #1347).
