@@ -162,6 +162,7 @@ package	kind	symbol	feature	rust	python
 .	type	CounterpartyConfig	originals-and-stores	frozen #1334	frozen #1334
 .	type	CounterpartyKeys	originals-and-stores	frozen #1334	frozen #1334
 .	type	CounterpartySet	originals-and-stores	frozen #1334	frozen #1334
+.	type	CounterpartyStore	originals-and-stores	frozen #1334	frozen #1334
 .	type	Coverage	request-reply-respond	ported	ported
 .	type	CoverageGiven	deal-reconcile	frozen #631	frozen #630
 .	type	CoverageOptions	window-books	frozen #798	frozen #799

@@ -6,13 +6,19 @@ package store
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	emit "github.com/action-state-group/capsule-evidence/go"
+	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +29,12 @@ func counterpartyTestConfig(t *testing.T) CounterpartyConfig {
 		if err != nil {
 			return ShelfConfig{}, err
 		}
-		originals, err := OpenOriginalsFile(t.Context(), filepath.Join(c.Dir, "originals.jsonl"), "profile", signer.PublicKey())
+		identity, err := keys.MLDSA65Identity()
+		if err != nil {
+			return ShelfConfig{}, err
+		}
+		originals, err := OpenOriginalsFileWithOptions(t.Context(), filepath.Join(c.Dir, "originals.jsonl"), "profile",
+			[]ed25519.PublicKey{signer.PublicKey()}, artifact.TrustMLDSA(identity.PublicKey()))
 		if err != nil {
 			return ShelfConfig{}, err
 		}
@@ -45,21 +56,45 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 	_, err = set.Add(ctx, "Alder Print Co.")
 	assert.ErrorIs(t, err, ErrInvalid)
 
-	// The same record written to both stores shares no identifying value.
-	seen := map[string][]string{}
-	for _, c := range []Counterparty{a, b} {
-		shelf, keys, err := set.Shelf(ctx, c, counterpartyTestConfig(t))
-		require.NoError(t, err)
-		book, err := shelf.Open(ctx, "deal/"+keys.LogID)
-		require.NoError(t, err)
-		_, err = book.Append(ctx, observation("a", "same"))
-		require.NoError(t, err)
-		require.NoError(t, shelf.Release())
-		seen[c.Label] = []string{keys.Operator, keys.LogID, hex.EncodeToString(keys.Checkpoint.Seed()), hex.EncodeToString(keys.Record.Seed())}
+	// The same record written to both stores: neither sealed Capsule or
+	// envelope holds any value of the other store's, under either algorithm.
+	for _, mldsaRecords := range []bool{false, true} {
+		set.RecordMLDSA65 = mldsaRecords
+		sealed, values := map[string]string{}, map[string][]string{}
+		for _, c := range []Counterparty{a, b} {
+			store, err := set.Shelf(ctx, c.Label, counterpartyTestConfig(t))
+			require.NoError(t, err)
+			keys := store.Keys
+			book, err := store.Open(ctx, fmt.Sprintf("deal-%t/%s", mldsaRecords, keys.LogID))
+			require.NoError(t, err)
+			rec, err := book.Append(ctx, observation("a", "same"))
+			require.NoError(t, err)
+			stored, err := book.Sealed(ctx, rec.RecordID)
+			require.NoError(t, err)
+			raw, err := json.Marshal(stored)
+			require.NoError(t, err)
+			require.NoError(t, store.Release())
+			sealed[c.Label] = string(raw) + string(stored.Capsule)
+			signer, err := NewEd25519Signer(keys.Record)
+			require.NoError(t, err)
+			values[c.Label] = []string{keys.Operator, keys.LogID, KeyID(signer), hex.EncodeToString(keys.Checkpoint.Public().(ed25519.PublicKey))}
+		}
+		assert.Contains(t, sealed[a.Label], values[a.Label][0], "its own operator is in the record")
+		for i, v := range values[a.Label] {
+			assert.NotContains(t, sealed[b.Label], v, "value %d", i)
+			assert.NotContains(t, sealed[a.Label], values[b.Label][i], "value %d", i)
+		}
 	}
-	for i := range seen[a.Label] {
-		assert.NotEqual(t, seen[a.Label][i], seen[b.Label][i])
-	}
+	set.RecordMLDSA65 = false
+
+	// A store is locked while open.
+	held, err := set.Shelf(ctx, a.Label, counterpartyTestConfig(t))
+	require.NoError(t, err)
+	short, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer stop()
+	_, err = set.Shelf(short, a.Label, counterpartyTestConfig(t))
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NoError(t, held.Release())
 
 	// A set opened again with the same secret reads them and derives the same.
 	again, err := OpenCounterpartySet(dir, root)
@@ -68,12 +103,14 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, b, found)
 	var labels []string
-	require.NoError(t, again.Each(ctx, counterpartyTestConfig(t), func(shelf *Shelf, c Counterparty, keys CounterpartyKeys) error {
-		labels = append(labels, c.Label)
-		assert.Equal(t, seen[c.Label][1], keys.LogID)
-		logs, err := shelf.Books(ctx)
+	require.NoError(t, again.Each(ctx, counterpartyTestConfig(t), func(store *CounterpartyStore) error {
+		labels = append(labels, store.Counterparty.Label)
+		logs, err := store.Books(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, []string{"deal/" + keys.LogID}, logs)
+		assert.Len(t, logs, 2)
+		for _, log := range logs {
+			assert.Contains(t, log, store.Keys.LogID)
+		}
 		return nil
 	}))
 	assert.ElementsMatch(t, []string{a.Label, b.Label}, labels)
@@ -81,7 +118,7 @@ func TestCounterpartySetKeepsStoresApart(t *testing.T) {
 	// One store that fails does not stop the others.
 	ran := 0
 	broken := errors.New("broken")
-	err = again.Each(ctx, counterpartyTestConfig(t), func(*Shelf, Counterparty, CounterpartyKeys) error {
+	err = again.Each(ctx, counterpartyTestConfig(t), func(*CounterpartyStore) error {
 		ran++
 		return broken
 	})
@@ -116,13 +153,18 @@ func TestCounterpartySetRefusals(t *testing.T) {
 	assert.ErrorIs(t, set.Each(done, counterpartyTestConfig(t), nil), context.Canceled)
 
 	// What the set fills cannot be given, so no store shares it.
+	identity, _, err := emit.GenerateSigningIdentity()
+	require.NoError(t, err)
 	for name, give := range map[string]func(*ShelfConfig){
-		"path":     func(c *ShelfConfig) { c.Path = "x" },
-		"operator": func(c *ShelfConfig) { c.Operator = "x" },
-		"signer":   func(c *ShelfConfig) { s, _ := NewEd25519Signer(seededKey(1)); c.Signer = s },
-		"key":      func(c *ShelfConfig) { c.CheckpointKey = seededKey(1) },
+		"path":      func(c *ShelfConfig) { c.Path = "x" },
+		"operator":  func(c *ShelfConfig) { c.Operator = "x" },
+		"signer":    func(c *ShelfConfig) { s, _ := NewEd25519Signer(seededKey(1)); c.Signer = s },
+		"key":       func(c *ShelfConfig) { c.CheckpointKey = seededKey(1) },
+		"identity":  func(c *ShelfConfig) { c.RecordIdentity = &identity },
+		"lock path": func(c *ShelfConfig) { c.LockPath = "x" },
+		"held lock": func(c *ShelfConfig) { c.HeldLock = heldStoreLock{} },
 	} {
-		_, _, err := set.Shelf(ctx, c, func(c Counterparty, k CounterpartyKeys) (ShelfConfig, error) {
+		_, err := set.Shelf(ctx, "a", func(c Counterparty, k CounterpartyKeys) (ShelfConfig, error) {
 			cfg, err := counterpartyTestConfig(t)(c, k)
 			give(&cfg)
 			return cfg, err
@@ -130,17 +172,32 @@ func TestCounterpartySetRefusals(t *testing.T) {
 		assert.ErrorIs(t, err, ErrInvalid, name)
 	}
 	refused := errors.New("no config")
-	_, _, err = set.Shelf(ctx, c, func(Counterparty, CounterpartyKeys) (ShelfConfig, error) { return ShelfConfig{}, refused })
+	_, err = set.Shelf(ctx, "a", func(Counterparty, CounterpartyKeys) (ShelfConfig, error) { return ShelfConfig{}, refused })
 	assert.ErrorIs(t, err, refused)
-	_, _, err = set.Shelf(ctx, Counterparty{}, counterpartyTestConfig(t))
-	assert.ErrorIs(t, err, ErrInvalid)
+	_, err = set.Shelf(ctx, "unknown", counterpartyTestConfig(t))
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 
-	// Another directory is left alone; a store without its label is an error.
+	// Another directory is left alone. A store without its label is reported,
+	// the others still run, and nothing is added while it cannot be told.
 	require.NoError(t, os.Mkdir(filepath.Join(set.dir, "notes"), 0o700))
 	listed, err := set.List()
 	require.NoError(t, err)
 	assert.Len(t, listed, 1)
+	_, err = set.Add(ctx, "b")
+	require.NoError(t, err)
 	require.NoError(t, os.Remove(filepath.Join(c.Dir, counterpartyLabelFile)))
-	_, err = set.List()
+	listed, err = set.List()
 	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Len(t, listed, 1)
+	ran := 0
+	err = set.Each(ctx, counterpartyTestConfig(t), func(*CounterpartyStore) error { ran++; return nil })
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.Equal(t, 1, ran)
+	found, err := set.Find("b")
+	require.NoError(t, err)
+	assert.Equal(t, "b", found.Label)
+	_, err = set.Find("a")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	_, err = set.Add(ctx, "a")
+	assert.Error(t, err)
 }
