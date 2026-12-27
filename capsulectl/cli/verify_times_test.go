@@ -61,7 +61,7 @@ func TestLedgerListDoesNotPointAtASignedTime(t *testing.T) {
 	newLedger(t, unsignedRecord(t, ledgerLines(t, "logonly")[0]))
 	out, err := invoke(t, "", "cll", "list", "--profile", "led")
 	require.NoError(t, err, out)
-	assert.Equal(t, "This is the time the record was stored. It is not checked. This log keeps unsigned records, so there is no signed time.", decodeResult(t, out)["appended_at_note"])
+	assert.Equal(t, storedTimeNote, decodeResult(t, out)["appended_at_note"])
 }
 
 // The checkpoint is what locks a log: an entry exchanged for another valid
