@@ -38,7 +38,8 @@
 # interlock MySQL started with its lane, and the TypeScript tests' own MySQL and
 # Postgres containers, one Node version at a time), Go, rustup, uv (Python
 # 3.9 and 3.12), git, curl and network access. It fetches Node 22 and 24, the
-# agent-action-capsule commits the other workflows pin, the default branch
+# agent-action-capsule commits the other workflows pin, its tag of the Go module
+# release go/go.mod requires (go.yml's test and race jobs), the default branch
 # heads of agent-action-capsule and checkpointed-local-log that
 # producer-interop.yml takes, and the main of scitt-cose and capsule-anchor
 # that rust.yml's conformance job takes (resolved once per run; the commits
@@ -56,7 +57,7 @@
 # steps that share one take turns, so the default 2 GiB Colima VM is enough.
 set -euo pipefail
 
-usage() { echo "usage: scripts/check.sh [--full | --resolve-main NAME...]" >&2; }
+usage() { echo "usage: scripts/check.sh [--full | --resolve-main NAME... | --go-corpus-tag]" >&2; }
 
 # resolve_ref URL REF: the full commit REF names on URL right now, on stdout,
 # with "URL REF resolved to SHA" on stderr. It fails, saying why, unless
@@ -71,6 +72,12 @@ resolve_ref() {
   echo "$sha"
 }
 
+# resolve_tag URL TAG: the commit TAG names. An annotated tag is an object of
+# its own; its commit is listed under TAG^{}.
+resolve_tag() {
+  resolve_ref "$1" "refs/tags/$2^{}" 2> /dev/null || resolve_ref "$1" "refs/tags/$2"
+}
+
 # The internal test dependencies taken at their main (asg-rules standing rule
 # 3: internal CI test checkouts follow main and record the commit) live here;
 # CHECK_GIT_BASE lets the tests point it at local repositories.
@@ -80,6 +87,21 @@ git_base=${CHECK_GIT_BASE:-https://github.com/action-state-group}
 # changed default branch never changes what is tested.
 resolve_main() {
   resolve_ref "$git_base/$1.git" refs/heads/main
+}
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+
+# go_corpus_tag: the agent-action-capsule tag of the Go module go/go.mod
+# requires. The Go tests verify that repository's vectors with that module, so
+# they read the vectors of the same release: main can hold a case for a rule no
+# released module checks yet.
+go_corpus_tag() {
+  local version
+  version=$(awk '{ i = $1 == "require" ? 2 : 1 }
+    $i == "github.com/action-state-group/agent-action-capsule/go" { print $(i + 1) }' "$repo/go/go.mod")
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+    echo "check.sh: go/go.mod requires no released agent-action-capsule/go (found '$version')" >&2; return 1; }
+  echo "go/$version"
 }
 
 full=0 a2a_live=0 go_pkgs=
@@ -95,11 +117,14 @@ case "${1:-}" in
     done
     exit 0
     ;;
+  --go-corpus-tag) # for go.yml
+    go_corpus_tag
+    exit
+    ;;
   -h | --help) usage; exit 0 ;;
   *) usage; exit 2 ;;
 esac
 
-repo=$(cd "$(dirname "$0")/.." && pwd)
 cache=${CAPSULE_EMIT_CHECK_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/capsule-emit-check}
 tmp=$(mktemp -d)
 mkdir -p "$cache"
@@ -609,7 +634,11 @@ if has 'go*' || has capsulectl; then go_dbs=1; start_mysql go-mysql; start_postg
 shared_pg=0
 if ((shared_mysql)) || has interlock; then shared_pg=1; start_shared_postgres; fi
 if has 'ts:*'; then aac_ts=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git "$aac_ts_pin"); fi
-if has 'go*' || has 'python:*' || has 'store:*' || has inspect_ai || has extras || has interop; then
+if has 'go*'; then
+  aac_go_sha=$(resolve_tag https://github.com/action-state-group/agent-action-capsule.git "$(go_corpus_tag)")
+  aac_go=$(checkout agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git "$aac_go_sha")
+fi
+if has 'python:*' || has 'store:*' || has inspect_ai || has extras || has interop; then
   aac_main=$(checkout_head agent-action-capsule https://github.com/action-state-group/agent-action-capsule.git)
 fi
 if has interop; then cll=$(checkout_main checkpointed-local-log); fi
@@ -648,7 +677,7 @@ go_env() {
   cd "$repo/go"
   export CAPSULE_STORAGE_TEST_DSN="root@tcp(127.0.0.1:$go_mysql_port)/capsule_storage_test?parseTime=true"
   export CAPSULE_STORAGE_TEST_POSTGRES_DSN="postgres://postgres@127.0.0.1:$pg_port/capsule_storage_test?sslmode=disable"
-  export AAC_REPO=$aac_main
+  export AAC_REPO=$aac_go
   # t.TempDir follows GOTMPDIR before TMPDIR.
   if [[ -n "${ramdisk:-}" ]]; then export TMPDIR=$ramdisk GOTMPDIR=$ramdisk; fi
 }

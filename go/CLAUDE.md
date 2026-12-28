@@ -103,7 +103,8 @@ SealInput → DigestJSON + Build/BuildComposition + Sign → Capsule + Envelope
 
 Use `github.com/stretchr/testify/assert` and `require`. Tests live beside source.
 Set `AAC_REPO` to an `agent-action-capsule` checkout to run frozen Capsule and
-Producer Envelope corpus tests locally; CI checks out `agent-action-capsule` at `main`.
+Producer Envelope corpus tests locally. CI and `scripts/check.sh` use the tag of the
+`agent-action-capsule/go` version `go.mod` requires (`scripts/check.sh --go-corpus-tag` in the repository root).
 
 ## Optional artifact persistence
 
