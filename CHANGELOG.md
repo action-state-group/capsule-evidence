@@ -14,7 +14,7 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 With the default `timeout_behavior`, **a call that took as long as its tool's `timeout`** and did not return the SDK's default timeout text gets the same mark from the hooks, even if it finished.
 
-`OpenAIAgentsCapsuleProcessor` records the SDK's default timeout text as `errored` with effect `dispatched`; before, `confirmed`. It cannot see other timeouts by itself. With the hooks in the same process it takes from them what they could not confirm, so the two outcomes of a call no longer disagree on a timeout. With `timeout_behavior="raise_exception"` nothing changes: the processor records `errored`, `dispatched`, and the hooks' `planned` record stands alone, because the SDK does not call the hook. Where tools have a timeout, run both, and count actions by the hooks' records: with both on, each call is recorded twice (#1482). (#1479)
+`OpenAIAgentsCapsuleProcessor` records the SDK's default timeout text as `errored` with effect `dispatched`; before, `confirmed`. It cannot see other timeouts by itself. With the hooks in the same process it takes from them what they could not confirm, so the two outcomes of a call no longer disagree on a timeout. With `timeout_behavior="raise_exception"` nothing changes: the processor records `errored`, `dispatched`, and the hooks' `planned` record stands alone, because the SDK does not call the hook. Where tools have a timeout, run both (#1479).
 
 ### Changed (python): a call that raised is recorded as `dispatched`, and four adapters no longer lose it
 

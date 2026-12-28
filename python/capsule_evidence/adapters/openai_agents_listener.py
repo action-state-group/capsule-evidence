@@ -143,6 +143,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import warnings
 import weakref
@@ -405,6 +406,17 @@ def _hook_outcome(
         return "unknown"
 
 
+def _surface(name: str, span: Any) -> dict[str, Any]:
+    """Which of the two surfaces writes a record, and the id of the call's span.
+
+    Both see the same span for one call, and another call has another one, so the id
+    joins the two views of a call. With tracing off there is none.
+    """
+    span_id = getattr(span, "span_id", None)
+    found = {"openai_span_id": span_id} if isinstance(span_id, str) and span_id else {}
+    return {"openai_surface": name, **found}
+
+
 class OpenAIAgentsListenerCore(CapsuleEmitterBase):
     """Framework-free core of the OpenAI Agents listener.
 
@@ -434,6 +446,14 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         self._max_pending = max_pending
         # call key (span_id | tool_call_id) -> planned capsule id awaiting its outcome
         self._pending: OrderedDict[str, str] = OrderedDict()
+        # slot of the SDK's call id -> (id, record, tool name) of a call whose span closed before it ran
+        self._open: OrderedDict[int, tuple[str, str, str]] = OrderedDict()
+        # How often a call id was seen, up to 2, by its hash: of fixed size, and never
+        # forgotten. Two ids that share a slot only make a refusal stand alone.
+        self._announced = bytearray(2**18)
+        self._announced_lock = threading.Lock()
+
+    CALL_ID_KEY = "openai_tool_call_id"
 
     # -- helpers -----------------------------------------------------------
 
@@ -460,6 +480,38 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         while len(self._pending) >= self._max_pending:
             self._pending.popitem(last=False)  # evict oldest
         self._pending[key] = planned_id
+
+    def announce(self, call_id: str) -> None:
+        """Count a call id. An approved call has its id a second time; so may another run's call."""
+        slot = self._slot(call_id)
+        with self._announced_lock:
+            self._announced[slot] = min(2, self._announced[slot] + 1)
+        if self._announced[slot] != 1:
+            self._open.pop(slot, None)
+
+    def _slot(self, call_id: str) -> int:
+        return hash(call_id) % len(self._announced)
+
+    def leave_open(self, record_id: str, call_id: str, tool_name: str) -> None:
+        """Keep the record of a call that may be waiting for approval, for its refusal."""
+        slot = self._slot(call_id)
+        if self._announced[slot] != 1:
+            return
+        while len(self._open) >= self._max_pending:
+            self._open.popitem(last=False)
+        self._open[slot] = (call_id, record_id, tool_name)
+
+    def _open_record(self, action: str, call_id: str) -> str | None:
+        """Only for an id seen once: nothing tells two calls with one id apart."""
+        slot = self._slot(call_id)
+        open_id, record_id, tool_name = self._open.get(slot, (None, None, ""))
+        if self._announced[slot] != 1 or open_id != call_id:
+            return None
+        # A span names a tool with its namespace, the application may not.
+        return record_id if tool_name == action or tool_name.endswith(f".{action}") else None
+
+    def _close_open_record(self, call_id: str) -> None:
+        self._open.pop(self._slot(call_id), None)
 
     # -- the records -------------------------------------------------------
 
@@ -649,6 +701,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             self._tool_name(data),
             key=key,
             args_observable=False,
+            extra=_surface("processor", span),
         )
 
     def on_function_tool_call_id(self, span: Any, call_id: str) -> None:
@@ -657,6 +710,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         An approved call gets a second span with the same id, so the id joins the
         records of one call.
         """
+        self.core.announce(str(call_id))
         call = self._calls.get(self._key(span) or "")
         if call is not None:
             call["openai_tool_call_id"] = str(call_id)
@@ -698,7 +752,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             # openai-agents 0.22 puts its own pause for approval here, not a tool's output.
             raw_output = None
         withheld = raw_input is None and raw_output is None
-        note: dict[str, Any] = dict(call)
+        note: dict[str, Any] = {**call, **_surface("processor", span)}
         if withheld:
             note["payload_withheld"] = True
             note["payload_note"] = PAYLOAD_WITHHELD_NOTE
@@ -710,7 +764,10 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             # An answer to the SDK's approval request, not a rule's no.
             refused = note["openai_approval_rejected"] = True
         # The hooks see the tool's timeout, which no span shows.
-        hook = _HOOK_OUTCOMES.get(data)
+        try:
+            hook = _HOOK_OUTCOMES.get(data)
+        except TypeError:  # as above: the hooks could not leave a word either
+            hook = None
         raised = error is not None or hook == "raised" or _timed_out(self._tool_name(data), raw_output)
         unknown = hook == "unknown" and not (raised or refused)
         unseen = not (refused or started or raised or unknown) and (lost or raw_output is None)
@@ -720,7 +777,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             note.update(openai_call_state_lost=True, outcome_note=STATE_LOST_NOTE)
         elif unseen:
             note.update(openai_span_no_output=True, outcome_note=SPAN_NO_OUTPUT_NOTE)
-        self.core.close_call(
+        record_id = self.core.close_call(
             self._tool_name(data),
             output=_span_error_payload(error) if error is not None else raw_output,
             planned_id=planned_id,
@@ -728,8 +785,24 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             refused=refused,
             unseen=unseen or unknown,
             arguments=_decode_arguments(raw_input),
-            extra=note or None,
+            extra=note,
         )
+        if unseen and not lost and record_id and "openai_tool_call_id" in call:
+            self.core.leave_open(record_id, call["openai_tool_call_id"], self._tool_name(data))
+
+    def emit_refused(self, action: str, tool_input: Any = None, **refusal: Any) -> Any:
+        """Record a rejection that the SDK reports to no listener.
+
+        See :meth:`CapsuleEmitterBase.emit_refused`. The SDK gives a call that is
+        rejected when a paused run resumes no span. Pass the paused item's
+        ``qualified_name``, ``arguments`` (a JSON text is decoded) and ``call_id``. The
+        id chains the record to the paused one: with openai-agents 0.27 or newer, on
+        the processor that recorded the pause, while it still keeps it (``max_pending``)
+        and has seen the id for no other call.
+
+        Unlike the callbacks, it raises when the record cannot be sealed.
+        """
+        return self.core.emit_refused(action, _decode_arguments(tool_input), **refusal)
 
     def shutdown(self) -> None:
         """Nothing to flush — every capsule is sealed synchronously on the event."""
@@ -833,6 +906,7 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
             key=key,
             args_observable=True,
             model=_model_from_agent(agent),
+            extra=_surface("hooks", _call_span()),
         )
         if key is not None:
             while len(self._started) >= self.core._max_pending:
@@ -852,7 +926,10 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
         span = _call_span()
         outcome = _hook_outcome(context, tool, name, result, elapsed, span)
         if span is not None and outcome != "returned":
-            _HOOK_OUTCOMES[span.span_data] = outcome
+            try:
+                _HOOK_OUTCOMES[span.span_data] = outcome
+            except TypeError:  # an application's own span data that takes no weak reference
+                pass
         self.core.close_call(
             name,
             output=result,
@@ -860,8 +937,11 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
             errored=outcome == "raised",
             unseen=outcome == "unknown",
             model=_model_from_agent(agent),
-            extra={"openai_outcome_unknown": True, "outcome_note": OUTCOME_UNKNOWN_NOTE}
-            if outcome == "unknown" else None,
+            extra={
+                **_surface("hooks", span),
+                **({"openai_outcome_unknown": True, "outcome_note": OUTCOME_UNKNOWN_NOTE}
+                   if outcome == "unknown" else {}),
+            },
         )
 
     # -- helpers -----------------------------------------------------------

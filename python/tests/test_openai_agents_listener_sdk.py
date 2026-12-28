@@ -6,7 +6,9 @@ framework-free core is tested in ``test_openai_agents_listener.py``.
 from __future__ import annotations
 
 import asyncio
+import io
 import warnings
+from types import SimpleNamespace
 
 import pytest
 from test_openai_agents_listener import (  # helpers shared with the framework-free tests
@@ -59,7 +61,13 @@ def boom(x: str) -> str:
 def _script(*calls):
     from agents.testing import assistant_message, function_call
 
-    return [[function_call(n, a, call_id=c) for n, a, c in calls], [assistant_message("done")]]
+    def call(name, arguments, call_id, namespace=None):
+        item = function_call(name, arguments, call_id=call_id)
+        if namespace is not None:
+            item.namespace = namespace
+        return item
+
+    return [[call(*c) for c in calls], [assistant_message("done")]]
 
 
 def _real_run(agent, *, hooks=None, sensitive=True):
@@ -581,3 +589,152 @@ def test_real_run_a_timeout_that_raises(tmp_path, _clean_processors):
     assert [c["effect"]["status"] for c in _ledger(tmp_path / "h")] == ["planned"]
     outcome = _ledger(tmp_path / "p")[1]
     assert (outcome["disposition"]["verdict_class"], outcome["effect"]["status"]) == _RAISED
+
+
+# ---------------------------------------------------------------------------
+# One call, both surfaces: one action in ``ledger view``
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def _both(tmp_path, _clean_processors):
+    """A runner with the hooks and the processor on one ledger."""
+    from agents import RunConfig, Runner
+    from agents.tracing import set_trace_processors
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)  # both on one ledger, on purpose here
+        processor, hooks = _processor(tmp_path), _hooks(tmp_path)
+    set_trace_processors([processor])
+
+    def run(tool, *calls, state=None, **config):
+        agent = _agent([tool])(_script(*calls)) if state is None else state[0]
+        return agent, asyncio.run(Runner.run(
+            agent, "go" if state is None else state[1], hooks=hooks, run_config=RunConfig(**config)))
+
+    run.processor = processor
+    return run
+
+
+def _shown(tmp_path) -> tuple[list[str], str]:
+    """The ids that ``ledger view`` marks as a second view, and its whole text."""
+    from capsule_evidence.viewer import render_table
+
+    out = io.StringIO()
+    records = _ledger(tmp_path)
+    results = [SimpleNamespace(capsule_id=r["capsule_id"], ok=True) for r in records]
+    render_table(records, verify_results=results, out=out)
+    return [x.split()[0] for x in out.getvalue().splitlines() if "  same call as " in x], out.getvalue()
+
+
+def _by_surface(tmp_path, surface):
+    return [c for c in _ledger(tmp_path) if _compute(c)["openai_surface"] == surface]
+
+
+def test_one_call_seen_by_both_surfaces_reads_as_one_action(tmp_path, _both):
+    _both(_tool(_fine), ("probe", {"x": "1"}, "c1"))
+    hooks, processor = _by_surface(tmp_path, "hooks"), _by_surface(tmp_path, "processor")
+    assert len({_compute(c)["openai_span_id"] for c in hooks + processor}) == 1
+    marked, out = _shown(tmp_path)
+    assert marked == [c["capsule_id"][:14] for c in processor]
+    assert out.count(f"same call as {hooks[0]['capsule_id'][:14]}") == 2
+    assert '2 records marked "same call as" are a second view of a call that is listed already' in out
+    assert "say different things" not in out
+
+
+def test_two_calls_at_once_with_the_same_arguments_read_as_two(tmp_path, _both):
+    _both(_tool(_fine), ("probe", {"x": "1"}, "c1"), ("probe", {"x": "1"}, "c2"))
+    first = [c for c in _by_surface(tmp_path, "hooks") if c["effect"]["status"] == "planned"]
+    marked, out = _shown(tmp_path)
+    assert len(first) == 2 and len(marked) == 4
+    assert all(out.count(f"same call as {c['capsule_id'][:14]}") == 2 for c in first)
+
+
+def test_records_that_disagree_keep_their_own_state_in_the_view(tmp_path, _both, monkeypatch):
+    from capsule_evidence.adapters import openai_agents_listener
+
+    class Lost(dict):  # as when the hooks' word does not reach the processor
+        def get(self, key, default=None):
+            return None
+
+    monkeypatch.setattr(openai_agents_listener, "_HOOK_OUTCOMES", Lost())
+    _both(_tool(_slow, **_OWN_TIMEOUT), ("probe", {"x": "1"}, "c1"))
+    marked, out = _shown(tmp_path)
+    rows = [x for x in out.splitlines() if "probe:" in x and "pending" not in x]
+    assert ["probe:applied" in x for x in rows] == ["same call as" in x for x in rows] == [False, True]
+    assert "probe:dispatched_unconfirmed" in rows[0] and len(marked) == 2
+    one, other = (x.split()[0] for x in rows)
+    assert (f"{one} and {other} are the same call and say different things: "
+            "executed dispatched_unconfirmed, executed applied.") in out
+
+
+def test_without_tracing_no_span_id_is_sealed(tmp_path, _both):
+    _both(_tool(_fine), ("probe", {"x": "1"}, "c1"), tracing_disabled=True)
+    records = _ledger(tmp_path)
+    assert [_compute(c)["openai_surface"] for c in records] == ["hooks"] * 2
+    assert not any("openai_span_id" in _compute(c) for c in records)
+    assert _shown(tmp_path)[0] == []
+
+
+@pytest.mark.parametrize("calls,joined", [(1, 2), (2, 0)])
+def test_span_ids_that_an_application_repeats_join_no_two_calls(tmp_path, _both, monkeypatch, calls, joined):
+    from agents.tracing import get_trace_provider
+
+    monkeypatch.setattr(type(get_trace_provider()), "gen_span_id", lambda self: "span_mine")
+    _both(_tool(_fine), *[("probe", {"x": "1"}, f"c{n}") for n in range(calls)])
+    assert {_compute(c).get("openai_span_id") for c in _ledger(tmp_path)} == {"span_mine"}
+    assert len(_shown(tmp_path)[0]) == joined
+
+
+def test_an_applications_own_processor_changes_nothing(tmp_path, _both):
+    from agents.tracing import TracingProcessor, add_trace_processor
+
+    seen = []
+    own = type("Own", (TracingProcessor,), {
+        name: (lambda self, *args, name=name: seen.append(name))
+        for name in ("on_trace_start", "on_trace_end", "on_span_start", "on_span_end", "shutdown", "force_flush")})
+    add_trace_processor(own())
+    _both(_tool(_fine), ("probe", {"x": "1"}, "c1"))
+    assert "on_span_end" in seen and len(_shown(tmp_path)[0]) == 2
+
+
+# ---------------------------------------------------------------------------
+# A rejection that the SDK reports to no listener
+# ---------------------------------------------------------------------------
+
+def test_real_run_a_rejected_call_is_chained_to_the_paused_one(tmp_path, _both):
+    tool = _tool(_fine, needs_approval=True)
+    agent, paused = _both(tool, ("probe", {"x": "1"}, "c1"))
+    item, state = paused.interruptions[0], paused.to_state()
+    before = _ledger(tmp_path)
+    state.reject(item)
+    refused = _both.processor.emit_refused(
+        item.qualified_name, item.arguments, reason="too much", call_id=item.call_id).capsule
+    assert _compute(refused)["agent_input_digest"] == _compute(before[-1])["agent_input_digest"]
+    _both(tool, state=(agent, state))
+    assert [c["capsule_id"] for c in _ledger(tmp_path)] == [c["capsule_id"] for c in [*before, refused]]
+    assert (refused["disposition"]["verdict_class"], refused["effect"]["status"]) == ("blocked", "planned")
+    assert _compute(refused)["openai_tool_call_id"] == "c1"
+    if hasattr(agents.tracing.TracingProcessor, "on_function_tool_call_id"):
+        assert refused["chain"]["parent_capsule_id"] == before[-1]["capsule_id"]
+        assert "A later record chained to it" in _shown(tmp_path)[1]
+    else:  # before 0.27 the SDK does not give the processor the id
+        assert refused.get("chain") is None
+    assert verify(refused).ok
+
+
+def test_real_run_an_approved_call_is_no_longer_open_for_a_refusal(tmp_path, _both):
+    tool = _tool(_fine, needs_approval=True)
+    agent, paused = _both(tool, ("probe", {"x": "1"}, "c1"))
+    state = paused.to_state()
+    state.approve(paused.interruptions[0])
+    _both(tool, state=(agent, state))
+    assert _both.processor.emit_refused("probe", call_id="c1").capsule.get("chain") is None
+
+
+def test_a_namespaced_tool_seen_by_both_surfaces_reads_as_one_action(tmp_path, _both):
+    from agents import tool_namespace
+
+    _both(tool_namespace(name="billing", description="b", tools=[_tool(_fine)])[0], ("probe", {"x": "1"}, "c1", "billing"))
+    names = {_compute(c)["openai_surface"]: c["action_id"].split("/")[0] for c in _ledger(tmp_path)}
+    assert names == {"hooks": "probe", "processor": "billing.probe"}
+    assert len(_shown(tmp_path)[0]) == 2

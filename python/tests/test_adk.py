@@ -851,6 +851,18 @@ def test_an_approved_tool_may_return_the_words_of_a_refusal(tmp_path):
     assert [r.capsule["disposition"]["verdict_class"] for r in e.results] == ["executed", "executed"]
 
 
+def test_a_refusal_by_emit_refused_and_by_emit_blocked(tmp_path):
+    e = _emitter(tmp_path)
+    blocked = e.emit_blocked(_FakeTool("pay"), {"x": 1}, reason="no").capsule
+    assert "effect" not in blocked  # as before; #1485 is about it
+    refused = e.emit_refused("pay", {"x": 1}, reason="no", call_id="f1").capsule
+    assert (refused["disposition"]["verdict_class"], refused["effect"]["status"]) == ("blocked", "planned")
+    marks = refused["model_attestation"]["compute_attestation"]
+    assert (marks["adk_function_call_id"], marks["runtime"]) == ("f1", "adk")
+    e.tap_event(_FakeEvent(responses=[_FR("pay", "f1", {"ok": True})]))  # what the guard gave back
+    assert len(e.results) == 2
+
+
 def test_waiting_calls_chain_to_their_own_record(tmp_path, monkeypatch):
     """Another thread's seal between the emission and the bookkeeping changes ``last``."""
     e = _emitter(tmp_path)

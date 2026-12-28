@@ -14,6 +14,8 @@ Covers:
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from capsule_evidence import read_ledger
@@ -21,6 +23,7 @@ from capsule_evidence.adapters._base import CapsuleEmitterBase
 from capsule_evidence.adapters.crewai import CrewAICapsuleEmitter
 from capsule_evidence.adapters.hermes import HermesCapsuleEmitter
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
+from capsule_evidence.verification import verify_capsule
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -343,3 +346,21 @@ def test_hermes_constructor_model_auto_fills(tmp_path):
     emitter.after_tool("tool", {}, {})
     ma = _ma(emitter.last)
     assert ma.get("model_id") == "gpt-4o"
+
+
+def test_emit_refused_records_a_call_that_the_application_refused(tmp_path):
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+
+    e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=tmp_path / "l.jsonl", anchor=False)
+    plain = e.emit_refused("pay", {"amount": 5.5}).capsule
+    named = e.emit_refused("pay", {"amount": 5.5}, reason="over the limit", call_id="c1").capsule
+    for capsule in (plain, named):
+        assert (capsule["disposition"]["verdict_class"], capsule["effect"]["status"]) == ("blocked", "planned")
+        assert capsule.get("chain") is None
+        assert verify_capsule(capsule).ok
+    marks = named["model_attestation"]["compute_attestation"]
+    assert (marks["tool_call_id"], marks["refusal_stated_by"]) == ("c1", "application")
+    assert "the listener did not observe it" in marks["outcome_note"]
+    assert "observation_mode" not in marks
+    assert "over the limit" not in json.dumps(named)
+    assert "tool_call_id" not in plain["model_attestation"]["compute_attestation"]

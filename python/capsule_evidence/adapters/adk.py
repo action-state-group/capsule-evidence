@@ -711,19 +711,25 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
 
         return _before
 
+    CALL_ID_KEY = "adk_function_call_id"
+    RUNTIME = "adk"
+
+    def emit_refused(
+        self, action: str, tool_input: Any = None, *, reason: str | None = None, call_id: str | None = None
+    ) -> Any:
+        """As on the base. No later record may say that this call ran, also when this one is not sealed."""
+        if call_id is not None:
+            self._refused.add(str(call_id))
+        return super().emit_refused(action, tool_input, reason=reason, call_id=call_id)
+
     def emit_blocked(
         self, tool: Any, args: dict[str, Any], tool_context: Any = None, *, reason: str | None = None
     ):
         """Record a ``blocked`` capsule: a gate stopped this tool before it ran."""
         self._mark_refused(tool_context)
-        return self.emit_capsule(
-            _tool_name(tool),
-            tool_input=args,
-            tool_output=({"reason": reason} if reason else None),
-            verdict="blocked",
-            runtime="adk",
-            extra_compute={**_compute_from_context(tool_context),
-                           "observation_mode": "in_path"},
+        return self._emit_refusal(
+            _tool_name(tool), args, reason, verdict="blocked", runtime="adk",
+            extra_compute={**_compute_from_context(tool_context), "observation_mode": "in_path"},
         )
 
     def emit_denied(
@@ -731,14 +737,9 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
     ):
         """Record a ``denied`` capsule: authorization refused this tool."""
         self._mark_refused(tool_context)
-        return self.emit_capsule(
-            _tool_name(tool),
-            tool_input=args,
-            tool_output=({"reason": reason} if reason else None),
-            verdict="denied",
-            runtime="adk",
-            extra_compute={**_compute_from_context(tool_context),
-                           "observation_mode": "in_path"},
+        return self._emit_refusal(
+            _tool_name(tool), args, reason, verdict="denied", runtime="adk",
+            extra_compute={**_compute_from_context(tool_context), "observation_mode": "in_path"},
         )
 
     def emit_errored(

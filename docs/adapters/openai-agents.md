@@ -233,8 +233,36 @@ does every call when sensitive data is off.
 An approved call runs in a second span, with its own `planned` record and outcome. From
 openai-agents 0.27 on, the outcomes of one call carry the same `openai_tool_call_id`, and
 `capsule-evidence ledger view` names the later one under the table. A rejection given when a
-paused run resumes gets no span (seen on 0.22 to 0.30), so this listener cannot record it: the
-marked record stays the only one. Record the rejection where your code gives it.
+paused run resumes gets no span (seen on 0.22 to 0.30), so this listener cannot see it. Record it
+where your code gives it:
+
+```python
+for item in result.interruptions:
+    if not allowed(item):
+        state.reject(item)
+        processor.emit_refused(
+            item.qualified_name, item.arguments,
+            reason="over the limit", call_id=item.call_id,
+        )
+```
+
+The record has verdict `blocked` and effect `planned`: the application states that it refused the
+call before it ran; the listener did not observe it. The record says so itself
+(`refusal_stated_by: "application"`). If a later record with the same call id shows the call
+running after all, `ledger view` says both. `ledger view` names a later record of the same call for
+OpenAI Agents and ADK only; for other frameworks a refusal and a later run of the same call are not
+tied together.
+
+From openai-agents 0.27 on it is chained to the record of the paused call. That needs the same
+processor object that recorded the pause; it keeps the last `max_pending` (256) open calls, and it
+does not choose when it may have seen the id for more than one call. It counts the ids in a table of
+fixed size, so in a process that has seen very many calls a new id can be taken for a repeated one.
+In all these cases the record stands alone, with the same `openai_tool_call_id`.
+
+The reason is sealed by digest. **`emit_refused` raises when the record cannot be sealed**; catch
+that if the run must go on. Call it only for a rejection you give yourself: later calls that
+`always_reject=True` turns down are recorded by the processor. `emit_refused` is on every emitter class, and on the
+`core` of every listener.
 
 Before openai-agents 0.29 the SDK does not mark a call that a tool input guardrail turned
 down with a message. It reads as `confirmed`, with that message as the output.
@@ -296,11 +324,8 @@ text, and the outcomes of both say the same. A processor record that got this fr
 `errored`, `dispatched` for the SDK's timeout text, and otherwise `executed`, `dispatched` with
 `openai_outcome_unknown` and an `outcome_note` that says why it is not `confirmed`.
 
-With both on, each call leaves two `planned` records
-and two outcomes that nothing ties together, **so a count of actions over both counts it twice**
-([#1482](https://github.com/action-state-group/capsule-evidence/issues/1482)). **Count actions by
-the hooks' records**: the SDK calls the hooks only when a tool starts, while the processor also
-records a call that was refused before it.
+With both on, each call leaves two `planned` records and two outcomes: two views of one call.
+[One call, two views](#one-call-two-views) says how to count it once.
 
 **The two default texts are matches on the SDK's words**, seen in openai-agents 0.22, 0.25, 0.29
 and 0.30. For the error text the adapter asks the SDK's own `default_tool_error_function`, so new
@@ -317,12 +342,26 @@ itself returns exactly one of these texts reads `errored`; for the error text, o
 | pairing key | `tool_call_id` | `span_id` |
 | registration | `Runner.run(hooks=...)` | `set_trace_processors([...])` (or `add_trace_processor`, which keeps the default exporter) |
 
-Running both is supported and gives you both properties, at the cost of two
-separate chains per tool call. The records are **not** merged and do not name each
-other: a reader sees two `planned` records and two outcomes for one call, tied to nothing but
-the tool's name and the time. One thing passes between the two, in one process only and
-with tracing on: through the call's open span, the hooks tell the processor of a call they could not confirm, so
-that it does not write `confirmed` for it. Binding a second listener to the
+### One call, two views
+
+Running both is supported and gives you both properties, at the cost of two separate chains per
+tool call. The records are not merged. Each carries `openai_surface` (`hooks` or `processor`) and
+`openai_span_id`, the id of the call's span, which both surfaces see. Another call has another id,
+also one with the same tool and arguments at the same time.
+
+- `capsule-evidence ledger view` marks the processor's records of a call that the hooks recorded
+  too with "same call as" and the id of the hooks' `planned` record. Count such a call once. Each row
+  keeps its own state. Where the two differ, a line under the table names both records and what
+  each says; the view does not pick one.
+- When the two write to different ledgers, join the records by `openai_span_id`.
+- **Not joined:** records written before 0.30.0, which have no such id; records of a run with
+  tracing off, where there is no span and only the hooks write; and calls whose span ids your
+  application sets itself and repeats. To count those, **use the hooks' records**: the SDK calls the
+  hooks only when a tool starts, while the processor also records a call that was refused before it.
+
+One thing passes between the two while they run, in one process only and with tracing on: through
+the call's open span, the hooks tell the processor of a call they could not confirm, so that it does
+not write `confirmed` for it. Binding a second listener to the
 same ledger path emits a `RuntimeWarning` so the duplication is a decision
 rather than a later surprise.
 
@@ -331,15 +370,15 @@ rather than a later surprise.
 The SDK has in-path denial surfaces — tool guardrails, and the tool-approval
 flow reachable from `ToolContext`. **This adapter touches none of them.** It
 reads events and writes nothing back to the SDK; the span and context objects
-are unchanged after both callbacks. Every capsule is stamped
+are unchanged after both callbacks. Every capsule that a callback writes is stamped
 `observation_mode="event_stream"` so no reader attributes an enforcement
-decision to it. Deny belongs to a gate layer, not to the evidence layer.
+decision to it. A record of `emit_refused` has no such stamp: it is your application's statement. Deny belongs to a gate layer, not to the evidence layer.
 
 ## A listener failure cannot fail your run
 
 `TracingProcessor`'s own contract asks processors to handle errors internally,
 and the hooks are awaited on the tool path where an exception would abort the
-turn. Every sealing path here is individually guarded: a failure warns
+turn. Every sealing path of the callbacks is individually guarded: a failure warns
 (`RuntimeWarning`) and is skipped, and can never turn a working tool call into
 a failed one. The tool's own exception, where one escapes, propagates
 unchanged — the listener contributes no exception of its own.

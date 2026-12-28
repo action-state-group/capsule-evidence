@@ -875,3 +875,142 @@ def test_foreign_spans_never_raise(tmp_path):
     p.on_span_end(_Hostile())
     p.on_local_tool_start(_Hostile())
     assert _ledger(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# emit_refused: which paused record it chains to
+# ---------------------------------------------------------------------------
+
+def _pause(processor, span_id, trace_id="t1", call_id="c1", name="pay"):
+    """A span that closes with no output and no error, as for a call that waits for approval."""
+    data = SimpleNamespace(type="function", name=name, input='{"x": 1}', output=None, mcp_data=None)
+    span = SimpleNamespace(span_id=span_id, trace_id=trace_id, span_data=data, error=None)
+    processor.on_span_start(span)
+    processor.on_function_tool_call_id(span, call_id)
+    processor.on_span_end(span)
+    return processor.core.last.capsule_id
+
+
+def _parent(result):
+    return (result.capsule.get("chain") or {}).get("parent_capsule_id")
+
+
+def test_a_refusal_chains_to_the_paused_call_once(tmp_path):
+    p = _processor(tmp_path)
+    paused = _pause(p, "s1", name="billing.pay")
+    assert _parent(p.emit_refused("other", call_id="c1")) is None
+    assert _parent(p.emit_refused("pay", '{"x": 1}', call_id="c1")) == paused
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+
+
+@pytest.mark.parametrize("max_pending", [1, 256])
+@pytest.mark.parametrize("trace_id", ["t1", "t2"])  # two runs may share one trace
+def test_a_refusal_does_not_choose_between_two_paused_runs(tmp_path, max_pending, trace_id):
+    p = _processor(tmp_path, max_pending=max_pending)
+    _pause(p, "s1", trace_id="t1")
+    _pause(p, "s2", trace_id=trace_id)
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+
+
+def test_a_refusal_stands_alone_when_two_calls_with_its_id_are_open_at_once(tmp_path):
+    p = _processor(tmp_path)
+    data = SimpleNamespace(type="function", name="pay", input='{"x": 1}', output=None, mcp_data=None)
+    first, second = (SimpleNamespace(span_id=s, span_data=data, error=None) for s in ("s1", "s2"))
+    for span in (first, second):
+        p.on_span_start(span)
+        p.on_function_tool_call_id(span, "c1")
+    p.on_span_end(first)
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+
+
+def test_a_refusal_that_was_not_sealed_can_be_tried_again(tmp_path):
+    p = _processor(tmp_path)
+    paused = _pause(p, "s1")
+    with pytest.raises(Exception):  # noqa: B017 - whatever the digest layer says to a NaN
+        p.emit_refused("pay", {"x": float("nan")}, call_id="c1")
+    assert _parent(p.emit_refused("pay", {"x": 1}, call_id="c1")) == paused
+
+
+def _slots(monkeypatch, **slot_of):
+    """Fix the slots of the ids: ``hash`` differs from run to run."""
+    monkeypatch.setattr(OpenAIAgentsListenerCore, "_slot", lambda self, call_id: slot_of[call_id])
+
+
+def test_two_ids_in_one_slot_leave_the_refusal_alone(tmp_path, monkeypatch):
+    _slots(monkeypatch, c1=0, c2=0)
+    p = _processor(tmp_path)
+    _pause(p, "s1", call_id="c1")
+    assert _parent(p.emit_refused("pay", call_id="c2")) is None  # an id this processor never saw
+    _pause(p, "s2", call_id="c2")
+    assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("c1", "c2")] == [None, None]
+
+
+@pytest.mark.parametrize("again", ["b", "x"])  # the same id, or another one in its slot
+def test_an_approved_call_takes_no_place_from_a_paused_one(tmp_path, monkeypatch, again):
+    _slots(monkeypatch, a=0, b=1, x=1, c=2)
+    p = _processor(tmp_path, max_pending=2)
+    first = _pause(p, "s1", call_id="a")
+    _pause(p, "s2", call_id="b")
+    _pause(p, "s3", call_id=again)  # approved, or another run's: no longer certain
+    third = _pause(p, "s4", call_id="c")
+    assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("a", "c")] == [first, third]
+
+
+def test_a_paused_call_beyond_max_pending_is_forgotten(tmp_path, monkeypatch):
+    _slots(monkeypatch, c1=0, c2=1)
+    p = _processor(tmp_path, max_pending=1)
+    _pause(p, "s1", call_id="c1")
+    second = _pause(p, "s2", call_id="c2")
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+    assert _parent(p.emit_refused("pay", call_id="c2")) == second
+
+
+def test_a_failed_copy_of_a_second_view_is_not_joined(tmp_path):
+    from capsule_evidence.viewer import _row, _second_views
+
+    e = OpenAIAgentsListenerCore(operator="o", developer="d", ledger=tmp_path / "l.jsonl", anchor=False)
+    for surface in ("hooks", "processor"):
+        e.open_call("pay", {}, key=surface, extra={"openai_surface": surface, "openai_span_id": "s1"})
+    hooks, processor = (r.capsule for r in e.results)
+    rows = [_row(hooks, True), _row(processor, True), _row(processor, False)]
+    assert _second_views(rows) == ({1: hooks["capsule_id"]}, [])
+    for key in ("operator", "developer", "action"):  # a span id alone is the producer's word
+        assert _second_views([rows[0], {**rows[1], key: "other"}]) == ({}, [])
+
+
+def test_span_data_without_weak_references_stops_no_run(tmp_path, monkeypatch):
+    from capsule_evidence.adapters import openai_agents_listener
+
+    data = SimpleNamespace(type="function", name="pay")  # takes no weak reference
+    span = SimpleNamespace(span_id="s1", span_data=data, error={"message": "x"})
+    monkeypatch.setattr(openai_agents_listener, "_call_span", lambda: span)
+    h, ctx = _hooks(tmp_path), FakeToolContext()
+    _run(h.on_tool_start(ctx, None, FakeTool()))
+    _run(h.on_tool_end(ctx, None, FakeTool(), "text"))
+    assert _ledger(tmp_path)[1]["disposition"]["verdict_class"] == "errored"
+
+
+def test_the_view_says_both_when_a_refused_call_ran_after_all(tmp_path):
+    import io
+
+    from capsule_evidence.viewer import render_table
+
+    p = _processor(tmp_path)
+    refused = p.emit_refused("pay", call_id="c1").capsule_id
+    for name, key, call_id in (
+        ("pay", "openai_tool_call_id", "c2"),
+        ("other", "openai_tool_call_id", "c1"),
+        ("pay", "adk_function_call_id", "c1"),  # another framework's call
+        ("pay", "openai_tool_call_id", "c1"),
+    ):
+        out = io.StringIO()
+        render_table([r.capsule for r in p.core.results], out=out)
+        assert "the application states that it refused" not in out.getvalue()
+        planned = p.core.open_call(name, {}, key="k", extra={key: call_id})
+        ran = p.core.close_call(
+            name, output="ok", planned_id=p.core.forget("k"), extra={key: call_id})
+    assert planned != ran
+    out = io.StringIO()
+    render_table([r.capsule for r in p.core.results], out=out)
+    assert (f"{refused[:14]}: the application states that it refused the call. A later record with the same "
+            f"call id, {ran[:14]}, says executed applied.") in out.getvalue()
