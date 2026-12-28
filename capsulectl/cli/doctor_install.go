@@ -231,7 +231,7 @@ func pluginInstallCheck(name string) (map[string]any, string) {
 			check["version_check"] = "not checked: development build " + CLIVersion
 		case info.coreVersion() != CLIVersion:
 			check["version_check"] = "mismatch"
-			return check, fmt.Sprintf("capsulectl-%s is built for capsulectl %s, this capsulectl is %s: install the plugin file built for this release, then run capsulectl plugin install ./capsulectl-%s", name, info.coreVersion(), CLIVersion, name)
+			return check, fmt.Sprintf("capsulectl-%s is built for capsulectl %s, this capsulectl is %s: use capsulectl %s with it, or install a build of the plugin for %s if one is published", name, info.coreVersion(), CLIVersion, info.coreVersion(), CLIVersion)
 		default:
 			check["version_check"] = "matches"
 		}

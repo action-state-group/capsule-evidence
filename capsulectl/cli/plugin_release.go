@@ -431,7 +431,7 @@ func downloadRelease(ctx context.Context, req releaseRequest) (releaseDownloads,
 	case pairing.Commit == "" || pairing.Commit != attested:
 		return got, releaseRefused("pairing.json names commit %q and its attestation %q", pairing.Commit, attested)
 	case isReleaseCore() && pairing.Core.Version != CLIVersion && !req.allowMismatch:
-		return got, Hint(ErrConflict, fmt.Sprintf("not installed: %s is built for capsulectl %s but this capsulectl is %s; install the matching release, or pass --allow-version-mismatch", req.tag, pairing.Core.Version, CLIVersion))
+		return got, Hint(ErrConflict, fmt.Sprintf("not installed: %s is built for capsulectl %s but this capsulectl is %s; use capsulectl %s with it, or pass --allow-version-mismatch to install it anyway", req.tag, pairing.Core.Version, CLIVersion, pairing.Core.Version))
 	}
 	current, err := tagCommit(ctx, req.signer.repository, req.tag)
 	if err != nil {

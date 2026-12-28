@@ -6,19 +6,6 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Added (capsulectl): a plugin can declare the `check` verb
-
-A plugin's handshake may carry `"verbs": ["check"]` (`PluginMetadata.Verbs`). When one installed plugin does, `capsulectl check` runs that plugin's `check` and the first screen of `--help` shows it; two are refused by name. ([actionstate#3840](https://github.com/action-state-group/actionstate/issues/3840))
-
-### Changed (capsulectl): `--help` opens with the four verbs; `ask` and `show` are commands
-
-`capsulectl --help` is now one short screen: record, ask, verify and show, each with the command to run first, then the set-up commands. `capsulectl <verb> --help` lists a verb's commands, and `capsulectl help all` lists every command under its group, installed plugins included (what `--help` used to print). `capsulectl ask` and `capsulectl show` are new and take no argument: they list their verb's commands. In the grouped list `bundle` is under Show, `commitment` and `mailbox` under Ask, `cll checkpoint` under Record, and `key`, `profile`, `store`, `plugin` and `doctor` under a new Set up heading. No command is removed or renamed. `ask` and `show` are now core names: a plugin of either name can no longer be installed or run, and must be renamed. A script that looks for a command in the output of `capsulectl --help` should call `capsulectl help all`. ([actionstate#3840](https://github.com/action-state-group/actionstate/issues/3840))
-
-### Added (capsulectl): `capsulectl/bundlecheck`, the import for checking an Evidence Bundle from a program
-
-A Go program that needs only the bundle check no longer has to import `capsulectl/cli`, and with it the command-line program, the database drivers and the signing services. `bundlecheck` exports `DecodeBundleJSON`, `AssessBundleWithKeys`, `PageGateWithKeys`, `ReportRowsShown`, `UnmetClaims`, `SafeError`, `Hint`, `ErrInput`, `ErrBundleInvalid`, `DefaultBundleURL` and the `ExtensionReader` types. `cli` keeps every name it exported, as the same values and types. The check itself moved to `capsulectl/internal/bundlecore`, so there is one copy; `capsulectl verify` prints what it printed before. ([#1382](https://github.com/action-state-group/capsule-evidence/issues/1382))
-It also pins `capsule-evidence/go` v0.16.0.
-
 ### Changed (Python): `build_capsule` refuses a backfill time that does not verify
 
 With `agent-action-capsule` 0.29.0 or newer, `capsule_evidence.builder.build_capsule` raises `InvariantError`, naming the member, for a backfilled record whose `source_asserted_at` or `imported_at` is not an RFC 3339 date-time: a date alone, a space for the `T`, or an `imported_at` without an offset. Before, such a record was sealed and then failed verification. A `source_asserted_at` without an offset is still sealed as the source gave it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
@@ -26,12 +13,6 @@ With `agent-action-capsule` 0.29.0 or newer, `capsule_evidence.builder.build_cap
 ### Changed (Python): each witness line of `status` follows the grade
 
 A witness line says `confirmed` when that witness's receipt covers the latest checkpoint under a key you supplied, as the grade does, and `NOT confirmed` with the reason otherwise. `status` fetches no witness key; `--offline` and `CAPSULE_WITNESS=off` skip only the witness identity read, so the lines `not re-checked` and `valid under its own key only` are gone.
-
-### Changed (capsulectl, breaking): `verify --profile` exits 3, not 1, for a record it could not check
-
-A record signed under an ML-DSA key the profile does not list was reported in `failed` with exit 1, like a changed record. It is now in `could_not_check`, and the command exits 3 when nothing failed. The `check`, `reason` and the "Not checked: …" line are the same. Any real failure beside it still exits 1 under its own line.
-
-Who sees a change: a script that reads exit 1, or `failed`, for such a record now gets exit 3 and `could_not_check`. Logs without ML-DSA signatures are not affected. ([#1349](https://github.com/action-state-group/capsule-evidence/issues/1349))
 
 ### Changed (examples): the tax audit example reads a record by its id
 
@@ -56,6 +37,43 @@ Who sees a change: a script that reads exit 1, or `failed`, for such a record no
 ### Fixed (python): a server ledger that was never created is no longer called corrupt
 
 Sealing to, or reading, a PostgreSQL or MySQL ledger name nobody had created failed with `cannot open the … ledger: CorruptError`. The `OpenError` now says that the database has no ledger of that name that this user can see, and to check the URL and the name or create the ledger once with `SqlLedger.open(url, name)`. A write still creates no ledger. A ledger that lost its tables, metadata or entries still says `CorruptError`, as does a PostgreSQL URL that names several hosts or a service, where the check could reach another server. ([#1394](https://github.com/action-state-group/capsule-evidence/issues/1394))
+
+## capsulectl 0.1.29 — 2026-12-28
+
+For a user of capsulectl 0.1.28: `--help` opens with four verbs, `ask` and `show` are commands, a plugin can add `check`, and `verify --profile` exits 3, not 1, for a record it could not check. The binary now builds on capsule-evidence `go/v0.16.0`; the fixes in go 0.17.0, below, are not in this release, the store fixes of #1414 and #1185 among them.
+
+**If you use plugins:** A plugin built for capsulectl 0.1.28 does not match this release. One that is already installed still runs, with a one-line warning; `plugin install` refuses one unless `--allow-version-mismatch` is given. Update the plugins when their release for 0.1.29 is out.
+
+Also in this release, described under 0.27.0 and go 0.16.0 below:
+
+- `plugin install --release` says what failed, with new exit codes: a failed download of the Sigstore trusted root exits 1, not 8, and a start-up check that times out exits 1, not 2; a plugin now gets 15 seconds to start, not 3 ([#1366](https://github.com/action-state-group/capsule-evidence/pull/1366))
+- `bundle` and `disclose` say why an unlisted ML-DSA signature stops them ([#1362](https://github.com/action-state-group/capsule-evidence/pull/1362))
+- `presentation build` and `list` name a launcher they left out, for a presentation plugin rebuilt on this release ([#1371](https://github.com/action-state-group/capsule-evidence/pull/1371))
+- a step the rules refused says the rules did not allow it, not "Something went wrong on this device", and a failed `verify` gives the line it says as its reason ([#1377](https://github.com/action-state-group/capsule-evidence/pull/1377))
+- `verify` of a bundle with no history reports the signed time "as of" that time, not "since" ([#1378](https://github.com/action-state-group/capsule-evidence/pull/1378))
+- `verify --bundle` on a deal file says what it did not check ([#1403](https://github.com/action-state-group/capsule-evidence/pull/1403))
+- the unused z1 fragment codec is removed from the Go API ([#1390](https://github.com/action-state-group/capsule-evidence/pull/1390))
+- an answer to an older-version request is not recorded as failed ([#1367](https://github.com/action-state-group/capsule-evidence/pull/1367))
+
+### Added (capsulectl): `capsulectl/bundlecheck`, the import for checking an Evidence Bundle from a program
+
+A Go program that needs only the bundle check no longer has to import `capsulectl/cli`, and with it the command-line program, the database drivers and the signing services. `bundlecheck` exports `DecodeBundleJSON`, `AssessBundleWithKeys`, `PageGateWithKeys`, `ReportRowsShown`, `UnmetClaims`, `SafeError`, `Hint`, `ErrInput`, `ErrBundleInvalid`, `DefaultBundleURL` and the `ExtensionReader` types. `cli` keeps every name it exported, as the same values and types. The check itself moved to `capsulectl/internal/bundlecore`, so there is one copy; `capsulectl verify` prints what it printed before. ([#1382](https://github.com/action-state-group/capsule-evidence/issues/1382))
+It also pins `capsule-evidence/go` v0.16.0.
+
+### Changed (capsulectl): `--help` opens with the four verbs; `ask` and `show` are commands
+
+`capsulectl --help` is now one short screen: a first line that says what the tool is for, then record, ask, verify and show, each with the command to run first, then what to set up before you record, ask or show. `capsulectl <verb> --help` lists a verb's commands, and `capsulectl help all` lists every command under its group, installed plugins included (what `--help` used to print). `capsulectl ask` and `capsulectl show` are new and take no argument: they list their verb's commands. In the grouped list `bundle` is under Show, `commitment` and `mailbox` under Ask, `cll checkpoint` under Record, and `key`, `profile`, `store`, `plugin` and `doctor` under a new Set up heading. No command is removed or renamed. `ask` and `show` are now core names: a plugin of either name can no longer be installed or run, and must be renamed. A script that looks for a command in the output of `capsulectl --help` should call `capsulectl help all`. ([actionstate#3840](https://github.com/action-state-group/actionstate/issues/3840))
+
+### Added (capsulectl): a plugin can declare the `check` verb
+
+A plugin's handshake may carry `"verbs": ["check"]` (`PluginMetadata.Verbs`). When one installed plugin does, `capsulectl check` runs that plugin's `check` and the first screen of `--help` shows it; when more than one does, `capsulectl check` is refused and names them. ([actionstate#3840](https://github.com/action-state-group/actionstate/issues/3840))
+A launcher named `capsulectl-check` keeps `capsulectl check` for itself, and a `verbs` member that is not an array of strings refuses the plugin's handshake.
+
+### Changed (capsulectl, breaking): `verify --profile` exits 3, not 1, for a record it could not check
+
+A record signed under an ML-DSA key the profile does not list was reported in `failed` with exit 1, like a changed record. It is now in `could_not_check`, and the command exits 3 when nothing failed. The `check`, `reason` and the "Not checked: …" line are the same. Any real failure beside it still exits 1 under its own line.
+
+Who sees a change: a script that reads exit 1, or `failed`, for such a record now gets exit 3 and `could_not_check`. Logs without ML-DSA signatures are not affected. ([#1349](https://github.com/action-state-group/capsule-evidence/issues/1349))
 
 ## go 0.17.0 — 2026-12-28
 

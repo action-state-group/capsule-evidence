@@ -316,7 +316,7 @@ func TestAPluginsHelpIsThePlugins(t *testing.T) {
 	assert.Contains(t, out, "Core commands run here too; `capsulectl help all` lists them.")
 	assert.Contains(t, out, "  capsulectl deal cll checkpoint cadence\n  capsulectl deal cll checkpoint other\n  capsulectl deal bundle --deal\n")
 	assert.Equal(t, 1, strings.Count(out, "capsulectl deal cll checkpoint cadence"), out)
-	assert.NotContains(t, out, "Seal, store and publish AAC Capsules")
+	assert.NotContains(t, out, "Record what an agent did, ask for evidence")
 	listed := out[strings.Index(out, "Expert:"):strings.Index(out, "Flags:")]
 	assert.Contains(t, listed, "\n  offer ")
 	for _, core := range []string{"publish", "bundle", "cll", "profile", "plugin", "store"} {

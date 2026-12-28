@@ -175,6 +175,7 @@ func TestPluginInstallFirstPartyVersion(t *testing.T) {
 	CLIVersion = "v0.2.0"
 	_, err = invoke(t, "", "plugin", "install", launcherFile(t, "book", "v0.1.9", ""))
 	require.ErrorIs(t, err, ErrConflict)
+	assert.Contains(t, SafeError(err), "use capsulectl v0.1.9 with it, or pass --allow-version-mismatch to install it anyway")
 	out, err = invoke(t, "", "plugin", "install", "--allow-version-mismatch", launcherFile(t, "book", "v0.1.9", ""))
 	require.NoError(t, err, out)
 	assert.Contains(t, installOut(t, out).VersionCheck, "mismatch allowed")
@@ -916,7 +917,7 @@ func TestDispatchWarnsOnAMismatchedFirstPartyPlugin(t *testing.T) {
 	out, err := invoke(t, "", "deal", "list")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "warning:")
-	assert.Contains(t, out, "run: capsulectl plugin install ./capsulectl-deal")
+	assert.Contains(t, out, "to match, use capsulectl v0.1.0 with it")
 	assert.Contains(t, out, "ran deal: list", "the command still runs")
 }
 
@@ -1417,6 +1418,7 @@ func TestDriftWarningAndDoctorCompareCoreVersion(t *testing.T) {
 	check, issue = pluginInstallCheck("deal")
 	assert.Equal(t, "mismatch", check["version_check"])
 	assert.Contains(t, issue, "is built for capsulectl v0.1.9, this capsulectl is v0.2.0")
+	assert.Contains(t, issue, "use capsulectl v0.1.9 with it, or install a build of the plugin for v0.2.0 if one is published")
 }
 
 // A plugin ships from its own release (capsule-cli#326): installing one by

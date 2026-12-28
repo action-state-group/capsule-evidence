@@ -505,7 +505,7 @@ func buildTree(discover bool, extra []*cobra.Command) (*cobra.Command, []string)
 // buildTreeFor is buildTree with the arguments that select which plugins to
 // discover (selectPlugins); nil selects every plugin.
 func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.Command, []string) {
-	root := &cobra.Command{Use: "capsulectl", Short: "Seal, store and publish AAC Capsules using named profiles", Version: CLIVersion, SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{Use: "capsulectl", Short: "Record what an agent did, ask for evidence, verify it and show it", Version: CLIVersion, SilenceUsage: true, SilenceErrors: true}
 	root.SetVersionTemplate("capsulectl {{.Version}} (commit " + CLICommit + ")\n")
 	root.PersistentFlags().String("profile", "", "Named target for commands that operate on a profile")
 	root.SetFlagErrorFunc(flagError)

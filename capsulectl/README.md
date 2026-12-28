@@ -18,7 +18,7 @@ commands, and `capsulectl help all` lists every command, plugins included.
 
 ## Install
 
-**If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install the newest `capsulectl` on its own: take the `capsulectl` that the [actionstate release](https://github.com/action-state-group/actionstate/releases) of your plugins carries, and update both together.
+**If you use actionstate's plugins** (`capsulectl plugin ls` lists them), do not install `capsulectl` from here: run [actionstate's installer](https://github.com/action-state-group/actionstate#install), which installs `capsulectl` and the plugins together.
 
 ```bash
 TAG=$(curl -fsSL "https://api.github.com/repos/action-state-group/capsule-evidence/releases?per_page=100" |

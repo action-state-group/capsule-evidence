@@ -448,7 +448,7 @@ func checkCandidate(r *os.Root, root, staged string, allowMismatch bool) (plugin
 		case allowMismatch:
 			result.VersionCheck = "mismatch allowed: plugin built for " + info.coreVersion() + ", capsulectl " + CLIVersion
 		default:
-			return pluginInstallResult{}, pluginInfo{}, Hint(ErrConflict, fmt.Sprintf("not installed: capsulectl-%s is built for capsulectl %s but this capsulectl is %s; install the matching release, or pass --allow-version-mismatch", name, info.coreVersion(), CLIVersion))
+			return pluginInstallResult{}, pluginInfo{}, Hint(ErrConflict, fmt.Sprintf("not installed: capsulectl-%s is built for capsulectl %s but this capsulectl is %s; use capsulectl %s with it, or pass --allow-version-mismatch to install it anyway", name, info.coreVersion(), CLIVersion, info.coreVersion()))
 		}
 	}
 	before, _ := otherRoots(root)
@@ -686,11 +686,12 @@ func driftWarning(info pluginInfo) string {
 	if info.coreVersion() == "" || !isReleaseCore() || info.coreVersion() == CLIVersion {
 		return ""
 	}
-	advice := "its owner must update it"
+	// Only what can be done today: no plugin build for this release may exist.
+	advice := "to match, use capsulectl " + info.coreVersion() + " with it"
 	if home := os.Getenv("HOME"); home != "" {
 		c, _, _, err := canonicalPath(userPluginRoot(home))
-		if dir, derr := filepath.EvalSymlinks(filepath.Dir(info.path)); err == nil && derr == nil && dir == c {
-			advice = "install the plugin file built for this release, then run: capsulectl plugin install ./capsulectl-" + info.Name
+		if dir, derr := filepath.EvalSymlinks(filepath.Dir(info.path)); err == nil && derr == nil && dir != c {
+			advice += ", or ask the plugin's owner for a build for " + CLIVersion
 		}
 	}
 	return fmt.Sprintf("capsulectl: warning: %s is built for capsulectl %s, this capsulectl is %s; %s", info.path, FirstNonEmpty(info.coreVersion(), "unversioned"), CLIVersion, advice)
