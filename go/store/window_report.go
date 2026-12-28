@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"slices"
 	"strings"
@@ -50,9 +51,18 @@ func (b *Book) RecordWindowChain(ctx context.Context, chain WindowChain, opts Ve
 	if len(findings) > 0 {
 		return Record{}, fmt.Errorf("%w: the window chain does not verify: %s", ErrInvalid, joinFindings(findings))
 	}
-	payload, err := canonicalJSON(chain)
+	encoded, err := json.Marshal(chain)
 	if err != nil {
 		return Record{}, err
+	}
+	// Strict: a carried receipt with a lone surrogate escape would be sealed
+	// as U+FFFD, and one with a repeated member name with its last value only.
+	if !jsontext.Value(encoded).IsValid() {
+		return Record{}, fmt.Errorf("%w: the window chain is not I-JSON: a repeated member name or a lone surrogate", ErrInvalid)
+	}
+	payload, err := canonicalStrictJSON(encoded)
+	if err != nil {
+		return Record{}, fmt.Errorf("%w: the window chain: %v", ErrInvalid, err)
 	}
 	statement := WindowChainStatement{
 		RecordVersion: WindowChainRecordVersion, Base: chain.Base, Period: chain.Period,
