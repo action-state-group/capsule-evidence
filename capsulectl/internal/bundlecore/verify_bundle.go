@@ -379,9 +379,9 @@ func assessBundle(value map[string]interface{}, result aacbundle.VerificationRes
 		claim aacbundle.ClaimResult
 	}{
 		{"graph_closure", result.GraphClosure},
+		{"checkpoint", signedCheckpoint},
 		{"interval_coverage", result.IntervalCoverage},
 		{"per_record_membership", result.PerRecordMembership},
-		{"checkpoint", signedCheckpoint},
 		{"producer_signatures", signatures},
 		{"witnesses", witnesses},
 	} {

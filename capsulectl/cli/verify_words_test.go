@@ -19,7 +19,7 @@ func TestAnEarlierFormPassIsNamedNotIndependentlyVerified(t *testing.T) {
 	result, err := verifyBundleOutput(t, path)
 	require.NoError(t, err)
 	assert.Equal(t, "VALID", result["verdict"])
-	assert.Equal(t, []any{"interval_coverage", "per_record_membership", "checkpoint"}, result["not_independently_verified"])
+	assert.Equal(t, []any{"checkpoint", "interval_coverage", "per_record_membership"}, result["not_independently_verified"])
 
 	// With nothing resting on the earlier form there is no such member.
 	value := readBundle(t, path)

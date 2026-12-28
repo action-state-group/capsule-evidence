@@ -128,9 +128,9 @@
     ]
   },
   "not_independently_verified": [
+    "checkpoint",
     "interval_coverage",
-    "per_record_membership",
-    "checkpoint"
+    "per_record_membership"
   ],
   "not_read": [
     {
