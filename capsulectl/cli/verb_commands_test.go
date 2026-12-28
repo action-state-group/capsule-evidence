@@ -23,6 +23,15 @@ func verbCommandNames(t *testing.T, verb string) []string {
 	return names
 }
 
+func verbLine(verb string) string {
+	for _, v := range verbs {
+		if v.id == verb {
+			return v.line
+		}
+	}
+	return ""
+}
+
 // The first screen shows the verbs before anything else, names a command to
 // start with for each, and stays short with every company plugin installed.
 func TestTheFirstScreenShowsTheVerbs(t *testing.T) {
@@ -58,6 +67,7 @@ func TestAskAndShowListTheirVerb(t *testing.T) {
 		help, err := invoke(t, "", verb, "--help")
 		require.NoError(t, err)
 		assert.Equal(t, help, bare)
+		assert.True(t, strings.HasPrefix(bare, verbLine(verb)+". These commands do that:\n"), bare)
 		for _, name := range verbCommandNames(t, verb) {
 			assert.Contains(t, bare, "\n  "+name+" ")
 		}
@@ -72,6 +82,7 @@ func TestRecordAndVerifyHelpListTheirVerb(t *testing.T) {
 	for _, verb := range []string{groupRecord, groupVerify} {
 		out, err := invoke(t, "", verb, "--help")
 		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(out, verbLine(verb)+". These commands do that:\n"), out)
 		for _, name := range verbCommandNames(t, verb) {
 			assert.Contains(t, out, "\n  "+name+" ")
 		}

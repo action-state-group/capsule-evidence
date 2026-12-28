@@ -10,31 +10,34 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// verbOnly marks a command that only names its verb.
+const verbOnly = "capsulectl-verb"
+
 // helpAll is the `help` argument that lists every command.
 const helpAll = "all"
 
 // verbs is the first screen: each verb, what it is for, and the command a
 // newcomer runs first. `check` is not here: it is a plugin's verb.
-var verbs = []struct{ id, say, first string }{
-	{groupRecord, "what was done", "publish"},
-	{groupAsk, "for evidence, or answer a request", "request"},
-	{groupVerify, "what you get", "verify"},
-	{groupShow, "a record", "bundle"},
+var verbs = []struct{ id, line, say, first string }{
+	{groupRecord, "Record what was done", "what was done", "publish"},
+	{groupAsk, "Ask for evidence, or answer a request", "for evidence, or answer a request", "request"},
+	{groupVerify, "Verify what you get", "what you get", "verify"},
+	{groupShow, "Show a record", "a record", "bundle"},
 }
 
 func askCommand() *cobra.Command {
-	return verbCommand(groupAsk, "Ask for evidence or answer a request: list the commands that do")
+	return verbCommand(groupAsk, "Ask for evidence, or answer a request")
 }
 
 func showCommand() *cobra.Command {
-	return verbCommand(groupShow, "Show a record: list the commands that do")
+	return verbCommand(groupShow, "Show a record")
 }
 
 // verbCommand names a verb that has no command of its own. It takes no
 // argument, changes nothing and prints its help, which lists the verb's
 // commands.
 func verbCommand(verb, short string) *cobra.Command {
-	return &cobra.Command{Use: verb, Short: short, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
+	return &cobra.Command{Use: verb, Short: short, Annotations: map[string]string{verbOnly: "true"}, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
 		return c.Help()
 	}}
 }
@@ -64,10 +67,10 @@ func verbPaths(root *cobra.Command, verb string) []*cobra.Command {
 	return found
 }
 
-// verbList is one line for each command of verb.
-func verbList(root *cobra.Command, verb string) string {
+// verbList is line, the verb's own, then one line for each of its commands.
+func verbList(root *cobra.Command, verb, line string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Commands to %s:\n", verb)
+	fmt.Fprintf(&b, "%s. These commands do that:\n", line)
 	for _, c := range verbPaths(root, verb) {
 		fmt.Fprintf(&b, "\n  %-22s %s", strings.TrimPrefix(c.CommandPath(), root.Name()+" "), c.Short)
 	}
@@ -102,7 +105,12 @@ Flags:
 func showVerbsFirst(root *cobra.Command) {
 	for _, v := range verbs {
 		if c, _, err := root.Find([]string{v.id}); err == nil && c != root {
-			c.Long = strings.TrimSpace(cmp.Or(c.Long, c.Short)) + "\n\n" + verbList(root, v.id)
+			// `ask` and `show` have nothing of their own to add after the list.
+			own := c.Long
+			if c.Annotations[verbOnly] == "" {
+				own = cmp.Or(own, c.Short)
+			}
+			c.Long = strings.TrimSpace(verbList(root, v.id, v.line) + "\n\n" + own)
 		}
 	}
 	full := root.HelpFunc()

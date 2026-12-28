@@ -7,7 +7,7 @@ order, in one shell, in an empty directory.
 ## The four verbs
 
 `capsulectl --help` shows these four. `capsulectl <verb> --help` lists a verb's
-commands, and `capsulectl help all` lists everything else, plugins included.
+commands, and `capsulectl help all` lists every command, plugins included.
 
 | Verb | Commands |
 |---|---|

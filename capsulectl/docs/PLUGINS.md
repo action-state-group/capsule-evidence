@@ -452,9 +452,10 @@ switch to the new path with their next release.
 
 ## Help groups
 
-`capsulectl --help` groups commands under the five verbs the skills teach, in
-the order Check, Record, Ask, Verify, Show, then Expert for every other command;
-nothing is hidden and a heading with no command is left out. A discovered
+`capsulectl --help` shows only the first screen: the four verbs and the set-up
+commands. `capsulectl help all` groups every command in the order Check, Record,
+Ask, Verify, Show, Set up, then Expert for every other command; nothing is
+hidden there and a heading with no command is left out. A discovered
 plugin's top-level entry is always under Expert. Its own subcommands are the
 launcher's: `capsulectl <name> --help` is passed to the launcher like any other
 argument, so the plugin prints that help itself, and the handshake's
@@ -462,7 +463,7 @@ argument, so the plugin prints that help itself, and the handshake's
 
 A Go plugin built on `cli.NewPluginCommand` groups its subcommands the same way
 by setting Cobra's own `GroupID` field on each one to `check`, `record`, `ask`,
-`verify`, `show` or `expert`; it does not call `AddGroup`. `NewPluginCommand`
+`verify`, `show`, `setup` or `expert`; it does not call `AddGroup`. `NewPluginCommand`
 adds the headings that have a visible member, in that order. A subcommand's
 group is decided in this order: a parent on which the plugin called `AddGroup`
 itself, before passing it in, is left exactly as the plugin set it; otherwise
