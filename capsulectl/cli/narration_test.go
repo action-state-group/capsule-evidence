@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -788,4 +789,56 @@ func TestNarrationAndErrorObjectLeaveHintsUnescaped(t *testing.T) {
 	exitTo(&stdout, &stderr, &cobra.Command{Use: "x"}, InputError(hint), "capsulectl")
 	assert.Contains(t, stdout.String(), "<64-hex key>")
 	assert.Contains(t, stderr.String(), "<64-hex key>")
+}
+
+// At a terminal a failure is its one line; a pipe or a file gets the error
+// object as before, and the exit code is the same (#1471).
+func TestATerminalGetsTheErrorLineOnly(t *testing.T) {
+	was := stdoutIsTerminal
+	t.Cleanup(func() { stdoutIsTerminal = was })
+	run := func(terminal bool) (int, string, string) {
+		stdoutIsTerminal = func(io.Writer) bool { return terminal }
+		f, err := os.CreateTemp(t.TempDir(), "stdout")
+		require.NoError(t, err)
+		defer f.Close()
+		root := &cobra.Command{Use: "capsulectl", SilenceErrors: true, SilenceUsage: true}
+		root.AddCommand(&cobra.Command{Use: "x", RunE: func(*cobra.Command, []string) error { return InputError("no such thing") }})
+		root.SetArgs([]string{"x"})
+		var stderr bytes.Buffer
+		code := runTo(t.Context(), root, "capsulectl", f, &stderr)
+		out, err := os.ReadFile(f.Name())
+		require.NoError(t, err)
+		return code, string(out), stderr.String()
+	}
+	pipeCode, piped, pipeErr := run(false)
+	code, printed, line := run(true)
+	assert.Equal(t, pipeCode, code)
+	assert.Contains(t, piped, `"error_class"`)
+	assert.Empty(t, printed)
+	assert.Equal(t, pipeErr, line)
+	assert.Contains(t, line, "capsulectl: no such thing")
+}
+
+// A result a command already printed is still written when it then fails, at
+// a terminal too.
+func TestATerminalStillGetsAPrintedResult(t *testing.T) {
+	was := stdoutIsTerminal
+	t.Cleanup(func() { stdoutIsTerminal = was })
+	stdoutIsTerminal = func(io.Writer) bool { return true }
+	f, err := os.CreateTemp(t.TempDir(), "stdout")
+	require.NoError(t, err)
+	defer f.Close()
+	root := &cobra.Command{Use: "capsulectl", SilenceErrors: true, SilenceUsage: true}
+	root.AddCommand(&cobra.Command{Use: "x", RunE: func(c *cobra.Command, _ []string) error {
+		if err := Output(c, map[string]any{"a": 1}); err != nil {
+			return err
+		}
+		return InputError("no such thing")
+	}})
+	root.SetArgs([]string{"x"})
+	var stderr bytes.Buffer
+	runTo(t.Context(), root, "capsulectl", f, &stderr)
+	out, err := os.ReadFile(f.Name())
+	require.NoError(t, err)
+	assert.Contains(t, string(out), `"a":1`)
 }

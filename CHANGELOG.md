@@ -6,6 +6,16 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## capsulectl 0.1.30 — 2026-12-28
+
+For a user of capsulectl 0.1.29: a log `capsulectl` keeps itself (`--log cll`) is now checkpointed in the draft -04 claims form (read that entry before updating a log that an older reader checks), and the way from the first screen to a first record is shorter.
+
+### Changed (capsulectl): the way from the first screen to a first record (#1471)
+
+- `profile create --interactive` with no `--type` and no `--mysql-*` flag now makes a local directory (`jsonl`) profile and asks for no database. It asks who keeps the log when a log ID is given, and Ctrl-C ends it.
+- `profile create --help` describes the command, shows a first record as typed, lists the `--type` values and says what each flag sets; the first screen points to it.
+- A failed command at a terminal prints its one line and no JSON error object. A program that reads stdout through a pipe or a file gets the object as before.
+
 ### Changed (capsulectl): `--log cll` signs checkpoints in the draft -04 claims form
 
 A log `capsulectl` keeps itself now gets its checkpoints in the claims form of `draft-mih-scitt-checkpointed-local-log-04`, also when it already holds draft -01 ones; its leaves stay as they are, and nothing already signed changes. A reader built on a `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 reads the new checkpoint as `malformed`, and `capsulectl` 0.1.18 and older call such a file invalid: update it. Do not move such a log back to an earlier `capsulectl`, which signs -01 after -04. ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356))
