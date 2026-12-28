@@ -119,6 +119,7 @@ since a busy computer can be the cause.
 | `core_version` | no      | Free text. The capsulectl release a plugin that embeds the core's code was built against, which the version check below compares. A plugin without it is not checked, and its `version` is never read as one. |
 | `plugin_api`  | yes      | Must be exactly `"cli-plugin/v1"`. Any other value (including a newer or older version string) is a handshake failure -- there is no negotiation. |
 | `subcommands` | no       | Free text list, shown in the command's `--help` as a hint; `capsulectl` does not parse or validate it. |
+| `verbs`       | no       | The verbs the plugin adds to the core's: `["check"]` (see [A plugin's verb](#a-plugins-verb)). A plugin built on the host package sets `PluginMetadata.Verbs`. |
 | `history_checkers` | no  | The History card tokens the plugin checks for `verify --history`: `[{"token": "standard_history/1"}]` (see [History checkers](#history-checkers)). An older capsulectl ignores it. A plugin built on the host package sets `PluginMetadata.HistoryCheckers`. |
 | `wording`     | no       | The plugin's own built-in wording pack, an `aac.wording-pack/v0` object in the core's locale that holds no key of the core's pack. `profile update --wording` and `doctor` read it for a profile whose log the plugin keeps (see below); discovery and dispatch ignore it. A plugin built on the host package gets it from `cli.RegisterWording`. |
 | `ledger_offline` | no    | A boolean. `true` is the plugin's own word that it never reads or writes a profile's log: it works only on the files it is given. Only the exact name `ledger_offline`, given once, counts; a repeated or differently cased member is no declaration. Without it (absent, `null` or `false`) a plugin is refused on a read-only ledger profile, before it runs. The core does not check the declaration: the refusal stops a mistaken command, not a hostile plugin. Any other value type is a handshake failure. An older capsulectl ignores it. A plugin built on the host package sets `PluginMetadata.LedgerOffline`. |
@@ -450,11 +451,26 @@ moved to this repository require the same package under the old module path,
 the last one published there; they keep building against that release and
 switch to the new path with their next release.
 
+## A plugin's verb
+
+A plugin with a `check` subcommand may declare `"verbs": ["check"]` in its
+handshake (`PluginMetadata.Verbs`). When exactly one installed plugin does,
+`capsulectl check ARGS` runs that plugin's `check ARGS`, and the first screen
+of `--help` lists `check` and names the plugin. When more than one declares it,
+`capsulectl check` is refused and names both. A plugin whose launcher is named
+`capsulectl-check` still answers `capsulectl check` itself; another plugin's
+declaration does not take it. The member is read by its exact name: repeated,
+differently cased, or not an array of strings refuses the handshake. A value
+the core does not know is ignored, and no plugin can claim `record`, `ask`,
+`verify` or `show`. An older `capsulectl` ignores the member.
+
 ## Help groups
 
-`capsulectl --help` shows only the first screen: the four verbs and the set-up
-commands. `capsulectl help all` groups every command in the order Check (a plugin's
-verb), Record, Ask, Verify, Show, Set up, then Expert for every other command; nothing is
+`capsulectl --help` shows only the first screen: the verbs (`check` among them
+when a plugin declares it, see [A plugin's verb](#a-plugins-verb)) and the set-up
+commands. `capsulectl help all` groups every command in the order Check (a
+plugin's verb), Record, Ask, Verify, Show, Set up, then Expert for every other
+command; nothing is
 hidden there and a heading with no command is left out. A discovered
 plugin's top-level entry is always under Expert. Its own subcommands are the
 launcher's: `capsulectl <name> --help` is passed to the launcher like any other

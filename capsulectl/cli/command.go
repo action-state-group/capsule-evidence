@@ -905,7 +905,7 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 		managing = os.Args[1:]
 	}
 	if discover && !isPluginManagement(root, managing) {
-		addPluginCommands(root, selectPlugins(root, args))
+		addCheckVerb(root, addPluginCommands(root, selectPlugins(root, args)))
 	}
 	root.AddCommand(coreRequestCommand(), coreRespondCommand())
 	replaceCommands(root, extra)
