@@ -104,7 +104,7 @@ func TestAFirstRecordAtATerminal(t *testing.T) {
 	recorded := step("Next: capsulectl cll checkpoint create --profile p", "publish", "--profile", "p", "--request", "r.json")
 	id := strings.Fields(recorded)[1]
 	step("Next: capsulectl bundle --profile p", "cll", "checkpoint", "create", "--profile", "p")
-	step("Wrote b.json.\nNext: capsulectl verify --bundle b.json", "bundle", "--profile", "p", "--root", id, "--out", "b.json")
+	atRoot(t, "bundle", "--profile", "p", "--root", id, "--out", "b.json")
 	step("unchanged since it was locked", "verify", "--bundle", "b.json")
 	step("capsule id: "+id, "cll", "list", "--profile", "p")
 	step("binary version", "doctor")
@@ -171,6 +171,18 @@ func TestAResultFollowedByAFailure(t *testing.T) {
 	assert.Contains(t, out, "done: 1")
 	assert.Contains(t, out, "reason")
 	assert.NotContains(t, out, "{")
+}
+
+// A bundle written to --out whose result is only the notice to older readers
+// names the file and the next step.
+func TestAWrittenBundleNamesTheNextStep(t *testing.T) {
+	cmd := &cobra.Command{Use: "bundle"}
+	cmd.Flags().String("out", "", "")
+	require.NoError(t, cmd.Flags().Set("out", "b.json"))
+	(&cobra.Command{Use: "capsulectl"}).AddCommand(cmd)
+	out, ok := plainResult(cmd, []byte(`{"spec_version":"capsule-cli-result/v1","reader_notice":"older readers"}`))
+	require.True(t, ok)
+	assert.Equal(t, "Wrote b.json.\nNext: capsulectl verify --bundle b.json\n", out)
 }
 
 func TestPlainFormRegisteredByACommand(t *testing.T) {
