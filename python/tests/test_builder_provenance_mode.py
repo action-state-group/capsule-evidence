@@ -261,7 +261,11 @@ def test_a_source_time_is_sealed_as_the_source_gave_it(value):
 
 def test_laundering_shape_is_gating_error():
     pm = _backfilled(source_asserted_at="2026-09-22T00:00:00Z", imported_at="2026-09-22T00:00:00Z")
-    c = emit(**_BASE, provenance_mode=pm)
+    with pytest.raises(InvariantError, match="provenance_time_laundering_shape"):
+        emit(**_BASE, provenance_mode=pm)
+    c = emit(**_BASE, provenance_mode=_backfilled(source_asserted_at="2026-09-21T00:00:00Z", imported_at="2026-09-22T00:00:00Z"))
+    c["provenance_mode"]["source_asserted_at"] = "2026-09-22T00:00:00Z"
+    c["capsule_id"] = compute_capsule_id(c)
     r = verify(c)
     assert not r.ok
     f = next(f for f in r.findings if f.code == "provenance_time_laundering_shape")
