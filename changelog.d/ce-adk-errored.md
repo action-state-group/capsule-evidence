@@ -1,0 +1,3 @@
+### Fixed (python): an ADK tool call that raised is recorded as `errored`
+
+`ADKCapsuleEmitter.emit_errored` sealed a tool that raised as `executed` with no effect, so the record read like a successful call. It now seals `errored` with an effect of status `failed`: the effect declared for the tool, or else one typed by the tool's name. Records already sealed keep the old form: an `executed` ADK record with no effect may be of a tool that raised, and by itself it does not show which. The page's `on_tool_error_callback` example is corrected too: it returned a value, which made ADK treat the failure as recovered, and it also recorded tool names the model had made up. ([#1447](https://github.com/action-state-group/capsule-evidence/issues/1447))

@@ -321,15 +321,24 @@ def test_guard_blocks_and_seals_when_predicate_false(tmp_path):
 # emit_errored — Path 1 can't otherwise see a raised tool
 # --------------------------------------------------------------------------
 
-def test_emit_errored_seals_executed_with_error_and_no_effect(tmp_path):
-    e = _emitter(tmp_path, effects={"write_order": {"type": "write_order", "status": "dispatched"}})
+@pytest.mark.parametrize(
+    "declared, effect_type",
+    [
+        ({"write_order": {"type": "purchase", "status": "confirmed", "external_ref": "po-1"}}, "purchase"),
+        ({}, "write_order"),
+    ],
+)
+def test_emit_errored_seals_errored_with_a_failed_effect(tmp_path, declared, effect_type):
+    e = _emitter(tmp_path, effects=declared)
     e.emit_errored(_FakeTool("write_order"), {"total": 12}, ValueError("boom"), _FakeToolContext())
     cap = e.last.capsule
-    assert cap["disposition"]["verdict_class"] == "executed"
+    assert cap["disposition"]["verdict_class"] == "errored"
+    assert cap["action_type"] == "decide"
+    assert (cap["effect"]["type"], cap["effect"]["status"]) == (effect_type, "failed")
+    assert cap["effect"].get("external_ref") == ("po-1" if declared else None)
+    assert cap["assurance"]["effect_mode"] == "dispatched_unconfirmed"
     # output is committed by digest, not stored raw — assert the digest of the error output
     assert _input_digest({"error": "boom"}) in json.dumps(cap)
-    # a raise must NOT claim the effect dispatched (may/did hygiene)
-    assert not cap.get("effect")
     assert verify(cap).ok
 
 

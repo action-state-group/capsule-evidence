@@ -49,7 +49,8 @@ enforcement-neutral. When *your* gate blocks a tool, call :meth:`emit_blocked` /
 **Errors are opt-in, not inferred.** ADK's ``after_tool_callback`` fires only after
 a tool *returns*, so a tool that raises produces no capsule on Path 1; call
 :meth:`emit_errored` from your own ``except`` block to seal the failed attempt. On
-Path 2 an error-shaped ``function_response`` is sealed like any other output.
+Path 2 an error-shaped ``function_response`` is sealed like any other output, as
+``executed``: the event does not say whether the tool raised or returned that value.
 
 **Observation mode is stamped on every capsule** (per the profile's
 `observation_mode` compute-attestation member): the callback path and the
@@ -615,19 +616,27 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
     ):
         """Record a tool call that ran and raised — Path 1 can't see this otherwise.
 
-        Verdict stays ``executed`` (the attempt happened); the exception is recorded
-        as the output. No effect is asserted even for a tool with a declared effect: a
-        raise means the world-effect did not demonstrably dispatch, so claiming one
-        would be exactly the may/did confusion the capsule exists to prevent.
+        The verdict is ``errored`` (the tool ran and threw), with an effect of status
+        ``failed``: the tool's declared effect, or else one typed by the tool's name.
+        The effect is part of the record because a tool that raised may already have
+        done part of its work. The exception is recorded as the output, by digest.
+
+        Call it only for a tool that ran. ADK also calls ``on_tool_error_callback``
+        for a tool name the model made up, for a confirmation check that raised and
+        for a cancelled call; ``docs/adapters/adk.md`` shows how to leave the first out.
 
         On success the call's ``function_call_id`` (when present on *tool_context*)
         is marked sealed — so if ADK also surfaces the failure as an error-shaped
         ``function_response`` on the event stream, the tap does not double-seal it.
         """
+        name = _tool_name(tool)
         result = self.emit_capsule(
-            _tool_name(tool),
+            name,
             tool_input=args,
             tool_output={"error": str(error)},
+            verdict="errored",
+            action_type="decide",  # as this tool's other outcomes
+            effect={"type": name, **self._effects.get(name, {}), "status": "failed"},
             runtime="adk",
             extra_compute={**_compute_from_context(tool_context),
                            "observation_mode": "in_path"},

@@ -29,9 +29,9 @@ an outside party a reference to check those ids against.
    in the record, not just your logs. A tool that raises never reaches the after-callback; wire ADK's
    `on_tool_error_callback` to `emit_errored` and return `None` from it (a
    recovery dict makes ADK run the after-callback too, and you get a second record
-   for the same attempt) — the record it seals carries verdict `executed`, the
-   error as output and no effect: it says the attempt raised, not that nothing
-   happened.
+   for the same attempt) — the record it seals carries verdict `errored`, the
+   error as output and an effect with status `failed`: the tool ran and threw,
+   and may have done part of its work.
 2. **Each record is addressed by the digest of its own canonical content, and
    signed.** The digest is self-consistency: anyone holding the file recomputes
    it, so a changed field changes the id and the link from the outcome to its
@@ -72,7 +72,7 @@ You'll watch it seal `executed` for a read-only `get_price` with no effect
 asserted, `executed` with `effect: dispatched` for a `write_order` whose effect
 you declared once at construction, `blocked` for the order the guard refused
 (and the `{'error': 'blocked by …'}` ADK receives instead of running it),
-`executed` with the error as recorded output for the raise, and two
+`errored` with `effect: failed` for the raise, and two
 `event_stream` records paired by function-call id despite the responses
 arriving in the wrong order. Every record `VALID` under the offline composed check (digest recompute and producer signature), then a
 fail-closed `capsule-evidence evidence` render. The demo seals to a throwaway
@@ -284,9 +284,20 @@ recovery dict, ADK treats the call as succeeded and the after-callback would
 seal a second, `executed` record for the same attempt:
 
 ```python
-on_error = lambda tool, args, tool_context, error: emitter.emit_errored(tool, args, error, tool_context)
+my_tools = {"write_order", "get_price"}  # the names of the tools you gave the agent
+
+def on_error(tool, args, tool_context, error):
+    if tool.name in my_tools:
+        emitter.emit_errored(tool, args, error, tool_context)
+    return None
 # LlmAgent(..., after_tool_callback=emitter.after_tool_callback, on_tool_error_callback=on_error)
 ```
+
+ADK also calls this callback when the tool did not run. The name check leaves out a
+tool name the model made up. Two cases remain: a confirmation check that raised
+before the tool, and a call cancelled before or during it. If you use confirmations,
+or need the record to say only what the tool itself did, seal from an `except` inside
+the tool instead.
 
 Or seal the failed attempt from your own `except` block:
 
@@ -301,14 +312,17 @@ def call_and_seal():
         raise
 ```
 
-The capsule is `executed` (the attempt happened) with the exception recorded as
-output, and **no effect** — a raise must not claim a consequential effect dispatched.
+The capsule is `errored` (the tool ran and threw) with the exception recorded as
+output, and an effect with status `failed`: the one you declared for the tool, or
+else one typed by the tool's name. A tool that raised may have done part of its work.
 On the event-stream path, an error-shaped `function_response` is sealed like any
-other output automatically.
+other output, as `executed`: the event does not say whether the tool raised or
+returned that value. Wire `on_tool_error_callback` to get an `errored` record.
 
 Wire neither `on_tool_error_callback` nor an `except` and a raise leaves no
-record. An errored capsule still carries verdict `executed` (the attempt is
-real); an auditor distinguishes it by the error-shaped output, not by the verdict.
+record. capsule-evidence 0.27.0 and earlier sealed the raise as `executed` with no
+effect. Such a record holds only the digest of its output, so by itself it does not
+show whether the tool raised.
 
 ## Emit-error policy
 
