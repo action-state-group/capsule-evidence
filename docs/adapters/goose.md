@@ -110,9 +110,13 @@ recovered by enumeration.
   a confirmed effect is a second record you seal from where you can see it.
 - **No model in the record unless you pass it.** The extension sees the tool
   boundary, not the model Goose is running; `model=` is explicit.
-- **A tool that raises leaves no record here.** The decorator re-raises the
-  exception unchanged and seals nothing for that call; catch at the call site
-  and `emit_capsule(..., verdict=...)` if you want the failure on the record.
+- **A tool that raises is recorded as `errored`, with effect `dispatched`.** The call went
+  out; whether it took effect is not known. The output is the exception's type only, since its
+  message can hold input values, and the caller gets the same exception. A cancelled async
+  call is recorded the same way. The adapter sees an exception and no report of the
+  tool's own, so it never writes `failed`. A call whose arguments do not fit the tool
+  never reaches it and leaves no record. When the record cannot be sealed, you get a warning
+  and the tool's own exception.
 - **It records; it never changes the call.** The decorator returns what the
   tool returned and re-raises what it raised. Deny belongs to your gate layer.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;

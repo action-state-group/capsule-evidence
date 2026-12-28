@@ -105,14 +105,13 @@ No MCP SDK dependency required — the wrapper works with any callable.
 """
 from __future__ import annotations
 
+import asyncio
 import functools
 import inspect
-import logging
 import os
 import platform
 import socket
 import uuid
-import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Callable
@@ -123,9 +122,7 @@ from ..connector import BoundaryClass, Classification, ConnectorEvent, classify_
 from ..core import EmitResult
 from ..gate import GateBlockedError, GateResult, run_gate, warn_not_sealed
 from ..surface import received
-from ._base import CapsuleEmitterBase, copy_input
-
-_log = logging.getLogger(__name__)
+from ._base import CapsuleEmitterBase, copy_input, reached_tool
 
 __all__ = ["MCPCapsuleEmitter"]
 
@@ -569,8 +566,9 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 run before the tool on its named arguments, defaults filled in
                 and the members of a ``**`` parameter by name, with ``None`` as
                 the output.
-                All pass → the tool runs and the call is sealed as ``executed``
-                with ``gate_checks`` in ``compute_attestation``.
+                All pass → the tool runs and the call is sealed as ``executed``,
+                or as ``errored`` when the tool raised or was cancelled, with
+                ``gate_checks`` in ``compute_attestation``.
                 One fails or raises → the tool is not called.  The refusal is
                 sealed (``verdict="blocked"``, ``decision="reject"``, effect
                 ``planned``), *on_block* is called, and
@@ -643,9 +641,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 except (FloatInDigestError, UnsafeIntegerError):
                     raise  # producer error: propagate at emission time, don't suppress
                 except Exception as exc:
-                    msg = f"capsule-evidence: failed to seal capsule for '{action_name}': {exc}"
-                    warnings.warn(msg, RuntimeWarning, stacklevel=4)
-                    _log.warning(msg, exc_info=exc)
+                    warn_not_sealed(action_name, exc)
 
             def _seal_checked(
                 args: tuple, kwargs: dict, output: Any, gate_result: GateResult, submitted: Any
@@ -699,11 +695,33 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 else:
                     _seal_checked(args, kwargs, output, gate_result, submitted)
 
+            def _record_raised(
+                args: tuple, kwargs: dict, exc: BaseException, gate_result: GateResult | None, submitted: Any
+            ) -> None:
+                if _skip_reads or not reached_tool(fn, args, kwargs, exc):
+                    return
+                try:
+                    emit = _build_emit_args(args, kwargs, None, submitted)
+                except Exception as sealing_error:  # noqa: BLE001 - the tool's exception comes first
+                    warn_not_sealed(_action, sealing_error)
+                    return
+                if gate_result is not None:
+                    emit["decision"] = "accept"
+                    emit["extra_compute"] = {
+                        **(emit["extra_compute"] or {}),
+                        "gate_checks": gate_result.to_gate_checks(),
+                    }
+                self.seal_raised(_action, exc, effect_type=_effect_type, **emit)
+
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
                     gate_result, submitted = _before(args, kwargs)
-                    output = await fn(*args, **kwargs)
+                    try:
+                        output = await fn(*args, **kwargs)
+                    except (Exception, asyncio.CancelledError) as exc:
+                        _record_raised(args, kwargs, exc, gate_result, submitted)
+                        raise
                     _record(args, kwargs, output, gate_result, submitted)
                     return output
 
@@ -712,7 +730,11 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
             @functools.wraps(fn)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
                 gate_result, submitted = _before(args, kwargs)
-                output = fn(*args, **kwargs)
+                try:
+                    output = fn(*args, **kwargs)
+                except Exception as exc:
+                    _record_raised(args, kwargs, exc, gate_result, submitted)
+                    raise
                 _record(args, kwargs, output, gate_result, submitted)
                 return output
 
