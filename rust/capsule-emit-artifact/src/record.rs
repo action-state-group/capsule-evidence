@@ -3,7 +3,7 @@
 //! codec, byte-compatible with the Go, TypeScript and Python stores.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -239,58 +239,10 @@ pub(crate) fn sha256_hex(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }
 
-/// Reports whether any object in `data`, well-formed JSON, repeats a key;
-/// serde_json and the AAC decoder both keep the last duplicate, while the Go and
-/// TypeScript decoders reject. It walks the text with its own stack, so depth
-/// needs no serde_json feature (`unbounded_depth` would reach every consumer).
-fn has_duplicate_key(data: &[u8]) -> std::result::Result<bool, String> {
-    // One entry per open container: an object's keys so far, or None.
-    let mut open: Vec<Option<HashSet<String>>> = Vec::new();
-    let mut at = 0;
-    while at < data.len() {
-        match data[at] {
-            b'{' => open.push(Some(HashSet::new())),
-            b'[' => open.push(None),
-            b'}' | b']' => {
-                open.pop();
-            }
-            b'"' => {
-                let start = at;
-                at += 1;
-                while data[at] != b'"' {
-                    at += if data[at] == b'\\' { 2 } else { 1 };
-                }
-                // Only a key is followed by a colon.
-                let next = data[at + 1..].iter().find(|b| !b.is_ascii_whitespace());
-                if next == Some(&b':') {
-                    // Compared as decoded, so an escape hides no repeat.
-                    let key: String =
-                        serde_json::from_slice(&data[start..=at]).map_err(|e| e.to_string())?;
-                    if let Some(Some(keys)) = open.last_mut() {
-                        if !keys.insert(key) {
-                            return Ok(true);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-        at += 1;
-    }
-    Ok(false)
-}
-
 /// Decodes strict JSON: UTF-8, no duplicate keys, no trailing data, as the Go
 /// and TypeScript decoders require. Numbers keep their source text.
 pub fn decode_strict_json(data: &[u8]) -> std::result::Result<Value, String> {
-    // First, the decoder that bounds nesting at 128 levels and accepts only
-    // well-formed JSON, which the duplicate check relies on.
-    let value =
-        agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())?;
-    if has_duplicate_key(data)? {
-        return Err("duplicate object key".into());
-    }
-    Ok(value)
+    agent_action_capsule::verify::decode_capsule_json(data).map_err(|e| e.to_string())
 }
 
 fn digest_at(capsule: &Value, binding: &str) -> Result<String> {

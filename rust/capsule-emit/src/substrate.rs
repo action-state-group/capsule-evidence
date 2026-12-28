@@ -28,7 +28,8 @@
 
 use cll::checkpoint::{
     checkpoint_outcome, verify_checkpoint_cose_offline, verify_checkpoint_cose_with_keys,
-    CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
+    verify_earlier_form_checkpoint_cose, CheckpointOutcome, CoseCheckpointVerification,
+    SignatureProfile, TrustedKey as LogTrustedKey, EARLIER_FORM,
 };
 use cll::checkpoint::{
     checkpoint_to_cose, try_sign_checkpoint_digest, CheckpointRecord as LogCheckpoint,
@@ -197,6 +198,20 @@ pub(crate) fn log_trusted_keys(keys: &[CheckpointTrustedKey]) -> Vec<LogTrustedK
     keys.iter().map(CheckpointTrustedKey::to_log).collect()
 }
 
+/// The log's default verification, and for a statement in the draft -01 claims
+/// form, which it refuses, the log's named read of that form: older books hold
+/// such checkpoints and their signatures verify.
+fn verify_either_form(cose: &[u8], keys: Option<&[LogTrustedKey]>) -> CoseCheckpointVerification {
+    let checked = match keys {
+        None => verify_checkpoint_cose_offline(cose),
+        Some(keys) => verify_checkpoint_cose_with_keys(cose, keys),
+    };
+    if checked.reason == Some(EARLIER_FORM) {
+        return verify_earlier_form_checkpoint_cose(cose, keys, SignatureProfile::Default);
+    }
+    checked
+}
+
 /// Verify a stored checkpoint statement. An Ed25519 statement is checked under
 /// its own `kid`, as it always was (a key list would turn that off); one the
 /// offline verifier cannot cover, an ML-DSA statement, is checked under
@@ -206,11 +221,11 @@ pub(crate) fn verify_stored_checkpoint(
     cose: &[u8],
     keys: &[LogTrustedKey],
 ) -> CoseCheckpointVerification {
-    let offline = verify_checkpoint_cose_offline(cose);
+    let offline = verify_either_form(cose, None);
     if offline.ok || checkpoint_outcome(cose, None) != CheckpointOutcome::NoCoveringKey {
         return offline;
     }
-    let mut keyed = verify_checkpoint_cose_with_keys(cose, keys);
+    let mut keyed = verify_either_form(cose, Some(keys));
     if !keyed.ok && checkpoint_outcome(cose, Some(keys)) == CheckpointOutcome::NoCoveringKey {
         keyed.errors.insert(
             0,

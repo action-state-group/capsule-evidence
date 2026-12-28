@@ -13,12 +13,13 @@ fn nesting_past_128_levels_is_refused_and_duplicates_are_found_at_128() {
     let twice = "[".repeat(127) + r#"{"a":1,"a":2}"# + &"]".repeat(127);
     assert!(decode_strict_json(twice.as_bytes())
         .unwrap_err()
-        .contains("duplicate"));
+        .contains("repeated object member name"));
 }
 
 #[test]
 fn duplicate_keys_are_compared_decoded_and_per_object() {
     for twice in [
+        r#"{"a":1,"a":2}"#,
         r#"{"a":1,"\u0061":2}"#,
         r#"{"x":{"a":1},"x":2}"#,
         r#"[{"a\"b" : 1 , "a\"b":2}]"#,
@@ -26,7 +27,7 @@ fn duplicate_keys_are_compared_decoded_and_per_object() {
         assert!(
             decode_strict_json(twice.as_bytes())
                 .unwrap_err()
-                .contains("duplicate"),
+                .contains("repeated object member name"),
             "{twice}"
         );
     }

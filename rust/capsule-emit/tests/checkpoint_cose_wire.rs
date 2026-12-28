@@ -13,7 +13,7 @@ use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
 use capsule_evidence::ledger::Ledger;
 use cll::checkpoint::{
     checkpoint_to_cose_legacy, encode_checkpoint_claims, verify_checkpoint_cose_offline,
-    CheckpointRecord,
+    verify_earlier_form_checkpoint_cose, CheckpointRecord, SignatureProfile,
 };
 use cll::mmr::{ConsistencyProof, Hash, MemoryNodeStore, NodeReader};
 use ed25519_dalek::SigningKey;
@@ -164,7 +164,7 @@ fn the_cross_language_cose_checkpoint_vectors_hold() {
         );
         let reference = hex::decode(vector["cose_hex"].as_str().unwrap()).unwrap();
         assert!(
-            verify_checkpoint_cose_offline(&reference).ok,
+            verify_earlier_form_checkpoint_cose(&reference, None, SignatureProfile::Default).ok,
             "{name}: the reference statement is rejected"
         );
     }

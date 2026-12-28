@@ -29,7 +29,8 @@ use crate::log_format::{self, LogFormat};
 use crate::store::{CheckpointedLog, ConsistencyParts};
 use cll::checkpoint::{
     checkpoint_outcome, verify_checkpoint_cose_offline, verify_checkpoint_cose_with_keys,
-    CheckpointOutcome, CoseCheckpointVerification, TrustedKey as LogTrustedKey,
+    verify_earlier_form_checkpoint_cose, CheckpointOutcome, CoseCheckpointVerification,
+    SignatureProfile, TrustedKey as LogTrustedKey, EARLIER_FORM,
 };
 use cll::checkpoint::{
     cut_checkpoint, try_sign_checkpoint_digest, CheckpointRecord, CheckpointSigner,
@@ -534,12 +535,29 @@ pub(crate) struct ReadStatement {
     pub(crate) keyed: bool,
 }
 
+/// The log's default verification, and for a statement in the draft -01 claims
+/// form, which it refuses, the log's named read of that form: older books hold
+/// such checkpoints and their signatures verify.
+pub(crate) fn verify_either_form(
+    statement: &[u8],
+    keys: Option<&[LogTrustedKey]>,
+) -> CoseCheckpointVerification {
+    let checked = match keys {
+        None => verify_checkpoint_cose_offline(statement),
+        Some(keys) => verify_checkpoint_cose_with_keys(statement, keys),
+    };
+    if checked.reason == Some(EARLIER_FORM) {
+        return verify_earlier_form_checkpoint_cose(statement, keys, SignatureProfile::Default);
+    }
+    checked
+}
+
 /// Verify a checkpoint statement. An Ed25519 statement is checked under its
 /// own `kid`, as always (a key list would turn that off); one the offline
 /// verifier cannot cover, an ML-DSA statement, under `keys`. Every read of a
 /// stored or received statement in this crate goes through here.
 pub(crate) fn verify_statement(statement: &[u8], keys: &[TrustedCheckpointKey]) -> ReadStatement {
-    let offline = verify_checkpoint_cose_offline(statement);
+    let offline = verify_either_form(statement, None);
     if offline.ok || checkpoint_outcome(statement, None) != CheckpointOutcome::NoCoveringKey {
         return ReadStatement {
             verified: offline,
@@ -547,7 +565,7 @@ pub(crate) fn verify_statement(statement: &[u8], keys: &[TrustedCheckpointKey]) 
         };
     }
     ReadStatement {
-        verified: verify_checkpoint_cose_with_keys(statement, &log_trusted_keys(keys)),
+        verified: verify_either_form(statement, Some(&log_trusted_keys(keys))),
         keyed: true,
     }
 }

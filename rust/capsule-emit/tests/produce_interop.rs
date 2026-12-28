@@ -192,7 +192,7 @@ fn replays_the_format4_interop_v05_pack_byte_for_byte() {
 /// Rejections whose text after the first ": " comes from each language's own
 /// JSON decoder; the part before it must still match. Every other rejection,
 /// canonicalizer number errors included, is Go's text word for word.
-const DECODER_TEXT_DIFFERS: [&str; 1] = ["extension_trailing_value"];
+const DECODER_TEXT_DIFFERS: [&str; 2] = ["extension_duplicate_member", "extension_trailing_value"];
 
 fn reference(value: &Value) -> Reference {
     let value = value.as_object().unwrap();

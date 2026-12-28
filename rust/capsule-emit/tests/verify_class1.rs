@@ -178,13 +178,13 @@ fn signed_records_that_fail_the_checks_are_refused() {
         (
             "chain parent",
             |c| c["chain"] = json!({"parent_capsule_id": "x", "relation": "follows"}),
-            6,
+            1,
             "chain_parent_malformed",
         ),
         (
             "chain relation",
             |c| c["chain"] = json!({"parent_capsule_id": "a".repeat(64)}),
-            6,
+            1,
             "missing_required_field",
         ),
         (
@@ -284,19 +284,20 @@ fn chain_parent_membership_uses_the_supplied_store() {
 
 /// With no carried `capsule_id`, or a declaration the reference verifier
 /// does not recompute, there is no id for the subject to match: refused, and
-/// the findings say why.
+/// the findings say why. Of the two only the second is not recomputed.
 #[test]
 fn a_record_whose_id_is_not_recomputed_is_refused() {
     let mut no_id = seal(record());
     no_id.as_object_mut().unwrap().remove("capsule_id");
     let mut other_profile = record();
     other_profile["canonicalization_id"] = json!("jcs-n");
-    for (name, sealed, code) in [
-        ("no capsule_id", no_id, "missing_required_field"),
+    for (name, sealed, code, recomputed) in [
+        ("no capsule_id", no_id, "missing_required_field", true),
         (
             "jcs-n",
             seal(other_profile),
             "canonicalization_profile_mismatch",
+            false,
         ),
     ] {
         let report = offline(&sealed);
@@ -310,11 +311,12 @@ fn a_record_whose_id_is_not_recomputed_is_refused() {
             "{name}: {:?}",
             report.findings
         );
-        assert!(
-            report
+        assert_eq!(
+            !report
                 .findings
                 .iter()
                 .any(|f| f == "capsule_id not recomputed: the record fails check 1"),
+            recomputed,
             "{name}: {:?}",
             report.findings
         );

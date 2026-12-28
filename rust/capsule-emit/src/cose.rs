@@ -324,6 +324,13 @@ pub fn verify_producer_envelope_with_keys(
     capsule: &serde_json::Value,
     candidates: &[cosekey::Key],
 ) -> Result<VerifiedEnvelope, EnvelopeCheckError> {
+    // The signature covers a SHA-256 capsule_id, which a record that declares a
+    // digest_alg does not have; the capsule library refuses it in check 1 too.
+    if capsule.get("digest_alg").is_some() {
+        return Err(EnvelopeCheckError::Invalid(
+            "the record declares a digest_alg, which this library does not implement".to_string(),
+        ));
+    }
     let envelope = capsule
         .get("signature")
         .and_then(serde_json::Value::as_str)
