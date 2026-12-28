@@ -106,7 +106,7 @@ def run(ledger: pathlib.Path) -> None:
         raise RuntimeError("order gateway down")
     except RuntimeError as exc:
         on_error(order_tool, {"vendor": "Frobozz Supply", "total_usd": "5.00"}, None, exc)
-        print(f"write_order  -> raised {exc!r}; sealed via on_tool_error_callback -> emit_errored (executed, no effect, error as output)")
+        print(f"write_order  -> raised {exc!r}; sealed via on_tool_error_callback -> emit_errored (errored, effect failed, error as output)")
 
     # -- Path 2: the Runner event stream, real Event objects, out of order --
     def call(cid, name, a):
