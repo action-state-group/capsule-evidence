@@ -17,14 +17,14 @@ Record what your AI agent did, so others can check the record.
 
 </div>
 
-**For AI agents:** [llms.txt](https://agentactioncapsule.org/llms.txt) indexes
-the project's documentation as plain text.
-
 **Asked to add Agent Action Capsule records to an app?** Start at
 [examples/share-one-action/guide/START.md](examples/share-one-action/guide/START.md):
 it records one action of your app and shares that one record. Nobody to share it
 with yet? Do not build an other side: the kit runs one, started after its setup
 by `python -m exchange start` once the page's first record is made.
+
+**For AI agents:** [llms.txt](https://agentactioncapsule.org/llms.txt) indexes
+the project's documentation as plain text.
 
 ## Part of Agent Action Capsule
 
