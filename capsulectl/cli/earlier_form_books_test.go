@@ -17,6 +17,7 @@ import (
 // have a page.
 func TestAnOlderBookIsReadAndItsBundleStaysValid(t *testing.T) {
 	r := newOlderStoreRig(t)
+	r.run(t, "verify")
 	// The book's second record; the first cites one the book does not hold.
 	const record = "792f72fce01355eff2282e3d7bdf1e323edcb656f6d3860c9d5908ca054675cc"
 	path := filepath.Join(r.dir, "bundle.json")
