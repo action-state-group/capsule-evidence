@@ -41,6 +41,9 @@ func wantsJSON(cmd *cobra.Command) bool {
 	if os.Getenv(resultJSONEnv) == "1" {
 		return true
 	}
+	if cmd == nil {
+		return false
+	}
 	on, _ := cmd.Flags().GetBool(resultJSONFlag)
 	return on
 }

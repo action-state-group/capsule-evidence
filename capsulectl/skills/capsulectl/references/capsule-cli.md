@@ -56,6 +56,7 @@ A profile is the user's to set up (the repository README, "Agent skill"); never
 create one without their yes.
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl profile list
 capsulectl profile show NAME
 ```
@@ -81,6 +82,7 @@ CLL backend, so commands that read or write a store, such as `cll`, `get` and
 the evidence book plugin):
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl book remote head --profile NAME --party PEER_ID
 capsulectl book remote list --profile NAME --party PEER_ID --selector ID1..ID2
 capsulectl book remote get --profile NAME --party PEER_ID --capsule-id CAPSULE_ID
@@ -120,6 +122,7 @@ A write to a `--log store` profile reads only what it needs: it does not
 re-check old records. To check every record, log position and original:
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl store verify --profile NAME
 ```
 
@@ -138,6 +141,7 @@ which takes seconds on a large one.
 ## Enumerate
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl cll list --profile NAME --after AFTER --through THROUGH --limit 1000
 ```
 
@@ -153,6 +157,7 @@ when excluded from downstream work.
 ## Retrieve and verify
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl get --profile NAME --capsule-id ID
 capsulectl get --profile NAME --capsule-id ID --raw --output RECORD.json
 capsulectl verify --profile NAME --capsule RECORD.json
@@ -201,6 +206,7 @@ verdict `VALID`; `verify --history` on `ACCEPTED`.
 ## Publish
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl publish --profile NAME --request REQUEST.json
 ```
 
@@ -259,6 +265,7 @@ timestamp or signer after an uncertain append.
 ## Seal without a database
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl seal --profile NAME --request REQUEST.json --output CAPSULE.json
 ```
 
@@ -295,6 +302,7 @@ and `plugin ls` does not list it. `plugin ls` shows what is installed, and
 ## Inspect plugins
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl plugin ls
 ```
 
@@ -322,6 +330,7 @@ holds a record and the buyer asks for it. Both exchange their signing and
 checkpoint public keys beforehand, by a channel they trust.
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 # Seller: record something for the buyer, who alone can then get it, and
 # sign what the log now holds.
 capsulectl publish --profile seller --request SEAL.json --counterparty BUYER_SIGNING_KEY
@@ -332,6 +341,7 @@ capsulectl cll checkpoint create --profile seller
 `sealed_id`, the id of the capsule in the request file, which the record cites.
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 # Buyer: write the request, and send the file REQUEST to the seller.
 capsulectl request --profile buyer --request ASK.json --responder seller --output REQUEST
 # Seller: answer it, and send the file REPLY back.
@@ -361,6 +371,7 @@ line and headers to `HEAD` and the body to `BODY`, and state the public URI
 the asker was given.
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl respond --profile seller --request BODY --request-head HEAD \
   --target-uri https://seller.example/evidence-requests --output REPLY
 ```
@@ -381,6 +392,7 @@ a new log as changed after it was locked. Starting a new log is the owner's
 decision, so ask before you run it:
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl profile retire seller --new-log NEW_LOG_ID
 ```
 
@@ -390,6 +402,7 @@ its records under the retired name, which the command prints as `now`.
 ## Disclose
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl cll checkpoint create --profile NAME   # once the record is appended
 capsulectl disclose --profile NAME --root CAPSULE_ID --out BUNDLE.json
 capsulectl verify --bundle BUNDLE.json
@@ -497,6 +510,7 @@ there and run every step below there.
 1. Check how to ask. Go on only on verdict `VERIFIED`.
 
    ```sh
+   export CAPSULECTL_JSON=1   # JSON at a terminal too
    capsulectl commitment find --file COMMITMENT.json --node-key NODE_KEY --offline
    ```
 
@@ -532,6 +546,7 @@ there and run every step below there.
    commitment names; poll with the same mapping the yes covered:
 
    ```sh
+   export CAPSULECTL_JSON=1   # JSON at a terminal too
    capsulectl record action --profile NAME --name evidence.ask --payload request.json -- \
      capsulectl mailbox ask --commitment COMMITMENT.json --node-key NODE_KEY --request request.json
    ```
@@ -543,6 +558,7 @@ there and run every step below there.
 4. Collect the answer:
 
    ```sh
+   export CAPSULECTL_JSON=1   # JSON at a terminal too
    capsulectl mailbox poll --commitment COMMITMENT.json --node-key NODE_KEY \
      --request request.json --request-event REQUEST_EVENT_ID --output answer.json
    ```
@@ -562,6 +578,7 @@ there and run every step below there.
    History file and check it with the keys you hold:
 
    ```sh
+   export CAPSULECTL_JSON=1   # JSON at a terminal too
    jq -n --rawfile q request.json --rawfile r answer.json \
      '{history:($q|fromjson|.derivation),request:{media_type:"application/json",octets_text:$q},reply:{media_type:"application/json",octets_text:$r}}' > history.json
    capsulectl verify --history history.json --counterparty-key NODE_KEY --checkpoint-key CHECKPOINT_KEY

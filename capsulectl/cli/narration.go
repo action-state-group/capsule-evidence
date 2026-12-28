@@ -454,8 +454,8 @@ func exitTo(stdout, stderr io.Writer, cmd *cobra.Command, err error, name string
 		fmt.Fprintln(stderr, name+": "+msg)
 	}
 	// The error object is for a program reading stdout. A person at a
-	// terminal has the line above.
-	if msg != "" && stdoutIsTerminal(stdout) {
+	// terminal has the line above, unless the run asked for the JSON.
+	if msg != "" && stdoutIsTerminal(stdout) && !wantsJSON(cmd) {
 		return ExitCode(err)
 	}
 	if obj := errorObject(cmd, err); obj != nil && outputWritten.Load() == 0 {

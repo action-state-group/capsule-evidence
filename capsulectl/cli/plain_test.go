@@ -185,6 +185,26 @@ func TestAWrittenBundleNamesTheNextStep(t *testing.T) {
 	assert.Equal(t, "Wrote b.json.\nNext: capsulectl verify --bundle b.json\n", out)
 }
 
+// With the switch a terminal gets the error object a pipe gets.
+func TestTheSwitchKeepsTheErrorObjectAtATerminal(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(resultJSONEnv, "")
+	args := []string{"profile", "show", "absent"}
+	terminal(t, false)
+	captured, code := atRoot(t, args...)
+	require.NotEqual(t, 0, code)
+	require.Contains(t, captured, `"error_class"`)
+	terminal(t, true)
+	out, _ := atRoot(t, args...)
+	assert.Empty(t, out)
+	out, again := atRoot(t, append([]string{"--result-json"}, args...)...)
+	assert.Equal(t, code, again)
+	assert.Equal(t, captured, out)
+	t.Setenv(resultJSONEnv, "1")
+	out, _ = atRoot(t, args...)
+	assert.Equal(t, captured, out)
+}
+
 func TestPlainFormRegisteredByACommand(t *testing.T) {
 	cmd := &cobra.Command{Use: "mine"}
 	PlainForm(cmd, func(r map[string]any) string { return "Mine: " + text(r, "name") })

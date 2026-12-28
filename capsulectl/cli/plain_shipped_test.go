@@ -107,6 +107,25 @@ func TestShippedCommandsAskForTheJSON(t *testing.T) {
 	assert.Empty(t, missing, strings.Join(missing, "\n"))
 }
 
+// In the READMEs a person follows, the output a later line reads is captured.
+func TestTheReadmesCaptureWhatALaterLineReads(t *testing.T) {
+	reads := regexp.MustCompile(`^\s*(\$ )?(\w+=\S+\s+)*capsulectl (key generate|publish)\b`)
+	for path := range personFacing {
+		raw, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(path)))
+		require.NoError(t, err)
+		fenced := false
+		for i, line := range strings.Split(string(raw), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				fenced = !fenced
+				continue
+			}
+			if fenced && !strings.Contains(line, "--help") {
+				assert.False(t, reads.MatchString(line), "%s:%d is not captured with \"$(\": %s", path, i+1, line)
+			}
+		}
+	}
+}
+
 func TestUncoveredFindsAnInvocation(t *testing.T) {
 	assert.Equal(t, []int{0, 1}, uncovered([]string{"capsulectl doctor", `ID=$(capsulectl publish --profile p)`, "# capsulectl doctor", "pip install capsulectl"}))
 	assert.Empty(t, uncovered([]string{"export CAPSULECTL_JSON=1", "capsulectl doctor"}))

@@ -840,5 +840,7 @@ func TestATerminalStillGetsAPrintedResult(t *testing.T) {
 	runTo(t.Context(), root, "capsulectl", f, &stderr)
 	out, err := os.ReadFile(f.Name())
 	require.NoError(t, err)
-	assert.Contains(t, string(out), `"a":1`)
+	// In its plain form, with why it then failed (capsule-evidence#1503).
+	assert.Contains(t, string(out), "a: 1\n")
+	assert.Contains(t, string(out), "reason: ")
 }
