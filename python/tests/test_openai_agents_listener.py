@@ -22,8 +22,7 @@ Covered:
   (the SDK assigns FunctionSpanData.input after on_span_start) rather than
   letting an empty payload pass for "no arguments"
 - trace_include_sensitive_data=False -> payload absent, RECORDED as absent
-- the hooks' outcome capsule declares that RunHooks has no on_tool_error, so a
-  return is not evidence of success
+- the hooks' outcome capsule is marked where nothing tells a return from a raise
 - span-type filtering (agent/turn/task spans are not tool calls)
 - max_pending bound holds (oldest evicted)
 - the shells are genuine TracingProcessor / RunHooksBase subclasses
@@ -37,18 +36,20 @@ import asyncio
 import gc
 import json
 import warnings
+from types import SimpleNamespace
 
 import pytest
 
 from capsule_evidence.adapters.openai_agents_listener import (
     ARGS_NOT_OBSERVABLE_NOTE,
-    NO_ERROR_HOOK_NOTE,
+    OUTCOME_UNKNOWN_NOTE,
     PAYLOAD_WITHHELD_NOTE,
     UNCHAINED_REASON,
     UNCONFIRMABLE_NOTE,
     OpenAIAgentsCapsuleHooks,
     OpenAIAgentsCapsuleProcessor,
     OpenAIAgentsListenerCore,
+    _hook_outcome,
 )
 from capsule_evidence.verification import verify_capsule as verify
 
@@ -710,15 +711,32 @@ def test_hooks_chain_the_outcome_to_the_planned(tmp_path):
     caps = _ledger(tmp_path)
     assert len(caps) == 2
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
-    assert caps[1]["effect"]["status"] == "confirmed"
+    assert caps[1]["effect"]["status"] == "dispatched"  # not a function tool of the SDK
 
 
-def test_hooks_outcome_declares_the_missing_error_hook(tmp_path):
+def test_hooks_outcome_says_when_it_is_not_known(tmp_path):
     h = _hooks(tmp_path)
     ctx = FakeToolContext()
     _run(h.on_tool_start(ctx, None, FakeTool()))
     _run(h.on_tool_end(ctx, None, FakeTool(), "ok"))
-    assert _compute(_ledger(tmp_path)[1])["verdict_note"] == NO_ERROR_HOOK_NOTE
+    outcome = _ledger(tmp_path)[1]
+    assert outcome["effect"]["status"] == "dispatched"
+    assert _compute(outcome)["openai_outcome_unknown"] is True
+    assert _compute(outcome)["outcome_note"] == OUTCOME_UNKNOWN_NOTE
+
+
+@pytest.mark.parametrize("elapsed,expected", [
+    (59.9, "returned"), (60.0, "unknown"), (61.0, "unknown"), (None, "unknown"),
+])
+def test_the_time_only_ever_takes_a_return_away(elapsed, expected):
+    span = SimpleNamespace(error=None)
+    tool = SimpleNamespace(timeout_seconds=60.0)
+    assert _hook_outcome(None, tool, "t", "ok", elapsed, span) == expected
+    # A short time does not turn an error into a return, and no timeout means no question.
+    assert _hook_outcome(None, tool, "t", "Tool 't' timed out after 60 seconds.", elapsed, span) == "raised"
+    assert _hook_outcome(None, tool, "t", "ok", elapsed, SimpleNamespace(error={"message": "x"})) == "raised"
+    assert _hook_outcome(None, SimpleNamespace(), "t", "ok", elapsed, span) == "returned"
+    assert _hook_outcome(None, tool, "t", "ok", elapsed, None) == "unknown"  # not a function tool
 
 
 def test_hooks_pair_concurrent_calls_by_tool_call_id(tmp_path):
