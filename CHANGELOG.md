@@ -35,7 +35,9 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 `capsule-evidence ledger view` explains `dispatched_unconfirmed` in a line under the table when a row shows it.
 
-## capsulectl 0.1.30 — 2026-12-28
+## capsulectl 0.1.31 — 2026-12-28
+
+0.1.30 was tagged but not published; its changes are in 0.1.31.
 
 For a user of capsulectl 0.1.29: a log `capsulectl` keeps itself (`--log cll`) is now checkpointed in the draft -04 claims form (read that entry before updating a log that an older reader checks), and the way from the first screen to a first record is shorter.
 
