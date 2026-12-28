@@ -16,10 +16,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// capsulectl writes the -01 claim form: a commitment that is a CBOR array of peaks, which
-// agent-action-capsule's evidence-request checks read; checkpointed-local-log go v0.10.0's
-// default signer writes the peaks concatenated (-04).
-func TestCheckpointSignerWritesTheMinus01Form(t *testing.T) {
+// `--log cll` signs the current claims form, with or without a cadence: the commitment is the peaks
+// concatenated (-04), not the CBOR array of the draft -01 form (capsule-evidence#1356).
+func TestCheckpointSignerWritesTheCurrentForm(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(sha256.New().Sum(nil)[:32])
 	peak := sha256.Sum256([]byte("one leaf"))
 	signer0, err := checkpoint.NewEd25519Signer(key)
@@ -37,16 +36,12 @@ func TestCheckpointSignerWritesTheMinus01Form(t *testing.T) {
 		return claims["commitment"]
 	}
 
-	legacy, err := newCheckpointSigner(key)
+	signer, err := newCheckpointSigner(key)
 	require.NoError(t, err)
-	statement, err := legacy.SignCheckpoint(context.Background(), body, [][]byte{peak[:]}, nil, (*mmr.ConsistencyProof)(nil))
+	statement, err := signer.SignCheckpoint(context.Background(), body, [][]byte{peak[:]}, nil, (*mmr.ConsistencyProof)(nil))
 	require.NoError(t, err)
-	require.IsType(t, []byte{}, commitment(statement)) // -01: the CBOR encoding of an array, as a byte string
-
-	plain, err := checkpoint.NewEd25519Signer(key)
+	require.Equal(t, peak[:], commitment(statement))
+	statement, err = signer.SignCheckpointWithCadence(context.Background(), body, [][]byte{peak[:]}, nil, nil, 60)
 	require.NoError(t, err)
-	statement04, err := plain.SignCheckpoint(context.Background(), body, [][]byte{peak[:]}, nil, (*mmr.ConsistencyProof)(nil))
-	require.NoError(t, err)
-	require.Equal(t, peak[:], commitment(statement04))  // -04: the peaks concatenated
-	require.NotEqual(t, peak[:], commitment(statement)) // -01 is not the bare peaks
+	require.Equal(t, peak[:], commitment(statement))
 }
