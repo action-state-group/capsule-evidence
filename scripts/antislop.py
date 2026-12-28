@@ -8,8 +8,8 @@
 The linter is golangci-lint with the anti-slop-go plugin, both pinned in .custom-gcl.yml; its settings and the
 written exceptions are in .golangci-antislop.yml. The first run builds the binary (a few minutes); ANTISLOP_BIN
 names one already built. The baseline holds a count per package and rule. --base also lints REF and names every
-finding that is not there (same rule, message and source line, wherever it moved), so a finding added while another
-is fixed still fails.
+finding the change added (see added()), so a finding added while another is fixed still fails; it also refuses a
+baseline whose total for a rule grew. An inline exception is //nolint:antislop // <reason>.
 """
 import argparse
 import collections
@@ -26,6 +26,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASELINE = "scripts/antislop-baseline.json"
 CONFIG = ".golangci-antislop.yml"
 CUSTOM = ".custom-gcl.yml"
+# One platform, so the baseline is the same wherever it is taken; files built only elsewhere are not linted.
+PLATFORM = {"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "0"}
 
 
 def run(cmd, cwd, **kw):
@@ -66,7 +68,7 @@ def lint(root: pathlib.Path, tool: str) -> list[dict]:
             try:
                 run([tool, "run", "-c", str(config), "--path-mode=abs", "--issues-exit-code=0", "--allow-parallel-runners",
                      f"--output.json.path={out}", "--output.text.path=/dev/null", "./..."], module,
-                    env={**os.environ, "GOTOOLCHAIN": "auto", "GOWORK": "off"}, stdout=subprocess.DEVNULL)
+                    env={**os.environ, **PLATFORM, "GOTOOLCHAIN": "auto", "GOWORK": "off"}, stdout=subprocess.DEVNULL)
             finally:
                 if borrowed:
                     config.unlink()
@@ -101,27 +103,97 @@ def against_baseline(now: dict, floor: dict) -> list[str]:
     return problems
 
 
-def added(head: list[dict], base: list[dict]) -> list[dict]:
-    """The findings of head that base has no equal of: rule, message and source line, each counted."""
-    left = collections.Counter((f["rule"], f["message"], f["source"]) for f in base)
-    new = []
-    # A file that had the finding keeps it first, so a copy elsewhere is the one named.
-    where = collections.Counter((f["path"], f["rule"], f["message"], f["source"]) for f in base)
-    rest = []
+def diff(root: pathlib.Path, base: str) -> dict[str, dict]:
+    """Per changed Go file of the head: the path it had in base, and its hunks as (old start, old count, new start,
+    new count)."""
+    text = run(["git", "-c", "core.quotepath=off", "diff", "-M", "-U0", "--no-color", "--src-prefix=a/", "--dst-prefix=b/",
+                base, "--", "*.go"], root, capture_output=True, text=True).stdout
+    files, old, new = {}, None, None
+    for line in text.splitlines():
+        if line.startswith("diff --git "):
+            old = new = None
+        elif line.startswith("rename from "):
+            old = line[len("rename from "):]
+        elif line.startswith("rename to "):
+            new = line[len("rename to "):]
+            files[new] = {"old": old, "hunks": []}
+        elif line.startswith("--- a/"):
+            old = line[6:]
+        elif line.startswith("+++ b/"):
+            new = line[6:]
+            files.setdefault(new, {"old": old or new, "hunks": []})
+        elif line.startswith("@@ ") and new in files:
+            a, b = re.match(r"@@ -(\S+) \+(\S+) @@", line).groups()
+            (a_start, a_count), (b_start, b_count) = ((int(x.split(",")[0]), int(x.split(",")[1]) if "," in x else 1)
+                                                      for x in (a, b))
+            files[new]["hunks"].append((a_start, a_count, b_start, b_count))
+    return files
+
+
+def added(head: list[dict], base: list[dict], files: dict[str, dict]) -> list[dict]:
+    """The findings of head that the change added. A finding is an old one when, one for one:
+    its line is unchanged and base had it there; or it sits in a changed block whose old lines had the same rule and
+    message (the line was edited); or a line base had it on was removed, with the same source text (the code moved)."""
+    left = collections.defaultdict(list)
+    for f in base:
+        left[f["path"], f["rule"], f["message"]].append(f)
+    edited, rest = [], []
     for f in head:
-        key = (f["rule"], f["message"], f["source"])
-        if where[(f["path"], *key)] and left[key]:
-            where[(f["path"], *key)] -= 1
-            left[key] -= 1
-        else:
-            rest.append(f)
+        change = files.get(f["path"], {"old": f["path"], "hunks": []})
+        offset, block = 0, None
+        for a_start, a_count, b_start, b_count in change["hunks"]:
+            if b_start <= f["line"] < b_start + b_count:
+                block = (a_start, a_start + a_count)
+                break
+            if f["line"] >= b_start + max(b_count, 1):
+                offset += b_count - a_count
+        candidates = left[change["old"], f["rule"], f["message"]]
+        if block:
+            edited.append((f, candidates, block))
+            continue
+        same = next((c for c in candidates if c["line"] == f["line"] - offset), None)
+        candidates.remove(same) if same else rest.append(f)
+    for f, candidates, (start, end) in edited:
+        same = next((c for c in candidates if start <= c["line"] < end), None)
+        candidates.remove(same) if same else rest.append(f)
+    # Code that moved: only a base finding whose own line the change removed can be taken from elsewhere.
+    gone = collections.Counter()
+    removed = {c["old"]: [(a, a + n) for a, n, _, _ in c["hunks"]] for c in files.values()}
+    for findings in left.values():
+        for f in findings:
+            if any(a <= f["line"] < b for a, b in removed.get(f["path"], [])):
+                gone[f["rule"], f["message"], f["source"]] += 1
+    new = []
     for f in rest:
         key = (f["rule"], f["message"], f["source"])
-        if left[key]:
-            left[key] -= 1
+        if gone[key]:
+            gone[key] -= 1
         else:
             new.append(f)
     return new
+
+
+def raised(now: dict, before: dict) -> list[str]:
+    """The baseline may move a count between packages with the code, but no rule's total may grow."""
+    totals = [collections.Counter(), collections.Counter()]
+    for total, table in zip(totals, (now, before)):
+        for rules in table.values():
+            total.update(rules)
+    return [f"{BASELINE}: {rule} rose from {totals[1][rule]} to {n}: the baseline only falls"
+            for rule, n in sorted(totals[0].items()) if n > totals[1][rule]]
+
+
+def unexplained(root: pathlib.Path) -> list[str]:
+    """An inline exception names its linter and its reason: //nolint:antislop // why."""
+    listed = run(["git", "ls-files", "*.go"], root, capture_output=True, text=True).stdout.split("\n")
+    problems = []
+    for path in filter(None, listed):
+        for n, line in enumerate((root / path).read_text(errors="replace").splitlines(), 1):
+            m = re.search(r"//\s*nolint\b(?::([\w,\- ]*?))?\s*(//.*)?$", line)
+            if m and (m.group(1) is None or {"antislop", "all"} & set(m.group(1).replace(" ", "").split(","))):
+                if m.group(1) is None or not (m.group(2) or "")[2:].strip():
+                    problems.append(f"{path}:{n}: write the exception as //nolint:antislop // <reason>")
+    return problems
 
 
 def main(argv: list[str]) -> int:
@@ -135,13 +207,17 @@ def main(argv: list[str]) -> int:
         (ROOT / BASELINE).write_text(json.dumps(counts(head), indent=1, sort_keys=True) + "\n")
         print(f"{BASELINE}: {len(head)} findings")
         return 0
-    problems = against_baseline(counts(head), json.loads((ROOT / BASELINE).read_text()))
+    floor = json.loads((ROOT / BASELINE).read_text())
+    problems = against_baseline(counts(head), floor) + unexplained(ROOT)
     if args.base:
+        before = subprocess.run(["git", "show", f"{args.base}:{BASELINE}"], cwd=ROOT, capture_output=True, text=True)
+        if before.returncode == 0:
+            problems += raised(floor, json.loads(before.stdout))
         with tempfile.TemporaryDirectory() as tmp:
             tree = pathlib.Path(tmp) / "base"
             run(["git", "worktree", "add", "--quiet", "--detach", str(tree), args.base], ROOT)
             try:
-                new = added(head, lint(tree, tool))
+                new = added(head, lint(tree, tool), diff(ROOT, args.base))
             finally:
                 run(["git", "worktree", "remove", "--force", str(tree)], ROOT)
         problems += [f"new finding: {f['path']}:{f['line']}: {f['rule']}: {f['message']}" for f in new]
