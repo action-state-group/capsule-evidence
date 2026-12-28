@@ -21,7 +21,7 @@ import (
 func TestFixedReportBytes(t *testing.T) {
 	bundle, err := os.ReadFile("testdata/fixed-bundle.json")
 	require.NoError(t, err)
-	// One past the largest integer a digest may hold.
+	// Past the largest integer a digest may hold.
 	unsafe := bytes.Replace(bundle, []byte("9007199254740991"), []byte("9007199254740993"), 1)
 	require.NotEqual(t, bundle, unsafe)
 	assess := func(raw []byte) map[string]any {
@@ -39,7 +39,7 @@ func TestFixedReportBytes(t *testing.T) {
 	want, err := os.ReadFile("testdata/fixed-report.json")
 	require.NoError(t, err)
 	assert.Equal(t, strings.TrimSuffix(string(want), "\n"), string(got))
-	assert.Empty(t, assess(unsafe)["bundle_digest"], "no digest is taken over an unsafe integer")
+	assert.Equal(t, "", assess(unsafe)["bundle_digest"], "no digest is taken over an unsafe integer")
 }
 
 func TestFixedDecodeRefusal(t *testing.T) {

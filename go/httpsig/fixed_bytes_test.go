@@ -36,9 +36,9 @@ func TestFixedSignedBytes(t *testing.T) {
 	require.NoError(t, err)
 	Sign(req, []byte(fixedBody), fixedKey(), time.Unix(1_700_000_000, 0))
 	assert.Equal(t, fixedTarget, TargetURI(req.URL))
-	assert.Equal(t, fixedDigest, req.Header.Get("Content-Digest"))
-	assert.Equal(t, fixedInput, req.Header.Get("Signature-Input"))
-	assert.Equal(t, fixedSig, req.Header.Get("Signature"))
+	assert.Equal(t, []string{fixedDigest}, req.Header.Values("Content-Digest"))
+	assert.Equal(t, []string{fixedInput}, req.Header.Values("Signature-Input"))
+	assert.Equal(t, []string{fixedSig}, req.Header.Values("Signature"))
 }
 
 func TestFixedNewerSignatureStillVerifies(t *testing.T) {
