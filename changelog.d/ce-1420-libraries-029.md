@@ -8,3 +8,5 @@
 - **capsulectl, Go and Rust builders:** a backfilled record whose `source_asserted_at` or `imported_at` is not an RFC 3339 date-time is refused before it is sealed.
 - **Rust:** a repeated member name is still refused, now by the library's own decoder, so the error text reads `repeated object member name`. A checkpoint whose log id is empty gets no COSE statement.
 - **TypeScript:** `verifyCapsule` moves from the library's 0.14.0 to 0.28.0 and so takes every Class 1 rule added in between.
+
+**Older records of a failed run.** Before 0.28.0, the CrewAI and LangChain listeners recorded a crew or a chain that failed as `errored` with no effect. Such a record stays valid. `agent-action-capsule verify` 0.29.0 reports it with `errored_effect_unknown`, and `ledger view` now shows `dispatched_unconfirmed`: whether the run took effect, in whole or in part, is not known. Do not read it as "nothing happened". An application that seals `errored` itself should state the effect.
