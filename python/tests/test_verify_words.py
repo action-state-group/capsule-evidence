@@ -14,6 +14,16 @@ from capsule_evidence.cli import main
 _UNKNOWN = "whether it took effect is not known"
 
 
+@pytest.fixture
+def stored_errored(monkeypatch):
+    """Such a record as earlier releases stored it: agent-action-capsule now
+    refuses to produce one."""
+    from agent_action_capsule.canonical import compute_capsule_id
+    from agent_action_capsule.parse import Capsule
+
+    monkeypatch.setattr(Capsule, "seal", lambda self: {**self.to_dict(), "capsule_id": compute_capsule_id(self.to_dict())})
+
+
 def _json(capsys, path) -> dict:
     main(["verify", "--bundle", str(path), "--json"])
     return json.loads(capsys.readouterr().out)
@@ -36,7 +46,7 @@ def test_an_earlier_form_pass_is_named_not_independently_verified(tmp_path, caps
     assert "not_independently_verified" not in _json(capsys, new)
 
 
-def test_an_errored_record_without_effect_says_it_is_not_known(tmp_path, capsys):
+def test_an_errored_record_without_effect_says_it_is_not_known(tmp_path, capsys, stored_errored):
     ledger = tmp_path / "led"
     seal(None, action="run_failed", operator="acme", verdict="errored", anchor=False, ledger=ledger)
     assert main(["verify", "--store", str(ledger)]) == 0
@@ -53,7 +63,7 @@ def test_an_errored_record_that_states_its_effect_says_nothing_new(tmp_path, cap
 
 
 @pytest.mark.parametrize("effect", [None, {"type": "http", "status": "dispatched", "effect_attestation": "runtime_claimed"}])
-def test_bundle_json_carries_the_code_for_an_unknown_effect(tmp_path, capsys, monkeypatch, effect):
+def test_bundle_json_carries_the_code_for_an_unknown_effect(tmp_path, capsys, monkeypatch, stored_errored, effect):
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     ledger, path = tmp_path / "led", tmp_path / "b.json"
     seal(None, action="run_failed", operator="acme", verdict="errored", effect=effect, anchor=False, ledger=ledger)
@@ -64,7 +74,7 @@ def test_bundle_json_carries_the_code_for_an_unknown_effect(tmp_path, capsys, mo
     assert ("errored_effect_unknown" in record["messages"]) is (effect is None)
 
 
-def test_a_repeated_id_marks_only_the_record_without_an_effect(tmp_path, capsys, monkeypatch):
+def test_a_repeated_id_marks_only_the_record_without_an_effect(tmp_path, capsys, monkeypatch, stored_errored):
     monkeypatch.setenv("CAPSULE_WITNESS", "stub")
     ledger, path = tmp_path / "led", tmp_path / "b.json"
     seal(None, action="run_failed", operator="acme", verdict="errored", anchor=False, ledger=ledger)
