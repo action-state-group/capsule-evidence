@@ -25,6 +25,30 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// writeSeedFile writes seed in the hex format `--signing-key-file` reads, to
+// a new file only.
+func writeSeedFile(path string, seed []byte) error {
+	// O_EXCL: never clobber an existing signing key, and guarantee the seed
+	// is created owner-only (0600 applies only on create).
+	f, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(e, os.ErrExist) {
+		// "path", not "file": O_EXCL also refuses a directory or a dangling
+		// symlink there. Named as typed, so a person with several seed files
+		// sees which one was refused.
+		return InputError("signing key output path already exists: " + shownPath(path))
+	}
+	if e != nil {
+		return InputError("cannot create signing key file (it must not already exist)")
+	}
+	_, we := f.WriteString(hex.EncodeToString(seed))
+	if e := errors.Join(we, f.Close()); e != nil {
+		// The file is this call's own (O_EXCL): leave no partial key behind.
+		_ = os.Remove(path)
+		return InputError("could not write the seed to --output: check that its directory exists and is writable")
+	}
+	return nil
+}
+
 // keyCommands generates Ed25519 signing keys and derives their public key so a
 // caller needs no external crypto tooling. The seed (secret) is written to a
 // file in the exact hex format `--signing-key-file` reads; only the public key
@@ -40,21 +64,8 @@ func keyCommands() *cobra.Command {
 		if e != nil {
 			return e
 		}
-		// O_EXCL: never clobber an existing signing key, and guarantee the seed
-		// is created owner-only (0600 applies only on create).
-		f, e := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if errors.Is(e, os.ErrExist) {
-			// "path", not "file": O_EXCL also refuses a directory or a dangling
-			// symlink there. Named as typed, so a person with several seed files
-			// sees which one was refused.
-			return InputError("signing key output path already exists: " + shownPath(path))
-		}
-		if e != nil {
-			return InputError("cannot create signing key file (it must not already exist)")
-		}
-		_, we := f.WriteString(hex.EncodeToString(private.Seed()))
-		if e := errors.Join(we, f.Close()); e != nil {
-			return InputError("could not write the seed to --output: check that its directory exists and is writable")
+		if e := writeSeedFile(path, private.Seed()); e != nil {
+			return e
 		}
 		return Output(c, map[string]string{"public_key": hex.EncodeToString(public), "signing_key_file": path})
 	}}

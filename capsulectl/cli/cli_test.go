@@ -132,7 +132,7 @@ func TestProfiles(t *testing.T) {
 }
 func TestGuidedAndUnknownConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	_, e := invoke(t, "guided\nlocalhost\nlocal\nlog-a\nroot\n", "profile", "create", "--interactive", "--type", "mysql")
+	_, e := invoke(t, "guided\nlocalhost\nlocal\nlog-a\nroot\n\n", "profile", "create", "--interactive", "--type", "mysql")
 	require.NoError(t, e)
 	p, e := LoadProfile("guided")
 	require.NoError(t, e)
@@ -166,7 +166,7 @@ func TestSQLiteProfileCreate(t *testing.T) {
 	// Interactive SQLite prompts only for Name, the SQLite path, and Log ID —
 	// never MySQL host/user. Empty stdin after those three still saves.
 	dbPath2 := filepath.Join(t.TempDir(), "store2.db")
-	_, e = invoke(t, "sqguided\n"+dbPath2+"\nlog-s2\n", "profile", "create", "--interactive", "--type", "sqlite")
+	_, e = invoke(t, "sqguided\n"+dbPath2+"\nlog-s2\n\n", "profile", "create", "--interactive", "--type", "sqlite")
 	require.NoError(t, e)
 	p2, e := LoadProfile("sqguided")
 	require.NoError(t, e)

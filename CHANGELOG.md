@@ -20,6 +20,12 @@ For a user of capsulectl 0.1.29: a log `capsulectl` keeps itself (`--log cll`) i
 
 A log `capsulectl` keeps itself now gets its checkpoints in the claims form of `draft-mih-scitt-checkpointed-local-log-04`, also when it already holds draft -01 ones; its leaves stay as they are, and nothing already signed changes. A reader built on a `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 reads the new checkpoint as `malformed`, and `capsulectl` 0.1.18 and older call such a file invalid: update it. Do not move such a log back to an earlier `capsulectl`, which signs -01 after -04. ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356))
 
+### Fixed (capsulectl): the guided set-up ends in a profile that can record (#1471)
+
+- `profile create --interactive` for a local directory asks for a signing key file: name one, or press Enter and new keys are made beside the profile (mode 0600, never over an existing file). The checkpoint key is made the same way.
+- A wrong answer is asked again, and the earlier answers are kept. The records directory is saved by its full path.
+- The example in `profile create --help` goes on to show and verify, and says to keep the `.seed` files private.
+
 ## 0.29.1 — 2026-12-28
 
 For a user of `capsule-evidence` 0.29.0. Three faults fixed in the Python framework adapters; nothing else changed, and no other package is released with it.
