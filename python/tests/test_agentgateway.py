@@ -212,19 +212,32 @@ def test_backends_recorded(server_and_stubs):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("tool_result", [
-    {"content": [{"type": "text", "text": "boom"}], "isError": True},
-    {"error": {"code": -32602, "message": "Unknown tool: add"}},
+@pytest.mark.parametrize("tool_result,status", [
+    ({"content": [{"type": "text", "text": "boom"}], "isError": True}, "failed"),
+    # Who wrote an error object, the server or the gateway for a lost upstream, is not said.
+    ({"error": {"code": -32602, "message": "Unknown tool: add"}}, "dispatched"),
+    ({"error": {"code": -32603, "message": "upstream closed"}}, "dispatched"),
 ])
-def test_error_result_seals_failed_outcome(server_and_stubs, tool_result):
-    """isError / JSON-RPC error → verdict='errored', effect.status='failed', still chained."""
+def test_error_result_seals_errored_outcome(server_and_stubs, tool_result, status):
+    """isError → 'failed', an error object → 'dispatched'; both 'errored' and chained."""
     ledger, req, resp = server_and_stubs
     _call(req, resp, tool_name="add", arguments={"a": 1}, tool_result=tool_result)
     planned, outcome = read_ledger(ledger)
     assert planned["effect"]["status"] == "planned"
-    assert (outcome["effect"]["type"], outcome["effect"]["status"]) == ("add", "failed")
+    assert (outcome["effect"]["type"], outcome["effect"]["status"]) == ("add", status)
     assert outcome["disposition"]["verdict_class"] == "errored"
     assert outcome["chain"]["parent_capsule_id"] == planned["capsule_id"]
+    assert verify_capsule(outcome).ok
+
+
+@pytest.mark.parametrize("body", [b"", b"not json", b'{"value": 1e400}'])
+def test_an_unreadable_result_is_not_confirmed(server_and_stubs, body):
+    ledger, req, resp = server_and_stubs
+    _request(req, tool_name="add", arguments={"a": 1})
+    resp(ext_mcp_pb2.McpResponse(method="tools/call", mcp_response=body))
+    outcome = read_ledger(ledger)[-1]
+    assert (outcome["disposition"]["verdict_class"], outcome["effect"]["status"]) == ("executed", "dispatched")
+    assert _compute(outcome)["ext.agentgateway.result_unreadable"] is True
     assert verify_capsule(outcome).ok
 
 

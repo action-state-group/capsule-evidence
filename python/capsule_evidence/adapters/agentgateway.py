@@ -24,9 +24,13 @@ Two records per call
 moment the gateway shows us the call — before any other processor, the
 upstream server, or the transport gets a say.  ``CheckResponse`` seals the
 **outcome**: ``effect.status="confirmed"`` when the tool result is a normal
-result, ``verdict="errored"`` / ``effect.status="failed"`` when it is a
-JSON-RPC error or carries ``isError: true``; either way ``confirms``-chained
-to the planned capsule.
+result, ``verdict="errored"`` / ``effect.status="failed"`` when it carries
+``isError: true``: the tool's own report that it failed.  Either way it is
+``confirms``-chained to the planned capsule.  agentgateway (v1.5.0 to v1.8.1)
+shows this hook results only: a JSON-RPC error, the server's or one the gateway
+writes for a lost upstream, never reaches it, and the planned record stands
+alone.  Should an error object arrive, nothing says who wrote it, so the effect
+is ``dispatched``: the call went out; whether it took effect is not known.
 
 This is the same planned → confirmed/failed shape the LangChain listener
 seals, and it is what makes a call that never produces a response — a
@@ -389,27 +393,29 @@ def _parse_call(request: ext_mcp_pb2.McpRequest) -> tuple[str, dict[str, Any]]:
         return "unknown", {}
 
 
-def _parse_result(response: ext_mcp_pb2.McpResponse) -> dict[str, Any]:
-    if not response.mcp_response:
-        return {}
+def _parse_result(response: ext_mcp_pb2.McpResponse) -> dict[str, Any] | None:
+    """The result as an object; None when the body is empty or cannot be read or sealed."""
     try:
         result = json.loads(response.mcp_response)
+        canonicalize_for_digest(result, field="agent_output")
     except Exception:
-        return {}
+        return None
     return result if isinstance(result, dict) else {"result": result}
 
 
-def _result_failed(result: dict[str, Any]) -> bool:
-    """Whether the tool result reports failure.
+def _outcome_status(result: dict[str, Any] | None) -> str:
+    """The effect status a result shows: ``confirmed``, ``failed`` or ``dispatched``.
 
-    Two shapes reach the response hook: a JSON-RPC error object (top-level
-    ``error``) and an MCP ``CallToolResult`` with ``isError: true`` — the
-    tool ran and reported failure in-band.  Both are outcomes; neither is a
-    successful dispatch.
+    ``failed`` only for an MCP ``CallToolResult`` with ``isError: true``: the tool
+    ran and reported its failure in-band.  An error object may come from the
+    server or from the gateway, which leaves open whether the call took effect;
+    so does a body that cannot be read (None).
     """
-    if "error" in result and result["error"] is not None:
-        return True
-    return result.get("isError") is True
+    if result is None:
+        return "dispatched"
+    if result.get("isError") is True:
+        return "failed"
+    return "confirmed" if result.get("error") is None else "dispatched"
 
 
 class CapsuleEmitServicer:
@@ -571,7 +577,7 @@ class CapsuleEmitServicer:
         entry, pairing, expired = self._resolve()
         result = _parse_result(request)
         response_md = metadata_from_message(request)
-        failed = _result_failed(result)
+        status = _outcome_status(result)
 
         if entry is not None:
             tool_name = entry.tool_name
@@ -601,6 +607,8 @@ class CapsuleEmitServicer:
             BACKENDS_KEY: backends,
             PAIRING_KEY: pairing,
         }
+        if result is None:
+            extra["ext.agentgateway.result_unreadable"] = True
         if entry is not None and entry.planned_id is None:
             extra["unchained_reason"] = UNCHAINED_REASON
         # The response's own gRPC trace context first, whatever the pairing;
@@ -614,15 +622,15 @@ class CapsuleEmitServicer:
         self._seal(
             action=tool_name,
             agent_input=agent_input,
-            agent_output=canonicalize_for_digest(result, field="agent_output"),
-            verdict="errored" if failed else "executed",
-            effect={"type": tool_name, "status": "failed" if failed else "confirmed"},
+            agent_output=canonicalize_for_digest(result or {}, field="agent_output"),
+            verdict="executed" if result is None or status == "confirmed" else "errored",
+            effect={"type": tool_name, "status": status},
             confirms=confirms,
             extra_compute=extra,
         )
         _log.debug(
             "CheckResponse: sealed %s outcome for %s (%s)",
-            "failed" if failed else "confirmed", tool_name, pairing["status"],
+            status, tool_name, pairing["status"],
         )
         return _pass_response()
 
