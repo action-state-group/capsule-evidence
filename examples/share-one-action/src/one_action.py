@@ -315,7 +315,7 @@ def repair(state):
     if state == "write":
         return "The last write failed. Check the server log, restart, then run `python ../guide/ready.py ADDRESS`."
     if state == "package":
-        return "Run `python -m pip install --only-binary=:all: 'capsule-evidence>=0.27.0'` in the server environment and restart."
+        return "Run `python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'` in the server environment and restart."
     return "Restore write access to the private kit folder and restart the server. Run `python ../guide/ready.py ADDRESS` again."
 
 

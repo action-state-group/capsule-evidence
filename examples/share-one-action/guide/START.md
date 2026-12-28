@@ -74,7 +74,7 @@ Your logs are unchanged. The record is an addition: once you have shared it or h
 python -m one_action prepare && python -m one_action check
 ```
 
-The last line is `VALID`. One row says `NOT SHOWN`: no witness has seen the record yet.
+The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is included yet.
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
 

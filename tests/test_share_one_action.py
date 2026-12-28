@@ -382,7 +382,8 @@ def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monk
     )
     out = lab.run("-c", script)
     assert f"{WITNESS}: ok" in out
-    assert "\nVALID" in out
+    assert "\nVALID\n" in out  # the whole line, as step 7 of the page says
+    assert "The verifier’s last line is `VALID`" in (lab.base / "guide" / "START.md").read_text()
     assert '"proven"' not in out and "RESULT VALID pass" in out
 
 

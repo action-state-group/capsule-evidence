@@ -183,7 +183,9 @@ jobs:
         env:
           SHARE_ONE_ACTION_PAGE: published
         run: |
-          python -m pip install -q capsule-evidence pytest
+          # The page's own install command.
+          python -m pip install -q --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'
+          python -m pip install -q pytest
           python -m pytest -q -p no:cacheprovider tests/test_share_one_action.py
 
   report-failure:
