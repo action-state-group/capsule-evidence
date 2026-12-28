@@ -6,6 +6,10 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## go 0.18.0 — 2026-12-28
+
+Nothing was removed, and the module requires the same versions as v0.17.0. The entry "a log that has a draft -04 checkpoint keeps that form" under 0.28.0 below is in this version too.
+
 ### Fixed (go): the MySQL artifact store reads the row to settle a duplicate index record
 
 On an index-record insert, error 1062 was taken as "already indexed" when its message held `capsule_store_index_records_id` anywhere: in the name of another key, or in the duplicated value. The store now reads the row instead of the message: the same row is already indexed, a different one under the same capsule is an error, and with no row the duplicate is returned. ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414))
