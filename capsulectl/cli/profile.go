@@ -691,7 +691,11 @@ func profileCommands() *cobra.Command {
 		for flag := range fields {
 			f.String(flag, "", profileFieldUsage[flag])
 		}
-		if !update {
+		if update {
+			// An update keeps the profile's type: no default applies to it.
+			f.Lookup("type").Usage = profileTypeUsage
+		} else {
+			f.Lookup("type").Usage = profileTypeUsage + ". Unset: mysql, or jsonl with --interactive and no --mysql-* flag"
 			c.Short = "Name a profile: where its log is kept, whose keys sign it, and which keys you trust"
 			c.Long = c.Short + ". A local directory (--type jsonl) needs no database."
 			c.Example = profileCreateExample
@@ -952,9 +956,12 @@ func profileCommands() *cobra.Command {
 // profileTypes are the values --type takes.
 var profileTypes = []string{"jsonl", "sqlite", "mysql", LedgerProfileType, RemoteProfileType}
 
+// profileTypeUsage is --type's help.
+var profileTypeUsage = "Where records are stored: " + strings.Join(profileTypes, ", ") + " (jsonl is a local directory)"
+
 // profileFieldUsage is the help of the flags that set one profile field.
 var profileFieldUsage = map[string]string{
-	"type":                  "Where records are stored: " + strings.Join(profileTypes, ", ") + " (jsonl is a local directory). Unset: mysql, or jsonl with --interactive and no --mysql-* flag",
+	"type":                  profileTypeUsage,
 	"log-id":                "The log's name, fixed once records are in it",
 	"namespace":             "The name records are kept under inside the storage",
 	"mysql-host":            "MySQL server host",

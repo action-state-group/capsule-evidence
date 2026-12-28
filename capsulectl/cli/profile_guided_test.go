@@ -28,9 +28,6 @@ func TestInteractiveProfileDefaultsToALocalDirectory(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			store := filepath.Join(t.TempDir(), "store")
 			args := []string{"profile", "create", "--interactive"}
-			if tc.logID == "" {
-				args = append(args, "--namespace", "demo")
-			}
 			out, err := invoke(t, strings.Replace(tc.answers, "STORE", store, 1), args...)
 			require.NoError(t, err, out)
 			assert.NotContains(t, out, "MySQL")
@@ -103,6 +100,10 @@ func TestProfileCreateHelp(t *testing.T) {
 	}
 	assert.ErrorContains(t, Profile{Name: "x", Type: "remote", Namespace: "n"}.validate(), "profile needs a valid name")
 	assert.NotContains(t, c.Flags().FlagUsages(), "Profile setting")
+	assert.Contains(t, usage, "Unset: mysql, or jsonl with --interactive")
+	update, _, err := NewCommandFor(nil).Find([]string{"profile", "update"})
+	require.NoError(t, err)
+	assert.Equal(t, profileTypeUsage, update.Flags().Lookup("type").Usage)
 	for name := range profileFieldUsage {
 		assert.NotNil(t, c.Flags().Lookup(name), name)
 	}

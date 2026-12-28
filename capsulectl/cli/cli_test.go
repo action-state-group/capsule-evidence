@@ -132,7 +132,7 @@ func TestProfiles(t *testing.T) {
 }
 func TestGuidedAndUnknownConfig(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	_, e := invoke(t, "guided\nlocalhost\nlocal\nlog-a\nroot\n", "profile", "create", "--interactive")
+	_, e := invoke(t, "guided\nlocalhost\nlocal\nlog-a\nroot\n", "profile", "create", "--interactive", "--type", "mysql")
 	require.NoError(t, e)
 	p, e := LoadProfile("guided")
 	require.NoError(t, e)
