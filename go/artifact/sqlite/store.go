@@ -25,8 +25,7 @@ var backend = index.SQLBackend{
 	Schema: schema,
 	// SQLite DDL can be rolled back, so index tables once seen are not remembered.
 	Dialect: index.Dialect{
-		TablesExist:  `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
-		InsertIgnore: `INSERT OR IGNORE INTO`,
+		TablesExist: `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
 	},
 	Class: func() *sqlclass.Column {
 		return &sqlclass.Column{

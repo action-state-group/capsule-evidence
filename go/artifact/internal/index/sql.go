@@ -25,14 +25,12 @@ type Dialect struct {
 	// latest committed rows (MySQL FOR SHARE / FOR UPDATE; empty for SQLite,
 	// which serializes writers).
 	LockShared, LockUpdate string
-	// InsertIgnore starts an insert that skips rows already present.
-	InsertIgnore string
 	// Rebind, when set, rewrites the "?" placeholders every statement here is
 	// written with (PostgreSQL: $1, $2, ...).
 	Rebind func(string) string
-	// InsertRecord, when set, replaces the InsertIgnore insert into
-	// capsule_store_index_records for drivers without LastInsertId. It returns
-	// the new row's seq, or inserted=false when the record was already indexed.
+	// InsertRecord, when set, replaces the default SQLite ON CONFLICT insert
+	// into capsule_store_index_records. It returns the new row's seq, or
+	// inserted=false when (namespace, capsule_id) was already indexed.
 	InsertRecord func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (seq int64, inserted bool, err error)
 }
 
@@ -119,7 +117,9 @@ func (s *SQL) add(ctx context.Context, tx artifact.SQLHandle, paths []string, id
 			return err // error, or already indexed
 		}
 	} else {
-		result, err := s.exec(ctx, tx, s.InsertIgnore+` capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)`, s.Namespace, id, ts)
+		result, err := s.exec(ctx, tx,
+			`INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?) ON CONFLICT (namespace,capsule_id) DO NOTHING`,
+			s.Namespace, id, ts)
 		if err != nil {
 			return err
 		}

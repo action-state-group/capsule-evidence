@@ -39,7 +39,7 @@ var backend = index.SQLBackend{
 		InsertRecord: func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (int64, bool, error) {
 			var seq int64
 			err := tx.QueryRowContext(ctx, `INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES($1,$2,$3)`+
-				` ON CONFLICT DO NOTHING RETURNING seq`, namespace, id, ts).Scan(&seq)
+				` ON CONFLICT (namespace,capsule_id) DO NOTHING RETURNING seq`, namespace, id, ts).Scan(&seq)
 			if errors.Is(err, sql.ErrNoRows) {
 				return 0, false, nil
 			}
