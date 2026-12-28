@@ -48,6 +48,11 @@ func TestAnOlderBookIsReadAndItsBundleStaysValid(t *testing.T) {
 	require.ErrorIs(t, err, ErrPartial)
 	assert.Equal(t, "INCOMPLETE", result["verdict"])
 	assert.Error(t, PageGate(value))
+
+	// The store's own check reads it, and the next checkpoint continues it.
+	r.run(t, "store", "verify")
+	r.run(t, "cll", "checkpoint", "create")
+	r.run(t, "verify")
 }
 
 func TestOnlyTheEarlierFormLabelLeavesAPassClean(t *testing.T) {
