@@ -98,7 +98,7 @@ import logging
 import warnings
 from collections import OrderedDict, deque
 from typing import Any, Callable
-from weakref import WeakKeyDictionary
+from weakref import WeakKeyDictionary, WeakSet
 
 from capsule_evidence.core import validate_effect_keys
 from capsule_evidence.numbers import canonicalize_for_digest
@@ -222,9 +222,10 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         # tool may change them in place. ADK passes one context object to every callback
         # of a call, and the copy goes away with it.
         self._submitted: WeakKeyDictionary[Any, Any] = WeakKeyDictionary()
-        # ids of refused calls: ADK hands the refusal to the after-callback and the event
-        # stream as if the tool had answered it.
+        # Refused calls, by id and by context: ADK hands the refusal to the after-callback
+        # and the event stream as if the tool had answered it. Kept until an approval.
         self._refused = _BoundedSet(max_pending)
+        self._refused_contexts: WeakSet[Any] = WeakSet()
         # tool_name -> FIFO queue of args, ONLY for calls that carry no id. Without
         # a per-name queue, two concurrent id-less calls to the same tool would
         # collide on a name key and mispair input->output in a tamper-evident record.
@@ -260,6 +261,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         if call_id:
             self._refused.discard(call_id)  # refused before, approved now
         try:
+            self._refused_contexts.discard(tool_context)
             self._submitted[tool_context] = copy_input(args)
         except TypeError:
             pass  # not a context that can be a weak key: the record is made from the args later
@@ -276,6 +278,17 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         call_id = getattr(tool_context, "function_call_id", None)
         if call_id:
             self._refused.add(call_id)
+        try:
+            self._refused_contexts.add(tool_context)
+        except TypeError:
+            pass  # not a context that can be a weak key: the id alone has to do
+
+    def _was_refused(self, tool_context: Any) -> bool:
+        call_id = getattr(tool_context, "function_call_id", None)
+        try:
+            return (call_id in self._refused) or (tool_context in self._refused_contexts)
+        except TypeError:
+            return False
 
     def _safe_emit(self, name: str, **emit_kwargs: Any) -> bool:
         """Emit a capsule; emit errors are warned and logged, never propagated.
@@ -451,7 +464,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         """
         args = self._take_submitted(args, tool_context)
         call_id = getattr(tool_context, "function_call_id", None)
-        if call_id and (call_id in self._seen or call_id in self._refused):
+        if (call_id and call_id in self._seen) or self._was_refused(tool_context):
             return None
         name = _tool_name(tool)
         extra = {**_compute_from_context(tool_context), "observation_mode": "in_path"}
@@ -533,7 +546,6 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
                 continue
             if call_id and call_id in self._refused:
                 self._pending.pop(call_id, None)  # the refusal itself, not a tool's answer
-                self._refused.discard(call_id)
                 continue
             if call_id:
                 # id-bearing responses pair ONLY by id. An orphan (its call event

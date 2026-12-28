@@ -67,9 +67,12 @@ def copy_argument(value: Any) -> Any:
 
 def copy_input(tool_input: Any) -> Any:
     """A tool's input, each named argument copied on its own (:func:`copy_argument`)."""
-    if type(tool_input) is dict:
+    if not isinstance(tool_input, dict):
+        return copy_argument(tool_input)
+    try:
         return {k: copy_argument(v) for k, v in tool_input.items()}
-    return copy_argument(tool_input)
+    except Exception:  # noqa: BLE001 - as in copy_argument
+        return tool_input
 
 
 class CapsuleEmitterBase:

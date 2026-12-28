@@ -192,6 +192,13 @@ def _refuse(emitter: Any, how: str, ctx: Any, args: dict) -> Any:
     return {"error": "blocked by policy"}
 
 
+def test_adk_refused_call_without_an_id(tmp_path: Any) -> None:
+    emitter = _emitter(ADKCapsuleEmitter, tmp_path)
+    ctx, args = _Context(None), {"order": SENT}
+    emitter.after_tool_callback(TOOL, args, ctx, _refuse(emitter, "guard", ctx, args))
+    assert [r.capsule["disposition"]["verdict_class"] for r in emitter.results] == ["blocked"]
+
+
 @pytest.mark.parametrize("how", ["guard", "emit_blocked", "emit_denied"])
 def test_adk_refused_call_is_not_also_recorded_as_run(how: str, tmp_path: Any) -> None:
     """ADK gives the refusal to the after-callback and to the event stream too."""
@@ -200,7 +207,8 @@ def test_adk_refused_call_is_not_also_recorded_as_run(how: str, tmp_path: Any) -
     emitter.tap_event(_event(calls=[SimpleNamespace(name="change", id="c1", args=args)]))
     refusal = _refuse(emitter, how, ctx, args)
     emitter.after_tool_callback(TOOL, args, ctx, refusal)
-    emitter.tap_event(_event(responses=[SimpleNamespace(name="change", id="c1", response=refusal)]))
+    for _ in range(2):  # a stream may be replayed
+        emitter.tap_event(_event(responses=[SimpleNamespace(name="change", id="c1", response=refusal)]))
     assert [r.capsule["disposition"]["verdict_class"] for r in emitter.results] == [
         "denied" if how == "emit_denied" else "blocked"]
 
@@ -229,6 +237,17 @@ class _NoCopy(dict):
         raise RuntimeError("cannot be copied")
 
 
+class _NoHash(str):
+    """A key that stops being hashable."""
+
+    refuse = False
+
+    def __hash__(self) -> int:
+        if self.refuse:
+            raise RuntimeError("cannot be hashed")
+        return str.__hash__(self)
+
+
 def test_an_argument_that_cannot_be_copied_stays_itself() -> None:
     bad = _NoCopy(a=1)
     loop: list = []
@@ -238,6 +257,10 @@ def test_an_argument_that_cannot_be_copied_stays_itself() -> None:
     good = {"n": [1]}
     copied = copy_input({"bad": bad, "good": good})
     assert copied["bad"] is bad
+    key = _NoHash("order")
+    refusing = {key: 1}
+    key.refuse = True
+    assert copy_input(refusing) is refusing
     assert copied["good"] == good and copied["good"]["n"] is not good["n"]
 
 

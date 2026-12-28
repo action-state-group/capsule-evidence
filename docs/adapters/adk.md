@@ -364,7 +364,8 @@ record layer's health.
   calls can't be deduped, so a both-paths setup would double-count *those* — prefer a
   single path when your calls carry no id.
 - **A refused call gets the refusal's record only.** ADK hands the refusal to the after-callback and
-  the event stream as if it were the tool's answer; the emitter leaves it out there. If the call is
+  the event stream as if it were the tool's answer; the emitter leaves it out there. For a call without a
+  `function_call_id` the event tap cannot tell, and records it as run; the callbacks can. If the call is
   approved later under the same id, run it past `guard` or `before_tool_callback` again, so that the
   run is recorded.
 - **Id-less concurrent pairing is best-effort.** When calls carry no
