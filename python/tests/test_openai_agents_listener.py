@@ -875,3 +875,80 @@ def test_foreign_spans_never_raise(tmp_path):
     p.on_span_end(_Hostile())
     p.on_local_tool_start(_Hostile())
     assert _ledger(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# emit_refused: which paused record it chains to
+# ---------------------------------------------------------------------------
+
+def _pause(processor, span_id, trace_id="t1", call_id="c1", name="pay"):
+    """A span that closes with no output and no error, as for a call that waits for approval."""
+    data = SimpleNamespace(type="function", name=name, input='{"x": 1}', output=None, mcp_data=None)
+    span = SimpleNamespace(span_id=span_id, trace_id=trace_id, span_data=data, error=None)
+    processor.on_span_start(span)
+    processor.on_function_tool_call_id(span, call_id)
+    processor.on_span_end(span)
+    return processor.core.last.capsule_id
+
+
+def _parent(result):
+    return (result.capsule.get("chain") or {}).get("parent_capsule_id")
+
+
+def test_a_refusal_chains_to_the_paused_call_once(tmp_path):
+    p = _processor(tmp_path)
+    paused = _pause(p, "s1", name="billing.pay")
+    assert _parent(p.emit_refused("other", call_id="c1")) is None
+    assert _parent(p.emit_refused("pay", '{"x": 1}', call_id="c1")) == paused
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+
+
+def test_a_refusal_does_not_choose_between_two_paused_runs(tmp_path):
+    p = _processor(tmp_path)
+    first = _pause(p, "s1", trace_id="t1")
+    _pause(p, "s2", trace_id="t2")
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+    # The second run goes on: its call was approved. The first is still open.
+    span = SimpleNamespace(span_id="s3", trace_id="t2", error=None, span_data=SimpleNamespace(type="function", name="pay"))
+    p.on_span_start(span)
+    p.on_function_tool_call_id(span, "c1")
+    assert _parent(p.emit_refused("pay", call_id="c1")) == first
+
+
+def test_a_refusal_that_was_not_sealed_can_be_tried_again(tmp_path):
+    p = _processor(tmp_path)
+    paused = _pause(p, "s1")
+    with pytest.raises(Exception):  # noqa: B017 - whatever the digest layer says to a NaN
+        p.emit_refused("pay", {"x": float("nan")}, call_id="c1")
+    assert _parent(p.emit_refused("pay", {"x": 1}, call_id="c1")) == paused
+
+
+def test_a_paused_call_beyond_max_pending_is_forgotten(tmp_path):
+    p = _processor(tmp_path, max_pending=1)
+    _pause(p, "s1", call_id="c1")
+    second = _pause(p, "s2", call_id="c2")
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
+    assert _parent(p.emit_refused("pay", call_id="c2")) == second
+
+
+def test_a_failed_copy_of_a_second_view_is_not_joined(tmp_path):
+    from capsule_evidence.viewer import _row, _second_views
+
+    e = OpenAIAgentsListenerCore(operator="o", developer="d", ledger=tmp_path / "l.jsonl", anchor=False)
+    for surface in ("hooks", "processor"):
+        e.open_call("pay", {}, key=surface, extra={"openai_surface": surface, "openai_span_id": "s1"})
+    hooks, processor = (r.capsule for r in e.results)
+    rows = [_row(hooks, True), _row(processor, True), _row(processor, False)]
+    assert _second_views(rows) == {1: hooks["capsule_id"]}
+
+
+def test_span_data_without_weak_references_stops_no_run(tmp_path, monkeypatch):
+    from capsule_evidence.adapters import openai_agents_listener
+
+    data = SimpleNamespace(type="function", name="pay")  # takes no weak reference
+    span = SimpleNamespace(span_id="s1", span_data=data, error={"message": "x"})
+    monkeypatch.setattr(openai_agents_listener, "_call_span", lambda: span)
+    h, ctx = _hooks(tmp_path), FakeToolContext()
+    _run(h.on_tool_start(ctx, None, FakeTool()))
+    _run(h.on_tool_end(ctx, None, FakeTool(), "text"))
+    assert _ledger(tmp_path)[1]["disposition"]["verdict_class"] == "errored"

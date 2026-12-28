@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import io
-import json
 import warnings
 from types import SimpleNamespace
 
@@ -62,7 +61,13 @@ def boom(x: str) -> str:
 def _script(*calls):
     from agents.testing import assistant_message, function_call
 
-    return [[function_call(n, a, call_id=c) for n, a, c in calls], [assistant_message("done")]]
+    def call(name, arguments, call_id, namespace=None):
+        item = function_call(name, arguments, call_id=call_id)
+        if namespace is not None:
+            item.namespace = namespace
+        return item
+
+    return [[call(*c) for c in calls], [assistant_message("done")]]
 
 
 def _real_run(agent, *, hooks=None, sensitive=True):
@@ -699,7 +704,8 @@ def test_real_run_a_rejected_call_is_chained_to_the_paused_one(tmp_path, _both):
     before = _ledger(tmp_path)
     state.reject(item)
     refused = _both.processor.emit_refused(
-        item.name, json.loads(item.raw_item.arguments), reason="too much", call_id=item.raw_item.call_id).capsule
+        item.qualified_name, item.arguments, reason="too much", call_id=item.call_id).capsule
+    assert _compute(refused)["agent_input_digest"] == _compute(before[-1])["agent_input_digest"]
     _both(tool, state=(agent, state))
     assert [c["capsule_id"] for c in _ledger(tmp_path)] == [c["capsule_id"] for c in [*before, refused]]
     assert (refused["disposition"]["verdict_class"], refused["effect"]["status"]) == ("blocked", "planned")
@@ -719,3 +725,12 @@ def test_real_run_an_approved_call_is_no_longer_open_for_a_refusal(tmp_path, _bo
     state.approve(paused.interruptions[0])
     _both(tool, state=(agent, state))
     assert _both.processor.emit_refused("probe", call_id="c1").capsule.get("chain") is None
+
+
+def test_a_namespaced_tool_seen_by_both_surfaces_reads_as_one_action(tmp_path, _both):
+    from agents import tool_namespace
+
+    _both(tool_namespace(name="billing", description="b", tools=[_tool(_fine)])[0], ("probe", {"x": "1"}, "c1", "billing"))
+    names = {_compute(c)["openai_surface"]: c["action_id"].split("/")[0] for c in _ledger(tmp_path)}
+    assert names == {"hooks": "probe", "processor": "billing.probe"}
+    assert len(_shown(tmp_path)[0]) == 2

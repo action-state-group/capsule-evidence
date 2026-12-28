@@ -445,8 +445,8 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         self._max_pending = max_pending
         # call key (span_id | tool_call_id) -> planned capsule id awaiting its outcome
         self._pending: OrderedDict[str, str] = OrderedDict()
-        # the SDK's call id -> (tool name, record) of a call whose span closed before it ran
-        self._open: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        # record -> (the SDK's call id, trace id, tool name) of a call whose span closed before it ran
+        self._open: OrderedDict[str, tuple[str, Any, str]] = OrderedDict()
 
     CALL_ID_KEY = "openai_tool_call_id"
 
@@ -476,19 +476,28 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
             self._pending.popitem(last=False)  # evict oldest
         self._pending[key] = planned_id
 
-    def leave_open(self, call_id: str, tool_name: str, record_id: str) -> None:
+    def leave_open(self, record_id: str, call_id: str, trace_id: Any, tool_name: str) -> None:
         """Keep the record of a call that may be waiting for approval, for its refusal."""
         while len(self._open) >= self._max_pending:
             self._open.popitem(last=False)
-        self._open[call_id] = (tool_name, record_id)
+        self._open[record_id] = (call_id, trace_id, tool_name)
 
-    def _take_open_record(self, action: str, call_id: str) -> str | None:
-        tool_name, record_id = self._open.get(call_id, ("", None))
+    def started_again(self, call_id: str, trace_id: Any) -> None:
+        """The call was approved and has a new span, in the same trace."""
+        for record_id, (open_call, open_trace, _) in list(self._open.items()):
+            if (open_call, open_trace) == (call_id, trace_id):
+                del self._open[record_id]
+
+    def _open_record(self, action: str, call_id: str) -> str | None:
         # A span names a tool with its namespace, the application may not.
-        if record_id is None or not (tool_name == action or tool_name.endswith(f".{action}")):
-            return None
-        del self._open[call_id]
-        return record_id
+        found = [
+            record_id for record_id, (open_call, _, tool_name) in list(self._open.items())
+            if open_call == call_id and (tool_name == action or tool_name.endswith(f".{action}"))
+        ]
+        return found[0] if len(found) == 1 else None  # two runs may use one id: no guess
+
+    def _close_open_record(self, record_id: str) -> None:
+        self._open.pop(record_id, None)
 
     # -- the records -------------------------------------------------------
 
@@ -690,7 +699,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         call = self._calls.get(self._key(span) or "")
         if call is not None:
             call["openai_tool_call_id"] = str(call_id)
-            self.core._open.pop(str(call_id), None)  # it was approved, and has a new span
+            self.core.started_again(str(call_id), getattr(span, "trace_id", None))
 
     def on_local_tool_start(self, span: Any) -> None:
         """The tool starts, past approval and guardrails (openai-agents 0.30 or newer).
@@ -741,7 +750,10 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             # An answer to the SDK's approval request, not a rule's no.
             refused = note["openai_approval_rejected"] = True
         # The hooks see the tool's timeout, which no span shows.
-        hook = _HOOK_OUTCOMES.get(data)
+        try:
+            hook = _HOOK_OUTCOMES.get(data)
+        except TypeError:  # as above: the hooks could not leave a word either
+            hook = None
         raised = error is not None or hook == "raised" or _timed_out(self._tool_name(data), raw_output)
         unknown = hook == "unknown" and not (raised or refused)
         unseen = not (refused or started or raised or unknown) and (lost or raw_output is None)
@@ -762,17 +774,22 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             extra=note,
         )
         if unseen and not lost and record_id and "openai_tool_call_id" in call:
-            self.core.leave_open(call["openai_tool_call_id"], self._tool_name(data), record_id)
+            self.core.leave_open(
+                record_id, call["openai_tool_call_id"], getattr(span, "trace_id", None), self._tool_name(data))
 
     def emit_refused(self, action: str, tool_input: Any = None, **refusal: Any) -> Any:
         """Record a rejection that the SDK reports to no listener.
 
         See :meth:`CapsuleEmitterBase.emit_refused`. The SDK gives a call that is
-        rejected when a paused run resumes no span. ``call_id`` (the item's
-        ``raw_item.call_id``) chains the record to the paused one (openai-agents 0.27
-        or newer, in the process that recorded the pause).
+        rejected when a paused run resumes no span. Pass the paused item's
+        ``qualified_name``, ``arguments`` (a JSON text is decoded) and ``call_id``. The
+        id chains the record to the paused one: with openai-agents 0.27 or newer, on
+        the processor that recorded the pause, while it still keeps it (``max_pending``)
+        and no other paused run uses the same id for the same tool.
+
+        Unlike the callbacks, it raises when the record cannot be sealed.
         """
-        return self.core.emit_refused(action, tool_input, **refusal)
+        return self.core.emit_refused(action, _decode_arguments(tool_input), **refusal)
 
     def shutdown(self) -> None:
         """Nothing to flush — every capsule is sealed synchronously on the event."""
@@ -896,7 +913,10 @@ class OpenAIAgentsCapsuleHooks(_RunHooksBase):  # type: ignore[misc, valid-type]
         span = _call_span()
         outcome = _hook_outcome(context, tool, name, result, elapsed, span)
         if span is not None and outcome != "returned":
-            _HOOK_OUTCOMES[span.span_data] = outcome
+            try:
+                _HOOK_OUTCOMES[span.span_data] = outcome
+            except TypeError:  # an application's own span data that takes no weak reference
+                pass
         self.core.close_call(
             name,
             output=result,

@@ -270,7 +270,7 @@ def render_table(
     print(header, file=out)
     print(sep, file=out)
 
-    for row, apart, effect_str in zip(rows, classes, effects):
+    for at, (row, apart, effect_str) in enumerate(zip(rows, classes, effects)):
         cid = row["capsule_id"][:_COL_ID]
         actor = row["actor"][:_COL_ACTOR]
         verdict = row["verdict"][:col_verdict]
@@ -281,8 +281,8 @@ def render_table(
             v_str = f"✗ {row.get('failure', 'failed verification')}"
         if apart:
             v_str = f"{'checks_ok' if vok is True else v_str}  {mark_of(apart)}"
-        if row["capsule_id"] in same_call:
-            v_str += f"  same call as {same_call[row['capsule_id']][:_COL_ID]}"
+        if at in same_call:
+            v_str += f"  same call as {same_call[at][:_COL_ID]}"
         marker = "⊛" if row["is_refusal"] else " "
         print(
             f"{marker} {cid:<{_COL_ID}}  "
@@ -343,23 +343,24 @@ def render_table(
         print(f"{which}: the call went out; whether it took effect is not known.\n", file=out)
 
 
-def _second_views(rows: list[dict]) -> dict[str, str]:
+def _second_views(rows: list[dict]) -> dict[int, str]:
     """The OpenAI Agents processor's records of a call that the run hooks recorded too.
 
-    Maps each to the hooks' planned record. The two are joined by the id of the call's
+    Maps the position of each to the hooks' planned record. The two are joined by the id of the call's
     span, and only when each surface has exactly one chain of records for it: an
     application may give its spans ids of its own, and two real calls are never one.
     """
-    spans: dict[str, dict[str, list[dict]]] = {}
-    for row in rows:
+    spans: dict[str, dict[str, list[tuple[int, dict]]]] = {}
+    for at, row in enumerate(rows):
         span_id, surface = row["openai_view"] or (None, None)
         if isinstance(span_id, str) and surface in ("hooks", "processor") and row["verify_ok"] is not False:
-            spans.setdefault(span_id, {"hooks": [], "processor": []})[surface].append(row)
-    found: dict[str, str] = {}
+            spans.setdefault(span_id, {"hooks": [], "processor": []})[surface].append((at, row))
+    found: dict[int, str] = {}
     for views in spans.values():
-        first = [_one_chain(records) for records in views.values()]
-        if None not in first and first[0]["action"] == first[1]["action"]:
-            found.update({row["capsule_id"]: first[0]["capsule_id"] for row in views["processor"]})
+        hooks, processor = (_one_chain([row for _, row in views[name]]) for name in ("hooks", "processor"))
+        # The span names a tool with its namespace, the hooks without it.
+        if hooks and processor and f".{processor['action']}".endswith(f".{hooks['action']}"):
+            found.update({at: hooks["capsule_id"] for at, _ in views["processor"]})
     return found
 
 

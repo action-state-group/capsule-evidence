@@ -714,10 +714,13 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
     CALL_ID_KEY = "adk_function_call_id"
     RUNTIME = "adk"
 
-    def _take_open_record(self, action: str, call_id: str) -> str | None:
-        """None: ADK's own refusals are not joined by id. No later record may say that the call ran."""
-        self._refused.add(call_id)
-        return None
+    def emit_refused(
+        self, action: str, tool_input: Any = None, *, reason: str | None = None, call_id: str | None = None
+    ) -> Any:
+        """As on the base. No later record may say that this call ran, also when this one is not sealed."""
+        if call_id is not None:
+            self._refused.add(str(call_id))
+        return super().emit_refused(action, tool_input, reason=reason, call_id=call_id)
 
     def emit_blocked(
         self, tool: Any, args: dict[str, Any], tool_context: Any = None, *, reason: str | None = None

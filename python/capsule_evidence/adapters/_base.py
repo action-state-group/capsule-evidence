@@ -247,8 +247,8 @@ class CapsuleEmitterBase:
         Like :meth:`emit_capsule` it raises when the record cannot be sealed.
         """
         call_id = None if call_id is None else str(call_id)
-        prior = None if call_id is None else self._take_open_record(action, call_id)
-        return self._emit_refusal(
+        prior = None if call_id is None else self._open_record(action, call_id)
+        result = self._emit_refusal(
             action, tool_input, reason,
             effect={"type": action, "status": "planned"},
             prior_capsule_id=prior,
@@ -256,10 +256,16 @@ class CapsuleEmitterBase:
             runtime=getattr(self, "RUNTIME", None),
             extra_compute={} if call_id is None else {self.CALL_ID_KEY: call_id},
         )
+        if prior is not None:
+            self._close_open_record(prior)
+        return result
 
-    def _take_open_record(self, action: str, call_id: str) -> str | None:
-        """The id of the record that this listener left open for the call, given out once."""
+    def _open_record(self, action: str, call_id: str) -> str | None:
+        """The id of the record that this listener left open for the call, if it is certain."""
         return None
+
+    def _close_open_record(self, record_id: str) -> None:
+        """The record has its refusal, sealed and chained."""
 
     def _emit_refusal(
         self, action: str, tool_input: Any, reason: str | None, *, verdict: str = "blocked",

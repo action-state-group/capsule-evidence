@@ -241,15 +241,17 @@ for item in result.interruptions:
     if not allowed(item):
         state.reject(item)
         processor.emit_refused(
-            item.name, json.loads(item.raw_item.arguments),
-            reason="over the limit", call_id=item.raw_item.call_id,
+            item.qualified_name, item.arguments,
+            reason="over the limit", call_id=item.call_id,
         )
 ```
 
 The record has verdict `blocked` and effect `planned`: the call was refused before it ran. From
-openai-agents 0.27 on it is chained to the record of the paused call, in the process that recorded
-the pause. Otherwise it stands alone, with the same `openai_tool_call_id`. The reason is sealed by
-digest. Call it only for a rejection you give yourself: later calls that `always_reject=True` turns
+openai-agents 0.27 on it is chained to the record of the paused call. That needs the same processor
+object that recorded the pause; it keeps the last `max_pending` (256) open calls, and it does not
+choose when two paused runs use one id for the same tool. Otherwise the record stands alone, with
+the same `openai_tool_call_id`. The reason is sealed by digest. **`emit_refused` raises when the
+record cannot be sealed**; catch that if the run must go on. Call it only for a rejection you give yourself: later calls that `always_reject=True` turns
 down are recorded by the processor. `emit_refused` is on every emitter class, and on the
 `core` of every listener.
 
@@ -358,15 +360,15 @@ rather than a later surprise.
 The SDK has in-path denial surfaces — tool guardrails, and the tool-approval
 flow reachable from `ToolContext`. **This adapter touches none of them.** It
 reads events and writes nothing back to the SDK; the span and context objects
-are unchanged after both callbacks. Every capsule is stamped
+are unchanged after both callbacks. Every capsule that a callback writes is stamped
 `observation_mode="event_stream"` so no reader attributes an enforcement
-decision to it. Deny belongs to a gate layer, not to the evidence layer.
+decision to it; a record of `emit_refused` is stamped `in_path`, because your code made the decision. Deny belongs to a gate layer, not to the evidence layer.
 
 ## A listener failure cannot fail your run
 
 `TracingProcessor`'s own contract asks processors to handle errors internally,
 and the hooks are awaited on the tool path where an exception would abort the
-turn. Every sealing path here is individually guarded: a failure warns
+turn. Every sealing path of the callbacks is individually guarded: a failure warns
 (`RuntimeWarning`) and is skipped, and can never turn a working tool call into
 a failed one. The tool's own exception, where one escapes, propagates
 unchanged — the listener contributes no exception of its own.
