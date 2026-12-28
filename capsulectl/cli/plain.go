@@ -41,16 +41,16 @@ func wantsJSON(cmd *cobra.Command) bool {
 	if os.Getenv(resultJSONEnv) == "1" {
 		return true
 	}
-	// A command line that fails before its flags are read still asked.
-	if len(os.Args) > 0 {
-		if _, on := takeResultJSON(os.Args[1:]); on {
-			return true
-		}
+	// Flags that were read decide: there "--result-json" may be the value of
+	// another flag. A command line that failed before that still asked.
+	if cmd != nil && cmd.Flags().Parsed() {
+		on, _ := cmd.Flags().GetBool(resultJSONFlag)
+		return on
 	}
-	if cmd == nil {
+	if len(os.Args) == 0 {
 		return false
 	}
-	on, _ := cmd.Flags().GetBool(resultJSONFlag)
+	_, on := takeResultJSON(os.Args[1:])
 	return on
 }
 

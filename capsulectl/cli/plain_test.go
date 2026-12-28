@@ -220,6 +220,17 @@ func TestPrintedNamesAreOneShellWordAndAnEarlyFailureKeepsTheSwitch(t *testing.T
 	assert.False(t, wantsJSON(nil))
 }
 
+// "--result-json" given as another flag's value is that value.
+func TestAValueSpelledLikeTheSwitchIsNotTheSwitch(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv(resultJSONEnv, "")
+	t.Chdir(t.TempDir())
+	terminal(t, true)
+	out, code := atRoot(t, "key", "generate", "--output", "--result-json")
+	require.Equal(t, 0, code, out)
+	assert.True(t, strings.HasPrefix(out, "Wrote a new key to --result-json"), out)
+}
+
 func TestPlainFormRegisteredByACommand(t *testing.T) {
 	cmd := &cobra.Command{Use: "mine"}
 	PlainForm(cmd, func(r map[string]any) string { return "Mine: " + text(r, "name") })
