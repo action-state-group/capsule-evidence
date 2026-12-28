@@ -81,8 +81,12 @@ import os, pathlib
 if os.getenv("ONE_ACTION_HOME"):
     from exchange import for_owner
     if (note := for_owner(account)) is None: return "Answer only. No action taken."
-elif (held := pathlib.Path.home() / ".one-action-waiting").exists() and any(held.iterdir()):
-    return "Not run: an exchange is waiting. Finish it in its setup shell first."
+else:
+    try:
+        waiting = os.listdir(pathlib.Path.home() / ".one-action-waiting")
+    except FileNotFoundError:
+        waiting = []
+    if waiting: return "Not run: an exchange is waiting. Finish it in its setup shell first."
 
 
 After success before returning:

@@ -379,12 +379,15 @@ def test_a_chat_that_signs_in_itself_answers_without_acting(lab):
 
 
 def test_two_builders_hold_the_action_from_the_offer_to_the_check(lab):
-    command_app(lab)
+    (lab.app / "login.py").write_text(LOGIN)
+    (lab.app / "app.py").write_text(COMMAND_APP)
+    lab.setup()
     waiting = Path(lab.env["HOME"]) / ".one-action-waiting"
     # An offer with no record yet fails and holds nothing.
     lab.run("-m", "exchange", "offer", status=1)
     assert not waiting.exists()
-    lab.run("-m", "one_action", "prepare")
+    paste_the_edit(lab)
+    lab.run("app.py")
     lab.run("-m", "exchange", "offer")
     assert [p.read_text() for p in waiting.iterdir()] == [str(lab.home)]
     before = orders(lab)

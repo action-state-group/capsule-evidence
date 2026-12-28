@@ -50,7 +50,11 @@ def for_owner(account):
     """Return a recorder, or None when the caller must return before dispatch."""
     if answer_request(account):
         return None
-    if WAITING.exists() and any(WAITING.iterdir()):
+    try:
+        waiting = os.listdir(WAITING)
+    except FileNotFoundError:
+        waiting = []
+    if waiting:
         # Another set-up's exchange, or requests that have not arrived yet.
         print("Not run: an exchange is waiting.", file=sys.stderr)
         return None
