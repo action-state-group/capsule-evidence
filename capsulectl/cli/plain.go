@@ -243,6 +243,18 @@ func writeValue(b *strings.Builder, indent, name string, v json.RawMessage) {
 // in doubt.
 var reasonKeys = []string{"error", "errors", "failed", "findings", "issue", "issues", "not_checked", "problems", "reason", "refused", "warning", "warnings"}
 
+// inWords is the sentence for a reason a person would otherwise read as a
+// code, or "". witness_receipt_absent is agent-action-capsule's finding when a
+// checkpoint has no list of receipts or an empty one. A receipt is not a
+// countersignature, so the sentence names only the receipt.
+func inWords(name string, v json.RawMessage) string {
+	items := itemsOf(v)
+	if name == "witnesses findings" && len(items) == 1 && textOf(items[0]) == "witness_receipt_absent" {
+		return "No witness receipt was found in this file's checkpoint receipt list."
+	}
+	return ""
+}
+
 // failureLines is every reason the result carries, at any depth.
 func failureLines(result json.RawMessage) string {
 	var b strings.Builder
@@ -251,6 +263,10 @@ func failureLines(result json.RawMessage) string {
 		fields := objectOf(v)
 		for _, k := range slices.Sorted(maps.Keys(fields)) {
 			name := strings.TrimSpace(path + " " + label(k))
+			if words := inWords(name, fields[k]); words != "" {
+				b.WriteString(words + "\n")
+				continue
+			}
 			if slices.Contains(reasonKeys, k) {
 				writeValue(&b, "", name, fields[k])
 				continue

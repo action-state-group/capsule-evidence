@@ -6,6 +6,35 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (adapters): the Dapr adapter's libraries
+
+`adapters/dapr` takes `capsule-evidence/go` v0.19.0 and, through it, `agent-action-capsule/go` v0.39.0. Its two committed examples export and verify with the same output as before. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+### Changed (rust): agent-action-capsule 0.26, evidence-request 0.15 and checkpointed-local-log 0.19
+
+The three Rust crates take `agent-action-capsule` 0.26.0, `evidence-request` 0.15.0 and `checkpointed-local-log` 0.19.0, so an application that passes types of these crates to them must take the same versions. A record that declares `digest_alg` has no valid signature in these crates, and a backfilled record whose times are not RFC 3339 date-times fails verification ([#1452](https://github.com/action-state-group/capsule-evidence/issues/1452)). A checkpoint of an older book, in the draft -01 claims form, is still read and verifies. A repeated member name is still refused, but the error text is now `repeated object member name`. A checkpoint whose log id is empty gets no signed COSE statement: the log library signs none without an issuer. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+### Fixed: what a witness is sent, and four stops in the share-one-action starter
+
+The public log page and the READMEs now say that for an ML-DSA key the witness is sent the public key, and that the public witness serves it by key id. Nothing about what is sent has changed. The starter's page fetches `guide/` in one command, covers an app with no current user, and says why the signature row shows `–`.
+
+([#1425](https://github.com/action-state-group/capsule-evidence/issues/1425))
+
+### Added: an anti-slop floor on the Go code (CI)
+
+- CI: anti-slop-go runs on the Go code against a baseline that may only fall, and a check fails when code that moved to another repository comes back.
+
+## capsulectl 0.1.33 — 2026-12-28
+
+For a user of capsulectl 0.1.32: at a terminal, commands now print a few plain lines, with the next command where there is one. What a program reads is unchanged.
+
+### Changed (capsulectl): a terminal gets plain lines, a program gets JSON (#1503)
+
+- Captured output (a pipe, `$( )`, a file) is the same JSON as before, byte for byte, and exit codes are the same.
+- At a terminal, `verify --bundle` says in words that no witness receipt was found in the checkpoint's receipt list. The JSON keeps the code `witness_receipt_absent`.
+- A program that runs commands inside a terminal gets the JSON, errors included, with `--result-json` or `CAPSULECTL_JSON=1`. The shipped skill and scripts set it.
+- A plugin prints plain lines once it is built against capsulectl 0.1.33; until then it prints what it printed before. A plugin registers its own lines with `cli.PlainForm`.
+
 ## capsulectl 0.1.32 — 2026-12-28
 
 For a user of capsulectl 0.1.31: the guided set-up now ends with the lines that make a first record and verify it, `verify --profile` checks the log it makes, and an existing PEM key can be used where it is. **This release also takes the new record and log libraries: some records that passed before now fail** (below).
