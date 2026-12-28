@@ -59,7 +59,7 @@ def bundle_checkpoint_keys(bundle: Any, keys: Iterable[bytes]) -> list | None:
 def verify_statement(statement: bytes, keys: Iterable[bytes] = ()) -> Any:
     """``cll``'s ``verify_checkpoint_cose_offline``, trying ``keys`` when the
     statement is signed with ML-DSA. A statement in the earlier claims form
-    (draft -01), which this package's writers still write, is read by CLL's
+    (draft -01), as earlier releases wrote, is read by CLL's
     named read: the result is ``ok`` only if it passes every check, and its
     ``reason`` is then CLL's ``EARLIER_FORM`` (:func:`is_earlier_form`)."""
     from cll.checkpoint.cose_wire import (
@@ -87,26 +87,6 @@ def is_earlier_form(checked: Any) -> bool:
     from cll.checkpoint.cose_wire import EARLIER_FORM
 
     return bool(checked.ok) and checked.reason == EARLIER_FORM
-
-
-def has_current_form(statements: Iterable[str | None]) -> bool:
-    """Whether any of the stored ``checkpoint_cose`` hex strings carries -04
-    claims: the commitment is the 32-octet peaks of ``log_size`` one after
-    another. A log that has such a checkpoint keeps that form. It checks no
-    signature, so it needs no key."""
-    import cbor2
-    from cll.checkpoint import peaks
-
-    for stated in statements:
-        if stated is None:
-            continue
-        try:
-            claims = cbor2.loads(cbor2.loads(bytes.fromhex(stated)).value[2])
-            if len(claims["commitment"]) == 32 * len(peaks(claims["log_size"])):
-                return True
-        except Exception:  # noqa: BLE001 -- a statement that cannot be read says no form
-            continue
-    return False
 
 
 def verify_record(checkpoint: Any, keys: Iterable[bytes] = ()) -> bool:

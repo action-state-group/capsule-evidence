@@ -12,7 +12,7 @@ use capsule_evidence::checkpoint::{CheckpointCadenceConfig, CheckpointState};
 use capsule_evidence::cose::{build_signed_statement, SignedStatementInput};
 use capsule_evidence::ledger::Ledger;
 use cll::checkpoint::{
-    checkpoint_to_cose_legacy, encode_checkpoint_claims_v01, verify_checkpoint_cose_offline,
+    checkpoint_to_cose_legacy, encode_checkpoint_claims, verify_checkpoint_cose_offline,
     CheckpointRecord,
 };
 use cll::mmr::{ConsistencyProof, Hash, MemoryNodeStore, NodeReader};
@@ -49,7 +49,7 @@ fn signed_claims(cose: &[u8]) -> Vec<u8> {
     assert!(result.ok, "statement rejected: {:?}", result.errors);
     let decoded = result.decoded.unwrap();
     let prev_peaks = (decoded.prev_size > 0).then_some(decoded.prev_peak_hashes.as_slice());
-    let claims = encode_checkpoint_claims_v01(
+    let claims = encode_checkpoint_claims(
         &decoded.to_checkpoint_record(),
         &decoded.new_peak_hashes,
         prev_peaks,
@@ -232,12 +232,6 @@ fn checkpoints_this_crate_cuts_sign_deterministic_claims() {
         ];
         if line.record.prev_size > 0 {
             keys.push("consistency_proof");
-            let nested = key_offset(&claims, "consistency_proof", 0).unwrap();
-            assert_deterministic_order(
-                &claims,
-                &["size_a", "size_b", "old_peaks", "witness", "new_peaks"],
-                nested,
-            );
         }
         assert_deterministic_order(&claims, &keys, 0);
     }

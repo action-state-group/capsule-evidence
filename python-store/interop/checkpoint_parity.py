@@ -115,10 +115,16 @@ def base_book(form_04: bool = False):
 
     book = eb.Book("parity", "parity-operator", signer=LOG_KEY, now=now, substrate=_cll.CLLSubstrate(
         "parity-log", LOG_KEY, _cll.LOG_FORMAT_NEW if form_04 else _cll.LOG_FORMAT_OLDER))
-    book.append(eb.Entry("observation", eb.OBSERVED_EVENT))
-    first = book.checkpoint()
-    book.append(eb.Entry("observation", eb.OBSERVED_EVENT))
-    second = book.checkpoint()
+    write = _cll.encode_checkpoint_claims
+    if not form_04:  # what an earlier release wrote; the store writes -04 whatever the leaves
+        _cll.encode_checkpoint_claims = lambda *args, **kwargs: write(*args, **{**kwargs, "legacy": True})
+    try:
+        book.append(eb.Entry("observation", eb.OBSERVED_EVENT))
+        first = book.checkpoint()
+        book.append(eb.Entry("observation", eb.OBSERVED_EVENT))
+        second = book.checkpoint()
+    finally:
+        _cll.encode_checkpoint_claims = write
     return first, second
 
 

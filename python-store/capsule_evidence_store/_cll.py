@@ -40,7 +40,8 @@ from .signer import Signer, key_id, sign1
 
 SUBSTRATE_KIND_CLL = "cll"
 #: The two formats of a log. One log has one, from its first entry on (profile P-75): the older
-#: leaf with the -01 checkpoint claims, or the CLL -04 leaf with the -04 claims.
+#: leaf, or the CLL -04 leaf. Checkpoints of both are signed in the -04 claims; an older log may
+#: also hold ones an earlier release signed in the -01 claims.
 LOG_FORMAT_OLDER = core.LEAF_FORMAT_CLL02
 LOG_FORMAT_NEW = core.LEAF_FORMAT_MMR01
 LOG_FORMATS = core.LEAF_FORMATS
@@ -354,8 +355,8 @@ def _read(statement: bytes) -> Checkpoint:
 
 
 def verify_checkpoint(statement: bytes):
-    """checkpointed-local-log's verdict on a checkpoint in either claims form. A log in the older
-    format signs the -01 form, so one that passes every check in that form is read by the named
+    """checkpointed-local-log's verdict on a checkpoint in either claims form. An earlier release
+    signed the -01 form on a log in the older format, so one that passes every check in that form is read by the named
     read and is as good here as one in the current form."""
     verdict = verify_checkpoint_cose_offline(statement)
     if verify_earlier_form_checkpoint_cose is not None and verdict.reason == EARLIER_FORM:
@@ -532,13 +533,10 @@ class CLLSubstrate:
             prev_size=prev.tree_size if prev else 0, prev_root=prev.root if prev else "", key_id=key_id(self._key),
             timestamp=rfc3339_nano(truncate_ms(now)), signature="",
         )
-        # -04 claims, except for a log in the older format that has no -04 checkpoint yet: it signs -01.
-        # Its leaves stay the older ones either way.
         claims = encode_checkpoint_claims(
             record, peaks,
             prev_peak_hashes=list(prev.peaks) if prev else None,
             consistency_proof=core.consistency_proof(self._nodes, prev.tree_size, size) if prev else None,
-            legacy=self._format == LOG_FORMAT_OLDER and (prev is None or prev.form != "-04"),
         )
         protected = {1: _COSE_ALG_EDDSA, 3: CLL_CHECKPOINT_CONTENT_TYPE, 4: self._key.public_key(),
                      15: {1: self.log_id, 2: self.log_id}}

@@ -182,56 +182,6 @@ func cllLogAbsentIn(db *sql.DB, logID string) (bool, error) {
 	return true, nil
 }
 
-// formatSigner signs a checkpoint in the claim form format names: the draft
-// -01 form (each commitment a CBOR array of peaks, the consistency proof a
-// map) for [logFormatOlder], the -04 form otherwise. claimForm names it.
-type formatSigner struct {
-	*checkpoint.Ed25519Signer
-	format func(context.Context) (mmr.LeafFormat, error)
-}
-
-func (s *formatSigner) SignCheckpoint(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof) ([]byte, error) {
-	format, err := s.format(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if format == logFormatOlder {
-		return s.Ed25519Signer.SignCheckpointLegacy(ctx, payload, newPeaks, prevPeaks, proof)
-	}
-	return s.Ed25519Signer.SignCheckpoint(ctx, payload, newPeaks, prevPeaks, proof)
-}
-
-func (s *formatSigner) SignCheckpointWithCadence(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof, cadence uint64) ([]byte, error) {
-	format, err := s.format(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if format == logFormatOlder {
-		return s.Ed25519Signer.SignCheckpointLegacyWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
-	}
-	return s.Ed25519Signer.SignCheckpointWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
-}
-
-// claimForm names the claim form of the log's next checkpoint, as a format: the
-// log's own, except that an older log whose latest checkpoint is in the -04
-// form stays in it. Its leaves stay the older ones either way.
-func (s *CLLSubstrate) claimForm(ctx context.Context) (mmr.LeafFormat, error) {
-	format, err := s.logFormat(ctx)
-	if err != nil || format != logFormatOlder {
-		return format, err
-	}
-	state, err := s.log.LoadCLL(ctx)
-	if err != nil {
-		return "", err
-	}
-	if state.Checkpoint != nil {
-		if record, err := checkpoint.ParseRecord(state.Checkpoint.Bytes); err == nil && !record.EarlierForm() {
-			return logFormatNew, nil
-		}
-	}
-	return logFormatOlder, nil
-}
-
 // logFormat is the format of the substrate's log. It is kept once the log
 // has an indexed entry, from which it never changes.
 func (s *CLLSubstrate) logFormat(ctx context.Context) (mmr.LeafFormat, error) {
@@ -271,7 +221,6 @@ func newCLLSubstrateWith(log cll.Backend, logID string, checkpointKey ed25519.Pr
 // format and continue any other in its own.
 func (s *CLLSubstrate) run(key *checkpoint.Ed25519Signer, format mmr.LeafFormat, witnessIDs []string) error {
 	s.start = format
-	signer := &formatSigner{key, s.claimForm}
 	config := checkpoint.DefaultRunnerConfig(s.logID)
 	config.LeafFormat = format
 	// The book, not the runner, decides when to checkpoint: any pending entry
@@ -279,14 +228,14 @@ func (s *CLLSubstrate) run(key *checkpoint.Ed25519Signer, format mmr.LeafFormat,
 	config.Cadence = checkpoint.Config{CadenceEntries: 1, CadenceAge: time.Hour}
 	config.WitnessIDs = witnessIDs
 	config.ScanLimit = cll.MaxScanLimit
-	runner, err := checkpoint.NewRunner(config, s.log, signer)
+	runner, err := checkpoint.NewRunner(config, s.log, key)
 	if err != nil {
 		return err
 	}
 	indexConfig := config
 	indexConfig.Cadence = checkpoint.Config{CadenceEntries: math.MaxUint64, CadenceAge: time.Duration(math.MaxInt64)}
 	indexConfig.WitnessIDs = nil
-	indexer, err := checkpoint.NewRunner(indexConfig, s.log, signer)
+	indexer, err := checkpoint.NewRunner(indexConfig, s.log, key)
 	if err != nil {
 		return err
 	}

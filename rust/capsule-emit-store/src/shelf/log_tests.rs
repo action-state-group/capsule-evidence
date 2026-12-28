@@ -60,7 +60,7 @@ fn a_shelf_log_is_continued_in_its_own_format() {
             log.append(&entry(n), at).unwrap();
             let cp = log.checkpoint(at).unwrap();
             assert_eq!(cp.entries, u64::from(n));
-            assert_eq!(LogFormat::of_statement(&cp.statement), Some(format));
+            assert_eq!(LogFormat::of_statement(&cp.statement), Some(LogFormat::New));
             let entries: Vec<_> = (1..=n).map(entry).collect();
             let under_own_leaf = {
                 let mut nodes = cll::mmr::MemoryNodeStore::new();

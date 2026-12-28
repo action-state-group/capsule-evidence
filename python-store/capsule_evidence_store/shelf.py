@@ -34,7 +34,6 @@ from urllib.parse import quote
 import cbor2
 from agent_action_capsule.canonical import jcs
 from cll.checkpoint import core
-import cll.checkpoint.runner as _cll_runner
 from cll.checkpoint.runner import CheckpointRunner
 from cll.log import MAX_SCAN_LIMIT, AppendInput, CllError, INSERTED, validate_identifier
 from cll.log import sqlite as cllsqlite
@@ -296,32 +295,12 @@ def _flock(path: str, timeout: float | None) -> Callable[[], None]:
 # -- a book's commitments on the shelf's file ---------------------------------------
 
 
-def _write_the_01_claim_form() -> None:
-    """checkpointed-local-log's runner writes the -04 claim form and has no switch for the -01 one,
-    which a log in the older format keeps. The runner calls its module's ``checkpoint_to_cose``
-    with its signer, so that name is bound once to a function that writes -01 for a
-    :class:`_RunnerSigner` of such a log and leaves every other runner on the default."""
-    current = _cll_runner.checkpoint_to_cose
-    if getattr(current, "_for_runner_signer", False):
-        return
-
-    def checkpoint_to_cose(record, signer, *args, **kwargs):
-        if isinstance(signer, _RunnerSigner) and signer.older_format:
-            kwargs["legacy"] = True
-        return current(record, signer, *args, **kwargs)
-
-    checkpoint_to_cose._for_runner_signer = True  # type: ignore[attr-defined]
-    checkpoint_to_cose._wrapped = current  # type: ignore[attr-defined]
-    _cll_runner.checkpoint_to_cose = checkpoint_to_cose
-
-
 class _RunnerSigner:
     """A :class:`Signer` as CLL's checkpoint runner signs: deterministic
     protected header, the raw public key as ``kid`` (``Ed25519CheckpointSigner``)."""
 
-    def __init__(self, signer: Signer, older_format: bool):
+    def __init__(self, signer: Signer):
         self._signer = signer
-        self.older_format = older_format
         self._public = signer.public_key()
         self.key_id = self._public.hex()
 
@@ -330,9 +309,6 @@ class _RunnerSigner:
                                 canonical=True)
         signature = self._signer.sign(cbor2.dumps(["Signature1", protected, b"", payload], canonical=True))
         return cbor2.dumps(cbor2.CBORTag(18, [protected, {}, payload, signature]), canonical=True)
-
-
-_write_the_01_claim_form()
 
 
 def _log_absent(path: str, log_id: str) -> bool:
@@ -384,10 +360,7 @@ class SqliteSubstrate(CLLSubstrate):
         self._backend = backend
         # The book, not the runner, decides when to checkpoint: any pending
         # entry is due the moment the book asks.
-        # An older log signs the older claim form until it has a current-form checkpoint.
-        stored = self._stored_checkpoint_of(backend, log_id)
-        signer = _RunnerSigner(checkpoint_key, self.log_format == LOG_FORMAT_OLDER
-                               and (stored is None or stored.form != "-04"))
+        signer = _RunnerSigner(checkpoint_key)
         self._runner = CheckpointRunner(backend, signer, log_id, witness_ids=tuple(witness_ids),
                                         cadence_entries=1, cadence_age=timedelta(hours=1), scan_limit=MAX_SCAN_LIMIT,
                                         leaf_format=self.log_format)

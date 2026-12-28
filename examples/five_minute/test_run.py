@@ -26,8 +26,8 @@ def test_the_four_verbs_end_valid_with_a_page(tmp_path):
     for verb in ("RECORD", "ASK", "VERIFY", "SHOW"):
         assert f"\n{verb} " in f"\n{out}", verb
     assert "buyer   VALID" in out
-    # The log signs its checkpoint in the draft -01 form: said on the terminal and on the page.
-    assert EARLIER_FORM_NOTICE in out
+    # The log signs its checkpoint in the draft -04 form: nothing is said to be unverified.
+    assert EARLIER_FORM_NOTICE not in out
     assert "seller  SIGNED REFUSAL" in out
     assert "carrier RECORDED ABSENCE" in out
     page = tmp_path / "five-minute.html"
@@ -35,7 +35,7 @@ def test_the_four_verbs_end_valid_with_a_page(tmp_path):
     html = page.read_text(encoding="utf-8")
     assert "place_order" in html and "accept_order" in html
     assert "not_authorized" in html
-    assert EARLIER_FORM_NOTICE.replace("'", "&#x27;") in html
+    assert EARLIER_FORM_NOTICE.replace("'", "&#x27;") not in html
     assert "http://" not in html and "https://" not in html  # nothing to fetch
 
 

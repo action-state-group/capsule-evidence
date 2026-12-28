@@ -23,26 +23,28 @@ import (
 	"github.com/veraison/go-cose"
 )
 
-// A log in the older format writes -01 claims until it has a -04 checkpoint,
-// and -04 claims from then on, over the same older leaves.
-func TestAnOlderLogWithACurrentFormCheckpointKeepsThatForm(t *testing.T) {
+// A log in the older format gets -04 claims from its next checkpoint on, over
+// the same older leaves.
+func TestAnOlderLogGetsCurrentFormCheckpoints(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, "mixed", 62)
 	first := f.openIn(t, logFormatOlder)
-	checkpoint := func(book *Book) Checkpoint {
-		mustAppend(t, book, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
-		cp, err := book.Checkpoint(ctx)
-		require.NoError(t, err)
-		return cp
-	}
-	_, err := evidencerequest.DecodeCLLCheckpoint(checkpoint(first).Statement)
-	require.Error(t, err)
-
-	// What a later release writes: -04 claims over these leaves.
-	substrate := first.commitments.(*CLLSubstrate)
-	substrate.format = logFormatNew
-	_, err = evidencerequest.DecodeCLLCheckpoint(checkpoint(first).Statement)
+	key, err := checkpoint.NewEd25519Signer(seededKey(f.seed + 100))
 	require.NoError(t, err)
+	substrate := first.commitments.(*CLLSubstrate)
+
+	// What an earlier release wrote: -01 claims.
+	config := checkpoint.DefaultRunnerConfig(substrate.logID)
+	config.LeafFormat = logFormatOlder
+	config.Cadence = checkpoint.Config{CadenceEntries: 1, CadenceAge: time.Hour}
+	config.ScanLimit = cll.MaxScanLimit
+	substrate.runner, err = checkpoint.NewRunner(config, substrate.log, olderWriter{key})
+	require.NoError(t, err)
+	mustAppend(t, first, Entry{RecordType: "observation", EpistemicType: ObservedEvent})
+	before, err := first.Checkpoint(ctx)
+	require.NoError(t, err)
+	_, err = evidencerequest.DecodeCLLCheckpoint(before.Statement)
+	require.Error(t, err)
 	require.NoError(t, first.Release())
 
 	book := f.open(t)
@@ -61,8 +63,7 @@ func TestAnOlderLogWithACurrentFormCheckpointKeepsThatForm(t *testing.T) {
 	require.NoError(t, verified.FullyVerified())
 }
 
-// olderWriter signs as a writer from before the claim form was read from the
-// log: -01 whatever the latest checkpoint is.
+// olderWriter signs as an earlier release did: -01 whatever the log holds.
 type olderWriter struct{ *checkpoint.Ed25519Signer }
 
 func (s olderWriter) SignCheckpoint(ctx context.Context, payload []byte, newPeaks, prevPeaks [][]byte, proof *mmr.ConsistencyProof) ([]byte, error) {
@@ -73,8 +74,7 @@ func (s olderWriter) SignCheckpointWithCadence(ctx context.Context, payload []by
 	return s.SignCheckpointLegacyWithCadence(ctx, payload, newPeaks, prevPeaks, proof, cadence)
 }
 
-// Going back to a release before the claim form was read from the log writes -01
-// after -04. This records what the verifiers here say to it: a Bundle under that
+// Going back to an earlier release writes -01 after -04. This records what the verifiers here say to it: a Bundle under that
 // -01 checkpoint, carrying a parent-log witness whose earlier checkpoint is -04.
 func TestAnOlderFormCheckpointAfterACurrentOne(t *testing.T) {
 	ctx := context.Background()
@@ -88,7 +88,6 @@ func TestAnOlderFormCheckpointAfterACurrentOne(t *testing.T) {
 	require.NoError(t, substrate.run(key, logFormatOlder, nil))
 
 	mustAppend(t, book, observation("s", "1"))
-	substrate.format = logFormatNew // -04 claims, as after the move
 	tick := mustTick(t, c, tickTime)
 	mustWitness(t, c, tick.N)
 	earlier, err := base64.RawURLEncoding.DecodeString(tick.Leaves.Deals["deal/a"].Statement)
@@ -96,7 +95,6 @@ func TestAnOlderFormCheckpointAfterACurrentOne(t *testing.T) {
 	_, err = evidencerequest.DecodeCLLCheckpoint(earlier)
 	require.NoError(t, err)
 
-	substrate.format = logFormatOlder
 	config := checkpoint.DefaultRunnerConfig(substrate.logID)
 	config.LeafFormat = logFormatOlder
 	config.Cadence = checkpoint.Config{CadenceEntries: 1, CadenceAge: time.Hour}

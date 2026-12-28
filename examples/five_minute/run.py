@@ -169,7 +169,7 @@ class OrderStore:
         log = ProofLog(party.ledger)
         self.source = proof_source_from_cll(log, log)
         cose = bytes(self.source.checkpoint())
-        signed = verify_statement(cose).decoded  # reads the earlier form (draft -01) the ledger signs
+        signed = verify_statement(cose).decoded  # the statement the ledger signed
         self.anchor = Anchor(digest=hashlib.sha256(cose).hexdigest(), size=leaf_count(signed.mmr_size),
                              issued_at=signed.timestamp)
 

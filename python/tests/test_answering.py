@@ -73,6 +73,10 @@ def test_the_asker_gets_that_record_only_and_checks_it(ledger, tmp_path, capsys)
     text = capsys.readouterr().out
     assert "every signature checks" in text and "under a checkpoint signed" in text
     assert "INVALID" not in text
+    assert "EARLIER FORM" not in text
+    rows = [line.strip() for line in text.splitlines()]
+    assert any(r.startswith("PASS") and "checkpoint is signed" in r for r in rows), text
+    assert any(r.startswith("PASS") and "at the position it claims" in r for r in rows), text
 
 
 def test_not_allowed_and_not_there_are_the_same_refusal_and_write_nothing(ledger):

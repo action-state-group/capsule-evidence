@@ -1,18 +1,19 @@
 //! The two formats of a log (Go `log_format.go`).
 //!
 //! A log has one format, from its first entry on (profile P-75): the older
-//! leaf with the draft -01 checkpoint claims, or the leaf of CLL -04 with its
-//! claims. A new log starts in [`LogFormat::New`]; a stored one is continued
+//! leaf, or the leaf of CLL -04. Checkpoints of both are signed in the -04
+//! claims; an older log may also hold ones an earlier release signed in the
+//! draft -01 claims. A new log starts in [`LogFormat::New`]; a stored one is continued
 //! in its own. Only a book on a log in the new format answers evidence
 //! requests under the profile.
 
 use crate::substrate::SubstrateError;
 use cll::mmr::{self, Hash, InclusionProof, LeafFormat, MemoryNodeStore, NodeAppender, NodeReader};
 
-/// The format of a log's leaves and checkpoint claims.
+/// The format of a log's leaves, or of a stored checkpoint's claims.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogFormat {
-    /// The leaf of CLL -02 and the claims of draft -01: every log started
+    /// The leaf of CLL -02, or the claims of draft -01: every log started
     /// before this crate wrote [`LogFormat::New`].
     Older,
     /// The leaf and claims of CLL -04.
