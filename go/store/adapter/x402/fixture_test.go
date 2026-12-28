@@ -133,8 +133,7 @@ func (f *fixture) sign() {
 	d := typedDataDigest(tokenDomainSeparator(f.Name, f.TokenVersion, cid, contract), f.authorization().structHash())
 	f.Signature = hex0x(sign65(testPayerKey, d))
 	if f.ReceiptFormat == "eip712" {
-		v, _ := ijson.Parse(f.receiptPayloadJSON())
-		payload := ijson.Obj(v.(map[string]any))
+		payload, _ := parseIJSONObject[receiptPayload](f.receiptPayloadJSON())
 		variant, err := selectVariant(payload)
 		if err != nil {
 			variant = receiptV1 // an unsupported receipt: sign anything
