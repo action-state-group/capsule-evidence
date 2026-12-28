@@ -6,6 +6,7 @@ server, MySQL or PostgreSQL."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -695,6 +696,62 @@ def test_a_table_that_would_not_roll_back_is_refused(tmp_path):
         admin.close()
 
 
+def _own_database(backend: str):
+    """A new database on the test server: its URL, a way to run SQL in it, and
+    a way to drop it."""
+    database = f"own_{uuid.uuid4().hex[:12]}"
+    if backend == "mysql":
+        import pymysql
+        from cll.log.mysql import connect_args
+
+        def run(statement, arguments=(), url=None):
+            with contextlib.closing(pymysql.connect(**connect_args(url or f"mysql://root@{MYSQL}/{database}"), autocommit=True)) as c:
+                with c.cursor() as cursor:
+                    cursor.execute(statement, arguments)
+
+        admin, url = MYSQL_URL, f"mysql://root@{MYSQL}/{database}"
+    else:
+        import psycopg
+
+        def run(statement, arguments=(), url=None):
+            with psycopg.connect(url or f"postgres://postgres@{POSTGRES}/{database}", autocommit=True) as c:
+                c.execute(statement, arguments)
+
+        admin, url = f"postgres://postgres@{POSTGRES}/postgres", f"postgres://postgres@{POSTGRES}/{database}"
+    run(f"CREATE DATABASE {database}", url=admin)
+    return url, run, lambda: run(f"DROP DATABASE {database}", url=admin)
+
+
+@pytest.mark.parametrize("backend", ["mysql", "postgres"])
+def test_a_ledger_never_created_is_told_from_a_damaged_one(backend):
+    if not SERVERS[backend][0]:
+        pytest.skip(f"set CAPSULE_STORAGE_TEST_{backend.upper()} for these integration tests")
+    never = "no ledger of that name .* create the ledger once with SqlLedger.open"
+    url, run, drop = _own_database(backend)
+    try:
+        with pytest.raises(sql_ledger.OpenError, match=never) as failed:
+            SqlLedger.open(url, "hunter2secret", create=False)
+        assert "hunter2secret" not in str(failed.value)
+        with SqlLedger.open(url, "kept") as ledger:
+            ledger.append(entry("a"))
+        with pytest.raises(sql_ledger.OpenError, match=never):
+            SqlLedger.open(url, "other", create=False)
+        SqlLedger.open(url, "kept", create=False).close()
+        # The same open error for a ledger that lost a part of itself.
+        run("DELETE FROM cll_meta WHERE log_id=%s", ("kept",))
+        with pytest.raises(sql_ledger.OpenError, match="CorruptError"):
+            SqlLedger.open(url, "kept", create=False)
+        for table in ("cll_entries", "cll_nodes", "cll_witnesses"):
+            run(f"DELETE FROM {table} WHERE log_id=%s", ("kept",))
+        with pytest.raises(sql_ledger.OpenError, match="CorruptError"):  # its records are still there
+            SqlLedger.open(url, "kept", create=False)
+        run("DROP TABLE cll_witnesses")
+        with pytest.raises(sql_ledger.OpenError, match="CorruptError"):
+            SqlLedger.open(url, "other", create=False)
+    finally:
+        drop()
+
+
 def test_a_checkpoint_that_overstates_its_coverage_is_corrupt(place, monkeypatch):
     ledger = place.open()
     ledger.append(entry("a"))
@@ -1083,8 +1140,15 @@ def test_entries_of_class_names_only_that_class_in_log_order(place):
 # ---- PostgreSQL encoding (#937) -------------------------------------------------
 
 
+def without_libpq_environment(monkeypatch) -> None:
+    for name in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def fake_psycopg(monkeypatch, *, value=None, error: Exception | None = None):
     """A ``psycopg`` whose one connection answers ``SHOW server_encoding``."""
+    pytest.importorskip("psycopg.conninfo")  # the URL is still read by the real one
+    without_libpq_environment(monkeypatch)
 
     class Probe:
         def __enter__(self):
@@ -1108,20 +1172,67 @@ def fake_psycopg(monkeypatch, *, value=None, error: Exception | None = None):
 @pytest.mark.parametrize("value", [b"SQL_ASCII", "SQL_ASCII", "LATIN1"])
 def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
     fake_psycopg(monkeypatch, value=value)
-    note = sql_ledger._postgres_encoding_note("postgres://u:secret@h/db")
+    note = sql_ledger._postgres_diagnosis("postgres://u:secret@h/db")[0]
     assert (value.decode() if isinstance(value, bytes) else value) in note
     assert "needs a UTF-8 database" in note and "secret" not in note
+
+
+@pytest.mark.parametrize(
+    ("url", "environment", "several"),
+    [
+        ("postgres://u:p@h1,h2/db?application_name=agent@site", {}, True),
+        ("postgres:///db?host=h1%2Ch2", {}, True),
+        ("postgres:///db?hostaddr=10.0.0.1%2C10.0.0.2", {}, True),
+        ("postgres:///db", {"PGHOST": "h1,h2"}, True),
+        ("postgres:///db", {"PGHOSTADDR": "10.0.0.1,10.0.0.2"}, True),
+        ("postgres:///db?service=two", {}, True),
+        ("postgres:///db", {"PGSERVICE": "two"}, True),
+        ("postgres://u:p%2Cq@h/db?application_name=a%2Cb", {}, False),
+        ("postgres://h/db", {"PGHOST": "h1,h2"}, False),
+    ],
+)
+def test_one_of_several_servers_names_no_encoding(monkeypatch, url, environment, several):
+    fake_psycopg(monkeypatch, value="SQL_ASCII")
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    note, never_created = sql_ledger._postgres_diagnosis(url, "a")
+    assert ("SQL_ASCII" in note, never_created) == (not several, False)
 
 
 @pytest.mark.parametrize("value", ["UTF8", b"UTF8"])
 def test_a_utf8_database_adds_nothing(monkeypatch, value):
     fake_psycopg(monkeypatch, value=value)
-    assert sql_ledger._postgres_encoding_note("postgres://h/db") == ""
+    assert sql_ledger._postgres_diagnosis("postgres://h/db", "a") == ("", False)
 
 
 def test_a_probe_that_fails_leaves_the_open_error_alone(monkeypatch):
     fake_psycopg(monkeypatch, error=OSError("refused"))
-    assert sql_ledger._postgres_encoding_note("postgres://h/db") == ""
+    assert sql_ledger._postgres_diagnosis("postgres://h/db", "a") == ("", False)
+
+
+@needs_postgres
+def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers(monkeypatch):
+    """The probe can reach another server than the failed open did: one that
+    never held the ledger must not make a damaged one read as never created."""
+    import psycopg
+
+    connect, probes = psycopg.connect, []
+
+    def counted(url, **options):
+        if "connect_timeout" in options:
+            probes.append(url)
+        return connect(url, **options)
+
+    monkeypatch.setattr(psycopg, "connect", counted)
+    without_libpq_environment(monkeypatch)
+    name = f"t{uuid.uuid4().hex}"
+    SqlLedger.open(POSTGRES_URL, "present").close()  # the shared database has the tables
+    with pytest.raises(sql_ledger.OpenError, match="no ledger of that name"):
+        SqlLedger.open(POSTGRES_URL, name, create=False)
+    several = f"postgres://postgres@{POSTGRES},{POSTGRES}/capsule_storage_test"
+    with pytest.raises(sql_ledger.OpenError, match="CorruptError$"):
+        SqlLedger.open(several, name, create=False)
+    assert probes == [POSTGRES_URL]
 
 
 @needs_postgres
@@ -1133,11 +1244,12 @@ def test_a_sql_ascii_database_says_what_to_change():
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(f"CREATE DATABASE {name} ENCODING 'SQL_ASCII' TEMPLATE template0")
     try:
-        with pytest.raises(sql_ledger.OpenError) as raised:
-            SqlLedger.open(f"postgres://postgres@{POSTGRES}/{name}", "ledger", create=True)
-        message = str(raised.value)
-        assert "SQL_ASCII" in message and "needs a UTF-8 database" in message
-        assert message.startswith("cannot open the PostgreSQL ledger: CorruptError")
+        for create in (True, False):
+            with pytest.raises(sql_ledger.OpenError) as raised:
+                SqlLedger.open(f"postgres://postgres@{POSTGRES}/{name}", "ledger", create=create)
+            message = str(raised.value)
+            assert "SQL_ASCII" in message and "needs a UTF-8 database" in message
+            assert message.startswith("cannot open the PostgreSQL ledger: CorruptError")
     finally:
         with psycopg.connect(admin_url, autocommit=True) as admin:
             admin.execute(f"DROP DATABASE {name}")

@@ -11,6 +11,7 @@ Needs checkpointed-local-log's transaction capability.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -210,29 +211,100 @@ def _postgres_sqlstate(exc: BaseException) -> Any:
     return None
 
 
-def _postgres_encoding_note(url: str) -> str:
-    """What to add to a failed PostgreSQL open when the database is not UTF-8.
-    The failing connection is closed by the log's own open, so one short-lived
-    connection to the same URL asks. It names the encoding only when the
-    database reports one other than UTF8, and says nothing (the open's own error
-    stands) when it cannot ask. The ledger stores UTF-8 text, and a ``SQL_ASCII``
-    database hands text back as bytes."""
+def _postgres_diagnosis(url: str, name: str | None = None) -> tuple[str, bool]:
+    """What to add to a failed PostgreSQL open, and whether the ledger ``name``
+    was never created. The failing connection is closed by the log's own open,
+    so one short-lived connection to the same URL asks both. It names the
+    encoding only when the database reports one other than UTF8, and then says
+    nothing of the ledger: creating it would fail for the encoding. It says
+    nothing at all (the open's own error stands) when it cannot ask, or when it
+    could reach another server than the open did. The ledger stores UTF-8 text, and a ``SQL_ASCII`` database hands
+    text back as bytes."""
     try:
         import psycopg
 
+        if _several_hosts(url):
+            return "", False
         with psycopg.connect(url, connect_timeout=5) as probe:
             row = probe.execute("SHOW server_encoding").fetchone()
-        value = row[0] if row else ""
-        # A SQL_ASCII database returns text as bytes.
-        encoding = (value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)).strip()
+            value = row[0] if row else ""
+            # A SQL_ASCII database returns text as bytes.
+            encoding = (value.decode("ascii", "replace") if isinstance(value, bytes) else str(value)).strip()
+            if encoding and encoding.upper() not in ("UTF8", "UTF-8"):
+                return (
+                    f"; the database reports the encoding {encoding}, and the ledger needs a UTF-8 database "
+                    "(create one with CREATE DATABASE ... ENCODING 'UTF8' TEMPLATE template0)"
+                ), False
+            if name is None:
+                return "", False
+
+            def rows(query: str, arguments: tuple) -> Any:
+                return probe.execute(query, arguments).fetchall()
+
+            tables = [*_LOG_TABLES, *_postgres_store_tables()]
+            found = rows("SELECT name FROM unnest(%s::text[]) AS name WHERE to_regclass(name) IS NOT NULL", (tables,))
+            return "", _holds_nothing(rows, {row[0] for row in found}, name)
     except Exception:  # the probe is a courtesy; never hide the open's own error
-        return ""
-    if not encoding or encoding.upper() in ("UTF8", "UTF-8"):
-        return ""
-    return (
-        f"; the database reports the encoding {encoding}, and the ledger needs a UTF-8 database "
-        "(create one with CREATE DATABASE ... ENCODING 'UTF8' TEMPLATE template0)"
-    )
+        return "", False
+
+
+def _several_hosts(url: str) -> bool:
+    """Whether two connections to ``url`` can reach two servers, as libpq reads
+    it: a list of hosts in the URL or the environment, or a service, whose file
+    can hold one."""
+    from psycopg.conninfo import conninfo_to_dict
+
+    options = conninfo_to_dict(url)
+
+    def value(option: str, variable: str) -> str:
+        return str(options.get(option) or os.environ.get(variable) or "")
+
+    return "," in value("host", "PGHOST") + value("hostaddr", "PGHOSTADDR") or bool(value("service", "PGSERVICE"))
+
+
+_LOG_TABLES = ("cll_meta", "cll_entries", "cll_nodes", "cll_witnesses")
+_NO_LEDGER = (
+    "the {kind} database has no ledger of that name that this user can see; check the URL and the name, "
+    "or create the ledger once with SqlLedger.open(url, name)"
+)
+
+
+def _holds_nothing(rows: Callable[[str, tuple], Any], present: set, name: str) -> bool:
+    """Whether a database holds no part of the ledger: none of the log's tables
+    or all of them, and no row under its name. Anything else is a damaged
+    ledger, which creating it would not repair."""
+    log = present.intersection(_LOG_TABLES)
+    if log and len(log) != len(_LOG_TABLES):
+        return False
+    keyed = [(table, "log_id") for table in log]
+    keyed += [(table, "namespace") for table in present.difference(_LOG_TABLES)]
+    return not any(rows(f"SELECT 1 FROM {table} WHERE {column}=%s LIMIT 1", (name,)) for table, column in keyed)
+
+
+def _says_missing(exc: BaseException) -> bool:
+    """The log says ``missing ...`` for a ledger never created, and for one
+    that lost a table or its metadata."""
+    return isinstance(exc, LogCorruptError) and str(exc).startswith("missing ")
+
+
+def _mysql_never_created(connect: Callable[[], Any], name: str) -> bool:
+    """Asks on one short-lived connection; False (the open's own error
+    stands) when it cannot ask."""
+    try:
+        with contextlib.closing(connect()) as probe, probe.cursor() as cursor:
+
+            def rows(query: str, arguments: tuple) -> Any:
+                cursor.execute(query, arguments)
+                return cursor.fetchall()
+
+            found = rows(
+                "SELECT table_name FROM information_schema.tables"
+                " WHERE table_schema=DATABASE() AND table_name IN %s",
+                ([*_LOG_TABLES, *_mysql_store_tables()],),
+            )
+            return _holds_nothing(rows, {row[0].lower() for row in found}, name)
+    except Exception:
+        return False
 
 
 def _aborted(exc: BaseException) -> bool:
@@ -260,6 +332,12 @@ def _retry(run: Callable[[], T]) -> T:
 
 def _postgres_store_tables() -> list:
     from .artifact.postgres import SCHEMA
+
+    return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
+
+
+def _mysql_store_tables() -> list:
+    from .artifact.mysql import SCHEMA
 
     return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
 
@@ -616,6 +694,8 @@ class SqlLedger:
             # Driver and URL-parsing errors can quote the URL and its password.
             if isinstance(exc, ModuleNotFoundError):
                 raise OpenError("a MySQL ledger needs capsule-evidence[mysql]") from None
+            if not create and _says_missing(exc) and _mysql_never_created(connect, name):
+                raise OpenError(_NO_LEDGER.format(kind="MySQL")) from None
             code = _mysql_errno(exc)
             detail = type(exc).__name__ + (f" {code}" if isinstance(code, int) else "")
             # No ledger name: from a mistyped URL it can be part of the password.
@@ -660,10 +740,13 @@ class SqlLedger:
             # Driver errors can quote the URL and its password.
             if isinstance(exc, ModuleNotFoundError):
                 raise OpenError("a PostgreSQL ledger needs capsule-evidence[postgres]") from None
+            note, never_created = _postgres_diagnosis(url, name if not create and _says_missing(exc) else None)
+            if never_created:
+                raise OpenError(_NO_LEDGER.format(kind="PostgreSQL")) from None
             code = _postgres_sqlstate(exc)
             detail = type(exc).__name__ + (f" {code}" if code else "")
             # No ledger name: from a mistyped URL it can be part of the password.
-            raise OpenError(f"cannot open the PostgreSQL ledger: {detail}{_postgres_encoding_note(url)}") from None
+            raise OpenError(f"cannot open the PostgreSQL ledger: {detail}{note}") from None
 
     def close(self) -> None:
         with self._lock:
