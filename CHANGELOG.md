@@ -6,13 +6,70 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Changed (Python): `build_capsule` refuses a backfill time that does not verify
+### Fixed (go): the MySQL artifact store reads the row to settle a duplicate index record
 
-With `agent-action-capsule` 0.29.0 or newer, `capsule_evidence.builder.build_capsule` raises `InvariantError`, naming the member, for a backfilled record whose `source_asserted_at` or `imported_at` is not an RFC 3339 date-time: a date alone, a space for the `T`, or an `imported_at` without an offset. Before, such a record was sealed and then failed verification. A `source_asserted_at` without an offset is still sealed as the source gave it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+On an index-record insert, error 1062 was taken as "already indexed" when its message held `capsule_store_index_records_id` anywhere: in the name of another key, or in the duplicated value. The store now reads the row instead of the message: the same row is already indexed, a different one under the same capsule is an error, and with no row the duplicate is returned. ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414))
+
+### Added (go/store): helpers that read a checkpoint in either claims form
+
+`VerifyCheckpointSignature` and `ParseSignedCheckpoint` accept the draft -01 form as well as the draft -04 one. ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356))
+
+## 0.28.0 — 2026-12-28
+
+For a user of `capsule-evidence` 0.27.0:
+
+- **If you call `gate_and_emit` before you act, pass `ran=False` from this version on.** Left out, the action is taken to have run. An emitter of your own must accept two more arguments.
+- The MCP adapter's gate checks after the tool has run, and its records now say so.
+- A CrewAI crew or LangChain chain that failed is recorded as failed, with its effect; so is an ADK tool call recorded with `emit_errored`.
+- `build_capsule` writes one `spec_version` and, with `tool_name`, the relation `follows` in place of `sequence`. A script that looks for `sequence` looks for both.
+- `status` counts records that fail `verify` apart.
+- With the shelf package, take `capsule-evidence-store` 0.0.13: 0.0.12 does not install beside this version.
+
+`agent-action-capsule` 0.28 or newer is still enough. An entry that also names Go or Rust covers changes to those packages, which are released under their own tags.
+
+### Fixed (python): a failed gate check is recorded with what happened to the call
+
+`@emitter.tool(constraints=[...])` of the MCP adapter checks after the tool has run. It does not prevent the call; it records which checks failed. A limit set there does not stop a payment. The record of a call whose check failed now says that the call ran: verdict `executed`, effect `dispatched`, decision `reject`, and the failed check in `gate_checks`. It is sealed before `on_block` is called, and also before `GateBlockedError` is raised. If sealing itself fails, `on_block` still runs and the sealing error is raised after it; without `on_block` it is a warning and `GateBlockedError` is raised. So neither of them proves that a record was written.
+
+`gate_and_emit` takes `ran`. **If you call it before acting, pass `ran=False`**: a failed check is then sealed as `blocked` with effect `planned`, and a passed one as a plan, not as `executed`. Left out, the action is taken to have run, and the first failed check warns once per process. An emitter of your own must accept two more keyword arguments of `emit_capsule`: `decision` for a failed check, and `action_type`, with `verdict=None`, for a passed check with `ran=False`.
+
+The bundled checks no longer seal the amount or the vendor they refused: `gate_checks` holds a fixed text, and the reason the caller gets keeps the value. A check that raised is sealed with the exception's type only. **Your own check still has the reason it returns sealed in plain text, unless it declares `recorded_reason`.** `GateBlockedError` now reads "Gate check failed for", because the action may have run.
+
+`ledger view`, the `evidence` comment and the permalink summary show both facts of such a record: `executed, policy refused`. A failed effect reads `failed`; it read `rejected`.
+
+**Records already sealed keep what they say.** One of an earlier version that reads `blocked` with effect `planned` from this gate may be of a call that ran, and by itself it does not show which. Its `gate_checks` may hold the refused amount or vendor in plain text. With no `on_block`, earlier versions wrote no record of such a call. ([#1451](https://github.com/action-state-group/capsule-evidence/pull/1451))
+
+### Fixed (python): a failed CrewAI crew or LangChain chain is recorded with its effect
+
+Both listeners sealed the failure of a whole run as `errored` with no `effect`. The draft reads that as "nothing was dispatched" and does not allow it; `agent-action-capsule` 0.29.0 is the first version that checks it. The record now carries an effect with status `failed`, as the listeners' tool-error records do. Take this version before `agent-action-capsule` 0.29.0. ([#1446](https://github.com/action-state-group/capsule-evidence/issues/1446))
+
+### Fixed (python): an ADK tool call that raised is recorded as `errored`
+
+`ADKCapsuleEmitter.emit_errored` sealed a tool that raised as `executed` with no effect, so the record read like a successful call. It now seals `errored` with an effect of status `failed`: the effect declared for the tool, or else one typed by the tool's name. Records already sealed keep the old form: an `executed` ADK record with no effect may be of a tool that raised, and by itself it does not show which. A tool error seen only on the event stream is still recorded as `executed`: the event does not say whether the tool raised. The page's `on_tool_error_callback` example is corrected too: it returned a value, which made ADK treat the failure as recovered, and it also recorded tool names the model had made up. ([#1447](https://github.com/action-state-group/capsule-evidence/issues/1447))
+
+### Changed (Python): `status` counts a record that fails `verify` apart
+
+`receipts sealed` counts the records held as capsule that pass `verify`'s checks. The others are reported on their own line, and as `failed_verify` in `--json`. They also no longer count in `records_awaiting_checkpoint` and in the counts by mode and by provenance, so these can go down after the upgrade with no new checkpoint.
+
+### Changed (Python): `build_capsule` follows draft -08 in three places
+
+- `spec_version` is always `draft-mih-scitt-agent-action-capsule-05`; another value is warned about and ignored.
+- `time_rung: "witnessed"` without a `corroborates_source_time` reference is built as `self_attested`, with a warning.
+- With `tool_name` set, the default chain relation is `follows`, not the legacy `sequence`.
+
+Nothing is newly refused. ([#1436](https://github.com/action-state-group/capsule-evidence/issues/1436))
+
+### Changed (go/store, python, python-store, rust): a log that has a draft -04 checkpoint keeps that form
+
+A log in the older format is still written in the -01 form, as before, until it holds a checkpoint in the -04 form; from then on it is written in -04, and its leaves stay as they are. The writers of this release never move a log there themselves. A named log of `capsule-emit`'s file ledger no longer chains from a checkpoint with no log id. ([#1400](https://github.com/action-state-group/capsule-evidence/issues/1400))
 
 ### Changed (Python): each witness line of `status` follows the grade
 
 A witness line says `confirmed` when that witness's receipt covers the latest checkpoint under a key you supplied, as the grade does, and `NOT confirmed` with the reason otherwise. `status` fetches no witness key; `--offline` and `CAPSULE_WITNESS=off` skip only the witness identity read, so the lines `not re-checked` and `valid under its own key only` are gone.
+
+### Changed (Python): `build_capsule` refuses a backfill time that does not verify
+
+With `agent-action-capsule` 0.29.0 or newer, `capsule_evidence.builder.build_capsule` raises `InvariantError`, naming the member, for a backfilled record whose `source_asserted_at` or `imported_at` is not an RFC 3339 date-time: a date alone, a space for the `T`, or an `imported_at` without an offset. Before, such a record was sealed and then failed verification. A `source_asserted_at` without an offset is still sealed as the source gave it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
 
 ### Changed (examples): the tax audit example reads a record by its id
 
@@ -33,26 +90,11 @@ A witness line says `confirmed` when that witness's receipt covers the latest ch
 - `capsule-evidence permalink FILE.json --public-key-file KEY.pem` now puts the ML-DSA public key in the
   bundle and its link, so the signature can be checked from the file. Without the key it says so in one
   line (#1388).
+- A key file that is named but cannot be read or holds no key is now an error, without `--check` too: exit 1 and no link.
 
 ### Fixed (python): a server ledger that was never created is no longer called corrupt
 
 Sealing to, or reading, a PostgreSQL or MySQL ledger name nobody had created failed with `cannot open the … ledger: CorruptError`. The `OpenError` now says that the database has no ledger of that name that this user can see, and to check the URL and the name or create the ledger once with `SqlLedger.open(url, name)`. A write still creates no ledger. A ledger that lost its tables, metadata or entries still says `CorruptError`, as does a PostgreSQL URL that names several hosts or a service, where the check could reach another server. ([#1394](https://github.com/action-state-group/capsule-evidence/issues/1394))
-
-### Changed (Python): `status` counts a record that fails `verify` apart
-
-`receipts sealed` counts the records held as capsule that pass `verify`'s checks. The others are reported on their own line, and as `failed_verify` in `--json`.
-
-### Fixed (go): the MySQL artifact store reads the row to settle a duplicate index record
-
-On an index-record insert, error 1062 was taken as "already indexed" when its message held `capsule_store_index_records_id` anywhere: in the name of another key, or in the duplicated value. The store now reads the row instead of the message: the same row is already indexed, a different one under the same capsule is an error, and with no row the duplicate is returned. ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414))
-
-### Fixed (python): a failed CrewAI crew or LangChain chain is recorded with its effect
-
-Both listeners sealed the failure of a whole run as `errored` with no `effect`. The draft reads that as "nothing was dispatched" and does not allow it, and `agent-action-capsule` 0.29.0 fails such a record. The record now carries an effect with status `failed`, as the listeners' tool-error records do. Upgrade before `agent-action-capsule` 0.29.0. ([#1446](https://github.com/action-state-group/capsule-evidence/issues/1446))
-
-### Fixed (python): an ADK tool call that raised is recorded as `errored`
-
-`ADKCapsuleEmitter.emit_errored` sealed a tool that raised as `executed` with no effect, so the record read like a successful call. It now seals `errored` with an effect of status `failed`: the effect declared for the tool, or else one typed by the tool's name. Records already sealed keep the old form: an `executed` ADK record with no effect may be of a tool that raised, and by itself it does not show which. The page's `on_tool_error_callback` example is corrected too: it returned a value, which made ADK treat the failure as recovered, and it also recorded tool names the model had made up. ([#1447](https://github.com/action-state-group/capsule-evidence/issues/1447))
 
 ## capsulectl 0.1.29 — 2026-12-28
 

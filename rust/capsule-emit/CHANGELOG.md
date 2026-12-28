@@ -7,6 +7,16 @@ this crate uses [Semantic Versioning](https://semver.org/) once it reaches 1.0.
 
 ## Unreleased
 
+## 0.0.22 — 2026-12-28
+
+Every pull request merged since 0.0.21 that changed the crate:
+
+- [#1450](https://github.com/action-state-group/capsule-evidence/pull/1450): **a log keeps the draft -04 checkpoint form once it has it**, in the file ledger and in the SQL ledger. A log is still written in the -01 form, as before, until it holds a checkpoint in the -04 form; from then on it is written in -04, and its leaves stay as they are. This version never moves a log there itself. A named log of the file ledger no longer chains from a checkpoint with no log id: its first checkpoint starts a chain of its own.
+- [#1319](https://github.com/action-state-group/capsule-evidence/pull/1319): an inclusion proof is checked with the leaf format of the log named. The result is the same.
+- [#1355](https://github.com/action-state-group/capsule-evidence/pull/1355): four messages of `produce` start in lower case: `producer envelope verification failed: ...`, `producer envelope signer must use ...`, `producer envelope signer does not match public key` and `capsule ID must be ...`. A program that compares the text changes with it.
+- [#1367](https://github.com/action-state-group/capsule-evidence/pull/1367), [#1375](https://github.com/action-state-group/capsule-evidence/pull/1375): tests only.
+- Requires `capsule-evidence-artifact` 0.0.10. A program that passes its types to this crate needs the same version.
+
 ## 0.0.21 — 2026-12-25
 
 - **Breaking: new versions of three crates whose types are in this crate's API** ([#1219](https://github.com/action-state-group/capsule-evidence/issues/1219)): `checkpointed-local-log` 0.14.1, `agent-action-capsule` 0.23.0 and `capsule-evidence-artifact` 0.0.9. A program that passes their types to this crate needs the same versions. `checkpointed-local-log`'s `log::State` has a new field `hash`, so a struct literal of it must add it.
