@@ -4,7 +4,13 @@ Your log is for you. The record is the part another party can check without seei
 
 Operation names and agent IDs stay readable to anyone who holds the record, so keep customer names out of them.
 
-Place `guide/` beside your app. Leave [starter](one-action.zip) zipped.
+Place `guide/` beside your app. From the folder that holds your app’s folder:
+
+```sh
+curl -fsSL https://github.com/action-state-group/capsule-evidence/archive/refs/heads/main.tar.gz | tar -xz --strip-components=3 capsule-evidence-main/examples/share-one-action/guide
+```
+
+Leave [starter](one-action.zip) zipped.
 
 Follow the steps **by hand**, or give your **coding agent** this:
 
@@ -74,7 +80,7 @@ Your logs are unchanged. The record is an addition: once you have shared it or h
 python -m one_action prepare && python -m one_action check
 ```
 
-The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is included yet.
+The last line is `VALID`. One row says `NOT SHOWN`: no witness receipt is included yet. The signature row shows `–` where the viewer says `pass`: the signature checks, but a key does not say whose it is.
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
 
@@ -121,6 +127,8 @@ python -m exchange answer
 **204** means answered. **Anything else means not answered: do not run your test in its place.** This includes `No module named exchange`.
 
 The first time, it names a file and a line. Replace that line with your app’s lookup for the signed-in user, for example `import identity; account = identity.current_user()`.
+
+If your app has no current user, as with a queue or a script, use a token your app was already given and let your app’s own check read it. In this shell run `read -rs APP_TOKEN && export APP_TOKEN`, paste the token and press Enter, then use a line such as `import os; from auth import verify_token; account = verify_token(os.environ["APP_TOKEN"])`. Never make a token here.
 
 Do not type a name here: a typed name signs in as that name, not as you.
 

@@ -289,6 +289,22 @@ def test_record_check_edit_and_exchange(lab):
     assert not list(lab.app.rglob("*.pem")) and not list(lab.app.rglob("ledger*"))
 
 
+def test_the_answer_route_takes_the_token_line_the_page_gives(lab):
+    """An app with no current user: START.md's line reads a token from the shell."""
+    page = (EXAMPLE / "guide" / "START.md").read_text()
+    (line,) = re.findall(r"`(import os; from auth import verify_token; [^`]+)`", page)
+    command_app(lab)
+    (lab.app / "auth.py").write_text('def verify_token(token):\n    return {"t-1": "tester"}[token]\n')
+    lab.run("-m", "exchange", "start")
+    route = use_the_app_sign_in(lab)
+    route.write_text(route.read_text().replace(
+        "from login import current_user\n    account = current_user()", line))
+    lab.env["APP_TOKEN"] = "wrong"
+    assert "App sign-in failed (KeyError)" in lab.run("-m", "exchange", "answer", status=1)
+    lab.env["APP_TOKEN"] = "t-1"
+    assert "204" in lab.run("-m", "exchange", "answer")
+
+
 def test_the_answer_route_never_guesses_the_sign_in(lab):
     command_app(lab)
     lab.run("-m", "exchange", "start")
