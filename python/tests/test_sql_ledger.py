@@ -1165,7 +1165,7 @@ def fake_psycopg(monkeypatch, *, value=None, error: Exception | None = None):
 @pytest.mark.parametrize("value", [b"SQL_ASCII", "SQL_ASCII", "LATIN1"])
 def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
     fake_psycopg(monkeypatch, value=value)
-    note = sql_ledger._postgres_encoding_note("postgres://u:secret@h/db")
+    note = sql_ledger._postgres_diagnosis("postgres://u:secret@h/db")[0]
     assert (value.decode() if isinstance(value, bytes) else value) in note
     assert "needs a UTF-8 database" in note and "secret" not in note
 
@@ -1173,12 +1173,37 @@ def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
 @pytest.mark.parametrize("value", ["UTF8", b"UTF8"])
 def test_a_utf8_database_adds_nothing(monkeypatch, value):
     fake_psycopg(monkeypatch, value=value)
-    assert sql_ledger._postgres_encoding_note("postgres://h/db") == ""
+    assert sql_ledger._postgres_diagnosis("postgres://h/db", "a") == ("", False)
 
 
 def test_a_probe_that_fails_leaves_the_open_error_alone(monkeypatch):
     fake_psycopg(monkeypatch, error=OSError("refused"))
-    assert sql_ledger._postgres_encoding_note("postgres://h/db") == ""
+    assert sql_ledger._postgres_diagnosis("postgres://h/db", "a") == ("", False)
+
+
+@needs_postgres
+def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers(monkeypatch):
+    """The probe can reach another server than the failed open did: one that
+    never held the ledger must not make a damaged one read as never created."""
+    import psycopg
+
+    connect, probes = psycopg.connect, []
+
+    def counted(url, **options):
+        if "connect_timeout" in options:
+            probes.append(url)
+        return connect(url, **options)
+
+    monkeypatch.setattr(psycopg, "connect", counted)
+    monkeypatch.delenv("PGHOST", raising=False)
+    name = f"t{uuid.uuid4().hex}"
+    SqlLedger.open(POSTGRES_URL, "present").close()  # the shared database has the tables
+    with pytest.raises(sql_ledger.OpenError, match="no ledger of that name"):
+        SqlLedger.open(POSTGRES_URL, name, create=False)
+    several = f"postgres://postgres@{POSTGRES},{POSTGRES}/capsule_storage_test"
+    with pytest.raises(sql_ledger.OpenError, match="CorruptError$"):
+        SqlLedger.open(several, name, create=False)
+    assert probes == [POSTGRES_URL, several]
 
 
 @needs_postgres
@@ -1190,11 +1215,12 @@ def test_a_sql_ascii_database_says_what_to_change():
     with psycopg.connect(admin_url, autocommit=True) as admin:
         admin.execute(f"CREATE DATABASE {name} ENCODING 'SQL_ASCII' TEMPLATE template0")
     try:
-        with pytest.raises(sql_ledger.OpenError) as raised:
-            SqlLedger.open(f"postgres://postgres@{POSTGRES}/{name}", "ledger", create=True)
-        message = str(raised.value)
-        assert "SQL_ASCII" in message and "needs a UTF-8 database" in message
-        assert message.startswith("cannot open the PostgreSQL ledger: CorruptError")
+        for create in (True, False):
+            with pytest.raises(sql_ledger.OpenError) as raised:
+                SqlLedger.open(f"postgres://postgres@{POSTGRES}/{name}", "ledger", create=create)
+            message = str(raised.value)
+            assert "SQL_ASCII" in message and "needs a UTF-8 database" in message
+            assert message.startswith("cannot open the PostgreSQL ledger: CorruptError")
     finally:
         with psycopg.connect(admin_url, autocommit=True) as admin:
             admin.execute(f"DROP DATABASE {name}")
