@@ -73,12 +73,13 @@ def test_langchain_emits_a_verifying_capsule_on_tool_end(tmp_path):
     assert capsule["disposition"]["decision"] == "accept"
 
 
-def test_langchain_tool_error_emits_no_capsule(tmp_path):
+def test_langchain_tool_error_emits_an_errored_capsule(tmp_path):
     emitter = _langchain(tmp_path)
     run = uuid.uuid4()
     emitter.on_tool_start({"name": "search"}, "query", run_id=run)
     emitter.on_tool_error(RuntimeError("boom"), run_id=run)
-    assert emitter.last is None
+    cap = emitter.last.capsule
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("errored", "dispatched")
 
 
 def test_langchain_concurrent_runs_keep_their_own_inputs(tmp_path):

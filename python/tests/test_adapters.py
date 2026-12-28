@@ -166,13 +166,14 @@ def test_langchain_fallback_to_constructor_model_when_no_llm_start(tmp_path):
 
 
 def test_langchain_tool_error_clears_pending(tmp_path):
-    """on_tool_error removes the pending entry without emitting."""
+    """on_tool_error removes the pending entry and seals an errored record."""
     ledger = tmp_path / "l.jsonl"
     emitter = LangChainCapsuleEmitter(operator="org", developer="agent@v1", ledger=ledger, anchor=False)
     emitter.on_tool_start({"name": "bad_tool"}, "", run_id="err")
     emitter.on_tool_error(ValueError("boom"), run_id="err")
-    assert emitter.last is None
-    assert read_ledger(ledger) == []
+    assert not emitter._pending
+    [cap] = read_ledger(ledger)
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("errored", "dispatched")
 
 
 # ---------------------------------------------------------------------------
