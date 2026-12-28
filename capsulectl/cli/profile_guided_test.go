@@ -325,3 +325,20 @@ func TestGuidedSetUpAsksAgain(t *testing.T) {
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "a server ledger needs its password")
 }
+
+// A name already taken is refused before anything is asked or made, and a
+// checkpoint list matters only where a checkpoint key would be made.
+func TestGuidedSetUpRefusesEarly(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	out, err := invoke(t, "me\n"+t.TempDir()+"\n\n\n", "profile", "create", "--interactive", "--checkpoint-trusted-key", strings.Repeat("a", 64))
+	require.NoError(t, err, out)
+	out, err = invoke(t, "", "profile", "create", "--interactive", "--name", "me")
+	require.ErrorIs(t, err, ErrInput)
+	assert.Contains(t, SafeError(err), "already exists")
+	assert.NotContains(t, out, "Directory")
+	dir, err := ProfilesDir()
+	require.NoError(t, err)
+	seeds, err := filepath.Glob(filepath.Join(dir, "*.seed"))
+	require.NoError(t, err)
+	assert.Len(t, seeds, 1)
+}

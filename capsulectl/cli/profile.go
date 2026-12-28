@@ -790,8 +790,16 @@ func profileCommands() *cobra.Command {
 			if interactive {
 				// A key and a trust list that disagree would save a profile
 				// that cannot record: refused before the first question.
-				if !update && (p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql") && p.LogPlugin() == "" {
+				if !update {
+					if p.Name != "" {
+						if e := checkNewProfileName(p.Name); e != nil {
+							return e
+						}
+					}
 					if e := checkGivenKeysTrusted(p); e != nil {
+						return e
+					}
+					if e := checkNewCheckpointKeyAllowed(p, p.LogID); e != nil {
 						return e
 					}
 				}
@@ -861,7 +869,12 @@ func profileCommands() *cobra.Command {
 						}
 					case &p.LogID:
 						if p.Type != LedgerProfileType {
-							check = checkLogID
+							check = func(id string) error {
+								if e := checkLogID(id); e != nil {
+									return e
+								}
+								return checkNewCheckpointKeyAllowed(p, id)
+							}
 						}
 					case &p.Connection.Database:
 						switch p.Type {
@@ -1193,15 +1206,7 @@ func checkGivenKeysTrusted(p Profile) error {
 		{p.Signing, p.TrustedKeys, "--trusted-key"},
 		{p.Checkpoint.Signing, p.Checkpoint.TrustedKeys, "--checkpoint-trusted-key"},
 	} {
-		if len(k.trusted) == 0 {
-			continue
-		}
-		if k.secret == (Secret{}) {
-			// The signing key may still be named at its question; a
-			// checkpoint key is always new here, so never on a given list.
-			if k.flag == "--checkpoint-trusted-key" {
-				return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
-			}
+		if k.secret == (Secret{}) || len(k.trusted) == 0 {
 			continue
 		}
 		public, e := publicKeyOf(k.secret)
@@ -1219,6 +1224,16 @@ func checkGivenKeysTrusted(p Profile) error {
 func trustsKey(trusted []string, public ed25519.PublicKey) bool {
 	keys, e := ParseKeys(trusted)
 	return e == nil && slices.ContainsFunc(keys, func(k ed25519.PublicKey) bool { return k.Equal(public) })
+}
+
+// checkNewCheckpointKeyAllowed refuses a checkpoint trust list with no key,
+// on a profile whose new checkpoint key the set-up would make.
+func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
+	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
+	if local && p.LogPlugin() == "" && logID != "" && p.Checkpoint.Signing == (Secret{}) && len(p.Checkpoint.TrustedKeys) > 0 {
+		return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
+	}
+	return nil
 }
 
 // guidedKeys gives a new local profile the keys its next commands need: the
