@@ -1290,15 +1290,17 @@ func guidedNextSteps(p Profile, now time.Time) string {
 		return ""
 	}
 	// Each line runs only if the one before it did, so an older bundle is
-	// never verified in place of a record that was not made. The files have
-	// names of their own: nothing of the person's is written over.
+	// never verified in place of a record that was not made. The files go in
+	// a new directory: nothing of the person's is written over.
 	return "Next, paste these lines to make a first record and verify it:\n\n" +
 		"capsulectl store init --profile " + p.Name + " &&\n" +
-		"cat > capsulectl-first-record.json <<'JSON' &&\n" + string(request) + "\nJSON\n" +
-		"CAPSULE_ID=$(capsulectl publish --profile " + p.Name + " --request capsulectl-first-record.json | sed -n 's/.*\"capsule_id\":\"\\([0-9a-f]*\\)\".*/\\1/p') && [ -n \"$CAPSULE_ID\" ] &&\n" +
+		"FIRST=$(mktemp -d \"$PWD/first-record.XXXXXX\") &&\n" +
+		"cat > \"$FIRST/request.json\" <<'JSON' &&\n" + string(request) + "\nJSON\n" +
+		"PUBLISHED=$(capsulectl publish --profile " + p.Name + " --request \"$FIRST/request.json\") &&\n" +
+		"CAPSULE_ID=$(printf '%s' \"$PUBLISHED\" | sed -n 's/.*\"capsule_id\":\"\\([0-9a-f]*\\)\".*/\\1/p') && [ -n \"$CAPSULE_ID\" ] &&\n" +
 		"capsulectl cll checkpoint create --profile " + p.Name + " &&\n" +
-		"capsulectl bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out capsulectl-first-bundle.json &&\n" +
-		"capsulectl verify --bundle capsulectl-first-bundle.json\n\n"
+		"capsulectl bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out \"$FIRST/bundle.json\" &&\n" +
+		"capsulectl verify --bundle \"$FIRST/bundle.json\"\n\n"
 }
 
 // guidedKeys gives a new local profile the keys its next commands need: the

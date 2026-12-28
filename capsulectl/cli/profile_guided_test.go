@@ -420,15 +420,20 @@ func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
 				require.NoError(t, err, "%s\n%s", next, out)
 				assert.Contains(t, string(out), "unchanged since it was locked")
 
-				// Pasted again, store init or publish may refuse; nothing
-				// after a failed line may report the earlier bundle.
-				require.NoError(t, os.Remove(filepath.Join(dir, "capsulectl-first-record.json")))
-				require.NoError(t, os.Mkdir(filepath.Join(dir, "capsulectl-first-record.json"), 0o700))
-				again := exec.Command(path, "-c", next)
+				// A publish that fails stops the lines, though it may print an
+				// id first, and nothing of the person's is written over.
+				keep := filepath.Join(dir, "seal.json")
+				require.NoError(t, os.WriteFile(keep, []byte("keep"), 0o600))
+				failing := strings.Replace(next, "--request \"$FIRST/request.json\"", "--request \"$FIRST/absent.json\"", 1)
+				require.NotEqual(t, next, failing)
+				again := exec.Command(path, "-c", strings.Replace(failing, "capsulectl store init --profile me &&\n", "", 1))
 				again.Dir, again.Env = dir, env
 				out, err = again.CombinedOutput()
 				require.Error(t, err, string(out))
 				assert.NotContains(t, string(out), "unchanged since it was locked")
+				kept, err := os.ReadFile(keep)
+				require.NoError(t, err)
+				assert.Equal(t, "keep", string(kept))
 			})
 		}
 	}
