@@ -74,6 +74,7 @@ result_1 = gate_and_emit(
     inputs=inputs_1,
     output=output_1,
     emitter=emitter,
+    ran=True,
 )
 
 assert result_1 == output_1, "gate_and_emit must return output unchanged"
@@ -132,6 +133,7 @@ result_2 = gate_and_emit(
     output=output_2,
     emitter=emitter2,
     on_block=on_block,
+    ran=False,  # checked before acting: nothing was ordered
 )
 
 assert result_2 == output_2, "gate_and_emit must return output unchanged even on block"
@@ -191,7 +193,7 @@ print(f"verify: {_tristate(v_mcp)}")
 
 print()
 print("=" * 60)
-print("MCP: @emitter.tool(constraints=[...]) — block case")
+print("MCP: @emitter.tool(constraints=[...]) — a check fails after the call")
 print("=" * 60)
 
 mcp_block_emitter = MCPCapsuleEmitter(
@@ -216,7 +218,12 @@ blocked_result = blocked_order(vendor="Acme", amount=999)
 print(f"tool returned: {blocked_result}")
 
 assert mcp_block_emitter.last is not None
-assert mcp_block_emitter.last.capsule["disposition"]["verdict_class"] == "blocked"
+# The tool ran, and the record says so, with the policy's refusal beside it.
+mcp_refused = mcp_block_emitter.last.capsule
+assert mcp_refused["disposition"]["verdict_class"] == "executed"
+assert mcp_refused["disposition"]["decision"] == "reject"
+assert mcp_refused["effect"]["status"] == "dispatched"
+print("record: executed, effect dispatched, decision reject")
 assert len(mcp_block_calls) == 1
 print(f"on_block fired: action={mcp_block_calls[0][0]!r}")
 print(f"verify: {_tristate(verify(mcp_block_emitter.last.capsule))}")

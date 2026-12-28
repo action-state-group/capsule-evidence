@@ -1,5 +1,10 @@
 # MCP adapter — `MCPCapsuleEmitter`
 
+> **`@emitter.tool(constraints=[...])` does not prevent anything.** This gate checks
+> after the tool has run. It does not prevent the call; it records which checks
+> failed. A limit set here does not stop a payment. See
+> [Checks on a completed call](#checks-on-a-completed-call).
+
 Your MCP server's logs tell *you* what your tools did. A capsule turns each
 tool call into a record built for **someone who doesn't already trust you** —
 your customer, their CISO, an auditor, the other side of a deal — sealed at the
@@ -199,6 +204,26 @@ cap = emitter.emit_capsule(
 **The difference in one line:** Option A seals *the tool* (every call, automatic
 I/O capture); Option B seals *one call* (you choose which, you pass the I/O). Same
 capsule either way.
+
+### Checks on a completed call
+
+```python
+from capsule_evidence.constraints.apache import AmountUnderCap
+
+@emitter.tool(constraints=[AmountUnderCap(5000)], on_block=lambda action, gate: None)
+def pay(amount: int) -> dict:
+    return {"paid": amount}
+```
+
+The tool runs first, then the checks. The record says so: verdict `executed`, effect
+`dispatched`, and every check with its result in `gate_checks`. When a check failed,
+its `decision` is `reject`: the policy refused, and the tool had run. The record is
+sealed, and then `on_block(action, gate_result)` is called and the tool's output
+returned; without `on_block`, `GateBlockedError` is raised.
+
+To stop a call, test the limit before you call the tool. To record a check you make
+before acting, use `capsule_evidence.gate.gate_and_emit(..., ran=False)`: a failed
+check is then sealed as `blocked` with effect `planned`.
 
 ## Add it yourself
 

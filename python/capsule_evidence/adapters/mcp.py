@@ -120,7 +120,7 @@ from agent_action_capsule.canonical import FloatInDigestError, UnsafeIntegerErro
 
 from ..connector import BoundaryClass, Classification, ConnectorEvent, classify_signal_1
 from ..core import EmitResult
-from ..gate import GateBlockedError, run_gate
+from ..gate import run_gate, settle_failed_gate
 from ..surface import received
 from ._base import CapsuleEmitterBase
 
@@ -511,6 +511,10 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
     ) -> Callable:
         """Decorator: wraps a tool function and emits a capsule on each call.
 
+        The gate (*constraints*) checks after the tool has run.  It does not
+        prevent the call; it records which checks failed.  A limit set here
+        does not stop a payment.
+
         Works with both sync and ``async def`` functions.  For async
         functions the wrapper is also ``async``; the capsule is emitted
         *after* the coroutine resolves so the output digest is correct.
@@ -532,16 +536,19 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 to the constructor ``model=``.  The adapter does NOT
                 auto-capture the model; supply it explicitly.
             constraints: Optional list of :class:`~capsule_evidence.gate.Constraint`
-                objects.  When provided, the gate runs after the tool call.
-                All-pass → emit with ``verdict="executed"`` and
-                ``gate_checks`` in ``compute_attestation``.
-                Any-fail + ``on_block`` → call ``on_block(action, gate_result)``
-                and emit with ``verdict="blocked"``.
-                Any-fail, no ``on_block`` → raise
+                objects.  This gate checks after the tool has run.  It does not
+                prevent the call; it records which checks failed.  A limit set
+                here does not stop a payment.
+                Every call is sealed with ``verdict="executed"`` and
+                ``gate_checks`` in ``compute_attestation``; when a check failed,
+                also with ``decision="reject"``.
+                Any-fail + ``on_block`` → then call
+                ``on_block(action, gate_result)`` and return the tool's output.
+                Any-fail, no ``on_block`` → then raise
                 :class:`~capsule_evidence.gate.GateBlockedError`.
                 ``None`` (default): existing path, 100% unchanged.
-            on_block: Optional escalation callback when a gated tool is
-                blocked.  Signature: ``(action: str, gate_result: GateResult)
+            on_block: Optional escalation callback when a check failed.
+                Signature: ``(action: str, gate_result: GateResult)
                 -> None``.  Only consulted when ``constraints`` is provided.
         """
 
@@ -604,7 +611,7 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
             def _emit_with_gate(
                 args: tuple, kwargs: dict, output: Any
             ) -> None:
-                """Run gate checks and emit the appropriate capsule verdict."""
+                """Run the checks on a completed call and seal what happened."""
                 full_input = _bind_inputs(sig, args, kwargs)
                 tool_input = (
                     {k: v for k, v in full_input.items() if k != ctx_param}
@@ -621,15 +628,17 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                 if ext_mcp is not None:
                     extra["ext.mcp"] = ext_mcp
 
+                # The tool has run by now, so the record says so whatever the
+                # checks found: "blocked" would claim it was stopped before.
                 gate_result = run_gate(constraints, tool_input, output)
-                gate_checks = gate_result.to_gate_checks()
-                extra["gate_checks"] = gate_checks
+                extra["gate_checks"] = gate_result.to_gate_checks()
 
-                if gate_result.passed:
+                def seal() -> None:
                     self.emit_capsule(
                         _action,
                         tool_input=tool_input,
                         tool_output=output,
+                        decision="accept" if gate_result.passed else "reject",
                         verdict="executed",
                         effect={"type": _effect_type, "status": "dispatched"},
                         model=model,
@@ -637,25 +646,11 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                         action_type=_atype,
                         extra_compute=extra,
                     )
-                    return
 
-                # Gate blocked.
-                if on_block is not None:
-                    on_block(_action, gate_result)
-                    self.emit_capsule(
-                        _action,
-                        tool_input=tool_input,
-                        tool_output=output,
-                        verdict="blocked",
-                        effect={"type": _effect_type, "status": "planned"},
-                        model=model,
-                        runtime="mcp",
-                        action_type=_atype,
-                        extra_compute=extra,
-                    )
-                    return
-
-                raise GateBlockedError(_action, gate_result)
+                if gate_result.passed:
+                    seal()
+                else:
+                    settle_failed_gate(_action, gate_result, seal, on_block)
 
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)

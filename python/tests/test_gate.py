@@ -6,18 +6,24 @@ Covers:
 - run_gate: one fail -> GateResult.passed False, reason captured in CheckResult
 - gate_and_emit pass case: emitter.emit_capsule called with verdict="executed", gate_checks in capsule
 - gate_and_emit block + no callback: raises GateBlockedError
-- gate_and_emit block + callback: callback called, emit_capsule called with verdict="blocked"
+- gate_and_emit records what happened for ran=True, ran=False and ran left out
+- a failed check is recorded before the callback or GateBlockedError, and a sealing
+  failure changes neither
 - Constraint protocol: duck-typed class satisfies isinstance(obj, Constraint)
 - AmountUnderCap: under cap -> (True, None); over cap -> (False, reason_str)
 - VendorKnown: known -> (True, None); unknown -> (False, reason_str)
 - MCP adapter: @emitter.tool(constraints=[AmountUnderCap(5000)]) passing input -> gate_checks in capsule
-- MCP adapter: @emitter.tool(constraints=[AmountUnderCap(100)]) failing input -> GateBlockedError raised
+- MCP adapter: a check that fails after the tool ran is recorded as executed, never blocked,
+  sync and async, with and without a callback
 """
 from __future__ import annotations
 
+import asyncio
+import warnings
+
 import pytest
 
-from capsule_evidence import read_ledger
+from capsule_evidence import gate, read_ledger
 from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
 from capsule_evidence.constraints.apache import AmountUnderCap, VendorKnown
 from capsule_evidence.gate import (
@@ -225,21 +231,6 @@ def test_gate_and_emit_block_no_callback_raises(tmp_path):
     assert err.gate_result.passed is False
 
 
-def test_gate_blocked_error_no_capsule_emitted(tmp_path):
-    """When GateBlockedError is raised, no capsule is emitted."""
-    emitter = _emitter(tmp_path)
-    with pytest.raises(GateBlockedError):
-        gate_and_emit(
-            action="write_po",
-            constraints=[_AlwaysFail()],
-            inputs={},
-            output=None,
-            emitter=emitter,
-        )
-    assert emitter.last is None
-    assert read_ledger(tmp_path / "ledger.jsonl") == []
-
-
 # ---------------------------------------------------------------------------
 # gate_and_emit: blocked + callback
 # ---------------------------------------------------------------------------
@@ -266,25 +257,6 @@ def test_gate_and_emit_block_with_callback_fires_callback(tmp_path):
     assert callback_calls[0][0] == "write_po"
     assert isinstance(callback_calls[0][1], GateResult)
     assert callback_calls[0][1].passed is False
-
-
-def test_gate_and_emit_block_with_callback_emits_blocked_capsule(tmp_path):
-    """Blocked gate + on_block -> emit_capsule called with verdict='blocked'."""
-    emitter = _emitter(tmp_path)
-
-    gate_and_emit(
-        action="write_po",
-        constraints=[_AlwaysFail()],
-        inputs={},
-        output=None,
-        emitter=emitter,
-        on_block=lambda a, gr: None,
-    )
-
-    assert emitter.last is not None
-    capsule = emitter.last.capsule
-    assert capsule["disposition"]["verdict_class"] == "blocked"
-    assert capsule.get("effect", {}).get("status") == "planned"
 
 
 def test_gate_and_emit_block_with_callback_gate_checks_in_capsule(tmp_path):
@@ -478,8 +450,6 @@ def test_mcp_tool_with_failing_constraints_raises_gate_blocked_error(tmp_path):
     err = exc_info.value
     assert err.action == "submit_order"
     assert err.gate_result.passed is False
-    # No capsule emitted on block-without-callback
-    assert emitter.last is None
 
 
 def test_mcp_tool_no_constraints_existing_path_unchanged(tmp_path):
@@ -498,33 +468,6 @@ def test_mcp_tool_no_constraints_existing_path_unchanged(tmp_path):
     assert "gate_checks" not in ca
     assert emitter.last.capsule["disposition"]["verdict_class"] == "executed"
     assert verify(emitter.last.capsule).ok
-
-
-def test_mcp_tool_with_on_block_callback_blocked_capsule(tmp_path):
-    """@emitter.tool(constraints=..., on_block=...) with failing constraint -> on_block fired + blocked capsule."""
-    emitter = _emitter(tmp_path)
-    calls: list = []
-
-    @emitter.tool(
-        constraints=[AmountUnderCap(100)],
-        on_block=lambda action, gr: calls.append((action, gr)),
-    )
-    def submit_order(vendor: str, amount: int) -> dict:
-        return {"status": "ok"}
-
-    result = submit_order(vendor="EvilCorp", amount=9999)
-    assert result == {"status": "ok"}  # pass-through
-
-    # Callback fired
-    assert len(calls) == 1
-    assert calls[0][0] == "submit_order"
-
-    # Blocked capsule emitted
-    assert emitter.last is not None
-    capsule = emitter.last.capsule
-    assert capsule["disposition"]["verdict_class"] == "blocked"
-    ca = _ca(emitter)
-    assert "gate_checks" in ca
 
 
 def test_mcp_tool_multiple_constraints_all_pass(tmp_path):
@@ -581,3 +524,131 @@ def test_mcp_tool_gate_checks_in_ledger(tmp_path):
     assert len(records) == 1
     ca = records[0]["model_attestation"]["compute_attestation"]
     assert "gate_checks" in ca
+
+
+# ---------------------------------------------------------------------------
+# The record says what happened
+# ---------------------------------------------------------------------------
+
+EXECUTED = ("reject", "executed", "dispatched", "dispatched_unconfirmed")
+
+
+def _story(capsule: dict) -> tuple:
+    assert verify(capsule).ok
+    d = capsule["disposition"]
+    return d["decision"], d.get("verdict_class"), capsule["effect"]["status"], capsule["assurance"]["effect_mode"]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_warning(monkeypatch):
+    monkeypatch.setattr(gate, "_warned_ran_unstated", False)
+
+
+@pytest.mark.parametrize(
+    "ran, constraint, story",
+    [
+        (True, _AlwaysPass, ("accept", "executed", "dispatched", "dispatched_unconfirmed")),
+        (True, _AlwaysFail, EXECUTED),
+        (False, _AlwaysPass, ("accept", None, "planned", "not_applicable")),
+        (False, _AlwaysFail, ("reject", "blocked", "planned", "not_applicable")),
+    ],
+)
+@pytest.mark.parametrize("with_callback", [True, False])
+def test_gate_and_emit_records_what_happened(tmp_path, ran, constraint, story, with_callback):
+    emitter = _emitter(tmp_path)
+    call = dict(action="write_po", constraints=[constraint()], inputs={}, output=None, emitter=emitter, ran=ran)
+    if constraint is _AlwaysFail and not with_callback:
+        with pytest.raises(GateBlockedError):
+            gate_and_emit(**call)
+    else:
+        gate_and_emit(**call, on_block=(lambda a, gr: None) if with_callback else None)
+    capsule = emitter.last.capsule
+    assert _story(capsule) == story
+    assert capsule["action_type"] == "decide"
+    assert _ca(emitter)["gate_checks"][0]["passed"] is (constraint is _AlwaysPass)
+
+
+def test_gate_and_emit_without_ran_warns_once_on_a_failed_check(tmp_path):
+    emitter = _emitter(tmp_path)
+
+    def run(constraint, **kw):
+        gate_and_emit(
+            "write_po", [constraint()], {}, None, emitter, on_block=lambda a, gr: None, **kw
+        )
+        return _story(emitter.last.capsule)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        run(_AlwaysPass)
+        run(_AlwaysFail, ran=True)
+    with pytest.warns(RuntimeWarning, match="ran=False") as caught:
+        assert run(_AlwaysFail) == EXECUTED
+        run(_AlwaysFail)
+    assert len([w for w in caught if "ran=False" in str(w.message)]) == 1
+
+
+def _mcp_pay(emitter, is_async, calls, **kw):
+    if is_async:
+
+        @emitter.tool(constraints=[AmountUnderCap(100)], **kw)
+        async def pay(amount: int) -> dict:
+            calls.append("ran")
+            return {"paid": amount}
+
+        return lambda amount: asyncio.run(pay(amount=amount))
+
+    @emitter.tool(constraints=[AmountUnderCap(100)], **kw)
+    def pay(amount: int) -> dict:
+        calls.append("ran")
+        return {"paid": amount}
+
+    return lambda amount: pay(amount=amount)
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_mcp_failed_check_records_the_call_that_ran(tmp_path, is_async):
+    emitter = _emitter(tmp_path)
+    calls: list = []
+
+    def on_block(action, gate_result):
+        # The record is there before the callback runs.
+        calls.append((action, _story(emitter.last.capsule)))
+
+    assert _mcp_pay(emitter, is_async, calls, on_block=on_block)(5000) == {"paid": 5000}
+    assert calls == ["ran", ("pay", EXECUTED)]
+    assert _ca(emitter)["gate_checks"][0]["passed"] is False
+    assert len(read_ledger(tmp_path / "ledger.jsonl")) == 1
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_mcp_failed_check_without_callback_records_before_raising(tmp_path, is_async):
+    emitter = _emitter(tmp_path)
+    calls: list = []
+    with pytest.raises(GateBlockedError):
+        _mcp_pay(emitter, is_async, calls)(5000)
+    assert calls == ["ran"]
+    assert _story(emitter.last.capsule) == EXECUTED
+
+
+@pytest.mark.parametrize("through", ["gate_and_emit", "mcp", "mcp_async"])
+def test_a_sealing_failure_changes_no_control_flow(tmp_path, monkeypatch, through):
+    emitter = _emitter(tmp_path)
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(emitter, "emit_capsule", broken)
+    seen: list = []
+
+    def call(on_block):
+        if through == "gate_and_emit":
+            return gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, on_block=on_block, ran=True)
+        return _mcp_pay(emitter, through == "mcp_async", [], on_block=on_block)(5000)
+
+    # With a callback: it runs, then the sealing error is raised.
+    with pytest.raises(OSError, match="disk full"):
+        call(lambda action, gate_result: seen.append(action))
+    assert seen == ["pay"]
+    # Without one: the sealing error is a warning, and the gate's error is raised.
+    with pytest.warns(RuntimeWarning, match="disk full"), pytest.raises(GateBlockedError):
+        call(None)
