@@ -123,6 +123,9 @@ re-check old records. To check every record, log position and original:
 capsulectl store verify --profile NAME
 ```
 
+`capsulectl verify --profile NAME` makes the same check and also says what the
+last checkpoint covers.
+
 It changes nothing. It exits non-zero and names the first failure. Run it after
 a restore or a disk fault, and whenever a command reports a corrupt store. If it
 says the log does not open because its last line is incomplete, show the

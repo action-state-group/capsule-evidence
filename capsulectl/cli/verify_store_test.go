@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/mldsa"
@@ -223,11 +224,52 @@ func TestVerifyProfileStoreExitNamesOriginalsOnlyWhenOneIsMissing(t *testing.T) 
 	assert.Equal(t, ErrPartial.Error()+": the verifier could not check a record", SafeError(err))
 }
 
-func TestVerifyHelpGivesTheRouteForALogStoreProfile(t *testing.T) {
+func TestVerifyHelpNamesTheProfileCheck(t *testing.T) {
 	out, err := invoke(t, "", "verify", "--help")
 	require.NoError(t, err)
-	assert.Contains(t, out, "not a --log store profile: check its store with `store verify`")
-	assert.Contains(t, out, "verify --bundle bundle.json")
+	assert.Contains(t, out, "verify the profile's store (--profile NAME)")
+}
+
+// verify --profile reads a --log store profile: nothing locked, locked, added
+// after, and changed (capsule-evidence#1247).
+func TestVerifyReadsALogStoreProfile(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	out, err := invoke(t, "me\nstore\nmy-log\nstore\nMy Org\n\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	run := func(args ...string) string {
+		out, err := invoke(t, "", args...)
+		require.NoError(t, err, "%v: %s", args, out)
+		return out
+	}
+	publish := func(action string) {
+		require.NoError(t, os.WriteFile("seal.json", []byte(`{"spec_version":"capsule-seal-request/v1","capsule":{"ActionID":"`+action+`","ActionType":"fyi","Operator":"My Org","Developer":"my-agent","Timestamp":"2026-01-02T03:04:05Z"},"payload":{"note":"`+action+`"}}`), 0o600))
+		run("publish", "--profile", "me", "--request", "seal.json")
+	}
+	verify := func() string { return run("verify", "--profile", "me") }
+
+	run("store", "init", "--profile", "me")
+	assert.Contains(t, verify(), noCheckpoint)
+	publish("first")
+	run("cll", "checkpoint", "create", "--profile", "me")
+	assert.Contains(t, verify(), wholeCheckpoint)
+	publish("second")
+	assert.Contains(t, verify(), partCheckpoint)
+
+	originals := filepath.Join(dir, "store", JSONLArtifactFile)
+	raw, err := os.ReadFile(originals)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(originals, bytes.Replace(raw, []byte("first-action"), []byte("first-actiom"), 1), 0o600))
+	log := filepath.Join(dir, "store", "book", "records", "records.jsonl")
+	raw, err = os.ReadFile(log)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(log, bytes.Replace(raw, []byte(`"record_id":"`), []byte(`"record_id":"0`), 1), 0o600))
+	out, err = invoke(t, "", "verify", "--profile", "me")
+	require.Error(t, err)
+	assert.Contains(t, out, `"status":"failed"`)
+	assert.Contains(t, out, "failed verification")
+	assert.Equal(t, 1, ExitCode(err))
 }
 
 // damageCheckpoint locks the log and then flips a bit of the checkpoint's

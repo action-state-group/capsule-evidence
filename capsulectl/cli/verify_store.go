@@ -17,6 +17,7 @@ import (
 	"github.com/action-state-group/agent-action-capsule/go/cosekey"
 	aacverify "github.com/action-state-group/agent-action-capsule/go/verify"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
+	evidencestore "github.com/action-state-group/capsule-evidence/go/store"
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
 	"github.com/action-state-group/checkpointed-local-log/go/mmr"
@@ -206,7 +207,7 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		return verifyLedger(c, p)
 	}
 	if p.LogOwner() == LogStore {
-		return InputError("verify --profile does not read a --log store profile yet; use `bundle` and `verify --bundle`")
+		return verifyLogStore(c, p)
 	}
 	if p.HasPluginLog() {
 		return InputError("verify --profile reads a log capsulectl keeps; profile " + p.Name + "'s log is kept by the capsulectl-" + p.LogOwner() + " plugin")
@@ -388,6 +389,45 @@ func verifyStore(c *cobra.Command, p Profile) (err error) {
 		return errUnlistedKey{err}
 	}
 	return err
+}
+
+// verifyLogStore is verify --profile on a --log store profile: the check
+// `store verify` makes, reported with what the last checkpoint covers.
+func verifyLogStore(c *cobra.Command, p Profile) (result error) {
+	if err := verifyWholeStore(c, p); errors.Is(err, ErrConflict) {
+		// The result names the first failure, as for the other stores.
+		if e := Output(c, map[string]any{"log_id": p.LogID, "status": "failed", "failed": []map[string]string{{"check": "store", "reason": SafeError(err)}}}); e != nil {
+			return e
+		}
+		return errStoreFailure{error: errors.New("store verification failed"), mismatch: true}
+	} else if err != nil {
+		return err
+	}
+	checkpointKey, err := PrivateKey(p.Checkpoint.Signing)
+	if err != nil {
+		return err
+	}
+	log, err := evidencestore.OpenCLL(storeLogPath(p), p.LogID, checkpointKey)
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, log.Release()) }()
+	entries, err := log.Entries(c.Context(), 0, 0)
+	if err != nil {
+		return err
+	}
+	covered := noCheckpoint
+	latest, err := log.Latest(c.Context())
+	switch {
+	case errors.Is(err, evidencestore.ErrNotFound):
+	case err != nil:
+		return err
+	case latest.Entries == uint64(len(entries)):
+		covered = wholeCheckpoint
+	default:
+		covered = partCheckpoint
+	}
+	return Output(c, map[string]any{"log_id": p.LogID, "entries": len(entries), "checkpoint": covered, "status": "verified"})
 }
 
 // storeFindingsInput is what a verifier collected: capsules is the store

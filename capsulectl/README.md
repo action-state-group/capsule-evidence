@@ -103,6 +103,7 @@ checkpoint signs. It does not check whose keys signed them: to rely on another
 party's answer, check it with `request --response` under keys you got from them
 by a channel you trust.
 
-`verify --profile` does not read a `--log store` profile yet; verify a bundle.
+`capsulectl verify --profile me` checks your own store: every record, log
+position and original.
 
 The full command reference is in the [skill](skills/capsulectl/references/capsule-cli.md).
