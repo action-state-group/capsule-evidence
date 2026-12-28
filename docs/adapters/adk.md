@@ -130,6 +130,12 @@ a role/version tag, not personal data. What the adapter takes from `tool_context
   [Refusals](#refusals--blocked--denied) and [Errored tool calls](#errored-tool-calls);
   effects are declared per tool name, never inferred — see
   [Effects for consequential tools](#effects-for-consequential-tools).
+- **The input is recorded as it was before the tool ran.** This needs `before_tool_callback` or
+  `guard` wired beside `after_tool_callback`, or the event tap: the adapter copies dicts, lists, tuples and
+  Pydantic models before the call, so a tool that changes one in place does not change the
+  record. An argument that cannot be copied, or any other object such as a set, is recorded
+  as the tool left it.
+  With `after_tool_callback` alone, the record holds the arguments as they are after the call.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire ledger
@@ -195,12 +201,14 @@ agent = LlmAgent(
     model="gemini-2.0-flash",
     tools=[write_order, lookup_vendor],
     after_tool_callback=emitter.after_tool_callback,   # emits one capsule per tool call
-    before_tool_callback=emitter.before_tool_callback, # optional pass-through
+    before_tool_callback=emitter.before_tool_callback, # keeps the input as it was before the call
 )
 ```
 
 `after_tool_callback` emits an `executed` capsule for every completed tool call.
-It returns `None` and never alters the tool response.
+It returns `None` and never alters the tool response. `before_tool_callback` returns `None`
+too; put it after any callback of yours that changes the arguments, so that the record holds
+what the tool received. A `guard` does the same and takes its place.
 
 ## Path 2 — event-stream tap
 
@@ -355,6 +363,11 @@ record layer's health.
   belt-and-braces setup does not double-count. Dedup needs an id, though: id-less
   calls can't be deduped, so a both-paths setup would double-count *those* — prefer a
   single path when your calls carry no id.
+- **A refused call gets the refusal's record only.** ADK hands the refusal to the after-callback and
+  the event stream as if it were the tool's answer; the emitter leaves it out there. For a call without a
+  `function_call_id` the event tap cannot tell, and records it as run; the callbacks can. If the call is
+  approved later under the same id, run it past `guard` or `before_tool_callback` again, so that the
+  run is recorded.
 - **Id-less concurrent pairing is best-effort.** When calls carry no
   `function_call_id`, pairing falls back to a per-name FIFO queue — which prevents
   the overwrite/drop, but does not guarantee correct input→output pairing under

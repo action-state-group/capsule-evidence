@@ -133,6 +133,11 @@ instead.
   exception unchanged and seals nothing for that call, also when its checks passed; if you want failed
   consequential calls on the record, catch at the call site and
   `emit_capsule(..., verdict=...)` yourself.
+- **The input is recorded as it was before the tool ran.** With or without `constraints`,
+  the adapter copies dicts, lists, tuples and
+  Pydantic models before the call, so a tool that changes one in place does not change the
+  record. An argument that cannot be copied, or any other object such as a set, is recorded
+  as the tool left it.
 - **Without `constraints` it records and does not change the call.** The decorator
   returns what the tool returned and re-raises what it raised. One exception: when an
   argument or the result holds a NaN, an infinity, or an integer beyond ±(2^53 − 1), it

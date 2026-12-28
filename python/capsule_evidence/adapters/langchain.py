@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ._base import CapsuleEmitterBase
+from ._base import CapsuleEmitterBase, copy_input
 
 __all__ = ["LangChainCapsuleEmitter"]
 
@@ -131,7 +131,8 @@ class LangChainCapsuleEmitter(CapsuleEmitterBase, _Base):
         **kw: Any,
     ) -> None:
         name = (serialized or {}).get("name") or kw.get("name") or "tool"
-        self._pending[run_id] = (name, inputs if inputs is not None else input_str)
+        # Copied now: the tool may change an argument in place before on_tool_end.
+        self._pending[run_id] = (name, copy_input(inputs if inputs is not None else input_str))
 
     def on_tool_end(self, output: Any, *, run_id: Any = None, **kw: Any) -> None:
         name, inp = self._pending.pop(run_id, ("tool", None))

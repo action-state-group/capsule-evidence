@@ -155,6 +155,11 @@ recovered by enumeration.
 - **Only Python-defined tools carry the decorator.** Tools sourced from MCP or
   OpenAPI get no `fyi` record from this adapter; the `before_tool_call` hook is
   the seam that sees them — see [Limitations](#limitations).
+- **The input is recorded as it was before the tool ran.** For a decorated tool
+  the adapter copies dicts, lists, tuples and
+  Pydantic models before the call, so a tool that changes one in place does not change the
+  record. An argument that cannot be copied, or any other object such as a set, is recorded
+  as the tool left it.
 - **It records; it never changes the call.** The decorator returns what the
   tool returned; `record_hitl` seals what the human decided. Deny belongs to
   your gate layer.

@@ -85,6 +85,12 @@ not personal data.
   seals calls that go through CrewAI's tool bus; a direct MCP-client call or a raw HTTP
   request an agent makes on the side is never sealed. Closing that is a separate
   consistency check against an independent log.
+- **The input is recorded as it was before the tool ran.** For the tool wrapper,
+  the adapter copies dicts, lists, tuples and
+  Pydantic models before the call, so a tool that changes one in place does not change the
+  record. An argument that cannot be copied, or any other object such as a set, is recorded
+  as the tool left it.
+  The event-bus listener records the arguments that CrewAI's events carry.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire
