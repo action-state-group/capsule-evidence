@@ -446,8 +446,8 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         self._max_pending = max_pending
         # call key (span_id | tool_call_id) -> planned capsule id awaiting its outcome
         self._pending: OrderedDict[str, str] = OrderedDict()
-        # the SDK's call id -> (record, tool name) of a call whose span closed before it ran
-        self._open: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        # slot of the SDK's call id -> (id, record, tool name) of a call whose span closed before it ran
+        self._open: OrderedDict[int, tuple[str, str, str]] = OrderedDict()
         # How often a call id was seen, up to 2, by its hash: of fixed size, and never
         # forgotten. Two ids that share a slot only make a refusal stand alone.
         self._announced = bytearray(2**18)
@@ -487,29 +487,31 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         with self._announced_lock:
             self._announced[slot] = min(2, self._announced[slot] + 1)
         if self._announced[slot] != 1:
-            self._open.pop(call_id, None)
+            self._open.pop(slot, None)
 
     def _slot(self, call_id: str) -> int:
         return hash(call_id) % len(self._announced)
 
     def leave_open(self, record_id: str, call_id: str, tool_name: str) -> None:
         """Keep the record of a call that may be waiting for approval, for its refusal."""
-        if self._announced[self._slot(call_id)] != 1:
+        slot = self._slot(call_id)
+        if self._announced[slot] != 1:
             return
         while len(self._open) >= self._max_pending:
             self._open.popitem(last=False)
-        self._open[call_id] = (record_id, tool_name)
+        self._open[slot] = (call_id, record_id, tool_name)
 
     def _open_record(self, action: str, call_id: str) -> str | None:
         """Only for an id seen once: nothing tells two calls with one id apart."""
-        record_id, tool_name = self._open.get(call_id, (None, ""))
-        if self._announced[self._slot(call_id)] != 1:
+        slot = self._slot(call_id)
+        open_id, record_id, tool_name = self._open.get(slot, (None, None, ""))
+        if self._announced[slot] != 1 or open_id != call_id:
             return None
         # A span names a tool with its namespace, the application may not.
         return record_id if tool_name == action or tool_name.endswith(f".{action}") else None
 
     def _close_open_record(self, call_id: str) -> None:
-        self._open.pop(call_id, None)
+        self._open.pop(self._slot(call_id), None)
 
     # -- the records -------------------------------------------------------
 

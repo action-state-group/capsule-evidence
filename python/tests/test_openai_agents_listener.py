@@ -940,16 +940,18 @@ def test_two_ids_in_one_slot_leave_the_refusal_alone(tmp_path, monkeypatch):
     _slots(monkeypatch, c1=0, c2=0)
     p = _processor(tmp_path)
     _pause(p, "s1", call_id="c1")
+    assert _parent(p.emit_refused("pay", call_id="c2")) is None  # an id this processor never saw
     _pause(p, "s2", call_id="c2")
     assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("c1", "c2")] == [None, None]
 
 
-def test_an_approved_call_takes_no_place_from_a_paused_one(tmp_path, monkeypatch):
-    _slots(monkeypatch, a=0, b=1, c=2)
+@pytest.mark.parametrize("again", ["b", "x"])  # the same id, or another one in its slot
+def test_an_approved_call_takes_no_place_from_a_paused_one(tmp_path, monkeypatch, again):
+    _slots(monkeypatch, a=0, b=1, x=1, c=2)
     p = _processor(tmp_path, max_pending=2)
     first = _pause(p, "s1", call_id="a")
     _pause(p, "s2", call_id="b")
-    _pause(p, "s3", call_id="b")  # approved, or another run's: no longer certain
+    _pause(p, "s3", call_id=again)  # approved, or another run's: no longer certain
     third = _pause(p, "s4", call_id="c")
     assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("a", "c")] == [first, third]
 
