@@ -111,7 +111,7 @@ func TestTheREADMEsVerbsMatchTheHelp(t *testing.T) {
 	raw, err := os.ReadFile("../README.md")
 	require.NoError(t, err)
 	listed := map[string][]string{}
-	for _, row := range regexp.MustCompile("(?m)^\\| (record|ask|verify|show|check) \\| (.*) \\|$").FindAllStringSubmatch(string(raw), -1) {
+	for _, row := range regexp.MustCompile(`(?m)^\| (record|ask|verify|show|check) \| (.*) \|$`).FindAllStringSubmatch(string(raw), -1) {
 		for _, name := range strings.Split(row[2], ", ") {
 			listed[row[1]] = append(listed[row[1]], strings.Trim(name, "`"))
 		}
