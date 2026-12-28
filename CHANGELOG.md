@@ -31,6 +31,7 @@ For a user of capsulectl 0.1.32: at a terminal, commands now print a few plain l
 ### Changed (capsulectl): a terminal gets plain lines, a program gets JSON (#1503)
 
 - Captured output (a pipe, `$( )`, a file) is the same JSON as before, byte for byte, and exit codes are the same.
+- At a terminal, `verify --bundle` says in words that the file carries no witness receipt for its checkpoint. The JSON keeps the code `witness_receipt_absent`.
 - A program that runs commands inside a terminal gets the JSON, errors included, with `--result-json` or `CAPSULECTL_JSON=1`. The shipped skill and scripts set it.
 - A plugin prints plain lines once it is built against capsulectl 0.1.33; until then it prints what it printed before. A plugin registers its own lines with `cli.PlainForm`.
 

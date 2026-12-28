@@ -133,6 +133,11 @@ func TestPlainLinesKeepReasonsEscapeTextAndKeepNumbers(t *testing.T) {
 	assert.NotContains(t, out, "\x1b")
 	assert.NotContains(t, out, "\u202e")
 	assert.NotContains(t, out, "\nChecked")
+	// A missing witness receipt is said in words; other findings stay codes.
+	out = plain(`{"spec_version":"capsule-cli-result/v1","say":"Checked.","witnesses":{"findings":["witness_receipt_absent"],"status":"withheld"}}`)
+	assert.Equal(t, "Checked.\nThis file carries no witness receipt for its checkpoint.\n", out)
+	out = plain(`{"spec_version":"capsule-cli-result/v1","say":"Checked.","witnesses":{"findings":["checkpoint_unverified"]}}`)
+	assert.Contains(t, out, "witnesses findings: checkpoint_unverified")
 	// A number above 2^53 is printed as it is.
 	assert.Contains(t, plain(`{"spec_version":"capsule-cli-result/v1","sequence":9007199254740993}`), "sequence: 9007199254740993")
 	// Space around the object changes nothing, and a list in a list is lines.
