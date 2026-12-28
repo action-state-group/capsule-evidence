@@ -230,6 +230,17 @@ def test_manifest_artifact_bytes_hash_to_digest(tmp_path):
     assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
 
 
+def test_manifest_artifact_hashes_to_the_digest_with_nulls_and_empty_containers(tmp_path):
+    tools = [{"name": "t", "inputSchema": {"type": "object", "properties": {}, "default": None}}]
+    digest = _emitter(tmp_path).capture_toolset(tools)
+    artifact = tmp_path / "ledger.mcp-manifests" / f"{digest}.json"
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+    # A file an earlier version wrote under this name is replaced.
+    artifact.write_bytes(b"[]")
+    _emitter(tmp_path).capture_toolset(tools)
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+
+
 def test_manifest_artifact_dir_override(tmp_path):
     custom_dir = tmp_path / "custom-manifests"
     emitter = _emitter(tmp_path, manifest_artifact_dir=custom_dir)

@@ -90,7 +90,7 @@ digest fine; this only bites a schema that genuinely needs a fractional bound.
 Preferred practice, `emit_manifest_artifact=True` (the constructor default): the **first**
 `capture_toolset()` call in a session, and every subsequent call whose digest differs from
 the current one, write the exact canonical bytes —
-`jcs(normalize(projected_list))`, the literal JCS preimage — to
+`jcs(projected_list)`, the literal JCS preimage — to
 `<ledger-dir>/<ledger-stem>.mcp-manifests/<digest>.json` (override the directory with
 `manifest_artifact_dir=`). A call with an unchanged digest writes nothing (no churn while the
 toolset is stable).

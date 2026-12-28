@@ -116,7 +116,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Callable
 
-from agent_action_capsule.canonical import FloatInDigestError, UnsafeIntegerError, jcs, json_digest, normalize
+from agent_action_capsule.canonical import FloatInDigestError, UnsafeIntegerError, jcs, json_digest
 
 from ..connector import BoundaryClass, Classification, ConnectorEvent, classify_signal_1
 from ..core import EmitResult
@@ -437,8 +437,10 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         directory = self._manifest_dir()
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"{digest}.json"
-        if not path.exists():
-            path.write_bytes(jcs(normalize(projected)))
+        data = jcs(projected)
+        # An earlier version wrote other bytes under the same name: replace them.
+        if not path.exists() or path.read_bytes() != data:
+            path.write_bytes(data)
         return path
 
     def _ext_mcp_block(self) -> dict[str, Any] | None:
