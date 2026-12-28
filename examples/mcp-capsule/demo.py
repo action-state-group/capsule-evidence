@@ -44,7 +44,7 @@ Verify bytes offline:
     capsule-evidence verify --store <the ledger directory it prints>
 
 Verify inclusion on the public log (after anchoring):
-    agent-action-capsule verify --transparent statement.cose ...
+    agent-action-capsule verify --transparent statement.cose --capsule capsule.json ...
 """
 from __future__ import annotations
 
@@ -259,8 +259,8 @@ def run_demo(anchor: bool) -> int:
 
     print("To verify INCLUSION on the public log (after anchoring):")
     print("  $ agent-action-capsule verify --transparent statement.cose \\")
-    print("      --issuer-key issuer_pub.pem [--log-key log_pub.pem --leaf-entry-hex <hex>]")
-    print("  'substrate.receipt_verified: True' proves the digest is in the log.\n")
+    print("      --issuer-key issuer_pub.pem --log-key log_pub.pem --capsule capsule.json")
+    print("  When attestation_tier reads 'anchored', the log holds this capsule's statement.\n")
 
     # -----------------------------------------------------------------------
     # Ledger view (shows the four-capsule trail, including the swap boundary)

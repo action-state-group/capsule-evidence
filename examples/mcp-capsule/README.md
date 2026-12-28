@@ -232,11 +232,13 @@ Exit 0 means nothing that was checked failed. Change a capsule's contents and bo
 
 ```bash
 agent-action-capsule verify --transparent statement.cose \
-    --issuer-key issuer_pub.pem
+    --issuer-key issuer_pub.pem --log-key log_pub.pem --capsule capsule.json
 ```
 
-`receipt_verified: True` in the output proves the capsule's digest is in the
-append-only log — independently of the producer.
+When `attestation_tier` reads `anchored`, the log holds this
+statement and the statement registers this capsule, independently of the
+producer. Read that line, not only the exit code: without `--capsule` the
+command can exit 0 with `self_attested`.
 
 **In-process:**
 
