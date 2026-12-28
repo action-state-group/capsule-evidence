@@ -15,7 +15,7 @@ Follow the steps **by hand**, or give your **coding agent** this:
 Open a shell in your app’s root folder, with your app’s Python environment activated.
 
 ```sh
-python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.27.0'
+python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'
 ```
 
 ```sh
@@ -74,9 +74,7 @@ Your logs are unchanged. The record is an addition: once you have shared it or h
 python -m one_action prepare && python -m one_action check
 ```
 
-`VALID. Not independently verified: coverage, place in the log.`
-
-Rows marked **EARLIER FORM** rest on a signed checkpoint in an earlier form. No witness has seen it yet.
+The last line is `VALID`. One row says `NOT SHOWN`: no witness has seen the record yet.
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
 
@@ -92,7 +90,7 @@ The check says **INVALID** and exits with 1. The line `Changed field: records[0]
 
 [Verify a capsule](https://agentactioncapsule.org/docs/verify-a-capsule) · Select `ledger.signing_key.pub.pem` under **producer's public key**. Without that key the page says **Incomplete**. Never give it a private key.
 
-For `original.json` the page says **Valid**, which is VALID on the command line.
+For `original.json` the page says **Verified**, which is VALID on the command line.
 
 For `edited.json` it says **Failed**, which is INVALID.
 
@@ -143,7 +141,7 @@ python -m exchange finish
 
 Look for **Received 1** from each side. Look for `byte-identical` after each of your log files: the exchange did not change them. Check that the only changes in your app are the lines you pasted. A refusal does not tell the other side whether the record exists.
 
-**INCOMPLETE** · Exit 2, with no FAIL row. The record matches its ID and its signature checks. Three things stay open: who owns the key, how the sender chose the record, and whether a witness saw the log. The checkpoint and the record’s place in the log are in an earlier form, so they are not independently verified.
+**INCOMPLETE** · Exit 2, with no FAIL row. The record matches its ID and its signature checks. Three things stay open: who owns the key, how the sender chose the record, and whether a witness saw the log.
 
 ## 7 · Public witness
 
@@ -158,4 +156,4 @@ The contents of your actions and your private key stay on your computer. Publish
 python -m one_action witness --publish-checkpoint
 ```
 
-Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier says `VALID. Not independently verified: coverage, place in the log, witness receipt.` The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
+Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier’s last line is `VALID`. The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.

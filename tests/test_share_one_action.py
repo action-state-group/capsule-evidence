@@ -342,11 +342,13 @@ def test_the_witness_step_sends_only_when_the_witness_is_on(lab):
 def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monkeypatch):
     # A receipt from a local stub witness, built by the package's own test helpers.
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "python" / "tests"))
-    from _stub_receipt import build_stub_receipt_b64, checkpoint_entry_hash
-    from test_evidence_file_witnesses import WITNESS, _directory
+    from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM, build_stub_receipt_b64, checkpoint_entry_hash
+    from cryptography.hazmat.primitives import serialization
 
     from capsule_evidence.checkpoint_keys import verify_statement
     from capsule_evidence.keys import ledger_public_keys
+
+    WITNESS = "https://witness.example"
 
     command_app(lab)
     lab.run("-m", "one_action", "prepare")
@@ -365,7 +367,13 @@ def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monk
         }
     ]
     (lab.home / "stubbed.json").write_text(json.dumps(bundle))
-    (lab.home / "stub-witnesses.json").write_text(json.dumps(_directory()))
+    key = serialization.load_pem_public_key(TEST_TS_PUBLIC_KEY_PEM).public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    witness = {"name": "test witness", "endpoint": WITNESS, "since": "2026-01-01", "key_ids": [key.hex()]}
+    (lab.home / "stub-witnesses.json").write_text(
+        json.dumps({"directory_version": "1", "witnesses": [witness]})
+    )
     script = (
         "import one_action as o\n"
         "o.DIRECTORY = o.HOME / 'stub-witnesses.json'\n"
@@ -374,8 +382,43 @@ def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monk
     )
     out = lab.run("-c", script)
     assert f"{WITNESS}: ok" in out
-    assert "VALID. Not independently verified: coverage, place in the log, witness receipt." in out
+    assert "\nVALID" in out
     assert '"proven"' not in out and "RESULT VALID pass" in out
+
+
+def rows(out, mark):
+    return [line for line in out.splitlines() if line.startswith(f"  {mark} ")]
+
+
+@pytest.mark.skipif(
+    os.environ.get("SHARE_ONE_ACTION_PAGE") != "published",
+    reason="START.md describes the published release, not this checkout",
+)
+def test_the_page_says_what_the_published_release_prints(lab):
+    page = (lab.base / "guide" / "START.md").read_text()
+    command_app(lab)
+
+    lab.run("-m", "one_action", "prepare")
+    out = lab.run("-m", "one_action", "check")
+    assert out.rstrip().endswith("\nVALID") and "The last line is `VALID`" in page
+    assert len(rows(out, "NOT SHOWN")) == 1 and "One row says `NOT SHOWN`" in page
+    assert not rows(out, "EARLIER FORM") and "EARLIER FORM" not in page
+    assert "Not independently verified" not in out and "Not independently verified" not in page
+
+    lab.run("-m", "one_action", "edit")
+    out = lab.run("-m", "one_action", "check-edit", status=1)
+    assert len(rows(out, "FAIL")) == 4 and "Four checks fail together" in page
+    assert "INVALID" in out and "**INVALID**" in page
+    assert "Changed field: records[0].developer" in out and "`Changed field: records[0].developer`" in page
+
+    lab.run("-m", "exchange", "start")
+    use_the_app_sign_in(lab)
+    lab.run("-m", "exchange", "answer")
+    out = lab.run("-m", "exchange", "finish")
+    assert "INCOMPLETE" in out and "**INCOMPLETE**" in page
+    assert "Exit 2" in out and not rows(out, "FAIL") and "Exit 2, with no FAIL row" in page
+    assert not rows(out, "EARLIER FORM") and "earlier form" not in page
+    assert "Received 1" in out and "byte-identical" in out
 
 
 def test_an_interrupted_write_or_another_account_does_not_reach_the_offer(lab):
