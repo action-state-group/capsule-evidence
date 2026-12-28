@@ -6,6 +6,42 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (capsulectl): signing keys from a PEM file (#1486)
+
+- `--signing-key-file`, `--checkpoint-signing-key-file` and `key show-public` also read an unencrypted PKCS#8 Ed25519 PEM key, so an existing key is used where it is. An encrypted or non-Ed25519 key is refused with the reason.
+
+### Changed (capsulectl): the guided set-up names the next step (#1480)
+
+- `profile create --interactive` ends with the lines to paste, for the log chosen, from `store init` to a record that verifies.
+- `publish --help` and the error for a missing `--request` name `store init`, what the file looks like and `profile create --help`.
+- The example in `profile create --help` has no comment line, so it pastes into zsh without an error.
+
+### Changed (capsulectl): `verify --profile` reads a `--log store` profile (#1247)
+
+It checks every record, log position and original, as `store verify` does, and says whether the last checkpoint covers them. Before, it refused and pointed to `bundle` and `verify --bundle`.
+
+## 0.30.0 — 2026-12-28
+
+`capsule-evidence` 0.30.0 and `capsule-evidence-store` 0.0.15, for Python.
+
+**Upgrade from 0.29.1 if you have `agent-action-capsule` 0.29.0, which a fresh install of 0.29.1 gets.** With that pair, `seal()` and `build_capsule()` write two kinds of record without an error, and the record then fails verification:
+
+1. **`errored` with an effect that was only `planned`.** Verification reports `verdict_effect_conflict`.
+2. **A malformed `references[]` entry**, for example a `SHA-256` digest of one of the draft's own artifact types that is not 64 lower-case hex characters. Verification reports `reference_malformed`.
+
+0.30.0 refuses both with an `InvariantError` before it signs or writes anything. The framework adapters in this package do not write either kind; it takes a direct call with these values.
+
+**If you have such a record,** keep it: do not edit or delete it. The failure says that its form is wrong, not that somebody changed it. Seal a new record of the same action with the right values, and cite the old one with `confirms=<its capsule_id>, relation="follows"`:
+
+- For the first kind: if the call went out, or if you do not know, use effect status `dispatched`. If it did not go out, it is not `errored`; say what stopped it, for example `blocked`.
+- For the second kind: give the digest in the form its `digest_alg` fixes.
+
+The new record verifies. The old one stays in the log and keeps failing: `capsule-evidence verify --store` still counts it, and `ledger view` shows the new record as following it.
+
+**A cap, so that this does not happen again.** Both packages now ask for `agent-action-capsule` 0.29.x and nothing newer. A stricter release of that library reaches you only with a release of `capsule-evidence` that was tested with it.
+
+**Breaking in this release:** what the adapters record for a call that raised, was refused or did not run (the first two entries), and which records `seal()` refuses (the entry on `agent-action-capsule` 0.29). Records already written stay as they are.
+
 ### Changed (python): the OpenAI Agents hooks no longer write `confirmed` for a tool that raised
 
 `OpenAIAgentsCapsuleHooks` recorded a tool that raised, or that ran into its timeout, as `executed` with effect `confirmed`. Except where the next two paragraphs say otherwise, it now records it as `errored` with effect `dispatched`: the call went out; whether it took effect is not known. **Records already written by the hooks can say `confirmed` for a tool that raised or timed out**; their `verdict_note` says that they record a return, not a success. New records do not carry `verdict_note`.
@@ -44,6 +80,43 @@ With the default `timeout_behavior`, **a call that took as long as its tool's `t
 - agentgateway: a result body that is empty or cannot be read is `dispatched`, marked `ext.agentgateway.result_unreadable`; before, `confirmed`.
 
 `capsule-evidence ledger view` explains `dispatched_unconfirmed` in a line under the table when a row shows it.
+
+### Changed (python, go, capsulectl, ts): agent-action-capsule 0.29 (npm 0.28, Go 0.39) and the next checkpointed-local-log
+
+**Read first: some records that passed before now fail.** The checks of a Capsule are the library's, and its new release follows the Capsule draft -08 in five more rules. [Its changelog](https://github.com/action-state-group/agent-action-capsule/blob/main/CHANGELOG.md) lists what passed before and now fails. A failure of this kind says that the record does not have the form the draft asks for, not that somebody changed it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+- **A record that declares `digest_alg` has no valid signature in these packages**, also when it says `SHA-256`: they implement the default SHA-256 Capsule, which carries no such member. This holds for `ledger view`, for the check of a disclosure's own record and for `capsulectl`. ([#1452](https://github.com/action-state-group/capsule-evidence/issues/1452))
+- **capsulectl:** a book or bundle from an older release, whose checkpoint is in the draft -01 claims form, is still read. `verify --bundle` then reports `checkpoint_earlier_form` and one sentence that says so; `verify` on the book itself passes and does not mention the form. On its own that finding does not lower the verdict; with any other finding, the verdict is what it was.
+- **`capsulectl import atif`:** a time with second 60 is taken only at the end of a month in UTC (`2026-12-31T23:59:60Z`), the only place where a leap second can be. Any other one is refused, and as before nothing of the file is imported.
+- **Python, Go and capsulectl builders:** a backfilled record is refused before it is sealed when its `source_asserted_at` or `imported_at` is not an RFC 3339 date-time (in Python an `InvariantError`). A `source_asserted_at` without a time zone is still taken, exactly as the source gave it: do not add one the source did not state.
+- **Python `seal()` and `build_capsule()`** raise `InvariantError`, and do not write the record, for every record the library's Class 1 check fails. New among them: a verdict that its effect contradicts (`errored` with an effect that was only planned, for example), a malformed `references[]` entry, a malformed `source_ref`, and a backfilled record whose `imported_at` equals its `source_asserted_at`. A `SHA-256` digest of one of the draft's own artifact types must be 64 lower-case hex characters.
+- **Python, the library's next release:** it also refuses, when the record is built, an `errored` verdict without an effect, an effect status the draft does not list when the application states the `effect_attestation` itself (without one it is refused already), `failed` as a verdict class, and a constraint name that is not in the draft's form. With 0.29.0 these records are still written.
+- **Python, `time_rung="witnessed"`:** the entry that corroborates the source's time now needs a digest in the form its `digest_alg` fixes, whatever its type. With a digest in another form the record is sealed as `self_attested`, with a warning, as it already was when the entry was missing. For one of the draft's own artifact types, a `SHA-256` or `SHA-384` digest in another form is malformed, so the record is refused.
+- **TypeScript:** `verifyCapsule` moves from the library's 0.14.0 to 0.28.0 and so takes every Class 1 rule added in between.
+
+**Older records of a failed run.** Before 0.28.0, the CrewAI and LangChain listeners recorded a crew or a chain that failed as `errored` with no effect. Such a record stays valid. `agent-action-capsule verify` 0.29.0 reports it with `errored_effect_unknown`, and `ledger view` now shows `dispatched_unconfirmed`: whether the run took effect, in whole or in part, is not known. Do not read it as "nothing happened". An application that seals `errored` itself must state the effect; the draft requires it.
+
+### Changed (python): a `planned` agentgateway record with no outcome says that it is not known whether the call went out
+
+The agentgateway hook writes `planned` before the gateway forwards a call. When the upstream is lost, the call comes back as a JSON-RPC error, or the client gives up, the gateway tells the hook nothing more, and the record read as a call that did not go out. It may have gone out, and may have taken effect. A call that a later processor refused never went out, and leaves the same record. So a new `planned` record says in itself, under `planned_note`, that unless an outcome is chained to it, it is not known whether the call went out. `capsule-evidence ledger view` prints the same under the table for each such record, **also for records written before this version**, and names an unpaired outcome that may belong to the call (#1475).
+
+### Changed (python): one OpenAI Agents call that the hooks and the processor both recorded reads as one action
+
+With `OpenAIAgentsCapsuleHooks` and `OpenAIAgentsCapsuleProcessor` both on, each tool call leaves two `planned` records and two outcomes, and nothing said that they are one call. Every record now carries `openai_surface` (`hooks` or `processor`) and, with tracing on, `openai_span_id`, the id of the call's span, which is the same for both. `capsule-evidence ledger view` marks the processor's records of such a call with "same call as" and says to count the call once. Each row keeps its own state; where the two differ, a line names both records and what each says. Records written before this version have no such id and are not joined; count those by the hooks' records (#1482).
+
+### Added (python): `emit_refused` records a tool call that the application refused
+
+Some frameworks do not tell a listener that the application refused a call: when a rejection is given as a paused run resumes, the OpenAI Agents SDK (0.22 to 0.30) reports it to neither a trace processor nor a hook. `emit_refused(action, tool_input, reason=..., call_id=...)` is now on every emitter class and on the `core` of every listener. The record has verdict `blocked` and effect `planned`: the application states that it refused the call before it ran; the listener did not observe it, and the record says so. `OpenAIAgentsCapsuleProcessor.emit_refused` chains it to the record of the paused call (openai-agents 0.27 or newer, on the processor that recorded the pause; the page says when it cannot). `ledger view` names a later record of the same call for OpenAI Agents and ADK only; for other frameworks a refusal and a later run of the same call are not tied together. ADK's `emit_blocked` and `emit_denied` write the same records as before (#1476).
+
+### Changed (python, python-store): `checkpointed-local-log` 0.24 is allowed
+
+`capsule-evidence` and `capsule-evidence-store` accept `checkpointed-local-log` up to 0.24.x. The new release refuses more than 0.23 did; nothing in these packages changes for it. pip installs it only together with `agent-action-capsule` 0.29.0 or newer, because 0.28.0 itself asks for a version below 0.24. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+### Added: a starter to share one checkable action from your own app
+
+[`examples/share-one-action`](examples/share-one-action/) connects a server, a command or a chat, records one test action and shares one record that another party can check without seeing the app's log.
+
+([#1425](https://github.com/action-state-group/capsule-evidence/issues/1425))
 
 ## capsulectl 0.1.31 — 2026-12-28
 
