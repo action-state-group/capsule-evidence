@@ -141,14 +141,17 @@ def test_mode_outside_the_enum_is_counted_apart(tmp_path, capsys, provenance_mod
     record["provenance_mode"] = provenance_mode
     _append(ledger_path, _signed(record))
 
-    result = status.compute_status(str(ledger_path), offline=True)
-    assert result["capsule_count_by_mode"][group] == 1
-    _sums_match(result)
-
-    cli.main(["status", str(ledger_path), "--offline"])
-    out = capsys.readouterr().out
+    assert status.mode_group(record) == group
     label = "unrecognized mode" if group == "unrecognized" else group
-    assert f"      {label:<25} 1\n" in out
+    # A mode outside the enum does not pass verify, so status does not count
+    # such a record as sealed; only a passing one shows in its groups.
+    if group != "unrecognized":
+        result = status.compute_status(str(ledger_path), offline=True)
+        assert result["capsule_count_by_mode"][group] == 1
+        _sums_match(result)
+
+        cli.main(["status", str(ledger_path), "--offline"])
+        assert f"      {label:<25} 1\n" in capsys.readouterr().out
 
     cli.main(["verify", "--store", str(ledger_path)])
     assert f"[{label}; provenance not declared]" in capsys.readouterr().out
@@ -185,13 +188,18 @@ def test_declared_provenance_is_shown_as_declared(tmp_path, capsys, value, label
     held = label.startswith("NaN") or label == '"\ufffd"'
     declared = {"provenance": shown, "declared": True, "is_string": is_string, "count": 1}
     undeclared = {"provenance": None, "declared": False, "is_string": False, "count": 1}
-    assert result["capsule_count_by_provenance"] == ([undeclared] if held else [declared, undeclared])
+    # A declared value that is not a string does not pass verify either, so
+    # status does not count its record as sealed; its group is checked here.
+    failed = not is_string and not held
+    if not held:
+        assert status.provenance_counts([record]) == [declared]
+    assert result["capsule_count_by_provenance"] == ([undeclared] if held or failed else [declared, undeclared])
     assert result["held_apart"] == ({"entry": 1} if held else {})
     json.dumps(result, allow_nan=False)  # strict JSON whatever the ledger holds
     _sums_match(result)
 
     cli.main(["status", str(ledger_path), "--offline"])
-    assert (f"      {label:<25} 1\n" in capsys.readouterr().out) is not held
+    assert (f"      {label:<25} 1\n" in capsys.readouterr().out) is not (held or failed)
 
     cli.main(["verify", "--store", str(ledger_path)])
     out = capsys.readouterr().out

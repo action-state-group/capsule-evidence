@@ -1524,7 +1524,9 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, default=str))
         return 0
 
-    if result["capsule_count"] == 0 and result["checkpoint_count"] == 0 and not result["held_apart"]:
+    if result["capsule_count"] == 0 and result["checkpoint_count"] == 0 and not (
+        result["held_apart"] or result["failed_verify"]
+    ):
         print(f"status: {_shown(args.path)} — empty or not found")
         return 0
 

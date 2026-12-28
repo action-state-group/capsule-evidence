@@ -8,7 +8,7 @@ Before this module there was no
 ``status`` verb and no separate ``fetch`` verb to fold into it -- this module
 is the net-new implementation of both in one. ``status`` answers, from a
 ledger alone: how many capsules are sealed (only records ``verify`` and
-``ledger view`` hold as capsule; the rest are counted apart), how many checkpoints exist and
+``ledger view`` hold as capsule that pass ``verify``'s checks; the rest are counted apart), how many checkpoints exist and
 what ladder rung each is on (``self-attested``/``witnessed`` -- see
 ``capsule_evidence.checkpoint.Grade``), and the two honest lag numbers the
 the public API names: records awaiting the next checkpoint, and checkpoints
@@ -197,7 +197,11 @@ def compute_status(
     # Only a record held as capsule is counted below: padding leaves and
     # bookkeeping entries are not records, and a record held apart is only
     # reported in ``held_apart``.
-    held_as_capsule = {id(p.record) for p in found if p.apart is None}
+    # A record that fails verify is not counted as sealed; it is counted in
+    # ``failed_verify``, checked as ``verify`` checks it.
+    checked = [p for p in _record_class.checked(found, keys=keys) if p.apart is None]
+    held_as_capsule = {id(p.record) for p in checked if p.ok}
+    failed_verify = len(checked) - len(held_as_capsule)
     capsules = [e for e in entries if id(e) in held_as_capsule]
     states = witness.checkpoint_witness_states(path, entries=entries)
 
@@ -240,6 +244,7 @@ def compute_status(
         "capsule_count": len(capsules),
         # Positions in no count above or below, by the class they are held as.
         "held_apart": dict(sorted(held_apart.items())),
+        "failed_verify": failed_verify,
         # Each breakdown sums to capsule_count.
         "capsule_count_by_mode": {g: sum(1 for c in capsules if mode_group(c) == g) for g in MODE_GROUPS},
         "capsule_count_by_provenance": provenance_counts(capsules),
@@ -419,6 +424,12 @@ def render_status(status: dict, *, out: Any = None, verbose: bool = False) -> No
     held_line = apart_line(status.get("held_apart", {}))
     if held_line:
         print(f"  {held_line}", file=out)
+    if status.get("failed_verify"):
+        print(
+            f"  {status['failed_verify']} record(s) fail verify, not counted as sealed "
+            "(see `capsule-evidence verify`)",
+            file=out,
+        )
     print(f"  {'witnessed':<30}{witnessed if witnessed else 'none confirmed'}", file=out)
     keys_used = cp["grade_keys"] if cp is not None else status.get("witness_keys")
     if keys_used == "none supplied" and sealed:

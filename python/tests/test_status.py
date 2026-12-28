@@ -39,8 +39,9 @@ from _stub_receipt import (
     checkpoint_dict_from_cose,
     checkpoint_entry_hash,
 )
+from agent_action_capsule.canonical import compute_capsule_id
 
-from capsule_evidence import cli, ledger, log, push, seal, status, witness
+from capsule_evidence import cli, ledger, log, push, seal, signing, status, witness
 from capsule_evidence._record_class import listed
 from capsule_evidence.artifact.record import ENTRY, Record
 from capsule_evidence.builder import build_capsule
@@ -671,3 +672,77 @@ def test_listed_takes_public_keys_from_a_one_shot_iterator(tmp_path, monkeypatch
 
     found = listed(ledger_path, keys=iter([signer.public_key]))
     assert [(position.apart, position.ok) for position in found] == [(None, True), (None, True)]
+
+
+def _signed(capsule, signer):
+    capsule = {**capsule, "capsule_id": compute_capsule_id(capsule)}
+    signature, key_id = signing.sign_producer_envelope(signer, capsule["capsule_id"])
+    return {**capsule, "signature": signature, "key_id": key_id}
+
+
+def test_status_counts_a_record_that_fails_verify_apart(tmp_path, capsys):
+    # Signed, its id over what it holds, and refused by verify for its mode.
+    bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
+    bad["provenance_mode"] = "backfilled"
+    ledger_path = tmp_path / "ledger.jsonl"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    for record in (
+        build_capsule(action_id="a", operator="acme", developer="agent@v1"),
+        bad,
+        build_capsule(action_id="c", operator="acme", developer="agent@v1"),
+    ):
+        with ledger_path.open("a") as f:
+            f.write(json.dumps(_signed(record, signer)) + "\n")
+
+    result = status.compute_status(str(ledger_path), offline=True)
+    assert result["failed_verify"] == 1
+    assert result["capsule_count"] == 2
+    assert result["records_awaiting_checkpoint"] == 2
+    assert sum(result["capsule_count_by_mode"].values()) == 2
+    assert result["held_apart"] == {}
+    out = io.StringIO()
+    status.render_status(result, out=out)
+    assert f"  {'receipts sealed':<30}2" in out.getvalue()
+    assert "1 record(s) fail verify, not counted as sealed" in out.getvalue()
+
+    assert cli.main(["verify", "--store", str(ledger_path)]) == 1
+    assert "2/3 VALID  — 1 INVALID" in capsys.readouterr().out
+
+
+def test_status_of_only_failing_records_is_not_read_as_empty(tmp_path, capsys):
+    bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
+    bad["provenance_mode"] = "backfilled"
+    ledger_path = tmp_path / "ledger.jsonl"
+    _append_line(ledger_path, _signed(bad, signing.LocalKeypairSigner(tmp_path / "key.pem")))
+
+    assert cli.main(["status", str(ledger_path), "--offline"]) == 0
+    out = capsys.readouterr().out
+    assert "empty or not found" not in out
+    assert "1 record(s) fail verify, not counted as sealed" in out
+
+
+def test_status_does_not_count_a_failed_record_a_checkpoint_covers(tmp_path, stub_ts, monkeypatch):
+    monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
+    ts_url, received = stub_ts
+    bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
+    bad["provenance_mode"] = "backfilled"
+    ledger_path = tmp_path / "ledger.jsonl"
+    signer = signing.LocalKeypairSigner(tmp_path / "key.pem")
+    _append_line(ledger_path, _signed(bad, signer))
+    for i in range(2):
+        seal(None, action=f"action-{i}", operator="acme", anchor=False, ledger=ledger_path, witness_url=ts_url)
+    assert _wait_for(lambda: len(received) >= 1)
+    assert _wait_for(lambda: _has_stamp(ledger_path))
+    # After the checkpoint: one record that passes and one that fails.
+    seal(None, action="action-2", operator="acme", anchor=False, ledger=ledger_path, witness=False)
+    _append_line(ledger_path, _signed({**bad, "action_id": "c"}, signer))
+
+    result = status.compute_status(str(ledger_path), offline=True, trust_anchor={ts_url: TEST_TS_PUBLIC_KEY_PEM})
+    assert result["checkpoint_count"] == 1
+    assert result["latest_checkpoint"]["grade"] == "witnessed"
+    assert (result["capsule_count"], result["failed_verify"]) == (3, 2)
+    assert result["records_awaiting_checkpoint"] == 1
+    out = io.StringIO()
+    status.render_status(result, out=out)
+    assert f"  {'witnessed':<30}2\n" in out.getvalue()
+    assert f"  {'awaiting witness':<30}1\n" in out.getvalue()
