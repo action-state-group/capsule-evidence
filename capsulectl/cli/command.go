@@ -65,7 +65,7 @@ func writeSeedFile(path string, seed []byte) error {
 // keyCommands generates Ed25519 signing keys and derives their public key so a
 // caller needs no external crypto tooling. The seed (secret) is written to a
 // file in the exact hex format `--signing-key-file` reads; only the public key
-// is printed. SEED_FILE is a positional argument.
+// is printed. KEY_FILE is a positional argument.
 func keyCommands() *cobra.Command {
 	key := &cobra.Command{Use: "key", Short: "Generate and inspect Ed25519 signing keys"}
 	generate := &cobra.Command{Use: "generate", Short: "Generate an Ed25519 signing key: write the seed file, print the public key", Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
@@ -83,7 +83,7 @@ func keyCommands() *cobra.Command {
 		return Output(c, map[string]string{"public_key": hex.EncodeToString(public), "signing_key_file": path})
 	}}
 	generate.Flags().StringP("output", "o", "", "path to write the 32-byte seed (hex, mode 0600)")
-	showPublic := &cobra.Command{Use: "show-public SEED_FILE", Short: "Print the public key for an existing Ed25519 seed file", Args: OneArg, RunE: func(c *cobra.Command, args []string) error {
+	showPublic := &cobra.Command{Use: "show-public KEY_FILE", Short: "Print the public key for an existing Ed25519 key file (hex seed or PEM)", Args: OneArg, RunE: func(c *cobra.Command, args []string) error {
 		raw, e := ReadInput(args[0])
 		if e != nil {
 			return e
@@ -94,7 +94,7 @@ func keyCommands() *cobra.Command {
 		}
 		pub, ok := private.Public().(ed25519.PublicKey)
 		if !ok {
-			return InputError("the seed file does not hold an Ed25519 seed (64 hex characters)")
+			return InputError("the key file does not hold an Ed25519 key")
 		}
 		return Output(c, map[string]string{"public_key": hex.EncodeToString(pub)})
 	}}

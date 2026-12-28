@@ -334,6 +334,12 @@ verbs:
     emission_mode: primary-action
 
 five_verbs_elsewhere: |-
+  **Signing keys.** `--signing-key-file`, `--checkpoint-signing-key-file` and
+  `key show-public` read the hex seed `key generate` writes, or an existing
+  unencrypted PEM Ed25519 private key (PKCS#8, as `openssl genpkey -algorithm
+  ed25519` writes it). A file a profile signs with must be readable only by its
+  owner (`chmod 600`).
+
   **Record from a program.** A program or agent that does not run
   `capsulectl` can use the local seal and verify HTTP endpoint, capsule-evidence's
   [examples/seal-server](https://github.com/action-state-group/capsule-evidence/tree/main/examples/seal-server):
