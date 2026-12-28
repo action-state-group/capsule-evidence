@@ -359,6 +359,8 @@ def test_emit_refused_records_a_call_that_the_application_refused(tmp_path):
         assert capsule.get("chain") is None
         assert verify_capsule(capsule).ok
     marks = named["model_attestation"]["compute_attestation"]
-    assert (marks["tool_call_id"], marks["observation_mode"]) == ("c1", "in_path")
+    assert (marks["tool_call_id"], marks["refusal_stated_by"]) == ("c1", "application")
+    assert "the listener did not observe it" in marks["outcome_note"]
+    assert "observation_mode" not in marks
     assert "over the limit" not in json.dumps(named)
     assert "tool_call_id" not in plain["model_attestation"]["compute_attestation"]

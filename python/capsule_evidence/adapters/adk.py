@@ -729,7 +729,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self._mark_refused(tool_context)
         return self._emit_refusal(
             _tool_name(tool), args, reason, verdict="blocked", runtime="adk",
-            extra_compute=_compute_from_context(tool_context),
+            extra_compute={**_compute_from_context(tool_context), "observation_mode": "in_path"},
         )
 
     def emit_denied(
@@ -739,7 +739,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self._mark_refused(tool_context)
         return self._emit_refusal(
             _tool_name(tool), args, reason, verdict="denied", runtime="adk",
-            extra_compute=_compute_from_context(tool_context),
+            extra_compute={**_compute_from_context(tool_context), "observation_mode": "in_path"},
         )
 
     def emit_errored(

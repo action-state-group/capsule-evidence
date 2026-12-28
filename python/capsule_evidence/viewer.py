@@ -52,6 +52,10 @@ _STATUS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
+#: Where the adapters seal the framework's id of a call.
+_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id", "tool_call_id")
+
+
 def _category(effect_type: str, chain_relation: str | None, disp_decision: str) -> str:
     if effect_type == "memory_write" and chain_relation is None:
         return "rule_change"
@@ -160,6 +164,9 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
             or ca.get("adk_outcome") == "awaiting_confirmation"
         ),
         "call_id": _id_text(ca.get("openai_tool_call_id") or ""),
+        "app_refusal": ca.get("refusal_stated_by") == "application",
+        "refusal_call_id": next(
+            (ca[key] for key in _CALL_ID_KEYS if isinstance(ca.get(key), str) and ca[key]), None),
         "openai_view": (
             (ca.get("openai_span_id"), ca.get("openai_surface")) if ca.get("runtime") == "openai-agents" else None
         ),
@@ -246,7 +253,7 @@ def render_table(
         vmap = _verify_map(capsules, verify_results)
         rows = [_row(cap, vmap.get(cap.get("capsule_id", ""))) for cap in capsules]
 
-    same_call = _second_views(rows)
+    same_call, disagree = _second_views(rows)
     print(f"\ncapsule ledger: {label}  ({count_phrase(classes)})", file=out)
     if held:
         print(held, file=out)
@@ -297,6 +304,9 @@ def render_table(
     if same_call:
         print(f"{len(same_call)} records marked \"same call as\" are a second view of a call that is listed "
               "already: count the call once.\n", file=out)
+    for one, other in disagree:
+        print(f"{one['capsule_id'][:_COL_ID]} and {other['capsule_id'][:_COL_ID]} are the same call and say "
+              f"different things: {_state(one)}, {_state(other)}.\n", file=out)
     # A record that fails verification says nothing about another one.
     sound = [row for row in rows if row["verify_ok"] is not False]
     # What a later record says of such a call: one chained to it, or one of the same
@@ -320,6 +330,11 @@ def render_table(
             said = ", ".join(part for part in (later["verdict"], later["effect_status"]) if part)
             line += f" A later record {how}, {later['capsule_id'][:_COL_ID]}, says {said}."
         print(f"{line}\n", file=out)
+    for at, row in enumerate(rows):
+        ran = _ran_after(rows, at) if row["app_refusal"] and row["verify_ok"] is not False else None
+        if ran is not None:
+            print(f"{row['capsule_id'][:_COL_ID]}: the application states that it refused the call. A later record "
+                  f"with the same call id, {ran['capsule_id'][:_COL_ID]}, says {_state(ran)}.\n", file=out)
     # ``rows`` is the whole ledger: an option that shows fewer must still look here in all.
     has_outcome = {row["chain_parent"] for row in sound if row["gateway_outcome"]}
     failed = {r["chain_parent"]: r["capsule_id"] for r in rows if r["gateway_outcome"] and r["verify_ok"] is False}
@@ -343,12 +358,38 @@ def render_table(
         print(f"{which}: the call went out; whether it took effect is not known.\n", file=out)
 
 
-def _second_views(rows: list[dict]) -> dict[int, str]:
+def _state(row: dict) -> str:
+    return " ".join(part for part in (row["verdict"], row["effect_status"]) if part)
+
+
+def _same_tool(one: dict, other: dict) -> bool:
+    """The same operator, developer and tool; a span names a tool with its namespace, a hook without it."""
+    names = (f".{one['action']}", f".{other['action']}")
+    return (
+        all(one[key] == other[key] for key in ("operator", "developer"))
+        and (names[0].endswith(names[1]) or names[1].endswith(names[0]))
+    )
+
+
+def _ran_after(rows: list[dict], at: int) -> dict | None:
+    """The last later record that shows the call running which the application says it refused."""
+    refusal = rows[at]
+    return next((
+        row for row in reversed(rows[at + 1:])
+        if refusal["refusal_call_id"] and row["refusal_call_id"] == refusal["refusal_call_id"]
+        and row["verify_ok"] is not False and not row["unseen"] and not row["is_refusal"]
+        and row["effect_status"] != _STATUS["planned"] and _same_tool(row, refusal)
+    ), None)
+
+
+def _second_views(rows: list[dict]) -> tuple[dict[int, str], list[tuple[dict, dict]]]:
     """The OpenAI Agents processor's records of a call that the run hooks recorded too.
 
-    Maps the position of each to the hooks' planned record. The two are joined by the id of the call's
-    span, and only when each surface has exactly one chain of records for it: an
-    application may give its spans ids of its own, and two real calls are never one.
+    Maps the position of each to the hooks' planned record, and gives the last records of
+    each pair that disagrees. The two are joined by the id of the call's span, for one
+    operator, developer and tool, and only when each surface has exactly one chain of
+    records for it: an application may give its spans ids of its own, and two real calls
+    are never one.
     """
     spans: dict[str, dict[str, list[tuple[int, dict]]]] = {}
     for at, row in enumerate(rows):
@@ -356,12 +397,17 @@ def _second_views(rows: list[dict]) -> dict[int, str]:
         if isinstance(span_id, str) and surface in ("hooks", "processor") and row["verify_ok"] is not False:
             spans.setdefault(span_id, {"hooks": [], "processor": []})[surface].append((at, row))
     found: dict[int, str] = {}
+    disagree: list[tuple[dict, dict]] = []
     for views in spans.values():
         hooks, processor = (_one_chain([row for _, row in views[name]]) for name in ("hooks", "processor"))
-        # The span names a tool with its namespace, the hooks without it.
-        if hooks and processor and f".{processor['action']}".endswith(f".{hooks['action']}"):
+        if hooks and processor and _same_tool(hooks, processor):
             found.update({at: hooks["capsule_id"] for at, _ in views["processor"]})
-    return found
+            # The outcome is the record with a parent; the first one, where there is no outcome.
+            one, other = (max((row for _, row in views[name]), key=lambda row: bool(row["chain_parent"]))
+                          for name in ("hooks", "processor"))
+            if _state(one) != _state(other):
+                disagree.append((one, other))
+    return found, disagree
 
 
 def _one_chain(records: list[dict]) -> dict | None:

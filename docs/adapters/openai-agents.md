@@ -246,10 +246,13 @@ for item in result.interruptions:
         )
 ```
 
-The record has verdict `blocked` and effect `planned`: the call was refused before it ran. From
+The record has verdict `blocked` and effect `planned`: the application states that it refused the
+call before it ran; the listener did not observe it. The record says so itself
+(`refusal_stated_by: "application"`). If a later record with the same call id shows the call
+running after all, `ledger view` says both. From
 openai-agents 0.27 on it is chained to the record of the paused call. That needs the same processor
 object that recorded the pause; it keeps the last `max_pending` (256) open calls, and it does not
-choose when two paused runs use one id for the same tool. Otherwise the record stands alone, with
+choose when it has seen the id for more than one call. Otherwise the record stands alone, with
 the same `openai_tool_call_id`. The reason is sealed by digest. **`emit_refused` raises when the
 record cannot be sealed**; catch that if the run must go on. Call it only for a rejection you give yourself: later calls that `always_reject=True` turns
 down are recorded by the processor. `emit_refused` is on every emitter class, and on the
@@ -342,7 +345,8 @@ also one with the same tool and arguments at the same time.
 
 - `capsule-evidence ledger view` marks the processor's records of a call that the hooks recorded
   too with "same call as" and the id of the hooks' `planned` record. Count such a call once. Each row
-  keeps its own state, also where the two differ.
+  keeps its own state. Where the two differ, a line under the table names both records and what
+  each says; the view does not pick one.
 - When the two write to different ledgers, join the records by `openai_span_id`.
 - **Not joined:** records written before 0.30.0, which have no such id; records of a run with
   tracing off, where there is no span and only the hooks write; and calls whose span ids your
@@ -362,7 +366,7 @@ flow reachable from `ToolContext`. **This adapter touches none of them.** It
 reads events and writes nothing back to the SDK; the span and context objects
 are unchanged after both callbacks. Every capsule that a callback writes is stamped
 `observation_mode="event_stream"` so no reader attributes an enforcement
-decision to it; a record of `emit_refused` is stamped `in_path`, because your code made the decision. Deny belongs to a gate layer, not to the evidence layer.
+decision to it. A record of `emit_refused` has no such stamp: it is your application's statement. Deny belongs to a gate layer, not to the evidence layer.
 
 ## A listener failure cannot fail your run
 

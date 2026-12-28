@@ -143,6 +143,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import warnings
 import weakref
@@ -445,8 +446,12 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         self._max_pending = max_pending
         # call key (span_id | tool_call_id) -> planned capsule id awaiting its outcome
         self._pending: OrderedDict[str, str] = OrderedDict()
-        # record -> (the SDK's call id, trace id, tool name) of a call whose span closed before it ran
-        self._open: OrderedDict[str, tuple[str, Any, str]] = OrderedDict()
+        # the SDK's call id -> (record, tool name) of a call whose span closed before it ran
+        self._open: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        # How often a call id was seen, up to 2, by its hash: of fixed size, and never
+        # forgotten. Two ids that share a slot only make a refusal stand alone.
+        self._announced = bytearray(2**18)
+        self._announced_lock = threading.Lock()
 
     CALL_ID_KEY = "openai_tool_call_id"
 
@@ -476,28 +481,28 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
             self._pending.popitem(last=False)  # evict oldest
         self._pending[key] = planned_id
 
-    def leave_open(self, record_id: str, call_id: str, trace_id: Any, tool_name: str) -> None:
+    def announce(self, call_id: str) -> None:
+        """Count a call id. An approved call has its id a second time; so may another run's call."""
+        slot = hash(call_id) % len(self._announced)
+        with self._announced_lock:
+            self._announced[slot] = min(2, self._announced[slot] + 1)
+
+    def leave_open(self, record_id: str, call_id: str, tool_name: str) -> None:
         """Keep the record of a call that may be waiting for approval, for its refusal."""
         while len(self._open) >= self._max_pending:
             self._open.popitem(last=False)
-        self._open[record_id] = (call_id, trace_id, tool_name)
-
-    def started_again(self, call_id: str, trace_id: Any) -> None:
-        """The call was approved and has a new span, in the same trace."""
-        for record_id, (open_call, open_trace, _) in list(self._open.items()):
-            if (open_call, open_trace) == (call_id, trace_id):
-                del self._open[record_id]
+        self._open[call_id] = (record_id, tool_name)
 
     def _open_record(self, action: str, call_id: str) -> str | None:
+        """Only for an id seen once: nothing tells two calls with one id apart."""
+        record_id, tool_name = self._open.get(call_id, (None, ""))
+        if self._announced[hash(call_id) % len(self._announced)] != 1:
+            return None
         # A span names a tool with its namespace, the application may not.
-        found = [
-            record_id for record_id, (open_call, _, tool_name) in list(self._open.items())
-            if open_call == call_id and (tool_name == action or tool_name.endswith(f".{action}"))
-        ]
-        return found[0] if len(found) == 1 else None  # two runs may use one id: no guess
+        return record_id if tool_name == action or tool_name.endswith(f".{action}") else None
 
-    def _close_open_record(self, record_id: str) -> None:
-        self._open.pop(record_id, None)
+    def _close_open_record(self, call_id: str) -> None:
+        self._open.pop(call_id, None)
 
     # -- the records -------------------------------------------------------
 
@@ -696,10 +701,10 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         An approved call gets a second span with the same id, so the id joins the
         records of one call.
         """
+        self.core.announce(str(call_id))
         call = self._calls.get(self._key(span) or "")
         if call is not None:
             call["openai_tool_call_id"] = str(call_id)
-            self.core.started_again(str(call_id), getattr(span, "trace_id", None))
 
     def on_local_tool_start(self, span: Any) -> None:
         """The tool starts, past approval and guardrails (openai-agents 0.30 or newer).
@@ -774,8 +779,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
             extra=note,
         )
         if unseen and not lost and record_id and "openai_tool_call_id" in call:
-            self.core.leave_open(
-                record_id, call["openai_tool_call_id"], getattr(span, "trace_id", None), self._tool_name(data))
+            self.core.leave_open(record_id, call["openai_tool_call_id"], self._tool_name(data))
 
     def emit_refused(self, action: str, tool_input: Any = None, **refusal: Any) -> Any:
         """Record a rejection that the SDK reports to no listener.
@@ -785,7 +789,7 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         ``qualified_name``, ``arguments`` (a JSON text is decoded) and ``call_id``. The
         id chains the record to the paused one: with openai-agents 0.27 or newer, on
         the processor that recorded the pause, while it still keeps it (``max_pending``)
-        and no other paused run uses the same id for the same tool.
+        and has seen the id for no other call.
 
         Unlike the callbacks, it raises when the record cannot be sealed.
         """

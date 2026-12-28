@@ -903,16 +903,24 @@ def test_a_refusal_chains_to_the_paused_call_once(tmp_path):
     assert _parent(p.emit_refused("pay", call_id="c1")) is None
 
 
-def test_a_refusal_does_not_choose_between_two_paused_runs(tmp_path):
-    p = _processor(tmp_path)
-    first = _pause(p, "s1", trace_id="t1")
-    _pause(p, "s2", trace_id="t2")
+@pytest.mark.parametrize("max_pending", [1, 256])
+@pytest.mark.parametrize("trace_id", ["t1", "t2"])  # two runs may share one trace
+def test_a_refusal_does_not_choose_between_two_paused_runs(tmp_path, max_pending, trace_id):
+    p = _processor(tmp_path, max_pending=max_pending)
+    _pause(p, "s1", trace_id="t1")
+    _pause(p, "s2", trace_id=trace_id)
     assert _parent(p.emit_refused("pay", call_id="c1")) is None
-    # The second run goes on: its call was approved. The first is still open.
-    span = SimpleNamespace(span_id="s3", trace_id="t2", error=None, span_data=SimpleNamespace(type="function", name="pay"))
-    p.on_span_start(span)
-    p.on_function_tool_call_id(span, "c1")
-    assert _parent(p.emit_refused("pay", call_id="c1")) == first
+
+
+def test_a_refusal_stands_alone_when_two_calls_with_its_id_are_open_at_once(tmp_path):
+    p = _processor(tmp_path)
+    data = SimpleNamespace(type="function", name="pay", input='{"x": 1}', output=None, mcp_data=None)
+    first, second = (SimpleNamespace(span_id=s, span_data=data, error=None) for s in ("s1", "s2"))
+    for span in (first, second):
+        p.on_span_start(span)
+        p.on_function_tool_call_id(span, "c1")
+    p.on_span_end(first)
+    assert _parent(p.emit_refused("pay", call_id="c1")) is None
 
 
 def test_a_refusal_that_was_not_sealed_can_be_tried_again(tmp_path):
@@ -939,7 +947,9 @@ def test_a_failed_copy_of_a_second_view_is_not_joined(tmp_path):
         e.open_call("pay", {}, key=surface, extra={"openai_surface": surface, "openai_span_id": "s1"})
     hooks, processor = (r.capsule for r in e.results)
     rows = [_row(hooks, True), _row(processor, True), _row(processor, False)]
-    assert _second_views(rows) == {1: hooks["capsule_id"]}
+    assert _second_views(rows) == ({1: hooks["capsule_id"]}, [])
+    for key in ("operator", "developer", "action"):  # a span id alone is the producer's word
+        assert _second_views([rows[0], {**rows[1], key: "other"}]) == ({}, [])
 
 
 def test_span_data_without_weak_references_stops_no_run(tmp_path, monkeypatch):
@@ -952,3 +962,24 @@ def test_span_data_without_weak_references_stops_no_run(tmp_path, monkeypatch):
     _run(h.on_tool_start(ctx, None, FakeTool()))
     _run(h.on_tool_end(ctx, None, FakeTool(), "text"))
     assert _ledger(tmp_path)[1]["disposition"]["verdict_class"] == "errored"
+
+
+def test_the_view_says_both_when_a_refused_call_ran_after_all(tmp_path):
+    import io
+
+    from capsule_evidence.viewer import render_table
+
+    p = _processor(tmp_path)
+    refused = p.emit_refused("pay", call_id="c1").capsule_id
+    for name, call_id in (("pay", "c2"), ("other", "c1"), ("pay", "c1")):
+        out = io.StringIO()
+        render_table([r.capsule for r in p.core.results], out=out)
+        assert "the application states that it refused" not in out.getvalue()
+        planned = p.core.open_call(name, {}, key="k", extra={"openai_tool_call_id": call_id})
+        ran = p.core.close_call(
+            name, output="ok", planned_id=p.core.forget("k"), extra={"openai_tool_call_id": call_id})
+    assert planned != ran
+    out = io.StringIO()
+    render_table([r.capsule for r in p.core.results], out=out)
+    assert (f"{refused[:14]}: the application states that it refused the call. A later record with the same "
+            f"call id, {ran[:14]}, says executed applied.") in out.getvalue()

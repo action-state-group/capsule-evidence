@@ -638,6 +638,7 @@ def test_one_call_seen_by_both_surfaces_reads_as_one_action(tmp_path, _both):
     assert marked == [c["capsule_id"][:14] for c in processor]
     assert out.count(f"same call as {hooks[0]['capsule_id'][:14]}") == 2
     assert '2 records marked "same call as" are a second view of a call that is listed already' in out
+    assert "say different things" not in out
 
 
 def test_two_calls_at_once_with_the_same_arguments_read_as_two(tmp_path, _both):
@@ -661,6 +662,9 @@ def test_records_that_disagree_keep_their_own_state_in_the_view(tmp_path, _both,
     rows = [x for x in out.splitlines() if "probe:" in x and "pending" not in x]
     assert ["probe:applied" in x for x in rows] == ["same call as" in x for x in rows] == [False, True]
     assert "probe:dispatched_unconfirmed" in rows[0] and len(marked) == 2
+    one, other = (x.split()[0] for x in rows)
+    assert (f"{one} and {other} are the same call and say different things: "
+            "executed dispatched_unconfirmed, executed applied.") in out
 
 
 def test_without_tracing_no_span_id_is_sealed(tmp_path, _both):
