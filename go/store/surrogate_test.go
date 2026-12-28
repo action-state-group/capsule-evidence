@@ -118,9 +118,17 @@ func TestStoreDecodersRefuseALoneSurrogate(t *testing.T) {
 	if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), "surrogate") {
 		t.Errorf("openingFrom: err = %v", err)
 	}
-	// A paired surrogate is one character and still reads.
-	if _, err := decodeStrictJSON([]byte(`{"a":"😀"}`)); err != nil {
-		t.Errorf("paired surrogate: %v", err)
+	// The preimage a header is read out of.
+	if _, err := boundHeader(lone, nil); err == nil || !strings.Contains(err.Error(), "surrogate") {
+		t.Errorf("boundHeader: err = %v", err)
+	}
+	// A paired surrogate escape is one character and still reads.
+	value, err := decodeStrictJSON([]byte(`{"a":"\ud83d\ude00"}`))
+	if err != nil {
+		t.Fatalf("paired surrogate: %v", err)
+	}
+	if got := value.(map[string]any)["a"]; got != "\U0001F600" {
+		t.Errorf("paired surrogate = %q", got)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"slices"
 	"time"
 
@@ -246,6 +247,11 @@ func verifyRecordPayload(e Envelope, checkpointKey string, held []byte) ([]strin
 // material beside one the preimage carries is refused, even when they are the
 // same (profile §6.2.3).
 func boundHeader(preimage, carried []byte) ([]byte, error) {
+	// Before the header is read out of it: a decoder would replace a lone
+	// surrogate with U+FFFD and the header would then compare equal.
+	if err := canonical.CheckJSONText(preimage); err != nil {
+		return nil, err
+	}
 	inlined, inline, err := inlineHeader(preimage)
 	if err != nil {
 		return nil, err
