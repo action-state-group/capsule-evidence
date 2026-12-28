@@ -867,6 +867,19 @@ func profileCommands() *cobra.Command {
 						switch p.Type {
 						case "jsonl":
 							check = checkRecordsDirectory
+						case "sqlite":
+							check = checkDatabaseFile
+						case LedgerProfileType:
+							check = func(location string) error {
+								if e := checkNotBlank(location); e != nil {
+									return e
+								}
+								parsed, e := parseLedgerLocation(location)
+								if e == nil && parsed.scheme != "" && p.Credentials.Password == (Secret{}) {
+									e = InputError("a server ledger needs its password: give a directory, or stop and run again with --mysql-password-file FILE")
+								}
+								return e
+							}
 						default:
 							check = checkNotBlank
 						}
@@ -901,10 +914,16 @@ func profileCommands() *cobra.Command {
 				}
 				// A server ledger also has a name and a database user.
 				if p.Type == LedgerProfileType && strings.Contains(p.Connection.Database, "://") {
-					for _, item := range []prompt{{"Ledger name", &p.LogID}, {"Database user", &p.Credentials.Username}} {
-						if e := ask(item, nil); e != nil {
-							return e
+					if e := ask(prompt{"Ledger name", &p.LogID}, func(name string) error {
+						if !ledgerNamePattern.MatchString(name) {
+							return ledgerRefusal("error.ledger.name")
 						}
+						return nil
+					}); e != nil {
+						return e
+					}
+					if e := ask(prompt{"Database user", &p.Credentials.Username}, checkNotBlank); e != nil {
+						return e
 					}
 				}
 				// A jsonl profile with a log ID must say who keeps the log: the
@@ -1089,8 +1108,22 @@ func checkRecordsDirectory(dir string) error {
 	if dir == "" || e != nil {
 		return InputError("name a directory to keep records in")
 	}
-	if info, e := os.Stat(full); e == nil && !info.IsDir() {
-		return InputError("that path is a file: name a directory to keep records in")
+	// Any other error (a file on the way, no permission) would stop store init.
+	info, e := os.Stat(full)
+	if (e == nil && !info.IsDir()) || (e != nil && !errors.Is(e, os.ErrNotExist)) {
+		return InputError("that path cannot be a directory (a file is in the way, or it cannot be read): name a directory to keep records in")
+	}
+	return nil
+}
+
+func checkDatabaseFile(path string) error {
+	full, e := fullPath(path)
+	if path == "" || e != nil {
+		return InputError("name a file for the SQLite database")
+	}
+	info, e := os.Stat(full)
+	if (e == nil && info.IsDir()) || (e != nil && !errors.Is(e, os.ErrNotExist)) {
+		return InputError("that path cannot be a database file (it is a directory, or it cannot be read): name a file for the SQLite database")
 	}
 	return nil
 }
@@ -1156,18 +1189,32 @@ func checkGivenKeysTrusted(p Profile) error {
 		{p.Signing, p.TrustedKeys, "--trusted-key"},
 		{p.Checkpoint.Signing, p.Checkpoint.TrustedKeys, "--checkpoint-trusted-key"},
 	} {
-		if k.secret == (Secret{}) || len(k.trusted) == 0 {
+		if len(k.trusted) == 0 {
+			continue
+		}
+		if k.secret == (Secret{}) {
+			// The signing key may still be named at its question; a
+			// checkpoint key is always new here, so never on a given list.
+			if k.flag == "--checkpoint-trusted-key" {
+				return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
+			}
 			continue
 		}
 		public, e := publicKeyOf(k.secret)
 		if e != nil {
 			return e
 		}
-		if !slices.Contains(k.trusted, hex.EncodeToString(public)) {
+		if !trustsKey(k.trusted, public) {
 			return InputError(k.flag + " does not list the public key of the signing key you gave: add it, or leave " + k.flag + " out to have it trusted")
 		}
 	}
 	return nil
+}
+
+// trustsKey compares keys as bytes: a list may spell them in capitals.
+func trustsKey(trusted []string, public ed25519.PublicKey) bool {
+	keys, e := ParseKeys(trusted)
+	return e == nil && slices.ContainsFunc(keys, func(k ed25519.PublicKey) bool { return k.Equal(public) })
 }
 
 // guidedKeys gives a new local profile the keys its next commands need: the
@@ -1197,24 +1244,26 @@ func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newK
 		made = append(made, newKey{path, private.Seed()})
 		return Secret{File: path}, public, nil
 	}
-	trust := func(keys []string, public ed25519.PublicKey) []string {
-		if h := hex.EncodeToString(public); !slices.Contains(keys, h) {
-			return append(keys, h)
-		}
-		return keys
-	}
 	if p.Signing == (Secret{}) {
 		var path string
 		if e := ask(&path, func(s string) error {
+			// A --trusted-key list is kept as given: only a key on it can record.
 			if s == "" {
+				if len(p.TrustedKeys) > 0 {
+					return InputError("new keys would not be on your --trusted-key list: name the signing key file of a listed key")
+				}
 				return nil
 			}
+			var public ed25519.PublicKey
 			full, e := fullPath(s)
 			if e == nil {
-				_, e = PrivateKey(Secret{File: full})
+				public, e = publicKeyOf(Secret{File: full})
 			}
 			if e != nil {
 				return InputError("that is not a readable signing key file (as `key generate` writes): give another, or Enter to make new keys")
+			}
+			if len(p.TrustedKeys) > 0 && !trustsKey(p.TrustedKeys, public) {
+				return InputError("that key is not on your --trusted-key list: name the signing key file of a listed key")
 			}
 			return nil
 		}); e != nil {
@@ -1235,13 +1284,15 @@ func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newK
 				return nil, e
 			}
 		}
-		p.TrustedKeys = trust(p.TrustedKeys, public)
+		if len(p.TrustedKeys) == 0 {
+			p.TrustedKeys = []string{hex.EncodeToString(public)}
+		}
 	} else if len(p.TrustedKeys) == 0 {
 		public, e := publicKeyOf(p.Signing)
 		if e != nil {
 			return nil, e
 		}
-		p.TrustedKeys = trust(nil, public)
+		p.TrustedKeys = []string{hex.EncodeToString(public)}
 	}
 	if p.LogID != "" && p.Checkpoint.Signing == (Secret{}) {
 		secret, public, e := generate("checkpoint")
@@ -1249,22 +1300,27 @@ func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newK
 			return nil, e
 		}
 		p.Checkpoint.Signing = secret
-		p.Checkpoint.TrustedKeys = trust(p.Checkpoint.TrustedKeys, public)
+		p.Checkpoint.TrustedKeys = []string{hex.EncodeToString(public)}
 	} else if p.LogID != "" && len(p.Checkpoint.TrustedKeys) == 0 {
 		public, e := publicKeyOf(p.Checkpoint.Signing)
 		if e != nil {
 			return nil, e
 		}
-		p.Checkpoint.TrustedKeys = trust(nil, public)
+		p.Checkpoint.TrustedKeys = []string{hex.EncodeToString(public)}
 	}
 	return made, nil
 }
 
 // saveWithKeys writes the new seed files and then the profile, and takes the
-// files back when the profile cannot be saved.
+// files back when no profile naming them was written.
 func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 	var written []string
 	defer func() {
+		// A save can fail after the profile is in place (the directory sync):
+		// its keys stay then.
+		if saved, e := LoadProfile(p.Name); e == nil && saved.Signing == p.Signing && saved.Checkpoint.Signing == p.Checkpoint.Signing {
+			return
+		}
 		if err != nil {
 			for _, path := range written {
 				err = errors.Join(err, os.Remove(path))

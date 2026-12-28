@@ -291,3 +291,36 @@ func TestGuidedSetUpWithKeysGivenByFlag(t *testing.T) {
 	assert.Len(t, p.TrustedKeys, 1)
 	assert.Len(t, p.Checkpoint.TrustedKeys, 1)
 }
+
+// An answer the next command could not use is asked again, and a trust list
+// given by flag is kept as it is.
+func TestGuidedSetUpAsksAgain(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+	own := filepath.Join(dir, "own.seed")
+	out, err := invoke(t, "", "key", "generate", "-o", own)
+	require.NoError(t, err)
+	var key struct {
+		Public string `json:"public_key"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &key))
+
+	out, err = invoke(t, "me\n"+file+"/under\n"+filepath.Join(dir, "store")+"\n\n\n"+own+"\n",
+		"profile", "create", "--interactive", "--trusted-key", strings.ToUpper(key.Public))
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "cannot be a directory")
+	assert.Contains(t, out, "new keys would not be on your --trusted-key list")
+	p, err := LoadProfile("me")
+	require.NoError(t, err)
+	assert.Equal(t, []string{strings.ToUpper(key.Public)}, p.TrustedKeys)
+
+	out, err = invoke(t, "lite\n"+dir+"\n"+filepath.Join(dir, "r.db")+"\n\n\n", "profile", "create", "--interactive", "--type", "sqlite")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "cannot be a database file")
+
+	out, err = invoke(t, "books\nmysql://db.example/books\n"+t.TempDir()+"\n", "profile", "create", "--interactive", "--type", LedgerProfileType)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "a server ledger needs its password")
+}
