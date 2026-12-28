@@ -163,6 +163,7 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         # agentgateway shows its hook a call before it forwards it, and nothing more when
         # a later processor refuses the call or the upstream or the client is lost.
         "gateway_plan": effect_status == "planned" and "ext.agentgateway.backends" in ca,
+        "gateway_outcome": ca.get("runtime") == "agentgateway" and chain_relation == "confirms",
         "maybe_outcome_of": _candidates(ca.get("ext.agentgateway.pairing")),
         "verify_ok": verify_ok,
     }
@@ -287,12 +288,14 @@ def render_table(
             file=out,
         )
     print(file=out)
+    # A record that fails verification says nothing about another one.
+    sound = [row for row in rows if row["verify_ok"] is not False]
     # What a later record says of such a call: one chained to it, or one of the same
     # operator, developer and tool with the same call id.
     by_parent: dict[str, dict] = {}
     by_call: dict[tuple, tuple[int, dict]] = {}
     for at, row in enumerate(rows):
-        if not row["unseen"]:
+        if not row["unseen"] and row["verify_ok"] is not False:
             by_parent[row["chain_parent"]] = row
             by_call[_call_key(row)] = (at, row)
     for at, row in enumerate(rows):
@@ -308,14 +311,17 @@ def render_table(
             said = ", ".join(part for part in (later["verdict"], later["effect_status"]) if part)
             line += f" A later record {how}, {later['capsule_id'][:_COL_ID]}, says {said}."
         print(f"{line}\n", file=out)
-    has_outcome = {row["chain_parent"] for row in rows}
-    maybe = {cid: row["capsule_id"] for row in rows for cid in row["maybe_outcome_of"]}
+    has_outcome = {row["chain_parent"] for row in sound if row["gateway_outcome"]}
+    failed = {r["chain_parent"]: r["capsule_id"] for r in rows if r["gateway_outcome"] and r["verify_ok"] is False}
+    maybe = {cid: row["capsule_id"] for row in sound for cid in row["maybe_outcome_of"]}
     alone = [r["capsule_id"] for r in rows if r["gateway_plan"] and r["capsule_id"] not in has_outcome]
     if alone:
         said = "written before agentgateway forwarded the call, and no outcome is chained to it"
         print(f"{', '.join(cid[:_COL_ID] for cid in alone)}: {said}. "
               "Whether the call went out is not known.", file=out)
         for cid in alone:
+            if cid in failed:
+                print(f"  {failed[cid][:_COL_ID]} is chained to {cid[:_COL_ID]}, but fails verification.", file=out)
             if cid in maybe:
                 print(f"  {maybe[cid][:_COL_ID]} may be the outcome of {cid[:_COL_ID]}.", file=out)
         print(file=out)

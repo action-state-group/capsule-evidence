@@ -284,7 +284,7 @@ binds:
 agentgateway -f config.yaml
 ```
 
-Every `tools/call` routed through agentgateway now seals a planned capsule and an outcome capsule chained to it. `tools/list`, `resources/read`, and all other non-call methods produce no capsule.
+Every `tools/call` routed through agentgateway now seals a planned capsule, and an outcome capsule when the gateway shows the hook a result. The outcome is chained to the planned capsule when the two can be paired ([how](#how-it-works)). `tools/list`, `resources/read`, and all other non-call methods produce no capsule.
 
 ## Verify a session
 
@@ -590,7 +590,7 @@ $ agent-action-capsule verify --store ./ledger.jsonl
 Store-level verification of 7 capsule(s) in ./ledger.jsonl:
   [0] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo hello, planned
   [1] ok: True  … effect_mode=confirmed … ledger_mode=chained           ← echo hello, confirmed
-  [2] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo forbidden, planned — the refusal, on record
+  [2] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo forbidden, planned — the attempt, on record
   [3] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo world, planned
   [4] ok: True  … effect_mode=confirmed … ledger_mode=standalone        ← unresolved outcome: candidates [2], [3]
   [5] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← no_such_tool, planned
@@ -600,7 +600,8 @@ Store-level verification of 7 capsule(s) in ./ledger.jsonl:
 That output is the independent check of record contents; it checks neither signatures nor
 checkpoints. `capsule-evidence verify --store ./ledger.jsonl` checks both.
 
-Record `[2]` is what the previous adapter could not produce: the gateway never ran the
+Record `[2]` shows the attempt, not the refusal: only the gateway's error above says that the
+call was refused. The previous adapter could not produce it: the gateway never ran the
 response phase for the refused call, and a seal-at-response design had nothing to write.
 Record `[4]` is what it wrote instead — sealed under the refused call's arguments with the
 next call's result, a verifying, false record. Now the pairing is declared unresolved and
