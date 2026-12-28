@@ -6,6 +6,35 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Changed (capsulectl): `--log cll` signs checkpoints in the draft -04 claims form
+
+A log `capsulectl` keeps itself now gets its checkpoints in the claims form of `draft-mih-scitt-checkpointed-local-log-04`, also when it already holds draft -01 ones; its leaves stay as they are, and nothing already signed changes. A reader built on a `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 reads the new checkpoint as `malformed`, and `capsulectl` 0.1.18 and older call such a file invalid: update it. Do not move such a log back to an earlier `capsulectl`, which signs -01 after -04. ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356))
+
+## 0.29.1 — 2026-12-28
+
+For a user of `capsule-evidence` 0.29.0. Three faults fixed in the Python framework adapters; nothing else changed, and no other package is released with it.
+
+- **Recorded input:** a tool that changes its argument no longer changes the recorded input.
+- **Google ADK:** a call that a guard refused has the refusal's record only, no `executed` one. The event tap needs the call's `function_call_id` for this.
+- **MCP with `constraints`:** an iterator inside a Pydantic model reaches the tool unread.
+
+You have to change your code only with ADK: wire `before_tool_callback` or `guard` beside `after_tool_callback`, after any callback of yours that changes the arguments. With `after_tool_callback` alone the recorded input stays as before; the event tap needs nothing.
+
+Records already written keep what they say. If you used a guard with ADK, an `executed` record with the same `adk_function_call_id` as a `blocked` or `denied` one may be the refusal recorded twice. The ids alone do not prove it: check such a pair against your own logs before you conclude that the tool did not run.
+
+### Fixed (python): a tool that changes its argument no longer changes the recorded input
+
+The adapters below took the tool's input for the record after the tool had run. When a tool changed an argument in place, such as adding a line to an order, the record's input digest was of the changed argument. It is now of the argument as it was before the call ([#1466](https://github.com/action-state-group/capsule-evidence/issues/1466)). Calls whose tool leaves its arguments alone keep the same digest.
+
+- **MCP** without `constraints` (with them it was right since 0.29.0), **Dapr Agents**, the **CrewAI** tool wrapper and **`LangChainCapsuleEmitter`**: nothing to change in your code.
+- **Google ADK:** wire `before_tool_callback=emitter.before_tool_callback` or `emitter.guard(...)` beside `after_tool_callback`, after any callback of yours that changes the arguments; the event tap needs nothing. With `after_tool_callback` alone the record is as before.
+- **What is copied:** dicts, lists, tuples and Pydantic models. An argument that cannot be copied, or another object such as a set, is taken as the tool left it, as before, and the record can still fail then. The tool runs either way.
+- **An iterator in a Pydantic model** (a field such as `items: Iterable[int]`) reaches the tool unread. In 0.29.0, `constraints` on an MCP tool used it up, and the tool found it empty.
+
+### Fixed (python): a call the ADK guard refused is not also recorded as executed
+
+ADK hands a refusal to the after-callback and the event stream as if it were the tool's answer. With either wired beside `emitter.guard(...)`, `emit_blocked` or `emit_denied`, the refused call got its `blocked` or `denied` record and an `executed` one. It now gets the refusal's record only, except on the event tap for a call without a `function_call_id`, which the tap cannot recognise: use the callbacks there ([#1470](https://github.com/action-state-group/capsule-evidence/issues/1470)). If your own code approves a refused call later under the same id, run it past `guard` or `before_tool_callback` again, so that the run is recorded.
+
 ## go 0.19.0 — 2026-12-28
 
 **Breaking: the store signs every checkpoint in the draft -04 form, also on a log in the older format.** The entry "checkpoints are signed in the draft -04 claims form" under 0.29.0 below is in this version too: read it before you update. After this version, do not go back past v0.18.0 on the same log. Nothing was removed from the API, and the module requires the same versions as v0.18.0.
