@@ -228,7 +228,33 @@ agent-action-capsule verify --store ./capsule-ledger
 
 Exit 0 means nothing that was checked failed. Change a capsule's contents and both fail.
 
-**After anchoring — verify inclusion in the public transparency log:**
+**Inclusion in a transparency log.** The anchoring of section 5 sends only the
+id and keeps no receipt. To hold one, register a record yourself. This sends its
+`capsule_id`, in a signed statement, to the log you name (the public one here),
+and writes the five files the check reads. `ledger` is the path the demo prints:
+
+```python
+import json
+import cbor2
+from agent_action_capsule.anchor import submit_anchor
+from capsule_evidence import read_ledger
+from capsule_evidence.keys import ledger_public_keys
+
+ledger = "./capsule-ledger"
+record = read_ledger(ledger)[-1]
+[key] = ledger_public_keys(ledger)
+logged = submit_anchor(record["capsule_id"], ts_url="https://ts.agentactioncapsule.org")
+files = {
+    "statement.cose": logged.transparent_statement,
+    "issuer_pub.pem": logged.issuer_pubkey_pem,
+    "log_pub.pem": logged.log_pubkey_pem,
+    "capsule.json": json.dumps(record).encode(),
+    "producer.cosekey": cbor2.dumps({1: 7, 3: -49, -1: key}),  # public COSE_Key, ML-DSA-65
+}
+for name, data in files.items():
+    with open(name, "wb") as f:
+        f.write(data)
+```
 
 ```bash
 agent-action-capsule verify --transparent statement.cose \
@@ -236,25 +262,8 @@ agent-action-capsule verify --transparent statement.cose \
     --capsule capsule.json --producer-key producer.cosekey
 ```
 
-It reads the log's signed statement with its receipt, the public keys of the
-statement's issuer and of the log, the record itself, and the public key of the
-record's producer. Leave `--producer-key` out for an Ed25519 key, which the
-record carries. This demo's new key is ML-DSA-65, which it does not; write both
-files from the ledger with:
-
-```python
-import json
-import cbor2
-from capsule_evidence import read_ledger
-from capsule_evidence.keys import ledger_public_keys
-
-ledger = "./capsule-ledger"
-[key] = ledger_public_keys(ledger)
-with open("producer.cosekey", "wb") as f:
-    f.write(cbor2.dumps({1: 7, 3: -49, -1: key}))  # a public COSE_Key, ML-DSA-65
-with open("capsule.json", "w") as f:
-    json.dump(read_ledger(ledger)[-1], f)
-```
+A new ledger signs with ML-DSA-65, whose public key a record does not carry. With
+an Ed25519 key, leave out `producer.cosekey` and `--producer-key`.
 
 When `attestation_tier` reads `anchored`, the log holds this
 statement and the statement registers this capsule, independently of the

@@ -25,6 +25,7 @@ Acceptance criteria:
   backfilled.
 - capsule_id commits provenance_mode (tamper = mismatch).
 """
+import dataclasses
 import warnings
 
 import pytest
@@ -320,6 +321,10 @@ _SHORT_REF = ReferenceEntry(type="agent-action-capsule-reanchor", digest_alg="SH
     {"verdict": "errored", "effect": {"status": "planned"}},
     {"references": (_SHORT_REF,)},
     {"provenance_mode": _backfilled(source_ref=_SHORT_REF)},
+    # A corroborating entry that is itself malformed is refused, not downgraded.
+    {"provenance_mode": _backfilled(time_rung="witnessed"),
+     "references": (dataclasses.replace(_SHORT_REF, citation_purpose="corroborates_source_time"),)},
+    {"verdict": "errored", "payload_members": {"effect": {"type": "example", "status": "planned"}}},
 ])
 def test_a_record_the_verifier_would_fail_is_not_written(given, tmp_path, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS", "off")

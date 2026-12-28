@@ -68,6 +68,14 @@ _REFUSED_FINDINGS = frozenset({
 })
 
 
+def refuse_failing(capsule: dict[str, Any]) -> None:
+    """Raise ``InvariantError`` for a record that breaks one of these rules, so
+    that it is not signed and written. They are Class 1's, so ask the verifier."""
+    for finding in verify(capsule).findings:
+        if finding.code in _REFUSED_FINDINGS:
+            raise InvariantError(finding.detail)
+
+
 def build_capsule(
     action_id: str | None = None,
     action_type: str = "fyi",
@@ -277,9 +285,5 @@ def build_capsule(
             f"effect.status {effect.status!r} is not an effect status; use one of "
             f"{', '.join(sorted(EFFECT_STATUSES))} (put your own business status in the sealed payload)"
         )
-    # These are Class 1's rules, so ask the verifier: a record that breaks one
-    # must not be signed and written (agent-action-capsule from 0.29.0 on).
-    for finding in verify(sealed).findings:
-        if finding.code in _REFUSED_FINDINGS:
-            raise InvariantError(finding.detail)
+    refuse_failing(sealed)
     return sealed
