@@ -14,7 +14,7 @@ import hashlib
 import tempfile
 from pathlib import Path
 
-from agent_action_capsule.canonical import jcs, normalize
+from agent_action_capsule.canonical import jcs
 
 import capsule_evidence
 
@@ -50,11 +50,11 @@ def test_salted_digest_differs_across_two_calls_with_identical_input():
 def test_salted_digest_recomputes_from_the_stored_salt():
     """The whole point of storing digest_salt: the emitting operator can
     always recompute and verify their own capsule."""
-    receipt = {"amount": "10.00", "vendor": "acme"}
+    receipt = {"note": None, "extra": {}, "amount": "10.00", "vendor": "acme"}
     capsule = _emit_and_read(receipt, salt_digests=True)
     att = capsule["model_attestation"]["compute_attestation"]
     salt = att["digest_salt"]
-    recomputed = hashlib.sha256(jcs(normalize(receipt)) + b"|" + salt.encode("utf-8")).hexdigest()
+    recomputed = hashlib.sha256(jcs(receipt) + b"|" + salt.encode("utf-8")).hexdigest()
     assert recomputed == att["agent_input_digest"]
 
 
@@ -86,3 +86,23 @@ def test_confirmed_effect_response_digest_uses_the_same_salt_as_agent_output():
         capsule = capsule_evidence.read_ledger(ledger)[0]
     att = capsule["model_attestation"]["compute_attestation"]
     assert att["agent_output_digest"] == capsule["effect"]["response_digest"]
+
+
+def test_a_salted_response_digest_keeps_its_salt_when_it_is_the_only_one():
+    with tempfile.TemporaryDirectory() as d:
+        ledger = str(Path(d) / "ledger.jsonl")
+        confirms = "ab" * 32
+        capsule_evidence.seal(
+            None,
+            action="purchase",
+            operator="did:key:zOperator",
+            effect={"type": "purchase", "status": "confirmed"},
+            confirms=confirms,
+            anchor=False,
+            ledger=ledger,
+            salt_digests=True,
+        )
+        capsule = capsule_evidence.read_ledger(ledger)[0]
+    salt = capsule["model_attestation"]["compute_attestation"]["digest_salt"]
+    preimage = jcs({"confirmed_capsule_id": confirms}) + b"|" + salt.encode("utf-8")
+    assert capsule["effect"]["response_digest"] == hashlib.sha256(preimage).hexdigest()

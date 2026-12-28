@@ -79,7 +79,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from agent_action_capsule.anchor import AnchorError, AnchorFuture, AnchorResult, async_anchor
-from agent_action_capsule.canonical import FloatInDigestError, jcs, json_digest, normalize
+from agent_action_capsule.canonical import FloatInDigestError, jcs, json_digest
 from agent_action_capsule.contracts import (
     Disposition,
     EffectRecord,
@@ -426,8 +426,10 @@ def _digest(value: Any, salt: str | None = None) -> str:
     values as exact decimal strings before sealing.
 
     Non-JSON-native types the legacy encoder tolerated via ``default=str``
-    (e.g. tuples, arbitrary objects) still fall back to the legacy sorted-key
-    encoding, so those emitters do not break at seal time. A float inside the
+    (e.g. tuples, dates, arbitrary objects) are first made JSON with
+    ``default=str``, so those emitters do not break at seal time, and the digest
+    is JCS of that value. A value JCS refuses (an integer past 2^53, a lone
+    surrogate) is refused, as it is in a plain payload. A float inside the
     standard containers of such a payload (dict, list, tuple, set, frozenset,
     dataclass, Pydantic model) is still refused, a builtin ``complex`` (two floats)
     is refused the same way, and so is a numpy array or scalar
@@ -474,10 +476,10 @@ def _digest_plain(value: Any, salt: str | None) -> str:
     try:
         if salt is None:
             return json_digest(value)
-        # jcs(normalize(value)) raises TypeError on the same non-JSON-native
+        # jcs(value) raises TypeError on the same non-JSON-native
         # inputs json_digest would, so this falls through to the identical
         # fallback branch below on those inputs.
-        canonical_bytes = jcs(normalize(value))
+        canonical_bytes = jcs(value)
         return hashlib.sha256(canonical_bytes + b"|" + salt.encode("utf-8")).hexdigest()
     except AttributeError:
         # The digest layer's key sort calls .encode on a non-string dict key.
@@ -513,10 +515,17 @@ def _digest_plain(value: Any, salt: str | None) -> str:
         err = non_string_key_error(value)
         if err is not None:
             raise err from None
-        raw = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+        raw = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str, ensure_ascii=False)
+        # The committed digest is plain JCS of that JSON value, the bytes a
+        # holder of it recomputes. A value JCS refuses (an integer past 2^53, a
+        # surrogate) is refused here as it is in a plain payload. The strict
+        # encode comes first: reading an escaped pair back would join it into one
+        # character, and two keys that differ only so would collapse.
+        raw.encode("utf-8")
+        canonical_bytes = jcs(json.loads(raw))
         if salt is not None:
-            raw = raw + "|" + salt
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+            canonical_bytes += b"|" + salt.encode("utf-8")
+        return hashlib.sha256(canonical_bytes).hexdigest()
 
 
 @dataclass
@@ -1038,6 +1047,10 @@ def _emit_capsule_at(
                 response_digest = _digest(agent_output, salt=emit_salt)
             elif confirms is not None:
                 response_digest = _digest({"confirmed_capsule_id": confirms}, salt=emit_salt)
+            # Also when this is the only salted digest: without the salt nobody
+            # can recompute it.
+            if emit_salt is not None and response_digest is not None:
+                compute_att.setdefault("digest_salt", emit_salt)
         effect_record = EffectRecord(
             type=effect.get("type", action),
             status=eff_status,

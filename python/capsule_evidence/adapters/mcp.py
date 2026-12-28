@@ -111,12 +111,13 @@ import logging
 import os
 import platform
 import socket
+import uuid
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Callable
 
-from agent_action_capsule.canonical import FloatInDigestError, UnsafeIntegerError, jcs, json_digest, normalize
+from agent_action_capsule.canonical import FloatInDigestError, UnsafeIntegerError, jcs, json_digest
 
 from ..connector import BoundaryClass, Classification, ConnectorEvent, classify_signal_1
 from ..core import EmitResult
@@ -407,15 +408,15 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         """
         projected = _project_toolset(tools)
         digest = json_digest(projected)
-        changed = digest != self._toolset_digest
+        # The file first: a write that failed is tried again on the next capture.
+        if digest != self._toolset_digest and self._emit_manifest_artifact:
+            self._write_manifest_artifact(digest, projected)
         self._toolset_digest = digest
         self._toolset_ref = {
             "type": "MCPToolManifest",
             "digest_alg": "SHA-256",
             "digest": digest,
         }
-        if changed and self._emit_manifest_artifact:
-            self._write_manifest_artifact(digest, projected)
         return digest
 
     def _manifest_dir(self) -> Path:
@@ -437,8 +438,16 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         directory = self._manifest_dir()
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"{digest}.json"
-        if not path.exists():
-            path.write_bytes(jcs(normalize(projected)))
+        data = jcs(projected)
+        # An earlier version wrote other bytes under the same name: replace them.
+        if not path.exists() or path.read_bytes() != data:
+            # A name of its own for each write: two emitters may capture at once.
+            staged = path.with_name(f".{digest}.{uuid.uuid4().hex}.tmp")
+            try:
+                staged.write_bytes(data)
+                os.replace(staged, path)
+            finally:
+                staged.unlink(missing_ok=True)
         return path
 
     def _ext_mcp_block(self) -> dict[str, Any] | None:

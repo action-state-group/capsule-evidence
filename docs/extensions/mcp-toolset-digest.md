@@ -71,8 +71,8 @@ list of tool descriptors for any other agent-tool framework):
    schema) moves the digest.
 
 3. **Canonicalize + digest**: `JSON-DIGEST` — SHA-256 of the RFC 8785 (JCS) serialization of
-   the sorted projected list, after the spec's absent-field normalization (§2 of
-   `draft-mih-scitt-agent-action-capsule`). This is the exact same canonicalization
+   the sorted projected list, nulls and empty containers included. This is the exact same
+   canonicalization
    `capsule_id` and every I/O digest in this library already use
    (`agent_action_capsule.canonical.json_digest`) — no new canonicalization scheme was
    introduced for this extension.
@@ -90,7 +90,7 @@ digest fine; this only bites a schema that genuinely needs a fractional bound.
 Preferred practice, `emit_manifest_artifact=True` (the constructor default): the **first**
 `capture_toolset()` call in a session, and every subsequent call whose digest differs from
 the current one, write the exact canonical bytes —
-`jcs(normalize(projected_list))`, the literal JCS preimage — to
+`jcs(projected_list)`, the literal JCS preimage — to
 `<ledger-dir>/<ledger-stem>.mcp-manifests/<digest>.json` (override the directory with
 `manifest_artifact_dir=`). A call with an unchanged digest writes nothing (no churn while the
 toolset is stable).

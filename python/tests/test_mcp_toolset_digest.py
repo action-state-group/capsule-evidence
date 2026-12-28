@@ -18,6 +18,9 @@ from __future__ import annotations
 import asyncio
 import copy
 import hashlib
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from _mcp_compat import fastmcp
@@ -228,6 +231,51 @@ def test_manifest_artifact_bytes_hash_to_digest(tmp_path):
     digest = emitter.capture_toolset(TOOLS_V1)
     artifact = tmp_path / "ledger.mcp-manifests" / f"{digest}.json"
     assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+
+
+def test_manifest_artifact_hashes_to_the_digest_with_nulls_and_empty_containers(tmp_path):
+    tools = [{"name": "t", "inputSchema": {"type": "object", "properties": {}, "default": None}}]
+    digest = _emitter(tmp_path).capture_toolset(tools)
+    artifact = tmp_path / "ledger.mcp-manifests" / f"{digest}.json"
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+    # A file an earlier version wrote under this name is replaced.
+    artifact.write_bytes(b"[]")
+    _emitter(tmp_path).capture_toolset(tools)
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+
+
+def test_a_failed_manifest_write_is_tried_again(tmp_path, monkeypatch):
+    emitter = _emitter(tmp_path)
+
+    def refuse(src, dst):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(os, "replace", refuse)
+        with pytest.raises(OSError):
+            emitter.capture_toolset(TOOLS_V1)
+    assert not list((tmp_path / "ledger.mcp-manifests").iterdir())  # no staged file left
+    digest = emitter.capture_toolset(TOOLS_V1)
+    artifact = tmp_path / "ledger.mcp-manifests" / f"{digest}.json"
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+
+
+def test_two_emitters_writing_one_manifest_at_once_both_succeed(tmp_path, monkeypatch):
+    emitters = [_emitter(tmp_path), _emitter(tmp_path)]
+    both_staged = threading.Barrier(2, timeout=10)
+    replace = os.replace
+
+    def together(src, dst):
+        both_staged.wait()
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", together)
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(lambda e: e.capture_toolset(TOOLS_V1), emitters)
+    assert first == second
+    manifests = tmp_path / "ledger.mcp-manifests"
+    assert [p.name for p in manifests.iterdir()] == [f"{first}.json"]
+    assert hashlib.sha256((manifests / f"{first}.json").read_bytes()).hexdigest() == first
 
 
 def test_manifest_artifact_dir_override(tmp_path):
