@@ -1147,7 +1147,7 @@ func TestARefusedLaunchersNameNeverReachesTheTerminalRaw(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(root, evil), []byte(launcherScript("evil", "1", "")), 0o755))
 	require.NoError(t, os.Chmod(filepath.Join(home, ".local"), 0o775))
 
-	out, err := invoke(t, "", "--help")
+	out, err := invoke(t, "", "help", "all")
 	require.NoError(t, err)
 	assert.NotContains(t, out, "\x1b", "no refused name in help")
 	assert.Contains(t, out, "acme", "a refused plugin name is still listed")

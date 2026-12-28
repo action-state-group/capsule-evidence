@@ -45,13 +45,13 @@ func helpSections(t *testing.T, out string) []helpSection {
 }
 
 var coreRootRecord = []string{"emit", "hook", "import", "publish", "record", "seal"}
-var coreRootAsk = []string{"request", "respond"}
+var coreRootAsk = []string{"ask", "commitment", "mailbox", "request", "respond"}
 var coreRootVerify = []string{"verify"}
-var coreRootShow = []string{"disclose", "get", "permalink"}
+var coreRootShow = []string{"bundle", "disclose", "get", "permalink", "show"}
+var coreRootSetUp = []string{"doctor", "key", "plugin", "profile", "store"}
 
 func coreRootExpert(extra ...string) []string {
-	names := []string{"bundle", "cll", "commitment", "completion", "countersign",
-		"doctor", "help", "http", "key", "mailbox", "plugin", "profile", "store"}
+	names := []string{"cll", "completion", "countersign", "help", "http"}
 	names = append(names, extra...)
 	slices.Sort(names)
 	return names
@@ -72,7 +72,7 @@ func assertEachOnce(t *testing.T, sections []helpSection) {
 
 func TestRootHelpGroupsByVerbWithoutPlugins(t *testing.T) {
 	pluginRoot(t)
-	out, err := invoke(t, "", "--help")
+	out, err := invoke(t, "", "help", "all")
 	require.NoError(t, err)
 	sections := helpSections(t, out)
 	assert.Equal(t, []helpSection{
@@ -80,6 +80,7 @@ func TestRootHelpGroupsByVerbWithoutPlugins(t *testing.T) {
 		{"Ask:", coreRootAsk},
 		{"Verify:", coreRootVerify},
 		{"Show:", coreRootShow},
+		{"Set up:", coreRootSetUp},
 		{"Expert:", coreRootExpert()},
 	}, sections, out)
 	assertEachOnce(t, sections)
@@ -93,7 +94,7 @@ func TestRootHelpGroupsDiscoveredPluginsUnderExpert(t *testing.T) {
 	// A launcher whose handshake is refused still answers its name.
 	writeLauncher(t, root, "capsulectl-stale", strings.Replace(strings.Replace(fakePlugin, `"name":"guard"`, `"name":"stale"`, 1), "cli-plugin/v1", "cli-plugin/v2", 1), 0o755)
 
-	out, err := invoke(t, "", "--help")
+	out, err := invoke(t, "", "help", "all")
 	require.NoError(t, err)
 	sections := helpSections(t, out)
 	assert.Equal(t, []helpSection{
@@ -101,6 +102,7 @@ func TestRootHelpGroupsDiscoveredPluginsUnderExpert(t *testing.T) {
 		{"Ask:", coreRootAsk},
 		{"Verify:", coreRootVerify},
 		{"Show:", coreRootShow},
+		{"Set up:", coreRootSetUp},
 		{"Expert:", coreRootExpert("book", "deal", "ledger", "stale")},
 	}, sections, out)
 	assertEachOnce(t, sections)
@@ -126,7 +128,7 @@ func TestRootHelpGroupsFormerlyNamedPluginsUnderExpert(t *testing.T) {
 	for _, name := range names {
 		writeLauncher(t, root, "capsulectl-"+name, strings.Replace(fakePlugin, `"name":"guard"`, `"name":"`+name+`"`, 1), 0o755)
 	}
-	out, err := invoke(t, "", "--help")
+	out, err := invoke(t, "", "help", "all")
 	require.NoError(t, err)
 	sections := helpSections(t, out)
 	assert.Equal(t, []helpSection{
@@ -134,6 +136,7 @@ func TestRootHelpGroupsFormerlyNamedPluginsUnderExpert(t *testing.T) {
 		{"Ask:", coreRootAsk},
 		{"Verify:", coreRootVerify},
 		{"Show:", coreRootShow},
+		{"Set up:", coreRootSetUp},
 		{"Expert:", coreRootExpert(names...)},
 	}, sections, out)
 	assertEachOnce(t, sections)
@@ -155,7 +158,7 @@ func TestStoreHelpSaysItOnlyInitializes(t *testing.T) {
 	pluginRoot(t)
 	const summary = "Initialize the profile's artifact and CLL store"
 
-	out, err := invoke(t, "", "--help")
+	out, err := invoke(t, "", "help", "all")
 	require.NoError(t, err)
 	var listed []string
 	for _, line := range strings.Split(out, "\n") {
@@ -174,7 +177,7 @@ func TestStoreHelpSaysItOnlyInitializes(t *testing.T) {
 func TestMixedVerbParentsGroupTheirOwnHelp(t *testing.T) {
 	pluginRoot(t)
 	cases := map[string][]helpSection{
-		"cll":         {{"Record:", []string{"append"}}, {"Verify:", []string{"verify"}}, {"Show:", []string{"list"}}, {"Expert:", []string{"checkpoint"}}},
+		"cll":         {{"Record:", []string{"append", "checkpoint"}}, {"Verify:", []string{"verify"}}, {"Show:", []string{"list"}}},
 		"commitment":  {{"Ask:", []string{"find"}}, {"Expert:", []string{"publish"}}},
 		"countersign": {{"Ask:", []string{"request"}}, {"Verify:", []string{"verify"}}},
 		"mailbox":     {{"Ask:", []string{"ask", "inbox", "poll", "reply"}}, {"Expert:", []string{"key"}}},
@@ -202,6 +205,17 @@ func runHelp(t *testing.T, root *cobra.Command, args ...string) string {
 
 func leaf(name, group string, hidden bool) *cobra.Command {
 	return &cobra.Command{Use: name, Short: name, GroupID: group, Hidden: hidden, RunE: func(*cobra.Command, []string) error { return nil }}
+}
+
+// runAll is root's `help all`.
+func runAll(t *testing.T, root *cobra.Command) string {
+	t.Helper()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"help", "all"})
+	require.NoError(t, root.ExecuteContext(t.Context()))
+	return out.String()
 }
 
 // ledgerPlugin builds a fresh plugin tree each call: grouping writes GroupID
@@ -266,10 +280,11 @@ func TestCallerGroupsWinOverTheCoreMap(t *testing.T) {
 	// An explicit GroupID on a replacement wins; a replacement without one
 	// takes the core command's place.
 	getAsExpert := leaf("get", groupExpert, false)
-	out := runHelp(t, NewCommandWith(getAsExpert, leaf("seal", "", false)))
+	out := runAll(t, NewCommandWith(getAsExpert, leaf("seal", "", false)))
 	sections := helpSections(t, out)
 	require.NotEmpty(t, sections)
 	assert.Contains(t, sections[len(sections)-1].Commands, "get")
+	assert.NotContains(t, runHelp(t, NewCommandWith(leaf("get", groupExpert, false)), "show"), "\n  get ")
 	assert.Equal(t, helpSection{"Record:", coreRootRecord}, sections[0])
 	assertEachOnce(t, sections)
 
@@ -298,7 +313,7 @@ func TestAPluginsHelpIsThePlugins(t *testing.T) {
 	}
 	out := runHelp(t, plugin())
 	assert.True(t, strings.HasPrefix(out, "The capsulectl deal plugin. The commands listed here are the plugin's own.\n"), out)
-	assert.Contains(t, out, "Core commands run here too; `capsulectl --help` lists them.")
+	assert.Contains(t, out, "Core commands run here too; `capsulectl help all` lists them.")
 	assert.Contains(t, out, "  capsulectl deal cll checkpoint cadence\n  capsulectl deal cll checkpoint other\n  capsulectl deal bundle --deal\n")
 	assert.Equal(t, 1, strings.Count(out, "capsulectl deal cll checkpoint cadence"), out)
 	assert.NotContains(t, out, "Seal, store and publish AAC Capsules")

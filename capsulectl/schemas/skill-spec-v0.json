@@ -56,17 +56,17 @@
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/taughtVerb" },
-      "description": "The verbs the skill teaches, in the order its five-verb table lists them. A verb entry documents one command the underlying tool actually implements today and names which verb it carries out; a spec must never carry a verb the tool does not implement, and a tool verb the spec omits from both this list and `expert_verbs` is simply not available to the skill yet."
+      "description": "The verbs the skill teaches, in the order its verb table lists them. A verb entry documents one command the underlying tool actually implements today and names which verb it carries out; a spec must never carry a verb the tool does not implement, and a tool verb the spec omits from both this list and `expert_verbs` is simply not available to the skill yet."
     },
     "expert_verbs": {
       "type": "array",
       "items": { "$ref": "#/$defs/expertVerb" },
-      "description": "Optional. Verbs the skill may call but does not teach: setup and operator commands outside the five verbs. They render with their instructions into the skill's generated references/expert.md, and by name only into the skill file, so a guardrail that limits the skill to the verbs listed in that file still covers them."
+      "description": "Optional. Verbs the skill may call but does not teach: setup and operator commands outside the verbs. They render with their instructions into the skill's generated references/expert.md, and by name only into the skill file, so a guardrail that limits the skill to the verbs listed in that file still covers them."
     },
     "five_verbs_elsewhere": {
       "type": "string",
       "minLength": 1,
-      "description": "Optional prose rendered under the five-verb table: where the verbs this skill teaches no command for are taught instead."
+      "description": "Optional prose rendered under the verb table: where the verbs this skill teaches no command for are taught instead."
     }
   },
   "$defs": {
@@ -76,7 +76,7 @@
       "properties": {
         "five_verb": {
           "enum": ["check", "record", "ask", "verify", "show"],
-          "description": "Which of the five verbs this command carries out: check before acting, record what was done, ask for evidence or answer a request, verify what you get, show a record or report."
+          "description": "Which verb this command carries out: check before acting, record what was done, ask for evidence or answer a request, verify what you get, show a record or report."
         }
       },
       "unevaluatedProperties": false

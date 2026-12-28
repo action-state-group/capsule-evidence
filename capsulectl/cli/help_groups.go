@@ -9,9 +9,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The help groups follow the five verbs the skills teach (check before you
-// act, record what was done, ask for evidence, verify what you get, show a
-// record), with every other command under Expert. Grouping only orders
+// The help groups follow the four verbs the core skill teaches (record what
+// was done, ask for evidence, verify what you get, show a record), with every
+// other command under Expert. A plugin may put a subcommand under `check`,
+// before the others. Grouping only orders
 // `--help`; it hides nothing (capsule-cli#712).
 const (
 	groupCheck  = "check"
@@ -19,6 +20,7 @@ const (
 	groupAsk    = "ask"
 	groupVerify = "verify"
 	groupShow   = "show"
+	groupSetUp  = "setup"
 	groupExpert = "expert"
 )
 
@@ -30,12 +32,13 @@ var helpGroups = []cobra.Group{
 	{ID: groupAsk, Title: "Ask:"},
 	{ID: groupVerify, Title: "Verify:"},
 	{ID: groupShow, Title: "Show:"},
+	{ID: groupSetUp, Title: "Set up:"},
 	{ID: groupExpert, Title: "Expert:"},
 }
 
 // coreHelpGroup is the one place a core command's group is set, keyed by its
 // path under the root. The verbs follow the skill's verb table
-// (skills/capsulectl/SKILL.md, "The five verbs") and the per-command table
+// (skills/capsulectl/SKILL.md, "The four verbs") and the per-command table
 // of capsule-cli#713. A parent whose subcommands serve one verb takes that
 // verb; a parent whose subcommands serve several is Expert at the root, and
 // its own help is grouped by the rows under it. A parent not listed here
@@ -55,22 +58,28 @@ var coreHelpGroup = map[string]string{
 	"disclose":  groupShow,
 	"permalink": groupShow,
 
-	"bundle":      groupExpert,
-	"doctor":      groupExpert,
-	"key":         groupExpert,
-	"plugin":      groupExpert,
-	"profile":     groupExpert,
-	"store":       groupExpert,
+	"bundle":      groupShow,
+	"ask":         groupAsk,
+	"show":        groupShow,
+	"doctor":      groupSetUp,
+	"key":         groupSetUp,
+	"plugin":      groupSetUp,
+	"profile":     groupSetUp,
+	"store":       groupSetUp,
 	"cll":         groupExpert,
-	"commitment":  groupExpert,
+	"commitment":  groupAsk,
 	"countersign": groupExpert,
-	"mailbox":     groupExpert,
+	"mailbox":     groupAsk,
 	"http":        groupExpert,
 
-	"cll append":     groupRecord,
-	"cll verify":     groupVerify,
-	"cll list":       groupShow,
-	"cll checkpoint": groupExpert,
+	"cll append":             groupRecord,
+	"cll verify":             groupVerify,
+	"cll list":               groupShow,
+	"cll checkpoint":         groupRecord,
+	"cll checkpoint cadence": groupExpert,
+	"cll checkpoint publish": groupExpert,
+	"cll checkpoint status":  groupExpert,
+	"cll checkpoint create":  groupRecord,
 
 	"commitment find":    groupAsk,
 	"commitment publish": groupExpert,
