@@ -19,6 +19,8 @@ import asyncio
 import copy
 import hashlib
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from _mcp_compat import fastmcp
@@ -252,9 +254,28 @@ def test_a_failed_manifest_write_is_tried_again(tmp_path, monkeypatch):
         broken.setattr(os, "replace", refuse)
         with pytest.raises(OSError):
             emitter.capture_toolset(TOOLS_V1)
+    assert not list((tmp_path / "ledger.mcp-manifests").iterdir())  # no staged file left
     digest = emitter.capture_toolset(TOOLS_V1)
     artifact = tmp_path / "ledger.mcp-manifests" / f"{digest}.json"
     assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+
+
+def test_two_emitters_writing_one_manifest_at_once_both_succeed(tmp_path, monkeypatch):
+    emitters = [_emitter(tmp_path), _emitter(tmp_path)]
+    both_staged = threading.Barrier(2, timeout=10)
+    replace = os.replace
+
+    def together(src, dst):
+        both_staged.wait()
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", together)
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(lambda e: e.capture_toolset(TOOLS_V1), emitters)
+    assert first == second
+    manifests = tmp_path / "ledger.mcp-manifests"
+    assert [p.name for p in manifests.iterdir()] == [f"{first}.json"]
+    assert hashlib.sha256((manifests / f"{first}.json").read_bytes()).hexdigest() == first
 
 
 def test_manifest_artifact_dir_override(tmp_path):

@@ -111,6 +111,7 @@ import logging
 import os
 import platform
 import socket
+import uuid
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
@@ -440,9 +441,13 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         data = jcs(projected)
         # An earlier version wrote other bytes under the same name: replace them.
         if not path.exists() or path.read_bytes() != data:
-            staged = path.with_name(f".{digest}.{os.getpid()}.tmp")
-            staged.write_bytes(data)
-            os.replace(staged, path)
+            # A name of its own for each write: two emitters may capture at once.
+            staged = path.with_name(f".{digest}.{uuid.uuid4().hex}.tmp")
+            try:
+                staged.write_bytes(data)
+                os.replace(staged, path)
+            finally:
+                staged.unlink(missing_ok=True)
         return path
 
     def _ext_mcp_block(self) -> dict[str, Any] | None:
