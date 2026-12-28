@@ -109,8 +109,9 @@ func TestProfileCreateInteractiveAsksABookForItsOperator(t *testing.T) {
 
 	for i, answer := range []string{"", "\u200b", "\ufeff"} {
 		_, err = invoke(t, "blank-log\n"+answer+"\n", args(fmt.Sprintf("blank%d", i))...)
+		// The question is asked again; with no further answer, nothing is saved.
 		require.ErrorIs(t, err, ErrInput, "answer %q", answer)
-		assert.Contains(t, SafeError(err), "--operator is required for a profile whose log a plugin keeps")
+		assert.Contains(t, SafeError(err), "requires input")
 	}
 }
 

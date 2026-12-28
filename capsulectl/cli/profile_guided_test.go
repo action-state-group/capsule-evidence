@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -21,8 +22,8 @@ import (
 // for, and a log ID brings the question of who keeps the log (#1471).
 func TestInteractiveProfileDefaultsToALocalDirectory(t *testing.T) {
 	for name, tc := range map[string]struct{ answers, logID, log string }{
-		"no log":    {"me\nSTORE\n\n", "", ""},
-		"plain log": {"me\nSTORE\nmy-log\ncll\n", "my-log", "cll"},
+		"no log":    {"me\nSTORE\n\n\n", "", ""},
+		"plain log": {"me\nSTORE\nmy-log\ncll\n\n", "my-log", "cll"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -111,22 +112,182 @@ func TestProfileCreateHelp(t *testing.T) {
 }
 
 // The example in the help is the README's first record, command for command.
+// Its one comment is the README's sentence about the seed files.
 func TestTheHelpExampleIsTheReadmeBlocks(t *testing.T) {
 	readme, err := os.ReadFile("../README.md")
 	require.NoError(t, err)
 	var example []string
 	for _, line := range strings.Split(profileCreateExample, "\n") {
-		if s := strings.TrimSpace(line); s != "" {
+		if s := strings.TrimSpace(line); s != "" && !strings.HasPrefix(s, "#") {
 			example = append(example, s)
 		}
 	}
 	at := 0
 	for _, line := range example {
-		if strings.HasPrefix(line, "capsulectl publish") {
-			line = "CAPSULE_ID=$(capsulectl publish --profile me --request seal.json"
-		}
 		i := strings.Index(string(readme)[at:], line)
 		require.GreaterOrEqual(t, i, 0, "the README lacks, in order: %s", line)
 		at += i
 	}
+}
+
+// The guided set-up ends in a profile that records, and what it records
+// verifies, for each log the core keeps; a wrong answer costs its question
+// only.
+func TestGuidedSetUpRecordsAndVerifies(t *testing.T) {
+	for kind, answers := range map[string]string{
+		"cll":   "bad name!\nme\nstore\nBAD ID\nmy-log\nnot a plugin!\ncll\n/no/such.seed\n\n",
+		"store": "me\nstore\nmy-log\nstore\n\nMy Org\n\n",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			config, dir := t.TempDir(), t.TempDir()
+			t.Setenv("XDG_CONFIG_HOME", config)
+			t.Chdir(dir)
+			out, err := invoke(t, answers, "profile", "create", "--interactive")
+			require.NoError(t, err, out)
+			assert.Contains(t, out, "Keep the .seed files private.")
+			p, err := LoadProfile("me")
+			require.NoError(t, err)
+			assert.True(t, filepath.IsAbs(p.Connection.Database), p.Connection.Database)
+			for _, secret := range []Secret{p.Signing, p.Checkpoint.Signing} {
+				info, err := os.Stat(secret.File)
+				require.NoError(t, err)
+				assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+				seed, err := os.ReadFile(secret.File)
+				require.NoError(t, err)
+				assert.NotContains(t, out, string(seed))
+			}
+			assert.NotEqual(t, p.Signing.File, p.Checkpoint.Signing.File)
+
+			run := func(args ...string) string {
+				out, err := invoke(t, "", args...)
+				require.NoError(t, err, "%v: %s", args, out)
+				return out
+			}
+			run("store", "init", "--profile", "me")
+			require.NoError(t, os.WriteFile("seal.json", []byte(`{"spec_version":"capsule-seal-request/v1","capsule":{"ActionID":"first-action","ActionType":"fyi","Operator":"My Org","Developer":"my-agent","Timestamp":"2026-01-02T03:04:05Z"},"payload":{"note":"hello"}}`), 0o600))
+			var published struct {
+				ID string `json:"capsule_id"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(run("publish", "--profile", "me", "--request", "seal.json")), &published))
+			run("cll", "checkpoint", "create", "--profile", "me")
+			run("bundle", "--profile", "me", "--root", published.ID, "--out", "bundle.json")
+			assert.Contains(t, run("verify", "--bundle", "bundle.json"), "unchanged since it was locked")
+		})
+	}
+}
+
+// An existing key is used as it is; a second profile never overwrites a seed
+// file.
+func TestGuidedKeysUseAGivenFileAndOverwriteNothing(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	own := filepath.Join(t.TempDir(), "own.seed")
+	_, err := invoke(t, "", "key", "generate", "-o", own)
+	require.NoError(t, err)
+	out, err := invoke(t, "me\n"+t.TempDir()+"\n\n"+own+"\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	p, err := LoadProfile("me")
+	require.NoError(t, err)
+	assert.Equal(t, own, p.Signing.File)
+	assert.Len(t, p.TrustedKeys, 1)
+	assert.NotContains(t, out, "New keys")
+
+	dir, err := ProfilesDir()
+	require.NoError(t, err)
+	left := filepath.Join(dir, "two.signing.seed")
+	require.NoError(t, os.WriteFile(left, []byte("keep"), 0o600))
+	out, err = invoke(t, "me\ntwo\n"+t.TempDir()+"\n\n\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "already exists")
+	p, err = LoadProfile("two")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(dir, "two.signing-2.seed"), p.Signing.File)
+	kept, err := os.ReadFile(left)
+	require.NoError(t, err)
+	assert.Equal(t, "keep", string(kept))
+}
+
+// A SQLite set-up records too; the other types say what they cannot do or
+// still lack before they are saved.
+func TestGuidedSetUpOfTheOtherTypes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Chdir(dir)
+	out, err := invoke(t, "lite\n\nrecords.db\nmy-log\n\n", "profile", "create", "--interactive", "--type", "sqlite")
+	require.NoError(t, err, out)
+	out, err = invoke(t, "", "store", "init", "--profile", "lite")
+	require.NoError(t, err, out)
+	require.NoError(t, os.WriteFile("seal.json", []byte(`{"spec_version":"capsule-seal-request/v1","capsule":{"ActionID":"first-action","ActionType":"fyi","Operator":"My Org","Developer":"my-agent","Timestamp":"2026-01-02T03:04:05Z"},"payload":{"note":"hello"}}`), 0o600))
+	out, err = invoke(t, "", "publish", "--profile", "lite", "--request", "seal.json")
+	require.NoError(t, err, out)
+	var published struct {
+		ID string `json:"capsule_id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &published))
+	for _, args := range [][]string{
+		{"cll", "checkpoint", "create", "--profile", "lite"},
+		{"bundle", "--profile", "lite", "--root", published.ID, "--out", "bundle.json"},
+		{"verify", "--bundle", "bundle.json"},
+	} {
+		out, err = invoke(t, "", args...)
+		require.NoError(t, err, "%v: %s", args, out)
+	}
+	assert.Contains(t, out, "unchanged since it was locked")
+
+	out, err = invoke(t, "books\n"+t.TempDir()+"\n", "profile", "create", "--interactive", "--type", LedgerProfileType)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "A ledger profile only reads: it records nothing.")
+
+	out, err = invoke(t, "my\nlocalhost\nrecords\nmy-log\nroot\n\n", "profile", "create", "--interactive", "--type", "mysql")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "No MySQL password is set")
+
+	out, err = invoke(t, "far\nnot a url\nhttp://127.0.0.1:8080\nshort\n"+strings.Repeat("a", 64)+"\n\n", "profile", "create", "--interactive", "--type", RemoteProfileType)
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "it records nothing")
+	assert.Contains(t, out, "64 lowercase hex")
+}
+
+// Without a log ID the set-up says the profile cannot publish.
+func TestGuidedSetUpWithoutALogSaysSo(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	out, err := invoke(t, "bare\n"+t.TempDir()+"\n\n\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "publish needs one")
+}
+
+// A plugin named as the log's owner must be installed, and the set-up says it
+// cannot tell whether that plugin keeps logs.
+func TestGuidedSetUpWithAPluginLog(t *testing.T) {
+	writeLauncher(t, pluginRoot(t), "capsulectl-gate", strings.Replace(fakePlugin, `"name":"guard"`, `"name":"gate"`, 1), 0o755)
+	out, err := invoke(t, "plug\n"+t.TempDir()+"\nmy-log\nabsent\ngate\nMy Org\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "no plugin absent is installed")
+	assert.Contains(t, out, "cannot tell whether the gate plugin keeps logs")
+	assert.NotContains(t, out, "Signing key file")
+}
+
+// A key given by flag is trusted when no list is given; a list that leaves it
+// out is refused before the first question.
+func TestGuidedSetUpWithKeysGivenByFlag(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	own := filepath.Join(t.TempDir(), "own.seed")
+	_, err := invoke(t, "", "key", "generate", "-o", own)
+	require.NoError(t, err)
+	for _, flag := range []struct{ key, trust string }{
+		{"--signing-key-file", "--trusted-key"},
+		{"--checkpoint-signing-key-file", "--checkpoint-trusted-key"},
+	} {
+		out, err := invoke(t, "me\n", "profile", "create", "--interactive", flag.key, own, flag.trust, strings.Repeat("a", 64))
+		require.ErrorIs(t, err, ErrInput)
+		assert.NotContains(t, out, "Name: ")
+		assert.Contains(t, SafeError(err), flag.trust+" does not list")
+		_, err = LoadProfile("me")
+		require.Error(t, err)
+	}
+	out, err := invoke(t, "me\n"+t.TempDir()+"\nmy-log\ncll\n", "profile", "create", "--interactive", "--signing-key-file", own, "--checkpoint-signing-key-file", own)
+	require.NoError(t, err, out)
+	p, err := LoadProfile("me")
+	require.NoError(t, err)
+	assert.Len(t, p.TrustedKeys, 1)
+	assert.Len(t, p.Checkpoint.TrustedKeys, 1)
 }

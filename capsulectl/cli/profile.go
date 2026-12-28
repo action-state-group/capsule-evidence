@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -784,7 +786,15 @@ func profileCommands() *cobra.Command {
 					p.ReadOnly = true
 				}
 			}
+			var keys []newKey
 			if interactive {
+				// A key and a trust list that disagree would save a profile
+				// that cannot record: refused before the first question.
+				if !update {
+					if e := checkGivenKeysTrusted(p); e != nil {
+						return e
+					}
+				}
 				reader := bufio.NewReader(c.InOrStdin())
 				// Prompt only for fields the selected backend needs; SQLite and
 				// MySQL are peers, so neither backend's connection fields are asked
@@ -812,32 +822,87 @@ func profileCommands() *cobra.Command {
 				if p.Type == "mysql" {
 					prompts = append(prompts, prompt{"MySQL user", &p.Credentials.Username})
 				}
-				ask := func(item prompt) error {
+				// ask puts one question until its answer passes check: a wrong
+				// answer costs that question only, never the ones before it.
+				ask := func(item prompt, check func(string) error) error {
 					if *item.target != "" {
 						return nil
 					}
-					if _, e := fmt.Fprint(c.ErrOrStderr(), item.label+": "); e != nil {
-						return e
+					for {
+						if _, e := fmt.Fprint(c.ErrOrStderr(), item.label+": "); e != nil {
+							return e
+						}
+						s, e := readLine(c.Context(), reader)
+						if c.Context().Err() != nil {
+							return InputError("profile create --interactive was interrupted before its questions were answered, so no profile was saved")
+						}
+						if e != nil {
+							return InputError("guided configuration requires input; use flags for automation")
+						}
+						answer := strings.TrimSpace(s)
+						if check != nil {
+							if bad := check(answer); bad != nil {
+								if _, e := fmt.Fprintln(c.ErrOrStderr(), SafeError(bad)); e != nil {
+									return e
+								}
+								continue
+							}
+						}
+						*item.target = answer
+						return nil
 					}
-					s, e := readLine(c.Context(), reader)
-					if c.Context().Err() != nil {
-						return InputError("profile create --interactive was interrupted before its questions were answered, so no profile was saved")
-					}
-					if e != nil {
-						return InputError("guided configuration requires input; use flags for automation")
-					}
-					*item.target = strings.TrimSpace(s)
-					return nil
 				}
 				for _, item := range prompts {
-					if e := ask(item); e != nil {
+					var check func(string) error
+					switch item.target {
+					case &p.Name:
+						if !update {
+							check = checkNewProfileName
+						}
+					case &p.LogID:
+						if p.Type != LedgerProfileType {
+							check = checkLogID
+						}
+					case &p.Connection.Database:
+						switch p.Type {
+						case "jsonl":
+							check = checkRecordsDirectory
+						default:
+							check = checkNotBlank
+						}
+					case &p.Connection.Host:
+						check = checkNotBlank
+					case &p.Connection.URL:
+						check = func(url string) error {
+							var q Profile
+							q.Connection.URL, q.Connection.RequesterID = url, strings.Repeat("0", 64)
+							return validateRemoteConnection(q)
+						}
+					case &p.Connection.RequesterID:
+						check = func(id string) error {
+							if !Hex64.MatchString(id) {
+								return InputError("the node's full peer id is 64 lowercase hex characters")
+							}
+							return nil
+						}
+					}
+					if e := ask(item, check); e != nil {
 						return e
 					}
+				}
+				// The directory is kept by its full path, so the profile works
+				// from wherever the next command runs.
+				if (p.Type == "jsonl" || p.Type == "sqlite") && !update && p.Connection.Database != "" {
+					full, e := fullPath(p.Connection.Database)
+					if e != nil {
+						return e
+					}
+					p.Connection.Database = full
 				}
 				// A server ledger also has a name and a database user.
 				if p.Type == LedgerProfileType && strings.Contains(p.Connection.Database, "://") {
 					for _, item := range []prompt{{"Ledger name", &p.LogID}, {"Database user", &p.Credentials.Username}} {
-						if e := ask(item); e != nil {
+						if e := ask(item, nil); e != nil {
 							return e
 						}
 					}
@@ -845,14 +910,38 @@ func profileCommands() *cobra.Command {
 				// A jsonl profile with a log ID must say who keeps the log: the
 				// core guesses neither a plugin nor the core.
 				if !update && p.OwnerUndeclared() {
-					if e := ask(prompt{"Who keeps the log (cll, store or a plugin's name)", &p.Log}); e != nil {
+					if e := ask(prompt{"Who keeps the log (cll, store or a plugin's name)", &p.Log}, func(owner string) error {
+						if !validLogOwner(owner) {
+							return InputError("who keeps the log is cll, store or the name of a plugin")
+						}
+						if owner != LogCLL && owner != LogStore {
+							if found, _ := discoverPluginFor(owner); len(found) == 0 {
+								return InputError("no plugin " + owner + " is installed: answer cll or store, or install the plugin first with `capsulectl plugin install`")
+							}
+						}
+						q := p
+						q.Log = owner
+						return checkOwnerAgainstStore(c.Context(), q)
+					}); e != nil {
 						return e
 					}
 				}
-				// Only a plugin's log carries the operator, and whether this
-				// profile has one depends on the log ID just asked for.
+				// The store log and a plugin's log carry the operator.
 				if p.HasPluginLog() {
-					if e := ask(prompt{"Operator (who signs the log's records)", &p.Operator}); e != nil {
+					if e := ask(prompt{"Operator (who signs the log's records)", &p.Operator}, func(s string) error {
+						if !operatorVisible(s) {
+							return InputError("the operator needs at least one visible character")
+						}
+						return nil
+					}); e != nil {
+						return e
+					}
+				}
+				if (p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql") && !update && p.LogPlugin() == "" {
+					var e error
+					if keys, e = guidedKeys(&p, func(target *string, check func(string) error) error {
+						return ask(prompt{"Signing key file (Enter makes new keys beside the profile)", target}, check)
+					}); e != nil {
 						return e
 					}
 				}
@@ -939,8 +1028,25 @@ func profileCommands() *cobra.Command {
 					return e
 				}
 			}
-			if e := SaveProfile(p, update); e != nil {
+			// Say what a new profile cannot do, or still lacks, before it is saved.
+			if interactive && !update {
+				if note := guidedMissing(p); note != "" {
+					if _, e := fmt.Fprintln(c.ErrOrStderr(), note); e != nil {
+						return e
+					}
+				}
+			}
+			if e := saveWithKeys(p, update, keys); e != nil {
 				return e
+			}
+			if len(keys) > 0 {
+				paths := make([]string, len(keys))
+				for i, k := range keys {
+					paths[i] = k.path
+				}
+				if _, e := fmt.Fprintf(c.ErrOrStderr(), "New keys are in %s. Keep the .seed files private.\n", strings.Join(paths, " and ")); e != nil {
+					return e
+				}
 			}
 			result := map[string]string{"profile": p.Name, "status": "saved"}
 			if wordingNotice != "" {
@@ -951,6 +1057,230 @@ func profileCommands() *cobra.Command {
 		group.AddCommand(c)
 	}
 	return group
+}
+
+// newKey is a signing key the guided set-up makes: written only when the
+// profile that names it is about to be saved.
+type newKey struct {
+	path string
+	seed []byte
+}
+
+func checkNewProfileName(name string) error {
+	path, e := ProfilePath(name)
+	if e != nil {
+		return e
+	}
+	if _, e := os.Lstat(path); e == nil {
+		return InputError("a profile with that name already exists: give another name")
+	}
+	return nil
+}
+
+func checkLogID(id string) error {
+	if id != "" && !LogName.MatchString(id) {
+		return InputError("a log ID is lowercase letters, digits and ._:/- , starting with a letter or digit, at most 191 characters")
+	}
+	return nil
+}
+
+func checkRecordsDirectory(dir string) error {
+	full, e := fullPath(dir)
+	if dir == "" || e != nil {
+		return InputError("name a directory to keep records in")
+	}
+	if info, e := os.Stat(full); e == nil && !info.IsDir() {
+		return InputError("that path is a file: name a directory to keep records in")
+	}
+	return nil
+}
+
+// fullPath is path as typed at a prompt, made absolute; no shell has expanded
+// a leading ~/ there.
+func fullPath(path string) (string, error) {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, e := os.UserHomeDir()
+		if e != nil {
+			return "", e
+		}
+		path = filepath.Join(home, rest)
+	}
+	return filepath.Abs(path)
+}
+
+func checkNotBlank(s string) error {
+	if s == "" {
+		return InputError("this answer is needed for the profile to work: give one, or press Ctrl-C to stop")
+	}
+	return nil
+}
+
+// guidedMissing is what a profile the guided set-up is about to save cannot
+// do or does not have yet; empty when its next commands can record.
+func guidedMissing(p Profile) string {
+	switch {
+	case p.Type == LedgerProfileType:
+		return "A ledger profile only reads: it records nothing."
+	case p.Type == RemoteProfileType:
+		return "A " + RemoteProfileType + " profile reads another node's records: it records nothing."
+	case p.LogPlugin() != "":
+		return "capsulectl cannot tell whether the " + p.LogPlugin() + " plugin keeps logs: this log may need that plugin's own set-up."
+	case p.LogID == "":
+		return "Without a log ID this profile only keeps files: publish needs one. To record, make a profile with a log ID."
+	case p.Type == "mysql" && p.Credentials.Password == (Secret{}):
+		return "No MySQL password is set. If the server asks for one, add it: capsulectl profile update --profile " + p.Name + " --mysql-password-file FILE"
+	}
+	return ""
+}
+
+func publicKeyOf(secret Secret) (ed25519.PublicKey, error) {
+	private, e := PrivateKey(secret)
+	if e != nil {
+		return nil, e
+	}
+	public, ok := private.Public().(ed25519.PublicKey)
+	if !ok {
+		return nil, InputError("the signing key does not hold an Ed25519 seed (64 hex characters)")
+	}
+	return public, nil
+}
+
+// checkGivenKeysTrusted refuses a signing or checkpoint key given by flag
+// that its non-empty trust list leaves out.
+func checkGivenKeysTrusted(p Profile) error {
+	for _, k := range []struct {
+		secret  Secret
+		trusted []string
+		flag    string
+	}{
+		{p.Signing, p.TrustedKeys, "--trusted-key"},
+		{p.Checkpoint.Signing, p.Checkpoint.TrustedKeys, "--checkpoint-trusted-key"},
+	} {
+		if k.secret == (Secret{}) || len(k.trusted) == 0 {
+			continue
+		}
+		public, e := publicKeyOf(k.secret)
+		if e != nil {
+			return e
+		}
+		if !slices.Contains(k.trusted, hex.EncodeToString(public)) {
+			return InputError(k.flag + " does not list the public key of the signing key you gave: add it, or leave " + k.flag + " out to have it trusted")
+		}
+	}
+	return nil
+}
+
+// guidedKeys gives a new local profile the keys its next commands need: the
+// signing key the person names, or new ones beside the profile, and the
+// checkpoint key, never the signing key, when the profile has a log. Each
+// public key is trusted.
+func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newKey, error) {
+	dir, e := ProfilesDir()
+	if e != nil {
+		return nil, e
+	}
+	var made []newKey
+	generate := func(kind string) (Secret, ed25519.PublicKey, error) {
+		public, private, e := ed25519.GenerateKey(rand.Reader)
+		if e != nil {
+			return Secret{}, nil, e
+		}
+		path := filepath.Join(dir, p.Name+"."+kind+".seed")
+		for n := 2; ; n++ {
+			if _, e := os.Lstat(path); errors.Is(e, os.ErrNotExist) {
+				break
+			} else if e != nil {
+				return Secret{}, nil, e
+			}
+			path = filepath.Join(dir, p.Name+"."+kind+"-"+strconv.Itoa(n)+".seed")
+		}
+		made = append(made, newKey{path, private.Seed()})
+		return Secret{File: path}, public, nil
+	}
+	trust := func(keys []string, public ed25519.PublicKey) []string {
+		if h := hex.EncodeToString(public); !slices.Contains(keys, h) {
+			return append(keys, h)
+		}
+		return keys
+	}
+	if p.Signing == (Secret{}) {
+		var path string
+		if e := ask(&path, func(s string) error {
+			if s == "" {
+				return nil
+			}
+			full, e := fullPath(s)
+			if e == nil {
+				_, e = PrivateKey(Secret{File: full})
+			}
+			if e != nil {
+				return InputError("that is not a readable signing key file (as `key generate` writes): give another, or Enter to make new keys")
+			}
+			return nil
+		}); e != nil {
+			return nil, e
+		}
+		var public ed25519.PublicKey
+		if path == "" {
+			if p.Signing, public, e = generate("signing"); e != nil {
+				return nil, e
+			}
+		} else {
+			full, e := fullPath(path)
+			if e != nil {
+				return nil, e
+			}
+			p.Signing = Secret{File: full}
+			if public, e = publicKeyOf(p.Signing); e != nil {
+				return nil, e
+			}
+		}
+		p.TrustedKeys = trust(p.TrustedKeys, public)
+	} else if len(p.TrustedKeys) == 0 {
+		public, e := publicKeyOf(p.Signing)
+		if e != nil {
+			return nil, e
+		}
+		p.TrustedKeys = trust(nil, public)
+	}
+	if p.LogID != "" && p.Checkpoint.Signing == (Secret{}) {
+		secret, public, e := generate("checkpoint")
+		if e != nil {
+			return nil, e
+		}
+		p.Checkpoint.Signing = secret
+		p.Checkpoint.TrustedKeys = trust(p.Checkpoint.TrustedKeys, public)
+	} else if p.LogID != "" && len(p.Checkpoint.TrustedKeys) == 0 {
+		public, e := publicKeyOf(p.Checkpoint.Signing)
+		if e != nil {
+			return nil, e
+		}
+		p.Checkpoint.TrustedKeys = trust(nil, public)
+	}
+	return made, nil
+}
+
+// saveWithKeys writes the new seed files and then the profile, and takes the
+// files back when the profile cannot be saved.
+func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
+	var written []string
+	defer func() {
+		if err != nil {
+			for _, path := range written {
+				err = errors.Join(err, os.Remove(path))
+			}
+		}
+	}()
+	for _, k := range keys {
+		if e := os.MkdirAll(filepath.Dir(k.path), 0o700); e != nil {
+			return e
+		}
+		if e := writeSeedFile(k.path, k.seed); e != nil {
+			return e
+		}
+		written = append(written, k.path)
+	}
+	return SaveProfile(p, replace)
 }
 
 // profileTypes are the values --type takes.
@@ -976,10 +1306,12 @@ var profileFieldUsage = map[string]string{
 	"requester-id":          "The node's own full peer id (64 hex), for a " + RemoteProfileType + " profile",
 }
 
-// profileCreateExample is a first record from nothing: the README's "Set up"
-// and "Record" blocks (capsulectl/README.md).
+// profileCreateExample is a first record from nothing to verified: the
+// README's "Set up", "Record", "Show" and "Verify" blocks
+// (capsulectl/README.md).
 const profileCreateExample = `  SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
   CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
+  # Keep the two .seed files private.
   capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
     --log store --operator "My Org" \
     --signing-key-file "$PWD/signing.seed" --trusted-key "$SIGNING_PUBLIC_KEY" \
@@ -992,8 +1324,11 @@ const profileCreateExample = `  SIGNING_PUBLIC_KEY=$(capsulectl key generate -o 
                "Developer": "my-agent", "Timestamp": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"},
    "payload": {"note": "hello"}}
 JSON
-  capsulectl publish --profile me --request seal.json
-  capsulectl cll checkpoint create --profile me`
+  CAPSULE_ID=$(capsulectl publish --profile me --request seal.json | sed -n 's/.*"capsule_id":"\([0-9a-f]*\)".*/\1/p')
+  capsulectl cll checkpoint create --profile me
+
+  capsulectl bundle --profile me --root "$CAPSULE_ID" --out bundle.json
+  capsulectl verify --bundle bundle.json`
 
 // defaultProfileType is the type a profile gets when none is named: the local
 // directory for a person being asked (--interactive) with no --mysql-* flag,
