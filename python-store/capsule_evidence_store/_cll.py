@@ -308,8 +308,9 @@ def _read(statement: bytes) -> Checkpoint:
     if claims["kind"] != "cll-checkpoint":
         raise _Refused("kind is not cll-checkpoint")
     # log_size is the MMR's node count (a complete size), as deployed and as
-    # -02 states; portable integers (backend-contract MaxPortableInteger).
-    if not _uint(log_size, _MAX_LOG_SIZE) or log_size == 0 or mmr_peak_count(log_size) is None:
+    # -02 states; portable integers (backend-contract MaxPortableInteger). 0 is the empty log, whose commitment is
+    # zero-length, as the Go store and checkpointed-local-log read it.
+    if not _uint(log_size, _MAX_LOG_SIZE) or mmr_peak_count(log_size) is None:
         raise _Refused(f"log_size {log_size!r} is not a complete MMR size")
     # §Required constraints 2: log_size >= prev_size.
     if not _uint(prev_size) or prev_size > log_size or prev_size and mmr_peak_count(prev_size) is None:

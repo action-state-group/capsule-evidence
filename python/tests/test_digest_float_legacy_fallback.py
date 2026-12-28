@@ -419,3 +419,21 @@ def test_init_false_class_level_default_is_walked():
     assert deep_float_path({"a": _InitFalse()}) == "a.rate"
     assert deep_float_path({"a": _InitFalseTuple()}) == "a.rate[0]"
     assert deep_float_path({"a": _InitFalseChild()}) == "a.rate"
+
+
+@pytest.mark.parametrize("payload,where", [
+    ({"a.b": 1.5}, '["a.b"]'),
+    ({"a": {"b": 1.5}}, "a.b"),
+    ({"": 1.5}, '[""]'),
+    ({"a": {"": [1.5]}}, 'a[""][0]'),
+    ({"a": [{"[0]": 1.5}]}, 'a[0]["[0]"]'),
+    ({1.5: "x"}, None),
+])
+def test_a_float_path_names_one_key(payload, where):
+    from capsule_evidence.pydantic_payload import deep_float_path, float_path
+
+    if where is None:  # a float key is found, whatever its path reads
+        assert deep_float_path(payload)
+        return
+    assert deep_float_path(payload) == where
+    assert float_path(payload) == where
