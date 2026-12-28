@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -443,6 +444,24 @@ def test_ledger_view_shows_a_refusal_beside_what_became_of_the_action(tmp_path, 
     assert "executed, policy refused  ship:dispatched_unconfirmed" in refused and refused.startswith("⊛")
     assert "refused" not in allowed and not allowed.startswith("⊛")
     assert "send:failed" in failed and "rejected" not in failed
+
+
+@pytest.mark.parametrize("link", ["chain", "call id"])
+def test_a_later_record_that_fails_verification_is_not_quoted(tmp_path, link):
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+
+    e = CapsuleEmitterBase(operator="acme", developer="a@v1", ledger=tmp_path / "ledger.jsonl", anchor=False)
+    call = {"openai_tool_call_id": "c1"} if link == "call id" else {}
+    first = e.emit_capsule("pay", effect={"type": "pay", "status": "dispatched"},
+                           extra_compute={"openai_span_no_output": True, **call}).capsule
+    later = e.emit_capsule("pay", verdict="blocked", effect={"type": "pay", "status": "planned"}, extra_compute=call,
+                           prior_capsule_id=first["capsule_id"] if link == "chain" else None).capsule
+    for ok in (True, False):
+        out = io.StringIO()
+        results = [SimpleNamespace(capsule_id=r["capsule_id"], ok=o) for r, o in ((first, True), (later, ok))]
+        render_table([first, later], verify_results=results, out=out)
+        assert "the listener cannot tell whether the call went out." in out.getvalue()
+        assert ("A later record" in out.getvalue()) is ok
 
 
 def test_view_points_to_a_later_record_and_scopes_the_general_line(tmp_path, capsys):
