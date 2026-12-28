@@ -76,10 +76,10 @@ class Inline(unittest.TestCase):
             root = pathlib.Path(tmp)
             (root / "a.go").write_text("x //nolint\ny //nolint:antislop\nz //nolint:antislop // decoder of foreign JSON\n"
                                        "w //nolint:errcheck\n"
-                                       "a //nolint:ANTISLOP\nb //nolint:ALL // r\nc //nolint because\n")
+                                       "a //nolint:ANTISLOP\nb //nolint:ALL // r\nc //nolint because\nd //nolint:alligator\n")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "add", "a.go"], cwd=root, check=True)
-            self.assertEqual([p.split(": ")[0] for p in antislop.unexplained(root)], ["a.go:1", "a.go:2", "a.go:5", "a.go:6", "a.go:7"])
+            self.assertEqual([p.split(": ")[0] for p in antislop.unexplained(root)], ["a.go:1", "a.go:2", "a.go:5", "a.go:6", "a.go:7", "a.go:8"])
 
 
 class Diff(unittest.TestCase):

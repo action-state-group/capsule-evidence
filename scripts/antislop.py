@@ -27,7 +27,7 @@ BASELINE = "scripts/antislop-baseline.json"
 CONFIG = ".golangci-antislop.yml"
 CUSTOM = ".custom-gcl.yml"
 # One platform, so the baseline is the same wherever it is taken; files built only elsewhere are not linted.
-PLATFORM = {"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "0", "GOFLAGS": ""}
+PLATFORM = {"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "0", "GOFLAGS": "", "GOENV": "off"}
 
 
 def run(cmd, cwd, **kw):
@@ -203,7 +203,7 @@ def unexplained(root: pathlib.Path) -> list[str]:
                 continue
             names = {x.strip().lower() for x in m.group(1).split(",")} if m.group(1) else {"all"}
             tail = m.group(2).strip()
-            if "all" in names or ("antislop" in names and not (tail.startswith("//") and tail[2:].strip())):
+            if (m.group(1) or "all").lower().startswith("all") or "all" in names or ("antislop" in names and not (tail.startswith("//") and tail[2:].strip())):
                 problems.append(f"{path}:{n}: write the exception as //nolint:antislop // <reason>")
     return problems
 
