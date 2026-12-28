@@ -44,3 +44,7 @@ For `mailbox reply`, the working directory is the one `mailbox inbox` wrote:
 ask`, `poll`, `inbox` and `reply`. To reach a relay at another address than
 **When you are asked** (also under "Before you send"): `mailbox inbox --mailbox-key FILE --nostr-relay URL
 - name: mailbox inbox
+
+# The ask row of the verb table in capsulectl/README.md: the same public mailbox
+# command names as above (actionstate#3840).
+| ask | `commitment find`, `countersign request`, `http ask`, `http poll`, `mailbox ask`, `mailbox inbox`, `mailbox poll`, `mailbox reply`, `request`, `respond` |
