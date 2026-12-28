@@ -335,7 +335,7 @@ impl Store for MysqlStore {
         }
         let done = (|| {
             let present: Vec<String> = conn
-                .query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')")
+                .query("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')")
                 .map_err(storage)?;
             check_layout(&present)?;
             for statement in SCHEMA.split(';').filter(|s| !s.trim().is_empty()) {

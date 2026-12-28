@@ -975,6 +975,10 @@ fn sqlite_init_refuses_a_lost_table() {
         assert_eq!(err.code(), Some("invalid"), "{table}");
         assert!(err.to_string().contains(table), "{err}");
         assert!(side.prepare(&format!("SELECT 1 FROM {table}")).is_err());
+        side.execute_batch(&format!("CREATE VIEW {table} AS SELECT 1 AS x"))
+            .unwrap();
+        assert_eq!(store.init().unwrap_err().code(), Some("invalid"), "{table}");
+        side.execute_batch(&format!("DROP VIEW {table}")).unwrap();
         side.execute_batch(&format!("ALTER TABLE lost_{table} RENAME TO {table}"))
             .unwrap();
     }
@@ -1030,6 +1034,10 @@ fn mysql_init_refuses_a_lost_table() {
         assert_eq!(err.code(), Some("invalid"), "{table}");
         assert!(err.to_string().contains(table), "{err}");
         assert!(side.query_drop(format!("SELECT 1 FROM {table}")).is_err());
+        side.query_drop(format!("CREATE VIEW {table} AS SELECT 1 AS x"))
+            .unwrap();
+        assert_eq!(store.init().unwrap_err().code(), Some("invalid"), "{table}");
+        side.query_drop(format!("DROP VIEW {table}")).unwrap();
         side.query_drop(format!("ALTER TABLE lost_{table} RENAME TO {table}"))
             .unwrap();
     }
@@ -1045,4 +1053,38 @@ fn mysql_init_refuses_a_lost_table() {
         .unwrap();
     assert_eq!(id.as_deref(), Some("i"));
     admin.query_drop(format!("DROP DATABASE {name}")).unwrap();
+}
+
+/// A table spelled in another case is one SQLite's `init` finds, and a COMMIT
+/// that a reader holds off is rolled back.
+#[cfg(feature = "sqlite")]
+#[test]
+fn sqlite_init_sees_any_case_and_rolls_back_a_failed_commit() {
+    use capsule_evidence_artifact::sqlite::SqliteStore;
+    let v = vectors();
+    let dir = tempfile::tempdir().unwrap();
+
+    let path = dir.path().join("case.db");
+    let side = rusqlite::Connection::open(&path).unwrap();
+    side.execute_batch("CREATE TABLE CAPSULE_STORE_CAPSULES (x)")
+        .unwrap();
+    let store = SqliteStore::new(
+        rusqlite::Connection::open(&path).unwrap(),
+        "ns",
+        trusted(&v),
+    )
+    .unwrap();
+    assert_eq!(store.init().unwrap_err().code(), Some("invalid"));
+
+    let path = dir.path().join("busy.db");
+    let reader = rusqlite::Connection::open(&path).unwrap();
+    reader
+        .execute_batch("CREATE TABLE other (x); BEGIN; SELECT * FROM other;")
+        .unwrap();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.busy_timeout(std::time::Duration::ZERO).unwrap();
+    let store = SqliteStore::new(conn, "ns", trusted(&v)).unwrap();
+    assert!(store.init().is_err());
+    reader.execute_batch("ROLLBACK").unwrap();
+    store.init().unwrap();
 }

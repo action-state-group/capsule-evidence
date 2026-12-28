@@ -131,6 +131,11 @@ func (b *SQLBackend) Init(ctx context.Context, s *SQLStore) (err error) {
 		}
 		// The connection goes back to the pool: release it even if ctx is done.
 		_, endErr := conn.ExecContext(context.WithoutCancel(ctx), end)
+		if endErr != nil && end != b.Abort {
+			// A failed COMMIT (SQLITE_BUSY) leaves the transaction open.
+			_, abortErr := conn.ExecContext(context.WithoutCancel(ctx), b.Abort)
+			endErr = errors.Join(endErr, abortErr)
+		}
 		err = errors.Join(err, endErr)
 	}()
 	if err := checkLayout(ctx, conn, b.Tables); err != nil {

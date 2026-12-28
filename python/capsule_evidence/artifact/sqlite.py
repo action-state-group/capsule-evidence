@@ -177,17 +177,19 @@ class SqliteArtifactStore(SqlArtifactStore):
             self._conn.execute("BEGIN IMMEDIATE")
         try:
             names = ",".join(f"'{name}'" for name in TABLES)
-            rows = self._conn.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name IN ({names})").fetchall()
+            rows = self._conn.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN ({names})").fetchall()
             check_layout(row[0] for row in rows)
             for statement in SCHEMA.split(";"):
                 if statement.strip():
                     self._conn.execute(statement)
-        except BaseException:
             if own:
-                self._conn.rollback()
+                # SQL, not commit(): that does nothing under autocommit=True.
+                self._conn.execute("COMMIT")
+        except BaseException:
+            # A failed COMMIT (SQLITE_BUSY) leaves the transaction open too.
+            if own and self._conn.in_transaction:
+                self._conn.execute("ROLLBACK")
             raise
-        if own:
-            self._conn.commit()
 
     def _transaction(self, run: Callable[[], T]) -> T:
         self._conn.execute("BEGIN")

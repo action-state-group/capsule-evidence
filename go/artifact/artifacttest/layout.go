@@ -43,6 +43,9 @@ func RunLayout(t *testing.T, db *sql.DB, init func(context.Context) error) {
 		assert.ErrorContains(t, err, table)
 		_, err = db.ExecContext(ctx, "SELECT 1 FROM "+table)
 		assert.Error(t, err, "Init made the lost table %s again", table)
+		exec("CREATE VIEW " + table + " AS SELECT 1 AS x")
+		assert.ErrorIs(t, init(ctx), artifact.ErrInvalid, "a view in place of %s", table)
+		exec("DROP VIEW " + table)
 		exec("ALTER TABLE lost_" + table + " RENAME TO " + table)
 	}
 	for _, table := range layoutTables[2:] {

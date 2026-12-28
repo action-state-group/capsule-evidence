@@ -46,7 +46,7 @@ var schema string
 
 var backend = index.SQLBackend{
 	Schema: schema,
-	Tables: `SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
+	Tables: `SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
 	// MySQL DDL commits implicitly: an advisory lock holds other Inits off instead.
 	Begin: `SELECT GET_LOCK(CONCAT('capsule_store_init:', MD5(DATABASE())), 60)`,
 	End:   `DO RELEASE_LOCK(CONCAT('capsule_store_init:', MD5(DATABASE())))`,

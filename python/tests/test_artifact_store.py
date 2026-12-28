@@ -1082,6 +1082,10 @@ def test_init_refuses_a_lost_table_and_upgrades_the_older_layout(backend, tmp_pa
                 store.init()
             with pytest.raises(Exception, match="(?i)no such table|doesn't exist"):
                 run(f"SELECT 1 FROM {table}")
+            run(f"CREATE VIEW {table} AS SELECT 1 AS x")
+            with pytest.raises(InvalidError, match="missing"):
+                store.init()
+            run(f"DROP VIEW {table}")
             run(f"ALTER TABLE lost_{table} RENAME TO {table}")
         for table in INDEX_TABLES:
             run(f"DROP TABLE {table}")
@@ -1093,3 +1097,27 @@ def test_init_refuses_a_lost_table_and_upgrades_the_older_layout(backend, tmp_pa
         if backend == "mysql":
             run(f"DROP DATABASE {name}")
         connection.close()
+
+
+def test_sqlite_init_sees_a_table_in_any_case():
+    connection = sqlite3.connect(":memory:")
+    connection.execute("CREATE TABLE CAPSULE_STORE_CAPSULES (x)")
+    with pytest.raises(InvalidError, match="missing capsule_store_artifacts"):
+        SqliteArtifactStore(connection, "ns", [TRUSTED]).init()
+
+
+@pytest.mark.parametrize("options", [{"isolation_level": None}] + ([{"autocommit": True}] if sys.version_info >= (3, 12) else []))
+def test_sqlite_init_leaves_no_transaction_open(options, tmp_path):
+    path = tmp_path / "busy.db"
+    connection = sqlite3.connect(path, timeout=0, **options)
+    connection.execute("CREATE TABLE other (x)")
+    reader = sqlite3.connect(path, isolation_level=None)
+    reader.execute("BEGIN")
+    reader.execute("SELECT * FROM other").fetchall()
+    store = SqliteArtifactStore(connection, "ns", [TRUSTED])
+    with pytest.raises(sqlite3.OperationalError, match="locked"):
+        store.init()
+    assert not connection.in_transaction
+    reader.execute("ROLLBACK")
+    store.init()
+    assert not connection.in_transaction

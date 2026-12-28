@@ -315,7 +315,7 @@ impl Store for SqliteStore {
         }
         let done = (|| {
             let mut statement = conn
-                .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')")
+                .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')")
                 .map_err(storage)?;
             let present = statement
                 .query_map([], |row| row.get::<_, String>(0))
@@ -325,9 +325,13 @@ impl Store for SqliteStore {
             check_layout(&present)?;
             conn.execute_batch(SCHEMA).map_err(storage)
         })();
-        if own {
-            let end = if done.is_ok() { "COMMIT" } else { "ROLLBACK" };
-            conn.execute_batch(end).map_err(storage)?;
+        if !own {
+            return done;
+        }
+        let done = done.and_then(|()| conn.execute_batch("COMMIT").map_err(storage));
+        // A failed COMMIT (SQLITE_BUSY) leaves the transaction open too.
+        if done.is_err() && !conn.is_autocommit() {
+            conn.execute_batch("ROLLBACK").map_err(storage)?;
         }
         done
     }

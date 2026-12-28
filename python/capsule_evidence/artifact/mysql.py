@@ -167,7 +167,7 @@ class MysqlArtifactStore(SqlArtifactStore):
             try:
                 names = ",".join(f"'{name}'" for name in TABLES)
                 cursor.execute(
-                    f"SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ({names})"
+                    f"SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN ({names})"
                 )
                 check_layout(row[0] for row in cursor.fetchall())
                 for statement in SCHEMA.split(";"):

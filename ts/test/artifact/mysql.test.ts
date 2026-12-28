@@ -117,6 +117,9 @@ describe.skipIf(!enabled)("mysql", () => {
       await pool.query(`ALTER TABLE ${table} RENAME TO lost_${table}`);
       await expect(s.init()).rejects.toThrow(table);
       await expect(pool.query(`SELECT 1 FROM ${table}`)).rejects.toThrow();
+      await pool.query(`CREATE VIEW ${table} AS SELECT 1 AS x`);
+      await expect(s.init()).rejects.toThrow("missing");
+      await pool.query(`DROP VIEW ${table}`);
       await pool.query(`ALTER TABLE lost_${table} RENAME TO ${table}`);
     }
     for (const table of tables.slice(2))

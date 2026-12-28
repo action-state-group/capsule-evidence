@@ -174,7 +174,7 @@ export class SqliteArtifactStore implements TxStore<Database>, IndexStore {
       .transaction(() => {
         const present = this.db
           .prepare(
-            `SELECT name FROM sqlite_master WHERE type='table' AND name IN (${TABLE_NAMES})`,
+            `SELECT name FROM sqlite_master WHERE type='table' AND name COLLATE NOCASE IN (${TABLE_NAMES})`,
           )
           .all() as { name: string }[];
         checkLayout(present.map((row) => row.name));

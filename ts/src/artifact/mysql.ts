@@ -193,7 +193,7 @@ export class MysqlArtifactStore implements TxStore<PoolConnection>, IndexStore {
         );
       try {
         const [present] = await connection.query<RowDataPacket[]>(
-          `SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN (${TABLE_NAMES})`,
+          `SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name IN (${TABLE_NAMES})`,
         );
         checkLayout(present.map((row) => String(row.name)));
         for (const statement of (SCHEMA + MYSQL_INDEX_SCHEMA).split(";")) {

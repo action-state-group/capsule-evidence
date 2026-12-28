@@ -102,12 +102,22 @@ describe("a store with a lost table (capsule-evidence#1415)", () => {
       await expect(s.init()).rejects.toMatchObject({ code: "invalid" });
       await expect(s.init()).rejects.toThrow(table);
       expect(() => db.prepare(`SELECT 1 FROM ${table}`)).toThrow();
+      db.exec(`CREATE VIEW ${table} AS SELECT 1 AS x`);
+      await expect(s.init()).rejects.toMatchObject({ code: "invalid" });
+      db.exec(`DROP VIEW ${table}`);
       db.exec(`ALTER TABLE lost_${table} RENAME TO ${table}`);
     }
     for (const table of tables.slice(2)) db.exec(`DROP TABLE ${table}`);
     await s.init();
     for (const table of tables) db.prepare(`SELECT 1 FROM ${table}`);
     expect(rows()).toEqual(before);
+    db.close();
+  });
+  it("finds a table spelled in another case", async () => {
+    const db = new Database(":memory:");
+    db.exec("CREATE TABLE CAPSULE_STORE_CAPSULES (x)");
+    const s = new SqliteArtifactStore(db, "test", [new Uint8Array(32)]);
+    await expect(s.init()).rejects.toMatchObject({ code: "invalid" });
     db.close();
   });
 });
