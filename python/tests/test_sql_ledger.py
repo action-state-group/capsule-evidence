@@ -1140,9 +1140,15 @@ def test_entries_of_class_names_only_that_class_in_log_order(place):
 # ---- PostgreSQL encoding (#937) -------------------------------------------------
 
 
+def without_libpq_environment(monkeypatch) -> None:
+    for name in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def fake_psycopg(monkeypatch, *, value=None, error: Exception | None = None):
     """A ``psycopg`` whose one connection answers ``SHOW server_encoding``."""
     pytest.importorskip("psycopg.conninfo")  # the URL is still read by the real one
+    without_libpq_environment(monkeypatch)
 
     class Probe:
         def __enter__(self):
@@ -1187,8 +1193,6 @@ def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
 )
 def test_one_of_several_servers_names_no_encoding(monkeypatch, url, environment, several):
     fake_psycopg(monkeypatch, value="SQL_ASCII")
-    for name in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
-        monkeypatch.delenv(name, raising=False)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
     note, never_created = sql_ledger._postgres_diagnosis(url, "a")
@@ -1220,7 +1224,7 @@ def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers(monkeyp
         return connect(url, **options)
 
     monkeypatch.setattr(psycopg, "connect", counted)
-    monkeypatch.delenv("PGHOST", raising=False)
+    without_libpq_environment(monkeypatch)
     name = f"t{uuid.uuid4().hex}"
     SqlLedger.open(POSTGRES_URL, "present").close()  # the shared database has the tables
     with pytest.raises(sql_ledger.OpenError, match="no ledger of that name"):
