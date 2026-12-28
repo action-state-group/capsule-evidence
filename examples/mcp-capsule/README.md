@@ -263,7 +263,8 @@ agent-action-capsule verify --transparent statement.cose \
 ```
 
 A new ledger signs with ML-DSA-65, whose public key a record does not carry. With
-an Ed25519 key, leave out `producer.cosekey` and `--producer-key`.
+an Ed25519 key, leave out the `[key]` line, the `producer.cosekey` entry and
+`--producer-key`.
 
 When `attestation_tier` reads `anchored`, the log holds this
 statement and the statement registers this capsule, independently of the
