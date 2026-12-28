@@ -6,6 +6,109 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+### Added (capsulectl): a plugin can declare the `check` verb
+
+A plugin's handshake may carry `"verbs": ["check"]` (`PluginMetadata.Verbs`). When one installed plugin does, `capsulectl check` runs that plugin's `check` and the first screen of `--help` shows it; two are refused by name. ([actionstate#3840](https://github.com/action-state-group/actionstate/issues/3840))
+
+### Changed (capsulectl): `--help` opens with the four verbs; `ask` and `show` are commands
+
+`capsulectl --help` is now one short screen: record, ask, verify and show, each with the command to run first, then the set-up commands. `capsulectl <verb> --help` lists a verb's commands, and `capsulectl help all` lists every command under its group, installed plugins included (what `--help` used to print). `capsulectl ask` and `capsulectl show` are new and take no argument: they list their verb's commands. In the grouped list `bundle` is under Show, `commitment` and `mailbox` under Ask, `cll checkpoint` under Record, and `key`, `profile`, `store`, `plugin` and `doctor` under a new Set up heading. No command is removed or renamed. `ask` and `show` are now core names: a plugin of either name can no longer be installed or run, and must be renamed. A script that looks for a command in the output of `capsulectl --help` should call `capsulectl help all`. ([actionstate#3840](https://github.com/action-state-group/actionstate/issues/3840))
+
+### Added (capsulectl): `capsulectl/bundlecheck`, the import for checking an Evidence Bundle from a program
+
+A Go program that needs only the bundle check no longer has to import `capsulectl/cli`, and with it the command-line program, the database drivers and the signing services. `bundlecheck` exports `DecodeBundleJSON`, `AssessBundleWithKeys`, `PageGateWithKeys`, `ReportRowsShown`, `UnmetClaims`, `SafeError`, `Hint`, `ErrInput`, `ErrBundleInvalid`, `DefaultBundleURL` and the `ExtensionReader` types. `cli` keeps every name it exported, as the same values and types. The check itself moved to `capsulectl/internal/bundlecore`, so there is one copy; `capsulectl verify` prints what it printed before. ([#1382](https://github.com/action-state-group/capsule-evidence/issues/1382))
+It also pins `capsule-evidence/go` v0.16.0.
+
+### Changed (Python): `build_capsule` refuses a backfill time that does not verify
+
+With `agent-action-capsule` 0.29.0 or newer, `capsule_evidence.builder.build_capsule` raises `InvariantError`, naming the member, for a backfilled record whose `source_asserted_at` or `imported_at` is not an RFC 3339 date-time: a date alone, a space for the `T`, or an `imported_at` without an offset. Before, such a record was sealed and then failed verification. A `source_asserted_at` without an offset is still sealed as the source gave it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+### Changed (Python): each witness line of `status` follows the grade
+
+A witness line says `confirmed` when that witness's receipt covers the latest checkpoint under a key you supplied, as the grade does, and `NOT confirmed` with the reason otherwise. `status` fetches no witness key; `--offline` and `CAPSULE_WITNESS=off` skip only the witness identity read, so the lines `not re-checked` and `valid under its own key only` are gone.
+
+### Changed (capsulectl, breaking): `verify --profile` exits 3, not 1, for a record it could not check
+
+A record signed under an ML-DSA key the profile does not list was reported in `failed` with exit 1, like a changed record. It is now in `could_not_check`, and the command exits 3 when nothing failed. The `check`, `reason` and the "Not checked: …" line are the same. Any real failure beside it still exits 1 under its own line.
+
+Who sees a change: a script that reads exit 1, or `failed`, for such a record now gets exit 3 and `could_not_check`. Logs without ML-DSA signatures are not affected. ([#1349](https://github.com/action-state-group/capsule-evidence/issues/1349))
+
+### Changed (examples): the tax audit example reads a record by its id
+
+`examples/nanda-tax-audit`'s auditor looked each transaction up by reading the whole ledger again, so an audit took longer with every record. It now reads and verifies the one record with `SqlLedger.get`; a run of the demo that took minutes takes seconds. The example needs `capsule-evidence` 0.24.0 or newer. ([#1408](https://github.com/action-state-group/capsule-evidence/issues/1408))
+
+### Fixed (Python, Rust): the SQL artifact stores no longer hide errors or lose index records
+
+- SQLite `put` read any constraint violation, a trigger's or a `CHECK`'s included, as an existing record and answered not found. The error now reaches the caller.
+- A constraint on `capsule_store_index_records` that refused a record was ignored: `reindex` succeeded and left the record out. Only the (namespace, capsule_id) conflict is skipped now.
+- On MySQL under `READ COMMITTED`, concurrent `init_index` or `reindex` could fail with error 1062, or succeed and leave a record unfindable. The declaration row is now created and locked before the index changes.
+- `purge` retries a deadlock, as `put` does.
+- SQLite's index backfill skips a row whose `record_class` is not text, which `get` reports as corrupt.
+
+([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414))
+
+### Fixed (python): `permalink --public-key-file` puts the ML-DSA key in the bundle
+
+- `capsule-evidence permalink FILE.json --public-key-file KEY.pem` now puts the ML-DSA public key in the
+  bundle and its link, so the signature can be checked from the file. Without the key it says so in one
+  line (#1388).
+
+### Fixed (python): a server ledger that was never created is no longer called corrupt
+
+Sealing to, or reading, a PostgreSQL or MySQL ledger name nobody had created failed with `cannot open the … ledger: CorruptError`. The `OpenError` now says that the database has no ledger of that name that this user can see, and to check the URL and the name or create the ledger once with `SqlLedger.open(url, name)`. A write still creates no ledger. A ledger that lost its tables, metadata or entries still says `CorruptError`, as does a PostgreSQL URL that names several hosts or a service, where the check could reach another server. ([#1394](https://github.com/action-state-group/capsule-evidence/issues/1394))
+
+## go 0.17.0 — 2026-12-28
+
+**Upgrade the three modules together.** `go get -u ./...` does. Do not combine `capsule-evidence/go` v0.13.1, v0.14.0, v0.15.0 or v0.16.0 with `checkpointed-local-log/go` v0.17.0 or newer, or with `agent-action-capsule/go` v0.38.0 or newer, which requires it: the program builds, and the store then refuses intact older books as corrupt. This release requires both and reads those books.
+
+**What passed before and now fails or reads differently:**
+
+- A lone surrogate escape, or text that is not valid UTF-8, is refused in a bundle that is built or verified, a record header received, a witness receipt and a field opening. Both were read as U+FFFD. A book that already holds a record with a lone surrogate escape still opens.
+- `RecordWindowChain` refuses a chain whose carried receipt holds a lone surrogate escape, which it sealed as U+FFFD, or a repeated member name, of which it sealed only the last value. A book that already holds such a record still opens.
+- `sqlledger.RecordFromLine` refuses a line whose `key_id` is not the envelope's when its Ed25519 envelope does not verify, and holds it as an `entry` when it does. It used to drop the `key_id`.
+- `VerifyBundle` still verifies a bundle whose checkpoint is in the earlier form of draft -01, with the same claims, and now adds `checkpoint_earlier_form` to its `Findings`, once for each claim that rests on the checkpoint. A program that treats any finding as a failure should allow this one.
+- A SQL artifact store returns the database's own error for a failed constraint or trigger, where `Put` returned `artifact.ErrNotFound` or nothing.
+- `artifacttest.Run`, the conformance suite for an artifact store of your own, also runs `Purge`, `InitIndex` and `Reindex` concurrently. A store that passed it before may fail: concurrent purges of one record must all succeed, and so must concurrent `InitIndex` calls for the same paths.
+
+No exported name is removed or changed.
+
+### Fixed (go/store, python-store): older books open with checkpointed-local-log/go v0.17
+
+- **Do not combine `capsule-evidence/go` v0.13.1, v0.14.0, v0.15.0 or v0.16.0 with `checkpointed-local-log/go` v0.17.0 or newer, or with `agent-action-capsule/go` v0.38.0 or newer, which requires it.** The program builds, and the Go store then refuses every book that holds a checkpoint in the earlier form of draft -01, such as one written by `capsule-evidence/go` v0.8.0 or v0.11.0: `evidencebook: corrupt: checkpoint signature: This checkpoint is in the earlier form of draft -01 ...`. The book is intact. `capsule-evidence/go` v0.8.0 to v0.13.0 do not build with that log library.
+- `capsule-evidence/go` now requires `agent-action-capsule/go` v0.38.0 and `checkpointed-local-log/go` v0.17.0. The Go store reads a checkpoint in either form, in a book, on a shelf and under a witness receipt, and still refuses one whose signature, claims or consistency proof fail. Books written by v0.8.0, v0.11.0, v0.14.0 and v0.15.0 are test fixtures.
+- **What was refused and now passes:** both stores read a checkpoint whose log is named by any non-empty text. `draft-mih-scitt-checkpointed-local-log-06` says a verifier must not refuse a checkpoint for the characters in its `iss` and `sub`. A log that either store writes is still named by a CLL identifier. The Go store also reads a checkpoint whose unprotected header, which no signature covers and no check reads, is nested up to 16 levels, two more than before, as the Python store does.
+
+([#1431](https://github.com/action-state-group/capsule-evidence/issues/1431))
+
+### Fixed (go): a mismatched `key_id` is kept, and lone surrogates are refused at the boundaries
+
+- `sqlledger.RecordFromLine` no longer drops a `key_id` that is not the envelope's: the line is held as an
+  `entry`, as written, as the Python writer holds it, when its Ed25519 envelope verifies, and is refused
+  otherwise (#1243).
+- The store refuses a lone surrogate escape, which it read as U+FFFD, in a bundle it builds or verifies, a
+  record header received, a witness receipt and a field opening. A book that already holds such a record
+  still opens (#1185).
+
+### Fixed (go): `RecordWindowChain` refuses a lone surrogate escape and a repeated member name
+
+A window chain whose carried receipt holds a lone UTF-16 surrogate escape such as `"\ud800"` was sealed with U+FFFD in its place; it is now refused, as is a receipt with a repeated member name, of which only the last value was sealed. A book that already holds such a record still opens. ([#1185](https://github.com/action-state-group/capsule-evidence/issues/1185))
+
+### Fixed (go): an artifact index lists a record that already holds a lone surrogate escape
+
+The stores' writes refuse a lone surrogate escape, but a store may already hold one, and `Get` reads it as U+FFFD. `InitIndex`, `Reindex` and the indexed JSONL store left that record out of `Find` without saying so; they now list it under the values `Get` reads. A SQL store whose index was already built over such a record needs `Reindex` to list it. ([#1185](https://github.com/action-state-group/capsule-evidence/issues/1185))
+
+### Fixed (go): SQL artifact store duplicate detection, purge retries, READ COMMITTED index races, and SQLite backfill
+
+Fixed the Go half of [#1414](https://github.com/action-state-group/capsule-evidence/issues/1414) across the Go SQL artifact stores (`go/artifact/sqlite`, `go/artifact/mysql`, `go/artifact/postgres`, and `go/artifact/internal/index`):
+
+- **SQLite duplicate detection:** `Put` now detects duplicate capsule rows via `ON CONFLICT (namespace,capsule_id) DO NOTHING` and the affected-row count instead of matching every `SQLITE_CONSTRAINT` error, so trigger aborts, trigger `UNIQUE` violations on other tables, and `CHECK`/`NOT NULL`/`FOREIGN KEY` failures are returned as the database reported them instead of falling into the duplicate-read path (`artifact.ErrNotFound` or a false `nil`).
+- **Purge transaction options and retry:** `Purge` now runs with the backend's `WriteTxOpts` and `Retry` loop, matching `Put`. PostgreSQL `Purge` explicitly opens at `READ COMMITTED` regardless of the connection pool's default isolation level, and MySQL (`1213`) and PostgreSQL (`40001`, `40P01`) `Purge` retry transient deadlocks and serialization failures.
+- **MySQL concurrent `InitIndex` and `Reindex` under `READ COMMITTED`:** `Reindex` now locks and updates an existing `capsule_store_index_paths` row (or inserts one when absent) before deleting rows from `capsule_store_index` and `capsule_store_index_records`, and `InitIndex`/`Reindex` retry duplicate-key (`1062`) races on `capsule_store_index_paths`. Same-path `InitIndex` callers all succeed, different-path `InitIndex` callers see `artifact.ErrConflict`, and concurrent `Reindex` calls serialize without leaving records missing from the winning index.
+- **Targeted `capsule_store_index_records` conflict handling:** `Admit` and `backfill` ignore only the `(namespace, capsule_id)` unique conflict on `capsule_store_index_records` (SQLite `ON CONFLICT (namespace,capsule_id) DO NOTHING`, MySQL plain `INSERT` ignoring only `1062` on `capsule_store_index_records_id`, PostgreSQL `ON CONFLICT (namespace,capsule_id) DO NOTHING RETURNING seq`), so `CHECK` constraints, triggers, and unrelated unique keys fail instead of silently dropping records.
+- **SQLite index backfill with non-text `record_class`:** `backfill` now inspects `record_class` dynamically on SQLite and leaves out rows whose stored `record_class` is not text, matching how it skips rows with unreadable Capsule bytes while `Get` continues to fail closed with `artifact.ErrCorrupt`.
+
+([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414))
+
 ## 0.27.0 — 2026-12-27
 
 For a user of `capsule-evidence` 0.26.0: `answer()` is new; `verify --bundle` now says `EARLIER FORM` and `VALID. Not independently verified: coverage, place in the log.` where it printed `PASS` and `VALID` for a checkpoint in the earlier form, and a check that ran and failed is `status: INVALID` with no `error_class`; `agent-action-capsule` must be 0.28 or later and `checkpointed-local-log` 0.23. Entries that name Go, Rust, the store or capsulectl are changes to those packages in the same commit.

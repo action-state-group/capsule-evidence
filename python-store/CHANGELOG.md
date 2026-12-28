@@ -4,6 +4,15 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.12 — 2026-12-28
+
+For a user of `capsule-evidence-store` 0.0.11.
+
+- **What was refused and now passes:** a checkpoint whose log is named by any non-empty text is read. `draft-mih-scitt-checkpointed-local-log-06` says a verifier must not refuse a checkpoint for the characters in its `iss` and `sub`. A log this package writes is still named by a CLL identifier ([#1431](https://github.com/action-state-group/capsule-evidence/issues/1431)).
+- **Breaking for pinned installs:** requires `agent-action-capsule` 0.28 or newer, with no upper limit. `agent-action-capsule` 0.28 needs `checkpointed-local-log` 0.23, and that needs `capsule-evidence` 0.27: raise all of them together. A project that pins `capsule-evidence` 0.26 or `checkpointed-local-log` 0.21 or 0.22 cannot install this release ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356), [#1380](https://github.com/action-state-group/capsule-evidence/issues/1380)).
+- `read_bundle` still verifies a bundle whose checkpoint is in the earlier form of draft -01, with the same claims, and with `agent-action-capsule` 0.28 adds `checkpoint_earlier_form` to its `findings`, once for each claim that rests on the checkpoint. A program that treats any finding as a failure should allow this one.
+- A subject bundle's refusal "anchor is not authenticated" says that its checkpoint did not verify.
+
 ## 0.0.11 — 2026-12-27
 
 For a user of `capsule-evidence-store` 0.0.10. The store's own range for `checkpointed-local-log` is now `>=0.21.0,<0.23`; `capsule-evidence` 0.26.0 still requires `<0.22`, so 0.22 installs only with a later `capsule-evidence` 0.26 release that allows it.
