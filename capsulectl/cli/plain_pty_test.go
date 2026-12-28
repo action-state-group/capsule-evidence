@@ -59,8 +59,8 @@ func TestAShippedSwitchKeepsTheJSONOnATerminal(t *testing.T) {
 		require.NoError(t, shell.Wait(), string(read))
 		return strings.ReplaceAll(string(read), "\r\n", "\n")
 	}
-	plain := onTerminal(`"$1" key generate -o a.seed`)
+	plain := onTerminal(`exec "$1" key generate -o a.seed`)
 	assert.Contains(t, plain, "Wrote a new key to ")
 	assert.NotContains(t, plain, "{")
-	assert.Contains(t, onTerminal(export+"\n"+`"$1" key generate -o a.seed`), `"spec_version":"capsule-cli-result/v1"`)
+	assert.Contains(t, onTerminal(export+"\n"+`exec "$1" key generate -o a.seed`), `"spec_version":"capsule-cli-result/v1"`)
 }
