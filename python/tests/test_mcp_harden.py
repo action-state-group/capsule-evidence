@@ -97,8 +97,8 @@ def test_mcp_async_tool_name_inferred_from_fn_name(tmp_path):
     assert emitter.last.capsule["action_id"].startswith("my_async_fn/")
 
 
-def test_mcp_async_tool_raises_propagates_no_capsule(tmp_path):
-    """async def tool: exception propagates and no capsule is emitted."""
+def test_mcp_async_tool_raises_propagates_and_is_recorded(tmp_path):
+    """async def tool: exception propagates and one errored capsule is emitted."""
     emitter = _emitter(tmp_path)
 
     @emitter.tool("async_fail")
@@ -108,8 +108,8 @@ def test_mcp_async_tool_raises_propagates_no_capsule(tmp_path):
     with pytest.raises(ValueError, match="async failure"):
         asyncio.run(fail_tool())
 
-    assert emitter.last is None
-    assert read_ledger(tmp_path / "ledger.jsonl") == []
+    [cap] = read_ledger(tmp_path / "ledger.jsonl")
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("errored", "dispatched")
 
 
 def test_mcp_async_wrapper_is_coroutine_function(tmp_path):

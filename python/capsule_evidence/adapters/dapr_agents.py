@@ -113,16 +113,14 @@ silently dropped because HITL decisions are always consequential.
 """
 from __future__ import annotations
 
+import asyncio
 import functools
 import inspect
-import logging
-import warnings
 from typing import Any
 
 from ..core import EmitResult
-from ._base import CapsuleEmitterBase, copy_input
-
-_log = logging.getLogger(__name__)
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, copy_input, reached_tool
 
 __all__ = ["DaprAgentsCapsuleEmitter"]
 
@@ -238,38 +236,46 @@ class DaprAgentsCapsuleEmitter(CapsuleEmitterBase):
             _etype = effect_type or _action
             sig = inspect.signature(fn)
 
+            def _emit_args(tool_input: Any) -> dict[str, Any]:
+                return {
+                    "tool_input": tool_input,
+                    "action_type": "fyi",
+                    "runtime": "dapr_agents",
+                    "extra_compute": self._dapr_ext(
+                        _action,
+                        agent_name=agent_name,
+                        workflow_instance_id=workflow_instance_id,
+                        app_id=app_id,
+                    ),
+                    "prior_capsule_id": prior_capsule_id,
+                }
+
+            def _emit_raised(args: tuple, kwargs: dict, tool_input: Any, exc: BaseException) -> None:
+                if reached_tool(fn, args, kwargs, exc):
+                    self.seal_raised(_action, exc, effect_type=_etype, **_emit_args(tool_input))
+
             def _emit_after(tool_input: Any, output: Any) -> None:
-                extra = self._dapr_ext(
-                    _action,
-                    agent_name=agent_name,
-                    workflow_instance_id=workflow_instance_id,
-                    app_id=app_id,
-                )
+                emit = _emit_args(tool_input)
                 try:
                     self.emit_capsule(
                         _action,
-                        tool_input=tool_input,
                         tool_output=output,
                         verdict="executed",
                         effect={"type": _etype, "status": "dispatched"},
-                        action_type="fyi",
-                        runtime="dapr_agents",
-                        extra_compute=extra,
-                        prior_capsule_id=prior_capsule_id,
+                        **emit,
                     )
                 except Exception as exc:
-                    msg = (
-                        f"capsule-evidence: failed to seal capsule for "
-                        f"'{_action}': {exc}"
-                    )
-                    warnings.warn(msg, RuntimeWarning, stacklevel=4)
-                    _log.warning(msg, exc_info=exc)
+                    warn_not_sealed(_action, exc)
 
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
                     tool_input = copy_input(_bind_inputs(sig, args, kwargs))
-                    output = await fn(*args, **kwargs)
+                    try:
+                        output = await fn(*args, **kwargs)
+                    except (Exception, asyncio.CancelledError) as exc:
+                        _emit_raised(args, kwargs, tool_input, exc)
+                        raise
                     _emit_after(tool_input, output)
                     return output
 
@@ -278,7 +284,11 @@ class DaprAgentsCapsuleEmitter(CapsuleEmitterBase):
             @functools.wraps(fn)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
                 tool_input = copy_input(_bind_inputs(sig, args, kwargs))
-                output = fn(*args, **kwargs)
+                try:
+                    output = fn(*args, **kwargs)
+                except Exception as exc:
+                    _emit_raised(args, kwargs, tool_input, exc)
+                    raise
                 _emit_after(tool_input, output)
                 return output
 

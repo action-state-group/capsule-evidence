@@ -129,10 +129,14 @@ instead.
   can see it — see [Notes](#notes).
 - **No model in the record unless you pass it.** MCP wraps the tool, not the
   LLM, so the adapter cannot see which model decided; `model=` is explicit.
-- **A tool that raises leaves no record here.** The decorator re-raises the
-  exception unchanged and seals nothing for that call, also when its checks passed; if you want failed
-  consequential calls on the record, catch at the call site and
-  `emit_capsule(..., verdict=...)` yourself.
+- **A tool that raises is recorded as `errored`, with effect `dispatched`.** The call went
+  out; whether it took effect is not known. The output is the exception's type only, since its
+  message can hold input values, and the caller gets the same exception. A cancelled async
+  call is recorded the same way. The adapter sees an exception and no report of the
+  tool's own, so it never writes `failed`. A call whose arguments do not fit the tool
+  never reaches it and leaves no record. When the record cannot be sealed, you get a warning
+  and the tool's own exception. With `constraints` the checks that passed are in the record; a
+  call that `seal_reads=False` leaves out stays out.
 - **The input is recorded as it was before the tool ran.** With or without `constraints`,
   the adapter copies dicts, lists, tuples and
   Pydantic models before the call, so a tool that changes one in place does not change the
@@ -230,7 +234,9 @@ def pay(amount: int) -> dict:
 
 The checks run first, on the call's named arguments. When every one passes, the tool
 runs and the call is sealed as `executed`, with each check in `gate_checks`. If that
-record cannot be sealed, the error is raised although the tool has run.
+record cannot be sealed, the error is raised although the tool has run. When the tool
+raises or is cancelled, the call is sealed as `errored`, also with its checks; you get the
+tool's own exception, and a record that cannot be sealed is only a warning.
 
 When one fails or raises, the tool is not called:
 

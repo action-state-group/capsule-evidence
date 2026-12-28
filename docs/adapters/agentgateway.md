@@ -24,8 +24,8 @@ an outside party a reference to check those ids against.
    `planned` record the moment the gateway shows it the call — before any later
    processor, the upstream server, or the transport gets a say — and
    `CheckResponse` chains the outcome: a normal result seals `confirmed`; a
-   JSON-RPC error or `isError: true` seals `failed` (the outcome at the gateway
-   boundary, not the state of the world). A call that never gets a response —
+   result with `isError: true` seals `failed`: the tool itself reported the
+   failure (the outcome at the gateway boundary, not the state of the world). A call that never gets a response —
    refused by a processor listed after this one, dropped upstream, gateway
    restarted — leaves its `planned` record as the evidence of the attempt. The
    proto carries no per-call id, so pairing is by order and only *asserted* when
@@ -184,9 +184,14 @@ agentgateway (Rust proxy, port 3000)
 **Two records per call.** The planned capsule is sealed the moment the gateway shows the
 call to this processor — before any later processor, the upstream server, or the transport
 gets a say. The outcome capsule is sealed from the response: `effect.status="confirmed"`
-for a normal result, `verdict="errored"` / `effect.status="failed"` when the result is a
-JSON-RPC error or carries `isError: true`; either way it `confirms`-chains to the planned
-capsule. A call that never produces a response — rejected by a guardrail processor listed
+for a normal result, `verdict="errored"` / `effect.status="failed"` when the result
+carries `isError: true`, the tool's own report that it failed; either way it
+`confirms`-chains to the planned capsule. agentgateway shows this hook results only (run on
+v1.5.0 and v1.8.1). A JSON-RPC error, the server's own or the one the gateway writes for a
+lost upstream, never reaches it, so the `planned` record stands alone. Such a call may have
+gone out; whether it took effect is not known. A result body that is empty or cannot be read
+is `dispatched`, marked `ext.agentgateway.result_unreadable`: the server answered, but not
+readably. A call that never produces a response — rejected by a guardrail processor listed
 after this one, an upstream transport error, a gateway restart — leaves its planned capsule
 as the record of the attempt instead of nothing. Same shape as the LangChain listener.
 

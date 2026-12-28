@@ -25,7 +25,11 @@ split and the same two-record chain:
 
 - before the tool runs → **planned** capsule (the commitment record)
 - after it returns     → **confirmed** capsule, ``confirms``-chained to the planned one
-- tool raised / errored → ``verdict="errored"``, ``effect.status="failed"``, chained
+- tool raised / errored → ``verdict="errored"``, ``effect.status="dispatched"``, chained
+- turned down before it ran (approval rejected, tool input guardrail) →
+  ``verdict="blocked"``, ``effect.status="planned"``, chained (processor only)
+- span closed with no output, no error and no sign that the tool started →
+  ``effect.status="dispatched"``, marked ``openai_span_no_output`` (processor only)
 
 Which surface carries the tool arguments? (measured, not assumed)
 -----------------------------------------------------------------
@@ -142,8 +146,9 @@ import warnings
 from collections import OrderedDict
 from typing import Any
 
+from ..gate import warn_not_sealed
 from ..ledger_layout import resolve_ledger
-from ._base import CapsuleEmitterBase
+from ._base import CapsuleEmitterBase, error_text
 
 __all__ = [
     "OpenAIAgentsCapsuleHooks",
@@ -197,6 +202,23 @@ UNCONFIRMABLE_NOTE = (
     "the tool returned no payload and this record has no parent capsule, so no "
     "response_digest could be derived; effect.status is 'dispatched' (outcome "
     "unconfirmed) rather than 'confirmed', which would claim more than was observed"
+)
+
+#: Stamped with ``openai_span_no_output`` on the outcome of a span that closed
+#: with no output and no error. The SDK closes a span that way for a tool that
+#: returned nothing and for a call that waits for approval, so without its signal
+#: that the tool started, "confirmed" would claim more than was observed.
+SPAN_NO_OUTPUT_NOTE = (
+    "the SDK closed this span without an output or an error, as it does for a tool that "
+    "returned nothing and for a call that waits for approval; this listener cannot tell "
+    "whether the call went out"
+)
+
+#: Stamped with ``openai_call_state_lost`` when more calls were open at once than
+#: ``max_pending``, so what the SDK said about this one, such as a refusal, is gone.
+STATE_LOST_NOTE = (
+    "more calls were open at once than this listener keeps (max_pending), so it no longer "
+    "knows whether this one was refused; it cannot tell whether the call went out"
 )
 
 _LEDGERS_SEEN: set[str] = set()
@@ -279,7 +301,22 @@ def _span_error_payload(error: Any) -> Any:
             "message": error.get("message"),
             "error": detail if detail is not None else data,
         }
-    return None if error is None else str(error)
+    return None if error is None else error_text(error)
+
+
+def _rejected_by_user(error: Any) -> bool:
+    """Whether a span error says that the call's approval was rejected, so it never ran.
+
+    The SDK gives a tool's own failure one of two fixed messages; its text is never
+    read as a rejection.
+    """
+    data = error.get("data") if isinstance(error, dict) else None
+    detail = data.get("error") if isinstance(data, dict) else None
+    return (
+        isinstance(detail, str)
+        and detail.endswith("was manually rejected by user.")
+        and error.get("message") not in ("Error running tool", "Error running tool (non-fatal)")
+    )
 
 
 class OpenAIAgentsListenerCore(CapsuleEmitterBase):
@@ -293,7 +330,7 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
 
     - before the tool runs      → ``effect.status="planned"``
     - clean return             → ``effect.status="confirmed"``, chained
-    - span error / exception   → ``verdict="errored"``, ``effect.status="failed"``, chained
+    - span error / exception   → ``verdict="errored"``, ``effect.status="dispatched"``, chained
 
     Args:
         max_pending: Bound on remembered planned-capsule ids (default 256), so a
@@ -319,11 +356,7 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: OpenAI Agents listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     @staticmethod
@@ -384,12 +417,18 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         key: str | None = None,
         planned_id: str | None = None,
         errored: bool = False,
+        refused: bool = False,
+        unseen: bool = False,
         arguments: Any = None,
         model: dict[str, str] | None = None,
         extra: dict[str, Any] | None = None,
         planned_dropped: bool = False,
     ) -> str | None:
         """Outcome record, chained to the planned capsule. Returns its id.
+
+        ``refused`` is for a call that was turned down before the tool ran,
+        ``unseen`` for one of which nothing shows whether the tool ran; the caller
+        says why in ``extra``.
 
         ``planned_dropped`` marks the record as a known orphan (the planned seal
         was attempted and failed) rather than letting ``chain: null`` pass for an
@@ -405,9 +444,11 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
         # "confirmed" anyway makes the seal raise -- which would drop the record
         # entirely and lose the only evidence the call happened. Degrade the
         # claim, not the evidence.
-        unconfirmable = not errored and output is None and planned_id is None
-        if errored:
-            status = "failed"
+        unconfirmable = not (errored or refused) and output is None and planned_id is None
+        if refused:
+            status = "planned"  # nothing went out
+        elif errored or unseen:
+            status = "dispatched"
         elif unconfirmable:
             status = "dispatched"
         else:
@@ -419,7 +460,7 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
             action=tool_name,
             tool_input=arguments,
             tool_output=output,
-            verdict="errored" if errored else "executed",
+            verdict="blocked" if refused else "errored" if errored else "executed",
             effect={"type": tool_name, "status": status},
             prior_capsule_id=planned_id,
             action_type="fyi",
@@ -492,6 +533,8 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
     def __init__(self, **core_kw: Any) -> None:
         _warn_on_duplicate_ledger(core_kw.get("ledger") or resolve_ledger(None).path)
         self.core = OpenAIAgentsListenerCore(**core_kw)
+        # span_id -> what the SDK said about that call before its span ended
+        self._calls: OrderedDict[str, dict[str, Any]] = OrderedDict()
 
     # -- TracingProcessor interface ---------------------------------------
 
@@ -511,14 +554,43 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         data = self._function_span_data(span)
         if data is None:
             return
+        key = self._key(span)
+        if key is not None:
+            while len(self._calls) >= self.core._max_pending:
+                self._calls.popitem(last=False)
+            self._calls[key] = {}
         self.core.open_call(
             self._tool_name(data),
-            key=self._key(span),
+            key=key,
             args_observable=False,
         )
 
+    def on_function_tool_call_id(self, span: Any, call_id: str) -> None:
+        """The model's id for the call (openai-agents 0.27 or newer).
+
+        An approved call gets a second span with the same id, so the id joins the
+        records of one call.
+        """
+        call = self._calls.get(self._key(span) or "")
+        if call is not None:
+            call["openai_tool_call_id"] = str(call_id)
+
+    def on_local_tool_start(self, span: Any) -> None:
+        """The tool starts, past approval and guardrails (openai-agents 0.30 or newer).
+
+        ``span`` is the agent's; the call's own span is the current one.
+        """
+        try:
+            from agents.tracing import get_current_span
+
+            call = self._calls.get(self._key(get_current_span()) or "")
+        except Exception:  # noqa: BLE001 — without the signal the record says less, never more
+            return
+        if call is not None:
+            call["started"] = True
+
     def on_span_end(self, span: Any) -> None:
-        """Function span closed → confirmed / failed capsule, chained.
+        """Function span closed → confirmed / errored capsule, chained.
 
         ``span.error`` is authoritative for the verdict. ``span_data.input`` and
         ``.output`` are populated here *if* the run allowed sensitive data; when
@@ -526,25 +598,43 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         """
         data = self._function_span_data(span)
         if data is None:
+            self._note_guardrail(span)
             return
         key = self._key(span)
+        lost = key not in self._calls  # more open calls than the cap: what the SDK said is gone
+        call = self._calls.pop(key or "", {})
+        started = call.pop("started", False)
         planned_id = self.core.forget(key)
         error = getattr(span, "error", None)
         raw_input = getattr(data, "input", None)
         raw_output = getattr(data, "output", None)
+        if type(raw_output).__name__ == "FunctionToolResult":
+            # openai-agents 0.22 puts its own pause for approval here, not a tool's output.
+            raw_output = None
         withheld = raw_input is None and raw_output is None
-        note: dict[str, Any] = {}
+        note: dict[str, Any] = dict(call)
         if withheld:
             note["payload_withheld"] = True
             note["payload_note"] = PAYLOAD_WITHHELD_NOTE
         mcp_data = getattr(data, "mcp_data", None)
         if mcp_data:
             note["mcp_data"] = mcp_data
+        refused = "openai_input_guardrail" in call  # a rule's no
+        if not refused and _rejected_by_user(error):
+            # An answer to the SDK's approval request, not a rule's no.
+            refused = note["openai_approval_rejected"] = True
+        unseen = not (refused or started) and error is None and (lost or raw_output is None)
+        if lost and not refused:
+            note.update(openai_call_state_lost=True, outcome_note=STATE_LOST_NOTE)
+        elif unseen:
+            note.update(openai_span_no_output=True, outcome_note=SPAN_NO_OUTPUT_NOTE)
         self.core.close_call(
             self._tool_name(data),
             output=_span_error_payload(error) if error is not None else raw_output,
             planned_id=planned_id,
             errored=error is not None,
+            refused=refused,
+            unseen=unseen,
             arguments=_decode_arguments(raw_input),
             extra=note or None,
         )
@@ -556,6 +646,21 @@ class OpenAIAgentsCapsuleProcessor(_TracingProcessorBase):  # type: ignore[misc,
         """Nothing to flush — every capsule is sealed synchronously on the event."""
 
     # -- helpers -----------------------------------------------------------
+
+    def _note_guardrail(self, span: Any) -> None:
+        """Keep that a tool input guardrail turned the call down.
+
+        openai-agents 0.29 or newer gives each such check a span under the call's.
+        """
+        try:
+            data = span.span_data
+            if data.type != "guardrail" or data.triggered is not True:
+                return
+            name, call = data.name, self._calls.get(str(span.parent_id))
+        except Exception:  # noqa: BLE001 — a foreign span is not worth an exception
+            return
+        if call is not None and isinstance(name, str) and name.startswith("Tool input ("):
+            call["openai_input_guardrail"] = name[len("Tool input ("):-1]
 
     @classmethod
     def _function_span_data(cls, span: Any) -> Any | None:

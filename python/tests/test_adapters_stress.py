@@ -111,7 +111,7 @@ def test_mcp_tool_decorator_large_return(tmp_ledger):
     assert verify(emitter.last.capsule).ok
 
 
-def test_mcp_tool_raises_no_partial_ledger(tmp_ledger):
+def test_mcp_tool_raises_one_errored_record(tmp_ledger):
     emitter = make_emitter(MCPCapsuleEmitter, tmp_ledger)
 
     @emitter.tool("raises_action")
@@ -123,7 +123,8 @@ def test_mcp_tool_raises_no_partial_ledger(tmp_ledger):
     with pytest.raises(ValueError, match="tool failed"):
         fn()
 
-    assert len(read_ledger(tmp_ledger)) == 0
+    [cap] = read_ledger(tmp_ledger)
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("errored", "dispatched")
 
 
 def test_mcp_tool_action_defaults_to_fn_name(tmp_ledger):
@@ -211,7 +212,7 @@ def test_crewai_wrap_action_override(tmp_ledger):
     assert verify(capsule).ok
 
 
-def test_crewai_wrap_raises_no_partial_ledger(tmp_ledger):
+def test_crewai_wrap_raises_one_errored_record(tmp_ledger):
     emitter = make_emitter(CrewAICapsuleEmitter, tmp_ledger)
 
     def fn():
@@ -222,7 +223,8 @@ def test_crewai_wrap_raises_no_partial_ledger(tmp_ledger):
     with pytest.raises(RuntimeError, match="crewai tool failed"):
         wrapped()
 
-    assert len(read_ledger(tmp_ledger)) == 0
+    [cap] = read_ledger(tmp_ledger)
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("errored", "dispatched")
 
 
 def test_crewai_wrap_large_output(tmp_ledger):
@@ -326,7 +328,7 @@ def test_langchain_on_tool_end_basic(tmp_ledger):
     assert verify(emitter.last.capsule).ok
 
 
-def test_langchain_on_tool_error_discards_pending(tmp_ledger):
+def test_langchain_on_tool_error_seals_the_pending_call(tmp_ledger):
     pytest.importorskip("langchain_core")
     from capsule_evidence.adapters.langchain import LangChainCapsuleEmitter
 
@@ -334,8 +336,9 @@ def test_langchain_on_tool_error_discards_pending(tmp_ledger):
     emitter.on_tool_start({"name": "search"}, "query", run_id="r2")
     emitter.on_tool_error(ValueError("err"), run_id="r2")
 
-    assert emitter.last is None
-    assert len(read_ledger(tmp_ledger)) == 0
+    assert not emitter._pending
+    [cap] = read_ledger(tmp_ledger)
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("errored", "dispatched")
 
 
 def test_langchain_unknown_run_id_tool_end(tmp_ledger):

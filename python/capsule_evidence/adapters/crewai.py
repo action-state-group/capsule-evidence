@@ -14,13 +14,15 @@ the event-bus listener. The thin ``crewai``-importing shell that binds it to
 """
 from __future__ import annotations
 
+import asyncio
 import functools
+import inspect
 import json
-import warnings
 from collections import deque
 from typing import Any, Callable
 
-from ._base import CapsuleEmitterBase, copy_input
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, bind_inputs, copy_input, error_text, reached_tool
 
 __all__ = ["CrewAICapsuleEmitter", "CrewAIListenerCore"]
 
@@ -33,28 +35,53 @@ class CrewAICapsuleEmitter(CapsuleEmitterBase):
         _action = action or getattr(tool, "name", None) or getattr(tool, "__name__", "tool")
 
         if callable(tool):
-            @functools.wraps(tool)
-            def _wrapper(*args: Any, **kwargs: Any) -> Any:
-                inp = copy_input(kwargs if kwargs else (args[0] if len(args) == 1 else args))
-                output = tool(*args, **kwargs)
-                self.emit_capsule(_action, tool_input=inp, tool_output=output)
-                return output
-            return _wrapper
+            return self._recorded(_action, tool)
 
         # CrewAI BaseTool subclass: patch ._run
         original_run = getattr(tool, "_run", None)
         if original_run is None:
             return tool
+        tool._run = self._recorded(_action, original_run)
+        return tool
 
-        @functools.wraps(original_run)
-        def _patched_run(*args: Any, **kwargs: Any) -> Any:
-            inp = copy_input(kwargs if kwargs else (args[0] if len(args) == 1 else args))
-            output = original_run(*args, **kwargs)
-            self.emit_capsule(_action, tool_input=inp, tool_output=output)
+    def _recorded(self, action: str, call: Any) -> Any:
+        """*call* with one capsule per call: its result, or that it raised."""
+
+        def _input(args: tuple, kwargs: dict) -> Any:
+            if args and kwargs:
+                return copy_input(bind_inputs(call, args, kwargs))
+            return copy_input(kwargs if kwargs else (args[0] if len(args) == 1 else args))
+
+        def _raised(args: tuple, kwargs: dict, inp: Any, exc: BaseException) -> None:
+            if reached_tool(call, args, kwargs, exc):
+                self.seal_raised(action, exc, tool_input=inp)
+
+        if inspect.iscoroutinefunction(call) or inspect.iscoroutinefunction(type(call).__call__):
+            @functools.wraps(call)
+            async def _async_wrapper(*args: Any, **kwargs: Any) -> Any:
+                inp = _input(args, kwargs)
+                try:
+                    output = await call(*args, **kwargs)
+                except (Exception, asyncio.CancelledError) as exc:
+                    _raised(args, kwargs, inp, exc)
+                    raise
+                self.emit_capsule(action, tool_input=inp, tool_output=output)
+                return output
+
+            return _async_wrapper
+
+        @functools.wraps(call)
+        def _wrapper(*args: Any, **kwargs: Any) -> Any:
+            inp = _input(args, kwargs)
+            try:
+                output = call(*args, **kwargs)
+            except Exception as exc:
+                _raised(args, kwargs, inp, exc)
+                raise
+            self.emit_capsule(action, tool_input=inp, tool_output=output)
             return output
 
-        tool._run = _patched_run
-        return tool
+        return _wrapper
 
 
 class CrewAIListenerCore(CapsuleEmitterBase):
@@ -70,7 +97,7 @@ class CrewAIListenerCore(CapsuleEmitterBase):
     - tool started  → ``effect.status="planned"`` (the commitment record)
     - tool finished → ``effect.status="confirmed"``, ``confirms`` the planned
       capsule (the did→confirmed chain; response digest auto-derived)
-    - tool error    → ``verdict="errored"``, ``effect.status="failed"``,
+    - tool error    → ``verdict="errored"``, ``effect.status="dispatched"``,
       chained to the planned capsule
     - crew kickoff started/completed/failed → fyi capsules
       (``include_lifecycle``, default on — one per crew run)
@@ -140,11 +167,7 @@ class CrewAIListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: CrewAI listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     # -- tool events -------------------------------------------------------
@@ -196,7 +219,7 @@ class CrewAIListenerCore(CapsuleEmitterBase):
         )
 
     def on_tool_error(self, event: Any) -> None:
-        """ToolUsageErrorEvent → errored/failed capsule chained to the planned one."""
+        """ToolUsageErrorEvent → errored/dispatched capsule chained to the planned one."""
         if self._replaying():
             return
         tool_name = getattr(event, "tool_name", None) or "tool"
@@ -205,9 +228,9 @@ class CrewAIListenerCore(CapsuleEmitterBase):
         self._seal(
             action=tool_name,
             tool_input=tool_args,
-            tool_output=None if error is None else str(error),
+            tool_output=None if error is None else error_text(error),
             verdict="errored",
-            effect={"type": tool_name, "status": "failed"},
+            effect={"type": tool_name, "status": "dispatched"},
             prior_capsule_id=self._pop_planned(tool_name, tool_args),
             action_type="fyi",
             runtime="crewai",
@@ -236,7 +259,7 @@ class CrewAIListenerCore(CapsuleEmitterBase):
             action=action,
             tool_input=payload,
             verdict="errored" if failed else "executed",
-            effect={"type": action, "status": "failed"} if failed else None,
+            effect={"type": action, "status": "dispatched"} if failed else None,
             action_type="fyi",
             runtime="crewai",
         )

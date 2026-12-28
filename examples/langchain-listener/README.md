@@ -18,7 +18,7 @@ python examples/langchain-listener/demo.py
 
 What it shows: a real langchain-core pipeline (root chain + two tools, one of
 which fails) sealing six capsules — planned → confirmed chains for the
-successful tool, planned → failed for the error (errors become evidence, not
+successful tool, planned → dispatched for the error (errors become evidence, not
 silence) — then offline `verify()` over every record and a fail-closed
 `capsule-evidence evidence` render of the run.
 
@@ -37,7 +37,7 @@ python examples/langchain-listener/langgraph_demo.py
 
 What it shows: two tool calls in one AI turn (parallel `ToolNode` execution)
 sealing two independently-paired planned/confirmed chains, plus a raising
-tool sealing planned/failed — six capsules total, all `VALID` under the
+tool sealing planned/dispatched — six capsules total, all `VALID` under the
 offline composed check. See the "LangGraph" section of
 [`docs/adapters/langchain.md`](../../docs/adapters/langchain.md) for the
 call-chain proof and what this does *not* cover (checkpoint replay,

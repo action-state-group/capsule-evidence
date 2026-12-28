@@ -62,7 +62,7 @@ digests carry the alteration. **Flagged for the desk, not decided here.**
 
 A rail that raised instead of deciding is reported by the engine as
 ``RailOutcome.failure()`` — a ``BLOCK`` with ``failed=True`` (``:148-160``). That is
-sealed as ``verdict="errored"`` / ``effect.status="failed"``, because a rail that
+sealed as ``verdict="errored"`` / ``effect.status="dispatched"``, because a rail that
 crashed and a rail that deliberately refused are different facts and the ledger
 should not flatten them.
 
@@ -124,6 +124,7 @@ from __future__ import annotations
 import warnings
 from typing import Any
 
+from ..gate import warn_not_sealed
 from ..numbers import float_to_str
 from ._base import CapsuleEmitterBase
 
@@ -273,11 +274,7 @@ class NeMoRailsCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: NeMo Guardrails recorder failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     @staticmethod
@@ -325,10 +322,10 @@ class NeMoRailsCore(CapsuleEmitterBase):
         """Map a rail decision onto ``(verdict_class, effect.status)``.
 
         See the module docstring for why TRANSFORM does not mint a new verdict and
-        why a failed rail is ``errored``/``failed`` rather than ``blocked``.
+        why a failed rail is ``errored``/``dispatched`` rather than ``blocked``.
         """
         if failed:
-            return "errored", "failed"
+            return "errored", "dispatched"
         if decision == DECISION_BLOCK:
             return "blocked", "planned"
         if decision in (DECISION_ALLOW, DECISION_TRANSFORM):
@@ -515,7 +512,7 @@ class NeMoRailsCore(CapsuleEmitterBase):
             blocked = any(self._safe_classify(r)[0] == DECISION_BLOCK for r in rails)
             failed = any(self._safe_classify(r)[1] for r in rails)
             if failed:
-                verdict, status = "errored", "failed"
+                verdict, status = "errored", "dispatched"
             elif blocked:
                 verdict, status = "blocked", "planned"
             else:

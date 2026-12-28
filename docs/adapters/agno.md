@@ -20,10 +20,9 @@ an outside party a reference to check those ids against.
 1. **The commitment and its outcome are both in the record — including the
    calls that raised.** The hook seals a `planned` record *before* the tool
    runs and chains the outcome to it: a clean return seals `confirmed`; a tool
-   that raises seals `failed` and re-raises the same exception unchanged. That
-   attests the outcome observed at the hook boundary, not the state of the
-   world — a raise on the response path after a side effect landed is still
-   `failed`. Because Agno hooks are middleware — the hook wraps the call and
+   that raises seals `errored` with effect `dispatched` and re-raises the same
+   exception unchanged: the call went out; whether it took effect is not known,
+   since a raise can come after a side effect landed. Because Agno hooks are middleware — the hook wraps the call and
    holds the planned id as a local variable — the chain link is structural,
    with no pairing table to get wrong under concurrency. An outcome whose own
    `planned` seal failed is written unchained and marked `unchained_reason` —
@@ -72,7 +71,7 @@ pip install "capsule-evidence[agno]"
 python examples/agno-listener/demo.py
 ```
 
-You'll watch it seal `planned → confirmed` for `get_price`, `planned → failed`
+You'll watch it seal `planned → confirmed` for `get_price`, `planned → dispatched`
 for `submit_order` (sealed as evidence, then the `RuntimeError` propagates as
 Agno would raise it), and `planned → confirmed` marked `replay-of` for the
 cached repeat — the demo's own counter shows the tool body ran once for two
@@ -125,6 +124,12 @@ role/version tag, not personal data.
   hook chain — a `requires_confirmation` tool the user rejects, an
   `external_execution` tool the app runs itself — leaves no record here. Closing that is a separate
   consistency check against an independent log.
+- **It cannot see that another hook skipped the tool.** A hook registered after the
+  listener's can return without calling the tool. If nothing comes back, the outcome is
+  `dispatched`, marked `agno_no_result`: the listener cannot tell whether the call went out. If
+  that hook returns a value, the call reads `confirmed` although the tool did not run. Put the
+  listener's hook last in `tool_hooks`: then a skipped call never reaches it, and a tool that
+  returned nothing reads `confirmed`.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire chain
@@ -166,7 +171,7 @@ the same hook can be scoped to a whole agent or to a single tool.
 |---|---|
 | before the tool runs | `effect.status="planned"` — the commitment record |
 | clean return | `effect.status="confirmed"`, `confirms`-chained to the planned capsule |
-| exception | `verdict_class="errored"`, `effect.status="failed"`, chained — errors are evidence |
+| exception | `verdict_class="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. Agno gives the hook only the exception, so this adapter never writes `failed`; arguments that Agno refuses before the tool runs look the same |
 
 Use `listener.async_hook` on `arun`/`aexecute` paths. Agno skips async hooks on
 sync tool calls (it logs a warning and moves on), so register the hook that

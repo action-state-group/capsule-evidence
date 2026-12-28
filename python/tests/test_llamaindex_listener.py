@@ -11,9 +11,9 @@ covered in ``test_llamaindex_listener_sdk.py``, which drives a REAL
 Covered:
 - planned capsule on span enter (effect.status="planned"), verifies
 - confirmed capsule on span exit, confirms-chained to the planned id, verifies
-- ToolOutput.is_error → verdict="errored", effect.status="failed", chained
+- ToolOutput.is_error → verdict="errored", effect.status="dispatched", chained
   (errors are evidence)
-- span drop → verdict="errored", effect.status="failed", chained, error type recorded
+- span drop → verdict="errored", effect.status="dispatched", chained, error type recorded
 - pairing is by SPAN id, not tool_id: interleaved concurrent calls chain correctly,
   and a model that reuses a tool_id still chains correctly
 - shape-based detection: the two adjacent spans that would double-count
@@ -170,6 +170,13 @@ def test_span_exit_seals_a_confirmed_capsule_chained_to_the_planned_one(tmp_path
     assert all(verify(c).ok for c in caps)
 
 
+def test_a_tools_own_not_found_text_keeps_its_outcome(tmp_path):
+    core = _core(tmp_path)
+    _call(core, "span-1", name="pay")
+    _err_result(core, "span-1", name="pay", content="Tool pay not found. Remote endpoint unavailable.")
+    assert [c["effect"]["status"] for c in _ledger(tmp_path)] == ["planned", "dispatched"]
+
+
 def test_tool_error_is_evidence_not_silence(tmp_path):
     core = _core(tmp_path)
     _call(core, "span-1", name="submit_order")
@@ -179,7 +186,7 @@ def test_tool_error_is_evidence_not_silence(tmp_path):
     assert len(caps) == 2
     failed = caps[1]
     assert failed["disposition"]["verdict_class"] == "errored"
-    assert failed["effect"]["status"] == "failed"
+    assert failed["effect"]["status"] == "dispatched"
     assert failed["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert verify(failed).ok
 
@@ -193,7 +200,7 @@ def test_span_drop_seals_a_failed_capsule_with_the_error_type(tmp_path):
     assert len(caps) == 2
     dropped = caps[1]
     assert dropped["disposition"]["verdict_class"] == "errored"
-    assert dropped["effect"]["status"] == "failed"
+    assert dropped["effect"]["status"] == "dispatched"
     assert dropped["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert _compute(dropped)["llamaindex_span_dropped"] is True
     assert _compute(dropped)["llamaindex_error_type"] == "ValueError"
@@ -364,7 +371,7 @@ def test_a_seal_failure_warns_and_never_raises(tmp_path, monkeypatch):
 
     messages = [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)]
     assert messages, "a sealing failure must warn, not pass silently"
-    assert all("failed to seal a capsule" in m for m in messages)
+    assert all("failed to seal capsule" in m for m in messages)
     assert _ledger(tmp_path) == []
 
 

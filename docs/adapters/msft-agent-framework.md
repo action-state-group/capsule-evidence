@@ -24,9 +24,9 @@ an outside party a reference to check those ids against.
    `Agent(..., middleware=[...])` surface: `CapsuleRunMiddleware` on the agent
    seam, `CapsuleFunctionMiddleware` on the function seam. Each seals a
    `planned` record before `call_next()` and chains the outcome after it: a
-   clean return seals `confirmed`; a raise seals `failed` and is re-raised
-   unchanged (the outcome observed at the middleware boundary, not the state of
-   the world); a `MiddlewareTermination` or `MiddlewareFailure` raised by a
+   clean return seals `confirmed`; a raise seals `errored` with effect
+   `dispatched` and is re-raised unchanged (the call went out; whether it took
+   effect is not known); a `MiddlewareTermination` or `MiddlewareFailure` raised by a
    middleware *downstream* seals `blocked` with the effect left `planned` and
    `agent_framework_effect_unobservable: true` — this seam cannot tell whether
    the refusal landed before or after the body ran, so it under-claims. The
@@ -75,7 +75,7 @@ exclusion moves an environment that already holds 1.46.0 off it.
 
 You'll watch it seal a run pair plus two tool pairs, each `planned → confirmed`
 and chained to its own commitment, for `get_price` and `get_stock` in one turn;
-`planned → failed` for the `submit_order` that raises; `planned → blocked` for
+`planned → dispatched` for the `submit_order` that raises; `planned → blocked` for
 the order a second middleware denied with `MiddlewareFailure` (the refusal on
 record, marked as somebody else's); and `planned → blocked` with the effect
 marked unobservable for the same deny raised as `MiddlewareTermination`.
@@ -205,7 +205,7 @@ middleware = capsule_middleware(operator="acme-co", developer="a@v1")
 |---|---|
 | before the run / tool call | `effect.status="planned"` — the commitment record |
 | clean return | `effect.status="confirmed"`, `confirms`-chained to the planned capsule |
-| exception | `verdict_class="errored"`, `effect.status="failed"`, chained — errors are evidence |
+| exception | `verdict_class="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. The middleware sees only the exception, so it never writes `failed` |
 | another middleware refuses | `verdict_class="blocked"`, effect left `"planned"`, chained — a refusal that took effect is evidence, not silence |
 
 Every capsule is signed, digest-only, and independently verifiable offline. No capsule
@@ -410,6 +410,12 @@ have. Under-claiming beats over-claiming, so the capsule records `"planned"` and
 | `agent_framework_effect_unobservable` | `True` — the effect status is a floor, not a measurement |
 | `agent_framework_result_present` | whether `context.result` was already set when the refusal reached us |
 | `agent_framework_block_note` | the sentence above, in the record itself |
+| `agent_framework_no_result` | `True` — the call came back without a result, so this middleware cannot tell whether it went out |
+
+A downstream middleware can also skip the tool without an exception. A tool that returned
+nothing leaves an empty result; a skipped one leaves none, so the outcome is `dispatched`, marked
+`agent_framework_no_result`. A middleware that answers in the tool's place looks like the
+tool itself: that call reads `confirmed` although the tool did not run.
 
 ## Ordering is yours to get right
 

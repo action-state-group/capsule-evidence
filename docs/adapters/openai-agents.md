@@ -22,8 +22,8 @@ an outside party a reference to check those ids against.
    says what its surface could not see.** Two listeners, both on the SDK's own
    extension points. The `TracingProcessor` seals a `planned` record when the
    function-tool span starts and chains the outcome when it ends: a clean span
-   seals `confirmed`; a `SpanError` seals `failed` (the outcome observed at the
-   span boundary, not the state of the world). The `RunHooks` listener seals
+   seals `confirmed` ([the exceptions](#the-chain)); a `SpanError` seals `errored` with effect `dispatched`:
+   the call went out; whether it took effect is not known. The `RunHooks` listener seals
    `planned` from `on_tool_start`, with the arguments, and chains `on_tool_end`.
    Neither is a superset of the other, and each record carries the gap: the
    processor's `planned` commits to the tool identity, not the arguments
@@ -68,8 +68,12 @@ pip install "capsule-evidence[openai-agents]"   # openai-agents 0.22 or newer; P
 python examples/openai-agents-listener/demo.py
 ```
 
+With sensitive data off (`trace_include_sensitive_data=False`), use openai-agents 0.30 or
+newer with the processor. Before it, the outcome of every call that ran without raising reads
+"cannot tell whether the call went out".
+
 You'll watch it seal `planned → confirmed` for two concurrent `get_price`
-calls paired by `span_id`; `planned → failed` for a `submit_order` that raises,
+calls paired by `span_id`; `planned → dispatched` for a `submit_order` that raises,
 seen by the processor, where `span.error` is authoritative; `planned →
 confirmed` for the *same* raising tool seen by the hooks, with `verdict_note`
 saying it records a return, not a success; and a run with sensitive data off,
@@ -212,7 +216,32 @@ that adds hooks does not break this class.
 |---|---|
 | before the tool runs | `effect.status="planned"` — the commitment record |
 | clean return | `effect.status="confirmed"`, `confirms`-chained to the planned capsule |
-| tool errored | `verdict_class="errored"`, `effect.status="failed"`, chained — errors are evidence |
+| tool errored | `verdict_class="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. A span error does not say, so the listener never writes `failed` |
+| the approval was rejected | `verdict_class="blocked"`, effect stays `"planned"`, chained, marked `openai_approval_rejected` — the call was rejected before it ran. The SDK reports this for a call that a standing rejection covers: `state.reject(item, always_reject=True)` turns down later calls of that tool |
+| a tool input guardrail turned the call down | `verdict_class="blocked"`, effect stays `"planned"`, chained, marked `openai_input_guardrail` with the guardrail's name — the call was turned down before it ran (openai-agents 0.29 or newer) |
+| the span closed with no output and no error, and nothing says that the tool started | `effect.status="dispatched"`, chained, marked `openai_span_no_output` — this listener cannot tell whether the call went out |
+| more calls were open at once than `max_pending` | the oldest one's outcome is `dispatched`, marked `openai_call_state_lost`, since a refusal of it may have been forgotten — this listener cannot tell whether the call went out |
+
+The last four rows are the processor's; the hooks fire only for a call that starts.
+
+The rejection mark reads the SDK's fixed text, "was manually rejected by user." (seen on
+0.22 to 0.30). If a later SDK words it differently, such a call reads `errored`, `dispatched`.
+
+**A call that waits for approval.** When a run pauses for approval, the SDK closes the
+span without an output or an error, exactly as for a tool that returned nothing. From
+openai-agents 0.30 on, the SDK also says when a tool starts, so a tool that returned nothing
+still reads `confirmed`, and only a call that did not start is marked
+`openai_span_no_output`. Before 0.30, every tool that returns nothing gets this mark, and so
+does every call when sensitive data is off.
+
+An approved call runs in a second span, with its own `planned` record and outcome. From
+openai-agents 0.27 on, the outcomes of one call carry the same `openai_tool_call_id`, and
+`capsule-evidence ledger view` names the later one under the table. A rejection given when a
+paused run resumes gets no span (seen on 0.22 to 0.30), so this listener cannot record it: the
+marked record stays the only one. Record the rejection where your code gives it.
+
+Before openai-agents 0.29 the SDK does not mark a call that a tool input guardrail turned
+down with a message. It reads as `confirmed`, with that message as the output.
 
 Pairing is on an exact identity, never on arrival order: `span.span_id` for the
 processor, `ToolContext.tool_call_id` for the hooks. That matters because a
@@ -257,7 +286,7 @@ the tool **returned**, not that it succeeded.
 
 The processor has no such gap. The SDK attaches a `SpanError` to the function
 span when a tool fails, so `span.error` is authoritative and the processor
-seals `failed`/`errored`.
+seals `errored` with effect `dispatched`.
 
 | | `OpenAIAgentsCapsuleHooks` | `OpenAIAgentsCapsuleProcessor` |
 |---|---|---|

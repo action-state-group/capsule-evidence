@@ -95,15 +95,15 @@ from __future__ import annotations
 
 import json
 import logging
-import warnings
 from collections import OrderedDict, deque
 from typing import Any, Callable
 from weakref import WeakKeyDictionary, WeakSet
 
 from capsule_evidence.core import validate_effect_keys
+from capsule_evidence.gate import _warn, warn_not_sealed
 from capsule_evidence.numbers import canonicalize_for_digest
 
-from ._base import CapsuleEmitterBase, copy_input
+from ._base import CapsuleEmitterBase, copy_input, error_text
 
 __all__ = ["ADKCapsuleEmitter"]
 
@@ -232,6 +232,10 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         self._pending_by_name: dict[str, deque] = {}
         # ids already sealed — makes wiring both paths idempotent (no double-count).
         self._seen = _BoundedSet(max_pending)
+        # call id -> id of the record that says the call waits for a confirmation.
+        self._waiting: OrderedDict[str, str] = OrderedDict()
+        # Of those, the calls the callback saw approved, until their record is sealed.
+        self._approved = _BoundedSet(max_pending)
         # Long-running tools (ADK ``LongRunningFunctionTool``): the first
         # response is a pending stub; progress updates and the outcome arrive
         # later under the same function_call_id. ``_lro_ids`` holds ids the
@@ -290,22 +294,27 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         except TypeError:
             return False
 
-    def _safe_emit(self, name: str, **emit_kwargs: Any) -> bool:
+    def _safe_emit(self, name: str, **emit_kwargs: Any) -> Any | None:
         """Emit a capsule; emit errors are warned and logged, never propagated.
 
         The record layer must never crash the agent's tool path (same policy as
-        the MCP adapter). Returns True when the capsule sealed — callers gate
+        the MCP adapter). Returns the result when the capsule sealed — callers gate
         dedup marking on this, so a call whose emit failed on one path can
         still be sealed by the other.
         """
         try:
-            self.emit_capsule(name, **emit_kwargs)
-            return True
+            return self.emit_capsule(name, **emit_kwargs)
         except Exception as exc:
-            msg = f"capsule-evidence: failed to seal capsule for '{name}': {exc}"
-            warnings.warn(msg, RuntimeWarning, stacklevel=3)
-            _log.warning(msg, exc_info=exc)
-            return False
+            warn_not_sealed(name, exc)
+            return None
+
+    def _emit_later(self, name: str, *, call_id: str | None, **emit_kwargs: Any) -> Any | None:
+        """:meth:`_safe_emit`, chained to the record that the call waited for a confirmation."""
+        sealed = self._safe_emit(name, prior_capsule_id=self._waiting.get(call_id or ""), **emit_kwargs)
+        if sealed:  # else the other path still has to know that the call waited
+            self._waiting.pop(call_id or "", None)
+            self._approved.discard(call_id or "")
+        return sealed
 
     # ------------------------------------------------------------------
     # Long-running tools — pending stub now, real outcome later
@@ -357,17 +366,18 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         eff = self._effect_for(name)
         if eff is not None:
             eff["status"] = "dispatched"
-        sealed = self._safe_emit(
+        sealed = self._emit_later(
             name,
+            call_id=call_id,
             tool_input=args,
             tool_output=response,
             effect=eff,
             runtime="adk",
             extra_compute={**extra, "adk_long_running": "true", "adk_outcome": "pending"},
         )
-        if sealed and call_id and self.last is not None:
+        if sealed and call_id:
             self._lro_pending[call_id] = (
-                self.last.capsule_id, args, self._stub_keys(response)
+                sealed.capsule_id, args, self._stub_keys(response)
             )
             # The flag has done its job: this id is tracked by _lro_pending now.
             # Leaving it in _lro_ids let an evicted id fall back into this method
@@ -414,12 +424,12 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
                 "adk_outcome": "final" if is_final else "update",
             },
         )
-        if sealed and self.last is not None:
+        if sealed:
             if is_final:
                 del self._lro_pending[call_id]
                 self._lro_ids.discard(call_id)
             else:
-                self._lro_pending[call_id] = (self.last.capsule_id, args, _stub_keys)
+                self._lro_pending[call_id] = (sealed.capsule_id, args, _stub_keys)
                 # An actively progressing chain must not evict before an idle
                 # newer one; reassignment alone does not refresh FIFO order.
                 self._lro_pending.move_to_end(call_id)
@@ -468,7 +478,17 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
             return None
         name = _tool_name(tool)
         extra = {**_compute_from_context(tool_context), "observation_mode": "in_path"}
-        if getattr(tool, "is_long_running", False):
+        answer = getattr(tool_context, "tool_confirmation", None)
+        if _asks_confirmation(getattr(tool_context, "actions", None), call_id):
+            self._seal_waiting(name, args=args, response=tool_response, call_id=call_id, extra=extra)
+            return None
+        if call_id and getattr(answer, "confirmed", None) is True:
+            self._approved.add(call_id)
+        if getattr(answer, "confirmed", None) is False and tool_response == _CONFIRMATION_REJECTED:
+            sealed = self._seal_not_confirmed(
+                name, args=args, response=tool_response, call_id=call_id, extra=extra
+            )
+        elif getattr(tool, "is_long_running", False):
             # The callback sees the pending placeholder, never the later
             # responses (ADK injects those as function-response events — tap
             # the event stream to seal them, chained to this record).
@@ -476,8 +496,9 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
                 name, args=args, response=tool_response, call_id=call_id, extra=extra
             )
         else:
-            sealed = self._safe_emit(
+            sealed = self._emit_later(
                 name,
+                call_id=call_id,
                 tool_input=args,
                 tool_output=tool_response,
                 effect=self._effect_for(name),
@@ -487,6 +508,45 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         if call_id and sealed:
             self._seen.add(call_id)
         return None
+
+    def _seal_waiting(
+        self, name: str, *, args: Any, response: Any, call_id: str | None, extra: dict[str, Any]
+    ) -> None:
+        """Seal a call that asked for a confirmation: it may not have gone out yet.
+
+        ADK hands over the request as the tool's answer. The call comes back under
+        the same id, so it is not marked sealed; its later record chains to this one.
+        """
+        sealed = self._safe_emit(
+            name,
+            tool_input=args,
+            tool_output=response,
+            effect={"type": name, **self._effects.get(name, {}), "status": "dispatched"},
+            runtime="adk",
+            extra_compute={**extra, "adk_outcome": "awaiting_confirmation"},
+        )
+        if sealed and call_id:
+            while len(self._waiting) >= self._max_pending:
+                self._waiting.popitem(last=False)
+            self._waiting[call_id] = sealed.capsule_id
+
+    def _seal_not_confirmed(
+        self, name: str, *, args: Any, response: Any, call_id: str | None, extra: dict[str, Any]
+    ) -> bool:
+        """Seal a call whose confirmation was refused: ADK did not run the tool."""
+        effect = {"type": name, **self._effects.get(name, {}), "status": "planned"}
+        effect.pop("effect_attestation", None)  # nothing has been done to attest
+        return self._emit_later(
+            name,
+            call_id=call_id,
+            tool_input=args,
+            tool_output=response,
+            verdict="blocked",
+            action_type="decide",  # as this tool's other outcomes
+            effect=effect,
+            runtime="adk",
+            extra_compute={**extra, "adk_confirmation_rejected": True},
+        )
 
     # ------------------------------------------------------------------
     # Path 2 — event-stream tap
@@ -547,6 +607,15 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
             if call_id and call_id in self._refused:
                 self._pending.pop(call_id, None)  # the refusal itself, not a tool's answer
                 continue
+            if call_id and _asks_confirmation(getattr(event, "actions", None), call_id):
+                if call_id not in self._waiting:  # else the callback sealed it
+                    # Kept pending: the call's real answer comes later under this id.
+                    pname, pargs = self._pending.get(call_id, (name, None))
+                    self._seal_waiting(
+                        pname, args=pargs, response=response, call_id=call_id,
+                        extra={"observation_mode": "event_stream", "adk_function_call_id": call_id},
+                    )
+                continue
             if call_id:
                 # id-bearing responses pair ONLY by id. An orphan (its call event
                 # was dropped or evicted) seals with unknown input rather than
@@ -561,13 +630,21 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
                     del self._pending_by_name[name]  # don't accumulate empty queues
             extra = {"observation_mode": "event_stream",
                      **({"adk_function_call_id": call_id} if call_id else {})}
-            if call_id and call_id in self._lro_ids:
+            if (
+                call_id in self._waiting and call_id not in self._approved
+                and response == _CONFIRMATION_REJECTED
+            ):
+                sealed = self._seal_not_confirmed(
+                    pname, args=pargs, response=response, call_id=call_id, extra=extra
+                )
+            elif call_id and call_id in self._lro_ids:
                 sealed = self._seal_pending(
                     pname, args=pargs, response=response, call_id=call_id, extra=extra
                 )
             else:
-                sealed = self._safe_emit(
+                sealed = self._emit_later(
                     pname,
+                    call_id=call_id,
                     tool_input=pargs,
                     tool_output=response,
                     effect=self._effect_for(pname),
@@ -629,9 +706,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
             try:
                 self.emit_blocked(tool, args, tool_context, reason=reason)
             except Exception as exc:
-                msg = f"capsule-evidence: failed to seal blocked capsule for '{_tool_name(tool)}': {exc}"
-                warnings.warn(msg, RuntimeWarning, stacklevel=2)
-                _log.warning(msg, exc_info=exc)
+                _warn(f"capsule-evidence: failed to seal blocked capsule for '{_tool_name(tool)}': {error_text(exc)}")
             return {"error": f"blocked by {reason}"}
 
         return _before
@@ -672,9 +747,9 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         """Record a tool call that ran and raised — Path 1 can't see this otherwise.
 
         The verdict is ``errored`` (the tool ran and threw), with an effect of status
-        ``failed``: the tool's declared effect, or else one typed by the tool's name.
-        The effect is part of the record because a tool that raised may already have
-        done part of its work. The exception is recorded as the output, by digest.
+        ``dispatched``: the tool's declared effect, or else one typed by the tool's name.
+        The call went out; whether it took effect is not known, since a tool that raised
+        may already have done part of its work. This adapter never writes ``failed``. The exception is recorded as the output, by digest.
 
         Call it only for a tool that ran. ADK also calls ``on_tool_error_callback``
         for a tool name the model made up, for a confirmation check that raised and
@@ -685,19 +760,22 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         ``function_response`` on the event stream, the tap does not double-seal it.
         """
         name = _tool_name(tool)
+        call_id = getattr(tool_context, "function_call_id", None)
         result = self.emit_capsule(
             name,
             tool_input=self._take_submitted(args, tool_context),
-            tool_output={"error": str(error)},
+            tool_output={"error": error_text(error)},
             verdict="errored",
             action_type="decide",  # as this tool's other outcomes
-            effect={"type": name, **self._effects.get(name, {}), "status": "failed"},
+            effect={"type": name, **self._effects.get(name, {}), "status": "dispatched"},
+            prior_capsule_id=self._waiting.get(call_id or ""),
             runtime="adk",
             extra_compute={**_compute_from_context(tool_context),
                            "observation_mode": "in_path"},
         )
-        call_id = getattr(tool_context, "function_call_id", None)
         if call_id:
+            self._waiting.pop(call_id, None)
+            self._approved.discard(call_id)
             self._seen.add(call_id)
         return result
 
@@ -705,6 +783,16 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
 # ----------------------------------------------------------------------
 # Event parsing — tolerant of ADK version differences
 # ----------------------------------------------------------------------
+
+#: What ADK's FunctionTool answers, without running the tool, after a refused confirmation.
+_CONFIRMATION_REJECTED = {"error": "This tool call is rejected."}
+
+
+def _asks_confirmation(actions: Any, call_id: Any) -> bool:
+    """Whether the call asked for a confirmation in this step."""
+    asked = getattr(actions, "requested_tool_confirmations", None)
+    return isinstance(asked, dict) and call_id in asked
+
 
 def _function_calls(event: Any):
     """Yield (name, id, args) for each function-call part on an event."""

@@ -11,7 +11,7 @@ covered first against duck-typed span/context doubles, then in
 Covered:
 - planned capsule before the tool runs (effect.status="planned"), verifies
 - confirmed capsule after it, confirms-chained to the planned id, verifies
-- error -> verdict="errored", effect.status="failed", chained (errors are evidence)
+- error -> verdict="errored", effect.status="dispatched", chained (errors are evidence)
 - exact pairing under CONCURRENT tool calls, for both shells (no FIFO assumption)
 - never-raise guarantee: a broken ledger warns and never disturbs the agent run,
   on every path, for both shells
@@ -152,7 +152,7 @@ def _run(coro):
         loop.close()
 
 
-SEAL_FAILURE = "capsule-evidence: OpenAI Agents listener failed to seal a capsule"
+SEAL_FAILURE = "capsule-evidence: failed to seal capsule"
 
 
 def _seal_failures(caught) -> list:
@@ -206,7 +206,7 @@ def test_errored_close_seals_failed_and_chains(tmp_path):
     planned = core.open_call("submit_order", ARGS, key="k1")
     core.close_call("submit_order", output="boom", key="k1", errored=True)
     cap = _ledger(tmp_path)[1]
-    assert cap["effect"]["status"] == "failed"
+    assert cap["effect"]["status"] == "dispatched"
     assert cap["disposition"]["verdict_class"] == "errored"
     assert cap["chain"]["parent_capsule_id"] == planned
 
@@ -420,12 +420,12 @@ def test_a_response_with_no_parent_still_confirms(tmp_path):
     assert "outcome_unconfirmable" not in _compute(cap)
 
 
-def test_errored_outcome_never_degrades_to_dispatched(tmp_path):
-    """A failure is always recordable — "failed" carries no digest requirement."""
+def test_errored_outcome_without_output_is_recorded(tmp_path):
+    """A failure is always recordable: "dispatched" carries no digest requirement."""
     core = _core(tmp_path)
     core.close_call("t", output=None, key="orphan", errored=True)
     cap = _ledger(tmp_path)[0]
-    assert cap["effect"]["status"] == "failed"
+    assert cap["effect"]["status"] == "dispatched"
     assert cap["disposition"]["verdict_class"] == "errored"
 
 
@@ -442,15 +442,39 @@ def test_evicted_pending_outcome_is_still_sealed(tmp_path):
     assert _ledger(tmp_path)[-1]["effect"]["status"] == "dispatched"
 
 
-def test_processor_withheld_payload_with_a_parent_still_confirms(tmp_path):
-    """sensitive-data-off: the chain still supplies a derivable response_digest."""
+def test_processor_span_without_output_is_not_confirmed(tmp_path):
+    """No output, no error, no sign that the tool started: it may wait for approval."""
     p = _processor(tmp_path)
     span = FakeSpan(span_id="s1")
     p.on_span_start(span)
     p.on_span_end(span)
     cap = _ledger(tmp_path)[1]
-    assert cap["effect"]["status"] == "confirmed"
-    assert "outcome_unconfirmable" not in _compute(cap)
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("executed", "dispatched")
+    assert _compute(cap)["openai_span_no_output"] is True
+    assert "cannot tell whether the call went out" in _compute(cap)["outcome_note"]
+    assert verify(cap).ok
+
+
+def test_a_later_no_reaches_the_record_that_could_not_tell(tmp_path, capsys):
+    from capsule_evidence.cli import main
+
+    p = _processor(tmp_path)
+    no = {"message": "x", "data": {"error": "Tool execution for 'get_price' was manually rejected by user."}}
+    for span_id, call_id, error in (("s1", "c1", None), ("s2", "other", None), ("s3", "c1", no)):
+        span = FakeSpan(span_id=span_id, error=error)
+        p.on_span_start(span)
+        p.on_function_tool_call_id(span, call_id)
+        p.on_span_end(span)
+    first, other, last = [c for c in _ledger(tmp_path) if c.get("chain")]
+    assert (first["effect"]["status"], last["effect"]["status"]) == ("dispatched", "planned")
+    assert last["disposition"]["verdict_class"] == "blocked"
+    assert _compute(first)["openai_tool_call_id"] == _compute(last)["openai_tool_call_id"] == "c1"
+    capsys.readouterr()
+    main(["ledger", "view", str(tmp_path / "ledger.jsonl")])
+    lines = [x for x in capsys.readouterr().out.splitlines() if "cannot tell" in x]
+    assert len(lines) == 2
+    assert lines[0].startswith(first["capsule_id"][:8]) and "says blocked, pending." in lines[0]
+    assert lines[1].startswith(other["capsule_id"][:8]) and "later" not in lines[1]
 
 
 def test_seal_failure_warns_and_never_raises(tmp_path, monkeypatch):
@@ -516,6 +540,27 @@ def test_processor_seals_the_late_arriving_arguments_on_the_outcome(tmp_path):
     assert _compute(_ledger(tmp_path)[1])["agent_input_digest"]
 
 
+@pytest.mark.parametrize("message,expected", [
+    ("Tool execution rejected", ("blocked", "planned")),
+    # The app's own words for a rejection, which the SDK passes on.
+    ("Error running tool pay: permission denied", ("blocked", "planned")),
+    # A tool's own error text never makes its call read as one that did not run.
+    ("Error running tool", ("errored", "dispatched")),
+    ("Error running tool (non-fatal)", ("errored", "dispatched")),
+])
+def test_processor_call_a_person_rejected_never_went_out(tmp_path, message, expected):
+    p = _processor(tmp_path)
+    span = FakeSpan(span_id="s1")
+    p.on_span_start(span)
+    span.error = {"message": message, "data": {
+        "tool_name": "pay", "error": "Tool execution for c1 was manually rejected by user."}}
+    p.on_span_end(span)
+    cap = _ledger(tmp_path)[1]
+    assert verify(cap).ok
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == expected
+    assert _compute(cap).get("openai_approval_rejected", False) is (expected[0] == "blocked")
+
+
 def test_processor_span_error_seals_failed(tmp_path):
     p = _processor(tmp_path)
     span = FakeSpan(span_id="s1")
@@ -526,7 +571,7 @@ def test_processor_span_error_seals_failed(tmp_path):
                   "data": {"tool_name": "boom", "error": "tool exploded"}}
     p.on_span_end(span)
     cap = _ledger(tmp_path)[1]
-    assert cap["effect"]["status"] == "failed"
+    assert cap["effect"]["status"] == "dispatched"
     assert cap["disposition"]["verdict_class"] == "errored"
 
 
@@ -777,3 +822,38 @@ def test_a_second_listener_on_the_same_ledger_warns(tmp_path):
         _hooks(tmp_path)
     assert any("two chains" in str(w.message) for w in caught)
     mod._LEDGERS_SEEN.clear()
+
+
+@pytest.mark.parametrize("output,error,status", [
+    ("too much", None, "dispatched"), (None, None, "dispatched"), (None, {"message": "tripped"}, "dispatched"),
+])
+def test_a_call_whose_state_was_evicted_is_not_confirmed(tmp_path, output, error, status):
+    """What the SDK said about it, such as a guardrail's no, is gone."""
+    p = _processor(tmp_path, max_pending=1)
+    first, second = FakeSpan("s1", FakeSpanData(output=output), error), FakeSpan("s2", FakeSpanData(output="ok"))
+    p.on_span_start(first)
+    guardrail = FakeSpan("g", FakeSpanData(name="Tool input (cap)", type="guardrail"))
+    guardrail.parent_id, guardrail.span_data.triggered = "s1", True
+    p.on_span_end(guardrail)
+    p.on_span_start(second)
+    p.on_span_end(first)
+    p.on_span_end(second)
+    lost, kept = _ledger(tmp_path)[-2:]
+    assert (lost["effect"]["status"], kept["effect"]["status"]) == (status, "confirmed")
+    assert _compute(lost)["openai_call_state_lost"] is True
+    assert "openai_span_no_output" not in _compute(lost)
+
+
+class _Hostile:
+    """Raises whatever is read from it."""
+
+    def __getattr__(self, name):
+        raise RuntimeError(name)
+
+
+def test_foreign_spans_never_raise(tmp_path):
+    p = _processor(tmp_path)
+    p.on_span_start(_Hostile())
+    p.on_span_end(_Hostile())
+    p.on_local_tool_start(_Hostile())
+    assert _ledger(tmp_path) == []

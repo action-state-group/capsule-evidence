@@ -16,7 +16,7 @@ What this demo does, end to end, with no external service and no LLM key:
        run 1  get_price + get_stock, concurrently in one turn
               → two planned + two confirmed, each chained to its OWN planned
                 capsule (pairing is by toolUseId, which is why interleaving is safe)
-       run 2  submit_order raises          → planned + failed (chained)
+       run 2  submit_order raises          → planned + dispatched (chained)
        run 3  a SECOND hook cancels the call in path via cancel_tool
               → planned + blocked (chained) — a refusal that took effect,
                 recorded, and marked as somebody else's refusal
@@ -230,7 +230,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
         [[call("submit_order", "tu-order", po="PO-7")], [{"text": "The order gateway is down."}]],
         [submit_order],
     )("submit PO-7")
-    print("run 2  submit_order raises                 -> planned+failed (errors are evidence)")
+    print("run 2  submit_order raises                 -> planned+dispatched (errors are evidence)")
 
     # -- run 3: a DIFFERENT hook cancels in path ---------------------------
     class DenyOrders:

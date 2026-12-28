@@ -124,7 +124,7 @@ def test_langchain_float_arg_error_path_also_chains(tmp_path):
     core.on_tool_error_core(RuntimeError("boom"), rid)
     caps = _ledger(tmp_path)
     assert len(caps) == 2
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["chain"]["parent_capsule_id"] == planned_id
     assert verify(caps[1], store=caps).ok
 
@@ -196,7 +196,7 @@ def test_agno_float_arg_error_path_chains(tmp_path):
         core.wrap_call("set_threshold", _boom, FLOAT_ARGS)
     caps = _ledger(tmp_path)
     assert len(caps) == 2
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert "unchained_reason" not in _compute(caps[1])
 
@@ -383,7 +383,7 @@ def test_agno_nan_failed_path_also_marks_the_orphan(tmp_path):
             core.wrap_call("set_threshold", _boom, {"value": float("nan")})
     caps = _ledger(tmp_path)
     assert len(caps) == 1
-    assert caps[0]["effect"]["status"] == "failed"
+    assert caps[0]["effect"]["status"] == "dispatched"
     assert "unchained_reason" in _compute(caps[0])
 
 

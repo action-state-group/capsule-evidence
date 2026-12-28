@@ -22,6 +22,8 @@ for decimal strings.
 """
 from __future__ import annotations
 
+import functools
+import inspect
 import os
 from collections import deque
 from typing import Any
@@ -29,6 +31,7 @@ from typing import Any
 from agent_action_capsule.contracts import ProvenanceMode
 
 from capsule_evidence.core import EmitResult, _emit_capsule
+from capsule_evidence.gate import warn_not_sealed
 from capsule_evidence.numbers import canonicalize_for_digest
 from capsule_evidence.pydantic_payload import _model_base, plain_json
 
@@ -73,6 +76,83 @@ def copy_input(tool_input: Any) -> Any:
         return copy_argument(tool_input)
     except Exception:  # noqa: BLE001 - as in copy_argument
         return tool_input
+
+
+def bind_inputs(tool: Any, args: tuple, kwargs: dict) -> Any:
+    """The call's arguments by name; as passed when *tool* has no signature they fit."""
+    try:
+        return dict(inspect.signature(tool).bind(*args, **kwargs).arguments)
+    except Exception:  # noqa: BLE001 - the call itself reports arguments that do not fit
+        return {"args": list(args), "kwargs": kwargs}
+
+
+def error_text(exc: BaseException) -> str:
+    """The exception's text, or its type's name when it cannot be printed."""
+    try:
+        return str(exc)
+    except Exception:  # noqa: BLE001 - its text is no reason to lose the exception itself
+        return type(exc).__name__
+
+
+def reached_tool(tool: Any, args: tuple, kwargs: dict, exc: BaseException) -> bool:
+    """Whether the call that raised *exc* entered *tool*; ``True`` when that is not known.
+
+    Call it in the ``except`` clause around the call. Arguments that do not fit raise a
+    ``TypeError`` at the call itself, so the traceback has no frame below the caller's.
+    A tool without Python frames, such as a builtin, looks the same; its signature decides.
+    A builtin without one, such as ``max``, cannot be told apart and counts as reached.
+    """
+    trace = exc.__traceback__
+    if not isinstance(exc, TypeError) or trace is None or trace.tb_next is not None:
+        return True
+    try:
+        signature = inspect.signature(tool, follow_wrapped=False)
+    except Exception:  # noqa: BLE001 - some builtins have none
+        return True
+    try:
+        signature.bind(*args, **kwargs)
+    except TypeError:
+        return False
+    return True
+
+
+def langchain_refused_arguments(error: BaseException | None) -> bool:
+    """Whether LangChain could not call the tool with these arguments, so it never ran.
+
+    LangChain reports that through ``on_tool_error`` too. The traceback starts in the
+    tool's ``run``. Either the next frame parses the arguments, or a ``TypeError`` comes
+    from LangChain's own call of the function, with no frame of any other code. A
+    builtin has no frame when it runs either, so one that LangChain wraps counts as run.
+    """
+    names = []
+    code = None
+    trace = getattr(error, "__traceback__", None)
+    while trace is not None:
+        code = trace.tb_frame
+        names.append((str(code.f_globals.get("__name__")), code.f_code.co_name))
+        trace = trace.tb_next
+    if len(names) > 1 and names[1][1] == "_to_args_and_kwargs":
+        return True
+    return (
+        isinstance(error, TypeError)
+        and bool(names)
+        and names[-1][0].startswith("langchain_core.tools.")
+        and names[-1][1] in ("run", "arun", "_run", "_arun")
+        and all(module.split(".")[0] in ("langchain_core", "asyncio", "concurrent") for module, _ in names)
+        and _wraps_python(code)
+    )
+
+
+def _wraps_python(frame: Any) -> bool:
+    """Whether the LangChain tool whose method *frame* runs calls a Python function."""
+    tool = frame.f_locals.get("self")
+    func = getattr(tool, "coroutine", None) if frame.f_code.co_name == "_arun" else None
+    func = func or getattr(tool, "func", None)
+    while isinstance(func, functools.partial):
+        func = func.func
+    if func is None:
+        return True  # a subclass, whose own method is Python
+    return inspect.isfunction(func) or inspect.ismethod(func) or inspect.isfunction(type(func).__call__)
 
 
 class CapsuleEmitterBase:
@@ -147,6 +227,25 @@ class CapsuleEmitterBase:
     def results(self) -> list[EmitResult]:
         """All EmitResults emitted this session."""
         return list(self._results)
+
+    def seal_raised(self, action: str, exc: BaseException, *, effect_type: str | None = None, **emit: Any) -> None:
+        """Seal the record of a tool that ran and raised *exc*; the caller re-raises it.
+
+        The call went out; whether it took effect is not known, so the effect's status
+        is ``dispatched``. ``failed`` would say that the state is known, and an exception
+        (or a cancelled call) does not tell.
+        Only the exception's type is recorded: its message can hold input values.
+        A record that cannot be sealed is a warning, never an error in place of *exc*.
+        """
+        emit.update(
+            verdict="errored",
+            effect={"type": effect_type or action, "status": "dispatched"},
+            tool_output={"error": type(exc).__name__},
+        )
+        try:
+            self.emit_capsule(action, **emit)
+        except Exception as sealing_error:  # noqa: BLE001 - the tool's exception comes first
+            warn_not_sealed(action, sealing_error)
 
     def emit_capsule(
         self,

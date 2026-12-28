@@ -16,7 +16,7 @@ What this demo does, end to end, with no external service and no LLM key:
        run 1  get_price + get_stock in one turn
               → run planned/confirmed + two tool planned/confirmed pairs, each
                 chained to its OWN planned capsule
-       run 2  submit_order raises           → planned + failed (chained)
+       run 2  submit_order raises           → planned + dispatched (chained)
        run 3  a SECOND middleware denies the call in path with MiddlewareFailure
               → planned + blocked (chained) — a refusal that took effect,
                 recorded, and marked as somebody else's refusal
@@ -244,7 +244,7 @@ async def drive(ledger: pathlib.Path, anchor_url: str) -> None:
         [[("submit_order", {"po": "PO-7"}, "c3")], "That order failed."],
         [submit_order],
     ).run("submit PO-7")
-    print("run 2  submit_order raises                 -> planned+failed (chained)")
+    print("run 2  submit_order raises                 -> planned+dispatched (chained)")
 
     # -- run 3: another middleware denies fail-closed ------------------------
     class DenyOrders(FunctionMiddleware):

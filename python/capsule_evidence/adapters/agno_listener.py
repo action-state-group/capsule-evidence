@@ -15,7 +15,7 @@ with the same core/shell split and the same two-record chain:
 - before the tool runs → **planned** capsule (the commitment record)
 - after it returns     → **confirmed** capsule, ``confirms``-chained to the
   planned one (response digest auto-derived)
-- on exception         → ``verdict="errored"``, ``effect.status="failed"``,
+- on exception         → ``verdict="errored"``, ``effect.status="dispatched"``,
   chained — errors become evidence instead of being dropped
 
 Shape difference from the CrewAI/LangChain listeners
@@ -82,13 +82,14 @@ agno's hook calling convention.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
-import warnings
 from collections import OrderedDict
 from typing import Any, Callable
 
-from ._base import CapsuleEmitterBase
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, error_text
 
 __all__ = ["AgnoCapsuleListener", "AgnoListenerCore"]
 
@@ -141,6 +142,19 @@ def _model_from_agent(agent: Any) -> dict[str, str] | None:
     }
 
 
+def _calls_the_tool(call_next: Any) -> bool:
+    """Whether agno's continuation *call_next* is the tool itself, not another hook.
+
+    agno wraps the next step in a closure over ``inner_func``, which is one of its
+    ``execute_entrypoint`` functions when no hook is left. ``False`` when that is not seen.
+    """
+    try:
+        inner = dict(zip(call_next.__code__.co_freevars, call_next.__closure__ or ()))["inner_func"]
+        return inner.cell_contents.__name__ in ("execute_entrypoint", "execute_entrypoint_async")
+    except Exception:  # noqa: BLE001 - not agno's closure: say less, never more
+        return False
+
+
 class AgnoListenerCore(CapsuleEmitterBase):
     """Framework-free core of the Agno tool-hook listener.
 
@@ -153,7 +167,7 @@ class AgnoListenerCore(CapsuleEmitterBase):
 
     - before the call → ``effect.status="planned"``
     - clean return    → ``effect.status="confirmed"``, chained to the planned id
-    - exception       → ``verdict="errored"``, ``effect.status="failed"``, chained
+    - exception       → ``verdict="errored"``, ``effect.status="dispatched"``, chained
 
     Args:
         include_replay_marker: Stamp ``agno_replay_of`` on a confirmed capsule
@@ -185,11 +199,7 @@ class AgnoListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: Agno listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     def _remember(self, fingerprint: str | None, capsule_id: str | None) -> None:
@@ -241,24 +251,33 @@ class AgnoListenerCore(CapsuleEmitterBase):
         model: dict[str, str] | None = None,
         fingerprint: str | None = None,
         planned_dropped: bool = False,
+        unseen: bool = False,
     ) -> None:
         """Outcome record for a clean return, chained to the planned capsule.
+
+        ``unseen``: no result came back, and another hook may have skipped the tool.
 
         ``planned_dropped`` marks the record as a known orphan (the planned
         seal was attempted and failed) rather than letting ``chain: null``
         pass for an ordinary record — see :data:`UNCHAINED_REASON`.
         """
+        # A confirmed effect needs a response digest, from the output or the planned record.
+        bare = output is None and planned_id is None
         result = self._seal(
             action=tool_name,
             tool_output=output,
-            effect={"type": tool_name, "status": "confirmed"},
+            effect={"type": tool_name, "status": "dispatched" if unseen or bare else "confirmed"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime="agno",
             model=model,
-            extra_compute=self._outcome_compute(fingerprint, planned_dropped),
+            extra_compute={
+                **(self._outcome_compute(fingerprint, planned_dropped) or {}),
+                **({"agno_no_result": True} if unseen else {}),
+                **({"outcome_unconfirmable": True} if bare and not unseen else {}),
+            } or None,
         )
-        self._remember(fingerprint, None if result is None else result.capsule_id)
+        self._remember(fingerprint, None if result is None or unseen or bare else result.capsule_id)
 
     def seal_failed(
         self,
@@ -271,9 +290,9 @@ class AgnoListenerCore(CapsuleEmitterBase):
         """Outcome record for a raising tool — the error is evidence, not silence."""
         self._seal(
             action=tool_name,
-            tool_output=None if error is None else str(error),
+            tool_output=None if error is None else error_text(error),
             verdict="errored",
-            effect={"type": tool_name, "status": "failed"},
+            effect={"type": tool_name, "status": "dispatched"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime="agno",
@@ -306,7 +325,8 @@ class AgnoListenerCore(CapsuleEmitterBase):
         except Exception as exc:
             self.seal_failed(tool_name, exc, planned_id, model, dropped)
             raise
-        self.seal_confirmed(tool_name, result, planned_id, model, fingerprint, dropped)
+        unseen = result is None and not _calls_the_tool(call_next)
+        self.seal_confirmed(tool_name, result, planned_id, model, fingerprint, dropped, unseen)
         return result
 
     async def wrap_call_async(
@@ -323,10 +343,11 @@ class AgnoListenerCore(CapsuleEmitterBase):
         dropped = planned_id is None
         try:
             result = await call_next(**arguments)
-        except Exception as exc:
+        except (Exception, asyncio.CancelledError) as exc:
             self.seal_failed(tool_name, exc, planned_id, model, dropped)
             raise
-        self.seal_confirmed(tool_name, result, planned_id, model, fingerprint, dropped)
+        unseen = result is None and not _calls_the_tool(call_next)
+        self.seal_confirmed(tool_name, result, planned_id, model, fingerprint, dropped, unseen)
         return result
 
 

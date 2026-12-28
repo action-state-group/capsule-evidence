@@ -10,7 +10,7 @@ is covered by importorskip'd tests at the bottom that drive REAL agno
 Covered:
 - planned capsule before the call (effect.status="planned"), verifies
 - confirmed capsule after it, confirms-chained to the planned id, verifies
-- error → verdict="errored", effect.status="failed", chained (errors are evidence)
+- error → verdict="errored", effect.status="dispatched", chained (errors are evidence)
 - the continuation is called with the tool's arguments, once, and its value is
   the value the caller gets back
 - never-raise guarantee: a broken ledger warns and does not fail the tool call,
@@ -192,7 +192,7 @@ def test_tool_error_seals_failed_chained(tmp_path):
         core.wrap_call("submit_order", boom, ARGS)
     caps = _ledger(tmp_path)
     assert len(caps) == 2
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert verify(caps[1]).ok
@@ -440,7 +440,7 @@ def test_async_wrap_call_seals_failure(tmp_path):
     with pytest.raises(RuntimeError):
         asyncio.run(core.wrap_call_async("submit_order", aboom, ARGS))
     caps = _ledger(tmp_path)
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
 
 
@@ -573,7 +573,7 @@ def test_real_agno_tool_error_e2e(tmp_path):
     assert res.status == "failure"
     caps = _ledger(tmp_path)
     assert len(caps) == 2
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
 
@@ -665,3 +665,57 @@ def test_real_agno_agent_level_tool_hooks_accepts_the_hook(tmp_path):
     listener = _listener(tmp_path)
     agent = Agent(tool_hooks=[listener.hook])
     assert agent.tool_hooks == [listener.hook]
+
+
+@pytest.mark.parametrize("run_async", [False, True])
+@pytest.mark.parametrize("skips,last,expected", [
+    (False, True, "confirmed"), (True, False, "dispatched"), (False, False, "dispatched"),
+])
+def test_real_agno_no_result_is_confirmed_only_from_the_tool_itself(tmp_path, skips, last, expected, run_async):
+    """Another hook after the listener's may have skipped the tool; its None looks the same."""
+    pytest.importorskip("agno")
+    from agno.tools.function import FunctionCall
+
+    ran = []
+    listener = _listener(tmp_path)
+
+    def ping(x: str) -> None:
+        """Return nothing."""
+        ran.append(x)
+
+    def other(function_name, function_call, arguments):
+        return None if skips else function_call(**arguments)
+
+    async def other_async(function_name, function_call, arguments):
+        return None if skips else await function_call(**arguments)
+
+    function = _agno_function(ping, listener.async_hook if run_async else listener.hook)
+    if not last:
+        function.tool_hooks.append(other_async if run_async else other)
+    call = FunctionCall(function=function, arguments={"x": "1"})
+    asyncio.run(call.aexecute()) if run_async else call.execute()
+    outcome = _ledger(tmp_path)[-1]
+    assert ran == ([] if skips else ["1"])
+    assert outcome["effect"]["status"] == expected
+    notes = outcome["model_attestation"]["compute_attestation"]
+    assert notes.get("agno_no_result", False) is (expected == "dispatched")
+
+
+@pytest.mark.parametrize("run_async", [False, True])
+def test_real_agno_no_result_and_no_planned_record_is_still_recorded(tmp_path, monkeypatch, run_async):
+    pytest.importorskip("agno")
+    from agno.tools.function import FunctionCall
+
+    def ping(x: str) -> None:
+        """Return nothing."""
+
+    listener = _listener(tmp_path)
+    monkeypatch.setattr(listener.core, "seal_planned", lambda *a, **k: None)
+    hook = listener.async_hook if run_async else listener.hook
+    call = FunctionCall(function=_agno_function(ping, hook), arguments={"x": "1"})
+    asyncio.run(call.aexecute()) if run_async else call.execute()
+    [outcome] = _ledger(tmp_path)
+    notes = outcome["model_attestation"]["compute_attestation"]
+    assert outcome["effect"]["status"] == "dispatched"
+    assert notes["outcome_unconfirmable"] is True and "agno_no_result" not in notes
+    assert notes["unchained_reason"]

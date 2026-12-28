@@ -10,7 +10,7 @@ a REAL ``strands.Agent`` against a scripted no-network model.
 Covered:
 - planned capsule on BeforeToolCallEvent (effect.status="planned"), verifies
 - confirmed capsule on AfterToolCallEvent, confirms-chained to the planned id
-- error ToolResult and tool exception → verdict="errored", status="failed", chained
+- error ToolResult and tool exception → verdict="errored", status="dispatched", chained
 - hook cancellation (cancel_tool by some other layer) → verdict="blocked", chained
 - pairing is by toolUseId, so concurrent tool calls never cross-chain
 - the executor's retry loop → strands_attempt / strands_retry_of markers
@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import json
 import warnings
+from types import SimpleNamespace
 
 import pytest
 
@@ -175,10 +176,24 @@ def test_error_status_result_seals_failed_chained(tmp_path):
     core = _core(tmp_path)
     _run(core, result=_err_result())
     caps = _ledger(tmp_path)
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert verify(caps[1]).ok
+
+
+def test_a_tool_strands_does_not_know_leaves_the_planned_record_alone(tmp_path):
+    """Strands reports it with an exception and no selected tool: nothing ran."""
+    core = _core(tmp_path)
+    event = SimpleNamespace(
+        tool_use={"toolUseId": "t1", "name": "no_such_tool", "input": {}}, selected_tool=None,
+        agent=None, invocation_state={}, cancel_tool=False,
+    )
+    core.on_before_tool_call(event)
+    event.result, event.exception, event.cancel_message = _err_result(), Exception("Unknown tool"), None
+    core.on_after_tool_call(event)
+    assert [c["effect"]["status"] for c in _ledger(tmp_path)] == ["planned"]
+    assert not core._pending
 
 
 def test_exception_on_the_after_event_seals_failed_chained(tmp_path):
@@ -186,7 +201,7 @@ def test_exception_on_the_after_event_seals_failed_chained(tmp_path):
     core = _core(tmp_path)
     _run(core, result=_err_result(), exception=RuntimeError("order gateway down"))
     caps = _ledger(tmp_path)
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
 
@@ -219,7 +234,7 @@ def test_cancel_message_wins_over_the_error_result_it_produces(tmp_path):
     _run(core, result=_err_result(text="tool cancelled by user"), cancel_message="tool cancelled by user")
     caps = _ledger(tmp_path)
     assert caps[1]["disposition"]["verdict_class"] == "blocked"
-    assert caps[1]["effect"]["status"] != "failed"
+    assert caps[1]["effect"]["status"] == "planned"
 
 
 # ---------------------------------------------------------------------------
@@ -772,7 +787,7 @@ def test_real_agent_tool_error_e2e(tmp_path, strands_agent):
     agent("submit PO-7")
     caps = _ledger(tmp_path)
     assert len(caps) == 2
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
 

@@ -29,7 +29,7 @@ crew_kickoff_started/...           -          executed  -        OK
 fetch_supplier/...                 planned    executed  -        OK
 fetch_supplier/...                 confirmed  executed  yes      OK
 write_po/...                       planned    executed  -        OK
-write_po/...                       failed     errored   yes      OK
+write_po/...                       dispatched errored   yes      OK
 crew_kickoff_completed/...         -          executed  -        OK
 ---------------------------------------------------------------------------
 6 capsules, verify: ALL OK
@@ -49,7 +49,7 @@ That's the whole integration: instantiate before `kickoff()`; registration
 happens in the constructor via CrewAI's standard `BaseEventListener` mechanism.
 Every `ToolUsageStartedEvent` seals a *planned* capsule, every
 `ToolUsageFinishedEvent` seals a *confirmed* capsule chained to it, every
-`ToolUsageErrorEvent` seals an *errored/failed* capsule. Crew kickoff
+`ToolUsageErrorEvent` seals an *errored/dispatched* capsule. Crew kickoff
 lifecycle events seal as `fyi` (disable with `include_lifecycle=False`); LLM
 call events are off by default (`include_llm=True` to enable).
 

@@ -190,7 +190,7 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
         Runner.run(agent(turn(("submit_order", {"po": "PO-1"}, "e1")), [submit_order]), "order")
     )
     print("run 2  the tool raises, TracingProcessor")
-    print("       -> FAILED: span.error is authoritative, the error is evidence")
+    print("       -> DISPATCHED, errored: the call went out; whether it took effect is not known")
 
     # -- run 3: the same raising tool, observed by the hooks -----------------
     set_trace_processors([])

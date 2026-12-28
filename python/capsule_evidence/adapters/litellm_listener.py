@@ -39,7 +39,7 @@ Each event seals **two** capsules, chained:
 ===========================  ==============================================
 ``effect.status="planned"``    the request half — the chain parent
 ``effect.status="confirmed"``  the response half (``async_log_success_event``)
-``effect.status="failed"``     the exception half (``async_post_call_failure_hook``)
+``effect.status="dispatched"`` the exception half (``async_post_call_failure_hook``)
 ===========================  ==============================================
 
 Both are sealed inside one handler call, so the parent id is a local variable:
@@ -106,10 +106,10 @@ docs page.
 from __future__ import annotations
 
 import os
-import warnings
 from typing import Any
 
-from ._base import CapsuleEmitterBase
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, error_text
 
 __all__ = [
     "LiteLLMCapsuleListener",
@@ -312,11 +312,7 @@ class LiteLLMListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: LiteLLM listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     def _compute(self, **extra: Any) -> dict[str, Any]:
@@ -459,7 +455,7 @@ class LiteLLMListenerCore(CapsuleEmitterBase):
         original_exception: BaseException | None,
         traceback_str: str | None = None,
     ) -> None:
-        """Seal ``planned`` → ``failed`` for one failed call.
+        """Seal ``planned`` → ``dispatched`` for one failed call.
 
         ``request_data`` is the raw proxy request body — **not** redacted; see
         :data:`WITHHELD_REASON`.
@@ -484,9 +480,9 @@ class LiteLLMListenerCore(CapsuleEmitterBase):
 
         self._seal(
             action=f"litellm.{call_type}",
-            tool_output=None if original_exception is None else str(original_exception),
+            tool_output=None if original_exception is None else error_text(original_exception),
             verdict="errored",
-            effect={"type": "llm_call", "status": "failed"},
+            effect={"type": "llm_call", "status": "dispatched"},
             prior_capsule_id=parent_id,
             action_type="fyi",
             runtime="litellm",

@@ -21,8 +21,8 @@ an outside party a reference to check those ids against.
    calls that raised and the calls a hook cancelled.** `BeforeToolCallEvent`
    seals a `planned` record; `AfterToolCallEvent` chains the outcome to it: a
    clean `ToolResult` seals `confirmed`; an error result or a raise seals
-   `failed` (the outcome observed at the hook boundary, not the state of the
-   world); and when another hook set `cancel_tool` on the before-event, the
+   `errored` with effect `dispatched` (the call went out; whether it took effect
+   is not known); and when another hook set `cancel_tool` on the before-event, the
    record seals `blocked` with the effect left `planned` — the SDK does not
    invoke a cancelled tool, and this listener, which never sets `cancel_tool`,
    attests that the cancellation was someone else's. Pairing is by the SDK's
@@ -72,7 +72,7 @@ python examples/strands-listener/demo.py
 ```
 
 You'll watch it seal `planned → confirmed` for `get_price` and `get_stock`
-running concurrently, `planned → failed` for the `submit_order` that raises,
+running concurrently, `planned → dispatched` for the `submit_order` that raises,
 `planned → blocked` marked `cancelled-by-another-hook` for the order a second
 hook refused (the tool never ran), and two chained pairs for the retried
 `get_price` with the second marked `attempt-2-of` the first. Twelve records,
@@ -169,7 +169,8 @@ also register against a live agent with `agent.hooks.add_hook(listener)`.
 |---|---|
 | `BeforeToolCallEvent` | `effect.status="planned"` — the commitment record |
 | clean `ToolResult` | `effect.status="confirmed"`, `confirms`-chained to the planned capsule |
-| error result or tool exception | `verdict_class="errored"`, `effect.status="failed"`, chained — errors are evidence |
+| error result or tool exception | `verdict_class="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. Strands' MCP client writes an error result for a call it lost too, so the listener never writes `failed` |
+| a tool Strands does not know | no outcome: nothing ran, and the `planned` record stands alone |
 | cancelled by another hook | `verdict_class="blocked"`, effect stays `"planned"`, chained — refusals are evidence too |
 
 ## Observation only, and why that is a choice

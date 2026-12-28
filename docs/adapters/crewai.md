@@ -18,8 +18,10 @@ can.
 1. **The attempt and its outcome are both in the record — including the ones that
    didn't go through.** Each tool call seals a `planned` record on
    `ToolUsageStartedEvent`; the outcome chains to it. If a guard *raises* to block a
-   call, CrewAI fires `ToolUsageErrorEvent` and it seals a `failed` record
-   (*"proposed, did not happen"*). If a guard instead *returns* a denial,
+   call, CrewAI fires `ToolUsageErrorEvent` and it seals an `errored` record with
+   effect `dispatched`, as for a tool that raised: the event does not tell the two
+   apart, so the record says that the call went out and that whether it took effect
+   is not known. If a guard instead *returns* a denial,
    `ToolUsageFinishedEvent` fires and it seals `confirmed` with the denial in the
    recorded output. Either way the decision is in the record, not just your logs.
 2. **Each record is addressed by the digest of its own canonical content, and
@@ -53,7 +55,7 @@ pip install "capsule-evidence[crewai]"
 python examples/crewai-listener/demo.py
 ```
 
-You'll see the sealed capsules (`planned → confirmed` and `planned → failed`, chained)
+You'll see the sealed capsules (`planned → confirmed` and `planned → dispatched`, chained)
 and each record `verify: OK`. The demo seals to a throwaway ledger and checks it for
 you; wiring the listener into a real crew (register once before `crew.kickoff()`) is in
 the reference below.
@@ -85,6 +87,12 @@ not personal data.
   seals calls that go through CrewAI's tool bus; a direct MCP-client call or a raw HTTP
   request an agent makes on the side is never sealed. Closing that is a separate
   consistency check against an independent log.
+- **A wrapped tool that raises, or an async one that is cancelled, is recorded as `errored`,
+  with effect `dispatched`.** The call went out; whether it took effect is not known. The output is the exception's type only, since its
+  message can hold input values, and the caller gets the same exception. The adapter sees an exception and no report of the
+  tool's own, so it never writes `failed`. A call whose arguments do not fit the tool
+  never reaches it and leaves no record. When the record cannot be sealed, you get a warning
+  and the tool's own exception.
 - **The input is recorded as it was before the tool ran.** For the tool wrapper,
   the adapter copies dicts, lists, tuples and
   Pydantic models before the call, so a tool that changes one in place does not change the
@@ -136,7 +144,7 @@ Requires `pip install "capsule-evidence[crewai]"`. What seals:
 |---|---|
 | `ToolUsageStartedEvent` | `effect.status="planned"` (the commitment record) |
 | `ToolUsageFinishedEvent` | `effect.status="confirmed"`, chained to the planned capsule (`chain.relation="confirms"`) |
-| `ToolUsageErrorEvent` | `verdict="errored"`, `effect.status="failed"`, chained |
+| `ToolUsageErrorEvent` | `verdict="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. The event has only an error, so the listener never writes `failed` |
 | `CrewKickoffStarted/Completed/FailedEvent` | `fyi` capsules (`include_lifecycle=False` to disable) |
 | LLM call events | off by default (`include_llm=True` to enable) |
 
@@ -211,7 +219,8 @@ unwrapped if you don't need them on the record.
 
 ## Notes
 
-- **No effect block by default.** Wrapped tools seal capsules with no `effect` key;
+- **No effect block by default.** Wrapped tools seal capsules with no `effect` key, except
+  for a call that raised;
   the *dispatched → confirmed* chain requires an explicit `seal(..., confirms=...)` call. This adapter
   records the action; effect-chain coverage is the boundary/gate layer above it.
 - Input/output are digest-committed automatically.

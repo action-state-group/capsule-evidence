@@ -436,8 +436,37 @@ def test_ledger_view_shows_a_refusal_beside_what_became_of_the_action(tmp_path, 
     emitter.emit_capsule("send", verdict="errored", effect={"type": "send", "status": "failed"})
     capsys.readouterr()
     main(["ledger", "view", str(ledger)])
-    allowed, stopped, refused, failed = capsys.readouterr().out.strip().splitlines()[-4:]
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert lines[-1] == "dispatched_unconfirmed: the call went out; whether it took effect is not known."
+    allowed, stopped, refused, failed = lines[-6:-2]
     assert "blocked" in stopped and "pay:" in stopped and "executed" not in stopped and stopped.startswith("⊛")
     assert "executed, policy refused  ship:dispatched_unconfirmed" in refused and refused.startswith("⊛")
     assert "refused" not in allowed and not allowed.startswith("⊛")
     assert "send:failed" in failed and "rejected" not in failed
+
+
+def test_view_points_to_a_later_record_and_scopes_the_general_line(tmp_path, capsys):
+    from capsule_evidence.adapters._base import CapsuleEmitterBase
+    from capsule_evidence.cli import main
+
+    ledger = tmp_path / "ledger.jsonl"
+
+    def seal(developer, status, verdict="executed", **notes):
+        e = CapsuleEmitterBase(operator="acme", developer=developer, ledger=ledger, anchor=False)
+        return e.emit_capsule("pay", verdict=verdict, effect={"type": "pay", "status": status},
+                              extra_compute=notes).capsule_id[:14]
+
+    first = seal("a@v1", "dispatched", openai_span_no_output=True, openai_tool_call_id="c1")
+    seal("b@v1", "planned", "blocked", openai_tool_call_id="c1")  # another agent's call
+    second = seal("b@v1", "dispatched", openai_span_no_output=True, openai_tool_call_id="c2")
+    later = seal("b@v1", "planned", "blocked", openai_tool_call_id="c2")
+    seal("a@v1", "dispatched", "errored")
+    capsys.readouterr()
+    main(["ledger", "view", str(ledger)])
+    lines = [x for x in capsys.readouterr().out.splitlines() if x][-3:]
+    cannot = "the listener cannot tell whether the call went out."
+    assert lines == [
+        f"{first}: {cannot}",
+        f"{second}: {cannot} A later record with the same call id, {later}, says blocked, pending.",
+        "dispatched_unconfirmed in the other rows: the call went out; whether it took effect is not known.",
+    ]

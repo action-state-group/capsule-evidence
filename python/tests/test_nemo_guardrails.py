@@ -238,7 +238,7 @@ def test_failed_rail_is_errored_not_blocked(ledger):
     core(ledger).record_rail(rail)
     (row,) = rows(ledger)
     assert verdict(row) == "errored"
-    assert status(row) == "failed"
+    assert status(row) == "dispatched"
     assert compute(row)["nemo_rail_failed"] is True
 
 

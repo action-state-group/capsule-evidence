@@ -155,6 +155,13 @@ recovered by enumeration.
 - **Only Python-defined tools carry the decorator.** Tools sourced from MCP or
   OpenAPI get no `fyi` record from this adapter; the `before_tool_call` hook is
   the seam that sees them — see [Limitations](#limitations).
+- **A tool that raises is recorded as `errored`, with effect `dispatched`.** The call went
+  out; whether it took effect is not known. The output is the exception's type only, since its
+  message can hold input values, and the caller gets the same exception. A cancelled async
+  call is recorded the same way. The adapter sees an exception and no report of the
+  tool's own, so it never writes `failed`. A call whose arguments do not fit the tool
+  never reaches it and leaves no record. When the record cannot be sealed, you get a warning
+  and the tool's own exception.
 - **The input is recorded as it was before the tool ran.** For a decorated tool
   the adapter copies dicts, lists, tuples and
   Pydantic models before the call, so a tool that changes one in place does not change the

@@ -210,7 +210,11 @@ def _warn(message: str) -> None:
 
 def warn_not_sealed(action: str, exc: Exception) -> None:
     """Say that a call's record could not be sealed, without raising."""
-    _warn(f"capsule-evidence: failed to seal capsule for '{action}': {exc}")
+    try:
+        reason = str(exc)
+    except Exception:  # noqa: BLE001 - its text is no reason to lose the tool's own exception
+        reason = type(exc).__name__
+    _warn(f"capsule-evidence: failed to seal capsule for '{action}': {reason}")
 
 
 def _warn_ran_unstated() -> None:

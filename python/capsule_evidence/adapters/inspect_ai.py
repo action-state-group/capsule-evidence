@@ -157,7 +157,7 @@ class InspectAIListenerCore(CapsuleEmitterBase):
         tool_output: dict[str, Any] | None
         if failed:
             tool_output = {"error": error}
-            status = "failed"
+            status = "dispatched"
         elif response is not None:
             tool_output = response
             status = "confirmed"
@@ -204,14 +204,15 @@ class InspectAIListenerCore(CapsuleEmitterBase):
         Same absence discipline as :meth:`seal_model_call`: ``result is
         None`` with no ``error`` seals ``"planned"`` (nothing confirmed
         yet) rather than fabricating a ``tool_output``; an ``error`` seals
-        ``"failed"`` with the error message as the digested content, never a
+        ``"dispatched"`` (Inspect gives an error text, which does not tell
+        whether the call took effect) with the error message as the digested content, never a
         made-up success result.
         """
         failed = bool(error)
         tool_output: dict[str, Any] | None
         if failed:
             tool_output = {"error": error}
-            status = "failed"
+            status = "dispatched"
         elif result is not None:
             tool_output = {"result": result}
             status = "confirmed"
@@ -270,7 +271,7 @@ class InspectAIListenerCore(CapsuleEmitterBase):
             if scores:
                 tool_output["scores"] = scores
         tool_output = tool_output or None
-        status = "failed" if failed else ("confirmed" if tool_output else "planned")
+        status = "dispatched" if failed else ("confirmed" if tool_output else "planned")
 
         return self.emit_capsule(
             action="inspect_eval_sample_result",

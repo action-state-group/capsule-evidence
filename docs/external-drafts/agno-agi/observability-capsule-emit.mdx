@@ -79,7 +79,7 @@ The demo drives real Agno tool calls, then ends with an offline `verify()` over 
 |---|---|
 | tool name | which tool call this capsule chain records |
 | `agent_input_digest` / `agent_output_digest` | SHA-256 commitments — raw content never leaves your environment |
-| `effect.status` | `planned` before the tool runs, `confirmed` on clean return, `failed` on exception |
+| `effect.status` | `planned` before the tool runs, `confirmed` on clean return, `dispatched` on exception (the call went out; whether it took effect is not known) |
 | `confirms` chain | the outcome capsule cites the planned capsule by content address (`prior_capsule_id`) |
 | `verdict_class` | `errored` when the tool raised — errors are recorded as evidence, not dropped |
 | anchor submission | digest-only registration submitted asynchronously to a SCITT transparency log (optional, on by default); default status is `submitted` — a confirmed receipt requires blocking with `anchor_wait` |

@@ -22,7 +22,8 @@ an outside party a reference to check those ids against.
    call, and the record says so.** On the proxy's success path
    (`async_log_success_event`) the listener seals a `planned` record for the
    request and chains `confirmed` to it; on the proxy's failure path
-   (`async_post_call_failure_hook`) it chains `failed`, with the prompt
+   (`async_post_call_failure_hook`) it chains `errored` with effect
+   `dispatched` (the call went out; whether it took effect is not known), with the prompt
    withheld and the reason stamped. LiteLLM, as of the pinned release, dispatches no observation-only pre-call
    hook, so the request record is *derived from the completed call's log
    record, not witnessed before execution* — every capsule stamps
@@ -73,7 +74,7 @@ python examples/litellm-listener/demo.py
 
 You'll watch it seal `planned → confirmed` for a plain completion; `planned →
 confirmed` for a call behind a redaction callback, where the digest commits to
-the *redacted* prompt; and `planned → failed` for an upstream 503, driven directly into the
+the *redacted* prompt; and `planned → dispatched` for an upstream 503, driven directly into the
 proxy's failure hook (the demo calls `async_post_call_failure_hook` itself),
 with the prompt withheld and the hook returning `None`, never rewriting the
 client's error. Six records, every one `VALID` under the offline composed check (digest recompute and producer signature), then a `capsule-evidence evidence` render — and no prompt text ever
@@ -180,7 +181,7 @@ litellm --config config.yaml
 |---|---|
 | the request | `effect.status="planned"` — the chain parent |
 | the response (`async_log_success_event`) | `effect.status="confirmed"`, `confirms`-chained |
-| an upstream failure (`async_post_call_failure_hook`) | `verdict="errored"`, `effect.status="failed"`, chained |
+| an upstream failure (`async_post_call_failure_hook`) | `verdict="errored"`, `effect.status="dispatched"`, chained — the call went out; whether it took effect is not known. The hook has only an exception, so the adapter never writes `failed`; a request that the proxy itself refused looks the same |
 
 In plain Python (no proxy), append an instance to `litellm.callbacks`:
 
@@ -361,7 +362,7 @@ effect status `dispatched` instead of `confirmed`, and `compute_attestation`
 carries `client_disconnected: true` and `response_completeness: partial`, both
 inside the digest. A genuine post-first-token upstream failure is different —
 litellm routes that one to `async_post_call_failure_hook`, and it seals
-`failed` like any other failure.
+`errored` with effect `dispatched` like any other failure.
 
 One trust boundary to know, and it is stronger than it may look. **Behind the
 proxy the stamp is server-set only.** litellm carries `client_disconnected` in
