@@ -16,6 +16,8 @@ from capsule_evidence import answer, answering_public_key
 IN = HOME / "in"
 OUT = HOME / "out"
 WAIT = HOME / "pending"
+# Read by the pasted edit, which has no ONE_ACTION_HOME outside the setup shell.
+WAITING = Path.home() / ".one-action-waiting"
 for folder in (IN, OUT):
     folder.mkdir(mode=0o700, exist_ok=True)
 

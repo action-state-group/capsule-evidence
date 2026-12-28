@@ -77,10 +77,12 @@ def report():
 
 MANUAL = """Paste these into the handler that does the action, with your own variable names. Keep this import after sign-in and before any action:
 
-import os
+import os, pathlib
 if os.getenv("ONE_ACTION_HOME"):
     from exchange import for_owner
     if (note := for_owner(account)) is None: return "Answer only. No action taken."
+elif any(pathlib.Path.home().glob(".one-action-waiting/*")):
+    return "Not run: an exchange is waiting. Use the setup shell, or delete ~/.one-action-waiting."
 
 
 After success before returning:

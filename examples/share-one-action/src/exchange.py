@@ -21,7 +21,7 @@ if __name__ == "__main__" and sys.argv[1:2] == ["answer"]:
         sys.exit(f"{reason} Not answered: do not run your test in its place.")
     sys.exit(0)
 
-from action_mail import IN, OUT, WAIT, ask, check, offer, only, reply  # noqa: E402
+from action_mail import IN, OUT, WAIT, WAITING, ask, check, offer, only, reply  # noqa: E402
 from one_action import GOOD, HOME, PICK, observe, read, require  # noqa: E402
 
 PEER = HOME / "peer"
@@ -114,6 +114,8 @@ def local_start():
     from action_setup import snapshot
 
     snapshot()
+    WAITING.mkdir(parents=True, exist_ok=True)
+    (WAITING / HOME.name).write_text(str(HOME))
     WAIT.touch()
     print(
         "ANSWER ONLY. Never repeat a payment, send or real action. Use python -m exchange answer for the separate signed-in route."
@@ -141,6 +143,7 @@ def finish_check():
     check()
     (IN / "requests.json").rename(HOME / "handled.json")
     WAIT.unlink(missing_ok=True)
+    (WAITING / HOME.name).unlink(missing_ok=True)
     print("Answer route closed.")
 
 
