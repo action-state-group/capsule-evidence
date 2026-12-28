@@ -1,0 +1,121 @@
+{
+ "adapters/dapr/aacexport": {
+  "nountypedmap": 4,
+  "safetyassert": 1
+ },
+ "capsulectl/bundlecheck": {
+  "nountypedmap": 6
+ },
+ "capsulectl/cli": {
+  "noadhoctypeswitch": 9,
+  "noanyreturn": 19,
+  "noerrorassert": 3,
+  "nomonkeypatch": 94,
+  "noreflect": 2,
+  "nountypedmap": 531,
+  "safetyassert": 689
+ },
+ "capsulectl/internal/bundlecore": {
+  "noanyreturn": 1,
+  "noreflect": 1,
+  "nountypedmap": 45,
+  "safetyassert": 4
+ },
+ "go": {
+  "noadhoctypeswitch": 3,
+  "noanyreturn": 16,
+  "noreflect": 1,
+  "nountypedmap": 18,
+  "safetyassert": 55
+ },
+ "go/artifact": {
+  "nountypedmap": 4
+ },
+ "go/artifact/artifacttest": {
+  "nountypedmap": 3,
+  "safetyassert": 5
+ },
+ "go/artifact/internal/index": {
+  "noadhoctypeswitch": 1
+ },
+ "go/artifact/internal/interlock": {
+  "safetyassert": 1
+ },
+ "go/cmd/capsule-adapt": {
+  "nomonkeypatch": 1
+ },
+ "go/httpsig": {
+  "noadhoctypeswitch": 2,
+  "noanyreturn": 2,
+  "safetyassert": 10
+ },
+ "go/otelcollector/capsuleexporter": {
+  "noadhoctypeswitch": 1,
+  "noanyreturn": 5,
+  "nountypedmap": 21,
+  "safetyassert": 40
+ },
+ "go/otelcollector/cmd/capsule-verify-records": {
+  "noadhoctypeswitch": 1,
+  "safetyassert": 3
+ },
+ "go/store": {
+  "noadhoctypeswitch": 13,
+  "noanyreturn": 13,
+  "noerrorassert": 1,
+  "nomonkeypatch": 6,
+  "nountypedmap": 266,
+  "safetyassert": 252
+ },
+ "go/store/adapter/acp": {
+  "noerrorassert": 1,
+  "nountypedmap": 1
+ },
+ "go/store/adapter/internal/ijson": {
+  "noadhoctypeswitch": 1,
+  "noanyreturn": 2
+ },
+ "go/store/adapter/ucp": {
+  "noadhoctypeswitch": 1,
+  "noanyreturn": 4,
+  "noerrorassert": 1,
+  "nountypedmap": 161,
+  "safetyassert": 269
+ },
+ "go/store/adapter/x402": {
+  "noerrorassert": 1,
+  "nountypedmap": 14,
+  "safetyassert": 10
+ },
+ "go/store/internal/shelfscript": {
+  "noanyreturn": 14,
+  "nountypedmap": 3,
+  "safetyassert": 6
+ },
+ "go/store/interop/bench": {
+  "nountypedmap": 2
+ },
+ "go/store/proofs": {
+  "nountypedmap": 27,
+  "safetyassert": 14
+ },
+ "go/vectors/evidenceplan": {
+  "noanyreturn": 1
+ },
+ "go/vectors/inferencehistory": {
+  "noanyreturn": 2,
+  "nountypedmap": 9,
+  "safetyassert": 6
+ },
+ "go/vectors/personalhistorybasic": {
+  "noadhoctypeswitch": 1,
+  "noanyreturn": 2,
+  "nountypedmap": 20,
+  "safetyassert": 9
+ },
+ "go/vectors/personalhistoryoutcome": {
+  "noanyreturn": 2,
+  "nountypedmap": 23,
+  "safetyassert": 7
+ }
+}
