@@ -1170,6 +1170,12 @@ def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
     assert "needs a UTF-8 database" in note and "secret" not in note
 
 
+@pytest.mark.parametrize("url", ["postgres://u:p@h1,h2/db", "postgres:///db?host=h1%2Ch2"])
+def test_one_of_several_servers_names_no_encoding(monkeypatch, url):
+    fake_psycopg(monkeypatch, value="SQL_ASCII")
+    assert sql_ledger._postgres_diagnosis(url, "a") == ("", False)
+
+
 @pytest.mark.parametrize("value", ["UTF8", b"UTF8"])
 def test_a_utf8_database_adds_nothing(monkeypatch, value):
     fake_psycopg(monkeypatch, value=value)
@@ -1203,7 +1209,7 @@ def test_a_failed_open_asks_once_and_never_judges_one_of_several_servers(monkeyp
     several = f"postgres://postgres@{POSTGRES},{POSTGRES}/capsule_storage_test"
     with pytest.raises(sql_ledger.OpenError, match="CorruptError$"):
         SqlLedger.open(several, name, create=False)
-    assert probes == [POSTGRES_URL, several]
+    assert probes == [POSTGRES_URL]
 
 
 @needs_postgres

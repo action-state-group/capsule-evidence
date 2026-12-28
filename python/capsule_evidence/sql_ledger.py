@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
+from urllib.parse import unquote
 
 from cll.checkpoint import (
     MemoryNodeStore,
@@ -217,8 +218,12 @@ def _postgres_diagnosis(url: str, name: str | None = None) -> tuple[str, bool]:
     so one short-lived connection to the same URL asks both. It names the
     encoding only when the database reports one other than UTF8, and then says
     nothing of the ledger: creating it would fail for the encoding. It says
-    nothing at all (the open's own error stands) when it cannot ask. The ledger
-    stores UTF-8 text, and a ``SQL_ASCII`` database hands text back as bytes."""
+    nothing at all (the open's own error stands) when it cannot ask, or when the
+    URL names several hosts, since the probe can reach another server than the
+    open did. The ledger stores UTF-8 text, and a ``SQL_ASCII`` database hands
+    text back as bytes."""
+    if "," in unquote(url.rpartition("@")[2]) or "," in os.environ.get("PGHOST", ""):
+        return "", False
     try:
         import psycopg
 
@@ -232,7 +237,7 @@ def _postgres_diagnosis(url: str, name: str | None = None) -> tuple[str, bool]:
                     f"; the database reports the encoding {encoding}, and the ledger needs a UTF-8 database "
                     "(create one with CREATE DATABASE ... ENCODING 'UTF8' TEMPLATE template0)"
                 ), False
-            if name is None or _several_hosts(url):
+            if name is None:
                 return "", False
 
             def rows(query: str, arguments: tuple) -> Any:
@@ -243,14 +248,6 @@ def _postgres_diagnosis(url: str, name: str | None = None) -> tuple[str, bool]:
             return "", _holds_nothing(rows, {row[0] for row in found}, name)
     except Exception:  # the probe is a courtesy; never hide the open's own error
         return "", False
-
-
-def _several_hosts(url: str) -> bool:
-    """Whether the probe can reach another server than the failed open did."""
-    from psycopg.conninfo import conninfo_to_dict
-
-    options = conninfo_to_dict(url)
-    return any("," in str(value or "") for value in (options.get("host"), options.get("hostaddr"), os.environ.get("PGHOST")))
 
 
 _LOG_TABLES = ("cll_meta", "cll_entries", "cll_nodes", "cll_witnesses")
