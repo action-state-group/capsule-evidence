@@ -43,26 +43,27 @@ func addCheckVerb(root *cobra.Command, plugins []pluginInfo) {
 	if len(declaring) == 0 {
 		return
 	}
-	info := declaring[0]
-	cmd := pluginCommand(info)
-	cmd.Use, cmd.GroupID = groupCheck, groupCheck
-	cmd.Short = "Check before you act (the " + info.Name + " plugin answers)"
-	cmd.RunE = func(c *cobra.Command, args []string) error {
-		return execPlugin(c, info, append([]string{groupCheck}, args...))
-	}
+	var cmd *cobra.Command
 	if len(declaring) > 1 {
 		var names, direct []string
 		for _, p := range declaring {
 			names = append(names, p.Name)
 			direct = append(direct, "`capsulectl "+p.Name+" check`")
 		}
-		cmd.Short = "Check before you act"
-		cmd.RunE = func(*cobra.Command, []string) error {
+		// Not a plugin's command: neither plugin's declarations apply to it.
+		cmd = &cobra.Command{Use: groupCheck, Short: "Check before you act", DisableFlagParsing: true, RunE: func(*cobra.Command, []string) error {
 			return InputError("more than one plugin declares check: " + strings.Join(names, ", ") + "; run one directly, " + strings.Join(direct, " or ") + ", or remove all but one with `capsulectl plugin remove NAME`")
-		}
+		}}
 	} else {
+		info := declaring[0]
+		cmd = pluginCommand(info)
+		cmd.Use, cmd.Short = groupCheck, "Check before you act (the "+info.Name+" plugin answers)"
+		cmd.RunE = func(c *cobra.Command, args []string) error {
+			return execPlugin(c, info, append([]string{groupCheck}, args...))
+		}
 		cmd.Annotations[checkVerb] = info.Name
 	}
+	cmd.GroupID = groupCheck
 	root.AddCommand(cmd)
 }
 

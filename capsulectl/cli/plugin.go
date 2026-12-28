@@ -605,8 +605,14 @@ func exactVerbs(raw []byte) (json.RawMessage, error) {
 	if value == nil {
 		return nil, nil
 	}
-	var verbs []string
-	if ambiguous || json.Unmarshal(value, &verbs) != nil {
+	// Each element is checked as written: decoding into []string would take
+	// null, for the array or an element, as empty.
+	var verbs []json.RawMessage
+	invalid := ambiguous || !bytes.HasPrefix(value, []byte("[")) || json.Unmarshal(value, &verbs) != nil
+	for _, v := range verbs {
+		invalid = invalid || !bytes.HasPrefix(v, []byte(`"`))
+	}
+	if invalid {
 		return nil, errors.New(`cli-plugin-metadata "verbs" must be given once, as an array of strings`)
 	}
 	return value, nil
@@ -1015,6 +1021,7 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) []pluginInfo {
 	for _, c := range root.Commands() {
 		reserved[c.Name()] = true
 	}
+	var added []pluginInfo
 	plugins, refused := discoverSelected(sel)
 	if !sel.all && len(sel.names) > 0 && len(plugins) == 0 && len(refused) == 0 {
 		// The word names no launcher (a typo, or a hidden cobra command such as
@@ -1032,6 +1039,7 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) []pluginInfo {
 		}
 		root.AddCommand(cmd)
 		reserved[cmd.Name()] = true
+		added = append(added, info)
 	}
 	// A refused launcher still answers its name, with why and the fix, when
 	// the name is one an accepted plugin could have: whoever could write the
@@ -1045,7 +1053,7 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) []pluginInfo {
 		root.AddCommand(refusedPluginPlaceholder(name, refused))
 		reserved[name] = true
 	}
-	return plugins
+	return added
 }
 
 // selectPlugins is the launchers a command line needs at tree-build time,

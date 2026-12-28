@@ -199,7 +199,7 @@ func TestALauncherCalledCheckKeepsTheWord(t *testing.T) {
 func TestAnUnclearVerbsDeclarationRefusesTheHandshake(t *testing.T) {
 	for _, verbs := range []string{
 		`"verbs":["check"],"verbs":[],`, `"Verbs":["check"],`, `"verbs":"check",`,
-		`"verbs":[1],`,
+		`"verbs":[1],`, `"verbs":null,`, `"verbs":["check",null],`,
 	} {
 		root := pluginRoot(t)
 		path := writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", verbs), 0o755)
@@ -217,4 +217,23 @@ func TestAnUnknownVerbIsIgnored(t *testing.T) {
 	assert.NotContains(t, out, "gate")
 	_, err = pluginMetadata(root+"/capsulectl-gate", "gate")
 	require.NoError(t, err)
+}
+
+// A launcher that gets no command cannot claim the verb.
+func TestAnUnregisteredLauncherDeclaresNothing(t *testing.T) {
+	root := pluginRoot(t)
+	writeLauncher(t, root, "capsulectl-verify", declaringPlugin("verify", `"verbs":["check"],`), 0o755)
+	out, err := invoke(t, "", "--help")
+	require.NoError(t, err)
+	assert.NotRegexp(t, `\bcheck\b`, out)
+}
+
+// Two declarations are refused as that, on a ledger profile too.
+func TestTwoDeclarationsAreRefusedOnALedgerProfile(t *testing.T) {
+	root := pluginRoot(t)
+	writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", `"verbs":["check"],"ledger_offline":true,`), 0o755)
+	writeLauncher(t, root, "capsulectl-other", declaringPlugin("other", `"verbs":["check"],`), 0o755)
+	cmd, _, err := NewCommandFor([]string{"check"}).Find([]string{"check"})
+	require.NoError(t, err)
+	assert.Empty(t, cmd.Annotations[pluginAnnotation])
 }
