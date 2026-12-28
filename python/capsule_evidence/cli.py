@@ -527,8 +527,8 @@ def _build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="KEY.pem",
-        help="a producer public key (PEM), needed by --check to verify an ML-DSA signature; repeat for "
-        "several. It only resolves the signature",
+        help="a producer public key (PEM) for an ML-DSA signature: --check verifies with it, and a "
+        "bundle made from capsule files carries it; repeat for several. It only resolves the signature",
     )
     permalink_p.add_argument(
         "capsule_files",
@@ -1701,12 +1701,15 @@ def _permalink_capsule_files(args: argparse.Namespace) -> tuple[dict, str] | Non
         print(f"permalink: {exc}", file=sys.stderr)
         return None
 
+    from .keys import cose_keys
+
+    try:
+        keys = _public_keys(args)
+    except (OSError, ValueError) as exc:
+        print(f"permalink: --public-key-file: {exc}", file=sys.stderr)
+        return None
+
     if args.check:
-        try:
-            keys = _public_keys(args)
-        except (OSError, ValueError) as exc:
-            print(f"permalink: --public-key-file: {exc}", file=sys.stderr)
-            return None
         results = check_capsules(capsules, keys=keys)
         failures = [(c, r) for c, r in zip(capsules, results) if not r.ok]
         if failures:
@@ -1752,13 +1755,38 @@ def _permalink_capsule_files(args: argparse.Namespace) -> tuple[dict, str] | Non
             root=capsules[-1].get("capsule_id"),
             closure_depth=len(capsules),
             disclosures=disclosures,
+            **({"candidate_keys": cose_keys(keys)} if cose_keys(keys) else {}),
         )
     except BundleBuildError as exc:
         print(f"permalink: {exc}", file=sys.stderr)
         return None
+    _say_unkeyed_records(bundle, keys)
     if args.bundle_out:
         Path(args.bundle_out).write_bytes(jcs(bundle))
     return bundle, summarize(capsules)
+
+
+def _say_unkeyed_records(bundle: dict, keys: list) -> None:
+    """One line when the bundle does not carry the key a record's signature
+    needs, so the file alone cannot check it."""
+    from agent_action_capsule.bundle import verify_bundle
+
+    from .keys import thumbprints
+
+    signatures = verify_bundle(bundle, strict=True).signatures
+    findings = signatures.findings if signatures else ()
+    unchecked = {f.partition(":")[2] for f in findings if f.startswith("producer_signature_unchecked:")}
+    # A record whose key was given is unchecked for another reason (no ML-DSA here).
+    given = {name for key in keys for name in thumbprints(key)}
+    unkeyed = sum(
+        r.get("capsule_id") in unchecked and r.get("key_id") not in given for r in bundle.get("records") or []
+    )
+    if unkeyed:
+        print(
+            f"permalink: note: no public key in this bundle for {unkeyed} record(s), so their "
+            "signature cannot be checked from it; pass the signer's key with --public-key-file KEY.pem",
+            file=sys.stderr,
+        )
 
 
 def _cmd_permalink(args: argparse.Namespace) -> int:
