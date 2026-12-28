@@ -6,6 +6,16 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## capsulectl 0.1.33 — 2026-12-28
+
+For a user of capsulectl 0.1.32: at a terminal, commands now print a few plain lines, with the next command where there is one. What a program reads is unchanged.
+
+### Changed (capsulectl): a terminal gets plain lines, a program gets JSON (#1503)
+
+- Captured output (a pipe, `$( )`, a file) is the same JSON as before, byte for byte, and exit codes are the same.
+- A program that runs commands inside a terminal gets the JSON, errors included, with `--result-json` or `CAPSULECTL_JSON=1`. The shipped skill and scripts set it.
+- A plugin prints plain lines once it is built against capsulectl 0.1.33; until then it prints what it printed before. A plugin registers its own lines with `cli.PlainForm`.
+
 ## capsulectl 0.1.32 — 2026-12-28
 
 For a user of capsulectl 0.1.31: the guided set-up now ends with the lines that make a first record and verify it, `verify --profile` checks the log it makes, and an existing PEM key can be used where it is. **This release also takes the new record and log libraries: some records that passed before now fail** (below).
