@@ -121,7 +121,7 @@ def test_real_run_processor_detects_a_failing_tool(tmp_path, _clean_processors):
     agent = _agent()(_script(("boom", {"x": "a"}, "e1")))
     _real_run(agent)
     cap = _ledger(tmp_path)[1]
-    assert cap["effect"]["status"] == "failed"
+    assert cap["effect"]["status"] == "dispatched"
     assert cap["disposition"]["verdict_class"] == "errored"
 
 
@@ -277,3 +277,140 @@ def test_real_run_every_capsule_verifies(tmp_path, _clean_processors):
     assert caps
     for cap in caps:
         assert verify(cap).ok, verify(cap).errors
+
+
+# ---------------------------------------------------------------------------
+# Calls that did not run, and calls that returned nothing
+# ---------------------------------------------------------------------------
+
+_ran: list = []
+
+
+@agents.function_tool(needs_approval=True)
+def pay(x: str) -> str:
+    _ran.append(x)
+    return "paid"
+
+
+@agents.function_tool
+def nothing(x: str) -> None:
+    _ran.append(x)
+
+
+@agents.tool_input_guardrail
+def too_much(data):
+    return agents.ToolGuardrailFunctionOutput.reject_content("too much")
+
+
+@agents.tool_input_guardrail
+def stop_run(data):
+    return agents.ToolGuardrailFunctionOutput.raise_exception()
+
+
+@agents.function_tool(tool_input_guardrails=[too_much])
+def ruled(x: str) -> str:
+    _ran.append(x)
+    return "ran"
+
+
+@agents.function_tool(tool_input_guardrails=[stop_run])
+def tripped(x: str) -> str:
+    _ran.append(x)
+    return "ran"
+
+
+def _since(callback):
+    """Skip where the installed SDK does not have this processor callback."""
+    from agents.tracing import TracingProcessor
+
+    return pytest.mark.skipif(not hasattr(TracingProcessor, callback), reason=f"SDK without {callback}")
+
+
+def _outcomes(tmp_path, tool, *, answer=None, sensitive=True):
+    """Run one call of *tool*, answer its approval, return its outcome records."""
+    from agents import RunConfig, Runner
+    from agents.tracing import set_trace_processors
+
+    _ran.clear()
+    set_trace_processors([_processor(tmp_path)])
+    agent = _agent([pay, nothing, ruled, tripped])(_script((tool, {"x": "1"}, "c1")))
+    config = RunConfig(trace_include_sensitive_data=sensitive)
+    try:
+        result = asyncio.run(Runner.run(agent, "go", run_config=config))
+        if answer:
+            state = result.to_state()
+            getattr(state, answer)(result.interruptions[0])
+            asyncio.run(Runner.run(agent, state, run_config=config))
+    except agents.ToolInputGuardrailTripwireTriggered:
+        pass
+    caps = [c for c in _ledger(tmp_path) if c.get("chain")]
+    assert all(verify(c).ok for c in caps)
+    return [(c["disposition"]["verdict_class"], c["effect"]["status"]) for c in caps], [_compute(c) for c in caps]
+
+
+@pytest.mark.parametrize("sensitive", [True, False])
+@pytest.mark.parametrize("answer", [None, "reject"])
+def test_real_run_a_call_that_waits_for_approval_is_not_confirmed(tmp_path, _clean_processors, answer, sensitive):
+    """A no given when the run resumes gets no span, so the first record stays the only one."""
+    outcomes, notes = _outcomes(tmp_path, "pay", answer=answer, sensitive=sensitive)
+    assert _ran == []
+    assert outcomes == [("executed", "dispatched")]
+    assert notes[0]["openai_span_no_output"] is True
+
+
+@pytest.mark.parametrize("sensitive", [True, False])
+def test_real_run_an_approved_call_has_one_record_that_confirms(tmp_path, _clean_processors, sensitive):
+    from agents.tracing import TracingProcessor
+
+    outcomes, notes = _outcomes(tmp_path, "pay", answer="approve", sensitive=sensitive)
+    assert _ran == ["1"]
+    signal = hasattr(TracingProcessor, "on_local_tool_start")
+    assert outcomes == [("executed", "dispatched"),
+                        ("executed", "confirmed" if sensitive or signal else "dispatched")]
+    assert notes[0]["openai_span_no_output"] is True
+    if hasattr(TracingProcessor, "on_function_tool_call_id"):
+        assert [n["openai_tool_call_id"] for n in notes] == ["c1", "c1"]
+
+
+@_since("on_local_tool_start")
+@pytest.mark.parametrize("sensitive", [True, False])
+def test_real_run_a_tool_that_returns_nothing_is_confirmed(tmp_path, _clean_processors, sensitive):
+    outcomes, notes = _outcomes(tmp_path, "nothing", sensitive=sensitive)
+    assert (_ran, outcomes) == (["1"], [("executed", "confirmed")])
+    assert "openai_span_no_output" not in notes[0]
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("agents.run_internal.tool_execution", fromlist=["x"]), "guardrail_span"),
+    reason="SDK without a span per tool guardrail",
+)
+@pytest.mark.parametrize("sensitive", [True, False])
+@pytest.mark.parametrize("tool,guardrail", [("ruled", "too_much"), ("tripped", "stop_run")])
+def test_real_run_a_call_an_input_guardrail_turned_down_is_blocked(
+    tmp_path, _clean_processors, tool, guardrail, sensitive
+):
+    outcomes, notes = _outcomes(tmp_path, tool, sensitive=sensitive)
+    assert (_ran, outcomes) == ([], [("blocked", "planned")])
+    assert notes[0]["openai_input_guardrail"] == guardrail
+    assert "openai_approval_rejected" not in notes[0]
+
+
+def test_real_run_a_standing_rejection_blocks_the_next_call(tmp_path, _clean_processors):
+    """``always_reject``: the next call of the tool is turned down in a span of its own."""
+    from agents import Runner
+    from agents.testing import assistant_message, function_call
+    from agents.tracing import set_trace_processors
+
+    _ran.clear()
+    set_trace_processors([_processor(tmp_path)])
+    agent = _agent([pay])([[function_call("pay", {"x": "1"}, call_id="c1")],
+                           [function_call("pay", {"x": "2"}, call_id="c2")], [assistant_message("done")]])
+    result = asyncio.run(Runner.run(agent, "go"))
+    state = result.to_state()
+    state.reject(result.interruptions[0], always_reject=True)
+    asyncio.run(Runner.run(agent, state))
+    first, second = [c for c in _ledger(tmp_path) if c.get("chain")]
+    assert _ran == []
+    assert first["effect"]["status"] == "dispatched"
+    assert (second["disposition"]["verdict_class"], second["effect"]["status"]) == ("blocked", "planned")
+    assert _compute(second)["openai_approval_rejected"] is True
