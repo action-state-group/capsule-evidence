@@ -870,10 +870,7 @@ func profileCommands() *cobra.Command {
 					case &p.LogID:
 						if p.Type != LedgerProfileType {
 							check = func(id string) error {
-								if e := checkLogID(id); e != nil {
-									return e
-								}
-								return checkNewCheckpointKeyAllowed(p, id)
+								return checkLogID(id)
 							}
 						}
 					case &p.Connection.Database:
@@ -953,6 +950,9 @@ func profileCommands() *cobra.Command {
 						}
 						q := p
 						q.Log = owner
+						if e := checkNewCheckpointKeyAllowed(q, q.LogID); e != nil {
+							return e
+						}
 						return checkOwnerAgainstStore(c.Context(), q)
 					}); e != nil {
 						return e
@@ -1230,7 +1230,9 @@ func trustsKey(trusted []string, public ed25519.PublicKey) bool {
 // on a profile whose new checkpoint key the set-up would make.
 func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
-	if local && p.LogPlugin() == "" && logID != "" && p.Checkpoint.Signing == (Secret{}) && len(p.Checkpoint.TrustedKeys) > 0 {
+	// Before the log owner is named, a plugin may still be chosen.
+	core := p.Log == LogCLL || p.Log == LogStore
+	if local && core && logID != "" && p.Checkpoint.Signing == (Secret{}) && len(p.Checkpoint.TrustedKeys) > 0 {
 		return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
 	}
 	return nil
@@ -1337,13 +1339,20 @@ func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 	defer func() {
 		if err != nil {
 			// A save can fail after the profile is in place (the directory
-			// sync). Its keys stay unless it surely is not there.
+			// sync). Its keys stay when the file there names them, or cannot
+			// be read to tell.
 			path, e := ProfilePath(p.Name)
 			if e != nil {
 				return
 			}
-			if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
+			saved, e := os.ReadFile(path)
+			if e != nil && !errors.Is(e, os.ErrNotExist) {
 				return
+			}
+			for _, k := range written {
+				if bytes.Contains(saved, []byte(filepath.Base(k))) {
+					return
+				}
 			}
 			for _, path := range written {
 				err = errors.Join(err, os.Remove(path))

@@ -342,3 +342,17 @@ func TestGuidedSetUpRefusesEarly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, seeds, 1)
 }
+
+// A save that finds another profile under its name takes its own new keys
+// back.
+func TestSaveWithKeysTakesBackKeysAnotherProfileDoesNotName(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	out, err := invoke(t, "me\n"+t.TempDir()+"\n\n\n", "profile", "create", "--interactive")
+	require.NoError(t, err, out)
+	p, err := LoadProfile("me")
+	require.NoError(t, err)
+	late := filepath.Join(t.TempDir(), "me.signing-2.seed")
+	p.Signing = Secret{File: late}
+	require.Error(t, saveWithKeys(p, false, []newKey{{late, make([]byte, 32)}}))
+	assert.NoFileExists(t, late)
+}
