@@ -30,8 +30,8 @@ an outside party a reference to check those ids against.
    `on_tool_error_callback` to `emit_errored` and return `None` from it (a
    recovery dict makes ADK run the after-callback too, and you get a second record
    for the same attempt) — the record it seals carries verdict `errored`, the
-   error as output and an effect with status `failed`: the tool ran and threw,
-   and may have done part of its work.
+   error as output and an effect with status `dispatched`:
+   the call went out; whether it took effect is not known.
 2. **Each record is addressed by the digest of its own canonical content, and
    signed.** The digest is self-consistency: anyone holding the file recomputes
    it, so a changed field changes the id and the link from the outcome to its
@@ -72,7 +72,7 @@ You'll watch it seal `executed` for a read-only `get_price` with no effect
 asserted, `executed` with `effect: dispatched` for a `write_order` whose effect
 you declared once at construction, `blocked` for the order the guard refused
 (and the `{'error': 'blocked by …'}` ADK receives instead of running it),
-`errored` with `effect: failed` for the raise, and two
+`errored` with `effect: dispatched` for the raise, and two
 `event_stream` records paired by function-call id despite the responses
 arriving in the wrong order. Every record `VALID` under the offline composed check (digest recompute and producer signature), then a
 fail-closed `capsule-evidence evidence` render. The demo seals to a throwaway
@@ -282,6 +282,23 @@ def before_tool_callback(tool, args, tool_context):
 
 A `blocked` / `denied` capsule is the auditor-grade evidence that a gate worked.
 
+## Calls that wait for a confirmation
+
+ADK hands `after_tool_callback` and the event stream its request for a confirmation as if the
+tool had answered. The adapter records such a call with effect `dispatched`, marked
+`adk_outcome: "awaiting_confirmation"`: it cannot tell whether the call went out, since a tool
+can also ask from inside its own code. What follows is a second record, chained to the first:
+
+- after a yes, the tool's result, as for any other call;
+- after a no, `blocked` with effect `planned`, marked `adk_confirmation_rejected`: the call was
+  rejected before it ran. This is ADK's own answer for `require_confirmation`. A tool that asks
+  and handles the no in its own code is recorded with what it returned.
+
+The event stream does not show the answer. With the stream alone, an approved tool that returns
+exactly ADK's words for a refusal is recorded as refused; the callback tells the two apart.
+
+Run with google-adk 2.17.1.
+
 ## Errored tool calls
 
 ADK's `after_tool_callback` fires only after a tool **returns**, so a tool that
@@ -321,8 +338,10 @@ def call_and_seal():
 ```
 
 The capsule is `errored` (the tool ran and threw) with the exception recorded as
-output, and an effect with status `failed`: the one you declared for the tool, or
-else one typed by the tool's name. A tool that raised may have done part of its work.
+output, and an effect with status `dispatched`: the one you declared for the tool, or
+else one typed by the tool's name. It says that the call went out; whether it took effect
+is not known. This adapter never writes `failed`, since ADK gives it an exception and no
+report of the tool's own. Up to capsule-evidence 0.29 it wrote `failed` here.
 On the event-stream path, an error-shaped `function_response` is sealed like any
 other output, as `executed`: the event does not say whether the tool raised or
 returned that value. Wire `on_tool_error_callback` to get an `errored` record.

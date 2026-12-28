@@ -334,7 +334,7 @@ def test_emit_errored_seals_errored_with_a_failed_effect(tmp_path, declared, eff
     cap = e.last.capsule
     assert cap["disposition"]["verdict_class"] == "errored"
     assert cap["action_type"] == "decide"
-    assert (cap["effect"]["type"], cap["effect"]["status"]) == (effect_type, "failed")
+    assert (cap["effect"]["type"], cap["effect"]["status"]) == (effect_type, "dispatched")
     assert cap["effect"].get("external_ref") == ("po-1" if declared else None)
     assert cap["assurance"]["effect_mode"] == "dispatched_unconfirmed"
     # output is committed by digest, not stored raw — assert the digest of the error output
@@ -725,3 +725,155 @@ def test_effect_map_planned_with_an_attestation_fails_at_construction(tmp_path):
             tmp_path,
             effects={"write_order": {"type": "write_order", "status": "planned", "effect_attestation": "a"}},
         )
+
+
+# --------------------------------------------------------------------------
+# Tool confirmations, with the real ADK runner and a scripted model
+# --------------------------------------------------------------------------
+
+def _confirmed_run(tmp_path, answer, paths):
+    """One call of a tool that needs a confirmation; returns what ran and the records."""
+    import asyncio
+
+    pytest.importorskip("google.adk")
+    from google.adk.agents import LlmAgent
+    from google.adk.models import BaseLlm, LlmResponse
+    from google.adk.runners import InMemoryRunner
+    from google.adk.tools import FunctionTool
+    from google.genai import types
+
+    ran = []
+
+    def pay(x: str) -> dict:
+        ran.append(x)
+        return {"paid": x}
+
+    class Scripted(BaseLlm):
+        async def generate_content_async(self, llm_request, stream=False):
+            if llm_request.contents[-1].parts[-1].function_response:
+                part = types.Part(text="done")
+            else:
+                part = types.Part(function_call=types.FunctionCall(name="pay", args={"x": "1"}, id="f1"))
+            yield LlmResponse(content=types.Content(role="model", parts=[part]))
+
+    e = _emitter(tmp_path)
+
+    async def run():
+        agent = LlmAgent(
+            name="p", model=Scripted(model="m"), tools=[FunctionTool(pay, require_confirmation=True)],
+            after_tool_callback=e.after_tool_callback if "callback" in paths else None,
+        )
+        runner = InMemoryRunner(agent=agent, app_name="p")
+        session = await runner.session_service.create_session(app_name="p", user_id="u")
+        asked = []
+
+        async def turn(part):
+            message = types.Content(role="user", parts=[part])
+            async for event in runner.run_async(user_id="u", session_id=session.id, new_message=message):
+                if "tap" in paths:
+                    e.tap_event(event)
+                asked.extend(c.id for c in event.get_function_calls() if c.name == "adk_request_confirmation")
+
+        await turn(types.Part(text="go"))
+        if answer is not None:
+            await turn(types.Part(function_response=types.FunctionResponse(
+                id=asked[0], name="adk_request_confirmation", response={"confirmed": answer})))
+
+    asyncio.run(run())
+    records = [r.capsule for r in e.results if r.capsule["action_id"].startswith("pay/")]
+    assert all(verify(c).ok for c in records)
+    return ran, records
+
+
+@pytest.mark.parametrize("paths", [("callback",), ("tap",), ("callback", "tap")])
+@pytest.mark.parametrize("answer,later", [
+    (None, None), (False, ("blocked", "planned")), (True, ("executed", None)),
+])
+def test_a_call_that_waits_for_confirmation_is_not_recorded_as_run(tmp_path, answer, later, paths):
+    ran, records = _confirmed_run(tmp_path, answer, paths)
+    assert ran == (["1"] if answer else [])
+    first, *rest = records
+    assert (first["disposition"]["verdict_class"], first["effect"]["status"]) == ("executed", "dispatched")
+    notes = first["model_attestation"]["compute_attestation"]
+    assert notes["adk_outcome"] == "awaiting_confirmation"
+    assert [(c["disposition"]["verdict_class"], (c.get("effect") or {}).get("status")) for c in rest] == (
+        [later] if later else [])
+    for c in rest:
+        assert c["chain"]["parent_capsule_id"] == first["capsule_id"]
+        assert c["model_attestation"]["compute_attestation"]["agent_input_digest"] == notes["agent_input_digest"]
+
+
+def _confirmation_context(call_id="f1", *, asks=False, confirmed=None):
+    from types import SimpleNamespace
+
+    ctx = _FakeToolContext(call_id)
+    ctx.actions = SimpleNamespace(requested_tool_confirmations={call_id: object()} if asks else {})
+    ctx.tool_confirmation = None if confirmed is None else SimpleNamespace(confirmed=confirmed)
+    return ctx
+
+
+_NO = {"error": "This tool call is rejected."}
+
+
+@pytest.mark.parametrize("confirmed,response,verdict", [
+    (False, _NO, "blocked"), (True, {"ok": 1}, "executed"), (True, _NO, "executed"),
+])
+def test_the_tap_recovers_an_answer_the_callback_could_not_seal(tmp_path, monkeypatch, confirmed, response, verdict):
+    e = _emitter(tmp_path)
+    tool, args = _FakeTool("pay"), {"x": 1}
+    e.after_tool_callback(tool, args, _confirmation_context(asks=True), {"error": "asks"})
+    waiting = e.last.capsule_id
+    emit = e.emit_capsule
+    monkeypatch.setattr(e, "emit_capsule", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.warns(RuntimeWarning, match="failed to seal"):
+        e.after_tool_callback(tool, args, _confirmation_context(confirmed=confirmed), response)
+    monkeypatch.setattr(e, "emit_capsule", emit)
+    e.tap_event(_FakeEvent(responses=[_FR("pay", "f1", response)]))
+    cap = e.last.capsule
+    assert cap["disposition"]["verdict_class"] == verdict
+    assert cap["chain"]["parent_capsule_id"] == waiting
+
+
+def test_a_refused_confirmation_drops_the_declared_attestation(tmp_path):
+    effect = {"type": "pay", "status": "dispatched", "effect_attestation": "runtime_claimed"}
+    e = _emitter(tmp_path, effects={"pay": effect})
+    e.after_tool_callback(_FakeTool("pay"), {}, _confirmation_context(asks=True), {"error": "asks"})
+    e.after_tool_callback(_FakeTool("pay"), {}, _confirmation_context(confirmed=False), _NO)
+    cap = e.last.capsule
+    assert (cap["disposition"]["verdict_class"], cap["effect"]["status"]) == ("blocked", "planned")
+
+
+def test_an_approved_tool_may_return_the_words_of_a_refusal(tmp_path):
+    e = _emitter(tmp_path)
+    e.after_tool_callback(_FakeTool("pay"), {}, _confirmation_context(asks=True), {"error": "asks"})
+    e.after_tool_callback(_FakeTool("pay"), {}, _confirmation_context(confirmed=True), _NO)
+    e.tap_event(_FakeEvent(responses=[_FR("pay", "f1", _NO)]))
+    assert [r.capsule["disposition"]["verdict_class"] for r in e.results] == ["executed", "executed"]
+
+
+def test_waiting_calls_chain_to_their_own_record(tmp_path, monkeypatch):
+    """Another thread's seal between the emission and the bookkeeping changes ``last``."""
+    e = _emitter(tmp_path)
+    emit = e.emit_capsule
+
+    def interleaved(name, **kw):
+        result = emit(name, **kw)
+        emit("other")
+        return result
+
+    monkeypatch.setattr(e, "emit_capsule", interleaved)
+    e.after_tool_callback(_FakeTool("pay"), {}, _confirmation_context(asks=True), {"error": "asks"})
+    e.after_tool_callback(_FakeTool("pay"), {}, _confirmation_context(confirmed=True), {"ok": 1})
+    asked, done = [r.capsule for r in e.results if r.capsule["action_id"].startswith("pay/")]
+    assert done["chain"]["parent_capsule_id"] == asked["capsule_id"]
+
+
+def test_a_confirmed_long_running_call_stays_one_chain(tmp_path):
+    e = _emitter(tmp_path)
+    tool = _FakeLROTool("pay")
+    e.after_tool_callback(tool, {}, _confirmation_context(asks=True), {"error": "asks"})
+    e.after_tool_callback(tool, {}, _confirmation_context(confirmed=True), {"status": "started"})
+    e.tap_event(_FakeEvent(responses=[_FR("pay", "f1", {"status": "done"})]))
+    caps = [r.capsule for r in e.results]
+    assert len(caps) == 3
+    assert [c["chain"]["parent_capsule_id"] for c in caps[1:]] == [c["capsule_id"] for c in caps[:2]]
