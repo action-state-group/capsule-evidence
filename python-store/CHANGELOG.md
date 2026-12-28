@@ -4,6 +4,14 @@ Entries before the move into capsule-emit (#537) are the distribution's history 
 
 ## Unreleased
 
+## 0.0.14 — 2026-12-28
+
+For a user of `capsule-evidence-store` 0.0.13.
+
+- Takes `capsule-evidence` 0.27, 0.28 or 0.29 (0.0.13: below 0.29).
+- **Breaking: every checkpoint is signed in the draft -04 claims form, also on a log in the older format**, whose leaves stay as they are ([#1465](https://github.com/action-state-group/capsule-evidence/pull/1465)). A reader on `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11 finds such a checkpoint malformed; the log is intact, so update the reader first. Checkpoints already signed in the -01 form stay readable. After this version, do not go back past 0.0.13 on the same log.
+- A requester accepts a checkpoint-history answer from a log in the older format when every checkpoint in it is in the -04 form. A history that still holds a -01 checkpoint fails as before, and this store still refuses to answer from such a log.
+
 ## 0.0.13 — 2026-12-28
 
 For a user of `capsule-evidence-store` 0.0.12.

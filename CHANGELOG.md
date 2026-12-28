@@ -6,6 +6,56 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
+## go 0.19.0 — 2026-12-28
+
+**Breaking: the store signs every checkpoint in the draft -04 form, also on a log in the older format.** The entry "checkpoints are signed in the draft -04 claims form" under 0.29.0 below is in this version too: read it before you update. After this version, do not go back past v0.18.0 on the same log. Nothing was removed from the API, and the module requires the same versions as v0.18.0.
+
+## 0.29.0 — 2026-12-28
+
+For a user of `capsule-evidence` 0.28.0. Two changes can break a program:
+
+- **A limit set with `@emitter.tool(constraints=[...])` now stops the call.** Up to 0.28.0 the tool ran first ([security notice](https://github.com/action-state-group/capsule-evidence/security/advisories/GHSA-7crv-35cq-q5gm)). With `on_block` the caller now gets `GateBlockedError` too, and a check that needs the tool's result has to move. `AmountUnderCap` refuses a call without an `amount`; before, it let it pass.
+- **Every checkpoint is signed in the draft -04 form, also on an older log.** `capsule-evidence` 0.24.0 and older cannot read such a checkpoint and calls the log or the exported file `INVALID`: "a record was changed, removed or reordered", "the checkpoint does not match its signature". The log is intact; the reader is too old. Update every reader to 0.25.0 or newer first. After this version, do not go back past 0.28.0 on the same log.
+
+Two smaller points for a tool with `constraints`:
+
+- `agent_input_digest` is over the arguments as they were passed in. Before, it was over what the tool had left of them. To check it later, keep the original arguments, not an object the tool has changed.
+- A call that gives one name twice, such as `pay(5, amount=9999)` for `def pay(amount, /, **more)`, raises `TypeError` and does not reach the tool, the record or `on_block`. Rename the extra keyword, and keep the name `amount` for the value the tool really pays.
+
+Some digests differ from the ones 0.28.0 wrote for the same value: of a payload with a tuple, a date or an object, and salted ones. With the shelf package, take `capsule-evidence-store` 0.0.14: 0.0.13 does not install beside this version.
+
+`agent-action-capsule` 0.28 or newer is still enough. An entry that also names Go or Rust covers changes to those packages, which are released under their own tags.
+
+### Changed (python): a failed check on an MCP tool stops the call
+
+**Breaking.** The checks given as `@emitter.tool(constraints=[...])` of the MCP adapter now run before the tool. When one fails or raises, the tool is not called. Up to 0.28.0 the tool ran first and the checks followed, so a limit set there did not stop a payment ([security notice](https://github.com/action-state-group/capsule-evidence/security/advisories/GHSA-7crv-35cq-q5gm), [#1463](https://github.com/action-state-group/capsule-evidence/issues/1463)).
+
+- **The record:** a stopped call is sealed as `blocked`, `decision` `reject`, effect `planned`, with the failed check in `gate_checks`. It is sealed before `on_block` runs and before `GateBlockedError` is raised. If it cannot be sealed, that is a warning, and the call stays stopped.
+- **With `on_block`:** the caller now gets `GateBlockedError` too, after the callback. Before, it got the tool's result; now there is none. Code that relied on `on_block` to go on has to catch the error.
+- **Checks that need the tool's result:** a check gets `None` as the output. Move such a check to `gate_and_emit(..., ran=True)` after the tool.
+- **Reads:** the checks also run for a tool with `action_type="fyi"` under `seal_reads=False`, which skipped them. A refusal is recorded; a call that passes is not.
+- **Arguments:** a check also sees the members of a `**` parameter by name.
+- **`AmountUnderCap`** refuses inputs without an `amount`, in `gate_and_emit` too. Before, it read a missing amount as 0 and passed, also when the amount was nested in another input. A tool that takes its amount nested or under another name now needs its own check.
+
+### Changed (python, go/store, python-store, rust/capsule-emit-store, rust/capsule-emit): checkpoints are signed in the draft -04 claims form
+
+**Read first.** A checkpoint written by this release reads `malformed` in `capsule-evidence` 0.24.0 and older, and in anything on a `checkpointed-local-log` older than Python 0.18, Go 0.10, Rust 0.12 or TypeScript 0.11. That is not a sign of tampering and the log is intact: the reader is older than the checkpoint. Update it to `capsule-evidence` 0.25.0 or newer. `pip show capsule-evidence checkpointed-local-log` says which versions a Python reader has.
+
+Every checkpoint these writers cut is now in the claims form of `draft-mih-scitt-checkpointed-local-log-04`, also on a log in the older format, whose leaves stay as they are. On such a file, a current verifier shows coverage and each record's place in the log as plain passes instead of `EARLIER FORM`. Checkpoints already signed in the draft -01 form stay readable. ([#1356](https://github.com/action-state-group/capsule-evidence/issues/1356))
+
+**Behaviour change for Evidence Requests.** A requester now accepts a checkpoint-history answer from a log in the older format when every checkpoint in it is in the -04 form. A history that still holds a -01 checkpoint fails as before, an answer about one record of such a log fails as before, and these stores still refuse to answer from such a log.
+
+**Do not go back past the previous release** (Python 0.28.0, python-store 0.0.13, crates `capsule-evidence` 0.0.22 and `capsule-evidence-store` 0.0.8). An older writer goes back to the -01 form, and the file store of `capsule-evidence-store` 0.0.7 refuses to open an older-format log whose latest checkpoint is in the -04 form.
+
+`capsulectl --log cll` still signs the -01 form.
+
+<!-- changelog: python/CHANGELOG.md -->
+### Fixed (python): every committed digest is plain JCS of the value
+
+A payload holding a value JSON has no type for (a tuple, a date, an object) and a salted digest (`salt_digests=True`) now hash the RFC 8785 bytes of the value, as an unsalted digest of a plain payload does. Before, the first hashed `json.dumps` text, which differs for non-ASCII strings, and the second dropped nulls and empty containers. Digests already sealed do not change. A salted digest over a value with nulls or empty containers differs from the one earlier versions wrote; recompute an old one with the version that wrote it. A value with an integer beyond 2^53 or a broken surrogate is refused, also beside a value JSON has no type for.
+
+The MCP toolset manifest file now holds the bytes `toolset_digest` is over. It differs only for a tool schema with nulls or empty containers, where the old file did not hash to the digest; the digest itself does not change, and the old file is replaced on the next capture of that toolset. A confirmed effect whose only salted digest is `response_digest` now stores `digest_salt`; records already sealed that way cannot be recomputed.
+
 ## go 0.18.0 — 2026-12-28
 
 Nothing was removed, and the module requires the same versions as v0.17.0. The entry "a log that has a draft -04 checkpoint keeps that form" under 0.28.0 below is in this version too.
