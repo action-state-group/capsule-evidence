@@ -533,7 +533,9 @@ func pemPrivateKey(text string) (ed25519.PrivateKey, error) {
 	const want = "capsulectl reads an unencrypted PKCS#8 Ed25519 private key"
 	block, rest := pem.Decode([]byte(text))
 	switch {
-	case block == nil || len(bytes.TrimSpace(rest)) != 0:
+	// Decode skips a damaged first block to a later one, which would sign with
+	// a key other than the one the file starts with.
+	case block == nil || len(bytes.TrimSpace(rest)) != 0 || strings.Count(text, "-----BEGIN ") != 1:
 		return nil, InputError("the PEM key file does not hold exactly one PEM block: " + want)
 	case block.Type == "ENCRYPTED PRIVATE KEY" || strings.Contains(block.Headers["Proc-Type"], "ENCRYPTED"):
 		return nil, InputError("the PEM key is encrypted: " + want)

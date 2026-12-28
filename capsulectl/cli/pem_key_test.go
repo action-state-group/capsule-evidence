@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -80,7 +81,14 @@ func TestAPEMKeyThatCannotSignIsRefusedWithTheReason(t *testing.T) {
 	held, err := os.ReadFile(two)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(two, append(held, held...), 0o600))
+	whole, err := os.ReadFile(writePEM(t, filepath.Join(dir, "whole.pem"), "PRIVATE KEY", private))
+	require.NoError(t, err)
+	truncated := filepath.Join(dir, "truncated.pem")
+	require.NoError(t, os.WriteFile(truncated, append([]byte("-----BEGIN PRIVATE KEY-----\nMC4CAQ\n"), whole...), 0o600))
+	// The base64 line of the test key, which no message may carry.
+	material := strings.Split(string(whole), "\n")[1]
 	for path, reason := range map[string]string{
+		truncated: "exactly one PEM block",
 		writePEM(t, filepath.Join(dir, "rsa.pem"), "PRIVATE KEY", rsaKey):            "not an Ed25519 key",
 		writePEM(t, filepath.Join(dir, "enc.pem"), "ENCRYPTED PRIVATE KEY", private): "encrypted",
 		writePEM(t, filepath.Join(dir, "ssh.pem"), "OPENSSH PRIVATE KEY", private):   `not a "PRIVATE KEY"`,
@@ -90,9 +98,11 @@ func TestAPEMKeyThatCannotSignIsRefusedWithTheReason(t *testing.T) {
 		_, err := PrivateKey(Secret{File: path})
 		require.ErrorIs(t, err, ErrInput, path)
 		assert.Contains(t, SafeError(err), reason, path)
-		_, err = invoke(t, "", "key", "show-public", path)
+		assert.NotContains(t, err.Error()+SafeError(err), material, path)
+		out, err := invoke(t, "", "key", "show-public", path)
 		require.ErrorIs(t, err, ErrInput, path)
 		assert.Contains(t, SafeError(err), reason, path)
+		assert.NotContains(t, out+err.Error()+SafeError(err), material, path)
 	}
 }
 
