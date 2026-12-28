@@ -134,9 +134,9 @@ func TestAnOlderFormCheckpointAfterACurrentOne(t *testing.T) {
 	extensions["parent-log-witness/v1"] = parsed
 	strict := aacbundle.VerifyStrict(value, aacbundle.StrictOptions{})
 	require.NotNil(t, strict.ParentWitness)
-	// The same as a log that never left the older form: valid, with the block
-	// withheld only because no witness key is given here.
+	// The same as a log that never left the older form: valid and labelled, with the
+	// block withheld only because no witness key is given here.
 	assert.Equal(t, aacbundle.VerdictValid, strict.Verdict)
 	assert.Equal(t, "withheld", strict.ParentWitness.Status)
-	assert.Equal(t, []string{"witness_unverified:https://witness.test"}, strict.ParentWitness.Findings)
+	assert.Equal(t, []string{"witness_unverified:https://witness.test", "checkpoint_earlier_form"}, strict.ParentWitness.Findings)
 }

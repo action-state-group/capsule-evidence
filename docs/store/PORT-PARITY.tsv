@@ -47,6 +47,7 @@ package	kind	symbol	feature	rust	python
 .	func	ParseDisclosurePack	disclosure-policy	ported	frozen #632
 .	func	ParsePolicyChange	disclosure-policy	frozen #633	frozen #632
 .	func	ParseReply	request-reply-respond	frozen #131	ported
+.	func	ParseSignedCheckpoint	substrates	not needed	not needed
 .	func	ParseWitnessDirectory	substrates	frozen #650	frozen #649
 .	func	PolicyCheck	disclosure-policy	ported	frozen #632
 .	func	PushA2AExtension	a2a-mcp-carriage	frozen #627	frozen #140
@@ -72,6 +73,7 @@ package	kind	symbol	feature	rust	python
 .	func	VerifyBundle	evidence-bundle	ported	frozen #635
 .	func	VerifyBundleAnswer	evidence-bundle	frozen #636	frozen #635
 .	func	VerifyBundleWithKeys	evidence-bundle	ported	frozen #635
+.	func	VerifyCheckpointSignature	substrates	not needed	not needed
 .	func	VerifyCheckpoints	substrates	frozen #650	frozen #649
 .	func	VerifyHandedMaterial	standard-history	frozen #648	frozen #647
 .	func	VerifyHandover	shelf	ported	ported
