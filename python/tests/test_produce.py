@@ -446,3 +446,29 @@ def test_timestamp_boundaries_are_value_errors():
     assert p.format_timestamp("0001-01-01T00:00:01Z") == "0001-01-01T00:00:01Z"
     # Go tests IsZero before truncating to microseconds.
     assert p.format_timestamp("0001-01-01T00:00:00.000000001Z") == "0001-01-01T00:00:00Z"
+
+
+def test_seal_salted_pairs():
+    identity = _identity()
+    sealed = p.seal(
+        p.SealInput(
+            capsule=_input(), identity=identity, payload="yes", agent_output="no", salt_input=True, salt_output=True
+        )
+    )
+    attestation = json.loads(sealed.payload)["model_attestation"]["compute_attestation"]
+    assert attestation["agent_input_commitment"] == attestation["agent_output_commitment"] == "salted-pair/1"
+    assert attestation["agent_input_digest"] == p.digest_json(sealed.agent_input_pair)
+    assert sealed.agent_input_pair["value"] == "yes"
+    assert sealed.agent_input_pair["salt"] != sealed.agent_output_pair["salt"]
+    assert sealed.agent_input_pair["salt"].encode() not in sealed.payload
+    with pytest.raises(ValueError, match="salt_input"):
+        p.seal(p.SealInput(capsule=_input(), identity=identity, salt_input=True))
+
+
+def test_a_salted_pair_owns_its_value():
+    payload = {"items": ["a"], "count": 2.0}
+    sealed = p.seal(p.SealInput(capsule=_input(), identity=_identity(), payload=payload, salt_input=True))
+    payload["items"].append("b")
+    assert sealed.agent_input_pair["value"] == {"items": ["a"], "count": 2}
+    attestation = json.loads(sealed.payload)["model_attestation"]["compute_attestation"]
+    assert attestation["agent_input_digest"] == p.digest_json(sealed.agent_input_pair)

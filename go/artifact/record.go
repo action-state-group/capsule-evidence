@@ -203,10 +203,16 @@ func verify(record Record, trusted []ed25519.PublicKey, o options) (map[string]A
 			if a.ContentSHA256 != "" && a.ContentSHA256 != rawDigest(a.Content) {
 				return nil, fmt.Errorf("%w: %s", ErrCorrupt, a.Name)
 			}
-			if a.Binding != "" {
+			// The mark says how the digest was taken, so it is read first: under
+			// one this reader does not know the content is not checked.
+			mark := commitmentAt(capsule, a.Binding)
+			if a.Binding != "" && (mark == "" || mark == emit.CommitmentSaltedPair) {
 				digest, digestErr := emit.DigestJSON(json.RawMessage(a.Content))
 				if digestErr != nil || digest != committed {
 					return nil, fmt.Errorf("%w: %s (%s)", ErrDigestMismatch, a.Name, a.Binding)
+				}
+				if mark == emit.CommitmentSaltedPair && !isSaltedPair(a.Content) {
+					return nil, fmt.Errorf("%w: %s (%s) is not a salted pair", ErrDigestMismatch, a.Name, a.Binding)
 				}
 				check.Verified = true
 			}
@@ -364,6 +370,34 @@ func verifyPadding(id string, padding map[string]any) error {
 		return fmt.Errorf("%w: padding record capsule id", ErrInvalid)
 	}
 	return nil
+}
+
+// commitmentAt is the commitment mark of an agent input or output digest, "" for
+// none. A mark that is not a string is one no reader knows.
+func commitmentAt(capsule map[string]any, field DigestField) string {
+	name := map[DigestField]string{PayloadDigest: "agent_input_commitment", AgentOutputDigest: "agent_output_commitment"}[field]
+	ma, _ := capsule["model_attestation"].(map[string]any)
+	compute, _ := ma["compute_attestation"].(map[string]any)
+	value, marked := compute[name]
+	if !marked {
+		return ""
+	}
+	if mark, ok := value.(string); ok && mark != "" {
+		return mark
+	}
+	return "?"
+}
+
+var saltPattern = regexp.MustCompile(`^(?:[0-9a-f]{2}){16,}$`)
+
+func isSaltedPair(content []byte) bool {
+	var pair map[string]any
+	if json.Unmarshal(content, &pair) != nil || len(pair) != 2 {
+		return false
+	}
+	salt, ok := pair["salt"].(string)
+	_, hasValue := pair["value"]
+	return ok && hasValue && saltPattern.MatchString(salt)
 }
 
 func digestAt(capsule map[string]any, field DigestField) (string, error) {

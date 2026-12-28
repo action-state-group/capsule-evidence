@@ -392,6 +392,9 @@ def _seal_slots(members: list[_SlotMember], **kwargs: Any) -> Capsule:
     # the caller's explicit references=... on the outer seal() call — or on a
     # _emit_capsule() call directly — adds references[] to a capsule; payload
     # content is never inspected for references, and no implicit promotion occurs.
+    if kwargs.get("salt_digests") and not all(isinstance(member.value, EmitResult) for member in members):
+        # A member minted here would have its pair dropped with it.
+        raise ValueError("salt_digests needs each member sealed first: seal it, keep its pair, and pass the capsule")
     composition_references = kwargs.pop("references", None)
     # decision_id groups the steps of one decision; it names the composition,
     # so the members minted for raw payloads do not carry it.

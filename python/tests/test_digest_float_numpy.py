@@ -18,7 +18,6 @@ from capsule_evidence.core import _digest
 np = pytest.importorskip("numpy")
 
 
-@pytest.mark.parametrize("salt", [None, "abcd"])
 @pytest.mark.parametrize(
     "arr",
     [
@@ -39,7 +38,7 @@ np = pytest.importorskip("numpy")
         lambda: np.complex128(1 + 2j),
     ],
 )
-def test_float_in_numpy_is_refused(arr, salt):
+def test_float_in_numpy_is_refused(arr):
     for value in (
         {"a": arr()},
         arr(),
@@ -48,7 +47,7 @@ def test_float_in_numpy_is_refused(arr, salt):
         [{"deep": {"x": (arr(),)}}],
     ):
         with pytest.raises(FloatInDigestError):
-            _digest(value, salt=salt)
+            _digest(value)
 
 
 def test_object_dtype_float_is_a_known_limit():
@@ -126,29 +125,22 @@ def test_no_float_dtype_no_refusal():
 # Digests computed on main (b0eba2b) before #433: float-free numpy payloads must not move.
 _PINNED = {
     "int": (lambda: np.array([1, 2]),
-        "6742fee9d69682894c4e6c7854928544a5242cb9e4beb99d6d6fadb6ab591ac8",
-        "eab11eb95ab9f2118405349c42f894816a2c0bb70c697bb361eb6468def0fe54"),
+        "6742fee9d69682894c4e6c7854928544a5242cb9e4beb99d6d6fadb6ab591ac8"),
     "bool": (lambda: np.array([True]),
-        "5c93c9e0e0876faf73b0c819c61bfffd8d4d9e1620afba8ff7ce1ef6fe821407",
-        "a9ae23e3efe51cf01f26cc83eb2d8c8162ff86917ea8881df9738d21154daae1"),
+        "5c93c9e0e0876faf73b0c819c61bfffd8d4d9e1620afba8ff7ce1ef6fe821407"),
     "str": (lambda: np.array(["x"]),
-        "89c71ff13155520ad3770f3954f7ef4602e45b7680fe96639cafbfd42004a0de",
-        "846b3958f8c94ec6ebe7d6d852bf42820cf377c24e79a1151bdcc220ff8c30ff"),
+        "89c71ff13155520ad3770f3954f7ef4602e45b7680fe96639cafbfd42004a0de"),
     "empty_float": (lambda: np.array([]),
-        "369754b7498ca184d7e5f4a4b8d752b1ed0aa32e428b271458cdd1a20a6485e9",
-        "0a9291d99b6d1e9fa6d92dad2dd590187aa3a482302ffaea0cc52d1a33feb251"),
+        "369754b7498ca184d7e5f4a4b8d752b1ed0aa32e428b271458cdd1a20a6485e9"),
     "object": (lambda: np.array([1, "a"], dtype=object),
-        "fc0fd35e397b24f5f71d824783e655438dc07604c1de8f3dde08651ea2514736",
-        "958703d2486bf1379634fcb34da074a3578f55bf709adabe13e4fe402ed2538a"),
+        "fc0fd35e397b24f5f71d824783e655438dc07604c1de8f3dde08651ea2514736"),
     "int32_scalar": (lambda: np.int32(3),
-        "5073533f5261c658fa21ac810200e5a70affb75df313fc198568381457397b5f",
-        "101be03b5ca5d01c8f47c81e15712b021625f18f4714e0b7ed15bc1674ffd65a"),
+        "5073533f5261c658fa21ac810200e5a70affb75df313fc198568381457397b5f"),
 }
 
 
 @pytest.mark.parametrize("name", _PINNED)
 def test_float_free_numpy_digests_unchanged(name):
-    make, unsalted, salted = _PINNED[name]
+    make, digest = _PINNED[name]
     value = {"a": make(), "t": (1,)}
-    assert _digest(value) == unsalted
-    assert _digest(value, salt="abcd") == salted
+    assert _digest(value) == digest

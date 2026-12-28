@@ -1021,7 +1021,7 @@ def test_disclose_null_original_from_store_and_reveal(tmp_path, stub_ts, monkeyp
     # seal() commits no digest for None, so a capsule committing to JSON null
     # (as another producer may seal) is made by sealing a marker as null.
     real_digest = core._digest
-    monkeypatch.setattr(core, "_digest", lambda v, salt=None: json_digest(None) if v == "<null>" else real_digest(v, salt))
+    monkeypatch.setattr(core, "_digest", lambda v: json_digest(None) if v == "<null>" else real_digest(v))
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "1")
     ts_url, _received = stub_ts
     ledger_path = tmp_path / "ledger.jsonl"

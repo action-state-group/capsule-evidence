@@ -182,6 +182,33 @@ function digestAt(capsule: ParsedJson, field: DigestField): string {
   return value;
 }
 
+/** The commitment mark beside an agent input or output digest, if any. */
+function commitmentAt(
+  capsule: ParsedJson,
+  field: DigestField,
+): ParsedJson | undefined {
+  const match = /(agent_(?:input|output))_digest$/.exec(field);
+  if (match === null) return undefined;
+  const attestation = asJsonObject(
+    asJsonObject(capsule)?.["model_attestation"],
+  );
+  return asJsonObject(attestation?.["compute_attestation"])?.[
+    `${match[1]}_commitment`
+  ];
+}
+
+function isSaltedPair(content: Uint8Array): boolean {
+  const pair = asJsonObject(decodeStrictJson(content));
+  const salt = pair?.["salt"];
+  return (
+    pair !== undefined &&
+    Object.keys(pair).length === 2 &&
+    "value" in pair &&
+    typeof salt === "string" &&
+    /^(?:[0-9a-f]{2}){16,}$/.test(salt)
+  );
+}
+
 /**
  * The `record_type` of a padding record (Evidence Layer -00, "What a Checkpoint
  * Reveals"): a log leaf that is not a Capsule. A store admits it beside
@@ -392,7 +419,10 @@ async function verifyChecked(
           throw new ArtifactError("invalid", `missing content for ${a.name}`);
         if (a.contentSha256 && a.contentSha256 !== rawDigest(a.content))
           throw new ArtifactError("corrupt", a.name);
-        if (a.binding) {
+        // The mark says how the digest was taken, so it is read first: under
+        // one this reader does not know the content is not checked.
+        const mark = a.binding ? commitmentAt(capsule, a.binding) : undefined;
+        if (a.binding && (mark === undefined || mark === "salted-pair/1")) {
           let digest: string;
           try {
             digest = await jsonDigest(decodeStrictJson(a.content));
@@ -406,6 +436,11 @@ async function verifyChecked(
             throw new ArtifactError(
               "digest_mismatch",
               `${a.name} (${a.binding})`,
+            );
+          if (mark !== undefined && !isSaltedPair(a.content))
+            throw new ArtifactError(
+              "digest_mismatch",
+              `${a.name} (${a.binding}) is not a salted pair`,
             );
           check.verified = true;
         }

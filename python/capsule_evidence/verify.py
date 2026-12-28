@@ -88,6 +88,10 @@ class VerifyReason(str, Enum):
     NON_CONFORMING = "non_conforming"
     """Candidate violates the CPB number rule (float value or float token)."""
 
+    UNKNOWN_COMMITMENT = "unknown_commitment"
+    """The capsule marks the digest with a commitment this reader does not know,
+    so the candidate was not checked."""
+
 
 @dataclass
 class InputDigestResult:
@@ -166,6 +170,15 @@ def _has_strict_token_violations(raw_json_bytes: bytes) -> bool:
     return False
 
 
+def _is_salted_pair(candidate: Any) -> bool:
+    return (
+        isinstance(candidate, dict)
+        and set(candidate) == {"salt", "value"}
+        and isinstance(candidate["salt"], str)
+        and re.fullmatch(r"(?:[0-9a-f]{2}){16,}", candidate["salt"]) is not None
+    )
+
+
 def verify_input_digest(
     capsule: dict,
     candidate_input: Any,
@@ -194,6 +207,11 @@ def verify_input_digest(
     the digest below is computed, so a candidate it accepts always digests
     identically to a lenient-only run.
 
+    **Commitment mark.** With ``agent_input_commitment: "salted-pair/1"`` the
+    candidate is the ``{"salt", "value"}`` pair, and nothing else matches;
+    without a mark it is the value itself. A mark this reader does not know is
+    reported as unchecked.
+
     **Never raises.** Per the profile's structured-result contract, a verifier
     MUST return a result, never propagate an exception.
 
@@ -220,11 +238,13 @@ def verify_input_digest(
             return InputDigestResult(ok=False, reason=VerifyReason.NON_CONFORMING)
 
     # Lenient tier: value-rule check + digest comparison.
-    stored = (
-        capsule.get("model_attestation", {})
-               .get("compute_attestation", {})
-               .get("agent_input_digest")
-    )
+    attestation = capsule.get("model_attestation", {}).get("compute_attestation", {})
+    stored = attestation.get("agent_input_digest")
+    if "agent_input_commitment" in attestation:
+        if attestation["agent_input_commitment"] != "salted-pair/1":
+            return InputDigestResult(ok=False, reason=VerifyReason.UNKNOWN_COMMITMENT)
+        if not _is_salted_pair(candidate_input):
+            return InputDigestResult(ok=False, reason=VerifyReason.DIGEST_MISMATCH)
     if stored is None:
         return InputDigestResult(ok=False, reason=VerifyReason.DIGEST_MISMATCH)
 

@@ -68,6 +68,10 @@ class ComputeAttestation:
     agent_input_digest: str = ""
     agent_output_digest: str = ""
     runtime: str = ""
+    #: How the digest beside it was taken: "" for the value itself,
+    #: ``"salted-pair/1"`` for a ``{"salt", "value"}`` pair.
+    agent_input_commitment: str = ""
+    agent_output_commitment: str = ""
 
 
 @dataclass(frozen=True)
@@ -183,6 +187,9 @@ class Result:
     capsule_id: str
     payload: bytes = field(repr=False)
     envelope: bytes = field(repr=False)
+    #: The pairs of a salted seal; never part of the Capsule.
+    agent_input_pair: dict | None = field(default=None, repr=False)
+    agent_output_pair: dict | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -210,3 +217,7 @@ class SealInput:
     model: Model | None = None
     runtime: str = ""
     members: Sequence[SlotMember] | None = None
+    #: Commit ``payload`` / ``agent_output`` as salted pairs, returned on the
+    #: Result: keep them, because without a pair the value cannot be shown.
+    salt_input: bool = False
+    salt_output: bool = False

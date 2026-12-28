@@ -230,6 +230,26 @@ def _decode_capsule(data: bytes) -> dict:
     return capsule
 
 
+def _commitment_at(capsule: Mapping[str, Any], binding: str) -> Any:
+    """The commitment mark beside an agent input or output digest, else None."""
+    for field_name in ("agent_input", "agent_output"):
+        if str(binding).endswith(f"{field_name}_digest"):
+            compute = (capsule.get("model_attestation") or {}).get("compute_attestation") or {}
+            name = f"{field_name}_commitment"
+            return (compute[name] or "?") if name in compute else None
+    return None
+
+
+def _is_salted_pair(content: bytes) -> bool:
+    pair = json.loads(content)
+    return (
+        isinstance(pair, dict)
+        and set(pair) == {"salt", "value"}
+        and isinstance(pair["salt"], str)
+        and re.fullmatch(r"(?:[0-9a-f]{2}){16,}", pair["salt"]) is not None
+    )
+
+
 def _digest_at(capsule: Mapping[str, Any], binding: str) -> str:
     if binding not in DIGEST_FIELDS:
         raise InvalidError(f"unsupported digest field {binding}")
@@ -373,13 +393,18 @@ def _verify_artifacts(record: Record, capsule: Mapping[str, Any]) -> dict:
                 raise InvalidError(f"missing content for {a.name}")
             if a.content_sha256 and a.content_sha256 != _sha256(a.content):
                 raise CorruptError(a.name)
-            if a.binding:
+            # The mark says how the digest was taken, so it is read first: under
+            # one this reader does not know the content is not checked.
+            mark = _commitment_at(capsule, a.binding)
+            if a.binding and mark in (None, "salted-pair/1"):
                 try:
                     digest = _json_digest(a.content)
                 except (ValueError, TypeError) as exc:
                     raise DigestMismatchError(f"{a.name} ({a.binding})") from exc
                 if digest != committed:
                     raise DigestMismatchError(f"{a.name} ({a.binding})")
+                if mark is not None and not _is_salted_pair(a.content):
+                    raise DigestMismatchError(f"{a.name} ({a.binding}) is not a salted pair")
                 verified = True
         elif a.state == PURGED:
             if a.content is not None or not valid_id(a.content_sha256):

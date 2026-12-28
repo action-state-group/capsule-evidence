@@ -164,6 +164,12 @@ func computeAttestationMap(attestation *ComputeAttestation, binding *computeAtte
 		if attestation.AgentOutputDigest != "" {
 			result["agent_output_digest"] = attestation.AgentOutputDigest
 		}
+		if attestation.AgentInputCommitment != "" {
+			result["agent_input_commitment"] = attestation.AgentInputCommitment
+		}
+		if attestation.AgentOutputCommitment != "" {
+			result["agent_output_commitment"] = attestation.AgentOutputCommitment
+		}
 		if attestation.Runtime != "" {
 			result["runtime"] = attestation.Runtime
 		}
@@ -361,6 +367,14 @@ func validateAttestation(model *Model, compute *ComputeAttestation) error {
 	} {
 		if field.digest != "" && !hexDigestPattern.MatchString(field.digest) {
 			return fmt.Errorf("compute attestation %s digest must be 64 lowercase hex characters", field.name)
+		}
+	}
+	for _, field := range []struct{ name, mark, digest string }{
+		{"agent input", compute.AgentInputCommitment, compute.AgentInputDigest},
+		{"agent output", compute.AgentOutputCommitment, compute.AgentOutputDigest},
+	} {
+		if field.mark != "" && (field.mark != CommitmentSaltedPair || field.digest == "") {
+			return fmt.Errorf("compute attestation %s commitment must be %q beside its digest", field.name, CommitmentSaltedPair)
 		}
 	}
 	return nil
