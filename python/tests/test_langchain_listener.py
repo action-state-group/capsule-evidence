@@ -160,6 +160,27 @@ def test_chain_failed_verdict_errored(tmp_path):
     core.on_chain_lifecycle_core("failed", RuntimeError("nope"), uuid.uuid4(), None)
     caps = _ledger(tmp_path)
     assert caps[0]["disposition"]["verdict_class"] == "errored"
+    # An errored record without an effect claims that nothing was dispatched.
+    assert (caps[0]["effect"]["type"], caps[0]["effect"]["status"]) == ("chain_failed", "failed")
+    assert caps[0]["assurance"]["effect_mode"] == "dispatched_unconfirmed"
+
+
+def test_every_record_the_listener_writes_verifies(tmp_path):
+    core = _core(tmp_path, include_llm=True)
+    run, ok, bad = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    core.on_chain_lifecycle_core("started", {"q": "x"}, run, None)
+    core.on_llm_start_core({"name": "gpt-x"})
+    core.on_tool_start_core(SER, ARGS, ok)
+    core.on_tool_end_core("done", ok)
+    core.on_tool_start_core(SER, ARGS, bad)
+    core.on_tool_error_core(RuntimeError("nope"), bad)
+    core.on_chain_lifecycle_core("completed", {"a": "y"}, run, None)
+    core.on_chain_lifecycle_core("failed", RuntimeError("nope"), run, None)
+    caps = _ledger(tmp_path)
+    assert len(caps) == 8
+    for cap in caps:
+        result = verify(cap)
+        assert result.ok, (cap["action_id"], result.findings)
 
 
 # ---------------------------------------------------------------------------

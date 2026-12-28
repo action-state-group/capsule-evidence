@@ -259,10 +259,15 @@ class LangChainListenerCore(CapsuleEmitterBase):
         """
         if not self._include_lifecycle or parent_run_id is not None:
             return
+        # "errored" says the run was dispatched and threw, so the record carries
+        # that effect; without one it says nothing happened and does not verify.
+        action = f"chain_{phase}"
+        failed = phase == "failed"
         self._seal(
-            action=f"chain_{phase}",
+            action=action,
             tool_input=None if payload is None else {"summary": str(payload)[:2000]},
-            verdict="errored" if phase == "failed" else "executed",
+            verdict="errored" if failed else "executed",
+            effect={"type": action, "status": "failed"} if failed else None,
             action_type="fyi",
             runtime="langchain",
         )
