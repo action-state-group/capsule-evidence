@@ -74,6 +74,8 @@ def _emit_records(
         mock.patch.object(base_emit.uuid, "uuid4", side_effect=lambda: next(uuids)),
         mock.patch.object(base_emit, "_utc_now", return_value=spec["timestamp"]),
         mock.patch.object(core, "SPEC_VERSION", spec_version),
+        # The builder emits only its own revision; an earlier pack is written as that revision's producer.
+        mock.patch.object(base_emit, "DEFAULT_SPEC_VERSION", spec_version),
     ):
         for record in spec["records"]:
             kwargs = _common_kwargs(spec, record, ledger, signer)

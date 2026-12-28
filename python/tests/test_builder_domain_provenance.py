@@ -161,11 +161,13 @@ def test_self_reported_reasoning_committed_to_capsule_id():
 # ---------------------------------------------------------------------------
 
 
-def test_minus_01_capsule_verifies():
-    c = emit(
-        **_BASE,
-        spec_version="draft-mih-scitt-agent-action-capsule-01",
-    )
+def test_another_spec_version_is_replaced_and_warned_about():
+    with pytest.warns(UserWarning, match="spec_version"):
+        c = emit(
+            **_BASE,
+            spec_version="draft-mih-scitt-agent-action-capsule-01",
+        )
+    assert c["spec_version"] == "draft-mih-scitt-agent-action-capsule-05"
     assert "domain" not in c
     assert "provenance" not in c
     r = verify(c)

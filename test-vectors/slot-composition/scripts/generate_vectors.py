@@ -98,6 +98,8 @@ def _write_case(case_dir: Path, spec_version: str) -> None:
         mock.patch.object(base_emit_module.uuid, "uuid4", side_effect=lambda: next(uuid_iter)),
         mock.patch.object(base_emit_module, "_utc_now", return_value=_FIXED_TIMESTAMP),
         mock.patch.object(core_module, "SPEC_VERSION", spec_version),
+        # The builder emits only its own revision; an earlier pack is written as that revision's producer.
+        mock.patch.object(base_emit_module, "DEFAULT_SPEC_VERSION", spec_version),
     ):
         # The carry-form: received() standalone.
         mandate = received(mandate_jws, type="machine-mandate", **kwargs)
