@@ -45,7 +45,7 @@ func TestTheFirstScreenShowsTheVerbs(t *testing.T) {
 
 	at := 0
 	for _, want := range []string{"Verbs:", "\n  record ", "first: capsulectl publish", "\n  ask ", "first: capsulectl request",
-		"\n  verify ", "first: capsulectl verify", "\n  show ", "first: capsulectl bundle", "Set up:", "capsulectl help all"} {
+		"\n  verify ", "first: capsulectl verify --bundle FILE", "\n  show ", "first: capsulectl bundle", "Before you record, ask or show", "verifying a bundle needs none:", "also: plugin install, doctor", "capsulectl help all"} {
 		i := strings.Index(out[at:], want)
 		require.GreaterOrEqual(t, i, 0, "%q after what precedes it:\n%s", want, out)
 		at += i

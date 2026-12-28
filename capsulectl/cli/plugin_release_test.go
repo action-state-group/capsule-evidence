@@ -575,6 +575,7 @@ func TestPluginInstallFromAReleaseForAnotherCore(t *testing.T) {
 	f.serve()
 	_, err := installFrom(t, "deal")
 	assert.ErrorIs(t, err, ErrConflict)
+	assert.Contains(t, SafeError(err), "use capsulectl v0.1.0 with it, or pass --allow-version-mismatch to install it anyway")
 	_, err = installFrom(t, "deal", "--allow-version-mismatch")
 	assert.NoError(t, err)
 }

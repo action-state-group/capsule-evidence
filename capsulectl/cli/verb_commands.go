@@ -148,12 +148,18 @@ func firstScreen(root *cobra.Command) string {
 		}
 	}
 	for _, v := range verbs {
-		line(v.id, v.say, v.first)
+		first := v.first
+		if v.id == groupVerify {
+			first += " --bundle FILE" // the form that needs no set-up
+		}
+		line(v.id, v.say, first)
 	}
 	fmt.Fprintf(&b, `
 
-Set up:
-  key generate, profile create, store init, plugin install, doctor
+Before you record, ask or show (a profile names your keys and your log);
+verifying a bundle needs none:
+  key generate, profile create, store init
+  also: plugin install, doctor
 
 Every command of a verb:       %[1]s <verb> --help
 Everything else, plugins too:  %[1]s help all
