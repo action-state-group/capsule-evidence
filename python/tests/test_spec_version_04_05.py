@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+import capsule_evidence.builder as builder_module
 import capsule_evidence.core as core_module
 from capsule_evidence import ACCEPTED_SPEC_VERSIONS, SPEC_VERSION, log, received, seal
 from capsule_evidence.core import _emit_capsule
@@ -44,6 +45,12 @@ def _offline(tmp_path, monkeypatch):
 
 
 # -- producer: what capsule-evidence stamps ------------------------------------
+
+
+def _produce_as(monkeypatch, spec_version):
+    """Seal as a producer of ``spec_version``: the builder emits only its own."""
+    monkeypatch.setattr(core_module, "SPEC_VERSION", spec_version)
+    monkeypatch.setattr(builder_module, "DEFAULT_SPEC_VERSION", spec_version)
 
 
 def test_spec_version_constants_are_05_and_accept_04_and_05():
@@ -116,9 +123,9 @@ def test_a_chain_crossing_from_04_to_05_verifies_as_one_store(tmp_path, monkeypa
     # between them, verifies from the ledger alone.
     ledger = tmp_path / "ledger.jsonl"
     kwargs = {"operator": "test-org", "developer": "agent@v1", "anchor": False, "witness": False, "ledger": ledger}
-    monkeypatch.setattr(core_module, "SPEC_VERSION", SPEC_04)
+    _produce_as(monkeypatch, SPEC_04)
     first = _emit_capsule(action="before_bump", **kwargs).capsule
-    monkeypatch.setattr(core_module, "SPEC_VERSION", SPEC_05)
+    _produce_as(monkeypatch, SPEC_05)
     second = _emit_capsule(action="after_bump", confirms=first["capsule_id"], **kwargs).capsule
     assert (first["spec_version"], second["spec_version"]) == (SPEC_04, SPEC_05)
     assert second["chain"]["parent_capsule_id"] == first["capsule_id"]
@@ -136,7 +143,7 @@ def test_unrecognized_spec_version_is_not_a_rejection(tmp_path, monkeypatch):
     # Sealed through the real seal() path, signed, with a spec_version no
     # revision defines: it verifies exactly as a -05 record does, and no
     # finding is raised about spec_version.
-    monkeypatch.setattr(core_module, "SPEC_VERSION", UNRECOGNIZED)
+    _produce_as(monkeypatch, UNRECOGNIZED)
     ledger = tmp_path / "ledger.jsonl"
     sealed = seal({"a": "1"}, anchor=False, witness=False, ledger=ledger)
     capsule = sealed.capsule

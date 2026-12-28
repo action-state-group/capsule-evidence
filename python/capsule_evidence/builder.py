@@ -18,6 +18,7 @@ copy. It builds the ``model_attestation``, ``assurance``, default
 from __future__ import annotations
 
 import dataclasses
+import logging
 import uuid
 import warnings
 from datetime import datetime, timezone
@@ -48,6 +49,14 @@ __all__ = ["build_capsule"]
 def _utc_now() -> str:
     now = datetime.now(timezone.utc)
     return now.isoformat().replace("+00:00", "Z")
+
+
+def _warn(message: str) -> None:
+    """Warn without ever costing the record: where warnings are errors, log it."""
+    try:
+        warnings.warn(message, UserWarning, stacklevel=3)
+    except UserWarning:
+        logging.getLogger(__name__).warning(message)
 
 
 def build_capsule(
@@ -155,11 +164,7 @@ def build_capsule(
     # A conforming producer emits the revision this library implements (draft -08).
     # Warned, not refused, so a caller passing another value loses no record.
     if spec_version != DEFAULT_SPEC_VERSION:
-        warnings.warn(
-            f"spec_version {spec_version!r} is ignored: the record is built as {DEFAULT_SPEC_VERSION!r}",
-            UserWarning,
-            stacklevel=2,
-        )
+        _warn(f"spec_version {spec_version!r} is ignored: the record is built as {DEFAULT_SPEC_VERSION!r}")
         spec_version = DEFAULT_SPEC_VERSION
 
     if format_version != DEFAULT_FORMAT_VERSION:
@@ -248,11 +253,9 @@ def build_capsule(
     # not refused, so it is not lost and it verifies.
     if provenance_mode is not None and provenance_mode.time_rung == "witnessed":
         if any(f.code == "provenance_time_rung_overclaim" for f in verify(sealed).findings):
-            warnings.warn(
+            _warn(
                 "time_rung 'witnessed' needs a references[] entry with citation_purpose "
-                "'corroborates_source_time'; the record is built as 'self_attested'",
-                UserWarning,
-                stacklevel=2,
+                "'corroborates_source_time'; the record is built as 'self_attested'"
             )
             provenance_mode = dataclasses.replace(provenance_mode, time_rung="self_attested")
             capsule = dataclasses.replace(capsule, provenance_mode=provenance_mode)

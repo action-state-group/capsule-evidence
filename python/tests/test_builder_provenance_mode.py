@@ -25,6 +25,8 @@ Acceptance criteria:
   backfilled.
 - capsule_id commits provenance_mode (tamper = mismatch).
 """
+import warnings
+
 import pytest
 from agent_action_capsule import contracts, verify, verify_store
 from agent_action_capsule.canonical import compute_capsule_id
@@ -387,3 +389,12 @@ def test_parse_capsule_rejects_backfilled_missing_fields():
     with pytest.raises(InvariantError):
         parse_capsule(c)
 
+
+
+def test_the_warnings_never_cost_the_record_when_warnings_are_errors():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        c = emit(**_BASE, provenance_mode=_backfilled(time_rung="witnessed"), spec_version="other")
+    assert c["provenance_mode"]["time_rung"] == "self_attested"
+    assert c["spec_version"] == "draft-mih-scitt-agent-action-capsule-05"
+    assert verify(c).ok
