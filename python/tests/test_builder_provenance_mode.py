@@ -26,7 +26,7 @@ Acceptance criteria:
 - capsule_id commits provenance_mode (tamper = mismatch).
 """
 import pytest
-from agent_action_capsule import verify, verify_store
+from agent_action_capsule import contracts, verify, verify_store
 from agent_action_capsule.contracts import (
     PROVENANCE_MODES,
     TIME_RUNG_RANK,
@@ -219,6 +219,37 @@ def test_verify_contemporaneous_orphan_field_is_error():
     r = verify(c)
     assert not r.ok
     assert any(f.code == "provenance_mode_invalid" for f in r.findings)
+
+
+# ---------------------------------------------------------------------------
+# the form of the two times (check 9): the builder refuses what verify() refuses
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.skipif(
+    not hasattr(contracts, "is_source_time"), reason="needs agent-action-capsule 0.29.0, which checks the times"
+)
+@pytest.mark.parametrize(
+    ("member", "value"),
+    [
+        ("source_asserted_at", "2019-01-01"),
+        ("source_asserted_at", "2019-01-01 00:00:00Z"),
+        ("source_asserted_at", "2019-02-30T00:00:00Z"),
+        ("imported_at", "2026-09-22"),
+        ("imported_at", "2026-09-22 00:00:00Z"),
+        ("imported_at", "2026-09-22T00:00:00"),
+    ],
+)
+def test_a_malformed_backfill_time_is_refused(member, value):
+    with pytest.raises(InvariantError, match=f"provenance_mode.{member} MUST be an RFC 3339 date-time"):
+        emit(**_BASE, provenance_mode=_backfilled(**{member: value}))
+
+
+@pytest.mark.parametrize("value", ["2019-01-01T00:00:00", "2019-01-01T00:00:00.5+08:00"])
+def test_a_source_time_is_sealed_as_the_source_gave_it(value):
+    c = emit(**_BASE, provenance_mode=_backfilled(source_asserted_at=value))
+    assert c["provenance_mode"]["source_asserted_at"] == value
+    assert verify(c).ok
 
 
 # ---------------------------------------------------------------------------

@@ -246,4 +246,10 @@ def build_capsule(
             f"effect.status {effect.status!r} is not an effect status; use one of "
             f"{', '.join(sorted(EFFECT_STATUSES))} (put your own business status in the sealed payload)"
         )
+    # The form of a backfilled record's two times is Class 1's rule, so ask the
+    # verifier here too (agent-action-capsule from 0.29.0 on reports it).
+    if provenance_mode is not None and provenance_mode.mode == "backfilled":
+        for finding in verify(sealed).findings:
+            if finding.code == "provenance_mode_time_malformed":
+                raise InvariantError(finding.detail)
     return sealed
