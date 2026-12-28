@@ -220,7 +220,7 @@ def test_walk_runs_no_user_code(salt):
     if salt is not None:
         expected_raw += "|" + salt
     assert _digest(sortable, salt=salt) == hashlib.sha256(expected_raw.encode()).hexdigest()
-    from capsule_evidence.pydantic_payload import deep_float_path, float_path
+    from capsule_evidence.pydantic_payload import deep_float_path
 
     _ARMED[0] = True
     try:

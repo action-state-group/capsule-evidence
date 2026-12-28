@@ -432,10 +432,11 @@ def _print_first_use_notice_once(urls: list[str], *, stub: bool = False) -> None
             print(
                 "capsule-evidence: witnessing is on but no witness is configured, so no "
                 "checkpoint leaves this process and every checkpoint stays self-attested. "
-                "For witnessed ones, set CAPSULE_WITNESS_URL (or witness_url=) to a public "
-                "witness such as https://witness.agentactioncapsule.org, or your own; a SQL "
-                "ledger also needs its key in CAPSULE_WITNESS_DIRECTORY's witnesses.json. "
-                "Silence: witness=False or CAPSULE_WITNESS=off. (Printed once per process.)",
+                "For witnessed ones, set CAPSULE_WITNESS_URL (or witness_url=) to the "
+                "witness(es) you choose: a public one such as "
+                "https://witness.agentactioncapsule.org, or your own. A SQL ledger sends only "
+                "to a witness whose key is in the witnesses.json that CAPSULE_WITNESS_DIRECTORY "
+                "names. Silence: witness=False or CAPSULE_WITNESS=off. (Printed once per process.)",
                 file=sys.stderr,
             )
             return
