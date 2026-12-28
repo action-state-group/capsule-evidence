@@ -42,6 +42,18 @@ Sealing to, or reading, a PostgreSQL or MySQL ledger name nobody had created fai
 
 `receipts sealed` counts the records held as capsule that pass `verify`'s checks. The others are reported on their own line, and as `failed_verify` in `--json`.
 
+### Fixed (go): the MySQL artifact store reads the row to settle a duplicate index record
+
+On an index-record insert, error 1062 was taken as "already indexed" when its message held `capsule_store_index_records_id` anywhere: in the name of another key, or in the duplicated value. The store now reads the row instead of the message: the same row is already indexed, a different one under the same capsule is an error, and with no row the duplicate is returned. ([#1414](https://github.com/action-state-group/capsule-evidence/issues/1414))
+
+### Fixed (python): a failed CrewAI crew or LangChain chain is recorded with its effect
+
+Both listeners sealed the failure of a whole run as `errored` with no `effect`. The draft reads that as "nothing was dispatched" and does not allow it, and `agent-action-capsule` 0.29.0 fails such a record. The record now carries an effect with status `failed`, as the listeners' tool-error records do. Upgrade before `agent-action-capsule` 0.29.0. ([#1446](https://github.com/action-state-group/capsule-evidence/issues/1446))
+
+### Fixed (python): an ADK tool call that raised is recorded as `errored`
+
+`ADKCapsuleEmitter.emit_errored` sealed a tool that raised as `executed` with no effect, so the record read like a successful call. It now seals `errored` with an effect of status `failed`: the effect declared for the tool, or else one typed by the tool's name. Records already sealed keep the old form: an `executed` ADK record with no effect may be of a tool that raised, and by itself it does not show which. The page's `on_tool_error_callback` example is corrected too: it returned a value, which made ADK treat the failure as recovered, and it also recorded tool names the model had made up. ([#1447](https://github.com/action-state-group/capsule-evidence/issues/1447))
+
 ## capsulectl 0.1.29 — 2026-12-28
 
 For a user of capsulectl 0.1.28: `--help` opens with four verbs, `ask` and `show` are commands, a plugin can add `check`, and `verify --profile` exits 3, not 1, for a record it could not check. The binary now builds on capsule-evidence `go/v0.16.0`; the fixes in go 0.17.0, below, are not in this release, the store fixes of #1414 and #1185 among them.
