@@ -144,18 +144,14 @@ def check(path, key=KEY, *, witnessed=False, show=True):
     if show:
         import shlex
 
-        if witnessed:
-            cmd.append("--json")
+        # Show the words; the machine result below is only read.
         print(shlex.join(cmd), flush=True)
+        outcome = subprocess.run(cmd)
+        require(outcome.returncode in (0, 1, 2), "Verifier failed")
         if not witnessed:
-            outcome = subprocess.run(cmd)
-            require(outcome.returncode in (0, 1, 2), "Verifier failed")
             return {"verdict": ("VALID", "INVALID", "INCOMPLETE")[outcome.returncode]}
-    else:
-        cmd.append("--json")
+    cmd.append("--json")
     run = subprocess.run(cmd, stdout=subprocess.PIPE, text=True)
-    if show:
-        print(run.stdout, end="")
     result = json.loads(run.stdout)
     require(
         {"VALID": 0, "INVALID": 1, "INCOMPLETE": 2}.get(result["verdict"])

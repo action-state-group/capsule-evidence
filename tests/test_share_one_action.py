@@ -336,6 +336,15 @@ def test_the_witness_step_sends_only_when_the_witness_is_on(lab):
     assert "No checked witness receipt" in out
 
 
+def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab):
+    command_app(lab)
+    lab.run("-m", "one_action", "prepare")
+    script = "import one_action as o; print(o.check(o.GOOD, witnessed=True)['verdict'])"
+    out = lab.run("-c", script)
+    assert "coverage, place in the log" in out
+    assert '"proven"' not in out and out.rstrip().endswith("VALID")
+
+
 def test_an_interrupted_write_or_another_account_does_not_reach_the_offer(lab):
     lab.setup()
     (lab.home / "selecting.json").write_text("{")

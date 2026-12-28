@@ -6,13 +6,13 @@ Operation names and agent IDs stay readable to anyone who holds the record, so k
 
 Place `guide/` beside your app. Leave [starter](one-action.zip) zipped.
 
-**By hand** ↓ **Coding agent**
+Follow the steps **by hand**, or give your **coding agent** this:
 
 > Follow these steps through my app’s sign-in and show both replies before publication.
 
 ## 1 · Connect
 
-App root, activated shell.
+Open a shell in your app’s root folder, with your app’s Python environment activated.
 
 ```sh
 python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.27.0'
@@ -24,7 +24,7 @@ python -m pip install --upgrade --only-binary=:all: 'capsule-evidence>=0.27.0'
 
 [Setup](start.sh) checks the starter and unpacks it outside Git. Setup prints the path of a private folder. Keep it.
 
-Servers: `python -m action_setup service`. Follow its edits, restart the server in the background from this shell, then skip to **step 2**.
+If your app is a server, run `python -m action_setup service`. Make the edits it prints, restart the server in the background from this shell, then go to **step 2**.
 
 Commands and chats: print the edit, then paste it into your app. It changes no file.
 
@@ -32,7 +32,7 @@ Commands and chats: print the edit, then paste it into your app. It changes no f
 python -m action_setup
 ```
 
-Check signed-in account before dispatch, agent ID/reference after success. Exclude tokens/private text.
+In the pasted lines, check that the signed-in account is passed before the action runs, and that the agent ID and your own reference for the action are passed after it succeeds. Do not pass tokens or private text.
 
 ## 2 · Ready check
 
@@ -66,7 +66,7 @@ Anything other than READY means not ready: do not run your test. This includes a
 
 ## 3 · Record and check
 
-Sign in. Try two safe actions. Check replies. Match **Recorded** with logged agent ID, reference and available trace ID. Then send no more test actions until you have run the commands below, and in a chat type `quit`: they take the latest record.
+Sign in to your app and try two safe actions. Check the replies. Check that the agent ID, the reference and any trace ID printed with **Recorded** match your own log. Then send no more test actions until you have run the commands below, and in a chat type `quit`: they take the latest record.
 
 Your logs are unchanged. The record is an addition: once you have shared it or had it witnessed, it cannot be rewritten without that showing.
 
@@ -76,7 +76,7 @@ python -m one_action prepare && python -m one_action check
 
 `VALID. Not independently verified: coverage, place in the log.`
 
-**EARLIER FORM** · Signed checkpoint, no witness yet.
+Rows marked **EARLIER FORM** rest on a signed checkpoint in an earlier form. No witness has seen it yet.
 
 Later server records stay local and unwitnessed in `later/` by default. To export the latest, stop the server, copy `later/` to a new private `snapshot/` beside it and run `ONE_ACTION_HOME="$ONE_ACTION_HOME/snapshot" python -m one_action prepare` in the setup shell.
 
@@ -86,15 +86,15 @@ Later server records stay local and unwitnessed in `later/` by default. To expor
 python -m one_action edit && python -m one_action check-edit
 ```
 
-**INVALID** (exit 1). `Changed field: records[0].developer` names the edit. Identity, signature, citations and membership fail together.
+The check says **INVALID** and exits with 1. The line `Changed field: records[0].developer` names what was edited. Four checks fail together: the record’s ID, its signature, what it cites and its place in the log.
 
 ## 5 · Viewer
 
-[Verify a capsule](https://agentactioncapsule.org/docs/verify-a-capsule) · Select `ledger.signing_key.pub.pem` under **producer's public key**. Without it: **Incomplete**. Never supply private keys.
+[Verify a capsule](https://agentactioncapsule.org/docs/verify-a-capsule) · Select `ledger.signing_key.pub.pem` under **producer's public key**. Without that key the page says **Incomplete**. Never give it a private key.
 
-`original.json` → **Valid** (VALID)
+For `original.json` the page says **Valid**, which is VALID on the command line.
 
-`edited.json` → **Failed** (INVALID)
+For `edited.json` it says **Failed**, which is INVALID.
 
 ## 6 · Exchange
 
@@ -152,10 +152,10 @@ Public and linkable at https://witness.agentactioncapsule.org
 - Signed checkpoint, stable log ID (path hash), current and previous sizes and root hashes, consistency proof and timestamp.
 - Signing key ID, signature, ML-DSA public key, registration time and inclusion receipt.
 
-Action contents/private key stay local. Publish once only if you agree.
+The contents of your actions and your private key stay on your computer. Publish only if you agree, and only once.
 
 ```sh
 python -m one_action witness --publish-checkpoint
 ```
 
-Keep `witnessed.json`. Match IDs and passing `witnesses.receipts`. Checkpoint timing cannot establish correctness, authorization or agreement. Close shell.
+Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The last line says `VALID. Not independently verified: coverage, place in the log, witness receipt.` The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
