@@ -401,11 +401,11 @@ func checkpointFromStatementWith(statement []byte, trusted []checkpoint.TrustedS
 		return Checkpoint{}, fmt.Errorf("%w: checkpoint statement: %v", ErrCorrupt, err)
 	}
 	if trusted == nil {
-		err = record.VerifySignature()
+		err = eitherForm(record.VerifySignature())
 	} else {
 		err = errors.New("no trusted signer verifies it")
 		for _, signer := range trusted {
-			if record.VerifySignatureWith(signer) == nil {
+			if eitherForm(record.VerifySignatureWith(signer)) == nil {
 				err = nil
 				break
 			}
@@ -429,6 +429,17 @@ func checkpointFromStatementWith(statement []byte, trusted []checkpoint.TrustedS
 		IssuedAt:  record.Timestamp,
 		Statement: append([]byte(nil), statement...),
 	}, nil
+}
+
+// eitherForm passes a checkpoint in either claims form. Books written before
+// checkpointed-local-log wrote the draft -04 form hold checkpoints in the
+// draft -01 one, which stay readable; checkpoint.ErrEarlierForm comes only
+// after every check passed.
+func eitherForm(err error) error {
+	if errors.Is(err, checkpoint.ErrEarlierForm) {
+		return nil
+	}
+	return err
 }
 
 // tree restores the MMR over every indexed node and checks it reaches at.

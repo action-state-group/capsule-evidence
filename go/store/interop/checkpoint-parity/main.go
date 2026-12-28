@@ -2,7 +2,8 @@
 
 // Command checkpoint-parity reads CLL checkpoint statements and says, for
 // each, whether this module accepts it: the checks checkpointFromStatement
-// makes (checkpoint.ParseRecord, VerifySignature, a complete MMR size).
+// makes (checkpoint.ParseRecord, VerifySignature in either claims form, a
+// complete MMR size).
 //
 //	go -C go/store run ./interop/checkpoint-parity < cases.json > verdicts.json
 //
@@ -15,6 +16,7 @@ package main
 import (
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 
@@ -32,7 +34,8 @@ func verdict(statement []byte) string {
 	if err != nil {
 		return err.Error()
 	}
-	if err := record.VerifySignature(); err != nil {
+	// ErrEarlierForm comes only after every check passed.
+	if err := record.VerifySignature(); err != nil && !errors.Is(err, checkpoint.ErrEarlierForm) {
 		return err.Error()
 	}
 	if _, ok := mmr.LeafCount(record.MMRSize); !ok {

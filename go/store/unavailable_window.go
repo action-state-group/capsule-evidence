@@ -141,7 +141,7 @@ func (v VerifiedBundle) registrationReceipts(responderKey string, witnesses []Wi
 		rows = append(rows, row)
 	}
 	parsed := aacwitness.DirectoryFromValue(rows)
-	signed, err := aacwitness.ParseSignedCheckpoint(v.AnchorStatement)
+	signed, err := parseSignedCheckpoint(v.AnchorStatement)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the anchor does not verify: %v", ErrInvalid, err)
 	}
