@@ -26,11 +26,11 @@ import (
 )
 
 // publishLong is publish's help: what a first-time user needs before it.
-const publishLong = `Seal, persist artifacts, and append to CLL.
+const publishLong = `Seal a record of one action, keep its files and add it to your log.
 
 Once per profile, first: capsulectl store init --profile NAME
 
-The --request file is JSON, such as:
+The --request file is JSON, such as (set Timestamp to the present time):
   {"spec_version": "capsule-seal-request/v1",
    "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
                "Developer": "my-agent", "Timestamp": "2026-01-02T03:04:05Z"},

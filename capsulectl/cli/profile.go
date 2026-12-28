@@ -714,7 +714,7 @@ func profileCommands() *cobra.Command {
 		} else {
 			f.Lookup("type").Usage = profileTypeUsage + ". Unset: mysql, or jsonl with --interactive and no --mysql-* flag"
 			c.Short = "Name a profile: where its log is kept, whose keys sign it, and which keys you trust"
-			c.Long = c.Short + ". A local directory (--type jsonl) needs no database. In the example, keep the two .seed files private."
+			c.Long = c.Short + ". A local directory (--type jsonl) needs no database. In the example, keep the two .seed files private: whoever has them can sign as you."
 			c.Example = profileCreateExample
 		}
 		f.Lookup("log").Usage = "Who keeps the profile's log: cll (the core's plain log, which can't answer evidence requests), store (the core's own evidence log, which can), or the name of the plugin that keeps it (capsulectl-<name>). Fixed once set. store needs a jsonl profile with a log_id, and a plugin a jsonl profile with a log_id or a sqlite one; a jsonl profile with a log_id must say it"
@@ -1292,7 +1292,7 @@ func guidedNextSteps(p Profile, now time.Time) string {
 	// Each line runs only if the one before it did, so an older bundle is
 	// never verified in place of a record that was not made. The files go in
 	// a new directory: nothing of the person's is written over.
-	return "Next, paste these lines to make a first record and verify it:\n\n" +
+	return "Next, paste these lines to make a first record and verify it. They add one test record to your log:\n\n" +
 		"capsulectl store init --profile " + p.Name + " &&\n" +
 		"FIRST=$(mktemp -d \"$PWD/first-record.XXXXXX\") &&\n" +
 		"cat > \"$FIRST/request.json\" <<'JSON' &&\n" + string(request) + "\nJSON\n" +

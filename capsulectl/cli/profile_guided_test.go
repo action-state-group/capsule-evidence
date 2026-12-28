@@ -411,7 +411,7 @@ func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
 				var printed bytes.Buffer
 				create.Stderr = &printed
 				require.NoError(t, create.Run(), printed.String())
-				_, next, found := strings.Cut(printed.String(), "Next, paste these lines to make a first record and verify it:\n\n")
+				_, next, found := strings.Cut(printed.String(), "Next, paste these lines to make a first record and verify it. They add one test record to your log:\n\n")
 				require.True(t, found, printed.String())
 				assert.NotContains(t, "\n"+next, "\n#")
 				run := exec.Command(path, "-c", next)
