@@ -10,6 +10,7 @@ package index
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"regexp"
@@ -17,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 )
@@ -113,7 +115,12 @@ func Extract(capsule []byte, paths []string, class artifact.Class) (Extracted, e
 		return Extracted{}, nil // opaque: never parsed, no values and no time
 	}
 	var root any
-	if err := jsonv2.Unmarshal(capsule, &root); err != nil {
+	if !utf8.Valid(capsule) { // a read refuses these bytes; the option below would not
+		return Extracted{}, fmt.Errorf("%w: capsule is not UTF-8", artifact.ErrCorrupt)
+	}
+	// Read as a read of the record does: a stored lone surrogate escape, which
+	// writes now refuse, is U+FFFD, so such a record is still listed.
+	if err := jsonv2.Unmarshal(capsule, &root, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return Extracted{}, fmt.Errorf("%w: capsule is not JSON: %v", artifact.ErrCorrupt, err)
 	}
 	var out Extracted
