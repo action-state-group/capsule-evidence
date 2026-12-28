@@ -709,6 +709,18 @@ def test_status_counts_a_record_that_fails_verify_apart(tmp_path, capsys):
     assert "2/3 VALID  — 1 INVALID" in capsys.readouterr().out
 
 
+def test_status_of_only_failing_records_is_not_read_as_empty(tmp_path, capsys):
+    bad = build_capsule(action_id="b", operator="acme", developer="agent@v1")
+    bad["provenance_mode"] = "backfilled"
+    ledger_path = tmp_path / "ledger.jsonl"
+    _append_line(ledger_path, _signed(bad, signing.LocalKeypairSigner(tmp_path / "key.pem")))
+
+    assert cli.main(["status", str(ledger_path), "--offline"]) == 0
+    out = capsys.readouterr().out
+    assert "empty or not found" not in out
+    assert "1 record(s) fail verify, not counted as sealed" in out
+
+
 def test_status_does_not_count_a_failed_record_a_checkpoint_covers(tmp_path, stub_ts, monkeypatch):
     monkeypatch.setenv("CAPSULE_WITNESS_CADENCE_ENTRIES", "2")
     ts_url, received = stub_ts

@@ -8,7 +8,7 @@ Before this module there was no
 ``status`` verb and no separate ``fetch`` verb to fold into it -- this module
 is the net-new implementation of both in one. ``status`` answers, from a
 ledger alone: how many capsules are sealed (only records ``verify`` and
-``ledger view`` hold as capsule; the rest are counted apart), how many checkpoints exist and
+``ledger view`` hold as capsule that pass ``verify``'s checks; the rest are counted apart), how many checkpoints exist and
 what ladder rung each is on (``self-attested``/``witnessed`` -- see
 ``capsule_evidence.checkpoint.Grade``), and the two honest lag numbers the
 the public API names: records awaiting the next checkpoint, and checkpoints

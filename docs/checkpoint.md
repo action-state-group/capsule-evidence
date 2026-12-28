@@ -388,7 +388,9 @@ being down never hid the others having already advanced.
   false` and `"provenance": null`, listed last.
 
 **What these counts include.** A receipt is a record `verify` and `ledger
-view` hold as capsule. `capsule_count`, both breakdowns above,
+view` hold as capsule and that passes `verify`'s checks. A record held as
+capsule that fails them is in none of these counts: `failed_verify` gives how
+many, and the text view says so on its own line. `capsule_count`, both breakdowns above,
 `records_awaiting_checkpoint` and the text view's "receipts sealed",
 "witnessed" and "awaiting witness" count only those. So
 `records_awaiting_checkpoint` is the receipts awaiting a checkpoint: it can be
