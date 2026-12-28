@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import hashlib
+import os
 
 import pytest
 from _mcp_compat import fastmcp
@@ -238,6 +239,21 @@ def test_manifest_artifact_hashes_to_the_digest_with_nulls_and_empty_containers(
     # A file an earlier version wrote under this name is replaced.
     artifact.write_bytes(b"[]")
     _emitter(tmp_path).capture_toolset(tools)
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
+
+
+def test_a_failed_manifest_write_is_tried_again(tmp_path, monkeypatch):
+    emitter = _emitter(tmp_path)
+
+    def refuse(src, dst):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(os, "replace", refuse)
+        with pytest.raises(OSError):
+            emitter.capture_toolset(TOOLS_V1)
+    digest = emitter.capture_toolset(TOOLS_V1)
+    artifact = tmp_path / "ledger.mcp-manifests" / f"{digest}.json"
     assert hashlib.sha256(artifact.read_bytes()).hexdigest() == digest
 
 

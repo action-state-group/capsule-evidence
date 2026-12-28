@@ -407,15 +407,15 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         """
         projected = _project_toolset(tools)
         digest = json_digest(projected)
-        changed = digest != self._toolset_digest
+        # The file first: a write that failed is tried again on the next capture.
+        if digest != self._toolset_digest and self._emit_manifest_artifact:
+            self._write_manifest_artifact(digest, projected)
         self._toolset_digest = digest
         self._toolset_ref = {
             "type": "MCPToolManifest",
             "digest_alg": "SHA-256",
             "digest": digest,
         }
-        if changed and self._emit_manifest_artifact:
-            self._write_manifest_artifact(digest, projected)
         return digest
 
     def _manifest_dir(self) -> Path:
@@ -440,7 +440,9 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
         data = jcs(projected)
         # An earlier version wrote other bytes under the same name: replace them.
         if not path.exists() or path.read_bytes() != data:
-            path.write_bytes(data)
+            staged = path.with_name(f".{digest}.{os.getpid()}.tmp")
+            staged.write_bytes(data)
+            os.replace(staged, path)
         return path
 
     def _ext_mcp_block(self) -> dict[str, Any] | None:
