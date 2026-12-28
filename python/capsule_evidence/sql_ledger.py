@@ -11,6 +11,7 @@ Needs checkpointed-local-log's transaction capability.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -235,6 +236,68 @@ def _postgres_encoding_note(url: str) -> str:
     )
 
 
+_LOG_TABLES = ("cll_meta", "cll_entries", "cll_nodes", "cll_witnesses")
+_NO_LEDGER = (
+    "the {kind} database has no ledger of that name that this user can see; check the URL and the name, "
+    "or create the ledger once with SqlLedger.open(url, name)"
+)
+
+
+def _holds_nothing(rows: Callable[[str, tuple], Any], present: set, name: str) -> bool:
+    """Whether a database holds no part of the ledger: none of the log's tables
+    or all of them, and no row under its name. Anything else is a damaged
+    ledger, which creating it would not repair."""
+    log = present.intersection(_LOG_TABLES)
+    if log and len(log) != len(_LOG_TABLES):
+        return False
+    keyed = [(table, "log_id") for table in log]
+    keyed += [(table, "namespace") for table in present.difference(_LOG_TABLES)]
+    return not any(rows(f"SELECT 1 FROM {table} WHERE {column}=%s LIMIT 1", (name,)) for table, column in keyed)
+
+
+def _says_missing(exc: BaseException) -> bool:
+    """The log says ``missing ...`` for a ledger never created, and for one
+    that lost a table or its metadata."""
+    return isinstance(exc, LogCorruptError) and str(exc).startswith("missing ")
+
+
+def _postgres_never_created(url: str, name: str) -> bool:
+    """Asks on one short-lived connection, as ``_postgres_encoding_note`` does;
+    False (the open's own error stands) when it cannot ask."""
+    try:
+        import psycopg
+
+        with psycopg.connect(url, connect_timeout=5) as probe:
+
+            def rows(query: str, arguments: tuple) -> Any:
+                return probe.execute(query, arguments).fetchall()
+
+            tables = [*_LOG_TABLES, *_postgres_store_tables()]
+            found = rows("SELECT name FROM unnest(%s::text[]) AS name WHERE to_regclass(name) IS NOT NULL", (tables,))
+            return _holds_nothing(rows, {row[0] for row in found}, name)
+    except Exception:
+        return False
+
+
+def _mysql_never_created(connect: Callable[[], Any], name: str) -> bool:
+    """As ``_postgres_never_created``."""
+    try:
+        with contextlib.closing(connect()) as probe, probe.cursor() as cursor:
+
+            def rows(query: str, arguments: tuple) -> Any:
+                cursor.execute(query, arguments)
+                return cursor.fetchall()
+
+            found = rows(
+                "SELECT table_name FROM information_schema.tables"
+                " WHERE table_schema=DATABASE() AND table_name IN %s",
+                ([*_LOG_TABLES, *_mysql_store_tables()],),
+            )
+            return _holds_nothing(rows, {row[0].lower() for row in found}, name)
+    except Exception:
+        return False
+
+
 def _aborted(exc: BaseException) -> bool:
     """Whether the database ended the transaction without committing it. A
     lost connection is not here: its commit may have happened."""
@@ -260,6 +323,12 @@ def _retry(run: Callable[[], T]) -> T:
 
 def _postgres_store_tables() -> list:
     from .artifact.postgres import SCHEMA
+
+    return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
+
+
+def _mysql_store_tables() -> list:
+    from .artifact.mysql import SCHEMA
 
     return re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", SCHEMA)
 
@@ -616,6 +685,8 @@ class SqlLedger:
             # Driver and URL-parsing errors can quote the URL and its password.
             if isinstance(exc, ModuleNotFoundError):
                 raise OpenError("a MySQL ledger needs capsule-evidence[mysql]") from None
+            if not create and _says_missing(exc) and _mysql_never_created(connect, name):
+                raise OpenError(_NO_LEDGER.format(kind="MySQL")) from None
             code = _mysql_errno(exc)
             detail = type(exc).__name__ + (f" {code}" if isinstance(code, int) else "")
             # No ledger name: from a mistyped URL it can be part of the password.
@@ -660,6 +731,8 @@ class SqlLedger:
             # Driver errors can quote the URL and its password.
             if isinstance(exc, ModuleNotFoundError):
                 raise OpenError("a PostgreSQL ledger needs capsule-evidence[postgres]") from None
+            if not create and _says_missing(exc) and _postgres_never_created(url, name):
+                raise OpenError(_NO_LEDGER.format(kind="PostgreSQL")) from None
             code = _postgres_sqlstate(exc)
             detail = type(exc).__name__ + (f" {code}" if code else "")
             # No ledger name: from a mistyped URL it can be part of the password.

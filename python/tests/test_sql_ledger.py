@@ -6,6 +6,7 @@ server, MySQL or PostgreSQL."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -693,6 +694,62 @@ def test_a_table_that_would_not_roll_back_is_refused(tmp_path):
         with admin.cursor() as cursor:
             cursor.execute(f"DROP DATABASE IF EXISTS {database}")
         admin.close()
+
+
+def _own_database(backend: str):
+    """A new database on the test server: its URL, a way to run SQL in it, and
+    a way to drop it."""
+    database = f"own_{uuid.uuid4().hex[:12]}"
+    if backend == "mysql":
+        import pymysql
+        from cll.log.mysql import connect_args
+
+        def run(statement, arguments=(), url=None):
+            with contextlib.closing(pymysql.connect(**connect_args(url or f"mysql://root@{MYSQL}/{database}"), autocommit=True)) as c:
+                with c.cursor() as cursor:
+                    cursor.execute(statement, arguments)
+
+        admin, url = MYSQL_URL, f"mysql://root@{MYSQL}/{database}"
+    else:
+        import psycopg
+
+        def run(statement, arguments=(), url=None):
+            with psycopg.connect(url or f"postgres://postgres@{POSTGRES}/{database}", autocommit=True) as c:
+                c.execute(statement, arguments)
+
+        admin, url = f"postgres://postgres@{POSTGRES}/postgres", f"postgres://postgres@{POSTGRES}/{database}"
+    run(f"CREATE DATABASE {database}", url=admin)
+    return url, run, lambda: run(f"DROP DATABASE {database}", url=admin)
+
+
+@pytest.mark.parametrize("backend", ["mysql", "postgres"])
+def test_a_ledger_never_created_is_told_from_a_damaged_one(backend):
+    if not SERVERS[backend][0]:
+        pytest.skip(f"set CAPSULE_STORAGE_TEST_{backend.upper()} for these integration tests")
+    never = "no ledger of that name .* create the ledger once with SqlLedger.open"
+    url, run, drop = _own_database(backend)
+    try:
+        with pytest.raises(sql_ledger.OpenError, match=never) as failed:
+            SqlLedger.open(url, "hunter2secret", create=False)
+        assert "hunter2secret" not in str(failed.value)
+        with SqlLedger.open(url, "kept") as ledger:
+            ledger.append(entry("a"))
+        with pytest.raises(sql_ledger.OpenError, match=never):
+            SqlLedger.open(url, "other", create=False)
+        SqlLedger.open(url, "kept", create=False).close()
+        # The same open error for a ledger that lost a part of itself.
+        run("DELETE FROM cll_meta WHERE log_id=%s", ("kept",))
+        with pytest.raises(sql_ledger.OpenError, match="CorruptError"):
+            SqlLedger.open(url, "kept", create=False)
+        for table in ("cll_entries", "cll_nodes", "cll_witnesses"):
+            run(f"DELETE FROM {table} WHERE log_id=%s", ("kept",))
+        with pytest.raises(sql_ledger.OpenError, match="CorruptError"):  # its records are still there
+            SqlLedger.open(url, "kept", create=False)
+        run("DROP TABLE cll_witnesses")
+        with pytest.raises(sql_ledger.OpenError, match="CorruptError"):
+            SqlLedger.open(url, "other", create=False)
+    finally:
+        drop()
 
 
 def test_a_checkpoint_that_overstates_its_coverage_is_corrupt(place, monkeypatch):
