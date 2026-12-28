@@ -821,7 +821,7 @@ func profileCommands() *cobra.Command {
 					}
 					s, e := readLine(c.Context(), reader)
 					if c.Context().Err() != nil {
-						return InputError("interrupted: no profile was saved")
+						return InputError("profile create --interactive was interrupted before its questions were answered, so no profile was saved")
 					}
 					if e != nil {
 						return InputError("guided configuration requires input; use flags for automation")

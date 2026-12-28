@@ -72,7 +72,7 @@ func TestAPromptEndsWhenTheCommandIsInterrupted(t *testing.T) {
 	go func() { done <- c.ExecuteContext(ctx) }()
 	select {
 	case err := <-done:
-		assert.ErrorContains(t, err, "interrupted: no profile was saved")
+		assert.ErrorContains(t, err, "was interrupted before its questions were answered")
 	case <-time.After(10 * time.Second):
 		t.Fatal("the prompt did not end")
 	}
