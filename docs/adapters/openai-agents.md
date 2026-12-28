@@ -292,7 +292,9 @@ time out. The processor cannot see that a tool has a timeout. Alone, it writes `
 timeout whose text is yours (from a `timeout_error_function` or a tool output guardrail), and, on openai-agents 0.30 or newer, for any
 timeout with sensitive data off. **So where tools have a timeout, run the hooks beside the
 processor**, in the same process: the hooks then tell the processor of a timeout that comes as a
-text, and the outcomes of both say the same.
+text, and the outcomes of both say the same. With both on, each call leaves two `planned` records
+and two outcomes that nothing ties together, **so a count of actions over both counts it twice**
+([#1482](https://github.com/action-state-group/capsule-evidence/issues/1482)). Count the records of one surface.
 
 **The two default texts are matches on the SDK's words**, seen in openai-agents 0.22, 0.25, 0.29
 and 0.30. For the error text the adapter asks the SDK's own `default_tool_error_function`, so new
