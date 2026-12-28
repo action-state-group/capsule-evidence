@@ -38,7 +38,12 @@ var backend = index.SQLBackend{
 	},
 	IsDuplicate: func(err error) bool {
 		var se *modernsqlite.Error
-		return errors.As(err, &se) && se.Code()&0xff == 19 // SQLITE_CONSTRAINT
+		if !errors.As(err, &se) {
+			return false
+		}
+		// Only SQLITE_CONSTRAINT_PRIMARYKEY (1555) and SQLITE_CONSTRAINT_UNIQUE (2067)
+		// indicate an existing capsule row; other constraints are returned as-is.
+		return se.Code() == 1555 || se.Code() == 2067
 	},
 	DynamicTypes: true,
 	PurgeSQL:     `UPDATE capsule_store_artifacts SET content_bytes=NULL, retention_state='purged', purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE namespace=? AND capsule_id=? AND retention_state='present'`,
