@@ -74,7 +74,7 @@ CAPSULE_WITNESS=off python examples/agentgateway-capsule/demo.py
 
 You'll watch `tools/list` seal nothing, `submit_order` and `get_price` each
 seal `planned → confirmed` chained pairs, and a `delete_ledger` the upstream
-refused leave a `planned` record with no outcome — the refusal visible, never
+refused leave a `planned` record with no outcome — the attempt visible, never
 mispaired. Five records, every one `VALID` under the offline composed check (digest recompute and producer signature), then a tamper test: flip one byte in
 an output digest and verify fails. The demo seals to a throwaway ledger and
 checks it for you. The same behavior was re-executed against the released
@@ -188,12 +188,21 @@ for a normal result, `verdict="errored"` / `effect.status="failed"` when the res
 carries `isError: true`, the tool's own report that it failed; either way it
 `confirms`-chains to the planned capsule. agentgateway shows this hook results only (run on
 v1.5.0 and v1.8.1). A JSON-RPC error, the server's own or the one the gateway writes for a
-lost upstream, never reaches it, so the `planned` record stands alone. Such a call may have
-gone out; whether it took effect is not known. A result body that is empty or cannot be read
+lost upstream, never reaches it, so the `planned` record stands alone; the same when the client
+gives up. A result body that is empty or cannot be read
 is `dispatched`, marked `ext.agentgateway.result_unreadable`: the server answered, but not
 readably. A call that never produces a response — rejected by a guardrail processor listed
 after this one, an upstream transport error, a gateway restart — leaves its planned capsule
 as the record of the attempt instead of nothing. Same shape as the LangChain listener.
+
+**A `planned` record with no outcome means "not known", not "did not go out".** A call that a later
+processor refused never went out. One whose upstream was lost, or that came back as a JSON-RPC
+error, may have gone out and may have taken effect. The gateway tells this hook nothing in any of
+these cases. A call still in flight looks the same until its outcome is written. The hook does not write
+`dispatched` in advance: for a refused call that would be false. Each `planned` record written by 0.30.0 or newer carries this in
+`planned_note`, and `capsule-evidence ledger view` prints it under the table for every such record,
+older ones too. If a later outcome could not be paired and names the call as a candidate, it says
+which outcome that is.
 
 **Consequential vs. read-only filter** is handled at the gateway config layer: only `tools/call` is listed in `methods`, so `tools/list`, `resources/read`, and every other read-only MCP method bypass the hook entirely — they never reach capsule-evidence.
 
@@ -276,7 +285,7 @@ binds:
 agentgateway -f config.yaml
 ```
 
-Every `tools/call` routed through agentgateway now seals a planned capsule and an outcome capsule chained to it. `tools/list`, `resources/read`, and all other non-call methods produce no capsule.
+Every `tools/call` routed through agentgateway now seals a planned capsule, and an outcome capsule when the gateway shows the hook a result. The outcome is chained to the planned capsule when the two can be paired ([how](#how-it-works)). `tools/list`, `resources/read`, and all other non-call methods produce no capsule.
 
 ## Verify a session
 
@@ -284,10 +293,10 @@ Every `tools/call` routed through agentgateway now seals a planned capsule and a
 capsule-evidence verify --store /var/log/capsule-ledger
 ```
 
-Or inspect the last 10 capsules:
+Or list the capsules:
 
 ```sh
-capsule-evidence ledger --store /var/log/capsule-ledger --limit 10
+capsule-evidence ledger view /var/log/capsule-ledger
 ```
 
 ## Environment variables
@@ -582,7 +591,7 @@ $ agent-action-capsule verify --store ./ledger.jsonl
 Store-level verification of 7 capsule(s) in ./ledger.jsonl:
   [0] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo hello, planned
   [1] ok: True  … effect_mode=confirmed … ledger_mode=chained           ← echo hello, confirmed
-  [2] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo forbidden, planned — the refusal, on record
+  [2] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo forbidden, planned — the attempt, on record
   [3] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← echo world, planned
   [4] ok: True  … effect_mode=confirmed … ledger_mode=standalone        ← unresolved outcome: candidates [2], [3]
   [5] ok: True  … effect_mode=not_applicable … ledger_mode=standalone   ← no_such_tool, planned
@@ -592,7 +601,8 @@ Store-level verification of 7 capsule(s) in ./ledger.jsonl:
 That output is the independent check of record contents; it checks neither signatures nor
 checkpoints. `capsule-evidence verify --store ./ledger.jsonl` checks both.
 
-Record `[2]` is what the previous adapter could not produce: the gateway never ran the
+Record `[2]` shows the attempt, not the refusal: only the gateway's error above says that the
+call was refused. The previous adapter could not produce it: the gateway never ran the
 response phase for the refused call, and a seal-at-response design had nothing to write.
 Record `[4]` is what it wrote instead — sealed under the refused call's arguments with the
 next call's result, a verifying, false record. Now the pairing is declared unresolved and

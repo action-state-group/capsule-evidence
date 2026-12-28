@@ -9,6 +9,7 @@ leaves its planned capsule as the record.
 """
 from __future__ import annotations
 
+import io
 import json
 
 import grpc
@@ -19,6 +20,7 @@ from capsule_evidence.adapters import ext_mcp_pb2
 from capsule_evidence.adapters.agentgateway import (
     BACKENDS_KEY,
     PAIRING_KEY,
+    PLANNED_NOTE,
     UNCHAINED_REASON,
     CapsuleEmitServicer,
     _make_server,
@@ -253,6 +255,106 @@ def test_rejected_call_leaves_planned_record(server_and_stubs):
     assert _tool(records[0]) == "delete_everything"
     assert records[0]["effect"]["status"] == "planned"
     assert verify_capsule(records[0]).ok
+
+
+def _view(ledger, capsys) -> str:
+    from capsule_evidence.cli import main
+
+    capsys.readouterr()
+    main(["ledger", "view", str(ledger)])
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("cause", ["a lost upstream", "a server error", "a client that gives up"])
+def test_a_lost_call_does_not_read_as_one_that_never_went_out(server_and_stubs, capsys, cause):
+    """agentgateway v1.5.0 and v1.8.1 show the hook the same for each *cause*: no response."""
+    ledger, req, resp = server_and_stubs
+    _call(req, resp, tool_name="good", arguments={}, tool_result={"content": []})
+    _request(req, tool_name="pay", arguments={"for": cause})
+    good, _, lost = read_ledger(ledger)
+    assert lost["effect"]["status"] == "planned"
+    assert _compute(lost)["planned_note"] == PLANNED_NOTE
+    lines = [x for x in _view(ledger, capsys).splitlines() if "is not known" in x]
+    assert lines == [
+        f"{lost['capsule_id'][:14]}: written before agentgateway forwarded the call, and no outcome "
+        "is chained to it in this ledger. Whether the call went out is not known."
+    ]
+    assert good["capsule_id"][:14] not in lines[0]
+
+
+def test_a_lost_call_names_the_outcome_that_may_be_its_own(server_and_stubs, capsys):
+    ledger, req, resp = server_and_stubs
+    _request(req, tool_name="pay", arguments={})
+    _request(req, tool_name="ship", arguments={})
+    _response(resp, tool_result={"content": []})
+    pay, ship, outcome = (r["capsule_id"][:14] for r in read_ledger(ledger))
+    lines = [x for x in _view(ledger, capsys).splitlines() if "is not known" in x]
+    assert [x.split(":")[0] for x in lines] == [f"{pay}, {ship}"]
+    for call in (pay, ship):
+        assert f"  {outcome} may be the outcome of {call}.\n" in _view(ledger, capsys)
+
+
+def test_every_outcome_that_may_belong_to_a_call_is_named(tmp_path):
+    plan = _plan(tmp_path / "capsules.jsonl")
+    pairing = {"status": "unresolved", "candidates": [plan["capsule_id"]]}
+    outcomes = [_plan(tmp_path / f"{n}.jsonl", **{"ext.agentgateway.pairing": pairing}) for n in "ab"]
+    for outcome in outcomes:
+        outcome["effect"]["status"] = "dispatched"
+    out = _table([plan, *outcomes], [True] * 3)
+    for outcome in outcomes:
+        assert f"  {outcome['capsule_id'][:14]} may be the outcome of {plan['capsule_id'][:14]}.\n" in out
+
+
+def _plan(ledger, **extra) -> dict:
+    """A planned record as the adapter wrote it before it had ``planned_note``."""
+    from capsule_evidence.core import _emit_capsule
+
+    return _emit_capsule(
+        action="pay", operator="o", developer="d", anchor=False, witness=False, ledger=str(ledger),
+        runtime="agentgateway", action_type="fyi", agent_input={}, effect={"type": "pay", "status": "planned"},
+        extra_compute={"ext.agentgateway.backends": ["b"], **extra},
+    ).capsule
+
+
+def _table(records, ok) -> str:
+    from types import SimpleNamespace
+
+    from capsule_evidence.viewer import render_table
+
+    out = io.StringIO()
+    render_table(records, verify_results=[SimpleNamespace(capsule_id=r["capsule_id"], ok=o) for r, o in zip(records, ok)], out=out)
+    return out.getvalue()
+
+
+def test_an_older_planned_record_gets_the_line_too(tmp_path, capsys):
+    ledger = tmp_path / "capsules.jsonl"
+    plan = _plan(ledger)
+    assert "planned_note" not in _compute(plan)
+    assert f"{plan['capsule_id'][:14]}: written before agentgateway forwarded" in _view(ledger, capsys)
+
+
+def test_only_an_outcome_of_the_call_takes_the_line_away(server_and_stubs, capsys):
+    ledger, req, resp = server_and_stubs
+    _call(req, resp, tool_name="pay", arguments={}, tool_result={"content": []})
+    assert "is not known" not in _view(ledger, capsys)
+    plan, outcome = read_ledger(ledger)
+    later = json.loads(json.dumps(outcome))
+    later["chain"]["relation"] = "follows"  # says only which record came first
+    assert f"{plan['capsule_id'][:14]}: written before" in _table([plan, later], [True, True])
+
+
+def test_a_record_that_fails_verification_says_nothing_about_a_call(server_and_stubs):
+    ledger, req, resp = server_and_stubs
+    _call(req, resp, tool_name="pay", arguments={}, tool_result={"content": []})
+    _request(req, tool_name="pay", arguments={})
+    _request(req, tool_name="ship", arguments={})
+    _response(resp, tool_result={"content": []})
+    plan, outcome, pay, ship, unpaired = records = read_ledger(ledger)
+    out = _table(records, [True, False, True, True, False])
+    assert f"{', '.join(r['capsule_id'][:14] for r in (plan, pay, ship))}: written before" in out
+    assert f"  {outcome['capsule_id'][:14]} is chained to {plan['capsule_id'][:14]}, but fails verification." in out
+    assert "may be the outcome" not in out
+    assert "may be the outcome" in _table(records, [True] * 5)
 
 
 def test_orphaned_plan_does_not_shift_next_pairing(server_and_stubs):

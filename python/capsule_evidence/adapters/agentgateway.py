@@ -29,8 +29,11 @@ result, ``verdict="errored"`` / ``effect.status="failed"`` when it carries
 ``confirms``-chained to the planned capsule.  agentgateway (v1.5.0 to v1.8.1)
 shows this hook results only: a JSON-RPC error, the server's or one the gateway
 writes for a lost upstream, never reaches it, and the planned record stands
-alone.  Should an error object arrive, nothing says who wrote it, so the effect
-is ``dispatched``: the call went out; whether it took effect is not known.
+alone.  So does that of a call that a later processor refused.  The gateway does
+not tell the two apart, so the planned record says in itself that without an
+outcome it is not known whether the call went out (:data:`PLANNED_NOTE`).
+Should an error object arrive, nothing says who wrote it, so the effect is
+``dispatched``: the call went out; whether it took effect is not known.
 
 This is the same planned → confirmed/failed shape the LangChain listener
 seals, and it is what makes a call that never produces a response — a
@@ -205,6 +208,12 @@ _SERVICE_NAME = "agentgateway.dev.ext_mcp.ExtMcp"
 AUTHORITY_KEY = "ext.agentgateway.authority"
 BACKENDS_KEY = "ext.agentgateway.backends"
 PAIRING_KEY = "ext.agentgateway.pairing"
+
+#: Sealed on every planned record under ``planned_note``.
+PLANNED_NOTE = (
+    "written before the gateway forwarded the call; unless an outcome is chained to this record, "
+    "whether the call went out is not known"
+)
 
 #: Stamped on an outcome capsule that could not be chained because its
 #: planned capsule failed to seal (ledger unwritable, digest error).
@@ -498,6 +507,7 @@ class CapsuleEmitServicer:
         extra: dict[str, Any] = {
             AUTHORITY_KEY: build_authority_block(request_md, ABSENT, key_map=self._audit_keys),
             BACKENDS_KEY: backends,
+            "planned_note": PLANNED_NOTE,
         }
         extra.update(_trace_entries(trace))
         planned_id = self._seal(
