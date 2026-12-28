@@ -940,3 +940,109 @@ fn mysql_duplicate_put_tx_reads_current_and_blocks_purge() {
     purger.join().unwrap().unwrap();
     assert_eq!(store.put(&basic).unwrap_err().code(), Some("purged"));
 }
+
+/// capsule-evidence#1415: init refuses a store that lost a table and leaves it
+/// lost, and upgrades the layout without the index tables with rows untouched.
+#[cfg(feature = "sqlite")]
+#[test]
+fn sqlite_init_refuses_a_lost_table() {
+    use capsule_evidence_artifact::sqlite::SqliteStore;
+    let v = vectors();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.db");
+    let store = SqliteStore::new(
+        rusqlite::Connection::open(&path).unwrap(),
+        "ns",
+        trusted(&v),
+    )
+    .unwrap();
+    let side = rusqlite::Connection::open(&path).unwrap();
+    let tables = [
+        "capsule_store_capsules",
+        "capsule_store_artifacts",
+        "capsule_store_index_paths",
+        "capsule_store_index_records",
+        "capsule_store_index",
+    ];
+    store.init().unwrap();
+    store.init().unwrap();
+    side.execute_batch("INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256) VALUES ('ns','i','c','e','s')")
+        .unwrap();
+    for table in tables {
+        side.execute_batch(&format!("ALTER TABLE {table} RENAME TO lost_{table}"))
+            .unwrap();
+        let err = store.init().unwrap_err();
+        assert_eq!(err.code(), Some("invalid"), "{table}");
+        assert!(err.to_string().contains(table), "{err}");
+        assert!(side.prepare(&format!("SELECT 1 FROM {table}")).is_err());
+        side.execute_batch(&format!("ALTER TABLE lost_{table} RENAME TO {table}"))
+            .unwrap();
+    }
+    for table in &tables[2..] {
+        side.execute_batch(&format!("DROP TABLE {table}")).unwrap();
+    }
+    store.init().unwrap();
+    for table in tables {
+        side.prepare(&format!("SELECT 1 FROM {table}")).unwrap();
+    }
+    let id: String = side
+        .query_row("SELECT capsule_id FROM capsule_store_capsules", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(id, "i");
+}
+
+#[cfg(feature = "mysql")]
+#[test]
+fn mysql_init_refuses_a_lost_table() {
+    use capsule_evidence_artifact::mysql::MysqlStore;
+    use mysql::prelude::Queryable;
+    let _serial = mysql_serial();
+    let Some(addr) = mysql_addr() else {
+        return;
+    };
+    let v = vectors();
+    // Its own database: the check renames tables the other tests use.
+    let name = format!("capsule_layout_rust_{}", std::process::id());
+    let server =
+        mysql::Pool::new(format!("mysql://root@{addr}/capsule_storage_test").as_str()).unwrap();
+    let mut admin = server.get_conn().unwrap();
+    admin.query_drop(format!("CREATE DATABASE {name}")).unwrap();
+    let pool = mysql::Pool::new(format!("mysql://root@{addr}/{name}").as_str()).unwrap();
+    let store = MysqlStore::new(pool.clone(), "ns", trusted(&v)).unwrap();
+    let mut side = pool.get_conn().unwrap();
+    let tables = [
+        "capsule_store_capsules",
+        "capsule_store_artifacts",
+        "capsule_store_index_paths",
+        "capsule_store_index_records",
+        "capsule_store_index",
+    ];
+    store.init().unwrap();
+    store.init().unwrap();
+    side.query_drop("INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256) VALUES ('ns','i','c','e','s')")
+        .unwrap();
+    for table in tables {
+        side.query_drop(format!("ALTER TABLE {table} RENAME TO lost_{table}"))
+            .unwrap();
+        let err = store.init().unwrap_err();
+        assert_eq!(err.code(), Some("invalid"), "{table}");
+        assert!(err.to_string().contains(table), "{err}");
+        assert!(side.query_drop(format!("SELECT 1 FROM {table}")).is_err());
+        side.query_drop(format!("ALTER TABLE lost_{table} RENAME TO {table}"))
+            .unwrap();
+    }
+    for table in &tables[2..] {
+        side.query_drop(format!("DROP TABLE {table}")).unwrap();
+    }
+    store.init().unwrap();
+    for table in tables {
+        side.query_drop(format!("SELECT 1 FROM {table}")).unwrap();
+    }
+    let id: Option<String> = side
+        .query_first("SELECT capsule_id FROM capsule_store_capsules")
+        .unwrap();
+    assert_eq!(id.as_deref(), Some("i"));
+    admin.query_drop(format!("DROP DATABASE {name}")).unwrap();
+}

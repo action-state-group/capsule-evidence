@@ -23,6 +23,9 @@ var schema string
 
 var backend = index.SQLBackend{
 	Schema: schema,
+	Tables: `SELECT name FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_capsules','capsule_store_artifacts','capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
+	// The write lock, taken before the look, so two Inits run one after the other.
+	Begin: `BEGIN IMMEDIATE`, End: `COMMIT`, Abort: `ROLLBACK`,
 	// SQLite DDL can be rolled back, so index tables once seen are not remembered.
 	Dialect: index.Dialect{
 		TablesExist: `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,

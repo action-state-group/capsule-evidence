@@ -107,7 +107,13 @@ func TestMySQLReindexReadCommittedInterleavingKeepsRecordFindable(t *testing.T) 
 func TestMySQLBackfillDoesNotDropConstraintRefusedRecord(t *testing.T) {
 	t.Run("check constraint on index_records", func(t *testing.T) {
 		db := emptyDB(t)
-		_, err := db.ExecContext(t.Context(), `
+		rec, pub := testutil.Record(t, "mysql-index-check")
+		store, err := mysqlstore.New(db, "index-check-ns", []ed25519.PublicKey{pub})
+		require.NoError(t, err)
+		require.NoError(t, store.Init(t.Context()))
+		_, err = db.ExecContext(t.Context(), "DROP TABLE capsule_store_index_records")
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), `
 			CREATE TABLE capsule_store_index_records (
 				seq BIGINT NOT NULL AUTO_INCREMENT,
 				namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -119,10 +125,6 @@ func TestMySQLBackfillDoesNotDropConstraintRefusedRecord(t *testing.T) {
 			) ENGINE=InnoDB`)
 		require.NoError(t, err)
 
-		rec, pub := testutil.Record(t, "mysql-index-check")
-		store, err := mysqlstore.New(db, "index-check-ns", []ed25519.PublicKey{pub})
-		require.NoError(t, err)
-		require.NoError(t, store.Init(t.Context()))
 		require.NoError(t, store.Put(t.Context(), rec))
 
 		err = store.Reindex(t.Context(), []string{"operator"})

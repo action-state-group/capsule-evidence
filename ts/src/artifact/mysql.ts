@@ -33,6 +33,31 @@ import { MYSQL_INDEX_SCHEMA, SqlIndex, type SqlTx } from "./lookup-sql.js";
 
 const ID_PATTERN = /^[0-9a-f]{64}$/u;
 
+const TABLES = [
+  "capsule_store_capsules",
+  "capsule_store_artifacts",
+  "capsule_store_index_paths",
+  "capsule_store_index_records",
+  "capsule_store_index",
+];
+
+const TABLE_NAMES = TABLES.map((name) => `'${name}'`).join(",");
+
+/** Accepts the layouts `init` may add to: no table, all of them, or the two
+ * record tables alone (the layout from before the index tables). Any other is a
+ * store that lost a table: making it again, empty, would hide what was in it. */
+function checkLayout(present: string[]): void {
+  const have = new Set(present.map((name) => name.toLowerCase()));
+  const missing = TABLES.filter((name) => !have.has(name));
+  const recordsOnly =
+    have.size === 2 && TABLES.slice(0, 2).every((name) => have.has(name));
+  if (have.size === 0 || missing.length === 0 || recordsOnly) return;
+  throw new ArtifactError(
+    "invalid",
+    `the store has some artifact tables and is missing ${missing.join(", ")}; restore it, or provision the tables explicitly`,
+  );
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS capsule_store_capsules (
  namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -154,9 +179,32 @@ export class MysqlArtifactStore implements TxStore<PoolConnection>, IndexStore {
    * application transaction: MySQL DDL implicitly commits.
    */
   public async init(): Promise<void> {
-    for (const statement of (SCHEMA + MYSQL_INDEX_SCHEMA).split(";")) {
-      if (statement.trim() === "") continue;
-      await this.pool.query(statement);
+    const lock = "CONCAT('capsule_store_init:', MD5(DATABASE()))";
+    const connection = await this.pool.getConnection();
+    try {
+      // An advisory lock holds other inits off between the look and the DDL.
+      const [held] = await connection.query<RowDataPacket[]>(
+        `SELECT GET_LOCK(${lock}, 60) AS had`,
+      );
+      if (Number(held[0]?.had) !== 1)
+        throw new ArtifactError(
+          "invalid",
+          "another init holds the store's layout",
+        );
+      try {
+        const [present] = await connection.query<RowDataPacket[]>(
+          `SELECT table_name AS name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN (${TABLE_NAMES})`,
+        );
+        checkLayout(present.map((row) => String(row.name)));
+        for (const statement of (SCHEMA + MYSQL_INDEX_SCHEMA).split(";")) {
+          if (statement.trim() === "") continue;
+          await connection.query(statement);
+        }
+      } finally {
+        await connection.query(`DO RELEASE_LOCK(${lock})`);
+      }
+    } finally {
+      connection.release();
     }
   }
 

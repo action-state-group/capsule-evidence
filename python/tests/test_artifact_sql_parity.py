@@ -54,12 +54,13 @@ def test_sqlite_backfill_skips_non_text_class():
 
 def test_sqlite_backfill_does_not_drop_a_refused_row():
     connection = sqlite3.connect(":memory:")
+    store = SqliteArtifactStore(connection, "zz", [TRUSTED])
+    store.init()
+    connection.execute("DROP TABLE capsule_store_index_records")
     connection.execute(
         "CREATE TABLE capsule_store_index_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL,"
         " capsule_id TEXT NOT NULL CHECK (length(capsule_id) < 8), ts TEXT, UNIQUE (namespace, capsule_id))"
     )
-    store = SqliteArtifactStore(connection, "zz", [TRUSTED])
-    store.init()
     item = vector()
     store.put(item)
     try:

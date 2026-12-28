@@ -1043,3 +1043,53 @@ def test_mysql_duplicate_put_tx_reads_current_and_blocks_purge():
         store.put(record("basic"))
     connection.close()
     other.close()
+
+
+@pytest.mark.parametrize("backend", ["sqlite", "mysql"])
+def test_init_refuses_a_lost_table_and_upgrades_the_older_layout(backend, tmp_path):
+    need(backend)
+    if backend == "sqlite":
+        connection = sqlite3.connect(tmp_path / "layout.db")
+        store = SqliteArtifactStore(connection, "ns", [TRUSTED])
+    else:
+        # Its own database: the check renames tables the other tests use.
+        connection = mysql_connection()
+        name = f"capsule_layout_{time.time_ns()}"
+        connection.cursor().execute(f"CREATE DATABASE {name}")
+        connection.select_db(name)
+        store = MysqlArtifactStore(connection, "ns", [TRUSTED])
+
+    def run(statement):
+        cursor = connection.cursor()
+        try:
+            cursor.execute(statement)
+            return cursor.fetchall()
+        finally:
+            cursor.close()
+
+    tables = ("capsule_store_capsules", "capsule_store_artifacts") + INDEX_TABLES
+    try:
+        store.init()
+        store.init()
+        run("INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256)"
+            " VALUES ('ns','i','c','e','s')")
+        connection.commit()
+        rows = "SELECT * FROM capsule_store_capsules"
+        before = list(run(rows))
+        for table in tables:
+            run(f"ALTER TABLE {table} RENAME TO lost_{table}")
+            with pytest.raises(InvalidError, match=f"missing {table};"):
+                store.init()
+            with pytest.raises(Exception, match="(?i)no such table|doesn't exist"):
+                run(f"SELECT 1 FROM {table}")
+            run(f"ALTER TABLE lost_{table} RENAME TO {table}")
+        for table in INDEX_TABLES:
+            run(f"DROP TABLE {table}")
+        store.init()
+        for table in tables:
+            run(f"SELECT 1 FROM {table}")
+        assert list(run(rows)) == before
+    finally:
+        if backend == "mysql":
+            run(f"DROP DATABASE {name}")
+        connection.close()

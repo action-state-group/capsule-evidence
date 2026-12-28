@@ -1,0 +1,3 @@
+### Fixed (artifact stores, Go, Python, Rust, TypeScript): `init` refuses a SQLite or MySQL store that lost a table
+
+`init` made a missing table again, empty, and answered no error, so lost content was not noticed. It now refuses (`invalid`), naming the missing tables, unless the store has no artifact table, all of them, or only the two record tables of the layout before the index tables, which it upgrades without touching rows. PostgreSQL already refused. The order `find` returns records put inside one transaction is now said to be undefined. ([#1415](https://github.com/action-state-group/capsule-evidence/issues/1415))

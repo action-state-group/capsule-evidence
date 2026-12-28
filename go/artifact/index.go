@@ -52,6 +52,8 @@ type IndexStore interface {
 	InitIndex(ctx context.Context, paths []string) error
 	// Reindex replaces the declared paths and rebuilds the index.
 	Reindex(ctx context.Context, paths []string) error
-	// Find returns one page of matching Capsule IDs.
+	// Find returns one page of matching Capsule IDs, in the order records first
+	// entered the index; the order of records put inside one transaction is not
+	// defined.
 	Find(ctx context.Context, q Query) (Page, error)
 }

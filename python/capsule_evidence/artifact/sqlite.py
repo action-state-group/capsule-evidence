@@ -81,6 +81,29 @@ CREATE TABLE IF NOT EXISTS capsule_store_index (
 
 T = TypeVar("T")
 
+#: The store's tables: the two record tables, then the three index tables.
+TABLES = (
+    "capsule_store_capsules",
+    "capsule_store_artifacts",
+    "capsule_store_index_paths",
+    "capsule_store_index_records",
+    "capsule_store_index",
+)
+
+
+def check_layout(present: Iterable[str]) -> None:
+    """Accepts the layouts ``init`` may add to: no table, all of them, or the
+    two record tables alone (the layout from before the index tables). Any other
+    is a store that lost a table, and making it again, empty, would hide what
+    was in it: :class:`InvalidError` names the missing tables."""
+    have = {name.lower() for name in present}
+    missing = [name for name in TABLES if name not in have]
+    if not have or not missing or have == set(TABLES[:2]):
+        return
+    raise InvalidError(
+        f"the store has some artifact tables and is missing {', '.join(missing)}; restore it, or provision the tables explicitly"
+    )
+
 
 class SqliteArtifactStore(SqlArtifactStore):
     """Implements the store contract and its transactional extension
@@ -143,12 +166,28 @@ class SqliteArtifactStore(SqlArtifactStore):
         return None if cursor.rowcount == 0 else cursor.lastrowid
 
     def init(self) -> None:
-        """Creates the tables if absent; existing tables are untouched. Run
-        during provisioning: unlike ``executescript``, it does not commit a
-        transaction the caller has open, but the DDL becomes part of it."""
-        for statement in SCHEMA.split(";"):
-            if statement.strip():
-                self._conn.execute(statement)
+        """Creates the tables if absent; existing tables are untouched. A store
+        that has some of them and is missing others is refused
+        (:func:`check_layout`). Run during provisioning: unlike
+        ``executescript``, it does not commit a transaction the caller has
+        open, but the DDL becomes part of it."""
+        # The write lock, taken before the look, so two inits run one after the other.
+        own = not self._conn.in_transaction
+        if own:
+            self._conn.execute("BEGIN IMMEDIATE")
+        try:
+            names = ",".join(f"'{name}'" for name in TABLES)
+            rows = self._conn.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name IN ({names})").fetchall()
+            check_layout(row[0] for row in rows)
+            for statement in SCHEMA.split(";"):
+                if statement.strip():
+                    self._conn.execute(statement)
+        except BaseException:
+            if own:
+                self._conn.rollback()
+            raise
+        if own:
+            self._conn.commit()
 
     def _transaction(self, run: Callable[[], T]) -> T:
         self._conn.execute("BEGIN")
