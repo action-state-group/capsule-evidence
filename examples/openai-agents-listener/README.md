@@ -1,6 +1,6 @@
 # OpenAI Agents SDK listener quickstart
 
-Tool calls of a scripted agent are sealed by the trace processor and, in separate runs, by the run hooks, which see failures differently.
+Tool calls of a scripted agent are sealed by the trace processor and, in separate runs, by the run hooks.
 
 Needs Python 3.10 or later. From the repository root:
 

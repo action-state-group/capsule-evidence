@@ -31,7 +31,8 @@ registration surfaces see different things, and this listener says which.
   - ``OpenAIAgentsCapsuleHooks`` is a ``RunHooks``, passed to ``Runner.run``. It
     gets ``ToolContext.tool_arguments`` *before* the tool runs — but
     ``RunHooksBase`` has no ``on_tool_error``, and ``failure_error_function``
-    turns a raising tool into an ordinary string, so it cannot certify success.
+    turns a raising tool into an ordinary string. With tracing on it reads the
+    error from the call's span; with tracing off it cannot always tell.
 
 Neither is quietly better. Each capsule carries a note saying what its surface
 could not see.
@@ -203,8 +204,8 @@ def run(ledger: pathlib.Path, anchor_url: str) -> None:
         )
     )
     print("run 3  the SAME raising tool, RunHooks")
-    print("       -> CONFIRMED, because RunHooks has no on_tool_error. The capsule")
-    print("          carries verdict_note saying so: it records a return, not a success.")
+    print("       -> DISPATCHED, errored: RunHooks has no on_tool_error, but the SDK put the")
+    print("          error on the call's span, and with tracing on the hooks read it there.")
 
     # -- run 4: sensitive data off, observed by the processor ----------------
     processor2 = OpenAIAgentsCapsuleProcessor(**cfg)
@@ -233,8 +234,8 @@ def _marker(compute: dict) -> str:
         return " payload-withheld"
     if compute.get("args_observable") is False:
         return " args-not-yet-on-span"
-    if compute.get("verdict_note"):
-        return " no-error-hook"
+    if compute.get("openai_outcome_unknown"):
+        return " outcome-unknown"
     return ""
 
 

@@ -464,6 +464,10 @@ def test_view_points_to_a_later_record_and_scopes_the_general_line(tmp_path, cap
     capsys.readouterr()
     main(["ledger", "view", str(ledger)])
     lines = [x for x in capsys.readouterr().out.splitlines() if x][-3:]
+    seal("a@v1", "dispatched", openai_outcome_unknown=True)  # it went out: the general line is right for it
+    capsys.readouterr()
+    main(["ledger", "view", str(ledger)])
+    assert [x for x in capsys.readouterr().out.splitlines() if x][-3:] == lines
     cannot = "the listener cannot tell whether the call went out."
     assert lines == [
         f"{first}: {cannot}",

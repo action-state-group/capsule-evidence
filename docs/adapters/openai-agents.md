@@ -28,9 +28,8 @@ an outside party a reference to check those ids against.
    Neither is a superset of the other, and each record carries the gap: the
    processor's `planned` commits to the tool identity, not the arguments
    (`args_observable: false` — the SDK assigns the span's input after the span
-   starts), and the hooks' outcome records a *return*, not a success
-   (`verdict_note` — `RunHooksBase` has no `on_tool_error`, and a raising tool reaches `on_tool_end` as an ordinary string, by
-   the SDK's default failure handler). Pairing is by `span_id` or
+   starts), and the hooks say `openai_outcome_unknown` where the SDK does not tell a
+   raise from a return ([when](#why-there-are-two-and-what-each-one-cannot-see)). Pairing is by `span_id` or
    `tool_call_id`, never arrival order, so it stays correct when one model turn
    fans several tool calls out concurrently.
 2. **Each record is addressed by the digest of its own canonical content, and
@@ -74,9 +73,7 @@ newer with the processor. Before it, the outcome of every call that ran without 
 
 You'll watch it seal `planned → confirmed` for two concurrent `get_price`
 calls paired by `span_id`; `planned → dispatched` for a `submit_order` that raises,
-seen by the processor, where `span.error` is authoritative; `planned →
-confirmed` for the *same* raising tool seen by the hooks, with `verdict_note`
-saying it records a return, not a success; and a run with sensitive data off,
+seen by the processor; the same for the *same* raising tool seen by the hooks; and a run with sensitive data off,
 where the payload is absent and recorded as absent (`payload_withheld: true`),
 never passed off as empty. Ten records, every one `VALID` under the offline composed check (digest recompute and producer signature),
 then a fail-closed `capsule-evidence evidence` render. The demo seals to a
@@ -132,11 +129,10 @@ recovered by enumeration.
   never sealed. Closing that is a separate
   consistency check against an independent log.
 - **Neither surface sees everything, and the two are not merged.** The
-  processor's `planned` record has no arguments; the hooks cannot tell a raise
-  from a return; with `trace_include_sensitive_data` off the processor sees no
-  payload at all. Run both and you get both properties as two independent
-  chains — correlating them would mean guessing, and a guess is not evidence —
-  see [Why there are two](#why-there-are-two-and-what-each-one-cannot-see).
+  processor's `planned` record has no arguments; with tracing off, the
+  hooks cannot tell a raise from a return for a tool with its own error text; with
+  `trace_include_sensitive_data` off the processor sees no payload at all. Run both and you
+  get both properties, as two separate chains per call; see [Why there are two](#why-there-are-two-and-what-each-one-cannot-see).
 - **It records; it never changes the call.** Tool guardrails and the approval
   flow are the SDK's; these listeners write nothing back — see
   [Observation only](#observation-only). Deny belongs to your gate layer.
@@ -272,36 +268,46 @@ true), and when it is off the span carries no payload at all. The capsule then
 records `payload_withheld: true`. An absent payload is recorded as absent — it
 is never allowed to pass for an empty one.
 
-**The hooks cannot certify success.** `RunHooksBase` defines
-`on_llm_start`/`on_llm_end`, `on_agent_start`/`on_agent_end`, `on_handoff`,
-`on_tool_start` and `on_tool_end` — there is no `on_tool_error`. A
-`@function_tool` that raises is caught by its `failure_error_function` (by
-default `default_tool_error_function`), which converts the exception into an
-ordinary string result and hands it to the model; the run does not raise.
-`on_tool_end` therefore fires with a plain `str` that is indistinguishable from
-a tool that legitimately returned that text. Matching on the error message
-would be a heuristic, and a heuristic is not evidence. Every outcome capsule
-sealed by the hooks carries `verdict_note` recording this: it is evidence that
-the tool **returned**, not that it succeeded.
+**The hooks have no error callback.** `RunHooksBase` has no `on_tool_error`. When a
+`@function_tool` raises, the SDK turns the exception into a text and passes that to
+`on_tool_end` as the result. The hook tells it from a real result like this:
 
-The processor has no such gap. The SDK attaches a `SpanError` to the function
-span when a tool fails, so `span.error` is authoritative and the processor
-seals `errored` with effect `dispatched`.
+| The tool's `failure_error_function` | tracing on | tracing off |
+|---|---|---|
+| the SDK's default | the error is on the tool's span: `errored`, `dispatched` | the SDK's own text: `errored`, `dispatched` |
+| `None` | the exception ends the run; the `planned` record stands alone | the same |
+| your own | the error is on the tool's span: `errored`, `dispatched` | **not known: every call of the tool, also a successful one, is `dispatched`, marked `openai_outcome_unknown`** |
+
+**A timeout leaves no error on the span.** The SDK passes on a text here too. Its default
+text ("Tool ... timed out after ... seconds.") reads `errored`, `dispatched` on both surfaces.
+For any other text, the hooks go by the time: a call that took as long as the tool's timeout
+is `dispatched`, marked `openai_outcome_unknown`, even if it finished; a faster one did not
+time out. The processor cannot see that a tool has a timeout. Alone, it writes `confirmed` for a
+timeout with your own `timeout_error_function` text, and, on openai-agents 0.30 or newer, for any
+timeout with sensitive data off. **So where tools have a timeout, run the hooks beside the
+processor**, in the same process: the hooks then tell the processor of a timeout, and both
+records of the call say the same.
+
+**The two default texts are matches on the SDK's words**, seen in openai-agents 0.22, 0.25, 0.29
+and 0.30. For the error text the adapter asks the SDK's own `default_tool_error_function`, so new
+words there are recognised. If a later SDK words the timeout text differently, a timed-out call
+reads `dispatched` with the mark in the hooks, and `confirmed` in the processor alone. A tool that
+itself returns exactly one of these texts reads `errored`; for the error text, only with tracing off.
 
 | | `OpenAIAgentsCapsuleHooks` | `OpenAIAgentsCapsuleProcessor` |
 |---|---|---|
 | arguments on the *planned* capsule | yes, before execution | no — not yet assigned |
 | arguments at all | yes, ungated | only if sensitive data is on |
 | outcome payload | yes | only if sensitive data is on |
-| errored vs. returned | **no** — no error hook | **yes** — `span.error` |
+| errored vs. returned | yes; with tracing off, not for a tool with its own error text | yes — `span.error`; not every timeout |
 | pairing key | `tool_call_id` | `span_id` |
 | registration | `Runner.run(hooks=...)` | `set_trace_processors([...])` (or `add_trace_processor`, which keeps the default exporter) |
 
 Running both is supported and gives you both properties, at the cost of two
-independent chains per tool call. They are deliberately **not** auto-merged:
-correlating them would mean matching on `(tool_name, arguments)`, which is
-ambiguous for two concurrent identical calls with different outcomes, and a
-guessed correlation is not evidence either. Binding a second listener to the
+separate chains per tool call. The records are **not** merged and do not name each
+other. One thing passes between the two, in one process and with tracing on: by the id
+of the call's span, the hooks tell the processor of a call they could not confirm, so
+that it does not write `confirmed` for it. Binding a second listener to the
 same ledger path emits a `RuntimeWarning` so the duplication is a decision
 rather than a later surprise.
 
