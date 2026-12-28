@@ -18,6 +18,12 @@ OUT = HOME / "out"
 WAIT = HOME / "pending"
 # Read by the pasted edit, which has no ONE_ACTION_HOME outside the setup shell.
 WAITING = Path.home() / ".one-action-waiting"
+
+
+def hold():
+    """Say that an exchange is waiting, before any request can arrive."""
+    WAITING.mkdir(parents=True, exist_ok=True)
+    (WAITING / HOME.name).write_text(str(HOME))
 for folder in (IN, OUT):
     folder.mkdir(mode=0o700, exist_ok=True)
 

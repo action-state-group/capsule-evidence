@@ -108,7 +108,7 @@ In this kit both agents run on your computer and the answer travels as a file. I
 
 **Only for a test that changes nothing** · Run `python -m exchange start`. When it says ANSWER ONLY, repeat the harmless test, then skip to **Finish**. In a chat, type `quit` afterwards.
 
-**A chat that signs you in itself** · Both `return` lines you pasted first sit above your action: check that they do. While the exchange waits, a chat started from the setup shell answers without acting, and one started anywhere else says `Not run: an exchange is waiting.`
+**A chat that signs you in itself** · Both `return` lines you pasted first sit above your action: check that they do. While the exchange waits, a chat started from the setup shell answers without acting, and one started elsewhere under your own account says `Not run: an exchange is waiting.`
 
 Run `python -m exchange start`. When it says ANSWER ONLY, start your chat again from that shell, sign in and repeat the tool request. The terminal must print `Answer only. Stopped before dispatch.` Type `quit`, then skip to **Finish**.
 

@@ -350,6 +350,22 @@ def test_a_chat_that_signs_in_itself_answers_without_acting(lab):
     assert "Not run: an exchange is waiting." in out and "cancelled" not in out
     assert (lab.app / "orders.jsonl").read_bytes() == log
 
+    # Another set-up, made in a new shell, refuses too.
+    env = dict(lab.env)
+    del env["ONE_ACTION_HOME"]
+    other = subprocess.run(
+        ["sh", "-c", '. ../guide/start.sh >/dev/null && printf %s "$ONE_ACTION_HOME"'],
+        cwd=lab.app,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    out = chat(lab, "o-1", env={**lab.env, "ONE_ACTION_HOME": other})
+    assert "Not run: an exchange is waiting." in out and "cancelled" not in out
+    assert (lab.app / "orders.jsonl").read_bytes() == log
+
     # Set-up present: it answers, and acts no more than that.
     out = chat(lab, "o-1")
     assert "Answer only. No action taken." in out and "Answer only. Stopped before dispatch." in out
@@ -360,6 +376,17 @@ def test_a_chat_that_signs_in_itself_answers_without_acting(lab):
 
     # Once finished, nothing is refused.
     assert "cancelled o-2" in chat(lab, "o-2", env=bare)
+
+
+def test_two_builders_hold_the_action_from_the_offer_to_the_check(lab):
+    command_app(lab)
+    lab.run("-m", "one_action", "prepare")
+    waiting = Path(lab.env["HOME"]) / ".one-action-waiting"
+    lab.run("-m", "exchange", "offer")
+    assert [p.read_text() for p in waiting.iterdir()] == [str(lab.home)]
+    before = orders(lab)
+    assert "Not run: an exchange is waiting." in lab.run("app.py")
+    assert orders(lab) == before
 
 
 def test_the_answer_route_takes_the_token_line_the_page_gives(lab):

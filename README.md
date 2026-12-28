@@ -24,7 +24,7 @@ the project's documentation as plain text.
 [examples/share-one-action/guide/START.md](examples/share-one-action/guide/START.md):
 it records one action of your app and shares that one record. Nobody to share it
 with yet? Do not build an other side: the kit runs one, started after its setup
-by `python -m exchange start`.
+by `python -m exchange start` once the page's first record is made.
 
 ## Part of Agent Action Capsule
 
