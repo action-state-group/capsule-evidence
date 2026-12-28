@@ -74,6 +74,7 @@ func TestCheckpointAfterAMinus01OneKeepsTheChainAndTheLeaves(t *testing.T) {
 	config := checkpoint.DefaultRunnerConfig(p.LogID)
 	config.Cadence.CadenceEntries = 1
 	config.LeafFormat = mmr.LeafFormatMMR01
+	config.WitnessIDs = []string{"w"} // keeps the signed statement beside the log's tip
 	runner, err := checkpoint.NewRunner(config, backend, minus01Signer{signer})
 	require.NoError(t, err)
 	add(first)
@@ -81,7 +82,8 @@ func TestCheckpointAfterAMinus01OneKeepsTheChainAndTheLeaves(t *testing.T) {
 	require.NoError(t, err)
 	state, err := backend.LoadCLL(t.Context())
 	require.NoError(t, err)
-	old, err := checkpoint.ParseRecord(state.Checkpoint.Bytes)
+	signed := bytes.Clone(state.Checkpoint.Bytes)
+	old, err := checkpoint.ParseRecord(signed)
 	require.NoError(t, err)
 
 	add(bytes.Repeat([]byte{2}, 32))
@@ -106,4 +108,7 @@ func TestCheckpointAfterAMinus01OneKeepsTheChainAndTheLeaves(t *testing.T) {
 	format, err := mmr.DetectLeafFormat(state.Nodes[0], first)
 	require.NoError(t, err)
 	require.Equal(t, mmr.LeafFormatMMR01, format)
+	kept, err := backend.GetWitness(t.Context(), "w", old.MMRSize)
+	require.NoError(t, err)
+	require.Equal(t, signed, kept.Checkpoint) // nothing already signed changes
 }
