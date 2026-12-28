@@ -1,0 +1,3 @@
+### Changed (Python): `build_capsule` refuses a backfill time that does not verify
+
+With `agent-action-capsule` 0.29.0 or newer, `capsule_evidence.builder.build_capsule` raises `InvariantError`, naming the member, for a backfilled record whose `source_asserted_at` or `imported_at` is not an RFC 3339 date-time: a date alone, a space for the `T`, or an `imported_at` without an offset. Before, such a record was sealed and then failed verification. A `source_asserted_at` without an offset is still sealed as the source gave it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
