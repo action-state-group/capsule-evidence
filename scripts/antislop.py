@@ -27,7 +27,7 @@ BASELINE = "scripts/antislop-baseline.json"
 CONFIG = ".golangci-antislop.yml"
 CUSTOM = ".custom-gcl.yml"
 # One platform, so the baseline is the same wherever it is taken; files built only elsewhere are not linted.
-PLATFORM = {"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "0"}
+PLATFORM = {"GOOS": "linux", "GOARCH": "amd64", "CGO_ENABLED": "0", "GOFLAGS": ""}
 
 
 def run(cmd, cwd, **kw):
@@ -122,6 +122,9 @@ def diff(root: pathlib.Path, base: str) -> dict[str, dict]:
         elif line == "+++ /dev/null":
             new = old  # a deleted file: its lines are removed ones
             files.setdefault(new, {"old": old, "hunks": []})
+        elif line == "+++ /dev/null":
+            new = old  # a deleted file: its lines are removed ones
+            files.setdefault(new, {"old": old, "hunks": []})
         elif line.startswith("+++ b/"):
             new = line[6:]
             files.setdefault(new, {"old": old or new, "hunks": []})
@@ -136,7 +139,9 @@ def diff(root: pathlib.Path, base: str) -> dict[str, dict]:
 def added(head: list[dict], base: list[dict], files: dict[str, dict]) -> list[dict]:
     """The findings of head that the change added. A finding is an old one when, one for one:
     its line is unchanged and base had it there; or it sits in a changed block whose old lines had the same rule and
-    message (the line was edited); or a line base had it on was removed, with the same source text (the code moved)."""
+    message (the line was edited); or a line base had it on was removed, with the same source text (the code moved).
+    What this cannot tell from an edit or a move passes: one finding replaced by another of the same rule and message
+    inside one changed block, or removed here and written with the same text elsewhere. The count does not grow."""
     left = collections.defaultdict(list)
     for f in base:
         left[f["path"], f["rule"], f["message"]].append(f)
@@ -192,10 +197,14 @@ def unexplained(root: pathlib.Path) -> list[str]:
     problems = []
     for path in filter(None, listed):
         for n, line in enumerate((root / path).read_text(errors="replace").splitlines(), 1):
-            m = re.search(r"//\s*nolint\b(?::([\w,\- ]*?))?\s*(//.*)?$", line)
-            if m and (m.group(1) is None or {"antislop", "all"} & set(m.group(1).replace(" ", "").split(","))):
-                if m.group(1) is None or not (m.group(2) or "")[2:].strip():
-                    problems.append(f"{path}:{n}: write the exception as //nolint:antislop // <reason>")
+            # golangci-lint reads a directive that names no linter as naming all, and names in any case.
+            m = re.search(r"//\s*nolint(?![\w-])(?::([^/]*))?(.*)$", line, re.I)
+            if not m:
+                continue
+            names = {x.strip().lower() for x in m.group(1).split(",")} if m.group(1) else {"all"}
+            tail = m.group(2).strip()
+            if "all" in names or ("antislop" in names and not (tail.startswith("//") and tail[2:].strip())):
+                problems.append(f"{path}:{n}: write the exception as //nolint:antislop // <reason>")
     return problems
 
 

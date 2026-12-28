@@ -75,10 +75,11 @@ class Inline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             (root / "a.go").write_text("x //nolint\ny //nolint:antislop\nz //nolint:antislop // decoder of foreign JSON\n"
-                                       "w //nolint:errcheck\n")
+                                       "w //nolint:errcheck\n"
+                                       "a //nolint:ANTISLOP\nb //nolint:ALL // r\nc //nolint because\n")
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "add", "a.go"], cwd=root, check=True)
-            self.assertEqual([p.split(": ")[0] for p in antislop.unexplained(root)], ["a.go:1", "a.go:2"])
+            self.assertEqual([p.split(": ")[0] for p in antislop.unexplained(root)], ["a.go:1", "a.go:2", "a.go:5", "a.go:6", "a.go:7"])
 
 
 class Diff(unittest.TestCase):
@@ -98,6 +99,9 @@ class Diff(unittest.TestCase):
             (root / "b.go").write_text("new\n" + "".join(f"line {i}\n" for i in range(20)))
             git("add", "b.go")
             self.assertEqual(antislop.diff(root, "HEAD"), {"b.go": {"old": "a.go", "hunks": [(0, 0, 1, 1)]}})
+            git("commit", "-qm", "b")
+            git("rm", "-q", "b.go")
+            self.assertEqual(antislop.diff(root, "HEAD"), {"b.go": {"old": "b.go", "hunks": [(1, 21, 0, 0)]}})
 
 
 if __name__ == "__main__":
