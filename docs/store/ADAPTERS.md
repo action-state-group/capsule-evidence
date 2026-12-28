@@ -102,6 +102,7 @@ answers in one of three ways, each with its own exit status. It reads only the f
 makes no network call and needs no capsulectl profile or store.
 
 ```sh
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl verify ucp-checkout --checkout checkout.json --seller https://shop.example \
   --seller-profile profile.json --seller-profile-origin https://shop.example \
   --records records.json --terms-files terms.json

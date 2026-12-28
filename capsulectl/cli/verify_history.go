@@ -110,6 +110,7 @@ func outputInOrder(c *cobra.Command, value any) error {
 		return err
 	}
 	markResult(c.OutOrStdout())
+	resultCommand.Store(c)
 	_, err = fmt.Fprintf(c.OutOrStdout(), "{\"spec_version\":\"capsule-cli-result/v1\",%s\n", data[1:])
 	return err
 }

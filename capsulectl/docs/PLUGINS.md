@@ -205,6 +205,7 @@ any repeated flag.
 ## Installing plugins
 
 ```
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl plugin install deal book --release actionstate/v0.44.0
 capsulectl plugin install --all --release actionstate/v0.44.0
 capsulectl plugin install ./capsulectl-x    # a launcher file (an operand containing /)

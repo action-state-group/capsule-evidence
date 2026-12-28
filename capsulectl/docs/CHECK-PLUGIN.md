@@ -135,6 +135,7 @@ The command does not run and the core exits 7. A person answers with their own
 profile:
 
 ```
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl get --profile agent --capsule-id ANSWER_ID --raw --output answer.json
 capsulectl record answer --profile person --check answer.json --allow --reason "checked with the owner" --out approval.json
 capsulectl record action --profile agent --name NAME --approval approval.json -- COMMAND

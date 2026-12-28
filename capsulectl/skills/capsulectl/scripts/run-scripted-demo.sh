@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export CAPSULECTL_JSON=1 # capsulectl prints JSON at a terminal too
 
 # Exercises the record, verify and show commands and the expert verbs of
 # ../spec.yaml against a throwaway sqlite profile in a temp directory,

@@ -28,6 +28,7 @@
 #   $CAPSULE_OUTPUT_DIR/capsule.json         class-1 payload (agent-action-capsule verify input)
 #   $CAPSULE_OUTPUT_DIR/artifact.json        full artifact.Record (capsulectl verify input)
 set -euo pipefail
+export CAPSULECTL_JSON=1
 
 for var in CAPSULE_REQUEST_FILE CAPSULE_PRODUCER_SIGNING_KEY CAPSULE_PRODUCER_TRUSTED_KEY \
   CAPSULE_CHECKPOINT_SIGNING_KEY CAPSULE_CHECKPOINT_TRUSTED_KEY CAPSULE_WITNESS_ENDPOINT \

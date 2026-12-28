@@ -24,6 +24,7 @@
 # Without a path it clones evidencebook's main (public) into a temporary folder.
 # EVIDENCEBOOK_REF names another ref to clone.
 set -euo pipefail
+export CAPSULECTL_JSON=1 # capsulectl prints JSON at a terminal too
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d)

@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -824,6 +825,12 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 	if warning := driftWarning(info); warning != "" {
 		fmt.Fprintln(c.ErrOrStderr(), warning)
 	}
+	// --result-json is the core's flag, before or after the plugin's name: the
+	// plugin gets it as the variable, which an older one ignores.
+	args, resultJSON := takeResultJSON(args)
+	// What the core holds of a plugin's result (verify) is rendered as this
+	// command's.
+	resultCommand.Store(c)
 	cmd := launcherCommand(c.Context(), checked, info.path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), pluginStdout(c.OutOrStdout()), c.ErrOrStderr()
 	// The profile a plugin inherits is only the one this run selected
@@ -839,6 +846,9 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 		cmd.Env = append(cmd.Env, ProfileEnv+"="+profile)
 	}
 	cmd.Env = append(cmd.Env, extraEnv...)
+	if on, _ := c.Flags().GetBool(resultJSONFlag); on || resultJSON {
+		cmd.Env = append(cmd.Env, resultJSONEnv+"=1")
+	}
 	// A plugin that calls core back (sealing, verify, profile show) needs to
 	// find this binary; on a host whose PATH lacks the install folder (a hosted
 	// chat never has ~/.local/bin on it) a bare "capsulectl" fails. Core knows
@@ -1092,6 +1102,27 @@ func selectPlugins(root *cobra.Command, args []string) pluginSelection {
 	return pluginSelection{names: []string{word}}
 }
 
+// takeResultJSON removes --result-json from a plugin's arguments, up to a
+// first "--", and reports whether it asked for JSON.
+func takeResultJSON(args []string) (rest []string, on bool) {
+	rest = make([]string, 0, len(args))
+	for i, arg := range args {
+		if arg == "--" {
+			return append(rest, args[i:]...), on
+		}
+		if arg == "--"+resultJSONFlag {
+			on = true
+			continue
+		}
+		if value, found := strings.CutPrefix(arg, "--"+resultJSONFlag+"="); found {
+			on, _ = strconv.ParseBool(value)
+			continue
+		}
+		rest = append(rest, arg)
+	}
+	return rest, on
+}
+
 // rootWord is the first word of args that is not a root flag, the arguments
 // after it, and whether --help and --version were given before it. pflag reads
 // them, as cobra does for the root command: --profile takes a value, a bool
@@ -1101,6 +1132,7 @@ func rootWord(args []string) (word string, rest []string, help, version bool) {
 	fs.SetOutput(io.Discard)
 	fs.SetInterspersed(false)
 	fs.String("profile", "", "")
+	fs.Bool(resultJSONFlag, false, "")
 	fs.BoolVarP(&help, "help", "h", false, "")
 	fs.BoolVarP(&version, "version", "v", false, "")
 	if fs.Parse(args) != nil || fs.ArgsLenAtDash() >= 0 || fs.NArg() == 0 {

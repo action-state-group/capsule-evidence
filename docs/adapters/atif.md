@@ -132,6 +132,7 @@ sqlite file on a shared drive from two machines.
 ## Add it yourself
 
 ```bash
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 # 1. A profile with a key and a local store
 mkdir -p ~/.capsule && chmod 700 ~/.capsule
 capsulectl key generate --output ~/.capsule/runs.key      # prints the public key
@@ -164,6 +165,7 @@ For `session.atif.jsonl`, the example in the ATIF specification, the report is:
 ## Verify
 
 ```bash
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl verify --profile runs                              # the log and its records
 capsulectl import atif --check --file run.atif.jsonl --profile runs   # the file
 ```

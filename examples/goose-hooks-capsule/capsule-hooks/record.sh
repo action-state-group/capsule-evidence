@@ -11,6 +11,7 @@
 # `|| exit 1` for the failures before this line, such as this file being gone,
 # where some shells exit 2. Nothing is written
 # to stdout, where goose looks for a decision.
+export CAPSULECTL_JSON=1 # capsulectl prints JSON at a terminal too
 umask 077
 profile=${1:-}
 case $profile in

@@ -126,6 +126,7 @@ reports both: `capsule_id` (the record's id) and `sealed_id` (the id the PR comm
 the record's `subject_ref`). On a book profile, claims cite the `capsule_id`:
 
 ```bash
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl publish --profile <book> --request pr-capsule-request.json   # head capsule
 capsulectl publish --profile <book> --request pr-decision-request.json  # decision capsule
 ```

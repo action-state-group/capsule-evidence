@@ -247,12 +247,20 @@ func (h *heldStdout) Write(b []byte) (int, error) {
 	return h.buf.Write(b)
 }
 
-// flush writes what was held to the real stdout, once.
+// flush writes what was held to the real stdout, once: as it is, or, for a
+// result a person reads at a terminal, in its plain form.
 func (h *heldStdout) flush() error {
+	cmd := resultCommand.Swap(nil)
 	if h.buf.Len() == 0 {
 		return nil
 	}
-	_, err := h.File.Write(h.buf.Bytes())
+	out := h.buf.Bytes()
+	if cmd != nil && personReads(cmd, h.File) && !wantsJSON(cmd) {
+		if plain, ok := plainResult(cmd, out); ok {
+			out = []byte(plain)
+		}
+	}
+	_, err := h.File.Write(out)
 	h.buf.Reset()
 	if err != nil && h.err == nil {
 		h.err = err
@@ -260,7 +268,7 @@ func (h *heldStdout) flush() error {
 	return err
 }
 
-// mergeFailure writes the held output with the failure fields added, when it
+// mergeFailure writes the held output with the failure fields added, if it
 // is exactly one capsule-cli-result/v1 object; any other output (a raw
 // artifact such as `bundle --html` without --out, several lines) is written
 // unchanged. It reports whether the held output was a result object.
@@ -286,8 +294,7 @@ func (h *heldStdout) mergeFailure(err error, policy map[string]any) error {
 			out = strings.TrimSuffix(text, "}") + "," + string(fields[1:])
 		}
 		h.buf.Reset()
-		_, werr := io.WriteString(h.File, out+"\n")
-		return werr
+		h.buf.WriteString(out + "\n")
 	}
 	return h.flush()
 }

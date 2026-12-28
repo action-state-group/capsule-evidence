@@ -41,6 +41,8 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	os.Setenv("XDG_CONFIG_HOME", config)
+	// A shell that asks for the JSON does not change what a test reads.
+	os.Unsetenv(resultJSONEnv)
 	code := m.Run()
 	os.RemoveAll(home)
 	removePresentationBinary()

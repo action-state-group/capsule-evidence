@@ -21,6 +21,7 @@ have the agent run `ls` with its shell tool (a plain read by `tree` or `analyze`
 skipped on purpose), then see that the log has a new entry:
 
 ```bash
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl cll list --profile goose
 ```
 
@@ -183,6 +184,7 @@ and a scripted model. For declines in the approval prompt to be recorded at all,
 goose 1.60.0 or later.
 
 ```bash
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 # 1. A profile with a key and a local store
 mkdir -p ~/.capsule && chmod 700 ~/.capsule
 capsulectl key generate --output ~/.capsule/goose.key      # prints the public key
@@ -217,6 +219,7 @@ another name records every call twice, and then no outcome can be paired.
 ## Verify after a goose session
 
 ```bash
+export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl cll list --profile goose
 capsulectl verify --profile goose
 capsulectl get --capsule-id CAPSULE_ID --profile goose
