@@ -193,7 +193,7 @@ print(f"verify: {_tristate(v_mcp)}")
 
 print()
 print("=" * 60)
-print("MCP: @emitter.tool(constraints=[...]) — a check fails after the call")
+print("MCP: @emitter.tool(constraints=[...]) — a failed check stops the call")
 print("=" * 60)
 
 mcp_block_emitter = MCPCapsuleEmitter(
@@ -204,6 +204,7 @@ mcp_block_emitter = MCPCapsuleEmitter(
 )
 
 mcp_block_calls: list = []
+mcp_block_orders: list = []
 
 
 @mcp_block_emitter.tool(
@@ -211,19 +212,24 @@ mcp_block_calls: list = []
     on_block=lambda action, gr: mcp_block_calls.append((action, gr)),
 )
 def blocked_order(vendor: str, amount: int) -> dict:
+    mcp_block_orders.append(amount)
     return {"status": "pending"}
 
 
-blocked_result = blocked_order(vendor="Acme", amount=999)
-print(f"tool returned: {blocked_result}")
+try:
+    blocked_order(vendor="Acme", amount=999)
+    print("ERROR: should have raised GateBlockedError")
+    sys.exit(1)
+except GateBlockedError as e:
+    print(f"GateBlockedError raised as expected: {e}")
 
+assert mcp_block_orders == [], "a refused call must not reach the tool"
 assert mcp_block_emitter.last is not None
-# The tool ran, and the record says so, with the policy's refusal beside it.
 mcp_refused = mcp_block_emitter.last.capsule
-assert mcp_refused["disposition"]["verdict_class"] == "executed"
+assert mcp_refused["disposition"]["verdict_class"] == "blocked"
 assert mcp_refused["disposition"]["decision"] == "reject"
-assert mcp_refused["effect"]["status"] == "dispatched"
-print("record: executed, effect dispatched, decision reject")
+assert mcp_refused["effect"]["status"] == "planned"
+print("tool not called; record: blocked, effect planned, decision reject")
 assert len(mcp_block_calls) == 1
 print(f"on_block fired: action={mcp_block_calls[0][0]!r}")
 print(f"verify: {_tristate(verify(mcp_block_emitter.last.capsule))}")

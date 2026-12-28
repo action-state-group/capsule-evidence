@@ -1,9 +1,7 @@
 # Wicket gate demo
 
 Checks are recorded with the action: one that passed, one stopped before it ran
-(`ran=False`), and tools whose check failed after they had run. The MCP decorator
-checks after the call: it does not prevent it, and a limit set there does not stop
-a payment.
+(`ran=False`), and MCP tools that a failed check stopped before they were called.
 
 From the repository root:
 

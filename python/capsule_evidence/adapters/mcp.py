@@ -121,7 +121,8 @@ from agent_action_capsule.canonical import FloatInDigestError, UnsafeIntegerErro
 
 from ..connector import BoundaryClass, Classification, ConnectorEvent, classify_signal_1
 from ..core import EmitResult
-from ..gate import run_gate, settle_failed_gate
+from ..gate import GateBlockedError, GateResult, run_gate, warn_not_sealed
+from ..pydantic_payload import PydanticPayloadError, plain_json
 from ..surface import received
 from ._base import CapsuleEmitterBase
 
@@ -148,6 +149,47 @@ def _bind_inputs(sig: inspect.Signature, args: tuple, kwargs: dict) -> Any:
         return dict(bound.arguments)
     except TypeError:
         return kwargs if kwargs else (args[0] if len(args) == 1 else args or {})
+
+
+def _copy_argument(value: Any) -> Any:
+    """*value* as it is now: its dicts, lists and Pydantic models copied.
+
+    Any other object (a method's ``self``, an open client) stays the same
+    object, and so does a value that cannot be copied; sealing then says why.
+    """
+    def copied(v: Any) -> Any:
+        # A subclass, such as an OrderedDict, becomes the plain type: it is sealed the same.
+        if isinstance(v, dict):
+            return {k: copied(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            plain = [copied(x) for x in v]
+            return tuple(plain) if isinstance(v, tuple) else plain
+        return v
+
+    try:
+        return copied(plain_json(value))
+    except (PydanticPayloadError, RecursionError):
+        return value
+
+
+def _check_inputs(sig: inspect.Signature, args: tuple, kwargs: dict, ctx_param: str | None) -> tuple[dict, dict]:
+    """The call's arguments by name, defaults filled in, and what the checks see of them.
+
+    The members of a ``**`` parameter are named arguments of the call too, so
+    they appear by name beside it. Raises :class:`TypeError` for a call the
+    tool's signature does not allow, or one that gives a name twice.
+    """
+    bound = sig.bind(*args, **kwargs)
+    bound.apply_defaults()
+    named = {k: v for k, v in bound.arguments.items() if k != ctx_param}
+    inputs = dict(named)
+    for param in sig.parameters.values():
+        if param.kind is inspect.Parameter.VAR_KEYWORD:
+            for name, value in bound.arguments[param.name].items():
+                if name in inputs:
+                    raise TypeError(f"argument {name!r} is given twice, so it cannot be checked")
+                inputs[name] = value
+    return named, inputs
 
 
 def _find_context_param(fn: Callable) -> str | None:
@@ -323,8 +365,9 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
             the agent host in every capsule.  Strong TEE/DCAP hardware
             attestation is NOT provided here — that belongs in the gate layer.
         seal_reads: When ``False``, tools explicitly decorated with
-            ``action_type="fyi"`` are skipped entirely — no capsule emitted,
-            no anchor call.  This matches the gateway pattern of passing
+            ``action_type="fyi"`` are not recorded — no capsule emitted,
+            no anchor call.  Their ``constraints`` are still checked, and a
+            call that a check refuses is recorded.  This matches the gateway pattern of passing
             queries un-sealed, for decorator-based stacks that want parity.
             Default ``True`` (backward-compatible: every wrapped call seals).
 
@@ -520,9 +563,9 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
     ) -> Callable:
         """Decorator: wraps a tool function and emits a capsule on each call.
 
-        The gate (*constraints*) checks after the tool has run.  It does not
-        prevent the call; it records which checks failed.  A limit set here
-        does not stop a payment.
+        The checks (*constraints*) run before the tool.  When one fails or
+        raises, the tool is not called and :class:`~capsule_evidence.gate.GateBlockedError`
+        is raised.
 
         Works with both sync and ``async def`` functions.  For async
         functions the wrapper is also ``async``; the capsule is emitted
@@ -544,22 +587,29 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
             model: Per-tool model override.  ``None`` (default) falls back
                 to the constructor ``model=``.  The adapter does NOT
                 auto-capture the model; supply it explicitly.
-            constraints: Optional list of :class:`~capsule_evidence.gate.Constraint`
-                objects.  This gate checks after the tool has run.  It does not
-                prevent the call; it records which checks failed.  A limit set
-                here does not stop a payment.
-                Every call is sealed with ``verdict="executed"`` and
-                ``gate_checks`` in ``compute_attestation``; when a check failed,
-                also with ``decision="reject"``.
-                Any-fail + ``on_block`` → then call
-                ``on_block(action, gate_result)`` and return the tool's output.
-                Any-fail, no ``on_block`` → then raise
-                :class:`~capsule_evidence.gate.GateBlockedError`.
-                ``None`` (default): existing path, 100% unchanged.
-            on_block: Optional escalation callback when a check failed.
-                Signature: ``(action: str, gate_result: GateResult)
-                -> None``.  Only consulted when ``constraints`` is provided.
+            constraints: Optional checks (:class:`~capsule_evidence.gate.Constraint`),
+                run before the tool on its named arguments, defaults filled in
+                and the members of a ``**`` parameter by name, with ``None`` as
+                the output.
+                All pass → the tool runs and the call is sealed as ``executed``
+                with ``gate_checks`` in ``compute_attestation``.
+                One fails or raises → the tool is not called.  The refusal is
+                sealed (``verdict="blocked"``, ``decision="reject"``, effect
+                ``planned``), *on_block* is called, and
+                :class:`~capsule_evidence.gate.GateBlockedError` is raised.
+                A check that needs the tool's result belongs in
+                :func:`~capsule_evidence.gate.gate_and_emit` with ``ran=True``.
+                The checks also run for a read that ``seal_reads=False`` leaves
+                unrecorded; its refusal is recorded.
+                ``None`` (default): no checks.
+            on_block: Optional notice that a call was refused.  Signature:
+                ``(action: str, gate_result: GateResult) -> None``.  It cannot
+                let the call through.  Only consulted when ``constraints`` is
+                provided.
         """
+        # A one-shot iterable would check only the first call. A list is kept as it is.
+        if constraints is not None and not isinstance(constraints, (list, tuple)):
+            constraints = list(constraints)
 
         def decorator(fn: Callable) -> Callable:
             _action = action or fn.__name__
@@ -617,71 +667,70 @@ class MCPCapsuleEmitter(CapsuleEmitterBase):
                     warnings.warn(msg, RuntimeWarning, stacklevel=4)
                     _log.warning(msg, exc_info=exc)
 
-            def _emit_with_gate(
-                args: tuple, kwargs: dict, output: Any
-            ) -> None:
-                """Run the checks on a completed call and seal what happened."""
-                full_input = _bind_inputs(sig, args, kwargs)
-                tool_input = (
-                    {k: v for k, v in full_input.items() if k != ctx_param}
-                    if ctx_param else full_input
-                )
-                extra: dict[str, Any] = {}
-                if ctx_param:
-                    ctx_val = full_input.get(ctx_param)
-                    if ctx_val is not None:
-                        extra.update(_extract_mcp_context(ctx_val))
-                if self._host_provenance:
-                    extra.update(_host_block())
-                ext_mcp = self._ext_mcp_block()
-                if ext_mcp is not None:
-                    extra["ext.mcp"] = ext_mcp
-
-                # The tool has run by now, so the record says so whatever the
-                # checks found: "blocked" would claim it was stopped before.
-                gate_result = run_gate(constraints, tool_input, output)
-                extra["gate_checks"] = gate_result.to_gate_checks()
-
-                def seal() -> None:
-                    self.emit_capsule(
-                        _action,
-                        tool_input=tool_input,
-                        tool_output=output,
-                        decision="accept" if gate_result.passed else "reject",
-                        verdict="executed",
-                        effect={"type": _effect_type, "status": "dispatched"},
-                        model=model,
-                        runtime="mcp",
-                        action_type=_atype,
-                        extra_compute=extra,
-                    )
-
+            def _seal_checked(args: tuple, kwargs: dict, output: Any, checked: tuple[GateResult, dict]) -> None:
+                """Seal a call whose checks passed and that ran, or one they stopped."""
+                gate_result, submitted = checked
+                emit = _build_emit_args(args, kwargs, output)
+                emit["tool_input"] = submitted
+                emit["extra_compute"] = {
+                    **(emit["extra_compute"] or {}),
+                    "gate_checks": gate_result.to_gate_checks(),
+                }
                 if gate_result.passed:
-                    seal()
+                    emit.update(verdict="executed", decision="accept")
                 else:
-                    settle_failed_gate(_action, gate_result, seal, on_block)
+                    emit.update(
+                        verdict="blocked",
+                        decision="reject",
+                        effect={"type": _effect_type, "status": "planned"},
+                    )
+                self.emit_capsule(_action, **emit)
+
+            def _check(args: tuple, kwargs: dict) -> tuple[GateResult, dict] | None:
+                """Run the checks before the tool; raise when they refuse the call.
+
+                Returns their result and the arguments as submitted, for the
+                record: the tool may change an argument in place.
+                """
+                if constraints is None:
+                    return None
+                named, inputs = _check_inputs(sig, args, kwargs, ctx_param)
+                submitted = {k: _copy_argument(v) for k, v in named.items()}
+                gate_result = run_gate(constraints, inputs, None)
+                checked = gate_result, submitted
+                if gate_result.passed:
+                    return checked
+                try:
+                    _seal_checked(args, kwargs, None, checked)
+                except Exception as exc:  # noqa: BLE001 - the refusal stands without its record
+                    warn_not_sealed(_action, exc)
+                if on_block is not None:
+                    on_block(_action, gate_result)
+                raise GateBlockedError(_action, gate_result)
+
+            def _record(args: tuple, kwargs: dict, output: Any, checked: tuple[GateResult, dict] | None) -> None:
+                if _skip_reads:
+                    return
+                if checked is None:
+                    _safe_emit(_action, _build_emit_args(args, kwargs, output))
+                else:
+                    _seal_checked(args, kwargs, output, checked)
 
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+                    checked = _check(args, kwargs)
                     output = await fn(*args, **kwargs)
-                    if not _skip_reads:
-                        if constraints is not None:
-                            _emit_with_gate(args, kwargs, output)
-                        else:
-                            _safe_emit(_action, _build_emit_args(args, kwargs, output))
+                    _record(args, kwargs, output, checked)
                     return output
 
                 return async_wrapper
 
             @functools.wraps(fn)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
+                checked = _check(args, kwargs)
                 output = fn(*args, **kwargs)
-                if not _skip_reads:
-                    if constraints is not None:
-                        _emit_with_gate(args, kwargs, output)
-                    else:
-                        _safe_emit(_action, _build_emit_args(args, kwargs, output))
+                _record(args, kwargs, output, checked)
                 return output
 
             return wrapper

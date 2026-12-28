@@ -416,10 +416,11 @@ def test_ledger_show_keeps_an_empty_retyped_block_visible(tmp_path, monkeypatch,
     assert (f"    {value}" if isinstance(value, str) else f"    {value!r}") in out
 
 
-def test_ledger_view_shows_a_refusal_beside_the_action_that_ran(tmp_path, capsys):
+def test_ledger_view_shows_a_refusal_beside_what_became_of_the_action(tmp_path, capsys):
     from capsule_evidence.adapters.mcp import MCPCapsuleEmitter
     from capsule_evidence.cli import main
     from capsule_evidence.constraints.apache import AmountUnderCap
+    from capsule_evidence.gate import GateBlockedError, gate_and_emit
 
     ledger = tmp_path / "ledger.jsonl"
     emitter = MCPCapsuleEmitter(operator="acme", developer="agent@v1", ledger=ledger, anchor=False)
@@ -429,11 +430,14 @@ def test_ledger_view_shows_a_refusal_beside_the_action_that_ran(tmp_path, capsys
         return {"paid": amount}
 
     pay(amount=50)
-    pay(amount=5000)
+    with pytest.raises(GateBlockedError):
+        pay(amount=5000)
+    gate_and_emit("ship", [AmountUnderCap(100)], {"amount": 5000}, None, emitter, on_block=lambda a, g: None, ran=True)
     emitter.emit_capsule("send", verdict="errored", effect={"type": "send", "status": "failed"})
     capsys.readouterr()
     main(["ledger", "view", str(ledger)])
-    allowed, refused, failed = capsys.readouterr().out.strip().splitlines()[-3:]
-    assert "executed, policy refused  pay:dispatched_unconfirmed" in refused and refused.startswith("⊛")
+    allowed, stopped, refused, failed = capsys.readouterr().out.strip().splitlines()[-4:]
+    assert "blocked" in stopped and "pay:" in stopped and "executed" not in stopped and stopped.startswith("⊛")
+    assert "executed, policy refused  ship:dispatched_unconfirmed" in refused and refused.startswith("⊛")
     assert "refused" not in allowed and not allowed.startswith("⊛")
     assert "send:failed" in failed and "rejected" not in failed
