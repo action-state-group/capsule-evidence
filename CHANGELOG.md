@@ -6,19 +6,32 @@ All notable changes to `capsule-evidence` (until 0.22.0 published as `capsule-em
 
 ## Unreleased
 
-### Added (capsulectl): signing keys from a PEM file (#1486)
+## capsulectl 0.1.32 — 2026-12-28
 
-- `--signing-key-file`, `--checkpoint-signing-key-file` and `key show-public` also read an unencrypted PKCS#8 Ed25519 PEM key, so an existing key is used where it is. An encrypted or non-Ed25519 key is refused with the reason.
+For a user of capsulectl 0.1.31: the guided set-up now ends with the lines that make a first record and verify it, `verify --profile` checks the log it makes, and an existing PEM key can be used where it is. **This release also takes the new record and log libraries: some records that passed before now fail** (below).
+
+### Changed (capsulectl): agent-action-capsule 0.29 (Go 0.39) and checkpointed-local-log 0.18
+
+The checks of a Capsule are the library's, and its new release follows the Capsule draft -08 in five more rules; [its changelog](https://github.com/action-state-group/agent-action-capsule/blob/main/CHANGELOG.md) lists what passed before and now fails. Such a failure says that the record does not have the form the draft asks for, not that somebody changed it. ([#1420](https://github.com/action-state-group/capsule-evidence/issues/1420))
+
+- A record that declares `digest_alg` has no valid signature here, also when it says `SHA-256`. ([#1452](https://github.com/action-state-group/capsule-evidence/issues/1452))
+- A book or bundle from an older release, whose checkpoint is in the draft -01 claims form, is still read. `verify --bundle` then reports `checkpoint_earlier_form` and one sentence that says so; `verify` on the book itself passes and does not mention the form. On its own that finding does not lower the verdict; with any other finding, the verdict is what it was.
+- `import atif`: a time with second 60 is taken only at the end of a month in UTC; any other is refused, and nothing of the file is imported.
+- A backfilled record is refused before it is sealed when its `source_asserted_at` or `imported_at` is not an RFC 3339 date-time. A `source_asserted_at` without a time zone is still taken, exactly as the source gave it: do not add one the source did not state.
 
 ### Changed (capsulectl): the guided set-up names the next step (#1480)
 
-- `profile create --interactive` ends with the lines to paste, for the log chosen, from `store init` to a record that verifies.
+- `profile create --interactive` ends with the lines to paste, for the log chosen, from `store init` to a record that verifies. They add one test record to your log.
 - `publish --help` and the error for a missing `--request` name `store init`, what the file looks like and `profile create --help`.
 - The example in `profile create --help` has no comment line, so it pastes into zsh without an error.
 
 ### Changed (capsulectl): `verify --profile` reads a `--log store` profile (#1247)
 
 It checks every record, log position and original, as `store verify` does, and says whether the last checkpoint covers them. Before, it refused and pointed to `bundle` and `verify --bundle`.
+
+### Added (capsulectl): signing keys from a PEM file (#1486)
+
+- `--signing-key-file`, `--checkpoint-signing-key-file` and `key show-public` also read an unencrypted PKCS#8 Ed25519 PEM key, so an existing key is used where it is. An encrypted or non-Ed25519 key is refused with the reason.
 
 ## 0.30.0 — 2026-12-28
 
