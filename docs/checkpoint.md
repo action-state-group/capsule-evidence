@@ -28,7 +28,7 @@ checkpoint/witness stream automatically:
   `/register` route (opt-in, SCITT-interop) exists for verifiers that need a
   per-record SCITT Receipt specifically, not as an upgrade path from a
   checkpoint stamp; the default sealing path never calls it (see
-  "Checkpoint-only" below and
+  "Checkpoint, not content" below and
   `python/tests/test_witness_no_egress_to_register.py`).
 - **An idle log is silent, never a heartbeat.** The age leg is checked
   lazily, only inside `witness.maybe_checkpoint` — which itself only ever
