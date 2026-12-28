@@ -68,6 +68,10 @@ pip install "capsule-evidence[openai-agents]"   # openai-agents 0.22 or newer; P
 python examples/openai-agents-listener/demo.py
 ```
 
+With sensitive data off (`trace_include_sensitive_data=False`), use openai-agents 0.30 or
+newer with the processor. Before it, the outcome of every call that ran without raising reads
+"cannot tell whether the call went out".
+
 You'll watch it seal `planned → confirmed` for two concurrent `get_price`
 calls paired by `span_id`; `planned → dispatched` for a `submit_order` that raises,
 seen by the processor, where `span.error` is authoritative; `planned →
@@ -219,6 +223,9 @@ that adds hooks does not break this class.
 | more calls were open at once than `max_pending` | the oldest one's outcome is `dispatched`, marked `openai_call_state_lost`, since a refusal of it may have been forgotten — this listener cannot tell whether the call went out |
 
 The last four rows are the processor's; the hooks fire only for a call that starts.
+
+The rejection mark reads the SDK's fixed text, "was manually rejected by user." (seen on
+0.22 to 0.30). If a later SDK words it differently, such a call reads `errored`, `dispatched`.
 
 **A call that waits for approval.** When a run pauses for approval, the SDK closes the
 span without an output or an error, exactly as for a tool that returned nothing. From
