@@ -36,7 +36,8 @@ static DIALECT: Dialect = Dialect {
     tables_exist: "SELECT COUNT(to_regclass(name::text)) FROM unnest(ARRAY['capsule_store_index_paths','capsule_store_index_records','capsule_store_index']) AS name",
     lock_shared: " FOR SHARE",
     lock_update: " FOR UPDATE",
-    insert_ignore: "INSERT INTO",
+    index_record_conflict: " ON CONFLICT(namespace,capsule_id) DO NOTHING",
+    keep_declaration: "ON CONFLICT(namespace) DO NOTHING",
     insert_returning_seq: true,
     // The table the statements use, wherever search_path resolves it.
     class_column_exists: "SELECT COUNT(*) FROM pg_attribute WHERE attrelid=to_regclass('capsule_store_capsules') AND attname='record_class' AND NOT attisdropped",
@@ -440,21 +441,23 @@ impl Store for PostgresStore {
         if !valid_id(id) {
             return Err(ArtifactError::Invalid("capsule id".into()));
         }
-        self.with_tx(READ_COMMITTED, |client| {
-            client
-                .query_opt(
-                    "SELECT capsule_id FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE",
-                    &[&self.namespace, &id],
-                )
-                .map_err(storage)?
-                .ok_or(ArtifactError::NotFound)?;
-            client
-                .execute(
-                    "UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=now() WHERE namespace=$1 AND capsule_id=$2 AND retention_state='present'",
-                    &[&self.namespace, &id],
-                )
-                .map_err(storage)?;
-            Ok(())
+        retry(|| {
+            self.with_tx(READ_COMMITTED, |client| {
+                client
+                    .query_opt(
+                        "SELECT capsule_id FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE",
+                        &[&self.namespace, &id],
+                    )
+                    .map_err(storage)?
+                    .ok_or(ArtifactError::NotFound)?;
+                client
+                    .execute(
+                        "UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=now() WHERE namespace=$1 AND capsule_id=$2 AND retention_state='present'",
+                        &[&self.namespace, &id],
+                    )
+                    .map_err(storage)?;
+                Ok(())
+            })
         })
     }
 

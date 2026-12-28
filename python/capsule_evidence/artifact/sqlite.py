@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterable, Mapping
-from typing import Callable, TypeVar
+from typing import Any, Callable, TypeVar
 
 from ._sql import SqlArtifactStore
 from .index import DEFAULT_FIND_LIMIT, Page, normalize_paths
@@ -94,7 +94,7 @@ class SqliteArtifactStore(SqlArtifactStore):
         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN "
         "('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')"
     )
-    _insert_ignore = "INSERT OR IGNORE INTO"
+    _on_conflict = " ON CONFLICT(namespace,capsule_id) DO NOTHING"
     _cache_class_column = False  # SQLite DDL can be rolled back
     _class_column_exists = (
         "SELECT COUNT(*) FROM pragma_table_info('capsule_store_capsules') WHERE name='record_class'"
@@ -131,8 +131,16 @@ class SqliteArtifactStore(SqlArtifactStore):
             cursor.close()
 
     def _is_duplicate(self, error: BaseException) -> bool:
-        # The only constraint the capsule insert can violate is its primary key.
-        return isinstance(error, sqlite3.IntegrityError)
+        return False  # the insert names its conflict; every other error propagates
+
+    def _insert_index_record(self, cursor: Any, capsule_id: str, ts: Any) -> Any:
+        # OR IGNORE would also drop a record that any other constraint refuses.
+        cursor.execute(
+            "INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)"
+            " ON CONFLICT(namespace,capsule_id) DO NOTHING",
+            (self._namespace, capsule_id, ts),
+        )
+        return None if cursor.rowcount == 0 else cursor.lastrowid
 
     def init(self) -> None:
         """Creates the tables if absent; existing tables are untouched. Run

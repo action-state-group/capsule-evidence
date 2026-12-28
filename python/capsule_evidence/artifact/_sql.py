@@ -51,7 +51,6 @@ class SqlArtifactStore:
     _lock_shared = ""
     _lock_update = ""
     #: Starts an insert that skips rows already present.
-    _insert_ignore = ""
     #: Ends the capsule insert where a duplicate must not raise (PostgreSQL
     #: aborts the transaction on a failed statement): no row means duplicate.
     _on_conflict = ""
@@ -108,6 +107,9 @@ class SqlArtifactStore:
         """Rewrites ``?`` placeholders for the driver's paramstyle."""
         return statement
 
+    #: Ends the declaration insert: an existing row is kept.
+    _keep_declaration = "ON CONFLICT(namespace) DO NOTHING"
+
     def _is_duplicate(self, error: BaseException) -> bool:
         raise NotImplementedError
 
@@ -121,12 +123,9 @@ class SqlArtifactStore:
         """Runs inside put_tx's transaction before it inserts."""
 
     def _insert_index_record(self, cursor: Any, capsule_id: str, ts: Any) -> Any:
-        """Returns the new admission number, or None if already indexed."""
-        cursor.execute(
-            self._sql(f"{self._insert_ignore} capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)"),
-            (self._namespace, capsule_id, ts),
-        )
-        return None if cursor.rowcount == 0 else cursor.lastrowid
+        """Returns the new admission number, or None if already indexed. Only
+        the (namespace, capsule_id) conflict means that; other errors propagate."""
+        raise NotImplementedError
 
     def _blob(self, value: Any) -> Any:
         """Converts a driver BLOB value to bytes; None stays None."""
@@ -353,29 +352,45 @@ class SqlArtifactStore:
                 if current != normalized:
                     raise ConflictError(f"namespace already indexes {encode_paths(current)}")
                 return
-            cursor.execute(
-                self._sql("INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)"),
-                (self._namespace, encode_paths(normalized)),
-            )
+            self._claim_declaration(cursor, encode_paths(normalized))
+            # A concurrent init_index may have claimed it first. Backfilling again
+            # is harmless: an indexed record is skipped.
+            current = self._declared(cursor, self._lock_update)
+            if current is None:
+                raise CorruptError("the index declaration row was not created")
+            if current != normalized:
+                raise ConflictError(f"namespace already indexes {encode_paths(current)}")
             self._backfill(cursor, normalized)
         finally:
             cursor.close()
+
+    def _claim_declaration(self, cursor: Any, encoded: str) -> None:
+        """Creates the namespace's declaration row unless it exists, so that
+        concurrent declarations meet on one row before they change the index."""
+        cursor.execute(
+            self._sql(f"INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?) {self._keep_declaration}"),
+            (self._namespace, encoded),
+        )
 
     def _reindex_tx(self, tx: Any, paths: list) -> None:
         """Replaces the declaration and rebuilds the index."""
         normalized = normalize_paths(paths)
         cursor = self._cursor(tx)
         try:
-            # Lock the declaration first, so a concurrent put waits for the rebuild.
+            # The row is claimed and locked before anything is deleted, so a
+            # concurrent put or reindex waits for the rebuild.
+            self._claim_declaration(cursor, encode_paths(normalized))
             try:
-                self._declared(cursor, self._lock_update)
-            except CorruptError:
-                pass
-            for table in ("capsule_store_index", "capsule_store_index_records", "capsule_store_index_paths"):
+                if self._declared(cursor, self._lock_update) is None:
+                    raise CorruptError("the index declaration row was not created")
+            except CorruptError as exc:
+                if str(exc).endswith("was not created"):
+                    raise
+            for table in ("capsule_store_index", "capsule_store_index_records"):
                 cursor.execute(self._sql(f"DELETE FROM {table} WHERE namespace=?"), (self._namespace,))
             cursor.execute(
-                self._sql("INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)"),
-                (self._namespace, encode_paths(normalized)),
+                self._sql("UPDATE capsule_store_index_paths SET paths=? WHERE namespace=?"),
+                (encode_paths(normalized), self._namespace),
             )
             self._backfill(cursor, normalized)
         finally:
@@ -395,6 +410,8 @@ class SqlArtifactStore:
         rows = cursor.fetchall()
         for capsule_id, capsule, *stored_class in rows:
             record_class = stored_class[0] if stored_class else CAPSULE
+            if not isinstance(record_class, str):
+                continue  # get reports it as corrupt
             try:
                 self._index_add(cursor, paths, capsule_id, self._blob(capsule), record_class)
             except CorruptError:

@@ -8,12 +8,12 @@ import threading
 import time
 
 import pytest
-from test_artifact_store import MYSQL, POSTGRES, TRUSTED, mysql_connection, postgres_connection, record
+from test_artifact_store import TRUSTED, mysql_connection, need, postgres_connection, record
 
-from capsule_evidence.artifact import NotFoundError
 from capsule_evidence.artifact.mysql import MysqlArtifactStore
 from capsule_evidence.artifact.postgres import PostgresArtifactStore
 from capsule_evidence.artifact.sqlite import SqliteArtifactStore
+
 
 def sqlite_store(ns="zz"):
     connection = sqlite3.connect(":memory:")
@@ -69,52 +69,54 @@ def test_sqlite_backfill_does_not_drop_a_refused_row():
     assert list(store.find().ids) == [item.capsule_id], "reindex succeeded but left the record out"
 
 
-@pytest.mark.skipif(not MYSQL, reason="no MySQL")
 def test_mysql_purge_retries_a_deadlock():
+    need("mysql")
     connection = mysql_connection()
     ns = f"zz-{time.time_ns()}"
     store = MysqlArtifactStore(connection, ns, [TRUSTED])
     store.init()
     item = vector()
     store.put(item)
+    trigger = f"zz_dl_py_{time.time_ns()}"
     with connection.cursor() as cursor:
-        cursor.execute("DROP TRIGGER IF EXISTS zz_dl")
         cursor.execute("SET @zz=0")
         cursor.execute(
-            "CREATE TRIGGER zz_dl BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW BEGIN "
+            f"CREATE TRIGGER {trigger} BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW BEGIN "
             "IF @zz=0 THEN SET @zz=1; SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO=1213; END IF; END"
         )
     try:
         store.purge(item.capsule_id)
     finally:
         with connection.cursor() as cursor:
-            cursor.execute("DROP TRIGGER zz_dl")
+            cursor.execute(f"DROP TRIGGER {trigger}")
 
 
-@pytest.mark.skipif(not POSTGRES, reason="no PostgreSQL")
 def test_postgres_purge_retries_a_deadlock():
+    need("postgres")
     connection = postgres_connection()
     ns = f"zz-{time.time_ns()}"
     store = PostgresArtifactStore(connection, ns, [TRUSTED])
     store.init()
     item = vector()
     store.put(item)
-    connection.execute("CREATE SEQUENCE zz_seq")
+    name = f"zz_dl_py_{time.time_ns()}"
+    connection.execute(f"CREATE SEQUENCE {name}_seq")
     connection.execute(
-        "CREATE FUNCTION zz_dl() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
-        "IF nextval('zz_seq')=1 THEN RAISE EXCEPTION 'x' USING ERRCODE='40P01'; END IF; RETURN NEW; END $$"
+        f"CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+        f"IF nextval('{name}_seq')=1 THEN RAISE EXCEPTION 'x' USING ERRCODE='40P01'; END IF; RETURN NEW; END $$"
     )
     connection.execute(
-        "CREATE TRIGGER zz_dl BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW EXECUTE FUNCTION zz_dl()"
+        f"CREATE TRIGGER {name} BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW "
+        f"WHEN (NEW.namespace = '{ns}') EXECUTE FUNCTION {name}()"
     )
     connection.commit()
     try:
         store.purge(item.capsule_id)
     finally:
         connection.rollback()
-        connection.execute("DROP TRIGGER zz_dl ON capsule_store_artifacts")
-        connection.execute("DROP FUNCTION zz_dl")
-        connection.execute("DROP SEQUENCE zz_seq")
+        connection.execute(f"DROP TRIGGER {name} ON capsule_store_artifacts")
+        connection.execute(f"DROP FUNCTION {name}")
+        connection.execute(f"DROP SEQUENCE {name}_seq")
         connection.commit()
 
 
@@ -126,9 +128,9 @@ def read_committed():
     return connection
 
 
-@pytest.mark.skipif(not MYSQL, reason="no MySQL")
 @pytest.mark.parametrize("call", ["init_index", "reindex"])
 def test_mysql_concurrent_declaration_under_read_committed(call):
+    need("mysql")
     errors = []
     for round_ in range(10):
         ns = f"zz-{call}-{time.time_ns()}-{round_}"
@@ -138,7 +140,7 @@ def test_mysql_concurrent_declaration_under_read_committed(call):
         stores = [MysqlArtifactStore(read_committed(), ns, [TRUSTED]) for _ in range(8)]
         barrier = threading.Barrier(len(stores))
 
-        def run(store):
+        def run(store, barrier=barrier):
             barrier.wait()
             try:
                 getattr(store, call)(["operator"])
@@ -151,8 +153,8 @@ def test_mysql_concurrent_declaration_under_read_committed(call):
     assert not errors, f"{len(errors)} of 80 calls failed: {errors[0]}"
 
 
-@pytest.mark.skipif(not MYSQL, reason="no MySQL")
 def test_mysql_reindex_interleaving_keeps_the_record_findable():
+    need("mysql")
     ns = f"zz-il-{time.time_ns()}"
     a = MysqlArtifactStore(read_committed(), ns, [TRUSTED])
     a.init()

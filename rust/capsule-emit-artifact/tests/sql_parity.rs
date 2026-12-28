@@ -48,9 +48,12 @@ fn server(name: &str) -> Option<String> {
 }
 
 /// A file database: `setup` runs on a second connection, before or after init.
-fn sqlite(setup_first: &str, setup_after: &str) -> (SqliteStore, Record, String) {
-    let dir = tempfile::tempdir().unwrap().keep();
-    let path = dir.join("artifacts.db").to_str().unwrap().to_owned();
+fn sqlite(
+    setup_first: &str,
+    setup_after: &str,
+) -> (SqliteStore, Record, String, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("artifacts.db").to_str().unwrap().to_owned();
     let (item, key) = record();
     Connection::open(&path)
         .unwrap()
@@ -62,11 +65,11 @@ fn sqlite(setup_first: &str, setup_after: &str) -> (SqliteStore, Record, String)
         .unwrap()
         .execute_batch(setup_after)
         .unwrap();
-    (store, item, path)
+    (store, item, path, dir)
 }
 
 fn trigger(body: &str) {
-    let (store, item, _) = sqlite(
+    let (store, item, _, _dir) = sqlite(
         "",
         &format!("CREATE TABLE audit(k TEXT UNIQUE); INSERT INTO audit VALUES('x'); CREATE TABLE other(n CHECK(n>0));
          CREATE TRIGGER t BEFORE INSERT ON capsule_store_capsules BEGIN {body}; END;"),
@@ -93,7 +96,7 @@ fn sqlite_trigger_check_is_not_a_duplicate() {
 
 #[test]
 fn sqlite_backfill_skips_non_text_class() {
-    let (store, item, path) = sqlite("", "");
+    let (store, item, path, _dir) = sqlite("", "");
     store.put(&item).unwrap();
     Connection::open(&path)
         .unwrap()
@@ -108,7 +111,7 @@ fn sqlite_backfill_skips_non_text_class() {
 
 #[test]
 fn sqlite_backfill_does_not_drop_a_refused_row() {
-    let (store, item, _) = sqlite(
+    let (store, item, _, _dir) = sqlite(
         "CREATE TABLE capsule_store_index_records (seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL,
          capsule_id TEXT NOT NULL CHECK (length(capsule_id) < 8), ts TEXT, UNIQUE (namespace, capsule_id))",
         "",
@@ -143,16 +146,16 @@ fn mysql_purge_retries_a_deadlock() {
     let store = MysqlStore::new(pool.clone(), &unique(), [key]).unwrap();
     store.init().unwrap();
     store.put(&item).unwrap();
+    let trigger = format!("zz_dl_rs_{}", &unique()[3..]);
     {
         let mut conn = pool.get_conn().unwrap();
-        conn.query_drop("DROP TRIGGER IF EXISTS zz_dl").unwrap();
         conn.query_drop("SET @zz=0").unwrap();
-        conn.query_drop("CREATE TRIGGER zz_dl BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW BEGIN IF @zz=0 THEN SET @zz=1; SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO=1213; END IF; END").unwrap();
+        conn.query_drop(format!("CREATE TRIGGER {trigger} BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW BEGIN IF @zz=0 THEN SET @zz=1; SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO=1213; END IF; END")).unwrap();
     }
     let got = store.purge(&item.capsule_id);
     pool.get_conn()
         .unwrap()
-        .query_drop("DROP TRIGGER zz_dl")
+        .query_drop(format!("DROP TRIGGER {trigger}"))
         .unwrap();
     got.unwrap();
 }
@@ -164,14 +167,15 @@ fn postgres_purge_retries_a_deadlock() {
     };
     let url = format!("postgresql://postgres@{addr}/capsule_storage_test");
     let (item, key) = record();
-    let store =
-        PostgresStore::new(Client::connect(&url, NoTls).unwrap(), &unique(), [key]).unwrap();
+    let ns = unique();
+    let store = PostgresStore::new(Client::connect(&url, NoTls).unwrap(), &ns, [key]).unwrap();
     store.init().unwrap();
     store.put(&item).unwrap();
     let mut admin = Client::connect(&url, NoTls).unwrap();
-    admin.batch_execute("CREATE SEQUENCE zz_seq; CREATE FUNCTION zz_dl() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF nextval('zz_seq')=1 THEN RAISE EXCEPTION 'x' USING ERRCODE='40P01'; END IF; RETURN NEW; END $$; CREATE TRIGGER zz_dl BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW EXECUTE FUNCTION zz_dl()").unwrap();
+    let name = format!("zz_dl_rs_{}", &ns[3..]);
+    admin.batch_execute(&format!("CREATE SEQUENCE {name}_seq; CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF nextval('{name}_seq')=1 THEN RAISE EXCEPTION 'x' USING ERRCODE='40P01'; END IF; RETURN NEW; END $$; CREATE TRIGGER {name} BEFORE UPDATE ON capsule_store_artifacts FOR EACH ROW WHEN (NEW.namespace = '{ns}') EXECUTE FUNCTION {name}()")).unwrap();
     let got = store.purge(&item.capsule_id);
-    admin.batch_execute("DROP TRIGGER zz_dl ON capsule_store_artifacts; DROP FUNCTION zz_dl; DROP SEQUENCE zz_seq").unwrap();
+    admin.batch_execute(&format!("DROP TRIGGER {name} ON capsule_store_artifacts; DROP FUNCTION {name}; DROP SEQUENCE {name}_seq")).unwrap();
     got.unwrap();
 }
 

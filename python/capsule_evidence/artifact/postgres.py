@@ -206,7 +206,7 @@ class PostgresArtifactStore(SqlArtifactStore):
     def _insert_index_record(self, cursor: Any, capsule_id: str, ts: Any) -> Any:
         cursor.execute(
             "INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(%s,%s,%s)"
-            " ON CONFLICT DO NOTHING RETURNING seq",
+            " ON CONFLICT (namespace,capsule_id) DO NOTHING RETURNING seq",
             (self._namespace, capsule_id, ts),
         )
         row = cursor.fetchone()
@@ -278,7 +278,7 @@ class PostgresArtifactStore(SqlArtifactStore):
         namespace, not its integrity or signer."""
         if not valid_id(capsule_id):
             raise InvalidError("capsule id")
-        self._transaction(lambda: self._purge_tx(self._conn, capsule_id))
+        self._retry(lambda: self._transaction(lambda: self._purge_tx(self._conn, capsule_id)))
 
     def init_index(self, paths: Iterable[str]) -> None:
         """Provisions the tables as :meth:`init` does, then declares paths for
