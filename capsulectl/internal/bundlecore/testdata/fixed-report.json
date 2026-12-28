@@ -6,7 +6,9 @@
   },
   "checkpoint": {
     "status": "pass",
-    "findings": []
+    "findings": [
+      "checkpoint_earlier_form"
+    ]
   },
   "countersignatures": [],
   "disclosures": [
@@ -121,7 +123,9 @@
   },
   "interval_coverage": {
     "status": "pass",
-    "findings": []
+    "findings": [
+      "checkpoint_earlier_form"
+    ]
   },
   "not_read": [
     {
@@ -136,7 +140,9 @@
   ],
   "per_record_membership": {
     "status": "pass",
-    "findings": []
+    "findings": [
+      "checkpoint_earlier_form"
+    ]
   },
   "producer_signatures": {
     "status": "pass",

@@ -18,6 +18,8 @@ import (
 // testdata/fixed-bundle.json is composed-refusal-sample.json with an extension
 // no reader knows. testdata/fixed-report.json is what the released
 // capsulectl/v0.1.31 reported for it, not the code under test.
+// One difference since: agent-action-capsule 0.39 (#1506) names the sample's
+// checkpoint_earlier_form on the three rows that rest on the checkpoint.
 func TestFixedReportBytes(t *testing.T) {
 	bundle, err := os.ReadFile("testdata/fixed-bundle.json")
 	require.NoError(t, err)
