@@ -257,19 +257,23 @@ func TestVerifyReadsALogStoreProfile(t *testing.T) {
 	publish("second")
 	assert.Contains(t, verify(), partCheckpoint)
 
-	originals := filepath.Join(dir, "store", JSONLArtifactFile)
-	raw, err := os.ReadFile(originals)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(originals, bytes.Replace(raw, []byte("first-action"), []byte("first-actiom"), 1), 0o600))
-	log := filepath.Join(dir, "store", "book", "records", "records.jsonl")
-	raw, err = os.ReadFile(log)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(log, bytes.Replace(raw, []byte(`"record_id":"`), []byte(`"record_id":"0`), 1), 0o600))
-	out, err = invoke(t, "", "verify", "--profile", "me")
-	require.Error(t, err)
-	assert.Contains(t, out, `"status":"failed"`)
-	assert.Contains(t, out, "failed verification")
-	assert.Equal(t, 1, ExitCode(err))
+	// A changed original and a changed record each fail on their own.
+	for name, damage := range map[string]struct{ path, old, new string }{
+		"original": {filepath.Join(dir, "store", JSONLArtifactFile), `"capsule":"eyJ`, `"capsule":"eyK`},
+		"record":   {filepath.Join(dir, "store", "book", "records", "records.jsonl"), `"record_id":"`, `"record_id":"0`},
+	} {
+		raw, err := os.ReadFile(damage.path)
+		require.NoError(t, err)
+		changed := bytes.Replace(raw, []byte(damage.old), []byte(damage.new), 1)
+		require.NotEqual(t, raw, changed, "%s: nothing to damage in %s", name, raw)
+		require.NoError(t, os.WriteFile(damage.path, changed, 0o600))
+		out, err := invoke(t, "", "verify", "--profile", "me")
+		require.Error(t, err, name)
+		assert.Contains(t, out, `"status":"failed"`, name)
+		assert.Equal(t, 1, ExitCode(err), name)
+		require.NoError(t, os.WriteFile(damage.path, raw, 0o600))
+	}
+	assert.Contains(t, verify(), partCheckpoint)
 }
 
 // damageCheckpoint locks the log and then flips a bit of the checkpoint's

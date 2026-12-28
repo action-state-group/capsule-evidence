@@ -26,14 +26,16 @@ func storeVerifyCommand() *cobra.Command {
 		if p.LogOwner() != LogStore {
 			return InputError("store verify checks a --log store profile; profile " + p.Name + " is not one")
 		}
-		if err := verifyWholeStore(c, p); err != nil {
+		if err := verifyWholeStore(c, p, nil); err != nil {
 			return err
 		}
 		return Output(c, map[string]string{"log_id": p.LogID, "status": "verified"})
 	}}
 }
 
-func verifyWholeStore(c *cobra.Command, p Profile) (result error) {
+// verifyWholeStore checks the store. checked, when set, then reads the log
+// that was just checked, while it is still held: nothing can be added between.
+func verifyWholeStore(c *cobra.Command, p Profile, checked func(evidencestore.Substrate) error) (result error) {
 	if err := validateStoreProfile(p); err != nil {
 		return err
 	}
@@ -76,8 +78,13 @@ func verifyWholeStore(c *cobra.Command, p Profile) (result error) {
 	// A store that was initialized and never written has no record journals
 	// yet; with an empty log there is nothing to check.
 	records := filepath.Join(storeDir(p), "records")
-	if unwritten, err := neverWritten(c.Context(), substrate, records); err != nil || unwritten {
+	if unwritten, err := neverWritten(c.Context(), substrate, records); err != nil {
 		return err
+	} else if unwritten {
+		if checked != nil {
+			return checked(substrate)
+		}
+		return nil
 	}
 	err = evidencestore.Verify(c.Context(), records, evidencestore.Config{
 		Developer: "capsulectl", BookID: p.LogID, Operator: p.Operator,
@@ -87,6 +94,9 @@ func verifyWholeStore(c *cobra.Command, p Profile) (result error) {
 	if errors.Is(err, evidencestore.ErrCorrupt) || errors.Is(err, evidencestore.ErrInvalid) ||
 		errors.Is(err, artifact.ErrCorrupt) || errors.Is(err, artifact.ErrInvalid) {
 		return Hint(ErrConflict, "the store failed verification; nothing was changed: "+err.Error())
+	}
+	if err == nil && checked != nil {
+		return checked(substrate)
 	}
 	return err
 }
