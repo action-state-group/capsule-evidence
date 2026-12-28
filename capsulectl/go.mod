@@ -5,9 +5,9 @@ go 1.27.3
 toolchain go1.27.5
 
 require (
-	github.com/action-state-group/agent-action-capsule/go v0.37.0
-	github.com/action-state-group/capsule-evidence/go v0.16.0
-	github.com/action-state-group/checkpointed-local-log/go v0.15.0
+	github.com/action-state-group/agent-action-capsule/go v0.38.0
+	github.com/action-state-group/capsule-evidence/go v0.18.0
+	github.com/action-state-group/checkpointed-local-log/go v0.17.0
 	github.com/btcsuite/btcd/btcec/v2 v2.5.1
 	github.com/fxamacker/cbor/v2 v2.9.1
 	github.com/go-sql-driver/mysql v1.11.0
