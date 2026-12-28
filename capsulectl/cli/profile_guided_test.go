@@ -445,6 +445,7 @@ func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
 // publish says what it needs, and the help example pastes without an error
 // line.
 func TestPublishTellsAFirstTimeUserWhatItNeeds(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	assert.NotContains(t, profileCreateExample, "# ")
 	help, err := invoke(t, "", "publish", "--help")
 	require.NoError(t, err)
