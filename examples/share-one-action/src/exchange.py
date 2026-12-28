@@ -50,7 +50,7 @@ def for_owner(account):
     """Return a recorder, or None when the caller must return before dispatch."""
     if answer_request(account):
         return None
-    if any(WAITING.glob("*")):
+    if WAITING.exists() and any(WAITING.iterdir()):
         # Another set-up's exchange, or requests that have not arrived yet.
         print("Not run: an exchange is waiting.", file=sys.stderr)
         return None
@@ -160,9 +160,9 @@ def main():
     }
     if len(sys.argv) != 2 or sys.argv[1] not in commands:
         sys.exit("Choose start, answer, finish, offer, ask or check")
+    commands[sys.argv[1]]()
     if sys.argv[1] in ("offer", "ask"):
         hold()  # a partner's requests are copied in by hand
-    commands[sys.argv[1]]()
 
 
 if __name__ == "__main__":
