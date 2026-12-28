@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // A person at a terminal reads a result as a few plain lines; a program gets
@@ -43,13 +44,20 @@ func wantsJSON(cmd *cobra.Command) bool {
 	}
 	// The command's own reading of its flags decides: there "--result-json"
 	// may be the value of another flag. A command line that failed before the
-	// flags were read is read here, the same way.
-	if cmd != nil && !cmd.DisableFlagParsing {
+	// flags were read is read here with the command's flags (one routed by the
+	// profile's owner has flag parsing off until then). A plugin's flags are
+	// not known here.
+	if cmd != nil && cmd.Annotations[pluginAnnotation] == "" {
 		if !cmd.Flags().Parsed() && len(os.Args) > 0 {
-			_ = cmd.ParseFlags(os.Args[1:])
+			flags := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
+			flags.SetOutput(io.Discard)
+			flags.ParseErrorsAllowlist.UnknownFlags = true
+			flags.AddFlagSet(cmd.Flags())
+			flags.AddFlagSet(cmd.InheritedFlags())
+			_ = flags.Parse(os.Args[1:])
 		}
-		on, _ := cmd.Flags().GetBool(resultJSONFlag)
-		return on
+		flag := cmd.Flag(resultJSONFlag)
+		return flag != nil && flag.Value.String() == "true"
 	}
 	if len(os.Args) == 0 {
 		return false
