@@ -5,6 +5,8 @@ Git, with real processes and local listeners, and no network beyond loopback.
 Needs capsule-evidence installed, a POSIX shell and lsof.
 """
 
+import base64
+import json
 import os
 import re
 import shutil
@@ -200,7 +202,8 @@ def require_user():
     return current_user()
 """
 
-COMMAND_APP = """import json
+COMMAND_APP = """import base64
+import json
 
 from login import require_user
 
@@ -334,6 +337,89 @@ def test_the_witness_step_sends_only_when_the_witness_is_on(lab):
     out = lab.run("-c", stubbed, status=1, env={"CAPSULE_WITNESS": ""})
     assert "PUSH https://witness.agentactioncapsule.org" in out
     assert "No checked witness receipt" in out
+
+
+def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monkeypatch):
+    # A receipt from a local stub witness, built by the package's own test helpers.
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "python" / "tests"))
+    from _stub_receipt import TEST_TS_PUBLIC_KEY_PEM, build_stub_receipt_b64, checkpoint_entry_hash
+    from cryptography.hazmat.primitives import serialization
+
+    from capsule_evidence.checkpoint_keys import verify_statement
+    from capsule_evidence.keys import ledger_public_keys
+
+    WITNESS = "https://witness.example"
+
+    command_app(lab)
+    lab.run("-m", "one_action", "prepare")
+    bundle = json.loads((lab.home / "original.json").read_bytes())
+    cose = bundle["checkpoint"]["cose"]
+    statement = base64.urlsafe_b64decode(cose + "=" * (-len(cose) % 4))
+    checked = verify_statement(statement, ledger_public_keys(lab.home / "ledger"))
+    entry = checkpoint_entry_hash(checked.decoded.to_checkpoint_record().to_dict())
+    bundle["checkpoint"]["witnesses"] = [
+        {
+            "ts_url": WITNESS,
+            "entry_hash": entry,
+            "receipt_b64": build_stub_receipt_b64(entry),
+            "leaf_index": "0",
+            "tree_size": "1",
+        }
+    ]
+    (lab.home / "stubbed.json").write_text(json.dumps(bundle))
+    key = serialization.load_pem_public_key(TEST_TS_PUBLIC_KEY_PEM).public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw
+    )
+    witness = {"name": "test witness", "endpoint": WITNESS, "since": "2026-01-01", "key_ids": [key.hex()]}
+    (lab.home / "stub-witnesses.json").write_text(
+        json.dumps({"directory_version": "1", "witnesses": [witness]})
+    )
+    script = (
+        "import one_action as o\n"
+        "o.DIRECTORY = o.HOME / 'stub-witnesses.json'\n"
+        "r = o.check(o.HOME / 'stubbed.json', witnessed=True)\n"
+        "print('RESULT', r['verdict'], r['witnesses']['status'])\n"
+    )
+    out = lab.run("-c", script)
+    assert f"{WITNESS}: ok" in out
+    assert "\nVALID\n" in out  # the whole line, as step 7 of the page says
+    assert "The verifier’s last line is `VALID`" in (lab.base / "guide" / "START.md").read_text()
+    assert '"proven"' not in out and "RESULT VALID pass" in out
+
+
+def rows(out, mark):
+    return [line for line in out.splitlines() if line.startswith(f"  {mark} ")]
+
+
+@pytest.mark.skipif(
+    os.environ.get("SHARE_ONE_ACTION_PAGE") != "published",
+    reason="START.md describes the published release, not this checkout",
+)
+def test_the_page_says_what_the_published_release_prints(lab):
+    page = (lab.base / "guide" / "START.md").read_text()
+    command_app(lab)
+
+    lab.run("-m", "one_action", "prepare")
+    out = lab.run("-m", "one_action", "check")
+    assert out.rstrip().endswith("\nVALID") and "The last line is `VALID`" in page
+    assert len(rows(out, "NOT SHOWN")) == 1 and "One row says `NOT SHOWN`" in page
+    assert not rows(out, "EARLIER FORM") and "EARLIER FORM" not in page
+    assert "Not independently verified" not in out and "Not independently verified" not in page
+
+    lab.run("-m", "one_action", "edit")
+    out = lab.run("-m", "one_action", "check-edit", status=1)
+    assert len(rows(out, "FAIL")) == 4 and "Four checks fail together" in page
+    assert "INVALID" in out and "**INVALID**" in page
+    assert "Changed field: records[0].developer" in out and "`Changed field: records[0].developer`" in page
+
+    lab.run("-m", "exchange", "start")
+    use_the_app_sign_in(lab)
+    lab.run("-m", "exchange", "answer")
+    out = lab.run("-m", "exchange", "finish")
+    assert "INCOMPLETE" in out and "**INCOMPLETE**" in page
+    assert "Exit 2" in out and not rows(out, "FAIL") and "Exit 2, with no FAIL row" in page
+    assert not rows(out, "EARLIER FORM") and "earlier form" not in page
+    assert "Received 1" in out and "byte-identical" in out
 
 
 def test_an_interrupted_write_or_another_account_does_not_reach_the_offer(lab):

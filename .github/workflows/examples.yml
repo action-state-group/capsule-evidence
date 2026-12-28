@@ -167,12 +167,33 @@ jobs:
           sh examples/otel/demo.sh
           sh examples/otel/demo.sh check
 
+  # The share-one-action page tells a newcomer what the published package
+  # prints, so its tests also run against the latest release: a release that
+  # changes those words turns the next run of this job red.
+  share-one-action-release:
+    name: share one action on release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: run the starter's tests against the published package
+        env:
+          SHARE_ONE_ACTION_PAGE: published
+        run: |
+          # The page's own install command.
+          python -m pip install -q --upgrade --only-binary=:all: 'capsule-evidence>=0.29.1'
+          python -m pip install -q pytest
+          python -m pytest -q -p no:cacheprovider tests/test_share_one_action.py
+
   report-failure:
     # A red run on main or a nightly opens or comments on one ci-red issue
     # (asg-agent-team-ethan#409). A cancelled run is not reported.
     name: report a red main run
     if: failure() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
-    needs: [run, otel-quickstarts, otel-demo]
+    needs: [run, otel-quickstarts, otel-demo, share-one-action-release]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
