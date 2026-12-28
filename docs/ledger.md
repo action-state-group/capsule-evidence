@@ -125,7 +125,8 @@ a database URL with `#name`, and when
 `./capsule-ledger` is such a directory. A read or write of a server ledger never
 created is refused with an `OpenError` that says to create it.
 `cannot open the … ledger: CorruptError` is a ledger that lost a part of itself,
-or one the check could not decide on: the PostgreSQL URL names several hosts, or
+or one the check could not decide on: the PostgreSQL URL names several hosts or a
+service, or
 the user may not read the tables. Each line becomes one record: a signed
 capsule the store authenticates is `capsule`; one that claims no signature is
 `unsigned_capsule`; bookkeeping is `entry`, as written. Any other line the

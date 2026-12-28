@@ -25,7 +25,6 @@ from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
-from urllib.parse import unquote
 
 from cll.checkpoint import (
     MemoryNodeStore,
@@ -218,15 +217,14 @@ def _postgres_diagnosis(url: str, name: str | None = None) -> tuple[str, bool]:
     so one short-lived connection to the same URL asks both. It names the
     encoding only when the database reports one other than UTF8, and then says
     nothing of the ledger: creating it would fail for the encoding. It says
-    nothing at all (the open's own error stands) when it cannot ask, or when the
-    URL names several hosts, since the probe can reach another server than the
-    open did. The ledger stores UTF-8 text, and a ``SQL_ASCII`` database hands
+    nothing at all (the open's own error stands) when it cannot ask, or when it
+    could reach another server than the open did. The ledger stores UTF-8 text, and a ``SQL_ASCII`` database hands
     text back as bytes."""
-    if "," in unquote(url.rpartition("@")[2]) or "," in os.environ.get("PGHOST", ""):
-        return "", False
     try:
         import psycopg
 
+        if _several_hosts(url):
+            return "", False
         with psycopg.connect(url, connect_timeout=5) as probe:
             row = probe.execute("SHOW server_encoding").fetchone()
             value = row[0] if row else ""
@@ -248,6 +246,20 @@ def _postgres_diagnosis(url: str, name: str | None = None) -> tuple[str, bool]:
             return "", _holds_nothing(rows, {row[0] for row in found}, name)
     except Exception:  # the probe is a courtesy; never hide the open's own error
         return "", False
+
+
+def _several_hosts(url: str) -> bool:
+    """Whether two connections to ``url`` can reach two servers, as libpq reads
+    it: a list of hosts in the URL or the environment, or a service, whose file
+    can hold one."""
+    from psycopg.conninfo import conninfo_to_dict
+
+    options = conninfo_to_dict(url)
+
+    def value(option: str, variable: str) -> str:
+        return str(options.get(option) or os.environ.get(variable) or "")
+
+    return "," in value("host", "PGHOST") + value("hostaddr", "PGHOSTADDR") or bool(value("service", "PGSERVICE"))
 
 
 _LOG_TABLES = ("cll_meta", "cll_entries", "cll_nodes", "cll_witnesses")

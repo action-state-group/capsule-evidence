@@ -1142,6 +1142,7 @@ def test_entries_of_class_names_only_that_class_in_log_order(place):
 
 def fake_psycopg(monkeypatch, *, value=None, error: Exception | None = None):
     """A ``psycopg`` whose one connection answers ``SHOW server_encoding``."""
+    pytest.importorskip("psycopg.conninfo")  # the URL is still read by the real one
 
     class Probe:
         def __enter__(self):
@@ -1170,10 +1171,28 @@ def test_a_database_that_is_not_utf8_is_named(monkeypatch, value):
     assert "needs a UTF-8 database" in note and "secret" not in note
 
 
-@pytest.mark.parametrize("url", ["postgres://u:p@h1,h2/db", "postgres:///db?host=h1%2Ch2"])
-def test_one_of_several_servers_names_no_encoding(monkeypatch, url):
+@pytest.mark.parametrize(
+    ("url", "environment", "several"),
+    [
+        ("postgres://u:p@h1,h2/db?application_name=agent@site", {}, True),
+        ("postgres:///db?host=h1%2Ch2", {}, True),
+        ("postgres:///db?hostaddr=10.0.0.1%2C10.0.0.2", {}, True),
+        ("postgres:///db", {"PGHOST": "h1,h2"}, True),
+        ("postgres:///db", {"PGHOSTADDR": "10.0.0.1,10.0.0.2"}, True),
+        ("postgres:///db?service=two", {}, True),
+        ("postgres:///db", {"PGSERVICE": "two"}, True),
+        ("postgres://u:p%2Cq@h/db?application_name=a%2Cb", {}, False),
+        ("postgres://h/db", {"PGHOST": "h1,h2"}, False),
+    ],
+)
+def test_one_of_several_servers_names_no_encoding(monkeypatch, url, environment, several):
     fake_psycopg(monkeypatch, value="SQL_ASCII")
-    assert sql_ledger._postgres_diagnosis(url, "a") == ("", False)
+    for name in ("PGHOST", "PGHOSTADDR", "PGSERVICE"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    note, never_created = sql_ledger._postgres_diagnosis(url, "a")
+    assert ("SQL_ASCII" in note, never_created) == (not several, False)
 
 
 @pytest.mark.parametrize("value", ["UTF8", b"UTF8"])
