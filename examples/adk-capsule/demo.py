@@ -97,7 +97,9 @@ def run(ledger: pathlib.Path) -> None:
     #    (signature: tool, args, tool_context, error) routes it to emit_errored.
     #    Return None: a recovery dict would make ADK run the after-callback too.
     def on_error(tool, args, tool_context, error):
-        emitter.emit_errored(tool, args, error, tool_context)
+        # ADK also calls this for a tool name the model made up: nothing ran then.
+        if tool.name == order_tool.name:
+            emitter.emit_errored(tool, args, error, tool_context)
         return None
 
     # LlmAgent(..., on_tool_error_callback=on_error) — here the demo dispatches it
@@ -106,7 +108,9 @@ def run(ledger: pathlib.Path) -> None:
         raise RuntimeError("order gateway down")
     except RuntimeError as exc:
         on_error(order_tool, {"vendor": "Frobozz Supply", "total_usd": "5.00"}, None, exc)
-        print(f"write_order  -> raised {exc!r}; sealed via on_tool_error_callback -> emit_errored (errored, effect failed, error as output)")
+        cap = emitter.last.capsule
+        outcome = f"{cap['disposition']['verdict_class']}, effect {(cap.get('effect') or {}).get('status', '-')}"
+        print(f"write_order  -> raised {exc!r}; sealed via on_tool_error_callback -> emit_errored ({outcome})")
 
     # -- Path 2: the Runner event stream, real Event objects, out of order --
     def call(cid, name, a):

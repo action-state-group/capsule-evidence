@@ -333,6 +333,7 @@ def test_emit_errored_seals_errored_with_a_failed_effect(tmp_path, declared, eff
     e.emit_errored(_FakeTool("write_order"), {"total": 12}, ValueError("boom"), _FakeToolContext())
     cap = e.last.capsule
     assert cap["disposition"]["verdict_class"] == "errored"
+    assert cap["action_type"] == "decide"
     assert (cap["effect"]["type"], cap["effect"]["status"]) == (effect_type, "failed")
     assert cap["effect"].get("external_ref") == ("po-1" if declared else None)
     assert cap["assurance"]["effect_mode"] == "dispatched_unconfirmed"

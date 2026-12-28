@@ -284,9 +284,20 @@ recovery dict, ADK treats the call as succeeded and the after-callback would
 seal a second, `executed` record for the same attempt:
 
 ```python
-on_error = lambda tool, args, tool_context, error: emitter.emit_errored(tool, args, error, tool_context)
+my_tools = {"write_order", "get_price"}  # the names of the tools you gave the agent
+
+def on_error(tool, args, tool_context, error):
+    if tool.name in my_tools:
+        emitter.emit_errored(tool, args, error, tool_context)
+    return None
 # LlmAgent(..., after_tool_callback=emitter.after_tool_callback, on_tool_error_callback=on_error)
 ```
+
+ADK also calls this callback when the tool did not run. The name check leaves out a
+tool name the model made up. Two cases remain: a confirmation check that raised
+before the tool, and a call cancelled before or during it. If you use confirmations,
+or need the record to say only what the tool itself did, seal from an `except` inside
+the tool instead.
 
 Or seal the failed attempt from your own `except` block:
 
@@ -310,7 +321,8 @@ returned that value. Wire `on_tool_error_callback` to get an `errored` record.
 
 Wire neither `on_tool_error_callback` nor an `except` and a raise leaves no
 record. capsule-evidence 0.27.0 and earlier sealed the raise as `executed` with no
-effect; in such a record only the error-shaped output tells it from a success.
+effect. Such a record holds only the digest of its output, so by itself it does not
+show whether the tool raised.
 
 ## Emit-error policy
 

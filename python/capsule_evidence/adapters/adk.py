@@ -621,6 +621,10 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
         The effect is part of the record because a tool that raised may already have
         done part of its work. The exception is recorded as the output, by digest.
 
+        Call it only for a tool that ran. ADK also calls ``on_tool_error_callback``
+        for a tool name the model made up, for a confirmation check that raised and
+        for a cancelled call; ``docs/adapters/adk.md`` shows how to leave the first out.
+
         On success the call's ``function_call_id`` (when present on *tool_context*)
         is marked sealed — so if ADK also surfaces the failure as an error-shaped
         ``function_response`` on the event stream, the tap does not double-seal it.
@@ -631,6 +635,7 @@ class ADKCapsuleEmitter(CapsuleEmitterBase):
             tool_input=args,
             tool_output={"error": str(error)},
             verdict="errored",
+            action_type="decide",  # as this tool's other outcomes
             effect={"type": name, **self._effects.get(name, {}), "status": "failed"},
             runtime="adk",
             extra_compute={**_compute_from_context(tool_context),
