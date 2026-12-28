@@ -3,6 +3,7 @@
 package x402
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 
@@ -202,7 +203,8 @@ func checkReceipt(o *out, env ijson.Obj, policy adapter.TrustPolicy) {
 	variant, err := selectVariant(payload)
 	if err != nil {
 		st := adapter.Fail
-		if _, ok := err.(errUnsupportedReceipt); ok {
+		var unsupported errUnsupportedReceipt
+		if errors.As(err, &unsupported) {
 			st = adapter.NotChecked
 		}
 		o.native(RowReceiptSignature, st, MethodReceiptSignature, err.Error())
