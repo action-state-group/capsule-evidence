@@ -1194,6 +1194,8 @@ func checkNotBlank(s string) error {
 // do or does not have yet; empty when its next commands can record.
 func guidedMissing(p Profile) string {
 	switch {
+	case p.ReadOnly && p.Type != LedgerProfileType && p.Type != RemoteProfileType:
+		return "A read-only profile records nothing."
 	case p.Type == LedgerProfileType:
 		return "A ledger profile only reads: it records nothing."
 	case p.Type == RemoteProfileType:
@@ -1271,7 +1273,7 @@ func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 // file is written literally.
 func guidedNextSteps(p Profile, now time.Time) string {
 	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
-	if !local || p.LogID == "" || p.LogPlugin() != "" {
+	if !local || p.ReadOnly || p.LogID == "" || p.LogPlugin() != "" {
 		return ""
 	}
 	operator := p.Operator
@@ -1287,13 +1289,16 @@ func guidedNextSteps(p Profile, now time.Time) string {
 	if e != nil {
 		return ""
 	}
+	// Each line runs only if the one before it did, so an older bundle is
+	// never verified in place of a record that was not made. The files have
+	// names of their own: nothing of the person's is written over.
 	return "Next, paste these lines to make a first record and verify it:\n\n" +
-		"capsulectl store init --profile " + p.Name + "\n" +
-		"cat > seal.json <<'JSON'\n" + string(request) + "\nJSON\n" +
-		"CAPSULE_ID=$(capsulectl publish --profile " + p.Name + " --request seal.json | sed -n 's/.*\"capsule_id\":\"\\([0-9a-f]*\\)\".*/\\1/p')\n" +
-		"capsulectl cll checkpoint create --profile " + p.Name + "\n" +
-		"capsulectl bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out bundle.json\n" +
-		"capsulectl verify --bundle bundle.json\n\n"
+		"capsulectl store init --profile " + p.Name + " &&\n" +
+		"cat > capsulectl-first-record.json <<'JSON' &&\n" + string(request) + "\nJSON\n" +
+		"CAPSULE_ID=$(capsulectl publish --profile " + p.Name + " --request capsulectl-first-record.json | sed -n 's/.*\"capsule_id\":\"\\([0-9a-f]*\\)\".*/\\1/p') && [ -n \"$CAPSULE_ID\" ] &&\n" +
+		"capsulectl cll checkpoint create --profile " + p.Name + " &&\n" +
+		"capsulectl bundle --profile " + p.Name + " --root \"$CAPSULE_ID\" --out capsulectl-first-bundle.json &&\n" +
+		"capsulectl verify --bundle capsulectl-first-bundle.json\n\n"
 }
 
 // guidedKeys gives a new local profile the keys its next commands need: the

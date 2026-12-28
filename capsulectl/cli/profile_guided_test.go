@@ -414,11 +414,21 @@ func TestTheGuidedSetUpsNextStepsVerify(t *testing.T) {
 				_, next, found := strings.Cut(printed.String(), "Next, paste these lines to make a first record and verify it:\n\n")
 				require.True(t, found, printed.String())
 				assert.NotContains(t, "\n"+next, "\n#")
-				run := exec.Command(path, "-c", "set -e\n"+next)
+				run := exec.Command(path, "-c", next)
 				run.Dir, run.Env = dir, env
 				out, err := run.CombinedOutput()
 				require.NoError(t, err, "%s\n%s", next, out)
 				assert.Contains(t, string(out), "unchanged since it was locked")
+
+				// Pasted again, store init or publish may refuse; nothing
+				// after a failed line may report the earlier bundle.
+				require.NoError(t, os.Remove(filepath.Join(dir, "capsulectl-first-record.json")))
+				require.NoError(t, os.Mkdir(filepath.Join(dir, "capsulectl-first-record.json"), 0o700))
+				again := exec.Command(path, "-c", next)
+				again.Dir, again.Env = dir, env
+				out, err = again.CombinedOutput()
+				require.Error(t, err, string(out))
+				assert.NotContains(t, string(out), "unchanged since it was locked")
 			})
 		}
 	}
@@ -439,4 +449,13 @@ func TestPublishTellsAFirstTimeUserWhatItNeeds(t *testing.T) {
 	for _, want := range []string{"--request", "store init --profile p", "profile create --help"} {
 		assert.Contains(t, SafeError(err), want)
 	}
+}
+
+// A read-only profile gets no lines that would fail.
+func TestAReadOnlyGuidedProfileHasNoNextSteps(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	out, err := invoke(t, "me\n"+t.TempDir()+"\nmy-log\ncll\n\n", "profile", "create", "--interactive", "--read-only")
+	require.NoError(t, err, out)
+	assert.Contains(t, out, "A read-only profile records nothing.")
+	assert.NotContains(t, out, "Next, paste")
 }
