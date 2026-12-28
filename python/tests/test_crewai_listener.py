@@ -180,7 +180,36 @@ def test_lifecycle_off_when_gated(tmp_path):
 def test_crew_failed_verdict_errored(tmp_path):
     core = _core(tmp_path)
     core.on_crew_kickoff(SimpleNamespace(crew_name="c", error="LLM down"), "failed")
-    assert core.last.capsule["disposition"]["verdict_class"] == "errored"
+    cap = core.last.capsule
+    assert cap["disposition"]["verdict_class"] == "errored"
+    # An errored record without an effect claims that nothing was dispatched.
+    assert (cap["effect"]["type"], cap["effect"]["status"]) == ("crew_kickoff_failed", "failed")
+    assert cap["assurance"]["effect_mode"] == "dispatched_unconfirmed"
+
+
+def test_every_record_the_listener_writes_verifies(tmp_path):
+    core = _core(tmp_path, include_llm=True)
+    run = SimpleNamespace(crew_name="c", inputs={"a": 1}, output="done", error="LLM down")
+    llm = SimpleNamespace(model="gpt-x")
+    steps = [
+        (core.on_crew_kickoff, run, "started"),
+        (core.on_tool_started, _started()),
+        (core.on_tool_finished, _finished()),
+        (core.on_tool_started, _started()),
+        (core.on_tool_error, _error()),
+        (core.on_llm_call, llm, "started"),
+        (core.on_llm_call, llm, "completed"),
+        (core.on_crew_kickoff, run, "completed"),
+        (core.on_crew_kickoff, run, "failed"),
+    ]
+    seen = set()
+    for write, *args in steps:
+        write(*args)
+        cap = core.last.capsule
+        assert cap["capsule_id"] not in seen, f"{args} wrote no record"
+        seen.add(cap["capsule_id"])
+        result = verify(cap)
+        assert result.ok, (args, result.findings)
 
 
 def test_llm_events_off_by_default(tmp_path):

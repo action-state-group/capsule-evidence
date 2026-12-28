@@ -228,10 +228,15 @@ class CrewAIListenerCore(CapsuleEmitterBase):
             value = getattr(event, field, None)
             if value is not None:
                 payload[field] = str(value)
+        # "errored" says the run was dispatched and threw, so the record carries
+        # that effect; without one it says nothing happened and does not verify.
+        action = f"crew_kickoff_{phase}"
+        failed = phase == "failed"
         self._seal(
-            action=f"crew_kickoff_{phase}",
+            action=action,
             tool_input=payload,
-            verdict="errored" if phase == "failed" else "executed",
+            verdict="errored" if failed else "executed",
+            effect={"type": action, "status": "failed"} if failed else None,
             action_type="fyi",
             runtime="crewai",
         )
