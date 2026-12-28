@@ -119,6 +119,9 @@ def diff(root: pathlib.Path, base: str) -> dict[str, dict]:
             files[new] = {"old": old, "hunks": []}
         elif line.startswith("--- a/"):
             old = line[6:]
+        elif line == "+++ /dev/null":
+            new = old  # a deleted file: its lines are removed ones
+            files.setdefault(new, {"old": old, "hunks": []})
         elif line.startswith("+++ b/"):
             new = line[6:]
             files.setdefault(new, {"old": old or new, "hunks": []})
