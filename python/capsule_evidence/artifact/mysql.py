@@ -108,7 +108,6 @@ class MysqlArtifactStore(SqlArtifactStore):
     )
     _lock_shared = " FOR SHARE"
     _lock_update = " FOR UPDATE"
-    _insert_ignore = "INSERT IGNORE INTO"
     _class_column_exists = (
         "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()"
         " AND table_name='capsule_store_capsules' AND column_name='record_class'"
@@ -134,6 +133,21 @@ class MysqlArtifactStore(SqlArtifactStore):
 
     def _is_duplicate(self, error: BaseException) -> bool:
         return _errno(error) == _DUPLICATE_KEY
+
+    _keep_declaration = "ON DUPLICATE KEY UPDATE paths=paths"
+
+    def _insert_index_record(self, cursor: Any, capsule_id: str, ts: Any) -> Any:
+        # INSERT IGNORE would also drop a record that a CHECK constraint refuses.
+        try:
+            cursor.execute(
+                "INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(%s,%s,%s)",
+                (self._namespace, capsule_id, ts),
+            )
+        except Exception as exc:
+            if _errno(exc) != _DUPLICATE_KEY or "'capsule_store_index_records.capsule_store_index_records_id'" not in str(exc):
+                raise
+            return None
+        return cursor.lastrowid
 
     def _lock_clause(self, lock: bool) -> str:
         return " FOR UPDATE" if lock else ""
@@ -182,7 +196,7 @@ class MysqlArtifactStore(SqlArtifactStore):
         namespace, not its integrity or signer."""
         if not valid_id(capsule_id):
             raise InvalidError("capsule id")
-        self._transaction(lambda: self._purge_tx(self._conn, capsule_id))
+        self._retry_deadlock(lambda: self._transaction(lambda: self._purge_tx(self._conn, capsule_id)))
 
     def init_index(self, paths: Iterable[str]) -> None:
         """Provisions the tables as :meth:`init` does, then declares paths for

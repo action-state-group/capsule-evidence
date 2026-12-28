@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 
 use rusqlite::types::{Value, ValueRef};
-use rusqlite::{params, params_from_iter, Connection, ErrorCode, OptionalExtension, Transaction};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension, Transaction};
 
 use crate::error::{ArtifactError, Result};
 use crate::index::{normalize_paths, IndexStore, Page, Query};
@@ -23,7 +23,8 @@ static DIALECT: Dialect = Dialect {
     tables_exist: "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')",
     lock_shared: "",
     lock_update: "",
-    insert_ignore: "INSERT OR IGNORE INTO",
+    index_record_conflict: " ON CONFLICT(namespace,capsule_id) DO NOTHING",
+    keep_declaration: "ON CONFLICT(namespace) DO NOTHING",
     insert_returning_seq: false,
     class_column_exists: "SELECT COUNT(*) FROM pragma_table_info('capsule_store_capsules') WHERE name='record_class'",
     cache_class_column: false, // SQLite DDL can be rolled back
@@ -79,12 +80,17 @@ impl SqlTx for Conn<'_> {
         let mut statement = self.0.prepare(sql).map_err(storage)?;
         let rows = statement
             .query_map(values(params), |row| {
-                // A class that is not text names no class: get reports it.
-                let class = row.get_ref(2)?.as_str().unwrap_or_default().into();
-                Ok((row.get(0)?, row.get(1)?, class))
+                // A class that is not text names no class: the row is left out,
+                // and get reports it.
+                let Ok(class) = row.get_ref(2)?.as_str() else {
+                    return Ok(None);
+                };
+                Ok(Some((row.get(0)?, row.get(1)?, class.into())))
             })
             .map_err(storage)?;
-        rows.collect::<rusqlite::Result<_>>().map_err(storage)
+        rows.filter_map(rusqlite::Result::transpose)
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)
     }
 
     fn query_seq_ids(&mut self, sql: &str, params: Vec<Param>) -> Result<Vec<(i64, String)>> {
@@ -162,7 +168,7 @@ impl SqliteStore {
         // same way before and after migrate.
         let inserted = if prepared.class.is_capsule() {
             tx.execute(
-                "INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256) VALUES(?,?,?,?,?)",
+                "INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256) VALUES(?,?,?,?,?) ON CONFLICT(namespace,capsule_id) DO NOTHING",
                 params![self.namespace, prepared.capsule_id, prepared.capsule, prepared.producer_envelope, checksum],
             )
         } else {
@@ -172,25 +178,20 @@ impl SqliteStore {
                 )));
             }
             tx.execute(
-                "INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256,record_class) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO capsule_store_capsules (namespace,capsule_id,capsule_bytes,producer_envelope,record_sha256,record_class) VALUES(?,?,?,?,?,?) ON CONFLICT(namespace,capsule_id) DO NOTHING",
                 params![self.namespace, prepared.capsule_id, prepared.capsule, prepared.producer_envelope, checksum, prepared.class.as_str()],
             )
         };
-        match inserted {
-            Ok(_) => {}
-            Err(rusqlite::Error::SqliteFailure(e, _))
-                if e.code == ErrorCode::ConstraintViolation =>
-            {
-                let existing = self.read_on(tx, &prepared.capsule_id)?;
-                if storage_checksum(&existing) != checksum {
-                    return Err(ArtifactError::Conflict);
-                }
-                if has_purged(&existing) {
-                    return Err(ArtifactError::Purged);
-                }
-                return Ok(());
+        // The insert names its conflict; every other constraint error propagates.
+        if inserted.map_err(storage)? == 0 {
+            let existing = self.read_on(tx, &prepared.capsule_id)?;
+            if storage_checksum(&existing) != checksum {
+                return Err(ArtifactError::Conflict);
             }
-            Err(e) => return Err(storage(e)),
+            if has_purged(&existing) {
+                return Err(ArtifactError::Purged);
+            }
+            return Ok(());
         }
         let mut insert = tx
             .prepare("INSERT INTO capsule_store_artifacts (namespace,capsule_id,name,digest_field,content_bytes,content_sha256,retention_state) VALUES(?,?,?,?,?,?,?)")

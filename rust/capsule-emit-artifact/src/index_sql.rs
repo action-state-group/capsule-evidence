@@ -35,6 +35,11 @@ pub(crate) trait SqlTx {
     fn query_text(&mut self, sql: &str, params: Vec<Param>) -> Result<Option<String>>;
     /// Runs a statement and returns the rows it affected.
     fn exec(&mut self, sql: &str, params: Vec<Param>) -> Result<u64>;
+    /// Runs the index record insert; `false` when the record is already
+    /// indexed. Every other constraint error propagates.
+    fn insert_unless_indexed(&mut self, sql: &str, params: Vec<Param>) -> Result<bool> {
+        Ok(self.exec(sql, params)? > 0)
+    }
     /// The auto-increment value of the last insert.
     fn last_insert_id(&mut self) -> Result<i64>;
     /// Rows of (ID, Capsule bytes, record class).
@@ -57,8 +62,11 @@ pub(crate) struct Dialect {
     /// writers).
     pub lock_shared: &'static str,
     pub lock_update: &'static str,
-    /// Starts an insert that skips rows already present.
-    pub insert_ignore: &'static str,
+    /// Ends the index record insert: skip only a record already indexed. Empty
+    /// where [`SqlTx::insert_unless_indexed`] reads the duplicate error.
+    pub index_record_conflict: &'static str,
+    /// Ends the declaration insert: an existing row is kept.
+    pub keep_declaration: &'static str,
     /// The index record insert returns its own `seq`, and no row for a record
     /// already indexed (PostgreSQL, which has no last insert id).
     pub insert_returning_seq: bool,
@@ -171,20 +179,17 @@ impl SqlIndex {
         let extracted = extract(capsule, paths, class)?;
         let ts = extracted.ts.map_or(Param::Null, Param::Int);
         let sql = format!(
-            "{} capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)",
-            self.dialect.insert_ignore
+            "INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?){}",
+            self.dialect.index_record_conflict
         );
         let params = vec![self.ns(), id.into(), ts];
         let seq = if self.dialect.insert_returning_seq {
-            match tx.query_int(
-                &format!("{sql} ON CONFLICT DO NOTHING RETURNING seq"),
-                params,
-            )? {
+            match tx.query_int(&format!("{sql} RETURNING seq"), params)? {
                 Some(seq) => seq,
                 None => return Ok(()), // already indexed
             }
         } else {
-            if tx.exec(&sql, params)? == 0 {
+            if !tx.insert_unless_indexed(&sql, params)? {
                 return Ok(()); // already indexed
             }
             tx.last_insert_id()?
@@ -207,38 +212,64 @@ impl SqlIndex {
     /// provisioned the tables.
     pub fn declare(&self, tx: &mut dyn SqlTx, paths: &[&str]) -> Result<()> {
         let normalized = normalize_paths(paths)?;
-        match self.declared(tx, self.dialect.lock_update)? {
-            Some(current) if current != normalized => Err(ArtifactError::Conflict),
-            Some(_) => Ok(()),
-            None => {
-                tx.exec(
-                    "INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)",
-                    vec![self.ns(), Param::Text(encode_paths(&normalized))],
-                )?;
-                self.backfill(tx, &normalized)
-            }
+        if let Some(current) = self.declared(tx, self.dialect.lock_update)? {
+            return if current == normalized {
+                Ok(())
+            } else {
+                Err(ArtifactError::Conflict)
+            };
         }
+        self.claim_declaration(tx, &normalized)?;
+        // A concurrent init_index may have claimed it first. Backfilling again
+        // is harmless: an indexed record is skipped.
+        match self.declared(tx, self.dialect.lock_update)? {
+            None => {
+                return Err(ArtifactError::Corrupt(
+                    "the index declaration row was not created".into(),
+                ))
+            }
+            Some(current) if current != normalized => return Err(ArtifactError::Conflict),
+            Some(_) => {}
+        }
+        self.backfill(tx, &normalized)
+    }
+
+    /// Creates the namespace's declaration row unless it exists, so that
+    /// concurrent declarations meet on one row before they change the index.
+    fn claim_declaration(&self, tx: &mut dyn SqlTx, paths: &[String]) -> Result<()> {
+        let sql = format!(
+            "INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?) {}",
+            self.dialect.keep_declaration
+        );
+        tx.exec(&sql, vec![self.ns(), Param::Text(encode_paths(paths))])?;
+        Ok(())
     }
 
     /// Replaces the declaration and rebuilds the index inside `tx`.
     pub fn reindex(&self, tx: &mut dyn SqlTx, paths: &[&str]) -> Result<()> {
         let normalized = normalize_paths(paths)?;
-        // Lock the declaration first, so a concurrent put waits for the
-        // rebuild. A damaged declaration is replaced.
+        // The row is claimed and locked before anything is deleted, so a
+        // concurrent put or reindex waits for the rebuild. A damaged
+        // declaration is replaced.
+        self.claim_declaration(tx, &normalized)?;
         match self.declared(tx, self.dialect.lock_update) {
-            Ok(_) | Err(ArtifactError::Corrupt(_)) => {}
+            Ok(None) => {
+                return Err(ArtifactError::Corrupt(
+                    "the index declaration row was not created".into(),
+                ))
+            }
+            Ok(Some(_)) | Err(ArtifactError::Corrupt(_)) => {}
             Err(e) => return Err(e),
         }
         for sql in [
             "DELETE FROM capsule_store_index WHERE namespace=?",
             "DELETE FROM capsule_store_index_records WHERE namespace=?",
-            "DELETE FROM capsule_store_index_paths WHERE namespace=?",
         ] {
             tx.exec(sql, vec![self.ns()])?;
         }
         tx.exec(
-            "INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)",
-            vec![self.ns(), Param::Text(encode_paths(&normalized))],
+            "UPDATE capsule_store_index_paths SET paths=? WHERE namespace=?",
+            vec![Param::Text(encode_paths(&normalized)), self.ns()],
         )?;
         self.backfill(tx, &normalized)
     }

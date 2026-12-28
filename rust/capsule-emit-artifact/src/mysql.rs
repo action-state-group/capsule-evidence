@@ -24,7 +24,8 @@ static DIALECT: Dialect = Dialect {
     tables_exist: "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')",
     lock_shared: " FOR SHARE",
     lock_update: " FOR UPDATE",
-    insert_ignore: "INSERT IGNORE INTO",
+    index_record_conflict: "", // INSERT IGNORE would also drop a CHECK violation
+    keep_declaration: "ON DUPLICATE KEY UPDATE paths=paths",
     insert_returning_seq: false,
     class_column_exists: "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='capsule_store_capsules' AND column_name='record_class'",
     cache_class_column: true, // MySQL DDL commits implicitly
@@ -116,6 +117,21 @@ impl SqlTx for Tx<'_, '_> {
     fn exec(&mut self, sql: &str, params: Vec<Param>) -> Result<u64> {
         self.0.exec_drop(sql, positional(params)).map_err(storage)?;
         Ok(self.0.affected_rows())
+    }
+
+    fn insert_unless_indexed(&mut self, sql: &str, params: Vec<Param>) -> Result<bool> {
+        match self.0.exec_drop(sql, positional(params)) {
+            Ok(()) => Ok(true),
+            Err(mysql::Error::MySqlError(e))
+                if e.code == DUPLICATE_KEY
+                    && e.message.contains(
+                        "'capsule_store_index_records.capsule_store_index_records_id'",
+                    ) =>
+            {
+                Ok(false)
+            }
+            Err(e) => Err(storage(e)),
+        }
     }
 
     fn last_insert_id(&mut self) -> Result<i64> {
@@ -307,19 +323,21 @@ impl Store for MysqlStore {
         if !valid_id(id) {
             return Err(ArtifactError::Invalid("capsule id".into()));
         }
-        self.with_tx(TxOpts::default(), |tx| {
-            let exists: Option<Value> = tx
-                .exec_first(
-                    "SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=? FOR UPDATE",
+        retry_deadlock(|| {
+            self.with_tx(TxOpts::default(), |tx| {
+                let exists: Option<Value> = tx
+                    .exec_first(
+                        "SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=? FOR UPDATE",
+                        (&self.namespace, id),
+                    )
+                    .map_err(storage)?;
+                exists.ok_or(ArtifactError::NotFound)?;
+                tx.exec_drop(
+                    "UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=UTC_TIMESTAMP(6) WHERE namespace=? AND capsule_id=? AND retention_state='present'",
                     (&self.namespace, id),
                 )
-                .map_err(storage)?;
-            exists.ok_or(ArtifactError::NotFound)?;
-            tx.exec_drop(
-                "UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=UTC_TIMESTAMP(6) WHERE namespace=? AND capsule_id=? AND retention_state='present'",
-                (&self.namespace, id),
-            )
-            .map_err(storage)
+                .map_err(storage)
+            })
         })
     }
 
@@ -476,5 +494,119 @@ mod tests {
         .is_ok());
         assert_eq!(calls, 3);
         assert_eq!(server_code(&ArtifactError::Conflict), None);
+    }
+
+    /// A transaction that starts a second store's reindex once the first has
+    /// deleted the index records.
+    struct Pause<'a, 't> {
+        inner: Tx<'a, 't>,
+        start: Option<Box<dyn FnOnce()>>,
+    }
+
+    impl SqlTx for Pause<'_, '_> {
+        fn query_int(&mut self, sql: &str, params: Vec<Param>) -> Result<Option<i64>> {
+            self.inner.query_int(sql, params)
+        }
+        fn query_text(&mut self, sql: &str, params: Vec<Param>) -> Result<Option<String>> {
+            self.inner.query_text(sql, params)
+        }
+        fn exec(&mut self, sql: &str, params: Vec<Param>) -> Result<u64> {
+            let n = self.inner.exec(sql, params)?;
+            if sql.starts_with("DELETE FROM capsule_store_index_records") {
+                if let Some(start) = self.start.take() {
+                    start();
+                }
+            }
+            Ok(n)
+        }
+        fn insert_unless_indexed(&mut self, sql: &str, params: Vec<Param>) -> Result<bool> {
+            self.inner.insert_unless_indexed(sql, params)
+        }
+        fn last_insert_id(&mut self) -> Result<i64> {
+            self.inner.last_insert_id()
+        }
+        fn query_capsules(
+            &mut self,
+            sql: &str,
+            params: Vec<Param>,
+        ) -> Result<Vec<(String, Vec<u8>, RecordClass)>> {
+            self.inner.query_capsules(sql, params)
+        }
+        fn query_seq_ids(&mut self, sql: &str, params: Vec<Param>) -> Result<Vec<(i64, String)>> {
+            self.inner.query_seq_ids(sql, params)
+        }
+    }
+
+    #[test]
+    fn interleaved_reindex_keeps_the_record_findable() {
+        use std::sync::mpsc;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let Ok(addr) = std::env::var("CAPSULE_STORAGE_TEST_MYSQL") else {
+            assert!(
+                std::env::var_os("CI").is_none(),
+                "set CAPSULE_STORAGE_TEST_MYSQL"
+            );
+            return;
+        };
+        let url = format!("mysql://root@{addr}/capsule_storage_test");
+        let opts = mysql::Opts::from_url(&url).unwrap();
+        let pool = Pool::new(
+            mysql::OptsBuilder::from_opts(opts)
+                .init(vec!["SET SESSION transaction_isolation='READ-COMMITTED'"]),
+        )
+        .unwrap();
+        let v = crate::conformance::vectors();
+        let hex = &v.keys["trusted"];
+        let key: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
+        let record =
+            crate::decode_record(&serde_json::to_vec(&v.records["basic"]).unwrap()).unwrap();
+        let ns = format!(
+            "il-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let a = MysqlStore::new(pool.clone(), &ns, [key]).unwrap();
+        a.init().unwrap();
+        a.put(&record).unwrap();
+
+        let (done, finished) = mpsc::channel();
+        let b = a.clone();
+        let start = Box::new({
+            let done = done.clone();
+            move || {
+                std::thread::spawn(move || done.send(b.reindex(&["operator"]).is_ok()));
+                // It finishes here, or waits for the first reindex's lock.
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+        a.with_tx(TxOpts::default(), |tx| {
+            let mut pause = Pause {
+                inner: Tx(tx),
+                start: Some(start),
+            };
+            a.lookup.reindex(&mut pause, &["developer"])
+        })
+        .unwrap();
+        assert!(finished.recv_timeout(Duration::from_secs(30)).unwrap());
+
+        let capsule: serde_json::Value = serde_json::from_slice(&record.capsule).unwrap();
+        let found: Vec<String> = ["developer", "operator"]
+            .iter()
+            .filter_map(|path| {
+                let mut query = Query::default();
+                query
+                    .r#where
+                    .insert((*path).into(), capsule[*path].as_str().unwrap().into());
+                a.find(&query).ok()
+            })
+            .flat_map(|page| page.ids)
+            .collect();
+        assert_eq!(found, vec![record.capsule_id.clone()]);
     }
 }
