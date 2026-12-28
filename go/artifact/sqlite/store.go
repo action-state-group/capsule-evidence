@@ -10,13 +10,12 @@ import (
 	"crypto/ed25519"
 	"database/sql"
 	_ "embed"
-	"errors"
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/sqlclass"
-	modernsqlite "modernc.org/sqlite"
+	_ "modernc.org/sqlite"
 )
 
 //go:embed schema.sql
@@ -26,8 +25,7 @@ var backend = index.SQLBackend{
 	Schema: schema,
 	// SQLite DDL can be rolled back, so index tables once seen are not remembered.
 	Dialect: index.Dialect{
-		TablesExist:  `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
-		InsertIgnore: `INSERT OR IGNORE INTO`,
+		TablesExist: `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
 	},
 	Class: func() *sqlclass.Column {
 		return &sqlclass.Column{
@@ -36,10 +34,10 @@ var backend = index.SQLBackend{
 			Raced:  func(err error) bool { return strings.Contains(err.Error(), "duplicate column name") },
 		}
 	},
-	IsDuplicate: func(err error) bool {
-		var se *modernsqlite.Error
-		return errors.As(err, &se) && se.Code()&0xff == 19 // SQLITE_CONSTRAINT
-	},
+	// Detect duplicate capsule rows via ON CONFLICT (namespace,capsule_id) DO NOTHING
+	// and RowsAffected()==0 so trigger UNIQUE violations on other tables and any
+	// other constraint errors are returned verbatim.
+	InsertCapEnd: "\n\t\tON CONFLICT (namespace,capsule_id) DO NOTHING",
 	DynamicTypes: true,
 	PurgeSQL:     `UPDATE capsule_store_artifacts SET content_bytes=NULL, retention_state='purged', purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE namespace=? AND capsule_id=? AND retention_state='present'`,
 }

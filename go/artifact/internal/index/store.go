@@ -27,8 +27,8 @@ type SQLBackend struct {
 	// Class constructs a fresh per-Store Column so cached schema checks stay
 	// isolated to each Store instance.
 	Class func() *sqlclass.Column
-	// ReadTxOpts and WriteTxOpts configure Get/Find and Put/InitIndex/Reindex
-	// transactions; Purge always runs with nil TxOptions and no Retry.
+	// ReadTxOpts and WriteTxOpts configure Get/Find and Put/Purge/InitIndex/Reindex
+	// transactions; Retry wraps Put, Purge, InitIndex, and Reindex.
 	ReadTxOpts  *sql.TxOptions
 	WriteTxOpts *sql.TxOptions
 	Retry       func(context.Context, func() error) error
@@ -42,7 +42,8 @@ type SQLBackend struct {
 	IsDuplicate  func(error) bool
 	DupLock      string
 	GetTxLock    string
-	// DynamicTypes enables SQLite dynamic-typing scans and type checks in Read().
+	// DynamicTypes enables SQLite dynamic-typing scans and type checks in Read()
+	// and backfill().
 	DynamicTypes bool
 	PurgeLock    string
 	PurgeSQL     string
@@ -71,7 +72,7 @@ func (b *SQLBackend) New(db *sql.DB, namespace string, trusted []ed25519.PublicK
 	class := b.Class()
 	return SQLStore{
 		DB: db, Config: config, Namespace: namespace, Class: class,
-		Lookup: &SQL{Namespace: namespace, Dialect: b.Dialect, Class: class},
+		Lookup: &SQL{Namespace: namespace, Dialect: b.Dialect, Class: class, DynamicTypes: b.DynamicTypes},
 	}, nil
 }
 
@@ -297,17 +298,31 @@ func (b *SQLBackend) Purge(ctx context.Context, s *SQLStore, id string) error {
 	if !IsHexID(id) {
 		return artifact.ErrInvalid
 	}
-	return sqlclass.InTx(ctx, s.DB, nil, func(tx *sql.Tx) error {
-		var exists string
-		err := tx.QueryRowContext(ctx, b.rebind(`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`)+b.PurgeLock, s.Namespace, id).Scan(&exists)
-		if errors.Is(err, sql.ErrNoRows) {
-			return artifact.ErrNotFound
-		}
-		if err != nil {
+	return b.retry(ctx, func() error {
+		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error {
+			var exists string
+			err := tx.QueryRowContext(ctx, b.rebind(`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=?`)+b.PurgeLock, s.Namespace, id).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				return artifact.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, b.PurgeSQL, s.Namespace, id)
 			return err
-		}
-		_, err = tx.ExecContext(ctx, b.PurgeSQL, s.Namespace, id)
-		return err
+		})
+	})
+}
+
+// retryIndex retries backend transient conflicts (deadlocks, serialization
+// failures) as well as duplicate-key races on capsule_store_index_paths when a
+// backend runs without gap locks (such as MySQL under READ COMMITTED).
+func (b *SQLBackend) retryIndex(ctx context.Context, fn func() error) error {
+	if b.IsDuplicate == nil {
+		return b.retry(ctx, fn)
+	}
+	return b.retry(ctx, func() error {
+		return sqlclass.Retry(ctx, b.IsDuplicate, fn)
 	})
 }
 
@@ -319,7 +334,7 @@ func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string)
 	if err := b.Init(ctx, s); err != nil {
 		return err
 	}
-	return b.retry(ctx, func() error {
+	return b.retryIndex(ctx, func() error {
 		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Declare(ctx, tx, paths) })
 	})
 }
@@ -332,7 +347,7 @@ func (b *SQLBackend) Reindex(ctx context.Context, s *SQLStore, paths []string) e
 	if err := b.Init(ctx, s); err != nil {
 		return err
 	}
-	return b.retry(ctx, func() error {
+	return b.retryIndex(ctx, func() error {
 		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Reindex(ctx, tx, paths) })
 	})
 }

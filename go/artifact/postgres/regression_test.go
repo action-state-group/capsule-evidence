@@ -8,6 +8,8 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -228,5 +230,139 @@ func TestPostgresCallerTransactionWithDuplicateRecord(t *testing.T) {
 		after, err := store.Get(t.Context(), record.CapsuleID)
 		require.NoError(t, err)
 		assert.Equal(t, before, after)
+	}
+}
+
+func TestPostgresPutReturnsNonPKConstraintError(t *testing.T) {
+	db := emptySchema(t)
+	fresh, pub1 := testutil.Record(t, "pg-trigger-fresh")
+	existing, pub2 := testutil.Record(t, "pg-trigger-existing")
+	store, err := postgres.New(db, "trigger-ns", []ed25519.PublicKey{pub1, pub2})
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+	require.NoError(t, store.Put(t.Context(), existing))
+
+	_, err = db.ExecContext(t.Context(), fmt.Sprintf(
+		`CREATE OR REPLACE FUNCTION block_cap_fn() RETURNS trigger AS $$
+		 BEGIN IF NEW.capsule_id IN ('%s','%s') THEN
+		   RAISE EXCEPTION 'blocked-by-trigger';
+		 END IF; RETURN NEW; END; $$ LANGUAGE plpgsql;
+		 CREATE TRIGGER block_cap BEFORE INSERT ON capsule_store_capsules
+		 FOR EACH ROW EXECUTE FUNCTION block_cap_fn()`, fresh.CapsuleID, existing.CapsuleID))
+	require.NoError(t, err)
+
+	err = store.Put(t.Context(), fresh)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, artifact.ErrNotFound)
+	assert.ErrorContains(t, err, "blocked-by-trigger")
+
+	err = store.Put(t.Context(), existing)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "blocked-by-trigger")
+}
+
+// Purge opens at READ COMMITTED explicitly, so a pool whose default isolation
+// is REPEATABLE READ does not fail with 40001 on concurrent Purge.
+func TestPostgresPurgeIgnoresRepeatableReadDefault(t *testing.T) {
+	_ = openTestDB(t)
+	record, pub := testutil.Record(t, "postgres-purge-rr")
+	dsn := os.Getenv("CAPSULE_STORAGE_TEST_POSTGRES_DSN")
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	rrDB, err := sql.Open("pgx", dsn+sep+"default_transaction_isolation=repeatable%20read")
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, rrDB.Close()) })
+	var level string
+	require.NoError(t, rrDB.QueryRowContext(t.Context(), `SHOW transaction_isolation`).Scan(&level))
+	require.Equal(t, "repeatable read", level)
+
+	ns := fmt.Sprintf("purge-rr-%d", time.Now().UnixNano())
+	store, err := postgres.New(rrDB, ns, []ed25519.PublicKey{pub})
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+	require.NoError(t, store.Put(t.Context(), record))
+
+	tx1, err := rrDB.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = tx1.Rollback() }()
+	var holderPID int
+	require.NoError(t, tx1.QueryRowContext(t.Context(), `SELECT pg_backend_pid()`).Scan(&holderPID))
+	var gotID string
+	require.NoError(t, tx1.QueryRowContext(t.Context(),
+		`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE`,
+		ns, record.CapsuleID).Scan(&gotID))
+
+	purgeDone := make(chan error, 1)
+	go func() { purgeDone <- store.Purge(t.Context(), record.CapsuleID) }()
+
+	require.Eventually(t, func() bool {
+		var waiting bool
+		_ = rrDB.QueryRowContext(t.Context(),
+			`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&waiting)
+		return waiting
+	}, 10*time.Second, 20*time.Millisecond)
+
+	_, err = tx1.ExecContext(t.Context(),
+		`UPDATE capsule_store_artifacts SET content_bytes=NULL,retention_state='purged',purged_at=now()
+		 WHERE namespace=$1 AND capsule_id=$2 AND retention_state='present'`,
+		ns, record.CapsuleID)
+	require.NoError(t, err)
+	require.NoError(t, tx1.Commit())
+
+	require.NoError(t, <-purgeDone)
+	got, err := store.Get(t.Context(), record.CapsuleID)
+	require.NoError(t, err)
+	for _, a := range got.Artifacts {
+		assert.Equal(t, artifact.Purged, a.State)
+	}
+}
+
+// Purge retries a PostgreSQL deadlock (40P01) just as Put does.
+func TestPostgresPurgeRetriesDeadlock(t *testing.T) {
+	db, store, record, _ := regressionStore(t)
+	require.NoError(t, store.Put(t.Context(), record))
+
+	// TxB locks the artifact rows first; Purge locks the parent capsule row and
+	// blocks on the artifact rows. Waiting briefly before TxB requests the parent
+	// row guarantees Purge's deadlock_timeout fires first, so PostgreSQL aborts
+	// Purge with 40P01, unblocking TxB; TxB rolls back and Purge retries cleanly.
+	txB, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = txB.Rollback() }()
+	var holderPID int
+	require.NoError(t, txB.QueryRowContext(t.Context(), `SELECT pg_backend_pid()`).Scan(&holderPID))
+	rows, err := txB.QueryContext(t.Context(),
+		`SELECT name FROM capsule_store_artifacts WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE`,
+		store.Namespace(), record.CapsuleID)
+	require.NoError(t, err)
+	require.NoError(t, rows.Close())
+
+	purgeDone := make(chan error, 1)
+	go func() { purgeDone <- store.Purge(t.Context(), record.CapsuleID) }()
+
+	require.Eventually(t, func() bool {
+		var waiting bool
+		_ = db.QueryRowContext(t.Context(),
+			`SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&waiting)
+		return waiting
+	}, 10*time.Second, 20*time.Millisecond)
+
+	// Keep Purge's wait strictly older than TxB's so PostgreSQL aborts Purge.
+	time.Sleep(150 * time.Millisecond)
+
+	var capID string
+	err = txB.QueryRowContext(t.Context(),
+		`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=$1 AND capsule_id=$2 FOR UPDATE`,
+		store.Namespace(), record.CapsuleID).Scan(&capID)
+	require.NoError(t, err)
+	require.NoError(t, txB.Rollback())
+
+	require.NoError(t, <-purgeDone)
+	got, err := store.Get(t.Context(), record.CapsuleID)
+	require.NoError(t, err)
+	for _, a := range got.Artifacts {
+		assert.Equal(t, artifact.Purged, a.State)
 	}
 }

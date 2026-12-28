@@ -7,13 +7,17 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/testutil"
 	mysqlstore "github.com/action-state-group/capsule-evidence/go/artifact/mysql"
+	"github.com/go-sql-driver/mysql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -221,4 +225,235 @@ func TestMySQLDuplicatePutTxReadsCurrentAndBlocksPurge(t *testing.T) {
 	require.NoError(t, tx.Commit())
 	require.NoError(t, <-purged)
 	require.ErrorIs(t, store.Put(t.Context(), record), artifact.ErrPurged)
+}
+
+func TestMySQLPutReturnsNonPKConstraintError(t *testing.T) {
+	db := emptyDB(t)
+	fresh, pub1 := testutil.Record(t, "mysql-trigger-fresh")
+	existing, pub2 := testutil.Record(t, "mysql-trigger-existing")
+	store, err := mysqlstore.New(db, "trigger-ns", []ed25519.PublicKey{pub1, pub2})
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+	require.NoError(t, store.Put(t.Context(), existing))
+
+	_, err = db.ExecContext(t.Context(), fmt.Sprintf(
+		`CREATE TRIGGER block_cap BEFORE INSERT ON capsule_store_capsules FOR EACH ROW
+		 BEGIN IF NEW.capsule_id IN ('%s','%s') THEN
+		   SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'blocked-by-trigger';
+		 END IF; END`, fresh.CapsuleID, existing.CapsuleID))
+	require.NoError(t, err)
+
+	err = store.Put(t.Context(), fresh)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, artifact.ErrNotFound)
+	assert.ErrorContains(t, err, "blocked-by-trigger")
+
+	err = store.Put(t.Context(), existing)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "blocked-by-trigger")
+}
+
+// Purge retries an InnoDB deadlock (1213) just as Put does.
+func TestMySQLPurgeRetriesDeadlock(t *testing.T) {
+	db, store, record, _ := regressionStore(t)
+	require.NoError(t, store.Put(t.Context(), record))
+
+	weightTable := fmt.Sprintf("purge_weight_%d", time.Now().UnixNano())
+	_, err := db.ExecContext(t.Context(), `CREATE TABLE `+weightTable+` (id INT PRIMARY KEY) ENGINE=InnoDB`)
+	require.NoError(t, err)
+	t.Cleanup(func() { _, _ = db.Exec(`DROP TABLE IF EXISTS ` + weightTable) })
+
+	// TxB modifies weightTable so InnoDB gives it higher undo weight than Purge
+	// (which has zero undo records when blocked on UPDATE), then locks the
+	// artifact rows first and waits for Purge to hold the parent capsule row
+	// before requesting the parent row itself (A->C vs C->A deadlock -> Purge gets 1213).
+	txB, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = txB.Rollback() }()
+	for i := range 8 {
+		_, err = txB.ExecContext(t.Context(), `INSERT INTO `+weightTable+` VALUES (?)`, i)
+		require.NoError(t, err)
+	}
+	rows, err := txB.QueryContext(t.Context(),
+		`SELECT name FROM capsule_store_artifacts WHERE namespace=? AND capsule_id=? FOR UPDATE`,
+		store.Namespace(), record.CapsuleID)
+	require.NoError(t, err)
+	require.NoError(t, rows.Close())
+
+	purgeDone := make(chan error, 1)
+	go func() { purgeDone <- store.Purge(t.Context(), record.CapsuleID) }()
+
+	waitForLockWaits(t, db, store.Namespace(), 1)
+
+	var capID string
+	err = txB.QueryRowContext(t.Context(),
+		`SELECT capsule_id FROM capsule_store_capsules WHERE namespace=? AND capsule_id=? FOR UPDATE`,
+		store.Namespace(), record.CapsuleID).Scan(&capID)
+	require.NoError(t, err)
+	require.NoError(t, txB.Rollback())
+
+	require.NoError(t, <-purgeDone)
+	got, err := store.Get(t.Context(), record.CapsuleID)
+	require.NoError(t, err)
+	for _, a := range got.Artifacts {
+		assert.Equal(t, artifact.Purged, a.State)
+	}
+}
+
+func openReadCommittedMySQL(t *testing.T) *sql.DB {
+	t.Helper()
+	base := openTestDB(t)
+	_ = base
+	cfg, err := mysql.ParseDSN(os.Getenv("CAPSULE_STORAGE_TEST_DSN"))
+	require.NoError(t, err)
+	if cfg.Params == nil {
+		cfg.Params = map[string]string{}
+	}
+	cfg.Params["transaction_isolation"] = "'READ-COMMITTED'"
+	db, err := sql.Open("mysql", cfg.FormatDSN())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, db.Close()) })
+	require.NoError(t, db.PingContext(t.Context()))
+	var iso string
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT @@transaction_isolation`).Scan(&iso))
+	require.Equal(t, "READ-COMMITTED", iso)
+	return db
+}
+
+// Under READ COMMITTED (no gap locks), concurrent InitIndex and Reindex calls
+// on MySQL never fail with raw duplicate-key 1062: same paths all succeed,
+// different InitIndex paths produce one winner and ErrConflict for the rest.
+func TestMySQLConcurrentInitIndexAndReindexReadCommitted(t *testing.T) {
+	db := openReadCommittedMySQL(t)
+	record, pub := testutil.Record(t, "mysql-rc-index")
+	seed, err := mysqlstore.New(db, fmt.Sprintf("rc-seed-%d", time.Now().UnixNano()), []ed25519.PublicKey{pub})
+	require.NoError(t, err)
+	require.NoError(t, seed.Init(t.Context()))
+
+	t.Run("InitIndex same paths", func(t *testing.T) {
+		for round := range 5 {
+			ns := fmt.Sprintf("rc-same-%d-%d", time.Now().UnixNano(), round)
+			st, err := mysqlstore.New(db, ns, []ed25519.PublicKey{pub})
+			require.NoError(t, err)
+			require.NoError(t, st.Put(t.Context(), record))
+
+			const callers = 8
+			start := make(chan struct{})
+			errs := make(chan error, callers)
+			var wg sync.WaitGroup
+			for range callers {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					s, err := mysqlstore.New(db, ns, []ed25519.PublicKey{pub})
+					if err != nil {
+						errs <- err
+						return
+					}
+					<-start
+					errs <- s.InitIndex(t.Context(), []string{"operator"})
+				}()
+			}
+			close(start)
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				require.NoError(t, err, "round %d", round)
+			}
+			page, err := st.Find(t.Context(), artifact.Query{Where: map[string]string{"operator": "test-operator"}})
+			require.NoError(t, err)
+			assert.Equal(t, []string{record.CapsuleID}, page.IDs)
+		}
+	})
+
+	t.Run("InitIndex different paths", func(t *testing.T) {
+		for round := range 5 {
+			ns := fmt.Sprintf("rc-diff-%d-%d", time.Now().UnixNano(), round)
+			st, err := mysqlstore.New(db, ns, []ed25519.PublicKey{pub})
+			require.NoError(t, err)
+			require.NoError(t, st.Put(t.Context(), record))
+
+			type res struct {
+				path string
+				err  error
+			}
+			paths := []string{"operator", "developer", "operator", "developer"}
+			start := make(chan struct{})
+			out := make(chan res, len(paths))
+			var wg sync.WaitGroup
+			for _, p := range paths {
+				wg.Add(1)
+				go func(p string) {
+					defer wg.Done()
+					s, err := mysqlstore.New(db, ns, []ed25519.PublicKey{pub})
+					if err != nil {
+						out <- res{path: p, err: err}
+						return
+					}
+					<-start
+					out <- res{path: p, err: s.InitIndex(t.Context(), []string{p})}
+				}(p)
+			}
+			close(start)
+			wg.Wait()
+			close(out)
+			winners := map[string]int{}
+			conflicts := map[string]int{}
+			for r := range out {
+				switch {
+				case r.err == nil:
+					winners[r.path]++
+				case errors.Is(r.err, artifact.ErrConflict):
+					assert.ErrorContains(t, r.err, "namespace already indexes", "round %d", round)
+					conflicts[r.path]++
+				default:
+					t.Fatalf("round %d path %s unexpected error: %v", round, r.path, r.err)
+				}
+			}
+			require.Len(t, winners, 1, "round %d: exactly one path set must win, got %v", round, winners)
+			require.Len(t, conflicts, 1, "round %d: the other path set must conflict, got %v", round, conflicts)
+			for p, n := range winners {
+				assert.Equal(t, 2, n, "round %d: both callers for winning path %s must succeed", round, p)
+			}
+			for p, n := range conflicts {
+				assert.Equal(t, 2, n, "round %d: both callers for losing path %s must get ErrConflict", round, p)
+			}
+		}
+	})
+
+	t.Run("Reindex same and different paths on undeclared namespace", func(t *testing.T) {
+		for round := range 5 {
+			ns := fmt.Sprintf("rc-reindex-%d-%d", time.Now().UnixNano(), round)
+			st, err := mysqlstore.New(db, ns, []ed25519.PublicKey{pub})
+			require.NoError(t, err)
+			require.NoError(t, st.Put(t.Context(), record))
+
+			paths := []string{"operator", "developer", "operator", "developer", "operator", "developer"}
+			start := make(chan struct{})
+			errs := make(chan error, len(paths))
+			var wg sync.WaitGroup
+			for _, p := range paths {
+				wg.Add(1)
+				go func(p string) {
+					defer wg.Done()
+					s, err := mysqlstore.New(db, ns, []ed25519.PublicKey{pub})
+					if err != nil {
+						errs <- err
+						return
+					}
+					<-start
+					errs <- s.Reindex(t.Context(), []string{p})
+				}(p)
+			}
+			close(start)
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				require.NoError(t, err, "round %d", round)
+			}
+			page, err := st.Find(t.Context(), artifact.Query{})
+			require.NoError(t, err)
+			assert.Equal(t, []string{record.CapsuleID}, page.IDs)
+		}
+	})
 }

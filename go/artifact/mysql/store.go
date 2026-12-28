@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	"github.com/action-state-group/capsule-evidence/go/artifact/internal/index"
@@ -25,10 +26,27 @@ var backend = index.SQLBackend{
 	Dialect: index.Dialect{
 		TablesExist: `SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()` +
 			` AND table_name IN ('capsule_store_index_paths','capsule_store_index_records','capsule_store_index')`,
-		Cache:        true,
-		LockShared:   ` FOR SHARE`,
-		LockUpdate:   ` FOR UPDATE`,
-		InsertIgnore: `INSERT IGNORE INTO`,
+		Cache:      true,
+		LockShared: ` FOR SHARE`,
+		LockUpdate: ` FOR UPDATE`,
+		// Plain INSERT so CHECK constraints, triggers, and unrelated keys fail
+		// instead of being swallowed by INSERT IGNORE; ignore only a duplicate
+		// on capsule_store_index_records_id (namespace, capsule_id).
+		InsertRecord: func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (int64, bool, error) {
+			result, err := tx.ExecContext(ctx,
+				`INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)`,
+				namespace, id, ts)
+			if err != nil {
+				var mysqlErr *driver.MySQLError
+				if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 &&
+					strings.Contains(mysqlErr.Message, "capsule_store_index_records_id") {
+					return 0, false, nil
+				}
+				return 0, false, err
+			}
+			seq, err := result.LastInsertId()
+			return seq, err == nil, err
+		},
 	},
 	Class: func() *sqlclass.Column {
 		return &sqlclass.Column{

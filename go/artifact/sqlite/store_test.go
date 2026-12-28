@@ -405,3 +405,64 @@ func TestSQLiteCorruptStoredProducerKey(t *testing.T) {
 	assert.NotErrorIs(t, err, artifact.ErrInvalid)
 	assert.NotErrorIs(t, err, artifact.ErrUntrustedSigner)
 }
+
+func TestSQLitePutReturnsNonPKConstraintError(t *testing.T) {
+	t.Run("trigger abort", func(t *testing.T) {
+		db := openTestDB(t)
+		fresh, pub1 := testutil.Record(t, "sqlite-trigger-fresh")
+		existing, pub2 := testutil.Record(t, "sqlite-trigger-existing")
+		store, err := sqlitestore.New(db, "trigger-ns", []ed25519.PublicKey{pub1, pub2})
+		require.NoError(t, err)
+		require.NoError(t, store.Init(t.Context()))
+		require.NoError(t, store.Put(t.Context(), existing))
+
+		_, err = db.ExecContext(t.Context(), fmt.Sprintf(
+			`CREATE TRIGGER block_cap BEFORE INSERT ON capsule_store_capsules
+			 WHEN NEW.capsule_id IN ('%s','%s')
+			 BEGIN SELECT RAISE(ABORT, 'blocked-by-trigger'); END`, fresh.CapsuleID, existing.CapsuleID))
+		require.NoError(t, err)
+
+		err = store.Put(t.Context(), fresh)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, artifact.ErrNotFound)
+		assert.ErrorContains(t, err, "blocked-by-trigger")
+
+		err = store.Put(t.Context(), existing)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "blocked-by-trigger")
+
+		// Drop the trigger and confirm real PK duplicates still work.
+		_, err = db.ExecContext(t.Context(), `DROP TRIGGER block_cap`)
+		require.NoError(t, err)
+		require.NoError(t, store.Put(t.Context(), existing))
+	})
+
+	t.Run("check constraint", func(t *testing.T) {
+		db := openTestDB(t)
+		blocked, pub := testutil.Record(t, "sqlite-check-blocked")
+		store, err := sqlitestore.New(db, "check-ns", []ed25519.PublicKey{pub})
+		require.NoError(t, err)
+		require.NoError(t, store.Init(t.Context()))
+
+		_, err = db.ExecContext(t.Context(), `DROP TABLE capsule_store_artifacts; DROP TABLE capsule_store_capsules;`)
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), fmt.Sprintf(`
+			CREATE TABLE capsule_store_capsules (
+				namespace TEXT NOT NULL,
+				capsule_id TEXT NOT NULL CHECK (capsule_id != '%s'),
+				capsule_bytes BLOB NOT NULL,
+				producer_envelope BLOB NOT NULL,
+				record_sha256 TEXT NOT NULL,
+				created_at TEXT NOT NULL DEFAULT (strftime('%%Y-%%m-%%dT%%H:%%M:%%fZ','now')),
+				record_class TEXT NOT NULL DEFAULT 'capsule',
+				PRIMARY KEY (namespace, capsule_id)
+			)`, blocked.CapsuleID))
+		require.NoError(t, err)
+		require.NoError(t, store.Init(t.Context()))
+
+		err = store.Put(t.Context(), blocked)
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, artifact.ErrNotFound)
+		assert.ErrorContains(t, err, "CHECK constraint failed")
+	})
+}

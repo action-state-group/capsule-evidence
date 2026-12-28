@@ -25,14 +25,12 @@ type Dialect struct {
 	// latest committed rows (MySQL FOR SHARE / FOR UPDATE; empty for SQLite,
 	// which serializes writers).
 	LockShared, LockUpdate string
-	// InsertIgnore starts an insert that skips rows already present.
-	InsertIgnore string
 	// Rebind, when set, rewrites the "?" placeholders every statement here is
 	// written with (PostgreSQL: $1, $2, ...).
 	Rebind func(string) string
-	// InsertRecord, when set, replaces the InsertIgnore insert into
-	// capsule_store_index_records for drivers without LastInsertId. It returns
-	// the new row's seq, or inserted=false when the record was already indexed.
+	// InsertRecord, when set, replaces the default SQLite ON CONFLICT insert
+	// into capsule_store_index_records. It returns the new row's seq, or
+	// inserted=false when (namespace, capsule_id) was already indexed.
 	InsertRecord func(ctx context.Context, tx artifact.SQLHandle, namespace, id string, ts any) (seq int64, inserted bool, err error)
 }
 
@@ -42,7 +40,9 @@ type SQL struct {
 	Namespace string
 	// Class is the backend's record_class column.
 	Class *sqlclass.Column
-	exist atomic.Bool
+	// DynamicTypes enforces that record_class scanned during backfill is text.
+	DynamicTypes bool
+	exist        atomic.Bool
 }
 
 func (s *SQL) bind(q string) string {
@@ -117,7 +117,9 @@ func (s *SQL) add(ctx context.Context, tx artifact.SQLHandle, paths []string, id
 			return err // error, or already indexed
 		}
 	} else {
-		result, err := s.exec(ctx, tx, s.InsertIgnore+` capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?)`, s.Namespace, id, ts)
+		result, err := s.exec(ctx, tx,
+			`INSERT INTO capsule_store_index_records (namespace,capsule_id,ts) VALUES(?,?,?) ON CONFLICT (namespace,capsule_id) DO NOTHING`,
+			s.Namespace, id, ts)
 		if err != nil {
 			return err
 		}
@@ -171,27 +173,37 @@ func (s *SQL) Reindex(ctx context.Context, tx artifact.SQLHandle, paths []string
 	if err != nil {
 		return err
 	}
-	// Lock the declaration first, so a concurrent Put waits for the rebuild.
-	if _, _, err := s.declared(ctx, tx, s.LockUpdate); err != nil && !errors.Is(err, artifact.ErrCorrupt) {
+	encoded := EncodePaths(normalized)
+	// Take the namespace's declaration lock before deleting anything: if the
+	// row exists, FOR UPDATE holds it; otherwise INSERT creates and locks it so
+	// concurrent Put and Reindex calls block before any row is removed.
+	_, ok, err := s.declared(ctx, tx, s.LockUpdate)
+	if err != nil && !errors.Is(err, artifact.ErrCorrupt) {
 		return err
+	}
+	if ok || errors.Is(err, artifact.ErrCorrupt) {
+		if _, err := s.exec(ctx, tx, `UPDATE capsule_store_index_paths SET paths=? WHERE namespace=?`, encoded, s.Namespace); err != nil {
+			return err
+		}
+	} else {
+		if _, err := s.exec(ctx, tx, `INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)`, s.Namespace, encoded); err != nil {
+			return err
+		}
 	}
 	for _, statement := range []string{
 		`DELETE FROM capsule_store_index WHERE namespace=?`,
 		`DELETE FROM capsule_store_index_records WHERE namespace=?`,
-		`DELETE FROM capsule_store_index_paths WHERE namespace=?`,
 	} {
 		if _, err := s.exec(ctx, tx, statement, s.Namespace); err != nil {
 			return err
 		}
 	}
-	if _, err := s.exec(ctx, tx, `INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)`, s.Namespace, EncodePaths(normalized)); err != nil {
-		return err
-	}
 	return s.backfill(ctx, tx, normalized)
 }
 
 // backfill indexes the stored records in creation order. A record whose
-// Capsule bytes no longer decode is left out; Get reports it as corrupt.
+// Capsule bytes no longer decode, or whose record_class is not text on a
+// dynamically typed backend, is left out; Get reports it as corrupt.
 func (s *SQL) backfill(ctx context.Context, tx artifact.SQLHandle, paths []string) (err error) {
 	type stored struct {
 		id      string
@@ -209,7 +221,18 @@ func (s *SQL) backfill(ctx context.Context, tx artifact.SQLHandle, paths []strin
 	var all []stored
 	for rows.Next() {
 		var r stored
-		if err := rows.Scan(&r.id, &r.capsule, &r.class); err != nil {
+		if s.DynamicTypes {
+			var class any
+			if err := rows.Scan(&r.id, &r.capsule, &class); err != nil {
+				return errors.Join(err, rows.Close())
+			}
+			// Scanning into a string would accept a BLOB holding a class name.
+			name, ok := class.(string)
+			if !ok {
+				continue
+			}
+			r.class = name
+		} else if err := rows.Scan(&r.id, &r.capsule, &r.class); err != nil {
 			return errors.Join(err, rows.Close())
 		}
 		all = append(all, r)
