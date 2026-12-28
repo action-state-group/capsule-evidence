@@ -135,6 +135,8 @@ func TestPlainLinesKeepReasonsEscapeTextAndKeepNumbers(t *testing.T) {
 	assert.NotContains(t, out, "\nChecked")
 	// A number above 2^53 is printed as it is.
 	assert.Contains(t, plain(`{"spec_version":"capsule-cli-result/v1","sequence":9007199254740993}`), "sequence: 9007199254740993")
+	// Space around the object changes nothing, and a list in a list is lines.
+	assert.Equal(t, "rows:\n  1:\n    1:\n      a: 1\n", plain(`  {"spec_version":"capsule-cli-result/v1","rows":[[{"a":1}]]} `))
 	// Anything that is not one result object is left as it is.
 	for _, other := range []string{"<html>", `{"a":1}`, "{}\n{}"} {
 		_, ok := plainResult(&cobra.Command{Use: "x"}, []byte(other))

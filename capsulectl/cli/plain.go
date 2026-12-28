@@ -82,7 +82,7 @@ func wantsJSON(cmd *cobra.Command) bool {
 // plainResult is the plain lines for text, one result object. It is false when
 // text is anything else, which is then written as it is.
 func plainResult(cmd *cobra.Command, text []byte) (string, bool) {
-	trimmed := bytes.TrimRight(text, "\n")
+	trimmed := bytes.TrimSpace(text)
 	if bytes.ContainsRune(trimmed, '\n') || !json.Valid(trimmed) {
 		return "", false
 	}
@@ -221,7 +221,8 @@ func writeValue(b *strings.Builder, indent, name string, v json.RawMessage) {
 		}
 	case isArray(v):
 		items := itemsOf(v)
-		if !slices.ContainsFunc(items, isObject) {
+		nested := func(item json.RawMessage) bool { return isObject(item) || isArray(item) }
+		if !slices.ContainsFunc(items, nested) {
 			texts := make([]string, len(items))
 			for i, item := range items {
 				texts[i] = shown(item)
