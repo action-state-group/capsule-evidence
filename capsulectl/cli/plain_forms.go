@@ -40,6 +40,14 @@ var coreForms = map[string]func(*cobra.Command, map[string]any) string{
 		}
 		return strings.Join(lines, "\n")
 	},
+	// An empty list is said, not left out.
+	"plugin ls": func(_ *cobra.Command, r map[string]any) string {
+		plugins, ok := r["plugins"].([]any)
+		if !ok || len(plugins) != 0 {
+			return ""
+		}
+		return "No plugins installed.\n" + genericForm(r)
+	},
 	"store init": func(c *cobra.Command, r map[string]any) string {
 		if text(r, "status") != "initialized" || len(r) != 2 {
 			return ""

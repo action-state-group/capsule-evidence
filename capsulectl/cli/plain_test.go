@@ -108,7 +108,7 @@ func TestAFirstRecordAtATerminal(t *testing.T) {
 	step("unchanged since it was locked", "verify", "--bundle", "b.json")
 	step("capsule id: "+id, "cll", "list", "--profile", "p")
 	step("binary version", "doctor")
-	step("roots", "plugin", "ls")
+	step("No plugins installed.", "plugin", "ls")
 }
 
 func TestPlainLinesKeepReasonsEscapeTextAndKeepNumbers(t *testing.T) {
