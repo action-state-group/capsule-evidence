@@ -1435,6 +1435,10 @@ def _run_verify(args: argparse.Namespace) -> int:
             notes.append(f"{name}: {findings[0]}" if findings else name)
         else:
             notes += findings[:1]
+        # A pass that leaves open whether the action took effect says so; the
+        # record's verdict stays (capsule-evidence#1497).
+        if any(f.code == "errored_effect_unknown" for f in r.findings):
+            notes.append("the action ended in an error; whether it took effect is not known")
         print(f"  {status}  [{group}; provenance {provenance}]  {'  '.join(notes)}".rstrip())
         # A malformed trace context block is not used; it never changes the
         # verdict above (capsule-evidence#582). Only the problem codes are
