@@ -232,7 +232,28 @@ Exit 0 means nothing that was checked failed. Change a capsule's contents and bo
 
 ```bash
 agent-action-capsule verify --transparent statement.cose \
-    --issuer-key issuer_pub.pem --log-key log_pub.pem --capsule capsule.json
+    --issuer-key issuer_pub.pem --log-key log_pub.pem \
+    --capsule capsule.json --producer-key producer.cosekey
+```
+
+It reads the log's signed statement with its receipt, the public keys of the
+statement's issuer and of the log, the record itself, and the public key of the
+record's producer. Leave `--producer-key` out for an Ed25519 key, which the
+record carries. This demo's new key is ML-DSA-65, which it does not; write both
+files from the ledger with:
+
+```python
+import json
+import cbor2
+from capsule_evidence import read_ledger
+from capsule_evidence.keys import ledger_public_keys
+
+ledger = "./capsule-ledger"
+[key] = ledger_public_keys(ledger)
+with open("producer.cosekey", "wb") as f:
+    f.write(cbor2.dumps({1: 7, 3: -49, -1: key}))  # a public COSE_Key, ML-DSA-65
+with open("capsule.json", "w") as f:
+    json.dump(read_ledger(ledger)[-1], f)
 ```
 
 When `attestation_tier` reads `anchored`, the log holds this

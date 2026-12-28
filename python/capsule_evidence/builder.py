@@ -59,6 +59,15 @@ def _warn(message: str) -> None:
         logging.getLogger(__name__).warning(message)
 
 
+#: The verifier's findings that stop a record from being built.
+_REFUSED_FINDINGS = frozenset({
+    "provenance_mode_source_ref_malformed",
+    "provenance_mode_time_malformed",
+    "reference_malformed",
+    "verdict_effect_conflict",
+})
+
+
 def build_capsule(
     action_id: str | None = None,
     action_type: str = "fyi",
@@ -268,10 +277,9 @@ def build_capsule(
             f"effect.status {effect.status!r} is not an effect status; use one of "
             f"{', '.join(sorted(EFFECT_STATUSES))} (put your own business status in the sealed payload)"
         )
-    # The form of a backfilled record's two times is Class 1's rule, so ask the
-    # verifier here too (agent-action-capsule from 0.29.0 on reports it).
-    if provenance_mode is not None and provenance_mode.mode == "backfilled":
-        for finding in verify(sealed).findings:
-            if finding.code == "provenance_mode_time_malformed":
-                raise InvariantError(finding.detail)
+    # These are Class 1's rules, so ask the verifier: a record that breaks one
+    # must not be signed and written (agent-action-capsule from 0.29.0 on).
+    for finding in verify(sealed).findings:
+        if finding.code in _REFUSED_FINDINGS:
+            raise InvariantError(finding.detail)
     return sealed

@@ -259,7 +259,9 @@ def run_demo(anchor: bool) -> int:
 
     print("To verify INCLUSION on the public log (after anchoring):")
     print("  $ agent-action-capsule verify --transparent statement.cose \\")
-    print("      --issuer-key issuer_pub.pem --log-key log_pub.pem --capsule capsule.json")
+    print("      --issuer-key issuer_pub.pem --log-key log_pub.pem \\")
+    print("      --capsule capsule.json --producer-key producer.cosekey")
+    print("  README.md section 6 says how to write the last two files.")
     print("  When attestation_tier reads 'anchored', the log holds this capsule's statement.\n")
 
     # -----------------------------------------------------------------------

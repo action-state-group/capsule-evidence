@@ -29,10 +29,19 @@ func TestAnOlderBookIsReadAndItsBundleStaysValid(t *testing.T) {
 	for _, claim := range []string{"checkpoint", "interval_coverage", "per_record_membership"} {
 		assert.Equal(t, map[string]any{"status": "pass", "findings": []any{bundlecore.EarlierForm}}, result[claim], claim)
 	}
-	assert.Contains(t, result["say"], BuiltinWording().Entries["say.verify.unchanged"]+" "+BuiltinWording().Entries["say.verify.earlier_form"])
+	assert.Contains(t, result["say"], BuiltinWording().Entries["say.verify.unchanged"])
+	assert.Contains(t, result["say"], BuiltinWording().Entries["say.verify.earlier_form"])
 
 	value := readBundle(t, path)
 	assert.NoError(t, PageGate(value))
+	// A deal file's line keeps the sentence about the checkpoint.
+	value["extensions"] = map[string]any{"x-deal-v1": map[string]any{}}
+	result, err = verifyBundleOutput(t, writeBundle(t, value))
+	require.NoError(t, err)
+	assert.Contains(t, result["say"], "Not checked: 1 part of this file")
+	assert.Contains(t, result["say"], BuiltinWording().Entries["say.verify.earlier_form"])
+	delete(value, "extensions")
+
 	// One more finding, and the same file is not clean.
 	delete(value["checkpoint"].(map[string]any), "cose")
 	result, err = verifyBundleOutput(t, writeBundle(t, value))
