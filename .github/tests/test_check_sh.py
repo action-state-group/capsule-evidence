@@ -283,6 +283,47 @@ step "rust conformance" rust_conformance
         self.assertEqual(p.returncode, 1)
         self.assertIn("check.sh: git ls-remote", p.stderr)
 
+    # ---- go.yml ------------------------------------------------------------
+
+    def test_the_go_vectors_are_those_of_the_module_release_go_mod_requires(self):
+        repo = self.dir / "repo"
+        (repo / "scripts").mkdir(parents=True)
+        (repo / "go").mkdir()
+        shutil.copy(CHECK_SH, repo / "scripts/check.sh")
+        module = "github.com/action-state-group/agent-action-capsule/go"
+        for required, code, out in (
+            (f"require (\n\t{module}extra v9.9.9\n\t{module} v0.37.0\n)\n", 0, "go/v0.37.0\n"),
+            (f"require {module} v0.37.0\n", 0, "go/v0.37.0\n"),
+            (f"require {module} v0.37.1-0.20261227034208-5c124cf1bd87\n", 1, ""),  # a commit, not a release
+            (f"require {module}extra v9.9.9\n", 1, ""),
+        ):
+            (repo / "go/go.mod").write_text(f"module x\n\n{required}")
+            p = subprocess.run([BASH, str(repo / "scripts/check.sh"), "--go-corpus-tag"], env=self._env(),
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual((p.returncode, p.stdout), (code, out), p.stderr)
+            self.assertEqual("requires no released agent-action-capsule/go" in p.stderr, code == 1)
+
+    def test_a_tag_resolves_to_its_commit_light_or_annotated(self):
+        repo = self.base / "scitt-cose.git"
+        first = self._main("scitt-cose")
+        _git("tag", "go/v1.0.0", cwd=repo)
+        _git("tag", "-a", "-m", "release", "go/v1.1.0", cwd=repo)
+        self._commit("scitt-cose", "second")
+        funcs = "".join(_function(CHECK_SH.read_text(), f) for f in ("resolve_ref", "resolve_tag"))
+        for tag, want in (("go/v1.0.0", first), ("go/v1.1.0", first), ("go/v1.2.0", "")):
+            p = subprocess.run([BASH, "-c", f'{funcs}\nresolve_tag "{repo}" {tag}'], env=self._env(),
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+            self.assertEqual((p.returncode, p.stdout.strip()), (0 if want else 1, want), p.stderr)
+        self.assertIn("check.sh: cannot resolve refs/tags/go/v1.2.0", p.stderr)
+
+    def test_go_yml_test_and_race_jobs_take_the_vectors_at_that_tag(self):
+        jobs = (CHECK_SH.parents[1] / ".github/workflows/go.yml").read_text()
+        for name, end in (("test", "race"), ("race", "fuzz")):
+            job = jobs[jobs.index(f"\n  {name}:\n"):jobs.index(f"\n  {end}:\n")]
+            self.assertEqual(job.count("tag=$(../scripts/check.sh --go-corpus-tag)"), 1, name)
+            self.assertEqual(job.count("repository: action-state-group/agent-action-capsule\n"
+                                       "          ref: refs/tags/${{ steps.corpus.outputs.tag }}\n"), 1, name)
+
     # ---- rust.yml ----------------------------------------------------------
 
     def test_ci_resolves_each_main_once_with_check_sh_and_checks_out_that_commit(self):
@@ -965,7 +1006,7 @@ class GoLaneDatabaseTests(unittest.TestCase):
 export CALLS="{self.log}"
 tmp="{self.dir}" repo="{self.dir}/repo" lane=go
 mkdir -p "$tmp/results"
-mysql_port=1111 go_mysql_port=2222 pg_port=3333 aac_main=unused
+mysql_port=1111 go_mysql_port=2222 pg_port=3333 aac_go=unused
 dk() {{ echo "dk $2" >> "$CALLS"; return {dk_status}; }}
 go() {{
   if [[ $1 == list ]]; then printf 'm/db %s/db\\nm/pure %s/pure\\n' "$PWD" "$PWD"; return; fi
@@ -1101,10 +1142,12 @@ lane_go"""
         harness = f"""set -euo pipefail
 export CALLS="{self.log}"
 repo="{self.dir}/repo" aac_ts_pin=unused run_labels=(--label=t)
-checkout() {{ echo unused; }}
+checkout() {{ echo "checkout-$3"; }}
 lanes=(go python:3.12)
 {_function(script, "has")}
 checkout_head() {{ echo unused; }}
+go_corpus_tag() {{ echo go/v1.2.3; }}
+resolve_tag() {{ echo "resolve $2" >> "$CALLS"; echo tagsha; }}
 node_home() {{ :; }}
 dk() {{
   echo "dk $*" >> "$CALLS"
@@ -1119,11 +1162,15 @@ dk() {{
 {setup}
 go_env
 start_interlock_mysql
+echo "vectors $AAC_REPO"
 echo "dsn $CAPSULE_STORAGE_TEST_DSN"
 """
         p = subprocess.run([BASH, "-c", harness], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn(f"127.0.0.1:{ports['go-mysql']})", p.stdout.splitlines()[-1])
+        # The Go tests read the vectors at the tag go.mod names, not at main.
+        self.assertIn("resolve go/v1.2.3", self._calls())
+        self.assertIn("vectors checkout-tagsha", p.stdout.splitlines())
         for verb in ("run", "exec"):
             self.assertTrue(any(c.startswith(f"dk {verb} ") and "-go-mysql" in c for c in self._calls()), verb)
         caps, malloc = {}, {}
@@ -1417,17 +1464,20 @@ class LightRunTests(unittest.TestCase):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         (self.repo / "go").mkdir()
-        for name in ("go.mod", "go.sum"):
-            (self.repo / "go" / name).write_text("")
+        (self.repo / "go/go.mod").write_text(
+            "require (\n\tgithub.com/action-state-group/agent-action-capsule/go v1.2.3\n)\n")
+        (self.repo / "go/go.sum").write_text("")
         _git("init", "-q", str(self.repo))
         _git("add", ".", cwd=self.repo)
         _git("commit", "-q", "-m", "base", cwd=self.repo)
         stubs = self.dir / "bin"
         stubs.mkdir()
         self.calls = self.dir / "docker-calls"
-        # A local stand-in for the agent-action-capsule head the Go lane takes.
+        # A local stand-in for the agent-action-capsule tag the Go lane takes.
         aac = self.dir / "aac"
         _git("init", "-q", str(aac))
+        _git("commit", "-q", "--allow-empty", "-m", "release", cwd=aac)
+        _git("tag", "go/v1.2.3", cwd=aac)
         _git("commit", "-q", "--allow-empty", "-m", "head", cwd=aac)
         server = socket.socket()
         self.addCleanup(server.close)

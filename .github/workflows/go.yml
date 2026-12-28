@@ -92,12 +92,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check out the agent-action-capsule corpus at main
+      # The vectors are verified with the released module go.mod requires, so
+      # they are that release's; a go.mod bump moves both. The fuzz job below
+      # and producer-interop.yml follow main.
+      - name: Find the agent-action-capsule release go.mod requires
+        id: corpus
+        run: |
+          tag=$(../scripts/check.sh --go-corpus-tag)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Check out the agent-action-capsule corpus at that release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A CI test checkout follows main; a red run means the corpus moved
-          # and this module must follow it.
           repository: action-state-group/agent-action-capsule
+          ref: refs/tags/${{ steps.corpus.outputs.tag }}
           path: agent-action-capsule
       - name: Print the resolved agent-action-capsule SHA
         run: |
@@ -157,12 +164,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check out the agent-action-capsule corpus at main
+      # The vectors are verified with the released module go.mod requires, so
+      # they are that release's; a go.mod bump moves both. The fuzz job below
+      # and producer-interop.yml follow main.
+      - name: Find the agent-action-capsule release go.mod requires
+        id: corpus
+        run: |
+          tag=$(../scripts/check.sh --go-corpus-tag)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Check out the agent-action-capsule corpus at that release
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A CI test checkout follows main; a red run means the corpus moved
-          # and this module must follow it.
           repository: action-state-group/agent-action-capsule
+          ref: refs/tags/${{ steps.corpus.outputs.tag }}
           path: agent-action-capsule
       - name: Print the resolved agent-action-capsule SHA
         run: |
