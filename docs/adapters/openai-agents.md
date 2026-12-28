@@ -249,13 +249,17 @@ for item in result.interruptions:
 The record has verdict `blocked` and effect `planned`: the application states that it refused the
 call before it ran; the listener did not observe it. The record says so itself
 (`refusal_stated_by: "application"`). If a later record with the same call id shows the call
-running after all, `ledger view` says both. From
-openai-agents 0.27 on it is chained to the record of the paused call. That needs the same processor
-object that recorded the pause; it keeps the last `max_pending` (256) open calls, and it does not
-choose when it has seen the id for more than one call. Otherwise the record stands alone, with
-the same `openai_tool_call_id`. The reason is sealed by digest. **`emit_refused` raises when the
-record cannot be sealed**; catch that if the run must go on. Call it only for a rejection you give yourself: later calls that `always_reject=True` turns
-down are recorded by the processor. `emit_refused` is on every emitter class, and on the
+running after all, `ledger view` says both.
+
+From openai-agents 0.27 on it is chained to the record of the paused call. That needs the same
+processor object that recorded the pause; it keeps the last `max_pending` (256) open calls, and it
+does not choose when it may have seen the id for more than one call. It counts the ids in a table of
+fixed size, so in a process that has seen very many calls a new id can be taken for a repeated one.
+In all these cases the record stands alone, with the same `openai_tool_call_id`.
+
+The reason is sealed by digest. **`emit_refused` raises when the record cannot be sealed**; catch
+that if the run must go on. Call it only for a rejection you give yourself: later calls that
+`always_reject=True` turns down are recorded by the processor. `emit_refused` is on every emitter class, and on the
 `core` of every listener.
 
 Before openai-agents 0.29 the SDK does not mark a call that a tool input guardrail turned

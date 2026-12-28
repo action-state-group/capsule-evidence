@@ -931,7 +931,31 @@ def test_a_refusal_that_was_not_sealed_can_be_tried_again(tmp_path):
     assert _parent(p.emit_refused("pay", {"x": 1}, call_id="c1")) == paused
 
 
-def test_a_paused_call_beyond_max_pending_is_forgotten(tmp_path):
+def _slots(monkeypatch, **slot_of):
+    """Fix the slots of the ids: ``hash`` differs from run to run."""
+    monkeypatch.setattr(OpenAIAgentsListenerCore, "_slot", lambda self, call_id: slot_of[call_id])
+
+
+def test_two_ids_in_one_slot_leave_the_refusal_alone(tmp_path, monkeypatch):
+    _slots(monkeypatch, c1=0, c2=0)
+    p = _processor(tmp_path)
+    _pause(p, "s1", call_id="c1")
+    _pause(p, "s2", call_id="c2")
+    assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("c1", "c2")] == [None, None]
+
+
+def test_an_approved_call_takes_no_place_from_a_paused_one(tmp_path, monkeypatch):
+    _slots(monkeypatch, a=0, b=1, c=2)
+    p = _processor(tmp_path, max_pending=2)
+    first = _pause(p, "s1", call_id="a")
+    _pause(p, "s2", call_id="b")
+    _pause(p, "s3", call_id="b")  # approved, or another run's: no longer certain
+    third = _pause(p, "s4", call_id="c")
+    assert [_parent(p.emit_refused("pay", call_id=c)) for c in ("a", "c")] == [first, third]
+
+
+def test_a_paused_call_beyond_max_pending_is_forgotten(tmp_path, monkeypatch):
+    _slots(monkeypatch, c1=0, c2=1)
     p = _processor(tmp_path, max_pending=1)
     _pause(p, "s1", call_id="c1")
     second = _pause(p, "s2", call_id="c2")
@@ -971,13 +995,18 @@ def test_the_view_says_both_when_a_refused_call_ran_after_all(tmp_path):
 
     p = _processor(tmp_path)
     refused = p.emit_refused("pay", call_id="c1").capsule_id
-    for name, call_id in (("pay", "c2"), ("other", "c1"), ("pay", "c1")):
+    for name, key, call_id in (
+        ("pay", "openai_tool_call_id", "c2"),
+        ("other", "openai_tool_call_id", "c1"),
+        ("pay", "adk_function_call_id", "c1"),  # another framework's call
+        ("pay", "openai_tool_call_id", "c1"),
+    ):
         out = io.StringIO()
         render_table([r.capsule for r in p.core.results], out=out)
         assert "the application states that it refused" not in out.getvalue()
-        planned = p.core.open_call(name, {}, key="k", extra={"openai_tool_call_id": call_id})
+        planned = p.core.open_call(name, {}, key="k", extra={key: call_id})
         ran = p.core.close_call(
-            name, output="ok", planned_id=p.core.forget("k"), extra={"openai_tool_call_id": call_id})
+            name, output="ok", planned_id=p.core.forget("k"), extra={key: call_id})
     assert planned != ran
     out = io.StringIO()
     render_table([r.capsule for r in p.core.results], out=out)

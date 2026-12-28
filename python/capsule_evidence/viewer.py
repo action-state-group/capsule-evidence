@@ -52,8 +52,9 @@ _STATUS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
-#: Where the adapters seal the framework's id of a call.
-_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id", "tool_call_id")
+#: Where the adapters seal the framework's id of a call, under a name of that framework
+#: alone. Not ``tool_call_id``, which several share.
+_CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id")
 
 
 def _category(effect_type: str, chain_relation: str | None, disp_decision: str) -> str:
@@ -165,8 +166,9 @@ def _row(cap: dict, verify_ok: bool | None = None) -> dict:
         ),
         "call_id": _id_text(ca.get("openai_tool_call_id") or ""),
         "app_refusal": ca.get("refusal_stated_by") == "application",
-        "refusal_call_id": next(
-            (ca[key] for key in _CALL_ID_KEYS if isinstance(ca.get(key), str) and ca[key]), None),
+        # With its key: another framework's id is another call.
+        "framework_call_id": next(
+            ((key, ca[key]) for key in _CALL_ID_KEYS if isinstance(ca.get(key), str) and ca[key]), None),
         "openai_view": (
             (ca.get("openai_span_id"), ca.get("openai_surface")) if ca.get("runtime") == "openai-agents" else None
         ),
@@ -376,7 +378,7 @@ def _ran_after(rows: list[dict], at: int) -> dict | None:
     refusal = rows[at]
     return next((
         row for row in reversed(rows[at + 1:])
-        if refusal["refusal_call_id"] and row["refusal_call_id"] == refusal["refusal_call_id"]
+        if refusal["framework_call_id"] and row["framework_call_id"] == refusal["framework_call_id"]
         and row["verify_ok"] is not False and not row["unseen"] and not row["is_refusal"]
         and row["effect_status"] != _STATUS["planned"] and _same_tool(row, refusal)
     ), None)

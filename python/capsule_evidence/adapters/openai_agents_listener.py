@@ -483,12 +483,19 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
 
     def announce(self, call_id: str) -> None:
         """Count a call id. An approved call has its id a second time; so may another run's call."""
-        slot = hash(call_id) % len(self._announced)
+        slot = self._slot(call_id)
         with self._announced_lock:
             self._announced[slot] = min(2, self._announced[slot] + 1)
+        if self._announced[slot] != 1:
+            self._open.pop(call_id, None)
+
+    def _slot(self, call_id: str) -> int:
+        return hash(call_id) % len(self._announced)
 
     def leave_open(self, record_id: str, call_id: str, tool_name: str) -> None:
         """Keep the record of a call that may be waiting for approval, for its refusal."""
+        if self._announced[self._slot(call_id)] != 1:
+            return
         while len(self._open) >= self._max_pending:
             self._open.popitem(last=False)
         self._open[call_id] = (record_id, tool_name)
@@ -496,7 +503,7 @@ class OpenAIAgentsListenerCore(CapsuleEmitterBase):
     def _open_record(self, action: str, call_id: str) -> str | None:
         """Only for an id seen once: nothing tells two calls with one id apart."""
         record_id, tool_name = self._open.get(call_id, (None, ""))
-        if self._announced[hash(call_id) % len(self._announced)] != 1:
+        if self._announced[self._slot(call_id)] != 1:
             return None
         # A span names a tool with its namespace, the application may not.
         return record_id if tool_name == action or tool_name.endswith(f".{action}") else None
