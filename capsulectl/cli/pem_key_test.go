@@ -85,8 +85,6 @@ func TestAPEMKeyThatCannotSignIsRefusedWithTheReason(t *testing.T) {
 	require.NoError(t, err)
 	truncated := filepath.Join(dir, "truncated.pem")
 	require.NoError(t, os.WriteFile(truncated, append([]byte("-----BEGIN PRIVATE KEY-----\nMC4CAQ\n"), whole...), 0o600))
-	// The base64 line of the test key, which no message may carry.
-	material := strings.Split(string(whole), "\n")[1]
 	for path, reason := range map[string]string{
 		truncated: "exactly one PEM block",
 		writePEM(t, filepath.Join(dir, "rsa.pem"), "PRIVATE KEY", rsaKey):            "not an Ed25519 key",
@@ -95,6 +93,21 @@ func TestAPEMKeyThatCannotSignIsRefusedWithTheReason(t *testing.T) {
 		legacy: "encrypted",
 		two:    "exactly one PEM block",
 	} {
+		// The first full base64 line of this file's own key, which no message
+		// may carry.
+		held, readErr := os.ReadFile(path)
+		require.NoError(t, readErr)
+		material := ""
+		for _, line := range strings.Split(string(held), "\n") {
+			if len(line) >= 16 && !strings.Contains(line, "-----") && !strings.Contains(line, ":") {
+				material = line
+			}
+		}
+		if path != legacy {
+			require.NotEmpty(t, material, path)
+		} else {
+			material = strings.Split(string(held), "\n")[3]
+		}
 		_, err := PrivateKey(Secret{File: path})
 		require.ErrorIs(t, err, ErrInput, path)
 		assert.Contains(t, SafeError(err), reason, path)
