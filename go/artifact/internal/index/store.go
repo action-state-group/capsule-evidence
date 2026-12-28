@@ -313,6 +313,18 @@ func (b *SQLBackend) Purge(ctx context.Context, s *SQLStore, id string) error {
 	})
 }
 
+// retryIndex retries backend transient conflicts (deadlocks, serialization
+// failures) as well as duplicate-key races on capsule_store_index_paths when a
+// backend runs without gap locks (such as MySQL under READ COMMITTED).
+func (b *SQLBackend) retryIndex(ctx context.Context, fn func() error) error {
+	if b.IsDuplicate == nil {
+		return b.retry(ctx, fn)
+	}
+	return b.retry(ctx, func() error {
+		return sqlclass.Retry(ctx, b.IsDuplicate, fn)
+	})
+}
+
 // InitIndex provisions tables and declares index paths for the namespace.
 func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string) error {
 	if _, err := NormalizePaths(paths); err != nil {
@@ -321,7 +333,7 @@ func (b *SQLBackend) InitIndex(ctx context.Context, s *SQLStore, paths []string)
 	if err := b.Init(ctx, s); err != nil {
 		return err
 	}
-	return b.retry(ctx, func() error {
+	return b.retryIndex(ctx, func() error {
 		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Declare(ctx, tx, paths) })
 	})
 }
@@ -334,7 +346,7 @@ func (b *SQLBackend) Reindex(ctx context.Context, s *SQLStore, paths []string) e
 	if err := b.Init(ctx, s); err != nil {
 		return err
 	}
-	return b.retry(ctx, func() error {
+	return b.retryIndex(ctx, func() error {
 		return sqlclass.InTx(ctx, s.DB, b.WriteTxOpts, func(tx *sql.Tx) error { return s.Lookup.Reindex(ctx, tx, paths) })
 	})
 }
