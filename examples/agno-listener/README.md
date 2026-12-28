@@ -24,18 +24,19 @@ Expected tail of the output:
 
 ```
 | # | tool           | type | verdict  | effect    | capsule_id |
-| 1 | `get_price`    | fyi  | executed | planned   | 81a15ebb   |
-| 2 | `get_price`    | fyi  | executed | confirmed | a0b9d44f   |
-| 3 | `submit_order` | fyi  | executed | planned   | 14814d2b   |
-| 4 | `submit_order` | fyi  | errored  | failed    | 9316b438   |
-| 5 | `get_price`    | fyi  | executed | planned   | aa270582   |
-| 6 | `get_price`    | fyi  | executed | confirmed | a772cb20   |
+| 1 | `get_price`    | fyi  | executed | planned   | 67922a49   |
+| 2 | `get_price`    | fyi  | executed | confirmed | 95fb7c40   |
+| 3 | `submit_order` | fyi  | executed | planned   | 6380fd2b   |
+| 4 | `submit_order` | fyi  | errored  | dispatched | af316e48  |
+| 5 | `get_price`    | fyi  | executed | planned   | 83923457   |
+| 6 | `get_price`    | fyi  | executed | confirmed | 7c5efab0   |
 
 all capsules verify offline; evidence renders clean. done.
 ```
 
 Each tool call seals a `planned` commitment and chains its outcome to it —
-`confirmed` when the tool returned, `failed` when it raised. The pairing is what
+`confirmed` when the tool returned, `dispatched` with verdict `errored` when it raised (the call went
+out; whether it took effect is not known). The pairing is what
 makes a refusal or a crash visible rather than simply absent.
 
 One nuance worth knowing: Agno's MCP entrypoints are coroutines, so wire
