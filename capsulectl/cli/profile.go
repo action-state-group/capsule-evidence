@@ -870,7 +870,10 @@ func profileCommands() *cobra.Command {
 					case &p.LogID:
 						if p.Type != LedgerProfileType {
 							check = func(id string) error {
-								return checkLogID(id)
+								if e := checkLogID(id); e != nil || update {
+									return e
+								}
+								return checkNewCheckpointKeyAllowed(p, id)
 							}
 						}
 					case &p.Connection.Database:
@@ -1230,8 +1233,9 @@ func trustsKey(trusted []string, public ed25519.PublicKey) bool {
 // on a profile whose new checkpoint key the set-up would make.
 func checkNewCheckpointKeyAllowed(p Profile, logID string) error {
 	local := p.Type == "jsonl" || p.Type == "sqlite" || p.Type == "mysql"
-	// Before the log owner is named, a plugin may still be chosen.
-	core := p.Log == LogCLL || p.Log == LogStore
+	// A jsonl profile has no owner until it is named, and a plugin may be;
+	// sqlite and mysql with none are the core's.
+	core := p.Type != "jsonl" || p.Log != ""
 	if local && core && logID != "" && p.Checkpoint.Signing == (Secret{}) && len(p.Checkpoint.TrustedKeys) > 0 {
 		return InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
 	}
@@ -1316,6 +1320,10 @@ func guidedKeys(p *Profile, ask func(*string, func(string) error) error) ([]newK
 		p.TrustedKeys = []string{hex.EncodeToString(public)}
 	}
 	if p.LogID != "" && p.Checkpoint.Signing == (Secret{}) {
+		// Never write over a list the person gave.
+		if len(p.Checkpoint.TrustedKeys) > 0 {
+			return nil, InputError("--checkpoint-trusted-key needs --checkpoint-signing-key-file: a new checkpoint key would not be on your list")
+		}
 		secret, public, e := generate("checkpoint")
 		if e != nil {
 			return nil, e
@@ -1339,8 +1347,8 @@ func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 	defer func() {
 		if err != nil {
 			// A save can fail after the profile is in place (the directory
-			// sync). Its keys stay when the file there names them, or cannot
-			// be read to tell.
+			// sync). Its keys stay when the file there is the one written here,
+			// or cannot be read to tell.
 			path, e := ProfilePath(p.Name)
 			if e != nil {
 				return
@@ -1349,10 +1357,8 @@ func saveWithKeys(p Profile, replace bool, keys []newKey) (err error) {
 			if e != nil && !errors.Is(e, os.ErrNotExist) {
 				return
 			}
-			for _, k := range written {
-				if bytes.Contains(saved, []byte(filepath.Base(k))) {
-					return
-				}
+			if mine, e := yaml.Marshal(p); e == nil && bytes.Equal(saved, mine) {
+				return
 			}
 			for _, path := range written {
 				err = errors.Join(err, os.Remove(path))

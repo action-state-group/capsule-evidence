@@ -356,3 +356,23 @@ func TestSaveWithKeysTakesBackKeysAnotherProfileDoesNotName(t *testing.T) {
 	require.Error(t, saveWithKeys(p, false, []newKey{{late, make([]byte, 32)}}))
 	assert.NoFileExists(t, late)
 }
+
+// A checkpoint list given without its key is never written over, on any type.
+func TestGuidedSetUpNeverReplacesACheckpointList(t *testing.T) {
+	listed := strings.Repeat("a", 64)
+	for name, args := range map[string][]string{
+		"sqlite": {"--type", "sqlite", "--sqlite-path", "r.db", "--log-id", "my-log"},
+		"mysql":  {"--type", "mysql", "--mysql-host", "h", "--mysql-database", "d", "--log-id", "my-log"},
+		"cll":    {"--type", "jsonl", "--jsonl-path", "store", "--log-id", "my-log", "--log", "cll"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Chdir(t.TempDir())
+			_, err := invoke(t, "me\nroot\n\n", append([]string{"profile", "create", "--interactive", "--checkpoint-trusted-key", listed}, args...)...)
+			require.ErrorIs(t, err, ErrInput)
+			assert.Contains(t, SafeError(err), "--checkpoint-signing-key-file")
+			_, err = LoadProfile("me")
+			require.Error(t, err)
+		})
+	}
+}
