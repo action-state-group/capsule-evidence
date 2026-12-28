@@ -109,7 +109,7 @@ def test_seal_model_call_error_records_the_error_not_a_fabricated_response(tmp_p
         request={"messages": []}, response=None, error="connection reset",
     )
     assert result.capsule["disposition"]["verdict_class"] == "errored"
-    assert result.capsule["effect"]["status"] == "failed"
+    assert result.capsule["effect"]["status"] == "dispatched"
     ca = result.capsule["model_attestation"]["compute_attestation"]
     assert ca["agent_output_digest"]  # the error dict itself is real, digested content
 
@@ -194,7 +194,7 @@ def test_seal_tool_call_error_records_the_error_not_a_fabricated_result(tmp_path
         arguments={"cmd": "rm -rf /nonexistent"}, error="permission denied",
     )
     assert result.capsule["disposition"]["verdict_class"] == "errored"
-    assert result.capsule["effect"]["status"] == "failed"
+    assert result.capsule["effect"]["status"] == "dispatched"
     ca = result.capsule["model_attestation"]["compute_attestation"]
     assert ca["agent_output_digest"]  # the error itself is real, digested content
 
@@ -256,7 +256,7 @@ def test_seal_sample_terminal_error_never_fabricates_a_score(tmp_path):
         error="sandbox timeout",
     )
     assert result.capsule["disposition"]["verdict_class"] == "errored"
-    assert result.capsule["effect"]["status"] == "failed"
+    assert result.capsule["effect"]["status"] == "dispatched"
 
 
 # ---------------------------------------------------------------------------

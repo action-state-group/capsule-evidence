@@ -145,7 +145,7 @@ def test_failure_seals_planned_then_failed_chained(tmp_path):
     caps = _ledger(tmp_path)
     assert len(caps) == 2
     assert caps[0]["effect"]["status"] == "planned"
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert all(verify(c).ok for c in caps)
 

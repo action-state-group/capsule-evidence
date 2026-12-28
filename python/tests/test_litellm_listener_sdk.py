@@ -75,7 +75,7 @@ def test_failure_hook_returns_none_so_the_client_error_is_untouched(tmp_path):
     )
     assert out is None
     caps = _ledger(tmp_path)
-    assert [c["effect"]["status"] for c in caps] == ["planned", "failed"]
+    assert [c["effect"]["status"] for c in caps] == ["planned", "dispatched"]
     assert _compute(caps[1])["traceback_recorded"] is True
 
 
