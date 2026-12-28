@@ -25,7 +25,7 @@ const codes = (findings: ReadonlyArray<{ code: string }>): string[] =>
 
 describe("provenance_mode corpus (Class 1 check 9)", () => {
   const bare = manifest.cases.filter((item) => item.kind !== "store");
-  it("has the bare-Capsule cases", () => expect(bare.length).toBe(23));
+  it("has the bare-Capsule cases", () => expect(bare.length).toBe(50));
   for (const item of bare)
     it(item.name, async () => {
       const input = readFileSync(resolve(root, item.name, "input.json"));

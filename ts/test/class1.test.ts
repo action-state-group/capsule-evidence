@@ -67,7 +67,7 @@ describe("complete upstream AAC corpus", () => {
         expect(actual.map((result) => result.ok)).toEqual(
           expected.results!.map((result) => result.ok),
         );
-        expect(actual.map((result) => result.capsuleId)).toEqual(
+        expect(actual.map((result) => result.capsuleId ?? null)).toEqual(
           expected.results!.map((result) => result.capsule_id_recomputed),
         );
         expect(

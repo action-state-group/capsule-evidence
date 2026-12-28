@@ -11,4 +11,4 @@
  * `npm test`, fix what fails, and list in the pull request the AAC changes the
  * bump takes in.
  */
-export const AAC_COMMIT = "e45db9a0380246296fd3a97fa052e2020b9b53d4";
+export const AAC_COMMIT = "d1e9a01c0847473b7e8e57c6bca319fdd83a6c07";
