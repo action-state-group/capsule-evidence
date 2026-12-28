@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	upstreamenvelope "github.com/action-state-group/agent-action-capsule/go/envelope"
 	"github.com/action-state-group/capsule-evidence/go/artifact"
 	artsqlite "github.com/action-state-group/capsule-evidence/go/artifact/sqlite"
 	"github.com/action-state-group/checkpointed-local-log/go/cll"
@@ -303,7 +304,9 @@ func pendingBackup(real string) bool {
 // from. A line must be strict JSON (no duplicate object names, invalid UTF-8,
 // or unpaired surrogates) with non-empty string `capsule_id`, `signature`
 // (non-empty hex), and, when present, `key_id`; the store itself decides
-// whether the envelope verifies.
+// whether the envelope verifies. A line whose `key_id` is not the envelope's
+// kid is held as the class `entry`, as written, when its Ed25519 envelope
+// verifies, and refused otherwise.
 func RecordFromLine(line []byte) (artifact.Record, error) {
 	var members map[string]json.RawMessage
 	if err := jsonv2.Unmarshal(line, &members); err != nil {
@@ -320,14 +323,25 @@ func RecordFromLine(line []byte) (artifact.Record, error) {
 	if err != nil {
 		return artifact.Record{}, err
 	}
+	var keyID string
 	if _, ok := members["key_id"]; ok {
-		if _, err := ledgerString(members, "key_id"); err != nil {
+		var err error
+		if keyID, err = ledgerString(members, "key_id"); err != nil {
 			return artifact.Record{}, err
 		}
 	}
 	envelope, err := hex.DecodeString(signature)
 	if err != nil || len(envelope) == 0 {
 		return artifact.Record{}, fmt.Errorf("%w: ledger line signature is not hex", artifact.ErrInvalid)
+	}
+	// A reader restores key_id from the envelope, so a line naming another key
+	// would not be rebuilt as written: it is held as an entry, as Python does.
+	// Only a verified envelope is held, so no bad signature is admitted.
+	if kid := upstreamenvelope.ProtectedKID(envelope); keyID != "" && kid != nil && keyID != hex.EncodeToString(kid) {
+		if result := upstreamenvelope.VerifyWithKeys(id, envelope, nil); !result.OK {
+			return artifact.Record{}, fmt.Errorf("%w: ledger line key_id does not name the envelope's key, and the signature does not verify without it", artifact.ErrInvalid)
+		}
+		return artifact.Record{CapsuleID: id, Capsule: bytes.Clone(bytes.TrimRight(line, "\r\n")), Class: artifact.ClassEntry}, nil
 	}
 	delete(members, "signature")
 	delete(members, "key_id")

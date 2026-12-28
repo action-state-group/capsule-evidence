@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/action-state-group/agent-action-capsule/go/canonical"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -123,7 +124,11 @@ func isOpening(original artifact.Artifact) bool {
 // commitment its record declares for that field.
 func openingFrom(original artifact.Artifact, commitment string) (Opening, error) {
 	var opening Opening
-	if err := json.Unmarshal(original.Content, &opening); err != nil {
+	err := canonical.CheckJSONText(original.Content)
+	if err == nil {
+		err = json.Unmarshal(original.Content, &opening)
+	}
+	if err != nil {
 		return Opening{}, fmt.Errorf("%w: opening %s: %v", ErrCorrupt, original.Name, err)
 	}
 	if !VerifyOpening(commitment, opening) {

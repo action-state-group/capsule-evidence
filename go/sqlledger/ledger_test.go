@@ -722,3 +722,31 @@ func TestAppendPanicRollsBackTransaction(t *testing.T) {
 	_, err = ledger.Get(t.Context(), panickingRecord.CapsuleID)
 	assert.ErrorIs(t, err, artifact.ErrNotFound)
 }
+
+// capsule-evidence#1243: a key_id naming another key is not dropped.
+func TestRecordFromLineHoldsALineNamingAnotherKeyAsAnEntry(t *testing.T) {
+	var members map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(signedLine(t, "a/1"), &members))
+	members["key_id"], _ = json.Marshal(strings.Repeat("a", 64))
+	line, err := json.Marshal(members)
+	require.NoError(t, err)
+
+	record, err := RecordFromLine(append(line, '\n'))
+	require.NoError(t, err)
+	assert.Equal(t, artifact.ClassEntry, record.Class)
+	assert.Equal(t, string(line), string(record.Capsule), "held as written, key_id included")
+	assert.Empty(t, record.ProducerEnvelope)
+
+	// An envelope that does not verify is not admitted by naming another key.
+	var signature string
+	require.NoError(t, json.Unmarshal(members["signature"], &signature))
+	last := "00"
+	if strings.HasSuffix(signature, last) {
+		last = "01"
+	}
+	members["signature"], _ = json.Marshal(signature[:len(signature)-2] + last)
+	line, err = json.Marshal(members)
+	require.NoError(t, err)
+	_, err = RecordFromLine(line)
+	assert.ErrorIs(t, err, artifact.ErrInvalid)
+}
