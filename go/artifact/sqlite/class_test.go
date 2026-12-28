@@ -66,3 +66,43 @@ func TestNonTextRecordClassIsCorrupt(t *testing.T) {
 	_, err = store.Get(t.Context(), entry.CapsuleID)
 	require.ErrorIs(t, err, artifact.ErrCorrupt)
 }
+
+func TestBackfillSkipsNonTextRecordClass(t *testing.T) {
+	db := openTestDB(t)
+	v, err := artifacttest.Load()
+	require.NoError(t, err)
+	store, err := sqlitestore.New(db, "conformance", nil, artifact.AnySigner(), artifact.Admit(artifact.ClassEntry))
+	require.NoError(t, err)
+	require.NoError(t, store.Init(t.Context()))
+
+	healthy := v.Records["index.a"]
+	corruptCapsule := v.Records["index.b"]
+	corruptEntry := v.Records["class.entry"]
+	require.NoError(t, store.Put(t.Context(), healthy))
+	require.NoError(t, store.Put(t.Context(), corruptCapsule))
+	require.NoError(t, store.Put(t.Context(), corruptEntry))
+
+	_, err = db.ExecContext(t.Context(),
+		"UPDATE capsule_store_capsules SET record_class=CAST('capsule' AS BLOB) WHERE namespace='conformance' AND capsule_id=?",
+		corruptCapsule.CapsuleID)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(),
+		"UPDATE capsule_store_capsules SET record_class=CAST('entry' AS BLOB) WHERE namespace='conformance' AND capsule_id=?",
+		corruptEntry.CapsuleID)
+	require.NoError(t, err)
+
+	_, err = store.Get(t.Context(), corruptCapsule.CapsuleID)
+	require.ErrorIs(t, err, artifact.ErrCorrupt)
+	_, err = store.Get(t.Context(), corruptEntry.CapsuleID)
+	require.ErrorIs(t, err, artifact.ErrCorrupt)
+
+	require.NoError(t, store.InitIndex(t.Context(), []string{"operator"}))
+	page, err := store.Find(t.Context(), artifact.Query{})
+	require.NoError(t, err)
+	require.Equal(t, []string{healthy.CapsuleID}, page.IDs)
+
+	require.NoError(t, store.Reindex(t.Context(), []string{"operator"}))
+	page, err = store.Find(t.Context(), artifact.Query{})
+	require.NoError(t, err)
+	require.Equal(t, []string{healthy.CapsuleID}, page.IDs)
+}

@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/action-state-group/capsule-evidence/go/artifact"
@@ -252,6 +253,224 @@ func Run[B any](t *testing.T, h Harness[B]) {
 			runCase(t, h, v, c)
 		})
 	}
+	t.Run("concurrent_purge", func(t *testing.T) { runConcurrentPurge(t, h, v) })
+	if indexes(t, h) {
+		t.Run("concurrent_init_index", func(t *testing.T) { runConcurrentIndexInit(t, h, v) })
+	}
+}
+
+func runConcurrentPurge[B any](t *testing.T, h Harness[B], v Vectors) {
+	t.Helper()
+	backing := h.NewBacking(t)
+	keys := namedKeys(t, v, []string{"trusted"})
+	open := func() artifact.Store {
+		s, err := h.Open(t, backing, "conformance", keys)
+		if err != nil {
+			t.Fatalf("open store: %v", err)
+		}
+		if err := s.Init(t.Context()); err != nil {
+			t.Fatalf("init store: %v", err)
+		}
+		return s
+	}
+	primary := open()
+	rec := v.Records["basic"]
+	if err := primary.Put(t.Context(), rec); err != nil {
+		t.Fatalf("put basic: %v", err)
+	}
+	const callers = 4
+	stores := make([]artifact.Store, callers)
+	for i := range stores {
+		if h.SharedBacking {
+			stores[i] = open()
+		} else {
+			stores[i] = primary
+		}
+	}
+	start := make(chan struct{})
+	errs := make(chan error, callers)
+	var wg sync.WaitGroup
+	for _, st := range stores {
+		wg.Add(1)
+		go func(st artifact.Store) {
+			defer wg.Done()
+			<-start
+			errs <- st.Purge(t.Context(), rec.CapsuleID)
+		}(st)
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent purge failed: %v", err)
+		}
+	}
+	got, err := primary.Get(t.Context(), rec.CapsuleID)
+	if err != nil {
+		t.Fatalf("get after concurrent purge: %v", err)
+	}
+	for _, a := range got.Artifacts {
+		if a.State != artifact.Purged {
+			t.Fatalf("artifact %s state = %q, want %q", a.Name, a.State, artifact.Purged)
+		}
+	}
+}
+
+func runConcurrentIndexInit[B any](t *testing.T, h Harness[B], v Vectors) {
+	t.Helper()
+	keys := namedKeys(t, v, []string{"trusted"})
+	openIndex := func(t *testing.T, backing B) artifact.IndexStore {
+		t.Helper()
+		s, err := h.Open(t, backing, "conformance", keys)
+		if err != nil {
+			t.Fatalf("open store: %v", err)
+		}
+		if err := s.Init(t.Context()); err != nil {
+			t.Fatalf("init store: %v", err)
+		}
+		return s.(artifact.IndexStore)
+	}
+
+	t.Run("same_paths", func(t *testing.T) {
+		backing := h.NewBacking(t)
+		primary := openIndex(t, backing)
+		rec := v.Records["index.a"]
+		if err := primary.Put(t.Context(), rec); err != nil {
+			t.Fatalf("put index.a: %v", err)
+		}
+		const callers = 6
+		stores := make([]artifact.IndexStore, callers)
+		for i := range stores {
+			if h.SharedBacking {
+				stores[i] = openIndex(t, backing)
+			} else {
+				stores[i] = primary
+			}
+		}
+		start := make(chan struct{})
+		errs := make(chan error, callers)
+		var wg sync.WaitGroup
+		for _, st := range stores {
+			wg.Add(1)
+			go func(st artifact.IndexStore) {
+				defer wg.Done()
+				<-start
+				errs <- st.InitIndex(t.Context(), []string{"operator"})
+			}(st)
+		}
+		close(start)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("concurrent InitIndex (same paths) failed: %v", err)
+			}
+		}
+		page, err := primary.Find(t.Context(), artifact.Query{Where: map[string]string{"operator": "op-a"}})
+		if err != nil {
+			t.Fatalf("find after concurrent InitIndex: %v", err)
+		}
+		if !slices.Equal(page.IDs, []string{rec.CapsuleID}) {
+			t.Fatalf("found %v, want [%s]", page.IDs, rec.CapsuleID)
+		}
+	})
+
+	t.Run("different_paths", func(t *testing.T) {
+		backing := h.NewBacking(t)
+		primary := openIndex(t, backing)
+		other := primary
+		if h.SharedBacking {
+			other = openIndex(t, backing)
+		}
+		rec := v.Records["index.a"]
+		if err := primary.Put(t.Context(), rec); err != nil {
+			t.Fatalf("put index.a: %v", err)
+		}
+		type result struct {
+			path string
+			err  error
+		}
+		start := make(chan struct{})
+		out := make(chan result, 2)
+		var wg sync.WaitGroup
+		for _, tc := range []struct {
+			st   artifact.IndexStore
+			path string
+		}{{primary, "operator"}, {other, "developer"}} {
+			wg.Add(1)
+			go func(st artifact.IndexStore, path string) {
+				defer wg.Done()
+				<-start
+				out <- result{path: path, err: st.InitIndex(t.Context(), []string{path})}
+			}(tc.st, tc.path)
+		}
+		close(start)
+		wg.Wait()
+		close(out)
+		var winner string
+		var conflicts int
+		for r := range out {
+			switch {
+			case r.err == nil:
+				if winner != "" {
+					t.Fatalf("both different-path InitIndex calls succeeded (%s and %s)", winner, r.path)
+				}
+				winner = r.path
+			case errors.Is(r.err, artifact.ErrConflict):
+				conflicts++
+			default:
+				t.Fatalf("concurrent InitIndex (%s) returned unexpected error: %v", r.path, r.err)
+			}
+		}
+		if winner == "" || conflicts != 1 {
+			t.Fatalf("want 1 winner and 1 ErrConflict, got winner=%q conflicts=%d", winner, conflicts)
+		}
+	})
+
+	t.Run("concurrent_reindex", func(t *testing.T) {
+		backing := h.NewBacking(t)
+		primary := openIndex(t, backing)
+		rec := v.Records["index.a"]
+		if err := primary.Put(t.Context(), rec); err != nil {
+			t.Fatalf("put index.a: %v", err)
+		}
+		const callers = 4
+		stores := make([]artifact.IndexStore, callers)
+		for i := range stores {
+			if h.SharedBacking {
+				stores[i] = openIndex(t, backing)
+			} else {
+				stores[i] = primary
+			}
+		}
+		start := make(chan struct{})
+		errs := make(chan error, callers)
+		var wg sync.WaitGroup
+		for _, st := range stores {
+			wg.Add(1)
+			go func(st artifact.IndexStore) {
+				defer wg.Done()
+				<-start
+				errs <- st.Reindex(t.Context(), []string{"operator"})
+			}(st)
+		}
+		close(start)
+		wg.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("concurrent Reindex failed: %v", err)
+			}
+		}
+		page, err := primary.Find(t.Context(), artifact.Query{Where: map[string]string{"operator": "op-a"}})
+		if err != nil {
+			t.Fatalf("find after concurrent Reindex: %v", err)
+		}
+		if !slices.Equal(page.IDs, []string{rec.CapsuleID}) {
+			t.Fatalf("found %v, want [%s]", page.IDs, rec.CapsuleID)
+		}
+	})
 }
 
 // indexes reports whether the backend's stores implement artifact.IndexStore.
