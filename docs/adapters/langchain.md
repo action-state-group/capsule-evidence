@@ -396,6 +396,10 @@ before you run this in production:
   third-party attestation of what the model actually did.
 - `effect.effect_attestation` reads `runtime_claimed` — the confirmation is the
   framework's report that the tool returned, not proof of the external effect.
+- `LangChainCapsuleEmitter`, the callback handler that seals one record per completed call,
+  copies the dicts, lists, tuples and Pydantic models of the input before the call, so a tool
+  that changes one in place does not change the record. An argument that cannot be copied, or
+  any other object such as a set, is recorded as the tool left it.
 - Available for Python only. There is no JavaScript/TypeScript package.
 
 ## Resources

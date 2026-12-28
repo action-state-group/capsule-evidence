@@ -35,6 +35,37 @@ from capsule_evidence.pydantic_payload import plain_json
 __all__ = ["CapsuleEmitterBase"]
 
 
+
+def copy_argument(value: Any) -> Any:
+    """*value* as it is now: its dicts, lists and Pydantic models copied.
+
+    An adapter takes this copy before the tool runs, because a tool may change
+    an argument in place. Any other object (a method's ``self``, an open client)
+    stays the same object, and so does a value that cannot be copied: the tool
+    still runs, and sealing sees that value as the tool left it.
+    """
+    def copied(v: Any) -> Any:
+        # A subclass, such as an OrderedDict, becomes the plain type: it is sealed the same.
+        if isinstance(v, dict):
+            return {k: copied(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            plain = [copied(x) for x in v]
+            return tuple(plain) if isinstance(v, tuple) else plain
+        return v
+
+    try:
+        return copied(plain_json(value))
+    except Exception:  # noqa: BLE001 - copying for the record must not stop the tool
+        return value
+
+
+def copy_input(tool_input: Any) -> Any:
+    """A tool's input, each named argument copied on its own (:func:`copy_argument`)."""
+    if isinstance(tool_input, dict):
+        return {k: copy_argument(v) for k, v in tool_input.items()}
+    return copy_argument(tool_input)
+
+
 class CapsuleEmitterBase:
     """Shared config carrier for capsule-evidence framework adapters.
 

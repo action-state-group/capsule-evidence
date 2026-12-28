@@ -120,7 +120,7 @@ import warnings
 from typing import Any
 
 from ..core import EmitResult
-from ._base import CapsuleEmitterBase
+from ._base import CapsuleEmitterBase, copy_input
 
 _log = logging.getLogger(__name__)
 
@@ -238,8 +238,7 @@ class DaprAgentsCapsuleEmitter(CapsuleEmitterBase):
             _etype = effect_type or _action
             sig = inspect.signature(fn)
 
-            def _emit_after(args: tuple, kwargs: dict, output: Any) -> None:
-                tool_input = _bind_inputs(sig, args, kwargs)
+            def _emit_after(tool_input: Any, output: Any) -> None:
                 extra = self._dapr_ext(
                     _action,
                     agent_name=agent_name,
@@ -269,16 +268,18 @@ class DaprAgentsCapsuleEmitter(CapsuleEmitterBase):
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+                    tool_input = copy_input(_bind_inputs(sig, args, kwargs))
                     output = await fn(*args, **kwargs)
-                    _emit_after(args, kwargs, output)
+                    _emit_after(tool_input, output)
                     return output
 
                 return async_wrapper
 
             @functools.wraps(fn)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
+                tool_input = copy_input(_bind_inputs(sig, args, kwargs))
                 output = fn(*args, **kwargs)
-                _emit_after(args, kwargs, output)
+                _emit_after(tool_input, output)
                 return output
 
             return wrapper

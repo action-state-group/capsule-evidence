@@ -1,0 +1,7 @@
+### Fixed (python): a tool that changes its argument no longer changes the recorded input
+
+The adapters below took the tool's input for the record after the tool had run. When a tool changed an argument in place, such as adding a line to an order, the record's input digest was of the changed argument. It is now of the argument as it was before the call ([#1466](https://github.com/action-state-group/capsule-evidence/issues/1466)). Calls whose tool leaves its arguments alone keep the same digest.
+
+- **MCP** without `constraints` (with them it was right since 0.29.0), **Dapr Agents**, the **CrewAI** tool wrapper and **`LangChainCapsuleEmitter`**: nothing to change in your code.
+- **Google ADK:** wire `before_tool_callback=emitter.before_tool_callback` or `emitter.guard(...)` beside `after_tool_callback`; the event tap needs nothing. With `after_tool_callback` alone the record is as before.
+- **What is copied:** dicts, lists, tuples and Pydantic models. An argument that cannot be copied, or another object such as a set, is recorded as the tool left it. The tool runs either way.

@@ -20,7 +20,7 @@ import warnings
 from collections import deque
 from typing import Any, Callable
 
-from ._base import CapsuleEmitterBase
+from ._base import CapsuleEmitterBase, copy_input
 
 __all__ = ["CrewAICapsuleEmitter", "CrewAIListenerCore"]
 
@@ -35,8 +35,8 @@ class CrewAICapsuleEmitter(CapsuleEmitterBase):
         if callable(tool):
             @functools.wraps(tool)
             def _wrapper(*args: Any, **kwargs: Any) -> Any:
+                inp = copy_input(kwargs if kwargs else (args[0] if len(args) == 1 else args))
                 output = tool(*args, **kwargs)
-                inp = kwargs if kwargs else (args[0] if len(args) == 1 else args)
                 self.emit_capsule(_action, tool_input=inp, tool_output=output)
                 return output
             return _wrapper
@@ -48,8 +48,8 @@ class CrewAICapsuleEmitter(CapsuleEmitterBase):
 
         @functools.wraps(original_run)
         def _patched_run(*args: Any, **kwargs: Any) -> Any:
+            inp = copy_input(kwargs if kwargs else (args[0] if len(args) == 1 else args))
             output = original_run(*args, **kwargs)
-            inp = kwargs if kwargs else (args[0] if len(args) == 1 else args)
             self.emit_capsule(_action, tool_input=inp, tool_output=output)
             return output
 
