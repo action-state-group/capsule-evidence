@@ -14,8 +14,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -514,11 +516,41 @@ func PrivateKey(s Secret) (ed25519.PrivateKey, error) {
 	if e != nil {
 		return nil, e
 	}
+	if strings.HasPrefix(v, "-----BEGIN ") {
+		return pemPrivateKey(v)
+	}
 	b, e := hex.DecodeString(v)
 	if e != nil || len(b) != ed25519.SeedSize {
-		return nil, InputError("signing secret must contain a 32-byte Ed25519 seed in hex")
+		return nil, InputError("signing secret must contain a 32-byte Ed25519 seed in hex, or an unencrypted PEM Ed25519 private key")
 	}
 	return ed25519.NewKeyFromSeed(b), nil
+}
+
+// pemPrivateKey reads one unencrypted PKCS#8 Ed25519 key, as
+// `openssl genpkey -algorithm ed25519` writes it. No message carries any of
+// the key's text.
+func pemPrivateKey(text string) (ed25519.PrivateKey, error) {
+	const want = "capsulectl reads an unencrypted PKCS#8 Ed25519 private key"
+	block, rest := pem.Decode([]byte(text))
+	switch {
+	// Decode skips a damaged first block to a later one, which would sign with
+	// a key other than the one the file starts with.
+	case block == nil || len(bytes.TrimSpace(rest)) != 0 || strings.Count(text, "-----BEGIN ") != 1:
+		return nil, InputError("the PEM key file does not hold exactly one PEM block: " + want)
+	case block.Type == "ENCRYPTED PRIVATE KEY" || strings.Contains(block.Headers["Proc-Type"], "ENCRYPTED"):
+		return nil, InputError("the PEM key is encrypted: " + want)
+	case block.Type != "PRIVATE KEY":
+		return nil, InputError("the PEM block is not a \"PRIVATE KEY\": " + want)
+	}
+	parsed, e := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if e != nil {
+		return nil, InputError("the PEM key cannot be read: " + want)
+	}
+	key, ok := parsed.(ed25519.PrivateKey)
+	if !ok {
+		return nil, InputError("the PEM key is not an Ed25519 key: " + want)
+	}
+	return key, nil
 }
 func readProtected(path string) ([]byte, error) {
 	info, e := os.Lstat(path)

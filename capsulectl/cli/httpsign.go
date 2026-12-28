@@ -30,7 +30,7 @@ type httpSigner struct {
 }
 
 // signKeyHelp is the flag text of both verbs.
-const signKeyHelp = "A seed file (as `key generate` writes it, not a hex key): sign the request as Evidence Request -05 requires (an RFC 9421 HTTP Message Signature) with this Ed25519 key; the request must carry a `nonce` member. `http poll` signs the status GET under the same key, and the signature goes only to the --location you name"
+const signKeyHelp = "A key file (a hex seed as `key generate` writes it, or an unencrypted PEM Ed25519 key; not a hex key): sign the request as Evidence Request -05 requires (an RFC 9421 HTTP Message Signature) with this Ed25519 key; the request must carry a `nonce` member. `http poll` signs the status GET under the same key, and the signature goes only to the --location you name"
 
 // newHTTPSigner reads --signing-key-file (an Ed25519 seed file, as `key generate`
 // writes it: owner-only). No flag means no signature and an unchanged request.
