@@ -173,21 +173,30 @@ func (s *SQL) Reindex(ctx context.Context, tx artifact.SQLHandle, paths []string
 	if err != nil {
 		return err
 	}
-	// Lock the declaration first, so a concurrent Put waits for the rebuild.
-	if _, _, err := s.declared(ctx, tx, s.LockUpdate); err != nil && !errors.Is(err, artifact.ErrCorrupt) {
+	encoded := EncodePaths(normalized)
+	// Take the namespace's declaration lock before deleting anything: if the
+	// row exists, FOR UPDATE holds it; otherwise INSERT creates and locks it so
+	// concurrent Put and Reindex calls block before any row is removed.
+	_, ok, err := s.declared(ctx, tx, s.LockUpdate)
+	if err != nil && !errors.Is(err, artifact.ErrCorrupt) {
 		return err
+	}
+	if ok || errors.Is(err, artifact.ErrCorrupt) {
+		if _, err := s.exec(ctx, tx, `UPDATE capsule_store_index_paths SET paths=? WHERE namespace=?`, encoded, s.Namespace); err != nil {
+			return err
+		}
+	} else {
+		if _, err := s.exec(ctx, tx, `INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)`, s.Namespace, encoded); err != nil {
+			return err
+		}
 	}
 	for _, statement := range []string{
 		`DELETE FROM capsule_store_index WHERE namespace=?`,
 		`DELETE FROM capsule_store_index_records WHERE namespace=?`,
-		`DELETE FROM capsule_store_index_paths WHERE namespace=?`,
 	} {
 		if _, err := s.exec(ctx, tx, statement, s.Namespace); err != nil {
 			return err
 		}
-	}
-	if _, err := s.exec(ctx, tx, `INSERT INTO capsule_store_index_paths (namespace,paths) VALUES(?,?)`, s.Namespace, EncodePaths(normalized)); err != nil {
-		return err
 	}
 	return s.backfill(ctx, tx, normalized)
 }
