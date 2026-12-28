@@ -393,6 +393,7 @@ func Output(c *cobra.Command, value any) error {
 		fields["voice"] = json.RawMessage(`"silent"`)
 	}
 	markResult(c.OutOrStdout())
+	resultCommand.Store(c)
 	return encodePlain(c.OutOrStdout(), fields)
 }
 
@@ -532,6 +533,9 @@ func buildTreeFor(discover bool, args []string, extra []*cobra.Command) (*cobra.
 	root := &cobra.Command{Use: "capsulectl", Short: "Record what an agent did, ask for evidence, verify it and show it", Version: CLIVersion, SilenceUsage: true, SilenceErrors: true}
 	root.SetVersionTemplate("capsulectl {{.Version}} (commit " + CLICommit + ")\n")
 	root.PersistentFlags().String("profile", "", "Named target for commands that operate on a profile")
+	root.PersistentFlags().Bool(resultJSONFlag, false, "Print the JSON result at a terminal too (or set "+resultJSONEnv+"=1); captured output is always JSON")
+	// Left out of the help screens: the skills and scripts name it.
+	_ = root.PersistentFlags().MarkHidden(resultJSONFlag)
 	root.SetFlagErrorFunc(flagError)
 	root.AddCommand(profileCommands())
 	root.AddCommand(keyCommands())
