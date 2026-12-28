@@ -10,7 +10,7 @@ langchain-core tool invocation end-to-end.
 Covered:
 - tool start → planned capsule (effect.status="planned"), verifies
 - tool end → confirmed capsule, confirms-chains the planned id, verifies
-- tool error → verdict="errored", effect.status="failed", chained (the
+- tool error → verdict="errored", effect.status="dispatched", chained (the
   upgrade over LangChainCapsuleEmitter, which dropped errors)
 - run_id-exact pairing for concurrent same-tool calls (no FIFO ambiguity)
 - unmatched end emits unchained (no fabricated chain link)
@@ -98,7 +98,7 @@ def test_tool_error_seals_failed_chained(tmp_path):
     core.on_tool_error_core(RuntimeError("boom"), rid)
     caps = _ledger(tmp_path)
     failed = caps[1]
-    assert failed["effect"]["status"] == "failed"
+    assert failed["effect"]["status"] == "dispatched"
     assert failed["chain"]["parent_capsule_id"] == planned_id
     assert verify(failed).ok
 
@@ -161,7 +161,7 @@ def test_chain_failed_verdict_errored(tmp_path):
     caps = _ledger(tmp_path)
     assert caps[0]["disposition"]["verdict_class"] == "errored"
     # An errored record without an effect claims that nothing was dispatched.
-    assert (caps[0]["effect"]["type"], caps[0]["effect"]["status"]) == ("chain_failed", "failed")
+    assert (caps[0]["effect"]["type"], caps[0]["effect"]["status"]) == ("chain_failed", "dispatched")
     assert caps[0]["assurance"]["effect_mode"] == "dispatched_unconfirmed"
 
 
@@ -323,7 +323,7 @@ def test_shell_real_langchain_tool_error_e2e(tmp_path):
         submit_order.invoke({"po": "PO-7"}, config={"callbacks": [listener]})
     caps = _ledger(tmp_path)
     assert len(caps) == 2  # planned + failed — errors become evidence
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
 
@@ -435,7 +435,7 @@ def test_langgraph_raising_tool_seals_errored_and_chained(tmp_path):
     assert len(caps) == 2
     assert caps[0]["effect"]["status"] == "planned"
     assert caps[1]["disposition"]["verdict_class"] == "errored"
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     assert caps[1]["chain"]["parent_capsule_id"] == caps[0]["capsule_id"]
     assert all(verify(c).ok for c in caps)
 
@@ -489,7 +489,7 @@ def test_langgraph_interrupt_inside_a_tool_is_indistinguishable_from_a_failure(t
     caps = _ledger(tmp_path)
     assert len(caps) == 2
     assert caps[1]["disposition"]["verdict_class"] == "errored"
-    assert caps[1]["effect"]["status"] == "failed"
+    assert caps[1]["effect"]["status"] == "dispatched"
     # nothing in the record says "paused" rather than "broken" — the documented limit
     comp = caps[1]["model_attestation"]["compute_attestation"]
     assert not any("interrupt" in str(k).lower() or "interrupt" in str(v).lower()

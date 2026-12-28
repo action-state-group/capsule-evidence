@@ -16,7 +16,7 @@ listener design:
 - ``on_tool_start``  → **planned** capsule (the commitment record)
 - ``on_tool_end``    → **confirmed** capsule, ``confirms``-chained to the
   planned one (did → confirmed; response digest auto-derived)
-- ``on_tool_error``  → **errored/failed** capsule, chained — errors become
+- ``on_tool_error``  → **errored/dispatched** capsule, chained — errors become
   evidence instead of being dropped
 - root ``on_chain_start/end/error`` → fyi lifecycle capsules (config-gated,
   root runs only so nested runnables don't flood the ledger)
@@ -57,14 +57,14 @@ All sealing logic lives in the framework-free :class:`LangChainListenerCore`
 """
 from __future__ import annotations
 
-import warnings
 from collections import OrderedDict
 from typing import Any
 
 from ..connector import BoundaryClass, Classification, ConnectorEvent, classify_signal_1
 from ..core import EmitResult
+from ..gate import warn_not_sealed
 from ..surface import received
-from ._base import CapsuleEmitterBase
+from ._base import CapsuleEmitterBase, error_text, langchain_refused_arguments
 
 __all__ = ["LangChainCapsuleListener", "LangChainListenerCore"]
 
@@ -119,7 +119,7 @@ class LangChainListenerCore(CapsuleEmitterBase):
 
     - tool start  → ``effect.status="planned"``
     - tool end    → ``effect.status="confirmed"``, chained to the planned id
-    - tool error  → ``verdict="errored"``, ``effect.status="failed"``, chained
+    - tool error  → ``verdict="errored"``, ``effect.status="dispatched"``, chained
     - root chain start/end/error → fyi capsules (``include_lifecycle``)
     - LLM events  → gated by ``include_llm`` (default off; volume, not evidence)
 
@@ -157,11 +157,7 @@ class LangChainListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: LangChain listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     def _take_model(self) -> dict[str, str] | None:
@@ -234,11 +230,13 @@ class LangChainListenerCore(CapsuleEmitterBase):
 
     def on_tool_error_core(self, error: BaseException, run_id: Any) -> None:
         tool_name, planned_id, dropped = self._resolve_pending(run_id)
+        if langchain_refused_arguments(error):
+            return  # the tool never ran, so the planned record stands alone
         self._seal(
             action=tool_name,
-            tool_output=None if error is None else str(error),
+            tool_output=None if error is None else error_text(error),
             verdict="errored",
-            effect={"type": tool_name, "status": "failed"},
+            effect={"type": tool_name, "status": "dispatched"},
             prior_capsule_id=planned_id,
             action_type="fyi",
             runtime="langchain",
@@ -267,7 +265,7 @@ class LangChainListenerCore(CapsuleEmitterBase):
             action=action,
             tool_input=None if payload is None else {"summary": str(payload)[:2000]},
             verdict="errored" if failed else "executed",
-            effect={"type": action, "status": "failed"} if failed else None,
+            effect={"type": action, "status": "dispatched"} if failed else None,
             action_type="fyi",
             runtime="langchain",
         )

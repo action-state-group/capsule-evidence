@@ -16,9 +16,10 @@ system.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from ._base import CapsuleEmitterBase, copy_input
+from ._base import CapsuleEmitterBase, copy_input, langchain_refused_arguments
 
 __all__ = ["LangChainCapsuleEmitter"]
 
@@ -141,4 +142,8 @@ class LangChainCapsuleEmitter(CapsuleEmitterBase, _Base):
         self.emit_capsule(name, tool_input=inp, tool_output=output, model=model)
 
     def on_tool_error(self, error: BaseException, *, run_id: Any = None, **kw: Any) -> None:
-        self._pending.pop(run_id, None)
+        name, inp = self._pending.pop(run_id, ("tool", None))
+        model = self._captured_model
+        self._captured_model = None
+        if isinstance(error, (Exception, asyncio.CancelledError)) and not langchain_refused_arguments(error):
+            self.seal_raised(name, error, tool_input=inp, model=model)

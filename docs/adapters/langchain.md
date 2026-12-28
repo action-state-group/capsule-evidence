@@ -15,8 +15,10 @@ trace. A capsule is content-addressed and independently checkable, so it can.
 
 1. **The attempt and its outcome are both in the record — including the ones
    that didn't go through.** Each tool call seals a `planned` record and chains
-   the outcome to it. A guard that *raises* to block a call seals a `failed`
-   record (*"proposed, did not happen"*); a guard that *returns* a denial seals
+   the outcome to it. A guard that *raises* to block a call seals an
+   `errored` record with effect `dispatched`, as for a tool that raised: LangChain
+   does not tell the two apart, so the record says that the call went out and that
+   whether it took effect is not known; a guard that *returns* a denial seals
    `confirmed` with the denial in the recorded output. Either way the decision is
    in the record, not just your logs.
 2. **Each record is addressed by the digest of its own canonical content, and
@@ -52,7 +54,7 @@ python examples/langchain-listener/demo.py
 ```
 
 You'll watch it seal `planned → confirmed` for the call that works and
-`planned → failed` for the one that raises, each record `VALID` under the offline composed check (digest recompute and producer signature), and a fail-closed `capsule-evidence evidence` render. The demo seals to a
+`planned → dispatched` for the one that raises, each record `VALID` under the offline composed check (digest recompute and producer signature), and a fail-closed `capsule-evidence evidence` render. The demo seals to a
 throwaway ledger and checks it for you; the step-by-step version of that code —
 and how to keep a ledger of your own — is under [Example](#example) below.
 
@@ -167,7 +169,7 @@ raises, either way:
 [graph raised] ValueError('no such order: Z-000')
 
 record 1: action_id='flaky_lookup/...' verdict_class=executed effect={'status': 'planned', ...}
-record 2: action_id='flaky_lookup/...' verdict_class=errored  effect={'status': 'failed', ...} parent=record 1's capsule_id
+record 2: action_id='flaky_lookup/...' verdict_class=errored  effect={'status': 'dispatched', ...} parent=record 1's capsule_id
 ```
 
 `verify_store` all `ok=True` on both records — the failure is sealed as
@@ -185,7 +187,7 @@ evidence, not lost.
   `GraphInterrupt` to pause a run. When called from *inside* a tool body, that
   exception propagates through `tool.invoke()` exactly like a real error:
   `on_tool_error` fires and the listener seals `verdict_class="errored"`,
-  `effect.status="failed"` — **a paused-for-approval tool call is
+  `effect.status="dispatched"` — **a paused-for-approval tool call is
   indistinguishable in the ledger from a genuinely broken one.** Resuming with
   `Command(resume=...)` re-enters the tool function from the top — LangGraph
   checkpoints at the graph-step level, not inside a node — so any code that
@@ -219,7 +221,8 @@ The listener is a standard LangChain
 |---|---|
 | `on_tool_start` | `effect.status = "planned"` |
 | `on_tool_end` | `effect.status = "confirmed"`, chained to the planned capsule |
-| `on_tool_error` | `verdict = "errored"`, `effect.status = "failed"`, chained |
+| `on_tool_error` | `verdict = "errored"`, `effect.status = "dispatched"`, chained — the call went out; whether it took effect is not known. The callback has only an exception, so the adapter never writes `failed` |
+| `on_tool_error` for arguments LangChain refused | no outcome: the tool never ran, and the `planned` record stands alone |
 | root chain start/end/error | lifecycle capsules (`include_lifecycle`, default on) |
 
 **The two-record chain is the point.** The `planned` capsule is written *before*
