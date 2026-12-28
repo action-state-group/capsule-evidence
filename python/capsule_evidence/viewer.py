@@ -53,7 +53,7 @@ _STATUS: dict[str, str] = {
 
 
 #: Where the adapters seal the framework's id of a call, under a name of that framework
-#: alone. Not ``tool_call_id``, which several share.
+#: alone. Not ``tool_call_id``, which a refusal has from an adapter with no name of its own.
 _CALL_ID_KEYS = ("openai_tool_call_id", "adk_function_call_id")
 
 

@@ -249,7 +249,9 @@ for item in result.interruptions:
 The record has verdict `blocked` and effect `planned`: the application states that it refused the
 call before it ran; the listener did not observe it. The record says so itself
 (`refusal_stated_by: "application"`). If a later record with the same call id shows the call
-running after all, `ledger view` says both.
+running after all, `ledger view` says both. `ledger view` names a later record of the same call for
+OpenAI Agents and ADK only; for other frameworks a refusal and a later run of the same call are not
+tied together.
 
 From openai-agents 0.27 on it is chained to the record of the paused call. That needs the same
 processor object that recorded the pause; it keeps the last `max_pending` (256) open calls, and it
