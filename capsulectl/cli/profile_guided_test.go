@@ -258,6 +258,7 @@ func TestGuidedSetUpWithoutALogSaysSo(t *testing.T) {
 // A plugin named as the log's owner must be installed, and the set-up says it
 // cannot tell whether that plugin keeps logs.
 func TestGuidedSetUpWithAPluginLog(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	writeLauncher(t, pluginRoot(t), "capsulectl-gate", strings.Replace(fakePlugin, `"name":"guard"`, `"name":"gate"`, 1), 0o755)
 	out, err := invoke(t, "plug\n"+t.TempDir()+"\nmy-log\nabsent\ngate\nMy Org\n", "profile", "create", "--interactive")
 	require.NoError(t, err, out)
