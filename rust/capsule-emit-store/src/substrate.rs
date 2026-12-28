@@ -1089,6 +1089,29 @@ mod tests {
         s.check_leaf(0, &id(0)).unwrap();
     }
 
+    /// An older log whose only checkpoints have the current form cannot say its
+    /// format once its node file is lost. Nothing wrong is signed: the next cut
+    /// is refused, since the nodes do not reach the last checkpoint.
+    #[test]
+    fn a_lost_node_file_under_only_current_form_checkpoints_cuts_nothing() {
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        let dir = tempfile::tempdir().unwrap();
+        let nodes = dir.path().join("mmr_nodes.dat");
+        std::fs::File::create(&nodes).unwrap();
+        let mut s = open(dir.path());
+        s.append(&id(0)).unwrap();
+        s.append(&id(1)).unwrap();
+        cut(&mut s, 2, &key).unwrap();
+        drop(s);
+        std::fs::remove_file(&nodes).unwrap();
+
+        let mut s = open(dir.path());
+        for leaf in 0..3 {
+            s.append(&id(leaf)).unwrap();
+        }
+        assert!(cut(&mut s, 3, &key).is_err());
+    }
+
     /// One log has one format, set when it starts: a stored log is continued in
     /// its own, before and after its first checkpoint.
     #[test]

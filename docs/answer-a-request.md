@@ -81,8 +81,7 @@ Expect `INCOMPLETE` (exit 2) with no `FAIL` line. Of the seven rows:
 - the record's id, and the records it cites, print `PASS`;
 - the signature prints `–`, not `PASS`: it checked against a key, but a key does
   not say who holds it, so `verify` never marks that row as a plain pass;
-- the checkpoint, and the record's place in the log, print `EARLIER FORM`: both
-  check, but this package signs its checkpoints in an earlier form, so they are
-  not independently verified;
+- the checkpoint, and the record's place in the log, print `PASS` (a checkpoint
+  signed by an earlier version prints `EARLIER FORM` instead);
 - that the app chose no other records to show you, and an outside witness's
   receipt, print `NOT SHOWN`.
