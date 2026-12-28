@@ -228,12 +228,19 @@ func TestAnUnregisteredLauncherDeclaresNothing(t *testing.T) {
 	assert.NotRegexp(t, `\bcheck\b`, out)
 }
 
-// Two declarations are refused as that, on a ledger profile too.
+// Two declarations are refused as that, on a ledger profile too, whichever
+// plugin says it never reads the log.
 func TestTwoDeclarationsAreRefusedOnALedgerProfile(t *testing.T) {
-	root := pluginRoot(t)
-	writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", `"verbs":["check"],"ledger_offline":true,`), 0o755)
-	writeLauncher(t, root, "capsulectl-other", declaringPlugin("other", `"verbs":["check"],`), 0o755)
-	cmd, _, err := NewCommandFor([]string{"check"}).Find([]string{"check"})
-	require.NoError(t, err)
-	assert.Empty(t, cmd.Annotations[pluginAnnotation])
+	const offline = `"ledger_offline":true,`
+	for name, extra := range map[string][2]string{"first offline": {offline, ""}, "second offline": {"", offline}} {
+		t.Run(name, func(t *testing.T) {
+			newLedger(t)
+			root := pluginRoot(t)
+			writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", `"verbs":["check"],`+extra[0]), 0o755)
+			writeLauncher(t, root, "capsulectl-other", declaringPlugin("other", `"verbs":["check"],`+extra[1]), 0o755)
+			_, err := invoke(t, "", "--profile", "led", "check")
+			assert.ErrorContains(t, err, "more than one plugin declares check: gate, other")
+			assert.ErrorContains(t, err, "`capsulectl gate check` or `capsulectl other check`")
+		})
+	}
 }
