@@ -41,7 +41,6 @@ Intel Macs and Windows are not planned.
 Two keys and a `--log store` profile, which keeps its own log:
 
 ```bash
-export CAPSULECTL_JSON=1   # JSON at a terminal too
 SIGNING_PUBLIC_KEY=$(capsulectl key generate -o signing.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
 CHECKPOINT_PUBLIC_KEY=$(capsulectl key generate -o checkpoint.seed | sed -n 's/.*"public_key":"\([0-9a-f]*\)".*/\1/p')
 capsulectl profile create --name me --type jsonl --jsonl-path "$PWD/store" --log-id my-log \
@@ -60,7 +59,6 @@ in a newer format, and earlier versions wrongly call a file from it invalid.
 ## Record
 
 ```bash
-export CAPSULECTL_JSON=1   # JSON at a terminal too
 cat > seal.json <<JSON
 {"spec_version": "capsule-seal-request/v1",
  "capsule": {"ActionID": "first-action", "ActionType": "fyi", "Operator": "My Org",
@@ -79,7 +77,6 @@ record you just made. In a real exchange the other party records with
 `--counterparty` set to your `SIGNING_PUBLIC_KEY` and gives you the id to ask for.
 
 ```bash
-export CAPSULECTL_JSON=1   # JSON at a terminal too
 echo "{\"subject\":{\"record\":\"$CAPSULE_ID\"},\"coverage\":{\"min_freshness\":1}}" > ask.json
 capsulectl request --profile me --request ask.json --responder them --output REQUEST
 ```
@@ -92,14 +89,12 @@ Write a bundle that proves one record under your log's signed checkpoint,
 without the originals:
 
 ```bash
-export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl bundle --profile me --root "$CAPSULE_ID" --out bundle.json
 ```
 
 ## Verify
 
 ```bash
-export CAPSULECTL_JSON=1   # JSON at a terminal too
 capsulectl verify --bundle bundle.json
 ```
 
