@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import gc
+import weakref
 from collections.abc import Iterable
 from types import SimpleNamespace
 from typing import Any
@@ -261,6 +262,8 @@ def test_an_argument_that_cannot_be_copied_stays_itself() -> None:
     refusing = {key: 1}
     key.refuse = True
     assert copy_input(refusing) is refusing
+    gone = weakref.proxy(_Context("c1"))  # raises on any use, isinstance included
+    assert copy_input(gone) is gone and copy_argument(gone) is gone
     assert copied["good"] == good and copied["good"]["n"] is not good["n"]
 
 
