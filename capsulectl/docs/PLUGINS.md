@@ -453,8 +453,8 @@ switch to the new path with their next release.
 ## Help groups
 
 `capsulectl --help` shows only the first screen: the four verbs and the set-up
-commands. `capsulectl help all` groups every command in the order Check, Record,
-Ask, Verify, Show, Set up, then Expert for every other command; nothing is
+commands. `capsulectl help all` groups every command in the order Check (a plugin's
+verb), Record, Ask, Verify, Show, Set up, then Expert for every other command; nothing is
 hidden there and a heading with no command is left out. A discovered
 plugin's top-level entry is always under Expert. Its own subcommands are the
 launcher's: `capsulectl <name> --help` is passed to the launcher like any other
