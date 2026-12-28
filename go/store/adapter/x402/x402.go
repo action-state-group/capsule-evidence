@@ -25,7 +25,6 @@ import (
 	"strings"
 
 	"github.com/action-state-group/capsule-evidence/go/store/adapter"
-	"github.com/action-state-group/capsule-evidence/go/store/adapter/internal/ijson"
 )
 
 // Check names: the rows of the declaration's §7 table.
@@ -361,10 +360,7 @@ func parseResponseHeld(octets []byte) (*response, error) {
 
 // payment is the payment payload as parsed.
 type payment struct {
-	root     ijson.Obj
-	accepted ijson.Obj
-	body     ijson.Obj
-	auth     ijson.Obj
+	wire *paymentPayload
 	// inScope is false when §3 puts the payload out of scope.
 	inScope bool
 	why     string
@@ -385,14 +381,10 @@ func checkPayload(o *out, octets []byte, note string, decodeErr error, policy ad
 		}
 		return nil
 	}
-	var v any
+	var wire *paymentPayload
 	err := decodeErr
 	if err == nil {
-		v, err = ijson.Parse(octets)
-	}
-	root, isObj := ijson.AsObj(v)
-	if err == nil && !isObj {
-		err = fmt.Errorf("not a JSON object")
+		wire, err = parseIJSONObject[paymentPayload](octets)
 	}
 	if err != nil {
 		o.native(RowPayloadForm, adapter.Fail, MethodPayloadForm, err.Error())
@@ -403,10 +395,7 @@ func checkPayload(o *out, octets []byte, note string, decodeErr error, policy ad
 	}
 	o.native(RowPayloadForm, adapter.Pass, MethodPayloadForm, fmt.Sprintf("%d octets", len(octets)))
 
-	pay := &payment{root: root}
-	pay.accepted, _ = root.Object("accepted")
-	pay.body, _ = root.Object("payload")
-	pay.auth, _ = pay.body.Object("authorization")
+	pay := &payment{wire: wire}
 	pay.inScope, pay.why = pay.scope()
 	if !pay.inScope {
 		for _, r := range rows {
@@ -423,23 +412,24 @@ func checkPayload(o *out, octets []byte, note string, decodeErr error, policy ad
 
 // scope applies the declaration's §3.
 func (p *payment) scope() (bool, string) {
-	ver, _ := p.root.Num("x402Version")
+	ver := p.wire.X402Version.val.String()
 	switch {
-	case ver.String() == "1":
+	case ver == "1":
 		return false, "x402 version 1"
-	case ver.String() != "2":
-		return false, fmt.Sprintf("x402Version %q", ver.String())
-	case p.accepted == nil:
+	case ver != "2":
+		return false, fmt.Sprintf("x402Version %q", ver)
+	case p.wire.Accepted.val == nil:
 		return false, "accepted is missing or not an object"
 	}
-	scheme, _ := p.accepted.Str("scheme")
-	network, _ := p.accepted.Str("network")
+	accepted := p.wire.Accepted.val
+	scheme := accepted.Scheme.val
+	network := accepted.Network.val
 	method := "eip3009"
-	if extra, ok := p.accepted.Object("extra"); ok && extra.Has("assetTransferMethod") {
-		method, _ = extra.Str("assetTransferMethod")
-	} else if p.body.Has("permit2Authorization") {
+	if accepted.Extra.val != nil && accepted.Extra.val.AssetTransferMethod.present {
+		method = accepted.Extra.val.AssetTransferMethod.val
+	} else if p.wire.Body.val != nil && bool(p.wire.Body.val.Permit2Authorization) {
 		method = "permit2"
-	} else if p.body.Has("permissionContext") {
+	} else if p.wire.Body.val != nil && bool(p.wire.Body.val.PermissionContext) {
 		method = "erc7710"
 	}
 	switch {
@@ -452,7 +442,8 @@ func (p *payment) scope() (bool, string) {
 	case method != "eip3009":
 		return false, fmt.Sprintf("transfer method %q", method)
 	}
-	if sigHex, ok := p.body.Str("signature"); ok {
+	if p.wire.Body.val != nil && p.wire.Body.val.Signature.valid {
+		sigHex := p.wire.Body.val.Signature.val
 		if sig, err := parseHexBytes(sigHex); err == nil && len(sig) != 65 {
 			kind := "a contract-account signature (verified by an on-chain call)"
 			if strings.HasSuffix(strings.ToLower(sigHex), erc6492Magic) {
@@ -464,46 +455,47 @@ func (p *payment) scope() (bool, string) {
 	return true, ""
 }
 
-func (p *payment) str(o ijson.Obj, k string) (string, bool) {
-	if o == nil {
-		return "", false
+func (p *payment) authWire() *paymentAuthWire {
+	if p.wire.Body.val == nil {
+		return nil
 	}
-	return o.Str(k)
+	return p.wire.Body.val.Authorization.val
 }
 
 // authorization reads the six authorization members. missing names the
 // first absent member; err reports a malformed one.
 func (p *payment) authorization() (m authorization, missing string, err error) {
-	get := func(k string) string {
-		if missing != "" || err != nil {
-			return ""
-		}
-		s, ok := p.str(p.auth, k)
-		if !ok {
-			missing = "authorization." + k
-		}
-		return s
+	auth := p.authWire()
+	if auth == nil {
+		return m, "authorization.from", nil
 	}
-	from, to := get("from"), get("to")
-	value, va, vb, nonce := get("value"), get("validAfter"), get("validBefore"), get("nonce")
-	if missing != "" {
-		return m, missing, nil
+	for _, f := range []namedStr{
+		{"from", auth.From},
+		{"to", auth.To},
+		{"value", auth.Value},
+		{"validAfter", auth.ValidAfter},
+		{"validBefore", auth.ValidBefore},
+		{"nonce", auth.Nonce},
+	} {
+		if !f.val.valid {
+			return m, "authorization." + f.name, nil
+		}
 	}
-	if m.From, err = parseAddress(from); err != nil {
+	if m.From, err = parseAddress(auth.From.val); err != nil {
 		return m, "", fmt.Errorf("authorization.from: %v", err)
 	}
-	if m.To, err = parseAddress(to); err != nil {
+	if m.To, err = parseAddress(auth.To.val); err != nil {
 		return m, "", fmt.Errorf("authorization.to: %v", err)
 	}
 	for _, f := range []struct {
 		k, s string
 		dst  **big.Int
-	}{{"value", value, &m.Value}, {"validAfter", va, &m.ValidAfter}, {"validBefore", vb, &m.ValidBefore}} {
+	}{{"value", auth.Value.val, &m.Value}, {"validAfter", auth.ValidAfter.val, &m.ValidAfter}, {"validBefore", auth.ValidBefore.val, &m.ValidBefore}} {
 		if *f.dst, err = parseUint256(f.s); err != nil {
 			return m, "", fmt.Errorf("authorization.%s: %v", f.k, err)
 		}
 	}
-	if m.Nonce, err = parseBytes32(nonce); err != nil {
+	if m.Nonce, err = parseBytes32(auth.Nonce.val); err != nil {
 		return m, "", fmt.Errorf("authorization.nonce: %v", err)
 	}
 	return m, "", nil
@@ -524,11 +516,11 @@ var erc6492Magic = strings.Repeat("6492", 16)
 
 func checkPayerSignature(o *out, pay *payment, policy adapter.TrustPolicy) {
 	set := func(st adapter.Status, d string) { o.native(RowPayerSignature, st, MethodPayerSignature, d) }
-	sigHex, ok := pay.str(pay.body, "signature")
-	if !ok {
+	if pay.wire.Body.val == nil || !pay.wire.Body.val.Signature.valid {
 		set(adapter.NotPresent, "payload.signature is absent")
 		return
 	}
+	sigHex := pay.wire.Body.val.Signature.val
 	auth, missing, err := pay.authorization()
 	if missing != "" {
 		set(adapter.NotPresent, missing+" is absent")
@@ -575,12 +567,12 @@ func checkPayerTrust(o *out, pay *payment, policy adapter.TrustPolicy) {
 		set(adapter.NotChecked, "excluded by policy")
 		return
 	}
-	s, ok := pay.str(pay.auth, "from")
-	if !ok {
+	auth := pay.authWire()
+	if auth == nil || !auth.From.valid {
 		set(adapter.NotPresent, "authorization.from is absent")
 		return
 	}
-	from, err := parseAddress(s)
+	from, err := parseAddress(auth.From.val)
 	if err != nil {
 		set(adapter.Fail, "authorization.from: "+err.Error())
 		return
@@ -618,8 +610,8 @@ type domain struct {
 // x402.asset.version. Its chainId is the reference of x402.chain and its
 // verifyingContract is x402.asset.
 func policyDomain(pay *payment, policy adapter.TrustPolicy) (*domain, string) {
-	network, _ := pay.accepted.Str("network")
-	assetStr, _ := pay.accepted.Str("asset")
+	network := pay.wire.Accepted.val.Network.val
+	assetStr := pay.wire.Accepted.val.Asset.val
 	pinChain, pinAsset := policy.Pin(PinChain), policy.Pin(PinAsset)
 	name, version := policy.Pin(PinAssetName), policy.Pin(PinAssetVersion)
 	if pinChain == "" || pinAsset == "" || name == "" || version == "" {
@@ -646,8 +638,8 @@ func checkAssetTrust(o *out, pay *payment, policy adapter.TrustPolicy) {
 		set(adapter.NotChecked, "excluded by policy")
 		return
 	}
-	network, _ := pay.accepted.Str("network")
-	assetStr, _ := pay.accepted.Str("asset")
+	network := pay.wire.Accepted.val.Network.val
+	assetStr := pay.wire.Accepted.val.Asset.val
 	for _, r := range policy.Keys[KeyAssetRejected] {
 		n, a, _ := strings.Cut(r, "/")
 		if x, err := parseAddress(a); err == nil && n == network {
@@ -667,8 +659,8 @@ func checkAssetTrust(o *out, pay *payment, policy adapter.TrustPolicy) {
 func checkAuthorizationTerms(o *out, pay *payment) {
 	set := func(st adapter.Status, d string) { o.native(RowAuthorizationTerms, st, MethodAuthTerms, d) }
 	auth, missing, err := pay.authorization()
-	payTo, okP := pay.accepted.Str("payTo")
-	amount, okA := pay.accepted.Str("amount")
+	payTo, okP := pay.wire.Accepted.val.PayTo.str()
+	amount, okA := pay.wire.Accepted.val.Amount.str()
 	switch {
 	case missing != "":
 		set(adapter.NotPresent, missing+" is absent")
@@ -701,9 +693,14 @@ var txHashRE = regexp.MustCompile(`^0x[0-9a-fA-F]{64}$`)
 
 // response is a settlement response that passed its form check.
 type response struct {
-	root               ijson.Obj
-	network, tx, payer string
-	hasPayer           bool
+	success     bool
+	errorReason string
+	network     string
+	tx          string
+	payer       string
+	hasPayer    bool
+	hasReceipt  bool
+	receipt     *receiptEnvelope
 }
 
 // emitResponse reports the settlement response rows. resp and respErr are
@@ -726,11 +723,9 @@ func emitResponse(o *out, octets []byte, note string, resp *response, respErr er
 		o.nativeX(RowSettlementOnchain, adapter.NotChecked, MethodSettleOnchain, "settlement response not readable", nil)
 		return
 	}
-	success, _ := resp.root.Bool("success")
 	formDetail := "well-formed"
-	if !success {
-		reason, _ := resp.root.Str("errorReason")
-		formDetail = fmt.Sprintf("well-formed; states success false, errorReason %q", reason)
+	if !resp.success {
+		formDetail = fmt.Sprintf("well-formed; states success false, errorReason %q", resp.errorReason)
 	}
 	o.native(RowSettleResponseForm, adapter.Pass, MethodSettleForm, formDetail)
 	checkSettleJoin(o, resp, pay)
@@ -740,59 +735,68 @@ func emitResponse(o *out, octets []byte, note string, resp *response, respErr er
 
 // parseResponse applies the 5.3.2 member types.
 func parseResponse(octets []byte) (*response, error) {
-	v, err := ijson.Parse(octets)
+	wire, err := parseIJSONObject[settleResponseWire](octets)
 	if err != nil {
 		return nil, err
 	}
-	root, ok := ijson.AsObj(v)
-	if !ok {
-		return nil, fmt.Errorf("not a JSON object")
-	}
-	r := &response{root: root}
-	if _, ok := root.Bool("success"); !ok {
+	if !wire.Success.valid {
 		return nil, fmt.Errorf("success is missing or not a boolean")
 	}
-	if r.tx, ok = root.Str("transaction"); !ok {
+	if !wire.Transaction.valid {
 		return nil, fmt.Errorf("transaction is missing or not a string")
 	}
-	if r.tx != "" && !txHashRE.MatchString(r.tx) {
-		return nil, fmt.Errorf("transaction %q is neither empty nor 0x and 64 hex digits", r.tx)
+	if wire.Transaction.val != "" && !txHashRE.MatchString(wire.Transaction.val) {
+		return nil, fmt.Errorf("transaction %q is neither empty nor 0x and 64 hex digits", wire.Transaction.val)
 	}
-	if r.network, ok = root.Str("network"); !ok {
+	if !wire.Network.valid {
 		return nil, fmt.Errorf("network is missing or not a string")
 	}
-	if ns, ref, ok := strings.Cut(r.network, ":"); !ok || ns == "" || ref == "" {
-		return nil, fmt.Errorf("network %q is not a CAIP-2 identifier", r.network)
+	if ns, ref, ok := strings.Cut(wire.Network.val, ":"); !ok || ns == "" || ref == "" {
+		return nil, fmt.Errorf("network %q is not a CAIP-2 identifier", wire.Network.val)
 	}
-	for _, k := range []string{"errorReason", "payer", "amount"} {
-		if root.Has(k) {
-			if _, ok := root.Str(k); !ok {
-				return nil, fmt.Errorf("%s is not a string", k)
-			}
+	for _, f := range []namedStr{
+		{"errorReason", wire.ErrorReason},
+		{"payer", wire.Payer},
+		{"amount", wire.Amount},
+	} {
+		if f.val.present && !f.val.valid {
+			return nil, fmt.Errorf("%s is not a string", f.name)
 		}
 	}
-	if root.Has("extensions") {
-		if _, ok := root.Object("extensions"); !ok {
-			return nil, fmt.Errorf("extensions is not an object")
-		}
+	if wire.Extensions.present && wire.Extensions.val == nil {
+		return nil, fmt.Errorf("extensions is not an object")
 	}
-	r.payer, r.hasPayer = root.Str("payer")
+	r := &response{
+		success:     wire.Success.val,
+		errorReason: wire.ErrorReason.val,
+		network:     wire.Network.val,
+		tx:          wire.Transaction.val,
+		payer:       wire.Payer.val,
+		hasPayer:    wire.Payer.valid,
+	}
+	if ext := wire.Extensions.val; ext != nil && ext.OfferReceipt.val != nil && ext.OfferReceipt.val.Info.val != nil {
+		r.hasReceipt = ext.OfferReceipt.val.Info.val.Receipt.present
+		r.receipt = ext.OfferReceipt.val.Info.val.Receipt.val
+	}
 	return r, nil
 }
 
 func checkSettleJoin(o *out, resp *response, pay *payment) {
 	set := func(st adapter.Status, d string) { o.native(RowSettleResponseJoin, st, MethodSettleJoin, d) }
-	if pay == nil || pay.accepted == nil {
+	if pay == nil || pay.wire.Accepted.val == nil {
 		set(adapter.NotPresent, "the payment payload is not held")
 		return
 	}
 	var fails []string
-	accNet, _ := pay.accepted.Str("network")
+	accNet := pay.wire.Accepted.val.Network.val
 	if resp.network != accNet {
 		fails = append(fails, fmt.Sprintf("network %s, accepted.network %s", resp.network, accNet))
 	}
 	if resp.hasPayer {
-		fromStr, _ := pay.str(pay.auth, "from")
+		var fromStr string
+		if auth := pay.authWire(); auth != nil {
+			fromStr = auth.From.val
+		}
 		a, errA := parseAddress(resp.payer)
 		b, errB := parseAddress(fromStr)
 		if errA != nil || errB != nil || a != b {
