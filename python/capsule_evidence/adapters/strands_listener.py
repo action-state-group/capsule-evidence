@@ -15,7 +15,7 @@ Fourth sibling in the listener family (``crewai_listener`` / ``langchain_listene
 - before the tool runs → **planned** capsule (the commitment record)
 - after it returns     → **confirmed** capsule, ``confirms``-chained to the
   planned one (response digest auto-derived)
-- tool raised / errored → ``verdict="errored"``, ``effect.status="failed"``, chained
+- tool raised / errored → ``verdict="errored"``, ``effect.status="dispatched"``, chained
 - cancelled by another hook → ``verdict="blocked"``, effect left ``"planned"``,
   chained — a refusal that took effect is evidence, not silence
 
@@ -100,11 +100,11 @@ testable without strands installed); :class:`StrandsCapsuleListener` is the
 """
 from __future__ import annotations
 
-import warnings
 from collections import OrderedDict
 from typing import Any
 
-from ._base import CapsuleEmitterBase
+from ..gate import warn_not_sealed
+from ._base import CapsuleEmitterBase, error_text
 
 __all__ = ["StrandsCapsuleListener", "StrandsListenerCore"]
 
@@ -200,7 +200,7 @@ class StrandsListenerCore(CapsuleEmitterBase):
 
     - before tool call         → ``effect.status="planned"``
     - clean result             → ``effect.status="confirmed"``, chained
-    - error result / exception → ``verdict="errored"``, ``effect.status="failed"``, chained
+    - error result / exception → ``verdict="errored"``, ``effect.status="dispatched"``, chained
     - cancelled by a hook      → ``verdict="blocked"``, effect stays ``"planned"``, chained
 
     Args:
@@ -236,11 +236,7 @@ class StrandsListenerCore(CapsuleEmitterBase):
         try:
             return self.emit_capsule(**emit_kw)
         except Exception as exc:  # noqa: BLE001 — deliberate catch-all at the boundary
-            warnings.warn(
-                f"capsule-evidence: Strands listener failed to seal a capsule: {exc}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
+            warn_not_sealed(str(emit_kw.get("action")), exc)
             return None
 
     @staticmethod
@@ -306,7 +302,7 @@ class StrandsListenerCore(CapsuleEmitterBase):
             self._pending[tool_use_id] = planned_id
 
     def on_after_tool_call(self, event: Any) -> None:
-        """``AfterToolCallEvent`` → confirmed / failed / cancelled capsule, chained.
+        """``AfterToolCallEvent`` → confirmed / errored / cancelled capsule, chained.
 
         Reads ``result``, ``exception`` and ``cancel_message`` and writes nothing
         back; ``retry`` is deliberately not read (see the module docstring).
@@ -356,12 +352,17 @@ class StrandsListenerCore(CapsuleEmitterBase):
             )
             return
 
+        if exception is not None and getattr(event, "selected_tool", event) is None:
+            return  # a tool Strands does not know: nothing ran, the planned record stands alone
+
         if exception is not None or status == "error":
+            # Never "failed": an error result is also what Strands' MCP client writes
+            # for a call it lost, whose remote execution may have continued.
             self._seal(
                 action=tool_name,
-                tool_output=str(exception) if exception is not None else _result_payload(result),
+                tool_output=error_text(exception) if exception is not None else _result_payload(result),
                 verdict="errored",
-                effect={"type": tool_name, "status": "failed"},
+                effect={"type": tool_name, "status": "dispatched"},
                 prior_capsule_id=planned_id,
                 action_type="fyi",
                 runtime="strands",
