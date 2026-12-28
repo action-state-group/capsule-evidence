@@ -450,6 +450,18 @@ moved to this repository require the same package under the old module path,
 the last one published there; they keep building against that release and
 switch to the new path with their next release.
 
+## A plugin's verb
+
+A plugin with a `check` subcommand may declare `"verbs": ["check"]` in its
+handshake (`PluginMetadata.Verbs`). When exactly one discovered plugin does,
+`capsulectl check ARGS` runs that plugin's `check ARGS`, and the first screen of
+`--help` lists `check` and names the plugin. When two declare it, `capsulectl
+check` is refused and names both. A launcher named `capsulectl-check` keeps the
+word. The member is read by its exact name: repeated, differently cased, or not
+an array of strings refuses the handshake. A value the core does not know is
+ignored, and no plugin can claim `record`, `ask`, `verify` or `show`. An older
+`capsulectl` ignores the member.
+
 ## Help groups
 
 `capsulectl --help` shows only the first screen: the four verbs and the set-up

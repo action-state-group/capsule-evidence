@@ -136,3 +136,85 @@ func TestAskAndShowAreCoreNames(t *testing.T) {
 	assert.True(t, reserved["ask"])
 	assert.True(t, reserved["show"])
 }
+
+func declaringPlugin(name, verbs string) string {
+	return strings.Replace(strings.Replace(fakePlugin, `"name":"guard"`, `"name":"`+name+`"`, 1), `"subcommands"`, verbs+`"subcommands"`, 1)
+}
+
+// `check` is at the root only when one accepted plugin declares it, and runs
+// that plugin's `check`.
+func TestCheckIsAPluginsVerb(t *testing.T) {
+	root := pluginRoot(t)
+	// A subcommand called check declares nothing.
+	writeLauncher(t, root, "capsulectl-deal", strings.Replace(declaringPlugin("deal", ""), `"decide"`, `"check"`, 1), 0o755)
+	out, err := invoke(t, "", "--help")
+	require.NoError(t, err)
+	assert.NotRegexp(t, `\bcheck\b`, out)
+
+	writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", `"verbs":["check"],`), 0o755)
+	out, err = invoke(t, "", "--help")
+	require.NoError(t, err)
+	assert.Contains(t, out, "\n  check   before you act (gate plugin)")
+	assert.LessOrEqual(t, strings.Count(out, "\n"), 24, out)
+	out, err = invoke(t, "", "check", "--amount", "5")
+	require.NoError(t, err)
+	assert.Equal(t, "guard ran: check --amount 5\n", out)
+	all, err := invoke(t, "", "help", "all")
+	require.NoError(t, err)
+	assert.Equal(t, helpSection{"Check:", []string{"check"}}, helpSections(t, all)[0])
+
+	writeLauncher(t, root, "capsulectl-other", declaringPlugin("other", `"verbs":["check"],`), 0o755)
+	_, err = invoke(t, "", "check")
+	assert.ErrorContains(t, err, "gate, other")
+	assert.ErrorContains(t, err, "`capsulectl gate check` or `capsulectl other check`")
+	out, err = invoke(t, "", "--help")
+	require.NoError(t, err)
+	assert.NotRegexp(t, `\bcheck\b`, out)
+}
+
+// A launcher called check keeps the word, accepted or refused.
+func TestALauncherCalledCheckKeepsTheWord(t *testing.T) {
+	for name, body := range map[string]string{
+		"accepted": declaringPlugin("check", ""),
+		"refused":  strings.Replace(declaringPlugin("check", ""), "cli-plugin/v1", "cli-plugin/v2", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := pluginRoot(t)
+			writeLauncher(t, root, "capsulectl-check", body, 0o755)
+			writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", `"verbs":["check"],`), 0o755)
+			out, err := invoke(t, "", "--help")
+			require.NoError(t, err)
+			assert.NotContains(t, out, "gate plugin")
+			out, err = invoke(t, "", "check", "x")
+			if name == "accepted" {
+				require.NoError(t, err)
+				assert.Equal(t, "guard ran: x\n", out)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestAnUnclearVerbsDeclarationRefusesTheHandshake(t *testing.T) {
+	for _, verbs := range []string{
+		`"verbs":["check"],"verbs":[],`, `"Verbs":["check"],`, `"verbs":"check",`,
+		`"verbs":[1],`,
+	} {
+		root := pluginRoot(t)
+		path := writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", verbs), 0o755)
+		_, err := pluginMetadata(path, "gate")
+		assert.ErrorContains(t, err, `"verbs"`, verbs)
+	}
+}
+
+// A verb the core does not know is ignored, and no plugin takes a core verb.
+func TestAnUnknownVerbIsIgnored(t *testing.T) {
+	root := pluginRoot(t)
+	writeLauncher(t, root, "capsulectl-gate", declaringPlugin("gate", `"verbs":["record","later"],`), 0o755)
+	out, err := invoke(t, "", "--help")
+	require.NoError(t, err)
+	assert.NotContains(t, out, "gate")
+	_, err = pluginMetadata(root+"/capsulectl-gate", "gate")
+	require.NoError(t, err)
+}

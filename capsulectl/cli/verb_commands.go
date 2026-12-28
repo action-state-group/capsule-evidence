@@ -4,11 +4,67 @@ package cli
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
+
+// verbsMember is verbs as the handshake writes them: absent when none.
+func verbsMember(verbs []string) json.RawMessage {
+	if len(verbs) == 0 {
+		return nil
+	}
+	raw, _ := json.Marshal(verbs)
+	return raw
+}
+
+// checkVerb marks the root's `check`, naming the plugin that answers it.
+const checkVerb = "capsulectl-check-verb"
+
+// addCheckVerb adds `check` when a discovered plugin declares it. It runs that
+// plugin's `check`; when two declare it, it refuses and names both. A launcher
+// named capsulectl-check keeps the word.
+func addCheckVerb(root *cobra.Command, plugins []pluginInfo) {
+	for _, c := range root.Commands() {
+		if c.Name() == groupCheck {
+			return
+		}
+	}
+	var declaring []pluginInfo
+	for _, p := range plugins {
+		var verbs []string
+		if json.Unmarshal(p.Verbs, &verbs) == nil && slices.Contains(verbs, groupCheck) {
+			declaring = append(declaring, p)
+		}
+	}
+	if len(declaring) == 0 {
+		return
+	}
+	info := declaring[0]
+	cmd := pluginCommand(info)
+	cmd.Use, cmd.GroupID = groupCheck, groupCheck
+	cmd.Short = "Check before you act (the " + info.Name + " plugin answers)"
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		return execPlugin(c, info, append([]string{groupCheck}, args...))
+	}
+	if len(declaring) > 1 {
+		var names, direct []string
+		for _, p := range declaring {
+			names = append(names, p.Name)
+			direct = append(direct, "`capsulectl "+p.Name+" check`")
+		}
+		cmd.Short = "Check before you act"
+		cmd.RunE = func(*cobra.Command, []string) error {
+			return InputError("more than one plugin declares check: " + strings.Join(names, ", ") + "; run one directly, " + strings.Join(direct, " or ") + ", or remove all but one with `capsulectl plugin remove NAME`")
+		}
+	} else {
+		cmd.Annotations[checkVerb] = info.Name
+	}
+	root.AddCommand(cmd)
+}
 
 // verbOnly marks a command that only names its verb.
 const verbOnly = "capsulectl-verb"
@@ -82,8 +138,16 @@ func verbList(root *cobra.Command, verb, line string) string {
 func firstScreen(root *cobra.Command) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\nUsage:\n  %s [command]\n\nVerbs:", root.Short, root.DisplayName())
+	line := func(id, say, first string) {
+		fmt.Fprintf(&b, "\n  %-7s %-34s first: %s %s", id, say, root.DisplayName(), first)
+	}
+	for _, c := range root.Commands() {
+		if plugin := c.Annotations[checkVerb]; plugin != "" {
+			line(groupCheck, "before you act ("+plugin+" plugin)", groupCheck)
+		}
+	}
 	for _, v := range verbs {
-		fmt.Fprintf(&b, "\n  %-7s %-34s first: %s %s", v.id, v.say, root.DisplayName(), v.first)
+		line(v.id, v.say, v.first)
 	}
 	fmt.Fprintf(&b, `
 

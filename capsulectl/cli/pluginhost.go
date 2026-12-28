@@ -394,6 +394,10 @@ type PluginMetadata struct {
 	// the plugin's own `history-check <token>` command checks
 	// (history_checker.go).
 	HistoryCheckers []string
+	// Verbs are the verbs the plugin adds to the core's: "check" only, for a
+	// plugin with a `check` subcommand. When one installed plugin declares it,
+	// `capsulectl check` runs that subcommand.
+	Verbs []string
 	// OwnCommandsOnly also refuses the embedded core commands, so the
 	// plugin's public commands are its own; only a page line the core
 	// forwards still runs. Every plugin's help lists only its own commands.
@@ -434,7 +438,7 @@ func NewPluginCommand(meta PluginMetadata, cmds ...*cobra.Command) *cobra.Comman
 	root.Version = FirstNonEmpty(PluginVersion, CLIVersion)
 	root.SetVersionTemplate(root.Use + " {{.Version}} (commit " + FirstNonEmpty(PluginCommit, CLICommit) + ")\n")
 	handshake := &cobra.Command{Use: "cli-plugin-metadata", Hidden: true, Args: NoArgs, RunE: func(c *cobra.Command, _ []string) error {
-		return writePlainJSON(c, pluginInfo{Name: meta.Name, Vendor: meta.Vendor, Version: root.Version, CoreVersion: CLIVersion, PluginAPI: PluginAPI, Subcommands: meta.Subcommands, Presentations: meta.Presentations, HistoryCheckers: historyCheckersMember(meta.HistoryCheckers), Wording: registeredWordingBytes, LedgerOffline: meta.LedgerOffline})
+		return writePlainJSON(c, pluginInfo{Name: meta.Name, Vendor: meta.Vendor, Version: root.Version, CoreVersion: CLIVersion, PluginAPI: PluginAPI, Subcommands: meta.Subcommands, Presentations: meta.Presentations, HistoryCheckers: historyCheckersMember(meta.HistoryCheckers), Verbs: verbsMember(meta.Verbs), Wording: registeredWordingBytes, LedgerOffline: meta.LedgerOffline})
 	}}
 	root.AddCommand(handshake)
 	return root

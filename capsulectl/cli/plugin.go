@@ -429,6 +429,10 @@ type pluginInfo struct {
 	// (its CLIVersion). A plugin that declares none is not version-checked.
 	CoreVersion string   `json:"core_version,omitempty"`
 	Subcommands []string `json:"subcommands,omitempty"`
+	// Verbs are the verbs the plugin adds to the core's (plugin_verbs in
+	// verb_commands.go); "check" is the only one there is. It is kept raw and
+	// read by exact name. An older capsulectl ignores the member.
+	Verbs json.RawMessage `json:"verbs,omitempty"`
 	// Presentations are the modules the plugin offers a page builder
 	// (plugin_presentations.go). An older capsulectl ignores the member.
 	Presentations []PluginPresentation `json:"presentations,omitempty"`
@@ -558,6 +562,11 @@ func readPluginMetadataCtx(parent context.Context, execPath, argv0, label string
 	// The declaration is read from the handshake's own bytes by exact name,
 	// never through the struct tag, which matches any case and keeps the
 	// last of a repeated member.
+	verbs, err := exactVerbs(out)
+	if err != nil {
+		return pluginInfo{}, fmt.Errorf("%s: %w", name, err)
+	}
+	info.Verbs = verbs
 	info.HistoryCheckers = exactHistoryCheckers(out)
 	info.LedgerOffline = exactLedgerOffline(out)
 	info.path, info.checked = argv0, execPath
@@ -584,6 +593,23 @@ func exactHistoryCheckers(raw []byte) json.RawMessage {
 func exactLedgerOffline(raw []byte) bool {
 	value, ambiguous := exactHandshakeMember(raw, "ledger_offline")
 	return !ambiguous && string(value) == "true"
+}
+
+// exactVerbs is the handshake's verbs member, found by its exact name: nil
+// when absent. A member that is repeated, spelled in another case or not an
+// array of strings refuses the handshake, so a declaration is never guessed
+// at. A value this core does not know is ignored, so a later verb does not
+// break it.
+func exactVerbs(raw []byte) (json.RawMessage, error) {
+	value, ambiguous := exactHandshakeMember(raw, "verbs")
+	if value == nil {
+		return nil, nil
+	}
+	var verbs []string
+	if ambiguous || json.Unmarshal(value, &verbs) != nil {
+		return nil, errors.New(`cli-plugin-metadata "verbs" must be given once, as an array of strings`)
+	}
+	return value, nil
 }
 
 // exactHandshakeMember is the top-level member of the handshake object named name,
@@ -984,7 +1010,7 @@ func pluginGroup() *cobra.Command {
 // launcher whose name is not a single token is skipped, since cobra would derive
 // its command name from the first whitespace-delimited token and could otherwise
 // alias a core command.
-func addPluginCommands(root *cobra.Command, sel pluginSelection) {
+func addPluginCommands(root *cobra.Command, sel pluginSelection) []pluginInfo {
 	reserved := map[string]bool{"help": true, "completion": true}
 	for _, c := range root.Commands() {
 		reserved[c.Name()] = true
@@ -1019,6 +1045,7 @@ func addPluginCommands(root *cobra.Command, sel pluginSelection) {
 		root.AddCommand(refusedPluginPlaceholder(name, refused))
 		reserved[name] = true
 	}
+	return plugins
 }
 
 // selectPlugins is the launchers a command line needs at tree-build time,
