@@ -828,6 +828,9 @@ func execPluginAs(c *cobra.Command, info pluginInfo, args []string, profile stri
 	// --result-json is the core's flag, before or after the plugin's name: the
 	// plugin gets it as the variable, which an older one ignores.
 	args, resultJSON := takeResultJSON(args)
+	// What the core holds of a plugin's result (verify) is rendered as this
+	// command's.
+	resultCommand.Store(c)
 	cmd := launcherCommand(c.Context(), checked, info.path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = c.InOrStdin(), pluginStdout(c.OutOrStdout()), c.ErrOrStderr()
 	// The profile a plugin inherits is only the one this run selected

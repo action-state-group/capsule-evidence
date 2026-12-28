@@ -43,7 +43,8 @@ var coreForms = map[string]func(*cobra.Command, map[string]any) string{
 	// An empty list is said, not left out.
 	"plugin ls": func(_ *cobra.Command, r map[string]any) string {
 		plugins, ok := r["plugins"].([]any)
-		if !ok || len(plugins) != 0 {
+		refused, _ := r["refused"].([]any)
+		if !ok || len(plugins) != 0 || len(refused) != 0 {
 			return ""
 		}
 		return "No plugins installed.\n" + genericForm(r)
@@ -56,7 +57,8 @@ var coreForms = map[string]func(*cobra.Command, map[string]any) string{
 	},
 	"publish": func(c *cobra.Command, r map[string]any) string {
 		id, state := text(r, "capsule_id"), text(r, "state")
-		if id == "" || state != "appended" {
+		// A warning leaves the entry's place in doubt: every field then.
+		if id == "" || state != "appended" || !empty(r["warning"]) {
 			return ""
 		}
 		return fmt.Sprintf("Recorded %s\nEntry %v of log %s.\nNext: capsulectl cll checkpoint create %s", id, r["sequence"], text(r, "log_id"), profileArg(c))

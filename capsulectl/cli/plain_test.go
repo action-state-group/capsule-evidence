@@ -122,6 +122,10 @@ func TestPlainLinesKeepReasonsEscapeTextAndKeepNumbers(t *testing.T) {
 	for _, want := range []string{"Not checked.", "checkpoint findings: bad_root", "check: store", "reason: line 3 differs"} {
 		assert.Contains(t, out, want)
 	}
+	// A doctor's issues and a warning are reasons too.
+	out = plain(`{"spec_version":"capsule-cli-result/v1","say":"Looked.","issues":["no plugin"],"warning":"position not confirmed"}`)
+	assert.Contains(t, out, "issues: no plugin")
+	assert.Contains(t, out, "warning: position not confirmed")
 	// Nothing in a value can act on the terminal or pass for a line of its own.
 	out = plain(`{"spec_version":"capsule-cli-result/v1","name":"a\u001b[2J\u202eb\nChecked: fine"}`)
 	assert.NotContains(t, out, "\x1b")

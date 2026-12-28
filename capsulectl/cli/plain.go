@@ -166,8 +166,9 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-// reasonKeys are the fields that say why something was refused or not checked.
-var reasonKeys = []string{"error", "errors", "failed", "findings", "not_checked", "problems", "reason", "refused"}
+// reasonKeys are the fields that say why something was refused, not checked or
+// in doubt.
+var reasonKeys = []string{"error", "errors", "failed", "findings", "issue", "issues", "not_checked", "problems", "reason", "refused", "warning", "warnings"}
 
 // failureLines is every reason the result carries, at any depth.
 func failureLines(result map[string]any) string {
