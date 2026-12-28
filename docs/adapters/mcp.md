@@ -110,7 +110,10 @@ and `developer` you pass to the emitter seal into the hash-chained record
 permanently — use a
 role/version tag, not personal data. Inputs and outputs are sealed as digests:
 data minimization, not confidentiality — a digest of a low-entropy value can be
-recovered by enumeration.
+recovered by enumeration. With `constraints=[...]` one thing is sealed in plain
+text: each check's name and the reason a failed check gives. The bundled ones name the
+value they refused (`amount 5000 >= cap 100`, or the vendor); write your own check
+with a neutral reason if that value must stay out of the record.
 
 ## What it does *not* do (so you can trust the part it does)
 
@@ -130,7 +133,10 @@ recovered by enumeration.
   consequential calls on the record, catch at the call site and
   `emit_capsule(..., verdict=...)` yourself.
 - **It records; it never changes the call.** The decorator returns what the
-  tool returned and re-raises what it raised. Deny belongs to your gate layer.
+  tool returned and re-raises what it raised, with one exception: with `constraints`
+  and no `on_block`, a failed check raises `GateBlockedError` after the tool has run
+  ([Checks on a completed call](#checks-on-a-completed-call)). Deny belongs to your
+  gate layer.
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire
@@ -215,7 +221,8 @@ def pay(amount: int) -> dict:
     return {"paid": amount}
 ```
 
-The tool runs first, then the checks. The record says so: verdict `executed`, effect
+The tool runs first, then the checks. The reason a failed check gives is sealed in
+plain text. The record says what happened: verdict `executed`, effect
 `dispatched`, and every check with its result in `gate_checks`. When a check failed,
 its `decision` is `reject`: the policy refused, and the tool had run. The record is
 sealed, and then `on_block(action, gate_result)` is called and the tool's output

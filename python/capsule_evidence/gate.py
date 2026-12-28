@@ -24,9 +24,12 @@ Usage::
 """
 from __future__ import annotations
 
+import logging
 import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, runtime_checkable
+
+_log = logging.getLogger(__name__)
 
 __all__ = [
     "Constraint",
@@ -138,7 +141,7 @@ class GateBlockedError(Exception):
         reasons = "; ".join(
             f"{r.name}: {r.reason}" if r.reason else r.name for r in failures
         )
-        super().__init__(f"Gate blocked '{action}': {reasons}")
+        super().__init__(f"Gate check failed for '{action}': {reasons}")
 
 
 # ---------------------------------------------------------------------------
@@ -178,16 +181,25 @@ def run_gate(
 _warned_ran_unstated = False
 
 
+def _warn(message: str) -> None:
+    """Warn, and never raise: where the host turns warnings into errors, one
+    raised here would take the place of the record, the callback or
+    :class:`GateBlockedError`. The message is logged as well."""
+    _log.warning(message)
+    try:
+        warnings.warn(message, RuntimeWarning, stacklevel=4)
+    except RuntimeWarning:
+        pass
+
+
 def _warn_ran_unstated() -> None:
     """Once per process: a caller that gates before acting must say so."""
     global _warned_ran_unstated
     if not _warned_ran_unstated:
         _warned_ran_unstated = True
-        warnings.warn(
+        _warn(
             "capsule-evidence: this record says the action ran; "
-            "pass ran=False to gate_and_emit if you check before acting",
-            RuntimeWarning,
-            stacklevel=3,
+            "pass ran=False to gate_and_emit if you check before acting"
         )
 
 
@@ -215,11 +227,7 @@ def settle_failed_gate(
             raise sealing_error
         return
     if sealing_error is not None:
-        warnings.warn(
-            f"capsule-evidence: failed to seal capsule for '{action}': {sealing_error}",
-            RuntimeWarning,
-            stacklevel=3,
-        )
+        _warn(f"capsule-evidence: failed to seal capsule for '{action}': {sealing_error}")
     raise GateBlockedError(action, gate_result)
 
 
@@ -243,7 +251,7 @@ def gate_and_emit(
     constraints were checked and whether they passed.
 
     ============  ============================  ================================
-    \             every check passed            a check failed
+    ``ran``       every check passed            a check failed
     ============  ============================  ================================
     ``ran=True``  ``executed``, effect          decision ``reject``,
                   ``dispatched``                ``executed``, effect
@@ -262,8 +270,11 @@ def gate_and_emit(
         inputs: Named inputs to the action (passed to each constraint's
             ``check()``).
         output: The action's output value (pass-through returned).
-        emitter: A :class:`~capsule_evidence.adapters._base.CapsuleEmitterBase`
-            (or any object with ``emit_capsule(action, ...)``).
+        emitter: A :class:`~capsule_evidence.adapters._base.CapsuleEmitterBase`,
+            or any object whose ``emit_capsule(action, ...)`` takes
+            ``tool_input``, ``tool_output``, ``verdict``, ``effect`` and
+            ``extra_compute``; for a failed check also ``decision``, and for a
+            passed check with ``ran=False`` also ``action_type``.
         on_block: Optional escalation callback for a failed check.  Signature:
             ``(action: str, gate_result: GateResult) -> None``.
         ran: Whether the action has run.  Left out, it is taken as ``True``,
@@ -283,17 +294,22 @@ def gate_and_emit(
             _warn_ran_unstated()
         ran = True
 
+    more: dict[str, Any] = {}
+    if not gate_result.passed:
+        more["decision"] = "reject"
+    elif not ran:
+        # A plan has no verdict to take its type from; it is a decision too.
+        more["action_type"] = "decide"
+
     def seal() -> None:
         emitter.emit_capsule(
             action,
             tool_input=inputs,
             tool_output=output,
-            decision="accept" if gate_result.passed else "reject",
             verdict="executed" if ran else None if gate_result.passed else "blocked",
-            # A plan has no verdict to take its type from; it is a decision too.
-            action_type="decide" if gate_result.passed and not ran else None,
             effect={"type": action, "status": "dispatched" if ran else "planned"},
             extra_compute={"gate_checks": gate_result.to_gate_checks()},
+            **more,
         )
 
     if gate_result.passed:

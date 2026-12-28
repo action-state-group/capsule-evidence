@@ -630,6 +630,33 @@ def test_mcp_failed_check_without_callback_records_before_raising(tmp_path, is_a
     assert _story(emitter.last.capsule) == EXECUTED
 
 
+def test_warnings_as_errors_lose_neither_record_nor_escalation(tmp_path, monkeypatch):
+    emitter = _emitter(tmp_path)
+    seen: list = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, on_block=lambda a, gr: seen.append(a))
+        assert seen == ["pay"]
+        assert _story(emitter.last.capsule) == EXECUTED
+
+        def broken(*args, **kwargs):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(emitter, "emit_capsule", broken)
+        with pytest.raises(GateBlockedError, match="Gate check failed for 'pay'"):
+            gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, ran=True)
+
+
+def test_a_passed_check_asks_an_emitter_for_nothing_new():
+    class Emitter:
+        def emit_capsule(self, action, *, tool_input, tool_output, verdict, effect, extra_compute):
+            self.got = (action, verdict, effect["status"])
+
+    emitter = Emitter()
+    gate_and_emit("pay", [_AlwaysPass()], {}, {"ok": True}, emitter)
+    assert emitter.got == ("pay", "executed", "dispatched")
+
+
 @pytest.mark.parametrize("through", ["gate_and_emit", "mcp", "mcp_async"])
 def test_a_sealing_failure_changes_no_control_flow(tmp_path, monkeypatch, through):
     emitter = _emitter(tmp_path)
