@@ -244,13 +244,13 @@ func writeValue(b *strings.Builder, indent, name string, v json.RawMessage) {
 var reasonKeys = []string{"error", "errors", "failed", "findings", "issue", "issues", "not_checked", "problems", "reason", "refused", "warning", "warnings"}
 
 // inWords is the sentence for a reason a person would otherwise read as a
-// code, or "". witness_receipt_absent is agent-action-capsule's finding for a
-// checkpoint that carries no witness receipt. A receipt is not a
+// code, or "". witness_receipt_absent is agent-action-capsule's finding when a
+// checkpoint has no list of receipts or an empty one. A receipt is not a
 // countersignature, so the sentence names only the receipt.
 func inWords(name string, v json.RawMessage) string {
 	items := itemsOf(v)
 	if name == "witnesses findings" && len(items) == 1 && textOf(items[0]) == "witness_receipt_absent" {
-		return "This file carries no witness receipt for its checkpoint."
+		return "No witness receipt was found in this file's checkpoint receipt list."
 	}
 	return ""
 }
