@@ -16,7 +16,7 @@ Send `offer.json` and `producer.pub.pem`. Confirm both public keys with your par
 python -m exchange ask
 ```
 
-Send `requests.json`. When you receive your partner’s, run `python -m exchange answer`, then send `answers.json`.
+Send `requests.json`. When you receive your partner’s, run `python -m exchange answer`. The first time, it stops and names a line to fill in: follow [step 6](START.md) and run it again. When it prints **204**, send `answers.json`.
 
 ```sh
 python -m exchange check

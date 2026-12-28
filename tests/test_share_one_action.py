@@ -5,6 +5,8 @@ Git, with real processes and local listeners, and no network beyond loopback.
 Needs capsule-evidence installed, a POSIX shell and lsof.
 """
 
+import base64
+import json
 import os
 import re
 import shutil
@@ -200,7 +202,8 @@ def require_user():
     return current_user()
 """
 
-COMMAND_APP = """import json
+COMMAND_APP = """import base64
+import json
 
 from login import require_user
 
@@ -336,13 +339,40 @@ def test_the_witness_step_sends_only_when_the_witness_is_on(lab):
     assert "No checked witness receipt" in out
 
 
-def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab):
+def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monkeypatch):
+    # A receipt from a local stub witness, built by the package's own test helpers.
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "python" / "tests"))
+    from _stub_receipt import build_stub_receipt_b64, checkpoint_dict_from_cose, checkpoint_entry_hash
+    from test_evidence_file_witnesses import WITNESS, _directory
+
     command_app(lab)
     lab.run("-m", "one_action", "prepare")
-    script = "import one_action as o; print(o.check(o.GOOD, witnessed=True)['verdict'])"
+    bundle = json.loads((lab.home / "original.json").read_bytes())
+    cose = bundle["checkpoint"]["cose"]
+    entry = checkpoint_entry_hash(
+        checkpoint_dict_from_cose(base64.urlsafe_b64decode(cose + "=" * (-len(cose) % 4)))
+    )
+    bundle["checkpoint"]["witnesses"] = [
+        {
+            "ts_url": WITNESS,
+            "entry_hash": entry,
+            "receipt_b64": build_stub_receipt_b64(entry),
+            "leaf_index": "0",
+            "tree_size": "1",
+        }
+    ]
+    (lab.home / "stubbed.json").write_text(json.dumps(bundle))
+    (lab.home / "stub-witnesses.json").write_text(json.dumps(_directory()))
+    script = (
+        "import one_action as o\n"
+        "o.DIRECTORY = o.HOME / 'stub-witnesses.json'\n"
+        "r = o.check(o.HOME / 'stubbed.json', witnessed=True)\n"
+        "print('RESULT', r['verdict'], r['witnesses']['status'])\n"
+    )
     out = lab.run("-c", script)
-    assert "coverage, place in the log" in out
-    assert '"proven"' not in out and out.rstrip().endswith("VALID")
+    assert f"{WITNESS}: ok" in out
+    assert "VALID. Not independently verified: coverage, place in the log, witness receipt." in out
+    assert '"proven"' not in out and "RESULT VALID pass" in out
 
 
 def test_an_interrupted_write_or_another_account_does_not_reach_the_offer(lab):

@@ -158,4 +158,4 @@ The contents of your actions and your private key stay on your computer. Publish
 python -m one_action witness --publish-checkpoint
 ```
 
-Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The last line says `VALID. Not independently verified: coverage, place in the log, witness receipt.` The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
+Keep `witnessed.json`. In the rows printed, check that `https://witness.agentactioncapsule.org` is marked `ok`. The verifier says `VALID. Not independently verified: coverage, place in the log, witness receipt.` The witness’s time does not show that the action was correct, authorized or agreed. Then close the shell.
