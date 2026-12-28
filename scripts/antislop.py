@@ -227,11 +227,10 @@ def main(argv: list[str]) -> int:
             problems += raised(floor, json.loads(before.stdout))
         with tempfile.TemporaryDirectory() as tmp:
             tree = pathlib.Path(tmp) / "base"
-            run(["git", "worktree", "add", "--quiet", "--detach", str(tree), args.base], ROOT)
-            try:
-                new = added(head, lint(tree, tool), diff(ROOT, args.base))
-            finally:
-                run(["git", "worktree", "remove", "--force", str(tree)], ROOT)
+            sha = run(["git", "rev-parse", f"{args.base}^{{commit}}"], ROOT, capture_output=True, text=True).stdout.strip()
+            run(["git", "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), str(tree)], ROOT)
+            run(["git", "checkout", "--quiet", "--detach", sha], tree)
+            new = added(head, lint(tree, tool), diff(ROOT, args.base))
         problems += [f"new finding: {f['path']}:{f['line']}: {f['rule']}: {f['message']}" for f in new]
     for problem in problems:
         print(problem)
