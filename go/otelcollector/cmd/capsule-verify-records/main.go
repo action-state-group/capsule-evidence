@@ -136,13 +136,14 @@ func run(paths []string, trusted [][]byte, out, errOut io.Writer) int {
 	return 0
 }
 
-// shown is path as the report prints it: quoted when it holds a character that
-// is not printable, so a file name never adds a line to the report.
-func shown(path string) string {
-	if strings.IndexFunc(path, func(c rune) bool { return !unicode.IsPrint(c) }) < 0 {
-		return path
+// shown is a path or an error's text as the report prints it: quoted when it
+// holds a character that is not printable, so a file name or a record's own
+// value never adds a line to the report.
+func shown(text string) string {
+	if strings.IndexFunc(text, func(c rune) bool { return !unicode.IsPrint(c) }) < 0 {
+		return text
 	}
-	return strconv.Quote(path)
+	return strconv.Quote(text)
 }
 
 // cause is err without the path an *os.PathError repeats unquoted.
@@ -209,7 +210,7 @@ func (r *report) record(path string, number int, record []byte) {
 	if err != nil {
 		r.failed++
 		t.failed++
-		fmt.Fprintf(r.out, "FAIL %s [provenance %s]: %v\n", where, label, err)
+		fmt.Fprintf(r.out, "FAIL %s [provenance %s]: %s\n", where, label, shown(err.Error()))
 	} else {
 		fmt.Fprintf(r.out, "ok   %s [provenance %s]\n", id, label)
 	}
