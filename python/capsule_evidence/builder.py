@@ -234,6 +234,11 @@ def build_capsule(
 
     srr = SelfReportedReasoning(digest=self_reported_reasoning_digest) if self_reported_reasoning_digest is not None else None
 
+    # Read once: the record is serialized more than once below, and an iterator
+    # given here would be empty the second time.
+    constraints = None if constraints is None else tuple(constraints)
+    references = None if references is None else tuple(references)
+
     capsule = Capsule(
         spec_version=spec_version,
         format_version=format_version,

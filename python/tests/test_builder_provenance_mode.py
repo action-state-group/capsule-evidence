@@ -35,6 +35,7 @@ from agent_action_capsule.contracts import (
     PROVENANCE_MODES,
     TIME_RUNG_RANK,
     TIME_RUNGS,
+    ConstraintRecord,
     InvariantError,
     ProvenanceMode,
     ReferenceEntry,
@@ -304,6 +305,20 @@ def test_the_builder_seals_an_uncorroborated_witnessed_as_self_attested():
     with pytest.warns(UserWarning, match="corroborates_source_time"):
         c = emit(**_BASE, provenance_mode=_backfilled(time_rung="witnessed"))
     assert c["provenance_mode"]["time_rung"] == "self_attested"
+    assert verify(c).ok
+
+
+def test_constraints_and_references_given_as_iterators_are_kept():
+    ref = ReferenceEntry(
+        type="x-witnessed-timestamp", digest_alg="SHA-256", digest="7" * 64,
+        citation_purpose="corroborates_source_time",
+    )
+    constraint = ConstraintRecord(id="spend_cap", result="fail")
+    given = dict(_BASE, provenance_mode=_backfilled(time_rung="witnessed"))
+    c = emit(**given, references=iter([ref]), constraints=iter([constraint]))
+    assert c["provenance_mode"]["time_rung"] == "witnessed"
+    assert [r["digest"] for r in c["references"]] == ["7" * 64]
+    assert [r["id"] for r in c["constraints"]] == ["spend_cap"]
     assert verify(c).ok
 
 
