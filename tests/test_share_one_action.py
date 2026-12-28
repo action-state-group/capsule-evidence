@@ -342,16 +342,19 @@ def test_the_witness_step_sends_only_when_the_witness_is_on(lab):
 def test_the_witnessed_check_prints_words_and_keeps_the_json_to_itself(lab, monkeypatch):
     # A receipt from a local stub witness, built by the package's own test helpers.
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "python" / "tests"))
-    from _stub_receipt import build_stub_receipt_b64, checkpoint_dict_from_cose, checkpoint_entry_hash
+    from _stub_receipt import build_stub_receipt_b64, checkpoint_entry_hash
     from test_evidence_file_witnesses import WITNESS, _directory
+
+    from capsule_evidence.checkpoint_keys import verify_statement
+    from capsule_evidence.keys import ledger_public_keys
 
     command_app(lab)
     lab.run("-m", "one_action", "prepare")
     bundle = json.loads((lab.home / "original.json").read_bytes())
     cose = bundle["checkpoint"]["cose"]
-    entry = checkpoint_entry_hash(
-        checkpoint_dict_from_cose(base64.urlsafe_b64decode(cose + "=" * (-len(cose) % 4)))
-    )
+    statement = base64.urlsafe_b64decode(cose + "=" * (-len(cose) % 4))
+    checked = verify_statement(statement, ledger_public_keys(lab.home / "ledger"))
+    entry = checkpoint_entry_hash(checked.decoded.to_checkpoint_record().to_dict())
     bundle["checkpoint"]["witnesses"] = [
         {
             "ts_url": WITNESS,
