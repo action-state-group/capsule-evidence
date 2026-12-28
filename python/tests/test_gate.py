@@ -13,12 +13,14 @@ Covers:
 - AmountUnderCap: under cap -> (True, None); over cap -> (False, reason_str)
 - VendorKnown: known -> (True, None); unknown -> (False, reason_str)
 - MCP adapter: @emitter.tool(constraints=[AmountUnderCap(5000)]) passing input -> gate_checks in capsule
-- MCP adapter: a check that fails after the tool ran is recorded as executed, never blocked,
-  sync and async, with and without a callback
+- MCP adapter: a check that fails or raises stops the call, sync and async, with and without a
+  callback, also when the callback or the record fails; the record says blocked
 """
 from __future__ import annotations
 
 import asyncio
+import collections
+import functools
 import warnings
 
 import pytest
@@ -358,10 +360,10 @@ def test_amount_under_cap_name():
 
 
 def test_amount_under_cap_missing_amount():
-    """AmountUnderCap: missing amount key defaults to 0 -> passes for positive cap."""
+    """AmountUnderCap: no input named amount -> fails, also when one is nested."""
     c = AmountUnderCap(100)
-    ok, reason = c.check({}, None)
-    assert ok is True
+    assert c.check({}, None) == (False, "no input named 'amount'")
+    assert c.check({"order": {"amount": 5}}, None) == (False, "no input named 'amount'")
 
 
 def test_amount_under_cap_satisfies_protocol():
@@ -499,7 +501,8 @@ def test_mcp_tool_multiple_constraints_one_fails(tmp_path):
     def place_order(vendor: str, amount: int) -> dict:
         return {"ok": True}
 
-    place_order(vendor="EvilCorp", amount=100)
+    with pytest.raises(GateBlockedError):
+        place_order(vendor="EvilCorp", amount=100)
 
     ca = _ca(emitter)
     checks = ca["gate_checks"]
@@ -605,8 +608,11 @@ def _mcp_pay(emitter, is_async, calls, **kw):
     return lambda amount: pay(amount=amount)
 
 
+STOPPED = ("reject", "blocked", "planned", "not_applicable")
+
+
 @pytest.mark.parametrize("is_async", [False, True])
-def test_mcp_failed_check_records_the_call_that_ran(tmp_path, is_async):
+def test_mcp_failed_check_stops_the_call_with_a_callback(tmp_path, is_async):
     emitter = _emitter(tmp_path)
     calls: list = []
 
@@ -614,20 +620,198 @@ def test_mcp_failed_check_records_the_call_that_ran(tmp_path, is_async):
         # The record is there before the callback runs.
         calls.append((action, _story(emitter.last.capsule)))
 
-    assert _mcp_pay(emitter, is_async, calls, on_block=on_block)(5000) == {"paid": 5000}
-    assert calls == ["ran", ("pay", EXECUTED)]
+    pay = _mcp_pay(emitter, is_async, calls, on_block=on_block)
+    with pytest.raises(GateBlockedError, match="Gate check failed for 'pay'"):
+        pay(5000)
+    assert calls == [("pay", STOPPED)]
     assert _ca(emitter)["gate_checks"][0]["passed"] is False
+    assert _ca(emitter)["runtime"] == "mcp"
+    assert verify(emitter.last.capsule).ok
     assert len(read_ledger(tmp_path / "ledger.jsonl")) == 1
+
+    # The limit is not used up: a call within it still runs, and is recorded once.
+    assert pay(50) == {"paid": 50}
+    assert calls[1:] == ["ran"]
+    assert len(read_ledger(tmp_path / "ledger.jsonl")) == 2
 
 
 @pytest.mark.parametrize("is_async", [False, True])
-def test_mcp_failed_check_without_callback_records_before_raising(tmp_path, is_async):
+def test_mcp_failed_check_stops_the_call_without_a_callback(tmp_path, is_async):
     emitter = _emitter(tmp_path)
     calls: list = []
     with pytest.raises(GateBlockedError):
         _mcp_pay(emitter, is_async, calls)(5000)
+    assert calls == []
+    assert _story(emitter.last.capsule) == STOPPED
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_mcp_failing_callback_does_not_let_the_call_through(tmp_path, is_async):
+    emitter = _emitter(tmp_path)
+    calls: list = []
+
+    def on_block(action, gate_result):
+        raise ConnectionError("pager down")
+
+    with pytest.raises(ConnectionError):
+        _mcp_pay(emitter, is_async, calls, on_block=on_block)(5000)
+    assert calls == []
+    assert _story(emitter.last.capsule) == STOPPED
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("on_block", [None, lambda action, gate_result: None])
+def test_mcp_failed_check_stops_a_read_that_is_not_sealed(tmp_path, is_async, on_block):
+    emitter = _emitter(tmp_path, seal_reads=False)
+    calls: list = []
+    look = _mcp_pay(emitter, is_async, calls, action_type="fyi", on_block=on_block)
+    assert look(50) == {"paid": 50}
+    assert calls == ["ran"] and emitter.last is None
+    with pytest.raises(GateBlockedError):
+        look(5000)
     assert calls == ["ran"]
-    assert _story(emitter.last.capsule) == EXECUTED
+    assert _story(emitter.last.capsule) == STOPPED
+    assert emitter.last.capsule["action_type"] == "fyi"
+    assert verify(emitter.last.capsule).ok
+
+
+def test_mcp_checks_get_none_as_the_output(tmp_path):
+    seen: list = []
+
+    class Records(_AlwaysPass):
+        def check(self, inputs, output):
+            seen.append((inputs, output))
+            return (True, None)
+
+    @_emitter(tmp_path).tool(constraints=[Records()])
+    def pay(amount, currency="USD", *notes, **more):
+        return {"paid": amount}
+
+    pay(5, vendor="Acme")
+    assert seen == [
+        ({"amount": 5, "currency": "USD", "notes": (), "more": {"vendor": "Acme"}, "vendor": "Acme"}, None)
+    ]
+
+
+def _empty(order: dict) -> None:
+    for line in order.get("lines", ()):
+        line.clear()
+    order.clear()
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_mcp_record_commits_to_the_arguments_that_were_checked(tmp_path, is_async):
+    """A tool that empties its argument does not change what the record says was asked."""
+    def digest(tool, order):
+        emitter = _emitter(tmp_path / tool.__name__)
+        wrapped = emitter.tool("pay", constraints=[_AlwaysPass()])(tool)
+        assert (asyncio.run(wrapped(order)) if is_async else wrapped(order)) is None
+        return _ca(emitter)["agent_input_digest"]
+
+    if is_async:
+        async def keeps(order): ...
+        async def empties(order): _empty(order)
+    else:
+        def keeps(order): ...
+        def empties(order): _empty(order)
+
+    def asked(kind):
+        return kind(amount=50, lines=[kind(sku="a")])
+
+    for kind in (dict, collections.OrderedDict):
+        order = asked(kind)
+        line = order["lines"][0]
+        assert digest(empties, order) == digest(keeps, asked(dict)) != digest(keeps, {})
+        assert order == {} and line == {}
+
+
+def test_mcp_the_tool_gets_its_own_arguments_and_objects_are_not_copied(tmp_path):
+    class Client:
+        def __deepcopy__(self, memo):
+            raise AssertionError("a client was copied")
+
+        __copy__ = __deepcopy__
+
+    loop: list = []
+    loop.append(loop)
+    seen: list = []
+
+    @_emitter(tmp_path, seal_reads=False).tool(constraints=[_AlwaysPass()], action_type="fyi")
+    def look(client, order, loop):
+        seen.extend([client, order, loop])
+
+    given = (Client(), {"amount": 5}, loop)
+    look(*given)
+    assert all(a is b for a, b in zip(seen, given))
+
+
+def test_mcp_checks_run_on_every_call_from_a_one_shot_iterable(tmp_path):
+    calls: list = []
+
+    @_emitter(tmp_path).tool(constraints=(c for c in [AmountUnderCap(100)]))
+    def pay(amount):
+        calls.append(amount)
+
+    for _ in range(2):
+        with pytest.raises(GateBlockedError):
+            pay(5000)
+    assert calls == []
+
+
+def _default(amount=9999): ...
+def _positional(amount): ...
+def _keywords(**order): ...
+def _nested(order): ...
+def _other_name(total): ...
+
+
+@pytest.mark.parametrize(
+    "tool, args, kwargs",
+    [
+        (_default, (), {}),
+        (_positional, (9999,), {}),
+        (_positional, ("50",), {}),
+        (_keywords, (), {"amount": 9999}),
+        (_keywords, (), {}),
+        (_nested, ({"amount": 50},), {}),
+        (_other_name, (50,), {}),
+    ],
+)
+def test_mcp_amount_over_the_cap_or_not_found_stops_the_call(tmp_path, tool, args, kwargs):
+    calls: list = []
+
+    @functools.wraps(tool)
+    def run(*a, **k):
+        calls.append((a, k))
+
+    emitter = _emitter(tmp_path)
+    with pytest.raises(GateBlockedError):
+        emitter.tool("pay", constraints=[AmountUnderCap(100)])(run)(*args, **kwargs)
+    assert calls == []
+    assert _story(emitter.last.capsule) == STOPPED
+
+
+def test_mcp_arguments_that_cannot_be_checked_do_not_reach_the_tool(tmp_path):
+    calls: list = []
+    emitter = _emitter(tmp_path)
+
+    @emitter.tool(constraints=[AmountUnderCap(100)])
+    def pay(amount, /, **more):
+        calls.append(amount)
+
+    with pytest.raises(TypeError):
+        pay()
+    with pytest.raises(TypeError, match="'amount' is given twice"):
+        pay(5, amount=9999)
+    assert calls == [] and emitter.last is None
+
+
+def test_gate_and_emit_refuses_a_missing_amount(tmp_path):
+    emitter = _emitter(tmp_path)
+    for inputs in ({}, {"order": {"amount": 50}}):
+        with pytest.raises(GateBlockedError, match="no input named 'amount'"):
+            gate_and_emit("pay", [AmountUnderCap(100)], inputs, None, emitter, ran=False)
+        assert _story(emitter.last.capsule) == STOPPED
 
 
 def test_warnings_as_errors_lose_neither_record_nor_escalation(tmp_path, monkeypatch):
@@ -670,20 +854,13 @@ def test_a_passed_check_asks_an_emitter_for_nothing_new():
     assert emitter.got == ("pay", "executed", "dispatched")
 
 
-@pytest.mark.parametrize("through", ["gate_and_emit", "mcp", "mcp_async"])
-def test_a_sealing_failure_changes_no_control_flow(tmp_path, monkeypatch, through):
+def test_a_sealing_failure_changes_no_control_flow(tmp_path, monkeypatch):
     emitter = _emitter(tmp_path)
-
-    def broken(*args, **kwargs):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(emitter, "emit_capsule", broken)
+    monkeypatch.setattr(emitter, "emit_capsule", _disk_full)
     seen: list = []
 
     def call(on_block):
-        if through == "gate_and_emit":
-            return gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, on_block=on_block, ran=True)
-        return _mcp_pay(emitter, through == "mcp_async", [], on_block=on_block)(5000)
+        return gate_and_emit("pay", [_AlwaysFail()], {}, None, emitter, on_block=on_block, ran=True)
 
     # With a callback: it runs, then the sealing error is raised.
     with pytest.raises(OSError, match="disk full"):
@@ -692,6 +869,22 @@ def test_a_sealing_failure_changes_no_control_flow(tmp_path, monkeypatch, throug
     # Without one: the sealing error is a warning, and the gate's error is raised.
     with pytest.warns(RuntimeWarning, match="disk full"), pytest.raises(GateBlockedError):
         call(None)
+
+
+def _disk_full(*args, **kwargs):
+    raise OSError("disk full")
+
+
+@pytest.mark.parametrize("is_async", [False, True])
+def test_mcp_a_refusal_that_cannot_be_sealed_still_stops_the_call(tmp_path, monkeypatch, is_async):
+    emitter = _emitter(tmp_path)
+    monkeypatch.setattr(emitter, "emit_capsule", _disk_full)
+    calls: list = []
+    seen: list = []
+    for on_block in (None, lambda action, gate_result: seen.append(action)):
+        with pytest.warns(RuntimeWarning, match="disk full"), pytest.raises(GateBlockedError):
+            _mcp_pay(emitter, is_async, calls, on_block=on_block)(5000)
+    assert calls == [] and seen == ["pay"]
 
 
 # ---------------------------------------------------------------------------
@@ -723,7 +916,7 @@ class _RaisesWithInput:
 @pytest.mark.parametrize(
     "constraint, sealed, told",
     [
-        (AmountUnderCap(100), "amount not under the cap", "amount 98765 >= cap 100"),
+        (AmountUnderCap(100), "amount missing or not under the cap", "amount 98765 >= cap 100"),
         (VendorKnown({"Acme"}), "vendor not in the approved set", "vendor 'EvilCorp' not in approved set"),
         (_RaisesWithInput(), "constraint raised: ValueError", "constraint raised: bad vendor EvilCorp"),
         (_Declared(), "refused by the vendor rule", "refused EvilCorp"),

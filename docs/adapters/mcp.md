@@ -1,9 +1,9 @@
 # MCP adapter — `MCPCapsuleEmitter`
 
-> **`@emitter.tool(constraints=[...])` does not prevent anything.** This gate checks
-> after the tool has run. It does not prevent the call; it records which checks
-> failed. A limit set here does not stop a payment. See
-> [Checks on a completed call](#checks-on-a-completed-call).
+> **`@emitter.tool(constraints=[...])` stops a call from 0.29.0 on.** Up to 0.28.0 the
+> checks ran after the tool, so a limit set there did not stop a payment: see the
+> [security notice](https://github.com/action-state-group/capsule-evidence/security/advisories/GHSA-7crv-35cq-q5gm).
+> How it works now: [Checks before the call](#checks-before-the-call).
 
 Your MCP server's logs tell *you* what your tools did. A capsule turns each
 tool call into a record built for **someone who doesn't already trust you** —
@@ -130,14 +130,15 @@ instead.
 - **No model in the record unless you pass it.** MCP wraps the tool, not the
   LLM, so the adapter cannot see which model decided; `model=` is explicit.
 - **A tool that raises leaves no record here.** The decorator re-raises the
-  exception unchanged and seals nothing for that call; if you want failed
+  exception unchanged and seals nothing for that call, also when its checks passed; if you want failed
   consequential calls on the record, catch at the call site and
   `emit_capsule(..., verdict=...)` yourself.
-- **It records; it never changes the call.** The decorator returns what the
-  tool returned and re-raises what it raised, with one exception: with `constraints`
-  and no `on_block`, a failed check raises `GateBlockedError` after the tool has run
-  ([Checks on a completed call](#checks-on-a-completed-call)). Deny belongs to your
-  gate layer.
+- **Without `constraints` it records and does not change the call.** The decorator
+  returns what the tool returned and re-raises what it raised. One exception: when an
+  argument or the result holds a NaN, an infinity, or an integer beyond ±(2^53 − 1), it
+  raises `FloatInDigestError` or `UnsafeIntegerError` after the tool has run, so do not
+  take these for a call that did not happen. With `constraints` a
+  failed check stops the call ([Checks before the call](#checks-before-the-call)).
 - **Tamper-evidence, not tamper-proof.** The digest catches an altered field;
   the signature catches an altered record only once you know which key to
   expect. Neither, by itself, stops the holder from re-sealing the entire
@@ -212,7 +213,7 @@ cap = emitter.emit_capsule(
 I/O capture); Option B seals *one call* (you choose which, you pass the I/O). Same
 capsule either way.
 
-### Checks on a completed call
+### Checks before the call
 
 ```python
 from capsule_evidence.constraints.apache import AmountUnderCap
@@ -222,15 +223,34 @@ def pay(amount: int) -> dict:
     return {"paid": amount}
 ```
 
-The tool runs first, then the checks. The record says what happened: verdict `executed`, effect
-`dispatched`, and every check with its result in `gate_checks`. When a check failed,
-its `decision` is `reject`: the policy refused, and the tool had run. The record is
-sealed, and then `on_block(action, gate_result)` is called and the tool's output
-returned; without `on_block`, `GateBlockedError` is raised.
+The checks run first, on the call's named arguments. When every one passes, the tool
+runs and the call is sealed as `executed`, with each check in `gate_checks`. If that
+record cannot be sealed, the error is raised although the tool has run.
 
-To stop a call, test the limit before you call the tool. To record a check you make
-before acting, use `capsule_evidence.gate.gate_and_emit(..., ran=False)`: a failed
-check is then sealed as `blocked` with effect `planned`.
+When one fails or raises, the tool is not called:
+
+1. The refusal is sealed: verdict `blocked`, `decision` `reject`, effect `planned`, and
+   every check with its result in `gate_checks`. If it cannot be sealed, that is a
+   warning, and the call stays stopped.
+2. `on_block(action, gate_result)` is called, when you gave one. It is a notice: it
+   cannot let the call through.
+3. `GateBlockedError` is raised.
+
+What to know when you write or choose a check:
+
+- **A check sees the arguments by name**, with defaults filled in and the members of a
+  `**` parameter by name. It does not look inside an argument. `AmountUnderCap` reads
+  the argument named `amount`, and refuses a call that has none.
+- **There is no result yet**, so a check gets `None` as the output. To check a result,
+  call `capsule_evidence.gate.gate_and_emit(..., ran=True)` after the tool. It records
+  that the action ran and which checks failed; it stops nothing.
+- **The checks also run for a tool with `action_type="fyi"` under `seal_reads=False`.**
+  A refusal is recorded; a call that passes is not, as for any other read.
+
+To check at a place of your own, use `gate_and_emit(..., ran=False)` before you act. A
+failed check is sealed the same way, and `GateBlockedError` is raised if you give no
+`on_block`. With `on_block` the function returns, or raises the error that kept the
+record from being sealed; your code has to stop in both cases.
 
 ## Add it yourself
 

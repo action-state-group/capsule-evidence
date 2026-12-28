@@ -20,6 +20,9 @@ __all__ = ["AmountUnderCap", "VendorKnown"]
 class AmountUnderCap:
     """Illustrative constraint: the ``amount`` input must be below ``cap``.
 
+    It reads only the input named ``amount``, and fails when there is none: an
+    amount nested in another input, or under another name, is not found.
+
     This is an example of a simple threshold constraint.  The check is
     purely arithmetic — no model call, no external lookup.
 
@@ -35,7 +38,7 @@ class AmountUnderCap:
     """
 
     #: Sealed in place of the reason below, which names the amount.
-    recorded_reason = "amount not under the cap"
+    recorded_reason = "amount missing or not under the cap"
 
     def __init__(self, cap: float) -> None:
         self.cap = cap
@@ -43,7 +46,9 @@ class AmountUnderCap:
 
     def check(self, inputs: dict, output: Any) -> tuple[bool, str | None]:
         """Return ``(True, None)`` if ``inputs["amount"] < cap``."""
-        amount = inputs.get("amount", 0)
+        if "amount" not in inputs:
+            return (False, "no input named 'amount'")
+        amount = inputs["amount"]
         if amount < self.cap:
             return (True, None)
         return (False, f"amount {amount} >= cap {self.cap}")

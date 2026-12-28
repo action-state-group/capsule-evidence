@@ -132,10 +132,11 @@ EscalationCallback = Callable[[str, GateResult], None]
 
 
 class GateBlockedError(Exception):
-    """Raised when a gate fails and no callback is set.
+    """Raised when a check failed.
 
-    It does not say that the action was stopped: the MCP decorator raises it
-    after the tool has run.
+    From the MCP decorator it says that the tool was not called. From
+    :func:`gate_and_emit`, which raises it only without a callback, it does
+    not say whether the action ran: the caller does, with *ran*.
 
     Attributes:
         action: The action name that was blocked.
@@ -207,6 +208,11 @@ def _warn(message: str) -> None:
             pass
 
 
+def warn_not_sealed(action: str, exc: Exception) -> None:
+    """Say that a call's record could not be sealed, without raising."""
+    _warn(f"capsule-evidence: failed to seal capsule for '{action}': {exc}")
+
+
 def _warn_ran_unstated() -> None:
     """Once per process: a caller that gates before acting must say so."""
     global _warned_ran_unstated
@@ -242,7 +248,7 @@ def settle_failed_gate(
             raise sealing_error
         return
     if sealing_error is not None:
-        _warn(f"capsule-evidence: failed to seal capsule for '{action}': {sealing_error}")
+        warn_not_sealed(action, sealing_error)
     raise GateBlockedError(action, gate_result)
 
 
