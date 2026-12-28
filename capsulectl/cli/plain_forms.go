@@ -69,6 +69,19 @@ var coreForms = map[string]func(*cobra.Command, map[string]any) string{
 		}
 		return fmt.Sprintf("Checkpoint %v of log %s is signed.\nNext: capsulectl bundle %s --root CAPSULE_ID --out FILE", r["checkpoint"], text(r, "log_id"), profileArg(c))
 	},
+	"bundle":   wroteBundle,
+	"disclose": wroteBundle,
+}
+
+// wroteBundle names the next step for a bundle written to --out. The result
+// carries at most the notice about older readers, which stderr already says.
+func wroteBundle(c *cobra.Command, r map[string]any) string {
+	out, _ := c.Flags().GetString("out")
+	if _, noticed := r["reader_notice"]; out == "" || len(r) > 1 || len(r) == 1 && !noticed {
+		return ""
+	}
+	out = terminalSafe(out)
+	return "Wrote " + out + ".\nNext: capsulectl verify --bundle " + out
 }
 
 func savedProfile(_ *cobra.Command, r map[string]any) string {

@@ -104,7 +104,7 @@ func TestAFirstRecordAtATerminal(t *testing.T) {
 	recorded := step("Next: capsulectl cll checkpoint create --profile p", "publish", "--profile", "p", "--request", "r.json")
 	id := strings.Fields(recorded)[1]
 	step("Next: capsulectl bundle --profile p", "cll", "checkpoint", "create", "--profile", "p")
-	atRoot(t, "bundle", "--profile", "p", "--root", id, "--out", "b.json")
+	step("Wrote b.json.\nNext: capsulectl verify --bundle b.json", "bundle", "--profile", "p", "--root", id, "--out", "b.json")
 	step("unchanged since it was locked", "verify", "--bundle", "b.json")
 	step("capsule id: "+id, "cll", "list", "--profile", "p")
 	step("binary version", "doctor")
